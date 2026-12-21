@@ -1,9 +1,9 @@
 ---
-verdict: changes-requested
+verdict: approve
 phase: implementation
-reviewed_at: 2026-12-21T16:52:19+00:00
-head: 1b843d4ec19f83c3265594172130c8f4f32323a3
-round: 5
+reviewed_at: 2026-12-21T16:57:04+00:00
+head: 127ecd3b35a6b6736cf7d4a05f68244904cd65ab
+round: 6
 next_id: 18
 lenses:
   spec-lint: not-applicable
@@ -19,8 +19,6 @@ lenses:
 
 | id | lens | severity | scope | claim | evidence | action | mark | judge | consequence |
 |---|---|---|---|---|---|---|---|---|---|
-| R-16 | verify | blocker | in-change | The span tests of a move, with the new the_span_of_a_move_from_the_format_3, send `hello` after a wait that the old journal already satisfies. `welcome` reads the stream from event 1 to the line `Welcome, aria.` of alpha/aria, and each fixture holds that line as event 1. The send needs the session of alpha/aria to be connected, and nothing proves that. Order that fails with correct code: the server writes its serving line and spawns the connect of the worlds, the test reads the old event 1 and calls Send, the session is still down or connecting and answers NotConnected, and the unwrap in `run` panics. A loaded host makes this order more likely. | crates/mu-cli/tests/telemetry.rs:926 — "let span = span_of_the_move("journal-format-3.db").await;" | In `Setup::start` of crates/mu-cli/tests/telemetry.rs, wait with `session.server.up("alpha/aria").await`, which reads the connected state from the server, before the first send. This also repairs the second start of no_migration_span_for_a_current_file, whose journal holds the greeting of the first start. |  | severity? should-fix 0.65 | false-test |
-| R-17 | verify | should-fix | in-change | The server writes a warning line that names the count of the prompts that a restore left out. D9 gives a restore one output, the second line of the verb, and counts three lines that use the words. The proposal says that no warning names a dropped prompt. No artifact records the fourth line. | crates/mu-server/src/service.rs:1093 — ""a restore left out {}, so the journal has the new id {}"," | Name the line of the server about a restore in D9 as a fourth line, and limit the sentence of the proposal to the prompts of a running game. Or remove the warning from restore_journal. |  |  | drift |
 
 ## Repeats
 
@@ -42,10 +40,11 @@ None.
 | 3 | implementation | pass | e6ee8d80862cd08f613ac31d0ce461597051c9ce | c86ff12e29d57b3567d09e05d04b9e6d5a80cab8c9287ca595efd7239dce14f1 | 3cf44d71a7c7 | changes-requested | 3 | 0 | 0 | 12 |  |
 | 4 | implementation | retry | dea9435d751a5c4db383d465e6e61265bb3fc113 | c86ff12e29d57b3567d09e05d04b9e6d5a80cab8c9287ca595efd7239dce14f1 | 3cf44d71a7c7 | approve | 0 | 0 | 0 | 1 |  |
 | 5 | implementation | pass | 1b843d4ec19f83c3265594172130c8f4f32323a3 | c86ff12e29d57b3567d09e05d04b9e6d5a80cab8c9287ca595efd7239dce14f1 | 3cf44d71a7c7 | changes-requested | 2 | 0 | 0 | 0 |  |
+| 6 | implementation | retry | 127ecd3b35a6b6736cf7d4a05f68244904cd65ab | fc3d91cda5b7214bfa4319e7ecaf90fcaba4266663ed4df13fd285ecae050166 | 3cf44d71a7c7 | approve | 0 | 0 | 0 | 2 |  |
 
 ## Judge
 
-judge: 4 questions, 0.000 USD
+judge: 0 questions, 0.000 USD
 
 ## Requirements
 
@@ -158,93 +157,93 @@ None.
 
 ## Verification runs
 
-- exit 0: `cargo nextest run -p mu-config -p mu-model --locked` (round 5)
-- exit 0: `cargo nextest run -p mu-core --test empty_prompt --locked` (round 5)
-- exit 0: `cargo nextest run -p mu-core -p mu-cli --test empty_prompt --test telemetry_engine --locked` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(keeps_the_last_row)'` (round 5)
-- exit 0: `git status --short crates/mu-cli/tests/fixtures` (round 5)
-- exit 0: `cargo nextest run -p mu-core --locked -E 'test(journal::migrate)'` (round 5)
-- exit 0: `cargo nextest run -p mu-core --locked -E 'test(journal)'` (round 5)
-- exit 0: `cargo nextest run -p mu-core --locked -E 'test(the_words_of_the_count)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test journal_migration --test migrate --locked` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test doctor --test migrate --test journal --test telemetry --locked` (round 5)
-- exit 0: `mise run lint:specs` (round 5)
-- exit 0: `cargo nextest run -p mu-core --locked -E 'test(journal::file)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test journal_backup --locked` (round 5)
-- exit 0: `ls .changes/unreleased` (round 5)
-- exit 0: `mise run check` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --locked --test migrate -E 'test(=a_pending_journal_migration)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --locked --test migrate -E 'test(=nothing_pending)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --locked --test migrate -E 'test(=a_journal_of_the_format_1)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --locked --test migrate -E 'test(=a_journal_that_does_not_check)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --locked --test journal -E 'test(=events_outlive_a_restart)'` (round 5)
-- exit 0: `cargo nextest run -p mu-core --locked --lib -E 'test(=journal::file::tests::a_read_of_one_world_after_a_restart)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --locked --test journal -E 'test(=the_journal_id_of_a_file_outlives_a_restart)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --locked --test journal -E 'test(=a_new_file_has_a_new_journal_id)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --locked --test journal -E 'test(=a_memory_journal_has_a_new_journal_id_at_each_start)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --locked --test journal_backup -E 'test(=the_journal_goes_on_after_a_restore)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --locked --test journal -E 'test(=the_check_of_a_restart_reads_the_file)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --locked --test journal -E 'test(=a_missing_directory_passes_the_check)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --locked --test journal -E 'test(=an_older_format_passes_the_check)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --locked --test journal -E 'test(=the_format_2_passes_the_check)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --locked --test journal -E 'test(=a_later_format_fails_the_check)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --locked --test journal -E 'test(=the_format_3_passes_the_check)'` (round 5)
-- exit 0: `cargo nextest run -p mu-core --locked --test empty_prompt -E 'test(=a_keepalive_of_only_a_color_code_gives_no_event)'` (round 5)
-- exit 0: `cargo nextest run -p mu-core --locked --test empty_prompt -E 'test(=a_prompt_of_only_spaces_gives_no_event)'` (round 5)
-- exit 0: `cargo nextest run -p mu-core --locked --test empty_prompt -E 'test(=a_part_of_an_escape_sequence_gives_no_event)'` (round 5)
-- exit 0: `cargo nextest run -p mu-core --locked --test empty_prompt -E 'test(=visible_text_after_a_keepalive_gives_one_prompt)'` (round 5)
-- exit 0: `cargo nextest run -p mu-core --locked --test empty_prompt -E 'test(=a_prompt_of_a_control_character_gives_an_event)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --locked --test doctor -E 'test(=a_journal_of_an_older_format)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --locked --test doctor -E 'test(=a_journal_of_a_later_format)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --locked --test doctor -E 'test(=a_file_that_is_not_a_journal)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --locked --test doctor -E 'test(=a_current_journal)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --locked --test doctor -E 'test(=a_server_with_a_memory_journal)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --locked --test doctor -E 'test(=a_memory_journal_with_no_server)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --locked --test doctor -E 'test(=a_fix_of_an_old_journal)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --locked --test doctor -E 'test(=a_fix_of_an_open_socket_directory)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --locked --test doctor -E 'test(=a_problem_that_no_fix_solves)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --locked --test journal_backup -E 'test(=restore_into_a_new_journal)'` (round 5)
-- exit 0: `cargo nextest run -p mu-core --locked --lib -E 'test(=journal::file::tests::the_journal_goes_on_after_a_restore)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --locked --test journal_backup -E 'test(=a_restored_world_keeps_its_key)'` (round 5)
-- exit 0: `cargo nextest run -p mu-server --locked --test host -E 'test(=a_restore_ends_the_streams)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --locked --test journal_backup -E 'test(=a_restore_of_a_backup_with_empty_prompts)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --locked --test journal_backup -E 'test(=a_restore_that_leaves_out_one_prompt)'` (round 5)
-- exit 0: `cargo nextest run -p mu-core --locked --lib -E 'test(=journal::file::tests::a_backup_of_only_empty_prompts_restores)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --locked --test journal_backup -E 'test(=a_changed_empty_prompt_is_refused)'` (round 5)
-- exit 0: `cargo nextest run -p mu-core --locked --lib -E 'test(=journal::file::tests::a_version_1_backup_loses_its_empty_prompts)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --locked --test journal_migration -E 'test(=a_journal_of_the_format_1_opens)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --locked --test journal_migration -E 'test(=a_journal_of_the_format_2)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --locked --test journal_migration -E 'test(=the_journal_goes_on_after_a_migration)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --locked --test journal_migration -E 'test(=an_empty_journal_of_the_format_1_opens)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --locked --test journal_migration -E 'test(=a_journal_of_the_format_3)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --locked --test journal_migration -E 'test(=the_copy_of_a_migration)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --locked --test journal_migration -E 'test(=the_copy_of_a_file_of_the_format_2)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --locked --test journal_migration -E 'test(=the_copy_outlives_a_restart)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --locked --test journal_migration -E 'test(=the_copy_keeps_the_removed_prompts)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --locked --test journal_migration -E 'test(=the_line_of_a_migration)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --locked --test journal_migration -E 'test(=the_line_of_a_move_from_the_format_2)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --locked --test journal_migration -E 'test(=no_line_for_a_current_file)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --locked --test journal_migration -E 'test(=a_journal_of_the_format_3_with_empty_prompts)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --locked --test journal_migration -E 'test(=the_next_event_after_a_removal)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --locked --test journal_migration -E 'test(=a_search_after_a_removal)'` (round 5)
-- exit 0: `cargo nextest run -p mu-core --locked --lib -E 'test(=journal::migrate::tests::a_journal_of_only_empty_prompts_becomes_empty)'` (round 5)
-- exit 0: `cargo nextest run -p mu-core --locked --lib -E 'test(=journal::migrate::tests::a_journal_of_the_format_1_loses_its_empty_prompts)'` (round 5)
-- exit 0: `cargo nextest run -p mu-core --locked --lib -E 'test(=journal::migrate::tests::a_removal_keeps_the_hash_of_an_anchor_above_zero)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --locked --test journal_migration -E 'test(=a_removal_gives_a_new_journal_id)'` (round 5)
-- exit 0: `cargo nextest run -p mu-core --locked --lib -E 'test(=journal::migrate::tests::a_new_file_that_lacks_a_line_fails_the_comparison)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --locked --test journal_migration -E 'test(=the_line_of_the_server_with_a_removal)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --locked --test migrate -E 'test(=the_line_of_the_verb_with_a_removal)'` (round 5)
-- exit 0: `cargo nextest run -p mu-core --locked --lib -E 'test(=journal::migrate::tests::the_words_of_the_count)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --locked --test journal_migration -E 'test(=the_line_of_a_move_with_no_removal)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --locked --test journal_migration -E 'test(=a_journal_of_a_later_format_stops_the_start)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --locked --test telemetry -E 'test(=span_of_a_migration)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --locked --test telemetry -E 'test(=the_span_of_a_move_from_the_format_2)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --locked --test telemetry -E 'test(=no_migration_span_for_a_current_file)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --locked --test telemetry -E 'test(=the_span_of_a_move_from_the_format_3)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --locked --test telemetry_engine -E 'test(=dropped_prompts_are_counted)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --locked --test telemetry_engine -E 'test(=a_world_with_no_keepalive_counts_no_dropped_prompt)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --locked --test client -E 'test(=a_keepalive_after_a_line_keeps_the_last_row)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --locked --test client -E 'test(=a_keepalive_after_a_prompt_keeps_the_last_row)'` (round 5)
+- exit 0: `cargo nextest run -p mu-config -p mu-model --locked` (round 6)
+- exit 0: `cargo nextest run -p mu-core --test empty_prompt --locked` (round 6)
+- exit 0: `cargo nextest run -p mu-core -p mu-cli --test empty_prompt --test telemetry_engine --locked` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(keeps_the_last_row)'` (round 6)
+- exit 0: `git status --short crates/mu-cli/tests/fixtures` (round 6)
+- exit 0: `cargo nextest run -p mu-core --locked -E 'test(journal::migrate)'` (round 6)
+- exit 0: `cargo nextest run -p mu-core --locked -E 'test(journal)'` (round 6)
+- exit 0: `cargo nextest run -p mu-core --locked -E 'test(the_words_of_the_count)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test journal_migration --test migrate --locked` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test doctor --test migrate --test journal --test telemetry --locked` (round 6)
+- exit 0: `mise run lint:specs` (round 6)
+- exit 0: `cargo nextest run -p mu-core --locked -E 'test(journal::file)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test journal_backup --locked` (round 6)
+- exit 0: `ls .changes/unreleased` (round 6)
+- exit 0: `mise run check` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --locked --test migrate -E 'test(=a_pending_journal_migration)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --locked --test migrate -E 'test(=nothing_pending)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --locked --test migrate -E 'test(=a_journal_of_the_format_1)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --locked --test migrate -E 'test(=a_journal_that_does_not_check)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --locked --test journal -E 'test(=events_outlive_a_restart)'` (round 6)
+- exit 0: `cargo nextest run -p mu-core --locked --lib -E 'test(=journal::file::tests::a_read_of_one_world_after_a_restart)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --locked --test journal -E 'test(=the_journal_id_of_a_file_outlives_a_restart)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --locked --test journal -E 'test(=a_new_file_has_a_new_journal_id)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --locked --test journal -E 'test(=a_memory_journal_has_a_new_journal_id_at_each_start)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --locked --test journal_backup -E 'test(=the_journal_goes_on_after_a_restore)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --locked --test journal -E 'test(=the_check_of_a_restart_reads_the_file)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --locked --test journal -E 'test(=a_missing_directory_passes_the_check)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --locked --test journal -E 'test(=an_older_format_passes_the_check)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --locked --test journal -E 'test(=the_format_2_passes_the_check)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --locked --test journal -E 'test(=a_later_format_fails_the_check)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --locked --test journal -E 'test(=the_format_3_passes_the_check)'` (round 6)
+- exit 0: `cargo nextest run -p mu-core --locked --test empty_prompt -E 'test(=a_keepalive_of_only_a_color_code_gives_no_event)'` (round 6)
+- exit 0: `cargo nextest run -p mu-core --locked --test empty_prompt -E 'test(=a_prompt_of_only_spaces_gives_no_event)'` (round 6)
+- exit 0: `cargo nextest run -p mu-core --locked --test empty_prompt -E 'test(=a_part_of_an_escape_sequence_gives_no_event)'` (round 6)
+- exit 0: `cargo nextest run -p mu-core --locked --test empty_prompt -E 'test(=visible_text_after_a_keepalive_gives_one_prompt)'` (round 6)
+- exit 0: `cargo nextest run -p mu-core --locked --test empty_prompt -E 'test(=a_prompt_of_a_control_character_gives_an_event)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --locked --test doctor -E 'test(=a_journal_of_an_older_format)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --locked --test doctor -E 'test(=a_journal_of_a_later_format)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --locked --test doctor -E 'test(=a_file_that_is_not_a_journal)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --locked --test doctor -E 'test(=a_current_journal)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --locked --test doctor -E 'test(=a_server_with_a_memory_journal)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --locked --test doctor -E 'test(=a_memory_journal_with_no_server)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --locked --test doctor -E 'test(=a_fix_of_an_old_journal)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --locked --test doctor -E 'test(=a_fix_of_an_open_socket_directory)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --locked --test doctor -E 'test(=a_problem_that_no_fix_solves)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --locked --test journal_backup -E 'test(=restore_into_a_new_journal)'` (round 6)
+- exit 0: `cargo nextest run -p mu-core --locked --lib -E 'test(=journal::file::tests::the_journal_goes_on_after_a_restore)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --locked --test journal_backup -E 'test(=a_restored_world_keeps_its_key)'` (round 6)
+- exit 0: `cargo nextest run -p mu-server --locked --test host -E 'test(=a_restore_ends_the_streams)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --locked --test journal_backup -E 'test(=a_restore_of_a_backup_with_empty_prompts)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --locked --test journal_backup -E 'test(=a_restore_that_leaves_out_one_prompt)'` (round 6)
+- exit 0: `cargo nextest run -p mu-core --locked --lib -E 'test(=journal::file::tests::a_backup_of_only_empty_prompts_restores)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --locked --test journal_backup -E 'test(=a_changed_empty_prompt_is_refused)'` (round 6)
+- exit 0: `cargo nextest run -p mu-core --locked --lib -E 'test(=journal::file::tests::a_version_1_backup_loses_its_empty_prompts)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --locked --test journal_migration -E 'test(=a_journal_of_the_format_1_opens)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --locked --test journal_migration -E 'test(=a_journal_of_the_format_2)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --locked --test journal_migration -E 'test(=the_journal_goes_on_after_a_migration)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --locked --test journal_migration -E 'test(=an_empty_journal_of_the_format_1_opens)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --locked --test journal_migration -E 'test(=a_journal_of_the_format_3)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --locked --test journal_migration -E 'test(=the_copy_of_a_migration)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --locked --test journal_migration -E 'test(=the_copy_of_a_file_of_the_format_2)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --locked --test journal_migration -E 'test(=the_copy_outlives_a_restart)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --locked --test journal_migration -E 'test(=the_copy_keeps_the_removed_prompts)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --locked --test journal_migration -E 'test(=the_line_of_a_migration)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --locked --test journal_migration -E 'test(=the_line_of_a_move_from_the_format_2)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --locked --test journal_migration -E 'test(=no_line_for_a_current_file)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --locked --test journal_migration -E 'test(=a_journal_of_the_format_3_with_empty_prompts)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --locked --test journal_migration -E 'test(=the_next_event_after_a_removal)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --locked --test journal_migration -E 'test(=a_search_after_a_removal)'` (round 6)
+- exit 0: `cargo nextest run -p mu-core --locked --lib -E 'test(=journal::migrate::tests::a_journal_of_only_empty_prompts_becomes_empty)'` (round 6)
+- exit 0: `cargo nextest run -p mu-core --locked --lib -E 'test(=journal::migrate::tests::a_journal_of_the_format_1_loses_its_empty_prompts)'` (round 6)
+- exit 0: `cargo nextest run -p mu-core --locked --lib -E 'test(=journal::migrate::tests::a_removal_keeps_the_hash_of_an_anchor_above_zero)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --locked --test journal_migration -E 'test(=a_removal_gives_a_new_journal_id)'` (round 6)
+- exit 0: `cargo nextest run -p mu-core --locked --lib -E 'test(=journal::migrate::tests::a_new_file_that_lacks_a_line_fails_the_comparison)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --locked --test journal_migration -E 'test(=the_line_of_the_server_with_a_removal)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --locked --test migrate -E 'test(=the_line_of_the_verb_with_a_removal)'` (round 6)
+- exit 0: `cargo nextest run -p mu-core --locked --lib -E 'test(=journal::migrate::tests::the_words_of_the_count)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --locked --test journal_migration -E 'test(=the_line_of_a_move_with_no_removal)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --locked --test journal_migration -E 'test(=a_journal_of_a_later_format_stops_the_start)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --locked --test telemetry -E 'test(=span_of_a_migration)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --locked --test telemetry -E 'test(=the_span_of_a_move_from_the_format_2)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --locked --test telemetry -E 'test(=no_migration_span_for_a_current_file)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --locked --test telemetry -E 'test(=the_span_of_a_move_from_the_format_3)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --locked --test telemetry_engine -E 'test(=dropped_prompts_are_counted)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --locked --test telemetry_engine -E 'test(=a_world_with_no_keepalive_counts_no_dropped_prompt)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --locked --test client -E 'test(=a_keepalive_after_a_line_keeps_the_last_row)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --locked --test client -E 'test(=a_keepalive_after_a_prompt_keeps_the_last_row)'` (round 6)
 
 ## Dropped
 
@@ -252,23 +251,10 @@ None.
 
 ## Lens notes
 
-- verify: Each read check of the tasks 1.5, 2.7 and 3.3 holds at head, and apply.json lists no open task.
-- verify: a_journal_of_the_format_1 of crates/mu-cli/tests/migrate.rs reads the range of the Hello and no event. a_journal_of_the_format_1_opens of crates/mu-cli/tests/journal_migration.rs reads the five events, but after a move by the server start.
-- verify: R-14 is deferred. Its test passed in the verification runs of this round. Its one wait is for the serving line of the server under test, so the read shows no order of events that fails it with correct code. The bound of that wait is 20 seconds.
-- verify: The wait of crates/mu-core/tests/empty_prompt.rs holds now: the game sends the second request only after the refusal of the first one, and the session finishes the read with the prompt before it reads that request. The helper counts the refusals of the second option on the whole connection, and the fake game moves its cursor past each match. So the race of R-13 is gone.
-- verify: The runs of the_journal_id_of_a_file_outlives_a_restart and a_journal_of_the_format_1 (R-15 and R-14) exit with 0 at this head.
-- verify: The unchanged test a_server_with_a_memory_journal runs the doctor with MU_JOURNAL_KIND=memory from test_env, so alone it does not show that the doctor asks the server. The test the_variables_of_the_paths_with_a_server does: it fails if the doctor takes the variables and not the journal of the server.
-- verify: No doctor test asserts the words `no command fixes it` for a later format or for a file that is not a journal. The scenarios do not ask for them, and lines 233 and 240 of crates/mu-cli/src/doctor_verb.rs write them.
-- verify: The tests of this batch share no journal, socket or server: each has its own temporary directory. The shared XDG_DATA_HOME of test_env gets no file from them, because each doctor test that clears MU_JOURNAL_KIND names its own --journal-file.
-- verify: This batch read the diff of doctor.rs, support/mod.rs, migrate_verb.rs and the journal migration with its unit tests, and content_of and compare in file.rs. It did not read the session, restore, telemetry and client parts, which serve requirements of other batches.
-- verify: The last commit adds a server log line for a restore that leaves out prompts (crates/mu-server/src/service.rs:1092). No scenario asks for it, D9 names only the line of the verb, and no test covers it. The proposal says that no log line names a dropped prompt, but D3 gives that rule for the keepalives of a running game. So this is no drift from a decision, and no requirement breaks.
-- verify: The doc comment of remove_new in crates/mu-core/src/journal/file.rs:915 sits above remove_logged. It is in no changed line of this change and has no effect.
-- verify: unlisted-edge: a journal file whose WAL holds frames, in a move that the comparison refuses. migrate copies the WAL into the old file before it makes the new one (migrate.rs:325), so the main file has other bytes than before the run, but it holds each old event and hash. The order is older than this change, and only a wrong removal reaches it.
-- verify: No single test runs a move that removes exactly one prompt and reads its line. The row of that scenario rests on the unit test of the words and on the test of the line with three prompts.
-- verify: The other batches grade the rest of the requirements. This batch read D3 and D9 in full, and D1, D2, D4 and D7 only where the span and the metric depend on them.
-- verify: The wait of prompts_of in crates/mu-cli/tests/telemetry_engine.rs holds: the session handles the prompts and writes their counters before it records the line `the end`, which the test waits for.
-- verify: The waits of last_row_after hold. The second WONT 99 proves that the session finished each read before it, the keepalive included. The mark of beta/bryn comes from a later event of the same stream, and the pseudo-terminal shows only whole frames.
-- verify: The test of the visible prompt compares with `HP 10>` and not with `HP 10> `, because a screen row cannot show the trailing space apart from blank cells.
+- verify: R-16 is gone. Setup::start in crates/mu-cli/tests/telemetry.rs:96-101 now calls server.up after welcome. up (support/process.rs:393) polls ListWorlds until the world is connected. The session sets that state at session.rs:1602, after the stream is open and the login line is out, and from then on it takes a line. So an old greeting in a journal file no longer ends the wait.
+- verify: R-17 is gone. D9 of design.md now records the log line of a restore, with the count, the new journal id and the reason, and counts four lines. crates/mu-server/src/service.rs:1091-1097 does what D9 says, and a_restore_of_a_backup_with_empty_prompts in crates/mu-cli/tests/journal_backup.rs:460-465 waits for that line on stderr.
+- verify: proposal.md still says that no warning and no log line names a dropped prompt. Read with the counter of D3, it is about the prompts that the running server drops, and that holds. A reader can take it to cover a restore too, which D9 now logs.
+- verify: The round names no requirement to grade, so requirements and matrix are empty, and the earlier grades stay. Only the two rows and the lines of their fixes were judged.
 
 ## Ledger
 
@@ -289,8 +275,8 @@ None.
 | R-13 | 3 | 4 | blocker | in-change | false-test | ["path","crates/mu-core/tests/empty_prompt.rs",44] | resolved | resolved in round 4 from fixed 4cbd96a26e2d027aac118fe63e56864b84deabec | 3 |  |  | The helper `played` waits for any refusal of the option 99. The two keepalive tests send that request twice, before and after the last text, so the first refusal already ends the wait. The next step needs the session to have recorded the last text in the journal, and nothing proves that. Order that fails with correct code: the fake game records the first WONT 99, the test task wakes and reads the journal, and only then the session reads `Cato nods.` or `Name: `. The journal then lacks that line or prompt. |
 | R-14 | 3 | 3 | blocker | in-change | unmet-requirement | ["artifact",["review","verification-failed"],"A journal of the format 1: crates/mu-cli/tests/migrate.rs: a_journal_of_the_format_1"] | deferred | ticket: https://github.com/seanb4t/mu-portal/issues/731; reason: mu exited early with no output in 2 of 72 single runs while several cargo commands ran at once. Both tests pass at the current commit. The cause is not known, so a follow-up issue holds it. |  | operator override |  | covered row 'A journal of the format 1' failed its verification run |
 | R-15 | 3 | 3 | blocker | in-change | unmet-requirement | ["artifact",["review","verification-failed"],"The journal id of a file outlives a restart: crates/mu-cli/tests/journal.rs: the_journal_id_of_a_file_outlives_a_restart"] | deferred | ticket: https://github.com/seanb4t/mu-portal/issues/731; reason: mu exited early with no output in 2 of 72 single runs while several cargo commands ran at once. Both tests pass at the current commit. The cause is not known, so a follow-up issue holds it. |  | operator override |  | covered row 'The journal id of a file outlives a restart' failed its verification run |
-| R-16 | 5 | 5 | blocker | in-change | false-test | ["path","crates/mu-cli/tests/telemetry.rs",926] | fixed | e797325babc65a5610b7d7e031e27253a60be80c | 5 |  | severity? should-fix 0.65 | The span tests of a move, with the new the_span_of_a_move_from_the_format_3, send `hello` after a wait that the old journal already satisfies. `welcome` reads the stream from event 1 to the line `Welcome, aria.` of alpha/aria, and each fixture holds that line as event 1. The send needs the session of alpha/aria to be connected, and nothing proves that. Order that fails with correct code: the server writes its serving line and spawns the connect of the worlds, the test reads the old event 1 and calls Send, the session is still down or connecting and answers NotConnected, and the unwrap in `run` panics. A loaded host makes this order more likely. |
-| R-17 | 5 | 5 | should-fix | in-change | drift | ["path","crates/mu-server/src/service.rs",1093] | fixed | e797325babc65a5610b7d7e031e27253a60be80c | 5 |  |  | The server writes a warning line that names the count of the prompts that a restore left out. D9 gives a restore one output, the second line of the verb, and counts three lines that use the words. The proposal says that no warning names a dropped prompt. No artifact records the fourth line. |
+| R-16 | 5 | 6 | blocker | in-change | false-test | ["path","crates/mu-cli/tests/telemetry.rs",926] | resolved | resolved in round 6 from fixed e797325babc65a5610b7d7e031e27253a60be80c | 5 |  | severity? should-fix 0.65 | The span tests of a move, with the new the_span_of_a_move_from_the_format_3, send `hello` after a wait that the old journal already satisfies. `welcome` reads the stream from event 1 to the line `Welcome, aria.` of alpha/aria, and each fixture holds that line as event 1. The send needs the session of alpha/aria to be connected, and nothing proves that. Order that fails with correct code: the server writes its serving line and spawns the connect of the worlds, the test reads the old event 1 and calls Send, the session is still down or connecting and answers NotConnected, and the unwrap in `run` panics. A loaded host makes this order more likely. |
+| R-17 | 5 | 6 | should-fix | in-change | drift | ["path","crates/mu-server/src/service.rs",1093] | resolved | resolved in round 6 from fixed e797325babc65a5610b7d7e031e27253a60be80c | 5 |  |  | The server writes a warning line that names the count of the prompts that a restore left out. D9 gives a restore one output, the second line of the verb, and counts three lines that use the words. The proposal says that no warning names a dropped prompt. No artifact records the fourth line. |
 
 ## Reviewed files
 
@@ -307,11 +293,11 @@ None.
 | crates/mu-cli/tests/fixtures/journal-format-3-prompts.db.hex | 2dbd19204bfb96a20780d0455e4d7f4c8677f02c | sha256:0e4bc7d9329a70854f9b80b144abd134f6a6ffccecc6fd2702c79553a13e61a8 |
 | crates/mu-cli/tests/fixtures/journal-format-3.db.hex | 48adc1508d91280e56cc55fe37df9dc4ea04891d | sha256:ad698b6d730b7d98d64a5d3f9e92edd10219caad33350ea8497f77463224f9d5 |
 | crates/mu-cli/tests/journal.rs | 8fec86e8d6ed1076625ddaef89fe2f175488d25d | sha256:650fc4332674677cd862dc88d5601140a31efa12663cf8b1744f68496de043d8 |
-| crates/mu-cli/tests/journal_backup.rs | 3b158ff948ad22c3023d424bc312efbc2f1e81ac | sha256:173029b452b2f68260006e1f5190c85534597cd5bf4e60bda30db46ccb3860f6 |
+| crates/mu-cli/tests/journal_backup.rs | e27fd51aac435d09c38951ad924447623634befb | sha256:bd08bc906af21d9cf4b14f71417353b934dd2c140a91e2e8341330682f15d0c8 |
 | crates/mu-cli/tests/journal_migration.rs | 9f0d41486daeb63908106e3705d42ce7e073b6c8 | sha256:f0fde964a4e448be19a518917acdb9f98575fc91eb695ad9cdfd61d07bf5a8b1 |
 | crates/mu-cli/tests/migrate.rs | 85bf466e83b6954d8995507e2eb829b1fe77070f | sha256:d123d1cf749d4c8cdc168470f764e145108a482bbc4b91df3471ce9d30483ef7 |
 | crates/mu-cli/tests/support/mod.rs | 7184382fe47c0166c4282990ce9ad011ef78d0b0 | sha256:7cc08f9ab78cad987688b078dce1bb28d7873e89a9f6e134d38bac3ae42549bf |
-| crates/mu-cli/tests/telemetry.rs | fd7dc2425198036bbf9104c953752ee56c5048ae | sha256:1ab9023ee808ccf03bc3feee6cdca9cc730424219300c4ff08a96bfc6878d81a |
+| crates/mu-cli/tests/telemetry.rs | 2658cc8370569d72bdcad5fa9e458969754fce83 | sha256:419079ed4ae12391741ce1415b253d0ef39b4cfe49a1f46ffaf5ec19e5cddf30 |
 | crates/mu-cli/tests/telemetry_engine.rs | 58d1414314b484e769740c55b456cb31e659cfb9 | sha256:93ebd668cd800df4ba5a0d74db9ea53a7644fc75dd005d8dab8fd7499f42aa76 |
 | crates/mu-config/src/ansi.rs | 9d5c179d39c34547e9c555238231f6ea9b9efba8 | sha256:9a31e7ea01b850e0106366fb43a35226d470182e912a224990b1d5f75f925cfe |
 | crates/mu-config/tests/ansi.rs | effd94978e641fc79b028c290bc7d1a87fe0dc77 | sha256:aba8fee4598fdf78925454dc402510c2996801ad18cb8a768f8aa458914f6754 |
@@ -335,7 +321,7 @@ None.
 | docs/src/content/docs/guides/telemetry.md | f6173d670fa4fd746175e288b7b39f0d88cc5a6a | sha256:81bada222d6b49269402657ee31e5b683ba0e88871e367b0db4cc49ba7c47b6a |
 | openspec/changes/empty-prompt/.openspec.yaml | 3ffdb0f8b171bf5f0889ddb563fa306ff96207de |  |
 | openspec/changes/empty-prompt/clarify.md | 6e78d7f3d1a614f1d4b4b19bc44f01868e4697b6 |  |
-| openspec/changes/empty-prompt/design.md | 52e7eea36343ba51e652d2d19a7c8b9904d07f84 |  |
+| openspec/changes/empty-prompt/design.md | 11bb36a072d7f721cfafa483a2f26a87950a4cd4 |  |
 | openspec/changes/empty-prompt/explore.md | 00783c5ff0b7c77c651ac2c0808cc8f1d19ebf19 |  |
 | openspec/changes/empty-prompt/proposal.md | c0dd8013ca740e497cda411170954c7e32800943 |  |
 | openspec/changes/empty-prompt/specs/data-migration/spec.md | a5e38e0c6572559d4190d78c4c354579f4f6436a |  |
