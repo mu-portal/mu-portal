@@ -206,6 +206,9 @@ impl Model {
             self.panes
                 .follow(&self.core, info, &self.theme, &self.caps, pictures);
         }
+        let shown: std::collections::HashSet<PaneId> =
+            self.seen.panes.iter().map(|info| info.id).collect();
+        self.panes.retain(|id| shown.contains(&id));
         let loads = last.loads != self.seen.loads;
         if loads {
             self.leave_edits();

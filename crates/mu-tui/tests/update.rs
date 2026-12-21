@@ -5859,6 +5859,35 @@ fn the_leader_steps_a_tab() {
     );
 }
 
+/// The layout with the output `pages` of the group `player`, at `width` of the screen.
+fn pages_at(model: &mut Client, width: &str) {
+    let place = format!("output as pages right of main, {width}");
+    with_layouts(
+        model,
+        &[
+            "output",
+            "editor below main",
+            &place,
+            "[outputs.pages]",
+            r#"show = ["pages"]"#,
+            r#"group = "player""#,
+        ],
+        &[],
+    );
+}
+
+#[test]
+fn a_new_layout_drops_the_state_of_each_tab() {
+    let mut model = model();
+    pages_at(&mut model, "60%");
+    page_line(&mut model, "alpha/aria", "Bob pages: hi", &["Bob"]);
+    let pages = block("pages");
+    let bob = model.tabs_of_block(&pages)[1].pane;
+    assert!(model.pane(bob).is_some());
+    pages_at(&mut model, "50%");
+    assert!(model.pane(bob).is_none());
+}
+
 #[test]
 fn a_click_on_a_tab_after_a_wide_name() {
     let mut model = model();
