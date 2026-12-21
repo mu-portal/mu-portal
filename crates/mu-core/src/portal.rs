@@ -133,6 +133,7 @@ impl WorldSetup {
             keepalive: self.world.keepalive,
             anti_idle: self.world.anti_idle,
             line_break: self.world.line_break,
+            quit_pattern: self.world.quit_pattern,
             reconnect: self.world.reconnect,
             hooks: self.hooks,
             notes: self.notes,

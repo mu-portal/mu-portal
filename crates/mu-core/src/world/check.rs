@@ -2,7 +2,7 @@
 //! [`Login::new`](super::Login::new), [`Keepalive::new`](super::Keepalive::new),
 //! [`AntiIdle::new`](super::AntiIdle::new),
 //! [`LineBreak::new`](super::LineBreak::new), [`MatchKib::new`](super::MatchKib::new),
-//! [`Names::new`](super::Names::new) and [`Quote::new`](super::Quote::new) run the same checks
+//! [`QuitPattern::new`](super::QuitPattern::new), [`Names::new`](super::Names::new) and [`Quote::new`](super::Quote::new) run the same checks
 //! of their values.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -14,8 +14,8 @@ use crate::secret::SecretRef;
 use crate::tls::Fingerprint;
 
 use super::error::{ConfigError, FieldError};
-use super::layer::{Layer, LayerFields, Trust, WhoFields};
-use super::{MatchKib, Quote};
+use super::layer::{Layer, LayerFields, ReconnectFields, Trust, WhoFields};
+use super::{MatchKib, QuitPattern, Quote};
 
 /// The text of a `login.secret` that names a secret of the server itself.
 pub(crate) const SERVER_SECRET: &str =
@@ -29,6 +29,9 @@ const MAX_FIRST_WAIT: u32 = 3_600;
 
 /// The highest value of `reconnect.max`: one day.
 const MAX_WAIT: u32 = 86_400;
+
+/// The highest value of `reconnect.secret_factor`.
+const MAX_SECRET_FACTOR: u32 = 10;
 
 /// The highest value of `reconnect.attempts`.
 const MAX_ATTEMPTS: u32 = 10_000;
@@ -377,29 +380,37 @@ pub(crate) fn quote_exclude(patterns: &[String]) -> Result<Vec<Regex>, FieldErro
 }
 
 /// Checks the ranges of the fields of a reconnect.
-pub(crate) fn check_reconnect(
-    initial: Option<u32>,
-    max: Option<u32>,
-    attempts: Option<u32>,
-) -> Result<(), FieldError> {
+pub(crate) fn check_reconnect(fields: &ReconnectFields) -> Result<(), FieldError> {
     for (field, value, range, message) in [
         (
             "reconnect.initial",
-            initial,
+            fields.initial,
             1..=MAX_FIRST_WAIT,
             "must be from 1 to 3600",
         ),
         (
             "reconnect.max",
-            max,
+            fields.max,
             1..=MAX_WAIT,
             "must be from 1 to 86400",
         ),
         (
             "reconnect.attempts",
-            attempts,
+            fields.attempts,
             0..=MAX_ATTEMPTS,
             "must be from 0 to 10000",
+        ),
+        (
+            "reconnect.secret_factor",
+            fields.secret_factor,
+            1..=MAX_SECRET_FACTOR,
+            "must be from 1 to 10",
+        ),
+        (
+            "reconnect.secret_max",
+            fields.secret_max,
+            1..=MAX_WAIT,
+            "must be from 1 to 86400",
         ),
     ] {
         if value.is_some_and(|value| !range.contains(&value)) {
@@ -440,6 +451,9 @@ fn check_fields(fields: &LayerFields) -> Result<(), FieldError> {
     if let Some(line_break) = &fields.line_break {
         check_line_break(line_break)?;
     }
+    if let Some(pattern) = &fields.quit_pattern {
+        QuitPattern::new(pattern)?;
+    }
     if let Some(kib) = fields.match_kib {
         check_match_kib(kib)?;
     }
@@ -467,7 +481,7 @@ fn check_fields(fields: &LayerFields) -> Result<(), FieldError> {
         check_anti_idle(anti_idle.command.as_deref(), anti_idle.seconds)?;
     }
     if let Some(reconnect) = &fields.reconnect {
-        check_reconnect(reconnect.initial, reconnect.max, reconnect.attempts)?;
+        check_reconnect(reconnect)?;
     }
     if let Some(names) = &fields.names {
         check_name_commands(names.commands.as_deref().unwrap_or_default())?;

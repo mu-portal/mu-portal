@@ -7,10 +7,10 @@ use std::time::Duration;
 use mu_core::telnet::{IAC, NOP};
 use mu_core::world::{LayerOrigin, Script};
 use mu_core::{
-    AntiIdle, AntiIdleMode, Command, DEPTH_LIMIT, Envelope, Event, EventKind, Framer, Handler,
-    Hook, HookAction, IDLE_LINE_BREAK_ERROR, Inbound, Keepalive, LineBreak, LineFramer, LuaHost,
-    MemoryJournal, Note, Origin, PlayerLine, Portal, Reconnect, ResolvedWorld, Secret, Source,
-    WorldSetup, WorldState, WorldStatus,
+    AntiIdle, AntiIdleMode, Backoff, Command, DEPTH_LIMIT, Envelope, Event, EventKind, Framer,
+    Handler, Hook, HookAction, IDLE_LINE_BREAK_ERROR, Inbound, Keepalive, LineBreak, LineFramer,
+    LuaHost, MemoryJournal, Note, Origin, PlayerLine, Portal, QuitPattern, Reconnect,
+    ResolvedWorld, Secret, Source, WorldSetup, WorldState, WorldStatus,
 };
 use mu_fake_server::{FakeGame, FakeTransport, ScriptedGame};
 
@@ -1194,4 +1194,71 @@ async fn a_load_note_is_a_script_error_at_the_start() {
         "{}",
         errors[0].text
     );
+}
+
+/// The setup of `alpha/aria` with the quit pattern `^quit$` in any case and a reconnect, on a
+/// game that closes the connection after the line `last`.
+fn quit_setup(greeting: &str, last: &str) -> WorldSetup {
+    let game = ScriptedGame::new(
+        mu_fake_server::Script::new()
+            .send(greeting)
+            .wait_for(format!("{last}\r\n"))
+            .close(),
+    );
+    let world = ResolvedWorld {
+        autoconnect: true,
+        quit_pattern: Some(QuitPattern::new("(?i)^quit$").unwrap()),
+        reconnect: Reconnect::Backoff(Backoff::new(1, 60, 30).unwrap()),
+        ..ResolvedWorld::new(id("alpha/aria"))
+    };
+    WorldSetup::new(world, None, Arc::new(game))
+}
+
+/// The state of `alpha/aria` after its first disconnect event.
+async fn state_after_drop(portal: &Portal) -> WorldState {
+    wait_event(portal, |event| event.kind == EventKind::Disconnected).await;
+    portal.state(&id("alpha/aria")).unwrap().borrow().state
+}
+
+/// The state after the player types `typed` and the game closes the connection, with an input
+/// function that changes `typed` to `last`.
+async fn state_after_input(typed: &str, last: &str) -> WorldState {
+    let script =
+        format!("mu.on_input(function(line) if line == '{typed}' then return '{last}' end end)");
+    let (host, notes) = lua_host(&[("a", &script)]);
+    assert_eq!(notes, []);
+    let (portal, _) = broken_world(quit_setup("", last).with_hook(host)).await;
+    sent(&portal, typed).await.unwrap();
+    state_after_drop(&portal).await
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_alias_quits() {
+    assert_eq!(
+        state_after_input("q", "QUIT").await,
+        WorldState::Disconnected
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_script_changes_the_quit_command() {
+    assert_eq!(
+        state_after_input("quit", "say bye").await,
+        WorldState::Reconnecting
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_handler_quits() {
+    let quits = on(|event| {
+        if event.kind == EventKind::Line && event.text == "Good night." {
+            vec![send("alpha/aria", "QUIT")]
+        } else {
+            Vec::new()
+        }
+    });
+    let setup = quit_setup("Good night.\r\n", "QUIT").with_handler(quits);
+    let portal = portal(vec![setup], Vec::new());
+    portal.connect_at_start().await;
+    assert_eq!(state_after_drop(&portal).await, WorldState::Disconnected);
 }

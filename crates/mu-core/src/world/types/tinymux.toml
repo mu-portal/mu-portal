@@ -1,5 +1,6 @@
 charset = "utf-8"
 line_break = "%r"
+quit_pattern = '(?i)^quit$'
 
 [login]
 template = "connect {login} {password}"

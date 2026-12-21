@@ -170,6 +170,31 @@ pub enum SecretError {
         /// What failed.
         cause: String,
     },
+    /// The store refuses the read until a person changes something. The cause is a text of the
+    /// store that holds no value.
+    #[error("{reference}: {cause}")]
+    Refused {
+        /// The reference of the read.
+        reference: SecretRef,
+        /// Why the store refuses.
+        cause: String,
+    },
+}
+
+impl SecretError {
+    /// Whether only a person can repair the cause, so a later read with no change fails too.
+    #[must_use]
+    pub fn needs_person(&self) -> bool {
+        match self {
+            Self::Missing(_)
+            | Self::Empty(_)
+            | Self::NotUnicode(_)
+            | Self::Unmaskable(_)
+            | Self::LineBreak(_)
+            | Self::Refused { .. } => true,
+            Self::TimedOut(_) | Self::Store { .. } => false,
+        }
+    }
 }
 
 /// A password that the server must not store.
@@ -316,7 +341,12 @@ impl fmt::Debug for SecretSource {
     }
 }
 
-fn check_password(password: &str, reference: &SecretRef) -> Result<(), SecretError> {
+/// Refuses the value `password` of `reference` for the causes of [`check_new_password`].
+///
+/// # Errors
+///
+/// A [`SecretError`] that names the reference.
+pub fn check_password(password: &str, reference: &SecretRef) -> Result<(), SecretError> {
     check_new_password(password).map_err(|bad| match bad {
         BadPassword::Empty => SecretError::Empty(reference.clone()),
         BadPassword::LineBreak => SecretError::LineBreak(reference.clone()),
