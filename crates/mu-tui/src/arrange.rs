@@ -279,6 +279,55 @@ fn drop_target(solved: &Solved, from: &BlockId, column: u16, row: u16) -> Option
     Some((pane.clone(), drop_at(pane.area, column, row)))
 }
 
+/// The cells of the edge of `from` on `side` that `other` lies along, if `other` is beside `from`
+/// on that side with at most one cell between them. That cell is a rule or a divider.
+fn edge_cells(from: Area, other: Area, side: Side) -> u16 {
+    let shared = |start: u16, len: u16, other_start: u16, other_len: u16| {
+        (start + len)
+            .min(other_start + other_len)
+            .saturating_sub(start.max(other_start))
+    };
+    let rows = shared(from.y, from.height, other.y, other.height);
+    let columns = shared(from.x, from.width, other.x, other.width);
+    let (gap, cells) = match side {
+        Side::Left => (from.x.checked_sub(other.x + other.width), rows),
+        Side::Right => (other.x.checked_sub(from.x + from.width), rows),
+        Side::Above => (from.y.checked_sub(other.y + other.height), columns),
+        Side::Below => (other.y.checked_sub(from.y + from.height), columns),
+    };
+    if gap.is_some_and(|gap| gap <= 1) {
+        cells
+    } else {
+        0
+    }
+}
+
+/// The neighbor of `pane` on `side`: of the panes of `solved` that touch it on that side, the one
+/// along the most cells of that edge, and of two with the same count the one whose first block
+/// comes first in `order`, the blocks in the order of their slots.
+pub(crate) fn neighbor<'a>(
+    solved: &'a Solved,
+    order: &[Block],
+    pane: &Placed,
+    side: Side,
+) -> Option<&'a Placed> {
+    let place = |pane: &Placed| {
+        let first = pane.blocks.first()?;
+        order.iter().position(|block| block.id == first.id)
+    };
+    solved
+        .panes
+        .iter()
+        .map(|other| (edge_cells(pane.area, other.area, side), other))
+        .filter(|(cells, _)| *cells > 0)
+        .max_by(|(cells, pane), (other_cells, other)| {
+            cells
+                .cmp(other_cells)
+                .then_with(|| place(other).cmp(&place(pane)))
+        })
+        .map(|(_, other)| other)
+}
+
 /// The change of `layout` that places `pick` with `place`.
 fn place_change(layout: &Layout, pick: &Pick, place: Place) -> Option<Change> {
     let kind = match pick {
@@ -431,6 +480,38 @@ impl Arrange {
         self.change(layout, change)
     }
 
+    /// Places the pick on `side` of the second block. With no second block, a block of the
+    /// screen goes to that side of `neighbor`, the block in front of its neighbor there. A side
+    /// with no neighbor changes nothing, and neither does a new block, which has no pane.
+    fn place_on(
+        &mut self,
+        layout: &Layout,
+        side: Side,
+        neighbor: Option<BlockId>,
+    ) -> Option<Layout> {
+        let beside = |anchor| Place::Beside {
+            side,
+            anchors: vec![anchor],
+        };
+        if self.second.is_some() {
+            return self.place(layout, beside);
+        }
+        let pick = self.picked.as_ref()?;
+        let Pick::Shown(id) = pick else {
+            self.message = Some(format!(
+                "{} is a new block, so name a second block with its mark first",
+                pick.id()
+            ));
+            return None;
+        };
+        let Some(neighbor) = neighbor else {
+            self.message = Some(format!("no pane is {} {id}", side.words()));
+            return None;
+        };
+        let change = place_change(layout, pick, beside(neighbor))?;
+        self.change(layout, change)
+    }
+
     /// Makes the picked block larger or smaller by `steps` steps. `borders` are the borders of
     /// the screen.
     fn size(&mut self, layout: &Layout, borders: &[Border], steps: i32) -> Option<Layout> {
@@ -573,12 +654,27 @@ impl Model {
         crate::update::run_entry(self, entry, None)
     }
 
+    /// The block in front of the neighbor on `side` of the pane of the picked block.
+    fn neighbor_front(&self, side: Side) -> Option<BlockId> {
+        let Some(Pick::Shown(id)) = self.edits.arrange()?.picked.as_ref() else {
+            return None;
+        };
+        let solved = crate::geometry::solved_now(self);
+        let pane = solved.pane_of(id)?;
+        let other = neighbor(&solved, &shown(self.layout()), pane, side)?;
+        crate::geometry::front(self, other).map(|block| block.id.clone())
+    }
+
     /// Runs one step of arrange mode. The screen shows its result, and only
     /// [`ArrangeAct::Save`] saves it.
     pub(crate) fn arrange_act(&mut self, step: ArrangeAct) {
         let borders = match step {
             ArrangeAct::Grow | ArrangeAct::Shrink => crate::geometry::solved_now(self).borders,
             _ => Vec::new(),
+        };
+        let neighbor = match step {
+            ArrangeAct::Place(side) => self.neighbor_front(side),
+            _ => None,
         };
         let layout = &self.seen.layout.layout;
         let Some(mode) = self.edits.arrange_mut() else {
@@ -595,10 +691,7 @@ impl Model {
                 self.edits.take_arrange();
                 return self.end_edit(false);
             }
-            ArrangeAct::Place(side) => mode.place(layout, |second| Place::Beside {
-                side,
-                anchors: vec![second],
-            }),
+            ArrangeAct::Place(side) => mode.place_on(layout, side, neighbor),
             ArrangeAct::Stack => mode.place(layout, Place::With),
             ArrangeAct::Grow => mode.size(layout, &borders, 1),
             ArrangeAct::Shrink => mode.size(layout, &borders, -1),

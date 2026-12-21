@@ -49,10 +49,15 @@ fn laptop_with(lines: &[&str]) -> Client {
     app
 }
 
-fn draw_sized(app: &mut Client, width: u16) -> Buffer {
-    let mut terminal = Terminal::new(TestBackend::new(width, 24)).unwrap();
+/// A screen of `width` columns and `height` rows.
+fn draw_at(app: &mut Client, width: u16, height: u16) -> Buffer {
+    let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
     terminal.draw(|frame| view(app, frame)).unwrap();
     terminal.backend().buffer().clone()
+}
+
+fn draw_sized(app: &mut Client, width: u16) -> Buffer {
+    draw_at(app, width, 24)
 }
 
 /// An 80 by 24 screen.
@@ -88,9 +93,20 @@ fn keys(app: &mut Client, keys: &str) {
 
 /// Starts arrange mode with Alt+L.
 fn arrange(app: &mut Client) {
+    arrange_at(app, 80, 24);
+}
+
+/// Starts arrange mode with Alt+L on a screen of `width` columns and `height` rows.
+fn arrange_at(app: &mut Client, width: u16, height: u16) -> Buffer {
+    draw_at(app, width, height);
     assert_eq!(key(app, KeyCode::Char('l'), Modifiers::ALT), []);
     assert!(app.arranges());
-    draw(app);
+    draw_at(app, width, height)
+}
+
+/// The text of the last row of an 80 by 24 screen.
+fn last_row(app: &mut Client) -> String {
+    rows(app)[23].clone()
 }
 
 fn mouse(app: &mut Client, kind: MouseEventKind, column: u16, row: u16) -> Vec<Effect> {
@@ -211,6 +227,81 @@ fn a_refused_stack() {
     assert_eq!(app.layout().lines(), DEFAULT[..4]);
     let rows = rows(&mut app);
     assert!(rows[23].contains("editor"), "{rows:?}");
+}
+
+#[test]
+fn past_the_neighbor_on_the_left() {
+    let mut app = laptop_with(sidebar_lines());
+    arrange(&mut app);
+    keys(&mut app, "ch");
+    let lines = app.layout().lines();
+    assert!(
+        lines
+            .iter()
+            .any(|line| line.starts_with("output as notices left of main")),
+        "{lines:?}"
+    );
+    // With no pick, `-` hides nothing.
+    keys(&mut app, "-");
+    assert_eq!(app.layout().lines(), lines);
+}
+
+#[test]
+fn the_neighbor_with_the_longer_edge() {
+    let mut app = laptop_with(sidebar_lines());
+    arrange(&mut app);
+    // The tabs lie along 55 columns of `main` and along 24 columns of `notices`.
+    keys(&mut app, "aj");
+    let lines = app.layout().lines();
+    assert!(lines.contains(&"tabs below main".to_owned()), "{lines:?}");
+}
+
+#[test]
+fn two_neighbors_with_the_same_edge() {
+    let mut app = laptop_with(&["output", "output as side right of main", "editor at bottom"]);
+    arrange_at(&mut app, 81, 24);
+    let (main, side) = (area_of(&app, "main"), area_of(&app, "side"));
+    assert_eq!(main.2, side.2, "{main:?} {side:?}");
+    keys(&mut app, "ck");
+    let lines = app.layout().lines();
+    assert!(lines.contains(&"editor above main".to_owned()), "{lines:?}");
+}
+
+#[test]
+fn no_neighbor_on_that_side() {
+    let mut app = laptop_with(sidebar_lines());
+    arrange(&mut app);
+    keys(&mut app, "cl");
+    assert_eq!(app.layout().lines(), support::sidebar_place());
+    let row = last_row(&mut app);
+    assert!(row.contains("notices"), "{row}");
+}
+
+#[test]
+fn a_new_block_has_no_neighbor() {
+    let lines = ["output", "editor below main"];
+    let mut app = laptop_with(&lines);
+    arrange(&mut app);
+    // The list gives the statusline the mark F.
+    keys(&mut app, "+fj");
+    assert_eq!(app.layout().lines(), lines);
+    let row = last_row(&mut app);
+    assert!(row.contains("statusline"), "{row}");
+}
+
+#[test]
+fn an_arrow_key_still_moves() {
+    let mut app = laptop_with(sidebar_lines());
+    arrange(&mut app);
+    keys(&mut app, "c");
+    key(&mut app, KeyCode::Left, Modifiers::NONE);
+    let lines = app.layout().lines();
+    assert!(
+        lines
+            .iter()
+            .any(|line| line.starts_with("output as notices left of main")),
+        "{lines:?}"
+    );
 }
 
 #[test]

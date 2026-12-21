@@ -21,7 +21,7 @@ Load the skill `rust-best-practices` before the first change of Rust code. Each 
 
 ## 4. The move past a neighbor
 
-- [ ] 4.1 Add the neighbor of a pane on a side and the move of D6 to `crates/mu-tui/src/arrange.rs`, with the reason for a side with no neighbor and for a new block. Add the tests `past_the_neighbor_on_the_left`, `the_neighbor_with_the_longer_edge`, `two_neighbors_with_the_same_edge`, `no_neighbor_on_that_side`, `a_new_block_has_no_neighbor` and `an_arrow_key_still_moves`. Make sure that the tests pass, and that the tests `the_tabs_go_below_the_output` and `a_refused_stack` of the move with three keys still pass. Verify with `cargo nextest run -p mu-tui --test arrange --locked`. Covers: A movement key moves a picked block past its neighbor; A new block needs a second block; The default keys of arrange mode
+- [x] 4.1 Add the neighbor of a pane on a side and the move of D6 to `crates/mu-tui/src/arrange.rs`, with the reason for a side with no neighbor and for a new block. Add the tests `past_the_neighbor_on_the_left`, `the_neighbor_with_the_longer_edge`, `two_neighbors_with_the_same_edge`, `no_neighbor_on_that_side`, `a_new_block_has_no_neighbor` and `an_arrow_key_still_moves`. Make sure that the tests pass, and that the tests `the_tabs_go_below_the_output` and `a_refused_stack` of the move with three keys still pass. Verify with `cargo nextest run -p mu-tui --test arrange --locked`. Covers: A movement key moves a picked block past its neighbor; A new block needs a second block; The default keys of arrange mode
 
 ## 5. The frames, the colors and the marks
 
