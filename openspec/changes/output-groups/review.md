@@ -1,10 +1,10 @@
 ---
-verdict: approve
+verdict: changes-requested
 phase: implementation
-reviewed_at: 2026-12-21T09:40:06+00:00
-head: 02889a307c6f740d78e523ea91d4fb96f88e89f2
-round: 4
-next_id: 22
+reviewed_at: 2026-12-21T12:41:35+00:00
+head: 167ca262fc9046320971563c57991790b1320316
+round: 5
+next_id: 32
 lenses:
   spec-lint: not-applicable
   plan-approach: not-applicable
@@ -19,6 +19,16 @@ lenses:
 
 | id | lens | severity | scope | claim | evidence | action | mark | judge | consequence |
 |---|---|---|---|---|---|---|---|---|---|
+| R-22 | verify | blocker | in-change | tab_panes takes the group from the layout of the world of the line, but the snapshot gives the tabs of a pane key with no check of the group of the layout on the screen. Two world layouts with the output comms and worlds = ["*"] share one pane key (Owner::Worlds of the same patterns). If the layout of the current world alpha/aria sets no group on comms and the layout of beta/bryn sets group = "stream", a line [Weather] Rain of bryn in chan-weather makes the tab bryn:chan-weather, and the snapshot of the screen of aria gives the pane of comms the tabs all and bryn:chan-weather, for an output with no group. | crates/mu-model/src/state.rs:651 — "let table = self.layouts.of(Some(world)).table(&key.id);" | In snapshot, give tabs only for a pane key whose group_of(key) is some, as the loop of grouped above it does. Better, in tab_panes take the group of a shared key from group_of(key), the layout on the screen, so a line of another world keys the tabs that the screen shows. Add a test in crates/mu-model/tests/seen.rs with the two world layouts above. |  | severity? should-fix 0.70 | wrong-behaviour |
+| R-23 | verify | blocker | in-change | The requirement says that a group number the server does not know reads as no group in a table, and D4 says the same for OutputTable. But layout_file of the server refuses such a number in the table of a SaveLayout plan with InvalidArgument. The test an_unknown_group_number_in_a_saved_layout asserts that refusal. No deviation is recorded in D4, and the sentence of the spec was not changed. | specs/config-store/spec.md > Requirement: The table of an output in the API carries its group — "A group number that the server does not know SHALL read as no group in a table, and SHALL make the server refuse a chang" | Choose one rule and make the code, the spec and D4 agree. To keep the refusal, which loses no group without notice, change the requirement sentence and D4 to say that SaveLayout and EditLayout both refuse an unknown number, and add a scenario for the save that cites the existing test. To follow the current text, make service.rs:372 read an unknown number as no group, and change the test to assert that the save succeeds with no group. |  | severity? should-fix 0.73 | unmet-requirement |
+| R-24 | verify | blocker | in-change | a_typed_page_has_no_page_names still passes when the page patterns run on every event and not only on a game line. The typed text `page Bob=hi` matches no page pattern of tinymux, because each one is anchored to a received or an echoed form, so the empty page_names comes from the patterns and not from the rule that only a game line gets page names. It is the only test of the clause 'each event that is not a game line SHALL carry no page_names'. | crates/mu-cli/tests/worlds.rs:802 — ".send_text("alpha/aria", "page Bob=hi")" | In the same test, also send a typed text that a page pattern of tinymux matches, such as `You paged Bob with 'hi'` or `Bob pages: hi`, wait for its player event, and assert that it has no page_names. Then the test fails if the page patterns run on an event that is not a game line. |  |  | false-test |
+| R-25 | verify | blocker | deviates-design | mu world match --pages leaves out only the character part of the world id, but the server also leaves out the login name, so the verb does not leave out the own character as the server does. D3 says the verb has no login, but the resolved world that the verb reads holds `login`, which the server reads for the same filter. For the world alpha/jo-ann with the login name Jo Ann and the line `To (Jo Ann, Carol), Bob pages: hi`, the server gives the page names Carol and Bob, and the verb prints `Jo Ann+Carol+Bob`. | specs/player-names/spec.md > Requirement: mu world match --pages shows the other persons of each line — "It SHALL leave out the own character as the server does."; scope basis: design.md > D3: The server finds the other persons of a page — "`mu world match --pages` has no login, so it leaves out only the character part." | In the --pages branch of run_match_names (crates/mu-cli/src/world.rs), also drop each page name whose key equals the login name of `world.login`, trimmed of double quotes as crates/mu-core/src/portal.rs does, for example through one shared helper with NameFinder::event. Correct D3, and add a case with a login name that differs from the character part to the tests of --pages. If only the character part is meant, change the requirement sentence instead, and remove the wrong premise from D3. |  | scope? in-change 0.87; severity? should-fix 0.70 | unmet-requirement |
+| R-28 | verify | blocker | in-change | the requirement 'A snapshot gives the tabs of a pane' is PARTIAL: The sentence 'A pane of an output with no `group` SHALL give no tabs.' breaks for a shared pane. Input: the current world alpha/aria has comms with worlds = ["*"] and no group, the layout of beta/bryn has comms with worlds = ["*"] and group = "stream", and bryn sends [Weather] Rain in chan-weather. The snapshot gives the pane of comms on the screen the tabs all and bryn:chan-weather (ver-1). Both scenarios hold and have tests that fail without their behavior. | review > requirement — "A snapshot gives the tabs of a pane" | change the code or the test so that the requirement is met, or change the delta spec |  |  | unmet-requirement |
+| R-29 | verify | blocker | in-change | the requirement 'The table of an output in the API carries its group' is PARTIAL: The sentence 'A group number that the server does not know SHALL read as no group in a table' breaks for this input: a SaveLayout whose plan holds an OutputTable with group number 9. The server answers InvalidArgument and does not save the layout with no group (ver-1). ListLayouts, an absent group, none and an unknown number in an EditLayout change hold, and each scenario has a test that fails without its behavior. | review > requirement — "The table of an output in the API carries its group" | change the code or the test so that the requirement is met, or change the delta spec |  |  | unmet-requirement |
+| R-30 | verify | blocker | in-change | the requirement 'An event of a page names its other persons' is PARTIAL: The code holds: the page patterns run in order on the same text as names.patterns, the first match decides, each name comes one time in any case, and only a game line gets page names. The scenario A typed page has one test, and it has the masked-check finding ver-1: `page Bob=hi` matches no page pattern of tinymux, so the test passes when the page patterns run on every event. | review > requirement — "An event of a page names its other persons" | change the code or the test so that the requirement is met, or change the delta spec |  |  | unmet-requirement |
+| R-31 | verify | blocker | in-change | the requirement 'mu world match --pages shows the other persons of each line' is PARTIAL: The sentence 'It SHALL leave out the own character as the server does.' breaks for a world whose login name differs from the character part of its id. For alpha/jo-ann with the login name Jo Ann and the line `To (Jo Ann, Carol), Bob pages: hi`, the server gives Carol and Bob, and the verb prints `Jo Ann+Carol+Bob`, because NameFinder::line leaves out only the character part (ver-2). The rest holds: stdin, the + join, no line rule, errors on stderr with exit 0, and exit 2 for both flags, and both scenarios have tests that fail without their behavior. | review > requirement — "mu world match --pages shows the other persons of each line" | change the code or the test so that the requirement is met, or change the delta spec |  |  | unmet-requirement |
+| R-26 | verify | should-fix | in-change | covered row 'A line with no other person' has no verification run | review > not-run — "A line with no other person" | run the covering test and record it in verification-runs.txt |  |  | unmet-requirement |
+| R-27 | verify | should-fix | in-change | covered row 'One person in two worlds' has no verification run | review > not-run — "One person in two worlds" | run the covering test and record it in verification-runs.txt |  |  | unmet-requirement |
 
 ## Repeats
 
@@ -36,222 +46,228 @@ None.
 | 2 | plan | check | ed603adf2a52b234ae5dcd61aad39104f6de7801 | 3105ba5b4223565549730c96de1d32e6a4d488c6a7b6f993a055c3203cbf59df | 9cb7efd1359e | approve | 0 | 0 | 0 | 0 |  |
 | 3 | implementation | pass | 1a6eea9bfb311b0aa5a83efcb87e4657b1ac942a | c9b23a4bda45bc3e3c23cbf930cfd2b22e3c80cd20f5f35ff3b2cb54666564e3 | bba2a0653cd3 | changes-requested | 7 | 0 | 0 | 14 |  |
 | 4 | implementation | retry | 02889a307c6f740d78e523ea91d4fb96f88e89f2 | c9b23a4bda45bc3e3c23cbf930cfd2b22e3c80cd20f5f35ff3b2cb54666564e3 | bba2a0653cd3 | approve | 0 | 0 | 0 | 7 |  |
+| 5 | implementation | pass | 167ca262fc9046320971563c57991790b1320316 | c9b23a4bda45bc3e3c23cbf930cfd2b22e3c80cd20f5f35ff3b2cb54666564e3 | bba2a0653cd3 | changes-requested | 10 | 0 | 0 | 0 |  |
 
 ## Judge
 
-judge: 0 questions, 0.000 USD
+judge: 8 questions, 0.001 USD
 
 ## Requirements
 
 | requirement | grade | evidence | reason | round |
 |---|---|---|---|---|
-| The entries of a tab are in the group Blocks | MET | crates/mu-tui/src/dictionary.rs:15 — "(Group::Blocks, &["block", "pane", "output", "tab"]),"; crates/mu-tui/src/registry.rs:491 — "shared(Group::Blocks, "tab-next"),"; crates/mu-tui/src/registry.rs:492 — "shared(Group::Blocks, "tab-send"),"; crates/mu-model/src/commands.rs:163 — "with_arg("; crates/mu-config/src/entries.rs:208 — "plain("tab-send"),"; crates/mu-tui/src/keymap.rs:649 — "("leader t n", "tab-next"),"; crates/mu-tui/tests/app.rs:8905 — "help_on(&mut app, 120, 200);"; crates/mu-tui/tests/app.rs:8917 — "for name in ["tab-next ", "tab-send "] {"; crates/mu-tui/tests/keymap.rs:743 — "[("tab-next", Group::Blocks), ("tab-send", Group::Blocks)]"; crates/mu-tui/tests/keymap.rs:750 — "assert_eq!(nouns, [Group::Blocks]);"; crates/mu-tui/tests/keymap.rs:752 — "assert_eq!(dictionary::check(&rows), [""; 0]);" |  | 3 |
-| A pane with a group shows its tabs in the title row | MET | crates/mu-config/src/layout/solve.rs:332 — "let title = is_text(node) && (blocks.len() > 1 \|\| self.titles \|\| grouped);"; crates/mu-tui/src/view.rs:771 — "spans.push(Span::raw(if at == 0 { TAB_DIVIDER } else { TITLE_GAP }));"; crates/mu-tui/src/geometry.rs:107 — "format!("[{name}]")"; crates/mu-tui/tests/update.rs:5657 — "assert_eq!(title_row(&mut model, "main"), "[main] \| [all]");"; crates/mu-config/tests/layout.rs:2377 — "assert_eq!((title(&grouped), title(&plain)), (true, false));" |  | 3 |
-| An output can group its lines in tabs | MET | crates/mu-model/src/server.rs:246 — "for pane in std::iter::once(all).chain(tabs) {"; crates/mu-model/src/state.rs:652 — "let Some(group) = table.group else {"; crates/mu-tui/tests/update.rs:5665 — ""[comms] \| [all] chan-public chan-weather""; crates/mu-tui/tests/update.rs:5681 — "assert_eq!(title_row(&mut model, "comms"), "[comms]");"; crates/mu-model/tests/seen.rs:768 — "["[Public] Bob: hi", "[Public] Ann: yo"]" |  | 3 |
-| A group by stream gives a tab for each stream | MET | crates/mu-model/src/state.rs:670 — ".shown_streams(&key.id, streams)"; crates/mu-config/src/layout/table.rs:127 — "if !self.shows(id, streams) {"; crates/mu-model/src/state.rs:708 — "if !found.contains(&pane) {"; crates/mu-model/tests/seen.rs:910 — "["[Public] Bob: hi"],"; crates/mu-config/tests/layout.rs:2361 — "(vec![&shown[0], &shown[2]], Vec::<&StreamName>::new())"; crates/mu-model/tests/changes.rs:1277 — "prop_assert_eq!(&tabbed, &keyed, "the tabs of {}", id);" |  | 3 |
-| A group by player gives a tab for each set of other persons | MET | crates/mu-model/src/state.rs:849 — "let key = name.to_lowercase();"; crates/mu-model/src/state.rs:858 — "keys.sort();"; crates/mu-model/src/state.rs:701 — "\|\| (format!("{lead}{}", names.join("+")), persons),"; crates/mu-model/tests/seen.rs:941 — "assert_eq!(tab_names(&rig, "comms"), ["[all]", "Carol+Bob"]);"; crates/mu-cli/tests/client.rs:5977 — "let pane = title_is(&client, "pages", "[pages] \| all [Carol+Bob]").await;"; crates/mu-cli/tests/client.rs:5995 — "title_is(&client, "pages", "[pages] \| [all]").await;" |  | 3 |
-| A tab of an output with worlds belongs to one world | MET | crates/mu-model/src/state.rs:666 — "let tab_world = shared.then(\|\| world.to_owned());"; crates/mu-model/src/state.rs:661 — ".map_or(world, \|(_, character)\| character)"; crates/mu-model/src/state.rs:765 — "self.push_to(key, owner, LineKind::Notice(level), &text.into());"; crates/mu-model/tests/seen.rs:893 — "assert_eq!(tab_names(&rig, "comms"), ["[all]"]);"; crates/mu-model/tests/seen.rs:921 — "assert_eq!(tab_names(&rig, "comms"), ["[all]", "aria:Bob", "bryn:Bob"]);"; crates/mu-cli/tests/client.rs:6016 — "&& title.contains("bryn:Bob")" |  | 3 |
-| A pane keeps at most 32 tabs | MET | crates/mu-model/src/state/tabs.rs:158 — "if self.of(key, all).tabs.len() > TABS_MAX {"; crates/mu-model/src/state/tabs.rs:155 — "if let Some(pane) = self.of(key, all).pane_of(tab) {"; crates/mu-model/tests/seen.rs:825 — "assert!(!names.contains(&"chan-c33".to_owned()));"; crates/mu-model/tests/seen.rs:837 — "assert_eq!(tab_texts(&rig, "comms", "chan-c1"), ["[C1] hi", "both"]);" |  | 3 |
-| A tab lasts until the layout on the screen changes | MET | crates/mu-model/src/state.rs:327 — "let (dropped, alls) = self.tabs.keep_layout(id);"; crates/mu-model/src/server.rs:212 — "self.layout_id();"; crates/mu-model/tests/seen.rs:862 — "assert_eq!(tab_names(&rig, "comms"), ["[all]"]);"; crates/mu-model/tests/seen.rs:885 — "assert_eq!(tab_names(&rig, "comms"), ["[all]", "chan-weather"]);"; crates/mu-cli/tests/client.rs:6035 — "title_is(&second, "comms", "[comms] \| [all] chan-public").await;" |  | 3 |
-| A bad group makes its layout bad | MET | crates/mu-config/src/layout/table.rs:262 — "format!("outputs.{id}.group: the value is `stream` or `player`"),"; crates/mu-config/src/layout/table.rs:190 — "lines.push(format!("group = \\"{}\\"", group.as_str()));"; crates/mu-cli/tests/layout.rs:2040 — "bad_layout(&lines, &[FILE, "outputs.main.group", "world"]).await;"; crates/mu-cli/tests/layout.rs:2050 — "&& text.lines().any(\|line\| line == "group = \\"stream\\"")" |  | 3 |
-| A command says which tab the client showed | MET | crates/mu-model/src/key.rs:131 — "tabs: self"; crates/mu-tui/src/update.rs:1517 — "let sent = model.core().send(model.seen.seen(), text, mode);"; crates/mu-model/tests/seen.rs:816 — "assert_eq!(rig.seen().tabs, [shown]);" |  | 3 |
-| A snapshot gives the tabs of a pane | MET | crates/mu-model/src/state.rs:312 — "tabs: self"; crates/mu-model/src/state/tabs.rs:81 — ".map(\|(index, tab)\| TabInfo {"; crates/mu-model/tests/seen.rs:762 — "assert_eq!("; crates/mu-model/tests/seen.rs:790 — "assert!(rig.changed().contains(&parts(&[StatePart::Pane(comms)])));"; crates/mu-model/tests/seen.rs:922 — "assert_eq!(tab(&rig, "comms", "bryn:Bob").world.as_deref(), Some(BRYN));" |  | 3 |
-| A step of a tab needs the shown tab | MET | crates/mu-model/src/commands.rs:486 — "let layout = focused == seen.focus.as_deref() && self.layouts.has_id(focused, seen.layout);"; crates/mu-model/src/commands.rs:326 — "Command::TabNext \| Command::TabFront(_) => Self::Tab,"; crates/mu-model/src/state/layout_set.rs:170 — "pub(crate) fn has_id(&self, world: Option<&str>, id: LayoutId) -> bool {"; crates/mu-model/src/tab_commands.rs:70 — "self.front_tab(id) == shown.map(\|shown\| shown.tab)"; crates/mu-model/tests/seen.rs:1000 — "assert_eq!(rig.changed(), [], "{command:?}");"; crates/mu-model/tests/seen.rs:1014 — "["all", "[chan-public]", "chan-weather"]" |  | 4 |
-| The entry tab-send writes a page for the tab | MET | crates/mu-model/src/tab_commands.rs:137 — ".and_then(\|index\| self.session.at(index).reply().write(persons, text))"; crates/mu-model/src/tab_commands.rs:147 — ".and_then(\|(world, line)\| self.send_text(Some(&world), &line, SendMode::Whole));"; crates/mu-config/src/reply_form.rs:81 — "joined.join(", "),"; crates/mu-cli/tests/client.rs:6074 — "("alpha/aria", "page Bob=see you")"; crates/mu-cli/tests/client.rs:6090 — "assert_eq!(event.text, "page \\"Jo Ann\\" Bob=:waves");"; crates/mu-model/tests/seen.rs:1108 — "assert_eq!(sends(&rig), [(BRYN.to_owned(), "page Bob=hi".to_owned())]);" |  | 3 |
-| The entry tab-send refuses with a reason | MET | crates/mu-model/src/commands.rs:374 — "&& let Err(reason) = self.reply_check(text)"; crates/mu-model/src/tab_commands.rs:105 — "pub(crate) fn reply_check(&self, text: &str) -> Result<(String, String), String> {"; crates/mu-model/tests/seen.rs:1171 — "assert_eq!(sent, Sent::Refused, "{word}");"; crates/mu-cli/tests/client.rs:6132 — "editor_rows(rows, 1)[0].starts_with(text)" |  | 3 |
-| The entry tab-send needs the shown tab | MET | crates/mu-model/src/commands.rs:327 — "Command::TabSend(_) => Self::TabOrWarning,"; crates/mu-model/src/texts.rs:29 — ""the tab on the screen changed first, so this command sent nothing";"; crates/mu-model/tests/seen.rs:1056 — "assert_eq!(rig.send_seen(&seen, "/tab-send hi"), Sent::Refused);" |  | 3 |
-| The table of an output in the API carries its group | MET | crates/mu-proto/proto/mu/v1/portal.proto:356 — "OutputGroup group = 5;"; crates/mu-server/src/service.rs:347 — "group: output_group(table.group.as_deref()).into(),"; crates/mu-server/src/service.rs:407 — "match change.group.as_known() {"; crates/mu-server/src/service.rs:409 — "None => Err(ConnectError::invalid_argument(format!("; crates/mu-server/src/service.rs:793 — "group: output"; crates/mu-model/src/plan.rs:21 — "group: group_text(table.group.as_known()),"; crates/mu-cli/tests/client_library.rs:794 — "mine.plan.outputs["pages"].group,"; crates/mu-cli/tests/client_library.rs:849 — "text.contains("show = [\\"pages\\"]") && text.contains("group = \\"stream\\""),"; crates/mu-cli/tests/client_library.rs:859 — "text.contains("show = [\\"chan-*\\"]") && !text.contains("group"),"; crates/mu-cli/tests/client_library.rs:877 — "assert_eq!(after, before);" |  | 3 |
-| The flag group of mu layout output-set takes the value of the command | MET | crates/mu-cli/src/layout_verb.rs:195 — "let group = group_value(text)"; crates/mu-cli/src/layout_verb.rs:196 — ".map_err(\|(word, reason)\| format!("--group: {}: {reason}", filter(&word, &STORE)))?;"; crates/mu-model/src/layouts.rs:41 — "group: Some(group_value(value).map_err(\|(word, reason)\| {"; crates/mu-config/src/layout/table.rs:69 — "GROUP_NONE => Ok(None),"; crates/mu-cli/tests/layout.rs:2065 — "shown.iter().any(\|line\| line == "group = \\"player\\""),"; crates/mu-cli/tests/layout.rs:2075 — ""--group: players","; crates/mu-cli/tests/layout.rs:1231 — "assert_eq!(fs::read_to_string(dir.path().join(FILE)).unwrap(), content);" |  | 3 |
-| ListWorlds gives the page form of a world | MET | crates/mu-proto/proto/mu/v1/portal.proto:228 — "string reply_form = 7;"; crates/mu-server/src/service.rs:1122 — ".map_or("", \|names\| names.names.reply().as_str()),"; crates/mu-server/src/convert.rs:92 — "reply_form: reply_form.to_owned(),"; crates/mu-cli/tests/client_library.rs:904 — "assert_eq!(reply_form_of("").await, "page {names}={text}");"; crates/mu-cli/tests/client_library.rs:909 — "assert_eq!(reply_form_of("[names]\\nreply = \\"\\"\\n").await, "");" |  | 3 |
-| The default sequences of the panes | MET | crates/mu-tui/src/keymap.rs:649 — "("leader t n", "tab-next"),"; crates/mu-tui/src/keymap.rs:785 — "for (text, entry) in Self::DEFAULT_SEQUENCES {"; crates/mu-tui/tests/update.rs:5851 — "fn the_leader_steps_a_tab() {"; crates/mu-tui/tests/update.rs:5858 — ""[comms] \| all [chan-public] chan-weather""; crates/mu-tui/tests/app.rs:7781 — "assert_eq!(top(&mut app), "alpha/aria [beta/bryn]");"; crates/mu-tui/tests/arrange.rs:781 — "assert!(app.arranges());" |  | 3 |
-| A key or a click picks the block of a stack | MET | crates/mu-tui/src/geometry.rs:95 — "let width = \|text: &str\| u16::try_from(text.width()).unwrap_or(u16::MAX);"; crates/mu-tui/src/geometry.rs:114 — "let end = start.saturating_add(width(&text));"; crates/mu-tui/src/update.rs:1069 — "model.run(Command::TabFront(TabFront {"; crates/mu-tui/src/update.rs:1080 — "model.run(Command::PaneFront(Front {"; crates/mu-tui/tests/update.rs:5890 — "assert_eq!(title_row(&mut model, "pages"), "[pages] \| all José [Bob]");"; crates/mu-tui/tests/update.rs:5705 — "title_row(&mut model, "comms"),"; crates/mu-tui/tests/update.rs:5762 — ""[main] notices \| all [chan-public]""; crates/mu-tui/tests/app.rs:4277 — "assert_eq!(screen(&mut app)[0], "main [notices]");" |  | 4 |
-| The output-set command sets the group | MET | crates/mu-model/src/layouts.rs:40 — "("group", _) => Ok(TableChange {"; crates/mu-config/src/layout/table.rs:67 — "pub fn group_value(text: &str) -> Result<Option<Group>, (String, &'static str)> {"; crates/mu-config/src/layout/table.rs:161 — "group: change.group.unwrap_or(self.group),"; crates/mu-model/src/layouts.rs:289 — "Ok(change) => self.change_layout(Change::Output(id, change)),"; crates/mu-tui/tests/update.rs:5826 — "fn set_and_remove_a_group() {"; crates/mu-tui/tests/update.rs:5837 — "fn a_bad_group() {" |  | 3 |
-| The entry tab-next shows the next tab | MET | crates/mu-model/src/tab_commands.rs:30 — ".filter(\|step\| step.kind == BlockKind::Output && !behind(&step.id))"; crates/mu-model/src/tab_commands.rs:77 — "let Some((id, _)) = self.grouped_blocks().into_iter().next() else {"; crates/mu-model/src/state/tabs.rs:62 — "self.front = (self.front + 1) % self.tabs.len();"; crates/mu-tui/tests/update.rs:5767 — "fn step_through_the_tabs() {"; crates/mu-tui/tests/update.rs:5785 — "fn two_panes_with_a_group() {"; crates/mu-model/tests/seen.rs:1030 — "fn a_tab_step_with_no_tabs() {" |  | 3 |
-| An event of a page names its other persons | MET | crates/mu-core/src/player_names.rs:100 — "for (index, pattern) in self.names.pages().iter().enumerate() {"; crates/mu-core/src/player_names.rs:291 — "let pages = patterns.pages(matches, &mut errors, text);"; crates/mu-core/src/player_names.rs:299 — "pages: other_names(pages, &world.character().to_lowercase()),"; crates/mu-server/src/convert.rs:130 — "page_names: texts(&found.pages),"; crates/mu-cli/tests/worlds.rs:777 — "(vec!["Bob".to_owned()], vec!["Bob".to_owned()], vec![])"; crates/mu-cli/tests/worlds.rs:784 — "assert_eq!(events[0].page_names, ["Jo Ann", "Bob"]);"; crates/mu-cli/tests/worlds.rs:794 — "assert_eq!(names, [&[] as &[String], &[]]);"; crates/mu-cli/tests/worlds.rs:812 — "(vec!["Bob".to_owned()], vec![])"; crates/mu-core/src/player_names.rs:518 — "assert_eq!(pages(&found), ["Bob"]);" |  | 3 |
-| Page names are not stored and change no other name | MET | crates/mu-server/src/service.rs:217 — "names(&event.world).map_or_else(Found::default, \|names\| finder.event(&event, &names));"; crates/mu-server/src/convert.rs:130 — "page_names: texts(&found.pages),"; crates/mu-cli/tests/worlds.rs:842 — "(line.to_owned(), vec!["Bob".to_owned()], vec![])"; crates/mu-cli/tests/worlds.rs:864 — "assert_eq!(first.page_names, ["Bob"]);" |  | 3 |
-| The names of a page come from each group of the match | MET | crates/mu-core/src/player_names.rs:108 — ".flatten()"; crates/mu-core/src/player_names.rs:121 — "text.split(',')"; crates/mu-core/src/player_names.rs:126 — "PlayerName::new(without_mark(part))"; crates/mu-core/src/player_names.rs:149 — "if key == own \|\| seen.contains(&key) {"; crates/mu-cli/tests/world_config.rs:4058 — "format!("Carol+Jo Ann+Bob\\t{line}\\n")"; crates/mu-core/src/player_names.rs:499 — "assert_eq!(pages(&found), ["Carol", "Jo Ann", "Dan", "Bob"]);" |  | 3 |
-| mu world match --pages shows the other persons of each line | MET | crates/mu-cli/src/world.rs:60 — "#[arg(long, conflicts_with = "names")]"; crates/mu-cli/src/world.rs:183 — "names.join("+")"; crates/mu-cli/src/world.rs:538 — "let _ = writeln!(text, "{}\\t{line}", field(&found));"; crates/mu-cli/src/world.rs:536 — "crate::warn("world", error);"; crates/mu-cli/tests/world_config.rs:4048 — ""Bob\\tBob pages: hi\\nBob+Carol\\tYou paged (Bob, Carol) with 'hi'\\n\\thello\\n""; crates/mu-cli/tests/world_config.rs:4077 — "assert_eq!(output.status.code(), Some(2), "{}", stderr(&output));" |  | 3 |
-| The keys reply and pages of the table names | MET | crates/mu-config/src/reply_form.rs:31 — "if form.chars().count() > REPLY_MAX {"; crates/mu-config/src/reply_form.rs:44 — "if names_at > text_at \|\| braces != 4 {"; crates/mu-core/src/world/check.rs:272 — "check_name_items("names.pages", patterns)?;"; crates/mu-core/src/world/check.rs:476 — "mu_config::ReplyForm::new(names.reply.as_deref().unwrap_or_default())"; crates/mu-cli/tests/world_config.rs:3830 — "fn the_edges_of_a_page_form() {"; crates/mu-cli/tests/world_config.rs:3861 — "for items in [&[good; 33][..], &["^("], &["^You paged"]] {" |  | 3 |
-| A bad page form or page pattern is an error | MET | crates/mu-core/src/world/check.rs:477 — ".map_err(\|reason\| FieldError::new("names.reply", reason))?;"; crates/mu-core/src/world/resolve.rs:320 — "reply: Some(String::new()),"; crates/mu-core/src/world/resolve.rs:321 — "pages: Some(Vec::new()),"; crates/mu-core/src/world/resolve.rs:972 — "fn no_layer_sets_the_page_keys() {"; crates/mu-core/src/world/resolve.rs:979 — "(world.names.reply().is_empty(), world.names.pages().len())," |  | 3 |
-| A later layer replaces the page form and the page patterns | MET | crates/mu-core/src/world/resolve.rs:59 — ""names.reply","; crates/mu-core/src/world/merge.rs:25 — "figment = figment.merge(Named::new(place.to_string(), Serialized::defaults(layer)));"; crates/mu-cli/src/world.rs:626 — ""names.reply" => world.names.reply().as_str().into(),"; crates/mu-cli/tests/world_config.rs:3871 — "names.contains(&"reply = \\"+page {names}={text}\\" # games/alpha.toml"),"; crates/mu-cli/tests/world_config.rs:3877 — ".any(\|line\| line.starts_with("pages = [") && line.ends_with("] # built-in tinymux"))," |  | 3 |
-| Each built-in type sets its page form | MET | crates/mu-core/src/world/types/tinymux.toml:17 — "reply = "page {names}={text}""; crates/mu-core/src/world/types/evennia.toml:17 — "reply = "page {names}={text}""; crates/mu-core/src/world/types/aresmush.toml:14 — "reply = "page {names}={text}""; crates/mu-core/src/world/types/pennmush.toml:1 — "extends = "tinymux""; crates/mu-cli/tests/world_config.rs:4032 — "let line = format!("reply = \\"page {{names}}={{text}}\\" # built-in {source}");" |  | 3 |
-| The page patterns of the built-in types find both sides of a page | MET | crates/mu-core/src/world/types/tinymux.toml:20 — "pages = ["; crates/mu-core/src/world/types/pennmush.toml:10 — "pages = ["; crates/mu-core/src/world/types/rhostmush.toml:10 — "pages = ["; crates/mu-core/src/world/types/evennia.toml:18 — "pages = ["; crates/mu-core/src/world/types/aresmush.toml:15 — "pages = ["; crates/mu-cli/src/world.rs:182 — "let names: Vec<&str> = found.pages.iter().map(PlayerName::as_str).collect();"; crates/mu-cli/tests/world_config.rs:3915 — "fn pages_of_tinymux_name_both_sides() {"; crates/mu-cli/tests/world_config.rs:4011 — "pages_of("aresmush", &lines)," |  | 3 |
+| The entries of a tab are in the group Blocks | MET | crates/mu-tui/src/dictionary.rs:15 — "(Group::Blocks, &["block", "pane", "output", "tab"]),"; crates/mu-tui/src/registry.rs:491 — "shared(Group::Blocks, "tab-next"),"; crates/mu-tui/src/registry.rs:492 — "shared(Group::Blocks, "tab-send"),"; crates/mu-model/src/commands.rs:166 — "ArgKind::Text,"; crates/mu-tui/src/keymap.rs:649 — "("leader t n", "tab-next"),"; crates/mu-tui/tests/app.rs:8917 — "for name in ["tab-next ", "tab-send "] {"; crates/mu-tui/tests/keymap.rs:750 — "assert_eq!(nouns, [Group::Blocks]);"; crates/mu-tui/tests/keymap.rs:752 — "assert_eq!(dictionary::check(&rows), [""; 0]);" |  | 5 |
+| A pane with a group shows its tabs in the title row | MET | crates/mu-config/src/layout/solve.rs:332 — "let title = is_text(node) && (blocks.len() > 1 \|\| self.titles \|\| grouped);"; crates/mu-tui/src/view.rs:771 — "spans.push(Span::raw(if at == 0 { TAB_DIVIDER } else { TITLE_GAP }));"; crates/mu-tui/src/geometry.rs:110 — "format!("[{name}]")"; crates/mu-tui/tests/update.rs:5657 — "assert_eq!(title_row(&mut model, "main"), "[main] \| [all]");"; crates/mu-config/tests/layout.rs:2377 — "assert_eq!((title(&grouped), title(&plain)), (true, false));" |  | 5 |
+| An output can group its lines in tabs | MET | crates/mu-model/src/server.rs:246 — "for pane in std::iter::once(all).chain(tabs) {"; crates/mu-model/src/state.rs:652 — "let Some(group) = table.group else {"; crates/mu-model/src/state/tabs.rs:127 — "front: 0,"; crates/mu-tui/tests/update.rs:5665 — ""[comms] \| [all] chan-public chan-weather""; crates/mu-tui/tests/update.rs:5681 — "assert_eq!(title_row(&mut model, "comms"), "[comms]");"; crates/mu-model/tests/seen.rs:772 — "["[Public] Bob: hi", "[Weather] Rain", "[Public] Ann: yo"]" |  | 5 |
+| A group by stream gives a tab for each stream | MET | crates/mu-model/src/state.rs:670 — ".shown_streams(&key.id, streams)"; crates/mu-model/src/state.rs:708 — "if !found.contains(&pane) {"; crates/mu-config/src/layout/table.rs:127 — "if !self.shows(id, streams) {"; crates/mu-model/tests/seen.rs:926 — "["[Public] Bob: hi"],"; crates/mu-config/tests/layout.rs:2361 — "(vec![&shown[0], &shown[2]], Vec::<&StreamName>::new())" |  | 5 |
+| A group by player gives a tab for each set of other persons | MET | crates/mu-model/src/state.rs:849 — "let key = name.to_lowercase();"; crates/mu-model/src/state.rs:858 — "keys.sort();"; crates/mu-model/src/state.rs:701 — "\|\| (format!("{lead}{}", names.join("+")), persons),"; crates/mu-cli/tests/client.rs:5989 — "let pane = title_is(&client, "pages", "[pages] \| all [Carol+Bob]").await;"; crates/mu-cli/tests/client.rs:5993 — "assert_eq!(held.count(), 2, "{pane:?}");"; crates/mu-model/tests/seen.rs:957 — "assert_eq!(tab_names(&rig, "comms"), ["[all]", "Carol+Bob"]);" |  | 5 |
+| A tab of an output with worlds belongs to one world | MET | crates/mu-model/src/state.rs:666 — "let tab_world = shared.then(\|\| world.to_owned());"; crates/mu-model/src/server.rs:245 — "let tabs = self.tab_panes(key, &id, streams.names(), &event.page_names);"; crates/mu-model/tests/seen.rs:937 — "assert_eq!(tab_names(&rig, "comms"), ["[all]", "aria:Bob", "bryn:Bob"]);"; crates/mu-model/tests/seen.rs:909 — "assert_eq!(tab_names(&rig, "comms"), ["[all]"]);" |  | 5 |
+| A pane keeps at most 32 tabs | MET | crates/mu-model/src/state/tabs.rs:159 — "if self.of(key, all).tabs.len() > TABS_MAX {"; crates/mu-model/tests/seen.rs:840 — "assert_eq!(names.len(), 33);"; crates/mu-model/tests/seen.rs:853 — "assert_eq!(tab_texts(&rig, "comms", "chan-c1"), ["[C1] hi", "both"]);" |  | 5 |
+| A tab lasts until the layout on the screen changes | MET | crates/mu-model/src/state.rs:327 — "let (dropped, alls) = self.tabs.keep_layout(id);"; crates/mu-model/src/server.rs:212 — "self.layout_id();"; crates/mu-model/src/state/layout_set.rs:170 — "pub(crate) fn has_id(&self, world: Option<&str>, id: LayoutId) -> bool {"; crates/mu-model/tests/seen.rs:878 — "assert_eq!(tab_names(&rig, "comms"), ["[all]"]);"; crates/mu-cli/tests/client.rs:6047 — "title_is(&second, "comms", "[comms] \| [all] chan-public").await;" |  | 5 |
+| A bad group makes its layout bad | MET | crates/mu-config/src/layout/table.rs:262 — "format!("outputs.{id}.group: the value is `stream` or `player`"),"; crates/mu-cli/tests/layout.rs:2040 — "bad_layout(&lines, &[FILE, "outputs.main.group", "world"]).await;"; crates/mu-cli/tests/layout.rs:47 — "matching.len() == 1 && output.status.code() == Some(1) && stdout(&output).is_empty(),"; crates/mu-cli/tests/layout.rs:2050 — "&& text.lines().any(\|line\| line == "group = \\"stream\\"")" |  | 5 |
+| A command says which tab the client showed | MET | crates/mu-model/src/key.rs:138 — "Some(ShownTab {"; crates/mu-tui/src/update.rs:1517 — "let sent = model.core().send(model.seen.seen(), text, mode);"; crates/mu-tui/src/model.rs:369 — "self.core.run(self.seen.seen(), command);"; crates/mu-model/tests/seen.rs:816 — "assert_eq!(rig.seen().tabs, [shown]);" |  | 5 |
+| A snapshot gives the tabs of a pane | PARTIAL | crates/mu-model/src/state.rs:316 — ".map_or_else(Vec::new, tabs::PaneTabs::infos),"; crates/mu-model/src/state.rs:651 — "let table = self.layouts.of(Some(world)).table(&key.id);"; crates/mu-model/tests/seen.rs:767 — "tab_texts(&rig, "comms", "chan-public")," | The sentence 'A pane of an output with no `group` SHALL give no tabs.' breaks for a shared pane. Input: the current world alpha/aria has comms with worlds = ["*"] and no group, the layout of beta/bryn has comms with worlds = ["*"] and group = "stream", and bryn sends [Weather] Rain in chan-weather. The snapshot gives the pane of comms on the screen the tabs all and bryn:chan-weather (ver-1). Both scenarios hold and have tests that fail without their behavior. | 5 |
+| A step of a tab needs the shown tab | MET | crates/mu-model/src/commands.rs:486 — "let layout = focused == seen.focus.as_deref() && self.layouts.has_id(focused, seen.layout);"; crates/mu-model/src/state/layout_set.rs:171 — "id == self.last_id && self.is_stamped(world)"; crates/mu-model/src/tab_commands.rs:71 — "self.front_tab(id) == shown.map(\|shown\| shown.tab)"; crates/mu-model/tests/seen.rs:1016 — "assert_eq!(rig.changed(), [], "{command:?}");"; crates/mu-model/tests/seen.rs:1030 — "["all", "[chan-public]", "chan-weather"]" |  | 5 |
+| The entry tab-send writes a page for the tab | MET | crates/mu-model/src/tab_commands.rs:117 — "let [id] = panes.as_slice() else {"; crates/mu-model/src/tab_commands.rs:156 — ".and_then(\|(world, line)\| self.send_text(Some(&world), &line, SendMode::Whole));"; crates/mu-config/src/reply_form.rs:81 — "joined.join(", "),"; crates/mu-cli/tests/client.rs:6086 — "("alpha/aria", "page Bob=see you")"; crates/mu-cli/tests/client.rs:6102 — "assert_eq!(event.text, "page \\"Jo Ann\\" Bob=:waves");"; crates/mu-model/tests/seen.rs:1122 — "assert_eq!(sends(&rig), [(BRYN.to_owned(), "page Bob=hi".to_owned())]);" |  | 5 |
+| The entry tab-send refuses with a reason | MET | crates/mu-model/src/commands.rs:374 — "&& let Err(reason) = self.reply_check(text)"; crates/mu-model/src/tab_commands.rs:125 — "return Err(all_in_front());"; crates/mu-model/src/tab_commands.rs:147 — ".ok_or_else(\|\| no_page_form(&world))?;"; crates/mu-model/tests/seen.rs:1189 — "assert_eq!(sent, Sent::Refused, "{word}");"; crates/mu-cli/tests/client.rs:6144 — "editor_rows(rows, 1)[0].starts_with(text)"; crates/mu-cli/tests/client.rs:6194 — "refused(&mut session, &mut client, "/tab-send hi", "pages and talk").await;" |  | 5 |
+| The entry tab-send needs the shown tab | MET | crates/mu-model/src/commands.rs:370 — "return Sent::Refused;"; crates/mu-model/src/commands.rs:497 — "Needs::TabOrWarning => self.hint(Level::Warning, TAB_CHANGED),"; crates/mu-model/tests/seen.rs:1070 — "assert_eq!(rig.send_seen(&seen, "/tab-send hi"), Sent::Refused);"; crates/mu-model/tests/seen.rs:1075 — ""the tab on the screen changed first, so this command sent nothing"" |  | 5 |
+| The table of an output in the API carries its group | PARTIAL | crates/mu-server/src/service.rs:347 — "group: output_group(table.group.as_deref()).into(),"; crates/mu-server/src/service.rs:423 — "let group = known_group(change.group)?;"; crates/mu-server/src/service.rs:372 — "group: known_group(table.group).map(group_text)?,"; crates/mu-cli/tests/client_library.rs:866 — "let (answer, before, after) = changed_group(false, Some(9)).await;" | The sentence 'A group number that the server does not know SHALL read as no group in a table' breaks for this input: a SaveLayout whose plan holds an OutputTable with group number 9. The server answers InvalidArgument and does not save the layout with no group (ver-1). ListLayouts, an absent group, none and an unknown number in an EditLayout change hold, and each scenario has a test that fails without its behavior. | 5 |
+| The flag group of mu layout output-set takes the value of the command | MET | crates/mu-cli/src/layout_verb.rs:195 — "let group = group_value(text)"; crates/mu-config/src/layout/table.rs:67 — "pub fn group_value(text: &str) -> Result<Option<Group>, (String, &'static str)> {"; crates/mu-cli/tests/layout.rs:2065 — "shown.iter().any(\|line\| line == "group = \\"player\\""),"; crates/mu-cli/tests/layout.rs:1227 — "output.status.code() == Some(1) && stderr(&output).contains(word)," |  | 5 |
+| ListWorlds gives the page form of a world | MET | crates/mu-server/src/service.rs:1133 — ".map_or("", \|names\| names.names.reply().as_str()),"; crates/mu-server/src/convert.rs:92 — "reply_form: reply_form.to_owned(),"; crates/mu-cli/tests/client_library.rs:935 — "assert_eq!(reply_form_of("").await, "page {names}={text}");"; crates/mu-cli/tests/client_library.rs:940 — "assert_eq!(reply_form_of("[names]\\nreply = \\"\\"\\n").await, "");" |  | 5 |
+| The default sequences of the panes | MET | crates/mu-tui/src/keymap.rs:649 — "("leader t n", "tab-next"),"; crates/mu-tui/src/keymap.rs:785 — "for (text, entry) in Self::DEFAULT_SEQUENCES {"; crates/mu-tui/tests/update.rs:5856 — "title_row(&mut model, "comms"),"; crates/mu-tui/tests/update.rs:5858 — ""[comms] \| all [chan-public] chan-weather""; crates/mu-tui/tests/keymap.rs:551 — "assert_eq!("; crates/mu-tui/tests/app.rs:7789 — "assert!(top.starts_with("[alpha/aria] "), "{top}");" |  | 5 |
+| A key or a click picks the block of a stack | MET | crates/mu-tui/src/update.rs:1062 — "let tab = crate::geometry::tab_cells(model, pane)"; crates/mu-tui/src/geometry.rs:95 — "let width = \|text: &str\| u16::try_from(text.width()).unwrap_or(u16::MAX);"; crates/mu-model/src/state/tabs.rs:66 — "pub(crate) fn show(&mut self, id: TabId) -> bool {"; crates/mu-tui/tests/update.rs:5919 — "assert_eq!(title_row(&mut model, "pages"), "[pages] \| all José [Bob]");"; crates/mu-tui/tests/update.rs:5762 — ""[main] notices \| all [chan-public]""; crates/mu-tui/tests/app.rs:4277 — "assert_eq!(screen(&mut app)[0], "main [notices]");" |  | 5 |
+| The output-set command sets the group | MET | crates/mu-model/src/layouts.rs:40 — "("group", _) => Ok(TableChange {"; crates/mu-config/src/layout/table.rs:69 — "GROUP_NONE => Ok(None),"; crates/mu-model/src/layouts.rs:177 — "self.save_shown();"; crates/mu-tui/tests/update.rs:5831 — "assert_eq!(title_row(&mut model, "main"), "[main] \| [all]");"; crates/mu-tui/tests/update.rs:5833 — "assert!(!model.layout().outputs().contains_key(&block("main")));"; crates/mu-tui/tests/update.rs:5846 — "assert_eq!(model.layout(), &before, "{text}");" |  | 5 |
+| The entry tab-next shows the next tab | MET | crates/mu-model/src/tab_commands.rs:78 — "let Some((id, _)) = self.grouped_blocks().into_iter().next() else {"; crates/mu-model/src/state/tabs.rs:62 — "self.front = (self.front + 1) % self.tabs.len();"; crates/mu-model/src/texts.rs:33 — ""the screen shows no tabs, so /tab-next changed nothing".to_owned()"; crates/mu-tui/tests/update.rs:5779 — ""[comms] \| [all] chan-public chan-weather","; crates/mu-tui/tests/update.rs:5815 — "assert_eq!(title_row(&mut model, "pages"), "[pages] \| [all] Bob");"; crates/mu-model/tests/seen.rs:1048 — "assert!(alert.text.contains("no tabs"), "{}", alert.text);" |  | 5 |
+| An event of a page names its other persons | PARTIAL | crates/mu-core/src/player_names.rs:291 — "let pages = patterns.pages(matches, &mut errors, text);"; crates/mu-core/src/player_names.rs:105 — "return captures"; crates/mu-server/src/convert.rs:130 — "page_names: texts(&found.pages),"; crates/mu-cli/tests/worlds.rs:777 — "(vec!["Bob".to_owned()], vec!["Bob".to_owned()], vec![])"; crates/mu-cli/tests/worlds.rs:784 — "assert_eq!(events[0].page_names, ["Jo Ann", "Bob"]);"; crates/mu-core/src/player_names.rs:518 — "assert_eq!(pages(&found), ["Bob"]);" | The code holds: the page patterns run in order on the same text as names.patterns, the first match decides, each name comes one time in any case, and only a game line gets page names. The scenario A typed page has one test, and it has the masked-check finding ver-1: `page Bob=hi` matches no page pattern of tinymux, so the test passes when the page patterns run on every event. | 5 |
+| Page names are not stored and change no other name | MET | crates/mu-server/src/service.rs:217 — "names(&event.world).map_or_else(Found::default, \|names\| finder.event(&event, &names));"; crates/mu-server/src/convert.rs:128 — "player_names: texts(&found.names),"; crates/mu-cli/tests/worlds.rs:842 — "(line.to_owned(), vec!["Bob".to_owned()], vec![])"; crates/mu-cli/tests/worlds.rs:870 — "assert_eq!(first.page_names, ["Bob"]);" |  | 5 |
+| The names of a page come from each group of the match | MET | crates/mu-core/src/player_names.rs:120 — "fn page_list(text: &str) -> impl Iterator<Item = PlayerName> + '_ {"; crates/mu-core/src/player_names.rs:131 — "fn without_mark(name: &str) -> &str {"; crates/mu-core/src/player_names.rs:242 — "found.pages.retain(other);"; crates/mu-core/src/player_names.rs:499 — "assert_eq!(pages(&found), ["Carol", "Jo Ann", "Dan", "Bob"]);"; crates/mu-cli/tests/world_config.rs:4058 — "format!("Carol+Jo Ann+Bob\\t{line}\\n")" |  | 5 |
+| mu world match --pages shows the other persons of each line | PARTIAL | crates/mu-cli/src/world.rs:60 — "#[arg(long, conflicts_with = "names")]"; crates/mu-cli/src/world.rs:534 — "let found = finder.line(&world.id, &world.names, world.match_kib, &line);"; crates/mu-cli/tests/world_config.rs:4048 — ""Bob\\tBob pages: hi\\nBob+Carol\\tYou paged (Bob, Carol) with 'hi'\\n\\thello\\n""; crates/mu-cli/tests/world_config.rs:4077 — "assert_eq!(output.status.code(), Some(2), "{}", stderr(&output));" | The sentence 'It SHALL leave out the own character as the server does.' breaks for a world whose login name differs from the character part of its id. For alpha/jo-ann with the login name Jo Ann and the line `To (Jo Ann, Carol), Bob pages: hi`, the server gives Carol and Bob, and the verb prints `Jo Ann+Carol+Bob`, because NameFinder::line leaves out only the character part (ver-2). The rest holds: stdin, the + join, no line rule, errors on stderr with exit 0, and exit 2 for both flags, and both scenarios have tests that fail without their behavior. | 5 |
+| The keys reply and pages of the table names | MET | crates/mu-config/src/reply_form.rs:31 — "if form.chars().count() > REPLY_MAX {"; crates/mu-config/src/reply_form.rs:44 — "if names_at > text_at \|\| braces != 4 {"; crates/mu-core/src/world/check.rs:272 — "check_name_items("names.pages", patterns)?;"; crates/mu-core/src/world/check.rs:235 — "if named && regex.captures_len() < 2 {"; crates/mu-cli/tests/world_config.rs:3849 — "fails_naming(&form(text), &["games/alpha.toml", "names.reply"]);"; crates/mu-cli/tests/world_config.rs:3862 — "fails_naming(&list(items), &["games/alpha.toml", "names.pages"]);" |  | 5 |
+| A bad page form or page pattern is an error | MET | crates/mu-core/src/world/check.rs:476 — "mu_config::ReplyForm::new(names.reply.as_deref().unwrap_or_default())"; crates/mu-core/src/world/resolve.rs:320 — "reply: Some(String::new()),"; crates/mu-core/src/world/resolve.rs:619 — "names.reply.as_deref().unwrap_or_default(),"; crates/mu-core/src/world/resolve.rs:979 — "(world.names.reply().is_empty(), world.names.pages().len())," |  | 5 |
+| A later layer replaces the page form and the page patterns | MET | crates/mu-core/src/world/merge.rs:25 — "figment = figment.merge(Named::new(place.to_string(), Serialized::defaults(layer)));"; crates/mu-core/src/world/resolve.rs:59 — ""names.reply","; crates/mu-cli/src/world.rs:626 — ""names.reply" => world.names.reply().as_str().into(),"; crates/mu-cli/tests/world_config.rs:3871 — "names.contains(&"reply = \\"+page {names}={text}\\" # games/alpha.toml"),"; crates/mu-cli/tests/world_config.rs:3877 — ".any(\|line\| line.starts_with("pages = [") && line.ends_with("] # built-in tinymux"))," |  | 5 |
+| Each built-in type sets its page form | MET | crates/mu-core/src/world/types/tinymux.toml:17 — "reply = "page {names}={text}""; crates/mu-core/src/world/types/pennmush.toml:1 — "extends = "tinymux""; crates/mu-core/src/world/types/rhostmush.toml:1 — "extends = "tinymux""; crates/mu-core/src/world/types/evennia.toml:17 — "reply = "page {names}={text}""; crates/mu-core/src/world/types/aresmush.toml:14 — "reply = "page {names}={text}""; crates/mu-cli/tests/world_config.rs:4032 — "let line = format!("reply = \\"page {{names}}={{text}}\\" # built-in {source}");" |  | 5 |
+| The page patterns of the built-in types find both sides of a page | MET | crates/mu-core/src/world/types/tinymux.toml:21 — "'''^(?:To \\(([^)]*)\\), )?([^,:="()\\[\\]“”]+?) pages: ''',"; crates/mu-core/src/world/types/pennmush.toml:11 — "'''^([^,:="()\\[\\]“”]+?)(?: \\([^)]*\\))? pages(?: ([^:]+))?: ''',"; crates/mu-core/src/world/types/rhostmush.toml:13 — "'''^You paged (.+?) with '''',"; crates/mu-core/src/world/types/evennia.toml:20 — "'''^You paged (.+?) with: '''',"; crates/mu-core/src/world/types/aresmush.toml:16 — "'''^<PM> \\(to ([^)]*)\\) ([^\\s,:="()\\[\\]“”<>]+?)(?:'s)?(?=[\\s,.!?;:]\|$)''',"; crates/mu-core/src/player_names.rs:120 — "fn page_list(text: &str) -> impl Iterator<Item = PlayerName> + '_ {"; crates/mu-cli/tests/world_config.rs:3910 — "assert_eq!(fields.len(), lines.len(), "{text}");"; crates/mu-cli/tests/world_config.rs:3928 — "pages_of("tinymux", &lines),"; crates/mu-cli/tests/world_config.rs:4011 — "pages_of("aresmush", &lines)," |  | 5 |
 
 ## Coverage matrix
 
 | scenario | covered by | status | verified | added |
 |---|---|---|---|---|
-| The help lists the entries of a tab | crates/mu-tui/tests/app.rs: the_help_lists_the_entries_of_a_tab | covered | pass | 3 |
-| The dictionary holds the noun | crates/mu-tui/tests/keymap.rs: the_entries_of_a_tab_are_in_blocks | covered | pass | 3 |
-| One text pane with a group | crates/mu-tui/tests/update.rs: one_text_pane_with_a_group | covered | pass | 3 |
-| All lines in the tab all | crates/mu-tui/tests/update.rs: all_lines_in_the_tab_all | covered | pass | 3 |
-| An output with no group | crates/mu-tui/tests/update.rs: an_output_with_no_group_has_no_tabs | covered | pass | 3 |
-| A line of two shown streams | crates/mu-model/tests/seen.rs: a_line_of_two_shown_streams | covered | pass | 3 |
-| A stream that the output omits | crates/mu-config/tests/layout.rs: the_streams_that_a_table_shows | covered | pass | 3 |
-| The two sides of a talk | crates/mu-cli/tests/client.rs: the_two_sides_of_a_talk | covered | pass | 3 |
-| A page to several characters | crates/mu-cli/tests/client.rs: a_page_to_several_characters | covered | pass | 3 |
-| A line with no other person | crates/mu-cli/tests/client.rs: a_line_with_no_other_person | covered | pass | 3 |
-| A notice of the client | crates/mu-model/tests/seen.rs: a_notice_keys_no_tab | covered | pass | 3 |
-| One person in two worlds | crates/mu-cli/tests/client.rs: one_person_in_two_worlds | covered | pass | 3 |
-| The 33rd channel | crates/mu-model/tests/seen.rs: the_33rd_channel_shows_only_in_all | covered | pass | 3 |
-| A new layout drops the tabs | crates/mu-model/tests/seen.rs: a_new_layout_drops_the_tabs | covered | pass | 3 |
-| A new client makes the tabs from the journal | crates/mu-cli/tests/client.rs: a_new_client_makes_the_tabs_from_the_journal | covered | pass | 3 |
-| An unknown group | crates/mu-cli/tests/layout.rs: an_unknown_group_in_a_file | covered | pass | 3 |
-| The two values | crates/mu-cli/tests/layout.rs: the_two_groups_in_a_file | covered | pass | 3 |
-| The shown tabs in a snapshot | crates/mu-model/tests/seen.rs: the_shown_tabs_in_a_snapshot | covered | pass | 3 |
-| The tabs of a pane | crates/mu-model/tests/seen.rs: the_tabs_of_a_pane | covered | pass | 3 |
-| A new tab gives a change | crates/mu-model/tests/seen.rs: a_new_tab_gives_a_change | covered | pass | 3 |
-| A reply to one person | crates/mu-cli/tests/client.rs: a_reply_to_one_person | covered | pass | 3 |
-| A reply to two persons | crates/mu-cli/tests/client.rs: a_reply_to_two_persons | covered | pass | 3 |
-| A reply goes to the world of the tab | crates/mu-model/tests/seen.rs: a_reply_goes_to_the_world_of_the_tab | covered | pass | 3 |
-| The tab all | crates/mu-cli/tests/client.rs: a_reply_in_the_tab_all | covered | pass | 3 |
-| No pane of persons | crates/mu-cli/tests/client.rs: a_reply_with_no_pane_of_persons | covered | pass | 3 |
-| Two panes of persons | crates/mu-cli/tests/client.rs: a_reply_with_two_panes_of_persons | covered | pass | 3 |
-| A world with no page form | crates/mu-cli/tests/client.rs: a_reply_on_a_world_with_no_page_form | covered | pass | 3 |
-| No text | crates/mu-cli/tests/client.rs: a_reply_with_no_text | covered | pass | 3 |
-| Another tab in front | crates/mu-model/tests/seen.rs: another_tab_in_front_before_a_reply | covered | pass | 3 |
-| The group in a list of layouts | crates/mu-cli/tests/client_library.rs: the_group_in_a_list_of_layouts | covered | pass | 3 |
-| An absent group in a change | crates/mu-cli/tests/client_library.rs: an_absent_group_in_a_change | covered | pass | 3 |
-| A group of none in a change | crates/mu-cli/tests/client_library.rs: a_group_of_none_in_a_change | covered | pass | 3 |
-| An unknown group number in a change | crates/mu-cli/tests/client_library.rs: an_unknown_group_number_in_a_change | covered | pass | 3 |
-| A group from the command line | crates/mu-cli/tests/layout.rs: a_group_from_the_command_line | covered | pass | 3 |
-| A bad group from the command line | crates/mu-cli/tests/layout.rs: a_bad_group_from_the_command_line | covered | pass | 3 |
-| The page form of a configured world | crates/mu-cli/tests/client_library.rs: the_page_form_of_a_configured_world | covered | pass | 3 |
-| A game with no page form | crates/mu-cli/tests/client_library.rs: a_game_with_no_page_form | covered | pass | 3 |
-| The leader opens the help | crates/mu-tui/tests/app.rs: the_leader_opens_the_help | covered | pass | 3 |
-| The leader starts arrange mode | crates/mu-tui/tests/arrange.rs: the_leader_starts_arrange_mode; crates/mu-tui/tests/arrange.rs: the_letters | covered | pass | 3 |
-| Each default key of an entry still works | crates/mu-tui/tests/app.rs: each_default_chord_still_works | covered | pass | 3 |
-| The leader opens a quote | crates/mu-tui/tests/app.rs: the_leader_opens_a_quote | covered | pass | 3 |
-| The leader stops a send | crates/mu-tui/tests/app.rs: the_leader_stops_a_send | covered | pass | 3 |
-| The leader changes the world | crates/mu-tui/tests/app.rs: the_leader_changes_the_world | covered | pass | 3 |
-| The old focus letter does nothing | crates/mu-tui/tests/app.rs: the_old_focus_letter_does_nothing | covered | pass | 3 |
-| The leader steps a tab | crates/mu-tui/tests/update.rs: the_leader_steps_a_tab | covered | pass | 3 |
-| Set and remove a group | crates/mu-tui/tests/update.rs: set_and_remove_a_group | covered | pass | 3 |
-| A bad group | crates/mu-tui/tests/update.rs: a_bad_group | covered | pass | 3 |
-| Step through the tabs | crates/mu-tui/tests/update.rs: step_through_the_tabs | covered | pass | 3 |
-| Two panes with a group | crates/mu-tui/tests/update.rs: two_panes_with_a_group | covered | pass | 3 |
-| No pane with a group | crates/mu-model/tests/seen.rs: a_tab_step_with_no_tabs; crates/mu-tui/tests/update.rs: no_pane_with_a_group | covered | pass | 3 |
-| A page that the player gets and one that the player sends | crates/mu-cli/tests/worlds.rs: page_names_in_both_directions | covered | pass | 3 |
-| A page to several characters | crates/mu-cli/tests/worlds.rs: page_names_of_a_page_to_several | covered | pass | 3 |
-| A line that is no page | crates/mu-cli/tests/worlds.rs: a_line_that_is_no_page_has_no_page_names | covered | pass | 3 |
-| A typed page | crates/mu-cli/tests/worlds.rs: a_typed_page_has_no_page_names | covered | pass | 3 |
-| Page names after a restart of the server | crates/mu-cli/tests/worlds.rs: page_names_after_a_restart | covered | pass | 3 |
-| Aliases and marks | crates/mu-cli/tests/world_config.rs: aliases_and_marks | covered | pass | 3 |
-| Pages in both directions | crates/mu-cli/tests/world_config.rs: pages_in_both_directions | covered | pass | 3 |
-| Two flags | crates/mu-cli/tests/world_config.rs: two_name_flags | covered | pass | 3 |
-| The edges of a page form | crates/mu-cli/tests/world_config.rs: the_edges_of_a_page_form | covered | pass | 3 |
-| The edges of the page patterns | crates/mu-cli/tests/world_config.rs: the_edges_of_the_page_patterns | covered | pass | 3 |
-| No layer sets the keys | crates/mu-core/src/world/resolve.rs: no_layer_sets_the_page_keys | covered | pass | 3 |
-| A game with its own page form | crates/mu-cli/tests/world_config.rs: a_game_with_its_own_page_form | covered | pass | 3 |
-| The page form of each type | crates/mu-cli/tests/world_config.rs: the_page_form_of_each_type | covered | pass | 3 |
-| Pages of TinyMUX | crates/mu-cli/tests/world_config.rs: pages_of_tinymux_name_both_sides | covered | pass | 3 |
-| Pages of PennMUSH | crates/mu-cli/tests/world_config.rs: pages_of_pennmush_name_both_sides | covered | pass | 3 |
-| Pages of RhostMUSH | crates/mu-cli/tests/world_config.rs: pages_of_rhostmush_name_both_sides | covered | pass | 3 |
-| Pages of Evennia | crates/mu-cli/tests/world_config.rs: pages_of_evennia_name_both_sides | covered | pass | 3 |
-| Pages of AresMUSH | crates/mu-cli/tests/world_config.rs: pages_of_aresmush_name_both_sides | covered | pass | 3 |
-| The layout changed before a step | crates/mu-model/tests/seen.rs: the_layout_changed_before_a_tab_step | covered | pass | 4 |
-| Two steps from one snapshot | crates/mu-model/tests/seen.rs: two_tab_steps_from_one_snapshot | covered | pass | 4 |
-| A click on a title | crates/mu-tui/tests/app.rs: a_click_on_a_title | covered | pass | 4 |
-| A click on a tab | crates/mu-tui/tests/update.rs: a_click_on_a_tab | covered | pass | 4 |
-| pane-next leaves the tab | crates/mu-tui/tests/update.rs: pane_next_leaves_the_tab | covered | pass | 4 |
+| The help lists the entries of a tab | crates/mu-tui/tests/app.rs: the_help_lists_the_entries_of_a_tab | covered | pass | 5 |
+| The dictionary holds the noun | crates/mu-tui/tests/keymap.rs: the_entries_of_a_tab_are_in_blocks | covered | pass | 5 |
+| One text pane with a group | crates/mu-tui/tests/update.rs: one_text_pane_with_a_group | covered | pass | 5 |
+| All lines in the tab all | crates/mu-tui/tests/update.rs: all_lines_in_the_tab_all | covered | pass | 5 |
+| An output with no group | crates/mu-tui/tests/update.rs: an_output_with_no_group_has_no_tabs | covered | pass | 5 |
+| A line of two shown streams | crates/mu-model/tests/seen.rs: a_line_of_two_shown_streams | covered | pass | 5 |
+| A stream that the output omits | crates/mu-config/tests/layout.rs: the_streams_that_a_table_shows | covered | pass | 5 |
+| The two sides of a talk | crates/mu-cli/tests/client.rs: the_two_sides_of_a_talk | covered | pass | 5 |
+| A page to several characters | crates/mu-cli/tests/client.rs: a_page_to_several_characters | covered | pass | 5 |
+| A line with no other person | crates/mu-cli/tests/client.rs: a_line_with_no_other_person; crates/mu-model/tests/seen.rs: a_tab_of_persons_takes_the_first_spelling | covered | not-run | 5 |
+| A notice of the client | crates/mu-model/tests/seen.rs: a_notice_keys_no_tab | covered | pass | 5 |
+| One person in two worlds | crates/mu-cli/tests/client.rs: one_person_in_two_worlds; crates/mu-model/tests/seen.rs: a_tab_of_an_output_with_worlds_names_its_world | covered | not-run | 5 |
+| The 33rd channel | crates/mu-model/tests/seen.rs: the_33rd_channel_shows_only_in_all | covered | pass | 5 |
+| A new layout drops the tabs | crates/mu-model/tests/seen.rs: a_new_layout_drops_the_tabs | covered | pass | 5 |
+| A new client makes the tabs from the journal | crates/mu-cli/tests/client.rs: a_new_client_makes_the_tabs_from_the_journal | covered | pass | 5 |
+| An unknown group | crates/mu-cli/tests/layout.rs: an_unknown_group_in_a_file | covered | pass | 5 |
+| The two values | crates/mu-cli/tests/layout.rs: the_two_groups_in_a_file | covered | pass | 5 |
+| The shown tabs in a snapshot | crates/mu-model/tests/seen.rs: the_shown_tabs_in_a_snapshot | covered | pass | 5 |
+| The tabs of a pane | crates/mu-model/tests/seen.rs: the_tabs_of_a_pane | covered | pass | 5 |
+| A new tab gives a change | crates/mu-model/tests/seen.rs: a_new_tab_gives_a_change | covered | pass | 5 |
+| The layout changed before a step | crates/mu-model/tests/seen.rs: the_layout_changed_before_a_tab_step | covered | pass | 5 |
+| Two steps from one snapshot | crates/mu-model/tests/seen.rs: two_tab_steps_from_one_snapshot | covered | pass | 5 |
+| A reply to one person | crates/mu-cli/tests/client.rs: a_reply_to_one_person | covered | pass | 5 |
+| A reply to two persons | crates/mu-cli/tests/client.rs: a_reply_to_two_persons | covered | pass | 5 |
+| A reply goes to the world of the tab | crates/mu-cli/tests/client.rs: a_reply_goes_to_the_world_of_the_tab; crates/mu-model/tests/seen.rs: a_reply_goes_to_the_world_of_the_tab | covered | pass | 5 |
+| The tab all | crates/mu-cli/tests/client.rs: a_reply_in_the_tab_all | covered | pass | 5 |
+| No pane of persons | crates/mu-cli/tests/client.rs: a_reply_with_no_pane_of_persons | covered | pass | 5 |
+| Two panes of persons | crates/mu-cli/tests/client.rs: a_reply_with_two_panes_of_persons | covered | pass | 5 |
+| A world with no page form | crates/mu-cli/tests/client.rs: a_reply_on_a_world_with_no_page_form | covered | pass | 5 |
+| No text | crates/mu-cli/tests/client.rs: a_reply_with_no_text | covered | pass | 5 |
+| Another tab in front | crates/mu-model/tests/seen.rs: another_tab_in_front_before_a_reply | covered | pass | 5 |
+| The group in a list of layouts | crates/mu-cli/tests/client_library.rs: the_group_in_a_list_of_layouts | covered | pass | 5 |
+| An absent group in a change | crates/mu-cli/tests/client_library.rs: an_absent_group_in_a_change | covered | pass | 5 |
+| A group of none in a change | crates/mu-cli/tests/client_library.rs: a_group_of_none_in_a_change | covered | pass | 5 |
+| An unknown group number in a change | crates/mu-cli/tests/client_library.rs: an_unknown_group_number_in_a_change | covered | pass | 5 |
+| A group from the command line | crates/mu-cli/tests/layout.rs: a_group_from_the_command_line | covered | pass | 5 |
+| A bad group from the command line | crates/mu-cli/tests/layout.rs: a_bad_group_from_the_command_line | covered | pass | 5 |
+| The page form of a configured world | crates/mu-cli/tests/client_library.rs: the_page_form_of_a_configured_world | covered | pass | 5 |
+| A game with no page form | crates/mu-cli/tests/client_library.rs: a_game_with_no_page_form | covered | pass | 5 |
+| The leader opens the help | crates/mu-tui/tests/app.rs: the_leader_opens_the_help | covered | pass | 5 |
+| The leader starts arrange mode | crates/mu-tui/tests/arrange.rs: the_leader_starts_arrange_mode; crates/mu-tui/tests/arrange.rs: the_letters | covered | pass | 5 |
+| Each default key of an entry still works | crates/mu-tui/tests/app.rs: each_default_chord_still_works | covered | pass | 5 |
+| The leader opens a quote | crates/mu-tui/tests/app.rs: the_leader_opens_a_quote | covered | pass | 5 |
+| The leader stops a send | crates/mu-tui/tests/app.rs: the_leader_stops_a_send | covered | pass | 5 |
+| The leader changes the world | crates/mu-tui/tests/app.rs: the_leader_changes_the_world | covered | pass | 5 |
+| The old focus letter does nothing | crates/mu-tui/tests/app.rs: the_old_focus_letter_does_nothing | covered | pass | 5 |
+| The leader steps a tab | crates/mu-tui/tests/update.rs: the_leader_steps_a_tab | covered | pass | 5 |
+| A click on a title | crates/mu-tui/tests/app.rs: a_click_on_a_title | covered | pass | 5 |
+| A click on a tab | crates/mu-tui/tests/update.rs: a_click_on_a_tab; a_click_on_a_tab_after_a_wide_name | covered | pass | 5 |
+| pane-next leaves the tab | crates/mu-tui/tests/update.rs: pane_next_leaves_the_tab | covered | pass | 5 |
+| Set and remove a group | crates/mu-tui/tests/update.rs: set_and_remove_a_group | covered | pass | 5 |
+| A bad group | crates/mu-tui/tests/update.rs: a_bad_group | covered | pass | 5 |
+| Step through the tabs | crates/mu-tui/tests/update.rs: step_through_the_tabs | covered | pass | 5 |
+| Two panes with a group | crates/mu-tui/tests/update.rs: two_panes_with_a_group | covered | pass | 5 |
+| No pane with a group | crates/mu-tui/tests/update.rs: no_pane_with_a_group; crates/mu-model/tests/seen.rs: a_tab_step_with_no_tabs | covered | pass | 5 |
+| A page that the player gets and one that the player sends | crates/mu-cli/tests/worlds.rs: page_names_in_both_directions | covered | pass | 5 |
+| A page to several characters | crates/mu-cli/tests/worlds.rs: page_names_of_a_page_to_several | covered | pass | 5 |
+| A line that is no page | crates/mu-cli/tests/worlds.rs: a_line_that_is_no_page_has_no_page_names | covered | pass | 5 |
+| A typed page | crates/mu-cli/tests/worlds.rs: a_typed_page_has_no_page_names | partial | pass | 5 |
+| Page names after a restart of the server | crates/mu-cli/tests/worlds.rs: page_names_after_a_restart | covered | pass | 5 |
+| Aliases and marks | crates/mu-cli/tests/world_config.rs: aliases_and_marks | covered | pass | 5 |
+| Pages in both directions | crates/mu-cli/tests/world_config.rs: pages_in_both_directions | covered | pass | 5 |
+| Two flags | crates/mu-cli/tests/world_config.rs: two_name_flags | covered | pass | 5 |
+| The edges of a page form | crates/mu-cli/tests/world_config.rs: the_edges_of_a_page_form | covered | pass | 5 |
+| The edges of the page patterns | crates/mu-cli/tests/world_config.rs: the_edges_of_the_page_patterns | covered | pass | 5 |
+| No layer sets the keys | crates/mu-core/src/world/resolve.rs: no_layer_sets_the_page_keys | covered | pass | 5 |
+| A game with its own page form | crates/mu-cli/tests/world_config.rs: a_game_with_its_own_page_form | covered | pass | 5 |
+| The page form of each type | crates/mu-cli/tests/world_config.rs: the_page_form_of_each_type | covered | pass | 5 |
+| Pages of TinyMUX | crates/mu-cli/tests/world_config.rs: pages_of_tinymux_name_both_sides | covered | pass | 5 |
+| Pages of PennMUSH | crates/mu-cli/tests/world_config.rs: pages_of_pennmush_name_both_sides | covered | pass | 5 |
+| Pages of RhostMUSH | crates/mu-cli/tests/world_config.rs: pages_of_rhostmush_name_both_sides | covered | pass | 5 |
+| Pages of Evennia | crates/mu-cli/tests/world_config.rs: pages_of_evennia_name_both_sides | covered | pass | 5 |
+| Pages of AresMUSH | crates/mu-cli/tests/world_config.rs: pages_of_aresmush_name_both_sides | covered | pass | 5 |
 
 ### Not run
 
-None.
+- A line with no other person: no verification run names a_tab_of_persons_takes_the_first_spelling
+- One person in two worlds: no verification run names a_tab_of_an_output_with_worlds_names_its_world
 
 ## Verification runs
 
-- exit 0: `openspec validate output-groups --strict` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test worlds --locked -E 'test(=the_sender_of_a_page)'` (round 4)
-- exit 0: `cargo nextest run -p mu-config --locked` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test layout --locked -E 'test(groups_in_a_file) + test(unknown_group_in_a_file)'` (round 4)
-- exit 0: `cargo nextest run -p mu-core -p mu-cli --locked -E 'test(page_form) + test(page_patterns) + test(page_keys) + test(written_reply)'` (round 4)
-- exit 0: `cargo nextest run -p mu-core --locked -E 'test(page_pattern) + test(group_gives_names) + test(once_in_any_case) + test(own_character)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(both_sides) + test(page_form_of_each_type) + test(pages_in_both_directions) + test(aliases_and_marks) + test(two_name_flags)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test worlds --test client_library --locked -E 'test(page_names) + test(page_form) + test(group_in_a) + test(group_of_none) + test(group_number) + test(reads_old_events)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test layout --locked -E 'test(group_from_the_command_line)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model -p mu-cli --locked -E 'package(mu-model) + test(=the_interface_of_mu_model_holds_owned_values)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --locked` (round 4)
-- exit 0: `cargo nextest run -p mu-tui -p mu-config --locked` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(talk) + test(to_several_characters) + test(no_other_person) + test(two_worlds) + test(tabs_from_the_journal) + test(older_build_keeps_one_log) + test(reply)'` (round 4)
-- exit 0: `mise run lint:changes` (round 4)
-- exit 0: `mise run check` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_help_lists_the_entries_of_a_tab)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test keymap --locked -E 'test(=the_entries_of_a_tab_are_in_blocks)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test update --locked -E 'test(=one_text_pane_with_a_group)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test update --locked -E 'test(=all_lines_in_the_tab_all)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test update --locked -E 'test(=an_output_with_no_group_has_no_tabs)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --test seen --locked -E 'test(=a_line_of_two_shown_streams)'` (round 4)
-- exit 0: `cargo nextest run -p mu-config --test layout --locked -E 'test(=the_streams_that_a_table_shows)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=the_two_sides_of_a_talk)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_page_to_several_characters)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_line_with_no_other_person)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --test seen --locked -E 'test(=a_notice_keys_no_tab)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=one_person_in_two_worlds)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --test seen --locked -E 'test(=the_33rd_channel_shows_only_in_all)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --test seen --locked -E 'test(=a_new_layout_drops_the_tabs)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_new_client_makes_the_tabs_from_the_journal)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test layout --locked -E 'test(=an_unknown_group_in_a_file)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test layout --locked -E 'test(=the_two_groups_in_a_file)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --test seen --locked -E 'test(=the_shown_tabs_in_a_snapshot)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --test seen --locked -E 'test(=the_tabs_of_a_pane)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --test seen --locked -E 'test(=a_new_tab_gives_a_change)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --test seen --locked -E 'test(=the_layout_changed_before_a_tab_step)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --test seen --locked -E 'test(=two_tab_steps_from_one_snapshot)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_reply_to_one_person)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_reply_to_two_persons)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --test seen --locked -E 'test(=a_reply_goes_to_the_world_of_the_tab)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_reply_in_the_tab_all)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_reply_with_no_pane_of_persons)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_reply_with_two_panes_of_persons)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_reply_on_a_world_with_no_page_form)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_reply_with_no_text)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --test seen --locked -E 'test(=another_tab_in_front_before_a_reply)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test client_library --locked -E 'test(=the_group_in_a_list_of_layouts)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test client_library --locked -E 'test(=an_absent_group_in_a_change)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test client_library --locked -E 'test(=a_group_of_none_in_a_change)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test client_library --locked -E 'test(=an_unknown_group_number_in_a_change)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test layout --locked -E 'test(=a_group_from_the_command_line)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test layout --locked -E 'test(=a_bad_group_from_the_command_line)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test client_library --locked -E 'test(=the_page_form_of_a_configured_world)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test client_library --locked -E 'test(=a_game_with_no_page_form)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_leader_opens_the_help)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=each_default_chord_still_works)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_leader_opens_a_quote)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_leader_stops_a_send)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_leader_changes_the_world)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_old_focus_letter_does_nothing)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test update --locked -E 'test(=the_leader_steps_a_tab)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_click_on_a_title)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test update --locked -E 'test(=a_click_on_a_tab)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test update --locked -E 'test(=pane_next_leaves_the_tab)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test update --locked -E 'test(=set_and_remove_a_group)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test update --locked -E 'test(=a_bad_group)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test update --locked -E 'test(=step_through_the_tabs)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test update --locked -E 'test(=two_panes_with_a_group)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test worlds --locked -E 'test(=page_names_in_both_directions)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test worlds --locked -E 'test(=page_names_of_a_page_to_several)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test worlds --locked -E 'test(=a_line_that_is_no_page_has_no_page_names)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test worlds --locked -E 'test(=a_typed_page_has_no_page_names)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test worlds --locked -E 'test(=page_names_after_a_restart)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=aliases_and_marks)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=pages_in_both_directions)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=two_name_flags)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=the_edges_of_a_page_form)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=the_edges_of_the_page_patterns)'` (round 4)
-- exit 0: `cargo nextest run -p mu-core --lib --locked -E 'test(/no_layer_sets_the_page_keys$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=a_game_with_its_own_page_form)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=the_page_form_of_each_type)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=pages_of_tinymux_name_both_sides)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=pages_of_pennmush_name_both_sides)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=pages_of_rhostmush_name_both_sides)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=pages_of_evennia_name_both_sides)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=pages_of_aresmush_name_both_sides)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=the_leader_starts_arrange_mode)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=the_letters)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --test seen --locked -E 'test(=a_tab_step_with_no_tabs)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test update --locked -E 'test(=no_pane_with_a_group)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test update --locked -E 'test(=a_click_on_a_tab_after_a_wide_name)'` (round 4)
+- exit 0: `openspec validate output-groups --strict` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test worlds --locked -E 'test(=the_sender_of_a_page)'` (round 5)
+- exit 0: `cargo nextest run -p mu-config --locked` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test layout --locked -E 'test(groups_in_a_file) + test(unknown_group_in_a_file)'` (round 5)
+- exit 0: `cargo nextest run -p mu-core -p mu-cli --locked -E 'test(page_form) + test(page_patterns) + test(page_keys) + test(written_reply)'` (round 5)
+- exit 0: `cargo nextest run -p mu-core --locked -E 'test(page_pattern) + test(group_gives_names) + test(once_in_any_case) + test(own_character)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(both_sides) + test(page_form_of_each_type) + test(pages_in_both_directions) + test(aliases_and_marks) + test(two_name_flags)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test worlds --test client_library --locked -E 'test(page_names) + test(page_form) + test(group_in_a) + test(group_of_none) + test(group_number) + test(reads_old_events)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test layout --locked -E 'test(group_from_the_command_line)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model -p mu-cli --locked -E 'package(mu-model) + test(=the_interface_of_mu_model_holds_owned_values)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --locked` (round 5)
+- exit 0: `cargo nextest run -p mu-tui -p mu-config --locked` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(talk) + test(to_several_characters) + test(no_other_person) + test(two_worlds) + test(tabs_from_the_journal) + test(older_build_keeps_one_log) + test(reply)'` (round 5)
+- exit 0: `mise run lint:changes` (round 5)
+- exit 0: `mise run check` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_help_lists_the_entries_of_a_tab)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test keymap --locked -E 'test(=the_entries_of_a_tab_are_in_blocks)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test update --locked -E 'test(=one_text_pane_with_a_group)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test update --locked -E 'test(=all_lines_in_the_tab_all)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test update --locked -E 'test(=an_output_with_no_group_has_no_tabs)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test seen --locked -E 'test(=a_line_of_two_shown_streams)'` (round 5)
+- exit 0: `cargo nextest run -p mu-config --test layout --locked -E 'test(=the_streams_that_a_table_shows)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=the_two_sides_of_a_talk)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_page_to_several_characters)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_line_with_no_other_person)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test seen --locked -E 'test(=a_notice_keys_no_tab)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=one_person_in_two_worlds)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test seen --locked -E 'test(=the_33rd_channel_shows_only_in_all)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test seen --locked -E 'test(=a_new_layout_drops_the_tabs)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_new_client_makes_the_tabs_from_the_journal)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test layout --locked -E 'test(=an_unknown_group_in_a_file)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test layout --locked -E 'test(=the_two_groups_in_a_file)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test seen --locked -E 'test(=the_shown_tabs_in_a_snapshot)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test seen --locked -E 'test(=the_tabs_of_a_pane)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test seen --locked -E 'test(=a_new_tab_gives_a_change)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test seen --locked -E 'test(=the_layout_changed_before_a_tab_step)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test seen --locked -E 'test(=two_tab_steps_from_one_snapshot)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_reply_to_one_person)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_reply_to_two_persons)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test seen --locked -E 'test(=a_reply_goes_to_the_world_of_the_tab)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_reply_in_the_tab_all)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_reply_with_no_pane_of_persons)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_reply_with_two_panes_of_persons)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_reply_on_a_world_with_no_page_form)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_reply_with_no_text)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test seen --locked -E 'test(=another_tab_in_front_before_a_reply)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test client_library --locked -E 'test(=the_group_in_a_list_of_layouts)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test client_library --locked -E 'test(=an_absent_group_in_a_change)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test client_library --locked -E 'test(=a_group_of_none_in_a_change)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test client_library --locked -E 'test(=an_unknown_group_number_in_a_change)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test layout --locked -E 'test(=a_group_from_the_command_line)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test layout --locked -E 'test(=a_bad_group_from_the_command_line)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test client_library --locked -E 'test(=the_page_form_of_a_configured_world)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test client_library --locked -E 'test(=a_game_with_no_page_form)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_leader_opens_the_help)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=each_default_chord_still_works)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_leader_opens_a_quote)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_leader_stops_a_send)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_leader_changes_the_world)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_old_focus_letter_does_nothing)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test update --locked -E 'test(=the_leader_steps_a_tab)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_click_on_a_title)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test update --locked -E 'test(=a_click_on_a_tab)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test update --locked -E 'test(=pane_next_leaves_the_tab)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test update --locked -E 'test(=set_and_remove_a_group)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test update --locked -E 'test(=a_bad_group)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test update --locked -E 'test(=step_through_the_tabs)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test update --locked -E 'test(=two_panes_with_a_group)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test worlds --locked -E 'test(=page_names_in_both_directions)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test worlds --locked -E 'test(=page_names_of_a_page_to_several)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test worlds --locked -E 'test(=a_line_that_is_no_page_has_no_page_names)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test worlds --locked -E 'test(=a_typed_page_has_no_page_names)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test worlds --locked -E 'test(=page_names_after_a_restart)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=aliases_and_marks)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=pages_in_both_directions)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=two_name_flags)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=the_edges_of_a_page_form)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=the_edges_of_the_page_patterns)'` (round 5)
+- exit 0: `cargo nextest run -p mu-core --lib --locked -E 'test(/no_layer_sets_the_page_keys$/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=a_game_with_its_own_page_form)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=the_page_form_of_each_type)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=pages_of_tinymux_name_both_sides)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=pages_of_pennmush_name_both_sides)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=pages_of_rhostmush_name_both_sides)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=pages_of_evennia_name_both_sides)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=pages_of_aresmush_name_both_sides)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=the_leader_starts_arrange_mode)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=the_letters)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test seen --locked -E 'test(=a_tab_step_with_no_tabs)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test update --locked -E 'test(=no_pane_with_a_group)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test update --locked -E 'test(=a_click_on_a_tab_after_a_wide_name)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test seen --locked -E 'test(=a_shared_pane_of_another_layout_is_not_on_the_screen)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test update --locked -E 'test(=a_new_layout_drops_the_state_of_each_tab)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test client_library --locked -E 'test(=an_unknown_group_number_in_a_saved_layout)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test worlds --locked -E 'test(=a_new_page_pattern_reads_old_events)'` (round 5)
 
 ## Dropped
 
@@ -259,13 +275,34 @@ None.
 
 ## Lens notes
 
-- verify: R-18 and R-20 are gone: has_its_layout now checks the id with LayoutSet::has_id, which stamps nothing, so a refused tab-next or tab-front after a new configuration drops no tab and marks no pane (crates/mu-model/src/commands.rs:486, crates/mu-model/src/state/layout_set.rs:170). The test now sends no game line after the new configuration, and Rig::take reads the outbox with no stamp, so the test fails if the check stamps again or if the layout check is removed.
-- verify: R-15 is gone: the entry tab of docs/src/content/docs/glossary.md:30 names the three places of a tab: the block tabs on the top row, the blocks of a stack on the title row, and the tabs of an output with a group.
-- verify: R-16 and R-17 are gone: the_two_sides_of_a_talk (crates/mu-cli/tests/client.rs:5968) and a_page_to_several_characters (client.rs:5987) now wait in the client for the second line in the pane before /tab-next. The core pushes a line to the tab all and to its tabs in one step (crates/mu-model/src/server.rs:246), so the drawn second line in all proves it is in the tab too.
-- verify: R-19 and R-21 belong to the requirement A key or a click picks the block of a stack, which batch 2 grades, so this batch read neither row.
-- verify: The third condition of the sentence, another current world than the client showed, holds by the focus check at crates/mu-model/src/commands.rs:485-486; no scenario names it.
-- verify: R-19 and R-21 are gone at head: tab_cells in crates/mu-tui/src/geometry.rs measures each cell by display width (UnicodeWidthStr::width), and a_click_on_a_tab_after_a_wide_name clicks the first drawn column of Bob after the tab José, which the byte measure put in the gap, so the test fails without the fix (run 91 passed).
-- verify: title_cells still measures block ids with len(), which is safe because BlockId::new in crates/mu-config/src/layout/step.rs admits only ASCII ids.
+- verify: All 19 tasks of apply.json are done, so no open-task finding.
+- verify: The read checks of tasks 7.1, 7.2 and 7.3 hold at head: commands.md lists tab in the nouns of Blocks and the rows of tab-next (leader t n) and tab-send, which agree with registry.rs and SHARED_ENTRIES; glossary.md names the tabs of the tabs block, of a stack and of a group; command-names.md rule 4 names the tab- prefix; layouts.md has a pane by person and a reply; configuration.md gives reply and pages; layout-model.md names group.
+- verify: R-15: the glossary entry tab now says that the block tabs on the top row has one tab for each world, so the defect is gone.
+- verify: R-16 to R-21 belong to requirements of other batches, so this batch did not check them.
+- verify: The two tests of this requirement are synchronous unit tests with no wait.
+- verify: I2 names crates/mu-model/src/state.rs as its Enforced path. The limit check is in its child module crates/mu-model/src/state/tabs.rs line 159, which tab_panes of state.rs calls at line 697. I read this as the module state enforcing I2, so I wrote no invariant-elsewhere finding. The design could name state/tabs.rs.
+- verify: a_line_with_no_other_person in crates/mu-cli/tests/client.rs reads the title row through from_column, which trims trailing spaces. So a tab with an empty name would not show in that test. The empty-name case is caught by a_tab_of_persons_takes_the_first_spelling and by the property test each_line_is_in_all_and_in_its_tabs, so the scenario stays covered.
+- verify: The sentence 'The core SHALL make no notice for it' of the 32-tab limit holds in the code: Tabs::tab returns None and no caller makes a notice. No test asserts that no notice is made, and no scenario states it.
+- verify: The waits of the_two_sides_of_a_talk and a_page_to_several_characters (R-16, R-17) now wait for the second line in the tab all before /tab-next. server.rs pushes each line to all and to its tabs in the same event, and the TUI reads tab lines from the core in-process (model/panes.rs Source::new), so the later reads see both lines.
+- verify: R-18 fix seen: has_its_layout of crates/mu-model/src/commands.rs now checks LayoutSet::has_id with no stamp, so a command check no longer drops the tabs. Requirement A tab lasts until the layout on the screen changes still holds, because snapshot and each event stamp the layout (state.rs 292, server.rs 212).
+- verify: R-18 and R-20 are gone at head: has_its_layout reads LayoutSet::has_id, which stamps no new id, and the_layout_changed_before_a_tab_step now runs the commands with no line after the new configuration.
+- verify: The clause about another current world in A step of a tab needs the shown tab and The entry tab-send needs the shown tab rests on the focus check of has_its_layout, which each_layout_command_stops_after_a_move_of_the_focus tests for the layout commands only. No scenario names this clause, so it lowers no grade.
+- verify: The refusal tests of crates/mu-cli/tests/client.rs read the server events from the first event (Session::until keeps each event from the start), so first_input_is_the_marker proves that no reply reached the server before the marker.
+- verify: unlisted-edge: the mirror of ver-1. If the layout on the screen sets group = "stream" on a shared output and the layout of another world sets no group on it, a line of that world goes only to the tab all, because tab_panes reads the table of the world of the line.
+- verify: The client side of the first sentence holds: plan::layout_file of mu-model reads an unknown number as no group (crates/mu-model/src/plan.rs:21). No test covers that read, but no scenario names it.
+- verify: a_bad_group_from_the_command_line uses the value players on the output comms where the scenario names world on pages. The path through group_value is the same, and the test asserts exit status 1, the text --group: players and the unchanged bytes of the file.
+- verify: The new tests of this batch are request and answer calls on a started server, and none relies on a wait for a state of another component.
+- verify: The 17 entries of Keymap::DEFAULT_SEQUENCES match the list of the requirement one to one, and the_default_sequences_follow_the_leader in crates/mu-tui/tests/keymap.rs asserts that the default keymap binds exactly those sequences and no other after the leader.
+- verify: Batch 5 reads no read check of tasks.md, as the batch rules say.
+- verify: R-19 and R-21 stay closed: tab_cells of crates/mu-tui/src/geometry.rs now measures each cell with UnicodeWidthStr::width, and title_row of view.rs draws the same texts and gaps, so the click ranges match the drawn names. a_click_on_a_tab_after_a_wide_name fails with the byte length of the old code.
+- verify: title_cells still measures block ids by bytes, but a block id is ASCII (crates/mu-config/src/layout/step.rs), so its ranges equal its display width.
+- verify: no_pane_with_a_group of update.rs checks only that a row contains `no tabs`, not that the row is a warning; a_tab_step_with_no_tabs of seen.rs reads the alert of the snapshot, which show_notice sets only for a warning or an error, so the scenario is covered.
+- verify: a_new_page_pattern_reads_old_events waits for SETTINGS_APPLIED. Session::apply_open calls publish before on_replace records that event (crates/mu-core/src/session.rs 1050 and 1019), so the new page patterns are published before the test opens its second stream. The wait proves the state.
+- verify: EventKind::Line always has Source::Game (crates/mu-core/src/event.rs 151), so the arm (EventKind::Line, _) of NameFinder::event gives page names only to game lines.
+- verify: unlisted-edge: a pose in a page from a person whose name has a space, such as `From afar, Jo Ann waves` on tinymux, gives the tab `Jo`, because the pose patterns stop the name at a space. In their default setup the servers allow no space in a player name, so the requirement holds. Design `Not covered` does not list this case.
+- verify: The SHALL sentence of `A later layer replaces the page form and the page patterns` also covers `names.pages`. The figment merge of crates/mu-core/src/world/merge.rs replaces a list, as it does for `names.patterns`. No test asserts that a game list replaces the tinymux list, because `aliases_and_marks` would give the same result if the lists were joined. The one scenario covers only `reply`, so this lowers no grade.
+- verify: `ReplyForm` is in crates/mu-config/src/reply_form.rs, not in crates/mu-core. `Names` of crates/mu-core/src/world/names.rs holds it, as D2 says, so mu-model can use the type without a dependency on mu-core. This is no drift.
+- verify: Verification runs 5, 7, 77-86 passed (exit 0). They cover each scenario of this batch, and no run failed.
 
 ## Ledger
 
@@ -292,6 +329,16 @@ None.
 | R-19 | 3 | 4 | blocker | in-change | wrong-behaviour | ["path","crates/mu-tui/src/geometry.rs",92] | resolved | resolved in round 4 from fixed 830bf4a6f36a8a4805510693506ebe2a266852ac | 3 |  | severity? should-fix 0.65 | tab_cells measures each tab name in bytes (text.len()), but ratatui draws the title row by display width. So a tab name with a character outside ASCII, which PlayerName allows (such as José), moves the click ranges of each later tab away from where the name is drawn. A click on the drawn name of a later tab then shows no tab, or the wrong one. |
 | R-20 | 3 | 4 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"A step of a tab needs the shown tab"] | resolved | resolved in round 4 from fixed 17b7dfc3e4714a906bfc7c672b28bd3430882667 | 3 |  |  | the requirement 'A step of a tab needs the shown tab' is PARTIAL: The sentence states that tab-next and the command that shows a named tab "SHALL change nothing, with no notice" when the layout on the screen has another id. Input: a configuration gives another layout, no line and no snapshot follow, and the client runs tab-next with its old Seen. The check stamps the new id, drops the tabs and marks each pane all, so the command gives the listener a change (ver-1). The test of the scenario adds a line that stamps the layout first, so it does not run this input. |
 | R-21 | 3 | 4 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"A key or a click picks the block of a stack"] | resolved | resolved in round 4 from fixed 830bf4a6f36a8a4805510693506ebe2a266852ac | 3 |  |  | the requirement 'A key or a click picks the block of a stack' is PARTIAL: The sentence 'A click on the name of a tab in a title row SHALL show that tab.' breaks for a tab name with a character outside ASCII. With the page tabs José and Bob, tab_cells puts the range of Bob one column right of where Bob is drawn, so a click on its first drawn column hits the gap and shows no tab (ver-1). pane-next and a click on a block id hold, and each scenario has a test that fails without its behavior. |
+| R-22 | 5 | 5 | blocker | in-change | wrong-behaviour | ["path","crates/mu-model/src/state.rs",651] |  |  |  |  | severity? should-fix 0.70 | tab_panes takes the group from the layout of the world of the line, but the snapshot gives the tabs of a pane key with no check of the group of the layout on the screen. Two world layouts with the output comms and worlds = ["*"] share one pane key (Owner::Worlds of the same patterns). If the layout of the current world alpha/aria sets no group on comms and the layout of beta/bryn sets group = "stream", a line [Weather] Rain of bryn in chan-weather makes the tab bryn:chan-weather, and the snapshot of the screen of aria gives the pane of comms the tabs all and bryn:chan-weather, for an output with no group. |
+| R-23 | 5 | 5 | blocker | in-change | unmet-requirement | ["artifact",["specs/config-store/spec.md","Requirement: The table of an output in the API carries its group"],"A group number that the server does not know SHALL read as no group in a table, and SHALL make the server refuse a change."] |  |  |  |  | severity? should-fix 0.73 | The requirement says that a group number the server does not know reads as no group in a table, and D4 says the same for OutputTable. But layout_file of the server refuses such a number in the table of a SaveLayout plan with InvalidArgument. The test an_unknown_group_number_in_a_saved_layout asserts that refusal. No deviation is recorded in D4, and the sentence of the spec was not changed. |
+| R-24 | 5 | 5 | blocker | in-change | false-test | ["path","crates/mu-cli/tests/worlds.rs",802] |  |  |  |  |  | a_typed_page_has_no_page_names still passes when the page patterns run on every event and not only on a game line. The typed text `page Bob=hi` matches no page pattern of tinymux, because each one is anchored to a received or an echoed form, so the empty page_names comes from the patterns and not from the rule that only a game line gets page names. It is the only test of the clause 'each event that is not a game line SHALL carry no page_names'. |
+| R-25 | 5 | 5 | blocker | deviates-design | unmet-requirement | ["artifact",["specs/player-names/spec.md","Requirement: mu world match --pages shows the other persons of each line"],"It SHALL leave out the own character as the server does."] |  |  |  |  | scope? in-change 0.87; severity? should-fix 0.70 | mu world match --pages leaves out only the character part of the world id, but the server also leaves out the login name, so the verb does not leave out the own character as the server does. D3 says the verb has no login, but the resolved world that the verb reads holds `login`, which the server reads for the same filter. For the world alpha/jo-ann with the login name Jo Ann and the line `To (Jo Ann, Carol), Bob pages: hi`, the server gives the page names Carol and Bob, and the verb prints `Jo Ann+Carol+Bob`. |
+| R-26 | 5 | 5 | should-fix | in-change | unmet-requirement | ["artifact",["review","not-run"],"A line with no other person"] |  |  |  |  |  | covered row 'A line with no other person' has no verification run |
+| R-27 | 5 | 5 | should-fix | in-change | unmet-requirement | ["artifact",["review","not-run"],"One person in two worlds"] |  |  |  |  |  | covered row 'One person in two worlds' has no verification run |
+| R-28 | 5 | 5 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"A snapshot gives the tabs of a pane"] |  |  |  |  |  | the requirement 'A snapshot gives the tabs of a pane' is PARTIAL: The sentence 'A pane of an output with no `group` SHALL give no tabs.' breaks for a shared pane. Input: the current world alpha/aria has comms with worlds = ["*"] and no group, the layout of beta/bryn has comms with worlds = ["*"] and group = "stream", and bryn sends [Weather] Rain in chan-weather. The snapshot gives the pane of comms on the screen the tabs all and bryn:chan-weather (ver-1). Both scenarios hold and have tests that fail without their behavior. |
+| R-29 | 5 | 5 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"The table of an output in the API carries its group"] |  |  |  |  |  | the requirement 'The table of an output in the API carries its group' is PARTIAL: The sentence 'A group number that the server does not know SHALL read as no group in a table' breaks for this input: a SaveLayout whose plan holds an OutputTable with group number 9. The server answers InvalidArgument and does not save the layout with no group (ver-1). ListLayouts, an absent group, none and an unknown number in an EditLayout change hold, and each scenario has a test that fails without its behavior. |
+| R-30 | 5 | 5 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"An event of a page names its other persons"] |  |  |  |  |  | the requirement 'An event of a page names its other persons' is PARTIAL: The code holds: the page patterns run in order on the same text as names.patterns, the first match decides, each name comes one time in any case, and only a game line gets page names. The scenario A typed page has one test, and it has the masked-check finding ver-1: `page Bob=hi` matches no page pattern of tinymux, so the test passes when the page patterns run on every event. |
+| R-31 | 5 | 5 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"mu world match --pages shows the other persons of each line"] |  |  |  |  |  | the requirement 'mu world match --pages shows the other persons of each line' is PARTIAL: The sentence 'It SHALL leave out the own character as the server does.' breaks for a world whose login name differs from the character part of its id. For alpha/jo-ann with the login name Jo Ann and the line `To (Jo Ann, Carol), Bob pages: hi`, the server gives Carol and Bob, and the verb prints `Jo Ann+Carol+Bob`, because NameFinder::line leaves out only the character part (ver-2). The rest holds: stdin, the + join, no line rule, errors on stderr with exit 0, and exit 2 for both flags, and both scenarios have tests that fail without their behavior. |
 
 ## Reviewed files
 
@@ -300,11 +347,11 @@ None.
 | .changes/unreleased/Added-20261220-215535.250.yaml | 3a3280f9f71b235ea7724a36d967119db120bbd6 | sha256:2090ee3b36fca206386a3a25a6d556d67a9b2f1ca4516382b2e7f3f39f52fe41 |
 | crates/mu-cli/src/layout_verb.rs | 48a54972cbe9f58bf3d02579199ade7558bb786f | sha256:08b2424f15d6b96686d8903838e9fdc25865a4638d62b8813f7372192102928c |
 | crates/mu-cli/src/world.rs | 48d6cfe1f4486d12496ec6b73dbc403d345a9cde | sha256:d8187ececcff1a453ca91aafc3f8da8f1cc7eb794b8744bb096d41f897ab1dbb |
-| crates/mu-cli/tests/client.rs | 9eae6d47e9e8ba3dcd58b8de859aafa4cb9f77ab | sha256:fb3eb254f15b191abdef6762b3d2bbf9b49dc333d89c4348cf36976e5d0024e4 |
-| crates/mu-cli/tests/client_library.rs | 54414720c5616e16dcc98a7b909fb2f306fa8e6a | sha256:c56ec4ebaccba2b70f632aed8499848adf9f9a400fcfa93efb31aa697c0a12ef |
+| crates/mu-cli/tests/client.rs | 5f31581a5062b7f114210577f6ccc8b7dc3b2e04 | sha256:55c384f4bffd738f5391391d405f38ef23270ce26c210f4edec8b6f03d512c1f |
+| crates/mu-cli/tests/client_library.rs | e7e4297a70a58eebe228ea4bd5381e95892b9df8 | sha256:f51c11d1365238c7fea3a632b03aea4df564463679a21be0c9273dc0eefd7523 |
 | crates/mu-cli/tests/layout.rs | e86ccda8634e39cc0ad5ffbd58fbd9dea8599cf2 | sha256:9a865b0eb42e4b7561f190f40c25d084f90f1dcf442af52694b6d9f71896bea3 |
 | crates/mu-cli/tests/world_config.rs | db8b7d19bff96525aae4de76a268c31470e1c381 | sha256:dd0e1412de2accef0ce7300899a36f9a146b7b12afe3d07f6acc4ebc18ea2dea |
-| crates/mu-cli/tests/worlds.rs | 4ead0107a301900af0e5bea723aed2b8817e1b80 | sha256:9dab874b4ea4d9a327463196c6b1a4d983600ebe8bcceb846849ad81891006da |
+| crates/mu-cli/tests/worlds.rs | 52f61a735553ee8d4cbee652dcc08900826a2829 | sha256:45dea8a1a37e9603b2f41dce89786162ed58e6cdb621de9eca080cf35fccabc8 |
 | crates/mu-client/src/events.rs | 2c2a508c16cafe92826aeaa7f39203923c46d161 | sha256:395178d65dcdcfb3f6939e7a18767edcb62663916d20be8d462e24889c827e9b |
 | crates/mu-config/src/entries.rs | 0503e9cd9f93b6a5db5bdefab0eff17911058728 | sha256:d6ba5f9adac43960d0311b5d523e0d3c950d27396c85a5c763e83c081bcbd16e |
 | crates/mu-config/src/layout/mod.rs | 31b29386c469c14628f8dc3bad934f8203e58805 | sha256:71f551692508d3aba3aca395f06338aa4bb99bef03ae154af4900d5b0c7f8ead |
@@ -325,30 +372,31 @@ None.
 | crates/mu-core/src/world/types/rhostmush.toml | d814393d38db35bfa38fb3bbe79f69555afc0a57 | sha256:8f0a0589ed466444ee313b4fe74b4c0b579d879cd978028e6bbffaf8430d2efc |
 | crates/mu-core/src/world/types/tinymux.toml | 5f5c490c3b92b36ea635853eb47060622517109d | sha256:e1120c7c6c5a7c54024ebf7352043e21e2fb68f231bbe191e0db24ee841bd1dc |
 | crates/mu-model/src/commands.rs | 28fb1cc51ec14cb44f6e4eba291f0eb952c44dd0 | sha256:5e1e5d5fd595176f97c16641270a1a21e5530228b01883db256812995a4124f8 |
-| crates/mu-model/src/edge.rs | f7270f89e14d435bfef2e9b4a02084b63e626739 | sha256:3a3a3c468088cade1437070284d9d956276d746a7beeeed2814f391413e57319 |
-| crates/mu-model/src/key.rs | 6048b3f2efc2f71732430ab45bc08beeaadc520a | sha256:fd44f74e560c30e462973338fe16ae8bf561bc886a9f07e17653f34b335e06f8 |
+| crates/mu-model/src/edge.rs | 02ea8c44c4e37088f6de6adedd78a8e8dbc34bf7 | sha256:4315aecff1cf02a3d5a8aacf64896863e3efbb5c8f23127591d07ba0b10a9730 |
+| crates/mu-model/src/key.rs | c330d88b37004f9e18972c16ee9571fcba0f0967 | sha256:bd097ff0093adb5200b4c08d728467bbdde870f3bdfea2fe99c4ebf2c3ccb319 |
 | crates/mu-model/src/layouts.rs | 67806cc279c8cf61f4ac1894d9050e4f16d7e740 | sha256:b3ffc6b3fe613355e84f53c7ac99783b4e6ffca0799b377ab6be9f78f622db51 |
 | crates/mu-model/src/lib.rs | 5e93194e9cc99f7a136572985125e9cbfa80ef80 | sha256:22cd295d07e12ab75fd4ebae728fc5fa9ccd47b93548af719ac45b22690b0346 |
 | crates/mu-model/src/plan.rs | 7d215bcac962006e16ef228592ace5e433177d1d | sha256:6ae41bf44410968e95f46358da174bb092ed4fb97126ed2693409cf8ced3cd06 |
 | crates/mu-model/src/server.rs | e350fa5b31d5b34b9ecf9cfa4c714f5a748464fc | sha256:44af3d09936a78d1806e4e8f303a9546e962b8efb1e1dbb7ef0171bbc24e3579 |
-| crates/mu-model/src/state.rs | 5f7f4d8bd30c558fc61cd1fce1992d14b41769cb | sha256:f978122fc55182debc20ed54a406a2deebd6fe4e77437b27ac58556055931f18 |
+| crates/mu-model/src/state.rs | adfb1c5c15a1065e8afe1365eaf66416af52e1b5 | sha256:0bed0b937a7142908eeed0b1be72d2923feb450969d1a1ce930a3b4b41d73d86 |
 | crates/mu-model/src/state/layout_set.rs | ab466b6688123a78923d831842876c7563503177 | sha256:37ab642384dca019d4d8bd9ff92b1d9b3470641465932d1f172fd746f5cf8f5e |
 | crates/mu-model/src/state/lines.rs | e5d1905d5aa01c311dddb715a7f0ae4d49d9204c | sha256:aa5e187f50e7b82e5510654519d4a59f9401249fe841f2fbd914ae8c697d4266 |
-| crates/mu-model/src/state/session.rs | 9f393d9cbec73a5a227d8a33a2e0c5911c3fee4d | sha256:38cd6b0fc97fdc9532a07af3afbe39d2353b61282de039cb003955fb59234239 |
-| crates/mu-model/src/state/tabs.rs | 136e1c26520b7db7426a6197581bd14c360fc846 | sha256:9de6bff227a45d3f97b30882dd1690239b5164d001a3dd9f591947d3d4adc190 |
+| crates/mu-model/src/state/session.rs | b5e1ca0a28e5ce9e6f17f45f61a00d6e7a77e6e8 | sha256:40f03c7ba08428bcb2907417cc5abf40ea081c36a7e1a694c4c2eeef04297a48 |
+| crates/mu-model/src/state/tabs.rs | 8aac71f79a1052cac58c01d8982f89ebfadcc588 | sha256:1b6f896403bf7796f9b9be8bde5ea28ff0693dd896e8e8bac40699f8915d0064 |
 | crates/mu-model/src/state/tests.rs | 18b7d11ab57377cd8132f5e090696c0afc86513a | sha256:9da543152702b93ba70fe6e71610df42c97a951f148bdd7b6d78ad25281e9ad7 |
-| crates/mu-model/src/tab_commands.rs | 9418a9914cf8b490480e3576daabecf36f608b22 | sha256:c5b42531988fdad26ea0bc035e47db06d53682718a06c16cdd3f4ee70dbf3e3b |
-| crates/mu-model/src/texts.rs | e16c0a5e7b7156eba1a6101fe3d4fd56aa609fc8 | sha256:97fd05696d95e81f4bab4e743e3945b14901b682405c9d2fcf744c22a414ea5b |
+| crates/mu-model/src/tab_commands.rs | 2a2f645f83853ab33ac02354470094cce12f13cc | sha256:18324318a93dd36bb987af048cd1e673d58cc0c74b886d0e2b2e65af8fce83b8 |
+| crates/mu-model/src/texts.rs | 7d5aec86b96ac30839583faf35fa6398da7709ff | sha256:5beb9211312aebc6ca16bc12a32c1609fe7acd0ebc648ce89acc533503a7b450 |
 | crates/mu-model/tests/changes.rs | 263333b40e40159e3de8cf0ecb3b181b9c8e6d41 | sha256:f76b2968aa4062274df88c6dfe0b19a3e4ea85446783a2ccb83fb9200551a2cb |
-| crates/mu-model/tests/seen.rs | 5444a70d48c0645699006cf37740b62b4b9ffaef | sha256:f1e222c58894c9cc2ba134117a4e3ac405c1deb3f4c9947127aee1adf869a75e |
+| crates/mu-model/tests/seen.rs | 5084dd5801efbf7b16f8095be11858e8e6c84260 | sha256:3bc2e832d0edde5ab1015cfb5ec8804104e2b5564670419d8a5a2d39cf3ea811 |
 | crates/mu-model/tests/support/mod.rs | 8c64deafd915ae9ebe607d726b9846070eb9e8fc | sha256:02fa5a7346fb91f4064cdde2f2fe4d0071995cc13ca8eb929ada4ddba512d2d1 |
 | crates/mu-proto/proto/mu/v1/portal.proto | fc37a9053318e346befc1a48343586060f569e51 | sha256:c84ba0032abe73794b1e0606b592d71b0aace14c166818071b2a725b99a6c5f1 |
 | crates/mu-server/src/convert.rs | c0a2f87208d5b1da3c200ef8c5950760b801235c | sha256:9aed7cfc21a6a0cb7146be7e2d2b63ebc2a2016b9ce114c14f5bb862edf75f52 |
-| crates/mu-server/src/service.rs | 7d712fed26f977734ecd32f530d1f3cfe6579e27 | sha256:7c1aba85cb40c91092cd3826399ff2135fca7171b3fcfad2b549d1d9878397ed |
+| crates/mu-server/src/service.rs | 05404ab454903734fa9d99f3c673e80db87f4db8 | sha256:ba6883a3534dbd99fdceaa892e2722bed13bfae6d4c8baa7fb82f9368f0bd641 |
 | crates/mu-tui/src/dictionary.rs | c6f841a567b83dae8a1a7021b37aa73d85e79e86 | sha256:834a1edc98872e8df45237d7ac78a24f8cf0334834fd754772730d8d9eede73b |
 | crates/mu-tui/src/geometry.rs | 9362d2ed4ea1fe85bd5953111941685603c8d3a9 | sha256:8e421c8a44def5d64086369a549bf3c8e47bf13a4fab000462cc63e3852ae973 |
 | crates/mu-tui/src/keymap.rs | 41c24c8e935d6474b37e519b62be2b49133846cd | sha256:7b9bb4ba0702173dc43055cf04207d9fb01cca9df9a831b022a46e9e80fae4b9 |
-| crates/mu-tui/src/model.rs | be19956b3ef1603ac90f02bddd4999a1fabe451a | sha256:6b621f3134e64614a21746e38961cd984af9aeb3dd0f5381c8debb461f8e5265 |
+| crates/mu-tui/src/model.rs | 8064ac365b4e3e5bb98de39cc2a2c56461d02293 | sha256:77b10b7c43c96f4430e95cc2f6644541280dc6f5a270d2b3c4c17756af3f01a7 |
+| crates/mu-tui/src/model/panes.rs | 4028708216dbe1147f35c458561c5fe738c6d9c2 | sha256:deefc9acffe941602e1187317acb85cff075c724430af43bab6087175bd4f7d7 |
 | crates/mu-tui/src/registry.rs | d74c5d2c6d5cc2c026c64113a23067ed5b830bd0 | sha256:a300c650ae3e797755976f49028964e4e6e1ef962697c6bc6843f52e15d1934f |
 | crates/mu-tui/src/update.rs | 52800c0bbb1beeef19c44d1aa75c018c6765cc37 | sha256:d85c976082f23cc50ce0cee556d87fd642d2cc347a32e75f0fcba91b951f7484 |
 | crates/mu-tui/src/view.rs | 951b947dbb3fcb90a6d2045740c8905bed37411a | sha256:7b463de4f9d68318446efe6ee37d7f636a2bf4e5ac1f9077e76bb81a7ce125d7 |
@@ -357,14 +405,14 @@ None.
 | crates/mu-tui/tests/snapshots/app__the_look_of_a_small_help_modal.snap | 1b956fa0eeb70247c4342292f13f7209eda403ee | sha256:66ac328d8af9b8f7c852aaaaf09b84a80cf88c4df77c1c194a85068503102b84 |
 | crates/mu-tui/tests/snapshots/app__the_look_of_the_help_modal.snap | 70972a065b6f44d4fc4777e0866df033e98901ba | sha256:580b4fd44e67ff127514511d880831d2f88f3983c1cf94ebcb0296db3c6eedf1 |
 | crates/mu-tui/tests/support/mod.rs | 1b102674a48660f4483307a5e752f3a1c17b5d38 | sha256:0dde75fdecd14b759a9254120f21209905f9b326b7812027b1334430497bc15c |
-| crates/mu-tui/tests/update.rs | 77bb7b9abe42e90f71310eab83307ad44836366b | sha256:f6d8424c2ca28d9f60ebdcd3eb739a7915709b2f4c0756e7ac4d9702ecf9f490 |
+| crates/mu-tui/tests/update.rs | 964319be1a3e56f3f3e5fdc2a27fa986138c7a42 | sha256:b71fc59ef4214378cf403e3656c15ec88d34a58e727105fa2a40e55441aa7fb7 |
 | docs/src/content/docs/decisions/command-names.md | c1ed04af833475f74106f349e18c7d28866d32c4 | sha256:19a2e48910cb572b7cc27077749b6529cf362bb2a2f30e109b974bd22a97e523 |
-| docs/src/content/docs/decisions/layout-model.md | 70313123d8f6f661078a28b236a139151332dfe5 | sha256:06d239b98a3f9f59f1358d3ca7c160fee115a8687a60ea9f345e98845d65f829 |
-| docs/src/content/docs/glossary.md | 9bd25e5be97722b52647fcc51412932b59b838c7 | sha256:a178050df141d4c83b943c2f01ccc8877ef13c0ea0b80cfb7ac0dc01ff8f13e4 |
+| docs/src/content/docs/decisions/layout-model.md | 6c08b9487392cc20a9b08a01001c95f5286d2ce8 | sha256:75cd004d3cfb871a6573bed493c46b518c1b027326d5ffa0dd9f2e908203071a |
+| docs/src/content/docs/glossary.md | dc35eb7d43d5e3227dcc421e946c6b46ef573bab | sha256:dc963d9b3a18c4dcbad44c77c8aac344d41652f306d3781e92508d8a4f827db1 |
 | docs/src/content/docs/guides/client.md | 0366bc67b5258f15ac1fb39660c9af324a7faaa1 | sha256:f5a7cf603d989c4200f17a102e57c108dcff23cb8c6c6979ff97dcf39adda639 |
 | docs/src/content/docs/guides/commands.md | 326310b47ed252a5fff263d6d1ffc33214a4722e | sha256:3a849c264eebeab2cad4185ca93983911976ff44745cc57a37f8ccd3086e911c |
-| docs/src/content/docs/guides/configuration.md | c01aee37be76cb54147a72ffb93097d83ba605b3 | sha256:099b62f59ed8346dcfec16f597be32ed2b3ac96ae057100bd662f667502c70d4 |
-| docs/src/content/docs/guides/layouts.md | d8b8929702cd78dd71db5b240b8eefd0555ccf30 | sha256:d5529275b1a8493a73d38a296286dd619302dd22695134d932a98fb6f9d90dcd |
+| docs/src/content/docs/guides/configuration.md | f7e9f3f6203d814d2ef48e42498cc13cdcd16075 | sha256:53e4652272f63f7c142da37447c5d843c2f3488204ca4bd05d51fdb05ded0883 |
+| docs/src/content/docs/guides/layouts.md | 5ec4ef02ad100197bd3faee65c8f16b70d385d45 | sha256:5871497e39f3067e98cfd8e64e2bf61b1550e99451891395771456138a815b4d |
 | openspec/changes/output-groups/.openspec.yaml | 483945e4f207ee1a301614977317894baf365807 |  |
 | openspec/changes/output-groups/clarify.md | aceacfbd0c371015c803fa5dbca8f3aab193ea1d |  |
 | openspec/changes/output-groups/design.md | afa7d4ab51a52f65a2c7a4c36b9e75d0529b5f21 |  |
