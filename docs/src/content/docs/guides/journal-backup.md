@@ -97,6 +97,15 @@ The command prints the count of the events and the journal id of the backup:
 
 For an encrypted backup, see [Restore an encrypted backup](#restore-an-encrypted-backup).
 
+A backup of an older mu can hold prompts of a game with no visible text, such as a prompt of only a color code. The restore leaves them out, and a second line names their count:
+
+```text
+/home/aria/mu-backup.jsonl: 1339 events restored to the journal 01KD0J3M7V5W9X2Y4Z6A8B1C3D
+/home/aria/mu-backup.jsonl: left out 3 prompts with no visible text
+```
+
+The first line then counts the events that stay, and it names a new journal id. The backup file does not change.
+
 The restore never starts a server. A server that the command starts connects its worlds and records events, so it cannot take the restore. If no server answers, the command tells you to start one with `--wait-for-restore`.
 
 The server checks each line before it changes the journal. If a line is bad, the server keeps its empty journal and still waits. The error names the number of the first bad line. These lines are bad:
@@ -170,11 +179,11 @@ Each event line holds each field of the event. These are its number, its id, its
 
 A backup has the version 2. Each event line of the version 2 also holds `world_key`, the key of its world. The journal gives each world a key at its first event, and a rename of the world keeps the key. The hash of an event covers the key, and not the world id. The `world` of a line is the id of the world at the start of the backup.
 
-The restored journal has the same journal id, the same numbers and the same hashes as the journal of the backup. So a client that read the old journal reads on from the next number. The file `crates/mu-cli/schemas/journal-backup-v2.schema.json` in the repository is the JSON Schema of the lines.
+The restored journal has the same journal id, the same numbers and the same hashes as the journal of the backup. So a client that read the old journal reads on from the next number. If the restore leaves out a prompt with no visible text, the restored journal has a new journal id, numbers with no gap and new hashes. A client then reads it from its start. Each event keeps its own id and each other field. The file `crates/mu-cli/schemas/journal-backup-v2.schema.json` in the repository is the JSON Schema of the lines.
 
 ## A backup of the version 1
 
-An older mu wrote backups of the version 1, with no `world_key`. `mu journal restore` still reads them. The server checks each line against the hash chain of the version 1. Then it gives each world id a new key, and writes the journal with new hashes. The journal id, the numbers, the event ids and each field of each event stay. The file `crates/mu-cli/schemas/journal-backup-v1.schema.json` is the JSON Schema of those lines.
+An older mu wrote backups of the version 1, with no `world_key`. `mu journal restore` still reads them. The server checks each line against the hash chain of the version 1. Then it gives each world id a new key, and writes the journal with new hashes. The journal id, the numbers, the event ids and each field of each event stay. If the backup holds a prompt with no visible text, the restore leaves it out, and the journal id and the numbers change too. The file `crates/mu-cli/schemas/journal-backup-v1.schema.json` is the JSON Schema of those lines.
 
 A backup of the restored journal has the version 2. An older mu does not read a backup of the version 2.
 
@@ -184,11 +193,13 @@ Make a backup with the `mu` of the same build as the server. An older `mu` write
 
 A new build of mu can change the format of the journal file. The server then moves the file to the new format at its next start. You do not run a command for this.
 
-Before the move, the server checks the old file. After the move, it keeps a copy of the old file beside the journal. The name of the copy is `<file>.format-<n>`, where `<n>` is the format of the old file: `<file>.format-1` for a journal of the format 1, and `<file>.format-2` for a journal of the format 2. The server writes one line to stderr that names the journal, the two formats and the copy.
+Before the move, the server checks the old file. After the move, it keeps a copy of the old file beside the journal. The name of the copy is `<file>.format-<n>`, where `<n>` is the format of the old file: `<file>.format-1` for a journal of the format 1, and `<file>.format-3` for a journal of the format 3. The server writes one line to stderr that names the journal, the two formats and the copy.
+
+The move to the format 4 removes each prompt of a game with no visible text. If it removes one, the line names the count, the other events get new numbers and new hashes, and the journal gets a new journal id. The copy keeps the removed prompts. If the journal holds no such prompt, its id, its numbers and its hashes stay.
 
 The move needs free disk space of three times the size of the journal file. If the move fails, the journal file is as it was, and the next start tries again.
 
-After a move from the format 1, make a new backup. A backup from before that move has the version 1. It still restores, but the restored journal gets new world keys and new hashes. A move from the format 2 changes no event and no hash, so a backup from before it stays as good as a new one.
+After a move from the format 1, make a new backup. A backup from before that move has the version 1. It still restores, but the restored journal gets new world keys and new hashes. A move from the format 2 or 3 that removes no prompt changes no event and no hash, so a backup from before it stays as good as a new one. If the move removes a prompt, a backup from before it still restores. But that restore makes another new journal id, so make a new backup of the moved journal.
 
 The server never deletes the copy. If you go back to the older build, move the journal file away and put the copy in its place. The older build does not read the moved file, and it does not have the events that the new build recorded. After you no longer need the older build, you can delete the copy.
 

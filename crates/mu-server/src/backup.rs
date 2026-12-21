@@ -9,7 +9,8 @@ use futures::StreamExt as _;
 use mu_config::stream::{StreamName, Streams};
 use mu_core::journal::file::{Hash, time_ns, time_of};
 use mu_core::{
-    Chain, Event, EventKind, Head, Journal, RestoreError, Seq, Source, StoredEvent, Ulid, WorldId,
+    Chain, Event, EventKind, Head, Journal, RestoreError, Restored, Seq, Source, StoredEvent, Ulid,
+    WorldId,
 };
 use mu_proto as proto;
 use proto::__buffa::oneof::backup_journal_response::Part as BackupPart;
@@ -204,12 +205,12 @@ pub(crate) fn backup_stream(
 }
 
 /// Feeds each message of `requests` to a restore of `journal`. The first message is the
-/// header. Each error about a header or an event names its line. Gives the head of the
-/// restored journal and the count of its events.
+/// header. Each error about a header or an event names its line. Gives the restored journal and
+/// the count of its events.
 pub(crate) async fn restore(
     journal: &Arc<dyn Journal>,
     mut requests: InboundStream<proto::RestoreJournalRequest>,
-) -> Result<(Head, u64), ConnectError> {
+) -> Result<(Restored, u64), ConnectError> {
     let Some(first) = requests.next().await else {
         return Err(ConnectError::invalid_argument("the backup is empty"));
     };
@@ -243,10 +244,11 @@ pub(crate) async fn restore(
             .map_err(|error| status(&error, Some(line)))?;
         count += 1;
     }
-    let head = restore
+    let restored = restore
         .finish()
         .map_err(|error| status(&error, Some(header_line)))?;
-    Ok((head, count))
+    let events = count.saturating_sub(restored.dropped_prompts);
+    Ok((restored, events))
 }
 
 #[cfg(test)]

@@ -1084,7 +1084,7 @@ impl proto::PortalService for PortalApi {
         requests: connectrpc::InboundStream<proto::RestoreJournalRequest>,
     ) -> ServiceResult<proto::RestoreJournalResponse> {
         traced("RestoreJournal", async {
-            let (head, events) = backup::restore(self.portal.journal(), requests)
+            let (restored, events) = backup::restore(self.portal.journal(), requests)
                 .await
                 .inspect_err(|error| tracing::warn!("a restore of the journal failed: {error}"))?;
             // The worlds connect while the answer goes out.
@@ -1092,7 +1092,8 @@ impl proto::PortalService for PortalApi {
             tokio::spawn(async move { portal.release().await });
             Response::ok(proto::RestoreJournalResponse {
                 events,
-                journal_id: head.journal_id.to_string(),
+                journal_id: restored.head.journal_id.to_string(),
+                dropped_prompts: restored.dropped_prompts,
                 ..Default::default()
             })
         })

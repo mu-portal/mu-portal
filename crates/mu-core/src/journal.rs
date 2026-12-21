@@ -423,6 +423,15 @@ pub enum RestoreError {
     Swapped(String),
 }
 
+/// What a restore put in the place of the journal.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Restored {
+    /// The head of the restored journal.
+    pub head: Head,
+    /// The count of the prompts with no visible text that the restore left out.
+    pub dropped_prompts: u64,
+}
+
 /// A restore that takes the events of a backup, one at a time, after its header.
 pub trait Restore: Send {
     /// Checks the next event of the backup against the chain and keeps it. After an error, the
@@ -433,13 +442,14 @@ pub trait Restore: Send {
     /// [`RestoreError::BadEvent`] for an event that does not check.
     fn event(&mut self, stored: &StoredEvent) -> Result<(), RestoreError>;
 
-    /// Checks the end of the chain, and puts the restored journal in the place of the journal.
-    /// Each open live receiver then ends.
+    /// Checks the end of the chain, leaves out each prompt of a game with no visible text, and puts
+    /// the restored journal in the place of the journal. If a prompt goes, the journal has a new id
+    /// and new numbers. Each open live receiver then ends.
     ///
     /// # Errors
     ///
     /// A [`RestoreError`]. The journal stays as it was, except after [`RestoreError::Swapped`].
-    fn finish(self: Box<Self>) -> Result<Head, RestoreError>;
+    fn finish(self: Box<Self>) -> Result<Restored, RestoreError>;
 }
 
 /// The record of every event of the server, in order.

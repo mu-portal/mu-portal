@@ -3,6 +3,7 @@
 
 use mu_client::{Answered, ClientError, ClientEvent, LayoutVersion, LostCause, SendAnswer, SendId};
 use mu_config::Echo;
+use mu_config::ansi::has_visible_text;
 use mu_config::stream::{StreamName, Streams};
 use mu_proto::{Event, EventKind, GetClientConfigResponse, Source, World as ProtoWorld};
 
@@ -282,13 +283,7 @@ impl State {
         let prompt = event.kind.as_known() == Some(EventKind::EVENT_KIND_PROMPT);
         let counts = match event.kind.as_known() {
             Some(EventKind::EVENT_KIND_LINE) => is_game(event),
-            Some(EventKind::EVENT_KIND_PROMPT) => {
-                is_game(event)
-                    && !convert(&event.text, &mut world.style())
-                        .text
-                        .trim()
-                        .is_empty()
-            }
+            Some(EventKind::EVENT_KIND_PROMPT) => is_game(event) && has_visible_text(&event.text),
             Some(EventKind::EVENT_KIND_CUSTOM) => true,
             Some(EventKind::EVENT_KIND_ECHO) => {
                 event.source.as_known() == Some(Source::SOURCE_SCRIPT)

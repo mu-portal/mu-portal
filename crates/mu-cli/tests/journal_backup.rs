@@ -421,6 +421,94 @@ async fn a_restored_world_keeps_its_key() {
     assert_eq!((new["seq"].as_u64(), &new["world_key"]), (Some(6), &key));
 }
 
+// A restore leaves out each prompt with no visible text
+
+/// A copy of the backup of the fixtures with seven events as `b.jsonl` in `dir`. The events 2, 5
+/// and 7 are prompts with no visible text.
+fn with_empty_prompts(dir: &TempDir) -> PathBuf {
+    let file = dir.path().join("b.jsonl");
+    std::fs::copy(
+        support::fixture_path("journal-backup-v2-prompts.jsonl"),
+        &file,
+    )
+    .unwrap();
+    file
+}
+
+#[tokio::test]
+async fn a_restore_of_a_backup_with_empty_prompts() {
+    let dir = shared_dir();
+    let file = with_empty_prompts(&dir);
+    let old = lines(&file);
+    let server = waiting(&dir, "new.db").start().await;
+    let output = restore(&server, &file).await;
+    let new = hello(&server).await.journal_id;
+    let shown = file.display();
+    assert_eq!(
+        (stdout(&output), output.status.code()),
+        (
+            format!(
+                "{shown}: 4 events restored to the journal {new}\n\
+                 {shown}: left out 3 prompts with no visible text\n"
+            ),
+            Some(0)
+        ),
+        "{}",
+        stderr(&output)
+    );
+    assert_ne!(Some(new.as_str()), old[0]["journal_id"].as_str());
+    let seen: Vec<_> = events(&server)
+        .await
+        .into_iter()
+        .map(|event| (event.seq, event.id, event.text))
+        .collect();
+    let kept: Vec<_> = [1, 3, 4, 6]
+        .into_iter()
+        .zip(1..)
+        .map(|(line, seq)| {
+            let text = |key: &str| old[line][key].as_str().unwrap().to_owned();
+            (seq, text("id"), text("text"))
+        })
+        .collect();
+    assert_eq!(seen, kept);
+    stop(server).await;
+    // The start checks the chain of the file.
+    let server = on_file(&dir, "new.db").start().await;
+    let hello = hello(&server).await;
+    assert_eq!((hello.journal_id, hello.last_seq), (new, 4));
+}
+
+#[tokio::test]
+async fn a_restore_that_leaves_out_one_prompt() {
+    let dir = shared_dir();
+    let file = changed(&with_empty_prompts(&dir), "one.jsonl", |values| {
+        values.truncate(4);
+        values[0]["last_seq"] = values[3]["seq"].clone();
+        values[0]["last_hash"] = values[3]["hash"].clone();
+    });
+    let server = waiting(&dir, "new.db").start().await;
+    let output = restore(&server, &file).await;
+    let out = stdout(&output);
+    let left_out = format!("{}: left out 1 prompt with no visible text", file.display());
+    assert_eq!(
+        out.lines().nth(1),
+        Some(left_out.as_str()),
+        "{out}{}",
+        stderr(&output)
+    );
+}
+
+#[tokio::test]
+async fn a_changed_empty_prompt_is_refused() {
+    let dir = shared_dir();
+    let file = changed(&with_empty_prompts(&dir), "changed.jsonl", |values| {
+        values[2]["text"] = "  ".into();
+    });
+    let server = waiting(&dir, "new.db").fake_worlds(&[WORLD]).start().await;
+    fails_with(&restore(&server, &file).await, "line 3");
+    still_waits(&server).await;
+}
+
 // A restore reads a backup of the version 1
 
 /// A copy of the version 1 backup of the fixtures as `b1.jsonl` in `dir`. It holds the

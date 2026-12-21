@@ -112,7 +112,9 @@ service PortalService {
 
   // Takes a backup: first its header, then each event. The server checks it and puts it in
   // the place of a journal file that holds no events. The restored journal keeps the journal
-  // id, the numbers, the origins and the hashes of the backup.
+  // id, the numbers, the origins and the hashes of the backup. The server leaves out each
+  // prompt of a game with no visible text. If the backup holds one, the restored journal has a
+  // new journal id, numbers with no gap and new hashes, and it still keeps the origins.
   rpc RestoreJournal(stream RestoreJournalRequest) returns (RestoreJournalResponse);
 }
 
@@ -984,4 +986,6 @@ message RestoreJournalResponse {
   uint64 events = 1;
   // The journal id of the restored journal.
   string journal_id = 2;
+  // The count of the prompts with no visible text that the restore left out.
+  uint64 dropped_prompts = 3;
 }

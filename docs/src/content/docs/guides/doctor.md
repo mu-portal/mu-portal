@@ -18,7 +18,7 @@ If no server answers, the verbs choose the paths as `mu server` does: from `--co
 `mu doctor` runs five checks in this order, and prints one line for each finding. A line starts with the name of the check, then `ok`, `note` or `problem`, then the text:
 
 ```text
-journal: ok: /home/aria/.local/share/mu/journal.db: format 3
+journal: ok: /home/aria/.local/share/mu/journal.db: format 4
 pictures: ok: /home/aria/.cache/mu/images.db: current
 configuration: problem: characters/alpha/aria.toml: port: must be from 1 to 65535; no command fixes it: edit the file
 socket: ok: /run/user/1000/mu: private, mode 0700
@@ -51,7 +51,7 @@ A fix that fails prints its error, and the next fix still runs. The exit status 
 With no flag, `mu migrate` only lists what waits: one line for each journal file and each configuration file in an old form. It then prints a line that says that it wrote nothing. If nothing waits, it prints `nothing to migrate`.
 
 ```text
-/home/aria/.local/share/mu/journal.db: journal format 2 to format 3
+/home/aria/.local/share/mu/journal.db: journal format 3 to format 4
 nothing written: run mu migrate --apply to write
 ```
 
@@ -62,6 +62,14 @@ nothing written: run mu migrate --apply to write
 The migration of the journal file takes the lock of the file, as the server does at the open of the file. If another process holds the lock, the verb names the file and the lock, changes nothing and exits with the status 1. A server that runs holds a current journal, so the verb has nothing to do for it.
 
 The migration checks the old file first, and keeps a copy of it as `<file>.format-<n>`, where `<n>` is the old format.
+
+A move from the format 3 or an older one removes each prompt of a game with no visible text, such as a prompt of only a color code. If it removes one, the line of the migration names the count:
+
+```text
+/home/aria/.local/share/mu/journal.db: journal format 3 to format 4, removed 3 prompts with no visible text, copy /home/aria/.local/share/mu/journal.db.format-3
+```
+
+The other events stay, but they get new numbers, and the journal gets a new journal id. So each client reads the journal again from its start. The copy still holds the removed prompts.
 
 ### The configuration files
 

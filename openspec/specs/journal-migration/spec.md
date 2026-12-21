@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Defines the move of a journal file of an older format to the format that the build reads. The move happens at the open of the file, and it loses no event.
+Defines the move of a journal file of an older format to the format that the build reads. The move happens at the open of the file, and it loses no event but the prompts of a game with no visible text.
 
 ## Requirements
 

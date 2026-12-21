@@ -389,14 +389,22 @@ fn migrate_journal(journal: &PendingJournal, run: &mut Run) {
         }
     };
     match journal_migrate::run(path, &lock) {
-        Ok(Some(done)) => run.line(&format!(
-            "{}: journal format {} to format {}, copy {}.format-{}",
-            path.display(),
-            done.from,
-            done.to,
-            path.display(),
-            done.from
-        )),
+        Ok(Some(done)) => {
+            let removed = if done.dropped_prompts == 0 {
+                String::new()
+            } else {
+                let prompts = journal_migrate::empty_prompts(done.dropped_prompts);
+                format!(", removed {prompts}")
+            };
+            run.line(&format!(
+                "{}: journal format {} to format {}{removed}, copy {}.format-{}",
+                path.display(),
+                done.from,
+                done.to,
+                path.display(),
+                done.from
+            ));
+        }
         Ok(None) => run.line(&format!(
             "{}: no migration ran, because the journal changed after the plan",
             path.display()
