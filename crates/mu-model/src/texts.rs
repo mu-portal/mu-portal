@@ -67,6 +67,11 @@ pub(crate) fn no_page_form(world: &str) -> String {
     format!("{world} has no page form in names.reply, so /tab-send sent nothing")
 }
 
+/// The warning of `/tab-send` for a page form of `world` that breaks a rule for `reason`.
+pub(crate) fn bad_page_form(world: &str, reason: &str) -> String {
+    format!("the page form of {world} breaks a rule: {reason}, so /tab-send sent nothing")
+}
+
 impl State {
     /// Sends `text` to `world`: as one command, or each line as its own one. A text of one line
     /// that starts with `//` goes without its first `/`.

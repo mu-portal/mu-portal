@@ -1174,12 +1174,16 @@ fn each_refusal_of_a_reply_keeps_the_text() {
     show_tab(&no_form, "pages", "Bob");
     let no_text = with_pages(FORM);
     show_tab(&no_text, "pages", "Bob");
+    // A form with no `{names}` breaks a rule of a page form.
+    let bad_form = with_pages("page {text}");
+    show_tab(&bad_form, "pages", "Bob");
     for (rig, text, word) in [
         (&all, "/tab-send hi", "all"),
         (&no_pane, "/tab-send hi", "group = \"player\""),
         (&two_panes, "/tab-send hi", "pages and talk"),
         (&no_form, "/tab-send hi", "names.reply"),
         (&no_text, "/tab-send", "tab-send"),
+        (&bad_form, "/tab-send hi", "breaks a rule"),
     ] {
         let (sent, sends, alert, history) = refused(rig, text);
         assert_eq!(sent, Sent::Refused, "{word}");

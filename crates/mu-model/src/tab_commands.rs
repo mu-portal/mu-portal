@@ -8,7 +8,8 @@ use crate::key::key_of;
 use crate::layouts::collect_stacks;
 use crate::state::State;
 use crate::texts::{
-    all_in_front, no_page_form, no_persons, no_tabs, persons_panes, reply_without_text,
+    all_in_front, bad_page_form, no_page_form, no_persons, no_tabs, persons_panes,
+    reply_without_text,
 };
 
 impl State {
@@ -101,7 +102,8 @@ impl State {
     /// # Errors
     ///
     /// The text of a warning for an empty text, for no pane of persons or for two of them, for the
-    /// tab `all` in front, and for a world with no page form.
+    /// tab `all` or a tab with no person in front, for no world, for a world that is not in the
+    /// list, and for a world with no page form or with one that breaks a rule.
     pub(crate) fn reply_check(&self, text: &str) -> Result<(String, String), String> {
         if text.trim().is_empty() {
             return Err(reply_without_text());
@@ -131,10 +133,17 @@ impl State {
             .or_else(|| self.focused())
             .ok_or_else(|| crate::texts::no_world("/tab-send sent nothing"))?
             .to_owned();
-        let line = self
+        let index = self
             .session
             .find(&world)
-            .and_then(|index| self.session.at(index).reply().write(persons, text))
+            .ok_or_else(|| crate::texts::unknown_world(&world))?;
+        let form = self
+            .session
+            .at(index)
+            .reply()
+            .map_err(|reason| bad_page_form(&world, reason))?;
+        let line = form
+            .write(persons, text)
             .ok_or_else(|| no_page_form(&world))?;
         Ok((world, line))
     }

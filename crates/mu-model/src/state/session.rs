@@ -43,9 +43,9 @@ pub(crate) struct World {
     sent_ms: Option<i64>,
     /// The command words of the game that take a list of players, from the list of the worlds.
     name_commands: Vec<String>,
-    /// The page form of the game, from the list of the worlds. Empty for a world with none, and
-    /// for a form that breaks a rule.
-    reply: ReplyForm,
+    /// The page form of the game, from the list of the worlds, empty for a world with none. The
+    /// reason for a form that breaks a rule of this client.
+    reply: Result<ReplyForm, String>,
     /// The names of the players that the events of the world gave.
     names: KnownNames,
 }
@@ -65,7 +65,7 @@ impl World {
             connected_ms: None,
             sent_ms: None,
             name_commands: Vec::new(),
-            reply: ReplyForm::default(),
+            reply: Ok(ReplyForm::default()),
             names: KnownNames::default(),
         }
     }
@@ -132,9 +132,9 @@ impl World {
         &self.name_commands
     }
 
-    /// The page form of the game.
-    pub(crate) const fn reply(&self) -> &ReplyForm {
-        &self.reply
+    /// The page form of the game, or the reason for a form that breaks a rule of this client.
+    pub(crate) fn reply(&self) -> Result<&ReplyForm, &str> {
+        self.reply.as_ref().map_err(String::as_str)
     }
 
     /// The names of the players that the events of the world gave.
@@ -186,7 +186,7 @@ impl World {
         self.quote = QuoteValues::of(listed.quote.as_option());
         self.listed = true;
         self.name_commands = listed.name_commands;
-        self.reply = ReplyForm::new(&listed.reply_form).unwrap_or_default();
+        self.reply = ReplyForm::new(&listed.reply_form);
         self.state = match listed.state.as_known() {
             Some(WorldState::WORLD_STATE_CONNECTING) => WorldStatus::Connecting,
             Some(WorldState::WORLD_STATE_CONNECTED) => WorldStatus::Connected,
