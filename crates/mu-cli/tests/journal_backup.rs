@@ -457,6 +457,12 @@ async fn a_restore_of_a_backup_with_empty_prompts() {
         stderr(&output)
     );
     assert_ne!(Some(new.as_str()), old[0]["journal_id"].as_str());
+    let logged = server.wait_stderr(|line| {
+        line.contains("3 prompts with no visible text") && line.contains(new.as_str())
+    });
+    wait_until(BOUND, "line of the restore", logged)
+        .await
+        .expect("the server runs");
     let seen: Vec<_> = events(&server)
         .await
         .into_iter()

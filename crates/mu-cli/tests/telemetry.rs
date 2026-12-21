@@ -91,10 +91,12 @@ impl Setup {
         self.run(&["hello"]).await
     }
 
-    /// Starts the server and waits for the greeting of `alpha/aria`.
+    /// Starts the server and waits until `alpha/aria` takes a line. The greeting alone does not
+    /// prove that, because a journal file can hold the greeting of an earlier server.
     async fn start(self) -> Session {
         let mut session = Session::start(self.builder).await;
         session.welcome("alpha/aria").await;
+        session.server.up("alpha/aria").await;
         session
     }
 

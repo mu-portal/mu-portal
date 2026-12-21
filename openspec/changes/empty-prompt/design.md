@@ -93,7 +93,7 @@ A correct removal never fails the comparison, so a test needs a wrong one. `migr
 
 ### D9: A move and a restore name what they removed
 
-`Migrated` in `crates/mu-core/src/journal/migrate.rs` gets the count of the removed prompts. The line of the server and the line of `crates/mu-cli/src/migrate_verb.rs` name it if it is above 0. `crates/mu-cli/src/journal_verb.rs` prints a second line after a restore. One function in `crates/mu-core/src/journal/migrate.rs` makes the words of the count for the three lines: `1 prompt with no visible text`, or `3 prompts with no visible text`. The list of `mu migrate` with no `--apply` reads only the header of the file, so it names the two formats and no count.
+`Migrated` in `crates/mu-core/src/journal/migrate.rs` gets the count of the removed prompts. The line of the server and the line of `crates/mu-cli/src/migrate_verb.rs` name it if it is above 0. `crates/mu-cli/src/journal_verb.rs` prints a second line after a restore. The server also logs a restore that left out a prompt, with the count and the new journal id, because the answer of the call can get lost. One function in `crates/mu-core/src/journal/migrate.rs` makes the words of the count for the four lines: `1 prompt with no visible text`, or `3 prompts with no visible text`. The list of `mu migrate` with no `--apply` reads only the header of the file, so it names the two formats and no count.
 
 The span `journal.migration` stays as it is. The change adds no entry point, no exit point and no seam, so it needs no new span.
 
