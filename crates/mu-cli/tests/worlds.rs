@@ -856,6 +856,12 @@ async fn a_new_page_pattern_reads_old_events() {
     let url = support::process::server_url(session.server.socket());
     let output = support::mu_async(&["config", "reload", "--server", &url], &[]).await;
     assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    // The reload answers before the session of the world takes the new patterns.
+    session
+        .until("the new settings", |event| {
+            event.world == "alpha/aria" && event.text == mu_core::SETTINGS_APPLIED
+        })
+        .await;
 
     let mut again = Session::on(session.server);
     let first = again
