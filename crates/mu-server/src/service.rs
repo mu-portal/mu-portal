@@ -1117,6 +1117,9 @@ impl proto::PortalService for PortalApi {
                     status,
                     self.portal.line_break(&id).as_ref(),
                     names.as_deref().map_or(&[], |names| names.names.commands()),
+                    names
+                        .as_deref()
+                        .map_or("", |names| names.names.reply().as_str()),
                     &self.portal.quote(&id).unwrap_or_default(),
                 )
             })
