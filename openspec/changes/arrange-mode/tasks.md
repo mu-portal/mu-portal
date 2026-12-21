@@ -4,8 +4,8 @@ Load the skill `rust-best-practices` before the first change of Rust code. Each 
 
 ## 1. Facts and the start
 
-- [ ] 1.1 Branch from the `main` of that time. Compare the four requirements that this change modifies in `openspec/specs/layout-editing/spec.md` with the delta, and copy each change of their text into the delta. Make sure that the delta still holds the whole text and each scenario of the current requirements. Verify with `openspec validate arrange-mode --strict`. Covers: none
-- [ ] 1.2 Read the current documentation of the crate `tui-big-text` with the skill `find-docs`: the widget, the pixel size of half a cell in height, the size of one character, how a style applies, what the widget draws for a character with no form, and the lowest Rust version of the crate. Compare each fact with D4 of design.md and with the scenarios of `The mark of a pane shows in its center`. If a fact does not hold, stop and change the specs and the design first. Make sure that the facts hold, and write the source of each one into the commit message. Verify with `openspec validate arrange-mode --strict`. Covers: none
+- [x] 1.1 Branch from the `main` of that time. Compare the four requirements that this change modifies in `openspec/specs/layout-editing/spec.md` with the delta, and copy each change of their text into the delta. Make sure that the delta still holds the whole text and each scenario of the current requirements. Verify with `openspec validate arrange-mode --strict`. Covers: none
+- [x] 1.2 Read the current documentation of the crate `tui-big-text` with the skill `find-docs`: the widget, the pixel size of half a cell in height, the size of one character, how a style applies, what the widget draws for a character with no form, and the lowest Rust version of the crate. Compare each fact with D4 of design.md and with the scenarios of `The mark of a pane shows in its center`. If a fact does not hold, stop and change the specs and the design first. Make sure that the facts hold, and write the source of each one into the commit message. Verify with `openspec validate arrange-mode --strict`. Covers: none
 
 ## 2. The theme parts
 
