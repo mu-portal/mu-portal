@@ -27,7 +27,7 @@ A stack is two or more blocks that share one pane, as the sentence `output as ch
 
 ## tab
 
-A tab is a name on the title row of a pane. The name of the tab that shows is in square brackets. A [stack](#stack) has one tab for each of its blocks. An [output](#output) with a group has the tab `all`, then one tab for each [stream](#stream) or each set of other persons of its lines, after the sign ` | `. Such a tab shows only its part of the lines of the output. `tab-next` and a click on a tab of a group change the tab that shows, and `tab-send` sends a page to the persons of the tab that shows. The guide [Layouts](/guides/layouts/#tabs-of-a-group) describes the tabs of a group.
+A tab is one name in a row of names, where square brackets mark the name that is in use. Tabs show in three places. The [block](#block) `tabs` on the top row has one tab for each world, and the current world is in square brackets. On the title row of a pane, a [stack](#stack) has one tab for each of its blocks, and the block that shows is in square brackets. A click on a tab of a stack shows that block. An [output](#output) with a group has the tab `all`, then one tab for each [stream](#stream) or each set of other persons of its lines, after the sign ` | `. Such a tab shows only its part of the lines of the output. `tab-next` and a click on a tab of a group change the tab that shows, and `tab-send` sends a page to the persons of the tab that shows. The guide [Layouts](/guides/layouts/#tabs-of-a-group) describes the tabs of a group.
 
 ## plan
 
