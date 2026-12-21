@@ -47,6 +47,16 @@ WHEN a backup holds a prompt of a game with no visible text, a restore SHALL che
 - **AND** a stream from sequence 1 carries `<new>` and gives the old events 1, 3, 4 and 6 as events 1 to 4
 - **AND** after a restart of the server on `<dir>/new.db`, the start passes the check of the chain
 
+#### Scenario: A restore that leaves out one prompt
+- **GIVEN** a backup `<dir>/b.jsonl` in which one event is a prompt with no visible text
+- **WHEN** the user restores it
+- **THEN** the second line on stdout is `<dir>/b.jsonl: left out 1 prompt with no visible text`
+
+#### Scenario: A backup of only empty prompts
+- **GIVEN** a backup with three events, each a prompt with no visible text
+- **WHEN** the server restores it
+- **THEN** the restore succeeds, and the journal holds no event
+
 #### Scenario: A changed empty prompt
 - **GIVEN** that backup, in which the user changed the text of event 2 to two spaces
 - **WHEN** the user runs `mu journal restore` with it on a server that waits for a restore

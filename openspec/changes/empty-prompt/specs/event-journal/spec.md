@@ -82,7 +82,7 @@ The check mode of a restart SHALL check the directories of the journal file and 
 ## ADDED Requirements
 
 ### Requirement: A prompt with no visible text gives no event
-The text of a prompt is visible if it holds a character that is not white space after the escape codes go. IF a prompt of a game holds no visible text, THEN the server SHALL record no event for it. The bytes of that prompt SHALL still count as part of the unfinished line, so a later prompt or line holds them.
+The text of a prompt is visible if it holds a character that is not white space after the escape codes go. IF a prompt of a game holds no visible text, THEN the server SHALL record no event for it. IF neither GA nor EOR ended that prompt, THEN its bytes SHALL stay in the unfinished line, so a later prompt or line holds them.
 
 #### Scenario: A keepalive of only a color code
 - **GIVEN** the world `alpha/aria` is connected to a fake game that sent the line `Bryn waves.`

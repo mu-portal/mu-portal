@@ -135,7 +135,7 @@ Before the new file takes the place of the journal file, the server SHALL compar
 - **THEN** the comparison fails with an error that names the new file
 
 ### Requirement: A move names the count of the removed prompts
-IF a move removes one prompt or more, THEN the line of the server and the line of `mu migrate --apply` about the move SHALL name the count of the removed prompts. IF the move removes none, THEN the line SHALL name no count.
+IF a move removes one prompt or more, THEN the line of the server and the line of `mu migrate --apply` about the move SHALL name the count of the removed prompts, as `1 prompt` or as `<n> prompts`. IF the move removes none, THEN the line SHALL name no count.
 
 #### Scenario: The line of the server with a removal
 - **GIVEN** `<dir>/j.db` is a journal file of the format 3, and three of its events are prompts with no visible text
@@ -146,6 +146,11 @@ IF a move removes one prompt or more, THEN the line of the server and the line o
 - **GIVEN** the same journal file, and no server serves `<dir>/s.sock`
 - **WHEN** the user runs `mu migrate --apply --server unix://<dir>/s.sock --journal-file <dir>/j.db`
 - **THEN** stdout holds one line that contains `format 3`, `format 4` and `3 prompts with no visible text`, and the exit status is 0
+
+#### Scenario: The line of a move that removes one prompt
+- **GIVEN** a journal file of the format 3, and one of its events is a prompt with no visible text
+- **WHEN** the server moves it
+- **THEN** the line about the move contains `1 prompt with no visible text`
 
 #### Scenario: The line of a move with no removal
 - **GIVEN** `<dir>/j.db` is a journal file of the format 2 with no prompt

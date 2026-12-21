@@ -26,7 +26,7 @@ See proposal.md, Why. `explore.md` holds the choices C1 to C11 with who made the
 
 ### D1: The session drops the prompt
 
-In `on_bytes` of `crates/mu-core/src/session.rs`, the case of a prompt asks for visible text before it records. With none, it records nothing and adds to the counter of D3. The framer does not know the world, so a drop in the framer cannot count for a world. The framer also keeps its text: the bytes of a keepalive with no GA stay in the unfinished line, so the next line holds them as today. The login counts each byte before the framer, so a keepalive still counts there.
+In `on_bytes` of `crates/mu-core/src/session.rs`, the case of a prompt asks for visible text before it records. With none, it records nothing and adds to the counter of D3. The framer does not know the world, so a drop in the framer cannot count for a world. The framer also keeps its text: the bytes of a keepalive with no GA and no EOR stay in the unfinished line, so the next line holds them as today. GA and EOR clear the unfinished line, as today. The login counts each byte before the framer, so a keepalive still counts there.
 
 Nothing reaches the client, so the pane keeps its last row with no new rule in `crates/mu-model` or `crates/mu-tui`.
 
@@ -65,13 +65,13 @@ Alternative: a verb that cleans the file one time, with no new format. Nothing t
 
 1. It counts the prompts of a game with no visible text. With none, it changes nothing.
 2. It makes a new journal id. With the anchor 0, the chain starts at the genesis hash of that id. An anchor above 0 keeps its hash, as in the move to the format 2.
-3. It reads the events in the order of their numbers, in pages, so the memory does not grow with the journal. It deletes each empty prompt. It gives each other event the next number and the hash of `link` with the key and the origin that the event has. A new number is never above the old one, and the events before it moved already, so no two events ever have one number.
+3. It reads the events in the order of their numbers, in pages, so the memory does not grow with the journal. Each page starts after the last old number that the routine read. The size of a page is a parameter, so a test can use small pages. It deletes each empty prompt. It gives each other event the next number and the hash of `link` with the key and the origin that the event has. A new number is never above the old one, and the events before it moved already, so no two events ever have one number.
 4. It writes `journal_id`, `anchor_hash`, `last_seq` and `last_hash` into `meta`.
 5. It clears the index of the lines with the command `delete-all` of FTS5, and fills it with `fill_index`. The table is contentless, and the documentation of FTS5 (section 6.4, read on 2026-12-21) says that the command works for such a table.
 
-The origin of each event stays, so it names the old journal and the old number. A world whose only events were empty prompts keeps its row in `worlds`, and its key is not used.
+The origin of each event stays, so it names the old journal and the old number. A world whose only events were empty prompts keeps its row in `worlds`. Its next event uses the same key, and a rename to its id is refused, as for a world with events. A journal that a server wrote does not reach this state, because each connection records an event too.
 
-Alternative: a second table and a rename, as for the format 2. The text of the schema of a moved file then differs from that of a new file, only for the files that lose a prompt.
+Alternative: a second table and a rename, as for the format 2. It works too, but it needs a second copy of the definition of the table and more disk, and the update in place needs neither.
 
 ### D6: A removal gives a new journal id
 
@@ -79,9 +79,11 @@ A client keeps the journal id and the last number that it read. With the same id
 
 ### D7: The move compares the events of the two files
 
-The check of the new chain proves that the new file agrees with itself. It does not prove that the removal took only the empty prompts. So `content_of` in `crates/mu-core/src/journal/file.rs` reads each event of a file in order. It gives the count of the empty prompts and the count and the SHA3-512 digest of the others. The digest covers the id, the origin, the world id, the kind, the source, the text, the time, the depth and the streams, each with its length. It does not cover the number, the hash or the key of the world, because a move changes them.
+The check of the new chain proves that the new file agrees with itself. It does not prove that the removal took only the empty prompts. So `content_of` in `crates/mu-core/src/journal/file.rs` reads each event of a file in order. It gives the count of the empty prompts and the count and the SHA3-512 digest of the others. The removal and the comparison ask one function if an event is an empty prompt: the kind is a prompt, the source is the game, and the text is not visible. An error in that function passes the comparison, so the property test decides on its own which events stay. The digest covers the id, the origin, the world id, the kind, the source, the text, the time, the depth and the streams, each with its length. It does not cover the number, the hash or the key of the world, because a move changes them.
 
-`migrate` reads the content of the old file before it closes it, and the content of the new file after the check of its chain. The move fails with `OpenError::Migrated` if a digest or a count differs, if the new file holds an empty prompt, if the first number differs, or if the journal id does not follow D6. This replaces the present check of equal numbers. It runs only in a move and in a restore, so a normal start does no more work than today.
+`migrate` reads the content of the old file before it closes it, and the content of the new file after the check of its chain. The move fails with `OpenError::Migrated` if a digest or a count differs, if the new file holds an empty prompt, if the number of the anchor differs, or if the journal id does not follow D6. It compares the anchor and not the first number, because a journal that loses each of its events has no first number. This replaces the present check of equal numbers. It runs only in a move and in a restore, so a normal start does no more work than today.
+
+A correct removal never fails the comparison, so a test needs a wrong one. `migrate` takes the list of the migrations as a parameter, and `FileRestore` holds its removal routine as a function. The tests give each one a removal that also deletes a line and writes a valid chain.
 
 ### D8: The restore uses the same routine
 
@@ -91,7 +93,7 @@ The check of the new chain proves that the new file agrees with itself. It does 
 
 ### D9: A move and a restore name what they removed
 
-`Migrated` in `crates/mu-core/src/journal/migrate.rs` gets the count of the removed prompts. The line of the server and the line of `crates/mu-cli/src/migrate_verb.rs` name it if it is above 0. `crates/mu-cli/src/journal_verb.rs` prints a second line after a restore. The list of `mu migrate` with no `--apply` reads only the header of the file, so it names the two formats and no count.
+`Migrated` in `crates/mu-core/src/journal/migrate.rs` gets the count of the removed prompts. The line of the server and the line of `crates/mu-cli/src/migrate_verb.rs` name it if it is above 0. `crates/mu-cli/src/journal_verb.rs` prints a second line after a restore. One function in `crates/mu-core/src/journal/migrate.rs` makes the words of the count for the three lines: `1 prompt with no visible text`, or `3 prompts with no visible text`. The list of `mu migrate` with no `--apply` reads only the header of the file, so it names the two formats and no count.
 
 The span `journal.migration` stays as it is. The change adds no entry point, no exit point and no seam, so it needs no new span.
 
@@ -167,15 +169,16 @@ The first start of the new build moves the file. To go back, stop the server, mo
 ## Invariants
 
 - I1: The server records no prompt of a game with no visible text. Enforced: `crates/mu-core/src/session.rs`. Test: `a_keepalive_of_only_a_color_code_gives_no_event` and `a_prompt_of_only_spaces_gives_no_event` in `crates/mu-core/tests/empty_prompt.rs`.
-- I2: A move or a restore keeps each other event with each of its fields, in the same order. Enforced: `crates/mu-core/src/journal/file.rs`. Test: `a_new_file_that_lacks_a_line_fails_the_comparison` in `crates/mu-core/src/journal/migrate.rs` and `a_journal_of_the_format_3_with_empty_prompts` in `crates/mu-cli/tests/journal_migration.rs`.
-- I3: The journal id changes exactly when a prompt goes. Enforced: `crates/mu-core/src/journal/migrate.rs`. Test: `a_removal_gives_a_new_journal_id` and `a_journal_of_the_format_3` in `crates/mu-cli/tests/journal_migration.rs`.
-- I4: A move that fails leaves the journal file with its old bytes. Enforced: `crates/mu-core/src/journal/migrate.rs`. Test: `a_migration_that_fails_on_the_new_file_keeps_the_old_file` in `crates/mu-cli/tests/journal_migration.rs`.
-- I5: The numbers of a journal have no gap after a removal. Enforced: `crates/mu-core/src/journal/file.rs`. Test: `any_mix_of_events_moves_whole` in `crates/mu-core/src/journal/migrate.rs`.
+- I2: A move or a restore keeps each other event with each of its fields, in the same order. Enforced: `crates/mu-core/src/journal/file.rs`. Test: `any_mix_of_events_moves_whole` and `a_move_that_loses_a_line_keeps_the_old_file` in `crates/mu-core/src/journal/migrate.rs`, and `any_mix_of_events_restores_whole` and `a_restore_that_loses_a_line_is_refused` in `crates/mu-core/src/journal/file.rs`.
+- I3: The journal id changes exactly when a prompt goes. Enforced: `crates/mu-core/src/journal/migrate.rs`. Test: `a_removal_gives_a_new_journal_id` and `a_journal_of_the_format_3` in `crates/mu-cli/tests/journal_migration.rs`, and `each_condition_of_the_comparison_refuses` in `crates/mu-core/src/journal/migrate.rs`.
+- I4: A move that fails leaves the journal file with its old bytes. Enforced: `crates/mu-core/src/journal/migrate.rs`. Test: `a_move_that_loses_a_line_keeps_the_old_file` in `crates/mu-core/src/journal/migrate.rs` and `a_migration_that_fails_on_the_new_file_keeps_the_old_file` in `crates/mu-cli/tests/journal_migration.rs`.
+- I5: The numbers of a journal have no gap after a removal. Enforced: `crates/mu-core/src/journal/file.rs`. Test: `any_mix_of_events_moves_whole` and `a_removal_at_the_edges_of_a_page` in `crates/mu-core/src/journal/migrate.rs`.
 
 ## Not covered
 
 - A visible prompt with no GA that a keepalive follows. The framer gives `Name: ` again with the color code, and the server records it (C6).
 - A prompt of characters that draw nothing but are not white space, such as U+200B. The rule of activity-mark counts them as visible.
+- A very long row of keepalives with no GA and no line between them. Their bytes stay in the unfinished line, and the framer cuts that line at 64 KiB into a line event. With ESC `[0m` each 45 seconds, that takes about 8 days and gives one empty line. This happens today too.
 - A line with no visible text, because an empty line of a game is part of its text.
 - An empty prompt that a server of an older build sends to a new client. The client shows it as before, until that server restarts with the new build.
 - Two moves at the same time. The lock of the journal file stops the second, as today.
