@@ -72,6 +72,8 @@ pub struct Mark {
     pub form: Form,
     /// Whether the mark is the one of the picked block.
     pub picked: bool,
+    /// Whether the mark is the one of the second block.
+    pub second: bool,
 }
 
 /// What a touch point does with the picked block.
@@ -772,6 +774,7 @@ fn mark_in(inner: Area, framed: bool, text: String) -> Option<Mark> {
             area: centered(inner, large, LARGE.1),
             form: Form::Large,
             picked: false,
+            second: false,
         });
     }
     let badge = u16::try_from(text.width())
@@ -783,6 +786,7 @@ fn mark_in(inner: Area, framed: bool, text: String) -> Option<Mark> {
         area: centered(inner, badge, 1),
         form: Form::Badge,
         picked: false,
+        second: false,
     })
 }
 
@@ -811,11 +815,12 @@ fn pane_view(scene: &Scene, order: &[Block], pane: &Placed, part: Part) -> PaneV
         Some(Pick::Shown(id)) => Some(id),
         _ => None,
     };
+    let second = scene.mode.second();
     let holds =
         |id: Option<&BlockId>| id.is_some_and(|id| pane.blocks.iter().any(|block| &block.id == id));
     let state = if holds(picked) {
         PaneState::Picked
-    } else if holds(scene.mode.second()) {
+    } else if holds(second) {
         PaneState::Second
     } else {
         PaneState::Plain
@@ -829,6 +834,7 @@ fn pane_view(scene: &Scene, order: &[Block], pane: &Placed, part: Part) -> PaneV
         .and_then(|text| mark_in(inner, framed, text))
         .map(|mark| Mark {
             picked: picked.is_some() && front.as_ref() == picked,
+            second: second.is_some() && front.as_ref() == second,
             ..mark
         });
     let stack = pane.blocks.len() > 1;
@@ -859,6 +865,7 @@ fn pane_view(scene: &Scene, order: &[Block], pane: &Placed, part: Part) -> PaneV
                 },
                 form: Form::Badge,
                 picked: picked == Some(&cell.block.id),
+                second: second == Some(&cell.block.id),
             })
         })
         .collect();

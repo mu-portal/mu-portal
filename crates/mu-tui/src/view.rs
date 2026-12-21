@@ -11,7 +11,7 @@ use ratatui::style::{Modifier, Style};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block as Boxed, BorderType, Clear, LineGauge, Paragraph};
 
-use crate::arrange_view::{Form, FrameKind, KEY_GAP, Mark, PaneState, PaneView, Row, SEPARATOR};
+use crate::arrange_view::{Form, FrameKind, KEY_GAP, Mark, Row, SEPARATOR};
 use crate::editor::Editor;
 use crate::entry_view::filter_line;
 use crate::geometry::{
@@ -762,7 +762,7 @@ fn frame_lines(inner: Area) -> [Area; 4] {
 }
 
 /// Draws the mark of a pane: a badge, or the large form of `tui-big-text`.
-fn draw_mark(pane: &PaneView, mark: &Mark, style: Style, frame: &mut Frame) {
+fn draw_mark(mark: &Mark, style: Style, frame: &mut Frame) {
     clear(frame.buffer_mut(), mark.area);
     match mark.form {
         Form::Large => {
@@ -774,12 +774,14 @@ fn draw_mark(pane: &PaneView, mark: &Mark, style: Style, frame: &mut Frame) {
             frame.render_widget(text, rect(mark.area));
         }
         Form::Badge => {
-            // The heavy bars belong to the mark of the picked block. In a stack, the block in
-            // front can be another block of the picked pane.
-            let side = match pane.state {
-                PaneState::Picked if mark.picked => '┃',
-                PaneState::Second => '║',
-                PaneState::Picked | PaneState::Plain => ' ',
+            // The bars belong to the mark of the picked block or of the second block. In a
+            // stack, the block in front can be another block of that pane.
+            let side = if mark.picked {
+                '┃'
+            } else if mark.second {
+                '║'
+            } else {
+                ' '
             };
             let text = format!("{side}{}{side}", mark.text);
             frame.buffer_mut().set_stringn(
@@ -845,7 +847,7 @@ fn draw_arrange(model: &Model, frame: &mut Frame) {
                 Form::Large => style.patch(picked(mark)),
                 Form::Badge => style.patch(added(Part::ArrangeBadge)).patch(picked(mark)),
             };
-            draw_mark(pane, mark, style, frame);
+            draw_mark(mark, style, frame);
         }
         for mark in &pane.titles {
             clear(frame.buffer_mut(), mark.area);

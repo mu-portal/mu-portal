@@ -2387,8 +2387,10 @@ fn a_stack_point_that_the_rules_refuse() {
     click_pane(&mut app, "editor");
     assert_eq!(click_point(&mut app, "main", "◆"), []);
     assert_eq!(app.layout().lines(), DEFAULT[..4]);
-    let row = last_row(&mut app);
-    assert!(row.contains("editor") && !row.contains("ARRANGE"), "{row}");
+    assert_eq!(
+        last_row(&mut app).trim(),
+        "line 3, `editor`: only `output` blocks share a pane"
+    );
 }
 
 /// The cell of each touch point of `shown`, with the first block of its pane and its kind, and
@@ -2897,4 +2899,65 @@ fn the_badge_in_front_of_the_picked_block_of_a_stack() {
     let buffer = draw(&mut app);
     assert!(find_in(&app, &buffer, "side", " B ").is_some());
     assert_eq!(find_in(&app, &buffer, "side", "┃B┃"), None);
+}
+
+/// The first cell of the pane of `id` whose hit `wanted` accepts.
+fn cell_where(app: &Client, id: &str, wanted: impl Fn(&Hit) -> bool) -> (u16, u16) {
+    let shown = overlay(app).expect("the mode is on");
+    let (x, y, width, height) = area_of(app, id);
+    (y..y + height)
+        .flat_map(|row| (x..x + width).map(move |column| (column, row)))
+        .find(|(column, row)| wanted(&shown.hit(*column, *row)))
+        .expect("the pane has such a cell")
+}
+
+/// Whether the hit is a cell of a title row off each name.
+const fn off_a_name(hit: &Hit) -> bool {
+    matches!(hit, Hit::Title { block: None, .. })
+}
+
+#[test]
+fn a_press_in_a_pane_and_a_release_on_its_title_row() {
+    let mut app = sidebar();
+    let body = cell_where(&app, "main", |hit| matches!(hit, Hit::Pane { .. }));
+    let title = cell_where(&app, "main", off_a_name);
+    let left = MouseButton::Left;
+    mouse(&mut app, MouseEventKind::Down(left), body.0, body.1);
+    mouse(&mut app, MouseEventKind::Up(left), title.0, title.1);
+    let row = last_row(&mut app);
+    assert!(row.starts_with(" B main "), "{row}");
+}
+
+#[test]
+fn a_press_on_a_point_and_a_release_on_the_title_row() {
+    let mut app = sidebar();
+    keys(&mut app, "a");
+    let buffer = draw(&mut app);
+    let (column, row) = find_in(&app, &buffer, "main", "◆").expect("the stack point");
+    let title = cell_where(&app, "main", off_a_name);
+    let left = MouseButton::Left;
+    mouse(&mut app, MouseEventKind::Down(left), column - 1, row - 1);
+    mouse(&mut app, MouseEventKind::Up(left), title.0, title.1);
+    assert_eq!(app.layout().lines(), support::sidebar_place());
+    let row = last_row(&mut app);
+    assert!(row.starts_with(" B main "), "{row}");
+}
+
+#[test]
+fn the_badge_in_front_of_the_second_block_of_a_stack() {
+    let mut app = laptop_with(&[
+        "output",
+        "output as side right of main, 11",
+        "output as notices with side",
+        "editor at bottom",
+    ]);
+    arrange(&mut app);
+    // `main` is picked and `notices` is the second block. `side` is in front of the pane of
+    // `notices`, and the double bars are the ones of the mark of the second block.
+    keys(&mut app, "ac");
+    let row = last_row(&mut app);
+    assert!(row.starts_with(" A main → C notices "), "{row}");
+    let buffer = draw(&mut app);
+    assert!(find_in(&app, &buffer, "side", " B ").is_some());
+    assert_eq!(find_in(&app, &buffer, "side", "║B║"), None);
 }
