@@ -436,8 +436,9 @@ fn row_parts(scene: &Scene, order: &[Block]) -> (String, Vec<Option<RowPart>>) {
         parts.push(cancel_part(keymap, "cancel"));
         return ("ADD".to_owned(), parts);
     }
+    // A part of the marks shows only if a pick entry has a key or a wheel step.
+    let marked = Slot::all().any(|slot| pick_key(keymap, slot).is_some());
     let Some(pick) = mode.picked() else {
-        let marked = Slot::all().any(|slot| pick_key(keymap, slot).is_some());
         let unmarked = (0..order.len())
             .filter_map(Slot::at)
             .find(|slot| pick_key(keymap, *slot).is_none());
@@ -463,7 +464,7 @@ fn row_parts(scene: &Scene, order: &[Block]) -> (String, Vec<Option<RowPart>>) {
             named(mark.map(|mark| mark.to_uppercase()), kind.name())
         }
     };
-    let onto = Some(note("mark", "onto"));
+    let onto = marked.then(|| note("mark", "onto"));
     let drop = cancel_part(keymap, "drop");
     if let Some(second) = mode.second() {
         let label = format!("{picked} → {}", named(mark(second), second.as_str()));

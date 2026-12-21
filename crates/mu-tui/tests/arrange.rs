@@ -374,6 +374,19 @@ fn the_neighbor_with_the_longer_edge() {
     keys(&mut app, "aj");
     let lines = app.layout().lines();
     assert!(lines.contains(&"tabs below main".to_owned()), "{lines:?}");
+    // The editor lies along more columns of `side` than of `main`, and `main` has the lower
+    // slot. So the count of the cells decides, and not the slot.
+    let mut app = laptop_with(&[
+        "output",
+        "output as side right of main, 70%",
+        "editor at bottom",
+    ]);
+    arrange(&mut app);
+    let (main, side) = (area_of(&app, "main"), area_of(&app, "side"));
+    assert!(side.2 > main.2, "{main:?} {side:?}");
+    keys(&mut app, "ck");
+    let lines = app.layout().lines();
+    assert!(lines.contains(&"editor above side".to_owned()), "{lines:?}");
 }
 
 #[test]
@@ -2997,4 +3010,32 @@ fn a_size_key_at_the_limit_is_no_step_of_the_undo_list() {
     assert_eq!(app.layout().lines(), largest);
     key(&mut app, KeyCode::Char('z'), Modifiers::CONTROL);
     assert_ne!(app.layout().lines(), largest);
+}
+
+#[test]
+fn no_part_of_the_second_mark_with_no_pick_key() {
+    let letters: Vec<String> = ('a'..='z')
+        .filter(|letter| !"hjkl".contains(*letter))
+        .map(String::from)
+        .collect();
+    let bound: Vec<(&str, &str)> = letters.iter().map(|key| (key.as_str(), "none")).collect();
+    let mut app = laptop_set(None, &bound, &[]);
+    arrange(&mut app);
+    click_pane(&mut app, "main");
+    let row = last_row(&mut app);
+    assert!(row.contains("move") && !row.contains("onto"), "{row}");
+}
+
+#[test]
+fn a_click_on_a_pane_while_the_list_of_blocks_shows() {
+    let mut app = laptop_with(BARE);
+    arrange(&mut app);
+    keys(&mut app, "+");
+    assert!(last_row(&mut app).starts_with(" ADD "));
+    click_pane(&mut app, "main");
+    assert_eq!(last_row(&mut app).trim(), "main is no block of the list");
+    // The list is closed, so the next mark picks a block of the screen.
+    keys(&mut app, "a");
+    let row = last_row(&mut app);
+    assert!(row.starts_with(" A main "), "{row}");
 }

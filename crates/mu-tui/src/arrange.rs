@@ -452,9 +452,14 @@ impl Arrange {
     }
 
     /// A click on the block `id`. If `ends` is true, the click is on the pick, so the pick ends.
-    /// Else the block is the pick, with no second block.
+    /// Else the block is the pick, with no second block. While the list of `arrange-add` shows,
+    /// the click ends the list as a mark of a block of the screen does, with its reason.
     fn click(&mut self, id: BlockId, ends: bool) {
-        self.adding = false;
+        if self.adding {
+            self.adding = false;
+            self.message = Some(format!("{id} is no block of the list"));
+            return;
+        }
         self.second = None;
         self.picked = (!ends).then_some(Pick::Shown(id));
     }
