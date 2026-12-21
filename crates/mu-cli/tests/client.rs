@@ -5930,6 +5930,15 @@ async fn title_is(client: &PtyClient, id: &str, title: &str) -> Vec<String> {
     found(&client.rows()).unwrap_or_default()
 }
 
+/// Waits until a row of the pane whose title row holds `title` contains `text`.
+async fn pane_holds(client: &PtyClient, title: &str, text: &str) {
+    client
+        .wait_rows(&format!("{text} in {title}"), |rows| {
+            pane_rows(rows, title).is_some_and(|pane| pane.iter().any(|row| row.contains(text)))
+        })
+        .await;
+}
+
 /// Types `text` and Enter.
 fn type_line(client: &mut PtyClient, text: &str) {
     client.send(format!("{text}\r").as_bytes());
@@ -5955,6 +5964,8 @@ async fn the_two_sides_of_a_talk() {
     let lines = ["Bob pages: hi", "You paged Bob with 'hello'"];
     let (_session, mut client, _held) = on_tabs(&[aria(&lines)], Some(&pages())).await;
     title_is(&client, "pages", "[pages] | [all] Bob").await;
+    // The first line makes the tab, so the test waits for the second line too.
+    pane_holds(&client, "[pages]", lines[1]).await;
     type_line(&mut client, "/tab-next");
     let pane = title_is(&client, "pages", "[pages] | all [Bob]").await;
     for line in lines {
@@ -5973,6 +5984,7 @@ async fn a_page_to_several_characters() {
     ];
     let (_session, mut client, _held) = on_tabs(&[aria(&lines)], Some(&pages())).await;
     title_is(&client, "pages", "[pages] | [all] Carol+Bob").await;
+    pane_holds(&client, "[pages]", lines[1]).await;
     type_line(&mut client, "/tab-next");
     let pane = title_is(&client, "pages", "[pages] | all [Carol+Bob]").await;
     let held = pane
