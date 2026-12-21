@@ -102,6 +102,11 @@ fn the_built_in_values() {
         leader: Some(leader.to_owned()),
         ..style(fg, bold, false)
     };
+    let marked = |reverse: bool| Style {
+        bold: Some(true),
+        reverse: reverse.then_some(true),
+        ..Style::default()
+    };
     let theme = Theme::builtin();
     let wanted = [
         (Part::Tab, style(rgb(0x7f, 0x84, 0x8e), false, false)),
@@ -152,10 +157,57 @@ fn the_built_in_values() {
             Part::CompletionGhost,
             style(rgb(0x5c, 0x63, 0x70), false, false),
         ),
+        (
+            Part::ArrangePane1,
+            style(rgb(0x61, 0xaf, 0xef), false, false),
+        ),
+        (
+            Part::ArrangePane2,
+            style(rgb(0xe5, 0xc0, 0x7b), false, false),
+        ),
+        (
+            Part::ArrangePane3,
+            style(rgb(0xc6, 0x78, 0xdd), false, false),
+        ),
+        (
+            Part::ArrangePane4,
+            style(rgb(0x98, 0xc3, 0x79), false, false),
+        ),
+        (
+            Part::ArrangePane5,
+            style(rgb(0x56, 0xb6, 0xc2), false, false),
+        ),
+        (
+            Part::ArrangePane6,
+            style(rgb(0xe0, 0x6c, 0x75), false, false),
+        ),
+        (Part::ArrangeBadge, marked(true)),
+        (Part::ArrangePicked, marked(true)),
+        (
+            Part::ArrangeContent,
+            Style {
+                dim: Some(true),
+                ..Style::default()
+            },
+        ),
+        (
+            Part::ArrangeDrop,
+            Style {
+                reverse: Some(true),
+                ..Style::default()
+            },
+        ),
+        (Part::ArrangeTouch, marked(false)),
+        (Part::ArrangeTouchActive, marked(true)),
+        (Part::ArrangeRow, style(rgb(0x9d, 0xa5, 0xb4), false, false)),
+        (Part::ArrangeKey, style(rgb(0xe5, 0xc0, 0x7b), false, false)),
     ];
     assert_eq!(wanted.len(), Part::ALL.len());
     for (part, style) in wanted {
         assert_eq!(theme.style(part), &style, "{}", part.name());
+        if part.name().starts_with("arrange-") {
+            assert_eq!(theme.style(part).bg, None, "{}", part.name());
+        }
     }
 }
 

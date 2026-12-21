@@ -71,11 +71,39 @@ pub enum Part {
     /// The ghost text of completion, after the cursor of the editor, and the hint of an argument,
     /// after the name.
     CompletionGhost,
+    /// The frame and the mark of the first pane of arrange mode, and of each sixth pane after it.
+    ArrangePane1,
+    /// The frame and the mark of the second pane of arrange mode.
+    ArrangePane2,
+    /// The frame and the mark of the third pane of arrange mode.
+    ArrangePane3,
+    /// The frame and the mark of the fourth pane of arrange mode.
+    ArrangePane4,
+    /// The frame and the mark of the fifth pane of arrange mode.
+    ArrangePane5,
+    /// The frame and the mark of the sixth pane of arrange mode.
+    ArrangePane6,
+    /// A badge of arrange mode and the label of its last row, added to the style of the pane.
+    ArrangeBadge,
+    /// The mark of the picked block, added to the style of its pane.
+    ArrangePicked,
+    /// Each cell of text of a pane in arrange mode, added to the style of the cell.
+    ArrangeContent,
+    /// The part of a pane where the pick lands, added to the style of each cell.
+    ArrangeDrop,
+    /// A touch point of arrange mode, added to the style of its pane.
+    ArrangeTouch,
+    /// The touch point under the mouse, added to the style of its pane.
+    ArrangeTouchActive,
+    /// The last row of arrange mode.
+    ArrangeRow,
+    /// A key name in the last row of arrange mode, added to the style of the row.
+    ArrangeKey,
 }
 
 impl Part {
     /// Every part, in the order of `mu config show`.
-    pub const ALL: [Self; 27] = [
+    pub const ALL: [Self; 41] = [
         Self::Tab,
         Self::TabFocus,
         Self::TabUnseen,
@@ -103,6 +131,30 @@ impl Part {
         Self::ModalArgument,
         Self::ModalDescription,
         Self::CompletionGhost,
+        Self::ArrangePane1,
+        Self::ArrangePane2,
+        Self::ArrangePane3,
+        Self::ArrangePane4,
+        Self::ArrangePane5,
+        Self::ArrangePane6,
+        Self::ArrangeBadge,
+        Self::ArrangePicked,
+        Self::ArrangeContent,
+        Self::ArrangeDrop,
+        Self::ArrangeTouch,
+        Self::ArrangeTouchActive,
+        Self::ArrangeRow,
+        Self::ArrangeKey,
+    ];
+
+    /// The parts of the panes of arrange mode, in the order of their turns.
+    pub const ARRANGE_PANES: [Self; 6] = [
+        Self::ArrangePane1,
+        Self::ArrangePane2,
+        Self::ArrangePane3,
+        Self::ArrangePane4,
+        Self::ArrangePane5,
+        Self::ArrangePane6,
     ];
 
     /// The name of the part, as a layer writes it.
@@ -136,6 +188,20 @@ impl Part {
             Self::ModalArgument => "modal-argument",
             Self::ModalDescription => "modal-description",
             Self::CompletionGhost => "completion-ghost",
+            Self::ArrangePane1 => "arrange-pane-1",
+            Self::ArrangePane2 => "arrange-pane-2",
+            Self::ArrangePane3 => "arrange-pane-3",
+            Self::ArrangePane4 => "arrange-pane-4",
+            Self::ArrangePane5 => "arrange-pane-5",
+            Self::ArrangePane6 => "arrange-pane-6",
+            Self::ArrangeBadge => "arrange-badge",
+            Self::ArrangePicked => "arrange-picked",
+            Self::ArrangeContent => "arrange-content",
+            Self::ArrangeDrop => "arrange-drop",
+            Self::ArrangeTouch => "arrange-touch",
+            Self::ArrangeTouchActive => "arrange-touch-active",
+            Self::ArrangeRow => "arrange-row",
+            Self::ArrangeKey => "arrange-key",
         }
     }
 
@@ -415,9 +481,17 @@ impl Style {
 pub type ThemeTable = BTreeMap<String, BTreeMap<String, ThemeValue>>;
 
 /// A style for each part of the chrome.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Theme {
     styles: [Style; Part::ALL.len()],
+}
+
+impl Default for Theme {
+    fn default() -> Self {
+        Self {
+            styles: std::array::from_fn(|_| Style::default()),
+        }
+    }
 }
 
 impl Theme {
@@ -434,6 +508,11 @@ impl Theme {
         let led = |fg: &str, bold: bool, leader: &str| Style {
             leader: Some(leader.to_owned()),
             ..style(fg, bold, false)
+        };
+        let marked = |reverse: bool| Style {
+            bold: Some(true),
+            reverse: reverse.then_some(true),
+            ..Style::default()
         };
         let mut theme = Self::default();
         for (part, each) in [
@@ -469,6 +548,32 @@ impl Theme {
             (Part::ModalArgument, style("#5c6370", false, false)),
             (Part::ModalDescription, style("#7f848e", false, false)),
             (Part::CompletionGhost, style("#5c6370", false, false)),
+            (Part::ArrangePane1, style("#61afef", false, false)),
+            (Part::ArrangePane2, style("#e5c07b", false, false)),
+            (Part::ArrangePane3, style("#c678dd", false, false)),
+            (Part::ArrangePane4, style("#98c379", false, false)),
+            (Part::ArrangePane5, style("#56b6c2", false, false)),
+            (Part::ArrangePane6, style("#e06c75", false, false)),
+            (Part::ArrangeBadge, marked(true)),
+            (Part::ArrangePicked, marked(true)),
+            (
+                Part::ArrangeContent,
+                Style {
+                    dim: Some(true),
+                    ..Style::default()
+                },
+            ),
+            (
+                Part::ArrangeDrop,
+                Style {
+                    reverse: Some(true),
+                    ..Style::default()
+                },
+            ),
+            (Part::ArrangeTouch, marked(false)),
+            (Part::ArrangeTouchActive, marked(true)),
+            (Part::ArrangeRow, style("#9da5b4", false, false)),
+            (Part::ArrangeKey, style("#e5c07b", false, false)),
         ] {
             *theme.style_mut(part) = each;
         }
