@@ -100,13 +100,11 @@ WHILE a sequence waits, a press of a mouse button, a wheel step or a paste SHALL
 - **THEN** the top row shows `[beta/bryn]`
 
 ### Requirement: The default sequences of the panes
-By default, the panes SHALL bind only these sequences, as prefix, then each last key and its entry:
-- `leader w`: `n` `world-next`, `p` `world-prev`, `c` `world-connect`, `d` `world-disconnect`
-- `leader e`: `n` `editor-next`, `s` `editor-send-stop`
-- `leader p`: `n` `pane-next`
-- `leader l`: `n` `layout-next`, `l` `layout-list`, `p` `plan-show`, `a` `arrange-start`
-- `leader s`: `t` `scroll-top`, `b` `scroll-bottom`, `q` `search-quote-open`
-- `leader`: `h` `help-toggle`, `c` `commands-toggle`
+The panes SHALL bind by default only these sequences after `leader`, each with its entry:
+- `w n` `world-next`, `w p` `world-prev`, `w c` `world-connect`, `w d` `world-disconnect`
+- `e n` `editor-next`, `e s` `editor-send-stop`, `p n` `pane-next`, `t n` `tab-next`
+- `l n` `layout-next`, `l l` `layout-list`, `l p` `plan-show`, `l a` `arrange-start`
+- `s t` `scroll-top`, `s b` `scroll-bottom`, `s q` `search-quote-open`, `h` `help-toggle`, `c` `commands-toggle`
 
 #### Scenario: The leader opens the help
 - **GIVEN** the client runs with the built-in keys
@@ -142,3 +140,8 @@ By default, the panes SHALL bind only these sequences, as prefix, then each last
 - **GIVEN** the client runs with the built-in keys and the fake worlds `alpha/aria` and `beta/bryn`, with `alpha/aria` as the current world
 - **WHEN** the user presses Ctrl+G, F and N
 - **THEN** the top row shows `[alpha/aria]`
+
+#### Scenario: The leader steps a tab
+- **GIVEN** the client runs with the built-in keys, the current world is the fake world `alpha/aria`, its layout has the output `comms` with `show = ["chan-*"]` and `group = "stream"`, and the game sent `[Public] Bob: hi`
+- **WHEN** the user presses Ctrl+G, T and N
+- **THEN** the title row of `comms` shows `[comms] | all [chan-public]`
