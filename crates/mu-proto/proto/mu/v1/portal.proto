@@ -161,6 +161,10 @@ message Event {
   // The URLs of the pictures in a line of the game, in the order of the text. The list is empty
   // while the world has `images.mode = "off"`.
   repeated string image_urls = 11;
+  // The other persons of a page in a line of the game, by the page patterns of its world, in the
+  // order of the line. The own character is no such name. The server finds them at the send and
+  // stores none.
+  repeated string page_names = 12;
 }
 
 enum EventKind {
@@ -220,6 +224,8 @@ message World {
   // message comes from an older server: the client then uses an empty prefix, no escape,
   // `max_bytes` 0 and a wait of 1000 ms.
   QuoteValues quote = 6;
+  // The page form of the world, such as `page {names}={text}`. Empty means no page form.
+  string reply_form = 7;
 }
 
 // The quote values of a world, without its exclude patterns.
@@ -346,9 +352,25 @@ message OutputTable {
   repeated string omit = 2;
   // The patterns of the worlds whose streams the output shows. Empty follows the current world.
   repeated string worlds = 4;
+  // What gives the tabs of the pane of the output. Unspecified gives no tabs.
+  OutputGroup group = 5;
   // Whether the output showed its streams for every world, before `worlds`.
   reserved 3;
   reserved "all_worlds";
+}
+
+// What gives the tabs of the pane of an output.
+enum OutputGroup {
+  OUTPUT_GROUP_UNSPECIFIED = 0;
+  // A tab for each stream of a line that the output shows.
+  OUTPUT_GROUP_STREAM = 1;
+  // A tab for each set of the other persons of a page.
+  OUTPUT_GROUP_PLAYER = 2;
+}
+
+// The group of an output in a change. Unspecified removes the field.
+message GroupChange {
+  OutputGroup group = 1;
 }
 
 // A list of patterns in a change, which a field can leave out.
@@ -365,6 +387,8 @@ message OutputChange {
   PatternList omit = 3;
   // An empty list removes the field, so the output follows the current world.
   PatternList worlds = 5;
+  // An absent message keeps the field.
+  GroupChange group = 6;
   // Whether the output showed its streams for every world, before `worlds`.
   reserved 4;
   reserved "all_worlds";

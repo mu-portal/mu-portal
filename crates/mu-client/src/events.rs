@@ -14,6 +14,11 @@ use crate::{ClientError, PortalClient, StoreHash};
 
 /// One item of [`PortalClient::events`].
 #[derive(Clone, Debug, PartialEq)]
+#[expect(
+    clippy::large_enum_variant,
+    reason = "nearly every item of the stream is an event, so a box adds an allocation to each \
+              one and saves no memory"
+)]
 pub enum ClientEvent {
     /// The stream reached a journal that this stream did not read before, or a journal that
     /// holds fewer events than this stream read. The events start again from `first_seq`.

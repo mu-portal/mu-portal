@@ -86,13 +86,13 @@ fn focus_act() -> impl Strategy<Value = Act> {
 #[derive(Clone, Debug)]
 enum ListStep {
     /// An act that can ask for a list.
-    Act(Act),
+    Act(Box<Act>),
     /// The reply to the list that is with the server, if one is. `None` is a failed list.
     Reply(Option<Vec<u8>>),
 }
 
 fn list_step() -> impl Strategy<Value = ListStep> {
-    let input = |input| ListStep::Act(Act::Input(input));
+    let input = |input| ListStep::Act(Box::new(Act::Input(input)));
     prop_oneof![
         (0_u8..4).prop_map(move |n| input(event_of(n, EventKind::EVENT_KIND_CONNECTED))),
         (0_u8..4).prop_map(move |n| input(event_of(n, EventKind::EVENT_KIND_DISCONNECTED))),
@@ -101,7 +101,7 @@ fn list_step() -> impl Strategy<Value = ListStep> {
             count,
         }))),
         Just(()).prop_map(move |()| input(reset())),
-        Just(ListStep::Act(Act::Run(Command::ListWorlds))),
+        Just(ListStep::Act(Box::new(Act::Run(Command::ListWorlds)))),
         prop::option::of(prop::collection::vec(0_u8..4, 0..4)).prop_map(ListStep::Reply),
     ]
 }
@@ -137,7 +137,7 @@ proptest! {
             match step {
                 // The new state asks for its first list by itself.
                 None => {}
-                Some(ListStep::Act(each)) => act(&mut state, each),
+                Some(ListStep::Act(each)) => act(&mut state, *each),
                 Some(ListStep::Reply(_)) if asked == 0 => continue,
                 Some(ListStep::Reply(reply)) => {
                     asked -= 1;

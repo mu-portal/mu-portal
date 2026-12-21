@@ -21,6 +21,59 @@ pub struct OutputTable {
     pub omit: Patterns,
     /// The worlds whose streams the output shows. None follows the current world.
     pub worlds: Option<WorldPatterns>,
+    /// What gives the tabs of the pane of the output. None gives no tabs.
+    pub group: Option<Group>,
+}
+
+/// What gives the tabs of the pane of an output.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Group {
+    /// A tab for each stream of a line that the output shows.
+    Stream,
+    /// A tab for each set of the other persons of a page.
+    Player,
+}
+
+impl Group {
+    /// The value of the field `group`.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Stream => "stream",
+            Self::Player => "player",
+        }
+    }
+
+    /// The group of the value `text` of the field `group`.
+    #[must_use]
+    pub fn parse(text: &str) -> Option<Self> {
+        match text {
+            "stream" => Some(Self::Stream),
+            "player" => Some(Self::Player),
+            _ => None,
+        }
+    }
+}
+
+/// The value of `group` that removes the field.
+pub const GROUP_NONE: &str = "none";
+
+/// The change of the field `group` that a player types: `stream`, `player`, or `none`, which
+/// removes the field.
+///
+/// # Errors
+///
+/// For any other text, the text and the reason, which names `group`.
+pub fn group_value(text: &str) -> Result<Option<Group>, (String, &'static str)> {
+    match text.trim() {
+        GROUP_NONE => Ok(None),
+        text => Group::parse(text).map(Some).ok_or_else(|| {
+            (
+                text.to_owned(),
+                "the value of group is `stream`, `player` or `none`",
+            )
+        }),
+    }
 }
 
 /// The table of an output as a layout file and the API hold it, before its checks.
@@ -36,6 +89,9 @@ pub struct TableFile {
     /// The patterns of `worlds`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub worlds: Option<Vec<String>>,
+    /// The value of `group`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub group: Option<String>,
 }
 
 /// The new value of each field of a table that a change sets. A field with none stays.
@@ -47,6 +103,8 @@ pub struct TableChange {
     pub omit: Option<Patterns>,
     /// The new `worlds`. An inner none removes the field.
     pub worlds: Option<Option<WorldPatterns>>,
+    /// The new `group`. An inner none removes the field.
+    pub group: Option<Option<Group>>,
 }
 
 impl OutputTable {
@@ -56,6 +114,20 @@ impl OutputTable {
     pub fn shows(&self, id: &BlockId, streams: &[StreamName]) -> bool {
         streams.iter().any(|name| self.takes(id, name))
             && !streams.iter().any(|name| self.omit.matches(name))
+    }
+
+    /// The streams of `streams` that the output `id` shows, in their order, for a line that
+    /// [`OutputTable::shows`]. A line that the output does not show gives none.
+    #[must_use]
+    pub fn shown_streams<'a>(
+        &self,
+        id: &BlockId,
+        streams: &'a [StreamName],
+    ) -> Vec<&'a StreamName> {
+        if !self.shows(id, streams) {
+            return Vec::new();
+        }
+        streams.iter().filter(|name| self.takes(id, name)).collect()
     }
 
     /// Whether the output takes a line of `world`: an output with `worlds` takes a line of a
@@ -86,6 +158,7 @@ impl OutputTable {
             },
             omit: change.omit.unwrap_or_else(|| self.omit.clone()),
             worlds: change.worlds.unwrap_or_else(|| self.worlds.clone()),
+            group: change.group.unwrap_or(self.group),
         }
     }
 
@@ -96,6 +169,7 @@ impl OutputTable {
             show: self.show.as_ref().map(Patterns::to_texts),
             omit: self.omit.to_texts(),
             worlds: self.worlds.as_ref().map(WorldPatterns::to_texts),
+            group: self.group.map(|group| group.as_str().to_owned()),
         }
     }
 
@@ -111,6 +185,9 @@ impl OutputTable {
         }
         if let Some(worlds) = &self.worlds {
             lines.push(quoted_list("worlds", &worlds.to_texts()));
+        }
+        if let Some(group) = self.group {
+            lines.push(format!("group = \"{}\"", group.as_str()));
         }
         lines
     }
@@ -175,6 +252,15 @@ pub(super) fn read(
                 None => None,
                 Some(texts) => Some(WorldPatterns::new(texts).map_err(|(word, reason)| {
                     LayoutError::whole(word, format!("outputs.{id}.worlds: {reason}"))
+                })?),
+            },
+            group: match &file.group {
+                None => None,
+                Some(text) => Some(Group::parse(text).ok_or_else(|| {
+                    LayoutError::whole(
+                        text,
+                        format!("outputs.{id}.group: the value is `stream` or `player`"),
+                    )
                 })?),
             },
         };
