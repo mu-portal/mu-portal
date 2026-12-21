@@ -877,6 +877,37 @@ async fn an_unknown_group_number_in_a_change() {
     assert_eq!(after, before);
 }
 
+#[tokio::test]
+async fn an_unknown_group_number_in_a_saved_layout() {
+    let (server, file) = server_with_layout(&COMMS).await;
+    let before = std::fs::read_to_string(&file).unwrap();
+    let table = mu_proto::OutputTable {
+        show: vec!["chan-*".to_owned()],
+        group: 9.into(),
+        ..Default::default()
+    };
+    let plan = mu_proto::Plan {
+        lines: COMMS.iter().map(ToString::to_string).collect(),
+        outputs: std::iter::once(("comms".to_owned(), table)).collect(),
+        ..Default::default()
+    };
+    let answer = server
+        .client()
+        .save_layout("mine", plan, None, None, None)
+        .await;
+    assert!(
+        matches!(
+            answer,
+            Err(mu_client::SaveError::Call(ClientError::Refused {
+                refusal: Refusal::InvalidArgument,
+                ..
+            }))
+        ),
+        "{answer:?}"
+    );
+    assert_eq!(std::fs::read_to_string(file).unwrap(), before);
+}
+
 /// The reply form that `ListWorlds` gives for the configured world `alpha/aria` of the type
 /// `tinymux`, whose game adds `extra`.
 async fn reply_form_of(extra: &str) -> String {

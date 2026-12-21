@@ -356,24 +356,29 @@ fn plan(file: LayoutFile) -> proto::Plan {
 
 /// The plan of a layout of an API message. An empty `show` is the default, and an empty
 /// `worlds` follows the current world.
-fn layout_file(plan: proto::Plan) -> LayoutFile {
-    LayoutFile {
+///
+/// # Errors
+///
+/// An invalid argument for a `group` whose number names no group.
+fn layout_file(plan: proto::Plan) -> Result<LayoutFile, ConnectError> {
+    let outputs = plan
+        .outputs
+        .into_iter()
+        .map(|(id, table)| {
+            let table = TableFile {
+                show: (!table.show.is_empty()).then_some(table.show),
+                omit: table.omit,
+                worlds: (!table.worlds.is_empty()).then_some(table.worlds),
+                group: known_group(table.group).map(group_text)?,
+            };
+            Ok((id, table))
+        })
+        .collect::<Result<_, ConnectError>>()?;
+    Ok(LayoutFile {
         place: plan.lines,
         quiet: plan.quiet,
-        outputs: plan
-            .outputs
-            .into_iter()
-            .map(|(id, table)| {
-                let table = TableFile {
-                    show: (!table.show.is_empty()).then_some(table.show),
-                    omit: table.omit,
-                    worlds: (!table.worlds.is_empty()).then_some(table.worlds),
-                    group: group_text(table.group.as_known()),
-                };
-                (id, table)
-            })
-            .collect(),
-    }
+        outputs,
+    })
 }
 
 /// The list of the field `field` of a change.
@@ -383,10 +388,21 @@ fn patterns(field: &str, list: &proto::PatternList) -> Result<Patterns, ConnectE
     })
 }
 
-/// The value of the field `group` of a layout file for `group` of the API. An unknown number
-/// reads as no group.
-fn group_text(group: Option<proto::OutputGroup>) -> Option<String> {
-    match group? {
+/// The group of the API value `group`, refused when its number names no group.
+fn known_group(
+    group: buffa::EnumValue<proto::OutputGroup>,
+) -> Result<proto::OutputGroup, ConnectError> {
+    group.as_known().ok_or_else(|| {
+        ConnectError::invalid_argument(format!(
+            "group: the number {} names no group",
+            group.to_i32()
+        ))
+    })
+}
+
+/// The value of the field `group` of a layout file for `group` of the API.
+fn group_text(group: proto::OutputGroup) -> Option<String> {
+    match group {
         proto::OutputGroup::OUTPUT_GROUP_STREAM => Some(Group::Stream.as_str().to_owned()),
         proto::OutputGroup::OUTPUT_GROUP_PLAYER => Some(Group::Player.as_str().to_owned()),
         proto::OutputGroup::OUTPUT_GROUP_UNSPECIFIED => None,
@@ -404,13 +420,8 @@ fn output_group(text: Option<&str>) -> proto::OutputGroup {
 
 /// The new `group` of a change: unspecified removes the field.
 fn group_change(change: &proto::GroupChange) -> Result<Option<Group>, ConnectError> {
-    match change.group.as_known() {
-        Some(group) => Ok(group_text(Some(group)).as_deref().and_then(Group::parse)),
-        None => Err(ConnectError::invalid_argument(format!(
-            "group: the number {} names no group",
-            change.group.to_i32()
-        ))),
-    }
+    let group = known_group(change.group)?;
+    Ok(group_text(group).as_deref().and_then(Group::parse))
 }
 
 /// The list `worlds` of a change: an empty list removes the field.
@@ -1307,7 +1318,7 @@ impl proto::PortalService for PortalApi {
                 .store
                 .save_layout(
                     &request.name,
-                    layout_file(request.plan.into_option().unwrap_or_default()),
+                    layout_file(request.plan.into_option().unwrap_or_default())?,
                     LayoutVersion::named(&request.base_version),
                     device,
                     key,
