@@ -35,6 +35,20 @@ pub fn solved_now(model: &Model) -> Solved {
     solved(model, width, rows)
 }
 
+/// The area of the lines of `pane`, below its title row.
+pub(crate) const fn content(pane: &Placed) -> Area {
+    if pane.title {
+        Area {
+            x: pane.area.x,
+            y: pane.area.y.saturating_add(1),
+            width: pane.area.width,
+            height: pane.area.height.saturating_sub(1),
+        }
+    } else {
+        pane.area
+    }
+}
+
 /// The border that a press at the cell takes: the one whose line holds the cell. A press on a
 /// title row, which `on_title` says, takes the rule of rows above that row.
 pub(crate) fn border_at(solved: &Solved, column: u16, row: u16, on_title: bool) -> Option<Border> {

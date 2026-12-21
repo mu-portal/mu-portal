@@ -13,7 +13,7 @@ use crate::arrange::{
     Arrange, Drop, Pick, Slot, addable, drop_area, edge_cells, first_key, mark_of, neighbor,
     pick_key, shown,
 };
-use crate::geometry::title_cells_of;
+use crate::geometry::{content, title_cells_of};
 use crate::keymap::Keymap;
 use crate::model::Model;
 use crate::update::ArrangeAct;
@@ -782,11 +782,6 @@ fn mark_in(inner: Area, framed: bool, text: String) -> Option<Mark> {
     })
 }
 
-/// The area of `pane` below its title row.
-const fn inner_of(pane: &Placed) -> Area {
-    crate::view::content(pane)
-}
-
 /// What the overlay is built from.
 pub(crate) struct Scene<'a> {
     /// The rectangle of each pane.
@@ -821,7 +816,7 @@ fn pane_view(scene: &Scene, order: &[Block], pane: &Placed, part: Part) -> PaneV
     } else {
         PaneState::Plain
     };
-    let inner = inner_of(pane);
+    let inner = content(pane);
     let framed = inner.height >= FRAME.0 && inner.width >= FRAME.1;
     let front = (scene.front)(pane);
     let mark = front

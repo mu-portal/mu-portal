@@ -15,7 +15,8 @@ use crate::arrange_view::{Form, FrameKind, KEY_GAP, Mark, PaneState, PaneView, R
 use crate::editor::Editor;
 use crate::entry_view::filter_line;
 use crate::geometry::{
-    TAB_DIVIDER, TITLE_GAP, anchor_in, front, model_input, solved_now, tab_cells, title_cells,
+    TAB_DIVIDER, TITLE_GAP, anchor_in, content, front, model_input, solved_now, tab_cells,
+    title_cells,
 };
 use crate::history_search::{self, Search};
 use crate::model::{HintForm, MIN_COLUMNS, MIN_ROWS, Model};
@@ -951,20 +952,6 @@ pub(crate) fn title_row(model: &Model, pane: &Placed) -> Line<'static> {
         spans.push(Span::styled(tab.text, model.part(part)));
     }
     Line::from(spans)
-}
-
-/// The area of the lines of `pane`, below its title row.
-pub(crate) const fn content(pane: &Placed) -> Area {
-    if pane.title {
-        Area {
-            x: pane.area.x,
-            y: pane.area.y.saturating_add(1),
-            width: pane.area.width,
-            height: pane.area.height.saturating_sub(1),
-        }
-    } else {
-        pane.area
-    }
 }
 
 fn draw_output(model: &mut Model, pane: &Placed, frame: &mut Frame) {
