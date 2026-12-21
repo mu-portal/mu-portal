@@ -54,7 +54,7 @@ What you notice:
 
 Not in this change:
 
-- A step to 16 colors and `NO_COLOR`. The owner said to assume a terminal of 256 colors or more.
+- A step to 16 colors and `NO_COLOR`. The owner set 256 colors as the least that the client supports, and the docs state that with this change.
 - The help in arrange mode, and the keys of `[keys.arrange]` in the help for `editor-undo` and `client-quit` (#276).
 - The wheel items of #275 and #276 that are about the completion and the pose editor, and the rename of `is_modal` (#275).
 - A click on a world tab outside the mode (#450).
@@ -73,7 +73,8 @@ Where the change differs from the field:
 Docs pages that change:
 
 - `docs/src/content/docs/guides/layouts.md`: the part "Arrange mode".
-- `docs/src/content/docs/guides/client.md`: the theme parts, the keys of arrange mode and the table of the default keys.
+- `docs/src/content/docs/guides/client.md`: the theme parts, the keys of arrange mode, the table of the default keys, and the least color depth of 256 colors.
+- `docs/src/content/docs/decisions/client-chrome.md`: 256 colors as the least that the client supports.
 - `docs/src/content/docs/guides/commands.md`: the default keys in the rows of the arrange entries.
 - `docs/src/content/docs/glossary.md`: the new terms "mark" and "touch point".
 - `docs/src/content/docs/contributing/tui-style.md`: the overlay of arrange mode and its parts.

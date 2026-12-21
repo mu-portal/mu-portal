@@ -229,4 +229,4 @@ Review alone covers no scenario.
 - A drag of text that is on at the start of the mode. Only the drag of a border made the defect of the issue, and a drag of text holds no layout.
 - A key during a drag of a block. The mode keeps what it does today.
 - The colors of two panes that do not touch can be the same from the seventh pane on.
-- A terminal with 16 colors or with none. The owner said to assume 256 colors or more.
+- A terminal with 16 colors or with none. The owner set 256 colors as the least that the client supports, and a task writes that into the docs.
