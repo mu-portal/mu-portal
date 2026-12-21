@@ -6,11 +6,15 @@ use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 use std::process::{Output, Stdio};
 
+use mu_fake_server::{Script, ScriptedGame};
+use mu_proto::{EventKind, WorldState};
 use serde_json::Value;
-use support::process::{ServerBuilder, ServerProcess, server_url};
+use support::process::{ServerBuilder, ServerProcess, Session, server_url};
 use support::{ConfigDir, mu_command, stderr, stdout};
 
 mod support;
+
+use support::SendText as _;
 
 /// Runs `mu <args> --server <url of socket>` with stdin of exactly `input`.
 async fn mu_on(socket: &Path, args: &[&str], input: &str) -> Output {
@@ -448,4 +452,43 @@ async fn the_item_of_a_world() {
         character.contains("secret = \"op://MUSH/abc123/password\""),
         "{character}"
     );
+}
+
+#[tokio::test]
+async fn the_token_is_gone_at_a_reconnect() {
+    let script = Script::new()
+        .wait_for("connect Aria s3cret-pw\r\n")
+        .send("welcome\r\n")
+        .wait_for("bye\r\n")
+        .close();
+    let game = ScriptedGame::new(script);
+    let listening = game.listen().await.unwrap();
+    let bin = tempfile::tempdir().unwrap();
+    let op = fake_op(bin.path(), ARIA_OP);
+    // The token is at its default place, which is the Keychain.
+    let settings = format!(
+        "[secrets.onepassword]\nprogram = {:?}\n",
+        op.to_str().unwrap()
+    );
+    let character = "[login]\nname = \"Aria\"\nsecret = \"op://MUSH/aria/password\"\n";
+    let dir =
+        ConfigDir::tcp_world(listening.addr().port(), character).file("server.toml", &settings);
+    let mut session = Session::on(serving(dir.path()).await);
+    ok(&secret(&session.server, &["set", "op-service-account"], "t0ken\n").await);
+    session.client.connect("alpha/aria").await.unwrap();
+    session.line("alpha/aria", "welcome").await;
+    ok(&secret(&session.server, &["remove", "op-service-account"], "").await);
+    session.client.send_text("alpha/aria", "bye").await.unwrap();
+    session
+        .until("the failed read", |event| {
+            event.kind == EventKind::EVENT_KIND_DISCONNECTED
+                && event.text.contains("op://MUSH/aria/password")
+        })
+        .await;
+    let worlds = session.client.list_worlds().await.unwrap();
+    assert_eq!(
+        worlds[0].state.as_known(),
+        Some(WorldState::WORLD_STATE_DISCONNECTED)
+    );
+    assert_eq!(op_runs(bin.path()).len(), 1);
 }

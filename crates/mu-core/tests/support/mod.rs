@@ -18,6 +18,7 @@ use mu_core::{
 };
 use mu_fake_server::{FakeGame, FakeTransport};
 use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
+use tokio::sync::Notify;
 
 pub mod transcript;
 
@@ -214,6 +215,7 @@ pub struct BrokenTransport {
     writes_allowed: usize,
     incoming: &'static [u8],
     stalls: bool,
+    stalled: Arc<Notify>,
 }
 
 impl BrokenTransport {
@@ -227,6 +229,7 @@ impl BrokenTransport {
             writes_allowed,
             incoming,
             stalls: false,
+            stalled: Arc::default(),
         }
     }
 
@@ -237,6 +240,11 @@ impl BrokenTransport {
             ..Self::refusing_writes()
         }
     }
+
+    /// A signal that a write of a stalling stream started.
+    pub fn stalled(&self) -> Arc<Notify> {
+        Arc::clone(&self.stalled)
+    }
 }
 
 impl Transport for BrokenTransport {
@@ -245,6 +253,7 @@ impl Transport for BrokenTransport {
             writes_left: self.writes_allowed,
             incoming: self.incoming,
             stalls: self.stalls,
+            stalled: Arc::clone(&self.stalled),
             reader: None,
         };
         Box::pin(async move { Ok(Box::new(stream) as Box<dyn ByteStream>) })
@@ -255,6 +264,7 @@ struct BrokenStream {
     writes_left: usize,
     incoming: &'static [u8],
     stalls: bool,
+    stalled: Arc<Notify>,
     reader: Option<Waker>,
 }
 
@@ -280,6 +290,7 @@ impl AsyncWrite for BrokenStream {
         bytes: &[u8],
     ) -> Poll<io::Result<usize>> {
         if self.stalls {
+            self.stalled.notify_one();
             return Poll::Pending;
         }
         if self.writes_left == 0 {

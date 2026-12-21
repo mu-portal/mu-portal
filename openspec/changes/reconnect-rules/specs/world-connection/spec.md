@@ -260,7 +260,7 @@ With `reconnect.mode = "backoff"`, a world SHALL connect again after a drop that
 - **THEN** `ListWorlds` returns `alpha/aria` in the state `disconnected`
 
 ### Requirement: The wait before each attempt grows
-After a drop or a failed connect, the wait before attempt `k`, from 1, SHALL be `min(initial * 2^(k-1), max)` seconds, plus a random extra time. `k` counts the drops and the failed connects in a row. A `Connect` call, a stable connection and a failed read of the secret SHALL start `k` again. The extra time SHALL be at least 0 and at most `min(0.05 * k, 0.20)` times that wait. The wait SHALL be defined for every `k`, with no overflow.
+After a drop or a failed connect, the wait before attempt `k`, from 1, SHALL be `min(initial * 2^(k-1), max)` seconds, plus a random extra time. `k` counts the drops and the failed connects in a row. A `Connect` call that starts a connect, a stable connection and a failed read of the secret SHALL start `k` again. The extra time SHALL be at least 0 and at most `min(0.05 * k, 0.20)` times that wait. The wait SHALL be defined for every `k`, with no overflow.
 
 #### Scenario: The waits of a game that refuses every connect
 - **GIVEN** a world on a paused clock with `reconnect.initial = 1`, `reconnect.max = 60` and `reconnect.attempts = 10`, whose game refuses every connect

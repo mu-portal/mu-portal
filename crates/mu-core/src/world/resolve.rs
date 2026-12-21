@@ -20,8 +20,9 @@ use super::layer::{
 };
 use super::merge::merge_layers;
 use super::{
-    AntiIdle, Backoff, Entry, Keepalive, KeepaliveMode, LineBreak, Login, MatchKib, Names, Quote,
-    Reconnect, ReconnectMode, ResolvedWorld, Script, TlsSettings, WorldDefaults,
+    AntiIdle, Backoff, Entry, Keepalive, KeepaliveMode, LineBreak, Login, MatchKib, Names,
+    QuitPattern, Quote, Reconnect, ReconnectMode, ResolvedWorld, Script, TlsSettings,
+    WorldDefaults,
 };
 
 /// The paths of the fields that a resolved world can have, in the order of `mu world show`. A
@@ -34,6 +35,7 @@ pub const FIELD_PATHS: &[&str] = &[
     "columns",
     "rows",
     "line_break",
+    "quit_pattern",
     "match_kib",
     "tls.enabled",
     "tls.pin",
@@ -49,6 +51,8 @@ pub const FIELD_PATHS: &[&str] = &[
     "reconnect.initial",
     "reconnect.max",
     "reconnect.attempts",
+    "reconnect.secret_factor",
+    "reconnect.secret_max",
     "names.commands",
     "names.patterns",
     "names.who.command",
@@ -313,6 +317,8 @@ fn defaults() -> LayerFields {
             initial: Some(defaults.reconnect.initial()),
             max: Some(defaults.reconnect.max()),
             attempts: Some(defaults.reconnect.attempts()),
+            secret_factor: Some(defaults.reconnect.secret_factor()),
+            secret_max: Some(defaults.reconnect.secret_max()),
         }),
         names: Some(NamesFields {
             commands: Some(Vec::new()),
@@ -553,6 +559,14 @@ fn is_built_in(layer: &Layer) -> bool {
     matches!(layer.origin, LayerOrigin::BuiltIn(_))
 }
 
+/// The quit pattern of the world `id`. An empty text turns the pattern of an earlier layer off.
+fn quit_pattern(id: &WorldId, text: Option<&str>) -> Result<Option<QuitPattern>, ConfigError> {
+    text.filter(|text| !text.is_empty())
+        .map(QuitPattern::new)
+        .transpose()
+        .map_err(|error| ConfigError::of_field(id, &error))
+}
+
 /// Checks the merged fields of the world `id`, and builds the world.
 fn finish(
     id: WorldId,
@@ -578,6 +592,7 @@ fn finish(
         .map(LineBreak::new)
         .transpose()
         .map_err(|error| ConfigError::of_field(&id, &error))?;
+    let quit_pattern = quit_pattern(&id, merged.quit_pattern.as_deref())?;
     let defaults = WorldDefaults::default();
     let match_kib = merged
         .match_kib
@@ -643,6 +658,7 @@ fn finish(
         rows: merged.rows.unwrap_or(defaults.rows),
         match_kib,
         line_break,
+        quit_pattern,
         login,
         keepalive,
         anti_idle,
@@ -695,6 +711,12 @@ fn reconnect(id: &WorldId, fields: &ReconnectFields) -> Result<Reconnect, Config
         return Ok(Reconnect::Off);
     }
     Backoff::new(initial, max, fields.attempts.unwrap_or(defaults.attempts()))
+        .and_then(|backoff| {
+            backoff.with_secret(
+                fields.secret_factor.unwrap_or(defaults.secret_factor()),
+                fields.secret_max.unwrap_or(defaults.secret_max()),
+            )
+        })
         .map(Reconnect::Backoff)
         .map_err(|error| ConfigError::of_field(id, &error))
 }

@@ -603,6 +603,7 @@ fn value_of(world: &ResolvedWorld, path: &str) -> Option<toml::Value> {
         "rows" => i64::from(world.rows).into(),
         "match_kib" => i64::from(world.match_kib.kib()).into(),
         "line_break" => world.line_break.as_ref()?.as_str().into(),
+        "quit_pattern" => world.quit_pattern.as_ref()?.regex().as_str().into(),
         "login.template" => login?.template().into(),
         "login.name" => login?.name().into(),
         "login.secret" => login?.secret().to_string().into(),
@@ -624,6 +625,8 @@ fn value_of(world: &ResolvedWorld, path: &str) -> Option<toml::Value> {
         "reconnect.initial" => i64::from(backoff?.initial()).into(),
         "reconnect.max" => i64::from(backoff?.max()).into(),
         "reconnect.attempts" => i64::from(backoff?.attempts()).into(),
+        "reconnect.secret_factor" => i64::from(backoff?.secret_factor()).into(),
+        "reconnect.secret_max" => i64::from(backoff?.secret_max()).into(),
         "names.commands" => world.names.commands().to_vec().into(),
         "names.patterns" => world
             .names
@@ -694,7 +697,8 @@ fn render_entry(
 #[cfg(test)]
 mod tests {
     use mu_core::{
-        AntiIdle, AntiIdleMode, Keepalive, LineBreak, Login, Names, TlsSettings, WhoFields,
+        AntiIdle, AntiIdleMode, Keepalive, LineBreak, Login, Names, QuitPattern, TlsSettings,
+        WhoFields,
     };
 
     use super::*;
@@ -713,6 +717,7 @@ mod tests {
             keepalive: Some(Keepalive::new(60).unwrap()),
             anti_idle: AntiIdle::new(AntiIdleMode::Idle, Some("@@".to_owned()), 600).unwrap(),
             line_break: Some(LineBreak::new("%r").unwrap()),
+            quit_pattern: Some(QuitPattern::new("^quit$").unwrap()),
             names: Names::new(
                 Vec::new(),
                 &[],

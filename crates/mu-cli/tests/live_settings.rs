@@ -317,3 +317,20 @@ async fn a_waiting_world_with_reconnect_turned_off() {
     wait_until(BOUND, "the end of the wait", down).await;
     drop(dir);
 }
+
+#[tokio::test]
+async fn a_new_quit_pattern() {
+    let script = Script::new().wait_for("logout\r\n").close();
+    let (_game, _listening, dir, mut session) = aria_on(script, ON).await;
+    let pattern = format!("{ON}quit_pattern = \"^logout$\"\n");
+    let dir = change(dir, &session, &pattern).await;
+    session.client.send_text(ARIA, "logout").await.unwrap();
+    session
+        .kind(ARIA, EventKind::EVENT_KIND_DISCONNECTED, 0)
+        .await;
+    assert_eq!(
+        state(&session.server).await,
+        Some(WorldState::WORLD_STATE_DISCONNECTED)
+    );
+    drop(dir);
+}

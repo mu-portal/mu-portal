@@ -25,7 +25,7 @@ use crate::event::{Event, EventKind, NewEvent, Seq, Source};
 use crate::framer::{Framer, Inbound, NewFramer};
 use crate::id::WorldId;
 use crate::journal::{Journal, RETRY, RETRY_TOTAL};
-use crate::player_names::NameSettings;
+use crate::player_names::{NameSettings, guarded_captures};
 use crate::registry::Router;
 use crate::rules::{
     ErrorKind, MatchGuard, RuleError, RuleState, Rules, UNTIL_CONNECT, Watch, cut as cut_text,
@@ -41,8 +41,8 @@ use crate::transport::Refused;
 use crate::transport::{ByteStream, Transport};
 use crate::who::{ListReader, PendingList};
 use crate::world::{
-    AntiIdle, ImagesMode, Keepalive, LineBreak, Login, MatchKib, Quote, Reconnect, ResolvedWorld,
-    idle_deadline,
+    AntiIdle, Backoff, ImagesMode, Keepalive, LineBreak, Login, MatchKib, QuitPattern, Quote,
+    Reconnect, ResolvedWorld, idle_deadline,
 };
 
 /// The state of a world.
@@ -54,7 +54,7 @@ pub enum WorldState {
     Connected,
     /// The world has no connection.
     Disconnected,
-    /// The world waits for its next attempt to connect.
+    /// The world waits for its next attempt to connect, or an attempt reads the secret.
     Reconnecting,
 }
 
@@ -229,7 +229,23 @@ type Limiter = RateLimiter<
 
 const RATE: NonZeroU32 = NonZeroU32::new(RATE_PER_SECOND).expect("the rate is not 0");
 
-/// What a world does after a drop.
+/// How long after a quit command a close of the game or a lost connection counts as the wish of
+/// the player.
+const QUIT_TIME: Duration = Duration::from_secs(10);
+
+/// What the errors of the quit pattern call it.
+const QUIT_PATTERN: &str = "quit_pattern";
+
+/// What failed in an attempt to connect. The failures of each kind in a row have their own waits.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum FailureKind {
+    /// A drop or a connect of the transport.
+    Connect,
+    /// A read of the secret.
+    Secret,
+}
+
+/// What a world does after a drop or a failed attempt.
 enum AfterDrop {
     /// It stays down.
     Rest,
@@ -242,6 +258,16 @@ enum AfterDrop {
 /// The reason of a drop for the failed read or write `error`.
 fn lost_reason(error: &io::Error) -> String {
     format!("the connection failed: {error}")
+}
+
+/// The text of `wait`: whole seconds below 120, and whole minutes from there on.
+fn wait_text(wait: Duration) -> String {
+    let seconds = (wait + Duration::from_millis(500)).as_secs();
+    if seconds < 120 {
+        format!("{seconds} s")
+    } else {
+        format!("{} min", (wait + Duration::from_secs(30)).as_secs() / 60)
+    }
 }
 
 /// Records the end of a connection for `cause` on its span.
@@ -272,6 +298,8 @@ pub(crate) struct Settings {
     /// The text that takes the place of each LF of a sent text, or none for a world that
     /// refuses such a text.
     pub(crate) line_break: Option<LineBreak>,
+    /// The pattern of a quit command, or none for a world with no quit command.
+    pub(crate) quit_pattern: Option<QuitPattern>,
     /// Whether and when the world connects again after a drop.
     pub(crate) reconnect: Reconnect,
     pub(crate) hooks: Vec<Arc<dyn Hook>>,
@@ -325,6 +353,7 @@ impl Settings {
             keepalive,
             anti_idle,
             line_break,
+            quit_pattern,
             reconnect,
             hooks: _,
             notes: _,
@@ -345,6 +374,7 @@ impl Settings {
         self.keepalive.clone_from(keepalive);
         self.anti_idle.clone_from(anti_idle);
         self.line_break.clone_from(line_break);
+        self.quit_pattern.clone_from(quit_pattern);
         self.reconnect = *reconnect;
         self.rules = rules.clone();
         self.match_kib = *match_kib;
@@ -411,6 +441,16 @@ enum Failure {
     Timeout,
 }
 
+/// Why a read of the secret gave none.
+struct SecretFailure {
+    error: PortalError,
+    /// Whether only a person can repair the cause.
+    needs_person: bool,
+}
+
+/// The result of a read of the secret, which is none for a world with no login.
+type SecretRead = Result<Option<Secret>, SecretFailure>;
+
 enum Conn {
     Down,
     Connecting {
@@ -439,6 +479,11 @@ enum Conn {
     Waiting {
         until: Instant,
     },
+    /// An attempt reads the secret. The world stays in `reconnecting`. A drop of the future ends
+    /// the read.
+    Reading {
+        read: BoxFuture<'static, SecretRead>,
+    },
 }
 
 /// The phase of a stream that is open.
@@ -447,7 +492,7 @@ enum Phase {
     Login(PendingLogin),
     /// The world is `connected`. The times give the deadlines of the keepalive and the anti-idle
     /// line.
-    Live(Live),
+    Live(Box<Live>),
 }
 
 /// The times of a world in `connected`.
@@ -466,6 +511,29 @@ struct Live {
     list_guard: MatchGuard,
     /// Whether this connection recorded that a reply of the list had no last line.
     list_cut_told: bool,
+    /// The last quit command of this connection.
+    quit: Option<Quit>,
+    /// Whether the quit pattern is off on this connection.
+    quit_guard: MatchGuard,
+}
+
+/// How far a quit command got.
+#[derive(Clone, Copy)]
+enum Quit {
+    /// Its write runs, or failed.
+    Writing,
+    /// Its write ended at this time.
+    Written(Instant),
+}
+
+impl Quit {
+    /// Whether the end of the connection now is the wish of the player.
+    fn explains_an_end(self) -> bool {
+        match self {
+            Self::Writing => true,
+            Self::Written(at) => at.elapsed() <= QUIT_TIME,
+        }
+    }
 }
 
 /// A timer of the session.
@@ -511,7 +579,7 @@ impl Conn {
         let (opened, phase) = match self {
             Self::Up { opened, phase, .. } => (*opened, phase),
             Self::Waiting { until } => return Some((*until, Timer::Attempt)),
-            Self::Down | Self::Connecting { .. } => return None,
+            Self::Down | Self::Connecting { .. } | Self::Reading { .. } => return None,
         };
         match phase {
             Phase::Login(pending) => {
@@ -542,7 +610,7 @@ impl Conn {
     /// The `world.connection` span, or a disabled span with no connection.
     fn span(&self) -> Span {
         match self {
-            Self::Down | Self::Waiting { .. } => Span::none(),
+            Self::Down | Self::Waiting { .. } | Self::Reading { .. } => Span::none(),
             Self::Connecting { span, .. } | Self::Up { span, .. } => span.clone(),
         }
     }
@@ -550,6 +618,8 @@ impl Conn {
 
 enum Step {
     Request(Option<Request>),
+    /// The read of the secret for an attempt ended.
+    Secret(SecretRead),
     Connected(Result<Box<dyn ByteStream>, Failure>, u8),
     Read(io::Result<usize>),
     /// The deadline of a timer came.
@@ -580,6 +650,10 @@ struct Session {
     password: Option<Secret>,
     /// The failed attempts in a row since the last `Connect` call or stable connection.
     failed: u32,
+    /// The kind of the last failure, and the count of failures of this kind in a row. None at
+    /// the start and after a `Connect` call that started a connect. The drop of a stable
+    /// connection starts the count again at 1.
+    in_row: Option<(FailureKind, u32)>,
     /// Whether the last connect was an attempt of the reconnect, not a `Connect` call.
     attempt: bool,
     /// The open captures of the rules, the errors already reported and the rules that are off. A
@@ -604,6 +678,7 @@ pub(crate) async fn run(parts: SessionParts, settings: Settings) {
         limiter: RateLimiter::direct_with_clock(Quota::per_second(RATE), TokioClock),
         last_script_error: None,
         failed: 0,
+        in_row: None,
         attempt: false,
         route: RuleState::default(),
         halted: None,
@@ -668,6 +743,7 @@ pub(crate) async fn run(parts: SessionParts, settings: Settings) {
                 }
                 continue;
             }
+            Step::Secret(read) => session.on_secret(read),
             Step::Connected(result, depth) => {
                 let span = session.conn.span();
                 // A journal that failed for too long set the halt, which the loop reads below.
@@ -694,8 +770,8 @@ pub(crate) async fn run(parts: SessionParts, settings: Settings) {
     }
 }
 
-/// The next step of the connection: a finished connect, a read, or the deadline of a timer.
-/// Pending in `Down`.
+/// The next step of the connection: a finished read of the secret, a finished connect, a read, or
+/// the deadline of a timer. Pending in `Down`.
 async fn progress(
     conn: &mut Conn,
     moment: &dyn LoginMoment,
@@ -707,6 +783,7 @@ async fn progress(
     let io = async {
         match conn {
             Conn::Connecting { connect, depth, .. } => Step::Connected(connect.await, *depth),
+            Conn::Reading { read } => Step::Secret(read.await),
             Conn::Up { read, .. } => Step::Read(read.read(buffer).await),
             Conn::Down | Conn::Waiting { .. } => std::future::pending().await,
         }
@@ -769,7 +846,8 @@ impl Session {
         }
     }
 
-    /// Ends a connect and a wait of a retired world. A world that is logged in stays connected.
+    /// Ends a connect, a wait and an attempt of a retired world. A world that is logged in stays
+    /// connected.
     fn on_retire(&mut self) {
         if !self.conn.is_connected() && !matches!(self.conn, Conn::Down) {
             let cause = Cause::Requested(Origin::System);
@@ -874,7 +952,10 @@ impl Session {
         let mut failures = 0_u32;
         loop {
             let error = match self.parts.journal.append(event) {
-                Ok(event) => return Ok(event),
+                Ok(event) => {
+                    self.extend_quit(waited);
+                    return Ok(event);
+                }
                 Err(error) => error,
             };
             failures = failures.saturating_add(1);
@@ -898,6 +979,19 @@ impl Session {
             }
             tokio::time::sleep(wait).await;
             waited += wait;
+        }
+    }
+
+    /// Leaves the time `waited` out of the time since the last quit command. The session reads no
+    /// close of the game while it waits for the journal.
+    fn extend_quit(&mut self, waited: Duration) {
+        if let Conn::Up {
+            phase: Phase::Live(live),
+            ..
+        } = &mut self.conn
+            && let Some(Quit::Written(at)) = &mut live.quit
+        {
+            *at += waited;
         }
     }
 
@@ -997,7 +1091,8 @@ impl Session {
 
     /// Takes the settings of a replace. An open connection takes at once each setting that it
     /// can, and the rest waits for the next connect. With no connection, the session takes
-    /// them all. It then records the notes of their load.
+    /// them all, and an attempt that reads the secret starts again. It then records the notes of
+    /// their load.
     async fn on_replace(&mut self, mut settings: Box<Settings>) {
         let notes = std::mem::take(&mut settings.notes);
         let applied = settings.world.changes_from(&self.settings.world).live;
@@ -1006,10 +1101,13 @@ impl Session {
         } else {
             self.pending = Some(settings);
             self.take_pending();
-            let waiting = matches!(self.conn, Conn::Waiting { .. });
+            let reading = matches!(self.conn, Conn::Reading { .. });
+            let waiting = reading || matches!(self.conn, Conn::Waiting { .. });
             if waiting && matches!(self.settings.reconnect, Reconnect::Off) {
                 let cause = Cause::Requested(Origin::System);
                 self.down(cause, "reconnect is off", 0);
+            } else if reading {
+                self.on_attempt();
             }
         }
         self.load_notes(notes).await;
@@ -1030,6 +1128,7 @@ impl Session {
         // A changed timer counts from now, so a long idle time does not make it due at once.
         let keepalive = self.settings.keepalive != new.keepalive;
         let anti_idle = self.settings.anti_idle != new.anti_idle;
+        let quit_pattern = self.settings.quit_pattern != new.quit_pattern;
         let tune = new.world.tune();
         let mut bytes = Vec::new();
         if let Conn::Up { framer, phase, .. } = &mut self.conn {
@@ -1041,6 +1140,9 @@ impl Session {
                 }
                 if anti_idle {
                     live.last_anti_idle = Some(now);
+                }
+                if quit_pattern {
+                    live.quit_guard = quit_guard();
                 }
             }
         }
@@ -1142,32 +1244,48 @@ impl Session {
         state_gauge(self.world(), status.state, 1);
     }
 
-    /// Ends the connection, the connect or the wait for `cause`, records it on the span of the
-    /// connection and in the journal with one try, and answers each waiting frame. Then the world waits for
-    /// its next attempt, or stays down.
+    /// Ends the connection, the connect, the wait or the attempt for `cause`, records it on the span
+    /// of the connection and in the journal with one try, and answers each waiting frame. Then the
+    /// world waits for its next attempt, or stays down.
     fn down(&mut self, cause: Cause, reason: &str, depth: u8) {
         self.route.reset();
         if matches!(self.settings.secret, Some(SecretSource::Store(..))) {
             self.password = None;
         }
-        let (mut frames, opened) = match std::mem::replace(&mut self.conn, Conn::Down) {
+        let (mut frames, opened, quit) = match std::mem::replace(&mut self.conn, Conn::Down) {
             Conn::Connecting { frames, span, .. } => {
                 end_span(&span, cause);
-                (frames, None)
+                (frames, None, None)
             }
             Conn::Up {
                 frames,
                 span,
                 opened,
+                phase,
                 ..
             } => {
                 end_span(&span, cause);
-                (frames, Some(opened))
+                let quit = match phase {
+                    Phase::Live(live) => live.quit,
+                    Phase::Login(_) => None,
+                };
+                (frames, Some(opened), quit)
             }
-            Conn::Down | Conn::Waiting { .. } => (WaitingFrames::default(), None),
+            Conn::Down | Conn::Waiting { .. } | Conn::Reading { .. } => {
+                (WaitingFrames::default(), None, None)
+            }
         };
         self.take_pending();
-        let text = match self.after_drop(cause, opened) {
+        let after = self.after_drop(cause, opened, quit);
+        let text = self.enter(&after, reason);
+        self.record_once(EventKind::Disconnected, Origin::System, &text, depth);
+        frames.answer_all();
+    }
+
+    /// Moves a world with no connection to the state of `after`, and gives the text of its
+    /// disconnect event for `reason`.
+    fn enter(&mut self, after: &AfterDrop, reason: &str) -> String {
+        match *after {
             AfterDrop::Wait(wait) => {
                 self.conn = Conn::Waiting {
                     until: Instant::now() + wait,
@@ -1187,48 +1305,121 @@ impl Session {
                 self.set_state(WorldState::Disconnected);
                 reason.to_owned()
             }
-        };
-        self.record_once(EventKind::Disconnected, Origin::System, &text, depth);
-        frames.answer_all();
+        }
     }
 
-    /// What the world does after a drop for `cause` of a stream that opened at `opened`. A
-    /// retired world does not connect again. It also counts the drop as a failed attempt when the
-    /// last connect was a reconnect attempt, or starts the count again after a stable connection.
-    fn after_drop(&mut self, cause: Cause, opened: Option<Instant>) -> AfterDrop {
+    /// The backoff of the world, or none for a world that does not connect again: with
+    /// `reconnect.mode = "off"`, a retired world, and after the stop of the server.
+    fn backoff(&self) -> Option<Backoff> {
         let Reconnect::Backoff(backoff) = self.settings.reconnect else {
+            return None;
+        };
+        let ends = self.parts.router.is_retired(self.world())
+            || self.parts.stopped.load(Ordering::Acquire);
+        (!ends).then_some(backoff)
+    }
+
+    /// What the world does after a drop for `cause` of a stream that opened at `opened`, with the
+    /// last `quit` command of its connection. It also counts the drop as a failed attempt when the
+    /// last connect was a reconnect attempt, or starts the count again after a stable connection.
+    /// A quit command that explains the end keeps the world down, and the counts do not change.
+    fn after_drop(
+        &mut self,
+        cause: Cause,
+        opened: Option<Instant>,
+        quit: Option<Quit>,
+    ) -> AfterDrop {
+        let Some(backoff) = self.backoff() else {
             return AfterDrop::Rest;
         };
-        if self.parts.router.is_retired(self.world()) {
-            return AfterDrop::Rest;
-        }
-        if !cause.reconnects() || self.parts.stopped.load(Ordering::Acquire) {
+        let wished =
+            matches!(cause, Cause::Closed | Cause::Lost) && quit.is_some_and(Quit::explains_an_end);
+        if wished || !cause.reconnects() {
             return AfterDrop::Rest;
         }
         if opened.is_some_and(|opened| backoff.resets(opened.elapsed())) {
             self.failed = 0;
+            self.in_row = None;
         } else if self.attempt {
             self.failed = self.failed.saturating_add(1);
         }
+        self.next_attempt(backoff, FailureKind::Connect)
+    }
+
+    /// The wait after a failure of `kind`, or the end after the last attempt.
+    fn next_attempt(&mut self, backoff: Backoff, kind: FailureKind) -> AfterDrop {
+        let count = match self.in_row {
+            Some((last, count)) if last == kind => count.saturating_add(1),
+            _ => 1,
+        };
+        self.in_row = Some((kind, count));
         if backoff.stops(self.failed) {
             return AfterDrop::GiveUp(self.failed);
         }
-        AfterDrop::Wait(backoff.wait(self.failed.saturating_add(1), fastrand::u32(..)))
+        let draw = fastrand::u32(..);
+        AfterDrop::Wait(match kind {
+            FailureKind::Connect => backoff.wait(count, draw),
+            FailureKind::Secret => backoff.secret_wait(count, draw),
+        })
     }
 
-    /// Starts the next attempt to connect. A refused attempt, for a failed read of the secret or
-    /// a stop, ends the wait in `Down`.
-    async fn on_attempt(&mut self) {
-        if let Err(error) = self.connect(0, true).await {
-            self.conn = Conn::Down;
-            self.set_state(WorldState::Disconnected);
-            self.record_once(
-                EventKind::Disconnected,
-                Origin::System,
-                &error.to_string(),
-                0,
-            );
+    /// Starts the next attempt to connect with the read of the secret, which [`progress`] polls,
+    /// so the world answers each request during the read.
+    fn on_attempt(&mut self) {
+        match self.prepare() {
+            Ok(()) => {
+                self.conn = Conn::Reading {
+                    read: Box::pin(self.read_secret()),
+                };
+            }
+            Err(error) => self.end_attempts(&error),
         }
+    }
+
+    /// Goes on with an attempt whose read of the secret ended.
+    fn on_secret(&mut self, read: SecretRead) {
+        let opened = match read {
+            Ok(password) => self.open(password, 0, true),
+            Err(failure) if failure.needs_person => Err(failure.error),
+            Err(failure) => {
+                self.on_failed_read(&failure.error);
+                return;
+            }
+        };
+        if let Err(error) = opened {
+            self.end_attempts(&error);
+        }
+    }
+
+    /// Counts a read of the secret that can work later as a failed attempt. Its event names the
+    /// time to the next attempt.
+    fn on_failed_read(&mut self, error: &PortalError) {
+        self.conn = Conn::Down;
+        let after = match self.backoff() {
+            Some(backoff) => {
+                self.failed = self.failed.saturating_add(1);
+                self.next_attempt(backoff, FailureKind::Secret)
+            }
+            None => AfterDrop::Rest,
+        };
+        let mut text = self.enter(&after, &error.to_string());
+        if let AfterDrop::Wait(wait) = after {
+            text.push_str(", and the next attempt is in ");
+            text.push_str(&wait_text(wait));
+        }
+        self.record_once(EventKind::Disconnected, Origin::System, &text, 0);
+    }
+
+    /// Ends the attempts of the world in `Down` for `error`, which a later attempt gives too.
+    fn end_attempts(&mut self, error: &PortalError) {
+        self.conn = Conn::Down;
+        self.set_state(WorldState::Disconnected);
+        self.record_once(
+            EventKind::Disconnected,
+            Origin::System,
+            &error.to_string(),
+            0,
+        );
     }
 
     async fn write_bytes(&mut self, bytes: &[u8], depth: u8) -> Result<(), PortalError> {
@@ -1275,6 +1466,47 @@ impl Session {
         Ok(())
     }
 
+    /// Writes a line of a player or a handler. A line that matches the quit pattern counts as a
+    /// quit command from the start of its write. Gives the result of the write, and the error of
+    /// the match, if it failed. The caller records that error, so it never holds the line back.
+    async fn write_player_line(
+        &mut self,
+        line: &str,
+        depth: u8,
+    ) -> (Result<(), PortalError>, Option<RuleError>) {
+        let mut errors = Vec::new();
+        let mut quits = false;
+        if let Some(pattern) = &self.settings.quit_pattern
+            && let Conn::Up {
+                phase: Phase::Live(live),
+                ..
+            } = &mut self.conn
+        {
+            quits = guarded_captures(
+                &mut live.quit_guard,
+                &mut Watch,
+                &mut errors,
+                QUIT_PATTERN,
+                pattern.regex(),
+                cut_text(line, self.settings.match_kib),
+            )
+            .is_some();
+            if quits {
+                live.quit = Some(Quit::Writing);
+            }
+        }
+        let written = self.write_line(line, depth).await;
+        if quits
+            && let Conn::Up {
+                phase: Phase::Live(live),
+                ..
+            } = &mut self.conn
+        {
+            live.quit = Some(Quit::Written(Instant::now()));
+        }
+        (written, errors.pop())
+    }
+
     /// Writes the mark for the oldest waiting frame. A framer with no mark bytes answers
     /// that frame at once.
     async fn write_mark(&mut self, depth: u8) -> Result<(), PortalError> {
@@ -1291,7 +1523,7 @@ impl Session {
 
     async fn on_frame(&mut self, frame: oneshot::Sender<Reply>) {
         match &mut self.conn {
-            Conn::Down | Conn::Waiting { .. } => answer(frame),
+            Conn::Down | Conn::Waiting { .. } | Conn::Reading { .. } => answer(frame),
             Conn::Connecting { frames, .. }
             | Conn::Up {
                 frames,
@@ -1306,12 +1538,25 @@ impl Session {
         }
     }
 
-    /// Starts each connect of the world: refuses a stopped server and a retired world, takes the
-    /// settings that wait, refuses a world with no transport, reads the secret, opens the
-    /// `world.connection` span, and starts the connect of the transport under
-    /// [`CONNECT_TIMEOUT`]. A refusal or a failed read starts nothing. A
-    /// connect that is not an `attempt` sets the count of failed attempts to 0.
-    async fn connect(&mut self, depth: u8, attempt: bool) -> Result<(), PortalError> {
+    /// Connects the world for a `Connect` call. A refusal or a failed read of the secret starts
+    /// nothing, and an attempt that runs or waits goes on.
+    async fn connect(&mut self, depth: u8) -> Result<(), PortalError> {
+        self.prepare()?;
+        let password = self.read_secret().await.map_err(|failure| failure.error)?;
+        self.open(password, depth, false)
+    }
+
+    /// The start of each connect, before the read of the secret: refuses a world that must not
+    /// connect, takes the settings that wait, and refuses a world with no transport.
+    fn prepare(&mut self) -> Result<(), PortalError> {
+        self.may_connect()?;
+        self.take_pending();
+        self.transport().map(drop)
+    }
+
+    /// Refuses a connect of a stopped server, during the wait for a restore, and of a retired
+    /// world.
+    fn may_connect(&self) -> Result<(), PortalError> {
         if self.parts.stopped.load(Ordering::Acquire) {
             return Err(PortalError::Stopped);
         }
@@ -1321,11 +1566,29 @@ impl Session {
         if self.parts.router.is_retired(self.world()) {
             return Err(PortalError::UnknownWorld(self.world().clone()));
         }
-        self.take_pending();
-        let Some(transport) = self.settings.transport.clone() else {
-            return Err(PortalError::NoTransport(self.world().clone()));
-        };
-        if let Some(password) = self.read_secret().await? {
+        Ok(())
+    }
+
+    fn transport(&self) -> Result<Arc<dyn Transport>, PortalError> {
+        self.settings
+            .transport
+            .clone()
+            .ok_or_else(|| PortalError::NoTransport(self.world().clone()))
+    }
+
+    /// The end of each connect, after the read of the secret gave `password`: opens the
+    /// `world.connection` span, and starts the connect of the transport under
+    /// [`CONNECT_TIMEOUT`]. The world can stop or retire during the read, so this refuses it
+    /// again. A connect that is not an `attempt` starts the counts of the failures again.
+    fn open(
+        &mut self,
+        password: Option<Secret>,
+        depth: u8,
+        attempt: bool,
+    ) -> Result<(), PortalError> {
+        self.may_connect()?;
+        let transport = self.transport()?;
+        if let Some(password) = password {
             self.password = Some(password);
         }
         self.route.reset();
@@ -1335,6 +1598,7 @@ impl Session {
         self.attempt = attempt;
         if !attempt {
             self.failed = 0;
+            self.in_row = None;
         }
         let span = tracing::info_span!(
             parent: None,
@@ -1363,7 +1627,7 @@ impl Session {
 
     /// The password of a connect, read from its source. None for a world with no login.
     /// The read borrows nothing of the session, so the actor stays `Send` across it.
-    fn read_secret(&self) -> impl Future<Output = Result<Option<Secret>, PortalError>> + use<> {
+    fn read_secret(&self) -> impl Future<Output = SecretRead> + use<> {
         let world = self.world().clone();
         let source = self
             .settings
@@ -1371,15 +1635,18 @@ impl Session {
             .as_ref()
             .map(|_| self.settings.secret.clone());
         async move {
-            let no_secret = |reason: String| PortalError::NoSecret(world, reason);
+            let failure = |reason: String, needs_person| SecretFailure {
+                error: PortalError::NoSecret(world, reason),
+                needs_person,
+            };
             match source {
                 None => Ok(None),
-                Some(None) => Err(no_secret("the world has no secret".to_owned())),
+                Some(None) => Err(failure("the world has no secret".to_owned(), true)),
                 Some(Some(source)) => source
                     .read()
                     .await
                     .map(Some)
-                    .map_err(|error| no_secret(error.to_string())),
+                    .map_err(|error| failure(error.to_string(), error.needs_person())),
             }
         }
     }
@@ -1420,7 +1687,7 @@ impl Session {
                 let (read, write) = tokio::io::split(stream);
                 let (frames, span) = match &mut self.conn {
                     Conn::Connecting { frames, span, .. } => (std::mem::take(frames), span.clone()),
-                    Conn::Down | Conn::Up { .. } | Conn::Waiting { .. } => {
+                    Conn::Down | Conn::Up { .. } | Conn::Waiting { .. } | Conn::Reading { .. } => {
                         (WaitingFrames::default(), Span::current())
                     }
                 };
@@ -1473,7 +1740,7 @@ impl Session {
             Timer::AntiIdle => {
                 let _ = self.on_anti_idle(at).instrument(span).await;
             }
-            Timer::Attempt => self.on_attempt().await,
+            Timer::Attempt => self.on_attempt(),
         }
     }
 
@@ -1580,7 +1847,7 @@ impl Session {
         let Conn::Up { phase, .. } = &mut self.conn else {
             return Ok(());
         };
-        *phase = Phase::Live(Live {
+        *phase = Phase::Live(Box::new(Live {
             connected: Instant::now(),
             last_write: None,
             last_keepalive: None,
@@ -1588,7 +1855,9 @@ impl Session {
             list: None,
             list_guard: MatchGuard::new("pattern", UNTIL_CONNECT),
             list_cut_told: false,
-        });
+            quit: None,
+            quit_guard: quit_guard(),
+        }));
         self.set_state(WorldState::Connected);
         self.record(EventKind::Connected, Origin::System, "connected", depth)
             .await?;
@@ -1878,7 +2147,16 @@ impl Session {
                         return Ok(None);
                     }
                 };
-                self.write_line(&text, depth).await?;
+                let (written, error) = self.write_player_line(&text, depth).await;
+                let told = match error {
+                    Some(error) => {
+                        self.script_error(error.kind.name(), &error.text, depth)
+                            .await
+                    }
+                    None => Ok(()),
+                };
+                written?;
+                told.map_err(sent_not_recorded)?;
                 let event = self
                     .record(EventKind::Input, origin, &text, depth)
                     .await
@@ -1886,8 +2164,11 @@ impl Session {
                 Ok(Some(event.seq))
             }
             Command::Connect { .. } => {
-                if matches!(self.conn, Conn::Down | Conn::Waiting { .. }) {
-                    self.connect(depth, false).await?;
+                if matches!(
+                    self.conn,
+                    Conn::Down | Conn::Waiting { .. } | Conn::Reading { .. }
+                ) {
+                    self.connect(depth).await?;
                 }
                 Ok(None)
             }
@@ -1917,6 +2198,11 @@ impl Session {
             }
         }
     }
+}
+
+/// The guard of the quit pattern of a new connection or of a new pattern.
+fn quit_guard() -> MatchGuard {
+    MatchGuard::new("pattern", UNTIL_CONNECT)
 }
 
 /// The error of a record that failed after its line went to the game.
@@ -1955,6 +2241,13 @@ mod tests {
             names,
             ["connecting", "connected", "disconnected", "reconnecting"]
         );
+    }
+
+    #[test]
+    fn the_text_of_a_wait() {
+        let texts = [119_400, 119_600, 149_000, 151_000, 600_000]
+            .map(|wait| wait_text(Duration::from_millis(wait)));
+        assert_eq!(texts, ["119 s", "2 min", "2 min", "3 min", "10 min"]);
     }
 
     #[test]

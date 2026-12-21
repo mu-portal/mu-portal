@@ -313,3 +313,76 @@ async fn reconnect_off_stays_disconnected() {
         .await;
     assert_state(&session, WorldState::WORLD_STATE_DISCONNECTED).await;
 }
+
+/// A game that takes the login of `Aria` with [`PW`], and closes the connection after the line
+/// `bye`.
+fn closes_after_bye() -> Script {
+    Script::new()
+        .wait_for(format!("connect Aria {PW}\r\n"))
+        .send("welcome\r\n")
+        .wait_for("bye\r\n")
+        .close()
+}
+
+#[tokio::test]
+async fn an_op_that_fails_at_a_reconnect() {
+    let (_game, listening) = serve(closes_after_bye()).await;
+    let bin = tempfile::tempdir().unwrap();
+    let gives = format!(r#"{{"values": {{"op://MUSH/aria/password": "{PW}"}}}}"#);
+    let op = fake_op(bin.path(), &gives);
+    // The fake never sees a half-written state.
+    let set_state = |state: &str| {
+        let new = bin.path().join("op-state.new");
+        std::fs::write(&new, state).unwrap();
+        std::fs::rename(new, bin.path().join("op-state.json")).unwrap();
+    };
+    let server = format!(
+        "[secrets.onepassword]\nservice_account_token = \"env:OP_TOKEN\"\nprogram = {:?}\n",
+        op.to_str().unwrap()
+    );
+    let character = "[login]\nname = \"Aria\"\nsecret = \"op://MUSH/aria/password\"\n\
+                     [reconnect]\nsecret_factor = 1\n";
+    let conf =
+        ConfigDir::tcp_world(listening.addr().port(), character).file("server.toml", &server);
+    let mut session = start(&conf, &[("OP_TOKEN", Some("tok"))]).await;
+    session.client.connect("alpha/aria").await.unwrap();
+    session.line("alpha/aria", "welcome").await;
+    set_state(r#"{"mode": "fail", "stderr": "item not found\n"}"#);
+    session.client.send_text("alpha/aria", "bye").await.unwrap();
+    let failed = session
+        .until("the failed read", |event| {
+            event.world == "alpha/aria"
+                && event.kind == EventKind::EVENT_KIND_DISCONNECTED
+                && event.text.contains("op://MUSH/aria/password")
+        })
+        .await;
+    assert!(failed.text.contains("item not found"), "{}", failed.text);
+    assert_state(&session, WorldState::WORLD_STATE_RECONNECTING).await;
+    set_state(&gives);
+    session
+        .kind("alpha/aria", EventKind::EVENT_KIND_CONNECTED, failed.seq)
+        .await;
+}
+
+#[tokio::test]
+async fn quit_does_not_reconnect() {
+    let (game, listening) = serve(Script::new().wait_for("QUIT\r\n").close()).await;
+    let conf = ConfigDir::tcp_world(listening.addr().port(), "");
+    let mut session = start(&conf, &[]).await;
+    session.client.connect("alpha/aria").await.unwrap();
+    session
+        .kind("alpha/aria", EventKind::EVENT_KIND_CONNECTED, 0)
+        .await;
+    session
+        .client
+        .send_text("alpha/aria", "QUIT")
+        .await
+        .unwrap();
+    let gone = session
+        .kind("alpha/aria", EventKind::EVENT_KIND_DISCONNECTED, 0)
+        .await;
+    assert_eq!(gone.text, "the game closed the connection");
+    assert_state(&session, WorldState::WORLD_STATE_DISCONNECTED).await;
+    session.no_connect_after("alpha/aria", gone.seq).await;
+    assert_eq!(game.connects(), 1);
+}

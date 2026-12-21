@@ -15,11 +15,13 @@ use mu_core::world::{
     resolve,
 };
 use mu_core::{
-    AntiIdle, AntiIdleMode, Backoff, ByteStream, Command, EnvSecretStore, Envelope, EventKind,
-    Keepalive, LineBreak, Portal, PortalError, Reconnect, ResolvedWorld, Secret, SecretRef,
-    SecretSource, Source, Transport, WorldId, WorldSetup, WorldState,
+    AntiIdle, AntiIdleMode, Backoff, ByteStream, Command, EnvSecretStore, Envelope, Event,
+    EventKind, Keepalive, LineBreak, Portal, PortalError, QuitPattern, Reconnect, ResolvedWorld,
+    Secret, SecretError, SecretRef, SecretSource, SecretStore, Source, Transport, WorldId,
+    WorldSetup, WorldState,
 };
 use mu_fake_server::{Script, ScriptedGame};
+use tokio::sync::watch;
 use tokio::time::Instant;
 
 use support::*;
@@ -898,4 +900,731 @@ async fn a_keepalive_with_no_change_keeps_its_time() {
     })
     .await;
     assert_eq!(wait_for(&game, start, &NOP_BYTES, 1).await, seconds(&[60]));
+}
+
+// A failed read of the password at a reconnect.
+
+/// What one read of a [`ScriptedStore`] does.
+enum Read {
+    Gives(&'static str),
+    Fails(SecretError),
+    Hangs,
+}
+
+/// The reference of each secret of a [`ScriptedStore`].
+fn pw() -> SecretRef {
+    "env:PW".parse().unwrap()
+}
+
+/// A read that fails for a cause that can end by itself.
+fn unreachable() -> Read {
+    Read::Fails(SecretError::Store {
+        reference: pw(),
+        cause: "cannot reach the store".to_owned(),
+    })
+}
+
+/// A store whose read `n`, from 1, does what `script` says for `n`.
+struct ScriptedStore {
+    script: Box<dyn Fn(usize) -> Read + Send + Sync>,
+    /// The start of each read.
+    starts: watch::Sender<Vec<Instant>>,
+    /// The count of the hanging reads that ended.
+    ended: Arc<AtomicUsize>,
+}
+
+/// Counts its drop, which is the end of a hanging read.
+struct CountsDrop(Arc<AtomicUsize>);
+
+impl Drop for CountsDrop {
+    fn drop(&mut self) {
+        self.0.fetch_add(1, Ordering::SeqCst);
+    }
+}
+
+impl ScriptedStore {
+    fn new(script: impl Fn(usize) -> Read + Send + Sync + 'static) -> Arc<Self> {
+        Arc::new(Self {
+            script: Box::new(script),
+            starts: watch::Sender::new(Vec::new()),
+            ended: Arc::default(),
+        })
+    }
+
+    /// Waits until read `n` starts, and gives its time.
+    async fn started(&self, n: usize) -> Instant {
+        let mut starts = self.starts.subscribe();
+        let wait = starts.wait_for(|starts| starts.len() >= n);
+        tokio::time::timeout(LONG_BOUND, wait)
+            .await
+            .unwrap()
+            .unwrap()[n - 1]
+    }
+
+    /// The time from the start of read `n` to the start of the next one.
+    async fn wait_after(&self, n: usize) -> Duration {
+        self.started(n + 1).await - self.started(n).await
+    }
+
+    fn ended(&self) -> usize {
+        self.ended.load(Ordering::SeqCst)
+    }
+}
+
+impl SecretStore for ScriptedStore {
+    fn get<'a>(&'a self, _: &'a SecretRef) -> BoxFuture<'a, Result<Secret, SecretError>> {
+        let mut n = 0;
+        self.starts.send_modify(|starts| {
+            starts.push(Instant::now());
+            n = starts.len();
+        });
+        match (self.script)(n) {
+            Read::Gives(password) => Box::pin(async move { Ok(Secret::new(password.to_owned())) }),
+            Read::Fails(error) => Box::pin(async move { Err(error) }),
+            Read::Hangs => {
+                let ends = CountsDrop(Arc::clone(&self.ended));
+                Box::pin(async move {
+                    let _ends = ends;
+                    std::future::pending().await
+                })
+            }
+        }
+    }
+}
+
+/// `alpha/aria` on `game` with `reconnect`, whose password comes from `store`.
+fn stored_setup(
+    game: &ScriptedGame,
+    store: &Arc<ScriptedStore>,
+    reconnect: Reconnect,
+) -> WorldSetup {
+    let world = ResolvedWorld {
+        reconnect,
+        ..ResolvedWorld::with_default_login(id("alpha/aria"), pw())
+    };
+    let store: Arc<dyn SecretStore> = store.clone();
+    WorldSetup::new(world, None, Arc::new(game.clone()))
+        .with_secret_source(SecretSource::Store(pw(), store))
+}
+
+/// A game that closes each connection after its login line.
+fn closing_game() -> ScriptedGame {
+    ScriptedGame::new(Script::new().wait_for(LOGIN).close())
+}
+
+/// A portal whose world [`stored_setup`] gives, after its first connect to `game`.
+async fn dropped(game: &ScriptedGame, store: &Arc<ScriptedStore>, reconnect: Reconnect) -> Portal {
+    let portal = portal(vec![stored_setup(game, store, reconnect)], Vec::new());
+    portal.connect(&id("alpha/aria")).await.unwrap();
+    game_connects(game, 1).await;
+    portal
+}
+
+async fn game_connects(game: &ScriptedGame, count: usize) {
+    tokio::time::timeout(LONG_BOUND, game.wait_for_connects(count))
+        .await
+        .unwrap();
+}
+
+/// Like [`wait_event`], with [`LONG_BOUND`].
+async fn later_event(portal: &Portal, check: impl Fn(&Event) -> bool) -> Event {
+    let mut subscription = portal.subscribe(mu_core::Seq(1)).unwrap();
+    let found = async {
+        loop {
+            let event = subscription.next().await.unwrap().unwrap();
+            if check(&event) {
+                return event;
+            }
+        }
+    };
+    tokio::time::timeout(LONG_BOUND, found)
+        .await
+        .unwrap_or_else(|_| panic!("no such event: {:#?}", events(portal)))
+}
+
+/// Waits for `count` disconnect events that name the reference, and gives their texts.
+async fn failed_reads(portal: &Portal, count: usize) -> Vec<String> {
+    let found = Mutex::new(Vec::new());
+    later_event(portal, |event| {
+        let mut found = found.lock().unwrap();
+        if event.kind == EventKind::Disconnected && event.text.contains("env:PW") {
+            found.push(event.text.clone());
+        }
+        found.len() == count
+    })
+    .await;
+    found.into_inner().unwrap()
+}
+
+fn state(portal: &Portal) -> WorldState {
+    portal.state(&id("alpha/aria")).unwrap().borrow().state
+}
+
+/// Whether `wait` starts at `base` seconds, with at most 0.2 of it as the extra time.
+fn starts_at(wait: Duration, base: u64) -> bool {
+    let base = Duration::from_secs(base);
+    base <= wait && wait <= base.mul_f64(1.2) + TICK
+}
+
+/// Whether `wait` is the first wait of a kind of failure with `reconnect.initial = 1`.
+fn is_first(wait: Duration) -> bool {
+    Duration::from_secs(1) <= wait && wait <= Duration::from_millis(1_050) + TICK
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_store_that_fails_for_a_moment() {
+    let game = closing_game();
+    let store = ScriptedStore::new(|n| match n {
+        2 | 3 => unreachable(),
+        _ => Read::Gives(PW),
+    });
+    let _portal = dropped(&game, &store, backoff(30)).await;
+    let second = game.wait_reads(|reads| {
+        let bytes: Vec<u8> = reads
+            .get(1)
+            .into_iter()
+            .flatten()
+            .flat_map(|(_, bytes)| bytes.clone())
+            .collect();
+        bytes.starts_with(LOGIN)
+    });
+    tokio::time::timeout(LONG_BOUND, second).await.unwrap();
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_read_that_runs_out_of_time() {
+    let game = closing_game();
+    let store = ScriptedStore::new(|n| match n {
+        1 => Read::Gives(PW),
+        _ => Read::Hangs,
+    });
+    let portal = dropped(&game, &store, backoff(30)).await;
+    let start = store.started(2).await;
+    let texts = failed_reads(&portal, 1).await;
+    assert_eq!(start.elapsed(), Duration::from_secs(60));
+    assert!(texts[0].contains("the time ran out"), "{texts:?}");
+    assert_eq!(state(&portal), WorldState::Reconnecting);
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_last_attempt_is_a_failed_read() {
+    let game = closing_game();
+    let store = ScriptedStore::new(|n| match n {
+        1 => Read::Gives(PW),
+        _ => unreachable(),
+    });
+    let portal = dropped(&game, &store, backoff(3)).await;
+    let texts = failed_reads(&portal, 3).await;
+    assert!(texts[2].contains("3 attempts"), "{texts:?}");
+    assert_eq!(state(&portal), WorldState::Disconnected);
+    let more = tokio::time::timeout(LONG_BOUND, game.wait_for_connects(2)).await;
+    assert!(more.is_err());
+    assert_eq!((game.connects(), game.refused()), (1, 0));
+}
+
+#[tokio::test(start_paused = true)]
+async fn failed_reads_and_connects_share_the_limit() {
+    let game = closing_game();
+    let store = ScriptedStore::new(|n| match n {
+        2 | 3 => unreachable(),
+        _ => Read::Gives(PW),
+    });
+    let portal = dropped(&game, &store, backoff(3)).await;
+    game.refuse(REFUSE_ALL);
+    let last = later_event(&portal, |event| {
+        event.kind == EventKind::Disconnected && event.text.contains("attempts")
+    })
+    .await;
+    assert!(last.text.contains("3 attempts"), "{}", last.text);
+    assert_eq!((game.connects(), game.refused()), (1, 1));
+    assert_eq!(state(&portal), WorldState::Disconnected);
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_secret_waits_with_the_defaults() {
+    let game = closing_game();
+    let store = ScriptedStore::new(|n| match n {
+        1 => Read::Gives(PW),
+        _ => unreachable(),
+    });
+    let _portal = dropped(
+        &game,
+        &store,
+        ResolvedWorld::new(id("alpha/aria")).reconnect,
+    )
+    .await;
+    for (read, base) in (2..).zip([1, 4, 16, 64, 256, 600, 600]) {
+        let wait = store.wait_after(read).await;
+        assert!(starts_at(wait, base), "read {read} waited {wait:?}");
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_failed_connect_after_failed_reads() {
+    let game = closing_game();
+    let store = ScriptedStore::new(|n| match n {
+        2..=6 => unreachable(),
+        _ => Read::Gives(PW),
+    });
+    let _portal = dropped(&game, &store, backoff(30)).await;
+    game.refuse(REFUSE_ALL);
+    // Read 7 gives the secret, and the game refuses its connect at once.
+    let wait = store.wait_after(7).await;
+    assert!(is_first(wait), "{wait:?}");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_failed_read_after_failed_connects() {
+    let game = closing_game();
+    let store = ScriptedStore::new(|n| match n {
+        2..=4 | 7 => unreachable(),
+        _ => Read::Gives(PW),
+    });
+    let _portal = dropped(&game, &store, backoff(30)).await;
+    game.refuse(REFUSE_ALL);
+    let wait = store.wait_after(7).await;
+    assert!(is_first(wait), "{wait:?}");
+    assert_eq!(game.refused(), 3);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_failed_read_after_a_connect_call() {
+    let game = closing_game();
+    let store = ScriptedStore::new(|n| match n {
+        2..=4 | 6 => unreachable(),
+        _ => Read::Gives(PW),
+    });
+    let portal = dropped(&game, &store, backoff(30)).await;
+    failed_reads(&portal, 3).await;
+    portal.connect(&id("alpha/aria")).await.unwrap();
+    game_connects(&game, 2).await;
+    let wait = store.wait_after(6).await;
+    assert!(is_first(wait), "{wait:?}");
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_event_names_the_next_attempt() {
+    let game = closing_game();
+    let store = ScriptedStore::new(|n| match n {
+        1 => Read::Gives(PW),
+        _ => unreachable(),
+    });
+    let portal = dropped(&game, &store, backoff(30)).await;
+    let texts = failed_reads(&portal, 6).await;
+    assert!(texts[0].contains("cannot reach the store"), "{}", texts[0]);
+    assert!(
+        texts[0].ends_with("the next attempt is in 1 s"),
+        "{}",
+        texts[0]
+    );
+    let long = ["10", "11", "12"].map(|minutes| format!("the next attempt is in {minutes} min"));
+    assert!(
+        long.iter().any(|end| texts[5].ends_with(end)),
+        "{}",
+        texts[5]
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn each_cause_that_a_person_must_repair_stops() {
+    let causes: [fn() -> Read; 6] = [
+        || Read::Fails(SecretError::Missing(pw())),
+        || Read::Gives(""),
+        || Read::Fails(SecretError::NotUnicode(pw())),
+        || Read::Gives("two\nlines"),
+        || Read::Gives("****"),
+        || {
+            Read::Fails(SecretError::Refused {
+                reference: pw(),
+                cause: "the store asks for a person".to_owned(),
+            })
+        },
+    ];
+    for cause in causes {
+        let game = closing_game();
+        let store = ScriptedStore::new(move |n| match n {
+            1 => Read::Gives(PW),
+            _ => cause(),
+        });
+        let portal = dropped(&game, &store, backoff(30)).await;
+        let texts = failed_reads(&portal, 1).await;
+        assert_eq!(state(&portal), WorldState::Disconnected, "{texts:?}");
+        let more = tokio::time::timeout(Duration::from_mins(20), store.started(3)).await;
+        assert!(more.is_err(), "{texts:?}");
+        assert_eq!(game.connects(), 1, "{texts:?}");
+    }
+}
+
+// A command during the read of the password for an attempt.
+
+/// A world whose first connection ended, and whose second read of the password runs and never
+/// ends. Read 3 does what `third` says.
+async fn reading(
+    third: impl Fn() -> Read + Send + Sync + 'static,
+) -> (Portal, ScriptedGame, Arc<ScriptedStore>) {
+    let game = closing_game();
+    let store = ScriptedStore::new(move |n| match n {
+        2 => Read::Hangs,
+        3 => third(),
+        _ => Read::Gives(PW),
+    });
+    let portal = dropped(&game, &store, backoff(30)).await;
+    store.started(2).await;
+    assert_eq!(state(&portal), WorldState::Reconnecting);
+    (portal, game, store)
+}
+
+#[tokio::test(start_paused = true)]
+async fn disconnect_during_a_read() {
+    let (portal, game, store) = reading(|| Read::Gives(PW)).await;
+    let start = Instant::now();
+    portal.disconnect(&id("alpha/aria")).await.unwrap();
+    assert_eq!(start.elapsed(), Duration::ZERO);
+    assert_eq!(
+        (state(&portal), store.ended()),
+        (WorldState::Disconnected, 1)
+    );
+    let more = tokio::time::timeout(Duration::from_mins(20), game.wait_for_connects(2)).await;
+    assert!(more.is_err());
+}
+
+#[tokio::test(start_paused = true)]
+async fn connect_during_a_read() {
+    let (portal, game, store) = reading(|| Read::Gives(PW)).await;
+    let start = Instant::now();
+    portal.connect(&id("alpha/aria")).await.unwrap();
+    game_connects(&game, 2).await;
+    assert_eq!((start.elapsed(), store.ended()), (Duration::ZERO, 1));
+}
+
+#[tokio::test(start_paused = true)]
+async fn connect_during_a_read_with_a_store_that_fails() {
+    let (portal, game, store) = reading(unreachable).await;
+    let start = store.started(2).await;
+    let refused = portal.connect(&id("alpha/aria")).await.unwrap_err();
+    assert!(
+        matches!(&refused, PortalError::NoSecret(_, reason) if reason.contains("env:PW")),
+        "{refused:?}"
+    );
+    assert_eq!(
+        (state(&portal), store.ended()),
+        (WorldState::Reconnecting, 0)
+    );
+    let texts = failed_reads(&portal, 1).await;
+    assert!(texts[0].contains("the time ran out"), "{texts:?}");
+    assert_eq!(start.elapsed(), Duration::from_secs(60));
+    assert_eq!(game.connects(), 1);
+}
+
+#[tokio::test(start_paused = true)]
+async fn send_during_a_read() {
+    let (portal, _game, _store) = reading(|| Read::Gives(PW)).await;
+    let start = Instant::now();
+    let refused = portal.send(&id("alpha/aria"), "hello").await;
+    assert!(
+        matches!(refused, Err(PortalError::NotConnected(_))),
+        "{refused:?}"
+    );
+    assert_eq!(start.elapsed(), Duration::ZERO);
+}
+
+#[tokio::test(start_paused = true)]
+async fn new_settings_during_a_read() {
+    let (portal, game, store) = reading(|| Read::Gives(PW)).await;
+    let new = ScriptedStore::new(|_| Read::Gives("other-pw"));
+    let start = Instant::now();
+    portal
+        .replace(stored_setup(&game, &new, backoff(30)))
+        .unwrap();
+    game_connects(&game, 2).await;
+    let login = game.wait_reads(|reads| reads.get(1).is_some_and(|reads| !reads.is_empty()));
+    tokio::time::timeout(LONG_BOUND, login).await.unwrap();
+    assert_eq!((start.elapsed(), store.ended()), (Duration::ZERO, 1));
+    assert!(
+        game.written()[1].starts_with(b"connect aria other-pw"),
+        "{:?}",
+        game.written()[1]
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_removed_world_during_a_read() {
+    let (portal, _game, store) = reading(|| Read::Gives(PW)).await;
+    let start = Instant::now();
+    portal.retire(&id("alpha/aria")).await.unwrap();
+    assert_eq!((start.elapsed(), store.ended()), (Duration::ZERO, 1));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_stop_during_a_read() {
+    let (portal, _game, store) = reading(|| Read::Gives(PW)).await;
+    let start = Instant::now();
+    portal.stop().await;
+    assert_eq!((start.elapsed(), store.ended()), (Duration::ZERO, 1));
+    assert_eq!(state(&portal), WorldState::Disconnected);
+}
+
+#[tokio::test(start_paused = true)]
+async fn reconnect_off_during_a_read() {
+    let (portal, game, store) = reading(|| Read::Gives(PW)).await;
+    let start = Instant::now();
+    portal
+        .replace(stored_setup(&game, &store, Reconnect::Off))
+        .unwrap();
+    wait_state(&portal, &id("alpha/aria"), WorldState::Disconnected).await;
+    assert_eq!((start.elapsed(), store.ended()), (Duration::ZERO, 1));
+}
+
+// A close after a quit command.
+
+const QUIT: &str = "(?i)^quit$";
+
+/// `alpha/aria` with no login, the quit pattern `pattern` and a reconnect.
+fn quit_world(pattern: Option<&str>) -> ResolvedWorld {
+    ResolvedWorld {
+        quit_pattern: pattern.map(|pattern| QuitPattern::new(pattern).unwrap()),
+        reconnect: backoff(30),
+        ..ResolvedWorld::new(id("alpha/aria"))
+    }
+}
+
+/// A portal whose world `world` is connected through `transport`.
+async fn quitting(world: ResolvedWorld, transport: impl Transport) -> Portal {
+    let (portal, _) = broken_world(WorldSetup::new(
+        ResolvedWorld {
+            autoconnect: true,
+            ..world
+        },
+        None,
+        Arc::new(transport),
+    ))
+    .await;
+    portal
+}
+
+/// A portal whose world has the pattern [`QUIT`] and is connected to a game of `script`.
+async fn quitting_on(script: Script) -> Portal {
+    quitting(quit_world(Some(QUIT)), ScriptedGame::new(script)).await
+}
+
+async fn type_line(portal: &Portal, text: &str) {
+    portal.send(&id("alpha/aria"), text).await.unwrap();
+}
+
+/// The state of the world after its disconnect event number `count`.
+async fn state_after_drop(portal: &Portal, count: usize) -> WorldState {
+    let seen = AtomicUsize::new(0);
+    wait_event(portal, |event| {
+        event.kind == EventKind::Disconnected && seen.fetch_add(1, Ordering::SeqCst) + 1 == count
+    })
+    .await;
+    state(portal)
+}
+
+/// The state after `QUIT` and a close of the game `seconds` later.
+async fn state_after_quit(seconds: u64) -> WorldState {
+    let script = Script::new()
+        .wait_for("QUIT\r\n")
+        .silent_for(Duration::from_secs(seconds))
+        .close();
+    let portal = quitting_on(script).await;
+    type_line(&portal, "QUIT").await;
+    state_after_drop(&portal, 1).await
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_edge_of_the_quit_time() {
+    assert_eq!(
+        (state_after_quit(10).await, state_after_quit(11).await),
+        (WorldState::Disconnected, WorldState::Reconnecting)
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_line_after_the_quit_command() {
+    let script = Script::new()
+        .wait_for("QUIT\r\n")
+        .wait_for("look\r\n")
+        .close();
+    let portal = quitting_on(script).await;
+    type_line(&portal, "QUIT").await;
+    type_line(&portal, "look").await;
+    assert_eq!(state_after_drop(&portal, 1).await, WorldState::Disconnected);
+}
+
+#[tokio::test(start_paused = true)]
+async fn later_lines_and_the_quit_time() {
+    for (later, after) in [
+        ("look", WorldState::Reconnecting),
+        ("QUIT", WorldState::Disconnected),
+    ] {
+        let script = Script::new()
+            .wait_for("QUIT\r\n")
+            .silent_for(Duration::from_secs(6))
+            .send("goodbye\r\n")
+            .silent_for(Duration::from_secs(6))
+            .close();
+        let portal = quitting_on(script).await;
+        type_line(&portal, "QUIT").await;
+        line(&portal, "goodbye").await;
+        type_line(&portal, later).await;
+        assert_eq!(state_after_drop(&portal, 1).await, after, "{later}");
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_line_that_only_holds_quit() {
+    let portal = quitting_on(Script::new().wait_for("say quit\r\n").close()).await;
+    type_line(&portal, "say quit").await;
+    assert_eq!(state_after_drop(&portal, 1).await, WorldState::Reconnecting);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_quit_whose_write_fails() {
+    let portal = quitting(quit_world(Some(QUIT)), BrokenTransport::refusing_writes()).await;
+    portal.send(&id("alpha/aria"), "QUIT").await.unwrap_err();
+    assert_eq!(state_after_drop(&portal, 1).await, WorldState::Disconnected);
+    let text = &of_kind(&portal, EventKind::Disconnected)[0].text;
+    assert!(text.starts_with("the connection failed:"), "{text}");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_quit_whose_write_hangs() {
+    let transport = BrokenTransport::stalling_writes();
+    let stalled = transport.stalled();
+    let portal = quitting(quit_world(Some(QUIT)), transport).await;
+    // The write ends later than the quit time allows, as it does on a real clock.
+    let late = async {
+        stalled.notified().await;
+        tokio::time::advance(Duration::from_secs(11)).await;
+    };
+    let aria = id("alpha/aria");
+    let (sent, ()) = tokio::join!(portal.send(&aria, "QUIT"), late);
+    sent.unwrap_err();
+    assert_eq!(state_after_drop(&portal, 1).await, WorldState::Disconnected);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_quit_while_the_journal_fails() {
+    let journal = FlakyJournal::new();
+    let script = Script::new()
+        .send("Welcome, aria.\r\n")
+        .wait_for("QUIT\r\n")
+        .silent_for(Duration::from_secs(1))
+        .close();
+    let setup = WorldSetup::new(
+        ResolvedWorld {
+            autoconnect: true,
+            ..quit_world(Some(QUIT))
+        },
+        None,
+        Arc::new(ScriptedGame::new(script)),
+    );
+    let portal = started_on(journal.clone(), vec![setup]).await;
+    // The last try comes 12.7 seconds after the write.
+    journal.fail_next(7);
+    let start = Instant::now();
+    type_line(&portal, "QUIT").await;
+    assert!(start.elapsed() > Duration::from_secs(10));
+    assert_eq!(state_after_drop(&portal, 1).await, WorldState::Disconnected);
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_anti_idle_quit_reconnects() {
+    let world = ResolvedWorld {
+        anti_idle: AntiIdle::new(AntiIdleMode::Idle, Some("QUIT".to_owned()), 20).unwrap(),
+        ..quit_world(Some(QUIT))
+    };
+    let game = ScriptedGame::new(Script::new().wait_for("QUIT\r\n").close());
+    let portal = quitting(world, game).await;
+    assert_eq!(state_after_drop(&portal, 1).await, WorldState::Reconnecting);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_world_with_no_quit_pattern_reconnects() {
+    let game = ScriptedGame::new(Script::new().wait_for("QUIT\r\n").close());
+    let portal = quitting(quit_world(None), game).await;
+    type_line(&portal, "QUIT").await;
+    assert_eq!(state_after_drop(&portal, 1).await, WorldState::Reconnecting);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_quit_on_an_earlier_connection() {
+    // The second connection opens and closes in the 10 seconds after the quit command.
+    let portal = quitting_on(Script::new().silent_for(Duration::from_secs(1)).close()).await;
+    type_line(&portal, "QUIT").await;
+    assert_eq!(state_after_drop(&portal, 1).await, WorldState::Disconnected);
+    portal.connect(&id("alpha/aria")).await.unwrap();
+    assert_eq!(state_after_drop(&portal, 2).await, WorldState::Reconnecting);
+}
+
+/// A quit pattern that passes the limit of steps on [`LONG_LINE`].
+const SLOW_QUIT: &str = r"^(a|aa)+\1b";
+
+const LONG_LINE: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+
+#[tokio::test(start_paused = true)]
+async fn a_quit_pattern_over_the_limit() {
+    let sent = format!("{LONG_LINE}\r\n");
+    let game = ScriptedGame::new(
+        Script::new()
+            .wait_for(&sent)
+            .wait_for(&sent)
+            .send("both\r\n"),
+    );
+    let portal = quitting(quit_world(Some(SLOW_QUIT)), game).await;
+    type_line(&portal, LONG_LINE).await;
+    type_line(&portal, LONG_LINE).await;
+    line(&portal, "both").await;
+    let errors = of_kind(&portal, EventKind::ScriptError);
+    assert_eq!(errors.len(), 1, "{errors:#?}");
+    assert!(
+        errors[0].text.contains("quit_pattern"),
+        "{}",
+        errors[0].text
+    );
+    assert!(!errors[0].text.contains(LONG_LINE), "{}", errors[0].text);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_new_quit_pattern_after_one_that_failed() {
+    let script = Script::new()
+        .wait_for(format!("{LONG_LINE}\r\n"))
+        .wait_for("QUIT\r\n")
+        .close();
+    let portal = quitting(quit_world(Some(SLOW_QUIT)), ScriptedGame::new(script)).await;
+    type_line(&portal, LONG_LINE).await;
+    assert_eq!(of_kind(&portal, EventKind::ScriptError).len(), 1);
+    portal
+        .replace(WorldSetup::new(
+            quit_world(Some(QUIT)),
+            None,
+            Arc::new(ScriptedGame::new(Script::new())),
+        ))
+        .unwrap();
+    type_line(&portal, "QUIT").await;
+    assert_eq!(state_after_drop(&portal, 1).await, WorldState::Disconnected);
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_error_of_a_quit_pattern_follows_the_write() {
+    let portal = quitting(
+        quit_world(Some(SLOW_QUIT)),
+        BrokenTransport::refusing_writes(),
+    )
+    .await;
+    portal.send(&id("alpha/aria"), LONG_LINE).await.unwrap_err();
+    // The failed write records the disconnect, so the error after it came after the write.
+    let kinds: Vec<_> = events(&portal)
+        .into_iter()
+        .map(|event| event.kind)
+        .collect();
+    assert_eq!(
+        kinds,
+        [
+            EventKind::Connected,
+            EventKind::Disconnected,
+            EventKind::ScriptError
+        ]
+    );
 }

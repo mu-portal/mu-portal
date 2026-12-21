@@ -62,6 +62,7 @@ secret = "env:ARIA_PW"
 | `autoconnect` | Whether the world connects at the start of the server |
 | `charset` | The text encoding, `utf-8` or `iso-8859-1` |
 | `line_break` | The text that the game reads as a line break inside one command, such as `%r` |
+| `quit_pattern` | The pattern of the line that asks the game to close the connection, such as `QUIT` |
 | `columns`, `rows` | The size of the window that the game sees |
 | `match_kib` | How much of a line the line rules and the name patterns see, in KiB: 8 to 32. The default is 8 |
 | `login.template` | The login line, with `{login}` and `{password}` in it |
@@ -70,6 +71,7 @@ secret = "env:ARIA_PW"
 | `keepalive.mode`, `keepalive.seconds` | Whether to send a telnet NOP that keeps the connection open, and the seconds with no write before it |
 | `anti_idle.mode`, `anti_idle.command`, `anti_idle.seconds` | Whether to send a line that keeps the game from booting an idle player, the line, and the seconds with no line before it |
 | `reconnect.mode`, `reconnect.initial`, `reconnect.max`, `reconnect.attempts` | Whether the world connects again after a drop, and how long it waits |
+| `reconnect.secret_factor`, `reconnect.secret_max` | How long the world waits after a failed read of its password |
 | `names.commands` | The commands of the game that take a list of players, such as `page` |
 | `names.patterns` | The patterns that find the sender of a page or a whisper |
 | `names.who` | How mu asks the game for its players, and how it reads the reply |
@@ -96,6 +98,9 @@ Each of these fields has a default and a range:
 | `reconnect.initial` | `1` | 1 to 3600 |
 | `reconnect.max` | `60` | 1 to 86400 |
 | `reconnect.attempts` | `30` | 0 to 10000 |
+| `reconnect.secret_factor` | `4` | 1 to 10 |
+| `reconnect.secret_max` | `600` | 1 to 86400 |
+| `quit_pattern` | the pattern of the type | A regex, or empty for none |
 
 If no file sets one of these fields, `mu world show` names the source `default` for it.
 
@@ -116,6 +121,19 @@ On RhostMUSH, each read of the connection starts the idle time of the player aga
 After a drop that the player did not ask for, the world connects again. The first wait is `reconnect.initial` seconds. Each next wait is twice as long, up to `reconnect.max` seconds. The server adds a random extra time of at most 20% of the wait. `reconnect.initial` must not be greater than `reconnect.max`.
 
 An attempt fails unless its connection stays up for `reconnect.max` seconds. After `reconnect.attempts` failed attempts in a row, the world stops. With `reconnect.attempts = 0`, the world never stops. With `reconnect.mode = "off"`, the world does not connect again.
+
+The server reads the password again at each attempt. A read can fail for a moment, for example when the server cannot reach 1Password. Such a read counts as a failed attempt too, but the wait after it grows faster. The first wait is `reconnect.initial` seconds. Each next wait is `reconnect.secret_factor` times as long, up to `reconnect.secret_max` seconds. With the defaults, the waits are 1, 4, 16, 64 and 256 seconds, and then 10 minutes each. The random extra time comes on top. A `reconnect.initial` that is greater than `reconnect.secret_max` is no error, and each of these waits is then `reconnect.secret_max` seconds.
+
+The last failure sets the wait. If a connect fails after failed reads, the wait starts at `reconnect.initial` again, and the same is true the other way round. Both kinds of failure count for `reconnect.attempts`. Some failures of a read need you, such as a password that is missing. They end the attempts at once, and the guide [Secrets and passwords](/guides/secrets/#a-read-that-fails-at-a-reconnect) lists them.
+
+If you send `QUIT` and the game closes the connection, the world stays down. The field `quit_pattern` holds the pattern of such a line, a regex as in [a line rule](#line-rules). It sees the line that the game gets, after the input functions of your scripts. If the connection ends at most 10 seconds after a line that matches, the world does not connect again. A line that the server sends on its own, such as the anti-idle line, does not count. Each built-in type sets the pattern `(?i)^quit$`, which matches `quit` in any case. To connect again after `QUIT` too, set an empty pattern:
+
+```toml
+# games/alpha.toml
+quit_pattern = ""
+```
+
+If a match takes too long, the line still goes to the game, but it does not count as a quit command. The world records one script error, and the pattern stays off until the world connects again.
 
 This game connects at the start of the server. It sends the anti-idle line of `tinymux` after 30 minutes with no line. Between two attempts, it waits from 5 to 300 seconds, with no limit on the attempts:
 
@@ -190,17 +208,17 @@ A field takes its value from the last file that sets it. A table, such as `login
 
 ## Types and extends
 
-A game must name its type with `extends`. A type in `types/` names its parent with `extends` too. The chain ends at a built-in type or at a type in `types/` with no `extends`. A built-in type sets only the quirks of its server and [its line rules](#the-line-rules-of-the-built-in-types). Examples of a quirk are the encoding, the login template, the anti-idle command, the line break, [the names of players](#the-names-of-players) and [the quote values](#quotes-of-the-log). It also holds the scripts of [the commands of the built-in types](#the-commands-of-the-built-in-types). It does not set a preference such as `columns`, so a value in `global.toml` reaches each world.
+A game must name its type with `extends`. A type in `types/` names its parent with `extends` too. The chain ends at a built-in type or at a type in `types/` with no `extends`. A built-in type sets only the quirks of its server and [its line rules](#the-line-rules-of-the-built-in-types). Examples of a quirk are the encoding, the login template, the anti-idle command, the line break and the pattern of the quit command. [The names of players](#the-names-of-players) and [the quote values](#quotes-of-the-log) are quirks too. It also holds the scripts of [the commands of the built-in types](#the-commands-of-the-built-in-types). It does not set a preference such as `columns`, so a value in `global.toml` reaches each world.
 
 The built-in types are:
 
-| Type | Line break | Anti-idle command | Notes |
-|---|---|---|---|
-| `tinymux` | `%r` | `@@` | |
-| `pennmush` | `%r` | `@@` | Extends `tinymux`. |
-| `rhostmush` | `%r` | `@@` | Extends `tinymux`. |
-| `aresmush` | `%r` | `keepalive` | |
-| `evennia` | `\|/` | `idle` | |
+| Type | Line break | Anti-idle command | Quit pattern | Notes |
+|---|---|---|---|---|
+| `tinymux` | `%r` | `@@` | `(?i)^quit$` | |
+| `pennmush` | `%r` | `@@` | `(?i)^quit$` | Extends `tinymux`. |
+| `rhostmush` | `%r` | `@@` | `(?i)^quit$` | Extends `tinymux`. |
+| `aresmush` | `%r` | `keepalive` | `(?i)^quit$` | |
+| `evennia` | `\|/` | `idle` | `(?i)^quit$` | |
 
 Each anti-idle command gives no output. `@@` is a comment on TinyMUX, PennMUSH and RhostMUSH. On Evennia, `idle` keeps the connection active, but other players still see the idle time of the player grow.
 
@@ -940,7 +958,7 @@ Some new values act on an open connection as follows:
 
 - A change of a line rule ends each capture, and turns each rule on again.
 - A new `keepalive` or `anti_idle` time counts from the reload.
-- With `reconnect.mode = "off"`, a world that waits to reconnect stops.
+- With `reconnect.mode = "off"`, a world that waits to reconnect, or that reads its password for an attempt, stops.
 - A new `columns` or `rows` value goes to a game that asked for the window size.
 - A new `charset` applies to the next line. If the game supports the change, mu also asks it to use the set. If the game refuses, mu keeps the new set and records the refusal.
 

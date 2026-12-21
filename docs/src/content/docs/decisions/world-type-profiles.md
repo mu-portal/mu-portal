@@ -30,7 +30,7 @@ The line rules run in another order: the character, the game, the user types, th
 
 A built-in type holds line rules for the pages and the channel lines of its server. They are on by default. Most MUD clients turn no trigger on by default. Each one only adds a stream and keeps the line in `main`, so a layout with no output for the stream shows the line as before. A layer turns such a rule off with `disable.rules`, or replaces it with a rule of the same id.
 
-Of the fields, a built-in type sets only quirk fields. Examples are the encoding, the telnet options, the login, the anti-idle command and the names of players. It does not set a preference such as `columns`. Thus a global default reaches every world, but a global default cannot override a quirk of a type by accident.
+Of the fields, a built-in type sets only quirk fields. Examples are the encoding, the telnet options, the login, the anti-idle command, the pattern of the quit command and the names of players. It does not set a preference such as `columns`. Thus a global default reaches every world, but a global default cannot override a quirk of a type by accident.
 
 A built-in type can also hold Lua scripts, inside the binary. A world gets the scripts of each built-in type of its chain, as it gets the scripts of a user type. A layer removes such a script with `disable.scripts`, or replaces it with a script of the same id. The global file inherits nothing, so its table `disable` removes the entries of the built-in types, for all worlds.
 

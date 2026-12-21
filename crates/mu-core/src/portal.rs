@@ -133,6 +133,7 @@ impl WorldSetup {
             keepalive: self.world.keepalive,
             anti_idle: self.world.anti_idle,
             line_break: self.world.line_break,
+            quit_pattern: self.world.quit_pattern,
             reconnect: self.world.reconnect,
             hooks: self.hooks,
             notes: self.notes,
@@ -349,7 +350,7 @@ impl Portal {
     }
 
     /// Retires `world`: a world that is not logged in leaves the list at once and stops its
-    /// connect or its wait. A logged-in one stays until its connection ends, does not reconnect,
+    /// connect, its wait or its attempt. A logged-in one stays until its connection ends, does not reconnect,
     /// and then leaves.
     ///
     /// # Errors

@@ -13,11 +13,11 @@ use mu_core::secret::SecretRef;
 use mu_core::world::{
     AntiIdleFields, BUILT_IN_TYPES, CharacterSettings, ConfigError, DirSnapshot, FIELD_PATHS,
     FieldError, ImagesFields, Layer, LayerFields, LayerKey, LayerOrigin, LayerSource, LineBreak,
-    LoginFields, MatchKib, NamesFields, NewGame, NewLogin, QuoteFields, ResolvedWorld, TlsFields,
-    Trust, WhoFields, WorldLoad, built_in_layers, character_path, character_text, game_path,
-    parse_quirks, resolve,
+    LoginFields, MatchKib, NamesFields, NewGame, NewLogin, QuoteFields, ReconnectFields,
+    ResolvedWorld, TlsFields, Trust, WhoFields, WorldLoad, built_in_layers, character_path,
+    character_text, game_path, parse_quirks, resolve,
 };
-use mu_core::{AntiIdleMode, ImagesMode, TlsSettings};
+use mu_core::{AntiIdleMode, ImagesMode, Reconnect, TlsSettings};
 use proptest::prelude::*;
 
 /// A source that gives fixed layers.
@@ -384,6 +384,24 @@ fn plugin_can_set_a_preference() {
 }
 
 #[test]
+fn the_secret_waits_of_a_layer() {
+    let fields = LayerFields {
+        reconnect: Some(ReconnectFields {
+            secret_factor: Some(3),
+            secret_max: Some(50),
+            ..ReconnectFields::default()
+        }),
+        ..LayerFields::default()
+    };
+    let worlds = resolve(&[&Layers(base(fields))]).unwrap();
+    let Reconnect::Backoff(backoff) = worlds[0].reconnect else {
+        panic!("the world reconnects: {:?}", worlds[0].reconnect);
+    };
+    let waits = [1, 2, 3, 4, 5].map(|reads| backoff.secret_wait(reads, 0).as_secs());
+    assert_eq!(waits, [1, 3, 9, 27, 50]);
+}
+
+#[test]
 fn built_in_types_hold_only_quirks_rules_and_scripts() {
     let names: Vec<String> = built_in_layers()
         .unwrap()
@@ -405,6 +423,7 @@ fn built_in_types_hold_only_quirks_rules_and_scripts() {
         let mut rest = layer.fields.clone();
         rest.charset = None;
         rest.line_break = None;
+        rest.quit_pattern = None;
         rest.rules.clear();
         rest.scripts.clear();
         if let Some(login) = &mut rest.login {

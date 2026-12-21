@@ -70,6 +70,27 @@ In the Keychain, the item of a world has the service `mu` and the account `<game
 
 In 1Password, the item of a world is a Login item in the vault of `[secrets.onepassword]`. Its title is `mu <game>/<character>`, and it has the tag `mu` and the address of the game. The section `mu` holds the fields `world` and `type`. The reference is `op://<vault>/<item id>/password`.
 
+## A read that fails at a reconnect
+
+After a drop, the server reads the password again at each attempt to connect. If the read fails, the cause decides what happens.
+
+Some causes can end by themselves:
+
+- A run of `op` fails, whatever its error says.
+- A read does not end within one minute.
+- The Keychain gives an error that needs no person.
+
+The world then stays in the state `reconnecting` and tries again later. Its disconnect event names the reference, the cause and the time to the next attempt. `op` gives no safe way to tell a network failure from an item that is gone. So an item that you deleted in 1Password gets more attempts too. The guide [The configuration files](/guides/configuration/#connect-keepalive-anti-idle-and-reconnect) tells the waits and the limit.
+
+Other causes need you, so the world stops and its state is `disconnected`:
+
+- The environment variable or the Keychain item does not exist.
+- The password is empty, is not Unicode, holds a line break, or is one to four stars.
+- The server has no Keychain, or the Keychain asks for a person to allow the access.
+- One of these is true for the token of 1Password.
+
+After you repair the cause, connect the world again with the command `/world-connect` of the client. The same command tries at once while a world waits for its next attempt. To end the attempts, use `/world-disconnect`. Both commands work during a read too.
+
 ## Set up a service account
 
 1. In 1Password, make a service account that can read and write the vault of mu. Copy its token.

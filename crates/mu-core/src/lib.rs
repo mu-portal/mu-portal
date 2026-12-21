@@ -52,13 +52,13 @@ pub use script::{
 };
 pub use secret::{
     BadPassword, BadSecretRef, EnvSecretStore, READ_LIMIT, Secret, SecretError, SecretRef,
-    SecretSource, SecretStore, check_new_password, load_password,
+    SecretSource, SecretStore, check_new_password, check_password, load_password,
 };
 pub use session::{SCRIPTS_APPLIED, SETTINGS_APPLIED, TokioClock, WorldState, WorldStatus};
 pub use transport::{ByteStream, TcpTransport, Transport};
 pub use ulid::Ulid;
 pub use world::{
     AntiIdle, AntiIdleMode, Backoff, Changes, ImagesMode, Keepalive, KeepaliveMode, LineBreak,
-    Login, MatchKib, Names, Quote, Reconnect, ReconnectMode, ResolvedWorld, TlsSettings, WhoFields,
-    WhoList,
+    Login, MatchKib, Names, QuitPattern, Quote, Reconnect, ReconnectMode, ResolvedWorld,
+    TlsSettings, WhoFields, WhoList,
 };

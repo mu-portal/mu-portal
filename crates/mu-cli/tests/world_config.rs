@@ -541,6 +541,8 @@ fn game_with(field: &str, value: u64) -> String {
         ),
         "reconnect.max" => game(&[], &format!("[reconnect]\nmax = {value}\n")),
         "reconnect.attempts" => game(&[], &format!("[reconnect]\nattempts = {value}\n")),
+        "reconnect.secret_factor" => game(&[], &format!("[reconnect]\nsecret_factor = {value}\n")),
+        "reconnect.secret_max" => game(&[], &format!("[reconnect]\nsecret_max = {value}\n")),
         _ => game(&[], &format!("{field} = {value}\n")),
     }
 }
@@ -555,6 +557,8 @@ fn edges_of_each_range() {
         ("anti_idle.seconds", 86_400),
         ("reconnect.initial", 3_600),
         ("reconnect.max", 86_400),
+        ("reconnect.secret_factor", 10),
+        ("reconnect.secret_max", 86_400),
     ] {
         for value in [1, top] {
             let config = Config::base().file("games/alpha.toml", &game_with(field, value));
@@ -1204,6 +1208,64 @@ fn game_overrides_the_line_break_of_its_type() {
 }
 
 #[test]
+fn a_quit_pattern_that_does_not_compile() {
+    let config = Config::base().file("games/alpha.toml", &game(&[], "quit_pattern = \"(\"\n"));
+    fails_naming(&config.list(), &["games/alpha.toml", "quit_pattern"]);
+}
+
+#[test]
+fn a_character_replaces_the_quit_pattern() {
+    let config = Config::base().file(
+        "characters/alpha/aria.toml",
+        "quit_pattern = \"^(QUIT|LOGOUT)$\"\n",
+    );
+    has_line_from(
+        &succeeds(&config.show("alpha/aria")),
+        "quit_pattern = \"^(QUIT|LOGOUT)$\"",
+        "characters/alpha/aria.toml",
+    );
+}
+
+#[test]
+fn an_empty_quit_pattern() {
+    let config = Config::base().file("games/alpha.toml", &game(&[], "quit_pattern = \"\"\n"));
+    let text = succeeds(&config.show("alpha/aria"));
+    assert!(!text.contains("quit_pattern"), "{text}");
+}
+
+#[test]
+fn a_world_with_no_quit_pattern() {
+    let config = with_game(
+        Config::base().file("types/plain.toml", ""),
+        "beta",
+        "plain",
+        "bryn",
+    );
+    let text = succeeds(&config.show("beta/bryn"));
+    assert!(!text.contains("quit_pattern"), "{text}");
+}
+
+#[test]
+fn the_quit_pattern_of_each_built_in_type() {
+    let games = [
+        ("alpha", "tinymux", "built-in tinymux"),
+        ("beta", "pennmush", "built-in tinymux"),
+        ("gamma", "rhostmush", "built-in tinymux"),
+        ("delta", "evennia", "built-in evennia"),
+        ("epsilon", "aresmush", "built-in aresmush"),
+    ];
+    let config = games
+        .iter()
+        .fold(Config::empty(), |config, (name, kind, _)| {
+            with_game(config, name, kind, "aria")
+        });
+    for (name, _, origin) in games {
+        let text = succeeds(&config.show(&format!("{name}/aria")));
+        has_line_from(&text, "quit_pattern = \"(?i)^quit$\"", origin);
+    }
+}
+
+#[test]
 fn built_in_type_that_extends_another() {
     let config = with_game(Config::base(), "beta", "pennmush", "bryn");
     let config = with_game(config, "gamma", "rhostmush", "gil");
@@ -1504,6 +1566,8 @@ fn connection_defaults() {
         ("reconnect", "initial = 1 # default"),
         ("reconnect", "max = 60 # default"),
         ("reconnect", "attempts = 30 # default"),
+        ("reconnect", "secret_factor = 4 # default"),
+        ("reconnect", "secret_max = 600 # default"),
     ] {
         assert!(
             lines_under(&text, table).contains(&line),

@@ -12,7 +12,7 @@ use futures::future::BoxFuture;
 use mu_config::WorldId;
 use mu_core::{
     BadPassword, EnvSecretStore, READ_LIMIT, Secret, SecretError, SecretRef, SecretStore,
-    check_new_password,
+    check_new_password, check_password,
 };
 use serde_json::{Value, json};
 use thiserror::Error;
@@ -271,7 +271,7 @@ impl SecretRouter {
             return Err(store_error(reference, "not a Keychain reference"));
         };
         let Some(keychain) = self.keychain.clone() else {
-            return Err(store_error(reference, "the server has no Keychain"));
+            return Err(refused(reference, "the server has no Keychain"));
         };
         let (service, account) = (service.clone(), account.clone());
         let read = tokio::task::spawn_blocking(move || keychain.get(&service, &account))
@@ -280,20 +280,21 @@ impl SecretRouter {
         read.map_err(|error| match error {
             KeychainError::Missing => SecretError::Missing(reference.clone()),
             KeychainError::NotUnicode => SecretError::NotUnicode(reference.clone()),
-            other => store_error(reference, &other.to_string()),
+            KeychainError::NeedsPerson => refused(reference, &error.to_string()),
+            KeychainError::Other(cause) => store_error(reference, &cause),
         })
     }
 
-    /// The token of the service account, read with no run of `op`. The error is the cause.
-    async fn token(&self) -> Result<Secret, String> {
-        let token = &self.settings.token;
-        let read = match token {
-            SecretRef::Keychain { .. } => self.keychain_get(token).await,
-            _ => self.env.get(token).await,
-        };
-        read.map_err(|error| {
-            format!("[secrets.onepassword] cannot read the token of the service account: {error}")
-        })
+    /// The token of the service account, read with no run of `op`. The error names the reference
+    /// of the token.
+    async fn token(&self) -> Result<Secret, SecretError> {
+        let reference = &self.settings.token;
+        let token = match reference {
+            SecretRef::Keychain { .. } => self.keychain_get(reference).await,
+            _ => self.env.get(reference).await,
+        }?;
+        check_password(token.expose(), reference)?;
+        Ok(token)
     }
 
     async fn read(&self, reference: &SecretRef) -> Result<Secret, SecretError> {
@@ -301,10 +302,14 @@ impl SecretRouter {
             SecretRef::Env(_) => self.env.get(reference).await,
             SecretRef::Keychain { .. } => self.keychain_get(reference).await,
             SecretRef::OnePassword(_) => {
-                let token = self
-                    .token()
-                    .await
-                    .map_err(|cause| store_error(reference, &cause))?;
+                let token = self.token().await.map_err(|error| {
+                    let cause = no_token(&error);
+                    if error.needs_person() {
+                        refused(reference, &cause)
+                    } else {
+                        store_error(reference, &cause)
+                    }
+                })?;
                 self.onepassword.read(reference, &token).await
             }
         }
@@ -420,7 +425,9 @@ impl SecretRouter {
     }
 
     async fn op_token(&self) -> Result<Secret, WriteError> {
-        self.token().await.map_err(Self::op_failed)
+        self.token()
+            .await
+            .map_err(|error| Self::op_failed(no_token(&error)))
     }
 
     async fn keychain_store(
@@ -704,6 +711,19 @@ impl PasswordStore for SecretRouter {
     }
 }
 
+/// The cause of a read or a write of 1Password whose token gave `error`.
+fn no_token(error: &SecretError) -> String {
+    format!("[secrets.onepassword] cannot read the token of the service account: {error}")
+}
+
+/// The error of a store that refuses the read until a person changes something.
+fn refused(reference: &SecretRef, cause: &str) -> SecretError {
+    SecretError::Refused {
+        reference: reference.clone(),
+        cause: cause.to_owned(),
+    }
+}
+
 fn store_error(reference: &SecretRef, cause: &str) -> SecretError {
     SecretError::Store {
         reference: reference.clone(),
@@ -851,6 +871,71 @@ mod tests {
         assert!(text.contains("[secrets.onepassword]"), "{text}");
         assert!(text.contains(DEFAULT_TOKEN), "{text}");
         assert_eq!(fake.runs(), Vec::<serde_json::Value>::new());
+    }
+
+    /// The error of a read of `op://MUSH/aria/password`, with `token` as the item of the token in
+    /// the Keychain, and the count of the runs of `op`.
+    async fn read_with_token(
+        state: &serde_json::Value,
+        token: Option<&str>,
+    ) -> (SecretError, usize) {
+        let fake = FakeOp::new(state);
+        let settings = OnePasswordSettings {
+            program: fake.program().into(),
+            ..OnePasswordSettings::default()
+        };
+        let keychain = MemoryKeychain::new();
+        if let Some(password) = token {
+            let item = NewItem {
+                password,
+                label: "",
+                comment: "",
+            };
+            keychain
+                .set(SERVER_SERVICE, "op-service-account", &item)
+                .unwrap();
+        }
+        let router = SecretRouter::new(Some(Arc::new(keychain)), settings).unwrap();
+        let error = load_password(&router, &reference("op://MUSH/aria/password"))
+            .await
+            .unwrap_err();
+        assert!(
+            error.to_string().starts_with("op://MUSH/aria/password: "),
+            "{error}"
+        );
+        (error, fake.runs().len())
+    }
+
+    #[tokio::test]
+    async fn a_missing_token_needs_a_person() {
+        let state = json!({"values": {"op://MUSH/aria/password": "s3cret-pw"}});
+        let (error, runs) = read_with_token(&state, None).await;
+        assert_eq!((error.needs_person(), runs), (true, 0), "{error}");
+    }
+
+    #[tokio::test]
+    async fn no_keychain_needs_a_person() {
+        let router = SecretRouter::new(None, OnePasswordSettings::default()).unwrap();
+        for text in ["keychain:mu/alpha/aria", "op://MUSH/aria/password"] {
+            let error = load_password(&router, &reference(text)).await.unwrap_err();
+            assert!(error.needs_person(), "{error}");
+        }
+    }
+
+    #[tokio::test]
+    async fn a_token_that_cannot_be_used_needs_a_person() {
+        let state = json!({"values": {"op://MUSH/aria/password": "s3cret-pw"}});
+        for token in ["", "two\nlines", "****"] {
+            let (error, runs) = read_with_token(&state, Some(token)).await;
+            assert_eq!((error.needs_person(), runs), (true, 0), "{error}");
+        }
+    }
+
+    #[tokio::test]
+    async fn a_failed_op_needs_no_person() {
+        let state = json!({"mode": "fail", "stderr": "item not found\n"});
+        let (error, runs) = read_with_token(&state, Some("tok")).await;
+        assert_eq!((error.needs_person(), runs), (false, 1), "{error}");
     }
 
     #[test]
