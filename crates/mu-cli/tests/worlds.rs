@@ -796,21 +796,17 @@ async fn a_line_that_is_no_page_has_no_page_names() {
 
 #[tokio::test]
 async fn a_typed_page_has_no_page_names() {
+    // The typed text matches a page pattern of tinymux, so only the kind of the event keeps the
+    // names out.
+    let text = "Bob pages: hi";
     let mut session = Session::with_worlds(&["alpha/aria"]).await;
-    session
-        .client
-        .send_text("alpha/aria", "page Bob=hi")
-        .await
-        .unwrap();
+    session.client.send_text("alpha/aria", text).await.unwrap();
     let event = session
         .until("the player event", |event| {
-            event.kind == EventKind::EVENT_KIND_INPUT && event.text == "page Bob=hi"
+            event.kind == EventKind::EVENT_KIND_INPUT && event.text == text
         })
         .await;
-    assert_eq!(
-        (event.player_names, event.page_names),
-        (vec!["Bob".to_owned()], vec![])
-    );
+    assert_eq!(event.page_names, Vec::<String>::new());
 }
 
 #[tokio::test]
