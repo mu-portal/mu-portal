@@ -90,6 +90,12 @@ pub fn test_env() -> Vec<(OsString, Option<OsString>)> {
         // its own file.
         ("MU_JOURNAL_FILE".into(), None),
         ("MU_JOURNAL_KIND".into(), Some("memory".into())),
+        // A test that removes the kind, and names no file, gets the default file under this
+        // directory. `mu migrate --apply` and `mu doctor --fix` write to that file.
+        (
+            "XDG_DATA_HOME".into(),
+            Some(empty_data_dir().into_os_string()),
+        ),
         ("MU_DEVICE".into(), Some(TEST_DEVICE.into())),
         // A test that writes a script and then reloads never races a pass of the watcher. The
         // tests of the watcher turn it on.
@@ -129,6 +135,14 @@ fn cache_dir() -> PathBuf {
 pub fn empty_config_dir() -> PathBuf {
     let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join("empty-config");
     fs::create_dir_all(&dir).expect("the empty configuration directory is created");
+    dir
+}
+
+/// The data directory of [`test_env`]. A test that makes a journal at the default path sets an
+/// `XDG_DATA_HOME` of its own, so this directory stays empty.
+fn empty_data_dir() -> PathBuf {
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join("empty-data");
+    fs::create_dir_all(&dir).expect("the empty data directory is created");
     dir
 }
 
