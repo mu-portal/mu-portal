@@ -143,7 +143,8 @@ impl Tabs {
 
     /// The pane of the tab of `tab` in the pane `key`, whose pane `all` is `all`. A key with no tab
     /// gets a new tab with the name and the persons that `name` gives and the pane that `make`
-    /// gives, unless the pane holds [`TABS_MAX`] tabs: then none. The flag is `true` for a new tab.
+    /// gives, unless the pane holds [`TABS_MAX`] tabs beside `all`: then none. The flag is `true`
+    /// for a new tab.
     pub(crate) fn tab(
         &mut self,
         key: &PaneKey,
@@ -172,8 +173,9 @@ impl Tabs {
         Some((pane, true))
     }
 
-    /// Drops each tab when the layout on the screen has an id other than `layout`. Gives the panes
-    /// of the dropped tabs, and the panes `all` that lost their tabs.
+    /// Records `layout` as the layout of the tabs. When it differs from the layout recorded last,
+    /// drops each tab beside `all`, and gives the panes of the dropped tabs and the panes `all`
+    /// that lost their tabs.
     pub(crate) fn keep_layout(&mut self, layout: LayoutId) -> (Vec<PaneId>, Vec<PaneId>) {
         let same = self.layout.replace(layout) == Some(layout);
         if same {

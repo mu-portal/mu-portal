@@ -320,7 +320,7 @@ impl State {
         }
     }
 
-    /// The id of the layout on the screen. A new id drops each tab with its lines.
+    /// The id of the layout on the screen. A new id drops each tab beside `all`, with its lines.
     pub(crate) fn layout_id(&mut self) -> LayoutId {
         let world = self.session.focused().map(World::id);
         let id = self.layouts.stamp(world);
@@ -640,7 +640,7 @@ impl State {
     /// The panes of the tabs of a line of `world` in the pane of the output `key`: one for each
     /// stream of `streams` that the output shows, or one for the set of the other persons
     /// `persons`, by the group of the output. A key with no tab gets a new tab, unless the pane
-    /// holds the most tabs. A pane of an output with no group gives none.
+    /// holds [`TABS_MAX`] tabs beside `all`. A pane of an output with no group gives none.
     pub(crate) fn tab_panes(
         &mut self,
         key: &PaneKey,

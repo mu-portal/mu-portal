@@ -396,7 +396,7 @@ pub struct Seen {
 /// The tab in front of a pane with a group, as a client showed it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ShownTab {
-    /// The block in front of the pane.
+    /// The output block of the pane.
     pub block: BlockId,
     /// The tab in front.
     pub tab: TabId,
@@ -498,7 +498,7 @@ pub struct PaneInfo {
     /// The numbers of its lines.
     pub bounds: Bounds,
     /// The tabs of the pane, with the tab `all` first, or none for a pane whose output has no
-    /// group.
+    /// group and for the pane of a tab.
     pub tabs: Vec<TabInfo>,
 }
 

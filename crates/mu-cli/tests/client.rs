@@ -5807,7 +5807,7 @@ async fn hide_main_while_no_other_output_shows_the_notices() {
 // The tabs of a pane with a group, on configured worlds of the type `tinymux`.
 
 /// The lines of the layout `default` with the outputs of `outputs`, and then the lines
-/// `tables`.
+/// `tables`, for a layout of another name.
 fn tab_layout(outputs: &[&'static str], tables: &[&'static str]) -> Vec<&'static str> {
     let mut lines = vec![
         "output",
@@ -5901,8 +5901,8 @@ fn from_column(row: &str, column: usize) -> String {
     part.trim_end().to_owned()
 }
 
-/// The rows of the pane whose title row starts with `title`, from its title row down, each from
-/// the column of the title. None while no row holds `title`.
+/// The rows of the pane whose title row holds `title`, from its title row down, each from the
+/// column of the title. None while no row holds `title`.
 fn pane_rows(rows: &[String], title: &str) -> Option<Vec<String>> {
     let top = rows.iter().position(|row| row.contains(title))?;
     let row = &rows[top];
