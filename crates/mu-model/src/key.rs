@@ -131,10 +131,8 @@ impl Snapshot {
             tabs: self
                 .panes
                 .iter()
-                // The panes of the current world, and the shared ones, are the panes of the screen.
-                .filter(|pane| {
-                    pane.key.owner.is_shared() || pane.key.owner.world() == self.focus.as_deref()
-                })
+                // A shared pane of the layout of another world is not on the screen.
+                .filter(|pane| self.pane_of(&pane.key.id) == Some(pane.id))
                 .filter_map(|pane| {
                     let front = pane.tabs.iter().find(|tab| tab.front)?;
                     Some(ShownTab {

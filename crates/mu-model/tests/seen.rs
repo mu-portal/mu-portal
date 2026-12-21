@@ -817,6 +817,22 @@ fn the_shown_tabs_in_a_snapshot() {
 }
 
 #[test]
+fn a_shared_pane_of_another_layout_is_not_on_the_screen() {
+    let rig = with_comms();
+    let shared = NamedLayout {
+        key: BRYN.to_owned(),
+        name: "shared".to_owned(),
+        plan: support::grouped(COMMS, &[("comms", &["chan-*"], &["*"], "stream")]).into(),
+        ..Default::default()
+    };
+    serve_all(&rig, vec![shared]);
+    rig.line_in(BRYN, "[Weather] Rain", &["chan-weather"]);
+    rig.line_in(ARIA, "[Public] Bob: hi", &["chan-public"]);
+    rig.run(Command::TabNext);
+    assert_eq!(tab_names(&rig, "comms"), ["all", "[chan-public]"]);
+}
+
+#[test]
 fn the_33rd_channel_shows_only_in_all() {
     let rig = with_comms();
     channels(&rig, 1..=33);
