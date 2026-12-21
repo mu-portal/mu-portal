@@ -2,7 +2,7 @@
 //! of its title row and the anchor of a modal next to the editor. No function keeps an answer or
 //! draws.
 
-use mu_config::layout::{Area, Block, BlockId, Placed, Solved, solve};
+use mu_config::layout::{Area, Block, BlockId, Border, Dir, Placed, Solved, solve};
 use mu_model::TabId;
 use ratatui::layout::Rect;
 use unicode_width::UnicodeWidthStr;
@@ -33,6 +33,22 @@ pub fn solved_now(model: &Model) -> Solved {
         height
     };
     solved(model, width, rows)
+}
+
+/// The border that a press at the cell takes: the one whose line holds the cell. A press on a
+/// title row, which `on_title` says, takes the rule of rows above that row.
+pub(crate) fn border_at(solved: &Solved, column: u16, row: u16, on_title: bool) -> Option<Border> {
+    solved
+        .borders
+        .iter()
+        .find(|border| {
+            border.line.holds(column, row)
+                || (border.dir == Dir::Rows
+                    && on_title
+                    && row > 0
+                    && border.line.holds(column, row - 1))
+        })
+        .cloned()
 }
 
 /// The block of `pane` that shows: the one in front of its stack.

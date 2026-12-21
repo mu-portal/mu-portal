@@ -72,12 +72,8 @@ fn draw_rules(model: &Model, solved: &Solved, frame: &mut Frame) {
 }
 
 /// The line of the active border of `solved`. During a drag, that is the border of the drag
-/// in this solve. Else it is the border under the mouse, if a drag can move it. In arrange mode,
-/// no border is active.
+/// in this solve. Else it is the border under the mouse, if a drag can move it.
 fn active_line(model: &Model, solved: &Solved) -> Option<Area> {
-    if model.arranges() {
-        return None;
-    }
     if let Some(drag) = model.edits.drag() {
         // The border of the drag keeps the line of the press, so its line in this solve is
         // found by its direction, its owner and the side of its owner.

@@ -955,17 +955,7 @@ fn press_left(model: &mut Model, column: u16, row: u16) {
         .as_ref()
         .is_some_and(|pane| pane.title && pane.area.y == row);
     // A press on a rule moves it. A press on a title row moves the rule of rows above it.
-    let border = solved
-        .borders
-        .iter()
-        .find(|border| {
-            border.line.holds(column, row)
-                || (border.dir == mu_config::layout::Dir::Rows
-                    && on_title
-                    && row > 0
-                    && border.line.holds(column, row - 1))
-        })
-        .cloned();
+    let border = crate::geometry::border_at(&solved, column, row, on_title);
     if border.is_some() || on_title {
         let layout = model.layout().clone();
         model.edits.start_drag(layout, border, column, row);

@@ -518,6 +518,10 @@ A click on the cell beside a touch point, in the same row, counts as a click on 
 
 You can also drag a block onto another block. A release near an edge places it on that side, and a release in the middle makes a stack. The part where the block lands is reversed while the button is down.
 
+A drag of a rule, a divider or a title row changes a size in the mode too, and the rule under the mouse lights up. The mode saves the new size only when you press Enter. Ctrl+Z takes the whole drag back, and Esc restores the size with the rest of the layout.
+
+If you start the mode while you drag a border outside it, the drag ends first. The client saves the size on the screen, and the mode starts from that layout.
+
 #### The last row
 
 The last row names the state and the keys that work now. It starts with a label: `ARRANGE` with no pick, `ADD` for the list of blocks, or the mark and the id of the picked block. With a second block, the label names both blocks, such as `D editor → B main`. Then come the parts, each with its keys and a word:

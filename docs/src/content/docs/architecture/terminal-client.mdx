@@ -35,6 +35,16 @@ Each change of the layout is one operation of `mu-config` on the plan: place, hi
 
 In arrange mode, `update` looks up each key and each wheel step in the arrange keymap, and sends each other mouse event to the mode. No key reaches the editor or the keymap of the panes. The mode keeps the layout from before it started and a list of the layouts for the undo. `arrange-save` saves the layout on the screen, and `arrange-cancel` puts the first layout back.
 
+One function, `overlay` of the module `arrange_view`, gives where each element of the mode is on the screen: the frame, the mark and the touch points of each pane, the part where a block lands, and the parts of the last row. The draw code reads it, and so does the mouse code, so a click acts on the element that the screen shows in that cell. The function draws nothing and changes nothing.
+
+A report of the mouse in the mode goes to one of these places:
+
+- A press keeps what it was on: a touch point, a part of the last row, a title row, or a pane. The release decides. On the same point or the same part, it runs it. In the same pane, it is a click, which picks a block. In another pane, it is the drop of a drag, which moves the block of the press.
+- A press on a rule, a divider or a title row also starts the drag of that border, with the code of a drag outside the mode. Each report moves the border. The release saves nothing. It adds one step to the undo list of the mode, with the layout from before the press.
+- A move with no button down sets the cell of the mouse. The touch point and the rule under that cell light up.
+
+Only `arrange-save` asks the server for a save while the mode is on. No drag of a border lives across the start or the end of the mode. If the mode starts during such a drag, the drag ends first as a release ends it, so the client saves the size on the screen, and the mode starts from that layout. If the mode ends during a drag, the drag ends too, and a later report of the mouse changes nothing.
+
 ## The editors and the history
 
 Each world has its own input history, which the core holds, and one editor state for each editor block of the layout, which the model holds. The editors of the current world are on the screen, and one of them has the input focus. When the current world changes, the text of each world stays in its editor. Before any world is the current world, the client uses one editor of no world. The first world that becomes the current world takes its text.

@@ -11,7 +11,7 @@ use termina::event::{KeyEvent, MouseButton, MouseEvent, MouseEventKind};
 
 use crate::arrange_view::{Hit, overlay};
 use crate::keymap::{Chord, Keymap};
-use crate::model::{Level, Model};
+use crate::model::{Level, Model, Release};
 use crate::registry::EntryId;
 use crate::update::{ArrangeAct, Effect};
 
@@ -437,6 +437,16 @@ impl Arrange {
         self.change(layout, change)
     }
 
+    /// Takes the end of a drag of a border that started on `from`, with `now` on the screen. A
+    /// drag that changed the layout is one step of the undo list. `refused` is the reason of a
+    /// drag that the layout rules let move nothing.
+    fn resized(&mut self, from: Layout, now: &Layout, refused: Option<String>) {
+        if &from != now {
+            self.undo.push((from, self.rewritten));
+        }
+        self.message = refused;
+    }
+
     /// A click on the block `id`. If `ends` is true, the click is on the pick, so the pick ends.
     /// Else the block is the pick, with no second block.
     fn click(&mut self, id: BlockId, ends: bool) {
@@ -538,8 +548,16 @@ impl Arrange {
 }
 
 impl Model {
-    /// Starts arrange mode.
+    /// Starts arrange mode. A drag of a border ends first, as a release ends it: the size on
+    /// the screen stays, and the client saves it. So the mode starts from that layout, and the
+    /// edit of the drag is not the edit of the mode.
     pub(crate) fn start_arrange(&mut self) {
+        if let Some(Release::Moved(refused)) = self.edits.release(&self.seen.layout.layout) {
+            self.end_edit(true);
+            if let Some(reason) = refused {
+                self.say(Level::Warning, &reason, false);
+            }
+        }
         if self.begin_edit(EditKind::Arrange) {
             let layout = self.layout().clone();
             self.edits.start_arrange(layout);
@@ -557,6 +575,8 @@ impl Model {
         let Some(mode) = self.edits.take_arrange() else {
             return;
         };
+        // A drag of a border ends with the mode.
+        self.edits.forget_press();
         if mode.rewritten && &mode.before != self.layout() {
             self.say(Level::Info, REWRITTEN, true);
         }
@@ -626,6 +646,8 @@ impl Model {
             ArrangeAct::Cancel if mode.cancel() => None,
             ArrangeAct::Cancel => {
                 self.edits.take_arrange();
+                // A drag of a border ends with the mode.
+                self.edits.forget_press();
                 return self.end_edit(false);
             }
             ArrangeAct::Place(side) => mode.place_on(layout, side, neighbor),
@@ -647,7 +669,8 @@ impl Model {
     /// A mouse event in arrange mode. The press keeps what it was on, and the release decides:
     /// on the same touch point or the same part of the last row, it runs it. In the same pane,
     /// it is a click, which picks. In another pane, it is the drop of a drag, which moves the
-    /// block of the press.
+    /// block of the press. A press on a rule, a divider or a title row starts the drag of that
+    /// border, as outside the mode, and its release saves nothing.
     pub(crate) fn arrange_mouse(&mut self, mouse: MouseEvent) {
         let (column, row) = (mouse.column, mouse.row);
         match mouse.kind {
@@ -660,6 +683,14 @@ impl Model {
                     Hit::Pane { pane } => overlay.pane(pane).and_then(|pane| pane.front.clone()),
                     _ => None,
                 };
+                self.edits.forget_press();
+                let on_title = matches!(hit, Hit::Title { .. });
+                let solved = crate::geometry::solved_now(self);
+                let border = crate::geometry::border_at(&solved, column, row, on_title);
+                if border.is_some() || on_title {
+                    let layout = self.layout().clone();
+                    self.edits.start_drag(layout, border, column, row);
+                }
                 let Some(mode) = self.edits.arrange_mut() else {
                     return;
                 };
@@ -672,7 +703,12 @@ impl Model {
                 mode.press = Some(hit);
             }
             MouseEventKind::Drag(MouseButton::Left) => {
-                if let Some(mode) = self.edits.arrange_mut() {
+                if let Some(drag) = self.edits.drag_mut() {
+                    // The edit of the mode is open, so the drag starts no edit of its own.
+                    if let Some(layout) = drag.move_to(column, row) {
+                        self.show_edit(layout);
+                    }
+                } else if let Some(mode) = self.edits.arrange_mut() {
                     mode.drag_to(column, row);
                 }
             }
@@ -693,6 +729,8 @@ impl Model {
         };
         let at = overlay.hit(column, row);
         let layout = &self.seen.layout.layout;
+        let from = self.edits.drag().map(|drag| drag.from().clone());
+        let released = self.edits.release(layout);
         let Some(mode) = self.edits.arrange_mut() else {
             return;
         };
@@ -700,6 +738,10 @@ impl Model {
         let Some(press) = mode.press.take() else {
             return mode.end_drag();
         };
+        // A border that moved is one step of the undo list, and the mode saves nothing.
+        if let (Some(Release::Moved(refused)), Some(from)) = (released, from) {
+            return mode.resized(from, layout, refused);
+        }
         match (press, at) {
             (
                 Hit::Point { pane, kind, place },
@@ -714,13 +756,7 @@ impl Model {
                 }
             }
             (Hit::Row(Some(act)), Hit::Row(Some(at))) if act == at => self.arrange_act(act),
-            (
-                Hit::Title { pane, block },
-                Hit::Title {
-                    pane: at,
-                    block: at_block,
-                },
-            ) if pane == at && block == at_block => {
+            (Hit::Title { pane, block }, Hit::Title { pane: at, .. }) if pane == at => {
                 let Some(view) = overlay.pane(&pane) else {
                     return;
                 };

@@ -2573,3 +2573,184 @@ fn the_look_of_a_stack_in_arrange_mode() {
     arrange(&mut app);
     insta::assert_snapshot!(look(&mut app));
 }
+
+/// The column of the divider left of `notices`, from 0.
+fn divider(app: &Client) -> u16 {
+    area_of(app, "notices").0 - 1
+}
+
+/// Presses the left button on the divider of the sidebar layout, and drags it to `column`, from
+/// 0, with the button down.
+fn drag_divider(app: &mut Client, column: u16) {
+    let left = MouseButton::Left;
+    let from = divider(app);
+    assert_eq!(mouse(app, MouseEventKind::Down(left), from, 9), []);
+    assert_eq!(mouse(app, MouseEventKind::Drag(left), column, 9), []);
+}
+
+/// The sidebar layout in arrange mode, after a drag of its divider from column 56 to column 40
+/// and the release.
+fn resized_in_the_mode() -> Client {
+    let mut app = laptop_with(sidebar_lines());
+    arrange(&mut app);
+    assert_eq!(divider(&app), 55);
+    drag_divider(&mut app, 39);
+    let release = mouse(&mut app, MouseEventKind::Up(MouseButton::Left), 39, 9);
+    assert_eq!(release, []);
+    app
+}
+
+/// The lines of the plan of the one save of `effects`.
+fn saved_plan(effects: &[Effect]) -> &[String] {
+    match effects {
+        [Effect::SaveLayout { plan, .. }] => &plan.place,
+        _ => panic!("not one save: {effects:?}"),
+    }
+}
+
+#[test]
+fn a_drag_of_a_divider_in_the_mode() {
+    let app = resized_in_the_mode();
+    assert_eq!(divider(&app), 39);
+    assert!(app.arranges());
+}
+
+#[test]
+fn enter_saves_the_new_size() {
+    let mut app = resized_in_the_mode();
+    let effects = key(&mut app, KeyCode::Enter, Modifiers::NONE);
+    let plan = saved_plan(&effects);
+    assert!(
+        plan.iter()
+            .any(|line| line == "output as notices right of main, 50%"),
+        "{plan:?}"
+    );
+}
+
+#[test]
+fn undo_takes_the_drag_back() {
+    let mut app = resized_in_the_mode();
+    key(&mut app, KeyCode::Char('z'), Modifiers::CONTROL);
+    assert_eq!(divider(&app), 55);
+    let before = app.layout().lines();
+    key(&mut app, KeyCode::Char('z'), Modifiers::CONTROL);
+    assert_eq!(app.layout().lines(), before);
+}
+
+#[test]
+fn esc_restores_the_size() {
+    let mut app = resized_in_the_mode();
+    assert_eq!(key(&mut app, KeyCode::Escape, Modifiers::NONE), []);
+    assert!(!app.arranges());
+    assert_eq!(divider(&app), 55);
+}
+
+#[test]
+fn the_rule_under_the_mouse_in_the_mode() {
+    let mut app = sidebar();
+    hover(&mut app, 56, 10);
+    let buffer = draw(&mut app);
+    for cell in cells(&buffer, 3..=19, 56..=56) {
+        assert!(
+            cell.modifier.contains(Modifier::BOLD) && cell.fg == BLUE,
+            "{cell:?}"
+        );
+    }
+}
+
+#[test]
+fn enter_during_a_drag() {
+    let mut app = laptop_with(sidebar_lines());
+    arrange(&mut app);
+    drag_divider(&mut app, 39);
+    let effects = key(&mut app, KeyCode::Enter, Modifiers::NONE);
+    assert_eq!(saved_plan(&effects).len(), 5);
+    assert!(!app.arranges());
+    let left = MouseButton::Left;
+    assert_eq!(mouse(&mut app, MouseEventKind::Drag(left), 29, 9), []);
+    assert_eq!(mouse(&mut app, MouseEventKind::Up(left), 29, 9), []);
+    assert_eq!(divider(&app), 39);
+}
+
+#[test]
+fn esc_during_a_drag() {
+    let mut app = laptop_with(sidebar_lines());
+    arrange(&mut app);
+    drag_divider(&mut app, 39);
+    assert_eq!(key(&mut app, KeyCode::Escape, Modifiers::NONE), []);
+    assert!(!app.arranges());
+    assert_eq!(divider(&app), 55);
+    let left = MouseButton::Left;
+    assert_eq!(mouse(&mut app, MouseEventKind::Drag(left), 29, 9), []);
+    assert_eq!(mouse(&mut app, MouseEventKind::Up(left), 29, 9), []);
+    assert_eq!(divider(&app), 55);
+}
+
+/// The sidebar layout after a drag of its divider to column 51 and Alt+L with the button down,
+/// and what Alt+L asked for.
+fn started_during_a_drag() -> (Client, Vec<Effect>) {
+    let mut app = laptop_with(sidebar_lines());
+    drag_divider(&mut app, 50);
+    let effects = key(&mut app, KeyCode::Char('l'), Modifiers::ALT);
+    draw(&mut app);
+    (app, effects)
+}
+
+#[test]
+fn the_mode_starts_during_a_drag() {
+    let (app, effects) = started_during_a_drag();
+    assert!(app.arranges());
+    assert_eq!(divider(&app), 50);
+    let plan = saved_plan(&effects);
+    let size = plan
+        .iter()
+        .find_map(|line| line.strip_prefix("output as notices right of main, "))
+        .and_then(|size| size.strip_suffix('%'))
+        .and_then(|size| size.parse::<u16>().ok());
+    assert!(size.is_some_and(|size| size > 30), "{plan:?}");
+}
+
+#[test]
+fn the_old_layout_does_not_come_back() {
+    let (mut app, _) = started_during_a_drag();
+    keys(&mut app, "a-");
+    assert_eq!(
+        mouse(&mut app, MouseEventKind::Up(MouseButton::Left), 50, 9),
+        []
+    );
+    key(&mut app, KeyCode::Enter, Modifiers::NONE);
+    key(&mut app, KeyCode::Char('n'), Modifiers::CONTROL);
+    draw(&mut app);
+    let lines = app.layout().lines();
+    assert!(
+        !lines.iter().any(|line| line.starts_with("tabs")),
+        "{lines:?}"
+    );
+    assert_eq!(divider(&app), 50);
+}
+
+#[test]
+fn a_late_release_saves_nothing() {
+    let (mut app, _) = started_during_a_drag();
+    // The server answers the save of the drag. A client sends one save at a time.
+    update(&mut app, Msg::LayoutSaved(Ok(None)));
+    keys(&mut app, "a-");
+    let effects = key(&mut app, KeyCode::Enter, Modifiers::NONE);
+    assert_eq!(saved_plan(&effects).len(), 4);
+    let left = MouseButton::Left;
+    assert_eq!(mouse(&mut app, MouseEventKind::Drag(left), 51, 9), []);
+    assert_eq!(mouse(&mut app, MouseEventKind::Up(left), 51, 9), []);
+    let lines = app.layout().lines();
+    assert!(
+        !lines.iter().any(|line| line.starts_with("tabs")),
+        "{lines:?}"
+    );
+}
+
+#[test]
+fn esc_after_such_a_start() {
+    let (mut app, _) = started_during_a_drag();
+    assert_eq!(key(&mut app, KeyCode::Escape, Modifiers::NONE), []);
+    assert!(!app.arranges());
+    assert_eq!(divider(&app), 50);
+}
