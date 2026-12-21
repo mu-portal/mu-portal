@@ -952,7 +952,10 @@ impl Session {
         let mut failures = 0_u32;
         loop {
             let error = match self.parts.journal.append(event) {
-                Ok(event) => return Ok(event),
+                Ok(event) => {
+                    self.extend_quit(waited);
+                    return Ok(event);
+                }
                 Err(error) => error,
             };
             failures = failures.saturating_add(1);
@@ -976,6 +979,19 @@ impl Session {
             }
             tokio::time::sleep(wait).await;
             waited += wait;
+        }
+    }
+
+    /// Leaves the time `waited` out of the time since the last quit command. The session reads no
+    /// close of the game while it waits for the journal.
+    fn extend_quit(&mut self, waited: Duration) {
+        if let Conn::Up {
+            phase: Phase::Live(live),
+            ..
+        } = &mut self.conn
+            && let Some(Quit::Written(at)) = &mut live.quit
+        {
+            *at += waited;
         }
     }
 

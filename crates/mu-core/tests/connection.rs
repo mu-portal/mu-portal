@@ -1505,6 +1505,31 @@ async fn a_quit_whose_write_hangs() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn a_quit_while_the_journal_fails() {
+    let journal = FlakyJournal::new();
+    let script = Script::new()
+        .send("Welcome, aria.\r\n")
+        .wait_for("QUIT\r\n")
+        .silent_for(Duration::from_secs(1))
+        .close();
+    let setup = WorldSetup::new(
+        ResolvedWorld {
+            autoconnect: true,
+            ..quit_world(Some(QUIT))
+        },
+        None,
+        Arc::new(ScriptedGame::new(script)),
+    );
+    let portal = started_on(journal.clone(), vec![setup]).await;
+    // The last try comes 12.7 seconds after the write.
+    journal.fail_next(7);
+    let start = Instant::now();
+    type_line(&portal, "QUIT").await;
+    assert!(start.elapsed() > Duration::from_secs(10));
+    assert_eq!(state_after_drop(&portal, 1).await, WorldState::Disconnected);
+}
+
+#[tokio::test(start_paused = true)]
 async fn an_anti_idle_quit_reconnects() {
     let world = ResolvedWorld {
         anti_idle: AntiIdle::new(AntiIdleMode::Idle, Some("QUIT".to_owned()), 20).unwrap(),
