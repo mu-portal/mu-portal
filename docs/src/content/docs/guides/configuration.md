@@ -449,7 +449,7 @@ Bob	Bob pages: hi
 
 ### Pages and replies
 
-Two more keys of `[names]` serve the [tabs of a group](/guides/layouts/#tabs-of-a-group): `pages` finds the other persons of a page, and `reply` is the page form that `tab-send` writes. A built-in type sets both for its server. If a game has its own page format, set them in its game file:
+Two more keys of `[names]` serve the [tabs of a group](/guides/layouts/#tabs-of-a-group). The key `pages` finds the other persons of a page, and `reply` is the page form that `tab-send` writes. A built-in type sets both for its server. If a game has its own page format, set them in its game file:
 
 ```toml
 # games/alpha.toml
@@ -462,7 +462,7 @@ pages = [
 ```
 
 - `reply` is a text of at most 128 characters. It holds `{names}` one time and then `{text}` one time, no other `{` or `}`, and no control character. `tab-send` puts the names of the tab, joined by `, `, in place of `{names}`, and its text in place of `{text}`. An empty text means that the world has no page form, so `tab-send` refuses to send to it.
-- `pages` holds at most 32 regexes in the syntax of a line rule, and each one has a group 1. mu tries them in order on each line from the game, and the first one that matches decides. Each group of the match that took part gives a list of names, which commas and the word ` and ` split. mu trims the spaces, removes a text in parentheses or in angle brackets at the end of a name, such as the alias in `Bob(B)`, and leaves out your own character. A name follows the rules of a name above.
+- `pages` holds at most 32 regexes in the syntax of a line rule, and each one has a group 1. mu tries them in order on each line from the game, and the first one that matches decides. Each group of the match that took part gives a list of names, which commas and the word ` and ` split. mu trims the spaces and leaves out your own character. It also removes a text in parentheses or in angle brackets at the end of a name, such as the alias in `Bob(B)`. A name follows the rules of a name above.
 
 A later layer replaces the whole value of each key. `mu world show` prints both keys with the layer that gave each. A value that breaks a rule is an error that names the file and the field. The type `tinymux` sets `reply = "page {names}={text}"`, and `pennmush` and `rhostmush` take it from `tinymux`. The types `evennia` and `aresmush` set the same form. The server finds the names of a page when it sends a line to a client, and it does not keep them in the journal.
 
