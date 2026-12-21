@@ -1,10 +1,10 @@
 ---
-verdict: changes-requested
+verdict: approve-with-notes
 phase: implementation
-reviewed_at: 2026-12-21T16:33:44+00:00
-head: 8552575c18837c0470359b6fe4735ff1d0bc9d91
-round: 5
-next_id: 15
+reviewed_at: 2026-12-21T16:40:49+00:00
+head: bb8ed55cdc7a5fa09d8bcd725b46f8c801e7e466
+round: 6
+next_id: 16
 lenses:
   spec-lint: not-applicable
   plan-approach: not-applicable
@@ -19,8 +19,7 @@ lenses:
 
 | id | lens | severity | scope | claim | evidence | action | mark | judge | consequence |
 |---|---|---|---|---|---|---|---|---|---|
-| R-13 | verify | blocker | in-change | The 10 seconds run while the session waits to retry a failed record, and it reads no close then. If the journal fails for 7 tries from the input event of QUIT, the next read comes 12.7 s after the write. A game that closed 1 s after QUIT then gets a reconnect. | specs/world-connection/spec.md > Requirement: A close after a quit command is a wish of the player — "at most 10 seconds after a quit command, the world SHALL go to the state `disconnected` and SHALL NOT reconnect" | Leave the time that `append` slept out of the 10 seconds, for example by moving the time of `Quit::Written` on by `waited` when a retried append works. Add a test with `FlakyJournal::fail_next(7)` and a close 1 second after `QUIT`. Or, if the owner accepts the case, list it under `## Not covered` of design.md. |  |  | wrong-behaviour |
-| R-14 | verify | blocker | in-change | the requirement 'A close after a quit command is a wish of the player' is PARTIAL: Each scenario holds and has a test that fails without its behavior. The code breaks "at most 10 seconds after a quit command, the world SHALL go to the state `disconnected` and SHALL NOT reconnect" for one input: the journal fails for 7 tries from the input event of QUIT and then works, and the game closes 1 second after QUIT. The session reads the close 12.7 seconds after the write, so the world goes to `reconnecting` (ver-1). design.md does not list this input under Not covered. | review > requirement — "A close after a quit command is a wish of the player" | change the code or the test so that the requirement is met, or change the delta spec |  |  | unmet-requirement |
+| R-15 | verify | should-fix | in-change | D8 counts 10 seconds from the end of the write. The code now moves that time forward by each wait for a failed journal, so a close more than 10 seconds after the write can rest too. No decision of design.md records this. | design.md > D8: A close within 10 seconds of a quit rests — "the quit is still in its write or its write ended at most 10 seconds ago" | Say in D8 that the time the session waits to record an event again does not count to the 10 seconds, because the session reads no close then. Name the cost: a close later than 10 seconds can keep the world down after such a wait. Name the test a_quit_while_the_journal_fails. |  |  | drift |
 
 ## Repeats
 
@@ -39,6 +38,7 @@ None.
 | 3 | implementation | pass | 4cdf1b5656633e4222899c20aef4c672f827b466 | 0921dd7ffc9c852dd3e77afad03a49805cc45e097d2dce32b5ceeaf2e29c08e7 | a69c8f066f31 | changes-requested | 2 | 0 | 0 | 10 |  |
 | 4 | implementation | pass | 5afe05e1cc9788254d666e62da5678fd04082e84 | a1a5f5848d9670e5dcc54a2d1f61a7e61be659536e8c21fdf7aa581e30a3231f | c4849228fc59 | approve | 0 | 0 | 0 | 2 |  |
 | 5 | implementation | pass | 8552575c18837c0470359b6fe4735ff1d0bc9d91 | a1a5f5848d9670e5dcc54a2d1f61a7e61be659536e8c21fdf7aa581e30a3231f | c4849228fc59 | changes-requested | 2 | 0 | 0 | 0 |  |
+| 6 | implementation | retry | bb8ed55cdc7a5fa09d8bcd725b46f8c801e7e466 | a1a5f5848d9670e5dcc54a2d1f61a7e61be659536e8c21fdf7aa581e30a3231f | c4849228fc59 | approve-with-notes | 1 | 0 | 0 | 2 |  |
 
 ## Judge
 
@@ -58,7 +58,7 @@ judge: 2 questions, 0.000 USD
 | The waits after a failed read of the secret | MET | crates/mu-core/src/world/mod.rs:590 — "self.waits(self.secret_max)"; crates/mu-core/src/session.rs:1336 — "Some((last, count)) if last == kind => count.saturating_add(1),"; crates/mu-core/tests/connection.rs:1158 — "assert!(starts_at(wait, base), "read {read} waited {wait:?}");"; crates/mu-core/tests/world_config.rs:401 — "assert_eq!(waits, [1, 3, 9, 27, 50]);" |  | 5 |
 | The event of a failed read names the next attempt | MET | crates/mu-core/src/session.rs:1391 — "text.push_str(", and the next attempt is in ");"; crates/mu-core/src/session.rs:2234 — "assert_eq!(texts, ["119 s", "2 min", "2 min", "3 min", "10 min"]);"; crates/mu-core/tests/connection.rs:1216 — "texts[0].ends_with("the next attempt is in 1 s")," |  | 5 |
 | A command ends a read of the secret at a reconnect | MET | crates/mu-core/src/session.rs:786 — "Conn::Reading { read } => Step::Secret(read.await),"; crates/mu-core/src/session.rs:1529 — "let password = self.read_secret().await.map_err(\|failure\| failure.error)?;"; crates/mu-core/tests/connection.rs:1282 — "assert_eq!(start.elapsed(), Duration::ZERO);"; crates/mu-core/tests/connection.rs:1297 — "assert_eq!((start.elapsed(), store.ended()), (Duration::ZERO, 1));" |  | 5 |
-| A close after a quit command is a wish of the player | PARTIAL | crates/mu-core/src/session.rs:1320 — "matches!(cause, Cause::Closed \| Cause::Lost) && quit.is_some_and(Quit::explains_an_end);"; crates/mu-core/src/session.rs:1534 — "Self::Written(at) => at.elapsed() <= QUIT_TIME,"; crates/mu-core/tests/connection.rs:1438 — "(state_after_quit(10).await, state_after_quit(11).await),"; crates/mu-cli/tests/connection.rs:387 — "assert_eq!(game.connects(), 1);" | Each scenario holds and has a test that fails without its behavior. The code breaks "at most 10 seconds after a quit command, the world SHALL go to the state `disconnected` and SHALL NOT reconnect" for one input: the journal fails for 7 tries from the input event of QUIT and then works, and the game closes 1 second after QUIT. The session reads the close 12.7 seconds after the write, so the world goes to `reconnecting` (ver-1). design.md does not list this input under Not covered. | 5 |
+| A close after a quit command is a wish of the player | MET | crates/mu-core/src/session.rs:1336 — "matches!(cause, Cause::Closed \| Cause::Lost) && quit.is_some_and(Quit::explains_an_end);"; crates/mu-core/src/session.rs:534 — "Self::Written(at) => at.elapsed() <= QUIT_TIME,"; crates/mu-core/src/session.rs:2150 — "let (written, error) = self.write_player_line(&text, depth).await;"; crates/mu-core/src/session.rs:994 — "*at += waited;"; crates/mu-core/tests/connection.rs:1439 — "(WorldState::Disconnected, WorldState::Reconnecting)"; crates/mu-core/tests/connection.rs:1529 — "assert_eq!(state_after_drop(&portal, 1).await, WorldState::Disconnected);"; crates/mu-core/tests/scripts.rs:1263 — "assert_eq!(state_after_drop(&portal).await, WorldState::Disconnected);"; crates/mu-cli/tests/connection.rs:387 — "assert_eq!(game.connects(), 1);" |  | 6 |
 | A quit pattern that fails counts as no match | MET | crates/mu-core/src/session.rs:1469 — "quits = guarded_captures("; crates/mu-core/src/player_names.rs:186 — "guard.turn_off(subject);"; crates/mu-core/tests/connection.rs:1555 — "assert_eq!(errors.len(), 1, "{errors:#?}");"; crates/mu-core/tests/connection.rs:1602 — "EventKind::ScriptError" |  | 5 |
 | A reconnect stops when the secret is gone | MET | crates/mu-core/src/session.rs:1367 — "Err(failure) if failure.needs_person => Err(failure.error),"; crates/mu-server/src/secrets.rs:296 — "check_password(token.expose(), reference)?;"; crates/mu-core/tests/connection.rs:1251 — "assert_eq!(state(&portal), WorldState::Disconnected, "{texts:?}");"; crates/mu-server/src/secrets.rs:930 — "assert_eq!((error.needs_person(), runs), (true, 0), "{error}");"; crates/mu-cli/tests/secret_verb.rs:491 — "Some(WorldState::WORLD_STATE_DISCONNECTED)" |  | 5 |
 | A world reconnects after a drop | MET | crates/mu-core/src/session.rs:1321 — "if wished \|\| !cause.reconnects() {"; crates/mu-core/src/session.rs:1367 — "Err(failure) if failure.needs_person => Err(failure.error),"; crates/mu-core/src/connection.rs:84 — "!matches!(self, Self::Requested(_) \| Self::Journal \| Self::Refused)"; crates/mu-cli/tests/connection.rs:281 — "assert_state(&session, WorldState::WORLD_STATE_RECONNECTING).await;"; crates/mu-cli/tests/connection.rs:301 — "session.no_connect_after("alpha/aria", gone.seq).await;"; crates/mu-cli/tests/connection.rs:314 — "assert_state(&session, WorldState::WORLD_STATE_DISCONNECTED).await;"; crates/mu-cli/tests/connection.rs:386 — "session.no_connect_after("alpha/aria", gone.seq).await;"; crates/mu-cli/tests/tls.rs:448 — "assert_state(&session, WorldState::WORLD_STATE_DISCONNECTED).await;"; crates/mu-cli/tests/tls.rs:475 — "assert_state(&session, WorldState::WORLD_STATE_DISCONNECTED).await;" |  | 5 |
@@ -110,19 +110,6 @@ judge: 2 questions, 0.000 USD
 | A send during a read | crates/mu-core/tests/connection.rs: send_during_a_read | covered | pass | 5 |
 | The end of an attempt during a read | crates/mu-core/tests/connection.rs: a_removed_world_during_a_read, a_stop_during_a_read, reconnect_off_during_a_read | covered | pass | 5 |
 | New settings during a read | crates/mu-core/tests/connection.rs: new_settings_during_a_read | covered | pass | 5 |
-| The player quits | crates/mu-cli/tests/connection.rs: quit_does_not_reconnect | covered | pass | 5 |
-| The edge of the time | crates/mu-core/tests/connection.rs: the_edge_of_the_quit_time | covered | pass | 5 |
-| Another line after the quit command | crates/mu-core/tests/connection.rs: a_line_after_the_quit_command | covered | pass | 5 |
-| Later lines and the time | crates/mu-core/tests/connection.rs: later_lines_and_the_quit_time | covered | pass | 5 |
-| A line that only holds the word | crates/mu-core/tests/connection.rs: a_line_that_only_holds_quit | covered | pass | 5 |
-| An alias of a script | crates/mu-core/tests/scripts.rs: an_alias_quits | covered | pass | 5 |
-| A script that changes the quit command | crates/mu-core/tests/scripts.rs: a_script_changes_the_quit_command | covered | pass | 5 |
-| A handler quits | crates/mu-core/tests/scripts.rs: a_handler_quits | covered | pass | 5 |
-| The connection is lost after the quit command | crates/mu-core/tests/connection.rs: a_quit_whose_write_fails | covered | pass | 5 |
-| The write of the quit command hangs | crates/mu-core/tests/connection.rs: a_quit_whose_write_hangs | covered | pass | 5 |
-| A line of the server is no quit command | crates/mu-core/tests/connection.rs: an_anti_idle_quit_reconnects | covered | pass | 5 |
-| A world with no quit pattern | crates/mu-core/tests/connection.rs: a_world_with_no_quit_pattern_reconnects | covered | pass | 5 |
-| A quit command on an earlier connection | crates/mu-core/tests/connection.rs: a_quit_on_an_earlier_connection | covered | pass | 5 |
 | A pattern over the limit of steps | crates/mu-core/tests/connection.rs: a_quit_pattern_over_the_limit, the_error_of_a_quit_pattern_follows_the_write | covered | pass | 5 |
 | A secret that is gone at a reconnect | crates/mu-core/tests/connection.rs: secret_gone_at_reconnect_stops | covered | pass | 5 |
 | Each cause that only the user can repair | crates/mu-core/tests/connection.rs: each_cause_that_a_person_must_repair_stops | covered | pass | 5 |
@@ -135,6 +122,19 @@ judge: 2 questions, 0.000 USD
 | A TLS host that is not a valid server name | crates/mu-cli/tests/tls.rs: bad_host_does_not_reconnect | covered | pass | 5 |
 | The waits of a game that refuses every connect | crates/mu-core/tests/connection.rs: waits_grow_until_the_last_attempt | covered | pass | 5 |
 | The extra time at its cap | crates/mu-core/src/world/mod.rs: extra_time_reaches_its_cap | covered | pass | 5 |
+| The player quits | crates/mu-cli/tests/connection.rs: quit_does_not_reconnect | covered | pass | 6 |
+| The edge of the time | crates/mu-core/tests/connection.rs: the_edge_of_the_quit_time | covered | pass | 6 |
+| Another line after the quit command | crates/mu-core/tests/connection.rs: a_line_after_the_quit_command | covered | pass | 6 |
+| Later lines and the time | crates/mu-core/tests/connection.rs: later_lines_and_the_quit_time | covered | pass | 6 |
+| A line that only holds the word | crates/mu-core/tests/connection.rs: a_line_that_only_holds_quit | covered | pass | 6 |
+| An alias of a script | crates/mu-core/tests/scripts.rs: an_alias_quits | covered | pass | 6 |
+| A script that changes the quit command | crates/mu-core/tests/scripts.rs: a_script_changes_the_quit_command | covered | pass | 6 |
+| A handler quits | crates/mu-core/tests/scripts.rs: a_handler_quits | covered | pass | 6 |
+| The connection is lost after the quit command | crates/mu-core/tests/connection.rs: a_quit_whose_write_fails | covered | pass | 6 |
+| The write of the quit command hangs | crates/mu-core/tests/connection.rs: a_quit_whose_write_hangs | covered | pass | 6 |
+| A line of the server is no quit command | crates/mu-core/tests/connection.rs: an_anti_idle_quit_reconnects | covered | pass | 6 |
+| A world with no quit pattern | crates/mu-core/tests/connection.rs: a_world_with_no_quit_pattern_reconnects | covered | pass | 6 |
+| A quit command on an earlier connection | crates/mu-core/tests/connection.rs: a_quit_on_an_earlier_connection | covered | pass | 6 |
 
 ### Not run
 
@@ -142,86 +142,87 @@ None.
 
 ## Verification runs
 
-- exit 0: `cargo nextest run -p mu-core -p mu-cli --locked -E 'test(/secret_wait|first_secret|edges_of_each_range|connection_defaults|waits_grow/)'` (round 5)
-- exit 0: `cargo nextest run -p mu-core -p mu-cli --locked -E 'test(/quit_pattern|built_in_types_hold/)'` (round 5)
-- exit 0: `cargo nextest run -p mu-server --locked -E 'test(/secrets/)'` (round 5)
-- exit 0: `cargo nextest run -p mu-core --locked` (round 5)
-- exit 0: `cargo nextest run -p mu-core --locked -E 'test(/during_a_read/)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --locked -E 'test(/at_a_reconnect/)'` (round 5)
-- exit 0: `cargo nextest run -p mu-core --locked -E 'test(/quit/)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --locked -E 'test(/quit/)'` (round 5)
-- exit 0: `ls .changes/unreleased` (round 5)
-- exit 0: `mise run check` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test connection --locked -E 'test(=an_op_that_fails_at_a_reconnect)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test connection --locked -E 'test(=game_close_reconnects)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test connection --locked -E 'test(=player_disconnect_does_not_reconnect)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test connection --locked -E 'test(=quit_does_not_reconnect)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test connection --locked -E 'test(=reconnect_off_stays_disconnected)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test live_settings --locked -E 'test(=a_new_quit_pattern)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test secret_verb --locked -E 'test(=the_token_is_gone_at_a_reconnect)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test tls --locked -E 'test(=bad_host_does_not_reconnect)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test tls --locked -E 'test(=refused_certificate_does_not_reconnect)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=a_character_replaces_the_quit_pattern)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=a_keepalive_command_is_an_error)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=a_quit_pattern_that_does_not_compile)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=a_scripts_array_in_a_layer_file)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=a_world_with_no_quit_pattern)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=a_wrong_disable_table)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=a_wrong_names_table)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=an_array_of_rules)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=an_empty_quit_pattern)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=built_in_type_that_extends_another)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=connection_defaults)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=edges_of_each_range)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=edges_of_the_attempts)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=global_preference_is_not_hidden_by_a_type)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=pin_from_the_game_and_tls_from_the_global_layer)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=the_edges_of_match_kib)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=the_quit_pattern_of_each_built_in_type)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=unknown_mode)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=user_type_with_a_built_in_name)'` (round 5)
-- exit 0: `cargo nextest run -p mu-core --lib --locked -E 'test(/::the_text_of_a_wait$/)'` (round 5)
-- exit 0: `cargo nextest run -p mu-core --lib --locked -E 'test(/::extra_time_reaches_its_cap$/)'` (round 5)
-- exit 0: `cargo nextest run -p mu-core --lib --locked -E 'test(/::the_first_secret_wait_over_the_cap$/)'` (round 5)
-- exit 0: `cargo nextest run -p mu-core --lib --locked -E 'test(/::the_largest_secret_waits$/)'` (round 5)
-- exit 0: `cargo nextest run -p mu-core --test connection --locked -E 'test(=a_failed_connect_after_failed_reads)'` (round 5)
-- exit 0: `cargo nextest run -p mu-core --test connection --locked -E 'test(=a_failed_read_after_a_connect_call)'` (round 5)
-- exit 0: `cargo nextest run -p mu-core --test connection --locked -E 'test(=a_failed_read_after_failed_connects)'` (round 5)
-- exit 0: `cargo nextest run -p mu-core --test connection --locked -E 'test(=a_line_after_the_quit_command)'` (round 5)
-- exit 0: `cargo nextest run -p mu-core --test connection --locked -E 'test(=a_line_that_only_holds_quit)'` (round 5)
-- exit 0: `cargo nextest run -p mu-core --test connection --locked -E 'test(=a_quit_on_an_earlier_connection)'` (round 5)
-- exit 0: `cargo nextest run -p mu-core --test connection --locked -E 'test(=a_quit_pattern_over_the_limit)'` (round 5)
-- exit 0: `cargo nextest run -p mu-core --test connection --locked -E 'test(=a_quit_whose_write_fails)'` (round 5)
-- exit 0: `cargo nextest run -p mu-core --test connection --locked -E 'test(=a_quit_whose_write_hangs)'` (round 5)
-- exit 0: `cargo nextest run -p mu-core --test connection --locked -E 'test(=a_read_that_runs_out_of_time)'` (round 5)
-- exit 0: `cargo nextest run -p mu-core --test connection --locked -E 'test(=a_removed_world_during_a_read)'` (round 5)
-- exit 0: `cargo nextest run -p mu-core --test connection --locked -E 'test(=a_stop_during_a_read)'` (round 5)
-- exit 0: `cargo nextest run -p mu-core --test connection --locked -E 'test(=a_store_that_fails_for_a_moment)'` (round 5)
-- exit 0: `cargo nextest run -p mu-core --test connection --locked -E 'test(=a_world_with_no_quit_pattern_reconnects)'` (round 5)
-- exit 0: `cargo nextest run -p mu-core --test connection --locked -E 'test(=an_anti_idle_quit_reconnects)'` (round 5)
-- exit 0: `cargo nextest run -p mu-core --test connection --locked -E 'test(=connect_during_a_read)'` (round 5)
-- exit 0: `cargo nextest run -p mu-core --test connection --locked -E 'test(=connect_during_a_read_with_a_store_that_fails)'` (round 5)
-- exit 0: `cargo nextest run -p mu-core --test connection --locked -E 'test(=disconnect_during_a_read)'` (round 5)
-- exit 0: `cargo nextest run -p mu-core --test connection --locked -E 'test(=each_cause_that_a_person_must_repair_stops)'` (round 5)
-- exit 0: `cargo nextest run -p mu-core --test connection --locked -E 'test(=failed_reads_and_connects_share_the_limit)'` (round 5)
-- exit 0: `cargo nextest run -p mu-core --test connection --locked -E 'test(=later_lines_and_the_quit_time)'` (round 5)
-- exit 0: `cargo nextest run -p mu-core --test connection --locked -E 'test(=new_settings_during_a_read)'` (round 5)
-- exit 0: `cargo nextest run -p mu-core --test connection --locked -E 'test(=reconnect_off_during_a_read)'` (round 5)
-- exit 0: `cargo nextest run -p mu-core --test connection --locked -E 'test(=secret_gone_at_reconnect_stops)'` (round 5)
-- exit 0: `cargo nextest run -p mu-core --test connection --locked -E 'test(=send_during_a_read)'` (round 5)
-- exit 0: `cargo nextest run -p mu-core --test connection --locked -E 'test(=the_edge_of_the_quit_time)'` (round 5)
-- exit 0: `cargo nextest run -p mu-core --test connection --locked -E 'test(=the_error_of_a_quit_pattern_follows_the_write)'` (round 5)
-- exit 0: `cargo nextest run -p mu-core --test connection --locked -E 'test(=the_event_names_the_next_attempt)'` (round 5)
-- exit 0: `cargo nextest run -p mu-core --test connection --locked -E 'test(=the_last_attempt_is_a_failed_read)'` (round 5)
-- exit 0: `cargo nextest run -p mu-core --test connection --locked -E 'test(=the_secret_waits_with_the_defaults)'` (round 5)
-- exit 0: `cargo nextest run -p mu-core --test connection --locked -E 'test(=waits_grow_until_the_last_attempt)'` (round 5)
-- exit 0: `cargo nextest run -p mu-core --test scripts --locked -E 'test(=a_handler_quits)'` (round 5)
-- exit 0: `cargo nextest run -p mu-core --test scripts --locked -E 'test(=a_script_changes_the_quit_command)'` (round 5)
-- exit 0: `cargo nextest run -p mu-core --test scripts --locked -E 'test(=an_alias_quits)'` (round 5)
-- exit 0: `cargo nextest run -p mu-core --test world_config --locked -E 'test(=built_in_type_extends_only_a_built_in_type)'` (round 5)
-- exit 0: `cargo nextest run -p mu-core --test world_config --locked -E 'test(=built_in_types_hold_only_quirks_rules_and_scripts)'` (round 5)
-- exit 0: `cargo nextest run -p mu-core --test world_config --locked -E 'test(=the_secret_waits_of_a_layer)'` (round 5)
-- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(/::a_token_that_cannot_be_used_needs_a_person$/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-core -p mu-cli --locked -E 'test(/secret_wait|first_secret|edges_of_each_range|connection_defaults|waits_grow/)'` (round 6)
+- exit 0: `cargo nextest run -p mu-core -p mu-cli --locked -E 'test(/quit_pattern|built_in_types_hold/)'` (round 6)
+- exit 0: `cargo nextest run -p mu-server --locked -E 'test(/secrets/)'` (round 6)
+- exit 0: `cargo nextest run -p mu-core --locked` (round 6)
+- exit 0: `cargo nextest run -p mu-core --locked -E 'test(/during_a_read/)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --locked -E 'test(/at_a_reconnect/)'` (round 6)
+- exit 0: `cargo nextest run -p mu-core --locked -E 'test(/quit/)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --locked -E 'test(/quit/)'` (round 6)
+- exit 0: `ls .changes/unreleased` (round 6)
+- exit 0: `mise run check` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test connection --locked -E 'test(=an_op_that_fails_at_a_reconnect)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test connection --locked -E 'test(=game_close_reconnects)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test connection --locked -E 'test(=player_disconnect_does_not_reconnect)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test connection --locked -E 'test(=quit_does_not_reconnect)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test connection --locked -E 'test(=reconnect_off_stays_disconnected)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test live_settings --locked -E 'test(=a_new_quit_pattern)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test secret_verb --locked -E 'test(=the_token_is_gone_at_a_reconnect)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test tls --locked -E 'test(=bad_host_does_not_reconnect)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test tls --locked -E 'test(=refused_certificate_does_not_reconnect)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=a_character_replaces_the_quit_pattern)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=a_keepalive_command_is_an_error)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=a_quit_pattern_that_does_not_compile)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=a_scripts_array_in_a_layer_file)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=a_world_with_no_quit_pattern)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=a_wrong_disable_table)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=a_wrong_names_table)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=an_array_of_rules)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=an_empty_quit_pattern)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=built_in_type_that_extends_another)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=connection_defaults)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=edges_of_each_range)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=edges_of_the_attempts)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=global_preference_is_not_hidden_by_a_type)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=pin_from_the_game_and_tls_from_the_global_layer)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=the_edges_of_match_kib)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=the_quit_pattern_of_each_built_in_type)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=unknown_mode)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=user_type_with_a_built_in_name)'` (round 6)
+- exit 0: `cargo nextest run -p mu-core --lib --locked -E 'test(/::the_text_of_a_wait$/)'` (round 6)
+- exit 0: `cargo nextest run -p mu-core --lib --locked -E 'test(/::extra_time_reaches_its_cap$/)'` (round 6)
+- exit 0: `cargo nextest run -p mu-core --lib --locked -E 'test(/::the_first_secret_wait_over_the_cap$/)'` (round 6)
+- exit 0: `cargo nextest run -p mu-core --lib --locked -E 'test(/::the_largest_secret_waits$/)'` (round 6)
+- exit 0: `cargo nextest run -p mu-core --test connection --locked -E 'test(=a_failed_connect_after_failed_reads)'` (round 6)
+- exit 0: `cargo nextest run -p mu-core --test connection --locked -E 'test(=a_failed_read_after_a_connect_call)'` (round 6)
+- exit 0: `cargo nextest run -p mu-core --test connection --locked -E 'test(=a_failed_read_after_failed_connects)'` (round 6)
+- exit 0: `cargo nextest run -p mu-core --test connection --locked -E 'test(=a_line_after_the_quit_command)'` (round 6)
+- exit 0: `cargo nextest run -p mu-core --test connection --locked -E 'test(=a_line_that_only_holds_quit)'` (round 6)
+- exit 0: `cargo nextest run -p mu-core --test connection --locked -E 'test(=a_quit_on_an_earlier_connection)'` (round 6)
+- exit 0: `cargo nextest run -p mu-core --test connection --locked -E 'test(=a_quit_pattern_over_the_limit)'` (round 6)
+- exit 0: `cargo nextest run -p mu-core --test connection --locked -E 'test(=a_quit_whose_write_fails)'` (round 6)
+- exit 0: `cargo nextest run -p mu-core --test connection --locked -E 'test(=a_quit_whose_write_hangs)'` (round 6)
+- exit 0: `cargo nextest run -p mu-core --test connection --locked -E 'test(=a_read_that_runs_out_of_time)'` (round 6)
+- exit 0: `cargo nextest run -p mu-core --test connection --locked -E 'test(=a_removed_world_during_a_read)'` (round 6)
+- exit 0: `cargo nextest run -p mu-core --test connection --locked -E 'test(=a_stop_during_a_read)'` (round 6)
+- exit 0: `cargo nextest run -p mu-core --test connection --locked -E 'test(=a_store_that_fails_for_a_moment)'` (round 6)
+- exit 0: `cargo nextest run -p mu-core --test connection --locked -E 'test(=a_world_with_no_quit_pattern_reconnects)'` (round 6)
+- exit 0: `cargo nextest run -p mu-core --test connection --locked -E 'test(=an_anti_idle_quit_reconnects)'` (round 6)
+- exit 0: `cargo nextest run -p mu-core --test connection --locked -E 'test(=connect_during_a_read)'` (round 6)
+- exit 0: `cargo nextest run -p mu-core --test connection --locked -E 'test(=connect_during_a_read_with_a_store_that_fails)'` (round 6)
+- exit 0: `cargo nextest run -p mu-core --test connection --locked -E 'test(=disconnect_during_a_read)'` (round 6)
+- exit 0: `cargo nextest run -p mu-core --test connection --locked -E 'test(=each_cause_that_a_person_must_repair_stops)'` (round 6)
+- exit 0: `cargo nextest run -p mu-core --test connection --locked -E 'test(=failed_reads_and_connects_share_the_limit)'` (round 6)
+- exit 0: `cargo nextest run -p mu-core --test connection --locked -E 'test(=later_lines_and_the_quit_time)'` (round 6)
+- exit 0: `cargo nextest run -p mu-core --test connection --locked -E 'test(=new_settings_during_a_read)'` (round 6)
+- exit 0: `cargo nextest run -p mu-core --test connection --locked -E 'test(=reconnect_off_during_a_read)'` (round 6)
+- exit 0: `cargo nextest run -p mu-core --test connection --locked -E 'test(=secret_gone_at_reconnect_stops)'` (round 6)
+- exit 0: `cargo nextest run -p mu-core --test connection --locked -E 'test(=send_during_a_read)'` (round 6)
+- exit 0: `cargo nextest run -p mu-core --test connection --locked -E 'test(=the_edge_of_the_quit_time)'` (round 6)
+- exit 0: `cargo nextest run -p mu-core --test connection --locked -E 'test(=the_error_of_a_quit_pattern_follows_the_write)'` (round 6)
+- exit 0: `cargo nextest run -p mu-core --test connection --locked -E 'test(=the_event_names_the_next_attempt)'` (round 6)
+- exit 0: `cargo nextest run -p mu-core --test connection --locked -E 'test(=the_last_attempt_is_a_failed_read)'` (round 6)
+- exit 0: `cargo nextest run -p mu-core --test connection --locked -E 'test(=the_secret_waits_with_the_defaults)'` (round 6)
+- exit 0: `cargo nextest run -p mu-core --test connection --locked -E 'test(=waits_grow_until_the_last_attempt)'` (round 6)
+- exit 0: `cargo nextest run -p mu-core --test scripts --locked -E 'test(=a_handler_quits)'` (round 6)
+- exit 0: `cargo nextest run -p mu-core --test scripts --locked -E 'test(=a_script_changes_the_quit_command)'` (round 6)
+- exit 0: `cargo nextest run -p mu-core --test scripts --locked -E 'test(=an_alias_quits)'` (round 6)
+- exit 0: `cargo nextest run -p mu-core --test world_config --locked -E 'test(=built_in_type_extends_only_a_built_in_type)'` (round 6)
+- exit 0: `cargo nextest run -p mu-core --test world_config --locked -E 'test(=built_in_types_hold_only_quirks_rules_and_scripts)'` (round 6)
+- exit 0: `cargo nextest run -p mu-core --test world_config --locked -E 'test(=the_secret_waits_of_a_layer)'` (round 6)
+- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(/::a_token_that_cannot_be_used_needs_a_person$/)'` (round 6)
+- exit 0: `cargo nextest run -p mu-core --test connection --locked -E 'test(=a_quit_while_the_journal_fails)'` (round 6)
 
 ## Dropped
 
@@ -229,14 +230,9 @@ None.
 
 ## Lens notes
 
-- verify: Both read checks of tasks.md hold. The guide configuration.md gives the defaults and ranges, the failure that sets the wait, the rule for QUIT and the empty pattern. The guide secrets.md gives the causes that stop, the causes that get more attempts, and the two commands.
-- verify: The test a_new_quit_pattern sends `logout` with the pattern `^logout$`, where the scenario says `bye`. The behaviour that it proves is the same.
-- verify: The wait of a_new_quit_pattern holds: the reload queues the new settings on the channel of the session before it answers, and the later send uses the same channel.
-- verify: ver-1 comes from a read of the code, not from a run. It needs a journal that fails for more than 6 seconds at the moment of the quit command, so it is rare.
-- verify: The read checks of tasks.md belong to batch 1, so this batch did not grade them.
-- verify: The main spec has the requirement 'A world does not reconnect after a journal halt', which takes precedence over 'A world reconnects after a drop', so Cause::Journal in Cause::reconnects breaks no sentence of the delta.
-- verify: R-11 and R-12: the delta now says 'A Connect call that starts a connect', which is what open() in crates/mu-core/src/session.rs does, so the defect is gone.
-- verify: The read checks of tasks.md belong to batch 1 and were not read here.
+- verify: R-13 is gone: append calls extend_quit after a retry that worked, so a close 1 second after QUIT rests also when the session reads it 12.7 seconds after the write. The test a_quit_while_the_journal_fails fails without that call.
+- verify: R-14 is gone with R-13: the requirement is MET at this head.
+- verify: unlisted-edge: the journal fails for 12.7 seconds in the quit time, works again, and the game then closes 20 seconds after QUIT. The world can stay disconnected, because the wait does not count to the 10 seconds. No scenario covers a failing journal, and Not covered of design.md does not list it.
 
 ## Ledger
 
@@ -254,8 +250,9 @@ None.
 | R-10 | 1 | 3 | suggestion | in-change |  | ["artifact",["design.md","Invariants"],"I2: No wait after a failed read is more than 1.2 times `secret_max`, and no count makes the wait panic."] | resolved | resolved in round 3 from fixed 4db26dae09c10666c9c50c0bb810ce142cc1fe05 | 1 |  |  | The bound of the waits after a failed read holds over all values of initial, secret_factor, secret_max and n, and the planned tests take a few points. No point has secret_factor = 1, and the test of the largest values has no lower bound. |
 | R-11 | 3 | 4 | blocker | in-change | unmet-requirement | ["artifact",["specs/world-connection/spec.md","Requirement: The wait before each attempt grows"],"A `Connect` call, a stable connection and a failed read of the secret SHALL start `k` again."] | resolved | resolved in round 4 from fixed 3ba8926cd9d3e6c90d47da6a38f2138a08eaaac6 | 3 |  | severity? should-fix 0.77 | The requirement says that each `Connect` call starts k again. The code clears the count only for a call that starts a connect. After 5 failed connects, a `Connect` whose read of the secret fails, or one sent while an attempt is connecting, leaves k, so the next refused connect waits up to 60 seconds and not 1. |
 | R-12 | 3 | 4 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"The wait before each attempt grows"] | resolved | resolved in round 4 from fixed 3ba8926cd9d3e6c90d47da6a38f2138a08eaaac6 | 3 |  |  | the requirement 'The wait before each attempt grows' is PARTIAL: Both scenarios hold, and so do the formula, the reset by a failed read and the reset by a stable connection. The code breaks "A `Connect` call, a stable connection and a failed read of the secret SHALL start `k` again." for one input: a world after 5 failed connects gets a `Connect` call whose read of the secret fails. k stays at 5, so the next refused connect waits as attempt 6 and not as attempt 1. The code follows D3, so the sentence of the spec is what to correct (ver-1). |
-| R-13 | 5 | 5 | blocker | in-change | wrong-behaviour | ["artifact",["specs/world-connection/spec.md","Requirement: A close after a quit command is a wish of the player"],"at most 10 seconds after a quit command, the world SHALL go to the state `disconnected` and SHALL NOT reconnect"] | fixed | b598426bba4831b3d882a7fd4c1a4a0f7d4d499a | 5 |  |  | The 10 seconds run while the session waits to retry a failed record, and it reads no close then. If the journal fails for 7 tries from the input event of QUIT, the next read comes 12.7 s after the write. A game that closed 1 s after QUIT then gets a reconnect. |
-| R-14 | 5 | 5 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"A close after a quit command is a wish of the player"] | fixed | b598426bba4831b3d882a7fd4c1a4a0f7d4d499a | 5 |  |  | the requirement 'A close after a quit command is a wish of the player' is PARTIAL: Each scenario holds and has a test that fails without its behavior. The code breaks "at most 10 seconds after a quit command, the world SHALL go to the state `disconnected` and SHALL NOT reconnect" for one input: the journal fails for 7 tries from the input event of QUIT and then works, and the game closes 1 second after QUIT. The session reads the close 12.7 seconds after the write, so the world goes to `reconnecting` (ver-1). design.md does not list this input under Not covered. |
+| R-13 | 5 | 6 | blocker | in-change | wrong-behaviour | ["artifact",["specs/world-connection/spec.md","Requirement: A close after a quit command is a wish of the player"],"at most 10 seconds after a quit command, the world SHALL go to the state `disconnected` and SHALL NOT reconnect"] | resolved | resolved in round 6 from fixed b598426bba4831b3d882a7fd4c1a4a0f7d4d499a | 5 |  |  | The 10 seconds run while the session waits to retry a failed record, and it reads no close then. If the journal fails for 7 tries from the input event of QUIT, the next read comes 12.7 s after the write. A game that closed 1 s after QUIT then gets a reconnect. |
+| R-14 | 5 | 6 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"A close after a quit command is a wish of the player"] | resolved | resolved in round 6 from fixed b598426bba4831b3d882a7fd4c1a4a0f7d4d499a | 5 |  |  | the requirement 'A close after a quit command is a wish of the player' is PARTIAL: Each scenario holds and has a test that fails without its behavior. The code breaks "at most 10 seconds after a quit command, the world SHALL go to the state `disconnected` and SHALL NOT reconnect" for one input: the journal fails for 7 tries from the input event of QUIT and then works, and the game closes 1 second after QUIT. The session reads the close 12.7 seconds after the write, so the world goes to `reconnecting` (ver-1). design.md does not list this input under Not covered. |
+| R-15 | 6 | 6 | should-fix | in-change | drift | ["artifact",["design.md","D8: A close within 10 seconds of a quit rests"],"the quit is still in its write or its write ended at most 10 seconds ago"] |  |  |  |  |  | D8 counts 10 seconds from the end of the write. The code now moves that time forward by each wait for a failed journal, so a close more than 10 seconds after the write can rest too. No decision of design.md records this. |
 
 ## Reviewed files
 
@@ -272,7 +269,7 @@ None.
 | crates/mu-core/src/lib.rs | 9bf343cb7e8385cdc6c3f5a313417fa9894243d2 | sha256:32c9baadc4cbace2d73bde9d241be8b0d41e8816ce748eca8c6512486f1a7346 |
 | crates/mu-core/src/portal.rs | 28b4e1d91fa46667dcf028c95c66591f12f45883 | sha256:83c081b9af4a46d0fa4981f0d31cd5e4298856b8a5afbc871de83aefff367cfe |
 | crates/mu-core/src/secret.rs | 4ec553378ee89c3edb53384bc5f4aecafc02971b | sha256:bf7e962076a0ec230fc087187327e875d29299047020f9465f24adfdf0e0df3f |
-| crates/mu-core/src/session.rs | c2f4110ad0305b1c5be45a31010d07754587249c | sha256:417276c6fbf48a18944b9965633a95ede6ae72e010154ee0cbf2d3e477c33ebf |
+| crates/mu-core/src/session.rs | 823770d33fa560259f7591d23730bb870bcc60b6 | sha256:9a2cd245a5c6922903900d7324aa4b5ef75d1c41d3226031d7629674ac7a4f89 |
 | crates/mu-core/src/world/check.rs | 18ecd006b6613da4ef9ec74a2dc55e2fd785de9d | sha256:f93f802f8965550448763080b5526c64a76dbdded2d17bbd329e26069a957da4 |
 | crates/mu-core/src/world/layer.rs | 3d002dedb155af41ed0c6d8cd72dac4468be63c0 | sha256:325d98ed4e4350554b3f32d6db86e36e0105c42f3d9960595c451b8d59ecfa47 |
 | crates/mu-core/src/world/mod.rs | 7b521415d04caef47859a335c0aa37f539c326c9 | sha256:1dce7927fd398177d108f02f641d7764be1c5d7e07239d6812705a06348d029f |
@@ -280,7 +277,7 @@ None.
 | crates/mu-core/src/world/types/aresmush.toml | de84ba0d84f7122d1c5f6c63b3f5437ceaa06103 | sha256:3c594ac382855181f3f85ef8120e755e95b11bf917cf132841c9e42919f9aeef |
 | crates/mu-core/src/world/types/evennia.toml | 3f613e259df263eeaaa6feb4d4a81b3c44e65c72 | sha256:3c594ac382855181f3f85ef8120e755e95b11bf917cf132841c9e42919f9aeef |
 | crates/mu-core/src/world/types/tinymux.toml | 45ee52bdc94ba86950a19c1285293bf8f30dfc39 | sha256:3c594ac382855181f3f85ef8120e755e95b11bf917cf132841c9e42919f9aeef |
-| crates/mu-core/tests/connection.rs | 787534091c776cedadad17369fab22078b2f9ebe | sha256:08bfda2aff945661dd5dc2765aa8800b6e08ecf9858668d3a32f889cbfa316ad |
+| crates/mu-core/tests/connection.rs | f8b87b5a433922bc553e56d33a3ebac64d75eaf7 | sha256:d1973fe075e3ba2ea07f604cf720be711395c968840d5e1da2d2a48c57c47263 |
 | crates/mu-core/tests/scripts.rs | 3c80c934e177f8c5585171a4e408b5eef6e51a03 | sha256:ec963a6fc61135c458ab0fa142c5741e1434ed6b8e5b17c212c1af8577811852 |
 | crates/mu-core/tests/support/mod.rs | 46fd15c61497752c3d55f70be3e4e0087cd4c6e6 | sha256:f124bc287e24dccc2d85bf4df8f33adbe4fb9d9ae67bf918669e8b34f2d79cd2 |
 | crates/mu-core/tests/world_config.rs | 20690812463442e8427be90df08e8d26baecb87b | sha256:7c1902b4cb765a956b3eac95014e56e43177406f38a15d34caad75798e30a682 |
