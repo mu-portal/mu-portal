@@ -22,6 +22,13 @@ pub const COMPLETION_TABLE: &str = "completion";
 /// The name of the table in `[keys]` that binds the keys of [`KeyContext::Arrange`].
 pub const ARRANGE_TABLE: &str = "arrange";
 
+/// The count of the pick slots of arrange mode. The entries [`PICK_PREFIX`] and a number from 1
+/// to this count pick the blocks of the screen.
+pub const PICK_SLOTS: u8 = 26;
+
+/// The start of the name of a pick entry. The number of its slot follows.
+pub const PICK_PREFIX: &str = "arrange-pick-";
+
 impl KeyContext {
     /// Every key context, in the order of the tables in `[keys]`.
     pub const ALL: [Self; 4] = [Self::Panes, Self::Modal, Self::Completion, Self::Arrange];

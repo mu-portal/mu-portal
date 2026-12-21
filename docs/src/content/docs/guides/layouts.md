@@ -445,25 +445,96 @@ A drag inside a pane still selects text. A size from a drag is a whole percent, 
 
 ### Arrange mode
 
-Alt+L, or the command `/arrange-start`, starts arrange mode. Each block shows its mark at its top left corner, and the last row shows the keys of the mode. The mark is the key that picks the block, a letter by default. Typed text does not reach the editor, and the editor keeps its text.
+Alt+L, or the command `/arrange-start`, starts arrange mode. In the mode you move, stack, add, hide and resize the blocks, with the keys or with the mouse. Typed text does not reach the editor, and the editor keeps its text. The client saves nothing before Enter.
+
+Each pane shows a frame in a color of its own, and its text is dim. Two panes that touch have two colors, while one of the six colors is free. The frame covers the outer cells of the pane, so no pane moves or changes its size when the mode starts. A pane with fewer than three rows or five columns has no frame.
+
+Each pane shows the mark of its block in its center. The mark is the key that picks the block, in uppercase. By default the marks are the letters from `a` to `z` without `h`, `j`, `k` and `l`, in the order of the screen. A large pane shows a large mark, and a small pane shows the mark as a badge of one row. A stack shows the mark of each of its blocks in its title row, before the name of the block. The 23rd block and each later block have no default key, so they have no mark. You can still click such a block.
+
+This picture shows the mode after the key `c` picked the block `notices`:
+
+```text
+[◀lp▲a/aria] beta/bryn                 A  ◆                                ▼  ▶
+───────────────────────────────────────────────────────┬────────────────────────
+[main]                                                 │[notices]
+┌──────────────────────────▲──────────────────────────┐│┏━━━━━━━━━━▲━━━━━━━━━━━┓
+│                                                     ││┃                      ┃
+│                                                     ││┃                      ┃
+│                                                     ││┃                      ┃
+│                                                     ││┃                      ┃
+│                                                     ││┃                      ┃
+│                      ▀██▀▀█▄                        ││┃        ▄█▀▀█▄        ┃
+◀                       ██▄▄█▀                        ▶│◀       ██             ┃
+│                       ██  ██                        ││┃       ▀█▄  ▄▄        ┃
+│                      ▀▀▀▀▀▀   ◆                     ││┃         ▀▀▀▀         ┃
+│                                                     ││┃                      ┃
+│                                                     ││┃                      ┃
+│                                                     ││┃                      ┃
+│                                                     ││┃                      ┃
+│                                                     ││┃                      ┃
+└──────────────────────────▼──────────────────────────┘│┗━━━━━━━━━━▼━━━━━━━━━━━┛
+───────────────────────────────────────────────────────┴────────────────────────
+ ◀  ▲                                  D  ◆                                ▼  ▶
+────────────────────────────────────────────────────────────────────────────────
+a◀ph▲/aria                             E  ◆                                ▼  ▶
+ C notices  h/j/k/l move · mark onto · </> size · - hide · esc drop
+```
+
+The frame of the picked pane has heavy lines, and the mark of the picked block is reversed. In a stack, that is the mark of the block in the title row, if another block is in front. If you name a second block, its frame has double lines.
+
+#### Move a block with the keys
+
+A move takes two keys or three.
+
+- With two keys, press the mark of a block, then `h`, `j`, `k` or `l`. The block moves left, down, up or right, past the pane that touches it on that side. If no pane is on that side, the last row says so.
+- With three keys, press the mark of a block, then the mark of a second block, then `h`, `j`, `k` or `l`. The first block goes to that side of the second block. The key `=` puts the first block in the pane of the second block, as a stack.
+
+The arrow keys do what `h`, `j`, `k` and `l` do.
 
 | Key | Result |
 |---|---|
-| A letter | Picks that block |
-| A second letter, then an arrow | Places the picked block on that side of the second block |
-| A second letter, then `=` | Puts the picked block in the pane of the second block, as a stack |
+| A mark | Picks that block. With a block picked, it names the second block |
+| `h`, `j`, `k`, `l` or an arrow | Moves the picked block left, down, up or right, past its neighbor or beside the second block |
+| `=` | Puts the picked block in the pane of the second block, as a stack |
 | `>` and `<` | Make the picked block 5 percent larger or smaller |
 | `-` | Hides the picked block |
-| `+` | Lists the blocks that the layout can take. A letter of the list picks one |
+| `+` | Lists the blocks that the layout can take. A mark of the list picks one. A new block needs a second block before it moves |
 | Ctrl+Z | Takes back the last change of the mode |
 | Enter | Saves the layout and leaves the mode |
 | Esc | Drops the pick. With no pick, it restores the layout and leaves the mode |
 
 These are the default keys. The table `[keys.arrange]` of a client layer changes them. The guide [The client configuration](/guides/client/) describes the table and its entries.
 
-You can also drag a block onto another block. A release near an edge places it on that side, and a release in the middle makes a stack. The part where the block lands shows a mark while the button is down.
+#### Move a block with the mouse
 
-The client saves nothing before Enter. If the layout rules refuse a move, the screen stays, and the last row shows the reason. If the configuration changes while arrange mode is on, the mode ends with no save.
+A click in a pane picks the block in front of it. A click on a mark or a name in a title row picks that block. A click in the pane of the picked block ends the pick, and a click in another pane picks the block of that pane.
+
+While a block is picked, each pane shows touch points:
+
+- The arrows `▲`, `▼`, `◀` and `▶` are in the middle of the four sides of a frame. A pane with no frame shows them in its first row, if it has 18 columns or more. A click on an arrow of another pane places the picked block on that side of the block of that pane. The picked pane shows an arrow only on a side with a neighbor, and a click on it moves the block past that neighbor.
+- The stack point `◆` is two cells after the mark of each other pane. A click on it puts the picked block in that pane, as a stack.
+
+A click on the cell beside a touch point, in the same row, counts as a click on the point. When the mouse is over a touch point, the point is reversed, and so is the part of the screen where the block lands.
+
+You can also drag a block onto another block. The drag moves the block in front of the pane where it starts. A drag that starts on a name of a title row moves that block, if the title row has no rule above it. A release near an edge places the block on that side, and a release in the middle makes a stack. The part where the block lands is reversed while the button is down.
+
+A drag of a rule, a divider or a title row changes a size in the mode too. The rule under the mouse lights up. If you press a key of the mode during the drag, the drag ends at that size. The mode saves the new size only when you press Enter. Ctrl+Z takes the whole drag back, and Esc restores the size with the rest of the layout.
+
+If you start the mode while you drag a border outside it, the drag ends first. The client saves the size on the screen, and the mode starts from that layout.
+
+#### The last row
+
+The last row names the state and the keys that work now. It starts with a label: `ARRANGE` with no pick, `ADD` for the list of blocks, or the mark and the id of the picked block. With a second block, the label names both blocks, such as `D editor → B main`. Then come the parts, each with its keys and a word:
+
+```text
+ ARRANGE  mark pick · + add · enter save · esc cancel
+```
+
+After the first change, the row also shows the part `ctrl+z undo`. If a block of the screen has a pick slot with no key, the row names the entry of the first such slot, such as `arrange-pick-2 no key`. On a narrow screen the row drops parts from its end, and it keeps the parts of save and cancel.
+
+A click on a part runs it. So `add`, `undo`, `save` and `cancel` work with the mouse alone, and a click on a block of the list of `+` picks that block. In a part with several keys, such as `</> size`, click the key that you want.
+
+If the layout rules refuse a change, the screen stays, and the last row shows the reason until the next key or click. If the configuration changes while arrange mode is on, the mode ends with no save.
 
 ### Where a change is saved
 

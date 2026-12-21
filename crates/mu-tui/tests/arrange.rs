@@ -1,11 +1,14 @@
 //! Arrange mode: the keys, the letters and the drag.
 
-use mu_proto::GetClientConfigResponse;
+use mu_proto::{Binding, GetClientConfigResponse};
+use mu_tui::arrange_view::{FrameKind, Hit, PointKind, overlay};
+use mu_tui::probe::Outcome;
 use mu_tui::view;
+use proptest::prelude::*;
 use ratatui::Terminal;
 use ratatui::backend::TestBackend;
-use ratatui::buffer::Buffer;
-use ratatui::style::Modifier;
+use ratatui::buffer::{Buffer, Cell};
+use ratatui::style::{Color, Modifier};
 use termina::Event as TermEvent;
 use termina::event::{KeyCode, KeyEvent, Modifiers, MouseButton, MouseEvent, MouseEventKind};
 
@@ -49,10 +52,132 @@ fn laptop_with(lines: &[&str]) -> Client {
     app
 }
 
-fn draw_sized(app: &mut Client, width: u16) -> Buffer {
-    let mut terminal = Terminal::new(TestBackend::new(width, 24)).unwrap();
+/// Two worlds on the device `laptop`, on a terminal with 24-bit colors. `lines` is the layout,
+/// or the built-in layout `default` with none. `bound` holds the pairs of a key name and an entry
+/// of `[keys.arrange]`, and `theme` the pairs of a field of a part and its value, as a layer of
+/// `[theme]` sets them.
+fn laptop_set(lines: Option<&[&str]>, bound: &[(&str, &str)], theme: &[(&str, &str)]) -> Client {
+    let mut app = laptop();
+    truecolor(&mut app);
+    let mut reply = lines.map_or_else(
+        || GetClientConfigResponse {
+            revision: "set".to_owned(),
+            echo: "dim".to_owned(),
+            theme: support::builtin_theme(),
+            ..Default::default()
+        },
+        mine_config,
+    );
+    reply.revision = format!("{lines:?} {bound:?} {theme:?}");
+    reply.arrange_bindings = bound
+        .iter()
+        .map(|(key, entry)| Binding {
+            key: (*key).to_owned(),
+            entry: (*entry).to_owned(),
+            ..Default::default()
+        })
+        .collect();
+    for (field, value) in theme {
+        reply.theme.insert((*field).to_owned(), (*value).to_owned());
+    }
+    app.apply_config(reply);
+    draw(&mut app);
+    app
+}
+
+/// Tells `app` that its terminal draws 24-bit colors, as `COLORTERM` does for a client.
+fn truecolor(app: &mut Client) {
+    let outcome = Outcome {
+        truecolor: true,
+        complete: true,
+        measured: true,
+        ..Outcome::default()
+    };
+    assert_eq!(update(app, Msg::Probe(outcome)), []);
+}
+
+/// The cell of `column` and `row`, both from 1 as a scenario counts them.
+fn at(buffer: &Buffer, column: u16, row: u16) -> &Cell {
+    &buffer[(column - 1, row - 1)]
+}
+
+/// The text of the cells of `row` in `columns`, all from 1.
+fn text_at(buffer: &Buffer, row: u16, columns: std::ops::RangeInclusive<u16>) -> String {
+    columns
+        .map(|column| at(buffer, column, row).symbol())
+        .collect()
+}
+
+/// The text of each row of `buffer`.
+fn rows_of(buffer: &Buffer) -> Vec<String> {
+    (1..=buffer.area.height)
+        .map(|row| text_at(buffer, row, 1..=buffer.area.width))
+        .collect()
+}
+
+/// The characters of the corners of a frame.
+const CORNERS: [char; 12] = ['┌', '┐', '└', '┘', '┏', '┓', '┗', '┛', '╔', '╗', '╚', '╝'];
+
+/// The characters of a large mark other than a space.
+const BLOCKS: [&str; 3] = ["▀", "▄", "█"];
+
+/// Whether the cell is one of [`BLOCKS`].
+fn is_block(cell: &Cell) -> bool {
+    BLOCKS.contains(&cell.symbol())
+}
+
+/// The cells of the rows `rows` in the columns `columns`, all from 1.
+fn cells(
+    buffer: &Buffer,
+    rows: std::ops::RangeInclusive<u16>,
+    columns: std::ops::RangeInclusive<u16>,
+) -> Vec<&Cell> {
+    rows.flat_map(|row| columns.clone().map(move |column| at(buffer, column, row)))
+        .collect()
+}
+
+/// The cells of the pane of `id` in arrange mode.
+fn pane_cells<'a>(app: &Client, buffer: &'a Buffer, id: &str) -> Vec<&'a Cell> {
+    let (x, y, width, height) = area_of(app, id);
+    cells(buffer, y + 1..=y + height, x + 1..=x + width)
+}
+
+/// Whether the cell is reversed.
+fn reversed(cell: &Cell) -> bool {
+    cell.modifier.contains(Modifier::REVERSED)
+}
+
+const BLUE: Color = Color::Rgb(97, 175, 239);
+const YELLOW: Color = Color::Rgb(229, 192, 123);
+const PURPLE: Color = Color::Rgb(198, 120, 221);
+const GREEN: Color = Color::Rgb(152, 195, 121);
+const CYAN: Color = Color::Rgb(86, 182, 194);
+const RED: Color = Color::Rgb(224, 108, 117);
+
+/// The first cell of a badge in the pane of `id`: the cell before the mark `mark`.
+fn badge<'a>(app: &Client, buffer: &'a Buffer, id: &str, mark: &str) -> &'a Cell {
+    let (x, y, width, height) = area_of(app, id);
+    let text = format!(" {mark} ");
+    (y + 1..=y + height)
+        .find_map(|row| {
+            let at_column = text_at(buffer, row, x + 1..=x + width).find(&text)?;
+            let column = text_at(buffer, row, x + 1..=x + width)[..at_column]
+                .chars()
+                .count();
+            Some(at(buffer, x + 1 + u16::try_from(column).unwrap(), row))
+        })
+        .unwrap_or_else(|| panic!("no badge {mark} in {id}: {:#?}", rows_of(buffer)))
+}
+
+/// A screen of `width` columns and `height` rows.
+fn draw_at(app: &mut Client, width: u16, height: u16) -> Buffer {
+    let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
     terminal.draw(|frame| view(app, frame)).unwrap();
     terminal.backend().buffer().clone()
+}
+
+fn draw_sized(app: &mut Client, width: u16) -> Buffer {
+    draw_at(app, width, 24)
 }
 
 /// An 80 by 24 screen.
@@ -88,9 +213,20 @@ fn keys(app: &mut Client, keys: &str) {
 
 /// Starts arrange mode with Alt+L.
 fn arrange(app: &mut Client) {
+    arrange_at(app, 80, 24);
+}
+
+/// Starts arrange mode with Alt+L on a screen of `width` columns and `height` rows.
+fn arrange_at(app: &mut Client, width: u16, height: u16) -> Buffer {
+    draw_at(app, width, height);
     assert_eq!(key(app, KeyCode::Char('l'), Modifiers::ALT), []);
     assert!(app.arranges());
-    draw(app);
+    draw_at(app, width, height)
+}
+
+/// The text of the last row of an 80 by 24 screen.
+fn last_row(app: &mut Client) -> String {
+    rows(app)[23].clone()
 }
 
 fn mouse(app: &mut Client, kind: MouseEventKind, column: u16, row: u16) -> Vec<Effect> {
@@ -131,17 +267,14 @@ const NOTICES_BELOW: &[&str] = &[
 fn the_letters() {
     let mut app = laptop();
     arrange(&mut app);
-    let rows = rows(&mut app);
-    // The keys of the mode take row 23, so the statusline is on row 22, the editor on row 20,
+    let buffer = draw(&mut app);
+    // The keys of the mode take row 24, so the statusline is on row 23, the editor on row 21,
     // and a rule is on each row between two blocks.
-    assert!(rows[0].starts_with('A'), "{rows:?}");
-    assert!(rows[2].starts_with('B'), "{rows:?}");
-    assert!(rows[20].starts_with('C'), "{rows:?}");
-    assert!(rows[22].starts_with('D'), "{rows:?}");
-    assert!(
-        rows[23].starts_with("enter save  esc cancel  a-z pick"),
-        "{rows:?}"
-    );
+    let badges = [1, 21, 23].map(|row| text_at(&buffer, row, 39..=41));
+    assert_eq!(badges, [" A ", " C ", " D "], "{:#?}", rows_of(&buffer));
+    assert!(pane_cells(&app, &buffer, "main").into_iter().any(is_block));
+    let last = text_at(&buffer, 24, 1..=80);
+    assert!(last.contains("enter") && last.contains("esc"), "{last}");
 }
 
 #[test]
@@ -161,7 +294,11 @@ fn events_still_show_in_arrange_mode() {
     arrange(&mut app);
     update(&mut app, game("alpha/aria", "A bell rings."));
     let rows = rows(&mut app);
-    assert!(rows.iter().any(|row| row == "A bell rings."), "{rows:?}");
+    // The frame of the pane covers the first column of the line.
+    assert!(
+        rows.iter().any(|row| row.contains(" bell rings.")),
+        "{rows:?}"
+    );
 }
 
 #[test]
@@ -180,9 +317,26 @@ fn the_tabs_go_below_the_output() {
         ]
     );
     let rows = rows(&mut app);
-    // The tabs are above the rule over the editor, with the letter of the block on their
-    // first cell.
+    // The tabs are above the rule over the editor.
     assert!(rows[18].contains("alpha/aria]"), "{rows:?}");
+}
+
+#[test]
+fn the_key_j_places_below() {
+    let mut app = laptop();
+    arrange(&mut app);
+    keys(&mut app, "abj");
+    let rows = rows(&mut app);
+    let tabs = rows
+        .iter()
+        .position(|row| row.contains("alpha/aria]"))
+        .expect("the row of the tabs");
+    let (_, output, _, _) = area_of(&app, "main");
+    let (_, editor, _, _) = area_of(&app, "editor");
+    assert!(
+        usize::from(output) < tabs && tabs < usize::from(editor),
+        "{rows:?}"
+    );
 }
 
 #[test]
@@ -196,12 +350,107 @@ fn a_refused_stack() {
 }
 
 #[test]
+fn past_the_neighbor_on_the_left() {
+    let mut app = laptop_with(sidebar_lines());
+    arrange(&mut app);
+    keys(&mut app, "ch");
+    let lines = app.layout().lines();
+    assert!(
+        lines
+            .iter()
+            .any(|line| line.starts_with("output as notices left of main")),
+        "{lines:?}"
+    );
+    // With no pick, `-` hides nothing.
+    keys(&mut app, "-");
+    assert_eq!(app.layout().lines(), lines);
+}
+
+#[test]
+fn the_neighbor_with_the_longer_edge() {
+    let mut app = laptop_with(sidebar_lines());
+    arrange(&mut app);
+    // The tabs lie along 55 columns of `main` and along 24 columns of `notices`.
+    keys(&mut app, "aj");
+    let lines = app.layout().lines();
+    assert!(lines.contains(&"tabs below main".to_owned()), "{lines:?}");
+    // The editor lies along more columns of `side` than of `main`, and `main` has the lower
+    // slot. So the count of the cells decides, and not the slot.
+    let mut app = laptop_with(&[
+        "output",
+        "output as side right of main, 70%",
+        "editor at bottom",
+    ]);
+    arrange(&mut app);
+    let (main, side) = (area_of(&app, "main"), area_of(&app, "side"));
+    assert!(side.2 > main.2, "{main:?} {side:?}");
+    keys(&mut app, "ck");
+    let lines = app.layout().lines();
+    assert!(lines.contains(&"editor above side".to_owned()), "{lines:?}");
+}
+
+#[test]
+fn two_neighbors_with_the_same_edge() {
+    let mut app = laptop_with(&["output", "output as side right of main", "editor at bottom"]);
+    arrange_at(&mut app, 81, 24);
+    let (main, side) = (area_of(&app, "main"), area_of(&app, "side"));
+    assert_eq!(main.2, side.2, "{main:?} {side:?}");
+    keys(&mut app, "ck");
+    let lines = app.layout().lines();
+    assert!(lines.contains(&"editor above main".to_owned()), "{lines:?}");
+}
+
+#[test]
+fn no_neighbor_on_that_side() {
+    let mut app = laptop_with(sidebar_lines());
+    arrange(&mut app);
+    keys(&mut app, "cl");
+    assert_eq!(app.layout().lines(), support::sidebar_place());
+    // The row is the reason alone. The label of the pick also holds `notices`, so the test
+    // reads the words of the reason.
+    let row = last_row(&mut app);
+    assert_eq!(row.trim(), "no pane is right of notices");
+}
+
+#[test]
+fn a_new_block_has_no_neighbor() {
+    let lines = ["output", "editor below main"];
+    let mut app = laptop_with(&lines);
+    arrange(&mut app);
+    // The list gives the statusline the mark F.
+    keys(&mut app, "+fj");
+    assert_eq!(app.layout().lines(), lines);
+    // The row is the reason alone. The label of the pick also holds `statusline`, so the test
+    // reads the words of the reason.
+    let row = last_row(&mut app);
+    assert!(
+        row.contains("statusline is a new block") && !row.starts_with(" F statusline"),
+        "{row}"
+    );
+}
+
+#[test]
+fn an_arrow_key_still_moves() {
+    let mut app = laptop_with(sidebar_lines());
+    arrange(&mut app);
+    keys(&mut app, "c");
+    key(&mut app, KeyCode::Left, Modifiers::NONE);
+    let lines = app.layout().lines();
+    assert!(
+        lines
+            .iter()
+            .any(|line| line.starts_with("output as notices left of main")),
+        "{lines:?}"
+    );
+}
+
+#[test]
 fn add_the_statusline() {
     let mut app = laptop_with(&["output", "editor below main"]);
     arrange(&mut app);
     keys(&mut app, "+");
     let listed = rows(&mut app)[23].clone();
-    assert!(listed.contains("f statusline"), "{listed}");
+    assert!(listed.contains("F statusline"), "{listed}");
     keys(&mut app, "fb");
     key(&mut app, KeyCode::Down, Modifiers::NONE);
     assert_eq!(app.layout().lines()[2], "statusline below editor");
@@ -372,8 +621,8 @@ fn a_drag_to_the_middle_stacks() {
 }
 
 #[test]
-fn the_drop_part_is_marked() {
-    let mut app = laptop_with(NOTICES_BELOW);
+fn the_part_where_the_block_lands() {
+    let mut app = laptop_set(Some(NOTICES_BELOW), &[], &[]);
     arrange(&mut app);
     let (x, y, width, height) = area_of(&app, "main");
     let (from_x, from_y, from_width, from_height) = area_of(&app, "notices");
@@ -383,20 +632,19 @@ fn the_drop_part_is_marked() {
         from_x + from_width / 2,
         from_y + from_height / 2,
     );
-    let target = (x + width - 1, y + height / 2);
     mouse(
         &mut app,
         MouseEventKind::Drag(MouseButton::Left),
-        target.0,
-        target.1,
+        x + width - 1,
+        y + height / 2,
     );
     let buffer = draw(&mut app);
-    let marked =
-        |column: u16, row: u16| buffer[(column, row)].modifier.contains(Modifier::REVERSED);
-    // The right third of the pane has the mark, and its middle has none.
-    assert!(marked(target.0, target.1));
-    assert!(marked(x + width - width / 3, y + height / 2));
-    assert!(!marked(x + width / 2, y + height / 2));
+    let third = width / 3;
+    let rows = y + 1..=y + height;
+    let right = cells(&buffer, rows.clone(), x + width - third + 1..=x + width);
+    assert!(right.into_iter().all(reversed), "{:#?}", rows_of(&buffer));
+    let left = cells(&buffer, rows, x + 1..=x + third);
+    assert!(!left.into_iter().any(reversed), "{:#?}", rows_of(&buffer));
 }
 
 const ANCHORED: &[&str] = &[
@@ -714,48 +962,42 @@ fn none_on_a_modified_key_does_not_fall_back() {
 
 #[test]
 fn a_rebound_pick_key_moves_the_mark() {
-    let mut app = laptop_keys(&[("f2", "arrange-pick-2"), ("b", "none")]);
+    let mut app = laptop_keys(&[("f2", "arrange-pick-1"), ("a", "none")]);
     arrange(&mut app);
-    let rows = rows(&mut app);
-    assert!(rows[2].starts_with("F2"), "{rows:?}");
+    let buffer = draw(&mut app);
+    assert_eq!(
+        text_at(&buffer, 1, 39..=42),
+        " F2 ",
+        "{:#?}",
+        rows_of(&buffer)
+    );
 }
 
 #[test]
 fn a_slot_with_no_key_shows_no_mark() {
     let mut app = laptop_keys(&[("b", "none")]);
     arrange(&mut app);
-    let rows = rows(&mut app);
+    let buffer = draw(&mut app);
+    let output = pane_cells(&app, &buffer, "main");
+    assert_eq!(
+        (at(&buffer, 1, 3).symbol(), text_at(&buffer, 1, 39..=41)),
+        ("┌", " A ".to_owned())
+    );
     assert!(
-        rows[0].starts_with('A') && rows[2].starts_with("Welcome"),
-        "{rows:?}"
+        !output
+            .iter()
+            .any(|cell| is_block(cell) || reversed(cell) || cell.symbol() == "B"),
+        "{:#?}",
+        rows_of(&buffer)
     );
 }
 
 #[test]
 fn the_last_row_follows_a_rebind() {
-    let mut app = laptop();
+    let mut app = laptop_keys(&[("s", "arrange-save"), ("enter", "none")]);
     arrange(&mut app);
-    let default = rows(&mut app)[23].clone();
-    key(&mut app, KeyCode::Escape, Modifiers::NONE);
-    support::bind_keys(
-        &mut app,
-        &[(
-            mu_config::KeyContext::Arrange,
-            &[
-                ("s", "arrange-save"),
-                ("enter", "none"),
-                ("f2", "arrange-pick-2"),
-            ],
-        )],
-    );
-    arrange(&mut app);
-    let rebound = rows(&mut app)[23].clone();
-    assert!(
-        default.contains("a-z pick")
-            && rebound.starts_with("s save  esc cancel  marks pick")
-            && !rebound.contains("enter"),
-        "{default} / {rebound}"
-    );
+    let row = last_row(&mut app);
+    assert!(row.contains("s save") && !row.contains("enter"), "{row}");
 }
 
 #[test]
@@ -764,7 +1006,7 @@ fn the_pick_row_follows_a_rebind() {
     arrange(&mut app);
     keys(&mut app, "a");
     let row = rows(&mut app)[23].clone();
-    assert!(row.contains("q drops") && !row.contains("esc"), "{row}");
+    assert!(row.contains("q drop") && !row.contains("esc"), "{row}");
 }
 
 #[test]
@@ -934,9 +1176,8 @@ fn hide_main_in_arrange_mode() {
         "output as notices right of main",
     ]);
     arrange(&mut app);
-    let (x, y, _, _) = area_of(&app, "main");
-    let letter = draw(&mut app)[(x, y)].symbol().to_lowercase();
-    keys(&mut app, &format!("{letter}-"));
+    // The pane of `main` has the first slot.
+    keys(&mut app, "a-");
     assert!(
         mu_tui::solved_now(&app).pane_of(&block("main")).is_none(),
         "{:?}",
@@ -945,4 +1186,1856 @@ fn hide_main_in_arrange_mode() {
     let effects = key(&mut app, KeyCode::Escape, Modifiers::NONE);
     assert_eq!(effects, []);
     assert!(mu_tui::solved_now(&app).pane_of(&block("main")).is_some());
+}
+
+#[test]
+fn the_frame_of_the_output() {
+    let mut app = laptop();
+    arrange(&mut app);
+    let buffer = draw(&mut app);
+    let rows = rows_of(&buffer);
+    let corners = [(1, 3), (80, 3), (1, 19), (80, 19)]
+        .map(|(column, row)| at(&buffer, column, row).symbol().to_owned());
+    assert_eq!(corners, ["┌", "┐", "└", "┘"], "{rows:#?}");
+    for row in [1, 21] {
+        let text = &rows[row - 1];
+        assert!(!text.contains(CORNERS) && !text.contains('│'), "{text}");
+    }
+    for row in [2, 20] {
+        assert_eq!(rows[row - 1], "─".repeat(80));
+    }
+    // The frame takes no cell from a pane.
+    assert_eq!(area_of(&app, "main"), (0, 2, 80, 17));
+}
+
+#[test]
+fn the_frame_of_the_picked_pane() {
+    let mut app = laptop();
+    arrange(&mut app);
+    keys(&mut app, "b");
+    let buffer = draw(&mut app);
+    assert_eq!(
+        (at(&buffer, 1, 3).symbol(), at(&buffer, 80, 19).symbol()),
+        ("┏", "┛")
+    );
+}
+
+#[test]
+fn the_frame_of_the_second_block() {
+    let mut app = laptop_with(sidebar_lines());
+    arrange(&mut app);
+    keys(&mut app, "ab");
+    let buffer = draw(&mut app);
+    let rows = rows_of(&buffer);
+    assert!(
+        rows[2].starts_with("[main]") && !rows[2].contains(CORNERS),
+        "{rows:#?}"
+    );
+    let corners = [1, 55, 57].map(|column| at(&buffer, column, 4).symbol().to_owned());
+    assert_eq!(corners, ["╔", "╗", "┌"], "{rows:#?}");
+}
+
+/// A stack of `main` and `notices` above the editor.
+const STACK: &[&str] = &["output", "output as notices with main", "editor below main"];
+
+#[test]
+fn the_frame_below_a_title_row() {
+    let mut app = laptop_with(STACK);
+    arrange(&mut app);
+    let buffer = draw(&mut app);
+    let title = text_at(&buffer, 1, 1..=80);
+    assert!(
+        title.contains("[main]") && title.contains("notices") && !title.contains(CORNERS),
+        "{title}"
+    );
+    assert_eq!(at(&buffer, 1, 2).symbol(), "┌");
+}
+
+#[test]
+fn a_pane_of_three_rows_has_a_frame() {
+    let mut app = laptop();
+    let buffer = arrange_at(&mut app, 80, 10);
+    assert_eq!(
+        (at(&buffer, 1, 3).symbol(), at(&buffer, 1, 5).symbol()),
+        ("┌", "└"),
+        "{:#?}",
+        rows_of(&buffer)
+    );
+}
+
+#[test]
+fn a_pane_of_two_rows_has_no_frame() {
+    let mut app = laptop();
+    let buffer = arrange_at(&mut app, 80, 9);
+    let rows = rows_of(&buffer);
+    assert!(!rows.iter().any(|row| row.contains(CORNERS)), "{rows:#?}");
+    assert_eq!(text_at(&buffer, 3, 39..=41), " B ", "{rows:#?}");
+}
+
+#[test]
+fn the_frame_goes_away() {
+    let mut app = laptop();
+    arrange(&mut app);
+    key(&mut app, KeyCode::Escape, Modifiers::NONE);
+    let rows = rows(&mut app);
+    assert!(!rows.iter().any(|row| row.contains(CORNERS)), "{rows:#?}");
+}
+
+/// The client of [`laptop_set`] with the built-in layout, after the game sent `lines` more.
+fn laptop_lines(lines: &[&str]) -> Client {
+    let mut app = laptop_set(None, &[], &[]);
+    for line in lines {
+        update(&mut app, game("alpha/aria", line));
+    }
+    app
+}
+
+/// The cells of `text` in the first row of `buffer` that holds it.
+fn cells_of<'a>(buffer: &'a Buffer, text: &str) -> Vec<&'a Cell> {
+    (1..=buffer.area.height)
+        .find_map(|row| {
+            let line = text_at(buffer, row, 1..=buffer.area.width);
+            let start = u16::try_from(line[..line.find(text)?].chars().count()).unwrap();
+            let end = start + u16::try_from(text.chars().count()).unwrap();
+            Some(cells(buffer, row..=row, start + 1..=end))
+        })
+        .unwrap_or_else(|| panic!("no {text}: {:#?}", rows_of(buffer)))
+}
+
+fn dim(cell: &Cell) -> bool {
+    cell.modifier.contains(Modifier::DIM)
+}
+
+#[test]
+fn a_line_of_a_world() {
+    // The line `Welcome, aria.` of the client is the second line of three.
+    let mut app = Client::new(["alpha/aria".to_owned()]);
+    app = support::clocked(app).with_device("laptop");
+    truecolor(&mut app);
+    update(&mut app, game("alpha/aria", "one"));
+    update(&mut app, game("alpha/aria", "Welcome, aria."));
+    update(&mut app, game("alpha/aria", "three"));
+    arrange(&mut app);
+    let buffer = draw(&mut app);
+    assert!(cells_of(&buffer, "aria.").into_iter().all(dim));
+    let corner = at(&buffer, 1, 3);
+    assert!(corner.symbol() == "┌" && !dim(corner));
+    key(&mut app, KeyCode::Escape, Modifiers::NONE);
+    let buffer = draw(&mut app);
+    assert!(!cells_of(&buffer, "aria.").into_iter().any(dim));
+}
+
+#[test]
+fn a_layer_changes_one_field_of_a_part() {
+    let mut app = laptop_set(None, &[], &[("arrange-pane-2.italic", "true")]);
+    arrange(&mut app);
+    let buffer = draw(&mut app);
+    let frame = cells(&buffer, 3..=3, 1..=80);
+    assert!(
+        frame
+            .iter()
+            .all(|cell| cell.fg == YELLOW && cell.modifier.contains(Modifier::ITALIC)),
+        "{:?}",
+        frame[0]
+    );
+}
+
+#[test]
+fn the_text_of_a_game_keeps_its_color() {
+    let mut app = laptop_lines(&["\x1b[31mred text\x1b[0m", "three"]);
+    arrange(&mut app);
+    let buffer = draw(&mut app);
+    // The frame of the pane covers the first column of the line.
+    let line = cells_of(&buffer, "ed text");
+    assert!(
+        line.iter().all(|cell| dim(cell) && cell.fg == Color::Red),
+        "{:?}",
+        line[0]
+    );
+}
+
+#[test]
+fn a_badge_in_a_pane_of_one_row() {
+    let mut app = laptop_set(None, &[], &[]);
+    arrange(&mut app);
+    let buffer = draw(&mut app);
+    assert_eq!(text_at(&buffer, 1, 39..=41), " A ");
+    for cell in cells(&buffer, 1..=1, 39..=41) {
+        assert!(
+            cell.modifier.contains(Modifier::BOLD) && reversed(cell) && cell.fg == BLUE,
+            "{cell:?}"
+        );
+    }
+    assert!(!reversed(at(&buffer, 38, 1)) && !reversed(at(&buffer, 42, 1)));
+}
+
+/// Makes sure that the cells of `rows` and `columns` hold a large mark: only spaces and
+/// [`BLOCKS`], and one of the blocks at least.
+fn assert_large(
+    buffer: &Buffer,
+    rows: std::ops::RangeInclusive<u16>,
+    columns: std::ops::RangeInclusive<u16>,
+) {
+    let mark = cells(buffer, rows, columns);
+    assert!(
+        mark.iter()
+            .all(|cell| cell.symbol() == " " || is_block(cell))
+            && mark.iter().any(|cell| is_block(cell)),
+        "{:#?}",
+        rows_of(buffer)
+    );
+}
+
+#[test]
+fn a_large_mark() {
+    let mut app = laptop_set(None, &[], &[]);
+    arrange(&mut app);
+    let buffer = draw(&mut app);
+    assert_large(&buffer, 9..=12, 37..=44);
+    assert!(
+        cells(&buffer, 9..=12, 37..=44)
+            .iter()
+            .all(|cell| cell.fg == YELLOW)
+    );
+    // The frame is on the rows 3 and 19 and on the columns 1 and 80.
+    for row in 4..=18 {
+        for column in 2..=79 {
+            let inside = (9..=12).contains(&row) && (37..=44).contains(&column);
+            assert!(
+                inside || !is_block(at(&buffer, column, row)),
+                "{column} {row}"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_large_mark_in_six_rows() {
+    let mut app = laptop();
+    let buffer = arrange_at(&mut app, 80, 13);
+    assert_large(&buffer, 4..=7, 37..=44);
+}
+
+#[test]
+fn a_badge_one_row_short() {
+    let mut app = laptop();
+    let buffer = arrange_at(&mut app, 80, 12);
+    assert_eq!(at(&buffer, 1, 3).symbol(), "┌");
+    assert_eq!(
+        text_at(&buffer, 5, 39..=41),
+        " B ",
+        "{:#?}",
+        rows_of(&buffer)
+    );
+    assert!(!cells(&buffer, 1..=12, 1..=80).into_iter().any(is_block));
+}
+
+#[test]
+fn a_large_mark_in_twelve_columns() {
+    let mut app = laptop_with(&[
+        "output",
+        "output as side right of main, 12",
+        "editor at bottom",
+    ]);
+    arrange(&mut app);
+    let buffer = draw(&mut app);
+    assert_eq!(area_of(&app, "side").2, 12);
+    assert!(
+        pane_cells(&app, &buffer, "side").into_iter().any(is_block),
+        "{:#?}",
+        rows_of(&buffer)
+    );
+}
+
+/// Makes sure that the pane of `id` shows a frame and the badge `mark`, and no large mark. The
+/// pane has a title row.
+fn assert_framed_badge(app: &Client, buffer: &Buffer, id: &str, mark: &str) {
+    let (x, y, _, _) = area_of(app, id);
+    assert_eq!(
+        at(buffer, x + 1, y + 2).symbol(),
+        "┌",
+        "{:#?}",
+        rows_of(buffer)
+    );
+    badge(app, buffer, id, mark);
+    assert!(!pane_cells(app, buffer, id).into_iter().any(is_block));
+}
+
+#[test]
+fn a_badge_one_column_short() {
+    let mut app = laptop_with(&[
+        "output",
+        "output as side right of main, 11",
+        "editor at bottom",
+    ]);
+    arrange(&mut app);
+    let buffer = draw(&mut app);
+    assert_eq!(area_of(&app, "side").2, 11);
+    assert_framed_badge(&app, &buffer, "side", "B");
+}
+
+/// The output `main`, with five outputs in rows right of it.
+const COLUMN: &[&str] = &[
+    "output",
+    "output as b right of main",
+    "output as c below b",
+    "output as d below c",
+    "output as e below d",
+    "output as f below e",
+    "editor at bottom",
+];
+
+/// Six outputs in columns.
+const SIX: &[&str] = &[
+    "output",
+    "output as b right of main",
+    "output as c right of b",
+    "output as d right of c",
+    "output as e right of d",
+    "output as f right of e",
+    "editor at bottom",
+];
+
+#[test]
+fn a_badge_in_a_small_frame() {
+    let mut app = laptop_with(COLUMN);
+    arrange(&mut app);
+    let buffer = draw(&mut app);
+    assert_framed_badge(&app, &buffer, "b", "B");
+}
+
+#[test]
+fn a_mark_of_two_characters() {
+    let mut app = laptop_keys(&[("f2", "arrange-pick-2"), ("b", "none")]);
+    arrange(&mut app);
+    let buffer = draw(&mut app);
+    assert_large(&buffer, 9..=12, 33..=40);
+    assert_large(&buffer, 9..=12, 41..=48);
+    let outside = cells(&buffer, 9..=12, 1..=32)
+        .into_iter()
+        .chain(cells(&buffer, 9..=12, 49..=80));
+    assert!(!{ outside }.any(is_block));
+}
+
+#[test]
+fn a_mark_that_is_not_ascii() {
+    let mut app = laptop_set(None, &[("é", "arrange-pick-2"), ("b", "none")], &[]);
+    arrange(&mut app);
+    let buffer = draw(&mut app);
+    assert_eq!(
+        text_at(&buffer, 11, 39..=41),
+        " É ",
+        "{:#?}",
+        rows_of(&buffer)
+    );
+    assert!(cells(&buffer, 11..=11, 39..=41).into_iter().all(reversed));
+    assert!(!reversed(at(&buffer, 42, 11)));
+}
+
+#[test]
+fn the_badge_of_the_picked_block() {
+    let mut app = laptop();
+    arrange(&mut app);
+    keys(&mut app, "a");
+    assert_eq!(text_at(&draw(&mut app), 1, 39..=41), "┃A┃");
+    keys(&mut app, "c");
+    assert_eq!(text_at(&draw(&mut app), 21, 39..=41), "║C║");
+}
+
+#[test]
+fn two_blocks_of_a_stack() {
+    let mut app = laptop_with(STACK);
+    arrange(&mut app);
+    let buffer = draw(&mut app);
+    let title = text_at(&buffer, 1, 1..=80);
+    assert!(
+        title.contains("A [main]") && title.contains("B notices"),
+        "{title}"
+    );
+    // One large mark is one character of 8 columns and 4 rows.
+    let (_, y, _, height) = area_of(&app, "main");
+    let marked: Vec<(u16, u16)> = (y + 1..=y + height)
+        .flat_map(|row| (1..=80).map(move |column| (column, row)))
+        .filter(|(column, row)| is_block(at(&buffer, *column, *row)))
+        .collect();
+    let columns = marked.iter().map(|(column, _)| *column);
+    let rows = marked.iter().map(|(_, row)| *row);
+    let spans = (
+        columns.clone().max().unwrap() - columns.min().unwrap(),
+        rows.clone().max().unwrap() - rows.min().unwrap(),
+    );
+    assert!(spans.0 < 8 && spans.1 < 4, "{:#?}", rows_of(&buffer));
+}
+
+#[test]
+fn marks_of_more_than_one_character() {
+    let bound = [
+        ("f2", "arrange-pick-1"),
+        ("ctrl+a", "arrange-pick-2"),
+        ("a", "none"),
+        ("b", "none"),
+    ];
+    let mut app = laptop_set(Some(STACK), &bound, &[]);
+    arrange(&mut app);
+    let title = text_at(&draw(&mut app), 1, 1..=80);
+    assert!(
+        title.contains("F2 [main]") && title.contains("CTRL+A notices"),
+        "{title}"
+    );
+}
+
+#[test]
+fn a_pick_slot_bound_to_a_wheel_step() {
+    let mut app = laptop_keys(&[("wheel-up", "arrange-pick-1"), ("a", "none")]);
+    arrange(&mut app);
+    let buffer = draw(&mut app);
+    let rows = rows_of(&buffer);
+    assert!(rows[0].contains(" WHEEL-UP "), "{rows:#?}");
+    assert!(!rows[23].contains("no key"), "{rows:#?}");
+}
+
+#[test]
+fn five_panes() {
+    let mut app = laptop_set(Some(sidebar_lines()), &[], &[]);
+    arrange(&mut app);
+    let buffer = draw(&mut app);
+    let colors = [
+        badge(&app, &buffer, "tabs", "A").fg,
+        at(&buffer, 1, 4).fg,
+        at(&buffer, 57, 4).fg,
+        badge(&app, &buffer, "editor", "D").fg,
+        badge(&app, &buffer, "statusline", "E").fg,
+    ];
+    assert_eq!(colors, [BLUE, YELLOW, PURPLE, GREEN, CYAN]);
+}
+
+/// The color of the frame of the pane of `id`, which has a title row.
+fn frame_color(app: &Client, buffer: &Buffer, id: &str) -> Color {
+    let (x, y, _, _) = area_of(app, id);
+    let corner = at(buffer, x + 1, y + 2);
+    assert!(corner.symbol().contains(CORNERS), "{corner:?}");
+    corner.fg
+}
+
+#[test]
+fn the_seventh_pane_touches_the_first() {
+    let mut app = laptop_set(Some(COLUMN), &[], &[]);
+    arrange(&mut app);
+    let buffer = draw(&mut app);
+    assert_eq!(frame_color(&app, &buffer, "main"), BLUE);
+    assert_eq!(badge(&app, &buffer, "editor", "G").fg, YELLOW);
+}
+
+#[test]
+fn the_seventh_pane_touches_each_color() {
+    let mut app = laptop_set(Some(SIX), &[], &[]);
+    arrange(&mut app);
+    let buffer = draw(&mut app);
+    assert_eq!(badge(&app, &buffer, "editor", "G").fg, BLUE);
+    assert_eq!(frame_color(&app, &buffer, "f"), RED);
+}
+
+#[test]
+fn a_layer_sets_the_part_of_a_pane() {
+    let mut app = laptop_set(None, &[], &[("arrange-pane-1.fg", "\"green\"")]);
+    arrange(&mut app);
+    let buffer = draw(&mut app);
+    assert!(
+        cells(&buffer, 1..=1, 39..=41)
+            .iter()
+            .all(|cell| cell.fg == Color::Green)
+    );
+    assert_eq!(at(&buffer, 1, 3).fg, YELLOW);
+}
+
+#[test]
+fn a_layer_changes_the_badge() {
+    let theme = [
+        ("arrange-badge.reverse", "false"),
+        ("arrange-badge.underline", "true"),
+    ];
+    let mut app = laptop_set(None, &[], &theme);
+    arrange(&mut app);
+    let buffer = draw(&mut app);
+    for cell in cells(&buffer, 1..=1, 39..=41) {
+        assert!(
+            cell.modifier.contains(Modifier::UNDERLINED) && !reversed(cell) && cell.fg == BLUE,
+            "{cell:?}"
+        );
+    }
+}
+
+#[test]
+fn the_large_mark_of_the_picked_block() {
+    let mut app = laptop_set(None, &[], &[]);
+    arrange(&mut app);
+    keys(&mut app, "b");
+    let buffer = draw(&mut app);
+    for cell in cells(&buffer, 9..=12, 37..=44) {
+        assert!(
+            cell.modifier.contains(Modifier::BOLD) && reversed(cell) && cell.fg == YELLOW,
+            "{cell:?}"
+        );
+    }
+}
+
+/// The layouts of the property tests: each built-in layout, and the layouts of the scenarios.
+fn layouts() -> Vec<Vec<&'static str>> {
+    mu_config::layout::BUILT_IN
+        .iter()
+        .map(|layout| layout.lines.to_vec())
+        .chain([sidebar_lines().to_vec(), STACK.to_vec(), COLUMN.to_vec()])
+        .collect()
+}
+
+/// Whether `inner` lies in `outer`.
+fn within(inner: mu_config::layout::Area, outer: mu_config::layout::Area) -> bool {
+    inner.x >= outer.x
+        && inner.y >= outer.y
+        && inner.x + inner.width <= outer.x + outer.width
+        && inner.y + inner.height <= outer.y + outer.height
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(48))]
+    #[test]
+    fn the_overlay_stays_inside_each_pane(
+        layout in 0..layouts().len(),
+        width in mu_tui::MIN_COLUMNS..=200,
+        height in mu_tui::MIN_ROWS..=60,
+        picks in "[a-g]{0,2}",
+    ) {
+        let mut app = laptop_with(&layouts()[layout]);
+        arrange_at(&mut app, width, height);
+        keys(&mut app, &picks);
+        draw_at(&mut app, width, height);
+        let shown = overlay(&app).expect("the mode is on");
+        for pane in &shown.panes {
+            prop_assert!(within(pane.inner, pane.area), "{pane:?}");
+            if let Some(mark) = &pane.mark {
+                prop_assert!(within(mark.area, pane.inner), "{pane:?}");
+            }
+            for mark in &pane.titles {
+                prop_assert!(within(mark.area, pane.area), "{pane:?}");
+            }
+        }
+    }
+}
+
+/// The text of the last row of a screen of `width` columns and 24 rows.
+fn last_row_at(app: &mut Client, width: u16) -> String {
+    let buffer = draw_at(app, width, 24);
+    text_at(&buffer, 24, 1..=width).trim_end().to_owned()
+}
+
+/// The last row with no pick, with the default keys.
+const NO_PICK: &str = " ARRANGE  mark pick · + add · enter save · esc cancel";
+
+/// The layout of the file `bare.toml` of the scenarios.
+const BARE: &[&str] = &["output", "editor below main"];
+
+#[test]
+fn the_row_with_no_pick() {
+    let mut app = laptop();
+    arrange(&mut app);
+    assert_eq!(last_row(&mut app), NO_PICK);
+}
+
+#[test]
+fn the_row_of_a_pick() {
+    let mut app = laptop_with(sidebar_lines());
+    arrange(&mut app);
+    keys(&mut app, "c");
+    assert_eq!(
+        last_row(&mut app),
+        " C notices  h/j/k/l move · mark onto · </> size · - hide · esc drop"
+    );
+}
+
+#[test]
+fn the_row_of_a_second_block() {
+    let mut app = laptop_with(sidebar_lines());
+    arrange(&mut app);
+    keys(&mut app, "db");
+    assert_eq!(
+        last_row(&mut app),
+        " D editor → B main  h/j/k/l side · = stack · esc drop"
+    );
+}
+
+#[test]
+fn a_removed_movement_letter() {
+    let mut app = laptop_keys(&[("h", "none")]);
+    arrange(&mut app);
+    keys(&mut app, "a");
+    let row = last_row(&mut app);
+    assert!(row.contains("left/j/k/l move"), "{row}");
+}
+
+#[test]
+fn the_plus_key() {
+    let mut app = laptop();
+    arrange(&mut app);
+    let row = last_row(&mut app);
+    assert!(row.contains("+ add") && !row.contains("plus"), "{row}");
+}
+
+#[test]
+fn a_part_bound_to_a_wheel_step() {
+    let mut app = laptop_keys(&[("wheel-down", "arrange-save"), ("enter", "none")]);
+    arrange(&mut app);
+    let row = last_row(&mut app);
+    assert!(row.contains("wheel-down save"), "{row}");
+}
+
+#[test]
+fn a_slot_with_no_key() {
+    let mut app = laptop_keys(&[("b", "none")]);
+    arrange(&mut app);
+    let buffer = draw(&mut app);
+    assert_eq!(at(&buffer, 1, 3).symbol(), "┌");
+    let output = pane_cells(&app, &buffer, "main");
+    assert!(!output.iter().any(|cell| is_block(cell) || reversed(cell)));
+    let row = last_row(&mut app);
+    assert!(row.contains("arrange-pick-2 no key"), "{row}");
+    click_pane(&mut app, "main");
+    let row = last_row(&mut app);
+    assert!(
+        row.starts_with(" main ") && row.contains("esc drop"),
+        "{row}"
+    );
+}
+
+#[test]
+fn the_undo_part() {
+    let mut app = laptop();
+    arrange(&mut app);
+    keys(&mut app, "a-");
+    assert_eq!(
+        last_row(&mut app),
+        " ARRANGE  mark pick · + add · ctrl+z undo · enter save · esc cancel"
+    );
+    key(&mut app, KeyCode::Char('z'), Modifiers::CONTROL);
+    let row = last_row(&mut app);
+    assert!(!row.contains("undo"), "{row}");
+}
+
+#[test]
+fn the_list_of_blocks() {
+    let mut app = laptop_with(BARE);
+    arrange(&mut app);
+    keys(&mut app, "+");
+    assert_eq!(
+        last_row(&mut app),
+        " ADD  C tabs · D output · E editor · F statusline · esc cancel"
+    );
+}
+
+#[test]
+fn a_new_block() {
+    let mut app = laptop_with(BARE);
+    arrange(&mut app);
+    keys(&mut app, "+f");
+    assert_eq!(last_row(&mut app), " F statusline  mark onto · esc drop");
+}
+
+#[test]
+fn a_block_of_the_list_with_no_key() {
+    let mut app = laptop_set(Some(BARE), &[("c", "none")], &[]);
+    arrange(&mut app);
+    keys(&mut app, "+");
+    let row = last_row(&mut app);
+    assert!(row.contains(" tabs · D output"), "{row}");
+}
+
+#[test]
+fn the_reason_of_a_refused_change() {
+    let mut app = laptop_set(None, &[], &[]);
+    arrange(&mut app);
+    keys(&mut app, "cb=");
+    let buffer = draw(&mut app);
+    let row = text_at(&buffer, 24, 1..=80);
+    let reason = row.trim();
+    assert!(
+        reason.contains("editor") && !reason.contains("ARRANGE"),
+        "{row}"
+    );
+    let width = u16::try_from(reason.chars().count()).unwrap();
+    for cell in cells(&buffer, 24..=24, 2..=width + 1) {
+        assert_eq!(cell.fg, YELLOW, "{cell:?}");
+    }
+    key(&mut app, KeyCode::Escape, Modifiers::NONE);
+    let after = last_row(&mut app);
+    assert!(!after.contains(reason), "{after}");
+}
+
+#[test]
+fn a_movement_letter_is_no_mark() {
+    let mut app = laptop();
+    arrange(&mut app);
+    keys(&mut app, "h");
+    let shown = overlay(&app).expect("the mode is on");
+    assert!(
+        shown
+            .panes
+            .iter()
+            .all(|pane| pane.frame == Some(FrameKind::Light) || pane.frame.is_none())
+    );
+    let row = last_row(&mut app);
+    assert!(row.starts_with(" ARRANGE"), "{row}");
+}
+
+/// Seven outputs in columns, and the editor.
+const SEVEN: &[&str] = &[
+    "output",
+    "output as b right of main",
+    "output as c right of b",
+    "output as d right of c",
+    "output as e right of d",
+    "output as f right of e",
+    "output as g right of f",
+    "editor at bottom",
+];
+
+#[test]
+fn the_mark_of_the_eighth_block() {
+    let mut app = laptop_with(SEVEN);
+    arrange(&mut app);
+    keys(&mut app, "i");
+    let buffer = draw(&mut app);
+    let (_, y, _, _) = area_of(&app, "editor");
+    let editor = text_at(&buffer, y + 1, 1..=80);
+    assert!(editor.contains("┃I┃"), "{:#?}", rows_of(&buffer));
+    let row = last_row(&mut app);
+    assert!(row.starts_with(" I editor"), "{row}");
+}
+
+/// The color of the built-in part `arrange-row`.
+const GRAY: Color = Color::Rgb(157, 165, 180);
+
+/// The cells of `text` in the last row of an 80 by 24 screen.
+fn row_cells<'a>(buffer: &'a Buffer, text: &str) -> Vec<&'a Cell> {
+    let row = text_at(buffer, 24, 1..=80);
+    let found = row
+        .find(text)
+        .unwrap_or_else(|| panic!("no {text} in {row}"));
+    let start = u16::try_from(row[..found].chars().count()).unwrap();
+    let end = start + u16::try_from(text.chars().count()).unwrap();
+    cells(buffer, 24..=24, start + 1..=end)
+}
+
+#[test]
+fn a_key_name_of_the_last_row() {
+    let mut app = laptop_set(None, &[], &[]);
+    arrange(&mut app);
+    let buffer = draw(&mut app);
+    let colors = |text: &str| -> Vec<Color> {
+        row_cells(&buffer, text)
+            .iter()
+            .map(|cell| cell.fg)
+            .collect()
+    };
+    assert_eq!(colors("enter"), [YELLOW; 5]);
+    assert_eq!(colors("save"), [GRAY; 4]);
+}
+
+#[test]
+fn the_label_of_the_last_row() {
+    let mut app = laptop_set(None, &[], &[]);
+    arrange(&mut app);
+    let buffer = draw(&mut app);
+    for cell in row_cells(&buffer, "ARRANGE") {
+        assert!(
+            cell.modifier.contains(Modifier::BOLD) && reversed(cell) && cell.fg == GRAY,
+            "{cell:?}"
+        );
+    }
+    keys(&mut app, "a");
+    let buffer = draw(&mut app);
+    let label = at(&buffer, 2, 24);
+    assert!(
+        label.symbol() == "A"
+            && label.modifier.contains(Modifier::BOLD)
+            && reversed(label)
+            && label.fg == BLUE,
+        "{label:?}"
+    );
+}
+
+#[test]
+fn a_narrow_screen_with_no_pick() {
+    let mut app = laptop();
+    arrange_at(&mut app, 40, 24);
+    assert_eq!(
+        last_row_at(&mut app, 40),
+        " ARRANGE  enter save · esc cancel"
+    );
+}
+
+#[test]
+fn a_narrow_screen_with_a_pick() {
+    let mut app = laptop();
+    arrange_at(&mut app, 40, 24);
+    keys(&mut app, "a");
+    assert_eq!(
+        last_row_at(&mut app, 40),
+        " A tabs  h/j/k/l move · esc drop"
+    );
+}
+
+#[test]
+fn the_row_at_its_own_width() {
+    let mut app = laptop();
+    arrange_at(&mut app, 53, 24);
+    assert_eq!(last_row_at(&mut app, 53), NO_PICK);
+}
+
+#[test]
+fn one_column_under_the_width_of_the_row() {
+    let mut app = laptop();
+    arrange_at(&mut app, 52, 24);
+    assert_eq!(
+        last_row_at(&mut app, 52),
+        " ARRANGE  mark pick · enter save · esc cancel"
+    );
+}
+
+#[test]
+fn the_undo_part_goes_first() {
+    let mut app = laptop();
+    arrange_at(&mut app, 60, 24);
+    keys(&mut app, "a-");
+    assert_eq!(last_row_at(&mut app, 60), NO_PICK);
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(64))]
+    #[test]
+    fn the_last_row_fits_each_width(
+        width in mu_tui::MIN_COLUMNS..=200,
+        tail in prop::collection::vec(prop::sample::select(vec!['a', 'm', 'z', '0', '9']), 0..mu_config::layout::ID_MAX),
+        // The keys give each form of the row: no pick, a pick, a second block, the list of
+        // blocks, a new block, and the undo part.
+        form in prop::sample::select(vec!["", "a", "c", "ac", "ca", "+", "+d", "+dc", "a-", "c-"]),
+    ) {
+        let id: String = std::iter::once('x').chain(tail).collect();
+        let third = format!("output as {id} below main");
+        let mut app = laptop_with(&["output", "editor below main", &third]);
+        arrange_at(&mut app, width, 24);
+        keys(&mut app, form);
+        draw_at(&mut app, width, 24);
+        let row = overlay(&app).expect("the mode is on").row;
+        prop_assume!(row.reason.is_none());
+        let kept = mu_tui::arrange_view::Row {
+            parts: row.parts.iter().filter(|part| part.keep).cloned().collect(),
+            ..row.clone()
+        };
+        prop_assume!(kept.width() <= width);
+        prop_assert!(row.width() <= width, "{}", row.text());
+        if let Some(last) = row.dropped.last() {
+            prop_assert!(row.width_with(last) > width, "{} + {}", row.text(), last.text());
+        }
+        // The columns of each part are the columns of its text in the row.
+        let text: Vec<char> = row.text().chars().collect();
+        for part in &row.parts {
+            let shown: String = text[usize::from(part.columns.start)..usize::from(part.columns.end)]
+                .iter()
+                .collect();
+            prop_assert_eq!(shown, part.text());
+        }
+    }
+}
+
+/// Presses and releases the left button on the cell of `column` and `row`, both from 1.
+fn click(app: &mut Client, column: u16, row: u16) -> Vec<Effect> {
+    let left = MouseButton::Left;
+    assert_eq!(
+        mouse(app, MouseEventKind::Down(left), column - 1, row - 1),
+        []
+    );
+    mouse(app, MouseEventKind::Up(left), column - 1, row - 1)
+}
+
+/// Moves the mouse onto the cell of `column` and `row`, both from 1, with no button down.
+fn hover(app: &mut Client, column: u16, row: u16) {
+    assert_eq!(mouse(app, MouseEventKind::Moved, column - 1, row - 1), []);
+}
+
+/// Clicks in the pane of `id`, on a cell below its title row that is a hit cell of no touch
+/// point.
+fn click_pane(app: &mut Client, id: &str) {
+    draw(app);
+    let shown = overlay(app).expect("the mode is on");
+    let (x, y, width, height) = area_of(app, id);
+    let cell = (y..y + height)
+        .flat_map(|row| (x..x + width).map(move |column| (column, row)))
+        .find(|(column, row)| matches!(shown.hit(*column, *row), Hit::Pane { .. }))
+        .expect("a cell of the pane is off its points");
+    assert_eq!(click(app, cell.0 + 1, cell.1 + 1), []);
+}
+
+/// The column and the row, both from 1, of the first cell of `text` in the pane of `id`.
+fn find_in(app: &Client, buffer: &Buffer, id: &str, text: &str) -> Option<(u16, u16)> {
+    let (x, y, width, height) = area_of(app, id);
+    (y + 1..=y + height).find_map(|row| {
+        let line = text_at(buffer, row, x + 1..=x + width);
+        let before = line[..line.find(text)?].chars().count();
+        Some((x + 1 + u16::try_from(before).unwrap(), row))
+    })
+}
+
+/// Clicks the touch point `symbol` of the pane of `id`.
+fn click_point(app: &mut Client, id: &str, symbol: &str) -> Vec<Effect> {
+    let buffer = draw(app);
+    let (column, row) = find_in(app, &buffer, id, symbol)
+        .unwrap_or_else(|| panic!("no {symbol} in {id}: {:#?}", rows_of(&buffer)));
+    click(app, column, row)
+}
+
+/// Clicks the first cell of `text` in the last row of an 80 by 24 screen.
+fn click_row(app: &mut Client, text: &str) -> Vec<Effect> {
+    let row = last_row(app);
+    let found = row
+        .find(text)
+        .unwrap_or_else(|| panic!("no {text} in {row}"));
+    let column = u16::try_from(row[..found].chars().count()).unwrap();
+    click(app, column + 1, 24)
+}
+
+/// The characters of the touch points.
+const POINTS: [&str; 5] = ["▲", "▼", "◀", "▶", "◆"];
+
+/// The sidebar layout on a terminal with 24-bit colors, in arrange mode.
+fn sidebar() -> Client {
+    let mut app = laptop_set(Some(sidebar_lines()), &[], &[]);
+    arrange(&mut app);
+    app
+}
+
+/// The symbol of each cell of `cells`, as a column and a row, both from 1.
+fn symbols<const N: usize>(buffer: &Buffer, cells: [(u16, u16); N]) -> [&str; N] {
+    cells.map(|(column, row)| at(buffer, column, row).symbol())
+}
+
+#[test]
+fn no_arrow_before_a_pick() {
+    let mut app = sidebar();
+    let buffer = draw(&mut app);
+    let above = cells(&buffer, 1..=23, 1..=80);
+    assert!(
+        !above.iter().any(|cell| POINTS.contains(&cell.symbol())),
+        "{:#?}",
+        rows_of(&buffer)
+    );
+}
+
+#[test]
+fn the_arrows_of_a_pane_with_a_frame() {
+    let mut app = sidebar();
+    keys(&mut app, "c");
+    let buffer = draw(&mut app);
+    assert_eq!(
+        symbols(&buffer, [(28, 4), (28, 19), (1, 11), (55, 11)]),
+        ["▲", "▼", "◀", "▶"],
+        "{:#?}",
+        rows_of(&buffer)
+    );
+}
+
+#[test]
+fn the_arrows_of_a_pane_of_one_row() {
+    let mut app = sidebar();
+    keys(&mut app, "c");
+    let buffer = draw(&mut app);
+    assert_eq!(
+        symbols(&buffer, [(2, 1), (5, 1), (76, 1), (79, 1)]),
+        ["◀", "▲", "▼", "▶"],
+        "{:#?}",
+        rows_of(&buffer)
+    );
+}
+
+#[test]
+fn the_arrows_of_the_picked_pane() {
+    let mut app = sidebar();
+    keys(&mut app, "c");
+    let buffer = draw(&mut app);
+    assert_eq!(
+        symbols(&buffer, [(57, 11), (68, 4), (68, 19), (80, 11)]),
+        ["◀", "▲", "▼", "┃"],
+        "{:#?}",
+        rows_of(&buffer)
+    );
+}
+
+#[test]
+fn the_stack_points() {
+    let mut app = sidebar();
+    keys(&mut app, "c");
+    let buffer = draw(&mut app);
+    assert_eq!(symbols(&buffer, [(33, 13), (43, 1)]), ["◆", "◆"]);
+    assert_eq!(find_in(&app, &buffer, "notices", "◆"), None);
+}
+
+/// The output `main`, and the output `side` of 10 columns right of it.
+const NARROW_SIDE: &[&str] = &[
+    "output",
+    "output as side right of main, 10",
+    "editor at bottom",
+];
+
+#[test]
+fn a_pane_with_no_room_for_the_point() {
+    let bound = [("ctrl+b", "arrange-pick-2"), ("b", "none")];
+    let mut app = laptop_set(Some(NARROW_SIDE), &bound, &[]);
+    arrange(&mut app);
+    keys(&mut app, "a");
+    let buffer = draw(&mut app);
+    assert!(find_in(&app, &buffer, "side", "CTRL+B").is_some());
+    assert_eq!(find_in(&app, &buffer, "side", "◆"), None);
+    assert!(find_in(&app, &buffer, "side", "▶").is_some());
+    // The cell of the point is past the last column, where a draw shows nothing. So the test
+    // also reads the points of the pane.
+    assert!(!has_stack_point(&app, "side"));
+}
+
+/// Whether the pane of `id` has a stack point in the overlay of arrange mode.
+fn has_stack_point(app: &Client, id: &str) -> bool {
+    let shown = overlay(app).expect("the mode is on");
+    let pane = shown
+        .panes
+        .iter()
+        .find(|pane| pane.blocks.contains(&block(id)))
+        .unwrap_or_else(|| panic!("no pane of {id}"));
+    pane.points
+        .iter()
+        .any(|point| point.kind == PointKind::Stack)
+}
+
+#[test]
+fn the_mouse_on_an_arrow() {
+    let mut app = sidebar();
+    keys(&mut app, "a");
+    hover(&mut app, 28, 19);
+    let buffer = draw(&mut app);
+    assert_eq!(symbols(&buffer, [(28, 19), (28, 4)]), ["▼", "▲"]);
+    assert!(reversed(at(&buffer, 28, 19)) && !reversed(at(&buffer, 28, 4)));
+    assert!(cells(&buffer, 15..=19, 2..=54).into_iter().all(reversed));
+    assert!(!cells(&buffer, 9..=9, 1..=80).into_iter().any(reversed));
+}
+
+#[test]
+fn the_mouse_moves_away() {
+    let mut app = sidebar();
+    keys(&mut app, "a");
+    hover(&mut app, 28, 19);
+    hover(&mut app, 10, 10);
+    let buffer = draw(&mut app);
+    assert!(at(&buffer, 28, 19).symbol() == "▼" && !reversed(at(&buffer, 28, 19)));
+    assert!(!cells(&buffer, 17..=17, 1..=80).into_iter().any(reversed));
+}
+
+#[test]
+fn the_mouse_on_an_arrow_of_the_picked_pane() {
+    let mut app = sidebar();
+    keys(&mut app, "c");
+    hover(&mut app, 57, 11);
+    let buffer = draw(&mut app);
+    assert!(reversed(at(&buffer, 10, 10)) && !reversed(at(&buffer, 30, 10)));
+    // The arrow under the mouse is outside the part where the block lands, so only
+    // `arrange-touch-active` can reverse it. The arrow above it is not under the mouse.
+    assert_eq!(symbols(&buffer, [(57, 11), (68, 4)]), ["◀", "▲"]);
+    assert!(reversed(at(&buffer, 57, 11)) && !reversed(at(&buffer, 68, 4)));
+}
+
+#[test]
+fn a_touch_point() {
+    let mut app = laptop_set(None, &[], &[]);
+    arrange(&mut app);
+    keys(&mut app, "a");
+    let buffer = draw(&mut app);
+    let point = at(&buffer, 40, 3);
+    assert!(
+        point.symbol() == "▲"
+            && point.modifier.contains(Modifier::BOLD)
+            && !reversed(point)
+            && point.fg == YELLOW,
+        "{point:?}"
+    );
+}
+
+#[test]
+fn a_click_picks() {
+    let mut app = sidebar();
+    click_pane(&mut app, "notices");
+    let buffer = draw(&mut app);
+    assert!(last_row(&mut app).starts_with(" C notices"));
+    assert_eq!(at(&buffer, 57, 4).symbol(), "┏");
+}
+
+#[test]
+fn a_click_on_the_picked_pane() {
+    let mut app = sidebar();
+    click_pane(&mut app, "notices");
+    click_pane(&mut app, "notices");
+    assert!(app.arranges());
+    assert!(last_row(&mut app).starts_with(" ARRANGE"));
+}
+
+#[test]
+fn a_click_on_another_pane() {
+    let mut app = sidebar();
+    keys(&mut app, "c");
+    click_pane(&mut app, "main");
+    let buffer = draw(&mut app);
+    assert!(last_row(&mut app).starts_with(" B main "));
+    assert_eq!(at(&buffer, 57, 4).symbol(), "┌");
+}
+
+#[test]
+fn a_click_on_a_name_of_a_stack() {
+    let mut app = laptop_with(STACK);
+    arrange(&mut app);
+    let title = text_at(&draw(&mut app), 1, 1..=80);
+    let column = u16::try_from(title.find("notices").unwrap()).unwrap();
+    assert_eq!(click(&mut app, column + 1, 1), []);
+    assert!(last_row(&mut app).starts_with(" B notices"));
+}
+
+#[test]
+fn an_arrow_of_another_pane() {
+    let mut app = sidebar();
+    click_pane(&mut app, "tabs");
+    assert_eq!(click_point(&mut app, "main", "▼"), []);
+    let lines = app.layout().lines();
+    assert!(
+        lines.iter().any(|line| line == "tabs below main"),
+        "{lines:?}"
+    );
+    assert!(last_row(&mut app).starts_with(" ARRANGE"));
+}
+
+#[test]
+fn a_click_on_an_arrow_of_the_picked_pane() {
+    let mut app = sidebar();
+    click_pane(&mut app, "notices");
+    assert_eq!(click_point(&mut app, "notices", "◀"), []);
+    let lines = app.layout().lines();
+    assert!(
+        lines
+            .iter()
+            .any(|line| line.starts_with("output as notices left of main")),
+        "{lines:?}"
+    );
+}
+
+#[test]
+fn a_stack_point() {
+    let mut app = laptop_with(NOTICES_BELOW);
+    arrange(&mut app);
+    click_pane(&mut app, "notices");
+    assert_eq!(click_point(&mut app, "main", "◆"), []);
+    let lines = app.layout().lines();
+    assert!(
+        lines
+            .iter()
+            .any(|line| line == "output as notices with main"),
+        "{lines:?}"
+    );
+}
+
+#[test]
+fn a_click_on_a_name_below_a_rule() {
+    let mut app = laptop_with(&[
+        "output",
+        "output as low below main",
+        "output as notices with low",
+        "editor at bottom",
+    ]);
+    arrange(&mut app);
+    let before = [area_of(&app, "main"), area_of(&app, "low")];
+    let buffer = draw(&mut app);
+    let (column, row) = find_in(&app, &buffer, "low", "notices").unwrap();
+    assert_eq!(row, before[1].1 + 1, "{:#?}", rows_of(&buffer));
+    assert_eq!(click(&mut app, column, row), []);
+    assert!(last_row(&mut app).starts_with(" C notices"));
+    assert_eq!([area_of(&app, "main"), area_of(&app, "low")], before);
+}
+
+#[test]
+fn the_cell_beside_a_point() {
+    let mut app = sidebar();
+    keys(&mut app, "a");
+    assert_eq!(click(&mut app, 29, 19), []);
+    let lines = app.layout().lines();
+    assert!(
+        lines.iter().any(|line| line == "tabs below main"),
+        "{lines:?}"
+    );
+}
+
+#[test]
+fn a_cell_beside_two_points() {
+    let mut app = laptop_with(NARROW_SIDE);
+    arrange(&mut app);
+    keys(&mut app, "a");
+    let buffer = draw(&mut app);
+    let (stack, row) = find_in(&app, &buffer, "side", "◆").unwrap();
+    assert_eq!(
+        find_in(&app, &buffer, "side", "▶"),
+        Some((stack + 2, row)),
+        "{:#?}",
+        rows_of(&buffer)
+    );
+    assert_eq!(click(&mut app, stack + 1, row), []);
+    assert_eq!(app.layout().lines(), NARROW_SIDE);
+    assert!(last_row(&mut app).starts_with(" B side"));
+}
+
+#[test]
+fn a_stack_point_that_the_rules_refuse() {
+    let mut app = laptop();
+    arrange(&mut app);
+    click_pane(&mut app, "editor");
+    assert_eq!(click_point(&mut app, "main", "◆"), []);
+    assert_eq!(app.layout().lines(), DEFAULT[..4]);
+    assert_eq!(
+        last_row(&mut app).trim(),
+        "line 3, `editor`: only `output` blocks share a pane"
+    );
+}
+
+/// The cell of each touch point of `shown`, with the first block of its pane and its kind, and
+/// each of its hit cells.
+fn point_cells(shown: &mu_tui::arrange_view::Overlay) -> Vec<(String, PointKind, u16, u16)> {
+    shown
+        .panes
+        .iter()
+        .flat_map(|pane| {
+            pane.points.iter().flat_map(move |point| {
+                let first = pane.blocks[0].to_string();
+                point
+                    .hit
+                    .iter()
+                    .map(move |column| (first.clone(), point.kind, *column, point.cell.1))
+            })
+        })
+        .collect()
+}
+
+/// The keys that do what the point of `kind` in the pane with the mark `mark` does. A point of
+/// the pane of the pick has no mark to press.
+fn keys_of_point(kind: PointKind, mark: Option<&str>) -> String {
+    use mu_config::layout::Side;
+    let step = match kind {
+        PointKind::Arrow(Side::Left) => "h",
+        PointKind::Arrow(Side::Below) => "j",
+        PointKind::Arrow(Side::Above) => "k",
+        PointKind::Arrow(Side::Right) => "l",
+        PointKind::Stack => "=",
+    };
+    format!("{}{step}", mark.unwrap_or_default().to_lowercase())
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(8))]
+    #[test]
+    fn a_click_on_each_shown_point_acts_on_it(
+        layout in 0..layouts().len(),
+        width in 60..=120u16,
+        height in 16..=36u16,
+        pick in "[a-e]",
+    ) {
+        let lines = layouts()[layout].clone();
+        let start = || {
+            let mut app = laptop_with(&lines);
+            arrange_at(&mut app, width, height);
+            keys(&mut app, &pick);
+            let buffer = draw_at(&mut app, width, height);
+            (app, buffer)
+        };
+        let (app, buffer) = start();
+        let shown = overlay(&app).expect("the mode is on");
+        // The buffer shows each point of the overlay, and no other.
+        let mut drawn = Vec::new();
+        for row in 1..height {
+            for column in 1..=width {
+                if POINTS.contains(&at(&buffer, column, row).symbol()) {
+                    drawn.push((column - 1, row - 1));
+                }
+            }
+        }
+        let mut points: Vec<(u16, u16)> = shown
+            .panes
+            .iter()
+            .flat_map(|pane| pane.points.iter().map(|point| point.cell))
+            .collect();
+        points.sort_unstable_by_key(|(column, row)| (*row, *column));
+        prop_assert_eq!(drawn, points);
+        for (first, kind, column, row) in point_cells(&shown) {
+            let pane = shown.panes.iter().find(|pane| pane.blocks[0].as_str() == first).unwrap();
+            let picked = pane.state == mu_tui::arrange_view::PaneState::Picked;
+            let mark = pane.mark.as_ref().map(|mark| mark.text.as_str());
+            prop_assume!(picked || mark.is_some_and(|mark| mark.chars().count() == 1));
+            let (mut clicked, _) = start();
+            let left = MouseButton::Left;
+            mouse(&mut clicked, MouseEventKind::Down(left), column, row);
+            mouse(&mut clicked, MouseEventKind::Up(left), column, row);
+            let (mut typed, _) = start();
+            keys(&mut typed, &keys_of_point(kind, mark.filter(|_| !picked)));
+            prop_assert_eq!(
+                clicked.layout().lines(),
+                typed.layout().lines(),
+                "{:?} at {} {}",
+                kind,
+                column,
+                row
+            );
+            let rows = [&mut clicked, &mut typed].map(|app| {
+                let buffer = draw_at(app, width, height);
+                text_at(&buffer, height, 1..=width)
+            });
+            prop_assert_eq!(&rows[0], &rows[1]);
+        }
+    }
+}
+
+#[test]
+fn a_click_on_save() {
+    let mut app = laptop();
+    arrange(&mut app);
+    keys(&mut app, "a-");
+    let effects = click_row(&mut app, "save");
+    assert!(
+        matches!(effects.as_slice(), [Effect::SaveLayout { .. }]),
+        "{effects:?}"
+    );
+    assert!(!app.arranges());
+}
+
+#[test]
+fn a_click_on_cancel() {
+    let mut app = laptop();
+    arrange(&mut app);
+    keys(&mut app, "a-");
+    assert_eq!(click_row(&mut app, "esc"), []);
+    assert!(!app.arranges());
+    assert_eq!(app.layout().lines(), DEFAULT[..4]);
+}
+
+#[test]
+fn a_click_on_undo() {
+    let mut app = laptop();
+    arrange(&mut app);
+    keys(&mut app, "a-");
+    assert_eq!(click_row(&mut app, "undo"), []);
+    assert!(app.arranges());
+    assert_eq!(app.layout().lines(), DEFAULT[..4]);
+}
+
+#[test]
+fn add_with_the_mouse_alone() {
+    let mut app = laptop_with(BARE);
+    arrange(&mut app);
+    assert_eq!(click_row(&mut app, "add"), []);
+    assert_eq!(click_row(&mut app, "statusline"), []);
+    assert_eq!(click_point(&mut app, "editor", "▼"), []);
+    let lines = app.layout().lines();
+    assert!(
+        lines.iter().any(|line| line == "statusline below editor"),
+        "{lines:?}"
+    );
+}
+
+#[test]
+fn a_click_on_one_key_of_a_part() {
+    let mut app = sidebar();
+    keys(&mut app, "c");
+    assert_eq!(click_row(&mut app, "<"), []);
+    let lines = app.layout().lines();
+    assert!(
+        lines
+            .iter()
+            .any(|line| line == "output as notices right of main, 25%"),
+        "{lines:?}"
+    );
+    assert!(last_row(&mut app).starts_with(" C notices"));
+}
+
+#[test]
+fn a_click_on_a_word_with_no_entry() {
+    let mut app = laptop();
+    arrange(&mut app);
+    assert_eq!(click_row(&mut app, "pick"), []);
+    assert!(app.arranges());
+    assert!(last_row(&mut app).starts_with(" ARRANGE"));
+    assert_eq!(app.layout().lines(), DEFAULT[..4]);
+}
+
+/// The screen of 80 columns and 24 rows as text, one line for each row.
+fn look(app: &mut Client) -> String {
+    rows(app).join("\n")
+}
+
+#[test]
+fn the_look_of_arrange_mode() {
+    let mut app = laptop();
+    arrange(&mut app);
+    insta::assert_snapshot!(look(&mut app));
+}
+
+#[test]
+fn the_look_of_a_pick() {
+    let mut app = laptop_with(sidebar_lines());
+    arrange(&mut app);
+    keys(&mut app, "c");
+    insta::assert_snapshot!(look(&mut app));
+}
+
+#[test]
+fn the_look_of_a_second_block() {
+    let mut app = laptop_with(sidebar_lines());
+    arrange(&mut app);
+    keys(&mut app, "db");
+    insta::assert_snapshot!(look(&mut app));
+}
+
+#[test]
+fn the_look_of_the_list_of_blocks() {
+    let mut app = laptop_with(BARE);
+    arrange(&mut app);
+    keys(&mut app, "+");
+    insta::assert_snapshot!(look(&mut app));
+}
+
+#[test]
+fn the_look_of_a_stack_in_arrange_mode() {
+    let mut app = laptop_with(STACK);
+    arrange(&mut app);
+    insta::assert_snapshot!(look(&mut app));
+}
+
+/// The column of the divider left of `notices`, from 0.
+fn divider(app: &Client) -> u16 {
+    area_of(app, "notices").0 - 1
+}
+
+/// Presses the left button on the divider of the sidebar layout, and drags it to `column`, from
+/// 0, with the button down.
+fn drag_divider(app: &mut Client, column: u16) {
+    let left = MouseButton::Left;
+    let from = divider(app);
+    assert_eq!(mouse(app, MouseEventKind::Down(left), from, 9), []);
+    assert_eq!(mouse(app, MouseEventKind::Drag(left), column, 9), []);
+}
+
+/// The sidebar layout in arrange mode, after a drag of its divider from column 55 to column 39,
+/// both from 0, and the release.
+fn resized_in_the_mode() -> Client {
+    let mut app = laptop_with(sidebar_lines());
+    arrange(&mut app);
+    assert_eq!(divider(&app), 55);
+    drag_divider(&mut app, 39);
+    let release = mouse(&mut app, MouseEventKind::Up(MouseButton::Left), 39, 9);
+    assert_eq!(release, []);
+    app
+}
+
+/// The lines of the plan of the one save of `effects`.
+fn saved_plan(effects: &[Effect]) -> &[String] {
+    match effects {
+        [Effect::SaveLayout { plan, .. }] => &plan.place,
+        _ => panic!("not one save: {effects:?}"),
+    }
+}
+
+#[test]
+fn a_drag_of_a_divider_in_the_mode() {
+    let app = resized_in_the_mode();
+    assert_eq!(divider(&app), 39);
+    assert!(app.arranges());
+}
+
+#[test]
+fn enter_saves_the_new_size() {
+    let mut app = resized_in_the_mode();
+    let effects = key(&mut app, KeyCode::Enter, Modifiers::NONE);
+    let plan = saved_plan(&effects);
+    assert!(
+        plan.iter()
+            .any(|line| line == "output as notices right of main, 50%"),
+        "{plan:?}"
+    );
+}
+
+#[test]
+fn undo_takes_the_drag_back() {
+    let mut app = resized_in_the_mode();
+    key(&mut app, KeyCode::Char('z'), Modifiers::CONTROL);
+    assert_eq!(divider(&app), 55);
+    let before = app.layout().lines();
+    key(&mut app, KeyCode::Char('z'), Modifiers::CONTROL);
+    assert_eq!(app.layout().lines(), before);
+}
+
+#[test]
+fn esc_restores_the_size() {
+    let mut app = resized_in_the_mode();
+    assert_eq!(key(&mut app, KeyCode::Escape, Modifiers::NONE), []);
+    assert!(!app.arranges());
+    assert_eq!(divider(&app), 55);
+}
+
+#[test]
+fn the_rule_under_the_mouse_in_the_mode() {
+    let mut app = sidebar();
+    hover(&mut app, 56, 10);
+    let buffer = draw(&mut app);
+    for cell in cells(&buffer, 3..=19, 56..=56) {
+        assert!(
+            cell.modifier.contains(Modifier::BOLD) && cell.fg == BLUE,
+            "{cell:?}"
+        );
+    }
+}
+
+#[test]
+fn enter_during_a_drag() {
+    let mut app = laptop_with(sidebar_lines());
+    arrange(&mut app);
+    drag_divider(&mut app, 39);
+    let effects = key(&mut app, KeyCode::Enter, Modifiers::NONE);
+    assert_eq!(saved_plan(&effects).len(), 5);
+    assert!(!app.arranges());
+    let left = MouseButton::Left;
+    assert_eq!(mouse(&mut app, MouseEventKind::Drag(left), 29, 9), []);
+    assert_eq!(mouse(&mut app, MouseEventKind::Up(left), 29, 9), []);
+    assert_eq!(divider(&app), 39);
+}
+
+#[test]
+fn esc_during_a_drag() {
+    let mut app = laptop_with(sidebar_lines());
+    arrange(&mut app);
+    drag_divider(&mut app, 39);
+    assert_eq!(key(&mut app, KeyCode::Escape, Modifiers::NONE), []);
+    assert!(!app.arranges());
+    assert_eq!(divider(&app), 55);
+    let left = MouseButton::Left;
+    assert_eq!(mouse(&mut app, MouseEventKind::Drag(left), 29, 9), []);
+    assert_eq!(mouse(&mut app, MouseEventKind::Up(left), 29, 9), []);
+    assert_eq!(divider(&app), 55);
+}
+
+/// The sidebar layout after a drag of its divider to column 50, from 0, and Alt+L with the
+/// button down, and what Alt+L asked for.
+fn started_during_a_drag() -> (Client, Vec<Effect>) {
+    let mut app = laptop_with(sidebar_lines());
+    drag_divider(&mut app, 50);
+    let effects = key(&mut app, KeyCode::Char('l'), Modifiers::ALT);
+    draw(&mut app);
+    (app, effects)
+}
+
+#[test]
+fn the_mode_starts_during_a_drag() {
+    let (app, effects) = started_during_a_drag();
+    assert!(app.arranges());
+    assert_eq!(divider(&app), 50);
+    let plan = saved_plan(&effects);
+    let size = plan
+        .iter()
+        .find_map(|line| line.strip_prefix("output as notices right of main, "))
+        .and_then(|size| size.strip_suffix('%'))
+        .and_then(|size| size.parse::<u16>().ok());
+    assert!(size.is_some_and(|size| size > 30), "{plan:?}");
+}
+
+#[test]
+fn the_old_layout_does_not_come_back() {
+    let (mut app, _) = started_during_a_drag();
+    keys(&mut app, "a-");
+    assert_eq!(
+        mouse(&mut app, MouseEventKind::Up(MouseButton::Left), 50, 9),
+        []
+    );
+    key(&mut app, KeyCode::Enter, Modifiers::NONE);
+    key(&mut app, KeyCode::Char('n'), Modifiers::CONTROL);
+    draw(&mut app);
+    let lines = app.layout().lines();
+    assert!(
+        !lines.iter().any(|line| line.starts_with("tabs")),
+        "{lines:?}"
+    );
+    assert_eq!(divider(&app), 50);
+}
+
+#[test]
+fn a_late_release_saves_nothing() {
+    let (mut app, _) = started_during_a_drag();
+    // The server answers the save of the drag. A client sends one save at a time.
+    update(&mut app, Msg::LayoutSaved(Ok(None)));
+    let left = MouseButton::Left;
+    // The button is still down. A report in the mode does not go on with the drag that the
+    // start of the mode ended.
+    assert_eq!(mouse(&mut app, MouseEventKind::Drag(left), 30, 9), []);
+    assert_eq!(divider(&app), 50);
+    keys(&mut app, "a-");
+    let effects = key(&mut app, KeyCode::Enter, Modifiers::NONE);
+    assert_eq!(saved_plan(&effects).len(), 4);
+    assert_eq!(mouse(&mut app, MouseEventKind::Drag(left), 51, 9), []);
+    assert_eq!(mouse(&mut app, MouseEventKind::Up(left), 51, 9), []);
+    let lines = app.layout().lines();
+    assert!(
+        !lines.iter().any(|line| line.starts_with("tabs")),
+        "{lines:?}"
+    );
+}
+
+#[test]
+fn esc_after_such_a_start() {
+    let (mut app, _) = started_during_a_drag();
+    assert_eq!(key(&mut app, KeyCode::Escape, Modifiers::NONE), []);
+    assert!(!app.arranges());
+    assert_eq!(divider(&app), 50);
+}
+
+#[test]
+fn the_picked_block_behind_the_front_of_a_stack() {
+    // The badge and the picked mark are both reversed in the built-in theme, so a layer
+    // underlines the picked mark alone.
+    let theme = [("arrange-picked.underline", "true")];
+    let mut app = laptop_set(Some(STACK), &[], &theme);
+    arrange(&mut app);
+    keys(&mut app, "b");
+    let buffer = draw(&mut app);
+    let title = text_at(&buffer, 1, 1..=80);
+    let column = |text: &str| {
+        let found = title
+            .find(text)
+            .unwrap_or_else(|| panic!("no {text}: {title}"));
+        u16::try_from(title[..found].chars().count()).unwrap() + 1
+    };
+    let underlined = |cell: &Cell| cell.modifier.contains(Modifier::UNDERLINED);
+    // `notices` is picked, and `main` is in front. So the mark B of the title row has the
+    // style of the picked block, and the mark A and the large mark of `main` do not.
+    assert!(underlined(at(&buffer, column("B notices"), 1)), "{title}");
+    assert!(!underlined(at(&buffer, column("A [main]"), 1)), "{title}");
+    let large: Vec<&Cell> = pane_cells(&app, &buffer, "main")
+        .into_iter()
+        .filter(|cell| is_block(cell))
+        .collect();
+    assert!(!large.is_empty() && !large.into_iter().any(underlined));
+}
+
+#[test]
+fn a_drag_from_a_touch_point() {
+    let mut app = laptop_with(NOTICES_BELOW);
+    arrange(&mut app);
+    // With `main` picked, the pane of `notices` shows its stack point.
+    keys(&mut app, "a");
+    let buffer = draw(&mut app);
+    let (column, row) = find_in(&app, &buffer, "notices", "◆").expect("the stack point");
+    let (x, y, width, height) = area_of(&app, "main");
+    let to = (x + width - 1, y + height / 2);
+    let left = MouseButton::Left;
+    mouse(&mut app, MouseEventKind::Down(left), column - 1, row - 1);
+    mouse(&mut app, MouseEventKind::Drag(left), to.0, to.1);
+    draw(&mut app);
+    mouse(&mut app, MouseEventKind::Up(left), to.0, to.1);
+    assert_eq!(app.layout().lines()[2], "output as notices right of main");
+}
+
+#[test]
+fn a_drag_from_a_name_of_a_title_row() {
+    let mut app = laptop_with(STACK);
+    arrange(&mut app);
+    let buffer = draw(&mut app);
+    let title = text_at(&buffer, 1, 1..=80);
+    let found = title.find("notices").expect("the name of the block");
+    let column = u16::try_from(title[..found].chars().count()).unwrap();
+    // The title row is the first row, so no rule is above it and the press takes no border.
+    let (x, y, width, _) = area_of(&app, "editor");
+    let to = (x + width - 1, y);
+    let left = MouseButton::Left;
+    mouse(&mut app, MouseEventKind::Down(left), column, 0);
+    mouse(&mut app, MouseEventKind::Drag(left), to.0, to.1);
+    draw(&mut app);
+    mouse(&mut app, MouseEventKind::Up(left), to.0, to.1);
+    assert_eq!(
+        app.layout().lines(),
+        [
+            "output",
+            "editor below main",
+            "output as notices right of editor"
+        ]
+    );
+}
+
+#[test]
+fn a_press_on_a_point_and_a_release_in_its_pane() {
+    let mut app = sidebar();
+    keys(&mut app, "a");
+    let buffer = draw(&mut app);
+    let (column, row) = find_in(&app, &buffer, "main", "◆").expect("the stack point");
+    let shown = overlay(&app).expect("the mode is on");
+    let (x, y, width, height) = area_of(&app, "main");
+    let plain = (y..y + height)
+        .flat_map(|row| (x..x + width).map(move |column| (column, row)))
+        .find(|(column, row)| matches!(shown.hit(*column, *row), Hit::Pane { .. }))
+        .expect("a cell of the pane is off its points");
+    let left = MouseButton::Left;
+    mouse(&mut app, MouseEventKind::Down(left), column - 1, row - 1);
+    mouse(&mut app, MouseEventKind::Up(left), plain.0, plain.1);
+    // The release is a click on the pane, so it picks `main` in place of the tabs, and the
+    // layout stays.
+    assert_eq!(app.layout().lines(), support::sidebar_place());
+    let row = last_row(&mut app);
+    assert!(row.starts_with(" B main "), "{row}");
+}
+
+#[test]
+fn the_badge_in_front_of_the_picked_block_of_a_stack() {
+    let mut app = laptop_with(&[
+        "output",
+        "output as side right of main, 11",
+        "output as notices with side",
+        "editor at bottom",
+    ]);
+    arrange(&mut app);
+    // `notices` is picked, and `side` is in front of its pane. The heavy bars are the ones
+    // of the mark of the picked block, so the badge of `side` has none.
+    keys(&mut app, "c");
+    let row = last_row(&mut app);
+    assert!(row.starts_with(" C notices "), "{row}");
+    let buffer = draw(&mut app);
+    assert!(find_in(&app, &buffer, "side", " B ").is_some());
+    assert_eq!(find_in(&app, &buffer, "side", "┃B┃"), None);
+}
+
+/// The first cell of the pane of `id` whose hit `wanted` accepts.
+fn cell_where(app: &Client, id: &str, wanted: impl Fn(&Hit) -> bool) -> (u16, u16) {
+    let shown = overlay(app).expect("the mode is on");
+    let (x, y, width, height) = area_of(app, id);
+    (y..y + height)
+        .flat_map(|row| (x..x + width).map(move |column| (column, row)))
+        .find(|(column, row)| wanted(&shown.hit(*column, *row)))
+        .expect("the pane has such a cell")
+}
+
+/// Whether the hit is a cell of a title row off each name.
+const fn off_a_name(hit: &Hit) -> bool {
+    matches!(hit, Hit::Title { block: None, .. })
+}
+
+#[test]
+fn a_press_in_a_pane_and_a_release_on_its_title_row() {
+    let mut app = sidebar();
+    let body = cell_where(&app, "main", |hit| matches!(hit, Hit::Pane { .. }));
+    let title = cell_where(&app, "main", off_a_name);
+    let left = MouseButton::Left;
+    mouse(&mut app, MouseEventKind::Down(left), body.0, body.1);
+    mouse(&mut app, MouseEventKind::Up(left), title.0, title.1);
+    let row = last_row(&mut app);
+    assert!(row.starts_with(" B main "), "{row}");
+}
+
+#[test]
+fn a_press_on_a_point_and_a_release_on_the_title_row() {
+    let mut app = sidebar();
+    keys(&mut app, "a");
+    let buffer = draw(&mut app);
+    let (column, row) = find_in(&app, &buffer, "main", "◆").expect("the stack point");
+    let title = cell_where(&app, "main", off_a_name);
+    let left = MouseButton::Left;
+    mouse(&mut app, MouseEventKind::Down(left), column - 1, row - 1);
+    mouse(&mut app, MouseEventKind::Up(left), title.0, title.1);
+    assert_eq!(app.layout().lines(), support::sidebar_place());
+    let row = last_row(&mut app);
+    assert!(row.starts_with(" B main "), "{row}");
+}
+
+#[test]
+fn the_badge_in_front_of_the_second_block_of_a_stack() {
+    let mut app = laptop_with(&[
+        "output",
+        "output as side right of main, 11",
+        "output as notices with side",
+        "editor at bottom",
+    ]);
+    arrange(&mut app);
+    // `main` is picked and `notices` is the second block. `side` is in front of the pane of
+    // `notices`, and the double bars are the ones of the mark of the second block.
+    keys(&mut app, "ac");
+    let row = last_row(&mut app);
+    assert!(row.starts_with(" A main → C notices "), "{row}");
+    let buffer = draw(&mut app);
+    assert!(find_in(&app, &buffer, "side", " B ").is_some());
+    assert_eq!(find_in(&app, &buffer, "side", "║B║"), None);
+}
+
+#[test]
+fn a_key_during_a_drag_of_a_border_in_the_mode() {
+    let mut app = laptop_with(sidebar_lines());
+    arrange(&mut app);
+    drag_divider(&mut app, 39);
+    // The step of the mode ends the drag, so the next report of the mouse moves nothing.
+    keys(&mut app, "a-");
+    let hidden = app.layout().lines();
+    assert!(
+        !hidden.contains(&"tabs above main".to_owned()),
+        "{hidden:?}"
+    );
+    let left = MouseButton::Left;
+    assert_eq!(mouse(&mut app, MouseEventKind::Drag(left), 30, 9), []);
+    assert_eq!(mouse(&mut app, MouseEventKind::Up(left), 30, 9), []);
+    assert_eq!(app.layout().lines(), hidden);
+    // The undo list holds the hide, then the drag.
+    key(&mut app, KeyCode::Char('z'), Modifiers::CONTROL);
+    let lines = app.layout().lines();
+    assert!(lines.contains(&"tabs above main".to_owned()), "{lines:?}");
+    assert_eq!(divider(&app), 39);
+    key(&mut app, KeyCode::Char('z'), Modifiers::CONTROL);
+    assert_eq!(divider(&app), 55);
+}
+
+#[test]
+fn a_size_key_at_the_limit_is_no_step_of_the_undo_list() {
+    let mut app = laptop_with(sidebar_lines());
+    arrange(&mut app);
+    keys(&mut app, "c");
+    keys(&mut app, &">".repeat(30));
+    let largest = app.layout().lines();
+    keys(&mut app, ">");
+    assert_eq!(app.layout().lines(), largest);
+    key(&mut app, KeyCode::Char('z'), Modifiers::CONTROL);
+    assert_ne!(app.layout().lines(), largest);
+}
+
+#[test]
+fn no_part_of_the_second_mark_with_no_pick_key() {
+    let letters: Vec<String> = ('a'..='z')
+        .filter(|letter| !"hjkl".contains(*letter))
+        .map(String::from)
+        .collect();
+    let bound: Vec<(&str, &str)> = letters.iter().map(|key| (key.as_str(), "none")).collect();
+    let mut app = laptop_set(None, &bound, &[]);
+    arrange(&mut app);
+    click_pane(&mut app, "main");
+    let row = last_row(&mut app);
+    assert!(row.contains("move") && !row.contains("onto"), "{row}");
+}
+
+#[test]
+fn a_click_on_a_pane_while_the_list_of_blocks_shows() {
+    let mut app = laptop_with(BARE);
+    arrange(&mut app);
+    keys(&mut app, "+");
+    assert!(last_row(&mut app).starts_with(" ADD "));
+    click_pane(&mut app, "main");
+    assert_eq!(last_row(&mut app).trim(), "main is no block of the list");
+    // The list is closed, so the next mark picks a block of the screen.
+    keys(&mut app, "a");
+    let row = last_row(&mut app);
+    assert!(row.starts_with(" A main "), "{row}");
 }

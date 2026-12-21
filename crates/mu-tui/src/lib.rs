@@ -6,6 +6,7 @@
 //! rectangle.
 
 pub mod arrange;
+pub mod arrange_view;
 pub mod completion;
 mod config;
 mod diacritics;
@@ -41,6 +42,6 @@ pub use model::{Level, MIN_COLUMNS, MIN_ROWS, Model, Owner, PaneId, PaneKey};
 pub use pane::{Caps, IMAGE_CELLS, IMAGE_IDS, Image, LineId, OutputPane, PaneState, Position};
 pub use registry::{ENTRIES, Entry, EntryId, Group, candidates};
 pub use run::{Pending, draw_frame, ended, first_msgs, needs_frame, run, step, take};
-pub use update::{Action, Effect, LOADING_FRAME, Msg, TICK, Timer, update, update_at};
+pub use update::{Action, ArrangeAct, Effect, LOADING_FRAME, Msg, TICK, Timer, update, update_at};
 pub use view::{catalog_blocks, drawn_blocks, view};
 pub use window::{Look, Source};

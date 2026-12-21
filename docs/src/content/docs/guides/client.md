@@ -469,7 +469,7 @@ The send also stops if the server refuses a text, and if the connection to the s
 
 ## The theme
 
-The chrome is the part of the screen that is not text of a game. It holds the tabs, the rules between panes, the title rows and the statusline. It also holds the hint with no world, the lines of the client and the modal. The table `[theme]` sets the style of each part of the chrome. The lines of a game keep their own colors. Only `modal-backdrop` adds to them.
+The chrome is the part of the screen that is not text of a game. It holds the tabs, the rules between panes, the title rows and the statusline. It also holds the hint with no world, the lines of the client and the modal. The table `[theme]` sets the style of each part of the chrome. The lines of a game keep their own colors. Only `modal-backdrop`, `arrange-content` and `arrange-drop` add to them.
 
 ```toml
 # clients/global.toml
@@ -507,6 +507,15 @@ underline = true
 | `modal-argument` | The text of the argument of an entry, such as `[world]` |
 | `modal-description` | The description of an entry |
 | `completion-ghost` | The suggestion of completion and the hint of an argument, after the cursor of the editor |
+| `arrange-pane-1` to `arrange-pane-6` | The frame and the mark of a pane in arrange mode. The first pane takes `arrange-pane-1`, the second `arrange-pane-2`, and the seventh `arrange-pane-1` again. If a pane touches an earlier pane with the same part, it takes the next free part |
+| `arrange-badge` | A mark in the small form, which is a badge, and the label of the last row of arrange mode. Its fields add to the style of the pane |
+| `arrange-picked` | The mark of the picked block. Its fields add to the style of its pane |
+| `arrange-content` | Each cell of text of a pane while arrange mode is on. Its fields add to the style of the cell |
+| `arrange-drop` | The part of a pane where the picked block lands. Its fields add to the style of each cell |
+| `arrange-touch` | An arrow or a stack point of arrange mode. Its fields add to the style of the pane |
+| `arrange-touch-active` | The arrow or the stack point under the mouse. Its fields add to the style of the pane |
+| `arrange-row` | The last row of arrange mode |
+| `arrange-key` | A key name in the last row of arrange mode. Its fields add to the style of `arrange-row` |
 
 The table of a part holds any of these fields:
 
@@ -565,6 +574,20 @@ The built-in theme sets no background color. Its values are:
 | `modal-argument` | `fg = "#5c6370"` |
 | `modal-description` | `fg = "#7f848e"` |
 | `completion-ghost` | `fg = "#5c6370"` |
+| `arrange-pane-1` | `fg = "#61afef"` |
+| `arrange-pane-2` | `fg = "#e5c07b"` |
+| `arrange-pane-3` | `fg = "#c678dd"` |
+| `arrange-pane-4` | `fg = "#98c379"` |
+| `arrange-pane-5` | `fg = "#56b6c2"` |
+| `arrange-pane-6` | `fg = "#e06c75"` |
+| `arrange-badge` | `bold = true`, `reverse = true` |
+| `arrange-picked` | `bold = true`, `reverse = true` |
+| `arrange-content` | `dim = true` |
+| `arrange-drop` | `reverse = true` |
+| `arrange-touch` | `bold = true` |
+| `arrange-touch-active` | `bold = true`, `reverse = true` |
+| `arrange-row` | `fg = "#9da5b4"` |
+| `arrange-key` | `fg = "#e5c07b"` |
 
 To dim the panes under a modal, set `dim` on `modal-backdrop`:
 
@@ -574,9 +597,23 @@ To dim the panes under a modal, set `dim` on `modal-backdrop`:
 dim = true
 ```
 
+In arrange mode, a part of a pane gives the color of its frame and of its mark. The other arrange parts add fields to that color. So this layer makes the first pane green, and it underlines each badge where the built-in theme reverses it:
+
+```toml
+# clients/global.toml
+[theme.arrange-pane-1]
+fg = "green"
+
+[theme.arrange-badge]
+reverse = false
+underline = true
+```
+
 Each built-in leader is an emoji that the terminal draws in two columns. The client needs no special font for them.
 
 `mu config show` prints each field of the theme with the layer that set it.
+
+The client needs a terminal with 256 colors or more. The built-in theme and the colors of the panes in arrange mode rely on that, and a terminal with fewer colors is not supported.
 
 The client draws a 24-bit color only if the environment variable `COLORTERM` is `truecolor` or `24bit`. Otherwise it draws the closest color of the 256-color table. A name, an index and `default` stay as they are. If your terminal shows 24-bit colors but does not set `COLORTERM`, set it before you start the client:
 
@@ -657,15 +694,19 @@ These are the arrange entries:
 | `arrange-save` | Saves the layout and leaves the mode |
 | `arrange-cancel` | Drops the pick. With no pick, it restores the layout and leaves the mode |
 | `arrange-pick-1` to `arrange-pick-26` | Picks the block of that slot, or names it as the second block |
-| `arrange-above`, `arrange-below`, `arrange-left`, `arrange-right` | Places the pick on that side of the second block |
+| `arrange-above`, `arrange-below`, `arrange-left`, `arrange-right` | Places the pick on that side of its neighbor. With a second block, places the pick on that side of the second block |
 | `arrange-stack` | Puts the pick in the pane of the second block, as a stack |
 | `arrange-grow`, `arrange-shrink` | Makes the pick larger or smaller by one step |
 | `arrange-hide` | Hides the pick |
 | `arrange-add` | Lists the blocks that the layout can take. A pick key of the list picks one |
 
+By default, the letters `h`, `j`, `k` and `l` run `arrange-left`, `arrange-below`, `arrange-above` and `arrange-right`. The arrow keys are the second key of the same four entries. The other 22 letters, in the order of the alphabet, run `arrange-pick-1` to `arrange-pick-22`. So `g` picks the block of slot 7, and `i` picks the block of slot 8. The entries `arrange-pick-23` to `arrange-pick-26` have no default key, and a layout holds fewer blocks than that. A binding of `[keys.arrange]` still replaces the default of its key, so a table that you saved before keeps its meaning.
+
 The slots of the pick entries follow the blocks in the order of the screen. Each block shows the first key of its pick entry as its mark, in uppercase, such as `A` or `F2`. A block whose pick entry has no key shows no mark, but a drag can still move it. The last row of the mode names the keys of the arrange keymap. In the mode, `editor-undo` takes back the last change of the mode, and not the text of the editor.
 
-A key with modifiers and no binding runs the binding of the same key with no modifiers, so Ctrl+A picks as `a` does. Bind the key to `none` to stop that. The arrange entries do not run as commands, and `[keys]` cannot bind them. If you bind a letter to another entry, that letter no longer picks its block, and the last row names the pick keys `marks`. If a layer removes every key of `arrange-save`, `arrange-cancel` and `client-quit`, no key ends the mode. Then only a new configuration ends it.
+A key with modifiers and no binding runs the binding of the same key with no modifiers, so Ctrl+A picks as `a` does. Bind the key to `none` to stop that. The arrange entries do not run as commands, and `[keys]` cannot bind them. If you bind a letter to another entry, that letter no longer picks its block. Its block then shows the next key of its pick entry, or no mark.
+
+Three entries leave the mode: `arrange-save`, `arrange-cancel` and `client-quit`. After the layers merge, one key or one step of the mouse wheel must run one of them. If none does, no key ends the mode. So the client refuses each binding of `[keys.arrange]`, and arrange mode uses its default keys. A warning notice names `keys.arrange` and the three entries. The layer stays good, so `mu config show` lists its bindings with no notice, and the other tables of the layer apply. The client makes this test again for each new configuration that it gets. So when you correct the table, the warning does not come again, and your bindings apply.
 
 ### Default keys
 
@@ -795,6 +836,14 @@ The keys of arrange mode, which `[keys.arrange]` changes. No step of the mouse w
 |---|---|
 | `enter` | `arrange-save` |
 | `esc` | `arrange-cancel` |
+| `h` | `arrange-left` |
+| `j` | `arrange-below` |
+| `k` | `arrange-above` |
+| `l` | `arrange-right` |
+| `left` | `arrange-left` |
+| `down` | `arrange-below` |
+| `up` | `arrange-above` |
+| `right` | `arrange-right` |
 | `a` | `arrange-pick-1` |
 | `b` | `arrange-pick-2` |
 | `c` | `arrange-pick-3` |
@@ -802,29 +851,21 @@ The keys of arrange mode, which `[keys.arrange]` changes. No step of the mouse w
 | `e` | `arrange-pick-5` |
 | `f` | `arrange-pick-6` |
 | `g` | `arrange-pick-7` |
-| `h` | `arrange-pick-8` |
-| `i` | `arrange-pick-9` |
-| `j` | `arrange-pick-10` |
-| `k` | `arrange-pick-11` |
-| `l` | `arrange-pick-12` |
-| `m` | `arrange-pick-13` |
-| `n` | `arrange-pick-14` |
-| `o` | `arrange-pick-15` |
-| `p` | `arrange-pick-16` |
-| `q` | `arrange-pick-17` |
-| `r` | `arrange-pick-18` |
-| `s` | `arrange-pick-19` |
-| `t` | `arrange-pick-20` |
-| `u` | `arrange-pick-21` |
-| `v` | `arrange-pick-22` |
-| `w` | `arrange-pick-23` |
-| `x` | `arrange-pick-24` |
-| `y` | `arrange-pick-25` |
-| `z` | `arrange-pick-26` |
-| `up` | `arrange-above` |
-| `down` | `arrange-below` |
-| `left` | `arrange-left` |
-| `right` | `arrange-right` |
+| `i` | `arrange-pick-8` |
+| `m` | `arrange-pick-9` |
+| `n` | `arrange-pick-10` |
+| `o` | `arrange-pick-11` |
+| `p` | `arrange-pick-12` |
+| `q` | `arrange-pick-13` |
+| `r` | `arrange-pick-14` |
+| `s` | `arrange-pick-15` |
+| `t` | `arrange-pick-16` |
+| `u` | `arrange-pick-17` |
+| `v` | `arrange-pick-18` |
+| `w` | `arrange-pick-19` |
+| `x` | `arrange-pick-20` |
+| `y` | `arrange-pick-21` |
+| `z` | `arrange-pick-22` |
 | `=` | `arrange-stack` |
 | `>` | `arrange-grow` |
 | `<` | `arrange-shrink` |

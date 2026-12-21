@@ -209,6 +209,8 @@ tracing-opentelemetry = { version = "0.34.0", default-features = false, features
 ] }
 tracing-subscriber = "0.3.23"
 ulid = "3.0.0"
+# The large marks of arrange mode. Its ratatui crates come from the fork, as the patch below says.
+tui-big-text = "0.8.10"
 unicode-segmentation = "1.13.3"
 unicode-width = "0.2.3"
 url = "2.5.9"

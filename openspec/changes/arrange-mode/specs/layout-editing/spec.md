@@ -186,8 +186,9 @@ WHILE arrange mode is on, the client SHALL draw a frame over the outer cells of 
 #### Scenario: The frame of the second block
 - **GIVEN** the layout in use holds the lines `output`, `tabs above main`, `editor below main`, `statusline below editor` and `output as notices right of main, 30%`, with the table `outputs.main` of `show = ["main"]`, in a terminal of 80 columns and 24 rows, and arrange mode is on
 - **WHEN** the user presses `a` and `b`
-- **THEN** row 3 holds `╔` in column 1 and `╗` in column 55
-- **AND** row 3 holds `┌` in column 57
+- **THEN** row 3 holds the title rows of `main` and of `notices`, and no character of a frame
+- **AND** row 4 holds `╔` in column 1 and `╗` in column 55
+- **AND** row 4 holds `┌` in column 57
 
 #### Scenario: The frame below a title row
 - **GIVEN** the layout in use holds the lines `output`, `output as notices with main` and `editor below main`, in a terminal of 80 columns and 24 rows
@@ -217,10 +218,10 @@ WHILE arrange mode is on, the client SHALL add the style `arrange-content` to ea
 #### Scenario: A line of a world
 - **GIVEN** the layout `default` is in use, and the fake world `alpha/aria` sent the lines `one`, `Welcome, aria.` and `three`, and `COLORTERM` is `truecolor`
 - **WHEN** the user presses Alt+L
-- **THEN** the cells of `Welcome` are dim
+- **THEN** the cells of `aria` in the second line are dim
 - **AND** the cell of column 1 in row 3, which holds `┌`, is not dim
 - **WHEN** the user presses Esc
-- **THEN** the cells of `Welcome` are not dim
+- **THEN** the cells of `aria` are not dim
 
 ### Requirement: The mark of a pane shows in its center
 In arrange mode, each pane SHALL show the mark of its block in front in the center of its area below a title row. IF the pane has a frame, at least 6 rows, 8 columns for each character of the mark and 4 more, and a mark of printable ASCII characters only, THEN the mark SHALL be large: each character 8 columns wide and 4 rows high. Else it SHALL be a badge: the mark with one cell on each side, in one row. An odd free cell SHALL go to the right or below. Widths SHALL count display columns.
@@ -367,7 +368,7 @@ WHILE a block is picked, the client SHALL show arrows with no move of the mouse.
 #### Scenario: The arrows of a pane with a frame
 - **GIVEN** the layout in use holds the lines `output`, `tabs above main`, `editor below main`, `statusline below editor` and `output as notices right of main, 30%`, with the table `outputs.main` of `show = ["main"]`, in a terminal of 80 columns and 24 rows, and arrange mode is on
 - **WHEN** the user presses `c`
-- **THEN** row 3 holds `▲` in column 28, row 19 holds `▼` in column 28, and row 11 holds `◀` in column 1 and `▶` in column 55
+- **THEN** row 4 holds `▲` in column 28, row 19 holds `▼` in column 28, and row 11 holds `◀` in column 1 and `▶` in column 55
 
 #### Scenario: The arrows of a pane of one row
 - **GIVEN** the layout in use holds the lines `output`, `tabs above main`, `editor below main`, `statusline below editor` and `output as notices right of main, 30%`, with the table `outputs.main` of `show = ["main"]`, in a terminal of 80 columns and 24 rows, and arrange mode is on
@@ -377,7 +378,7 @@ WHILE a block is picked, the client SHALL show arrows with no move of the mouse.
 #### Scenario: The arrows of the picked pane
 - **GIVEN** the layout in use holds the lines `output`, `tabs above main`, `editor below main`, `statusline below editor` and `output as notices right of main, 30%`, with the table `outputs.main` of `show = ["main"]`, in a terminal of 80 columns and 24 rows, and arrange mode is on
 - **WHEN** the user presses `c`
-- **THEN** row 11 holds `◀` in column 57, row 3 holds `▲` in column 68, and row 19 holds `▼` in column 68
+- **THEN** row 11 holds `◀` in column 57, row 4 holds `▲` in column 68, and row 19 holds `▼` in column 68
 - **AND** row 11 holds `┃` in column 80
 
 ### Requirement: A picked block shows a stack point on each other pane
@@ -386,7 +387,7 @@ WHILE a block is picked, each pane but the pane of the pick SHALL show the stack
 #### Scenario: The stack points
 - **GIVEN** the layout in use holds the lines `output`, `tabs above main`, `editor below main`, `statusline below editor` and `output as notices right of main, 30%`, with the table `outputs.main` of `show = ["main"]`, in a terminal of 80 columns and 24 rows, and arrange mode is on
 - **WHEN** the user presses `c`
-- **THEN** row 12 holds `◆` in column 33, and row 1 holds `◆` in column 43
+- **THEN** row 13 holds `◆` in column 33, and row 1 holds `◆` in column 43
 - **AND** no cell of the pane of `notices` holds `◆`
 
 #### Scenario: A pane with no room for the point
@@ -437,7 +438,7 @@ WHILE the mouse is over a touch point, or over a cell beside it in its row insid
 #### Scenario: The mouse on an arrow
 - **GIVEN** the layout in use holds the lines `output`, `tabs above main`, `editor below main`, `statusline below editor` and `output as notices right of main, 30%`, with the table `outputs.main` of `show = ["main"]`, in a terminal of 80 columns and 24 rows, arrange mode is on, and the user pressed `a`, and `COLORTERM` is `truecolor`
 - **WHEN** the user moves the mouse with no button down onto column 28 of row 19
-- **THEN** the cell of `▼` in row 19 is reversed, and the cell of `▲` in row 3 is not reversed
+- **THEN** the cell of `▼` in row 19 is reversed, and the cell of `▲` in row 4 is not reversed
 - **AND** each cell of the rows 15 to 19 in the columns 2 to 54 is reversed
 - **AND** no cell of row 9 is reversed
 

@@ -41,6 +41,11 @@ impl Drag {
         self.border.as_ref()
     }
 
+    /// The layout at the press.
+    pub(crate) const fn from(&self) -> &Layout {
+        &self.from
+    }
+
     /// Whether the mouse left the line of the press.
     pub(crate) const fn moved(&self) -> bool {
         self.moved

@@ -131,7 +131,7 @@ impl From<&Outcome> for Caps {
         Self {
             profile: outcome.profile.clone(),
             graphics: outcome.graphics,
-            truecolor: anstyle_query::truecolor(),
+            truecolor: outcome.truecolor,
         }
     }
 }

@@ -20,7 +20,7 @@ mod world_id;
 
 pub use entries::{
     ARRANGE_TABLE, COMPLETION_TABLE, Contexts, ENTRY_NAMES, EntryName, KeyContext, MODAL_TABLE,
-    RENAMED_ENTRIES,
+    PICK_PREFIX, PICK_SLOTS, RENAMED_ENTRIES,
 };
 pub use filter::{ControlMap, REPORT, STORE, filter};
 pub use key::{Key, KeyName, KeyNameError, KeySequence, LEADER, Modifiers, SEQUENCE_MAX, Step};

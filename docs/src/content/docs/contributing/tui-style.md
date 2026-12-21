@@ -35,10 +35,11 @@ The built-in theme sets no background color on a pane. The client keeps the back
 
 ## Overlays
 
-An overlay is client chrome that the client draws over the solved layout. It is not a block of the layout, so it moves no pane and changes no rows of a pane. The client has two kinds of overlay:
+An overlay is client chrome that the client draws over the solved layout. It is not a block of the layout, so it moves no pane and changes no rows of a pane. The client has three kinds of overlay:
 
 - The alert bar, one row over the top row of the pane of the world, which is `main` in a layout with `main`.
 - A modal, one box with a frame and a title, such as the entry view.
+- The overlay of arrange mode: a frame, a mark and touch points over each pane, and the last row of the screen.
 
 The client shows at most one modal at a time. It draws the modal last, over every pane, the alert bar and the statusline. A modal has its own key context. While the entry view or the history search is open, each key goes to the keymap of `[keys.modal]`. It does not go to the keymap of the panes. One key is different: the key that opens the history search moves the selection in it. A key that the modal context does not bind does nothing, except a typed character, which goes to the filter of the entry view or to the search text. A paste goes there too, and the mouse wheel moves the selection. Every other mouse event does nothing. Esc closes the modal before it removes the alert bar.
 
@@ -49,6 +50,12 @@ The client has three modals: the entry view, the completion menu and the history
 The history search also sits next to the editor, in the same place as the completion menu. It has no backdrop. It is as wide as the screen. Its search row is the last row inside the frame, and the best match is right above it. The count of the different texts in the history gives its height, up to 10 rows, so the box keeps its size while the player types.
 
 Arrange mode is not a modal, but it has its own key context too. While the mode is on, each key and each wheel step goes to the keymap of `[keys.arrange]`. No key reaches the editor.
+
+One function computes the overlay of arrange mode from the solved layout: the cells of each frame, mark, touch point and part of the last row. The draw code and the mouse code both read its result, so a click acts on the element that the screen shows in that cell. A new element of the overlay goes into that function, and not into the draw code alone.
+
+Each pane of arrange mode takes one of the parts `arrange-pane-1` to `arrange-pane-6`, which gives the color of its frame and of its mark. The other parts add their fields to that style: `arrange-badge` for a mark in the small form, `arrange-picked` for the mark of the picked block, and `arrange-touch` and `arrange-touch-active` for an arrow or a stack point. `arrange-content` adds to each cell of text of a pane, and `arrange-drop` to each cell where the picked block lands. The last row takes `arrange-row`, a key name in it adds `arrange-key`, and its label adds `arrange-badge`. A reason that the layout rules give takes `notice-warning`.
+
+The mode never shows a state by color alone. The picked pane has a heavy frame, and the pane of the second block has a double frame. The badge of each of the two blocks has bars of the same kind beside its mark.
 
 The entry view has two layouts: the help, which is for reading, and the list of commands, which runs an entry. From the top, the view holds a filter row, the list, and a detail area under a rule. The list keeps one selected row, and the view scrolls to keep it in view. The detail area shows the keys and the full description of the selected entry, wrapped to two rows. A screen with too few rows for 2 rows of the list has no detail area. The help has three columns: the name and the argument, the keys, and the description. The list of commands has no keys column, so the descriptions get the room. In the help, the heading of a group is a rule across the list, such as `── Editor ───`. An empty row comes before each heading but the first. A filter shows no heading and no empty row. The size of the view comes from the full help layout, so a filter does not change it.
 

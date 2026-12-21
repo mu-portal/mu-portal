@@ -77,9 +77,9 @@ pub enum ArrangeAct {
     Save,
     /// Drop the pick, or leave the mode and restore the layout.
     Cancel,
-    /// Pick the block of this slot, from 1, or name it as the second block.
-    Pick(u8),
-    /// Place the pick on this side of the second block.
+    /// Pick the block of this slot, or name it as the second block.
+    Pick(crate::arrange::Slot),
+    /// Place the pick on this side of its neighbor, or of the second block.
     Place(mu_config::layout::Side),
     /// Stack the pick with the second block.
     Stack,
@@ -955,17 +955,7 @@ fn press_left(model: &mut Model, column: u16, row: u16) {
         .as_ref()
         .is_some_and(|pane| pane.title && pane.area.y == row);
     // A press on a rule moves it. A press on a title row moves the rule of rows above it.
-    let border = solved
-        .borders
-        .iter()
-        .find(|border| {
-            border.line.holds(column, row)
-                || (border.dir == mu_config::layout::Dir::Rows
-                    && on_title
-                    && row > 0
-                    && border.line.holds(column, row - 1))
-        })
-        .cloned();
+    let border = crate::geometry::border_at(&solved, column, row, on_title);
     if border.is_some() || on_title {
         let layout = model.layout().clone();
         model.edits.start_drag(layout, border, column, row);
@@ -1074,8 +1064,8 @@ fn click_title(model: &mut Model, column: u16, row: u16) {
     }
     let picked = crate::geometry::title_cells(model, pane)
         .into_iter()
-        .find(|(_, _, columns)| columns.contains(&column))
-        .map(|(block, _, _)| block.id.clone());
+        .find(|cell| cell.columns.contains(&column))
+        .map(|cell| cell.block.id.clone());
     if let (Some(picked), Some(first)) = (picked, pane.blocks.first()) {
         model.run(Command::PaneFront(Front {
             stack: first.id.clone(),

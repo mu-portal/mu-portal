@@ -1,19 +1,22 @@
 //! [`view`]: draws the model. The solver of `mu-config` gives the rectangle of each pane of the
 //! layout, and one function draws each kind of block.
 
+use mu_config::WorldId;
 use mu_config::layout::{Area, BLOCKS, BlockKind, Border, Dir, Placed, Solved};
 use mu_config::theme::Part;
-use mu_config::{KeyContext, WorldId};
 use ratatui::Frame;
+use ratatui::buffer::Buffer;
 use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::style::{Modifier, Style};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block as Boxed, BorderType, Clear, LineGauge, Paragraph};
 
+use crate::arrange_view::{Form, FrameKind, KEY_GAP, Mark, Row, SEPARATOR};
 use crate::editor::Editor;
 use crate::entry_view::filter_line;
 use crate::geometry::{
-    TAB_DIVIDER, TITLE_GAP, anchor_in, front, model_input, solved_now, tab_cells, title_cells,
+    TAB_DIVIDER, TITLE_GAP, anchor_in, content, front, model_input, solved_now, tab_cells,
+    title_cells,
 };
 use crate::history_search::{self, Search};
 use crate::model::{HintForm, MIN_COLUMNS, MIN_ROWS, Model};
@@ -22,6 +25,8 @@ use crate::search_view::SearchView;
 use crate::width::Profile;
 use crate::window::part_of;
 use mu_model::{LoadInfo, WorldInfo, clean};
+use tui_big_text::{BigText, PixelSize};
+use unicode_width::UnicodeWidthStr;
 
 /// The function that draws the pane of one kind of block.
 type Draw = fn(&mut Model, &Placed, &mut Frame);
@@ -68,12 +73,8 @@ fn draw_rules(model: &Model, solved: &Solved, frame: &mut Frame) {
 }
 
 /// The line of the active border of `solved`. During a drag, that is the border of the drag
-/// in this solve. Else it is the border under the mouse, if a drag can move it. In arrange mode,
-/// no border is active.
+/// in this solve. Else it is the border under the mouse, if a drag can move it.
 fn active_line(model: &Model, solved: &Solved) -> Option<Area> {
-    if model.arranges() {
-        return None;
-    }
     if let Some(drag) = model.edits.drag() {
         // The border of the drag keeps the line of the press, so its line in this solve is
         // found by its direction, its owner and the side of its owner.
@@ -141,7 +142,7 @@ pub fn view(model: &mut Model, frame: &mut Frame) {
     }
     draw_alert_bar(model, &solved, frame);
     if model.arranges() {
-        draw_arrange(model, &solved, frame);
+        draw_arrange(model, frame);
     }
     let anchor = anchor_in(model_input(&solved, &model.input_id()), &solved, area);
     if let Some(open) = model.modal.as_mut() {
@@ -721,33 +722,211 @@ fn draw_alert_bar(model: &Model, solved: &Solved, frame: &mut Frame) {
     frame.render_widget(Paragraph::new(text.to_owned()).style(style), rect(row));
 }
 
-/// The marks of arrange mode: the mark of each block on the first cells of its pane, the part
-/// where a dragged block lands, and the keys of the mode on the last row.
-fn draw_arrange(model: &Model, solved: &Solved, frame: &mut Frame) {
-    let reversed = Style::default().add_modifier(Modifier::REVERSED);
-    for pane in &solved.panes {
-        let letters =
-            crate::arrange::marks(model.layout(), pane, model.keys.keymap(KeyContext::Arrange));
-        let row = Area {
+/// Makes the cells of `area` empty, so that no style of the text under an element of arrange
+/// mode stays. A wide character that ends in the first cell goes too, because the terminal draws
+/// no cell after one.
+fn clear(buffer: &mut Buffer, area: Area) {
+    for y in area.y..area.y.saturating_add(area.height) {
+        if let Some(before) = area.x.checked_sub(1)
+            && let Some(cell) = buffer.cell_mut((before, y))
+            && cell.symbol().width() > 1
+        {
+            cell.reset();
+        }
+        for x in area.x..area.x.saturating_add(area.width) {
+            if let Some(cell) = buffer.cell_mut((x, y)) {
+                cell.reset();
+            }
+        }
+    }
+}
+
+/// The four lines of cells of the frame of `inner`.
+fn frame_lines(inner: Area) -> [Area; 4] {
+    let bottom = inner.y.saturating_add(inner.height.saturating_sub(1));
+    let right = inner.x.saturating_add(inner.width.saturating_sub(1));
+    [
+        Area { height: 1, ..inner },
+        Area {
+            y: bottom,
             height: 1,
-            width: pane
-                .area
-                .width
-                .min(u16::try_from(letters.len()).unwrap_or(u16::MAX)),
-            ..pane.area
+            ..inner
+        },
+        Area { width: 1, ..inner },
+        Area {
+            x: right,
+            width: 1,
+            ..inner
+        },
+    ]
+}
+
+/// Draws the mark of a pane: a badge, or the large form of `tui-big-text`.
+fn draw_mark(mark: &Mark, style: Style, frame: &mut Frame) {
+    clear(frame.buffer_mut(), mark.area);
+    match mark.form {
+        Form::Large => {
+            let text = BigText::builder()
+                .pixel_size(PixelSize::HalfHeight)
+                .style(style)
+                .lines(vec![Line::from(mark.text.clone())])
+                .build();
+            frame.render_widget(text, rect(mark.area));
+        }
+        Form::Badge => {
+            // The bars belong to the mark of the picked block or of the second block. In a
+            // stack, the block in front can be another block of that pane.
+            let side = if mark.picked {
+                '┃'
+            } else if mark.second {
+                '║'
+            } else {
+                ' '
+            };
+            let text = format!("{side}{}{side}", mark.text);
+            frame.buffer_mut().set_stringn(
+                mark.area.x,
+                mark.area.y,
+                text,
+                usize::from(mark.area.width),
+                style,
+            );
+        }
+    }
+}
+
+/// The overlay of arrange mode, as [`crate::arrange_view::overlay`] gives it: the dim text of
+/// each pane, then its frame, its mark, the marks of its title row and its touch points, then
+/// the part where the block lands, and the keys of the mode on the last row.
+fn draw_arrange(model: &Model, frame: &mut Frame) {
+    let Some(overlay) = crate::arrange_view::overlay(model) else {
+        return;
+    };
+    let truecolor = model.caps.truecolor;
+    let added = |part: Part| crate::theme::patch(model.theme.style(part), truecolor);
+    let content = added(Part::ArrangeContent);
+    for pane in &overlay.panes {
+        let inner = pane.inner;
+        let buffer = frame.buffer_mut();
+        for y in inner.y..inner.y.saturating_add(inner.height) {
+            for x in inner.x..inner.x.saturating_add(inner.width) {
+                if !pane.covers(x, y)
+                    && let Some(cell) = buffer.cell_mut((x, y))
+                {
+                    cell.set_style(content);
+                }
+            }
+        }
+    }
+    for pane in &overlay.panes {
+        let style = model.part(pane.part);
+        if let Some(kind) = pane.frame {
+            for line in frame_lines(pane.inner) {
+                clear(frame.buffer_mut(), line);
+            }
+            let border = match kind {
+                FrameKind::Light => BorderType::Plain,
+                FrameKind::Heavy => BorderType::Thick,
+                FrameKind::Double => BorderType::Double,
+            };
+            let boxed = Boxed::bordered().border_type(border).border_style(style);
+            frame.render_widget(boxed, rect(pane.inner));
+        }
+        // The style of the picked block goes to its own mark. In a stack, that can be a mark
+        // of the title row and not the mark in the center, which is the one of the block in
+        // front.
+        let picked = |mark: &Mark| {
+            if mark.picked {
+                added(Part::ArrangePicked)
+            } else {
+                Style::default()
+            }
         };
-        frame.render_widget(Paragraph::new(letters).style(reversed), rect(row));
+        if let Some(mark) = &pane.mark {
+            let style = match mark.form {
+                Form::Large => style.patch(picked(mark)),
+                Form::Badge => style.patch(added(Part::ArrangeBadge)).patch(picked(mark)),
+            };
+            draw_mark(mark, style, frame);
+        }
+        for mark in &pane.titles {
+            clear(frame.buffer_mut(), mark.area);
+            frame.buffer_mut().set_stringn(
+                mark.area.x,
+                mark.area.y,
+                &mark.text,
+                usize::from(mark.area.width),
+                style.patch(added(Part::ArrangeBadge)).patch(picked(mark)),
+            );
+        }
     }
-    let landing = model.edits.arrange().and_then(|mode| mode.landing(solved));
-    if let Some((pane, drop)) = landing {
-        let part = rect(crate::arrange::drop_area(pane.area, drop));
-        frame.buffer_mut().set_style(part, reversed);
+    for pane in &overlay.panes {
+        let style = model.part(pane.part);
+        for point in &pane.points {
+            let part = if point.lit {
+                Part::ArrangeTouchActive
+            } else {
+                Part::ArrangeTouch
+            };
+            let (x, y) = point.cell;
+            let cell = Area {
+                x,
+                y,
+                width: 1,
+                height: 1,
+            };
+            clear(frame.buffer_mut(), cell);
+            frame
+                .buffer_mut()
+                .set_stringn(x, y, point.kind.symbol(), 1, style.patch(added(part)));
+        }
     }
+    if let Some(landing) = overlay.landing {
+        frame
+            .buffer_mut()
+            .set_style(rect(landing), added(Part::ArrangeDrop));
+    }
+    draw_row(model, &overlay.row, frame);
+}
+
+/// Draws the last row of arrange mode: the reason of a refused change alone, or the label and
+/// the parts of `row`.
+fn draw_row(model: &Model, row: &Row, frame: &mut Frame) {
     let (width, height) = model.screen.unwrap_or_default();
-    if height > 0 {
-        let last = Rect::new(0, height - 1, width, 1);
-        frame.render_widget(Paragraph::new(model.arrange_row()), last);
+    let Some(y) = height.checked_sub(1) else {
+        return;
+    };
+    let last = Area {
+        x: 0,
+        y,
+        width,
+        height: 1,
+    };
+    let base = model.part(Part::ArrangeRow);
+    let added = |part: Part| crate::theme::patch(model.theme.style(part), model.caps.truecolor);
+    let mut spans = Vec::new();
+    if row.reason.is_some() {
+        spans.push(Span::styled(row.text(), model.part(Part::NoticeWarning)));
+    } else {
+        let label = model.part(row.label_part).patch(added(Part::ArrangeBadge));
+        spans.push(Span::styled(format!(" {} ", row.label), label));
+        let key = base.patch(added(Part::ArrangeKey));
+        for (at, part) in row.parts.iter().enumerate() {
+            spans.push(Span::raw(if at == 0 { " " } else { SEPARATOR }));
+            for (at, name) in part.keys.iter().enumerate() {
+                if at > 0 {
+                    spans.push(Span::raw(KEY_GAP));
+                }
+                spans.push(Span::styled(name.text.clone(), key));
+            }
+            if !part.keys.is_empty() {
+                spans.push(Span::raw(" "));
+            }
+            spans.push(Span::raw(part.word.clone()));
+        }
     }
+    clear(frame.buffer_mut(), last);
+    frame.render_widget(Paragraph::new(Line::from(spans)).style(base), rect(last));
 }
 
 /// The title row of `pane`: the id of each block, with the one that shows in square brackets
@@ -756,16 +935,21 @@ fn draw_arrange(model: &Model, solved: &Solved, frame: &mut Frame) {
 pub(crate) fn title_row(model: &Model, pane: &Placed) -> Line<'static> {
     let shown = front(model, pane).map(|block| &block.id);
     let mut spans = Vec::new();
-    for (block, text, _) in title_cells(model, pane) {
+    for cell in title_cells(model, pane) {
         if !spans.is_empty() {
             spans.push(Span::raw(TITLE_GAP));
         }
-        let part = if Some(&block.id) == shown {
+        let part = if Some(&cell.block.id) == shown {
             Part::TitleFront
         } else {
             Part::Title
         };
-        spans.push(Span::styled(text, model.part(part)));
+        // Arrange mode draws the mark again, in the style of its pane.
+        if let Some(mark) = cell.mark {
+            spans.push(Span::raw(mark));
+            spans.push(Span::raw(TITLE_GAP));
+        }
+        spans.push(Span::styled(cell.name, model.part(part)));
     }
     for (at, tab) in tab_cells(model, pane).into_iter().enumerate() {
         spans.push(Span::raw(if at == 0 { TAB_DIVIDER } else { TITLE_GAP }));
@@ -777,20 +961,6 @@ pub(crate) fn title_row(model: &Model, pane: &Placed) -> Line<'static> {
         spans.push(Span::styled(tab.text, model.part(part)));
     }
     Line::from(spans)
-}
-
-/// The area of the lines of `pane`, below its title row.
-pub(crate) const fn content(pane: &Placed) -> Area {
-    if pane.title {
-        Area {
-            x: pane.area.x,
-            y: pane.area.y.saturating_add(1),
-            width: pane.area.width,
-            height: pane.area.height.saturating_sub(1),
-        }
-    } else {
-        pane.area
-    }
 }
 
 fn draw_output(model: &mut Model, pane: &Placed, frame: &mut Frame) {

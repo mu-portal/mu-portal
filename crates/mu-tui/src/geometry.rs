@@ -2,7 +2,7 @@
 //! of its title row and the anchor of a modal next to the editor. No function keeps an answer or
 //! draws.
 
-use mu_config::layout::{Area, Block, BlockId, Placed, Solved, solve};
+use mu_config::layout::{Area, Block, BlockId, Border, Dir, Placed, Solved, solve};
 use mu_model::TabId;
 use ratatui::layout::Rect;
 use unicode_width::UnicodeWidthStr;
@@ -35,6 +35,36 @@ pub fn solved_now(model: &Model) -> Solved {
     solved(model, width, rows)
 }
 
+/// The area of the lines of `pane`, below its title row.
+pub(crate) const fn content(pane: &Placed) -> Area {
+    if pane.title {
+        Area {
+            x: pane.area.x,
+            y: pane.area.y.saturating_add(1),
+            width: pane.area.width,
+            height: pane.area.height.saturating_sub(1),
+        }
+    } else {
+        pane.area
+    }
+}
+
+/// The border that a press at the cell takes: the one whose line holds the cell. A press on a
+/// title row, which `on_title` says, takes the rule of rows above that row.
+pub(crate) fn border_at(solved: &Solved, column: u16, row: u16, on_title: bool) -> Option<Border> {
+    solved
+        .borders
+        .iter()
+        .find(|border| {
+            border.line.holds(column, row)
+                || (border.dir == Dir::Rows
+                    && on_title
+                    && row > 0
+                    && border.line.holds(column, row - 1))
+        })
+        .cloned()
+}
+
 /// The block of `pane` that shows: the one in front of its stack.
 pub(crate) fn front<'a>(model: &Model, pane: &'a Placed) -> Option<&'a Block> {
     model.seen.layout.front_of(&pane.blocks)
@@ -43,29 +73,68 @@ pub(crate) fn front<'a>(model: &Model, pane: &'a Placed) -> Option<&'a Block> {
 /// The text between two names of a title row.
 pub(crate) const TITLE_GAP: &str = " ";
 
+/// A block of a title row.
+pub(crate) struct TitleCell<'a> {
+    /// The block.
+    pub(crate) block: &'a Block,
+    /// The mark of the block in arrange mode, which shows before the name with [`TITLE_GAP`]
+    /// between them.
+    pub(crate) mark: Option<String>,
+    /// The name: the id of the block, in square brackets for the block that shows.
+    pub(crate) name: String,
+    /// The columns of the mark and of the name on the screen.
+    pub(crate) columns: std::ops::Range<u16>,
+}
+
 /// Each block of the title row of `pane`, with its text and its columns on the screen. The
-/// block that shows has its id in square brackets.
-pub(crate) fn title_cells<'a>(
-    model: &Model,
+/// block `shown` has its id in square brackets. `mark` gives the mark of a block, which arrange
+/// mode shows for each block of a stack.
+pub(crate) fn title_cells_of<'a>(
     pane: &'a Placed,
-) -> Vec<(&'a Block, String, std::ops::Range<u16>)> {
-    let shown = front(model, pane).map(|block| &block.id);
-    let gap = u16::try_from(TITLE_GAP.len()).unwrap_or(u16::MAX);
+    shown: Option<&BlockId>,
+    mark: &dyn Fn(&BlockId) -> Option<String>,
+) -> Vec<TitleCell<'a>> {
+    let width = |text: &str| u16::try_from(text.width()).unwrap_or(u16::MAX);
+    let gap = width(TITLE_GAP);
     let mut start = pane.area.x;
     pane.blocks
         .iter()
         .map(|block| {
-            let text = if Some(&block.id) == shown {
+            let name = if Some(&block.id) == shown {
                 format!("[{}]", block.id)
             } else {
                 block.id.to_string()
             };
-            let end = start.saturating_add(u16::try_from(text.len()).unwrap_or(u16::MAX));
-            let cell = (block, text, start..end);
+            let mark = mark(&block.id);
+            let lead = mark
+                .as_deref()
+                .map_or(0, |mark| width(mark).saturating_add(gap));
+            let end = start.saturating_add(lead).saturating_add(width(&name));
+            let cell = TitleCell {
+                block,
+                mark,
+                name,
+                columns: start..end,
+            };
             start = end.saturating_add(gap);
             cell
         })
         .collect()
+}
+
+/// Each block of the title row of `pane`, as [`title_cells_of`] gives it for `model`. In
+/// arrange mode, each block of a stack has its mark.
+pub(crate) fn title_cells<'a>(model: &Model, pane: &'a Placed) -> Vec<TitleCell<'a>> {
+    let shown = front(model, pane).map(|block| &block.id);
+    if model.arranges() && pane.blocks.len() > 1 {
+        let order = crate::arrange::shown(model.layout());
+        let keymap = model.keys.keymap(mu_config::KeyContext::Arrange);
+        title_cells_of(pane, shown, &|id| {
+            crate::arrange::mark_of(&order, id, keymap)
+        })
+    } else {
+        title_cells_of(pane, shown, &|_| None)
+    }
 }
 
 /// The text between the ids of the blocks and the names of the tabs in a title row.
@@ -95,7 +164,7 @@ pub(crate) fn tab_cells(model: &Model, pane: &Placed) -> Vec<TabCell> {
     let width = |text: &str| u16::try_from(text.width()).unwrap_or(u16::MAX);
     let blocks_end = title_cells(model, pane)
         .last()
-        .map_or(pane.area.x, |(_, _, columns)| columns.end);
+        .map_or(pane.area.x, |cell| cell.columns.end);
     let mut start = blocks_end.saturating_add(width(TAB_DIVIDER));
     let tabs: Vec<(Option<TabId>, &str, bool)> = match model.tabs_of_block(&block.id) {
         [] => vec![(None, "all", true)],

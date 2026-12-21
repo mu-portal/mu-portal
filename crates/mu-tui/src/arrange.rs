@@ -1,25 +1,69 @@
 //! Arrange mode: the player moves, stacks, adds, hides and resizes the blocks of the screen
 //! with keys or with a drag, and sees each step. Enter saves, and Esc restores.
 
-use mu_config::KeyContext;
 use mu_config::layout::{
     Area, BLOCKS, Block, BlockId, BlockKind, Border, Change, Changed, LINES_MAX, Layout,
     LayoutError, Place, Placed, REWRITTEN, Side, Solved, Step,
 };
+use mu_config::{KeyContext, PICK_PREFIX, PICK_SLOTS};
 use mu_model::EditKind;
 use termina::event::{KeyEvent, MouseButton, MouseEvent, MouseEventKind};
 
+use crate::arrange_view::{Hit, overlay};
 use crate::keymap::{Chord, Keymap};
-use crate::model::{Level, Model};
+use crate::model::{Level, Model, Release};
 use crate::registry::EntryId;
 use crate::update::{ArrangeAct, Effect};
 
-/// The count of slots that a pick entry can name: `arrange-pick-1` to `arrange-pick-26`.
-const SLOTS: usize = 26;
+/// A pick slot of arrange mode: a number from 1 to [`PICK_SLOTS`]. The blocks of the screen take
+/// the slots in their order, and a pick entry picks the block of its slot.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Slot(u8);
+
+impl Slot {
+    /// The slot `number`, if a pick entry has that number.
+    #[must_use]
+    pub const fn new(number: u8) -> Option<Self> {
+        if number >= 1 && number <= PICK_SLOTS {
+            Some(Self(number))
+        } else {
+            None
+        }
+    }
+
+    /// The slot of the block at `index` in the order of the screen, from 0.
+    #[must_use]
+    pub fn at(index: usize) -> Option<Self> {
+        u8::try_from(index.checked_add(1)?).ok().and_then(Self::new)
+    }
+
+    /// Each slot, from the first.
+    pub fn all() -> impl Iterator<Item = Self> {
+        (1..=PICK_SLOTS).map(Self)
+    }
+
+    /// The number of the slot, from 1.
+    #[must_use]
+    pub const fn number(self) -> u8 {
+        self.0
+    }
+
+    /// The place of the block of the slot in the order of the screen, from 0.
+    #[must_use]
+    pub fn index(self) -> usize {
+        usize::from(self.0).saturating_sub(1)
+    }
+
+    /// The name of the entry that picks the block of the slot.
+    #[must_use]
+    pub fn entry(self) -> String {
+        format!("{PICK_PREFIX}{}", self.0)
+    }
+}
 
 /// What the player picked.
 #[derive(Clone, Debug, PartialEq, Eq)]
-enum Pick {
+pub(crate) enum Pick {
     /// A block of the screen.
     Shown(BlockId),
     /// A new block of this kind, with this id.
@@ -27,7 +71,8 @@ enum Pick {
 }
 
 impl Pick {
-    fn id(&self) -> &BlockId {
+    /// The id of the block.
+    pub(crate) const fn id(&self) -> &BlockId {
         match self {
             Self::Shown(id) | Self::New(_, id) => id,
         }
@@ -63,86 +108,32 @@ pub(crate) struct Arrange {
     message: Option<String>,
     /// The block of a drag, and the cell of the mouse.
     drag: Option<(BlockId, u16, u16)>,
+    /// What the press of the left button was on, until its release.
+    press: Option<Hit>,
+    /// The cell of the mouse, while no button is down.
+    mouse: Option<(u16, u16)>,
 }
 
-/// The key name of the first key of the entry `name` in `keymap`, if a key has it.
-fn first_key(keymap: &Keymap, name: &str) -> Option<String> {
+/// The key name of the first key of the entry `name` in `keymap`, or else the name of its first
+/// wheel step.
+pub(crate) fn first_key(keymap: &Keymap, name: &str) -> Option<String> {
     let entry = EntryId::named(name)?;
     keymap
         .keys_of(entry)
         .into_iter()
         .find_map(Chord::name)
         .map(|name| name.to_string())
+        .or_else(|| {
+            let step = keymap.wheel_of(entry).into_iter().next()?;
+            Some(step.name().to_owned())
+        })
 }
 
-/// The key name of the first key that picks slot `slot`, from 1, if a key has it.
-fn pick_key(keymap: &Keymap, slot: usize) -> Option<String> {
-    first_key(keymap, &format!("arrange-pick-{slot}"))
+/// The key name of the first key that picks the block of `slot`, or else the name of its first
+/// wheel step.
+pub(crate) fn pick_key(keymap: &Keymap, slot: Slot) -> Option<String> {
+    first_key(keymap, &slot.entry())
 }
-
-/// The first key of each entry of `names` that has one, joined with `/`, or `None` if no entry
-/// has a key.
-fn keys_part(keymap: &Keymap, names: &[&str]) -> Option<String> {
-    let keys: Vec<String> = names
-        .iter()
-        .filter_map(|name| first_key(keymap, name))
-        .collect();
-    (!keys.is_empty()).then(|| keys.join("/"))
-}
-
-/// The name of the pick keys: `a-z` if slots 1 to 26 are the letters `a` to `z`, else `marks`,
-/// or `None` if no slot has a key.
-fn picks_part(keymap: &Keymap) -> Option<&'static str> {
-    let keys: Vec<Option<String>> = (1..=SLOTS).map(|slot| pick_key(keymap, slot)).collect();
-    let letters = keys
-        .iter()
-        .zip('a'..='z')
-        .all(|(key, letter)| key.as_deref() == Some(letter.encode_utf8(&mut [0; 4])));
-    if letters {
-        Some("a-z")
-    } else if keys.iter().any(Option::is_some) {
-        Some("marks")
-    } else {
-        None
-    }
-}
-
-/// The last row of the mode with no pick: the keys and the word of each part. A part with
-/// several entries, such as place, joins their first keys with `/`. The pick part says `a-z` or
-/// `marks`. A part with no key is left out.
-fn keys_row(keymap: &Keymap) -> String {
-    let parts = [
-        (keys_part(keymap, &["arrange-save"]), "save"),
-        (keys_part(keymap, &["arrange-cancel"]), "cancel"),
-        (picks_part(keymap).map(str::to_owned), "pick"),
-        (keys_part(keymap, &PLACES), "place"),
-        (keys_part(keymap, &["arrange-stack"]), "stack"),
-        (
-            keys_part(keymap, &["arrange-shrink", "arrange-grow"]),
-            "size",
-        ),
-        (keys_part(keymap, &["arrange-hide"]), "hide"),
-        (keys_part(keymap, &["arrange-add"]), "add"),
-    ];
-    joined(parts, "  ")
-}
-
-/// Each part of `parts` that has keys, as the keys and its words, joined with `separator`.
-fn joined<const N: usize>(parts: [(Option<String>, &str); N], separator: &str) -> String {
-    let shown: Vec<String> = parts
-        .into_iter()
-        .filter_map(|(keys, words)| Some(format!("{} {words}", keys?)))
-        .collect();
-    shown.join(separator)
-}
-
-/// The entries that place the pick beside the second block.
-const PLACES: [&str; 4] = [
-    "arrange-above",
-    "arrange-below",
-    "arrange-left",
-    "arrange-right",
-];
 
 /// The blocks of the screen in the order of their pick slots.
 pub(crate) fn shown(layout: &Layout) -> Vec<Block> {
@@ -165,17 +156,12 @@ pub(crate) fn addable(layout: &Layout) -> Vec<(BlockKind, BlockId)> {
         .collect()
 }
 
-/// The mark of each block of `pane`, as the screen shows it: the first key that picks the slot
-/// of the block, by its key name in uppercase. A block whose slot has no key has no mark.
-pub(crate) fn marks(layout: &Layout, pane: &Placed, keymap: &Keymap) -> String {
-    let all = shown(layout);
-    pane.blocks
-        .iter()
-        .filter_map(|block| {
-            let index = all.iter().position(|each| each.id == block.id)?;
-            pick_key(keymap, index + 1).map(|key| key.to_uppercase())
-        })
-        .collect()
+/// The mark of the block `id`, as the screen shows it: the first key or else the first wheel step
+/// that picks the slot of the block, by its name in uppercase. `order` holds the blocks in the
+/// order of their slots. A block whose slot has neither has no mark.
+pub(crate) fn mark_of(order: &[Block], id: &BlockId, keymap: &Keymap) -> Option<String> {
+    let index = order.iter().position(|each| &each.id == id)?;
+    pick_key(keymap, Slot::at(index)?).map(|key| key.to_uppercase())
 }
 
 /// The cells of the part at one edge of a pane of `extent` cells, where a drop goes beside
@@ -234,6 +220,55 @@ fn drop_target(solved: &Solved, from: &BlockId, column: u16, row: u16) -> Option
     Some((pane.clone(), drop_at(pane.area, column, row)))
 }
 
+/// The cells of the edge of `from` on `side` that `other` lies along, if `other` is beside `from`
+/// on that side with at most one cell between them. That cell is a rule or a divider.
+pub(crate) fn edge_cells(from: Area, other: Area, side: Side) -> u16 {
+    let shared = |start: u16, len: u16, other_start: u16, other_len: u16| {
+        (start + len)
+            .min(other_start + other_len)
+            .saturating_sub(start.max(other_start))
+    };
+    let rows = shared(from.y, from.height, other.y, other.height);
+    let columns = shared(from.x, from.width, other.x, other.width);
+    let (gap, cells) = match side {
+        Side::Left => (from.x.checked_sub(other.x + other.width), rows),
+        Side::Right => (other.x.checked_sub(from.x + from.width), rows),
+        Side::Above => (from.y.checked_sub(other.y + other.height), columns),
+        Side::Below => (other.y.checked_sub(from.y + from.height), columns),
+    };
+    if gap.is_some_and(|gap| gap <= 1) {
+        cells
+    } else {
+        0
+    }
+}
+
+/// The neighbor of `pane` on `side`: of the panes of `solved` that touch it on that side, the one
+/// along the most cells of that edge, and of two with the same count the one whose first block
+/// comes first in `order`, the blocks in the order of their slots.
+pub(crate) fn neighbor<'a>(
+    solved: &'a Solved,
+    order: &[Block],
+    pane: &Placed,
+    side: Side,
+) -> Option<&'a Placed> {
+    let place = |pane: &Placed| {
+        let first = pane.blocks.first()?;
+        order.iter().position(|block| block.id == first.id)
+    };
+    solved
+        .panes
+        .iter()
+        .map(|other| (edge_cells(pane.area, other.area, side), other))
+        .filter(|(cells, _)| *cells > 0)
+        .max_by(|(cells, pane), (other_cells, other)| {
+            cells
+                .cmp(other_cells)
+                .then_with(|| place(other).cmp(&place(pane)))
+        })
+        .map(|(_, other)| other)
+}
+
 /// The change of `layout` that places `pick` with `place`.
 fn place_change(layout: &Layout, pick: &Pick, place: Place) -> Option<Change> {
     let kind = match pick {
@@ -260,66 +295,45 @@ impl Arrange {
             adding: false,
             message: None,
             drag: None,
+            press: None,
+            mouse: None,
         }
     }
 
-    /// The last row of the screen in arrange mode: the reason of a refused move, the blocks
-    /// that `layout` can take, the pick, or the keys of the mode in `keymap`.
-    fn row(&self, layout: &Layout, keymap: &Keymap) -> String {
-        if let Some(message) = &self.message {
-            return message.clone();
-        }
-        if self.adding {
-            let count = shown(layout).len();
-            let list: Vec<String> = addable(layout)
-                .iter()
-                .enumerate()
-                .filter_map(|(index, (kind, _))| {
-                    Some(format!(
-                        "{} {}",
-                        pick_key(keymap, count + index + 1)?,
-                        kind.name()
-                    ))
-                })
-                .collect();
-            return format!("add: {}", list.join("  "));
-        }
-        match (&self.picked, &self.second) {
-            (Some(pick), Some(second)) => {
-                let text = joined(
-                    [
-                        (keys_part(keymap, &PLACES), "places it"),
-                        (keys_part(keymap, &["arrange-stack"]), "stacks it"),
-                    ],
-                    ", ",
-                );
-                format!("{} to {second}: {text}", pick.id())
-            }
-            (Some(pick), None) => {
-                let first = if picks_part(keymap) == Some("a-z") {
-                    "a letter"
-                } else {
-                    "a mark"
-                };
-                let text = joined(
-                    [
-                        (
-                            keys_part(keymap, &PLACES).map(|keys| format!("{first} and {keys}")),
-                            "place it",
-                        ),
-                        (
-                            keys_part(keymap, &["arrange-shrink", "arrange-grow"]),
-                            "size it",
-                        ),
-                        (keys_part(keymap, &["arrange-hide"]), "hides it"),
-                        (keys_part(keymap, &["arrange-cancel"]), "drops it"),
-                    ],
-                    ", ",
-                );
-                format!("{}: {text}", pick.id())
-            }
-            _ => keys_row(keymap),
-        }
+    /// The cell of the mouse, while no button is down.
+    pub(crate) const fn mouse(&self) -> Option<(u16, u16)> {
+        self.mouse
+    }
+
+    /// The picked block.
+    pub(crate) const fn picked(&self) -> Option<&Pick> {
+        self.picked.as_ref()
+    }
+
+    /// The second block, which the picked block goes beside.
+    pub(crate) const fn second(&self) -> Option<&BlockId> {
+        self.second.as_ref()
+    }
+
+    /// Whether the last row lists the blocks that the layout can take.
+    pub(crate) const fn adding(&self) -> bool {
+        self.adding
+    }
+
+    /// The reason of the last step that did nothing or that the layout rules refused, until the
+    /// next key or click.
+    pub(crate) fn message(&self) -> Option<&str> {
+        self.message.as_deref()
+    }
+
+    /// Whether the mode holds a change that `editor-undo` can take back.
+    pub(crate) const fn undoes(&self) -> bool {
+        !self.undo.is_empty()
+    }
+
+    /// Forgets the reason of a refused change, which a key or a click does.
+    fn forget_message(&mut self) {
+        self.message = None;
     }
 
     /// Applies `change` to `layout`. A good change also ends the pick and the list of
@@ -337,7 +351,10 @@ impl Arrange {
     fn take(&mut self, layout: &Layout, changed: Result<Changed, LayoutError>) -> Option<Layout> {
         match changed {
             Ok(changed) => {
-                self.undo.push((layout.clone(), self.rewritten));
+                // A change at a limit can leave the layout as it is, and that is no step.
+                if changed.layout != *layout {
+                    self.undo.push((layout.clone(), self.rewritten));
+                }
                 self.rewritten |= changed.rewritten;
                 self.message = None;
                 Some(changed.layout)
@@ -349,13 +366,13 @@ impl Arrange {
         }
     }
 
-    /// Picks the block of slot `slot`, from 1, or names it as the second block. In the list of
-    /// `arrange-add`, the slots after the blocks of the screen are the new blocks.
-    fn pick(&mut self, slot: u8, layout: &Layout, keymap: &Keymap) {
+    /// Picks the block of `slot`, or names it as the second block. In the list of `arrange-add`,
+    /// the slots after the blocks of the screen are the new blocks.
+    fn pick(&mut self, slot: Slot, layout: &Layout, keymap: &Keymap) {
         let blocks = shown(layout);
-        let key = pick_key(keymap, usize::from(slot)).unwrap_or_else(|| format!("slot {slot}"));
+        let key = pick_key(keymap, slot).unwrap_or_else(|| format!("slot {}", slot.number()));
         self.message = None;
-        let index = usize::from(slot.saturating_sub(1));
+        let index = slot.index();
         if self.adding {
             self.adding = false;
             let new = index
@@ -384,6 +401,72 @@ impl Arrange {
         let (pick, second) = (self.picked.as_ref()?, self.second.clone()?);
         let change = place_change(layout, pick, place(second))?;
         self.change(layout, change)
+    }
+
+    /// Places the pick on `side` of the second block. With no second block, a block of the
+    /// screen goes to that side of `neighbor`, the block in front of its neighbor there. A side
+    /// with no neighbor changes nothing, and neither does a new block, which has no pane.
+    fn place_on(
+        &mut self,
+        layout: &Layout,
+        side: Side,
+        neighbor: Option<BlockId>,
+    ) -> Option<Layout> {
+        let beside = |anchor| Place::Beside {
+            side,
+            anchors: vec![anchor],
+        };
+        if self.second.is_some() {
+            return self.place(layout, beside);
+        }
+        let pick = self.picked.as_ref()?;
+        let Pick::Shown(id) = pick else {
+            self.message = Some(format!(
+                "{} is a new block, so name a second block with its mark first",
+                pick.id()
+            ));
+            return None;
+        };
+        let Some(neighbor) = neighbor else {
+            self.message = Some(format!("no pane is {} {id}", side.words()));
+            return None;
+        };
+        let change = place_change(layout, pick, beside(neighbor))?;
+        self.change(layout, change)
+    }
+
+    /// Puts the pick where `place` says, which a click on a touch point does.
+    fn place_with(&mut self, layout: &Layout, place: Place) -> Option<Layout> {
+        let change = place_change(layout, self.picked.as_ref()?, place)?;
+        self.change(layout, change)
+    }
+
+    /// Takes the end of a drag of a border that started on `from`, with `now` on the screen. A
+    /// drag that changed the layout is one step of the undo list. `refused` is the reason of a
+    /// drag that the layout rules let move nothing.
+    fn resized(&mut self, from: Layout, now: &Layout, refused: Option<String>) {
+        if &from != now {
+            self.undo.push((from, self.rewritten));
+        }
+        self.message = refused;
+    }
+
+    /// A click on the block `id`. If `ends` is true, the click is on the pick, so the pick ends.
+    /// Else the block is the pick, with no second block. While the list of `arrange-add` shows,
+    /// the click ends the list as a mark of a block of the screen does, with its reason.
+    fn click(&mut self, id: BlockId, ends: bool) {
+        if self.adding {
+            self.adding = false;
+            self.message = Some(format!("{id} is no block of the list"));
+            return;
+        }
+        self.second = None;
+        self.picked = (!ends).then_some(Pick::Shown(id));
+    }
+
+    /// Whether the picked block of the screen is one of `blocks`.
+    fn picks_one_of(&self, blocks: &[BlockId]) -> bool {
+        matches!(&self.picked, Some(Pick::Shown(id)) if blocks.contains(id))
     }
 
     /// Makes the picked block larger or smaller by `steps` steps. `borders` are the borders of
@@ -474,8 +557,16 @@ impl Arrange {
 }
 
 impl Model {
-    /// Starts arrange mode.
+    /// Starts arrange mode. A drag of a border ends first, as a release ends it: the size on
+    /// the screen stays, and the client saves it. So the mode starts from that layout, and the
+    /// edit of the drag is not the edit of the mode.
     pub(crate) fn start_arrange(&mut self) {
+        if let Some(Release::Moved(refused)) = self.edits.release(&self.seen.layout.layout) {
+            self.end_edit(true);
+            if let Some(reason) = refused {
+                self.say(Level::Warning, &reason, false);
+            }
+        }
         if self.begin_edit(EditKind::Arrange) {
             let layout = self.layout().clone();
             self.edits.start_arrange(layout);
@@ -488,18 +579,13 @@ impl Model {
         self.edits.arrange().is_some()
     }
 
-    /// The last row of the screen in arrange mode.
-    pub(crate) fn arrange_row(&self) -> String {
-        self.edits.arrange().map_or_else(String::new, |mode| {
-            mode.row(self.layout(), self.keys.keymap(KeyContext::Arrange))
-        })
-    }
-
     /// Leaves the mode and saves the layout, if the mode changed it.
     fn arrange_save(&mut self) {
         let Some(mode) = self.edits.take_arrange() else {
             return;
         };
+        // A drag of a border ends with the mode.
+        self.edits.forget_press();
         if mode.rewritten && &mode.before != self.layout() {
             self.say(Level::Info, REWRITTEN, true);
         }
@@ -513,6 +599,9 @@ impl Model {
             return self.arrange_entry(entry);
         }
         self.keys.disarm_key();
+        if let Some(mode) = self.edits.arrange_mut() {
+            mode.forget_message();
+        }
         Vec::new()
     }
 
@@ -520,6 +609,9 @@ impl Model {
     /// text of the editor. Each entry but `client-quit` and `leader-start` cancels a quit that a
     /// key armed, and `editor-undo` does it here because it does not run through `run_entry`.
     pub(crate) fn arrange_entry(&mut self, entry: EntryId) -> Vec<Effect> {
+        if let Some(mode) = self.edits.arrange_mut() {
+            mode.forget_message();
+        }
         if entry == EntryId::of("editor-undo") {
             self.keys.disarm_key();
             self.arrange_act(ArrangeAct::Undo);
@@ -528,12 +620,28 @@ impl Model {
         crate::update::run_entry(self, entry, None)
     }
 
+    /// The block in front of the neighbor on `side` of the pane of the picked block.
+    fn neighbor_front(&self, side: Side) -> Option<BlockId> {
+        let Some(Pick::Shown(id)) = self.edits.arrange()?.picked.as_ref() else {
+            return None;
+        };
+        let solved = crate::geometry::solved_now(self);
+        let pane = solved.pane_of(id)?;
+        let other = neighbor(&solved, &shown(self.layout()), pane, side)?;
+        crate::geometry::front(self, other).map(|block| block.id.clone())
+    }
+
     /// Runs one step of arrange mode. The screen shows its result, and only
     /// [`ArrangeAct::Save`] saves it.
     pub(crate) fn arrange_act(&mut self, step: ArrangeAct) {
+        self.end_border_drag();
         let borders = match step {
             ArrangeAct::Grow | ArrangeAct::Shrink => crate::geometry::solved_now(self).borders,
             _ => Vec::new(),
+        };
+        let neighbor = match step {
+            ArrangeAct::Place(side) => self.neighbor_front(side),
+            _ => None,
         };
         let layout = &self.seen.layout.layout;
         let Some(mode) = self.edits.arrange_mut() else {
@@ -548,12 +656,11 @@ impl Model {
             ArrangeAct::Cancel if mode.cancel() => None,
             ArrangeAct::Cancel => {
                 self.edits.take_arrange();
+                // A drag of a border ends with the mode.
+                self.edits.forget_press();
                 return self.end_edit(false);
             }
-            ArrangeAct::Place(side) => mode.place(layout, |second| Place::Beside {
-                side,
-                anchors: vec![second],
-            }),
+            ArrangeAct::Place(side) => mode.place_on(layout, side, neighbor),
             ArrangeAct::Stack => mode.place(layout, Place::With),
             ArrangeAct::Grow => mode.size(layout, &borders, 1),
             ArrangeAct::Shrink => mode.size(layout, &borders, -1),
@@ -569,27 +676,160 @@ impl Model {
         }
     }
 
-    /// A mouse event in arrange mode: a drag from one block onto another moves the first.
+    /// A mouse event in arrange mode. The press keeps what it was on, and the release decides:
+    /// on the same touch point or the same part of the last row, it runs it. In the same pane,
+    /// it is a click, which picks. In another pane, it is the drop of a drag, which moves the
+    /// block of the press: the block in front of the pane, or the block of the pressed name of
+    /// a title row. A press on a rule, a divider or a title row below a rule starts the drag of
+    /// that border, as outside the mode, and its release saves nothing.
     pub(crate) fn arrange_mouse(&mut self, mouse: MouseEvent) {
-        let solved = crate::geometry::solved_now(self);
         let (column, row) = (mouse.column, mouse.row);
         match mouse.kind {
             MouseEventKind::Down(MouseButton::Left) => {
-                let from = solved
-                    .pane_at(column, row)
-                    .and_then(|pane| crate::geometry::front(self, pane))
-                    .map(|block| block.id.clone());
-                if let (Some(mode), Some(from)) = (self.edits.arrange_mut(), from) {
+                let Some(overlay) = overlay(self) else {
+                    return;
+                };
+                let hit = overlay.hit(column, row);
+                self.edits.forget_press();
+                let on_title = matches!(hit, Hit::Title { .. });
+                let solved = crate::geometry::solved_now(self);
+                let border = crate::geometry::border_at(&solved, column, row, on_title);
+                // A press that takes no border can drag a block, also from a touch point or a
+                // title row.
+                let from = match &hit {
+                    _ if border.is_some() => None,
+                    Hit::Title {
+                        block: Some(block), ..
+                    } => Some(block.clone()),
+                    Hit::Pane { pane } | Hit::Point { pane, .. } | Hit::Title { pane, .. } => {
+                        overlay.pane(pane).and_then(|pane| pane.front.clone())
+                    }
+                    _ => None,
+                };
+                if border.is_some() {
+                    let layout = self.layout().clone();
+                    self.edits.start_drag(layout, border, column, row);
+                }
+                let Some(mode) = self.edits.arrange_mut() else {
+                    return;
+                };
+                mode.forget_message();
+                mode.mouse = None;
+                mode.end_drag();
+                if let Some(from) = from {
                     mode.start_drag(from, column, row);
                 }
+                mode.press = Some(hit);
             }
             MouseEventKind::Drag(MouseButton::Left) => {
-                if let Some(mode) = self.edits.arrange_mut() {
+                if let Some(drag) = self.edits.drag_mut() {
+                    // The edit of the mode is open, so the drag starts no edit of its own.
+                    if let Some(layout) = drag.move_to(column, row) {
+                        self.show_edit(layout);
+                    }
+                } else if let Some(mode) = self.edits.arrange_mut() {
                     mode.drag_to(column, row);
                 }
             }
-            MouseEventKind::Up(MouseButton::Left) => self.arrange_drop(&solved, column, row),
+            MouseEventKind::Up(MouseButton::Left) => self.arrange_release(column, row),
+            MouseEventKind::Moved => {
+                if let Some(mode) = self.edits.arrange_mut() {
+                    mode.mouse = Some((column, row));
+                }
+            }
             _ => {}
+        }
+    }
+
+    /// Ends a drag of a border before a step of the mode, as a release does: a drag that
+    /// changed the layout is one step of the undo list. The later reports of that press then
+    /// move nothing.
+    fn end_border_drag(&mut self) {
+        let layout = &self.seen.layout.layout;
+        let Some(from) = self.edits.drag().map(|drag| drag.from().clone()) else {
+            return;
+        };
+        let released = self.edits.release(layout);
+        let Some(mode) = self.edits.arrange_mut() else {
+            return;
+        };
+        mode.press = None;
+        if let Some(Release::Moved(refused)) = released {
+            mode.resized(from, layout, refused);
+        }
+    }
+
+    /// The release of the left button at the cell.
+    fn arrange_release(&mut self, column: u16, row: u16) {
+        let Some(overlay) = overlay(self) else {
+            return;
+        };
+        let at = overlay.hit(column, row);
+        let layout = &self.seen.layout.layout;
+        let from = self.edits.drag().map(|drag| drag.from().clone());
+        let released = self.edits.release(layout);
+        let Some(mode) = self.edits.arrange_mut() else {
+            return;
+        };
+        mode.mouse = Some((column, row));
+        let Some(press) = mode.press.take() else {
+            return mode.end_drag();
+        };
+        // A border that moved is one step of the undo list, and the mode saves nothing.
+        if let (Some(Release::Moved(refused)), Some(from)) = (released, from) {
+            return mode.resized(from, layout, refused);
+        }
+        match (press, at) {
+            (
+                Hit::Point { pane, kind, place },
+                Hit::Point {
+                    pane: at,
+                    kind: at_kind,
+                    ..
+                },
+            ) if pane == at && kind == at_kind => {
+                mode.end_drag();
+                if let Some(shown) = mode.place_with(layout, place) {
+                    self.show_edit(shown);
+                }
+            }
+            (Hit::Row(Some(act)), Hit::Row(Some(at))) if act == at => self.arrange_act(act),
+            (Hit::Title { pane, block }, Hit::Title { pane: at, .. }) if pane == at => {
+                mode.end_drag();
+                let Some(view) = overlay.pane(&pane) else {
+                    return;
+                };
+                // A click on a name picks that block. A click on another cell of the title row
+                // is a click on the pane.
+                if let Some(id) = block {
+                    let ends = mode.picked.as_ref().map(Pick::id) == Some(&id);
+                    mode.click(id, ends);
+                } else if let Some(front) = view.front.clone() {
+                    let ends = mode.picks_one_of(&view.blocks);
+                    mode.click(front, ends);
+                }
+            }
+            // A release in the pane of the press and on no point is a click on the pane, also
+            // after a press on a point and for a release on the title row.
+            (
+                Hit::Pane { pane } | Hit::Point { pane, .. } | Hit::Title { pane, .. },
+                Hit::Pane { pane: at } | Hit::Title { pane: at, .. },
+            ) if pane == at => {
+                mode.end_drag();
+                if let Some(view) = overlay.pane(&pane)
+                    && let Some(front) = view.front.clone()
+                {
+                    let ends = mode.picks_one_of(&view.blocks);
+                    mode.click(front, ends);
+                }
+            }
+            // A release off the place of the press is the drop of a drag, if the press started
+            // one.
+            (Hit::Pane { .. } | Hit::Point { .. } | Hit::Title { .. }, _) => {
+                let solved = crate::geometry::solved_now(self);
+                self.arrange_drop(&solved, column, row);
+            }
+            _ => mode.end_drag(),
         }
     }
 
@@ -621,5 +861,16 @@ impl Model {
         if let Some(shown) = mode.drop(layout, place) {
             self.show_edit(shown);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_slot_is_in_its_range() {
+        let made = [0, 1, PICK_SLOTS, PICK_SLOTS + 1].map(|number| Slot::new(number).is_some());
+        assert_eq!(made, [false, true, true, false]);
     }
 }

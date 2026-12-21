@@ -49,6 +49,9 @@ multiple-versions = "warn"
 # that pull the skipped copy.
 skip = [
   { crate = "base64@0.22", reason = "buffa, connectrpc, termwiz and tonic use 0.22; mu-client, mu-tui, reqwest, hyper-util, pem and serde-saphyr use 0.23" },
+  { crate = "darling@0.20", reason = "derive_builder_core, which tui-big-text brings, uses 0.20; bon-macros, instability and serde_with_macros use 0.24" },
+  { crate = "darling_core@0.20", reason = "darling 0.20 uses 0.20; darling 0.24 uses 0.24" },
+  { crate = "darling_macro@0.20", reason = "darling 0.20 uses 0.20; darling 0.24 uses 0.24" },
   { crate = "foldhash@0.1", reason = "buffa and hashbrown 0.15 use 0.1; hashbrown 0.16 and 0.17 use 0.2" },
   { crate = "getrandom@0.2", reason = "ring uses 0.2; rand 0.10 and uuid use 0.4" },
   { crate = "getrandom@0.3", reason = "rand_core 0.9 (opentelemetry_sdk), tempfile and wezterm-blob-leases use 0.3; rand 0.10 and uuid use 0.4" },

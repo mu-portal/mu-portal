@@ -3042,7 +3042,7 @@ async fn arrange_mode_saves_through_the_server() {
     // Alt+L starts the mode, and its last row shows the keys.
     client.send(b"\x1bl");
     wait_row(&client, 24, "the keys of arrange mode", |row| {
-        row.starts_with("enter save  esc cancel")
+        row.contains("enter save · esc cancel")
     })
     .await;
     // The tabs are block A, and the output is block B: A, B and Down put the tabs below it.
@@ -4674,9 +4674,8 @@ async fn a_rebound_save_key() {
     )
     .await;
     client.send(b"\x1bl");
-    // With `s` bound to save, slot 19 has no key, so the last row names the pick keys `marks`.
     wait_row(&client, 24, "the keys of arrange mode", |row| {
-        row.contains("marks pick")
+        row.contains("enter save")
     })
     .await;
     // The tabs are block A: A and `-` hide them.
@@ -4709,7 +4708,7 @@ async fn a_removed_arrange_key() {
         with_layer(&["alpha/aria"], "[keys.arrange]\n\"esc\" = \"none\"\n").await;
     client.send(b"\x1bl");
     wait_row(&client, 24, "the keys of arrange mode", |row| {
-        row.starts_with("enter save")
+        row.trim_end().ends_with("enter save")
     })
     .await;
     // Esc does nothing, so the mode is still on and `a` picks the tabs. Esc goes as the CSI
@@ -4717,7 +4716,7 @@ async fn a_removed_arrange_key() {
     client.send(b"\x1b[27u");
     client.send(b"a");
     wait_row(&client, 24, "the pick of the tabs", |row| {
-        row.starts_with("tabs: ")
+        row.starts_with(" A tabs ")
     })
     .await;
 }
@@ -6214,6 +6213,158 @@ async fn a_reply_on_a_world_with_no_page_form() {
 async fn a_reply_with_no_text() {
     let (mut session, mut client, _held) = with_tab_in_front(&["Bob pages: hi"], "Bob").await;
     refused(&mut session, &mut client, "/tab-send", "tab-send needs").await;
+}
+
+// The keys that leave arrange mode.
+
+/// A table `[keys.arrange]` that leaves no key for save, cancel or quit.
+const NO_LEAVE_KEY: &str = "[keys.arrange]\n\"enter\" = \"none\"\n\"esc\" = \"none\"\n\"ctrl+c\" = \"none\"\n\"ctrl+d\" = \"none\"\n";
+
+/// Esc in the CSI form of the kitty keyboard protocol, so that it and a letter after it cannot
+/// arrive as Alt and that letter.
+const ESC: &[u8] = b"\x1b[27u";
+
+/// Presses Alt+L and waits for the last row of arrange mode.
+async fn start_arrange(client: &mut PtyClient) {
+    client.send(b"\x1bl");
+    wait_row(client, 24, "the last row of arrange mode", |row| {
+        row.starts_with(" ARRANGE ")
+    })
+    .await;
+}
+
+/// Whether a warning line of `rows` names `keys.arrange`.
+fn warns_of_the_arrange_keys(rows: &[String]) -> bool {
+    rows.iter()
+        .any(|row| support::is_warning(row.trim_start()) && row.contains("keys.arrange"))
+}
+
+/// The table and the entries that leave arrange mode, which the warning names.
+const LEAVE_ENTRIES: &[&str] = &[
+    "keys.arrange",
+    "arrange-save",
+    "arrange-cancel",
+    "client-quit",
+];
+
+#[tokio::test]
+async fn no_key_leaves_the_mode() {
+    let layer = format!("{NO_LEAVE_KEY}\"x\" = \"arrange-hide\"\n");
+    let (_session, mut client, _config) = with_layer(&["alpha/aria"], &layer).await;
+    wait_notice(&client, LEAVE_ENTRIES).await;
+    assert!(
+        warns_of_the_arrange_keys(&client.rows()),
+        "{}",
+        client.contents()
+    );
+    start_arrange(&mut client).await;
+    client.send(b"a");
+    wait_row(&client, 24, "the pick of the tabs", |row| {
+        row.starts_with(" A tabs ")
+    })
+    .await;
+    // The table is refused, so `x` hides nothing and the first Esc only drops the pick. With
+    // the table in use, `x` hides the tabs and this Esc does nothing.
+    client.send(b"x");
+    client.send(ESC);
+    wait_row(&client, 24, "the mode with no pick", |row| {
+        row.starts_with(" ARRANGE ")
+    })
+    .await;
+    assert!(
+        client.rows()[0].contains("[alpha/aria]"),
+        "{}",
+        client.contents()
+    );
+    client.send(ESC);
+    wait_row(&client, 24, "the end of arrange mode", |row| {
+        !row.contains("ARRANGE")
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn one_key_is_enough() {
+    let (_session, mut client, _config) = with_layer(
+        &["alpha/aria"],
+        "[keys.arrange]\n\"enter\" = \"none\"\n\"esc\" = \"none\"\n",
+    )
+    .await;
+    // The client applied the configuration before its first frame. The test reads the screen
+    // now, because the frame of arrange mode covers the first column of a warning line.
+    assert!(
+        !warns_of_the_arrange_keys(&client.rows()),
+        "{}",
+        client.contents()
+    );
+    start_arrange(&mut client).await;
+    // Esc does nothing, so the mode is still on and `a` picks the tabs.
+    client.send(ESC);
+    client.send(b"a");
+    wait_row(&client, 24, "the pick of the tabs", |row| {
+        row.starts_with(" A tabs ")
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn a_wheel_step_is_enough() {
+    let layer = format!("{NO_LEAVE_KEY}\"wheel-down\" = \"arrange-cancel\"\n");
+    let (_session, mut client, _config) = with_layer(&["alpha/aria"], &layer).await;
+    start_arrange(&mut client).await;
+    client.send(&mouse("wheel-down", 10, 10));
+    wait_row(&client, 24, "the end of arrange mode", |row| {
+        !row.contains("ARRANGE")
+    })
+    .await;
+    assert!(
+        !warns_of_the_arrange_keys(&client.rows()),
+        "{}",
+        client.contents()
+    );
+}
+
+#[tokio::test]
+async fn a_new_configuration_with_a_good_keymap() {
+    let layer = format!("{NO_LEAVE_KEY}\"x\" = \"arrange-hide\"\n");
+    let (session, mut client, config) = with_layer(&["alpha/aria"], &layer).await;
+    wait_notice(&client, LEAVE_ENTRIES).await;
+    write_layer(
+        &config,
+        "clients/global.toml",
+        "[keys.arrange]\n\"x\" = \"arrange-hide\"\n",
+    );
+    // The notice of this bad file shows when the client applied the new configuration.
+    write_layer(&config, "clients/devices/laptop.toml", "colour = \"red\"\n");
+    reload(session.server.socket()).await;
+    wait_notice(&client, &["clients/devices/laptop.toml", "colour"]).await;
+    start_arrange(&mut client).await;
+    client.send(b"ax");
+    wait_row(&client, 1, "the output on the first row", |row| {
+        !row.contains("alpha/aria]")
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn no_background_in_arrange_mode() {
+    let (_session, mut client, _config) = themed(&["alpha/aria"], None, TRUECOLOR).await;
+    start_arrange(&mut client).await;
+    client.send(b"b");
+    wait_row(&client, 24, "the pick of the output", |row| {
+        row.starts_with(" B main ")
+    })
+    .await;
+    let colored: Vec<(u16, String)> = (0..24)
+        .flat_map(|row| {
+            client
+                .row_looks(row)
+                .into_iter()
+                .filter(|(_, look)| look.bg != vt100::Color::Default)
+                .map(move |(text, _)| (row, text))
+        })
+        .collect();
+    assert_eq!(colored, [], "{}", client.contents());
 }
 
 /// Two options of telnet that no client knows. The refusal of the second one says that the

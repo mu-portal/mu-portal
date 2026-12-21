@@ -31,6 +31,7 @@ Tests read the color and the attributes of each cell, so a change to the look fa
 - The default layout costs four more rows than a screen with no rules and no statusline. In a terminal of 24 rows, the output gets 18 rows.
 - A rule of rows is a drag handle, as a divider and a title row are. The rule under the mouse shows in the style `rule-active`, so the client asks the terminal for a report of each move of the mouse.
 - A terminal that does not set `COLORTERM` to `truecolor` or `24bit` gets the closest color of the 256-color table for each 24-bit color.
+- 256 colors are the least that the client supports. The built-in theme and the colors of the panes in arrange mode rely on that table. The client has no theme for a terminal with 16 colors or with none.
 - The lines of a game keep their own colors. The theme styles only the chrome.
 - Named themes, theme files and a light variant of the built-in theme are not part of this decision.
 - The page [The style of the client](/contributing/tui-style/) holds the rules for the look of each new element of the chrome.

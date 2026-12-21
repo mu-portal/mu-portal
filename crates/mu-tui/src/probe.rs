@@ -447,6 +447,10 @@ pub enum KeyboardProtocol {
 
 /// What the answers of the probe give.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "each fact of the terminal is true or false, and no two exclude each other"
+)]
 pub struct Outcome {
     /// The width rule of each class.
     pub profile: Profile,
@@ -464,6 +468,9 @@ pub struct Outcome {
     /// The bytes of an answer that the deadline cut, when DA1 did not come: an open CSI, or a lone
     /// ESC. The rest of the answer comes as keys.
     pub open: Vec<u8>,
+    /// True if `COLORTERM` says that the terminal draws 24-bit colors. No answer gives it, so
+    /// [`run`] reads it.
+    pub truecolor: bool,
 }
 
 impl Outcome {
@@ -546,7 +553,10 @@ pub fn run(out: &mut impl Write, wait: Duration) -> io::Result<(Outcome, Vec<Eve
     timed.special_codes[SpecialCodeIndex::VMIN] = 0;
     timed.special_codes[SpecialCodeIndex::VTIME] = TICK_TENTHS;
     tcsetattr(fd, OptionalActions::Now, &timed)?;
-    let read = write_and_read(fd, out, wait);
+    let read = write_and_read(fd, out, wait).map(|(mut outcome, events)| {
+        outcome.truecolor = anstyle_query::truecolor();
+        (outcome, events)
+    });
     let restored = tcsetattr(fd, OptionalActions::Now, &raw).map_err(io::Error::from);
     screen::finish(read, restored)
 }
