@@ -40,6 +40,7 @@ use mu_config::layout::{
     BlockId, Change, Group, Layout, LayoutFile, LineRef, Step, TableChange, TableFile, describe,
 };
 use mu_config::stream::Patterns;
+use mu_core::journal::migrate::empty_prompts;
 use mu_core::journal::{JournalError, SearchPage, search_dropping};
 use mu_core::rules::drop_test;
 use mu_core::secret::SecretRef;
@@ -1087,6 +1088,13 @@ impl proto::PortalService for PortalApi {
             let (restored, events) = backup::restore(self.portal.journal(), requests)
                 .await
                 .inspect_err(|error| tracing::warn!("a restore of the journal failed: {error}"))?;
+            if restored.dropped_prompts > 0 {
+                tracing::warn!(
+                    "a restore left out {}, so the journal has the new id {}",
+                    empty_prompts(restored.dropped_prompts),
+                    restored.head.journal_id
+                );
+            }
             // The worlds connect while the answer goes out.
             let portal = self.portal.clone();
             tokio::spawn(async move { portal.release().await });

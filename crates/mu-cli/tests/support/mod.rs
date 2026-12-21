@@ -79,7 +79,7 @@ pub const STOP_WITH_PID: &str = "MU_STOP_WITH_PID";
 /// developer never reach a test, and the host name of the machine is never the device. They also
 /// remove each variable whose name starts with `OTEL_`, so that the telemetry of the developer
 /// never reaches a test, and `COLORTERM`, so that each test of 24-bit colors sets it. They point
-/// `XDG_CACHE_HOME` at a directory of the tests. They set
+/// `XDG_CACHE_HOME` and `XDG_DATA_HOME` at directories of the tests. They set
 /// [`STOP_WITH_PID`] to the id of the test process, so that each server stops when the test ends.
 pub fn test_env() -> Vec<(OsString, Option<OsString>)> {
     let mut changes: Vec<(OsString, Option<OsString>)> = vec![

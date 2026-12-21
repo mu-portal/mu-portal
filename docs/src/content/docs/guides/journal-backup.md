@@ -195,11 +195,11 @@ A new build of mu can change the format of the journal file. The server then mov
 
 Before the move, the server checks the old file. After the move, it keeps a copy of the old file beside the journal. The name of the copy is `<file>.format-<n>`, where `<n>` is the format of the old file: `<file>.format-1` for a journal of the format 1, and `<file>.format-3` for a journal of the format 3. The server writes one line to stderr that names the journal, the two formats and the copy.
 
-The move to the format 4 removes each prompt of a game with no visible text. If it removes one, the line names the count, the other events get new numbers and new hashes, and the journal gets a new journal id. The copy keeps the removed prompts. If the journal holds no such prompt, its id, its numbers and its hashes stay.
+The move to the format 4 removes each prompt of a game with no visible text. If it removes one, the line names the count. The other events then get new numbers and new hashes, and the journal gets a new journal id. The copy keeps the removed prompts. If the journal holds no such prompt, its id, its numbers and its hashes stay.
 
 The move needs free disk space of three times the size of the journal file. If the move fails, the journal file is as it was, and the next start tries again.
 
-After a move from the format 1, make a new backup. A backup from before that move has the version 1. It still restores, but the restored journal gets new world keys and new hashes. A move from the format 2 or 3 that removes no prompt changes no event and no hash, so a backup from before it stays as good as a new one. If the move removes a prompt, a backup from before it still restores. But that restore makes another new journal id, so make a new backup of the moved journal.
+After a move from the format 1, make a new backup. A backup from before that move has the version 1. It still restores, but the restored journal gets new world keys and new hashes. A move from the format 2 or 3 that removes no prompt changes no event and no hash. A backup from before it stays as good as a new one. If the move removes a prompt, a backup from before it still restores. But that restore makes another new journal id, so make a new backup of the moved journal.
 
 The server never deletes the copy. If you go back to the older build, move the journal file away and put the copy in its place. The older build does not read the moved file, and it does not have the events that the new build recorded. After you no longer need the older build, you can delete the copy.
 

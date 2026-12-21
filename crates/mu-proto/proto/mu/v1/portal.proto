@@ -114,7 +114,8 @@ service PortalService {
   // the place of a journal file that holds no events. The restored journal keeps the journal
   // id, the numbers, the origins and the hashes of the backup. The server leaves out each
   // prompt of a game with no visible text. If the backup holds one, the restored journal has a
-  // new journal id, numbers with no gap and new hashes, and it still keeps the origins.
+  // new journal id, numbers with no gap and new hashes, and it still keeps the origins. A
+  // backup of the version 1 always gets new hashes.
   rpc RestoreJournal(stream RestoreJournalRequest) returns (RestoreJournalResponse);
 }
 
@@ -139,7 +140,8 @@ message Hello {
   uint64 last_seq = 2;
   // The oldest sequence number that the journal holds when the stream starts, or 0 for no event.
   uint64 first_seq = 3;
-  // The id of the journal, a ULID. A journal file keeps its id across a restart of the server.
+  // The id of the journal, a ULID. A journal file keeps its id across a restart of the server,
+  // but a new version of the server that removes events from the file gives it a new id.
   string journal_id = 4;
 }
 

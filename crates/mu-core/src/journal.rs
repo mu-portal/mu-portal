@@ -513,9 +513,11 @@ pub trait Journal: Send + Sync + 'static {
     /// The last sequence number, or 0 for an empty journal.
     fn last(&self) -> Seq;
 
-    /// The id of this journal. A journal file keeps it across a reopen, and only a restore
-    /// changes it, to the id of the backup. The id names the journal, not its history: a copy of
-    /// a journal file keeps the id, but the two copies can then record different events.
+    /// The id of this journal. A journal file keeps it across a reopen, and a restore
+    /// changes it to the id of the backup. But a move to the format 4 or a restore that removes a
+    /// prompt with no visible text gives the journal a new id. The id names the journal, not its
+    /// history: a copy of a journal file keeps the id, but the two copies can then record
+    /// different events.
     fn journal_id(&self) -> Ulid;
 
     /// The file that keeps this journal, or none for a journal in memory.

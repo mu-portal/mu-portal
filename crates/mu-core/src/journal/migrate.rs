@@ -206,17 +206,26 @@ pub fn empty_prompts(count: u64) -> String {
 }
 
 /// Moves the journal file at `path` to the format of this build, if it has an older format.
-/// The caller holds the lock of the file, and `_lock` proves it.
+/// The caller holds the lock of the file, and `lock` proves it.
 ///
 /// The run checks the hash chain of the old file with no write. It then writes the new journal
-/// to `<path>.new`, checks its chain, compares its events with the old ones, keeps a copy of the old file as `<path>.format-<n>` with
-/// the format `<n>` of the old file, and last puts the new file in the place of the journal file
-/// with one rename. A failure before that rename leaves the journal file as it was.
+/// to `<path>.new`, checks its chain and compares its events with the old ones. It keeps a copy of
+/// the old file as `<path>.format-<n>` with the format `<n>` of the old file, and last puts the new
+/// file in the place of the journal file with one rename. A failure before that rename leaves the journal file as it was.
 ///
 /// # Errors
 ///
 /// An [`OpenError`] that names the file.
-pub fn run(path: &Path, _lock: &FileLock) -> Result<Option<Migrated>, OpenError> {
+pub fn run(path: &Path, lock: &FileLock) -> Result<Option<Migrated>, OpenError> {
+    run_with(path, lock, &migrations())
+}
+
+/// [`run`] with the list `migrations`, so that a test can run a wrong one.
+fn run_with(
+    path: &Path,
+    _lock: &FileLock,
+    migrations: &Migrations<'_>,
+) -> Result<Option<Migrated>, OpenError> {
     let State::Pending { from, to } = state(path)? else {
         // The open of the file refuses each other state that it cannot read.
         return Ok(None);
@@ -231,7 +240,7 @@ pub fn run(path: &Path, _lock: &FileLock) -> Result<Option<Migrated>, OpenError>
     let copy = beside(path, &copy_suffix(from));
     let part = beside(&copy, ".part");
     let (dropped_prompts, not_synced) = span.in_scope(|| {
-        let moved = migrate(path, from, &new, &copy, &part, &migrations());
+        let moved = migrate(path, from, &new, &copy, &part, migrations);
         if moved.is_err() {
             span.record("otel.status_code", "ERROR");
             // The next open removes what these calls leave.
@@ -262,7 +271,7 @@ pub fn run(path: &Path, _lock: &FileLock) -> Result<Option<Migrated>, OpenError>
     }))
 }
 
-/// The steps of [`run`] for a file of the format `from`, with the copy `copy` of the old file.
+/// The steps of [`run_with`] for a file of the format `from`, with the copy `copy` of the old file.
 /// Gives the count of the removed prompts. After the new file is in the place of the journal file,
 /// an error of the sync of the directory is a value, not a failure.
 fn migrate(
@@ -453,8 +462,8 @@ fn rekey_rows(tx: &Transaction<'_>) -> HookResult {
     Ok(())
 }
 
-/// The hook of the migration to the format 3. It writes the entry of each line that the file
-/// holds into the index.
+/// Writes the entry of each line that the file holds into the index, which must be empty. The
+/// hook of the migration to the format 3 and [`remove_events`] use it.
 fn fill_index(tx: &Connection) -> HookResult {
     let mut select = tx.prepare(&format!("SELECT {COLUMNS} FROM {TABLES} ORDER BY e.seq"))?;
     let mut rows = select.query([])?;
@@ -636,6 +645,7 @@ mod tests {
     use crate::journal::contract::new_event;
     use crate::journal::file::{Content, compare, content_of, genesis_v1, time_ns};
     use crate::journal::{FileJournal, Journal, LineKinds, StoredEvent};
+    use crate::lock::lock_file;
 
     /// What [`format_1`] wrote.
     struct Old {
@@ -940,13 +950,9 @@ mod tests {
 
     /// Moves the file at `path` with `migrations`. Gives the count of the removed prompts.
     fn move_with(path: &Path, migrations: &Migrations<'_>) -> Result<u64, OpenError> {
-        let State::Pending { from, .. } = state(path)? else {
-            panic!("no move is pending");
-        };
-        let copy = beside(path, &copy_suffix(from));
-        let part = beside(&copy, ".part");
-        migrate(path, from, &beside(path, ".new"), &copy, &part, migrations)
-            .map(|(dropped, _)| dropped)
+        let lock = lock_file(&beside(path, ".lock")).unwrap();
+        let moved = run_with(path, &lock, migrations)?;
+        Ok(moved.expect("a move is pending").dropped_prompts)
     }
 
     /// A move that holds `page` events in memory at a time.
@@ -1078,8 +1084,7 @@ mod tests {
         assert!(matches!(error, OpenError::Migrated { .. }), "{error}");
         assert_eq!(fs::read(&path).unwrap(), before);
         assert!(!beside(&path, &copy_suffix(3)).exists());
-        // The caller of the steps removes the new file of a failed move.
-        remove_new(&beside(&path, ".new")).unwrap();
+        assert!(!beside(&path, ".new").exists());
         // The right removal then moves the same file.
         assert_eq!(texts(&path), ["1", "3", "4"]);
     }

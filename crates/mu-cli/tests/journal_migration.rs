@@ -178,8 +178,8 @@ fn old_rows(path: &Path) -> Vec<OldRow> {
     )
 }
 
-/// The rows of the file of the format 2 or later at `path`, in order, each with the id of its world. The read
-/// works on a copy, so the file keeps its bytes.
+/// The rows of the file of the format 2 or later at `path`, in order, each with the id of its
+/// world. The read works on a copy, so the file keeps its bytes.
 fn rows_of(path: &Path) -> Vec<OldRow> {
     rows_with(
         path,

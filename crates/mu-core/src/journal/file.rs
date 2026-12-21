@@ -159,8 +159,9 @@ pub enum OpenError {
         /// The error of the migration library, with no SQL text.
         reason: String,
     },
-    /// The new file of a migration or of a restore does not hold what the old journal holds.
-    #[error("{}: the new journal does not match the old one: {reason}", path.display())]
+    /// The new file of a migration or of a restore does not hold each event that it must keep, or
+    /// it holds a prompt with no visible text, a wrong anchor or a wrong journal id.
+    #[error("{}: the new journal does not match its source: {reason}", path.display())]
     Migrated {
         /// The new file.
         path: PathBuf,
@@ -1260,8 +1261,8 @@ pub(super) fn content_of(
     })
 }
 
-/// Makes sure that the new file at `new` with the content `after` holds each event of the old
-/// journal with the content `before`, but no prompt with no visible text. Gives the count of the
+/// Makes sure that the new file at `new` with the content `after` holds each event of its
+/// source with the content `before`, but no prompt with no visible text. Gives the count of the
 /// prompts that are gone.
 pub(super) fn compare(before: &Content, after: &Content, new: &Path) -> Result<u64, OpenError> {
     let removed = before.empty_prompts;
@@ -1686,7 +1687,8 @@ enum Mode {
     /// A backup of the version 1. The restore gives each world a new key and writes the chain
     /// of this format.
     V1(Rekey),
-    /// A backup of the version 2. The restore writes the keys and the hashes as they are.
+    /// A backup of the version 2. The restore writes the keys and the hashes as they are. A
+    /// removal of prompts in `finish` then computes new hashes.
     V2 {
         /// The hash of the last event that the restore took.
         hash: Hash,
@@ -1827,7 +1829,8 @@ impl Restore for FileRestore<'_> {
         // The close copies the WAL into the file and removes the WAL.
         conn.close().map_err(|(_, source)| self.sqlite()(source))?;
         self.journal.swap(&self.new)?;
-        // The head of the journal now: a backup of the version 1 got the chain of this format.
+        // The head of the journal now: a backup of the version 1 got the chain of this format, and
+        // a removal of prompts gave a new id, new numbers and new hashes.
         let head = self
             .journal
             .head()

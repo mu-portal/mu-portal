@@ -63,7 +63,7 @@ The migration of the journal file takes the lock of the file, as the server does
 
 The migration checks the old file first, and keeps a copy of it as `<file>.format-<n>`, where `<n>` is the old format.
 
-A move from the format 3 or an older one removes each prompt of a game with no visible text, such as a prompt of only a color code. If it removes one, the line of the migration names the count:
+A move from the format 3 or an older one removes each prompt of a game with no visible text. A prompt of only a color code is an example. If the move removes one, the line of the migration names the count:
 
 ```text
 /home/aria/.local/share/mu/journal.db: journal format 3 to format 4, removed 3 prompts with no visible text, copy /home/aria/.local/share/mu/journal.db.format-3
