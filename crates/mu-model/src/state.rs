@@ -312,7 +312,8 @@ impl State {
                     tabs: self
                         .tabs
                         .get(key)
-                        .filter(|_| key.tab.is_none())
+                        // A shared pane can hold the tabs of the layout of another world.
+                        .filter(|_| key.tab.is_none() && self.group_of(key).is_some())
                         .map_or_else(Vec::new, tabs::PaneTabs::infos),
                 })
                 .collect(),

@@ -833,6 +833,20 @@ fn a_shared_pane_of_another_layout_is_not_on_the_screen() {
 }
 
 #[test]
+fn a_shared_pane_with_no_group_on_the_screen_has_no_tabs() {
+    let rig = Rig::with_groups(COMMS, &[("comms", &["chan-*"], &["*"], "")]);
+    let grouped = NamedLayout {
+        key: BRYN.to_owned(),
+        name: "grouped".to_owned(),
+        plan: support::grouped(COMMS, &[("comms", &["chan-*"], &["*"], "stream")]).into(),
+        ..Default::default()
+    };
+    serve_all(&rig, vec![grouped]);
+    rig.line_in(BRYN, "[Weather] Rain", &["chan-weather"]);
+    assert_eq!(tabs(&rig, "comms"), []);
+}
+
+#[test]
 fn the_33rd_channel_shows_only_in_all() {
     let rig = with_comms();
     channels(&rig, 1..=33);
