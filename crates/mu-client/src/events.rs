@@ -158,7 +158,7 @@ impl PortalClient {
         from: Option<Position>,
     ) -> impl Stream<Item = ClientEvent> + Send + 'static {
         let resume = Resume {
-            client: self.view.clone(),
+            client: self.services.view.clone(),
             cursor: Cursor::new(from),
             stream: None,
             reopen: Reopen::new(),
