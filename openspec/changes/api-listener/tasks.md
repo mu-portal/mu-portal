@@ -37,7 +37,7 @@
 ## 6. Reviews and checks
 
 - [x] 6.1 Run the server and the terminal client of the branch on a socket and a journal in a temporary directory, never on the live server. Send a line, change a layout, reload the configuration, and stop the server. Make sure that each step works as before. Verify with `cargo nextest run -p mu-cli --locked`. Covers: none
-- [ ] 6.2 Run /sb-agent-skills:openspec-review api-listener implementation. Make sure that its verdict is not changes-requested. Verify with `openspec validate api-listener --strict`. Covers: none
+- [x] 6.2 Run /sb-agent-skills:openspec-review api-listener implementation. Make sure that its verdict is not changes-requested. Verify with `openspec validate api-listener --strict`. Covers: none
 - [x] 6.3 Run /sb-agent-skills:suite-review on the branch, and fix or triage each blocker and major finding. Make sure that every check of the workspace passes. Verify with `mise run check`. Covers: none
 
 ## Workflow follow-up

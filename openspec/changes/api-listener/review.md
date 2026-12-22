@@ -1,9 +1,9 @@
 ---
-verdict: changes-requested
+verdict: approve
 phase: implementation
-reviewed_at: 2026-12-22T21:49:38+00:00
-head: 3393e853e7d1bd8a08be41726f665384baf181b9
-round: 9
+reviewed_at: 2026-12-22T21:54:34+00:00
+head: 7614b727c2f56bd3fd11e73e1b8ecd8d41306b86
+round: 10
 next_id: 24
 lenses:
   spec-lint: not-applicable
@@ -19,8 +19,6 @@ lenses:
 
 | id | lens | severity | scope | claim | evidence | action | mark | judge | consequence |
 |---|---|---|---|---|---|---|---|---|---|
-| R-21 | verify | blocker | in-change | the requirement 'An error names its kind' is PARTIAL: The code holds the whole requirement, and four of the five scenarios have a full test. The test is the gap, not the code or the spec. The scenario 'A version conflict of a save' names the texts of the errors, and its test reads the field `message` only. With `#[error("conflict: {message}")]` on SaveError::Conflict, the text of the error is wrong and no test fails (ver-1). One assertion on `error.to_string()` in `conflict_of` closes it. | review > requirement — "An error names its kind" | change the code or the test so that the requirement is met, or change the delta spec | regression |  | unmet-requirement |
-| R-23 | verify | should-fix | in-change | The test of a version conflict reads the field `message` of SaveError::Conflict, and never the text of the error. If the error attribute of Conflict put the code in front of the message, every test would still pass, and the text would break the scenario. | crates/mu-cli/tests/layout.rs:1822 — "(existing.map(\|found\| found.as_str().to_owned()), message)" | In `conflict_of` of crates/mu-cli/tests/layout.rs, take `error.to_string()` of the SaveError as the text in place of the field `message`. Keep the two expected texts. Make sure that the test fails when the attribute is `#[error("conflict: {message}")]`. |  |  | false-test |
 
 ## Repeats
 
@@ -43,10 +41,11 @@ None.
 | 7 | implementation | pass | 6765ff6433011494e29d50b3390718a692af1a8e | 1b8f3d8d795fe32f74be5b30194201d80f41b44f7e8345ccb25cb411df931934 | cb8ace4324d8 | changes-requested | 5 | 0 | 0 | 2 |  |
 | 8 | implementation | pass | 49b030f68ff45c4d5f9011201fcc6c5fabc55e0e | 02608eaf321a52635387de1297fb20fa22251de79180f7e77fb73df1ef9442b2 | 97fd2af7a08a | changes-requested | 0 | 0 | 2 | 3 |  |
 | 9 | implementation | pass | 3393e853e7d1bd8a08be41726f665384baf181b9 | dc326a2b18d09327cc1d294e38f4bd809a79fa12f4e463b26f002a7e0675490c | f616551f3567 | changes-requested | 1 | 0 | 1 | 1 |  |
+| 10 | implementation | retry | 7614b727c2f56bd3fd11e73e1b8ecd8d41306b86 | 84ff734e5651afbc8f3a666128ca8120761766b12c4a578c5693b8cb5a0035f1 | f616551f3567 | approve | 0 | 0 | 0 | 2 |  |
 
 ## Judge
 
-judge: 2 questions, 0.000 USD
+judge: 0 questions, 0.000 USD
 
 ## Requirements
 
@@ -62,7 +61,7 @@ judge: 2 questions, 0.000 USD
 | A refusal names both scopes | MET | crates/mu-server/src/access.rs:136 — ".find(\|&scope\| self.allows(Caller { scope, ..caller }, service));"; crates/mu-server/src/access.rs:139 — ""this needs the scope {}, and this client has the scope {}","; crates/mu-server/src/access/tests.rs:188 — "Some("this needs the scope play, and this client has the scope read")"; crates/mu-server/src/access/tests.rs:200 — "Some("this needs the scope owner, and this client has the scope play")" |  | 9 |
 | A refused call has no effect | MET | crates/mu-server/src/service.rs:158 — "ConnectRpcService::new(Arc::new(self).calls()).with_interceptor(Access::new());"; crates/mu-server/src/access.rs:177 — "async fn intercept_head(&self, head: &mut RequestHead<'_>) -> Result<(), ConnectError> {"; crates/mu-server/src/access/tests.rs:228 — "assert!(api.control.accepted().now_or_never().is_none());"; crates/mu-server/src/access/tests.rs:250 — "while !answer.contains("permission_denied") {" |  | 9 |
 | A stream keeps the scope of its start | MET | crates/mu-server/src/access.rs:177 — "async fn intercept_head(&self, head: &mut RequestHead<'_>) -> Result<(), ConnectError> {"; crates/mu-server/src/listener.rs:139 — "let service = router.into_make_service_with_connect_info::<Caller>();"; crates/mu-server/src/access/tests.rs:276 — "&& event.seq == seq" |  | 9 |
-| An error names its kind | PARTIAL | crates/mu-client/src/error.rs:200 — "PermissionDenied => "permission_denied","; crates/mu-client/src/error.rs:79 — "match Refusal::from_name(name) {"; crates/mu-client/src/error.rs:94 — "#[error("{message}")]"; crates/mu-client/src/client.rs:754 — "Err(error) => Err(conflict.unwrap_or(SaveError::Call(error))),"; crates/mu-client/src/error.rs:281 — "assert_eq!(refusals, expected);"; crates/mu-client/src/error.rs:301 — "assert_eq!(error.to_string(), "not_found: no world alpha/zed");"; crates/mu-client/src/error.rs:361 — "Some(SaveError::Conflict { existing: None, .. })"; crates/mu-cli/tests/layout.rs:1822 — "(existing.map(\|found\| found.as_str().to_owned()), message)" | The code holds the whole requirement, and four of the five scenarios have a full test. The test is the gap, not the code or the spec. The scenario 'A version conflict of a save' names the texts of the errors, and its test reads the field `message` only. With `#[error("conflict: {message}")]` on SaveError::Conflict, the text of the error is wrong and no test fails (ver-1). One assertion on `error.to_string()` in `conflict_of` closes it. | 9 |
+| An error names its kind | MET | crates/mu-client/src/error.rs:80 — "Some(refusal) => Self::Refused { refusal, message },"; crates/mu-client/src/error.rs:200 — "PermissionDenied => "permission_denied","; crates/mu-client/src/error.rs:94 — "#[error("{message}")]"; crates/mu-client/src/error.rs:111 — "existing: LayoutVersion::named(conflict.version),"; crates/mu-client/src/client.rs:754 — "Err(error) => Err(conflict.unwrap_or(SaveError::Call(error))),"; crates/mu-client/src/error.rs:281 — "assert_eq!(refusals, expected);"; crates/mu-client/src/error.rs:291 — "matches!(error_of(code, "m"), ClientError::Failed { code: failed, .. } if failed.as_str() == code.as_str()),"; crates/mu-client/src/error.rs:301 — "assert_eq!(error.to_string(), "not_found: no world alpha/zed");"; crates/mu-cli/tests/layout.rs:1821 — "let text = error.to_string();"; crates/mu-cli/tests/layout.rs:1864 — ""the layout mine changed first, so nothing is saved".to_owned()"; crates/mu-client/src/error.rs:361 — "Some(SaveError::Conflict { existing: None, .. })" |  | 10 |
 | The client library makes a span for each call | MET | crates/mu-client/src/telemetry.rs:15 — "otel.name = format!("{service}/{method}"),"; crates/mu-client/src/telemetry.rs:68 — "span.record("rpc.connect_rpc.error_code", error.code_name());"; crates/mu-client/src/client.rs:131 — "let span = call_span(spec, world);"; crates/mu-client/src/telemetry.rs:97 — "let span = call_span(spec, None);"; crates/mu-cli/tests/client_library.rs:246 — "let span = memory.span("mu.v1.PlayService/Send");"; crates/mu-cli/tests/client_library.rs:271 — "assert_eq!(failure_of(&span), (true, Some("not_found".to_owned())));"; crates/mu-cli/tests/client_library.rs:293 — "(true, Some("failed_precondition".to_owned()))"; crates/mu-cli/tests/client_library.rs:309 — "(true, Some("deadline_exceeded".to_owned()))"; crates/mu-cli/tests/client_library.rs:346 — "assert_eq!((spans.is_empty(), leaks), (false, Vec::<&String>::new()));" |  | 9 |
 | An API span names its listener and its scope | MET | crates/mu-server/src/service.rs:622 — "mu.listener = caller.map(Caller::listener),"; crates/mu-server/src/service.rs:623 — "mu.scope = caller.map(Caller::scope),"; crates/mu-server/src/access.rs:95 — "scope: Scope::Owner,"; crates/mu-cli/tests/telemetry.rs:983 — "assert_eq!(attribute(&span, "mu.listener").as_deref(), Some("unix"));"; crates/mu-cli/tests/telemetry.rs:984 — "assert_eq!(attribute(&span, "mu.scope").as_deref(), Some("owner"));"; crates/mu-cli/tests/telemetry.rs:1034 — "assert_eq!(attribute(&subscribe, "mu.scope").as_deref(), Some("owner"));" |  | 9 |
 | A call that the server refuses for its scope leaves a span and a warning | MET | crates/mu-server/src/access.rs:158 — "let span = call_span(spec, caller);"; crates/mu-server/src/access.rs:159 — "failed(&span, &error);"; crates/mu-server/src/access.rs:163 — "the server refused a call for its scope: service {}, method {}, listener {}, scope {}"; crates/mu-server/src/access/tests.rs:325 — "r#"rpc.connect_rpc.error_code="permission_denied""#,"; crates/mu-server/src/access/tests.rs:341 — "assert_eq!(warnings.len(), 1, "{warnings:?}");"; crates/mu-server/src/access/tests.rs:351 — "assert!(!log.contains("marker-4b7d"), "{log}");"; crates/mu-server/src/access/tests.rs:354 — "assert!(!spans[0].contains("mu.world"), "{}", spans[0]);"; crates/mu-server/src/access/tests.rs:368 — "assert_eq!(logs.with("WARN"), Vec::<String>::new());" |  | 9 |
@@ -90,11 +89,6 @@ judge: 2 questions, 0.000 USD
 | A refused stop | crates/mu-server/src/access/tests.rs: a_refused_stop_changes_nothing | covered | pass | 9 |
 | A body that never comes | crates/mu-server/src/access/tests.rs: a_refusal_does_not_wait_for_the_body | covered | pass | 9 |
 | A stream with the scope read | crates/mu-server/src/access/tests.rs: a_stream_keeps_its_scope | covered | pass | 9 |
-| A code of a refusal | crates/mu-client/src/error.rs: each_refusal_code_is_a_refusal | covered | pass | 9 |
-| A code of a failed call | crates/mu-client/src/error.rs: each_other_code_is_a_failed_call | covered | pass | 9 |
-| The text of an error | crates/mu-client/src/error.rs: the_text_of_an_error_is_code_and_message | covered | pass | 9 |
-| A version conflict of a save | crates/mu-cli/tests/layout.rs: a_refused_save_gives_the_existing_version | partial | pass | 9 |
-| A save of a layout that is gone | crates/mu-client/src/error.rs: a_detail_with_no_version_says_that_no_file_exists | covered | pass | 9 |
 | The span of a send | crates/mu-cli/tests/client_library.rs: a_send_makes_a_client_span | covered | pass | 9 |
 | The span of a refused call | crates/mu-cli/tests/client_library.rs: a_refused_call_marks_its_span | covered | pass | 9 |
 | The span of a refused stream | crates/mu-cli/tests/client_library.rs: a_refused_stream_marks_its_span | covered | pass | 9 |
@@ -113,6 +107,11 @@ judge: 2 questions, 0.000 USD
 | A command that fails | crates/mu-cli/tests/telemetry.rs: failed_command_span_is_error | covered | pass | 9 |
 | The span of a search | crates/mu-cli/tests/telemetry.rs: the_span_of_a_search | covered | pass | 9 |
 | A search with a short word | crates/mu-cli/tests/telemetry.rs: a_search_with_a_short_word | covered | pass | 9 |
+| A code of a refusal | crates/mu-client/src/error.rs: each_refusal_code_is_a_refusal | covered | pass | 10 |
+| A code of a failed call | crates/mu-client/src/error.rs: each_other_code_is_a_failed_call | covered | pass | 10 |
+| The text of an error | crates/mu-client/src/error.rs: the_text_of_an_error_is_code_and_message | covered | pass | 10 |
+| A version conflict of a save | crates/mu-cli/tests/layout.rs: a_refused_save_gives_the_existing_version | covered | pass | 10 |
+| A save of a layout that is gone | crates/mu-client/src/error.rs: a_detail_with_no_version_says_that_no_file_exists | covered | pass | 10 |
 
 ### Not run
 
@@ -120,51 +119,51 @@ None.
 
 ## Verification runs
 
-- exit 0: `cargo nextest run -p mu-server -p mu-client -p mu-cli --test telemetry --test client_library --locked` (round 9)
-- exit 0: `cargo nextest run -p mu-client -p mu-model --locked` (round 9)
-- exit 0: `cargo nextest run -p mu-server -p mu-cli --test host --test config_migration --test server --test server_control --test journal_backup --locked` (round 9)
-- exit 0: `cargo nextest run -p mu-server --lib --locked` (round 9)
-- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(/access/)'` (round 9)
-- exit 0: `cargo nextest run -p mu-cli --test server_control --test secret_verb --test world_edit --locked` (round 9)
-- exit 0: `cargo nextest run -p mu-cli --test telemetry --locked` (round 9)
-- exit 0: `cargo nextest run -p mu-cli --locked` (round 9)
-- exit 0: `mise run check` (round 9)
-- exit 0: `openspec validate api-listener --strict` (round 9)
-- exit 0: `cargo deny --locked check` (round 9)
-- exit 0: `mise run docs:check` (round 9)
-- exit 0: `pnpm --dir docs model:check` (round 9)
-- exit 0: `PR_TITLE="feat!: check the scope of each API call" mise run lint:change-note` (round 9)
-- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(/(^|::)each_call_has_the_scope_of_the_spec$/)'` (round 9)
-- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(/(^|::)a_header_does_not_raise_the_scope$/)'` (round 9)
-- exit 0: `cargo nextest run -p mu-cli --test server_control --locked -E 'test(=stop_running_server)'` (round 9)
-- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(/(^|::)a_service_with_no_rule_is_refused$/)'` (round 9)
-- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(/(^|::)an_unknown_path_is_unimplemented$/)'` (round 9)
-- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(/(^|::)a_request_with_no_caller_is_refused$/)'` (round 9)
-- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(/(^|::)a_refusal_names_both_scopes$/)'` (round 9)
-- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(/(^|::)a_refused_stop_changes_nothing$/)'` (round 9)
-- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(/(^|::)a_refusal_does_not_wait_for_the_body$/)'` (round 9)
-- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(/(^|::)a_stream_keeps_its_scope$/)'` (round 9)
-- exit 0: `cargo nextest run -p mu-client --lib --locked -E 'test(/(^|::)each_refusal_code_is_a_refusal$/)'` (round 9)
-- exit 0: `cargo nextest run -p mu-client --lib --locked -E 'test(/(^|::)each_other_code_is_a_failed_call$/)'` (round 9)
-- exit 0: `cargo nextest run -p mu-client --lib --locked -E 'test(/(^|::)the_text_of_an_error_is_code_and_message$/)'` (round 9)
-- exit 0: `cargo nextest run -p mu-cli --test layout --locked -E 'test(=a_refused_save_gives_the_existing_version)'` (round 9)
-- exit 0: `cargo nextest run -p mu-cli --test client_library --locked -E 'test(=a_send_makes_a_client_span)'` (round 9)
-- exit 0: `cargo nextest run -p mu-cli --test client_library --locked -E 'test(=a_refused_call_marks_its_span)'` (round 9)
-- exit 0: `cargo nextest run -p mu-cli --test client_library --locked -E 'test(=a_refused_stream_marks_its_span)'` (round 9)
-- exit 0: `cargo nextest run -p mu-cli --test client_library --locked -E 'test(=a_call_with_no_answer_marks_its_span)'` (round 9)
-- exit 0: `cargo nextest run -p mu-cli --test client_library --locked -E 'test(=a_span_holds_no_text)'` (round 9)
-- exit 0: `cargo nextest run -p mu-cli --test telemetry --locked -E 'test(=span_of_a_send)'` (round 9)
-- exit 0: `cargo nextest run -p mu-cli --test telemetry --locked -E 'test(=span_of_a_subscribe)'` (round 9)
-- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(/(^|::)a_refused_call_leaves_a_span$/)'` (round 9)
-- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(/(^|::)the_warning_of_a_refusal_holds_no_text$/)'` (round 9)
-- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(/(^|::)an_allowed_call_writes_no_warning$/)'` (round 9)
-- exit 0: `cargo nextest run -p mu-cli --test telemetry --locked -E 'test(=span_of_a_failed_call)'` (round 9)
-- exit 0: `cargo nextest run -p mu-cli --test telemetry --locked -E 'test(=command_under_its_call)'` (round 9)
-- exit 0: `cargo nextest run -p mu-cli --test telemetry --locked -E 'test(=command_of_the_server)'` (round 9)
-- exit 0: `cargo nextest run -p mu-cli --test telemetry --locked -E 'test(=failed_command_span_is_error)'` (round 9)
-- exit 0: `cargo nextest run -p mu-cli --test telemetry --locked -E 'test(=the_span_of_a_search)'` (round 9)
-- exit 0: `cargo nextest run -p mu-cli --test telemetry --locked -E 'test(=a_search_with_a_short_word)'` (round 9)
-- exit 0: `cargo nextest run -p mu-client --lib --locked -E 'test(/(^|::)a_detail_with_no_version_says_that_no_file_exists$/)'` (round 9)
+- exit 0: `cargo nextest run -p mu-server -p mu-client -p mu-cli --test telemetry --test client_library --locked` (round 10)
+- exit 0: `cargo nextest run -p mu-client -p mu-model --locked` (round 10)
+- exit 0: `cargo nextest run -p mu-server -p mu-cli --test host --test config_migration --test server --test server_control --test journal_backup --locked` (round 10)
+- exit 0: `cargo nextest run -p mu-server --lib --locked` (round 10)
+- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(/access/)'` (round 10)
+- exit 0: `cargo nextest run -p mu-cli --test server_control --test secret_verb --test world_edit --locked` (round 10)
+- exit 0: `cargo nextest run -p mu-cli --test telemetry --locked` (round 10)
+- exit 0: `cargo nextest run -p mu-cli --locked` (round 10)
+- exit 0: `mise run check` (round 10)
+- exit 0: `openspec validate api-listener --strict` (round 10)
+- exit 0: `cargo deny --locked check` (round 10)
+- exit 0: `mise run docs:check` (round 10)
+- exit 0: `pnpm --dir docs model:check` (round 10)
+- exit 0: `PR_TITLE="feat!: check the scope of each API call" mise run lint:change-note` (round 10)
+- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(/(^|::)each_call_has_the_scope_of_the_spec$/)'` (round 10)
+- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(/(^|::)a_header_does_not_raise_the_scope$/)'` (round 10)
+- exit 0: `cargo nextest run -p mu-cli --test server_control --locked -E 'test(=stop_running_server)'` (round 10)
+- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(/(^|::)a_service_with_no_rule_is_refused$/)'` (round 10)
+- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(/(^|::)an_unknown_path_is_unimplemented$/)'` (round 10)
+- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(/(^|::)a_request_with_no_caller_is_refused$/)'` (round 10)
+- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(/(^|::)a_refusal_names_both_scopes$/)'` (round 10)
+- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(/(^|::)a_refused_stop_changes_nothing$/)'` (round 10)
+- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(/(^|::)a_refusal_does_not_wait_for_the_body$/)'` (round 10)
+- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(/(^|::)a_stream_keeps_its_scope$/)'` (round 10)
+- exit 0: `cargo nextest run -p mu-client --lib --locked -E 'test(/(^|::)each_refusal_code_is_a_refusal$/)'` (round 10)
+- exit 0: `cargo nextest run -p mu-client --lib --locked -E 'test(/(^|::)each_other_code_is_a_failed_call$/)'` (round 10)
+- exit 0: `cargo nextest run -p mu-client --lib --locked -E 'test(/(^|::)the_text_of_an_error_is_code_and_message$/)'` (round 10)
+- exit 0: `cargo nextest run -p mu-cli --test layout --locked -E 'test(=a_refused_save_gives_the_existing_version)'` (round 10)
+- exit 0: `cargo nextest run -p mu-client --lib --locked -E 'test(/(^|::)a_detail_with_no_version_says_that_no_file_exists$/)'` (round 10)
+- exit 0: `cargo nextest run -p mu-cli --test client_library --locked -E 'test(=a_send_makes_a_client_span)'` (round 10)
+- exit 0: `cargo nextest run -p mu-cli --test client_library --locked -E 'test(=a_refused_call_marks_its_span)'` (round 10)
+- exit 0: `cargo nextest run -p mu-cli --test client_library --locked -E 'test(=a_refused_stream_marks_its_span)'` (round 10)
+- exit 0: `cargo nextest run -p mu-cli --test client_library --locked -E 'test(=a_call_with_no_answer_marks_its_span)'` (round 10)
+- exit 0: `cargo nextest run -p mu-cli --test client_library --locked -E 'test(=a_span_holds_no_text)'` (round 10)
+- exit 0: `cargo nextest run -p mu-cli --test telemetry --locked -E 'test(=span_of_a_send)'` (round 10)
+- exit 0: `cargo nextest run -p mu-cli --test telemetry --locked -E 'test(=span_of_a_subscribe)'` (round 10)
+- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(/(^|::)a_refused_call_leaves_a_span$/)'` (round 10)
+- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(/(^|::)the_warning_of_a_refusal_holds_no_text$/)'` (round 10)
+- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(/(^|::)an_allowed_call_writes_no_warning$/)'` (round 10)
+- exit 0: `cargo nextest run -p mu-cli --test telemetry --locked -E 'test(=span_of_a_failed_call)'` (round 10)
+- exit 0: `cargo nextest run -p mu-cli --test telemetry --locked -E 'test(=command_under_its_call)'` (round 10)
+- exit 0: `cargo nextest run -p mu-cli --test telemetry --locked -E 'test(=command_of_the_server)'` (round 10)
+- exit 0: `cargo nextest run -p mu-cli --test telemetry --locked -E 'test(=failed_command_span_is_error)'` (round 10)
+- exit 0: `cargo nextest run -p mu-cli --test telemetry --locked -E 'test(=the_span_of_a_search)'` (round 10)
+- exit 0: `cargo nextest run -p mu-cli --test telemetry --locked -E 'test(=a_search_with_a_short_word)'` (round 10)
 
 ## Dropped
 
@@ -172,19 +171,9 @@ None.
 
 ## Lens notes
 
-- verify: Read checks: telemetry.md, api-access.md, configuration-ownership.md and target.mdx each make the statement of their task.
-- verify: Task 6.2 is open. Its only step is this review, so it gets no finding.
-- verify: an_unknown_path_is_unimplemented also passes if the check lets a request with no Spec through, because connectrpc then gives the same answer. The behavior of the scenario holds in that case too, and the test fails if the check gives another code, so this is no finding.
-- verify: D1 says that the handlers move and do not change. SaveLayout, EditLayout, UseLayout and AddWorld now also call mark_world, which the telemetry requirement asks for. A sentence in D1 or D8 can record it. It has no effect on behavior.
-- verify: The warning, the spans, the client errors and the client spans belong to the requirements of the other batches. This batch read their code and tests for defects and grades none of them.
-- verify: The defect of R-18 and R-21 is gone: the requirement now names the conflict of a save, and the code at crates/mu-client/src/client.rs:754 and crates/mu-client/src/error.rs:108 gives it. ver-1 is another gap, in the test of the new text.
-- verify: The code holds the whole requirement 'An error names its kind'. The only gap is the assertion of ver-1.
-- verify: This batch compared D1, D6 and the client part of D8 with the code. The other decisions and the invariants I1 to I7 belong to the requirements of the other batches, and this batch did not judge them.
-- verify: Task 6.2 is open. Its only step is this review, so it is no finding.
-- verify: Task 6.2 is open. Its only step is this review, so it is no finding.
-- verify: unlisted-edge: a SearchLines with a word of 3 characters or more, for a world that the journal file has no event of, gives mu.search.indexed true with 0 examined lines (crates/mu-core/src/journal/file.rs:1422). The index gave no line and no other read did, so the requirement holds.
-- verify: The rows R-18 and R-21 of prior.json belong to the requirement 'An error names its kind', which another batch grades. This batch did not read them again.
-- verify: The read checks of tasks.md belong to batch 1. This batch did not judge them.
+- verify: R-21 is gone at head: the requirement now names the conflict of a save as its own error with only the message as text, and SaveError::Conflict does that.
+- verify: R-23 is gone at head: conflict_of in crates/mu-cli/tests/layout.rs reads error.to_string(), so a change of the error attribute of Conflict makes the test fail.
+- verify: An EditLayout whose new name is taken also gets an answer with a conflict detail. The client library gives a refusal with its code there. The requirement names only a save, and D6 names only SaveError::Conflict of the save, so this lowers no grade.
 
 ## Ledger
 
@@ -210,9 +199,9 @@ None.
 | R-18 | 7 | 9 | blocker | in-change | unmet-requirement | ["path","crates/mu-client/src/client.rs",754] | resolved | resolved in round 9 from fixed 84dc4fafebea9db80f69ceb25b1f8ead1bb265af | 8 |  | severity? should-fix 0.79 | A SaveLayout with an old base version gets already_exists or failed_precondition, but the client library gives SaveError::Conflict. That error is none of the three kinds, holds no code, and its text is the message alone. The gap is older than this change, but the change states the requirement again as a MODIFIED one, and Not covered does not list it. |
 | R-19 | 7 | 8 | blocker | in-change | unmet-requirement | ["artifact",["specs/telemetry/spec.md","Scenario: The span of a search"],"a client calls `SearchLines` for `alpha/aria` with the query `marker-5`"] | resolved | resolved in round 8 from fixed a994d5e82ffffca3c04dd59994d8dcfc72c57e0d | 7 |  | severity? should-fix 0.83 | The scenario 'The span of a search' states no kind of line, and then its count of 1 is not certain. The fake game answers `say marker-5` with a line that also holds `marker-5`, and a search with no kind reads the lines of the game and the sent lines. If the journal has that answer before the search, `mu.search.matches` is 2. The test avoids this with the kind LINE_KIND_SENT, which the scenario does not name. The spec text is wrong here, not the code. The gap is older than this change, but the change states the scenario again under a MODIFIED requirement. |
 | R-20 | 7 | 8 | should-fix | in-change | unmet-requirement | ["artifact",["review","absent-row"],"A caller with the scope read"] | resolved | resolved in round 8 from fixed a994d5e82ffffca3c04dd59994d8dcfc72c57e0d | 7 |  |  | delta scenario 'A caller with the scope read' has 1 matrix rows for 2 requirements |
-| R-21 | 7 | 9 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"An error names its kind"] | fixed | 4b08f8f1f17d44f40b345d5787f0f5ce6fedee68 | 9 |  |  | the requirement 'An error names its kind' is PARTIAL: The three scenarios have tests, and permission_denied is a refusal as D6 says. One input breaks the sentence "The text of a refusal and of a failed call SHALL be `<code>: <message>`." A SaveLayout for an existing layout with no base version gets already_exists, and save_layout gives SaveError::Conflict with the text `a layout named mine exists` and no code (ver-1). The spec is wrong here, not the code: an earlier design (layout-versions) chose this error on purpose, and D6 wants the message alone for a person. The gap is older than this change. |
+| R-21 | 7 | 10 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"An error names its kind"] | resolved | resolved in round 10 from fixed 4b08f8f1f17d44f40b345d5787f0f5ce6fedee68 | 9 |  |  | the requirement 'An error names its kind' is PARTIAL: The three scenarios have tests, and permission_denied is a refusal as D6 says. One input breaks the sentence "The text of a refusal and of a failed call SHALL be `<code>: <message>`." A SaveLayout for an existing layout with no base version gets already_exists, and save_layout gives SaveError::Conflict with the text `a layout named mine exists` and no code (ver-1). The spec is wrong here, not the code: an earlier design (layout-versions) chose this error on purpose, and D6 wants the message alone for a person. The gap is older than this change. |
 | R-22 | 7 | 8 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"The span of a search carries its counts"] | resolved | resolved in round 8 from fixed a994d5e82ffffca3c04dd59994d8dcfc72c57e0d | 7 |  |  | the requirement 'The span of a search carries its counts' is PARTIAL: The code holds the whole SHALL sentence, and the scenario 'A search with a short word' holds. The scenario 'The span of a search' does not hold for each order of events: "that span has `mu.search.matches` equal to 1". Its search names no kind, so it reads the lines of the game too. If the journal has the answer `You say, "say marker-5"` before the search, the count is 2. The test names LINE_KIND_SENT, so it proves a narrower search than the scenario states. The spec is wrong here, not the code or the test: name the kind in the WHEN step (ver-1). |
-| R-23 | 9 | 9 | should-fix | in-change | false-test | ["path","crates/mu-cli/tests/layout.rs",1822] | fixed | 4b08f8f1f17d44f40b345d5787f0f5ce6fedee68 | 9 |  |  | The test of a version conflict reads the field `message` of SaveError::Conflict, and never the text of the error. If the error attribute of Conflict put the code in front of the message, every test would still pass, and the text would break the scenario. |
+| R-23 | 9 | 10 | should-fix | in-change | false-test | ["path","crates/mu-cli/tests/layout.rs",1822] | resolved | resolved in round 10 from fixed 4b08f8f1f17d44f40b345d5787f0f5ce6fedee68 | 9 |  |  | The test of a version conflict reads the field `message` of SaveError::Conflict, and never the text of the error. If the error attribute of Conflict put the code in front of the message, every test would still pass, and the text would break the scenario. |
 
 ## Reviewed files
 
@@ -228,7 +217,7 @@ None.
 | crates/mu-cli/src/server.rs | 5fa5d57880324befbec5092efebf18fc6fc635bb | sha256:fe5e9567a82f45d9fc28b4afaf1d7b7e84b947a8c83f4969142d7972e1633f31 |
 | crates/mu-cli/src/server_control.rs | af807741b4f9bcf310b5dd7a01584eff93512af2 | sha256:42e18249f589b8f0a7d994a5451597be7d7201fc74c57fad81772accf38dc161 |
 | crates/mu-cli/tests/client_library.rs | 998f688de5c6fce33b24f3fb718260c9bd5016d7 | sha256:aa1d42248420d7d8e2792ffe08902aa40e3133c1074bd19de07ddf8490970b14 |
-| crates/mu-cli/tests/layout.rs | 14a68f6e6abdf65b4a63aeaff385f4e91ccc0649 | sha256:47e9ea59516952493cc09f04bece512ec6f3ecad139b647fa5c4bd1594c3de6f |
+| crates/mu-cli/tests/layout.rs | 82d9a5b2f20def2a6a97633d876331ca2e1e452f | sha256:8c50a9ad60ca9c34c77b6a6a3e56109f925a7b6bf5f8d3f4da161651d41c50a0 |
 | crates/mu-cli/tests/telemetry.rs | 83fa538ad45231cd7771ba7364bcfaeff15fdbf4 | sha256:1f54e6a62d366ae11dd6faccea236e4f2ce651d42b329ea49877deda1a836c88 |
 | crates/mu-cli/tests/workspace_boundary.rs | b1193d4acd54249d3fef8c1424c3189a863f399a | sha256:b88d6ba43d43b170abd0ee2589617895a825b67758dd6acde79b501cadf5ade0 |
 | crates/mu-client/src/client.rs | c7de65ba36012cf19cf7158dd1b79c2aa62aefb1 | sha256:d91f8b8f30778ac25268c76f32c25c5e8b1e3b30576cfa55b4d14b6afe1dbd9d |
@@ -262,7 +251,7 @@ None.
 | docs/src/content/docs/decisions/telemetry.md | 741476d3da4601210f38fc87b65e7e1a842a6b9d | sha256:12b8649f98667df3e35ef26911eb3753b7a4569ddc4077e87cca13c3b4860df1 |
 | openspec/changes/api-listener/.openspec.yaml | 0a6e775016a8b24c0a5f1aaeae80ad00c9768bbd |  |
 | openspec/changes/api-listener/clarify.md | 238ccff3ae9a77a434a3695bbf6f48538e61ad22 |  |
-| openspec/changes/api-listener/design.md | 58bf430b6233544a92a8719bb20e3b7454121fae |  |
+| openspec/changes/api-listener/design.md | 8061e06354a8c5ddd9339768f6f88a21d7c0361c |  |
 | openspec/changes/api-listener/explore.md | b6f6000078aea0e011d1f820a9d693a6cf28b16e |  |
 | openspec/changes/api-listener/proposal.md | 0879583b143162f1ce77f3d98f58af5d4fecd45e |  |
 | openspec/changes/api-listener/specs/api-access/spec.md | f3abd81492d4901f968101d93c49ef69c6586ae4 |  |
