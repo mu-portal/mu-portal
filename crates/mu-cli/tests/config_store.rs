@@ -458,12 +458,12 @@ async fn the_source_of_an_arrange_key() {
 async fn the_layer_stays_good() {
     let dir = ConfigDir::empty().file(
         "clients/global.toml",
-        "[keys.arrange]\n\"enter\" = \"none\"\n\"esc\" = \"none\"\n\"ctrl+c\" = \"none\"\n\"ctrl+d\" = \"none\"\n",
+        "[keys.arrange]\n\"ctrl+s\" = \"none\"\n\"esc\" = \"none\"\n\"ctrl+c\" = \"none\"\n\"ctrl+d\" = \"none\"\n",
     );
     let output = show_dir(&dir).await;
     let text = stdout(&output);
     let table = text.find("\n[keys.arrange]\n").unwrap_or(usize::MAX);
-    let line = "\n\"enter\" = \"none\" # clients/global.toml\n";
+    let line = "\n\"ctrl+s\" = \"none\" # clients/global.toml\n";
     assert!(
         output.status.success() && text.find(line).is_some_and(|at| at > table),
         "{text}"

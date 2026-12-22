@@ -1,5 +1,5 @@
 //! Arrange mode: the player moves, stacks, adds, hides and resizes the blocks of the screen
-//! with keys or with a drag, and sees each step. Enter saves, and Esc restores.
+//! with keys or with a drag, and sees each step. Ctrl+S saves, and Esc restores.
 
 use mu_config::layout::{
     Area, BLOCKS, Block, BlockId, BlockKind, Border, Change, Changed, LINES_MAX, Layout,
@@ -7,7 +7,7 @@ use mu_config::layout::{
 };
 use mu_config::{KeyContext, PICK_PREFIX, PICK_SLOTS};
 use mu_model::EditKind;
-use termina::event::{KeyEvent, MouseButton, MouseEvent, MouseEventKind};
+use termina::event::{KeyCode, KeyEvent, MouseButton, MouseEvent, MouseEventKind};
 
 use crate::arrange_view::{Hit, overlay};
 use crate::keymap::{Chord, Keymap};
@@ -599,8 +599,11 @@ impl Model {
             return self.arrange_entry(entry);
         }
         self.keys.disarm_key();
+        let save = (key.code == KeyCode::Enter && key.modifiers.is_empty())
+            .then(|| first_key(self.keys.keymap(KeyContext::Arrange), "arrange-save"))
+            .flatten();
         if let Some(mode) = self.edits.arrange_mut() {
-            mode.forget_message();
+            mode.message = save.map(|key| format!("press {key} to save"));
         }
         Vec::new()
     }
@@ -670,6 +673,7 @@ impl Model {
                 None
             }
             ArrangeAct::Undo => mode.undo(),
+            ArrangeAct::Rename | ArrangeAct::Show | ArrangeAct::SaveAs => None,
         };
         if let Some(shown) = shown {
             self.show_edit(shown);

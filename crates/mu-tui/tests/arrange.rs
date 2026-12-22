@@ -274,7 +274,7 @@ fn the_letters() {
     assert_eq!(badges, [" A ", " C ", " D "], "{:#?}", rows_of(&buffer));
     assert!(pane_cells(&app, &buffer, "main").into_iter().any(is_block));
     let last = text_at(&buffer, 24, 1..=80);
-    assert!(last.contains("enter") && last.contains("esc"), "{last}");
+    assert!(last.contains("ctrl+s") && last.contains("esc"), "{last}");
 }
 
 #[test]
@@ -552,11 +552,11 @@ fn esc_restores() {
 }
 
 #[test]
-fn enter_saves() {
+fn ctrl_s_saves() {
     let mut app = laptop();
     arrange(&mut app);
     keys(&mut app, "a-");
-    let effects = key(&mut app, KeyCode::Enter, Modifiers::NONE);
+    let effects = key(&mut app, KeyCode::Char('s'), Modifiers::CONTROL);
     assert_eq!(
         effects,
         [Effect::SaveLayout {
@@ -576,10 +576,10 @@ fn enter_saves() {
 }
 
 #[test]
-fn enter_with_no_change_saves_nothing() {
+fn ctrl_s_with_no_change_saves_nothing() {
     let mut app = laptop();
     arrange(&mut app);
-    assert_eq!(key(&mut app, KeyCode::Enter, Modifiers::NONE), []);
+    assert_eq!(key(&mut app, KeyCode::Char('s'), Modifiers::CONTROL), []);
     assert!(!app.arranges());
 }
 
@@ -666,7 +666,7 @@ fn a_change_that_writes_the_plan_again_gives_a_notice_at_the_save() {
             .iter()
             .any(|line| line.contains("notices"))
     );
-    let effects = key(&mut app, KeyCode::Enter, Modifiers::NONE);
+    let effects = key(&mut app, KeyCode::Char('s'), Modifiers::CONTROL);
     assert!(
         matches!(effects.as_slice(), [Effect::SaveLayout { .. }]),
         "{effects:?}"
@@ -994,10 +994,10 @@ fn a_slot_with_no_key_shows_no_mark() {
 
 #[test]
 fn the_last_row_follows_a_rebind() {
-    let mut app = laptop_keys(&[("s", "arrange-save"), ("enter", "none")]);
+    let mut app = laptop_keys(&[("s", "arrange-save"), ("ctrl+s", "none")]);
     arrange(&mut app);
     let row = last_row(&mut app);
-    assert!(row.contains("s save") && !row.contains("enter"), "{row}");
+    assert!(row.contains("s save") && !row.contains("ctrl+s"), "{row}");
 }
 
 #[test]
@@ -1729,7 +1729,7 @@ fn last_row_at(app: &mut Client, width: u16) -> String {
 }
 
 /// The last row with no pick, with the default keys.
-const NO_PICK: &str = " ARRANGE  mark pick · + add · enter save · esc cancel";
+const NO_PICK: &str = " ARRANGE default  mark pick · + add · w save as · ctrl+s save · esc cancel";
 
 /// The layout of the file `bare.toml` of the scenarios.
 const BARE: &[&str] = &["output", "editor below main"];
@@ -1748,7 +1748,7 @@ fn the_row_of_a_pick() {
     keys(&mut app, "c");
     assert_eq!(
         last_row(&mut app),
-        " C notices  h/j/k/l move · mark onto · </> size · - hide · esc drop"
+        " C notices  h/j/k/l move · , name · . shows · </> size · - hide · esc drop"
     );
 }
 
@@ -1782,7 +1782,7 @@ fn the_plus_key() {
 
 #[test]
 fn a_part_bound_to_a_wheel_step() {
-    let mut app = laptop_keys(&[("wheel-down", "arrange-save"), ("enter", "none")]);
+    let mut app = laptop_keys(&[("wheel-down", "arrange-save"), ("ctrl+s", "none")]);
     arrange(&mut app);
     let row = last_row(&mut app);
     assert!(row.contains("wheel-down save"), "{row}");
@@ -1812,11 +1812,11 @@ fn the_undo_part() {
     arrange(&mut app);
     keys(&mut app, "a-");
     assert_eq!(
-        last_row(&mut app),
-        " ARRANGE  mark pick · + add · ctrl+z undo · enter save · esc cancel"
+        last_row_at(&mut app, 100),
+        " ARRANGE default  mark pick · + add · ctrl+z undo · w save as · ctrl+s save · esc cancel"
     );
     key(&mut app, KeyCode::Char('z'), Modifiers::CONTROL);
-    let row = last_row(&mut app);
+    let row = last_row_at(&mut app, 100);
     assert!(!row.contains("undo"), "{row}");
 }
 
@@ -1935,7 +1935,7 @@ fn a_key_name_of_the_last_row() {
             .map(|cell| cell.fg)
             .collect()
     };
-    assert_eq!(colors("enter"), [YELLOW; 5]);
+    assert_eq!(colors("ctrl+s"), [YELLOW; 6]);
     assert_eq!(colors("save"), [GRAY; 4]);
 }
 
@@ -1968,7 +1968,7 @@ fn a_narrow_screen_with_no_pick() {
     arrange_at(&mut app, 40, 24);
     assert_eq!(
         last_row_at(&mut app, 40),
-        " ARRANGE  enter save · esc cancel"
+        " ARRANGE  ctrl+s save · esc cancel"
     );
 }
 
@@ -1986,26 +1986,49 @@ fn a_narrow_screen_with_a_pick() {
 #[test]
 fn the_row_at_its_own_width() {
     let mut app = laptop();
-    arrange_at(&mut app, 53, 24);
-    assert_eq!(last_row_at(&mut app, 53), NO_PICK);
+    arrange_at(&mut app, 74, 24);
+    assert_eq!(last_row_at(&mut app, 74), NO_PICK);
 }
 
 #[test]
 fn one_column_under_the_width_of_the_row() {
     let mut app = laptop();
-    arrange_at(&mut app, 52, 24);
+    arrange_at(&mut app, 73, 24);
     assert_eq!(
-        last_row_at(&mut app, 52),
-        " ARRANGE  mark pick · enter save · esc cancel"
+        last_row_at(&mut app, 73),
+        " ARRANGE  mark pick · + add · w save as · ctrl+s save · esc cancel"
     );
 }
 
 #[test]
 fn the_undo_part_goes_first() {
     let mut app = laptop();
-    arrange_at(&mut app, 60, 24);
+    arrange_at(&mut app, 80, 24);
     keys(&mut app, "a-");
-    assert_eq!(last_row_at(&mut app, 60), NO_PICK);
+    assert_eq!(last_row_at(&mut app, 80), NO_PICK);
+}
+
+#[test]
+fn a_pick_at_80_columns() {
+    let mut app = laptop();
+    arrange(&mut app);
+    keys(&mut app, "b");
+    let row = last_row(&mut app);
+    assert!(
+        row.contains(", name") && row.contains(". shows") && !row.contains("mark onto"),
+        "{row}"
+    );
+}
+
+#[test]
+fn enter_does_not_save() {
+    let mut app = laptop();
+    arrange(&mut app);
+    keys(&mut app, "a-");
+    assert_eq!(key(&mut app, KeyCode::Enter, Modifiers::NONE), []);
+    assert!(app.arranges());
+    let row = last_row(&mut app);
+    assert!(row.contains("ctrl+s"), "{row}");
 }
 
 proptest! {
@@ -2505,7 +2528,7 @@ fn a_click_on_save() {
     let mut app = laptop();
     arrange(&mut app);
     keys(&mut app, "a-");
-    let effects = click_row(&mut app, "save");
+    let effects = click_row(&mut app, "ctrl+s");
     assert!(
         matches!(effects.as_slice(), [Effect::SaveLayout { .. }]),
         "{effects:?}"
@@ -2528,7 +2551,10 @@ fn a_click_on_undo() {
     let mut app = laptop();
     arrange(&mut app);
     keys(&mut app, "a-");
-    assert_eq!(click_row(&mut app, "undo"), []);
+    let row = last_row_at(&mut app, 100);
+    let found = row.find("undo").expect("the undo part");
+    let column = u16::try_from(row[..found].chars().count()).unwrap();
+    assert_eq!(click(&mut app, column + 1, 24), []);
     assert!(app.arranges());
     assert_eq!(app.layout().lines(), DEFAULT[..4]);
 }
@@ -2657,9 +2683,9 @@ fn a_drag_of_a_divider_in_the_mode() {
 }
 
 #[test]
-fn enter_saves_the_new_size() {
+fn ctrl_s_saves_the_new_size() {
     let mut app = resized_in_the_mode();
-    let effects = key(&mut app, KeyCode::Enter, Modifiers::NONE);
+    let effects = key(&mut app, KeyCode::Char('s'), Modifiers::CONTROL);
     let plan = saved_plan(&effects);
     assert!(
         plan.iter()
@@ -2700,11 +2726,11 @@ fn the_rule_under_the_mouse_in_the_mode() {
 }
 
 #[test]
-fn enter_during_a_drag() {
+fn ctrl_s_during_a_drag() {
     let mut app = laptop_with(sidebar_lines());
     arrange(&mut app);
     drag_divider(&mut app, 39);
-    let effects = key(&mut app, KeyCode::Enter, Modifiers::NONE);
+    let effects = key(&mut app, KeyCode::Char('s'), Modifiers::CONTROL);
     assert_eq!(saved_plan(&effects).len(), 5);
     assert!(!app.arranges());
     let left = MouseButton::Left;
@@ -2759,7 +2785,7 @@ fn the_old_layout_does_not_come_back() {
         mouse(&mut app, MouseEventKind::Up(MouseButton::Left), 50, 9),
         []
     );
-    key(&mut app, KeyCode::Enter, Modifiers::NONE);
+    key(&mut app, KeyCode::Char('s'), Modifiers::CONTROL);
     key(&mut app, KeyCode::Char('n'), Modifiers::CONTROL);
     draw(&mut app);
     let lines = app.layout().lines();
@@ -2781,7 +2807,7 @@ fn a_late_release_saves_nothing() {
     assert_eq!(mouse(&mut app, MouseEventKind::Drag(left), 30, 9), []);
     assert_eq!(divider(&app), 50);
     keys(&mut app, "a-");
-    let effects = key(&mut app, KeyCode::Enter, Modifiers::NONE);
+    let effects = key(&mut app, KeyCode::Char('s'), Modifiers::CONTROL);
     assert_eq!(saved_plan(&effects).len(), 4);
     assert_eq!(mouse(&mut app, MouseEventKind::Drag(left), 51, 9), []);
     assert_eq!(mouse(&mut app, MouseEventKind::Up(left), 51, 9), []);

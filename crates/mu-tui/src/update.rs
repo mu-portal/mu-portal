@@ -91,6 +91,12 @@ pub enum ArrangeAct {
     Hide,
     /// List the blocks that the layout can take.
     Add,
+    /// Rename the pick.
+    Rename,
+    /// Set what the picked output shows.
+    Show,
+    /// Save the layout under another name.
+    SaveAs,
     /// Undo the last change of the mode.
     Undo,
 }

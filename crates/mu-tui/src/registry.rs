@@ -623,6 +623,27 @@ pub static ENTRIES: &[Entry] = &[
         Action::ArrangeStep(ArrangeAct::Add),
     ),
     plain(
+        Group::Arrange,
+        "arrange-rename",
+        "give the pick another name",
+        false,
+        Action::ArrangeStep(ArrangeAct::Rename),
+    ),
+    plain(
+        Group::Arrange,
+        "arrange-show",
+        "set the streams that the picked output shows",
+        false,
+        Action::ArrangeStep(ArrangeAct::Show),
+    ),
+    plain(
+        Group::Arrange,
+        "arrange-save-as",
+        "save the layout under another name",
+        false,
+        Action::ArrangeStep(ArrangeAct::SaveAs),
+    ),
+    plain(
         Group::Modal,
         "modal-close",
         "close the modal, or go back to the list",

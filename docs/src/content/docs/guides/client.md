@@ -699,8 +699,11 @@ These are the arrange entries:
 | `arrange-grow`, `arrange-shrink` | Makes the pick larger or smaller by one step |
 | `arrange-hide` | Hides the pick |
 | `arrange-add` | Lists the blocks that the layout can take. A pick key of the list picks one |
+| `arrange-rename` | Gives the pick another name |
+| `arrange-show` | Sets the streams that the picked output shows |
+| `arrange-save-as` | Saves the layout under another name |
 
-By default, the letters `h`, `j`, `k` and `l` run `arrange-left`, `arrange-below`, `arrange-above` and `arrange-right`. The arrow keys are the second key of the same four entries. The other 22 letters, in the order of the alphabet, run `arrange-pick-1` to `arrange-pick-22`. So `g` picks the block of slot 7, and `i` picks the block of slot 8. The entries `arrange-pick-23` to `arrange-pick-26` have no default key, and a layout holds fewer blocks than that. A binding of `[keys.arrange]` still replaces the default of its key, so a table that you saved before keeps its meaning.
+By default, Ctrl+S runs `arrange-save` and Esc runs `arrange-cancel`. Enter does nothing, and the last row then names the save key. The keys `,`, `.` (key name `period`) and `w` run `arrange-rename`, `arrange-show` and `arrange-save-as`. The letters `h`, `j`, `k` and `l` run `arrange-left`, `arrange-below`, `arrange-above` and `arrange-right`. The arrow keys are the second key of the same four entries. The other letters but `w`, in the order of the alphabet, run `arrange-pick-1` to `arrange-pick-21`. So `g` picks the block of slot 7, and `i` picks the block of slot 8. The entries `arrange-pick-22` to `arrange-pick-26` have no default key, and a layout holds fewer blocks than that. A binding of `[keys.arrange]` still replaces the default of its key, so a table that you saved before keeps its meaning.
 
 The slots of the pick entries follow the blocks in the order of the screen. Each block shows the first key of its pick entry as its mark, in uppercase, such as `A` or `F2`. A block whose pick entry has no key shows no mark, but a drag can still move it. The last row of the mode names the keys of the arrange keymap. In the mode, `editor-undo` takes back the last change of the mode, and not the text of the editor.
 
@@ -834,7 +837,7 @@ The keys of arrange mode, which `[keys.arrange]` changes. No step of the mouse w
 
 | Key | Entry |
 |---|---|
-| `enter` | `arrange-save` |
+| `ctrl+s` | `arrange-save` |
 | `esc` | `arrange-cancel` |
 | `h` | `arrange-left` |
 | `j` | `arrange-below` |
@@ -862,14 +865,16 @@ The keys of arrange mode, which `[keys.arrange]` changes. No step of the mouse w
 | `t` | `arrange-pick-16` |
 | `u` | `arrange-pick-17` |
 | `v` | `arrange-pick-18` |
-| `w` | `arrange-pick-19` |
-| `x` | `arrange-pick-20` |
-| `y` | `arrange-pick-21` |
-| `z` | `arrange-pick-22` |
+| `x` | `arrange-pick-19` |
+| `y` | `arrange-pick-20` |
+| `z` | `arrange-pick-21` |
 | `=` | `arrange-stack` |
 | `>` | `arrange-grow` |
 | `<` | `arrange-shrink` |
 | `-` | `arrange-hide` |
+| `,` | `arrange-rename` |
+| `period` | `arrange-show` |
+| `w` | `arrange-save-as` |
 | `plus` | `arrange-add` |
 | `ctrl+z` | `editor-undo` |
 | `ctrl+c` | `client-quit` |
