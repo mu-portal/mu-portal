@@ -46,6 +46,8 @@ These entries changed their names. Each other entry kept its name, and some move
 
 The subcommands of `mu layout` changed too: `show`, `place`, `hide`, `size`, `insert`, `edit`, `delete`, `output`, `quiet` and `describe` are now `plan-show`, `block-place`, `block-hide`, `block-size`, `plan-insert`, `plan-edit`, `plan-delete`, `output-set`, `quiet-set` and `block-list`. The value `--worlds focus` is now `--worlds current`. `mu world password` is now `mu world password-set`.
 
+The entries `block-rename`, `arrange-rename`, `arrange-show` and `arrange-save-as` came after this decision. They follow its rules, and `rename` is a verb of the dictionary. `mu layout block-rename` does the act of `/block-rename`.
+
 The default key sequences follow the nouns. `leader w n` and `leader w p` change the current world, `leader e n` gives the input focus to the next editor, and `leader e s` stops a send of several lines. `leader f n`, `leader f p`, `leader f e` and `leader w s` are gone.
 
 ## Questions and answers
