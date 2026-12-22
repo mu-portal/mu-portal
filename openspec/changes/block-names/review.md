@@ -1,10 +1,10 @@
 ---
 verdict: changes-requested
 phase: implementation
-reviewed_at: 2026-12-22T11:11:47+00:00
-head: a43a19ec21417a48f61afbd796e6f0b5ee3e74b0
-round: 8
-next_id: 46
+reviewed_at: 2026-12-22T12:47:17+00:00
+head: 3fe025bcc555149d6321555ce1708607c3ceec4d
+round: 9
+next_id: 48
 lenses:
   spec-lint: not-applicable
   plan-approach: not-applicable
@@ -15,21 +15,14 @@ lenses:
 ---
 # Review
 
-## Escalation
-
-Round 8 is retry 2 of 2, and these still fail:
-
-- R-34: the requirement 'Other clients follow a rename' is PARTIAL: The five scenarios hold for the panes of one world and have tests. For the pane of an output with worlds, the code breaks "the client SHALL apply each one that it has not applied, in their order, as for its own rename". Input 1: one configuration renames main-2 to channels in mine and in other, and other has one more rename. The pane swaps two times, and channels is empty (ver-1). Input 2: mine is saved as night with a rename of talk to chat, while another world uses aaa with the same list of worlds. No rename applies, and chat is empty (ver-2).
-- R-45: ver-1: A shared pane swaps two times, and so goes back, when two layouts make the same rename but their whole lists of renames differ. ARIA uses mine and BRYN uses other, both with the output main-2 of worlds = ["*"]. One configuration brings main-2 to channels in mine, and main-2 to channels plus scratch to notes in other. The lists are not equal, so both run. The lines end under main-2, which no layout shows, and channels is empty for both worlds. The same loss comes with equal lists in two configurations, one after the other, because the check sees only one configuration.; ver-2: A shared pane misses the renames of a layout saved under a new name when another layout with the same list comes first by name. ARIA uses aaa and BRYN uses mine, both with the output talk of worlds = ["*"]. Another client of the device renames talk to chat in mine and saves it as night for BRYN. The shared owner takes aaa, its first name, as the layout that night started from. The step names mine, so path gives nothing. BRYN shows an empty chat, and its lines stay under talk. With zzz in place of aaa it works.
-
-For each one, decide whether the spec, the code or the test is wrong. Change the delta spec, which starts a new pass, or fix the code or the test and run a pass with --full --reason.
-
 ## Findings
 
 | id | lens | severity | scope | claim | evidence | action | mark | judge | consequence |
 |---|---|---|---|---|---|---|---|---|---|
-| R-34 | verify | blocker | in-change | the requirement 'Other clients follow a rename' is PARTIAL: The five scenarios hold for the panes of one world and have tests. For the pane of an output with worlds, the code breaks "the client SHALL apply each one that it has not applied, in their order, as for its own rename". Input 1: one configuration renames main-2 to channels in mine and in other, and other has one more rename. The pane swaps two times, and channels is empty (ver-1). Input 2: mine is saved as night with a rename of talk to chat, while another world uses aaa with the same list of worlds. No rename applies, and chat is empty (ver-2). | review > requirement — "Other clients follow a rename" | change the code or the test so that the requirement is met, or change the delta spec | regression |  | unmet-requirement |
-| R-45 | verify | blocker | in-change | ver-1: A shared pane swaps two times, and so goes back, when two layouts make the same rename but their whole lists of renames differ. ARIA uses mine and BRYN uses other, both with the output main-2 of worlds = ["*"]. One configuration brings main-2 to channels in mine, and main-2 to channels plus scratch to notes in other. The lists are not equal, so both run. The lines end under main-2, which no layout shows, and channels is empty for both worlds. The same loss comes with equal lists in two configurations, one after the other, because the check sees only one configuration.; ver-2: A shared pane misses the renames of a layout saved under a new name when another layout with the same list comes first by name. ARIA uses aaa and BRYN uses mine, both with the output talk of worlds = ["*"]. Another client of the device renames talk to chat in mine and saves it as night for BRYN. The shared owner takes aaa, its first name, as the layout that night started from. The step names mine, so path gives nothing. BRYN shows an empty chat, and its lines stay under talk. With zzz in place of aaa it works. | crates/mu-model/src/configure.rs:106 — "if !taken.contains(&path) {" | ver-1: For a shared owner, compare the net moves of its own outputs and not the whole path of each layout, and apply each move one time. Skip a move that an earlier configuration already made, when no layout in use still has the old id with that list. Add a test with an extra rename in one layout, and a test with two configurations.; ver-2: Give path every layout name that the owner showed before, and accept a step whose started_from is one of them, instead of the first name alone. Add a test with a layout that sorts before the one that the save started from. |  |  | wrong-behaviour |
+| R-34 | verify | blocker | in-change | the requirement 'Other clients follow a rename' is PARTIAL: The five scenarios hold and have tests. The code breaks "the client SHALL apply each one that it has not applied". Input: two worlds have entries of mine at v1 at the start of the client. beta/bryn goes to night by /layout-save, main-2 is renamed to channels in mine on alpha/aria, and beta/bryn uses mine again. The client applies no rename for beta/bryn, so its pane channels is empty (ver-1). | review > requirement — "Other clients follow a rename" | change the code or the test so that the requirement is met, or change the delta spec | regression |  | unmet-requirement |
+| R-42 | verify | blocker | in-change | A world that left a layout by /layout-save misses a rename when it returns. The client records the version that a world followed only when it applies a configuration, and the first one comes before any world. Input: alpha/aria and beta/bryn have entries of mine at v1. After the start, the user saves the layout of beta/bryn as night, renames main-2 to channels in mine on alpha/aria (v2), and then beta/bryn uses mine again. beta/bryn has no record for mine, so the code takes the version of the whole client, v2, and finds no rename. Its pane channels is empty, and its lines stay under main-2. | crates/mu-model/src/configure.rs:99 — "let known = followed.or_else(\|\| held.get(&name));" | In save_as of crates/mu-model/src/layouts.rs, before show_as, call follow_first with the old layout name for each owner of that layout. Add a test in crates/mu-model/tests/rename.rs: start with two entries of mine, save the layout of BRYN as night, rename in mine on ARIA, give BRYN mine again, and assert the lines in channels. | new-evidence | severity? should-fix 0.79 | wrong-behaviour |
+| R-46 | verify | blocker | in-change | The message of a pick key with no block shows the raw key name, so the last row can name the key `plus` as `plus`. With `"plus" = "arrange-pick-22"` in `[keys.arrange]` and the layout `default`, a press of + shows `plus is no block of the screen`. The message of an unbound Enter already uses shown_key, and this one does not. | crates/mu-tui/src/arrange.rs:569 — "let key = pick_key(keymap, slot).unwrap_or_else(\|\| format!("slot {}", slot.number()));" | In Arrange::pick, map the key with shown_key before the two messages: pick_key(keymap, slot).map_or_else(\|\| format!("slot {}", slot.number()), shown_key). Add a test in crates/mu-tui/tests/arrange.rs that binds plus to arrange-pick-22, presses + and expects `+ is no block of the screen`. |  | severity? should-fix 0.89 | wrong-behaviour |
+| R-47 | verify | blocker | in-change | the requirement 'The marks and the last row show the keys of the arrange keymap' is PARTIAL: The three scenarios hold and have tests. The code breaks the sentence "The last row SHALL name each key of the mode by its key name, and the key `plus` as `+`." Input: `"plus" = "arrange-pick-22"` in `[keys.arrange]`, the layout `default`, and a press of + in arrange mode. The last row shows `plus is no block of the screen` (ver-1). | review > requirement — "The marks and the last row show the keys of the arrange keymap" | change the code or the test so that the requirement is met, or change the delta spec |  |  | unmet-requirement |
 
 ## Repeats
 
@@ -51,188 +44,192 @@ None.
 | 6 | implementation | pass | c7b5ba51b89655d3fa2cf6e652160a157fc33416 | d1ef4bb890c9a2ba19c26e5d722a29f57fca0242409e4eb74a8b9213f36f4fe6 | 28d20eb1c823 | changes-requested | 3 | 0 | 0 | 0 |  |
 | 7 | implementation | retry | 8bec5c11bd3be4955f44f1d63f19878a60b6b3f0 | d1ef4bb890c9a2ba19c26e5d722a29f57fca0242409e4eb74a8b9213f36f4fe6 | 28d20eb1c823 | changes-requested | 1 | 0 | 1 | 4 |  |
 | 8 | implementation | retry | a43a19ec21417a48f61afbd796e6f0b5ee3e74b0 | d1ef4bb890c9a2ba19c26e5d722a29f57fca0242409e4eb74a8b9213f36f4fe6 | 28d20eb1c823 | changes-requested | 1 | 0 | 1 | 1 | escalated: the operator picks spec, code or test |
+| 9 | implementation | pass | 3fe025bcc555149d6321555ce1708607c3ceec4d | db68eddafef35e41ca21ea3234347361c2feb1c4955b19eafe892d83029d3faa | 8b030cddc5f4 | changes-requested | 2 | 0 | 1 | 1 | One rule for shared panes after the escalation of round 8, as the owner asked |
 
 ## Judge
 
-judge: 2 questions, 0.000 USD
+judge: 4 questions, 0.000 USD
 
 ## Requirements
 
 | requirement | grade | evidence | reason | round |
 |---|---|---|---|---|
-| An arrange keymap with no key to leave the mode is refused | MET | crates/mu-tui/src/config.rs:14 — "const LEAVES: [&str; 3] = ["arrange-save", "arrange-cancel", "client-quit"];"; crates/mu-tui/src/config.rs:21 — ".any(\|entry\| !keymap.keys_of(entry).is_empty() \|\| !keymap.wheel_of(entry).is_empty())"; crates/mu-tui/src/config.rs:78 — "self.keys.set_keymap(context, Keymap::arrange());"; crates/mu-tui/src/config.rs:102 — "self.say(Level::Warning, &no_leave_key(), true);"; crates/mu-tui/src/keymap.rs:445 — "keymap.bind(Chord::ctrl('s'), EntryId::of("arrange-save"));"; crates/mu-cli/tests/client.rs:6254 — "wait_notice(&client, LEAVE_ENTRIES).await;"; crates/mu-cli/tests/client.rs:6275 — "client.rows()[0].contains("[alpha/aria]"),"; crates/mu-cli/tests/client.rs:6296 — "!warns_of_the_arrange_keys(&client.rows()),"; crates/mu-cli/tests/client.rs:6315 — "client.send(&mouse("wheel-down", 10, 10));"; crates/mu-cli/tests/client.rs:6342 — "client.send(b"ax");"; crates/mu-cli/tests/config_store.rs:472 — "assert!(!stderr.contains("clients/global.toml"), "{stderr}");" |  | 6 |
-| A renamed block keeps its lines | MET | crates/mu-model/src/state/renames.rs:145 — "let worlds = self.session.worlds();"; crates/mu-model/src/state/renames.rs:188 — "self.swap_block(owner, old, new);"; crates/mu-model/src/server.rs:483 — ".map(\|(owner, renames)\| (owner, between(&renames, &[])))"; crates/mu-tui/src/model.rs:247 — "self.editors.swap(&swap.from, &swap.to, focused);"; crates/mu-model/tests/rename.rs:89 — "assert_eq!(rig.pane("channels"), pane);"; crates/mu-model/tests/rename.rs:100 — "assert_eq!(rig.pane("main-2"), pane);"; crates/mu-model/tests/rename.rs:166 — "assert_eq!(tabs("talk"), before);"; crates/mu-model/tests/rename.rs:426 — "assert_eq!(rig.pane("main-2"), pane);"; crates/mu-tui/tests/arrange.rs:3358 — "assert_eq!(text.as_deref(), Some("draft!"));" |  | 7 |
-| Other clients follow a rename | PARTIAL | crates/mu-model/src/configure.rs:105 — "let path = path(steps, known, version, &name, from);"; crates/mu-model/src/configure.rs:106 — "if !taken.contains(&path) {"; crates/mu-model/src/configure.rs:104 — "let from = before.or_else(\|\| shown.first()).unwrap_or(&name);"; crates/mu-model/tests/rename.rs:186 — "assert_eq!(rig.pane("channels"), pane);"; crates/mu-model/tests/rename.rs:205 — "assert_eq!((rig.pane("news"), rig.pane("chat")), (two, three));"; crates/mu-cli/tests/client.rs:6499 — "right.contains("[channels]") && right.contains("Yousay,\\"hi\\"")" | The five scenarios hold for the panes of one world and have tests. For the pane of an output with worlds, the code breaks "the client SHALL apply each one that it has not applied, in their order, as for its own rename". Input 1: one configuration renames main-2 to channels in mine and in other, and other has one more rename. The pane swaps two times, and channels is empty (ver-1). Input 2: mine is saved as night with a rename of talk to chat, while another world uses aaa with the same list of worlds. No rename applies, and chat is empty (ver-2). | 8 |
-| A tab lasts until the layout on the screen changes | MET | crates/mu-model/src/state/tabs.rs:202 — "let same = self.layout.replace(layout) == Some(layout);"; crates/mu-model/src/state/renames.rs:201 — "if only_renames(&before, self.layout(), renames) {"; crates/mu-model/tests/seen.rs:893 — "assert_eq!(tab_names(&rig, "comms"), ["[all]"]);"; crates/mu-cli/tests/client.rs:6049 — "title_is(&second, "comms", "[comms] \| [all] chan-public").await;" |  | 6 |
-| The server passes the renames of a save | MET | crates/mu-server/src/store.rs:2050 — "if from.renames.len() > RENAMES_MAX {"; crates/mu-server/src/store.rs:2087 — "keep_step(&steps, name.as_str(), step);"; crates/mu-server/src/store.rs:2223 — "keep_step(&steps, target.name().as_str(), step);"; crates/mu-server/src/store.rs:134 — "if kept.len() > STEPS_MAX {"; crates/mu-server/src/store.rs:1684 — "*current = Arc::new(part);"; crates/mu-server/src/service.rs:303 — "layout_steps: config.layout_steps.into_iter().map(layout_step).collect(),"; crates/mu-server/src/service.rs:1362 — ".map(rename_of)"; crates/mu-cli/tests/config_store.rs:2089 — "assert_eq!(step.renames, vec![rename("main-2", "channels")]);"; crates/mu-cli/tests/config_store.rs:2117 — "assert_eq!(after, before);"; crates/mu-cli/tests/config_store.rs:2138 — "assert_eq!(steps_of_mine(&server).await.len(), before + 2);"; crates/mu-cli/tests/config_store.rs:2146 — "assert_eq!(steps_of_mine(&server).await, Vec::new());"; crates/mu-cli/tests/config_store.rs:2183 — ".expect_err("65 renames");"; crates/mu-cli/tests/config_store.rs:2215 — "assert_eq!(steps[0].version_before, first);" |  | 6 |
-| mu layout block-rename renames a block | MET | crates/mu-cli/src/layout_verb.rs:328 — "} => change(layout, edit, rename_change(id, name)),"; crates/mu-cli/src/layout_verb.rs:511 — "crate::warn(VERB, &leftover_notice(&id, leftover));"; crates/mu-server/src/service.rs:843 — "rename_of(&rename).map(\|(from, to)\| Change::Rename(from, to))"; crates/mu-server/src/store.rs:2174 — "let changed = layout.apply(change).map_err(\|error\| refused(&error))?;"; crates/mu-server/src/store.rs:2159 — "let same = matches!(&change, Change::Rename(old, new) if old == new);"; crates/mu-config/src/layout/change.rs:281 — "pub fn rename(&self, old: &BlockId, new: &BlockId) -> Result<Changed, LayoutError> {"; crates/mu-cli/tests/layout.rs:2129 — ""output as comms right of main""; crates/mu-cli/tests/layout.rs:2146 — "assert_eq!(std::fs::read_to_string(&file).unwrap(), commented);"; crates/mu-cli/tests/layout.rs:2156 — "output.status.code() == Some(1) && stderr(&output).contains("main"),"; crates/mu-cli/tests/layout.rs:2160 — "assert_eq!(place_of(dir.path(), "mine"), SIDE);"; crates/mu-cli/tests/layout.rs:2177 — "assert!(stderr(&output).contains("channels"), "{}", stderr(&output));" |  | 6 |
-| The keys of an entry come from the keymaps in use | MET | crates/mu-tui/src/keymap.rs:445 — "keymap.bind(Chord::ctrl('s'), EntryId::of("arrange-save"));"; crates/mu-tui/src/entry_view.rs:143 — "} else if id.entry().runs_in(KeyContext::Arrange) {"; crates/mu-tui/src/update.rs:1505 — "model.keys.keymap(KeyContext::Arrange),"; crates/mu-tui/src/config.rs:76 — "let keymap = Keymap::with_bindings(context, shadowed, &bindings);"; crates/mu-tui/src/view.rs:247 — "key: model.part(Part::ModalKey),"; crates/mu-tui/tests/app.rs:5275 — "assert!(row.contains("ctrl+s"), "{row}");"; crates/mu-tui/tests/update.rs:3318 — "send.contains("enter, ctrl+m") && quit.contains("ctrl+c, ctrl+d"),"; crates/mu-tui/tests/app.rs:8042 — "assert!(help_has(&app, "alt+right, alt+down, ctrl+g w n"));"; crates/mu-cli/tests/client.rs:4621 — "["alt+right", "alt+down", "alt+n"]"; crates/mu-cli/tests/client.rs:4643 — "!row.contains("alt+right") && row.contains("alt+down")," |  | 6 |
-| The default sequences of the panes | MET | crates/mu-tui/src/keymap.rs:658 — "pub const DEFAULT_SEQUENCES: [(&'static str, &'static str); 17] = ["; crates/mu-tui/src/keymap.rs:670 — "("leader l a", "arrange-start"),"; crates/mu-tui/src/keymap.rs:802 — "for (text, entry) in Self::DEFAULT_SEQUENCES {"; crates/mu-tui/src/keymap.rs:445 — "keymap.bind(Chord::ctrl('s'), EntryId::of("arrange-save"));"; crates/mu-tui/src/arrange_view.rs:468 — "part_of(keymap, &[("arrange-save", ArrangeAct::Save)], "save", true),"; crates/mu-tui/tests/keymap.rs:507 — "assert!(same_pairs(table, &pairs_of(keymap)), "{table:?}");"; crates/mu-tui/tests/arrange.rs:1023 — "assert!(app.arranges());"; crates/mu-tui/tests/arrange.rs:1741 — "assert_eq!(last_row(&mut app), NO_PICK);"; crates/mu-tui/tests/app.rs:7946 — "assert!(help_has(&app, "leader"));"; crates/mu-tui/tests/app.rs:7978 — "let moved = top(&mut app) == "alpha/aria [beta/bryn]";"; crates/mu-tui/tests/app.rs:7963 — "assert!(top.contains("IC lines"), "{top}");"; crates/mu-tui/tests/app.rs:7970 — "let warning = support::warning("no send runs for alpha/aria");"; crates/mu-tui/tests/app.rs:7781 — "assert_eq!(top(&mut app), "alpha/aria [beta/bryn]");"; crates/mu-tui/tests/app.rs:7789 — "assert!(top.starts_with("[alpha/aria] "), "{top}");"; crates/mu-tui/tests/update.rs:5858 — ""[comms] \| all [chan-public] chan-weather"" |  | 6 |
-| The block-rename command renames a block | MET | crates/mu-config/src/layout/change.rs:321 — "Place::Beside { anchors, .. } => anchors.iter_mut().for_each(renamed),"; crates/mu-model/src/layouts.rs:275 — "Ok((id, name)) => self.change_layout(Change::Rename(id, name)),"; crates/mu-model/tests/commands.rs:263 — "assert!(saves(&rig, "/block-rename side comms"));"; crates/mu-config/tests/rename.rs:81 — "assert!(!renamed.outputs().contains_key(&id_of("main-2")));" |  | 6 |
-| A rename keeps what a pane shows | MET | crates/mu-config/src/layout/change.rs:298 — "if self.steps[index].kind == BlockKind::Output && table.show.is_none() && !mu_gave(old) {"; crates/mu-config/src/layout/table.rs:197 — "pub(super) fn default_streams(id: &BlockId) -> Vec<&str> {"; crates/mu-config/tests/rename.rs:108 — "assert_eq!(show(&renamed, "pages"), None);"; crates/mu-config/tests/rename.rs:136 — "assert_eq!(show(&renamed, "alerts"), Some(vec!["notices".to_owned()]));"; crates/mu-config/tests/rename.rs:143 — "assert_eq!(renamed.lines(), ["output as game", "editor below game"]);" |  | 6 |
-| A rename onto a leftover table says which table stays | MET | crates/mu-config/src/layout/change.rs:306 — "outputs.contains_key(new).then_some(Leftover::Taken)"; crates/mu-model/src/layouts.rs:214 — "self.notice(Level::Info, &leftover_notice(&name, leftover));"; crates/mu-config/tests/rename.rs:171 — "assert_eq!(changed.leftover, Some(Leftover::Replaced));"; crates/mu-model/tests/commands.rs:369 — "notices.iter().any(\|text\| text.contains("channels"))," |  | 6 |
-| A bad or taken name renames nothing | MET | crates/mu-config/src/layout/change.rs:290 — "if self.index_of(new).is_ok() {"; crates/mu-model/src/layouts.rs:202 — "Ok(changed) if &changed.layout == self.layout() => {}"; crates/mu-model/tests/commands.rs:322 — "assert!(!saves(&rig, command), "{command}");"; crates/mu-model/tests/commands.rs:341 — "assert!(alert.text.contains("worlds"), "{}", alert.text);"; crates/mu-model/tests/commands.rs:357 — "assert!(!saves(&rig, "/block-rename notices NOTICES"));" |  | 6 |
-| Arrange mode renames the picked block | MET | crates/mu-tui/src/arrange.rs:474 — ".apply(Change::Rename(old.clone(), name.clone()))"; crates/mu-tui/src/arrange.rs:516 — "self.picked = Some(Pick::Shown(new.clone()));"; crates/mu-tui/tests/arrange.rs:3103 — "assert!(app.arranges() && row.contains(" channels  "), "{row}");"; crates/mu-tui/tests/arrange.rs:3112 — "assert!(shows_text(&mut app, "[main-2]"), "{:#?}", rows(&mut app));"; crates/mu-tui/tests/arrange.rs:3122 — "row.starts_with(" NAME main-2  main  ") && row.contains("another block")," |  | 6 |
-| Arrange mode sets what a pane shows | MET | crates/mu-tui/src/arrange.rs:487 — ".apply(Change::Output(id.clone(), change))"; crates/mu-tui/src/arrange.rs:923 — "mode.message = Some(format!("{id} shows no streams"));"; crates/mu-tui/tests/arrange.rs:3376 — "assert_eq!(show, Some(vec!["chan-*".to_owned()]), "{plan:?}");"; crates/mu-tui/tests/arrange.rs:3400 — "app.layout().tables_text().is_empty(),"; crates/mu-tui/tests/arrange.rs:3414 — "row.contains("shows no streams") && !row.contains("SHOW")," |  | 6 |
-| The show line lists the streams that the client saw | MET | crates/mu-model/src/state/streams.rs:21 — "for name in streams.iter().filter(\|name\| !name.is_internal()) {"; crates/mu-tui/src/arrange.rs:150 — "let Some((at, _)) = rank_words(part, &streams).into_iter().next() else {"; crates/mu-model/tests/streams.rs:13 — "assert_eq!(rig.snapshot().streams, ["chan-public", "pages"]);"; crates/mu-model/tests/streams.rs:27 — "assert_eq!((held("s0"), held("s1"), held("new")), (true, false, true));"; crates/mu-tui/tests/arrange.rs:3431 — "assert!(row.starts_with(" SHOW main-2  chan-public  "), "{row}");" |  | 6 |
-| The text line of arrange mode takes the text keys | MET | crates/mu-tui/src/arrange.rs:830 — "if printable(&key).is_none()"; crates/mu-tui/src/arrange.rs:848 — "Some(action) => edit_line(line.editor.textarea(), &action),"; crates/mu-tui/tests/arrange.rs:3131 — "assert_eq!(last_row(&mut app).trim_end(), " NAME main-2  ab-w");"; crates/mu-tui/tests/arrange.rs:3162 — "assert_eq!(save_key(&mut app), []);"; crates/mu-tui/tests/arrange.rs:3175 — "assert_eq!(last_row(&mut app).trim_end(), " NAME main-2  sq");"; crates/mu-tui/tests/arrange.rs:3186 — "lines.iter().any(\|line\| line.contains("as side "))," |  | 6 |
-| A placed new block stays picked | MET | crates/mu-tui/src/arrange.rs:641 — "self.picked = new.map(Pick::Shown);"; crates/mu-tui/src/arrange.rs:441 — "self.message = Some(format!("place the {} first", kind.name()));"; crates/mu-tui/tests/arrange.rs:3204 — "assert!(row.contains(" main-2  "), "{row}");"; crates/mu-tui/tests/arrange.rs:3213 — "assert!(row.contains("place") && !row.contains("NAME"), "{row}");" |  | 6 |
-| The last row names the layout | MET | crates/mu-tui/src/arrange_view.rs:471 — "return (format!("ARRANGE {}", scene.name), parts);"; crates/mu-tui/src/arrange_view.rs:596 — ""ARRANGE".clone_into(label);"; crates/mu-tui/tests/arrange.rs:3221 — "assert!(row.starts_with(" ARRANGE default"), "{row}");"; crates/mu-tui/tests/arrange.rs:3236 — "assert!(row.contains("ctrl+s") && row.contains("esc"), "{row}");" |  | 6 |
-| Arrange mode saves the layout under a new name | MET | crates/mu-tui/src/arrange.rs:494 — "&& seen.names.iter().any(\|each\| each == name.as_str());"; crates/mu-tui/src/arrange.rs:886 — "self.run(Command::LayoutSave(name.as_str().to_owned()));"; crates/mu-cli/tests/client.rs:6461 — "place_of(config.path(), "evening"),"; crates/mu-tui/tests/arrange.rs:3255 — "assert!(app.arranges() && row.contains("exists"), "{row}");"; crates/mu-tui/tests/arrange.rs:3443 — "app.arranges() && row.starts_with(" SAVE AS  default  ") && row.contains("built-in")," |  | 6 |
-| The save key saves and Esc restores | MET | crates/mu-tui/src/keymap.rs:445 — "keymap.bind(Chord::ctrl('s'), EntryId::of("arrange-save"));"; crates/mu-tui/src/arrange.rs:817 — "mode.message = save.map(\|key\| format!("press {key} to save"));"; crates/mu-tui/src/arrange.rs:1016 — "return self.end_edit(false);"; crates/mu-model/src/layouts.rs:162 — "if self.layouts.close_edit(world) {"; crates/mu-tui/tests/arrange.rs:2031 — "assert!(row.contains("press ctrl+s to save"), "{row}");"; crates/mu-tui/tests/arrange.rs:582 — "assert_eq!(key(&mut app, KeyCode::Char('s'), Modifiers::CONTROL), []);"; crates/mu-tui/tests/arrange.rs:551 — "assert_eq!(app.layout().lines(), DEFAULT[..4]);" |  | 6 |
-| A border can move in arrange mode | MET | crates/mu-tui/src/arrange.rs:1087 — "if let Some(layout) = drag.move_to(column, row) {"; crates/mu-tui/src/arrange.rs:1140 — "return mode.resized(from, layout, refused);"; crates/mu-tui/src/arrange.rs:1107 — "fn end_border_drag(&mut self) {"; crates/mu-tui/tests/arrange.rs:2681 — "assert_eq!(divider(&app), 39);"; crates/mu-tui/tests/arrange.rs:2692 — ".any(\|line\| line == "output as notices right of main, 50%"),"; crates/mu-tui/tests/arrange.rs:2738 — "assert_eq!(mouse(&mut app, MouseEventKind::Up(left), 29, 9), []);" |  | 6 |
-| A change keeps the other lines of the plan | MET | crates/mu-config/src/layout/change.rs:335 — "fn settle(&self, wanted: &Node, plans: Vec<Vec<Step>>) -> Result<Changed, LayoutError> {"; crates/mu-tui/src/arrange.rs:797 — "if mode.rewritten && &mode.before != self.layout() {"; crates/mu-tui/tests/arrange.rs:675 — "app.notices().iter().any(\|line\| line.contains("plan")),"; crates/mu-tui/tests/app.rs:3998 — "assert_eq!(lines[..4], sidebar_lines()[..4]);"; crates/mu-config/tests/layout.rs:2204 — "prop_assert_eq!(changed.layout.quiet(), before.quiet());" |  | 6 |
-| Arrange mode marks each block | MET | crates/mu-tui/src/arrange.rs:246 — "pub(crate) fn mark_of(order: &[Block], id: &BlockId, keymap: &Keymap) -> Option<String> {"; crates/mu-tui/src/update.rs:460 — "return model.arrange_key(key);"; crates/mu-tui/tests/arrange.rs:274 — "assert_eq!(badges, [" A ", " C ", " D "], "{:#?}", rows_of(&buffer));"; crates/mu-tui/tests/arrange.rs:277 — "assert!(last.contains("ctrl+s") && last.contains("esc"), "{last}");"; crates/mu-tui/tests/arrange.rs:288 — "assert_eq!(app.input(), "draft");" |  | 6 |
-| Each finished change saves the layout | MET | crates/mu-model/src/layouts.rs:173 — "match save_target(&self.choice(), &name, Some(&self.device)) {"; crates/mu-model/src/layouts.rs:202 — "Ok(changed) if &changed.layout == self.layout() => {}"; crates/mu-tui/tests/app.rs:4389 — "assert_eq!(run_command(&mut app, "/block-place tabs above main"), []);"; crates/mu-cli/tests/client.rs:2502 — "["output", "editor below main", "statusline below editor"]"; crates/mu-cli/tests/client.rs:2522 — "assert!(!config.path().join("clients/devices/laptop.toml").exists());"; crates/mu-cli/tests/client.rs:3057 — "b"\\x13"," |  | 6 |
-| The default keys of arrange mode | MET | crates/mu-tui/src/keymap.rs:461 — "(KeyCode::Char('w'), "arrange-save-as"),"; crates/mu-tui/src/keymap.rs:473 — "keymap.bind(Chord::ctrl('z'), EntryId::of("editor-undo"));"; crates/mu-tui/tests/arrange.rs:3443 — "app.arranges() && row.starts_with(" SAVE AS  default  ") && row.contains("built-in"),"; crates/mu-tui/tests/arrange.rs:878 — "[Effect::Quit]"; crates/mu-tui/tests/arrange.rs:907 — "assert!(!effects.contains(&Effect::Quit), "{effects:?}");"; crates/mu-tui/tests/arrange.rs:921 — "assert_eq!(rows(&mut app), before, "{kind:?}");" |  | 6 |
-| The start of arrange mode ends a drag of a border | MET | crates/mu-tui/src/arrange.rs:772 — "if let Some(Release::Moved(refused)) = self.edits.release(&self.seen.layout.layout) {"; crates/mu-tui/src/arrange.rs:773 — "self.end_edit(true);"; crates/mu-tui/tests/arrange.rs:2777 — "assert!(size.is_some_and(\|size\| size > 30), "{plan:?}");"; crates/mu-tui/tests/arrange.rs:2796 — "assert_eq!(divider(&app), 50);"; crates/mu-tui/tests/arrange.rs:2813 — "assert_eq!(mouse(&mut app, MouseEventKind::Up(left), 51, 9), []);" |  | 6 |
-| The default marks skip the movement letters | MET | crates/mu-tui/src/keymap.rs:466 — ".filter(\|letter\| *letter != 'w' && MOVES.iter().all(\|(each, _, _)\| each != letter));"; crates/mu-tui/tests/keymap.rs:153 — "[key_of("arrange-pick-18"), key_of("arrange-pick-19")],"; crates/mu-tui/tests/keymap.rs:114 — ""arrange-pick-22","; crates/mu-tui/tests/arrange.rs:1910 — "assert!(row.starts_with(" I editor"), "{row}");"; crates/mu-tui/tests/arrange.rs:1885 — "assert!(row.starts_with(" ARRANGE"), "{row}");" |  | 6 |
-| The last row of arrange mode names the state and its keys | MET | crates/mu-tui/src/arrange_view.rs:471 — "return (format!("ARRANGE {}", scene.name), parts);"; crates/mu-tui/src/arrange_view.rs:497 — "let output = scene.layout.holds(BlockKind::Output, id);"; crates/mu-tui/tests/arrange.rs:1741 — "assert_eq!(last_row(&mut app), NO_PICK);"; crates/mu-tui/tests/arrange.rs:1751 — "" C notices  h/j/k/l move · , name · . shows · </> size · - hide · esc drop""; crates/mu-tui/tests/arrange.rs:1762 — "" D editor → B main  h/j/k/l side · = stack · esc drop""; crates/mu-tui/tests/arrange.rs:1772 — "assert!(row.contains("left/j/k/l move"), "{row}");" |  | 6 |
-| The last row shows the undo, the list of blocks and a refused change | MET | crates/mu-tui/src/arrange_view.rs:459 — "mode.undoes()"; crates/mu-tui/src/arrange_view.rs:446 — "return ("ADD".to_owned(), parts);"; crates/mu-tui/src/arrange_view.rs:495 — "Pick::New(..) => vec![onto, drop],"; crates/mu-tui/src/view.rs:961 — "spans.push(Span::styled(row.text(), model.part(Part::NoticeWarning)));"; crates/mu-tui/tests/arrange.rs:1816 — "+ add · ctrl+z undo · w save as · ctrl+s save · esc cancel"; crates/mu-tui/tests/arrange.rs:1830 — "" ADD  C tabs · D output · E editor · F statusline · esc cancel""; crates/mu-tui/tests/arrange.rs:1839 — "assert_eq!(last_row(&mut app), " F statusline  mark onto · esc drop");"; crates/mu-tui/tests/arrange.rs:1865 — "assert_eq!(cell.fg, YELLOW, "{cell:?}");" |  | 6 |
-| The last row of arrange mode fits the screen | MET | crates/mu-tui/src/arrange_view.rs:591 — "let first = parts.iter().position(\|part\| undo(part) \|\| onto(part));"; crates/mu-tui/src/arrange_view.rs:599 — "None => match parts.iter().rposition(\|part\| !part.keep) {"; crates/mu-tui/tests/arrange.rs:1971 — "" ARRANGE  ctrl+s save · esc cancel""; crates/mu-tui/tests/arrange.rs:1999 — "" ARRANGE  mark pick · + add · w save as · ctrl+s save · esc cancel""; crates/mu-tui/tests/arrange.rs:2008 — "assert_eq!(last_row_at(&mut app, 80), NO_PICK);"; crates/mu-tui/tests/arrange.rs:3476 — "row.contains("aaaa…") && row.contains("bbbb…") && row.trim_end().ends_with("esc drop")," |  | 6 |
-| The marks and the last row show the keys of the arrange keymap | MET | crates/mu-tui/src/arrange.rs:248 — "pick_key(keymap, Slot::at(index)?).map(\|key\| key.to_uppercase())"; crates/mu-tui/src/arrange_view.rs:343 — ""plus" => "+".to_owned(),"; crates/mu-tui/tests/arrange.rs:970 — "" F2 ","; crates/mu-tui/tests/arrange.rs:1000 — "assert!(row.contains("s save") && !row.contains("ctrl+s"), "{row}");"; crates/mu-tui/tests/arrange.rs:1780 — "assert!(row.contains("+ add") && !row.contains("plus"), "{row}");" |  | 6 |
-| A wheel step names a mark or a part that has no key | MET | crates/mu-tui/src/arrange.rs:211 — "let step = keymap.wheel_of(entry).into_iter().next()?;"; crates/mu-tui/src/arrange_view.rs:373 — "(!keys.is_empty()).then(\|\| RowPart {"; crates/mu-tui/tests/arrange.rs:1593 — "assert!(rows[0].contains(" WHEEL-UP "), "{rows:#?}");"; crates/mu-tui/tests/arrange.rs:1788 — "assert!(row.contains("wheel-down save"), "{row}");" |  | 6 |
-| A new layout with a taken name waits for a confirmation | MET | crates/mu-server/src/store.rs:1825 — "(None, Some(found)) => Some(ConflictKind::Exists(found)),"; crates/mu-model/src/server.rs:467 — ""a layout named {name} exists. Do the same again to replace it, or use /layout-save <name>""; crates/mu-model/src/server.rs:485 — "state.layouts.restore();"; crates/mu-cli/tests/client.rs:2737 — "assert_eq!(place_of(config.path(), "laptop"), BARE);"; crates/mu-cli/tests/client.rs:2772 — "assert_eq!(place_of(config.path(), "evening"), BARE);"; crates/mu-model/tests/layout_writes.rs:508 — "assert_eq!((snapshot.edit, snapshot.layout.layout), (None, before));"; crates/mu-model/tests/layout_writes.rs:548 — "assert_eq!(rig.snapshot().layout.name, "default");"; crates/mu-model/tests/layout_writes.rs:653 — "assert_eq!(warnings(&rig), [""; 0]);"; crates/mu-server/tests/store.rs:1248 — "assert!(!dir.path().join("clients/devices/laptop.toml").exists());" |  | 6 |
+| An arrange keymap with no key to leave the mode is refused | MET | crates/mu-tui/src/config.rs:14 — "const LEAVES: [&str; 3] = ["arrange-save", "arrange-cancel", "client-quit"];"; crates/mu-tui/src/config.rs:77 — "if context == KeyContext::Arrange && !leaves(&keymap) {"; crates/mu-tui/src/config.rs:102 — "self.say(Level::Warning, &no_leave_key(), true);"; crates/mu-tui/src/keymap.rs:445 — "keymap.bind(Chord::ctrl('s'), EntryId::of("arrange-save"));"; crates/mu-cli/tests/client.rs:6254 — "wait_notice(&client, LEAVE_ENTRIES).await;"; crates/mu-cli/tests/client.rs:6275 — "client.rows()[0].contains("[alpha/aria]"),"; crates/mu-cli/tests/client.rs:6296 — "!warns_of_the_arrange_keys(&client.rows()),"; crates/mu-cli/tests/client.rs:6315 — "client.send(&mouse("wheel-down", 10, 10));"; crates/mu-cli/tests/client.rs:6342 — "client.send(b"ax");"; crates/mu-cli/tests/config_store.rs:468 — "output.status.success() && text.find(line).is_some_and(\|at\| at > table)," |  | 9 |
+| A renamed block keeps its lines | MET | crates/mu-model/src/state/renames.rs:289 — "self.panes.swap(owner, old, new);"; crates/mu-model/src/server.rs:480 — "let ahead = self.layouts.drop_ahead();"; crates/mu-tui/src/model/editors.rs:126 — "if focused && self.input == from.id {"; crates/mu-model/tests/rename.rs:89 — "assert_eq!(rig.pane("channels"), pane);"; crates/mu-model/tests/rename.rs:174 — "assert_eq!(tabs("talk"), before);"; crates/mu-tui/tests/arrange.rs:3358 — "assert_eq!(text.as_deref(), Some("draft!"));" |  | 9 |
+| Other clients follow a rename | PARTIAL | crates/mu-model/src/configure.rs:101 — "let renames = path(steps, known, version, &name, &shown);"; crates/mu-model/src/configure.rs:99 — "let known = followed.or_else(\|\| held.get(&name));"; crates/mu-model/tests/rename.rs:186 — "assert_eq!(rig.pane("channels"), pane);"; crates/mu-cli/tests/client.rs:6499 — "right.contains("[channels]") && right.contains("Yousay,\\"hi\\"")" | The five scenarios hold and have tests. The code breaks "the client SHALL apply each one that it has not applied". Input: two worlds have entries of mine at v1 at the start of the client. beta/bryn goes to night by /layout-save, main-2 is renamed to channels in mine on alpha/aria, and beta/bryn uses mine again. The client applies no rename for beta/bryn, so its pane channels is empty (ver-1). | 9 |
+| A renamed block joins a shared pane | MET | crates/mu-model/src/state/renames.rs:283 — "&& self.layouts.another_has(layout, worlds, new)"; crates/mu-model/src/state/renames.rs:273 — "if let Some(swapped) = self.layouts.swapped_back(owner, layout, old, new) {"; crates/mu-model/tests/rename.rs:614 — "assert_eq!(texts(&rig, rig.pane("channels")), ["[Public] Ann: yo"]);"; crates/mu-model/tests/rename.rs:630 — "assert_eq!(texts(&rig, rig.pane("channels")), ["[Public] Ann: yo"]);" |  | 9 |
+| A tab lasts until the layout on the screen changes | MET | crates/mu-model/src/state/renames.rs:245 — "if only_renames(&before, self.layout(), &renames) {"; crates/mu-model/src/state/tabs.rs:202 — "let same = self.layout.replace(layout) == Some(layout);"; crates/mu-model/tests/seen.rs:893 — "assert_eq!(tab_names(&rig, "comms"), ["[all]"]);"; crates/mu-cli/tests/client.rs:6049 — "title_is(&second, "comms", "[comms] \| [all] chan-public").await;" |  | 9 |
+| The server passes the renames of a save | MET | crates/mu-server/src/store.rs:2050 — "if from.renames.len() > RENAMES_MAX {"; crates/mu-server/src/store.rs:2087 — "keep_step(&steps, name.as_str(), step);"; crates/mu-server/src/store.rs:2223 — "keep_step(&steps, target.name().as_str(), step);"; crates/mu-server/src/store.rs:134 — "if kept.len() > STEPS_MAX {"; crates/mu-server/src/store.rs:1684 — "*current = Arc::new(part);"; crates/mu-server/src/service.rs:303 — "layout_steps: config.layout_steps.into_iter().map(layout_step).collect(),"; crates/mu-server/src/service.rs:1362 — ".map(rename_of)"; crates/mu-cli/tests/config_store.rs:2089 — "assert_eq!(step.renames, vec![rename("main-2", "channels")]);"; crates/mu-cli/tests/config_store.rs:2117 — "assert_eq!(after, before);"; crates/mu-cli/tests/config_store.rs:2138 — "assert_eq!(steps_of_mine(&server).await.len(), before + 2);"; crates/mu-cli/tests/config_store.rs:2146 — "assert_eq!(steps_of_mine(&server).await, Vec::new());"; crates/mu-cli/tests/config_store.rs:2183 — ".expect_err("65 renames");"; crates/mu-cli/tests/config_store.rs:2215 — "assert_eq!(steps[0].version_before, first);" |  | 9 |
+| mu layout block-rename renames a block | MET | crates/mu-cli/src/layout_verb.rs:328 — "} => change(layout, edit, rename_change(id, name)),"; crates/mu-cli/src/layout_verb.rs:511 — "crate::warn(VERB, &leftover_notice(&id, leftover));"; crates/mu-server/src/store.rs:2174 — "let changed = layout.apply(change).map_err(\|error\| refused(&error))?;"; crates/mu-server/src/store.rs:2175 — "if same {"; crates/mu-config/src/layout/change.rs:290 — "if self.index_of(new).is_ok() {"; crates/mu-server/src/service.rs:1408 — "plan: plan(edited.plan).into(),"; crates/mu-cli/tests/layout.rs:2129 — ""output as comms right of main""; crates/mu-cli/tests/layout.rs:2146 — "assert_eq!(std::fs::read_to_string(&file).unwrap(), commented);"; crates/mu-cli/tests/layout.rs:2156 — "output.status.code() == Some(1) && stderr(&output).contains("main"),"; crates/mu-cli/tests/layout.rs:2177 — "assert!(stderr(&output).contains("channels"), "{}", stderr(&output));"; crates/mu-cli/tests/client.rs:6499 — "right.contains("[channels]") && right.contains("Yousay,\\"hi\\"")" |  | 9 |
+| The keys of an entry come from the keymaps in use | MET | crates/mu-tui/src/entry_view.rs:143 — "} else if id.entry().runs_in(KeyContext::Arrange) {"; crates/mu-tui/src/entry_view.rs:148 — "let chords = keymap.keys_of(id).into_iter().map(\|chord\| {"; crates/mu-tui/src/keymap.rs:445 — "keymap.bind(Chord::ctrl('s'), EntryId::of("arrange-save"));"; crates/mu-tui/src/update.rs:1505 — "model.keys.keymap(KeyContext::Arrange),"; crates/mu-tui/tests/app.rs:5275 — "assert!(row.contains("ctrl+s"), "{row}");"; crates/mu-tui/tests/update.rs:3318 — "send.contains("enter, ctrl+m") && quit.contains("ctrl+c, ctrl+d"),"; crates/mu-tui/tests/app.rs:8042 — "assert!(help_has(&app, "alt+right, alt+down, ctrl+g w n"));"; crates/mu-cli/tests/client.rs:4621 — "["alt+right", "alt+down", "alt+n"]"; crates/mu-cli/tests/client.rs:4643 — "!row.contains("alt+right") && row.contains("alt+down")," |  | 9 |
+| The default sequences of the panes | MET | crates/mu-tui/src/keymap.rs:658 — "pub const DEFAULT_SEQUENCES: [(&'static str, &'static str); 17] = ["; crates/mu-tui/src/keymap.rs:670 — "("leader l a", "arrange-start"),"; crates/mu-tui/src/keymap.rs:445 — "keymap.bind(Chord::ctrl('s'), EntryId::of("arrange-save"));"; crates/mu-tui/src/arrange_view.rs:468 — "part_of(keymap, &[("arrange-save", ArrangeAct::Save)], "save", true),"; crates/mu-tui/tests/keymap.rs:507 — "assert!(same_pairs(table, &pairs_of(keymap)), "{table:?}");"; crates/mu-tui/tests/arrange.rs:1023 — "assert!(app.arranges());"; crates/mu-tui/tests/arrange.rs:1741 — "assert_eq!(last_row(&mut app), NO_PICK);"; crates/mu-tui/tests/app.rs:7946 — "assert!(help_has(&app, "leader"));"; crates/mu-tui/tests/app.rs:7978 — "let moved = top(&mut app) == "alpha/aria [beta/bryn]";"; crates/mu-tui/tests/app.rs:7963 — "assert!(top.contains("IC lines"), "{top}");"; crates/mu-tui/tests/app.rs:7971 — "assert!(rows(&mut app).contains(&warning), "{:?}", rows(&mut app));"; crates/mu-tui/tests/app.rs:7781 — "assert_eq!(top(&mut app), "alpha/aria [beta/bryn]");"; crates/mu-tui/tests/app.rs:7789 — "assert!(top.starts_with("[alpha/aria] "), "{top}");"; crates/mu-tui/tests/update.rs:5858 — ""[comms] \| all [chan-public] chan-weather"" |  | 9 |
+| The block-rename command renames a block | MET | crates/mu-config/src/layout/change.rs:321 — "Place::Beside { anchors, .. } => anchors.iter_mut().for_each(renamed),"; crates/mu-model/src/layouts.rs:275 — "Ok((id, name)) => self.change_layout(Change::Rename(id, name)),"; crates/mu-model/tests/commands.rs:263 — "assert!(saves(&rig, "/block-rename side comms"));"; crates/mu-config/tests/rename.rs:81 — "assert!(!renamed.outputs().contains_key(&id_of("main-2")));" |  | 9 |
+| A rename keeps what a pane shows | MET | crates/mu-config/src/layout/change.rs:298 — "if self.steps[index].kind == BlockKind::Output && table.show.is_none() && !mu_gave(old) {"; crates/mu-config/tests/rename.rs:108 — "assert_eq!(show(&renamed, "pages"), None);"; crates/mu-config/tests/rename.rs:136 — "assert_eq!(show(&renamed, "alerts"), Some(vec!["notices".to_owned()]));"; crates/mu-config/tests/rename.rs:146 — "Some(vec!["main".to_owned(), "notices".to_owned()])" |  | 9 |
+| A rename onto a leftover table says which table stays | MET | crates/mu-config/src/layout/change.rs:306 — "outputs.contains_key(new).then_some(Leftover::Taken)"; crates/mu-model/src/layouts.rs:214 — "self.notice(Level::Info, &leftover_notice(&name, leftover));"; crates/mu-config/tests/rename.rs:171 — "assert_eq!(changed.leftover, Some(Leftover::Replaced));"; crates/mu-model/tests/commands.rs:369 — "notices.iter().any(\|text\| text.contains("channels"))," |  | 9 |
+| A bad or taken name renames nothing | MET | crates/mu-config/src/layout/change.rs:293 — ""another block of the layout has this id","; crates/mu-model/src/layouts.rs:202 — "Ok(changed) if &changed.layout == self.layout() => {}"; crates/mu-model/tests/commands.rs:328 — "assert_eq!(rig.layout().lines(), lines);"; crates/mu-model/tests/commands.rs:357 — "assert!(!saves(&rig, "/block-rename notices NOTICES"));" |  | 9 |
+| Arrange mode renames the picked block | MET | crates/mu-tui/src/arrange.rs:516 — "self.picked = Some(Pick::Shown(new.clone()));"; crates/mu-tui/src/arrange.rs:510 — "self.keep(layout.clone());"; crates/mu-tui/tests/arrange.rs:3103 — "assert!(app.arranges() && row.contains(" channels  "), "{row}");"; crates/mu-tui/tests/arrange.rs:3112 — "assert!(shows_text(&mut app, "[main-2]"), "{:#?}", rows(&mut app));" |  | 9 |
+| Arrange mode sets what a pane shows | MET | crates/mu-tui/src/arrange.rs:487 — ".apply(Change::Output(id.clone(), change))"; crates/mu-tui/src/arrange.rs:923 — "mode.message = Some(format!("{id} shows no streams"));"; crates/mu-tui/tests/arrange.rs:3376 — "assert_eq!(show, Some(vec!["chan-*".to_owned()]), "{plan:?}");"; crates/mu-tui/tests/arrange.rs:3400 — "app.layout().tables_text().is_empty()," |  | 9 |
+| The show line lists the streams that the client saw | MET | crates/mu-model/src/state/streams.rs:21 — "for name in streams.iter().filter(\|name\| !name.is_internal()) {"; crates/mu-tui/src/arrange.rs:150 — "let Some((at, _)) = rank_words(part, &streams).into_iter().next() else {"; crates/mu-tui/tests/arrange.rs:3431 — "assert!(row.starts_with(" SHOW main-2  chan-public  "), "{row}");"; crates/mu-model/tests/streams.rs:27 — "assert_eq!((held("s0"), held("s1"), held("new")), (true, false, true));" |  | 9 |
+| The text line of arrange mode takes the text keys | MET | crates/mu-tui/src/arrange.rs:830 — "if printable(&key).is_none()"; crates/mu-tui/src/arrange.rs:848 — "Some(action) => edit_line(line.editor.textarea(), &action),"; crates/mu-tui/tests/arrange.rs:3131 — "assert_eq!(last_row(&mut app).trim_end(), " NAME main-2  ab-w");"; crates/mu-tui/tests/arrange.rs:3175 — "assert_eq!(last_row(&mut app).trim_end(), " NAME main-2  sq");" |  | 9 |
+| A placed new block stays picked | MET | crates/mu-tui/src/arrange.rs:641 — "self.picked = new.map(Pick::Shown);"; crates/mu-tui/src/arrange.rs:441 — "self.message = Some(format!("place the {} first", kind.name()));"; crates/mu-tui/tests/arrange.rs:3204 — "assert!(row.contains(" main-2  "), "{row}");"; crates/mu-tui/tests/arrange.rs:3213 — "assert!(row.contains("place") && !row.contains("NAME"), "{row}");" |  | 9 |
+| The last row names the layout | MET | crates/mu-tui/src/arrange_view.rs:471 — "return (format!("ARRANGE {}", scene.name), parts);"; crates/mu-tui/src/arrange_view.rs:596 — ""ARRANGE".clone_into(label);"; crates/mu-tui/tests/arrange.rs:3221 — "assert!(row.starts_with(" ARRANGE default"), "{row}");"; crates/mu-tui/tests/arrange.rs:3236 — "assert!(row.contains("ctrl+s") && row.contains("esc"), "{row}");" |  | 9 |
+| Arrange mode saves the layout under a new name | MET | crates/mu-tui/src/arrange.rs:886 — "self.run(Command::LayoutSave(name.as_str().to_owned()));"; crates/mu-tui/src/arrange.rs:499 — "Err(format!("a layout {name} exists", name = name.as_str()))"; crates/mu-cli/tests/client.rs:6462 — "["output", "editor below main", "statusline below editor"]"; crates/mu-tui/tests/arrange.rs:3255 — "assert!(app.arranges() && row.contains("exists"), "{row}");" |  | 9 |
+| The save key saves and Esc restores | MET | crates/mu-tui/src/keymap.rs:445 — "keymap.bind(Chord::ctrl('s'), EntryId::of("arrange-save"));"; crates/mu-tui/src/arrange.rs:817 — "mode.message = save.map(\|key\| format!("press {} to save", shown_key(key)));"; crates/mu-tui/src/arrange.rs:1016 — "return self.end_edit(false);"; crates/mu-tui/tests/arrange.rs:582 — "assert_eq!(key(&mut app, KeyCode::Char('s'), Modifiers::CONTROL), []);"; crates/mu-tui/tests/arrange.rs:551 — "assert_eq!(app.layout().lines(), DEFAULT[..4]);"; crates/mu-tui/tests/arrange.rs:2031 — "assert!(row.contains("press ctrl+s to save"), "{row}");" |  | 9 |
+| A border can move in arrange mode | MET | crates/mu-tui/src/arrange.rs:1140 — "return mode.resized(from, layout, refused);"; crates/mu-tui/src/arrange.rs:796 — "self.edits.forget_press();"; crates/mu-tui/src/view.rs:62 — "let accent = model.part(Part::RuleActive);"; crates/mu-tui/tests/arrange.rs:2692 — ".any(\|line\| line == "output as notices right of main, 50%"),"; crates/mu-tui/tests/arrange.rs:2722 — "cell.modifier.contains(Modifier::BOLD) && cell.fg == BLUE,"; crates/mu-tui/tests/arrange.rs:2738 — "assert_eq!(mouse(&mut app, MouseEventKind::Up(left), 29, 9), []);" |  | 9 |
+| A change keeps the other lines of the plan | MET | crates/mu-config/src/layout/change.rs:389 — "self.settle(&wanted, vec![in_place, at_end])"; crates/mu-tui/src/arrange.rs:797 — "if mode.rewritten && &mode.before != self.layout() {"; crates/mu-model/src/layouts.rs:211 — "self.notice(Level::Info, REWRITTEN);"; crates/mu-tui/tests/arrange.rs:675 — "app.notices().iter().any(\|line\| line.contains("plan")),"; crates/mu-tui/tests/app.rs:3998 — "assert_eq!(lines[..4], sidebar_lines()[..4]);"; crates/mu-config/tests/layout.rs:2204 — "prop_assert_eq!(changed.layout.quiet(), before.quiet());" |  | 9 |
+| Arrange mode marks each block | MET | crates/mu-tui/src/keymap.rs:733 — "EntryId::of("arrange-start"),"; crates/mu-tui/src/arrange.rs:248 — "pick_key(keymap, Slot::at(index)?).map(\|key\| key.to_uppercase())"; crates/mu-tui/src/update.rs:460 — "return model.arrange_key(key);"; crates/mu-tui/tests/arrange.rs:274 — "assert_eq!(badges, [" A ", " C ", " D "], "{:#?}", rows_of(&buffer));"; crates/mu-tui/tests/arrange.rs:288 — "assert_eq!(app.input(), "draft");" |  | 9 |
+| Each finished change saves the layout | MET | crates/mu-model/src/layouts.rs:202 — "Ok(changed) if &changed.layout == self.layout() => {}"; crates/mu-model/src/layouts.rs:162 — "if self.layouts.close_edit(world) {"; crates/mu-model/src/layouts.rs:182 — "Ok(SaveTarget::New(target)) => self.save_as(&target, layout),"; crates/mu-tui/tests/app.rs:4389 — "assert_eq!(run_command(&mut app, "/block-place tabs above main"), []);"; crates/mu-cli/tests/client.rs:2502 — "["output", "editor below main", "statusline below editor"]"; crates/mu-cli/tests/client.rs:2522 — "assert!(!config.path().join("clients/devices/laptop.toml").exists());" |  | 9 |
+| The default keys of arrange mode | MET | crates/mu-tui/src/keymap.rs:461 — "(KeyCode::Char('w'), "arrange-save-as"),"; crates/mu-tui/src/keymap.rs:473 — "keymap.bind(Chord::ctrl('z'), EntryId::of("editor-undo"));"; crates/mu-tui/tests/keymap.rs:141 — "[["h", "left"], ["j", "down"], ["k", "up"], ["l", "right"]]"; crates/mu-tui/tests/arrange.rs:878 — "[Effect::Quit]"; crates/mu-tui/tests/arrange.rs:921 — "assert_eq!(rows(&mut app), before, "{kind:?}");"; crates/mu-tui/tests/arrange.rs:3443 — "app.arranges() && row.starts_with(" SAVE AS  default  ") && row.contains("built-in")," |  | 9 |
+| The start of arrange mode ends a drag of a border | MET | crates/mu-tui/src/arrange.rs:772 — "if let Some(Release::Moved(refused)) = self.edits.release(&self.seen.layout.layout) {"; crates/mu-tui/src/arrange.rs:773 — "self.end_edit(true);"; crates/mu-tui/tests/arrange.rs:2777 — "assert!(size.is_some_and(\|size\| size > 30), "{plan:?}");"; crates/mu-tui/tests/arrange.rs:2813 — "assert_eq!(mouse(&mut app, MouseEventKind::Up(left), 51, 9), []);"; crates/mu-tui/tests/arrange.rs:2826 — "assert_eq!(divider(&app), 50);" |  | 9 |
+| The default marks skip the movement letters | MET | crates/mu-tui/src/keymap.rs:466 — ".filter(\|letter\| *letter != 'w' && MOVES.iter().all(\|(each, _, _)\| each != letter));"; crates/mu-tui/tests/keymap.rs:154 — "[["v"], ["x"]]"; crates/mu-tui/tests/keymap.rs:114 — ""arrange-pick-22","; crates/mu-tui/tests/arrange.rs:1885 — "assert!(row.starts_with(" ARRANGE"), "{row}");"; crates/mu-tui/tests/arrange.rs:1910 — "assert!(row.starts_with(" I editor"), "{row}");" |  | 9 |
+| The last row of arrange mode names the state and its keys | MET | crates/mu-tui/src/arrange_view.rs:471 — "return (format!("ARRANGE {}", scene.name), parts);"; crates/mu-tui/src/arrange_view.rs:485 — "let label = format!("{picked} → {}", named(mark(second), second.as_str()));"; crates/mu-tui/src/arrange_view.rs:497 — "let output = scene.layout.holds(BlockKind::Output, id);"; crates/mu-tui/tests/arrange.rs:1741 — "assert_eq!(last_row(&mut app), NO_PICK);"; crates/mu-tui/tests/arrange.rs:1751 — "" C notices  h/j/k/l move · , name · . shows · </> size · - hide · esc drop""; crates/mu-tui/tests/arrange.rs:1762 — "" D editor → B main  h/j/k/l side · = stack · esc drop""; crates/mu-tui/tests/arrange.rs:1772 — "assert!(row.contains("left/j/k/l move"), "{row}");" |  | 9 |
+| The last row shows the undo, the list of blocks and a refused change | MET | crates/mu-tui/src/arrange_view.rs:459 — "mode.undoes()"; crates/mu-tui/src/arrange_view.rs:446 — "return ("ADD".to_owned(), parts);"; crates/mu-tui/src/arrange_view.rs:495 — "Pick::New(..) => vec![onto, drop],"; crates/mu-tui/src/view.rs:961 — "spans.push(Span::styled(row.text(), model.part(Part::NoticeWarning)));"; crates/mu-tui/tests/arrange.rs:1816 — "" ARRANGE default  mark pick · + add · ctrl+z undo · w save as · ctrl+s save · esc cancel""; crates/mu-tui/tests/arrange.rs:1839 — "assert_eq!(last_row(&mut app), " F statusline  mark onto · esc drop");"; crates/mu-tui/tests/arrange.rs:1865 — "assert_eq!(cell.fg, YELLOW, "{cell:?}");" |  | 9 |
+| The last row of arrange mode fits the screen | MET | crates/mu-tui/src/arrange_view.rs:590 — "while row_width(columns_of(label), parts.iter()) > scene.screen.0 {"; crates/mu-tui/src/arrange_view.rs:599 — "None => match parts.iter().rposition(\|part\| !part.keep) {"; crates/mu-tui/tests/arrange.rs:1999 — "" ARRANGE  mark pick · + add · w save as · ctrl+s save · esc cancel""; crates/mu-tui/tests/arrange.rs:2008 — "assert_eq!(last_row_at(&mut app, 80), NO_PICK);"; crates/mu-tui/tests/arrange.rs:3476 — "row.contains("aaaa…") && row.contains("bbbb…") && row.trim_end().ends_with("esc drop")," |  | 9 |
+| The marks and the last row show the keys of the arrange keymap | PARTIAL | crates/mu-tui/src/arrange_view.rs:363 — "text: shown_key(name),"; crates/mu-tui/src/arrange.rs:584 — "self.message = Some(format!("{key} is no block of the screen"));"; crates/mu-tui/tests/arrange.rs:970 — "" F2 ","; crates/mu-tui/tests/arrange.rs:1000 — "assert!(row.contains("s save") && !row.contains("ctrl+s"), "{row}");"; crates/mu-tui/tests/arrange.rs:1780 — "assert!(row.contains("+ add") && !row.contains("plus"), "{row}");" | The three scenarios hold and have tests. The code breaks the sentence "The last row SHALL name each key of the mode by its key name, and the key `plus` as `+`." Input: `"plus" = "arrange-pick-22"` in `[keys.arrange]`, the layout `default`, and a press of + in arrange mode. The last row shows `plus is no block of the screen` (ver-1). | 9 |
+| A wheel step names a mark or a part that has no key | MET | crates/mu-tui/src/arrange.rs:211 — "let step = keymap.wheel_of(entry).into_iter().next()?;"; crates/mu-tui/src/arrange_view.rs:373 — "(!keys.is_empty()).then(\|\| RowPart {"; crates/mu-tui/tests/arrange.rs:1593 — "assert!(rows[0].contains(" WHEEL-UP "), "{rows:#?}");"; crates/mu-tui/tests/arrange.rs:1788 — "assert!(row.contains("wheel-down save"), "{row}");" |  | 9 |
+| A new layout with a taken name waits for a confirmation | MET | crates/mu-server/src/store.rs:1825 — "(None, Some(found)) => Some(ConflictKind::Exists(found)),"; crates/mu-model/src/server.rs:468 — ""a layout named {name} exists. Do the same again to replace it, or use /layout-save <name>""; crates/mu-model/src/server.rs:486 — "state.layouts.restore();"; crates/mu-cli/tests/client.rs:2718 — "wait_warning(&client, "a layout named laptop exists", 2, true).await;"; crates/mu-cli/tests/client.rs:2771 — "wait_warning(&client, "a layout named evening exists", 2, true).await;"; crates/mu-model/tests/layout_writes.rs:508 — "assert_eq!((snapshot.edit, snapshot.layout.layout), (None, before));"; crates/mu-model/tests/layout_writes.rs:651 — "assert_eq!(asked(&rig), [save("mine", MINE, "v1")]);" |  | 9 |
 
 ## Coverage matrix
 
 | scenario | covered by | status | verified | added |
 |---|---|---|---|---|
-| No key leaves the mode | crates/mu-cli/tests/client.rs: no_key_leaves_the_mode | covered | pass | 6 |
-| One key is enough | crates/mu-cli/tests/client.rs: one_key_is_enough | covered | pass | 6 |
-| A wheel step is enough | crates/mu-cli/tests/client.rs: a_wheel_step_is_enough | covered | pass | 6 |
-| The layer stays good | crates/mu-cli/tests/config_store.rs: the_layer_stays_good | covered | pass | 6 |
-| A new configuration with a good keymap | crates/mu-cli/tests/client.rs: a_new_configuration_with_a_good_keymap | covered | pass | 6 |
-| A new layout drops the tabs | crates/mu-model/tests/seen.rs: a_new_layout_drops_the_tabs | covered | pass | 6 |
-| A new client makes the tabs from the journal | crates/mu-cli/tests/client.rs: a_new_client_makes_the_tabs_from_the_journal | covered | pass | 6 |
-| The renames come back | crates/mu-cli/tests/config_store.rs: the_renames_come_back | covered | pass | 6 |
-| A bad id | crates/mu-cli/tests/config_store.rs: a_bad_id | covered | pass | 6 |
-| A server restart | crates/mu-cli/tests/config_store.rs: a_server_restart | covered | pass | 6 |
-| The limit of one save | crates/mu-cli/tests/config_store.rs: the_limit_of_one_save | covered | pass | 6 |
-| The oldest step goes | crates/mu-cli/tests/config_store.rs: the_oldest_step_goes | covered | pass | 6 |
-| Rename from the shell | crates/mu-cli/tests/layout.rs: rename_from_the_shell | covered | pass | 6 |
-| A taken name | crates/mu-cli/tests/layout.rs: a_rename_to_a_taken_name | covered | pass | 6 |
-| The keys of an entry | crates/mu-tui/tests/update.rs: the_keys_of_an_entry; crates/mu-tui/tests/app.rs: the_help_lists_a_default_sequence | covered | pass | 6 |
-| The keys of an arrange entry | crates/mu-tui/tests/app.rs: the_help_lists_the_keys_of_arrange_mode | covered | pass | 6 |
-| The keys of a layer | crates/mu-cli/tests/client.rs: the_keys_of_a_layer | covered | pass | 6 |
-| A removed key does not show | crates/mu-cli/tests/client.rs: a_removed_key_does_not_show | covered | pass | 6 |
-| The leader opens the help | crates/mu-tui/tests/app.rs: the_leader_opens_the_help | covered | pass | 6 |
-| The leader starts arrange mode | crates/mu-tui/tests/arrange.rs: the_leader_starts_arrange_mode | covered | pass | 6 |
-| Each default key of an entry still works | crates/mu-tui/tests/app.rs: each_default_chord_still_works | covered | pass | 6 |
-| The leader opens a quote | crates/mu-tui/tests/app.rs: the_leader_opens_a_quote | covered | pass | 6 |
-| The leader stops a send | crates/mu-tui/tests/app.rs: the_leader_stops_a_send | covered | pass | 6 |
-| The leader changes the world | crates/mu-tui/tests/app.rs: the_leader_changes_the_world | covered | pass | 6 |
-| The old focus letter does nothing | crates/mu-tui/tests/app.rs: the_old_focus_letter_does_nothing | covered | pass | 6 |
-| The leader steps a tab | crates/mu-tui/tests/update.rs: the_leader_steps_a_tab | covered | pass | 6 |
-| The anchors follow | crates/mu-model/tests/commands.rs: block_rename_moves_the_anchors | covered | pass | 6 |
-| The table goes with the name | crates/mu-config/tests/rename.rs: the_table_goes_with_the_name; crates/mu-model/tests/commands.rs: block_rename_moves_the_table | covered | pass | 6 |
-| An editor | crates/mu-model/tests/commands.rs: block_rename_renames_an_editor | covered | pass | 6 |
-| A hidden block | crates/mu-model/tests/commands.rs: block_rename_of_a_hidden_block_changes_nothing | covered | pass | 6 |
-| A name that mu gave | crates/mu-config/tests/rename.rs: a_name_that_mu_gave; crates/mu-config/tests/stream.rs: the_default_is_the_id | covered | pass | 6 |
-| A name that the player chose | crates/mu-config/tests/rename.rs: a_name_that_the_player_chose | covered | pass | 6 |
-| The output main | crates/mu-config/tests/rename.rs: the_output_main | covered | pass | 6 |
-| A block with no table | crates/mu-config/tests/rename.rs: a_block_with_no_table; crates/mu-model/tests/commands.rs: block_rename_onto_a_leftover_table_says_so | covered | pass | 6 |
-| A block with a table | crates/mu-config/tests/rename.rs: a_block_with_a_table; crates/mu-model/tests/commands.rs: block_rename_onto_a_leftover_table_says_so | covered | pass | 6 |
-| A chosen name onto a leftover | crates/mu-config/tests/rename.rs: a_chosen_name_onto_a_leftover; crates/mu-model/tests/commands.rs: block_rename_onto_a_leftover_table_says_so | covered | pass | 6 |
-| The output main onto a leftover | crates/mu-config/tests/rename.rs: the_output_main_onto_a_leftover | covered | pass | 6 |
-| A taken name | crates/mu-model/tests/commands.rs: a_bad_or_taken_name_renames_nothing | covered | pass | 6 |
-| A word of the sentences | crates/mu-model/tests/commands.rs: a_bad_or_taken_name_renames_nothing | covered | pass | 6 |
-| A main with worlds | crates/mu-model/tests/commands.rs: a_main_with_worlds_keeps_its_name | covered | pass | 6 |
-| The same name | crates/mu-model/tests/commands.rs: the_same_name_saves_nothing | covered | pass | 6 |
-| The same name that the player chose | crates/mu-model/tests/commands.rs: the_same_name_saves_nothing | covered | pass | 6 |
-| Name a pane | crates/mu-tui/tests/arrange.rs: name_a_pane | covered | pass | 6 |
-| Undo | crates/mu-tui/tests/arrange.rs: undo_takes_the_name_back | covered | pass | 6 |
-| A taken name keeps the line | crates/mu-tui/tests/arrange.rs: a_taken_name_keeps_the_line | covered | pass | 6 |
-| Point a pane at the channels | crates/mu-tui/tests/arrange.rs: point_a_pane_at_the_channels | covered | pass | 6 |
-| An empty text | crates/mu-tui/tests/arrange.rs: an_empty_text | covered | pass | 6 |
-| An editor | crates/mu-tui/tests/arrange.rs: an_editor_shows_no_streams | covered | pass | 6 |
-| Complete a stream | crates/mu-tui/tests/arrange.rs: complete_a_stream | covered | pass | 6 |
-| No internal stream | crates/mu-model/tests/streams.rs: the_snapshot_names_each_stream_seen_with_no_internal_one | covered | pass | 6 |
-| The oldest goes | crates/mu-model/tests/streams.rs: the_stream_seen_longest_ago_goes | covered | pass | 6 |
-| Letters are text | crates/mu-tui/tests/arrange.rs: letters_are_text_in_the_name_line | covered | pass | 6 |
-| Esc closes the line | crates/mu-tui/tests/arrange.rs: esc_closes_the_line | covered | pass | 6 |
-| Save from the line | crates/mu-tui/tests/arrange.rs: save_from_the_line | covered | pass | 6 |
-| A refused text with the save key | crates/mu-tui/tests/arrange.rs: a_refused_text_with_the_save_key | covered | pass | 6 |
-| A bound letter is text | crates/mu-tui/tests/arrange.rs: a_bound_letter_is_text | covered | pass | 6 |
-| Enter bound to save | crates/mu-tui/tests/arrange.rs: enter_bound_to_save | covered | pass | 6 |
-| Add and name | crates/mu-tui/tests/arrange.rs: add_and_name | covered | pass | 6 |
-| Name before the place | crates/mu-tui/tests/arrange.rs: name_before_the_place | covered | pass | 6 |
-| The built-in layout | crates/mu-tui/tests/arrange.rs: the_built_in_layout | covered | pass | 6 |
-| A narrow screen | crates/mu-tui/tests/arrange.rs: a_long_name_on_a_narrow_screen | covered | pass | 6 |
-| Save as | crates/mu-cli/tests/client.rs: save_as_from_arrange_mode; crates/mu-tui/tests/arrange.rs: save_as_ends_the_mode | covered | pass | 6 |
-| A built-in name | crates/mu-tui/tests/arrange.rs: a_built_in_name | covered | pass | 6 |
-| A taken name | crates/mu-tui/tests/arrange.rs: a_taken_layout_name_keeps_the_line | covered | pass | 6 |
-| A save with no change | crates/mu-tui/tests/arrange.rs: ctrl_s_with_no_change_saves_nothing | covered | pass | 6 |
-| Esc restores | crates/mu-tui/tests/arrange.rs: esc_restores | covered | pass | 6 |
-| Enter does not save | crates/mu-tui/tests/arrange.rs: enter_does_not_save | covered | pass | 6 |
-| A drag of a divider in the mode | crates/mu-tui/tests/arrange.rs: a_drag_of_a_divider_in_the_mode | covered | pass | 6 |
-| A save keeps the new size | crates/mu-tui/tests/arrange.rs: ctrl_s_saves_the_new_size | covered | pass | 6 |
-| Undo takes the drag back | crates/mu-tui/tests/arrange.rs: undo_takes_the_drag_back | covered | pass | 6 |
-| Esc restores the size | crates/mu-tui/tests/arrange.rs: esc_restores_the_size | covered | pass | 6 |
-| The rule under the mouse in the mode | crates/mu-tui/tests/arrange.rs: the_rule_under_the_mouse_in_the_mode | covered | pass | 6 |
-| A save during a drag | crates/mu-tui/tests/arrange.rs: ctrl_s_during_a_drag | covered | pass | 6 |
-| Esc during a drag | crates/mu-tui/tests/arrange.rs: esc_during_a_drag | covered | pass | 6 |
-| Arrange mode writes the plan again | crates/mu-tui/tests/arrange.rs: a_change_that_writes_the_plan_again_gives_a_notice_at_the_save | covered | pass | 6 |
-| A resize changes one line | crates/mu-tui/tests/app.rs: a_resize_changes_one_line | covered | pass | 6 |
-| A hide of an anchor writes the plan again | crates/mu-tui/tests/app.rs: a_hide_of_an_anchor_shows_a_notice | covered | pass | 6 |
-| A rewrite keeps the quiet line | crates/mu-tui/tests/update.rs: a_rewrite_keeps_the_quiet_streams_and_the_tables | covered | pass | 6 |
-| A moved block goes before the quiet line | crates/mu-config/tests/layout.rs: a_move_to_a_later_anchor_goes_to_the_end | covered | pass | 6 |
-| The letters | crates/mu-tui/tests/arrange.rs: the_letters | covered | pass | 6 |
-| Typing in arrange mode | crates/mu-tui/tests/arrange.rs: typing_in_arrange_mode | covered | pass | 6 |
-| A command that changes nothing | crates/mu-tui/tests/app.rs: a_command_that_changes_nothing | covered | pass | 6 |
-| A drag back to its start | crates/mu-tui/tests/app.rs: a_drag_back_to_its_start | covered | pass | 6 |
-| A save from a built-in layout | crates/mu-cli/tests/client.rs: a_save_from_a_built_in_layout | covered | pass | 6 |
-| A save to a player layout | crates/mu-cli/tests/client.rs: a_save_to_a_player_layout | covered | pass | 6 |
-| A second client gets the change | crates/mu-cli/tests/client.rs: a_second_client_gets_the_change | covered | pass | 6 |
-| Ctrl+C quits in arrange mode | crates/mu-tui/tests/arrange.rs: ctrl_c_quits_in_arrange_mode | covered | pass | 6 |
-| Ctrl+D quits in arrange mode | crates/mu-tui/tests/arrange.rs: ctrl_d_quits_in_arrange_mode | covered | pass | 6 |
-| Another key cancels a quit in arrange mode | crates/mu-tui/tests/arrange.rs: another_key_cancels_a_quit_in_arrange_mode | covered | pass | 6 |
-| The wheel does nothing in arrange mode | crates/mu-tui/tests/arrange.rs: the_wheel_does_nothing_in_arrange_mode | covered | pass | 6 |
-| The key j places below | crates/mu-tui/tests/arrange.rs: the_key_j_places_below | covered | pass | 6 |
-| An arrow key still moves | crates/mu-tui/tests/arrange.rs: an_arrow_key_still_moves | covered | pass | 6 |
-| The letter w | crates/mu-tui/tests/arrange.rs: a_built_in_name | covered | pass | 6 |
-| The mode starts during a drag | crates/mu-tui/tests/arrange.rs: the_mode_starts_during_a_drag | covered | pass | 6 |
-| The old layout does not come back | crates/mu-tui/tests/arrange.rs: the_old_layout_does_not_come_back | covered | pass | 6 |
-| A late release saves nothing | crates/mu-tui/tests/arrange.rs: a_late_release_saves_nothing | covered | pass | 6 |
-| Esc after such a start | crates/mu-tui/tests/arrange.rs: esc_after_such_a_start | covered | pass | 6 |
-| A movement letter is no mark | crates/mu-tui/tests/arrange.rs: a_movement_letter_is_no_mark | covered | pass | 6 |
-| The mark of the eighth block | crates/mu-tui/tests/arrange.rs: the_mark_of_the_eighth_block | covered | pass | 6 |
-| The two sides of w | crates/mu-tui/tests/keymap.rs: the_default_marks_skip_the_movement_letters | covered | pass | 6 |
-| The row with no pick | crates/mu-tui/tests/arrange.rs: the_row_with_no_pick | covered | pass | 6 |
-| The row of a pick | crates/mu-tui/tests/arrange.rs: the_row_of_a_pick | covered | pass | 6 |
-| The row of a second block | crates/mu-tui/tests/arrange.rs: the_row_of_a_second_block | covered | pass | 6 |
-| A removed movement letter | crates/mu-tui/tests/arrange.rs: a_removed_movement_letter | covered | pass | 6 |
-| The undo part | crates/mu-tui/tests/arrange.rs: the_undo_part | covered | pass | 6 |
-| The list of blocks | crates/mu-tui/tests/arrange.rs: the_list_of_blocks | covered | pass | 6 |
-| A new block | crates/mu-tui/tests/arrange.rs: a_new_block | covered | pass | 6 |
-| A block of the list with no key | crates/mu-tui/tests/arrange.rs: a_block_of_the_list_with_no_key | covered | pass | 6 |
-| The reason of a refused change | crates/mu-tui/tests/arrange.rs: the_reason_of_a_refused_change | covered | pass | 6 |
-| A narrow screen with no pick | crates/mu-tui/tests/arrange.rs: a_narrow_screen_with_no_pick | covered | pass | 6 |
-| A narrow screen with a pick | crates/mu-tui/tests/arrange.rs: a_narrow_screen_with_a_pick | covered | pass | 6 |
-| The row at its own width | crates/mu-tui/tests/arrange.rs: the_row_at_its_own_width | covered | pass | 6 |
-| One column under the width of the row | crates/mu-tui/tests/arrange.rs: one_column_under_the_width_of_the_row | covered | pass | 6 |
-| The undo part goes first | crates/mu-tui/tests/arrange.rs: the_undo_part_goes_first | covered | pass | 6 |
-| A pick at 80 columns | crates/mu-tui/tests/arrange.rs: a_pick_at_80_columns | covered | pass | 6 |
-| A rebound pick key moves the mark | crates/mu-tui/tests/arrange.rs: a_rebound_pick_key_moves_the_mark | covered | pass | 6 |
-| The last row follows a rebind | crates/mu-tui/tests/arrange.rs: the_last_row_follows_a_rebind | covered | pass | 6 |
-| The plus key | crates/mu-tui/tests/arrange.rs: the_plus_key | covered | pass | 6 |
-| A pick slot bound to a wheel step | crates/mu-tui/tests/arrange.rs: a_pick_slot_bound_to_a_wheel_step | covered | pass | 6 |
-| A part bound to a wheel step | crates/mu-tui/tests/arrange.rs: a_part_bound_to_a_wheel_step | covered | pass | 6 |
-| A change of a built-in layout | crates/mu-cli/tests/client.rs: a_taken_name_is_replaced_by_the_same_change | covered | pass | 6 |
-| A save under a taken name | crates/mu-cli/tests/client.rs: a_save_under_a_taken_name | covered | pass | 6 |
-| A save under the name on the screen | crates/mu-model/tests/layout_writes.rs: a_save_under_the_name_on_the_screen_asks_nothing | covered | pass | 6 |
-| The end of arrange mode | crates/mu-model/tests/layout_writes.rs: a_taken_name_ends_arrange_mode_with_a_warning | covered | pass | 6 |
-| The lines stay | crates/mu-model/tests/rename.rs: the_lines_stay | covered | pass | 7 |
-| The text stays | crates/mu-tui/tests/arrange.rs: the_text_stays | covered | pass | 7 |
-| A failed save | crates/mu-model/tests/rename.rs: a_failed_save_gives_the_lines_back | covered | pass | 7 |
-| Esc in the mode | crates/mu-tui/tests/arrange.rs: esc_in_the_mode | covered | pass | 7 |
-| A tab stays | crates/mu-model/tests/rename.rs: a_tab_stays_over_a_rename_and_its_undo | covered | pass | 7 |
-| The front of a stack | crates/mu-model/tests/rename.rs: the_front_of_a_stack_stays | covered | pass | 7 |
-| A second client | crates/mu-model/tests/rename.rs: a_second_client_follows_a_rename | covered | pass | 8 |
-| Two renames in one save | crates/mu-model/tests/rename.rs: a_second_client_follows_two_renames_of_one_save | covered | pass | 8 |
-| From the shell | crates/mu-cli/tests/client.rs: a_rename_from_the_shell | covered | pass | 8 |
-| A later save with no rename | crates/mu-model/tests/rename.rs: a_later_save_with_no_rename_keeps_the_lines | covered | pass | 8 |
-| A layout that the client did not show | crates/mu-model/tests/rename.rs: a_layout_that_the_client_did_not_show_moves_no_pane | covered | pass | 8 |
+| No key leaves the mode | crates/mu-cli/tests/client.rs: no_key_leaves_the_mode | covered | pass | 9 |
+| One key is enough | crates/mu-cli/tests/client.rs: one_key_is_enough | covered | pass | 9 |
+| A wheel step is enough | crates/mu-cli/tests/client.rs: a_wheel_step_is_enough | covered | pass | 9 |
+| The layer stays good | crates/mu-cli/tests/config_store.rs: the_layer_stays_good | covered | pass | 9 |
+| A new configuration with a good keymap | crates/mu-cli/tests/client.rs: a_new_configuration_with_a_good_keymap | covered | pass | 9 |
+| The lines stay | crates/mu-model/tests/rename.rs: the_lines_stay | covered | pass | 9 |
+| The text stays | crates/mu-tui/tests/arrange.rs: the_text_stays | covered | pass | 9 |
+| A failed save | crates/mu-model/tests/rename.rs: a_failed_save_gives_the_lines_back | covered | pass | 9 |
+| Esc in the mode | crates/mu-tui/tests/arrange.rs: esc_in_the_mode | covered | pass | 9 |
+| A tab stays | crates/mu-model/tests/rename.rs: a_tab_stays_over_a_rename_and_its_undo | covered | pass | 9 |
+| The front of a stack | crates/mu-model/tests/rename.rs: the_front_of_a_stack_stays | covered | pass | 9 |
+| A second client | crates/mu-model/tests/rename.rs: a_second_client_follows_a_rename | covered | pass | 9 |
+| Two renames in one save | crates/mu-model/tests/rename.rs: a_second_client_follows_two_renames_of_one_save | covered | pass | 9 |
+| From the shell | crates/mu-cli/tests/client.rs: a_rename_from_the_shell | covered | pass | 9 |
+| A later save with no rename | crates/mu-model/tests/rename.rs: a_later_save_with_no_rename_keeps_the_lines | covered | pass | 9 |
+| A layout that the client did not show | crates/mu-model/tests/rename.rs: a_layout_that_the_client_did_not_show_moves_no_pane | covered | pass | 9 |
+| The same rename in two layouts | crates/mu-model/tests/rename.rs: the_same_rename_in_a_second_layout_joins_the_shared_pane | covered | pass | 9 |
+| Esc after the block joined | crates/mu-model/tests/rename.rs: an_edit_with_no_save_leaves_the_shared_pane_that_it_joined | covered | pass | 9 |
+| A new layout drops the tabs | crates/mu-model/tests/seen.rs: a_new_layout_drops_the_tabs | covered | pass | 9 |
+| A new client makes the tabs from the journal | crates/mu-cli/tests/client.rs: a_new_client_makes_the_tabs_from_the_journal | covered | pass | 9 |
+| The renames come back | crates/mu-cli/tests/config_store.rs: the_renames_come_back | covered | pass | 9 |
+| A bad id | crates/mu-cli/tests/config_store.rs: a_bad_id | covered | pass | 9 |
+| A server restart | crates/mu-cli/tests/config_store.rs: a_server_restart | covered | pass | 9 |
+| The limit of one save | crates/mu-cli/tests/config_store.rs: the_limit_of_one_save | covered | pass | 9 |
+| The oldest step goes | crates/mu-cli/tests/config_store.rs: the_oldest_step_goes | covered | pass | 9 |
+| Rename from the shell | crates/mu-cli/tests/layout.rs: rename_from_the_shell | covered | pass | 9 |
+| A taken name | crates/mu-cli/tests/layout.rs: a_rename_to_a_taken_name | covered | pass | 9 |
+| The keys of an entry | crates/mu-tui/tests/update.rs: the_keys_of_an_entry; crates/mu-tui/tests/app.rs: the_help_lists_a_default_sequence | covered | pass | 9 |
+| The keys of an arrange entry | crates/mu-tui/tests/app.rs: the_help_lists_the_keys_of_arrange_mode | covered | pass | 9 |
+| The keys of a layer | crates/mu-cli/tests/client.rs: the_keys_of_a_layer | covered | pass | 9 |
+| A removed key does not show | crates/mu-cli/tests/client.rs: a_removed_key_does_not_show | covered | pass | 9 |
+| The leader opens the help | crates/mu-tui/tests/app.rs: the_leader_opens_the_help | covered | pass | 9 |
+| The leader starts arrange mode | crates/mu-tui/tests/arrange.rs: the_leader_starts_arrange_mode, the_row_with_no_pick | covered | pass | 9 |
+| Each default key of an entry still works | crates/mu-tui/tests/app.rs: each_default_chord_still_works | covered | pass | 9 |
+| The leader opens a quote | crates/mu-tui/tests/app.rs: the_leader_opens_a_quote | covered | pass | 9 |
+| The leader stops a send | crates/mu-tui/tests/app.rs: the_leader_stops_a_send | covered | pass | 9 |
+| The leader changes the world | crates/mu-tui/tests/app.rs: the_leader_changes_the_world | covered | pass | 9 |
+| The old focus letter does nothing | crates/mu-tui/tests/app.rs: the_old_focus_letter_does_nothing | covered | pass | 9 |
+| The leader steps a tab | crates/mu-tui/tests/update.rs: the_leader_steps_a_tab | covered | pass | 9 |
+| The anchors follow | crates/mu-model/tests/commands.rs: block_rename_moves_the_anchors | covered | pass | 9 |
+| The table goes with the name | crates/mu-config/tests/rename.rs: the_table_goes_with_the_name | covered | pass | 9 |
+| An editor | crates/mu-model/tests/commands.rs: block_rename_renames_an_editor | covered | pass | 9 |
+| A hidden block | crates/mu-model/tests/commands.rs: block_rename_of_a_hidden_block_changes_nothing | covered | pass | 9 |
+| A name that mu gave | crates/mu-config/tests/rename.rs: a_name_that_mu_gave | covered | pass | 9 |
+| A name that the player chose | crates/mu-config/tests/rename.rs: a_name_that_the_player_chose | covered | pass | 9 |
+| The output main | crates/mu-config/tests/rename.rs: the_output_main | covered | pass | 9 |
+| A block with no table | crates/mu-config/tests/rename.rs: a_block_with_no_table; crates/mu-model/tests/commands.rs: block_rename_onto_a_leftover_table_says_so | covered | pass | 9 |
+| A block with a table | crates/mu-config/tests/rename.rs: a_block_with_a_table | covered | pass | 9 |
+| A chosen name onto a leftover | crates/mu-config/tests/rename.rs: a_chosen_name_onto_a_leftover | covered | pass | 9 |
+| The output main onto a leftover | crates/mu-config/tests/rename.rs: the_output_main_onto_a_leftover | covered | pass | 9 |
+| A taken name | crates/mu-model/tests/commands.rs: a_bad_or_taken_name_renames_nothing | covered | pass | 9 |
+| A word of the sentences | crates/mu-model/tests/commands.rs: a_bad_or_taken_name_renames_nothing | covered | pass | 9 |
+| A main with worlds | crates/mu-model/tests/commands.rs: a_main_with_worlds_keeps_its_name | covered | pass | 9 |
+| The same name | crates/mu-model/tests/commands.rs: the_same_name_saves_nothing | covered | pass | 9 |
+| The same name that the player chose | crates/mu-model/tests/commands.rs: the_same_name_saves_nothing | covered | pass | 9 |
+| Name a pane | crates/mu-tui/tests/arrange.rs: name_a_pane | covered | pass | 9 |
+| Undo | crates/mu-tui/tests/arrange.rs: undo_takes_the_name_back | covered | pass | 9 |
+| A taken name keeps the line | crates/mu-tui/tests/arrange.rs: a_taken_name_keeps_the_line | covered | pass | 9 |
+| Point a pane at the channels | crates/mu-tui/tests/arrange.rs: point_a_pane_at_the_channels | covered | pass | 9 |
+| An empty text | crates/mu-tui/tests/arrange.rs: an_empty_text | covered | pass | 9 |
+| An editor | crates/mu-tui/tests/arrange.rs: an_editor_shows_no_streams | covered | pass | 9 |
+| Complete a stream | crates/mu-tui/tests/arrange.rs: complete_a_stream | covered | pass | 9 |
+| No internal stream | crates/mu-model/tests/streams.rs: the_snapshot_names_each_stream_seen_with_no_internal_one | covered | pass | 9 |
+| The oldest goes | crates/mu-model/tests/streams.rs: the_stream_seen_longest_ago_goes | covered | pass | 9 |
+| Letters are text | crates/mu-tui/tests/arrange.rs: letters_are_text_in_the_name_line | covered | pass | 9 |
+| Esc closes the line | crates/mu-tui/tests/arrange.rs: esc_closes_the_line | covered | pass | 9 |
+| Save from the line | crates/mu-tui/tests/arrange.rs: save_from_the_line | covered | pass | 9 |
+| A refused text with the save key | crates/mu-tui/tests/arrange.rs: a_refused_text_with_the_save_key | covered | pass | 9 |
+| A bound letter is text | crates/mu-tui/tests/arrange.rs: a_bound_letter_is_text | covered | pass | 9 |
+| Enter bound to save | crates/mu-tui/tests/arrange.rs: enter_bound_to_save | covered | pass | 9 |
+| Add and name | crates/mu-tui/tests/arrange.rs: add_and_name | covered | pass | 9 |
+| Name before the place | crates/mu-tui/tests/arrange.rs: name_before_the_place | covered | pass | 9 |
+| The built-in layout | crates/mu-tui/tests/arrange.rs: the_built_in_layout | covered | pass | 9 |
+| A narrow screen | crates/mu-tui/tests/arrange.rs: a_long_name_on_a_narrow_screen | covered | pass | 9 |
+| Save as | crates/mu-cli/tests/client.rs: save_as_from_arrange_mode; crates/mu-tui/tests/arrange.rs: save_as_ends_the_mode | covered | pass | 9 |
+| A built-in name | crates/mu-tui/tests/arrange.rs: a_built_in_name | covered | pass | 9 |
+| A taken name | crates/mu-tui/tests/arrange.rs: a_taken_layout_name_keeps_the_line | covered | pass | 9 |
+| A save with no change | crates/mu-tui/tests/arrange.rs: ctrl_s_with_no_change_saves_nothing | covered | pass | 9 |
+| Esc restores | crates/mu-tui/tests/arrange.rs: esc_restores | covered | pass | 9 |
+| Enter does not save | crates/mu-tui/tests/arrange.rs: enter_does_not_save | covered | pass | 9 |
+| A drag of a divider in the mode | crates/mu-tui/tests/arrange.rs: a_drag_of_a_divider_in_the_mode | covered | pass | 9 |
+| A save keeps the new size | crates/mu-tui/tests/arrange.rs: ctrl_s_saves_the_new_size | covered | pass | 9 |
+| Undo takes the drag back | crates/mu-tui/tests/arrange.rs: undo_takes_the_drag_back | covered | pass | 9 |
+| Esc restores the size | crates/mu-tui/tests/arrange.rs: esc_restores_the_size | covered | pass | 9 |
+| The rule under the mouse in the mode | crates/mu-tui/tests/arrange.rs: the_rule_under_the_mouse_in_the_mode | covered | pass | 9 |
+| A save during a drag | crates/mu-tui/tests/arrange.rs: ctrl_s_during_a_drag | covered | pass | 9 |
+| Esc during a drag | crates/mu-tui/tests/arrange.rs: esc_during_a_drag | covered | pass | 9 |
+| Arrange mode writes the plan again | crates/mu-tui/tests/arrange.rs: a_change_that_writes_the_plan_again_gives_a_notice_at_the_save | covered | pass | 9 |
+| A resize changes one line | crates/mu-tui/tests/app.rs: a_resize_changes_one_line | covered | pass | 9 |
+| A hide of an anchor writes the plan again | crates/mu-tui/tests/app.rs: a_hide_of_an_anchor_shows_a_notice | covered | pass | 9 |
+| A rewrite keeps the quiet line | crates/mu-tui/tests/update.rs: a_rewrite_keeps_the_quiet_streams_and_the_tables | covered | pass | 9 |
+| A moved block goes before the quiet line | crates/mu-config/tests/layout.rs: a_move_to_a_later_anchor_goes_to_the_end | covered | pass | 9 |
+| The letters | crates/mu-tui/tests/arrange.rs: the_letters | covered | pass | 9 |
+| Typing in arrange mode | crates/mu-tui/tests/arrange.rs: typing_in_arrange_mode | covered | pass | 9 |
+| A command that changes nothing | crates/mu-tui/tests/app.rs: a_command_that_changes_nothing | covered | pass | 9 |
+| A drag back to its start | crates/mu-tui/tests/app.rs: a_drag_back_to_its_start | covered | pass | 9 |
+| A save from a built-in layout | crates/mu-cli/tests/client.rs: a_save_from_a_built_in_layout | covered | pass | 9 |
+| A save to a player layout | crates/mu-cli/tests/client.rs: a_save_to_a_player_layout | covered | pass | 9 |
+| A second client gets the change | crates/mu-cli/tests/client.rs: a_second_client_gets_the_change | covered | pass | 9 |
+| Ctrl+C quits in arrange mode | crates/mu-tui/tests/arrange.rs: ctrl_c_quits_in_arrange_mode | covered | pass | 9 |
+| Ctrl+D quits in arrange mode | crates/mu-tui/tests/arrange.rs: ctrl_d_quits_in_arrange_mode | covered | pass | 9 |
+| Another key cancels a quit in arrange mode | crates/mu-tui/tests/arrange.rs: another_key_cancels_a_quit_in_arrange_mode | covered | pass | 9 |
+| The wheel does nothing in arrange mode | crates/mu-tui/tests/arrange.rs: the_wheel_does_nothing_in_arrange_mode | covered | pass | 9 |
+| The key j places below | crates/mu-tui/tests/arrange.rs: the_key_j_places_below | covered | pass | 9 |
+| An arrow key still moves | crates/mu-tui/tests/arrange.rs: an_arrow_key_still_moves | covered | pass | 9 |
+| The letter w | crates/mu-tui/tests/arrange.rs: a_built_in_name | covered | pass | 9 |
+| The mode starts during a drag | crates/mu-tui/tests/arrange.rs: the_mode_starts_during_a_drag | covered | pass | 9 |
+| The old layout does not come back | crates/mu-tui/tests/arrange.rs: the_old_layout_does_not_come_back | covered | pass | 9 |
+| A late release saves nothing | crates/mu-tui/tests/arrange.rs: a_late_release_saves_nothing | covered | pass | 9 |
+| Esc after such a start | crates/mu-tui/tests/arrange.rs: esc_after_such_a_start | covered | pass | 9 |
+| A movement letter is no mark | crates/mu-tui/tests/arrange.rs: a_movement_letter_is_no_mark | covered | pass | 9 |
+| The mark of the eighth block | crates/mu-tui/tests/arrange.rs: the_mark_of_the_eighth_block | covered | pass | 9 |
+| The two sides of w | crates/mu-tui/tests/keymap.rs: the_default_marks_skip_the_movement_letters | covered | pass | 9 |
+| The row with no pick | crates/mu-tui/tests/arrange.rs: the_row_with_no_pick | covered | pass | 9 |
+| The row of a pick | crates/mu-tui/tests/arrange.rs: the_row_of_a_pick | covered | pass | 9 |
+| The row of a second block | crates/mu-tui/tests/arrange.rs: the_row_of_a_second_block | covered | pass | 9 |
+| A removed movement letter | crates/mu-tui/tests/arrange.rs: a_removed_movement_letter | covered | pass | 9 |
+| The undo part | crates/mu-tui/tests/arrange.rs: the_undo_part | covered | pass | 9 |
+| The list of blocks | crates/mu-tui/tests/arrange.rs: the_list_of_blocks | covered | pass | 9 |
+| A new block | crates/mu-tui/tests/arrange.rs: a_new_block | covered | pass | 9 |
+| A block of the list with no key | crates/mu-tui/tests/arrange.rs: a_block_of_the_list_with_no_key | covered | pass | 9 |
+| The reason of a refused change | crates/mu-tui/tests/arrange.rs: the_reason_of_a_refused_change | covered | pass | 9 |
+| A narrow screen with no pick | crates/mu-tui/tests/arrange.rs: a_narrow_screen_with_no_pick | covered | pass | 9 |
+| A narrow screen with a pick | crates/mu-tui/tests/arrange.rs: a_narrow_screen_with_a_pick | covered | pass | 9 |
+| The row at its own width | crates/mu-tui/tests/arrange.rs: the_row_at_its_own_width | covered | pass | 9 |
+| One column under the width of the row | crates/mu-tui/tests/arrange.rs: one_column_under_the_width_of_the_row | covered | pass | 9 |
+| The undo part goes first | crates/mu-tui/tests/arrange.rs: the_undo_part_goes_first | covered | pass | 9 |
+| A pick at 80 columns | crates/mu-tui/tests/arrange.rs: a_pick_at_80_columns | covered | pass | 9 |
+| A rebound pick key moves the mark | crates/mu-tui/tests/arrange.rs: a_rebound_pick_key_moves_the_mark | covered | pass | 9 |
+| The last row follows a rebind | crates/mu-tui/tests/arrange.rs: the_last_row_follows_a_rebind | covered | pass | 9 |
+| The plus key | crates/mu-tui/tests/arrange.rs: the_plus_key | covered | pass | 9 |
+| A pick slot bound to a wheel step | crates/mu-tui/tests/arrange.rs: a_pick_slot_bound_to_a_wheel_step | covered | pass | 9 |
+| A part bound to a wheel step | crates/mu-tui/tests/arrange.rs: a_part_bound_to_a_wheel_step | covered | pass | 9 |
+| A change of a built-in layout | crates/mu-cli/tests/client.rs: a_taken_name_is_replaced_by_the_same_change | covered | pass | 9 |
+| A save under a taken name | crates/mu-cli/tests/client.rs: a_save_under_a_taken_name | covered | pass | 9 |
+| A save under the name on the screen | crates/mu-model/tests/layout_writes.rs: a_save_under_the_name_on_the_screen_asks_nothing | covered | pass | 9 |
+| The end of arrange mode | crates/mu-model/tests/layout_writes.rs: a_taken_name_ends_arrange_mode_with_a_warning | covered | pass | 9 |
 
 ### Not run
 
@@ -240,149 +237,148 @@ None.
 
 ## Verification runs
 
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=the_lines_stay)'` (round 7)
-- exit 0: `cargo nextest run -p mu-config --locked` (round 8)
-- exit 0: `mise run check` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test layout --locked` (round 8)
-- exit 0: `cargo nextest run -p mu-model --locked` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_new_client_makes_the_tabs_from_the_journal)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_new_configuration_with_a_good_keymap)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_removed_key_does_not_show)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_rename_from_the_shell)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_save_from_a_built_in_layout)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_save_to_a_player_layout)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_save_under_a_taken_name)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_second_client_gets_the_change)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_taken_name_is_replaced_by_the_same_change)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_wheel_step_is_enough)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=no_key_leaves_the_mode)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=one_key_is_enough)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=save_as_from_arrange_mode)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=the_keys_of_a_layer)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=a_bad_id)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=a_server_restart)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=the_layer_stays_good)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=the_limit_of_one_save)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=the_oldest_step_goes)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=the_renames_come_back)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test layout --locked -E 'test(=a_rename_to_a_taken_name)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test layout --locked -E 'test(=rename_from_the_shell)'` (round 8)
-- exit 0: `cargo nextest run -p mu-config --test layout --locked -E 'test(=a_move_to_a_later_anchor_goes_to_the_end)'` (round 8)
-- exit 0: `cargo nextest run -p mu-config --test rename --locked -E 'test(=a_block_with_a_table)'` (round 8)
-- exit 0: `cargo nextest run -p mu-config --test rename --locked -E 'test(=a_block_with_no_table)'` (round 8)
-- exit 0: `cargo nextest run -p mu-config --test rename --locked -E 'test(=a_chosen_name_onto_a_leftover)'` (round 8)
-- exit 0: `cargo nextest run -p mu-config --test rename --locked -E 'test(=a_name_that_mu_gave)'` (round 8)
-- exit 0: `cargo nextest run -p mu-config --test rename --locked -E 'test(=a_name_that_the_player_chose)'` (round 8)
-- exit 0: `cargo nextest run -p mu-config --test rename --locked -E 'test(=the_output_main)'` (round 8)
-- exit 0: `cargo nextest run -p mu-config --test rename --locked -E 'test(=the_output_main_onto_a_leftover)'` (round 8)
-- exit 0: `cargo nextest run -p mu-config --test rename --locked -E 'test(=the_table_goes_with_the_name)'` (round 8)
-- exit 0: `cargo nextest run -p mu-config --test stream --locked -E 'test(=the_default_is_the_id)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test commands --locked -E 'test(=a_bad_or_taken_name_renames_nothing)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test commands --locked -E 'test(=a_main_with_worlds_keeps_its_name)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test commands --locked -E 'test(=block_rename_moves_the_anchors)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test commands --locked -E 'test(=block_rename_moves_the_table)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test commands --locked -E 'test(=block_rename_of_a_hidden_block_changes_nothing)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test commands --locked -E 'test(=block_rename_onto_a_leftover_table_says_so)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test commands --locked -E 'test(=block_rename_renames_an_editor)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test commands --locked -E 'test(=the_same_name_saves_nothing)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test layout_writes --locked -E 'test(=a_save_under_the_name_on_the_screen_asks_nothing)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test layout_writes --locked -E 'test(=a_taken_name_ends_arrange_mode_with_a_warning)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test rename --locked -E 'test(=a_failed_save_gives_the_lines_back)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test rename --locked -E 'test(=a_later_save_with_no_rename_keeps_the_lines)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test rename --locked -E 'test(=a_layout_that_the_client_did_not_show_moves_no_pane)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test rename --locked -E 'test(=a_second_client_follows_a_rename)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test rename --locked -E 'test(=a_second_client_follows_two_renames_of_one_save)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test rename --locked -E 'test(=a_tab_stays_over_a_rename_and_its_undo)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test rename --locked -E 'test(=the_front_of_a_stack_stays)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test rename --locked -E 'test(=the_lines_stay)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test seen --locked -E 'test(=a_new_layout_drops_the_tabs)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test streams --locked -E 'test(=the_snapshot_names_each_stream_seen_with_no_internal_one)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test streams --locked -E 'test(=the_stream_seen_longest_ago_goes)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_command_that_changes_nothing)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_drag_back_to_its_start)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_hide_of_an_anchor_shows_a_notice)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_resize_changes_one_line)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=each_default_chord_still_works)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_help_lists_a_default_sequence)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_help_lists_the_keys_of_arrange_mode)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_leader_changes_the_world)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_leader_opens_a_quote)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_leader_opens_the_help)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_leader_stops_a_send)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_old_focus_letter_does_nothing)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=a_block_of_the_list_with_no_key)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=a_bound_letter_is_text)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=a_built_in_name)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=a_change_that_writes_the_plan_again_gives_a_notice_at_the_save)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=a_drag_of_a_divider_in_the_mode)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=a_late_release_saves_nothing)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=a_long_name_on_a_narrow_screen)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=a_movement_letter_is_no_mark)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=a_narrow_screen_with_a_pick)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=a_narrow_screen_with_no_pick)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=a_new_block)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=a_part_bound_to_a_wheel_step)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=a_pick_at_80_columns)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=a_pick_slot_bound_to_a_wheel_step)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=a_rebound_pick_key_moves_the_mark)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=a_refused_text_with_the_save_key)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=a_removed_movement_letter)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=a_taken_layout_name_keeps_the_line)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=a_taken_name_keeps_the_line)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=add_and_name)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=an_arrow_key_still_moves)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=an_editor_shows_no_streams)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=an_empty_text)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=another_key_cancels_a_quit_in_arrange_mode)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=complete_a_stream)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=ctrl_c_quits_in_arrange_mode)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=ctrl_d_quits_in_arrange_mode)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=ctrl_s_during_a_drag)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=ctrl_s_saves_the_new_size)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=ctrl_s_with_no_change_saves_nothing)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=enter_bound_to_save)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=enter_does_not_save)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=esc_after_such_a_start)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=esc_closes_the_line)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=esc_during_a_drag)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=esc_in_the_mode)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=esc_restores)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=esc_restores_the_size)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=letters_are_text_in_the_name_line)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=name_a_pane)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=name_before_the_place)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=one_column_under_the_width_of_the_row)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=point_a_pane_at_the_channels)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=save_as_ends_the_mode)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=save_from_the_line)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=the_built_in_layout)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=the_key_j_places_below)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=the_last_row_follows_a_rebind)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=the_leader_starts_arrange_mode)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=the_letters)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=the_list_of_blocks)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=the_mark_of_the_eighth_block)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=the_mode_starts_during_a_drag)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=the_old_layout_does_not_come_back)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=the_plus_key)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=the_reason_of_a_refused_change)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=the_row_at_its_own_width)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=the_row_of_a_pick)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=the_row_of_a_second_block)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=the_row_with_no_pick)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=the_rule_under_the_mouse_in_the_mode)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=the_text_stays)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=the_undo_part)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=the_undo_part_goes_first)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=the_wheel_does_nothing_in_arrange_mode)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=typing_in_arrange_mode)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=undo_takes_the_drag_back)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=undo_takes_the_name_back)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test keymap --locked -E 'test(=the_default_marks_skip_the_movement_letters)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test update --locked -E 'test(=a_rewrite_keeps_the_quiet_streams_and_the_tables)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test update --locked -E 'test(=the_keys_of_an_entry)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test update --locked -E 'test(=the_leader_steps_a_tab)'` (round 8)
+- exit 0: `mise run check` (round 9)
+- exit 0: `cargo nextest run -p mu-config --locked` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test layout --locked` (round 9)
+- exit 0: `cargo nextest run -p mu-model --locked` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_new_client_makes_the_tabs_from_the_journal)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_new_configuration_with_a_good_keymap)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_removed_key_does_not_show)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_rename_from_the_shell)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_save_from_a_built_in_layout)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_save_to_a_player_layout)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_save_under_a_taken_name)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_second_client_gets_the_change)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_taken_name_is_replaced_by_the_same_change)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_wheel_step_is_enough)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=no_key_leaves_the_mode)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=one_key_is_enough)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=save_as_from_arrange_mode)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=the_keys_of_a_layer)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=a_bad_id)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=a_server_restart)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=the_layer_stays_good)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=the_limit_of_one_save)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=the_oldest_step_goes)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=the_renames_come_back)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test layout --locked -E 'test(=a_rename_to_a_taken_name)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test layout --locked -E 'test(=rename_from_the_shell)'` (round 9)
+- exit 0: `cargo nextest run -p mu-config --test layout --locked -E 'test(=a_move_to_a_later_anchor_goes_to_the_end)'` (round 9)
+- exit 0: `cargo nextest run -p mu-config --test rename --locked -E 'test(=a_block_with_a_table)'` (round 9)
+- exit 0: `cargo nextest run -p mu-config --test rename --locked -E 'test(=a_block_with_no_table)'` (round 9)
+- exit 0: `cargo nextest run -p mu-config --test rename --locked -E 'test(=a_chosen_name_onto_a_leftover)'` (round 9)
+- exit 0: `cargo nextest run -p mu-config --test rename --locked -E 'test(=a_name_that_mu_gave)'` (round 9)
+- exit 0: `cargo nextest run -p mu-config --test rename --locked -E 'test(=a_name_that_the_player_chose)'` (round 9)
+- exit 0: `cargo nextest run -p mu-config --test rename --locked -E 'test(=the_output_main)'` (round 9)
+- exit 0: `cargo nextest run -p mu-config --test rename --locked -E 'test(=the_output_main_onto_a_leftover)'` (round 9)
+- exit 0: `cargo nextest run -p mu-config --test rename --locked -E 'test(=the_table_goes_with_the_name)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test commands --locked -E 'test(=a_bad_or_taken_name_renames_nothing)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test commands --locked -E 'test(=a_main_with_worlds_keeps_its_name)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test commands --locked -E 'test(=block_rename_moves_the_anchors)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test commands --locked -E 'test(=block_rename_of_a_hidden_block_changes_nothing)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test commands --locked -E 'test(=block_rename_onto_a_leftover_table_says_so)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test commands --locked -E 'test(=block_rename_renames_an_editor)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test commands --locked -E 'test(=the_same_name_saves_nothing)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test layout_writes --locked -E 'test(=a_save_under_the_name_on_the_screen_asks_nothing)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test layout_writes --locked -E 'test(=a_taken_name_ends_arrange_mode_with_a_warning)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test rename --locked -E 'test(=a_failed_save_gives_the_lines_back)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test rename --locked -E 'test(=a_later_save_with_no_rename_keeps_the_lines)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test rename --locked -E 'test(=a_layout_that_the_client_did_not_show_moves_no_pane)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test rename --locked -E 'test(=a_second_client_follows_a_rename)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test rename --locked -E 'test(=a_second_client_follows_two_renames_of_one_save)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test rename --locked -E 'test(=a_tab_stays_over_a_rename_and_its_undo)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test rename --locked -E 'test(=an_edit_with_no_save_leaves_the_shared_pane_that_it_joined)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test rename --locked -E 'test(=the_front_of_a_stack_stays)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test rename --locked -E 'test(=the_lines_stay)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test rename --locked -E 'test(=the_same_rename_in_a_second_layout_joins_the_shared_pane)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test seen --locked -E 'test(=a_new_layout_drops_the_tabs)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test streams --locked -E 'test(=the_snapshot_names_each_stream_seen_with_no_internal_one)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test streams --locked -E 'test(=the_stream_seen_longest_ago_goes)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_command_that_changes_nothing)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_drag_back_to_its_start)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_hide_of_an_anchor_shows_a_notice)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_resize_changes_one_line)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=each_default_chord_still_works)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_help_lists_a_default_sequence)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_help_lists_the_keys_of_arrange_mode)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_leader_changes_the_world)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_leader_opens_a_quote)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_leader_opens_the_help)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_leader_stops_a_send)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_old_focus_letter_does_nothing)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=a_block_of_the_list_with_no_key)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=a_bound_letter_is_text)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=a_built_in_name)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=a_change_that_writes_the_plan_again_gives_a_notice_at_the_save)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=a_drag_of_a_divider_in_the_mode)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=a_late_release_saves_nothing)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=a_long_name_on_a_narrow_screen)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=a_movement_letter_is_no_mark)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=a_narrow_screen_with_a_pick)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=a_narrow_screen_with_no_pick)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=a_new_block)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=a_part_bound_to_a_wheel_step)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=a_pick_at_80_columns)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=a_pick_slot_bound_to_a_wheel_step)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=a_rebound_pick_key_moves_the_mark)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=a_refused_text_with_the_save_key)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=a_removed_movement_letter)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=a_taken_layout_name_keeps_the_line)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=a_taken_name_keeps_the_line)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=add_and_name)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=an_arrow_key_still_moves)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=an_editor_shows_no_streams)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=an_empty_text)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=another_key_cancels_a_quit_in_arrange_mode)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=complete_a_stream)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=ctrl_c_quits_in_arrange_mode)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=ctrl_d_quits_in_arrange_mode)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=ctrl_s_during_a_drag)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=ctrl_s_saves_the_new_size)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=ctrl_s_with_no_change_saves_nothing)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=enter_bound_to_save)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=enter_does_not_save)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=esc_after_such_a_start)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=esc_closes_the_line)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=esc_during_a_drag)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=esc_in_the_mode)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=esc_restores)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=esc_restores_the_size)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=letters_are_text_in_the_name_line)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=name_a_pane)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=name_before_the_place)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=one_column_under_the_width_of_the_row)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=point_a_pane_at_the_channels)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=save_as_ends_the_mode)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=save_from_the_line)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=the_built_in_layout)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=the_key_j_places_below)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=the_last_row_follows_a_rebind)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=the_leader_starts_arrange_mode)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=the_letters)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=the_list_of_blocks)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=the_mark_of_the_eighth_block)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=the_mode_starts_during_a_drag)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=the_old_layout_does_not_come_back)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=the_plus_key)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=the_reason_of_a_refused_change)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=the_row_at_its_own_width)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=the_row_of_a_pick)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=the_row_of_a_second_block)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=the_row_with_no_pick)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=the_rule_under_the_mouse_in_the_mode)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=the_text_stays)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=the_undo_part)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=the_undo_part_goes_first)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=the_wheel_does_nothing_in_arrange_mode)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=typing_in_arrange_mode)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=undo_takes_the_drag_back)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=undo_takes_the_name_back)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test keymap --locked -E 'test(=the_default_marks_skip_the_movement_letters)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test update --locked -E 'test(=a_rewrite_keeps_the_quiet_streams_and_the_tables)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test update --locked -E 'test(=the_keys_of_an_entry)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test update --locked -E 'test(=the_leader_steps_a_tab)'` (round 9)
 
 ## Dropped
 
@@ -390,11 +386,26 @@ None.
 
 ## Lens notes
 
-- verify: R-34: the two inputs of its claim are gone. a_return_to_a_layout_applies_the_renames_of_the_meantime holds the return, and the test of the layout that the client did not show now asserts the pane of main. The requirement stays below MET for ver-1 and ver-2 only.
-- verify: R-44: its inputs are gone. layouts_of gives each layout in use with the list of the shared pane, and apply_renamed_layouts follows each of them. a_shared_pane_follows_a_rename_of_a_layout_that_is_not_current holds it.
-- verify: Both findings come from a read of the code. No test was run for them, and no test at head has these inputs.
-- verify: The entry of Not covered on shared panes says that a rename in one layout moves the lines, also for a world whose layout keeps the old id. In ver-1 no layout keeps the old id, and in ver-2 the lines do not move, so the entry lists neither input.
-- verify: unlisted-edge: a rename of an output with no worlds also swaps the shared pane that has the same id in another layout, if the renamed layout has any output with the same list of worlds. The path of a shared owner is not limited to its own outputs.
+- verify: The read checks of tasks 5.1 and 5.2 hold: guides/layouts.md lines 447-453 and 506-522, and guides/commands.md lines 160 and 203-205.
+- verify: The defects of R-45 are gone at head: a second rename to the same name joins the shared pane, also over two configurations, and a shared pane follows a save under a new name whatever the order of the names.
+- verify: I2 and I3 are enforced at the paths that design.md names, and both tests exist.
+- verify: unlisted-edge: a shared pane is renamed in arrange mode, and another layout that keeps the old id gets a line during the mode. After Esc, that line is under the new id, which no layout shows. The lines from before the rename come back.
+- verify: unlisted-edge: another client renames a block of a stack in the layout of a world that is not current. The lines move, but the block in front of that stack is not renamed, because the fronts have no owner. The stack then shows its first block.
+- verify: unlisted-edge: one session renames main-2 to foo and then to bar. The server gets the one pair main-2 to bar, but the plan holds the show of foo. A second client sees more than that rename, so it drops the tabs of the pane and keeps its lines.
+- verify: unlisted-edge: a rename of an editor or of another block with no lines, whose id is also the id of a shared output of another layout, moves that shared pane. The entry of Not covered names only outputs.
+- verify: unlisted-edge: `mu layout block-rename default main game --replace`, with a file of the device name already there, keeps a step whose version before is the version of the replaced file. A running client of that device on `default` holds no such version, so by D2 it finds no path and applies no rename. No scenario of this batch covers that input.
+- verify: A rename to the same name through EditLayout writes nothing and keeps no step. The versions still join up, because no version changes.
+- verify: The test the_leader_starts_arrange_mode (crates/mu-tui/tests/arrange.rs:1013) asserts only that the mode is on, not the text `ctrl+s save` of its scenario. The change did not touch this test. The test the_row_with_no_pick fails when that text is wrong, so the two tests together prove the scenario. One more assertion on last_row would make the first test complete alone.
+- verify: The test the_default_sequences_follow_the_leader (crates/mu-tui/tests/keymap.rs:606) compares the keymap with the constant that builds it. The change did not touch it. The test the_guide_lists_every_default_key compares the same 17 sequences with the table of the client guide, so the word `only` of the requirement has an independent test.
+- verify: The scenario headings `An editor` and `A taken name` each occur in two requirements of this batch, so the matrix has two rows for each of them, one per requirement.
+- verify: `A rename keeps what a pane shows` says `main-` and a number of 2 or more. The code takes the form that mu writes (D1), so main-02 and a number over the largest 64-bit one count as names that the player chose. mu never gives such an id, and a_name_that_mu_did_not_give_is_written tests main-02 on purpose. No grade is lower for it.
+- verify: unlisted-edge: in arrange mode, the user presses the mark of one block two times and then renames it. The second block then keeps the old id, so the label shows it, and the next move is refused with a reason. Esc drops the pick.
+- verify: unlisted-edge: a player who binds a key sequence of `[keys]` to an entry such as editor-undo cannot run it in the text line, because the line reads single keys. By default, each entry that edits the text has a single key.
+- verify: The tests of this batch in mu-config, mu-model and mu-tui call the code directly, with no wait. The waits of save_as_from_arrange_mode read the row of the client and the store hash of the server, which are the states that the next steps need.
+- verify: ver-1 is old code: this change did not touch the lines 567 to 592 of crates/mu-tui/src/arrange.rs, and the main spec already holds the sentence. It needs a player binding of `plus` to a pick entry, and the default keys never show it. It is the same kind of defect as R-43, at another place.
+- verify: The rows R-31, R-39 and R-43 are gone at head: shorten cuts long ids in the label, and the message of an unbound Enter uses shown_key. Each has a test.
+- verify: The last row shows the key `period` as `.`, as the scenario `The row of a pick` asks. The sentence of `The marks and the last row show the keys of the arrange keymap` names only `plus` as such a case, so its text can also name `period`.
+- verify: unlisted-edge: a reason of a refused change that names an id of 64 characters, such as `no pane is left of <id>`, is wider than 80 columns, and the screen cuts its end. The reason has no parts, so it was not judged as a form of the row.
 
 ## Ledger
 
@@ -433,7 +444,7 @@ None.
 | R-31 | 3 | 4 | blocker | in-change | unmet-requirement | ["artifact",["specs/layout-editing/spec.md","Requirement: The last row of arrange mode fits the screen"],"With the default keys, each form of the row SHALL fit a screen of 80 columns."] | resolved | resolved in round 4 from fixed c1aa23ddcd2f55bd2bf6fd4ab8171cac595eda44 | 3 |  | severity? should-fix 0.68 | With a second block picked, the label holds two whole ids of up to 64 characters and the fit never shortens it. Two ids of 40 characters give a row of 98 columns at 80 columns with the default keys, so `esc drop` is cut off the screen. The delta removed the limit `and a built-in layout` of the main spec, so the sentence now covers this layout. |
 | R-32 | 3 | 4 | should-fix | in-change | wrong-behaviour | ["path","docs/src/content/docs/guides/layouts.md",437] | resolved | resolved in round 4 from fixed c1aa23ddcd2f55bd2bf6fd4ab8171cac595eda44 | 3 |  |  | The layouts guide says that a renamed output keeps its streams, right after the example `/block-rename main-2 channels`. The code leaves `show` unset for a name that mu gave, so that pane then shows the stream `channels` and no longer `main-2`. |
 | R-33 | 3 | 7 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"A renamed block keeps its lines"] | resolved | resolved in round 7 from fixed 565e3bea896b34d7cd51b8fd023c4efa99c10d01 | 6 |  |  | the requirement 'A renamed block keeps its lines' is PARTIAL: The code breaks "WHEN the old layout comes back, after an undo, `arrange-cancel` or a failed save, they SHALL go back too". Input: /block-rename main game on the built-in default while the server has a layout laptop. The save is refused, default comes back, and main is empty (ver-1). It also breaks "its panes SHALL keep their lines" for a second world with an entry of the same layout, whose lines during arrange mode go to a pane that no block shows (ver-2). The six scenarios hold and have tests. |
-| R-34 | 3 | 8 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"Other clients follow a rename"] | fixed | b2957154ebcc693263c95dbbec8fb6a271e10e75 | 8 |  |  | the requirement 'Other clients follow a rename' is PARTIAL: The code breaks "the client SHALL apply each one that it has not applied". Input: a client showed mine at v1, uses theirs, another client renames main-2 to channels in mine, and the first client uses mine again. It applies no rename, and channels is empty (ver-3). The test of the scenario "A layout that the client did not show" also passes with the check removed (ver-4). |
+| R-34 | 3 | 9 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"Other clients follow a rename"] |  | regressed from fixed b2957154ebcc693263c95dbbec8fb6a271e10e75 | 8 |  |  | the requirement 'Other clients follow a rename' is PARTIAL: The code breaks "the client SHALL apply each one that it has not applied". Input: a client showed mine at v1, uses theirs, another client renames main-2 to channels in mine, and the first client uses mine again. It applies no rename, and channels is empty (ver-3). The test of the scenario "A layout that the client did not show" also passes with the check removed (ver-4). |
 | R-35 | 3 | 4 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"The server passes the renames of a save"] | resolved | resolved in round 4 from fixed c1aa23ddcd2f55bd2bf6fd4ab8171cac595eda44 | 3 |  |  | the requirement 'The server passes the renames of a save' is PARTIAL: The five scenarios hold and have tests. The sentence "The server SHALL keep a step for each of the last 32 saves and edits of each layout in memory, also one with no rename, and `GetClientConfig` SHALL give them with the layout" does not hold for a save of `mine` with the plan that its file holds: GetClientConfig gives no step for that save, because the store hash stays the same (ver-2). |
 | R-36 | 3 | 4 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"mu layout block-rename renames a block"] | resolved | resolved in round 4 from fixed c1aa23ddcd2f55bd2bf6fd4ab8171cac595eda44 | 3 |  |  | the requirement 'mu layout block-rename renames a block' is PARTIAL: The two scenarios hold and have tests, and the leftover line goes to stderr. The sentence "The server SHALL apply it with the rules of `/block-rename`" does not hold for the same name: those rules say that it changes nothing, but `mu layout block-rename default main MAIN` writes a new layout file and sets the layout of the device (ver-1). |
 | R-37 | 3 | 4 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"Arrange mode sets what a pane shows"] | resolved | resolved in round 4 from fixed c1aa23ddcd2f55bd2bf6fd4ab8171cac595eda44 | 3 |  |  | the requirement 'Arrange mode sets what a pane shows' is PARTIAL: The code holds. The only test of the scenario "An empty text" compares the place lines, which hold no table, so it passes with `show = ["pages"]` still set (ver-1). |
@@ -441,10 +452,12 @@ None.
 | R-39 | 3 | 4 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"The last row of arrange mode fits the screen"] | resolved | resolved in round 4 from fixed c1aa23ddcd2f55bd2bf6fd4ab8171cac595eda44 | 3 |  |  | the requirement 'The last row of arrange mode fits the screen' is PARTIAL: The sentence `With the default keys, each form of the row SHALL fit a screen of 80 columns.` does not hold for a layout with two outputs whose ids have 40 characters each. With one picked and the other as the second block, the row takes 98 columns and `esc drop` is off the screen. Each scenario holds and has a test. See ver-1. |
 | R-40 | 4 | 5 | blocker | in-change | wrong-behaviour | ["path","crates/mu-model/src/state/layout_set.rs",403] | resolved | resolved in round 5 from fixed 061d5788a66d3df1cebab1e64c3f7901073cf197 | 4 |  |  | took_renames drops the first count renames of each owner, but the owners can hold lists of different lengths. Two worlds have entries of mine. In the first, the user renames main-2 to channels in arrange mode and leaves with Esc. In the second, the user runs /block-rename main-2 x. The save carries 3 renames, and the first world then holds 5 records, so 2 stay after the server took the save. The next configuration takes those 2 back, moves the pane of the first world from x to channels, and hides its lines. |
 | R-41 | 6 | 7 | blocker | in-change | wrong-behaviour | ["path","crates/mu-model/src/state/renames.rs",144] | resolved | resolved in round 7 from fixed 565e3bea896b34d7cd51b8fd023c4efa99c10d01 | 6 |  |  | A rename skips the panes of a world that left the list, because owners() takes only the shown worlds. Two worlds use mine, and alpha/aria leaves the list. After a rename of main-2 to channels in beta/bryn, or a followed rename of another client, alpha/aria comes back with an empty pane channels, and its lines stay under main-2, which no block shows. The same gap hits arrange mode: if the current world leaves the list after a rename in the mode, the old layout comes back, but the panes of that world stay swapped. |
-| R-42 | 6 | 7 | blocker | in-change | wrong-behaviour | ["path","crates/mu-model/src/configure.rs",95] | resolved | resolved in round 7 from fixed 565e3bea896b34d7cd51b8fd023c4efa99c10d01 | 6 |  | severity? should-fix 0.76 | The client holds one version of a layout for all worlds, so a world that returns to the layout can miss a rename that another world already took. ARIA and BRYN have entries of mine at v1. BRYN goes to theirs, main-2 is renamed to channels in mine while ARIA shows it, and BRYN goes back to mine. The held version is then v2, the path is empty, and BRYN shows an empty pane channels, with its lines under main-2. With one world, the same return works. |
+| R-42 | 6 | 9 | blocker | in-change | wrong-behaviour | ["path","crates/mu-model/src/configure.rs",95] |  | reopened from resolved: resolved in round 7 from fixed 565e3bea896b34d7cd51b8fd023c4efa99c10d01 | 6 |  | severity? should-fix 0.79 | The client holds one version of a layout for all worlds, so a world that returns to the layout can miss a rename that another world already took. ARIA and BRYN have entries of mine at v1. BRYN goes to theirs, main-2 is renamed to channels in mine while ARIA shows it, and BRYN goes back to mine. The held version is then v2, the path is empty, and BRYN shows an empty pane channels, with its lines under main-2. With one world, the same return works. |
 | R-43 | 6 | 7 | blocker | in-change | wrong-behaviour | ["path","crates/mu-tui/src/arrange.rs",817] | resolved | resolved in round 7 from fixed 565e3bea896b34d7cd51b8fd023c4efa99c10d01 | 6 |  | severity? should-fix 0.72 | The new message of an unbound Enter shows the raw key name, so the last row can name the key `plus` as `plus`. With `"plus" = "arrange-save"` and `"ctrl+s" = "none"` in `[keys.arrange]`, Enter in arrange mode shows `press plus to save`, while the usual row shows `+ save`. |
 | R-44 | 7 | 8 | blocker | in-change | wrong-behaviour | ["path","crates/mu-model/src/state/renames.rs",167] | resolved | resolved in round 8 from fixed 3e94dda92503eb303160ab53d60dbc483f9a6d9c | 7 |  | severity? should-fix 0.71 | A followed rename skips the pane of an output with `worlds` when the current world uses another layout, because such a pane counts only for the layout of the current world. ARIA uses mine at v1 with the output talk of worlds = ["*"], BRYN uses theirs and is current. Another client renames talk to chat in mine. ARIA then shows an empty pane chat, and the lines stay under talk, which no block shows. If a configuration came while ARIA was current at v1, the owner still holds v1 for mine. The next configuration with ARIA current then swaps late, and hides the lines that chat got in between. The entry of `Not covered` on shared panes says that a rename moves the lines, so it does not list this input. |
-| R-45 | 8 | 8 | blocker | in-change | wrong-behaviour | ["path","crates/mu-model/src/configure.rs",106] | fixed | b2957154ebcc693263c95dbbec8fb6a271e10e75 | 8 |  |  | ver-1: A shared pane swaps two times, and so goes back, when two layouts make the same rename but their whole lists of renames differ. ARIA uses mine and BRYN uses other, both with the output main-2 of worlds = ["*"]. One configuration brings main-2 to channels in mine, and main-2 to channels plus scratch to notes in other. The lists are not equal, so both run. The lines end under main-2, which no layout shows, and channels is empty for both worlds. The same loss comes with equal lists in two configurations, one after the other, because the check sees only one configuration.; ver-2: A shared pane misses the renames of a layout saved under a new name when another layout with the same list comes first by name. ARIA uses aaa and BRYN uses mine, both with the output talk of worlds = ["*"]. Another client of the device renames talk to chat in mine and saves it as night for BRYN. The shared owner takes aaa, its first name, as the layout that night started from. The step names mine, so path gives nothing. BRYN shows an empty chat, and its lines stay under talk. With zzz in place of aaa it works. |
+| R-45 | 8 | 9 | blocker | in-change | wrong-behaviour | ["path","crates/mu-model/src/configure.rs",106] | resolved | resolved in round 9 from fixed b2957154ebcc693263c95dbbec8fb6a271e10e75 | 8 |  |  | ver-1: A shared pane swaps two times, and so goes back, when two layouts make the same rename but their whole lists of renames differ. ARIA uses mine and BRYN uses other, both with the output main-2 of worlds = ["*"]. One configuration brings main-2 to channels in mine, and main-2 to channels plus scratch to notes in other. The lists are not equal, so both run. The lines end under main-2, which no layout shows, and channels is empty for both worlds. The same loss comes with equal lists in two configurations, one after the other, because the check sees only one configuration.; ver-2: A shared pane misses the renames of a layout saved under a new name when another layout with the same list comes first by name. ARIA uses aaa and BRYN uses mine, both with the output talk of worlds = ["*"]. Another client of the device renames talk to chat in mine and saves it as night for BRYN. The shared owner takes aaa, its first name, as the layout that night started from. The step names mine, so path gives nothing. BRYN shows an empty chat, and its lines stay under talk. With zzz in place of aaa it works. |
+| R-46 | 9 | 9 | blocker | in-change | wrong-behaviour | ["path","crates/mu-tui/src/arrange.rs",569] |  |  |  |  | severity? should-fix 0.89 | The message of a pick key with no block shows the raw key name, so the last row can name the key `plus` as `plus`. With `"plus" = "arrange-pick-22"` in `[keys.arrange]` and the layout `default`, a press of + shows `plus is no block of the screen`. The message of an unbound Enter already uses shown_key, and this one does not. |
+| R-47 | 9 | 9 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"The marks and the last row show the keys of the arrange keymap"] |  |  |  |  |  | the requirement 'The marks and the last row show the keys of the arrange keymap' is PARTIAL: The three scenarios hold and have tests. The code breaks the sentence "The last row SHALL name each key of the mode by its key name, and the key `plus` as `+`." Input: `"plus" = "arrange-pick-22"` in `[keys.arrange]`, the layout `default`, and a press of + in arrange mode. The last row shows `plus is no block of the screen` (ver-1). |
 
 ## Reviewed files
 
@@ -468,26 +481,26 @@ None.
 | crates/mu-config/tests/rename.rs | 3d14dac7e8a7887c4b28a2c7366473cab4ba7d95 | sha256:7bf4b2fca9744a89dfcf227e907c904474cf2a88e499f91c86129fdaa3093431 |
 | crates/mu-model/src/calls.rs | 301f104f8f4448ea12857a41e1b720d97a578814 | sha256:b3a21210b76eb94b2177b9c6960067d5a002775d102a86197baabd38e5e8f512 |
 | crates/mu-model/src/commands.rs | c3a5a54bc7b5e90207569cbfbcc4863d159ba9ad | sha256:fe4b1236c7f1e462373f5df6cfc863365cc5903c21963cedee1f4c616d0dd2fd |
-| crates/mu-model/src/configure.rs | 90824db775b578a079d98d491b416206a179f520 | sha256:0e83c3d62793fba1b49438a46ad25917e827d4dc5c6ee2d90cf1c6fa5500298a |
+| crates/mu-model/src/configure.rs | 3477670a2eeabd263169706afd2f9f9ff3ff0cba | sha256:6b010bf073bc2484ed36349e3ed14317ea3c42cecf1f7b96b27f6d21f8f49786 |
 | crates/mu-model/src/core.rs | d0640b59c732b26e90ff2be47861ab00a7b47ab9 | sha256:19142728d65db0836bc18b7748740755023d01140d27b6344864470bbfba95b8 |
 | crates/mu-model/src/edge.rs | e0dcee371ec3887526ffc88d5de6355b72b9b0a7 | sha256:3706c0745513d207e852b67d0a78d38fae332082b0e61b0d295593775a7c6695 |
 | crates/mu-model/src/input.rs | a38526dcba4b929222427269ebb5242aa96c60c4 | sha256:2b2fe9c5a44fb728e7a08be0cce405a5e5767011fd2a36cdb5461bef1ecc68b7 |
 | crates/mu-model/src/layouts.rs | 1ca0e11a07382f1f6acbc8b49843024d80c69c4c | sha256:642bf941bf1bde2b4a326c918634b925bb98c2f5a16844a18417c48063f9e6ff |
 | crates/mu-model/src/lib.rs | 0a6e8665e8d62b230a248bd6d031d42df69a084d | sha256:55ec6b7989d433dca83e6cb674288ecb1926d5b47fd4be0569b1226e62b6f100 |
-| crates/mu-model/src/server.rs | 4e33e8e8288d1f942bf1fb61fed15169e7c5b740 | sha256:2bb14853bcf01a6d61bf73b0b371cbad0040156b41440c2ae2adeaae7b0ca3db |
+| crates/mu-model/src/server.rs | 666aa6fa70c6dc56abf62d010786d377505a95be | sha256:6cbc127d32604f6bb51c7288894d8c45295f9858ed522590e54204b69e669f75 |
 | crates/mu-model/src/state.rs | be94b86572741d61c122cb693cb29df269115a57 | sha256:9c3548335d532226c935a991d5943e5a57220a9b70920e5417c5e890ebc4bf31 |
-| crates/mu-model/src/state/layout_set.rs | 18b82b6698641f5991855f74018d44059aab5160 | sha256:48166b7a111260ce6d30806320cfb514d3267dc26a088e3742b430167f251e5e |
+| crates/mu-model/src/state/layout_set.rs | 17973982d3f7bc8ff6bc16596afc200b4f67d34b | sha256:40284eccecd4705a24154fdacff7be2411a20c77aaabea0476faa139fe1d8566 |
 | crates/mu-model/src/state/layout_writes.rs | 8fb38eddf6cd799cf7c8c5cc671aa20e733af1b8 | sha256:62656288427115a5fbe017fcc60de84b70dff7271fafd6e82613a6842cd2c8de |
 | crates/mu-model/src/state/lines.rs | 2c1da78846fd4facbdec6d4cbce6e0059951ca38 | sha256:a8a5b2cd3db537ceb035db48e042bb4d43ca5805e4eab8ca92ad3d06f52608ca |
 | crates/mu-model/src/state/notices.rs | bd1296ed9cd257fa7b3292457234e259291705b3 | sha256:39fdb96198a5acd8560e026932e673fdd30cfd5c51cd9a101c907bb77781845a |
-| crates/mu-model/src/state/renames.rs | dcb0f6db50e726002c2af89a281c87e28122b96a | sha256:61e5db6cfed3bc029c10e9a8cab61beffd674839960449f17c5d72f40a75b353 |
+| crates/mu-model/src/state/renames.rs | ce277b60aff9288ba78fd98d719aa6d5679713bc | sha256:bdd31e83c2a959c6cdbd240abff697bc87669e8638e8a0c186dcce97276f2ea4 |
 | crates/mu-model/src/state/streams.rs | ee245c94b90fe87a1adf8f089b46bc8f574eac65 | sha256:d374424eefd7ccc63b20e4275bbab3294659982fcfb1ce446d76a2e26f654624 |
 | crates/mu-model/src/state/tabs.rs | 8ed776c449f7ced5d98c5c59022f8ff5996b0174 | sha256:3e7442b5e59c0c8c95aaf6756c76868f456acda0dab0cb075d7f80de09fa17a1 |
 | crates/mu-model/tests/changes.rs | 8991b6345de351e0b77eefdee76879d70479e374 | sha256:ec7208a9aba126731b5d6798fcc59c404e4fc3db06e2150edb7527ee5bc9b593 |
 | crates/mu-model/tests/commands.rs | 0853b4e3aa54265abfef58e2ba5ab77e813703ea | sha256:a9460a3146fe4fe939ef79d6224cff5715f7ebbf195d5e17ff74474743153604 |
 | crates/mu-model/tests/layout_edit.rs | f88016e76468d4a8a3c709004c5357c7ea870f5a | sha256:9a9e25a1763d1bc7f62c2a624188731814069362d6e6322371b762970cc07c4d |
 | crates/mu-model/tests/layout_writes.rs | 412068d08502ccd786d69498fad463cadec59373 | sha256:a92e689362a5111f8a3ca859f88ab28ed1ec97233ac05775920336e16ca17882 |
-| crates/mu-model/tests/rename.rs | b461a660e8a134ce23a192e038a2f40471d6aea5 | sha256:2b4402cf0aa826ddea40c1ec819f4310a1b6c8580882e01af6368e2b8f546908 |
+| crates/mu-model/tests/rename.rs | c13c72d07f851b532ba1728bd3d73ec2beddfde5 | sha256:f7588db97bead07e92c5556d1b09017f62a00242f24de00100bcbc224b8d912e |
 | crates/mu-model/tests/seen.rs | 25f8356d045ddb90bdb315657ce5fc1349084556 | sha256:2f241b580b759764609db1a0baa821229c5a953b96f6a839fd9a8158153e5962 |
 | crates/mu-model/tests/streams.rs | f8534ed07a1b66c288f25caf002ce0a172074864 | sha256:7cecf8a0762b67a05ffb06b09bee55d42dab875d80cff9e2dfd0cc4c3a29dbcc |
 | crates/mu-proto/proto/mu/v1/portal.proto | 6c98505e574cdb4152b9575148851f0c830631c6 | sha256:38dbba72dd66a489772f66c2ca59a0f0c951a0a9d901d114b4ccbe1db9d1b3e4 |
@@ -522,16 +535,16 @@ None.
 | docs/src/content/docs/guides/layouts.md | 7eae583ee1fee7f591e2e51e6840b4406bf50118 | sha256:6291e4eada31ad505ecbdd5d30d8360f2bec0dcc0e6eb39d47ebc286b2beab1c |
 | openspec/changes/block-names/.openspec.yaml | ffd4c78e827c352d24c3ed530e2a32055ef1798f |  |
 | openspec/changes/block-names/clarify.md | 118c0d2ebd7c92d2859c7e532e8bf7224f820780 |  |
-| openspec/changes/block-names/design.md | 228c60e535cc3e680b6f984f8a472b5cb84aec01 |  |
+| openspec/changes/block-names/design.md | 615930be4b67a1ab172e8b86b03f5ffe342d2ed2 |  |
 | openspec/changes/block-names/explore.md | 5d0180cf23a360ce311389b03023c4be6464cbcc |  |
 | openspec/changes/block-names/proposal.md | d3055a5654f8a31529faaba58f380abaa98156f7 |  |
 | openspec/changes/block-names/specs/client-config/spec.md | 4886a693ceb45680b73422a415c1680e256d9ac5 |  |
-| openspec/changes/block-names/specs/client-layout/spec.md | e847b6a851943beb78e0a0a9127942496c791bbb |  |
+| openspec/changes/block-names/specs/client-layout/spec.md | ecf59641587f5e9cb1380abb6a115ab37bb760ce |  |
 | openspec/changes/block-names/specs/config-store/spec.md | 4381fdd140fe42545bd206bf8c308993ef67d6b3 |  |
 | openspec/changes/block-names/specs/entry-view/spec.md | ebe7082cf96a07cc73b2ea5bbdf4fd40077bf13d |  |
 | openspec/changes/block-names/specs/key-sequences/spec.md | 5be52a8862d09040b1f48c1db2f5f421333fd54f |  |
 | openspec/changes/block-names/specs/layout-editing/spec.md | 0771c9c1402ca8152685583071d37ab0fe9cdf9f |  |
-| openspec/changes/block-names/tasks.md | sha256:df80fb8c35a590a2bef3b3b25da42c46fb0ab7475a75ce80e1825fa955a355d1 |  |
+| openspec/changes/block-names/tasks.md | sha256:7c41ac24bc9a2f10d6efe66907cfceca50c225209c8eca788dcb00b982d723e2 |  |
 | openspec/review.json | absent |  |
 
 ## Plan review (2026-12-22)
