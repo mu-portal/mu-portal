@@ -36,7 +36,7 @@ WHEN the user runs `/block-rename <id> <name>` for a block on the screen, the cl
 - **THEN** the screen shows a warning line that contains `side`, and the client asks the server for no save
 
 ### Requirement: A rename keeps what a pane shows
-WHEN an output with no `show` is renamed, the client SHALL leave `show` unset if the old name is `main-` and a number. Otherwise it SHALL write `show` with the old name, and for the old name `main` with `main` and `notices`.
+WHEN an output with no `show` is renamed, the client SHALL leave `show` unset if the old name is `main-` and a number. Here the number is 2 or more. Otherwise it SHALL write `show` with the streams that the old name gave, before it looks for a leftover table.
 
 #### Scenario: A name that mu gave
 - **GIVEN** the layout in use holds the lines `output`, `editor below main` and `output as main-2 right of main`
@@ -70,6 +70,17 @@ A table of the new name that no line places is a leftover. WHEN a block with no 
 - **THEN** `/plan-show` shows `show = ["pages"]` for `channels`
 - **AND** the screen shows a line that contains `channels`
 
+#### Scenario: A chosen name onto a leftover
+- **GIVEN** the layout in use holds the lines `output` and `output as notices right of main`, and a leftover `[outputs.alerts]` with `show = ["chan-*"]`
+- **WHEN** the user runs `/block-rename notices alerts`
+- **THEN** `/plan-show` shows `show = ["notices"]` for `alerts`
+- **AND** the screen shows a line that contains `alerts`
+
+#### Scenario: The output main onto a leftover
+- **GIVEN** the layout in use holds the line `output`, and a leftover `[outputs.game]` with `show = ["chan-*"]`
+- **WHEN** the user runs `/block-rename main game`
+- **THEN** `/plan-show` shows `show = ["main", "notices"]` for `game`
+
 ### Requirement: A bad or taken name renames nothing
 IF the new name is not a good block id, or another block on the screen has it, or the layout rules refuse the result, THEN the rename SHALL change nothing and SHALL show the reason. A new name that is the old name, also in another case, SHALL change nothing with no notice.
 
@@ -92,6 +103,11 @@ IF the new name is not a good block id, or another block on the screen has it, o
 - **GIVEN** the layout in use holds the lines `output`, `editor below main` and `output as main-2 right of main`
 - **WHEN** the user runs `/block-rename main-2 MAIN-2`
 - **THEN** the client asks the server for no save
+
+#### Scenario: The same name that the player chose
+- **GIVEN** the layout in use holds the lines `output` and `output as notices right of main`, with no table
+- **WHEN** the user runs `/block-rename notices NOTICES`, and then `/block-rename main MAIN`
+- **THEN** the client asks the server for no save, and `/plan-show` shows no table
 
 ### Requirement: Arrange mode renames the picked block
 In arrange mode, with a block of the screen picked, `arrange-rename`, with the default key `,`, SHALL open a text line in the last row for its new name. An accepted name SHALL rename the block on the screen as `/block-rename` does, as one step of the undo list, with no save. The block SHALL stay picked.
@@ -148,7 +164,7 @@ The text line of `arrange-show` SHALL list the names of the streams of the lines
 - **THEN** the list holds 64 names, and not the first one
 
 ### Requirement: The text line of arrange mode takes the text keys
-WHILE a text line of arrange mode is open, each key that types a character SHALL add it to the line, and the editor entries of `[keys]` SHALL edit it. `editor-send`, with the default key Enter, SHALL accept it. `arrange-save` SHALL accept it and then save. `arrange-cancel` SHALL close only the line. No key SHALL reach an editor.
+WHILE a text line of arrange mode is open, each key that types a character SHALL add it to the line, also if the arrange context binds it, and the editor entries of `[keys]` SHALL edit it. `editor-send`, with the default key Enter, SHALL accept it. A key of `arrange-save` that types no character SHALL accept it and then save. Such a key of `arrange-cancel` SHALL close only the line. No key SHALL reach an editor.
 
 #### Scenario: Letters are text
 - **GIVEN** the line of `arrange-rename` is open on `side`, and it is empty
@@ -170,6 +186,16 @@ WHILE a text line of arrange mode is open, each key that types a character SHALL
 - **WHEN** the user presses Ctrl+S
 - **THEN** arrange mode is on, the line is open, and the client asked for no save
 
+#### Scenario: A bound letter is text
+- **GIVEN** `[keys.arrange]` holds `"s" = "arrange-save"` and `"q" = "arrange-cancel"`, and the line of `arrange-rename` is open and empty
+- **WHEN** the user types `sq`
+- **THEN** the line holds `sq`, and arrange mode is on
+
+#### Scenario: Enter bound to save
+- **GIVEN** `[keys.arrange]` holds `"enter" = "arrange-save"`, and the line of `arrange-rename` is open with `side`
+- **WHEN** the user presses Enter
+- **THEN** the block has the name `side`, arrange mode is off, and the client asked for one save
+
 ### Requirement: A placed new block stays picked
 WHEN arrange mode places a block that was not on the screen, that block SHALL stay picked. WHILE a new block is picked and not yet placed, `arrange-rename` and `arrange-show` SHALL open no line, and the last row SHALL say to place the block first.
 
@@ -184,7 +210,7 @@ WHEN arrange mode places a block that was not on the screen, that block SHALL st
 - **THEN** no text line opens, and the last row contains `place`
 
 ### Requirement: The last row names the layout
-The last row of arrange mode SHALL show the name of the layout on the screen after `ARRANGE`. On a screen too narrow for it, the row SHALL drop the name before the parts of save and cancel.
+The last row of arrange mode SHALL show the name of the layout on the screen after `ARRANGE`. On a screen too narrow for the row, the client SHALL drop the undo part first and the name second.
 
 #### Scenario: The built-in layout
 - **GIVEN** the layout `default` is in use
@@ -419,3 +445,169 @@ WHEN arrange mode starts while a drag of a border is on, the client SHALL first 
 - **GIVEN** the client of the scenario "The mode starts during a drag"
 - **WHEN** the user presses Esc
 - **THEN** arrange mode is off, and the divider is in column 51
+
+### Requirement: The default marks skip the movement letters
+By default, the arrange context SHALL bind the 21 letters from `a` to `z` without `h`, `j`, `k`, `l` and `w`, in the order of the alphabet, to `arrange-pick-1` to `arrange-pick-21`. The entries `arrange-pick-22` to `arrange-pick-26` SHALL have no default key.
+
+#### Scenario: A movement letter is no mark
+- **GIVEN** the layout `default` is in use, and arrange mode is on
+- **WHEN** the user presses `h`
+- **THEN** no block is picked, and the last row starts with ` ARRANGE`
+
+#### Scenario: The mark of the eighth block
+- **GIVEN** the layout in use holds the lines `output`, `output as b right of main`, `output as c right of b`, `output as d right of c`, `output as e right of d`, `output as f right of e`, `output as g right of f` and `editor at bottom`
+- **WHEN** the user presses Alt+L, and then `i`
+- **THEN** the editor shows the badge `I`
+- **AND** the last row starts with ` I editor`
+
+#### Scenario: The two sides of w
+- **GIVEN** a client with the built-in keys
+- **WHEN** a reader takes the keys of `arrange-pick-18` and `arrange-pick-19`
+- **THEN** they are `v` and `x`
+
+### Requirement: The last row of arrange mode names the state and its keys
+WHILE arrange mode is on, the last row SHALL hold a label, then parts of keys and a word, joined by ` · `. With no pick: `ARRANGE` and the layout name; `mark pick`, add, save as, save, cancel. With a picked block of the screen: its mark and id; move, `mark onto`, name, shows (outputs only), size, hide, drop. With a second block: both blocks; side, stack, drop.
+
+#### Scenario: The row with no pick
+- **GIVEN** the layout `default` is in use
+- **WHEN** the user presses Alt+L
+- **THEN** the last row is ` ARRANGE default  mark pick · + add · w save as · ctrl+s save · esc cancel`
+
+#### Scenario: The row of a pick
+- **GIVEN** the layout in use holds the lines `output`, `tabs above main`, `editor below main`, `statusline below editor` and `output as notices right of main, 30%`, with the table `outputs.main` of `show = ["main"]`, in a terminal of 80 columns and 24 rows, and arrange mode is on
+- **WHEN** the user presses `c`
+- **THEN** the last row is ` C notices  h/j/k/l move · , name · . shows · </> size · - hide · esc drop`
+
+#### Scenario: The row of a second block
+- **GIVEN** the layout in use holds the lines `output`, `tabs above main`, `editor below main`, `statusline below editor` and `output as notices right of main, 30%`, with the table `outputs.main` of `show = ["main"]`, in a terminal of 80 columns and 24 rows, and arrange mode is on
+- **WHEN** the user presses `d` and `b`
+- **THEN** the last row is ` D editor → B main  h/j/k/l side · = stack · esc drop`
+
+#### Scenario: A removed movement letter
+- **GIVEN** `clients/global.toml` holds `[keys.arrange]` with `"h" = "none"`, the layout `default` is in use, and arrange mode is on
+- **WHEN** the user presses `a`
+- **THEN** the last row contains `left/j/k/l move`
+
+### Requirement: The last row shows the undo, the list of blocks and a refused change
+WHILE the undo list of the mode holds a step and no block is picked, the last row SHALL hold the part of `editor-undo` before the part of save. WHILE the list of `arrange-add` shows, the row SHALL hold the label `ADD`, one part for each block of the list with its mark and its name, and the part of cancel. With a new block picked, the parts SHALL be `mark onto` and drop. After a refused change, the row SHALL show only the reason, in the style `notice-warning`, until the next key or click.
+
+#### Scenario: The undo part
+- **GIVEN** the layout `default` is in use, arrange mode is on, the terminal has 100 columns, and the user hid the tabs with `a` and `-`
+- **WHEN** the client draws the screen
+- **THEN** the last row is ` ARRANGE default  mark pick · + add · ctrl+z undo · w save as · ctrl+s save · esc cancel`
+- **WHEN** the user presses Ctrl+Z
+- **THEN** the last row does not contain `undo`
+
+#### Scenario: The list of blocks
+- **GIVEN** `clients/layouts/bare.toml` holds `place = ["output", "editor below main"]`, the layout `bare` is in use, and arrange mode is on
+- **WHEN** the user presses `+`
+- **THEN** the last row is ` ADD  C tabs · D output · E editor · F statusline · esc cancel`
+
+#### Scenario: A new block
+- **GIVEN** the client of the scenario "The list of blocks"
+- **WHEN** the user presses `f`
+- **THEN** the last row is ` F statusline  mark onto · esc drop`
+
+#### Scenario: A block of the list with no key
+- **GIVEN** `clients/global.toml` holds `[keys.arrange]` with `"c" = "none"`, and the client of the scenario "The list of blocks" otherwise
+- **WHEN** the user presses `+`
+- **THEN** the last row contains ` tabs · D output`
+
+#### Scenario: The reason of a refused change
+- **GIVEN** the layout `default` is in use, arrange mode is on, and `COLORTERM` is `truecolor`
+- **WHEN** the user presses `c`, `b` and `=`
+- **THEN** the last row contains `editor`, and it does not contain `ARRANGE`
+- **AND** the cells of the reason have the foreground color red 229, green 192 and blue 123
+- **WHEN** the user presses Esc
+- **THEN** the last row does not contain the reason
+
+### Requirement: The last row of arrange mode fits the screen
+IF the last row is wider than the screen, THEN the client SHALL drop whole parts until the row fits, and SHALL keep the parts of save and cancel. With no pick, it SHALL drop the undo part, then the name of the layout. With a pick, it SHALL drop `mark onto` first. After that it SHALL drop the last part first. With the default keys, each form of the row SHALL fit a screen of 80 columns.
+
+#### Scenario: A narrow screen with no pick
+- **GIVEN** the layout `default` is in use, in a terminal of 40 columns and 24 rows
+- **WHEN** the user presses Alt+L
+- **THEN** the last row is ` ARRANGE  ctrl+s save · esc cancel`
+
+#### Scenario: A narrow screen with a pick
+- **GIVEN** the layout `default` is in use, in a terminal of 40 columns and 24 rows, and arrange mode is on
+- **WHEN** the user presses `a`
+- **THEN** the last row is ` A tabs  h/j/k/l move · esc drop`
+
+#### Scenario: The row at its own width
+- **GIVEN** the layout `default` is in use, in a terminal of 74 columns and 24 rows
+- **WHEN** the user presses Alt+L
+- **THEN** the last row is ` ARRANGE default  mark pick · + add · w save as · ctrl+s save · esc cancel`
+
+#### Scenario: One column under the width of the row
+- **GIVEN** the layout `default` is in use, in a terminal of 73 columns and 24 rows
+- **WHEN** the user presses Alt+L
+- **THEN** the last row is ` ARRANGE  mark pick · + add · w save as · ctrl+s save · esc cancel`
+
+#### Scenario: The undo part goes first
+- **GIVEN** the layout `default` is in use, in a terminal of 80 columns and 24 rows, arrange mode is on, and the user hid the tabs with `a` and `-`
+- **WHEN** the client draws the screen
+- **THEN** the last row is ` ARRANGE default  mark pick · + add · w save as · ctrl+s save · esc cancel`
+
+#### Scenario: A pick at 80 columns
+- **GIVEN** the layout `default` is in use, in a terminal of 80 columns, and arrange mode is on
+- **WHEN** the user picks the output
+- **THEN** the last row holds `, name` and `. shows`, and not `mark onto`
+
+### Requirement: The marks and the last row show the keys of the arrange keymap
+The mark of the block in slot N, in the order of the screen, SHALL be the first key bound to `arrange-pick-N`. The mark SHALL be the key name in uppercase, such as `A` or `F2`. A block whose slot has no key and no wheel step SHALL show no mark. The last row SHALL name each key of the mode by its key name, and the key `plus` as `+`.
+
+#### Scenario: A rebound pick key moves the mark
+- **GIVEN** `clients/global.toml` holds `[keys.arrange]` with `"f2" = "arrange-pick-1"` and `"a" = "none"`, and the layout `default` is in use
+- **WHEN** the user presses Alt+L
+- **THEN** the tabs show the badge `F2`
+
+#### Scenario: The last row follows a rebind
+- **GIVEN** `clients/global.toml` holds `[keys.arrange]` with `"s" = "arrange-save"` and `"ctrl+s" = "none"`, and the layout `default` is in use
+- **WHEN** the user presses Alt+L
+- **THEN** the last row contains `s save`
+- **AND** the last row does not contain `ctrl+s`
+
+#### Scenario: The plus key
+- **GIVEN** the layout `default` is in use
+- **WHEN** the user presses Alt+L
+- **THEN** the last row contains `+ add`, and it does not contain `plus`
+
+### Requirement: A wheel step names a mark or a part that has no key
+IF `arrange-pick-N` has no key and has a wheel step, THEN the mark of slot N SHALL be the name of its first wheel step in uppercase. IF an entry of a part of the last row has no key and has a wheel step, THEN the part SHALL show the name of that step. A part whose entries have neither SHALL be left out.
+
+#### Scenario: A pick slot bound to a wheel step
+- **GIVEN** `clients/global.toml` holds `[keys.arrange]` with `"wheel-up" = "arrange-pick-1"` and `"a" = "none"`, and the layout `default` is in use
+- **WHEN** the user presses Alt+L
+- **THEN** the tabs show the badge `WHEEL-UP`
+- **AND** the last row does not contain `no key`
+
+#### Scenario: A part bound to a wheel step
+- **GIVEN** `clients/global.toml` holds `[keys.arrange]` with `"wheel-down" = "arrange-save"` and `"ctrl+s" = "none"`, and the layout `default` is in use
+- **WHEN** the user presses Alt+L
+- **THEN** the last row contains `wheel-down save`
+
+### Requirement: A new layout with a taken name waits for a confirmation
+IF a save makes a new layout, and a layout with that name exists on the server, THEN the server SHALL keep that layout and the choice of the device. The client SHALL put its layouts back, and SHALL show the warning `a layout named <name> exists. Do the same again to replace it, or use /layout-save <name>`. This SHALL hold for a change of a built-in layout, and for `/layout-save` with a name that is not the one of the layout on the screen.
+
+#### Scenario: A change of a built-in layout
+- **GIVEN** `clients/layouts/laptop.toml` holds the lines `output` and `editor below main`, and `mu client --device laptop` shows the layout `default`
+- **WHEN** the user runs the command `/block-hide tabs`
+- **THEN** the screen shows the tabs, and a warning that contains `a layout named laptop exists`
+- **AND** `clients/layouts/laptop.toml` still holds its two lines, and no file `clients/devices/laptop.toml` exists
+
+#### Scenario: A save under a taken name
+- **GIVEN** the server has the layout file `evening`, and the client shows the layout `default`
+- **WHEN** the user runs the command `/layout-save evening`
+- **THEN** a warning contains `a layout named evening exists`, and the file is as before
+- **AND** the layout of the screen is still `default`
+
+#### Scenario: A save under the name on the screen
+- **GIVEN** the client shows the player layout `evening`
+- **WHEN** the user runs the command `/layout-save evening`
+- **THEN** the server takes the save, and no warning comes
+
+#### Scenario: The end of arrange mode
+- **GIVEN** the server has the layout file `laptop`, the client of the device `laptop` shows `default`, and arrange mode is on with a moved block
+- **WHEN** the user presses Ctrl+S
+- **THEN** arrange mode is off, the layout `default` holds its own lines, and the warning names `laptop`

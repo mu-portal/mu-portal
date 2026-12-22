@@ -13,7 +13,7 @@ This change is tracked by issue #740, in Phase 2. It follows arrange mode (#726)
 - Arrange mode gets three text lines: `,` names the picked block, `.` sets the streams that the picked output shows, and `w` saves the layout under a new name.
 - The `.` line lists the streams of the lines that the client got, and Tab completes them.
 - A block that arrange mode just placed stays picked.
-- The last row of arrange mode shows the name of the layout.
+- The last row of arrange mode shows the name of the layout. On a narrow screen it drops the undo part first, then the name.
 - **BREAKING** The default key of `arrange-save` is Ctrl+S, no longer Enter. Enter only accepts a text line.
 - **BREAKING** `w` no longer picks a pane, so 21 letters pick panes, and the marks after `v` move by one letter.
 - The API gets the renames of a save, and the server passes them to the other clients. No stored file gets a new field.
@@ -72,6 +72,7 @@ None.
 - `layout-editing`: the block-rename command, the text lines of arrange mode, the save key and the last row.
 - `client-layout`: the lines, tabs, text and focus of a renamed block.
 - `client-config`: the keymap scenarios that leave arrange mode, for the new save key.
+- `entry-view` and `key-sequences`: the scenarios that name Enter as the save key.
 - `config-store`: the renames of `SaveLayout`, the rename of `EditLayout` and `mu layout block-rename`.
 
 ## Impact
