@@ -607,10 +607,10 @@ fn refused(answer: Answer) -> (Vec<String>, Option<String>) {
     }
 }
 
-/// The span of one call of the method of `spec` by `caller`. The handler records `mu.world` and
-/// the status where they apply, and a search records its two counts and whether it read the index. A span
-/// drops a field that this function does not declare. A failed call also records the name of its
-/// Connect error code, never its message.
+/// The span of one call of the method of `spec` by `caller`. The handler records `mu.world`, and a
+/// search records its two counts and whether it read the index. [`failed`] records the status and
+/// the name of the Connect error code of a failed or refused call, never its message. A span drops
+/// a field that this function does not declare.
 pub(crate) fn call_span(spec: Spec, caller: Option<Caller>) -> Span {
     let (service, method) = (spec.service(), spec.method());
     tracing::info_span!(
@@ -864,6 +864,14 @@ fn change_of(change: Option<EditChange>) -> Result<Change, ConnectError> {
         Some(EditChange::Rename(rename)) => {
             rename_of(&rename).map(|(from, to)| Change::Rename(from, to))
         }
+    }
+}
+
+/// Records the world `text` in the current span. A text that is no world id, such as the name of a
+/// game, records nothing.
+fn mark_world(text: &str) {
+    if let Ok(world) = text.parse::<WorldId>() {
+        Span::current().record("mu.world", tracing::field::display(&world));
     }
 }
 
@@ -1457,6 +1465,7 @@ impl proto::LayoutService for PortalApi {
     ) -> ServiceResult<proto::SaveLayoutResponse> {
         traced(&ctx, async {
             let request = request.to_owned_message();
+            mark_world(&request.key);
             let device = (!request.device.is_empty()).then_some(request.device.as_str());
             let key = (!request.key.is_empty()).then_some(request.key.as_str());
             let from = SaveFrom {
@@ -1494,6 +1503,7 @@ impl proto::LayoutService for PortalApi {
     ) -> ServiceResult<proto::EditLayoutResponse> {
         traced(&ctx, async {
             let request = request.to_owned_message();
+            mark_world(&request.world);
             let change = change_of(request.change)?;
             let device = (!request.device.is_empty()).then_some(request.device.as_str());
             let world = (!request.world.is_empty()).then_some(request.world.as_str());
@@ -1526,6 +1536,7 @@ impl proto::LayoutService for PortalApi {
         request: ServiceRequest<'_, proto::UseLayoutRequest>,
     ) -> ServiceResult<proto::UseLayoutResponse> {
         traced(&ctx, async {
+            mark_world(request.key);
             let key = (!request.key.is_empty()).then_some(request.key);
             self.store
                 .use_layout(request.device, request.name, key)
@@ -1548,9 +1559,9 @@ impl proto::WorldService for PortalApi {
         request: ServiceRequest<'_, proto::AddWorldRequest>,
     ) -> ServiceResult<proto::AddWorldResponse> {
         traced(&ctx, async {
+            mark_world(request.world);
             let request = add_request(request.to_owned_message())?;
             let world = request.id().clone();
-            Span::current().record("mu.world", tracing::field::display(request.id()));
             let recipe = Arc::clone(&self.recipe);
             let done = self
                 .store
@@ -1916,6 +1927,8 @@ mod tests {
     use mu_core::{EventKind, MemoryJournal, NewEvent, Source};
 
     use super::*;
+    use crate::access::Scope;
+    use crate::test_api::{Logs, Parts, TestApi};
 
     fn append(journal: &MemoryJournal, text: &str) {
         journal
@@ -2200,5 +2213,79 @@ mod tests {
                 .unwrap_or("")
                 .contains("the disk is full")
         );
+    }
+
+    /// The one line of `logs` for the end of the span of `call`.
+    fn span_of_call(logs: &Logs, call: &str) -> String {
+        let spans = logs.with(&format!("otel.name=\"mu.v1.{call}\""));
+        let [span] = spans.as_slice() else {
+            panic!("{call}: {spans:?}");
+        };
+        span.clone()
+    }
+
+    #[tokio::test]
+    async fn each_refused_write_marks_its_span_with_the_world() {
+        let logs = Logs::default();
+        let _here = tracing::dispatcher::set_default(&logs.dispatch());
+        let parts = Parts::new(ImagesMode::Off, 16);
+        let api = TestApi::serve(parts, Images::new(None), Some(Scope::Owner));
+        let world = || "alpha/aria".to_owned();
+        let layouts = api.client(proto::LayoutServiceClient::new);
+        // The first rename has no names.
+        let save = proto::SaveLayoutRequest {
+            key: world(),
+            renames: vec![proto::Rename::default()],
+            ..Default::default()
+        };
+        layouts.save_layout(save).await.unwrap_err();
+        // The edit has no change.
+        let edit = proto::EditLayoutRequest {
+            world: world(),
+            ..Default::default()
+        };
+        layouts.edit_layout(edit).await.unwrap_err();
+        // The request has no device.
+        let choice = proto::UseLayoutRequest {
+            key: world(),
+            ..Default::default()
+        };
+        layouts.use_layout(choice).await.unwrap_err();
+        let add = proto::AddWorldRequest {
+            world: world(),
+            port: Some(70_000),
+            ..Default::default()
+        };
+        api.client(proto::WorldServiceClient::new)
+            .add_world(add)
+            .await
+            .unwrap_err();
+        for call in [
+            "LayoutService/SaveLayout",
+            "LayoutService/EditLayout",
+            "LayoutService/UseLayout",
+            "WorldService/AddWorld",
+        ] {
+            let span = span_of_call(&logs, call);
+            assert!(span.contains("mu.world=alpha/aria"), "{call}: {span}");
+        }
+    }
+
+    #[tokio::test]
+    async fn a_layout_of_a_game_has_no_world_in_its_span() {
+        let logs = Logs::default();
+        let _here = tracing::dispatcher::set_default(&logs.dispatch());
+        let parts = Parts::new(ImagesMode::Off, 16);
+        let choice = proto::UseLayoutRequest {
+            key: "alpha".to_owned(),
+            ..Default::default()
+        };
+        TestApi::serve(parts, Images::new(None), Some(Scope::Owner))
+            .client(proto::LayoutServiceClient::new)
+            .use_layout(choice)
+            .await
+            .unwrap_err();
+        let span = span_of_call(&logs, "LayoutService/UseLayout");
+        assert!(!span.contains("mu.world"), "{span}");
     }
 }
