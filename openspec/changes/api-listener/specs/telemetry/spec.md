@@ -3,7 +3,7 @@
 ## ADDED Requirements
 
 ### Requirement: An API span names its listener and its scope
-The span of each API call SHALL carry `mu.listener`, the listener that the call came through, and `mu.scope`, the scope of its caller. The value of `mu.listener` for the Unix socket SHALL be `unix`. The values of `mu.scope` SHALL be `read`, `play` and `owner`.
+The span of each API call with a caller SHALL carry `mu.listener`, the listener that the call came through, and `mu.scope`, the scope of its caller. The value of `mu.listener` for the Unix socket SHALL be `unix`. The values of `mu.scope` SHALL be `read`, `play` and `owner`.
 
 #### Scenario: A call on the Unix socket
 - **GIVEN** a server with the fake world `alpha/aria` that exports to a fake collector
@@ -29,6 +29,7 @@ WHEN the server refuses a call because the scope of its caller is too low, the s
 - **WHEN** the client calls `Send` for `alpha/aria` with the text `marker-4b7d`
 - **THEN** the log holds one warning, with `mu.v1.PlayService`, `Send`, the listener and `read`
 - **AND** the log does not hold `marker-4b7d`
+- **AND** the span named `mu.v1.PlayService/Send` has no `mu.world`
 
 #### Scenario: An allowed call writes no warning
 - **GIVEN** a test that reads the log of an API whose caller has the scope `read`
@@ -38,7 +39,7 @@ WHEN the server refuses a call because the scope of its caller is too low, the s
 ## MODIFIED Requirements
 
 ### Requirement: A span for each API call
-The server SHALL make one span for each call of the API, named `mu.v1.<service>/<method>`. It SHALL carry `rpc.system` (`connect_rpc`), `rpc.service` and `rpc.method`. A call that names a world SHALL carry `mu.world` with the world id. A call that fails SHALL have the status `error`, and SHALL carry `rpc.connect_rpc.error_code` with the name of its Connect error code. The span of `Subscribe` SHALL cover the call up to the return of its stream. It SHALL NOT cover the life of the stream.
+The server SHALL make one span for each call of the API, named `mu.v1.<service>/<method>`. It SHALL carry `rpc.system` (`connect_rpc`), `rpc.service` and `rpc.method`. An allowed call that names a world SHALL carry `mu.world`. A call that fails SHALL have the status `error`, and SHALL carry `rpc.connect_rpc.error_code` with the name of its Connect error code. The span of `Subscribe` SHALL cover the call up to the return of its stream. It SHALL NOT cover the life of the stream.
 
 #### Scenario: The span of a Send
 - **GIVEN** a server with the fake world `alpha/aria` that exports to a fake collector

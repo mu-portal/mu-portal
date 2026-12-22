@@ -42,6 +42,7 @@ GitHub issue #296 tracks this change. The server binds one Unix socket itself, a
 - `read` sees the whole history, with the texts that the player typed and did not send.
 - `read` also sees the path of the configuration directory and of the journal, because `ListWorlds` and `GetServerStatus` report them.
 - A refusal reads `this needs the scope play, and this client has the scope read`. In the terminal client, it is a warning.
+- Each refused write of a layout loses the code in front of its message, such as `failed_precondition: `. The other refusals show the message alone already.
 - The log gets one warning for each refused call, with no limit. No caller can cause one yet, because the Unix socket gives `owner`.
 - Nobody can edit the policy. It is part of the binary.
 - Untested in the product: a caller with the scope `read` or `play`. Tests inside `mu-server` give a test listener these scopes.

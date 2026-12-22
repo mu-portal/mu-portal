@@ -47,7 +47,7 @@ The steps of a stop move out of the closure of the graceful shutdown into one fu
 
 The rule about traits holds: the project writes no trait. The trait `Listener` belongs to `axum`, and this change adds no implementation of it to the product. A TLS listener of #653 implements it, and the crate `tls-listener` shows that its handshakes can run in parallel behind this trait.
 
-Alternative: a concrete type for each listener that owns its accept loop. It repeats the stop and the caller for each one, and it gives nothing back.
+Alternative: a concrete type for each listener that owns its accept loop. It repeats the stop and the caller for each one. It allows a setting for HTTP/2 keep-alive, which `axum::serve` does not have. #43 can get the same with another loop inside `serve_on`, and the listeners stay.
 
 ### D3: The caller comes from the connection
 
@@ -92,6 +92,8 @@ Alternative: one compare of two ordered values in Rust. It is smaller by 31 crat
 
 `Refusal` in `crates/mu-client/src/error.rs` gets `PermissionDenied`, and `Code` loses it. Then `ClientError::reason` gives the sentence alone, and `on_control_error` in `crates/mu-model/src/server.rs` shows a warning, as for each other refusal. A send that the server refuses goes back to the editor, as today.
 
+The layout writes do not use `reason`. Their function `text_of` in `crates/mu-model/src/calls.rs` prints the code in front of the message. It takes `ClientError::reason` for a refusal. So each refused layout write shows the message alone, also for the older codes such as `failed_precondition`. The spec `client-connection` asks for this already. The text of a failed call and of a call with no answer stays.
+
 `PortalClient` holds one generated client for each service over the same shared connection. Its public methods do not change. The stream of the events uses the client of `ViewService`.
 
 ### D7: A stream keeps the scope of its start
@@ -102,9 +104,9 @@ If #653 removes a device or changes its scope, its listener closes the connectio
 
 ### D8: Telemetry
 
-`call_span` in `crates/mu-server/src/service.rs` takes the `RequestContext` in place of the name of the method. The context holds the `Spec` with the service and the method, and the caller. The span gets two more fields, `mu.listener` and `mu.scope`. The `call_span` of `crates/mu-client/src/telemetry.rs` takes the generated `Spec` of the call, so the two sides use the same names.
+`call_span` in `crates/mu-server/src/service.rs` takes the `Spec` of the call, with the service and the method, and the `Caller` or none. A handler reads both from its `RequestContext`, and the check reads both from the `RequestHead`. The span gets two more fields, `mu.listener` and `mu.scope`. The `call_span` of `crates/mu-client/src/telemetry.rs` takes the generated `Spec` of the call, so the two sides use the same names.
 
-No handler runs for a refused call. So the check makes the span itself, with the same function, and marks it as failed. A refusal by scope also writes one `tracing` warning with the service, the method, the listener and the scope. Names from the schema and three fixed words fill it, so no value of the request can enter it.
+No handler runs for a refused call. So the check makes the span itself, with the same function, and marks it as failed. This span has no `mu.world`, because the world is in the body, and the server did not read it. A request with no caller gets a span with `unauthenticated`, with no `mu.listener` and no `mu.scope`, and it writes no warning. Only a listener with an error in its code can cause it. A refusal by scope also writes one `tracing` warning with the service, the method, the listener and the scope. Names from the schema and three fixed words fill it, so no value of the request can enter it.
 
 The check is on the path of each call, but a call is no hot path in the sense of the page about telemetry. It gets no metric. The count of the spans with `permission_denied` gives the number of the refusals.
 
@@ -179,7 +181,7 @@ No new trait of the project, so the change adds no contract test. The change doe
 - `crates/mu-server/src/access.rs` (new) uses `Interceptor` of `connectrpc` and `ConnectInfo` of `axum`.
 - `crates/mu-server/src/access/policy.cedar` (new) and `crates/mu-server/src/access/schema.cedarschema` (new) use the crate `cedar-policy`.
 - `crates/mu-server/src/access/tests.rs` (new) uses the served API of `crates/mu-server/src/test_api.rs` (new).
-- `crates/mu-server/src/test_api.rs` (new) is the helper of `crates/mu-server/src/images/tests/call.rs`, moved out so that two test modules share it.
+- `crates/mu-server/src/test_api.rs` (new) is the helper of `crates/mu-server/src/images/tests/call.rs`, moved out so that two test modules share it. The capture `Logs` of `crates/mu-server/src/images/tests.rs` moves there too, and it reads the warnings and the spans.
 - The refusal of `permission_denied` follows the other refusals in `crates/mu-client/src/error.rs`.
 - `docs/src/content/docs/decisions/api-access.md` (new) follows the form of `docs/src/content/docs/decisions/pairing.md`.
 
@@ -190,6 +192,7 @@ No new trait of the project, so the change adds no contract test. The change doe
 - I3: A request with no caller is refused. Enforced: `crates/mu-server/src/access.rs`. Test: `a_request_with_no_caller_is_refused` in `crates/mu-server/src/access/tests.rs`.
 - I4: The caller comes from the type of the listener alone. Enforced: `crates/mu-server/src/access.rs`. Test: `a_header_does_not_raise_the_scope` in `crates/mu-server/src/access/tests.rs`.
 - I5: After a stop, the socket file is gone before the lock is free. Enforced: `crates/mu-server/src/listener.rs`. Test: none: the order of two steps in one function, which a review reads. The tests of `mu server stop` in `crates/mu-cli/tests/server_control.rs` cover that both happen.
+- I7: A `UnixSocket` that the server drops before it serves leaves no socket file. Enforced: `crates/mu-server/src/listener.rs`. Test: `a_wait_on_a_memory_journal_fails` in `crates/mu-server/tests/host.rs`.
 - I6: The warning of a refusal holds no value of the request. Enforced: `crates/mu-server/src/access.rs`. Test: `the_warning_of_a_refusal_holds_no_text` in `crates/mu-server/src/access/tests.rs`.
 
 ## Not covered
