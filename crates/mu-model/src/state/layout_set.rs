@@ -45,6 +45,9 @@ pub(crate) struct LayoutSet {
     /// The version of the file of each layout, by its name. It stands for the content that the
     /// last configuration or the last save of this client gave.
     versions: HashMap<String, LayoutVersion>,
+    /// The version of each layout that the panes of each owner last followed. An owner that
+    /// shows another layout for a while keeps it, so it still takes the renames since then.
+    followed: HashMap<(Owner, String), LayoutVersion>,
     /// The block that shows in each stack of blocks, by the first block of the stack.
     fronts: HashMap<BlockId, BlockId>,
     /// The renames that the screen holds of each layout, by its name, and that the server did not
@@ -161,6 +164,7 @@ impl LayoutSet {
             used: Layouts::default(),
             served: None,
             versions: HashMap::new(),
+            followed: HashMap::new(),
             fronts: HashMap::new(),
             ahead: HashMap::new(),
             swapped_ahead: Vec::new(),
@@ -198,6 +202,35 @@ impl LayoutSet {
     /// The version of the file of each layout, by its name.
     pub(crate) const fn versions(&self) -> &HashMap<String, LayoutVersion> {
         &self.versions
+    }
+
+    /// The version of the layout `name` that the panes of `owner` last followed.
+    pub(crate) fn followed(&self, owner: &Owner, name: &str) -> Option<&LayoutVersion> {
+        self.followed.get(&(owner.clone(), name.to_owned()))
+    }
+
+    /// Records that the panes of `owner` followed the version of the layout `name`.
+    pub(crate) fn follow(&mut self, owner: &Owner, name: &str) {
+        let key = (owner.clone(), name.to_owned());
+        match self.versions.get(name) {
+            Some(version) => self.followed.insert(key, version.clone()),
+            None => self.followed.remove(&key),
+        };
+    }
+
+    /// [`Self::follow`] for an owner with no record of the layout `name`.
+    pub(crate) fn follow_first(&mut self, owner: &Owner, name: &str) {
+        if self.followed(owner, name).is_none() {
+            self.follow(owner, name);
+        }
+    }
+
+    /// The owners whose panes took a rename of the layout `name` that the server does not have.
+    pub(crate) fn swapped_owners(&self, name: &str) -> impl Iterator<Item = Owner> {
+        let records = self.swapped_ahead.iter();
+        records
+            .filter(move |each| each.name == name)
+            .map(|each| each.owner.clone())
     }
 
     /// The id of the layout of `world`, which is on the screen. It is a new one if the name or the

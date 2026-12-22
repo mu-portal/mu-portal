@@ -420,6 +420,7 @@ impl State {
             (Write::Save(save), Ok(version)) => {
                 self.layouts
                     .confirm(save.name(), save.layout(), save.then(), version);
+                self.follow_save(save.name());
                 self.layouts
                     .took_renames(save.from().started_from(), save.from().renames().len());
                 // The last configuration is older than the save. So the next one applies whole,

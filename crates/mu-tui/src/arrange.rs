@@ -14,7 +14,7 @@ use mu_model::{Command, EditKind, LayoutInfo};
 use ratatui_textarea::CursorMove;
 use termina::event::{KeyCode, KeyEvent, MouseButton, MouseEvent, MouseEventKind};
 
-use crate::arrange_view::{Hit, overlay};
+use crate::arrange_view::{Hit, overlay, shown_key};
 use crate::editor::EditorState;
 use crate::keymap::{Chord, Keymap};
 use crate::model::{Level, Model, Release};
@@ -814,7 +814,7 @@ impl Model {
             .then(|| first_key(self.keys.keymap(KeyContext::Arrange), "arrange-save"))
             .flatten();
         if let Some(mode) = self.edits.arrange_mut() {
-            mode.message = save.map(|key| format!("press {key} to save"));
+            mode.message = save.map(|key| format!("press {} to save", shown_key(key)));
         }
         Vec::new()
     }

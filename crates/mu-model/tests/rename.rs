@@ -373,3 +373,79 @@ fn a_taken_save_leaves_no_rename_to_take_back() {
     assert_eq!(rig.pane("x"), pane);
     assert_eq!(texts(&rig, pane), ["[Public] Ann: yo"]);
 }
+
+/// The configuration `hash`, with the entry of each of `worlds`: the layout `name` at `version`,
+/// with the second pane as `pane`.
+fn entries(hash: &str, worlds: &[(&str, &str, &str, &str)]) -> GetClientConfigResponse {
+    let entries = worlds.iter().map(|&(world, name, version, pane)| {
+        let line = format!("output as {pane} right of main");
+        NamedLayout {
+            key: world.to_owned(),
+            name: name.to_owned(),
+            plan: plan(&[MINE[0], MINE[1], &line], &[(pane, &["chan-*"], &[])]).into(),
+            version: version.to_owned(),
+            steps: match version {
+                "v2" => vec![step("v1", "v2", &[("main-2", "channels")])],
+                _ => Vec::new(),
+            },
+            ..Default::default()
+        }
+    });
+    GetClientConfigResponse {
+        world_layouts: entries.collect(),
+        ..reply(hash)
+    }
+}
+
+#[test]
+fn a_world_that_left_the_list_takes_the_rename_too() {
+    let (rig, _) = two_worlds();
+    rig.line_in(ARIA, "[Public] Ann: yo", &["chan-public"]);
+    let pane = rig.pane("main-2");
+    rig.list(&[BRYN]);
+    rig.run(Command::BlockRename("main-2 channels".to_owned()));
+    rig.port.feed(Input::LayoutSaved(Ok(None)));
+    rig.list(&[ARIA, BRYN]);
+    rig.focus(ARIA);
+    assert_eq!(rig.pane("channels"), pane);
+    assert_eq!(texts(&rig, pane), ["[Public] Ann: yo"]);
+}
+
+#[test]
+fn a_world_that_leaves_the_list_in_arrange_mode_takes_the_rename_back() {
+    let (rig, _) = two_worlds();
+    rig.line_in(ARIA, "[Public] Ann: yo", &["chan-public"]);
+    let pane = rig.pane("main-2");
+    let edit = rig.core.begin_edit(EditKind::Arrange).expect("an edit");
+    let layout = renamed(&rig.layout(), "main-2", "channels");
+    rig.core
+        .show_edit(edit, layout, vec![(block("main-2"), block("channels"))]);
+    rig.list(&[BRYN]);
+    rig.list(&[ARIA, BRYN]);
+    rig.focus(ARIA);
+    assert_eq!(rig.pane("main-2"), pane);
+    assert_eq!(texts(&rig, pane), ["[Public] Ann: yo"]);
+}
+
+#[test]
+fn a_world_that_returns_to_the_layout_takes_the_rename() {
+    let (rig, pane) = two_worlds();
+    let on = |hash, aria: (&str, &str), bryn: (&str, &str, &str)| {
+        configure(
+            &rig,
+            entries(
+                hash,
+                &[
+                    (ARIA, "mine", aria.0, aria.1),
+                    (BRYN, bryn.0, bryn.1, bryn.2),
+                ],
+            ),
+        );
+    };
+    on("2", ("v1", "main-2"), ("theirs", "t1", "main-2"));
+    on("3", ("v2", "channels"), ("theirs", "t1", "main-2"));
+    on("4", ("v2", "channels"), ("mine", "v2", "channels"));
+    rig.focus(BRYN);
+    assert_eq!(rig.pane("channels"), pane);
+    assert_eq!(texts(&rig, pane), ["[Public] Bob: hi"]);
+}

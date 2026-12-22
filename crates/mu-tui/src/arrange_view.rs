@@ -338,7 +338,7 @@ impl Row {
 }
 
 /// The key name as the last row shows it: the character for `plus` and `period`.
-fn shown_key(name: String) -> String {
+pub(crate) fn shown_key(name: String) -> String {
     match name.as_str() {
         "plus" => "+".to_owned(),
         "period" => ".".to_owned(),

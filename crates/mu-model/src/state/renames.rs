@@ -141,9 +141,10 @@ impl State {
     /// Each owner that can hold a pane or an editor: no world, each world, and each set of worlds
     /// that has a pane.
     pub(crate) fn owners(&self) -> Vec<Owner> {
-        let worlds = self.session.shown();
+        // A world that left the list keeps its panes, so it is an owner too.
+        let worlds = self.session.worlds();
         let mut owners: Vec<Owner> = std::iter::once(Owner::Client)
-            .chain(worlds.map(|(_, world)| Owner::World(world.id().to_owned())))
+            .chain(worlds.map(|world| Owner::World(world.id().to_owned())))
             .collect();
         for (_, key, _) in self.panes.iter() {
             if key.owner.is_shared() && !owners.contains(&key.owner) {
@@ -248,6 +249,16 @@ impl State {
         self.swap_ahead(owners, name, renames, |state| {
             state.layouts.show_saved(name, layout);
         });
+    }
+
+    /// Records that each owner that shows the layout `name`, and each one whose panes took a
+    /// rename of it, followed the version that a save of it wrote.
+    pub(crate) fn follow_save(&mut self, name: &str) {
+        let mut owners = self.owners_of(name);
+        owners.extend(self.layouts.swapped_owners(name));
+        for owner in &owners {
+            self.layouts.follow(owner, name);
+        }
     }
 
     /// Runs `change`, and swaps the panes of `owners` as `renames` of the layout `name` say.

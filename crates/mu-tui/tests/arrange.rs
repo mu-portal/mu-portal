@@ -3477,3 +3477,12 @@ fn two_long_ids_fit_a_narrow_screen() {
         "{row}"
     );
 }
+
+#[test]
+fn an_enter_names_a_plus_save_key_as_plus() {
+    let mut app = laptop_keys(&[("plus", "arrange-save"), ("ctrl+s", "none")]);
+    arrange(&mut app);
+    assert_eq!(key(&mut app, KeyCode::Enter, Modifiers::NONE), []);
+    let row = last_row(&mut app);
+    assert!(row.contains("press + to save"), "{row}");
+}

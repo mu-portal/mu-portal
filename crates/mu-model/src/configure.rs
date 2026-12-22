@@ -79,6 +79,9 @@ impl State {
             .map(|owner| self.layout_name_of(owner).to_owned())
             .collect();
         let held = self.layouts.versions().clone();
+        for (owner, shown) in owners.iter().zip(&shown) {
+            self.layouts.follow_first(owner, shown);
+        }
         let ahead = self.layouts.drop_ahead();
         let before = self.layouts.clone_used();
         self.apply_layouts(reply);
@@ -92,7 +95,9 @@ impl State {
                     .map_or_else(Vec::new, |(_, renames)| between(renames, &[]));
                 let name = self.layout_name_of(&owner);
                 let (version, steps) = steps_of(reply, name);
-                let known = held.get(name).map(LayoutVersion::as_str);
+                let followed = self.layouts.followed(&owner, name);
+                let known = followed.or_else(|| held.get(name));
+                let known = known.map(LayoutVersion::as_str);
                 renames.extend(path(steps, known, version, name, &shown));
                 (owner, renames)
             })
@@ -102,6 +107,10 @@ impl State {
         self.relayout(&swaps, |state| {
             state.layouts.put_used(after);
         });
+        for (owner, _) in &swaps {
+            let name = self.layout_name_of(owner).to_owned();
+            self.layouts.follow(owner, &name);
+        }
     }
 
     /// Takes the layouts of `reply`. A reply with no line of a layout keeps the layout.
