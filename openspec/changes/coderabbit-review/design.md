@@ -4,7 +4,7 @@
 
 See proposal.md for the reason. The rules of `main` need the check `ci-ok` and each thread resolved, and they need no approval. The apply guidance of `openspec/config.yaml` ends with the suite review before the pull request opens. No page says what happens after that.
 
-The CodeRabbit settings are in its web settings: automatic review off, the label `review-ready`, incremental review on, approvals on from the severity Major, and the path filters of the proposal.
+The CodeRabbit settings are in its web settings: automatic review off, the label `review-ready`, incremental review on, approvals on from the severity Major, and the path filters, the code guidelines and the review details of the proposal.
 
 ## Goals / Non-Goals
 
@@ -53,6 +53,20 @@ The label started a review of pull request 760 within seconds. The CodeRabbit do
 - `AGENTS.md`: one line under "Tracking duties", so that an agent with no OpenSpec work also learns that it adds no label without the owner.
 - `CONTRIBUTING.md`: one line in the list of pages.
 
+### D6: CodeRabbit reads the pages that own the rules
+
+CodeRabbit finds `AGENTS.md` by itself. That file names the Contributing pages as plain paths, and the documentation of CodeRabbit describes only Markdown links as followed. So the setting `code_guidelines.filePatterns` names the pages, and `applyTo` maps each one to the files that it governs:
+
+| Pages | Files |
+|---|---|
+| `contributing/workspace.md`, `contributing/stored-data.md`, `contributing/build.md`, `decisions/telemetry.md` | `crates/**` |
+| `contributing/tui-style.md` | `crates/mu-tui/**` |
+| `contributing/brand.md`, `contributing/diagrams.md` | `docs/**` |
+
+Review details are on, because only they list the guidelines that a review used. The settings table of the new page names this mapping. It also says that somebody who moves or adds a rule page updates the setting.
+
+Alternative: instruction documents in `.coderabbit/instructions/`. Rejected, because they would be a second copy of the rules.
+
 ### What enforces each rule
 
 | Rule | Enforcement |
@@ -64,7 +78,7 @@ The label started a review of pull request 760 within seconds. The CodeRabbit do
 
 ### Facts about third-party tools
 
-Checked on 2026-12-22 against the CodeRabbit documentation: the label, incremental review and its pause, what counts as a review, the passing check at the limit, the conditions of an approval, and the path filters. Not checked: the exact limits of the plan, so the page names no number for them.
+Checked on 2026-12-22 against the CodeRabbit documentation: the label, incremental review and its pause, what counts as a review, the passing check at the limit, the conditions of an approval, the path filters, and the code guidelines with their scope. Not checked: the exact limits of the plan, so the page names no number for them.
 
 ### Work outside this repository
 
@@ -76,6 +90,8 @@ Checked on 2026-12-22 against the CodeRabbit documentation: the label, increment
 - [An agent adds the label too early] → The page gives the conditions as a list, and the guidance names the label as the last step.
 - [A change request stays while the limit holds the second review] → All fixes go in one push. After an hour the owner decides.
 - [Somebody changes a web setting, and the page is then wrong] → The page says how to read the effective settings.
+- [Somebody moves a rule page, and CodeRabbit silently loses it] → The new page says to update the setting, and the review details show which guidelines a review used.
+- [CodeRabbit has a limit on guideline text, and it leaves out general rules first] → Each page applies only to the files that it governs, and the review details name what was left out.
 - [CodeRabbit does not see the plan of a change, because the filters skip `openspec/changes/`] → The implementation review compares the code with the plan.
 
 ## Requirement map

@@ -47,6 +47,7 @@ If nothing is done: Each session decides alone. A review runs on work that still
 | C12 | Which files does CodeRabbit skip? | `openspec/changes/`, `.changes/`, `CHANGELOG.md`, `docs/src/assets/diagrams/` and the generated `openspec*` skills, beside its default list. The owner asked for the filters, and the agent chose the list | agent | no | yes | yes |
 | C13 | Does the change add a requirement or a test? | No. It changes documents and guidance, and no behavior of `mu` | agent | no | yes | yes |
 | C14 | Which phase does it serve? | Phase 2 | operator | no | yes | yes |
+| C15 | Which rules of the project does CodeRabbit get? | The Contributing pages and the telemetry decision page as code guidelines, each for the paths that it governs. Review details are on, so that a review names the guidelines that it used. No path instructions and no custom checks | operator | no | yes | yes |
 
 ## Triggers
 
@@ -81,8 +82,8 @@ At step 3 the limit can stop the review. The check still passes, so the agent re
 |---|---|---|
 | premise | A1 to A5; nothing is stored, so no name is renamed or moved | none |
 | old-data | Pull request 760, which has the label before the page exists: the rules hold for it from the merge of the page on | none |
-| evidence | A1 against the label event and the review status of pull request 760; A2, A3 and A5 against the pages of CodeRabbit; A4 comes from another repository, so it is accepted and not tested | none |
-| cells | C1 to C14: each one is a text or a web setting | none |
+| evidence | C15 against the CodeRabbit page on code guidelines and the settings schema; A1 against the label event and the review status of pull request 760; A2, A3 and A5 against the pages of CodeRabbit; A4 comes from another repository, so it is accepted and not tested | none |
+| cells | C1 to C15: each one is a text or a web setting | none |
 | undecided | ## Walkthrough steps 1 to 6 and the limit case | O1 |
 | unasked | C12: the owner asked for the filters in the conversation | none |
 | prior-art | P1 and its source | none |

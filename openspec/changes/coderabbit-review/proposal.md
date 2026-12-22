@@ -28,6 +28,8 @@ Choices that the owner notices in use:
 | Other findings | One question to the owner for all of them |
 | A finding of the severity Major or Critical | CodeRabbit requests changes, and approves after a second review. This is allowed |
 | Files that CodeRabbit skips | `openspec/changes/`, `.changes/`, `CHANGELOG.md`, `docs/src/assets/diagrams/` and the generated `openspec*` skills, beside its own default list |
+| Rules that CodeRabbit reads | For `crates/`: the pages on the workspace, stored data and build, and the telemetry decision page. For `crates/mu-tui/`, also the TUI style page. For `docs/`: the brand and diagram pages. It finds `AGENTS.md`, `CLAUDE.md` and the project skills by itself |
+| Review details | On. Each review names the guidelines that it used |
 | Settings | In the web settings of CodeRabbit. There is no `.coderabbit.yaml` |
 | Untested | All of it. The change has no code, and review alone covers it |
 
@@ -40,7 +42,9 @@ Not in the change:
 - A change of the rules of `main`. The approval of CodeRabbit does not become a rule.
 - A workflow or a script that adds the label or checks the settings.
 - An edit of the skills `pr-triage`, `pr-watch` and `suite-review`, which live in another repository.
-- A change of a CodeRabbit setting. The owner approved two changes during the plan, and they are done: the value `max_security_risk` is gone, and the path filters are set.
+- A change of a CodeRabbit setting. The owner approved the changes during the plan, and they are done: the value `max_security_risk` is gone, and the path filters, the code guidelines and the review details are set.
+- Path instructions and custom checks of CodeRabbit. They would be a second copy of the rules.
+- A change of the linters that CodeRabbit runs. The findings of the first reviews show if one is too noisy.
 
 ## Capabilities
 
