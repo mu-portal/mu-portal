@@ -1,10 +1,10 @@
 ---
 verdict: changes-requested
 phase: implementation
-reviewed_at: 2026-12-22T21:14:32+00:00
-head: 3abf93a9543c15078770326f63d4510ca4aed0f2
-round: 5
-next_id: 16
+reviewed_at: 2026-12-22T21:25:05+00:00
+head: 1e6a0d69b598d92136e83dc4511a5bad0aa60046
+round: 6
+next_id: 18
 lenses:
   spec-lint: not-applicable
   plan-approach: not-applicable
@@ -15,23 +15,12 @@ lenses:
 ---
 # Review
 
-## Escalation
-
-Round 5 is retry 2 of 2, and these still fail:
-
-- R-12: the requirement 'A span for each API call' is PARTIAL: The three scenarios hold and have tests, and the sentence about mu.world holds now. The code breaks the sentence "A call that fails SHALL have the status `error`, and SHALL carry `rpc.connect_rpc.error_code`". A SearchLines with the header connect-timeout-ms: 1 that runs longer fails with deadline_exceeded, and its span has no status and no code (ver-1). A BackupJournal whose later page fails gives the client unavailable, and its span has neither (ver-2). Not covered of design.md lists neither input. Both gaps are older than this change, so the owner can fix the code, narrow the sentence or list the inputs.
-- R-14: A call that fails at its deadline has no status error on its span. A SearchLines with the header connect-timeout-ms: 1 that runs longer passes the check, and connectrpc drops the handler and answers deadline_exceeded. traced never reaches ended, so the span closes with no status and no error code. If the time ends while the body arrives, no span exists at all.
-- R-15: A BackupJournal that fails after its first message has a span with no error. The span ends when the handler returns the stream. If a later read of the journal file fails, the client gets unavailable, and the span has no status error and no error code. The requirement limits the span to the return of the stream for Subscribe alone.
-
-For each one, decide whether the spec, the code or the test is wrong. Change the delta spec, which starts a new pass, or fix the code or the test and run a pass with --full --reason.
-
 ## Findings
 
 | id | lens | severity | scope | claim | evidence | action | mark | judge | consequence |
 |---|---|---|---|---|---|---|---|---|---|
-| R-12 | verify | blocker | in-change | the requirement 'A span for each API call' is PARTIAL: The three scenarios hold and have tests, and the sentence about mu.world holds now. The code breaks the sentence "A call that fails SHALL have the status `error`, and SHALL carry `rpc.connect_rpc.error_code`". A SearchLines with the header connect-timeout-ms: 1 that runs longer fails with deadline_exceeded, and its span has no status and no code (ver-1). A BackupJournal whose later page fails gives the client unavailable, and its span has neither (ver-2). Not covered of design.md lists neither input. Both gaps are older than this change, so the owner can fix the code, narrow the sentence or list the inputs. | review > requirement — "A span for each API call" | change the code or the test so that the requirement is met, or change the delta spec | regression |  | unmet-requirement |
-| R-14 | verify | blocker | in-change | A call that fails at its deadline has no status error on its span. A SearchLines with the header connect-timeout-ms: 1 that runs longer passes the check, and connectrpc drops the handler and answers deadline_exceeded. traced never reaches ended, so the span closes with no status and no error code. If the time ends while the body arrives, no span exists at all. | specs/telemetry/spec.md > Requirement: A span for each API call — "A call that fails SHALL have the status `error`, and SHALL carry `rpc.connect_rpc.error_code` with the name of its Conne" | Let traced mark the span when its future is dropped before the end, for example with a guard that records deadline_exceeded once the deadline of the RequestContext is past, and test it with a short timeout header. If the owner accepts the gap, name a call that ends at its deadline in Not covered of design.md, next to the body that does not decode. |  | severity? should-fix 0.68 | unmet-requirement |
-| R-15 | verify | blocker | in-change | A BackupJournal that fails after its first message has a span with no error. The span ends when the handler returns the stream. If a later read of the journal file fails, the client gets unavailable, and the span has no status error and no error code. The requirement limits the span to the return of the stream for Subscribe alone. | specs/telemetry/spec.md > Requirement: A span for each API call — "The span of `Subscribe` SHALL cover the call up to the return of its stream." | Give the span to backup_stream and mark it as failed on an error of a page, with a test on a journal whose later page fails. If the span must end at the return of the stream for each call that gives a stream, say so in the requirement in place of Subscribe alone, or name the case in Not covered of design.md. |  | severity? should-fix 0.73 | unmet-requirement |
+| R-16 | verify | blocker | in-change | The requirement lists six values of mu.command, and the server writes two more. An allowed RecordTyped for alpha/aria makes a command span with mu.command equal to typed, and an allowed RefreshPlayerNames makes one with refresh-player-names. The gap is older than this change, but the change states the sentence again as a MODIFIED requirement. | specs/telemetry/spec.md > Requirement: A span for each command of a world — "The values of `mu.command` SHALL be `send`, `connect`, `disconnect`, `login`, `echo` and `emit`." | Add `refresh-player-names` and `typed` to the list of the values of `mu.command` in the delta spec specs/telemetry/spec.md. Keep the code: the design of the archived change input-history names the value `typed`, and the unit test each_command_has_a_name expects all eight names. |  | severity? should-fix 0.67 | unmet-requirement |
+| R-17 | verify | blocker | in-change | the requirement 'A span for each command of a world' is PARTIAL: The three scenarios hold and have tests. The code breaks the sentence "The values of `mu.command` SHALL be `send`, `connect`, `disconnect`, `login`, `echo` and `emit`." An allowed RecordTyped for alpha/aria gives a command span with `mu.command` equal to `typed`, and RefreshPlayerNames gives `refresh-player-names` (ver-1). The spec is wrong here, not the code: an earlier design and a unit test name these values. The gap is older than this change, but the change states the sentence again as a MODIFIED requirement. | review > requirement — "A span for each command of a world" | change the code or the test so that the requirement is met, or change the delta spec |  |  | unmet-requirement |
 
 ## Repeats
 
@@ -50,74 +39,75 @@ None.
 | 3 | implementation | pass | 35bf0843ca1dc9eda708b6e401c3a995d530a7d8 | 71cf8252ac83ebafcaa67e2a7ba74a624ee4518a7627c917d9e0ad65d70e5a6a | 3179af307624 | changes-requested | 5 | 0 | 0 | 7 |  |
 | 4 | implementation | retry | f8a6e31d9de11822578268d4df1f3dc4b801b89f | 4dee2662696d7f3ddc90b9085a82e9cfbd485661553ab805238f10955e76a6ca | 3179af307624 | changes-requested | 1 | 0 | 1 | 3 |  |
 | 5 | implementation | retry | 3abf93a9543c15078770326f63d4510ca4aed0f2 | 2db0a37f9d42a537e713692d0913e9a051898807f2fb1020f3c9893fe167bce7 | 3179af307624 | changes-requested | 2 | 0 | 1 | 1 | escalated: the operator picks spec, code or test |
+| 6 | implementation | pass | 1e6a0d69b598d92136e83dc4511a5bad0aa60046 | 24c217734d8f55e57c53bf707dfae788fff59b4bc7431f1e60961ade26d93197 | 977a0e25af0d | changes-requested | 2 | 0 | 0 | 3 |  |
 
 ## Judge
 
-judge: 4 questions, 0.000 USD
+judge: 2 questions, 0.000 USD
 
 ## Requirements
 
 | requirement | grade | evidence | reason | round |
 |---|---|---|---|---|
-| Each request has a caller with a scope | MET | crates/mu-server/src/listener.rs:138 — "let service = router.into_make_service_with_connect_info::<Caller>();"; crates/mu-server/src/access.rs:183 — "self.check(spec, Caller::of(head.extensions()))"; crates/mu-server/src/access/tests.rs:118 — "let expected = if rank(scope) >= rank(needed) {"; crates/mu-server/src/access/tests.rs:198 — "assert_eq!(error.code, ErrorCode::PermissionDenied);" |  | 3 |
-| The Unix socket gives the scope owner | MET | crates/mu-server/src/access.rs:95 — "scope: Scope::Owner,"; crates/mu-cli/tests/server_control.rs:466 — "exits(&output, 0);"; crates/mu-cli/tests/server_control.rs:468 — "assert!(server.wait_exit().await.success());" |  | 3 |
-| The calls that need the scope read | MET | crates/mu-server/src/access/policy.cedar:10 — "action == Action::"mu.v1.ViewService","; crates/mu-proto/proto/mu/v1/portal.proto:10 — "service ViewService {"; crates/mu-server/src/access/tests.rs:123 — "assert_eq!(code, expected, "{path} at {scope:?}");" |  | 3 |
-| The calls that need the scope play | MET | crates/mu-server/src/access/policy.cedar:17 — "action in [Action::"mu.v1.PlayService", Action::"mu.v1.LayoutService"],"; crates/mu-server/src/access/tests.rs:123 — "assert_eq!(code, expected, "{path} at {scope:?}");" |  | 3 |
-| The calls that need the scope owner | MET | crates/mu-server/src/access/policy.cedar:23 — "principal in Scope::"owner","; crates/mu-server/src/access/tests.rs:121 — "Err(ErrorCode::PermissionDenied)"; crates/mu-server/src/access/tests.rs:123 — "assert_eq!(code, expected, "{path} at {scope:?}");" |  | 3 |
-| A call with no rule is refused | MET | crates/mu-server/src/access.rs:143 — "None => "no scope allows this call".to_owned(),"; crates/mu-server/src/access.rs:180 — "let error = ConnectError::unimplemented(format!("method not found: {}", head.path()));"; crates/mu-server/src/access/tests.rs:113 — "assert_eq!(served, named);"; crates/mu-server/src/access/tests.rs:136 — "Some("no scope allows this call")"; crates/mu-server/src/access/tests.rs:284 — "assert!(answer.contains(r#""code":"unimplemented""#), "{answer}");" |  | 3 |
-| A request with no caller is refused | MET | crates/mu-server/src/access.rs:151 — "None => Some(ConnectError::unauthenticated("; crates/mu-server/src/access/tests.rs:153 — "ErrorCode::Unauthenticated," |  | 3 |
-| A refusal names both scopes | MET | crates/mu-server/src/access.rs:139 — ""this needs the scope {}, and this client has the scope {}","; crates/mu-server/src/access/tests.rs:170 — "Some("this needs the scope play, and this client has the scope read")"; crates/mu-server/src/access/tests.rs:182 — "Some("this needs the scope owner, and this client has the scope play")" |  | 3 |
-| A refused call has no effect | MET | crates/mu-server/src/service.rs:158 — "ConnectRpcService::new(Arc::new(self).calls()).with_interceptor(Access::new());"; crates/mu-server/src/access.rs:177 — "async fn intercept_head(&self, head: &mut RequestHead<'_>) -> Result<(), ConnectError> {"; crates/mu-server/src/access/tests.rs:210 — "assert!(api.control.accepted().now_or_never().is_none());"; crates/mu-server/src/access/tests.rs:232 — "while !answer.contains("permission_denied") {" |  | 3 |
-| A stream keeps the scope of its start | MET | crates/mu-server/src/access.rs:183 — "self.check(spec, Caller::of(head.extensions()))"; crates/mu-server/src/listener.rs:138 — "let service = router.into_make_service_with_connect_info::<Caller>();"; crates/mu-server/src/access/tests.rs:258 — "&& event.seq == seq" |  | 3 |
-| An error names its kind | MET | crates/mu-client/src/error.rs:200 — "PermissionDenied => "permission_denied","; crates/mu-client/src/error.rs:80 — "Some(refusal) => Self::Refused { refusal, message },"; crates/mu-client/src/error.rs:281 — "assert_eq!(refusals, expected);"; crates/mu-client/src/error.rs:291 — "matches!(error_of(code, "m"), ClientError::Failed { code: failed, .. } if failed.as_str() == code.as_str()),"; crates/mu-client/src/error.rs:301 — "assert_eq!(error.to_string(), "not_found: no world alpha/zed");" |  | 3 |
-| The client library makes a span for each call | MET | crates/mu-client/src/telemetry.rs:15 — "otel.name = format!("{service}/{method}"),"; crates/mu-client/src/client.rs:131 — "let span = call_span(spec, world);"; crates/mu-client/src/telemetry.rs:68 — "span.record("rpc.connect_rpc.error_code", error.code_name());"; crates/mu-cli/tests/client_library.rs:246 — "let span = memory.span("mu.v1.PlayService/Send");"; crates/mu-cli/tests/client_library.rs:271 — "assert_eq!(failure_of(&span), (true, Some("not_found".to_owned())));"; crates/mu-cli/tests/client_library.rs:293 — "(true, Some("failed_precondition".to_owned()))"; crates/mu-cli/tests/client_library.rs:309 — "(true, Some("deadline_exceeded".to_owned()))"; crates/mu-cli/tests/client_library.rs:346 — "assert_eq!((spans.is_empty(), leaks), (false, Vec::<&String>::new()));" |  | 3 |
-| An API span names its listener and its scope | MET | crates/mu-server/src/service.rs:622 — "mu.listener = caller.map(Caller::listener),"; crates/mu-server/src/service.rs:623 — "mu.scope = caller.map(Caller::scope),"; crates/mu-cli/tests/telemetry.rs:983 — "assert_eq!(attribute(&span, "mu.listener").as_deref(), Some("unix"));"; crates/mu-cli/tests/telemetry.rs:1034 — "assert_eq!(attribute(&subscribe, "mu.scope").as_deref(), Some("owner"));" |  | 3 |
-| A call that the server refuses for its scope leaves a span and a warning | MET | crates/mu-server/src/access.rs:159 — "failed(&span, &error);"; crates/mu-server/src/access.rs:163 — ""the server refused a call for its scope: service {}, method {}, listener {}, scope {}","; crates/mu-server/src/access/tests.rs:303 — "r#"rpc.connect_rpc.error_code="permission_denied""#,"; crates/mu-server/src/access/tests.rs:319 — "assert_eq!(warnings.len(), 1, "{warnings:?}");"; crates/mu-server/src/access/tests.rs:346 — "assert_eq!(logs.with("WARN"), Vec::<String>::new());" |  | 3 |
-| A span for each API call | PARTIAL | crates/mu-server/src/service.rs:618 — "otel.name = format!("{service}/{method}"),"; crates/mu-server/src/service.rs:874 — "Span::current().record("mu.world", tracing::field::display(&world));"; crates/mu-server/src/service.rs:660 — "let result = call.instrument(span.clone()).await;"; crates/mu-server/src/backup.rs:183 — "Err(error) => return Some((Err(status(&error, None)), None)),"; crates/mu-cli/tests/telemetry.rs:973 — "assert_eq!(attribute(&span, "mu.world").as_deref(), Some("alpha/aria"));"; crates/mu-cli/tests/telemetry.rs:1025 — "subscribe.end_time_unix_nano <= send.start_time_unix_nano,"; crates/mu-cli/tests/telemetry.rs:1045 — "assert_eq!(status.code, StatusCode::Error as i32);"; crates/mu-server/src/service.rs:2270 — "assert!(span.contains("mu.world=alpha/aria"), "{call}: {span}");" | The three scenarios hold and have tests, and the sentence about mu.world holds now. The code breaks the sentence "A call that fails SHALL have the status `error`, and SHALL carry `rpc.connect_rpc.error_code`". A SearchLines with the header connect-timeout-ms: 1 that runs longer fails with deadline_exceeded, and its span has no status and no code (ver-1). A BackupJournal whose later page fails gives the client unavailable, and its span has neither (ver-2). Not covered of design.md lists neither input. Both gaps are older than this change, so the owner can fix the code, narrow the sentence or list the inputs. | 5 |
-| A span for each command of a world | MET | crates/mu-core/src/session.rs:711 — "parent: &span,"; crates/mu-core/src/session.rs:721 — "command.record("otel.status_code", "ERROR");"; crates/mu-cli/tests/telemetry.rs:1083 — "assert_eq!(command.parent_span_id, call.span_id);"; crates/mu-cli/tests/telemetry.rs:1140 — "assert!(is_error(&sends[0]), "{:?}", sends[0]);" |  | 3 |
-| The span of a search carries its counts | MET | crates/mu-server/src/service.rs:1202 — "span.record("mu.search.examined", count(page.examined));"; crates/mu-server/src/service.rs:1204 — "span.record("mu.search.indexed", page.indexed);"; crates/mu-cli/tests/telemetry.rs:1326 — "(Some(Value::IntValue(1)), Some(Value::BoolValue(true)))"; crates/mu-cli/tests/telemetry.rs:1364 — "stays_out(&collector, &run, "marker-9c2e");" |  | 3 |
+| Each request has a caller with a scope | MET | crates/mu-server/src/listener.rs:139 — "let service = router.into_make_service_with_connect_info::<Caller>();"; crates/mu-server/src/access.rs:184 — "self.check(spec, Caller::of(head.extensions()))"; crates/mu-server/src/access.rs:198 — "Entity::new_no_attrs(owner, HashSet::from([play])),"; crates/mu-server/src/access/tests.rs:130 — "assert_eq!(code, expected, "{path} at {scope:?}");"; crates/mu-server/src/access/tests.rs:216 — "assert_eq!(error.code, ErrorCode::PermissionDenied);" |  | 6 |
+| The Unix socket gives the scope owner | MET | crates/mu-server/src/access.rs:95 — "scope: Scope::Owner,"; crates/mu-server/src/serve.rs:180 — "let served = serve_on(listener, api.router(), stopped(stop_receiver));"; crates/mu-cli/tests/server_control.rs:466 — "exits(&output, 0);"; crates/mu-cli/tests/server_control.rs:468 — "assert!(server.wait_exit().await.success());" |  | 6 |
+| The calls that need the scope read | MET | crates/mu-server/src/access/policy.cedar:10 — "action == Action::"mu.v1.ViewService","; crates/mu-proto/proto/mu/v1/portal.proto:11 — "service ViewService {"; crates/mu-server/src/access/tests.rs:130 — "assert_eq!(code, expected, "{path} at {scope:?}");" |  | 6 |
+| The calls that need the scope play | MET | crates/mu-server/src/access/policy.cedar:17 — "action in [Action::"mu.v1.PlayService", Action::"mu.v1.LayoutService"],"; crates/mu-server/src/access/tests.rs:128 — "Err(ErrorCode::PermissionDenied)"; crates/mu-server/src/access/tests.rs:130 — "assert_eq!(code, expected, "{path} at {scope:?}");" |  | 6 |
+| The calls that need the scope owner | MET | crates/mu-server/src/access/policy.cedar:23 — "principal in Scope::"owner","; crates/mu-server/src/access/tests.rs:128 — "Err(ErrorCode::PermissionDenied)"; crates/mu-server/src/access/tests.rs:130 — "assert_eq!(code, expected, "{path} at {scope:?}");" |  | 6 |
+| A call with no rule is refused | MET | crates/mu-server/src/access.rs:143 — "None => "no scope allows this call".to_owned(),"; crates/mu-server/src/access.rs:181 — "let error = ConnectError::unimplemented(format!("method not found: {path}"));"; crates/mu-server/src/access/tests.rs:120 — "assert_eq!(served, named);"; crates/mu-server/src/access/tests.rs:143 — "Some("no scope allows this call")"; crates/mu-server/src/access/tests.rs:302 — "assert!(answer.contains(r#""code":"unimplemented""#), "{answer}");" |  | 6 |
+| A request with no caller is refused | MET | crates/mu-server/src/access.rs:151 — "None => Some(ConnectError::unauthenticated("; crates/mu-server/src/access/tests.rs:162 — "ErrorCode::Unauthenticated,"; crates/mu-server/src/access/tests.rs:167 — "assert_eq!(spans.len(), 1, "{spans:?}");" |  | 6 |
+| A refusal names both scopes | MET | crates/mu-server/src/access.rs:136 — ".find(\|&scope\| self.allows(Caller { scope, ..caller }, service));"; crates/mu-server/src/access.rs:139 — ""this needs the scope {}, and this client has the scope {}","; crates/mu-server/src/access/tests.rs:188 — "Some("this needs the scope play, and this client has the scope read")"; crates/mu-server/src/access/tests.rs:200 — "Some("this needs the scope owner, and this client has the scope play")" |  | 6 |
+| A refused call has no effect | MET | crates/mu-server/src/service.rs:158 — "ConnectRpcService::new(Arc::new(self).calls()).with_interceptor(Access::new());"; crates/mu-server/src/access.rs:177 — "async fn intercept_head(&self, head: &mut RequestHead<'_>) -> Result<(), ConnectError> {"; crates/mu-server/src/access/tests.rs:228 — "assert!(api.control.accepted().now_or_never().is_none());"; crates/mu-server/src/access/tests.rs:250 — "while !answer.contains("permission_denied") {" |  | 6 |
+| A stream keeps the scope of its start | MET | crates/mu-server/src/access.rs:177 — "async fn intercept_head(&self, head: &mut RequestHead<'_>) -> Result<(), ConnectError> {"; crates/mu-server/src/listener.rs:139 — "let service = router.into_make_service_with_connect_info::<Caller>();"; crates/mu-server/src/access/tests.rs:271 — "let seq = api.record(&line("The rain stops."));"; crates/mu-server/src/access/tests.rs:276 — "&& event.seq == seq" |  | 6 |
+| An error names its kind | MET | crates/mu-client/src/error.rs:200 — "PermissionDenied => "permission_denied","; crates/mu-client/src/error.rs:79 — "match Refusal::from_name(name) {"; crates/mu-client/src/error.rs:21 — "#[error("{refusal}: {message}")]"; crates/mu-client/src/error.rs:281 — "assert_eq!(refusals, expected);"; crates/mu-client/src/error.rs:291 — "matches!(error_of(code, "m"), ClientError::Failed { code: failed, .. } if failed.as_str() == code.as_str()),"; crates/mu-client/src/error.rs:301 — "assert_eq!(error.to_string(), "not_found: no world alpha/zed");" |  | 6 |
+| The client library makes a span for each call | MET | crates/mu-client/src/telemetry.rs:15 — "otel.name = format!("{service}/{method}"),"; crates/mu-client/src/client.rs:131 — "let span = call_span(spec, world);"; crates/mu-client/src/telemetry.rs:68 — "span.record("rpc.connect_rpc.error_code", error.code_name());"; crates/mu-client/src/telemetry.rs:86 — "Some(span) => ended(&span, message),"; crates/mu-cli/tests/client_library.rs:246 — "let span = memory.span("mu.v1.PlayService/Send");"; crates/mu-cli/tests/client_library.rs:271 — "assert_eq!(failure_of(&span), (true, Some("not_found".to_owned())));"; crates/mu-cli/tests/client_library.rs:293 — "(true, Some("failed_precondition".to_owned()))"; crates/mu-cli/tests/client_library.rs:309 — "(true, Some("deadline_exceeded".to_owned()))"; crates/mu-cli/tests/client_library.rs:346 — "assert_eq!((spans.is_empty(), leaks), (false, Vec::<&String>::new()));" |  | 6 |
+| An API span names its listener and its scope | MET | crates/mu-server/src/service.rs:622 — "mu.listener = caller.map(Caller::listener),"; crates/mu-server/src/service.rs:623 — "mu.scope = caller.map(Caller::scope),"; crates/mu-server/src/access.rs:81 — "ListenerKind::Unix => "unix","; crates/mu-cli/tests/telemetry.rs:984 — "assert_eq!(attribute(&span, "mu.scope").as_deref(), Some("owner"));"; crates/mu-cli/tests/telemetry.rs:1034 — "assert_eq!(attribute(&subscribe, "mu.scope").as_deref(), Some("owner"));" |  | 6 |
+| A call that the server refuses for its scope leaves a span and a warning | MET | crates/mu-server/src/access.rs:158 — "let span = call_span(spec, caller);"; crates/mu-server/src/access.rs:163 — ""the server refused a call for its scope: service {}, method {}, listener {}, scope {}","; crates/mu-server/src/access/tests.rs:325 — "r#"rpc.connect_rpc.error_code="permission_denied""#,"; crates/mu-server/src/access/tests.rs:345 — "service mu.v1.PlayService, method Send, listener unix, scope read"; crates/mu-server/src/access/tests.rs:368 — "assert_eq!(logs.with("WARN"), Vec::<String>::new());" |  | 6 |
+| A span for each API call | MET | crates/mu-server/src/service.rs:618 — "otel.name = format!("{service}/{method}"),"; crates/mu-server/src/service.rs:660 — "let result = call.instrument(span.clone()).await;"; crates/mu-server/src/service.rs:874 — "Span::current().record("mu.world", tracing::field::display(&world));"; crates/mu-server/src/access.rs:159 — "failed(&span, &error);"; crates/mu-cli/tests/telemetry.rs:973 — "assert_eq!(attribute(&span, "mu.world").as_deref(), Some("alpha/aria"));"; crates/mu-cli/tests/telemetry.rs:1025 — "subscribe.end_time_unix_nano <= send.start_time_unix_nano,"; crates/mu-cli/tests/telemetry.rs:1045 — "assert_eq!(status.code, StatusCode::Error as i32);"; crates/mu-server/src/service.rs:2270 — "assert!(span.contains("mu.world=alpha/aria"), "{call}: {span}");" |  | 6 |
+| A span for each command of a world | PARTIAL | crates/mu-core/src/command.rs:95 — "Self::Typed { .. } => "typed","; crates/mu-core/src/session.rs:714 — "mu.command = envelope.command.name(),"; crates/mu-core/src/session.rs:711 — "parent: &span,"; crates/mu-cli/tests/telemetry.rs:1083 — "assert_eq!(command.parent_span_id, call.span_id);"; crates/mu-cli/tests/telemetry.rs:1140 — "assert!(is_error(&sends[0]), "{:?}", sends[0]);" | The three scenarios hold and have tests. The code breaks the sentence "The values of `mu.command` SHALL be `send`, `connect`, `disconnect`, `login`, `echo` and `emit`." An allowed RecordTyped for alpha/aria gives a command span with `mu.command` equal to `typed`, and RefreshPlayerNames gives `refresh-player-names` (ver-1). The spec is wrong here, not the code: an earlier design and a unit test name these values. The gap is older than this change, but the change states the sentence again as a MODIFIED requirement. | 6 |
+| The span of a search carries its counts | MET | crates/mu-server/src/service.rs:1210 — "span.record("mu.search.examined", count(page.examined));"; crates/mu-server/src/service.rs:1212 — "span.record("mu.search.indexed", page.indexed);"; crates/mu-cli/tests/telemetry.rs:1326 — "(Some(Value::IntValue(1)), Some(Value::BoolValue(true)))"; crates/mu-cli/tests/telemetry.rs:1340 — "Some(Value::BoolValue(false))"; crates/mu-cli/tests/telemetry.rs:1364 — "stays_out(&collector, &run, "marker-9c2e");" |  | 6 |
 
 ## Coverage matrix
 
 | scenario | covered by | status | verified | added |
 |---|---|---|---|---|
-| A higher scope includes the lower one | crates/mu-server/src/access/tests.rs: each_call_has_the_scope_of_the_spec | covered | pass | 3 |
-| A header does not raise the scope | crates/mu-server/src/access/tests.rs: a_header_does_not_raise_the_scope | covered | pass | 3 |
-| A stop on the Unix socket | crates/mu-cli/tests/server_control.rs: stop_running_server | covered | pass | 3 |
-| A caller with the scope read | crates/mu-server/src/access/tests.rs: each_call_has_the_scope_of_the_spec | covered | pass | 3 |
-| A caller with the scope play | crates/mu-server/src/access/tests.rs: each_call_has_the_scope_of_the_spec | covered | pass | 3 |
-| A caller with the scope read | crates/mu-server/src/access/tests.rs: each_call_has_the_scope_of_the_spec | covered | pass | 3 |
-| A caller with a lower scope | crates/mu-server/src/access/tests.rs: each_call_has_the_scope_of_the_spec | covered | pass | 3 |
-| Each call is in a table | crates/mu-server/src/access/tests.rs: each_call_has_the_scope_of_the_spec | covered | pass | 3 |
-| A service with no rule | crates/mu-server/src/access/tests.rs: a_service_with_no_rule_is_refused | covered | pass | 3 |
-| An unknown path | crates/mu-server/src/access/tests.rs: an_unknown_path_is_unimplemented | covered | pass | 3 |
-| A listener that gives no caller | crates/mu-server/src/access/tests.rs: a_request_with_no_caller_is_refused | covered | pass | 3 |
-| A send with the scope read | crates/mu-server/src/access/tests.rs: a_refusal_names_both_scopes | covered | pass | 3 |
-| A stop with the scope play | crates/mu-server/src/access/tests.rs: a_refusal_names_both_scopes | covered | pass | 3 |
-| A refused stop | crates/mu-server/src/access/tests.rs: a_refused_stop_changes_nothing | covered | pass | 3 |
-| A body that never comes | crates/mu-server/src/access/tests.rs: a_refusal_does_not_wait_for_the_body | covered | pass | 3 |
-| A stream with the scope read | crates/mu-server/src/access/tests.rs: a_stream_keeps_its_scope | covered | pass | 3 |
-| A code of a refusal | crates/mu-client/src/error.rs: each_refusal_code_is_a_refusal | covered | pass | 3 |
-| A code of a failed call | crates/mu-client/src/error.rs: each_other_code_is_a_failed_call | covered | pass | 3 |
-| The text of an error | crates/mu-client/src/error.rs: the_text_of_an_error_is_code_and_message | covered | pass | 3 |
-| The span of a send | crates/mu-cli/tests/client_library.rs: a_send_makes_a_client_span | covered | pass | 3 |
-| The span of a refused call | crates/mu-cli/tests/client_library.rs: a_refused_call_marks_its_span | covered | pass | 3 |
-| The span of a refused stream | crates/mu-cli/tests/client_library.rs: a_refused_stream_marks_its_span | covered | pass | 3 |
-| The span of a call with no answer | crates/mu-cli/tests/client_library.rs: a_call_with_no_answer_marks_its_span | covered | pass | 3 |
-| No text in a field | crates/mu-cli/tests/client_library.rs: a_span_holds_no_text | covered | pass | 3 |
-| A call on the Unix socket | crates/mu-cli/tests/telemetry.rs: span_of_a_send | covered | pass | 3 |
-| A stream on the Unix socket | crates/mu-cli/tests/telemetry.rs: span_of_a_subscribe | covered | pass | 3 |
-| The span of a refused call | crates/mu-server/src/access/tests.rs: a_refused_call_leaves_a_span | covered | pass | 3 |
-| The warning of a refused call | crates/mu-server/src/access/tests.rs: the_warning_of_a_refusal_holds_no_text | covered | pass | 3 |
-| An allowed call writes no warning | crates/mu-server/src/access/tests.rs: an_allowed_call_writes_no_warning | covered | pass | 3 |
-| A command under its call | crates/mu-cli/tests/telemetry.rs: command_under_its_call | covered | pass | 3 |
-| A command of the server | crates/mu-cli/tests/telemetry.rs: command_of_the_server | covered | pass | 3 |
-| A command that fails | crates/mu-cli/tests/telemetry.rs: failed_command_span_is_error | covered | pass | 3 |
-| The span of a search | crates/mu-cli/tests/telemetry.rs: the_span_of_a_search | covered | pass | 3 |
-| A search with a short word | crates/mu-cli/tests/telemetry.rs: a_search_with_a_short_word | covered | pass | 3 |
-| The span of a Send | crates/mu-cli/tests/telemetry.rs: span_of_a_send | covered | pass | 5 |
-| The span of a Subscribe | crates/mu-cli/tests/telemetry.rs: span_of_a_subscribe | covered | pass | 5 |
-| A failed call | crates/mu-cli/tests/telemetry.rs: span_of_a_failed_call | covered | pass | 5 |
+| A higher scope includes the lower one | crates/mu-server/src/access/tests.rs: each_call_has_the_scope_of_the_spec | covered | pass | 6 |
+| A header does not raise the scope | crates/mu-server/src/access/tests.rs: a_header_does_not_raise_the_scope | covered | pass | 6 |
+| A stop on the Unix socket | crates/mu-cli/tests/server_control.rs: stop_running_server | covered | pass | 6 |
+| A caller with the scope read | crates/mu-server/src/access/tests.rs: each_call_has_the_scope_of_the_spec | covered | pass | 6 |
+| A caller with the scope play | crates/mu-server/src/access/tests.rs: each_call_has_the_scope_of_the_spec | covered | pass | 6 |
+| A caller with the scope read | crates/mu-server/src/access/tests.rs: each_call_has_the_scope_of_the_spec | covered | pass | 6 |
+| A caller with a lower scope | crates/mu-server/src/access/tests.rs: each_call_has_the_scope_of_the_spec | covered | pass | 6 |
+| Each call is in a table | crates/mu-server/src/access/tests.rs: each_call_has_the_scope_of_the_spec | covered | pass | 6 |
+| A service with no rule | crates/mu-server/src/access/tests.rs: a_service_with_no_rule_is_refused | covered | pass | 6 |
+| An unknown path | crates/mu-server/src/access/tests.rs: an_unknown_path_is_unimplemented | covered | pass | 6 |
+| A listener that gives no caller | crates/mu-server/src/access/tests.rs: a_request_with_no_caller_is_refused | covered | pass | 6 |
+| A send with the scope read | crates/mu-server/src/access/tests.rs: a_refusal_names_both_scopes | covered | pass | 6 |
+| A stop with the scope play | crates/mu-server/src/access/tests.rs: a_refusal_names_both_scopes | covered | pass | 6 |
+| A refused stop | crates/mu-server/src/access/tests.rs: a_refused_stop_changes_nothing | covered | pass | 6 |
+| A body that never comes | crates/mu-server/src/access/tests.rs: a_refusal_does_not_wait_for_the_body | covered | pass | 6 |
+| A stream with the scope read | crates/mu-server/src/access/tests.rs: a_stream_keeps_its_scope | covered | pass | 6 |
+| A code of a refusal | crates/mu-client/src/error.rs: each_refusal_code_is_a_refusal | covered | pass | 6 |
+| A code of a failed call | crates/mu-client/src/error.rs: each_other_code_is_a_failed_call | covered | pass | 6 |
+| The text of an error | crates/mu-client/src/error.rs: the_text_of_an_error_is_code_and_message | covered | pass | 6 |
+| The span of a send | crates/mu-cli/tests/client_library.rs: a_send_makes_a_client_span | covered | pass | 6 |
+| The span of a refused call | crates/mu-cli/tests/client_library.rs: a_refused_call_marks_its_span | covered | pass | 6 |
+| The span of a refused stream | crates/mu-cli/tests/client_library.rs: a_refused_stream_marks_its_span | covered | pass | 6 |
+| The span of a call with no answer | crates/mu-cli/tests/client_library.rs: a_call_with_no_answer_marks_its_span | covered | pass | 6 |
+| No text in a field | crates/mu-cli/tests/client_library.rs: a_span_holds_no_text | covered | pass | 6 |
+| A call on the Unix socket | crates/mu-cli/tests/telemetry.rs: span_of_a_send | covered | pass | 6 |
+| A stream on the Unix socket | crates/mu-cli/tests/telemetry.rs: span_of_a_subscribe | covered | pass | 6 |
+| The span of a refused call | crates/mu-server/src/access/tests.rs: a_refused_call_leaves_a_span | covered | pass | 6 |
+| The warning of a refused call | crates/mu-server/src/access/tests.rs: the_warning_of_a_refusal_holds_no_text | covered | pass | 6 |
+| An allowed call writes no warning | crates/mu-server/src/access/tests.rs: an_allowed_call_writes_no_warning | covered | pass | 6 |
+| The span of a Send | crates/mu-cli/tests/telemetry.rs: span_of_a_send | covered | pass | 6 |
+| The span of a Subscribe | crates/mu-cli/tests/telemetry.rs: span_of_a_subscribe | covered | pass | 6 |
+| A failed call | crates/mu-cli/tests/telemetry.rs: span_of_a_failed_call | covered | pass | 6 |
+| A command under its call | crates/mu-cli/tests/telemetry.rs: command_under_its_call | covered | pass | 6 |
+| A command of the server | crates/mu-cli/tests/telemetry.rs: command_of_the_server | covered | pass | 6 |
+| A command that fails | crates/mu-cli/tests/telemetry.rs: failed_command_span_is_error | covered | pass | 6 |
+| The span of a search | crates/mu-cli/tests/telemetry.rs: the_span_of_a_search | covered | pass | 6 |
+| A search with a short word | crates/mu-cli/tests/telemetry.rs: a_search_with_a_short_word | covered | pass | 6 |
 
 ### Not run
 
@@ -125,52 +115,49 @@ None.
 
 ## Verification runs
 
-- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(/(^|::)each_refused_write_marks_its_span_with_the_world$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(/(^|::)a_layout_of_a_game_has_no_world_in_its_span$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(/(^|::)the_policy_only_permits$/)'` (round 4)
-- exit 0: `openspec validate api-listener --strict` (round 5)
-- exit 0: `cargo deny --locked check` (round 5)
-- exit 0: `cargo nextest run -p mu-server -p mu-client -p mu-cli --test telemetry --test client_library --locked` (round 5)
-- exit 0: `cargo nextest run -p mu-client -p mu-model --locked` (round 5)
-- exit 0: `cargo nextest run -p mu-server -p mu-cli --test host --test config_migration --test server --test server_control --test journal_backup --locked` (round 5)
-- exit 0: `cargo nextest run -p mu-server --lib --locked` (round 5)
-- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(/access/)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test server_control --test secret_verb --test world_edit --locked` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test telemetry --locked` (round 5)
-- exit 0: `mise run docs:check` (round 5)
-- exit 0: `pnpm --dir docs model:check` (round 5)
-- exit 0: `PR_TITLE="feat!: check the scope of each API call" mise run lint:change-note` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --locked` (round 5)
-- exit 0: `mise run check` (round 5)
-- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(/(^|::)each_call_has_the_scope_of_the_spec$/)'` (round 5)
-- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(/(^|::)a_header_does_not_raise_the_scope$/)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test server_control --locked -E 'test(=stop_running_server)'` (round 5)
-- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(/(^|::)a_service_with_no_rule_is_refused$/)'` (round 5)
-- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(/(^|::)an_unknown_path_is_unimplemented$/)'` (round 5)
-- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(/(^|::)a_request_with_no_caller_is_refused$/)'` (round 5)
-- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(/(^|::)a_refusal_names_both_scopes$/)'` (round 5)
-- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(/(^|::)a_refused_stop_changes_nothing$/)'` (round 5)
-- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(/(^|::)a_refusal_does_not_wait_for_the_body$/)'` (round 5)
-- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(/(^|::)a_stream_keeps_its_scope$/)'` (round 5)
-- exit 0: `cargo nextest run -p mu-client --lib --locked -E 'test(/(^|::)each_refusal_code_is_a_refusal$/)'` (round 5)
-- exit 0: `cargo nextest run -p mu-client --lib --locked -E 'test(/(^|::)each_other_code_is_a_failed_call$/)'` (round 5)
-- exit 0: `cargo nextest run -p mu-client --lib --locked -E 'test(/(^|::)the_text_of_an_error_is_code_and_message$/)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test client_library --locked -E 'test(=a_send_makes_a_client_span)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test client_library --locked -E 'test(=a_refused_call_marks_its_span)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test client_library --locked -E 'test(=a_refused_stream_marks_its_span)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test client_library --locked -E 'test(=a_call_with_no_answer_marks_its_span)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test client_library --locked -E 'test(=a_span_holds_no_text)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test telemetry --locked -E 'test(=span_of_a_send)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test telemetry --locked -E 'test(=span_of_a_subscribe)'` (round 5)
-- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(/(^|::)a_refused_call_leaves_a_span$/)'` (round 5)
-- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(/(^|::)the_warning_of_a_refusal_holds_no_text$/)'` (round 5)
-- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(/(^|::)an_allowed_call_writes_no_warning$/)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test telemetry --locked -E 'test(=span_of_a_failed_call)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test telemetry --locked -E 'test(=command_under_its_call)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test telemetry --locked -E 'test(=command_of_the_server)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test telemetry --locked -E 'test(=failed_command_span_is_error)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test telemetry --locked -E 'test(=the_span_of_a_search)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test telemetry --locked -E 'test(=a_search_with_a_short_word)'` (round 5)
+- exit 0: `cargo nextest run -p mu-server -p mu-client -p mu-cli --test telemetry --test client_library --locked` (round 6)
+- exit 0: `cargo nextest run -p mu-client -p mu-model --locked` (round 6)
+- exit 0: `cargo nextest run -p mu-server -p mu-cli --test host --test config_migration --test server --test server_control --test journal_backup --locked` (round 6)
+- exit 0: `cargo nextest run -p mu-server --lib --locked` (round 6)
+- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(/access/)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test server_control --test secret_verb --test world_edit --locked` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test telemetry --locked` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --locked` (round 6)
+- exit 0: `mise run check` (round 6)
+- exit 0: `openspec validate api-listener --strict` (round 6)
+- exit 0: `cargo deny --locked check` (round 6)
+- exit 0: `mise run docs:check` (round 6)
+- exit 0: `pnpm --dir docs model:check` (round 6)
+- exit 0: `PR_TITLE="feat!: check the scope of each API call" mise run lint:change-note` (round 6)
+- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(/(^|::)each_call_has_the_scope_of_the_spec$/)'` (round 6)
+- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(/(^|::)a_header_does_not_raise_the_scope$/)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test server_control --locked -E 'test(=stop_running_server)'` (round 6)
+- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(/(^|::)a_service_with_no_rule_is_refused$/)'` (round 6)
+- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(/(^|::)an_unknown_path_is_unimplemented$/)'` (round 6)
+- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(/(^|::)a_request_with_no_caller_is_refused$/)'` (round 6)
+- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(/(^|::)a_refusal_names_both_scopes$/)'` (round 6)
+- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(/(^|::)a_refused_stop_changes_nothing$/)'` (round 6)
+- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(/(^|::)a_refusal_does_not_wait_for_the_body$/)'` (round 6)
+- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(/(^|::)a_stream_keeps_its_scope$/)'` (round 6)
+- exit 0: `cargo nextest run -p mu-client --lib --locked -E 'test(/(^|::)each_refusal_code_is_a_refusal$/)'` (round 6)
+- exit 0: `cargo nextest run -p mu-client --lib --locked -E 'test(/(^|::)each_other_code_is_a_failed_call$/)'` (round 6)
+- exit 0: `cargo nextest run -p mu-client --lib --locked -E 'test(/(^|::)the_text_of_an_error_is_code_and_message$/)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test client_library --locked -E 'test(=a_send_makes_a_client_span)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test client_library --locked -E 'test(=a_refused_call_marks_its_span)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test client_library --locked -E 'test(=a_refused_stream_marks_its_span)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test client_library --locked -E 'test(=a_call_with_no_answer_marks_its_span)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test client_library --locked -E 'test(=a_span_holds_no_text)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test telemetry --locked -E 'test(=span_of_a_send)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test telemetry --locked -E 'test(=span_of_a_subscribe)'` (round 6)
+- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(/(^|::)a_refused_call_leaves_a_span$/)'` (round 6)
+- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(/(^|::)the_warning_of_a_refusal_holds_no_text$/)'` (round 6)
+- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(/(^|::)an_allowed_call_writes_no_warning$/)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test telemetry --locked -E 'test(=span_of_a_failed_call)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test telemetry --locked -E 'test(=command_under_its_call)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test telemetry --locked -E 'test(=command_of_the_server)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test telemetry --locked -E 'test(=failed_command_span_is_error)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test telemetry --locked -E 'test(=the_span_of_a_search)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test telemetry --locked -E 'test(=a_search_with_a_short_word)'` (round 6)
 
 ## Dropped
 
@@ -178,11 +165,19 @@ None.
 
 ## Lens notes
 
-- verify: R-12: the defect is gone. mark_world records mu.world before the first refusal in SaveLayout, EditLayout, UseLayout and AddWorld, and each_refused_write_marks_its_span_with_the_world fails without it.
-- verify: R-13: the code still makes no span for a body that is over the limit or does not decode. Not covered of design.md now lists that input, so it lowers no grade and gets no finding. The grade below MET rests on two other inputs.
-- verify: ver-1 and ver-2 are older than this change, as R-12 and R-13 were. The change states the sentence again as a MODIFIED requirement. mu-client sends no timeout header, so today only another Connect client can cause ver-1. mu-client can cause ver-2 with a backup of a journal file that cannot be read to its end.
-- verify: For issue 758: connectrpc runs the interceptors of a unary call inside the same deadline, so a span in the interceptor is dropped at the deadline too. It needs the same mark on a drop.
-- verify: connectrpc also refuses a unary call with a wrong connect-protocol-version or an unknown content-encoding between the check and the handler, with no span. This review reads the bullet of Not covered about a refusal after the check and before the handler as covering both. The bullet names only the size and the decode of the body, so a wider wording would make that plain.
+- verify: The branch for an unknown path in access.rs gives the same code and message as connectrpc gives after a pass of the check. So an_unknown_path_is_unimplemented also passes if that branch lets the request through. The behavior of the scenario then still holds, and the test fails for a wrong code or for an alias of the old service, so this is no finding.
+- verify: unlisted-edge: a request to a known path with a method other than GET or POST gets the HTTP status 405 from connectrpc before the check. No handler runs, and the call leaves no span.
+- verify: The read checks of tasks 4.3, 5.1 and 5.2 hold: telemetry.md, api-access.md, configuration-ownership.md and target.mdx make their statements.
+- verify: Task 6.2 is this review, so its open box is no finding.
+- verify: This batch read the tests of access, listener, host, config_migration, the pictures and the two span tests of service.rs. The tests of telemetry.rs, client_library.rs, mu-client and mu-model prove requirements of the other batches, and this batch did not judge them.
+- verify: unlisted-edge: a call of a client with no limit, which its caller drops at the end of its own `within`, gets a client span with no status. The library got no result of that call, and the behavior is older than this change.
+- verify: This batch compared D1, D6 and D8 with the code of mu-client and mu-model only. The server side of the decisions and the read checks belong to the other batches.
+- verify: Each of the 32 calls of mu-client passes the generated Spec of the same service as its generated client, by a read of client.rs and events.rs.
+- verify: unlisted-edge: a RenameWorld whose old id is no world id and whose new id is a good one, such as aria to alpha/bryn, gets a span with no mu.world. The handler records the old id only.
+- verify: unlisted-edge: a SearchLines that the handler refuses, such as one with a query of more than 1024 bytes, gets a span with none of the three mu.search fields. It has no reply and examined no line.
+- verify: The scenario "The span of a search" names no kinds of line. With the default kinds, the answer of the fake game can match the query too, so the count can be 2. The test asks for the sent lines only and says why.
+- verify: The rows R-12, R-14 and R-15 are gone at head: the requirement "A span for each API call" now covers what the handler or the check returns, and ## Not covered of design.md lists the deadline, the body limit and the late failure of BackupJournal.
+- verify: This batch read the tests that cover its five requirements and the new tests of service.rs. The other batches judge the other changed tests. Batch 1 reads the read checks.
 
 ## Ledger
 
@@ -199,10 +194,12 @@ None.
 | R-9 | 3 | 4 | blocker | in-change | unmet-requirement | ["path","crates/mu-server/src/service.rs",1499] | resolved | resolved in round 4 from fixed 06024b87a54606c199ca1fc065b542b91a303683 | 3 |  |  | No handler of LayoutService records mu.world. An allowed EditLayout with the world alpha/aria, or a SaveLayout or UseLayout with the key alpha/aria, gets a server span with no mu.world. The client span of the same calls has it. |
 | R-10 | 3 | 4 | blocker | in-change | unmet-requirement | ["path","crates/mu-server/src/service.rs",1551] | resolved | resolved in round 4 from fixed 06024b87a54606c199ca1fc065b542b91a303683 | 3 |  |  | add_world records mu.world only after add_request accepts the whole request. An allowed AddWorld for alpha/bryn with the port 70000 names a good world id, fails with invalid_argument, and its span has no mu.world. |
 | R-11 | 3 | 3 | blocker | in-change | unmet-requirement | ["artifact",["review","unmatched-failure"],"mise run check"] | refuted | The one failed test of that run was mu-cli::client a_reply_goes_to_the_world_of_the_tab, the flaky test of issue #749. The next run of mise run check on the same commit passed, and so did a later run on 11a4bdaf. |  | operator override |  | a verification run failed and matches no matrix row: exit 100 |
-| R-12 | 3 | 5 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"A span for each API call"] | fixed | e3a841d329275f94134b28c5189d55e98608bc9e | 5 |  |  | the requirement 'A span for each API call' is PARTIAL: The three scenarios hold and have tests. The code breaks the sentence "An allowed call that names a world SHALL carry `mu.world`." An EditLayout with the world alpha/aria on the Unix socket gets a server span with no mu.world (ver-1). So does an AddWorld for alpha/bryn with the port 70000 (ver-2). The gap is older than this change, but the change states the sentence again as a MODIFIED requirement. |
+| R-12 | 3 | 6 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"A span for each API call"] | resolved | resolved in round 6 from fixed e3a841d329275f94134b28c5189d55e98608bc9e | 5 |  |  | the requirement 'A span for each API call' is PARTIAL: The three scenarios hold and have tests. The code breaks the sentence "An allowed call that names a world SHALL carry `mu.world`." An EditLayout with the world alpha/aria on the Unix socket gets a server span with no mu.world (ver-1). So does an AddWorld for alpha/bryn with the port 70000 (ver-2). The gap is older than this change, but the change states the sentence again as a MODIFIED requirement. |
 | R-13 | 4 | 5 | blocker | in-change | unmet-requirement | ["artifact",["specs/telemetry/spec.md","Requirement: A span for each API call"],"The server SHALL make one span for each call of the API, named `mu.v1.<service>/<method>`."] | resolved | resolved in round 5 from fixed 3c676a5428599cdb1865be3bc89ca18afb612f08 | 4 |  | severity? should-fix 0.67 | An allowed call that connectrpc refuses after the check and before the handler leaves no span. A Send for alpha/aria with a text of 5 MB passes the check, fails with resource_exhausted at the 4 MB body limit, and no handler runs. The check makes a span only for a refusal, and each other span starts in a handler. A body that does not decode gives the same result with invalid_argument. |
-| R-14 | 5 | 5 | blocker | in-change | unmet-requirement | ["artifact",["specs/telemetry/spec.md","Requirement: A span for each API call"],"A call that fails SHALL have the status `error`, and SHALL carry `rpc.connect_rpc.error_code` with the name of its Connect error code."] | fixed | e3a841d329275f94134b28c5189d55e98608bc9e | 5 |  | severity? should-fix 0.68 | A call that fails at its deadline has no status error on its span. A SearchLines with the header connect-timeout-ms: 1 that runs longer passes the check, and connectrpc drops the handler and answers deadline_exceeded. traced never reaches ended, so the span closes with no status and no error code. If the time ends while the body arrives, no span exists at all. |
-| R-15 | 5 | 5 | blocker | in-change | unmet-requirement | ["artifact",["specs/telemetry/spec.md","Requirement: A span for each API call"],"The span of `Subscribe` SHALL cover the call up to the return of its stream."] | fixed | e3a841d329275f94134b28c5189d55e98608bc9e | 5 |  | severity? should-fix 0.73 | A BackupJournal that fails after its first message has a span with no error. The span ends when the handler returns the stream. If a later read of the journal file fails, the client gets unavailable, and the span has no status error and no error code. The requirement limits the span to the return of the stream for Subscribe alone. |
+| R-14 | 5 | 6 | blocker | in-change | unmet-requirement | ["artifact",["specs/telemetry/spec.md","Requirement: A span for each API call"],"A call that fails SHALL have the status `error`, and SHALL carry `rpc.connect_rpc.error_code` with the name of its Connect error code."] | resolved | resolved in round 6 from fixed e3a841d329275f94134b28c5189d55e98608bc9e | 5 |  | severity? should-fix 0.68 | A call that fails at its deadline has no status error on its span. A SearchLines with the header connect-timeout-ms: 1 that runs longer passes the check, and connectrpc drops the handler and answers deadline_exceeded. traced never reaches ended, so the span closes with no status and no error code. If the time ends while the body arrives, no span exists at all. |
+| R-15 | 5 | 6 | blocker | in-change | unmet-requirement | ["artifact",["specs/telemetry/spec.md","Requirement: A span for each API call"],"The span of `Subscribe` SHALL cover the call up to the return of its stream."] | resolved | resolved in round 6 from fixed e3a841d329275f94134b28c5189d55e98608bc9e | 5 |  | severity? should-fix 0.73 | A BackupJournal that fails after its first message has a span with no error. The span ends when the handler returns the stream. If a later read of the journal file fails, the client gets unavailable, and the span has no status error and no error code. The requirement limits the span to the return of the stream for Subscribe alone. |
+| R-16 | 6 | 6 | blocker | in-change | unmet-requirement | ["artifact",["specs/telemetry/spec.md","Requirement: A span for each command of a world"],"The values of `mu.command` SHALL be `send`, `connect`, `disconnect`, `login`, `echo` and `emit`."] |  |  |  |  | severity? should-fix 0.67 | The requirement lists six values of mu.command, and the server writes two more. An allowed RecordTyped for alpha/aria makes a command span with mu.command equal to typed, and an allowed RefreshPlayerNames makes one with refresh-player-names. The gap is older than this change, but the change states the sentence again as a MODIFIED requirement. |
+| R-17 | 6 | 6 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"A span for each command of a world"] |  |  |  |  |  | the requirement 'A span for each command of a world' is PARTIAL: The three scenarios hold and have tests. The code breaks the sentence "The values of `mu.command` SHALL be `send`, `connect`, `disconnect`, `login`, `echo` and `emit`." An allowed RecordTyped for alpha/aria gives a command span with `mu.command` equal to `typed`, and RefreshPlayerNames gives `refresh-player-names` (ver-1). The spec is wrong here, not the code: an earlier design and a unit test name these values. The gap is older than this change, but the change states the sentence again as a MODIFIED requirement. |
 
 ## Reviewed files
 
@@ -249,15 +246,15 @@ None.
 | docs/src/content/docs/architecture/target.mdx | eaed93617f267f29261f25c26f51409ea998af5b | sha256:805e87799cc8945242de7ba8257f4b22e7b81b68044249247dd5317b6cc8943b |
 | docs/src/content/docs/decisions/api-access.md | 52bbc7ffee3f81a4a0971c0e4e80bf00e36703d2 | sha256:ed928f120b1441d656b5c098098866f98b00b443ff7d7a879870fa861cde4e97 |
 | docs/src/content/docs/decisions/configuration-ownership.md | 376c60552f77496e69d336a68044faf36cda5710 | sha256:7377d112f997a095c1c345c516f09090ee157bc517553c74dec60098004e39c2 |
-| docs/src/content/docs/decisions/telemetry.md | 568609000e77fe4cd656d04c95044b9b03a929c3 | sha256:8da686bada7a49bcc2a8fd710d992bb55ed201fd77284b944454a0c0d85d2e22 |
+| docs/src/content/docs/decisions/telemetry.md | 741476d3da4601210f38fc87b65e7e1a842a6b9d | sha256:12b8649f98667df3e35ef26911eb3753b7a4569ddc4077e87cca13c3b4860df1 |
 | openspec/changes/api-listener/.openspec.yaml | 0a6e775016a8b24c0a5f1aaeae80ad00c9768bbd |  |
 | openspec/changes/api-listener/clarify.md | 238ccff3ae9a77a434a3695bbf6f48538e61ad22 |  |
-| openspec/changes/api-listener/design.md | 93b2ae24b8d0fc05a6ae1c69eeada198955ea668 |  |
+| openspec/changes/api-listener/design.md | 71e8b077825bbd04ae4ff3ae0ff1402bc4a52d08 |  |
 | openspec/changes/api-listener/explore.md | b6f6000078aea0e011d1f820a9d693a6cf28b16e |  |
-| openspec/changes/api-listener/proposal.md | 3cc219736807d427ea58ead0854df5a18fe158f9 |  |
+| openspec/changes/api-listener/proposal.md | 0879583b143162f1ce77f3d98f58af5d4fecd45e |  |
 | openspec/changes/api-listener/specs/api-access/spec.md | e6d44f6ef6770f33ba0dbd352b7a250dacec7145 |  |
 | openspec/changes/api-listener/specs/client-connection/spec.md | a2822dca83b92f46f3598ca8e4a472df27864f73 |  |
-| openspec/changes/api-listener/specs/telemetry/spec.md | bd9cd761bb3609e597def6670b5f825b27ad226c |  |
+| openspec/changes/api-listener/specs/telemetry/spec.md | dabfa81523c68bffa0af0cbe17a0e8e33792b9e9 |  |
 | openspec/changes/api-listener/tasks.md | sha256:cdf2a234467f3fe5add838314205b13f9cf06e48eb977a4be360fdd31fea829b |  |
 | openspec/review.json | absent |  |
 
