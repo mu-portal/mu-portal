@@ -131,6 +131,25 @@ impl Layouts {
         layout_for(world.as_ref(), &self.worlds)
     }
 
+    /// The names of the layouts in use that have an output with the list of worlds `worlds`,
+    /// each one time.
+    fn names_with(&self, worlds: &[String]) -> Vec<&str> {
+        let entries = self.worlds.values().map(|(name, layout)| (name, layout));
+        let mut names: Vec<&str> = std::iter::once((&self.name, &self.layout))
+            .chain(entries)
+            .filter(|(_, layout)| {
+                layout.outputs().values().any(|table| {
+                    let shared = table.worlds.as_ref();
+                    shared.is_some_and(|shared| shared.to_texts() == worlds)
+                })
+            })
+            .map(|(name, _)| name.as_str())
+            .collect();
+        names.sort_unstable();
+        names.dedup();
+        names
+    }
+
     /// Gives `layout` with the name `name` to `choice`.
     fn put(&mut self, choice: &Choice, name: String, layout: Layout) {
         match choice {
@@ -187,6 +206,11 @@ impl LayoutSet {
     /// The name of the layout of `world`.
     pub(crate) fn name_of(&self, world: Option<&str>) -> &str {
         self.used.of(world).0
+    }
+
+    /// The names of the layouts that share the panes of the list of worlds `worlds`.
+    pub(crate) fn names_with(&self, worlds: &[String]) -> Vec<&str> {
+        self.used.names_with(worlds)
     }
 
     /// The layouts in use.

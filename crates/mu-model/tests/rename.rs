@@ -449,3 +449,74 @@ fn a_world_that_returns_to_the_layout_takes_the_rename() {
     assert_eq!(rig.pane("channels"), pane);
     assert_eq!(texts(&rig, pane), ["[Public] Bob: hi"]);
 }
+
+/// The configuration `hash`, with the entry of each of `worlds`: the layout `name` at `version`,
+/// whose second pane `pane` is shared by all worlds.
+fn shared(hash: &str, worlds: &[(&str, &str, &str, &str)]) -> GetClientConfigResponse {
+    let entries = worlds.iter().map(|&(world, name, version, pane)| {
+        let line = format!("output as {pane} right of main");
+        let mut renamed = step("v1", "v2", &[("main-2", "channels")]);
+        name.clone_into(&mut renamed.started_from);
+        NamedLayout {
+            key: world.to_owned(),
+            name: name.to_owned(),
+            plan: plan(&[MINE[0], MINE[1], &line], &[(pane, &["chan-*"], &["*"])]).into(),
+            version: version.to_owned(),
+            steps: if version == "v2" {
+                vec![renamed]
+            } else {
+                Vec::new()
+            },
+            ..Default::default()
+        }
+    });
+    GetClientConfigResponse {
+        world_layouts: entries.collect(),
+        ..reply(hash)
+    }
+}
+
+/// Renames the shared pane in the layouts of `before` while BRYN is the current world, and checks
+/// that ARIA has its lines under the new name.
+fn shared_pane_follows(
+    before: [(&str, &str, &str, &str); 2],
+    after: [(&str, &str, &str, &str); 2],
+) {
+    let rig = Rig::with_config(shared("1", &before));
+    rig.line_in(ARIA, "[Public] Ann: yo", &["chan-public"]);
+    rig.focus(ARIA);
+    let pane = rig.pane("main-2");
+    rig.focus(BRYN);
+    configure(&rig, shared("2", &after));
+    rig.focus(ARIA);
+    assert_eq!(rig.pane("channels"), pane);
+    assert_eq!(texts(&rig, pane), ["[Public] Ann: yo"]);
+}
+
+#[test]
+fn a_shared_pane_follows_a_rename_of_a_layout_that_is_not_current() {
+    shared_pane_follows(
+        [
+            (ARIA, "mine", "v1", "main-2"),
+            (BRYN, "theirs", "t1", "side"),
+        ],
+        [
+            (ARIA, "mine", "v2", "channels"),
+            (BRYN, "theirs", "t1", "side"),
+        ],
+    );
+}
+
+#[test]
+fn two_layouts_with_the_same_rename_swap_a_shared_pane_one_time() {
+    shared_pane_follows(
+        [
+            (ARIA, "mine", "v1", "main-2"),
+            (BRYN, "other", "v1", "main-2"),
+        ],
+        [
+            (ARIA, "mine", "v2", "channels"),
+            (BRYN, "other", "v2", "channels"),
+        ],
+    );
+}

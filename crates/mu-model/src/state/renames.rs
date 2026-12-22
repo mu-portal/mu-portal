@@ -134,7 +134,7 @@ impl State {
         let owners = self.owners();
         owners
             .into_iter()
-            .filter(|owner| self.layout_name_of(owner) == name)
+            .filter(|owner| self.layouts_of(owner).iter().any(|each| each == name))
             .collect()
     }
 
@@ -152,6 +152,18 @@ impl State {
             }
         }
         owners
+    }
+
+    /// The names of the layouts of the panes of `owner`: that of its world, or for a shared owner
+    /// each layout in use that has its list of worlds.
+    pub(crate) fn layouts_of(&self, owner: &Owner) -> Vec<String> {
+        match owner {
+            Owner::Worlds(worlds) => {
+                let names = self.layouts.names_with(worlds);
+                names.into_iter().map(str::to_owned).collect()
+            }
+            Owner::Client | Owner::World(_) => vec![self.layout_name_of(owner).to_owned()],
+        }
     }
 
     /// The name of the layout of the panes of `owner`.

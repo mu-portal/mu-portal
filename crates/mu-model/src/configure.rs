@@ -74,13 +74,12 @@ impl State {
     /// that the screen holds alone go back, and those of the steps of the server come.
     fn apply_renamed_layouts(&mut self, reply: &GetClientConfigResponse) {
         let owners = self.owners();
-        let shown: Vec<String> = owners
-            .iter()
-            .map(|owner| self.layout_name_of(owner).to_owned())
-            .collect();
+        let shown: Vec<Vec<String>> = owners.iter().map(|owner| self.layouts_of(owner)).collect();
         let held = self.layouts.versions().clone();
-        for (owner, shown) in owners.iter().zip(&shown) {
-            self.layouts.follow_first(owner, shown);
+        for (owner, names) in owners.iter().zip(&shown) {
+            for name in names {
+                self.layouts.follow_first(owner, name);
+            }
         }
         let ahead = self.layouts.drop_ahead();
         let before = self.layouts.clone_used();
@@ -93,12 +92,22 @@ impl State {
                     .iter()
                     .find(|(each, _)| *each == owner)
                     .map_or_else(Vec::new, |(_, renames)| between(renames, &[]));
-                let name = self.layout_name_of(&owner);
-                let (version, steps) = steps_of(reply, name);
-                let followed = self.layouts.followed(&owner, name);
-                let known = followed.or_else(|| held.get(name));
-                let known = known.map(LayoutVersion::as_str);
-                renames.extend(path(steps, known, version, name, &shown));
+                // Layouts that share a pane can give the same renames. They count one time,
+                // because a second swap would take the first one back.
+                let mut taken = Vec::new();
+                for name in self.layouts_of(&owner) {
+                    let (version, steps) = steps_of(reply, &name);
+                    let followed = self.layouts.followed(&owner, &name);
+                    let known = followed.or_else(|| held.get(&name));
+                    let known = known.map(LayoutVersion::as_str);
+                    let before = shown.iter().find(|each| **each == name);
+                    let from = before.or_else(|| shown.first()).unwrap_or(&name);
+                    let path = path(steps, known, version, &name, from);
+                    if !taken.contains(&path) {
+                        renames.extend_from_slice(&path);
+                        taken.push(path);
+                    }
+                }
                 (owner, renames)
             })
             .collect();
@@ -108,8 +117,9 @@ impl State {
             state.layouts.put_used(after);
         });
         for (owner, _) in &swaps {
-            let name = self.layout_name_of(owner).to_owned();
-            self.layouts.follow(owner, &name);
+            for name in self.layouts_of(owner) {
+                self.layouts.follow(owner, &name);
+            }
         }
     }
 
