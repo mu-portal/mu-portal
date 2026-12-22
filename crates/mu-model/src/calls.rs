@@ -3,7 +3,7 @@
 use std::fmt;
 use std::io;
 
-use mu_client::{ClientError, LayoutVersion, PortalClient, SaveError};
+use mu_client::{ClientError, LayoutVersion, PortalClient, SaveError, SaveFrom};
 use mu_config::{Choice, Kind, Os};
 use mu_proto::__buffa::oneof::search_lines_request::Start;
 use mu_proto::{LineKind, SearchLinesRequest};
@@ -295,7 +295,7 @@ async fn save_layout(
     };
     let call = async {
         client
-            .save_layout(&name, plan, base.as_ref(), device, key)
+            .save_layout(&name, plan, base.as_ref(), device, key, SaveFrom::default())
             .await
             .map_err(|error| match error {
                 SaveError::Conflict { existing, message } => LayoutError::Conflict {

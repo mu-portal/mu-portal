@@ -5,6 +5,7 @@ use std::os::unix::fs::{PermissionsExt as _, symlink};
 use std::path::Path;
 use std::process::{Command, Output};
 
+use mu_client::SaveFrom;
 use support::process::{ServerBuilder, ServerProcess, private_tempdir, server_url};
 use support::{BARE, BASE_GAME, ConfigDir, layout_file, mu_async, reload, stderr, stdout};
 
@@ -2005,4 +2006,190 @@ async fn a_reload_after_a_migration() {
         "{:?}",
         server.stderr()
     );
+}
+
+// The renames of a save.
+
+fn plan(lines: &[&str]) -> mu_proto::Plan {
+    mu_model::plan_message(mu_config::layout::LayoutFile {
+        place: lines.iter().map(ToString::to_string).collect(),
+        ..Default::default()
+    })
+}
+
+const NAMED: &[&str] = &[
+    "output",
+    "editor below main",
+    "output as main-2 right of main",
+];
+
+fn rename(from: &str, to: &str) -> mu_proto::Rename {
+    mu_proto::Rename {
+        from: from.to_owned(),
+        to: to.to_owned(),
+        ..Default::default()
+    }
+}
+
+/// A server whose device `laptop` shows the player layout `mine`, with the version of its
+/// file.
+async fn server_with_mine() -> (ConfigDir, ServerProcess, Option<mu_client::LayoutVersion>) {
+    let dir = ConfigDir::empty();
+    let server = start(dir.path()).await;
+    let version = server
+        .client()
+        .save_layout(
+            "mine",
+            plan(NAMED),
+            None,
+            Some("laptop"),
+            None,
+            SaveFrom::default(),
+        )
+        .await
+        .expect("a new layout");
+    (dir, server, version)
+}
+
+async fn steps_of_mine(server: &ServerProcess) -> Vec<mu_proto::LayoutStep> {
+    let config = server
+        .client()
+        .client_config("tui", "linux", "laptop")
+        .await
+        .expect("a configuration");
+    assert_eq!(config.layout_name, "mine");
+    config.layout_steps
+}
+
+#[tokio::test]
+async fn the_renames_come_back() {
+    let (_dir, server, base) = server_with_mine().await;
+    let renamed = [
+        "output",
+        "editor below main",
+        "output as channels right of main",
+    ];
+    let after = server
+        .client()
+        .save_layout(
+            "mine",
+            plan(&renamed),
+            base.as_ref(),
+            None,
+            None,
+            SaveFrom {
+                renames: vec![rename("main-2", "channels")],
+                ..Default::default()
+            },
+        )
+        .await
+        .expect("a save")
+        .expect("a version");
+    let step = steps_of_mine(&server).await.pop().expect("a step");
+    assert_eq!(step.renames, vec![rename("main-2", "channels")]);
+    assert_eq!(step.version, after.as_str());
+    assert_eq!(step.version_before, base.expect("a version").as_str());
+    assert_eq!(step.started_from, "mine");
+}
+
+#[tokio::test]
+async fn a_bad_id() {
+    let (dir, server, base) = server_with_mine().await;
+    let before = fs::read_to_string(dir.path().join("clients/layouts/mine.toml")).unwrap();
+    let error = server
+        .client()
+        .save_layout(
+            "mine",
+            plan(&["output", "editor below main"]),
+            base.as_ref(),
+            None,
+            None,
+            SaveFrom {
+                renames: vec![rename("main-2", "with")],
+                ..Default::default()
+            },
+        )
+        .await
+        .expect_err("no id")
+        .to_string();
+    assert!(error.contains("with"), "{error}");
+    let after = fs::read_to_string(dir.path().join("clients/layouts/mine.toml")).unwrap();
+    assert_eq!(after, before);
+}
+
+#[tokio::test]
+async fn a_server_restart() {
+    let (dir, server, _) = server_with_mine().await;
+    drop(server);
+    let server = start(dir.path()).await;
+    assert_eq!(steps_of_mine(&server).await, Vec::new());
+}
+
+#[tokio::test]
+async fn the_limit_of_one_save() {
+    let (dir, server, base) = server_with_mine().await;
+    let renames = |count: usize| vec![rename("main-2", "channels"); count];
+    let next = server
+        .client()
+        .save_layout(
+            "mine",
+            plan(&["output", "editor below main"]),
+            base.as_ref(),
+            None,
+            None,
+            SaveFrom {
+                renames: renames(64),
+                ..Default::default()
+            },
+        )
+        .await
+        .expect("64 renames");
+    let before = fs::read_to_string(dir.path().join("clients/layouts/mine.toml")).unwrap();
+    server
+        .client()
+        .save_layout(
+            "mine",
+            plan(NAMED),
+            next.as_ref(),
+            None,
+            None,
+            SaveFrom {
+                renames: renames(65),
+                ..Default::default()
+            },
+        )
+        .await
+        .expect_err("65 renames");
+    let after = fs::read_to_string(dir.path().join("clients/layouts/mine.toml")).unwrap();
+    assert_eq!(after, before);
+}
+
+#[tokio::test]
+async fn the_oldest_step_goes() {
+    let (_dir, server, mut base) = server_with_mine().await;
+    let first = steps_of_mine(&server).await[0].version.clone();
+    for number in 0..32 {
+        let id = if number % 2 == 0 {
+            "channels"
+        } else {
+            "main-2"
+        };
+        let line = format!("output as {id} right of main");
+        base = server
+            .client()
+            .save_layout(
+                "mine",
+                plan(&["output", "editor below main", &line]),
+                base.as_ref(),
+                None,
+                None,
+                SaveFrom::default(),
+            )
+            .await
+            .expect("a save");
+    }
+    let steps = steps_of_mine(&server).await;
+    assert_eq!(steps.len(), 32);
+    assert!(steps.iter().all(|step| !step.version_before.is_empty()));
+    assert_eq!(steps[0].version_before, first);
 }

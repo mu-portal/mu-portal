@@ -32,12 +32,13 @@ use crate::secrets::{
     self, ItemInfo, NewPassword, PasswordStore as _, SecretRouter, check_secret_name, store_name_of,
 };
 use crate::store::{
-    AddWorld, ClientPart, ConflictKind, LayoutVersion, NamedLayout, Notice, Reloaded, Store,
-    WorldChange, WriteError,
+    AddWorld, ClientPart, ConflictKind, LayoutStep, LayoutVersion, NamedLayout, Notice, Reloaded,
+    SaveFrom, Store, WorldChange, WriteError,
 };
 use mu_config::WorldPatterns;
 use mu_config::layout::{
-    BlockId, Change, Group, Layout, LayoutFile, LineRef, Step, TableChange, TableFile, describe,
+    BlockId, Change, Group, Layout, LayoutFile, Leftover, LineRef, Step, TableChange, TableFile,
+    describe,
 };
 use mu_config::stream::Patterns;
 use mu_core::journal::migrate::empty_prompts;
@@ -299,6 +300,7 @@ pub fn client_config(
         layout_name: config.layout_name,
         layout: plan(config.layout).into(),
         layout_version: version_text(config.layout_version.as_ref()),
+        layout_steps: config.layout_steps.into_iter().map(layout_step).collect(),
         tab_label: config.tab_label,
         statusline_left: config.statusline_left,
         statusline_right: config.statusline_right,
@@ -316,6 +318,33 @@ fn binding((key, entry): (String, String)) -> proto::Binding {
     }
 }
 
+fn layout_step(step: LayoutStep) -> proto::LayoutStep {
+    proto::LayoutStep {
+        started_from: step.started_from,
+        version_before: version_text(step.before.as_ref()),
+        version: step.after.as_str().to_owned(),
+        renames: step
+            .renames
+            .into_iter()
+            .map(|(from, to)| proto::Rename {
+                from: from.to_string(),
+                to: to.to_string(),
+                ..Default::default()
+            })
+            .collect(),
+        ..Default::default()
+    }
+}
+
+/// The two ids of a rename of a request.
+fn rename_of(rename: &proto::Rename) -> Result<(BlockId, BlockId), ConnectError> {
+    let id = |text: &str| {
+        BlockId::new(text)
+            .map_err(|error| ConnectError::invalid_argument(format!("{}: {error}", shown(text))))
+    };
+    Ok((id(&rename.from)?, id(&rename.to)?))
+}
+
 /// The text of `version` in a message: an empty text for no file.
 fn version_text(version: Option<&LayoutVersion>) -> String {
     version.map_or_else(String::new, |version| version.as_str().to_owned())
@@ -328,6 +357,7 @@ fn named_layout(layout: NamedLayout) -> proto::NamedLayout {
         name: layout.name,
         plan: plan(layout.plan).into(),
         built_in: layout.built_in,
+        steps: layout.steps.into_iter().map(layout_step).collect(),
         ..Default::default()
     }
 }
@@ -754,6 +784,15 @@ fn shown(text: &str) -> String {
     format!("{start:?}")
 }
 
+/// The API value of what a rename did with a leftover table.
+fn leftover(leftover: Option<Leftover>) -> proto::LeftoverTable {
+    match leftover {
+        None => proto::LeftoverTable::LEFTOVER_TABLE_UNSPECIFIED,
+        Some(Leftover::Taken) => proto::LeftoverTable::LEFTOVER_TABLE_TAKEN,
+        Some(Leftover::Replaced) => proto::LeftoverTable::LEFTOVER_TABLE_REPLACED,
+    }
+}
+
 /// The change of an `EditLayout` request.
 fn change_of(change: Option<EditChange>) -> Result<Change, ConnectError> {
     let refused = |error: &dyn std::fmt::Display| ConnectError::invalid_argument(error.to_string());
@@ -800,6 +839,9 @@ fn change_of(change: Option<EditChange>) -> Result<Change, ConnectError> {
             Ok(Change::Output(id(&output.id)?, change))
         }
         Some(EditChange::QuietStreams(list)) => Ok(Change::Quiet(patterns("quiet", &list)?)),
+        Some(EditChange::Rename(rename)) => {
+            rename_of(&rename).map(|(from, to)| Change::Rename(from, to))
+        }
     }
 }
 
@@ -1312,6 +1354,14 @@ impl proto::PortalService for PortalApi {
             let request = request.to_owned_message();
             let device = (!request.device.is_empty()).then_some(request.device.as_str());
             let key = (!request.key.is_empty()).then_some(request.key.as_str());
+            let from = SaveFrom {
+                started_from: request.started_from,
+                renames: request
+                    .renames
+                    .iter()
+                    .map(rename_of)
+                    .collect::<Result<_, _>>()?,
+            };
             let version = self
                 .store
                 .save_layout(
@@ -1320,6 +1370,7 @@ impl proto::PortalService for PortalApi {
                     LayoutVersion::named(&request.base_version),
                     device,
                     key,
+                    from,
                 )
                 .await
                 .map_err(|error| write_status(&error))?;
@@ -1356,6 +1407,7 @@ impl proto::PortalService for PortalApi {
                 name: edited.name,
                 plan: plan(edited.plan).into(),
                 rewritten: edited.rewritten,
+                leftover: leftover(edited.leftover).into(),
                 version: edited.version.as_str().to_owned(),
                 ..Default::default()
             })
