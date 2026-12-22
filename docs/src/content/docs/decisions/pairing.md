@@ -25,6 +25,8 @@ The server keeps its private key in a file of its own with the mode 0600, in the
 
 `mu` runs its own TLS inside each transport, and both sides prove their keys in the handshake. So each way to the server asks for the same proof. The name or the key that a transport gives a peer is not the proof.
 
+Each side shows its key as a raw public key (RFC 7250), with no certificate around it. The decision [ML-DSA handshake](/decisions/mldsa-handshake/) gives the measurements and the rules for this TLS.
+
 The transports come in this order:
 
 1. Direct TLS to an address. It comes with the first pairing. It works on a local network, through a forwarded port and over any VPN, and it needs no third party.
@@ -53,7 +55,7 @@ The owner runs `mu pair` on the host of the server. The verb uses the Unix socke
 
 The token pairs one device, and it is valid for five minutes. A terminal client on a far machine has no camera, so it takes the link as text. It reads the link from standard input, so the link stays out of the history of the shell.
 
-If the owner revokes a device, the server closes the open connections of that device at once.
+If the owner revokes a device, the server closes the open connections of that device at once. The server gives out no TLS session tickets, because a device with a ticket can connect again with no new check of its key.
 
 ## Reason
 
@@ -61,7 +63,7 @@ The server holds game passwords and the full history of play. A network address 
 
 Not every person has Tailscale or SSH, so neither one can be the proof. With one proof on each transport, a new transport adds a way to the server and no new rule about trust.
 
-The project prefers post-quantum cryptography. The hybrid key exchange of the decision [TLS](/decisions/tls/) keeps a recorded connection secret, but it does not protect the identity of a device. An Ed25519 key is not post-quantum. `rustls` supports ML-DSA in the crypto provider `aws-lc-rs`, which the workspace already uses.
+The project prefers post-quantum cryptography. The hybrid key exchange of the decision [TLS](/decisions/tls/) keeps a recorded connection secret, but it does not protect the identity of a device. An Ed25519 key is not post-quantum. `rustls` supports ML-DSA in the crypto provider `aws-lc-rs`, which the workspace already uses. A spike finished the handshake with an ML-DSA-65 key on each side, on Linux and on macOS, and ran the API over it.
 
 An ML-DSA-65 public key has 1,952 bytes, which makes a dense QR code. The hash has 32 bytes, and it ties the link to the key of the server. The token is random and long. So the pairing needs no password protocol, which a short code as the only secret needs.
 
@@ -90,13 +92,11 @@ The secret store is not the place for the key of the server. One of its stores i
 
 ## Still open
 
-- Whether the handshake uses a raw public key (RFC 7250) or a certificate that signs itself.
 - Where the terminal client keeps its key.
 - Whether iroh uses the public relays of its makers or a relay of the owner.
 
 ## Not tested
 
-- A `rustls` handshake with ML-DSA-65 keys on both sides, on Linux and on macOS.
 - HTTP/2 over an iroh connection, with the TLS of `mu` inside it.
 - A `rustls` handshake with a key in the Secure Enclave. It matters for a native app only.
 
