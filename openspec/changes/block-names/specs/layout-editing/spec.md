@@ -45,7 +45,7 @@ WHEN an output with no `show` is renamed, the client SHALL leave `show` unset if
 - **AND** a page of the current world shows in the pane of `pages`
 
 #### Scenario: A name that the player chose
-- **GIVEN** the layout in use holds the lines `output` and `output as notices right of main`
+- **GIVEN** the layout in use holds the lines `output`, `editor below main` and `output as notices right of main`
 - **WHEN** the user runs `/block-rename notices alerts`
 - **THEN** `/plan-show` shows `[outputs.alerts]` with `show = ["notices"]`
 
@@ -71,13 +71,13 @@ A table of the new name that no line places is a leftover. WHEN a block with no 
 - **AND** the screen shows a line that contains `channels`
 
 #### Scenario: A chosen name onto a leftover
-- **GIVEN** the layout in use holds the lines `output` and `output as notices right of main`, and a leftover `[outputs.alerts]` with `show = ["chan-*"]`
+- **GIVEN** the layout in use holds the lines `output`, `editor below main` and `output as notices right of main`, and a leftover `[outputs.alerts]` with `show = ["chan-*"]`
 - **WHEN** the user runs `/block-rename notices alerts`
 - **THEN** `/plan-show` shows `show = ["notices"]` for `alerts`
 - **AND** the screen shows a line that contains `alerts`
 
 #### Scenario: The output main onto a leftover
-- **GIVEN** the layout in use holds the line `output`, and a leftover `[outputs.game]` with `show = ["chan-*"]`
+- **GIVEN** the layout in use holds the lines `output` and `editor below main`, and a leftover `[outputs.game]` with `show = ["chan-*"]`
 - **WHEN** the user runs `/block-rename main game`
 - **THEN** `/plan-show` shows `show = ["main", "notices"]` for `game`
 
@@ -105,7 +105,7 @@ IF the new name is not a good block id, or another block on the screen has it, o
 - **THEN** the client asks the server for no save
 
 #### Scenario: The same name that the player chose
-- **GIVEN** the layout in use holds the lines `output` and `output as notices right of main`, with no table
+- **GIVEN** the layout in use holds the lines `output`, `editor below main` and `output as notices right of main`, with no table
 - **WHEN** the user runs `/block-rename notices NOTICES`, and then `/block-rename main MAIN`
 - **THEN** the client asks the server for no save, and `/plan-show` shows no table
 

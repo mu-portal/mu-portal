@@ -3,7 +3,7 @@
 
 use mu_config::layout::{
     Area, BLOCKS, Block, BlockId, BlockKind, Border, Change, Changed, LINES_MAX, Layout,
-    LayoutError, Place, Placed, REWRITTEN, Side, Solved, Step,
+    LayoutError, Place, Placed, REWRITTEN, Side, Solved, Step, new_block_id,
 };
 use mu_config::{KeyContext, PICK_PREFIX, PICK_SLOTS};
 use mu_model::EditKind;
@@ -148,8 +148,8 @@ pub(crate) fn addable(layout: &Layout) -> Vec<(BlockKind, BlockId)> {
         .filter_map(|row| {
             let taken = |id: &str| layout.steps().iter().any(|step| step.id.as_str() == id);
             // A plan has at most `LINES_MAX` ids, so one of these candidates is free.
-            let id = std::iter::once(row.id.to_owned())
-                .chain((2..=LINES_MAX + 2).map(|number| format!("{}-{number}", row.id)))
+            let id = (1..=LINES_MAX + 2)
+                .map(|number| new_block_id(row.kind, number))
                 .find(|id| !taken(id))?;
             BlockId::new(&id).ok().map(|id| (row.kind, id))
         })

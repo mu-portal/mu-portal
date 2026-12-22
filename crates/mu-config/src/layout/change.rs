@@ -1,9 +1,9 @@
 //! The changes of a plan: the edits of one line, and the changes of the screen.
 
 use super::step::{BlockId, Dir, PERCENT_MAX, PERCENT_MIN, Place, Size, Step};
-use super::table::TableChange;
+use super::table::{self, OutputTable, TableChange};
 use super::tree::{self, Node};
-use super::{Layout, LayoutError, write};
+use super::{BlockKind, Layout, LayoutError, write};
 use crate::names::listed;
 use crate::stream::Patterns;
 
@@ -18,6 +18,49 @@ pub const REWRITTEN: &str =
     "no change of one line gives this screen, so mu wrote the whole plan again";
 /// The size text that removes the size of a block.
 pub const FILL: &str = "fill";
+
+/// The start of an id that mu gives to a new output, before its number.
+const NEW_OUTPUT: &str = "main-";
+
+/// The id of the new block of `kind` that has the `number`: the id of the kind itself for 1,
+/// and the id with the number after it from 2.
+#[must_use]
+pub fn new_block_id(kind: BlockKind, number: usize) -> String {
+    let id = kind.default_id();
+    if number < 2 {
+        id.to_owned()
+    } else {
+        format!("{id}-{number}")
+    }
+}
+
+/// Whether `id` is the id that mu gives to a further output, so that the player did not
+/// choose it.
+fn mu_gave(id: &BlockId) -> bool {
+    id.as_str().strip_prefix(NEW_OUTPUT).is_some_and(|number| {
+        !number.starts_with('0') && number.parse::<usize>().is_ok_and(|number| number >= 2)
+    })
+}
+
+/// What a rename did with a table of the new id that no line placed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Leftover {
+    /// The block had no table, so it took this one.
+    Taken,
+    /// The table of the block replaced this one.
+    Replaced,
+}
+
+/// The notice of a rename to `id` that met a leftover table.
+#[must_use]
+pub fn leftover_notice(id: &BlockId, leftover: Leftover) -> String {
+    match leftover {
+        Leftover::Taken => format!("{id} took the table [outputs.{id}] that no block used"),
+        Leftover::Replaced => {
+            format!("the table of {id} replaced a table [outputs.{id}] that no block used")
+        }
+    }
+}
 
 /// One line of a plan, by its number or by the id of its block.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -66,6 +109,8 @@ pub enum Change {
     Output(BlockId, TableChange),
     /// Set the quiet streams.
     Quiet(Patterns),
+    /// Give the block of the first id the second id.
+    Rename(BlockId, BlockId),
 }
 
 impl Change {
@@ -92,6 +137,8 @@ pub struct Changed {
     pub layout: Layout,
     /// Whether mu wrote the whole plan again, because no edit of one line gave the screen.
     pub rewritten: bool,
+    /// What a rename did with a leftover table of the new id.
+    pub leftover: Option<Leftover>,
 }
 
 /// The range of the percent that keeps a block and the rest of its split at the smallest size
@@ -125,6 +172,7 @@ impl Layout {
         let edited = |layout: Self| Changed {
             layout,
             rewritten: false,
+            leftover: None,
         };
         match change {
             Change::Place(step) => self.place(step),
@@ -136,6 +184,7 @@ impl Layout {
             Change::Delete(line) => self.delete(&line).map(edited),
             Change::Output(id, change) => self.set_table(&id, change).map(edited),
             Change::Quiet(quiet) => self.set_quiet(quiet).map(edited),
+            Change::Rename(old, new) => self.rename(&old, &new),
         }
     }
 
@@ -221,6 +270,66 @@ impl Layout {
         self.with_steps(lines)
     }
 
+    /// Gives the block `old` the id `new`: on its line, in each anchor and for its table. The
+    /// order of the lines stays. An output keeps what it shows: unless mu gave `old`, a table
+    /// with no `show` gets the streams that `old` gave.
+    ///
+    /// # Errors
+    ///
+    /// A [`LayoutError`] for an id that the layout does not have, for a new id that another
+    /// block has, and for a result that the layout rules refuse.
+    pub fn rename(&self, old: &BlockId, new: &BlockId) -> Result<Changed, LayoutError> {
+        let index = self.index_of(old)?;
+        if old == new {
+            return Ok(Changed {
+                layout: self.clone(),
+                rewritten: false,
+                leftover: None,
+            });
+        }
+        if self.index_of(new).is_ok() {
+            return Err(LayoutError::whole(
+                new.as_str(),
+                "another block of the layout has this id",
+            ));
+        }
+        let mut outputs = self.outputs.clone();
+        let mut table = outputs.remove(old).unwrap_or_default();
+        if self.steps[index].kind == BlockKind::Output && table.show.is_none() && !mu_gave(old) {
+            let texts: Vec<String> = table::default_streams(old)
+                .into_iter()
+                .map(str::to_owned)
+                .collect();
+            table.show = Some(table::list("show", &texts)?);
+        }
+        let leftover = if table == OutputTable::default() {
+            outputs.contains_key(new).then_some(Leftover::Taken)
+        } else {
+            outputs
+                .insert(new.clone(), table)
+                .map(|_| Leftover::Replaced)
+        };
+        let renamed = |id: &mut BlockId| {
+            if id == old {
+                id.clone_from(new);
+            }
+        };
+        let mut steps = self.steps.clone();
+        for step in &mut steps {
+            renamed(&mut step.id);
+            match &mut step.place {
+                Place::Beside { anchors, .. } => anchors.iter_mut().for_each(renamed),
+                Place::With(anchor) => renamed(anchor),
+                Place::First | Place::At(_) => {}
+            }
+        }
+        Ok(Changed {
+            layout: Self::from_parts(steps, self.quiet.clone(), outputs)?,
+            rewritten: false,
+            leftover,
+        })
+    }
+
     /// The first of `plans` that builds `wanted`, or the plan that the writer gives for it. Each
     /// keeps the quiet streams and the tables of this layout.
     fn settle(&self, wanted: &Node, plans: Vec<Vec<Step>>) -> Result<Changed, LayoutError> {
@@ -231,6 +340,7 @@ impl Layout {
                 return Ok(Changed {
                     layout,
                     rewritten: false,
+                    leftover: None,
                 });
             }
         }
@@ -244,6 +354,7 @@ impl Layout {
         Ok(Changed {
             layout,
             rewritten: true,
+            leftover: None,
         })
     }
 
@@ -259,6 +370,7 @@ impl Layout {
             return Ok(Changed {
                 layout: self.with_steps(steps)?,
                 rewritten: false,
+                leftover: None,
             });
         };
         let mut wanted = tree::without(self.tree.clone(), &step.id);
@@ -350,6 +462,7 @@ impl Layout {
         Ok(Changed {
             layout: self.with_steps(steps)?,
             rewritten: false,
+            leftover: None,
         })
     }
 
@@ -365,6 +478,7 @@ impl Layout {
         Ok(Changed {
             layout: self.with_steps(steps)?,
             rewritten: false,
+            leftover: None,
         })
     }
 

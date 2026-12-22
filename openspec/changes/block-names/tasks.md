@@ -4,7 +4,7 @@ Load the skill `rust-best-practices` before a task changes Rust code.
 
 ## 1. The rename in the layout
 
-- [ ] 1.1 Add `Change::Rename` to `crates/mu-config/src/layout/change.rs` as D1 says, with the steps of D1 in their order, the one function of the default streams, the one form of an id that mu gave (which `addable` calls), the leftover notice text and the refusals, and tests in a new file `crates/mu-config/tests/rename.rs` named for each scenario, with the property test of I1. Make sure that they pass. Verify with `cargo nextest run -p mu-config --locked`. Covers: The block-rename command renames a block; A rename keeps what a pane shows; A rename onto a leftover table says which table stays; A bad or taken name renames nothing
+- [x] 1.1 Add `Change::Rename` to `crates/mu-config/src/layout/change.rs` as D1 says, with the steps of D1 in their order, the one function of the default streams, the one form of an id that mu gave (which `addable` calls), the leftover notice text and the refusals, and tests in a new file `crates/mu-config/tests/rename.rs` named for each scenario, with the property test of I1. Make sure that they pass. Verify with `cargo nextest run -p mu-config --locked`. Covers: The block-rename command renames a block; A rename keeps what a pane shows; A rename onto a leftover table says which table stays; A bad or taken name renames nothing
 
 ## 2. The API and the server
 

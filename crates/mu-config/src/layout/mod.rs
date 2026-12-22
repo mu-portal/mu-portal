@@ -18,7 +18,8 @@ use crate::stream::{Patterns, StreamName};
 pub use block::{BLOCKS, BlockKind, BlockRow, SizeRule};
 pub use builtin::{BUILT_IN, BuiltIn, DEFAULT_LAYOUT, LayoutFile};
 pub use change::{
-    Change, Changed, FILL, LineRef, PANE_COLUMNS_MIN, PANE_ROWS_MIN, RESIZE_STEP, REWRITTEN,
+    Change, Changed, FILL, Leftover, LineRef, PANE_COLUMNS_MIN, PANE_ROWS_MIN, RESIZE_STEP,
+    REWRITTEN, leftover_notice, new_block_id,
 };
 pub use parse::{LINE_MAX, LineError};
 pub use solve::{Area, Border, Placed, RuleCell, Solved, preview, rule_cells, solve};
