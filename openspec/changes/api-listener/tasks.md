@@ -2,8 +2,8 @@
 
 ## 0. Start
 
-- [ ] 0.1 Compare design.md with the code. Make sure that each cited path and name still exists, and that the calls of `crates/mu-proto/proto/mu/v1/portal.proto` are the calls of the three tables of the spec `api-access`. Verify with `openspec validate api-listener --strict`. Covers: none
-- [ ] 0.2 Add `cedar-policy` to `[workspace.dependencies]` with no default feature and to `crates/mu-server/Cargo.toml`, and its name to `ALLOWED_CRATES` in `crates/mu-cli/tests/workspace_boundary.rs`. Read the current documentation of the crate, and compare it with D4. Make sure that the license, the advisory and the duplicate checks pass. Verify with `cargo deny --locked check`. Covers: none
+- [x] 0.1 Compare design.md with the code. Make sure that each cited path and name still exists, and that the calls of `crates/mu-proto/proto/mu/v1/portal.proto` are the calls of the three tables of the spec `api-access`. Verify with `openspec validate api-listener --strict`. Covers: none
+- [x] 0.2 Add `cedar-policy` to `[workspace.dependencies]` with no default feature and to `crates/mu-server/Cargo.toml`, and its name to `ALLOWED_CRATES` in `crates/mu-cli/tests/workspace_boundary.rs`. Read the current documentation of the crate, and compare it with D4. Make sure that the license, the advisory and the duplicate checks pass. Verify with `cargo deny --locked check`. Covers: none
 
 ## 1. Six services
 
