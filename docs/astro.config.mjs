@@ -21,7 +21,7 @@ export default defineConfig({
 				{ tag: 'meta', attrs: { property: 'og:image', content: '/social.png' } },
 			],
 			customCss: ['./src/styles/brand.css'],
-			social: [{ icon: 'github', label: 'GitHub', href: 'https://github.com/seanb4t/mu-portal' }],
+			social: [{ icon: 'github', label: 'GitHub', href: 'https://github.com/mu-portal/mu-portal' }],
 			sidebar: [
 				{ label: 'Overview', slug: '' },
 				{ label: 'Glossary', slug: 'glossary' },

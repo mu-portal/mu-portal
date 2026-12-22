@@ -20,9 +20,9 @@ import sys
 from collections import defaultdict
 from pathlib import Path
 
-OWNER = os.environ.get("MU_PROJECT_OWNER", "seanb4t")
+OWNER = os.environ.get("MU_PROJECT_OWNER", "mu-portal")
 PROJECT = os.environ.get("MU_PROJECT_NUMBER", "1")
-REPO = os.environ.get("MU_REPO", "seanb4t/mu-portal")
+REPO = os.environ.get("MU_REPO", "mu-portal/mu-portal")
 ACTIVE = {"In progress", "In review"}
 DRAFT_FILES = {"proposal.md", ".openspec.yaml"}
 NO_ISSUE_PR = re.compile(r"^(chore|fix)\((openspec|deps)\)")

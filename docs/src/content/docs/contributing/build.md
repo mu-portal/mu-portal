@@ -186,6 +186,6 @@ The file `.github/rulesets/main.json` holds the rules for the `main` branch. A c
 To change the rules, change the file first. Then apply it to the repository. The command needs the id of the ruleset, which the first command prints:
 
 ```sh
-gh api repos/seanb4t/mu-portal/rulesets
-gh api --method PUT repos/seanb4t/mu-portal/rulesets/<id> --input .github/rulesets/main.json
+gh api repos/mu-portal/mu-portal/rulesets
+gh api --method PUT repos/mu-portal/mu-portal/rulesets/<id> --input .github/rulesets/main.json
 ```
