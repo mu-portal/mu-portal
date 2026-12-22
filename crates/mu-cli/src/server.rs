@@ -415,7 +415,8 @@ fn load_worlds(
         Some(path) if args.check => check_journal(&path)?,
         Some(path) => {
             // When another server serves this socket, the error names the socket and not the
-            // journal. So the socket lock is tried first, then released: the bind takes it again.
+            // journal. So the socket lock is tried first, then released: `UnixSocket::bind` takes
+            // it again.
             let socket = args
                 .socket
                 .private_socket()

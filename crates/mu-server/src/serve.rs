@@ -23,7 +23,7 @@ use crate::store::Store;
 /// with the socket path and `(process <id>)`.
 pub const SERVING: &str = "mu server: serving the API on";
 
-/// A start of the server that failed. Each error names the path.
+/// A start of the server that failed. Each error but [`ServeError::NoRestore`] names the path.
 #[derive(Debug, Error)]
 pub enum ServeError {
     /// Another server holds the lock of the socket.
@@ -87,7 +87,8 @@ pub(crate) struct Parts {
 ///
 /// # Errors
 ///
-/// A [`ServeError`] that names the path.
+/// [`ServeError::NoRestore`] if the server is to wait for a restore and its journal cannot take
+/// one, and [`ServeError::Io`] with the path for an I/O error.
 pub(crate) async fn serve(
     socket: UnixSocket,
     parts: Parts,
@@ -172,7 +173,7 @@ pub(crate) async fn serve(
         // The worlds stop first, and none can connect again, so each open stream gets
         // the disconnect events before it ends.
         portal.stop().await;
-        // Then each open stream ends and each listener stops, so no listener waits for a stream.
+        // Then each open stream ends and the listener stops, so the listener waits for no stream.
         stopping.send_replace(true);
         Ok(ending)
     };

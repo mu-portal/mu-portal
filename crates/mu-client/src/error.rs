@@ -196,7 +196,7 @@ codes! {
         OutOfRange => "out_of_range",
         /// The thing that the user wants to add exists.
         AlreadyExists => "already_exists",
-        /// The scope of the client is too low for the call.
+        /// The scope of the client does not allow the call.
         PermissionDenied => "permission_denied",
     }
 }

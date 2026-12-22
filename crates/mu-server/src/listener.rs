@@ -35,7 +35,8 @@ pub fn lock_path(socket: &Path) -> PathBuf {
 ///
 /// # Errors
 ///
-/// [`ServeError::Already`] if another process holds it.
+/// [`ServeError::Already`] if the lock is held, and [`ServeError::Io`] if the lock file cannot be
+/// opened or locked.
 pub fn lock(socket: &Path) -> Result<FileLock, ServeError> {
     let path = lock_path(socket);
     lock_file(&path).map_err(|error| match error {

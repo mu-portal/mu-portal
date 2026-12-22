@@ -57,7 +57,7 @@ model {
       description 'The shared Rust code under every surface, as a set of layers. It is a library inside each client, not a process. The binding and the network transports are planned.'
 
       wire = part 'Wire' {
-        description 'Layer 1. The crate mu-proto: the generated messages and the service.'
+        description 'Layer 1. The crate mu-proto: the generated messages and services.'
       }
 
       transport = part 'Transport' {
@@ -247,7 +247,7 @@ model {
   }
   mu.core.screenRules -> mu.core.connection 'calls'
   mu.core.connection -> mu.core.transport 'sends each call through'
-  mu.core.connection -> mu.core.wire 'uses the messages and the service'
+  mu.core.connection -> mu.core.wire 'uses the messages and the services'
 
   // How the bytes get from a surface to the server.
   mu.core.transport.unix -> mu.server.listeners.unix 'same machine'

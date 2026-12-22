@@ -24,7 +24,7 @@ const POLICY: &str = include_str!("access/policy.cedar");
 pub(crate) enum Scope {
     /// Read the state of the server and its worlds.
     Read,
-    /// Play in the worlds, and change the layouts.
+    /// Play in the worlds, change the layouts, and reload the configuration.
     Play,
     /// Change the worlds and the secrets, and control the server.
     Owner,
@@ -177,7 +177,8 @@ impl Interceptor for Access {
     async fn intercept_head(&self, head: &mut RequestHead<'_>) -> Result<(), ConnectError> {
         // Each registered method has a `Spec`, so a request with none names no call.
         let Some(spec) = head.spec() else {
-            let error = ConnectError::unimplemented(format!("method not found: {}", head.path()));
+            let path = head.path().trim_start_matches('/');
+            let error = ConnectError::unimplemented(format!("method not found: {path}"));
             return Err(error.with_http_status(StatusCode::NOT_FOUND));
         };
         self.check(spec, Caller::of(head.extensions()))

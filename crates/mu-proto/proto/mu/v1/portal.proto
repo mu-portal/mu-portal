@@ -5,8 +5,9 @@ package mu.v1;
 // The API of the mu server. Each service needs one scope of its caller, and the policy of
 // `mu-server` holds which one.
 
-// The calls that only read: the state of the server and its worlds, the event stream, the
-// journal, the pictures, the client configuration and the layouts. They need the scope `read`.
+// The calls that change no world, no layout and no configuration. They give the state of the
+// server and its worlds, the event stream, the journal, the pictures, the client configuration
+// and the layouts. They need the scope `read`.
 service ViewService {
   // Returns what the server process is.
   rpc GetServerStatus(GetServerStatusRequest) returns (GetServerStatusResponse);
@@ -74,7 +75,7 @@ service LayoutService {
   rpc UseLayout(UseLayoutRequest) returns (UseLayoutResponse);
 }
 
-// The calls that change which worlds the server has. They need the scope `owner`.
+// The calls that add, remove or rename a world. They need the scope `owner`.
 service WorldService {
   // Adds a world: writes its character file, and its game file if the game is new, then applies
   // that world alone.

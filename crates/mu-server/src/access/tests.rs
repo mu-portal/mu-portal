@@ -4,7 +4,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use axum::http::HeaderMap;
-use cedar_policy::{Schema, ValidationMode, Validator};
+use cedar_policy::{Effect, Schema, ValidationMode, Validator};
 use connectrpc::client::CallOptions;
 use connectrpc::{ErrorCode, StreamType};
 use futures::FutureExt as _;
@@ -103,6 +103,13 @@ fn the_policy_fits_the_schema() {
     assert!(result.validation_passed_without_warnings(), "{result}");
 }
 
+#[test]
+fn the_policy_only_permits() {
+    let access = Access::new();
+    let mut effects = access.policies.policies().map(cedar_policy::Policy::effect);
+    assert!(effects.all(|effect| effect == Effect::Permit));
+}
+
 #[tokio::test]
 async fn each_call_has_the_scope_of_the_spec() {
     let router = Arc::new(Parts::new(ImagesMode::Off, 16).api).calls();
@@ -141,6 +148,8 @@ async fn a_service_with_no_rule_is_refused() {
 
 #[tokio::test]
 async fn a_request_with_no_caller_is_refused() {
+    let logs = Logs::default();
+    let _here = tracing::dispatcher::set_default(&logs.dispatch());
     let api = served(None);
     let error = api
         .client(proto::ViewServiceClient::new)
@@ -154,6 +163,15 @@ async fn a_request_with_no_caller_is_refused() {
             Some("the server does not know the caller of this call")
         )
     );
+    let spans = logs.with("close");
+    assert_eq!(spans.len(), 1, "{spans:?}");
+    assert!(
+        spans[0].contains(r#"rpc.connect_rpc.error_code="unauthenticated""#),
+        "{}",
+        spans[0]
+    );
+    assert!(!spans[0].contains("mu.scope"), "{}", spans[0]);
+    assert_eq!(logs.with("WARN"), Vec::<String>::new());
 }
 
 #[tokio::test]
@@ -282,6 +300,10 @@ async fn an_unknown_path_is_unimplemented() {
     let mut answer = String::new();
     stream.read_to_string(&mut answer).await.unwrap();
     assert!(answer.contains(r#""code":"unimplemented""#), "{answer}");
+    assert!(
+        answer.contains("method not found: mu.v1.PortalService/Send"),
+        "{answer}"
+    );
 }
 
 #[tokio::test]

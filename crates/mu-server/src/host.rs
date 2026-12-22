@@ -404,7 +404,8 @@ impl Host {
     ///
     /// # Errors
     ///
-    /// A [`ServeError`] that names the path.
+    /// [`ServeError::NoRestore`] if the server is to wait for a restore and its journal cannot take
+    /// one, and [`ServeError::Io`] with the path for an I/O error.
     pub async fn serve(
         self,
         socket: UnixSocket,

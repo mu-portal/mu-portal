@@ -343,8 +343,8 @@ fn key_of(choice: &Choice) -> Option<&str> {
     }
 }
 
-/// The text of `error`: the message of the server alone for a refusal. For a call with no answer,
-/// `late` ends the text, so it can say what the server can still do.
+/// The text of `error`, by [`ClientError::reason`]. For a call with no answer, `late` ends the
+/// text, so it can say what the server can still do.
 fn text_of(error: &ClientError, late: &str) -> String {
     match error {
         ClientError::NoAnswer { .. } => format!("{error}{late}"),
