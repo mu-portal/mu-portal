@@ -2,9 +2,9 @@
 verdict: approve
 phase: plan
 plan: skipped
-reviewed_at: 2026-12-22T23:39:46+00:00
-head: 70c3ec2612caa48c8ee6f39cc194b012a73c2826
-round: 1
+reviewed_at: 2026-12-22T23:56:11+00:00
+head: 0f363a0e5da01d46464973751cbbd49e699a99db
+round: 2
 next_id: 1
 lenses:
   spec-lint: ok
@@ -42,6 +42,7 @@ None.
 | round | phase | kind | head | digest | specs | verdict | new | repeats | regressions | resolved | decision |
 |---|---|---|---|---|---|---|---|---|---|---|---|
 | 1 | plan | check | 70c3ec2612caa48c8ee6f39cc194b012a73c2826 | b94b8fba037a3365842e592c2c669e1fdbd3762c6f94b45fd823239356b15f02 | e3b0c44298fc | approve | 0 | 0 | 0 | 0 |  |
+| 2 | plan | check | 0f363a0e5da01d46464973751cbbd49e699a99db | 982fe0860aeb305482d5ac70a82c59cf8e7cd31d9f0994fcbe26f683e30e3486 | e3b0c44298fc | approve | 0 | 0 | 0 | 0 |  |
 
 ## Judge
 
@@ -75,7 +76,7 @@ None.
 |---|---|---|
 | openspec/changes/coderabbit-review/.openspec.yaml | 3de53a5d288557876ed5fc59eee9dde9c02d02b8 |  |
 | openspec/changes/coderabbit-review/clarify.md | caa582d3d70c7ff3930b288fd99bf6181894e195 |  |
-| openspec/changes/coderabbit-review/design.md | f8c507e0f7021225eada6a787384aa66427dee5a |  |
-| openspec/changes/coderabbit-review/explore.md | 5b57878ae906e2ddefa91c4ef56ed57f3875e5b9 |  |
-| openspec/changes/coderabbit-review/proposal.md | bee7538c03322deb321c45c528ccd883534d3937 |  |
-| openspec/changes/coderabbit-review/tasks.md | sha256:029290d3da098d6f9f6796ba97e528bbfdda8717976f16e93c3138642c7da6e1 |  |
+| openspec/changes/coderabbit-review/design.md | ae262626c2476d35c7898c68e793feaec012a99e |  |
+| openspec/changes/coderabbit-review/explore.md | 6ba342b120374256042d46aeef7bb1742057a291 |  |
+| openspec/changes/coderabbit-review/proposal.md | d930f77d01423b9f45becfe557cd14b6ff88ccab |  |
+| openspec/changes/coderabbit-review/tasks.md | sha256:e8075402493e69f3c819de28fe33f2968037ba984d52f323ef5c1281e7e606a1 |  |
