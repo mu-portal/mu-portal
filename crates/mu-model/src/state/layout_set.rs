@@ -8,7 +8,7 @@ use mu_client::LayoutVersion;
 use mu_config::layout::{BUILT_IN, Block, BlockId, BuiltIn, DEFAULT_LAYOUT, Layout, LayoutFile};
 use mu_config::{Choice, WorldId, layout_for};
 
-use crate::edge::{EditId, EditInfo, EditKind, Front, LayoutId, PaneKey, PaneSwap};
+use crate::edge::{EditId, EditInfo, EditKind, Front, LayoutId, Owner, PaneKey, PaneSwap};
 use crate::state::renames::{Rename, between, swapped};
 
 /// The most swaps that the set keeps for the clients.
@@ -50,6 +50,8 @@ pub(crate) struct LayoutSet {
     /// The renames that the screen holds of each layout, by its name, and that the server did not
     /// take yet, the oldest first.
     ahead: HashMap<String, Vec<Rename>>,
+    /// The renames of `ahead` that the panes of each owner took, with the name of the layout.
+    swapped_ahead: Vec<(Owner, String, Rename)>,
     /// The last swaps of panes, the oldest first.
     swaps: VecDeque<PaneSwap>,
     /// The names of the layouts that the server knows, or the built-in names before the first
@@ -149,6 +151,7 @@ impl LayoutSet {
             versions: HashMap::new(),
             fronts: HashMap::new(),
             ahead: HashMap::new(),
+            swapped_ahead: Vec::new(),
             swaps: VecDeque::new(),
             names: BUILT_IN.iter().map(|each| each.name.to_owned()).collect(),
             edit: None,
@@ -386,11 +389,42 @@ impl LayoutSet {
         if let Some(renames) = self.ahead.get_mut(name) {
             renames.drain(..count.min(renames.len()));
         }
+        let mut taken: Vec<(Owner, usize)> = Vec::new();
+        self.swapped_ahead.retain(|(owner, held, _)| {
+            if held != name {
+                return true;
+            }
+            let place = taken.iter().position(|(each, _)| each == owner);
+            let place = place.unwrap_or_else(|| {
+                taken.push((owner.clone(), 0));
+                taken.len() - 1
+            });
+            taken[place].1 += 1;
+            taken[place].1 > count
+        });
     }
 
-    /// Takes out each rename that the server did not take, by the name of its layout.
-    pub(crate) fn drop_ahead(&mut self) -> HashMap<String, Vec<Rename>> {
-        std::mem::take(&mut self.ahead)
+    /// Records that the panes of `owner` took `renames` of the layout `name`, which the server
+    /// does not have yet.
+    pub(crate) fn record_ahead(&mut self, owner: &Owner, name: &str, renames: &[Rename]) {
+        let each = renames
+            .iter()
+            .map(|rename| (owner.clone(), name.to_owned(), rename.clone()));
+        self.swapped_ahead.extend(each);
+    }
+
+    /// Forgets each rename that the server does not have, and gives those that the panes of
+    /// each owner took, in their order.
+    pub(crate) fn drop_ahead(&mut self) -> Vec<(Owner, Vec<Rename>)> {
+        self.ahead.clear();
+        let mut owners: Vec<(Owner, Vec<Rename>)> = Vec::new();
+        for (owner, _, rename) in std::mem::take(&mut self.swapped_ahead) {
+            match owners.iter_mut().find(|(each, _)| *each == owner) {
+                Some((_, renames)) => renames.push(rename),
+                None => owners.push((owner, vec![rename])),
+            }
+        }
+        owners
     }
 
     /// Exchanges `old` and `new` in the blocks in front of the stacks.

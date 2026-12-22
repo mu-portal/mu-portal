@@ -574,7 +574,8 @@ fn row_of(scene: &Scene, order: &[Block], label_part: Part) -> Row {
 
 /// Drops parts of the last row until it fits the screen, and gives them in that order. With no
 /// pick, the undo part goes first and the name of the layout second. With a pick, `mark onto`
-/// goes first. After that, the last part that can go goes first.
+/// goes first. After that, the last part that can go goes first. If no part can go, the ids of the
+/// label get shorter.
 fn fit(scene: &Scene, label: &mut String, parts: &mut Vec<RowPart>) -> Vec<RowPart> {
     let undo = |part: &RowPart| part.act == Some(ArrangeAct::Undo);
     let onto = |part: &RowPart| part.word == "onto";
@@ -596,7 +597,42 @@ fn fit(scene: &Scene, label: &mut String, parts: &mut Vec<RowPart>) -> Vec<RowPa
         };
         dropped.push(parts.remove(at));
     }
+    shorten(
+        label,
+        row_width(columns_of(label), parts.iter()),
+        scene.screen.0,
+    );
     dropped
+}
+
+/// Cuts the longest words of `label`, which are the ids, until a row of `width` columns fits
+/// `screen` columns. Each word that it cuts ends with `…`.
+fn shorten(label: &mut String, width: u16, screen: u16) {
+    let mut over = width.saturating_sub(screen);
+    let mut words: Vec<(String, bool)> = label
+        .split(' ')
+        .map(|word| (word.to_owned(), false))
+        .collect();
+    while over > 0 {
+        let longest = words
+            .iter_mut()
+            .max_by_key(|(word, cut)| columns_of(word) + u16::from(*cut));
+        let Some((word, cut)) = longest.filter(|(word, _)| word.chars().count() > 2) else {
+            break;
+        };
+        word.pop();
+        // The first cut of a word takes one more character, for the column of the `…`.
+        if !*cut {
+            word.pop();
+            *cut = true;
+        }
+        over -= 1;
+    }
+    *label = words
+        .into_iter()
+        .map(|(word, cut)| if cut { word + "…" } else { word })
+        .collect::<Vec<_>>()
+        .join(" ");
 }
 
 /// Each element of arrange mode on the screen.

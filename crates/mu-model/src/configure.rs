@@ -87,13 +87,12 @@ impl State {
             .zip(shown)
             .map(|(owner, shown)| {
                 let mut renames = ahead
-                    .get(&shown)
-                    .map_or_else(Vec::new, |renames| between(renames, &[]));
+                    .iter()
+                    .find(|(each, _)| *each == owner)
+                    .map_or_else(Vec::new, |(_, renames)| between(renames, &[]));
                 let name = self.layout_name_of(&owner);
                 let (version, steps) = steps_of(reply, name);
                 let known = held.get(name).map(LayoutVersion::as_str);
-                // Another name has its own panes only if this client put them there.
-                let known = known.filter(|known| name == shown || *known == version);
                 renames.extend(path(steps, known, version, &shown));
                 (owner, renames)
             })

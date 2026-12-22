@@ -6,8 +6,8 @@ mod support;
 use mu_client::ClientEvent;
 use mu_config::layout::{Change, Layout};
 use mu_model::{Command, EditKind, Front, Input, LayoutError, PaneId};
-use mu_proto::{GetClientConfigResponse, LayoutStep};
-use support::{ARIA, Rig, block, plan, reply};
+use mu_proto::{GetClientConfigResponse, LayoutStep, NamedLayout};
+use support::{ARIA, BRYN, Rig, block, plan, reply};
 
 /// The lines of the player layout `mine`.
 const MINE: &[&str] = &[
@@ -224,10 +224,101 @@ fn a_later_save_with_no_rename_keeps_the_lines() {
 #[test]
 fn a_layout_that_the_client_did_not_show_moves_no_pane() {
     let rig = on_mine();
+    rig.line_in(ARIA, "one", &["main"]);
+    let main = rig.pane("main");
     let pane = rig.pane("main-2");
     let lines = [MINE[0], MINE[1], "output as main-2 right of main"];
     let steps = vec![step("", "w1", &[("main", "game")])];
     configure(&rig, config("2", "theirs", &lines, "w1", steps));
+    assert_eq!(rig.pane("main-2"), pane);
+    assert_eq!(texts(&rig, pane), ["[Public] Bob: hi"]);
+    assert_eq!(rig.pane("main"), main);
+    assert_eq!(texts(&rig, main), ["one"]);
+}
+
+#[test]
+fn a_return_to_a_layout_applies_the_renames_of_the_meantime() {
+    let rig = on_mine();
+    let pane = rig.pane("main-2");
+    configure(&rig, config("2", "theirs", MINE, "t1", Vec::new()));
+    let lines = [MINE[0], MINE[1], "output as channels right of main"];
+    let steps = vec![step("v1", "v2", &[("main-2", "channels")])];
+    configure(&rig, config("3", "mine", &lines, "v2", steps));
+    assert_eq!(rig.pane("channels"), pane);
+    assert_eq!(texts(&rig, pane), ["[Public] Bob: hi"]);
+}
+
+#[test]
+fn a_refused_save_under_a_new_name_gives_the_lines_back() {
+    let rig = Rig::new();
+    rig.line_in(ARIA, "one", &["main"]);
+    let pane = rig.pane("main");
+    rig.run(Command::BlockRename("main game".to_owned()));
+    assert_eq!(rig.pane("game"), pane);
+    let reason = LayoutError::Failed("no room".to_owned());
+    rig.port.feed(Input::LayoutSaved(Err(reason)));
+    assert_eq!(rig.pane("main"), pane);
+    assert_eq!(texts(&rig, pane).first().map(String::as_str), Some("one"));
+}
+
+/// A core whose worlds `ARIA` and `BRYN` each have an entry of the player layout `mine`. The
+/// current world is `ARIA`, and the pane of `main-2` of `BRYN` holds a line.
+fn two_worlds() -> (Rig, PaneId) {
+    let rig = Rig::with_config(GetClientConfigResponse {
+        world_layouts: [ARIA, BRYN]
+            .map(|world| NamedLayout {
+                key: world.to_owned(),
+                name: "mine".to_owned(),
+                plan: plan(MINE, &[("main-2", &["chan-*"], &[])]).into(),
+                version: "v1".to_owned(),
+                ..Default::default()
+            })
+            .into(),
+        ..reply("1")
+    });
+    rig.line_in(BRYN, "[Public] Bob: hi", &["chan-public"]);
+    rig.focus(BRYN);
+    let pane = rig.pane("main-2");
+    rig.focus(ARIA);
+    (rig, pane)
+}
+
+#[test]
+fn another_world_of_the_layout_follows_the_save() {
+    let (rig, pane) = two_worlds();
+    let edit = rig.core.begin_edit(EditKind::Arrange).expect("an edit");
+    let layout = renamed(&rig.layout(), "main-2", "channels");
+    rig.core
+        .show_edit(edit, layout, vec![(block("main-2"), block("channels"))]);
+    rig.line_in(BRYN, "[Public] Bob: there", &["chan-public"]);
+    rig.core.end_edit(edit, true);
+    rig.focus(BRYN);
+    assert_eq!(rig.pane("channels"), pane);
+    assert_eq!(
+        texts(&rig, pane),
+        ["[Public] Bob: hi", "[Public] Bob: there"]
+    );
+}
+
+#[test]
+fn another_world_keeps_its_pane_after_an_edit_with_no_save() {
+    let (rig, pane) = two_worlds();
+    let edit = rig.core.begin_edit(EditKind::Arrange).expect("an edit");
+    let layout = renamed(&rig.layout(), "main-2", "channels");
+    rig.core
+        .show_edit(edit, layout, vec![(block("main-2"), block("channels"))]);
+    rig.core.end_edit(edit, false);
+    rig.focus(BRYN);
+    assert_eq!(rig.pane("main-2"), pane);
+}
+
+#[test]
+fn a_refused_save_gives_each_world_its_lines_back() {
+    let (rig, pane) = two_worlds();
+    rig.run(Command::BlockRename("main-2 channels".to_owned()));
+    let reason = LayoutError::Failed("no room".to_owned());
+    rig.port.feed(Input::LayoutSaved(Err(reason)));
+    rig.focus(BRYN);
     assert_eq!(rig.pane("main-2"), pane);
     assert_eq!(texts(&rig, pane), ["[Public] Bob: hi"]);
 }

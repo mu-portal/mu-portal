@@ -609,7 +609,8 @@ message EditLayoutResponse {
   Plan plan = 2;
   // Whether mu wrote the whole plan again, because no edit of one line gave the screen.
   bool rewritten = 3;
-  // The version of the layout file that the edit wrote. Never empty.
+  // The version of the layout file that the edit wrote, or that it left as it is. Empty for a
+  // rename to the same name in a built-in layout, which writes nothing.
   string version = 4;
   // What a rename did with a table of the new id that no line placed.
   LeftoverTable leftover = 5;

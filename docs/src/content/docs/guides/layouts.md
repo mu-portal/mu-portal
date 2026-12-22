@@ -434,7 +434,7 @@ Commas or spaces separate the patterns of `/output-set` and `/quiet-set`.
 
 ### Name a block
 
-The id of a block is its name. To change it, run `/block-rename <id> <name>`, such as `/block-rename main-2 channels`, or use [arrange mode](#say-what-a-pane-shows-and-name-it). The block keeps its lines, its tabs and its text, and each line of the plan that named it now names the new id. An output keeps the streams that it showed. A name that another block has, or that is no id, changes nothing, and the client says why. If the layout holds a table of the new name that no block uses, the client tells you which table stays.
+The id of a block is its name. To change it, run `/block-rename <id> <name>`, such as `/block-rename main-2 channels`, or use [arrange mode](#say-what-a-pane-shows-and-name-it). The block keeps its lines, its tabs and its text, and each line of the plan that named it now names the new id. An output with no `show` that has a name that mu gave, such as `main-2`, shows the streams of its new name. Each other output keeps the streams that it showed. A name that another block has, or that is no id, changes nothing, and the client says why. If the layout holds a table of the new name that no block uses, the client tells you which table stays.
 
 The layout on the screen can change just before you press Enter, for example because another client saved it. A command that changes or saves the layout then changes nothing, because its line numbers and its blocks belong to the old layout. A notice says `the layout on the screen changed first, so this command changed nothing`. Your command stays in the editor. Look at the new layout, correct the command if it needs it, and press Enter again. `/layout-use` names its layout, so it always runs.
 

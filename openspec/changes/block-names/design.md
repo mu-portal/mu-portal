@@ -138,7 +138,7 @@ No new entry point, exit point or seam: the renames travel in the calls `SaveLay
 
 - I1: A rename keeps the shape of the screen. Enforced: `crates/mu-config/src/layout/change.rs`. Test: a property test in `crates/mu-config` that renames a block of a generated layout and compares the solved panes.
 - I2: A rename and then its reverse gives each pane its lines again. Enforced: `crates/mu-model/src/state/lines.rs`. Test: `a_rename_and_back_keeps_each_line` in `crates/mu-model/tests/layout_edit.rs`.
-- I3: A client applies each rename of a step one time. Enforced: `crates/mu-model/src/layouts.rs`. Test: `an_own_rename_is_not_applied_twice` in `crates/mu-model/tests/layout_writes.rs`.
+- I3: A client applies each rename of a step one time. Enforced: `crates/mu-model/src/state/renames.rs`. Test: `an_own_rename_is_not_applied_twice` in `crates/mu-model/tests/layout_writes.rs`.
 - I4: While a text line is open, no key runs a step of arrange mode but save and cancel. Enforced: `crates/mu-tui/src/arrange.rs`. Test: `letters_are_text_in_the_name_line` in `crates/mu-tui/tests/arrange.rs`.
 
 ## Not covered

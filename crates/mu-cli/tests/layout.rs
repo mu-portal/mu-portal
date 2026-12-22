@@ -2131,6 +2131,23 @@ async fn rename_from_the_shell() {
 }
 
 #[tokio::test]
+async fn a_rename_to_the_same_name_writes_nothing() {
+    let dir = mine(SIDE);
+    let file = dir.path().join("clients/layouts/mine.toml");
+    let commented = format!("# mine\n{}", std::fs::read_to_string(&file).unwrap());
+    std::fs::write(&file, &commented).unwrap();
+    let server = start(dir.path()).await;
+    for (name, id) in [("mine", "side"), ("default", "main")] {
+        let new = id.to_uppercase();
+        let args = ["block-rename", name, id, &new, "--device", "laptop"];
+        let output = layout(&server, &args).await;
+        assert!(output.status.success(), "{}", stderr(&output));
+    }
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), commented);
+    assert!(!dir.path().join("clients/devices/laptop.toml").exists());
+}
+
+#[tokio::test]
 async fn a_rename_to_a_taken_name() {
     let dir = mine(SIDE);
     let server = start(dir.path()).await;

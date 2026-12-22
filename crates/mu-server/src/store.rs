@@ -1676,13 +1676,12 @@ impl Store {
             .with_old_forms(self.steps)
             .with_world_notices(world_notices);
         notices.extend(part.notices());
+        // The hash does not count the layout steps. So the part goes in place each time, and only
+        // another hash wakes the watchers.
         self.client.send_if_modified(|current| {
-            if current.store_hash == part.store_hash {
-                false
-            } else {
-                *current = Arc::new(part);
-                true
-            }
+            let changed = current.store_hash != part.store_hash;
+            *current = Arc::new(part);
+            changed
         });
         Reloaded {
             notices,
@@ -1789,8 +1788,9 @@ pub struct Edited {
     pub rewritten: bool,
     /// What a rename did with a leftover table.
     pub leftover: Option<Leftover>,
-    /// The version of the file that the edit wrote.
-    pub version: LayoutVersion,
+    /// The version of the file that the edit wrote, or of the file that it left as it is. None
+    /// for a built-in layout that the edit left as it is.
+    pub version: Option<LayoutVersion>,
 }
 
 /// Makes the directories of the client configuration under `root`.
@@ -2153,6 +2153,8 @@ impl Store {
         let name = name.to_owned();
         let steps = Arc::clone(&self.layout_steps);
         self.write(move |root, part| {
+            // A rename to the name that the block has changes nothing, so it writes nothing.
+            let same = matches!(&change, Change::Rename(old, new) if old == new);
             let renames = match &change {
                 Change::Rename(old, new) if old != new => vec![(old.clone(), new.clone())],
                 _ => Vec::new(),
@@ -2168,6 +2170,15 @@ impl Store {
             };
             let built_in = version.is_none();
             let changed = layout.apply(change).map_err(|error| refused(&error))?;
+            if same {
+                return Ok(Edited {
+                    name,
+                    plan: changed.layout.file(),
+                    rewritten: false,
+                    leftover: None,
+                    version,
+                });
+            }
             let entries: BTreeMap<String, String> = match &device {
                 Some(device) if built_in => part
                     .resolve(Kind::Tui, Os::current(), device)
@@ -2217,7 +2228,7 @@ impl Store {
                 plan: changed.layout.file(),
                 rewritten: changed.rewritten,
                 leftover: changed.leftover,
-                version,
+                version: Some(version),
             })
         })
         .await

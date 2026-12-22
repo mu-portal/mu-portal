@@ -2028,7 +2028,7 @@ fn enter_does_not_save() {
     assert_eq!(key(&mut app, KeyCode::Enter, Modifiers::NONE), []);
     assert!(app.arranges());
     let row = last_row(&mut app);
-    assert!(row.contains("ctrl+s"), "{row}");
+    assert!(row.contains("press ctrl+s to save"), "{row}");
 }
 
 proptest! {
@@ -3048,7 +3048,7 @@ fn no_part_of_the_second_mark_with_no_pick_key() {
     let mut app = laptop_set(None, &bound, &[]);
     arrange(&mut app);
     click_pane(&mut app, "main");
-    let row = last_row(&mut app);
+    let row = last_row_at(&mut app, 100);
     assert!(row.contains("move") && !row.contains("onto"), "{row}");
 }
 
@@ -3344,6 +3344,11 @@ fn an_empty_text() {
     }
     enter(&mut app);
     assert_eq!(app.layout().lines(), lines[..3]);
+    assert!(
+        app.layout().tables_text().is_empty(),
+        "{:?}",
+        app.layout().tables_text()
+    );
 }
 
 #[test]
@@ -3396,4 +3401,24 @@ fn save_as_ends_the_mode() {
     assert!(!app.arranges());
     assert_eq!(saved_plan(&effects).len(), 3);
     assert_eq!(app.layout().lines().len(), 3);
+}
+
+#[test]
+fn two_long_ids_fit_a_narrow_screen() {
+    let (one, two) = ("a".repeat(40), "b".repeat(40));
+    let lines = [
+        "output".to_owned(),
+        "editor below main".to_owned(),
+        format!("output as {one} right of main"),
+        format!("output as {two} below {one}"),
+    ];
+    let lines: Vec<&str> = lines.iter().map(String::as_str).collect();
+    let mut app = laptop_with(&lines);
+    arrange(&mut app);
+    keys(&mut app, "bc");
+    let row = last_row(&mut app);
+    assert!(
+        row.contains("aaaa…") && row.contains("bbbb…") && row.trim_end().ends_with("esc drop"),
+        "{row}"
+    );
 }

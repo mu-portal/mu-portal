@@ -2118,6 +2118,27 @@ async fn a_bad_id() {
 }
 
 #[tokio::test]
+async fn a_save_of_the_same_plan_keeps_its_step() {
+    let (_dir, server, mut base) = server_with_mine().await;
+    let before = steps_of_mine(&server).await.len();
+    for _ in 0..2 {
+        base = server
+            .client()
+            .save_layout(
+                "mine",
+                plan(&["output", "editor below main"]),
+                base.as_ref(),
+                None,
+                None,
+                SaveFrom::default(),
+            )
+            .await
+            .expect("a save");
+    }
+    assert_eq!(steps_of_mine(&server).await.len(), before + 2);
+}
+
+#[tokio::test]
 async fn a_server_restart() {
     let (dir, server, _) = server_with_mine().await;
     drop(server);

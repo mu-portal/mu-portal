@@ -476,13 +476,9 @@ impl State {
         let ended = self.drop_edit();
         self.say_ended("the server did not take the change", ended);
         let ahead = self.layouts.drop_ahead();
-        let swaps: Vec<_> = self
-            .owners()
+        let swaps: Vec<_> = ahead
             .into_iter()
-            .filter_map(|owner| {
-                let renames = ahead.get(self.layout_name_of(&owner))?;
-                Some((owner, between(renames, &[])))
-            })
+            .map(|(owner, renames)| (owner, between(&renames, &[])))
             .collect();
         self.relayout(&swaps, |state| {
             state.layouts.restore();

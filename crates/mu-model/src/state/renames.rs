@@ -19,18 +19,23 @@ pub(crate) fn between(from: &[Rename], to: &[Rename]) -> Vec<Rename> {
         .collect()
 }
 
-/// The renames of `renames` with each chain as one pair. A swap keeps its temporary id.
+/// The renames of `renames` with each chain as one pair. A swap keeps its temporary id. A chain
+/// joins over the pairs between its two steps only if none of them uses one of its ids.
 pub(crate) fn net(renames: &[Rename]) -> Vec<Rename> {
     let mut net: Vec<Rename> = Vec::new();
     for (old, new) in renames {
-        match net.last_mut() {
-            Some(last) if last.1 == *old => {
-                last.1 = new.clone();
-                if last.0 == last.1 {
-                    net.pop();
-                }
-            }
-            _ => net.push((old.clone(), new.clone())),
+        let Some(at) = net.iter().rposition(|(_, to)| to == old) else {
+            net.push((old.clone(), new.clone()));
+            continue;
+        };
+        let start = net[at].0.clone();
+        let used = |id: &BlockId| *id == start || id == old || id == new;
+        if net[at + 1..].iter().any(|(a, b)| used(a) || used(b)) {
+            net.push((old.clone(), new.clone()));
+        } else if start == *new {
+            net.remove(at);
+        } else {
+            net[at].1 = new.clone();
         }
     }
     net
@@ -117,12 +122,16 @@ impl State {
 
     /// The name of the layout of the panes of `owner`.
     pub(crate) fn layout_name_of(&self, owner: &Owner) -> &str {
-        let world = match owner {
+        self.layouts.name_of(self.world_of(owner))
+    }
+
+    /// The world whose layout is the layout of the panes of `owner`.
+    fn world_of<'a>(&'a self, owner: &'a Owner) -> Option<&'a str> {
+        match owner {
             Owner::World(world) => Some(world.as_str()),
             Owner::Client => None,
             Owner::Worlds(_) => self.focused(),
-        };
-        self.layouts.name_of(world)
+        }
     }
 
     /// Runs `change`, which puts another layout on the screen, and swaps the panes of each owner of
@@ -177,19 +186,52 @@ impl State {
     }
 
     /// Takes the renames of a change of the layout `name` that is on the screen and not yet on the
-    /// server.
+    /// server. Only the owners whose layout the change replaces swap their panes. Another world
+    /// with the same layout keeps its old one until a save gives it the new one.
     pub(crate) fn screen_renamed(
         &mut self,
         name: &str,
         renames: Vec<Rename>,
         change: impl FnOnce(&mut Self),
     ) {
-        let swaps: Vec<_> = self
+        let choice = self.layouts.choice(self.focused());
+        let owners = self
             .owners_of(name)
             .into_iter()
-            .map(|owner| (owner, renames.clone()))
+            .filter(|owner| self.layouts.choice(self.world_of(owner)) == choice)
             .collect();
+        self.swap_ahead(owners, name, &renames, change);
         self.layouts.add_ahead(name, renames);
+    }
+
+    /// Gives each world of the player layout `name` the layout `layout`, which a save writes, and
+    /// swaps the panes of those that did not have it, as `renames` say.
+    pub(crate) fn save_to_worlds(&mut self, name: &str, layout: &Layout, renames: &[Rename]) {
+        let owners = self
+            .owners_of(name)
+            .into_iter()
+            .filter(|owner| self.layouts.of(self.world_of(owner)) != layout)
+            .collect();
+        self.swap_ahead(owners, name, renames, |state| {
+            state.layouts.show_saved(name, layout);
+        });
+    }
+
+    /// Runs `change`, and swaps the panes of `owners` as `renames` of the layout `name` say.
+    fn swap_ahead(
+        &mut self,
+        owners: Vec<Owner>,
+        name: &str,
+        renames: &[Rename],
+        change: impl FnOnce(&mut Self),
+    ) {
+        let swaps: Vec<_> = owners
+            .into_iter()
+            .map(|owner| {
+                self.layouts.record_ahead(&owner, name, renames);
+                (owner, renames.to_vec())
+            })
+            .collect();
         self.relayout(&swaps, change);
     }
 }
@@ -239,6 +281,8 @@ mod tests {
         assert_eq!(net(&pairs(&[("a", "b"), ("b", "a")])), pairs(&[]));
         let swap = pairs(&[("a", "t"), ("b", "a"), ("t", "b")]);
         assert_eq!(net(&swap), swap);
+        let turns = pairs(&[("a", "b"), ("c", "d"), ("b", "e"), ("d", "f")]);
+        assert_eq!(net(&turns), pairs(&[("a", "e"), ("c", "f")]));
     }
 
     #[test]

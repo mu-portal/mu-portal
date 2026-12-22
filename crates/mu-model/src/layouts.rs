@@ -166,9 +166,9 @@ impl State {
         let layout = self.layout().clone();
         match save_target(&self.choice(), &name, Some(&self.device)) {
             Ok(SaveTarget::Same(name)) => {
-                self.layouts.show_saved(name.as_str(), &layout);
-                self.layouts.save_in_edit(layout.clone());
                 let from = self.renames_to_save();
+                self.save_to_worlds(name.as_str(), &layout, from.renames());
+                self.layouts.save_in_edit(layout.clone());
                 self.writes
                     .save(name.as_str().to_owned(), layout, None, true, from);
                 self.send_write();
