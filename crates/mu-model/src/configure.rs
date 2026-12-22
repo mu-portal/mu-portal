@@ -9,7 +9,7 @@ use crate::edge::{Configuration, KeyBinding, Level};
 use crate::plan::layout_file;
 use crate::state::State;
 use crate::state::layout_set::WorldLayouts;
-use crate::state::renames::{between, path};
+use crate::state::renames::{Move, path};
 
 impl State {
     /// Applies the client configuration `reply`. A reply with the revision of the last applied
@@ -88,27 +88,20 @@ impl State {
             .into_iter()
             .zip(shown)
             .map(|(owner, shown)| {
-                let mut renames = ahead
-                    .iter()
-                    .find(|(each, _)| *each == owner)
-                    .map_or_else(Vec::new, |(_, renames)| between(renames, &[]));
-                // Layouts that share a pane can give the same renames. They count one time,
-                // because a second swap would take the first one back.
-                let mut taken = Vec::new();
+                let taken = ahead.iter().find(|(each, _)| *each == owner);
+                let mut moves: Vec<Move> = taken
+                    .into_iter()
+                    .flat_map(|(_, renames)| Move::back(renames))
+                    .collect();
                 for name in self.layouts_of(&owner) {
                     let (version, steps) = steps_of(reply, &name);
                     let followed = self.layouts.followed(&owner, &name);
                     let known = followed.or_else(|| held.get(&name));
                     let known = known.map(LayoutVersion::as_str);
-                    let before = shown.iter().find(|each| **each == name);
-                    let from = before.or_else(|| shown.first()).unwrap_or(&name);
-                    let path = path(steps, known, version, &name, from);
-                    if !taken.contains(&path) {
-                        renames.extend_from_slice(&path);
-                        taken.push(path);
-                    }
+                    let renames = path(steps, known, version, &name, &shown);
+                    moves.extend(renames.into_iter().map(|each| Move::of(&name, each)));
                 }
-                (owner, renames)
+                (owner, moves)
             })
             .collect();
         let after = self.layouts.clone_used();

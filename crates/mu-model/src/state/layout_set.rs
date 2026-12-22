@@ -5,7 +5,9 @@
 use std::collections::{BTreeMap, HashMap, VecDeque};
 
 use mu_client::LayoutVersion;
-use mu_config::layout::{BUILT_IN, Block, BlockId, BuiltIn, DEFAULT_LAYOUT, Layout, LayoutFile};
+use mu_config::layout::{
+    BUILT_IN, Block, BlockId, BlockKind, BuiltIn, DEFAULT_LAYOUT, Layout, LayoutFile,
+};
 use mu_config::{Choice, WorldId, layout_for};
 
 use crate::edge::{EditId, EditInfo, EditKind, Front, LayoutId, Owner, PaneKey, PaneSwap};
@@ -53,7 +55,7 @@ pub(crate) struct LayoutSet {
     /// The renames that the screen holds of each layout, by its name, and that the server did not
     /// take yet, the oldest first.
     ahead: HashMap<String, Vec<Rename>>,
-    /// The renames of `ahead` that the panes of each owner took.
+    /// The renames of `ahead` that came to the panes of each owner.
     swapped_ahead: Vec<Swapped>,
     /// The count of the renames of each layout that the server took.
     taken: HashMap<String, usize>,
@@ -73,7 +75,7 @@ pub(crate) struct LayoutSet {
     last_id: LayoutId,
 }
 
-/// A rename that the panes of `owner` took and that the server does not have yet.
+/// A rename that came to the panes of `owner` and that the server does not have yet.
 #[derive(Debug)]
 struct Swapped {
     owner: Owner,
@@ -81,6 +83,8 @@ struct Swapped {
     /// The place of the rename in all renames of the layout `name`, from the first one.
     number: usize,
     rename: Rename,
+    /// Whether the panes swapped. If not, the block joined a pane.
+    moved: bool,
 }
 
 /// An edit of the layout on the screen.
@@ -131,19 +135,25 @@ impl Layouts {
         layout_for(world.as_ref(), &self.worlds)
     }
 
+    /// The name and the layout of the field `layout` and of each entry.
+    fn all(&self) -> impl Iterator<Item = (&str, &Layout)> {
+        let entries = self.worlds.values();
+        std::iter::once((self.name.as_str(), &self.layout))
+            .chain(entries.map(|(name, layout)| (name.as_str(), layout)))
+    }
+
     /// The names of the layouts in use that have an output with the list of worlds `worlds`,
     /// each one time.
     fn names_with(&self, worlds: &[String]) -> Vec<&str> {
-        let entries = self.worlds.values().map(|(name, layout)| (name, layout));
-        let mut names: Vec<&str> = std::iter::once((&self.name, &self.layout))
-            .chain(entries)
+        let mut names: Vec<&str> = self
+            .all()
             .filter(|(_, layout)| {
                 layout.outputs().values().any(|table| {
                     let shared = table.worlds.as_ref();
                     shared.is_some_and(|shared| shared.to_texts() == worlds)
                 })
             })
-            .map(|(name, _)| name.as_str())
+            .map(|(name, _)| name)
             .collect();
         names.sort_unstable();
         names.dedup();
@@ -206,6 +216,17 @@ impl LayoutSet {
     /// The name of the layout of `world`.
     pub(crate) fn name_of(&self, world: Option<&str>) -> &str {
         self.used.of(world).0
+    }
+
+    /// Whether a layout in use other than `name` has the output `id` with the list of worlds
+    /// `worlds`.
+    pub(crate) fn another_has(&self, name: &str, worlds: &[String], id: &BlockId) -> bool {
+        self.used.all().any(|(each, layout)| {
+            let shared = layout.table(id).worlds;
+            each != name
+                && layout.holds(BlockKind::Output, id)
+                && shared.is_some_and(|shared| shared.to_texts() == worlds)
+        })
     }
 
     /// The names of the layouts that share the panes of the list of worlds `worlds`.
@@ -466,18 +487,47 @@ impl LayoutSet {
             .retain(|each| each.name != name || each.number >= *taken);
     }
 
-    /// Records that the panes of `owner` took `renames`, which are the last renames of the layout
-    /// `name` that the server does not have yet.
-    pub(crate) fn record_ahead(&mut self, owner: &Owner, name: &str, renames: &[Rename]) {
+    /// The place of the first of the last `count` renames of the layout `name` that the server does
+    /// not have yet, in all renames of that layout.
+    pub(crate) fn first_ahead(&self, name: &str, count: usize) -> usize {
         let taken = self.taken.get(name).copied().unwrap_or_default();
-        let first = taken + self.ahead(name).len().saturating_sub(renames.len());
-        let each = renames.iter().enumerate().map(|(at, rename)| Swapped {
+        taken + self.ahead(name).len().saturating_sub(count)
+    }
+
+    /// Records that the rename `rename` with the place `number` of the layout `name` came to the
+    /// panes of `owner`, and whether they swapped.
+    pub(crate) fn record_ahead(
+        &mut self,
+        owner: &Owner,
+        name: &str,
+        number: usize,
+        rename: &Rename,
+        swapped: bool,
+    ) {
+        self.swapped_ahead.push(Swapped {
             owner: owner.clone(),
             name: name.to_owned(),
-            number: first + at,
+            number,
             rename: rename.clone(),
+            moved: swapped,
         });
-        self.swapped_ahead.extend(each.collect::<Vec<_>>());
+    }
+
+    /// Whether the panes of `owner` swapped for the last rename of the layout `name` that the one
+    /// from `old` to `new` takes back, or none if it takes back no rename of [`Self::ahead`].
+    pub(crate) fn swapped_back(
+        &self,
+        owner: &Owner,
+        name: &str,
+        old: &BlockId,
+        new: &BlockId,
+    ) -> Option<bool> {
+        let taken_back = self.swapped_ahead.iter().rev().find(|each| {
+            each.owner == *owner
+                && each.name == name
+                && (&each.rename.1, &each.rename.0) == (old, new)
+        });
+        taken_back.map(|each| each.moved)
     }
 
     /// Forgets each rename that the server does not have, and gives those that the panes of
@@ -485,7 +535,8 @@ impl LayoutSet {
     pub(crate) fn drop_ahead(&mut self) -> Vec<(Owner, Vec<Rename>)> {
         self.ahead.clear();
         let mut owners: Vec<(Owner, Vec<Rename>)> = Vec::new();
-        for each in std::mem::take(&mut self.swapped_ahead) {
+        let records = std::mem::take(&mut self.swapped_ahead);
+        for each in records.into_iter().filter(|each| each.moved) {
             match owners.iter_mut().find(|(owner, _)| *owner == each.owner) {
                 Some((_, renames)) => renames.push(each.rename),
                 None => owners.push((each.owner, vec![each.rename])),

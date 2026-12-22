@@ -17,7 +17,7 @@ use crate::load::Load;
 use crate::state::State;
 use crate::state::layout_writes::{Save, Start, Write};
 use crate::state::paced::Step;
-use crate::state::renames::between;
+use crate::state::renames::Move;
 use crate::state::session::{Inserted, Returns};
 use crate::text::echo_rows;
 
@@ -480,7 +480,7 @@ impl State {
         let ahead = self.layouts.drop_ahead();
         let swaps: Vec<_> = ahead
             .into_iter()
-            .map(|(owner, renames)| (owner, between(&renames, &[])))
+            .map(|(owner, renames)| (owner, Move::back(&renames).collect()))
             .collect();
         self.relayout(&swaps, |state| {
             state.layouts.restore();

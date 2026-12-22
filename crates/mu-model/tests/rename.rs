@@ -520,3 +520,124 @@ fn two_layouts_with_the_same_rename_swap_a_shared_pane_one_time() {
         ],
     );
 }
+
+#[test]
+fn a_shared_pane_moves_one_time_when_a_layout_has_one_more_rename() {
+    let rig = Rig::with_config(shared(
+        "1",
+        &[
+            (ARIA, "mine", "v1", "main-2"),
+            (BRYN, "other", "v1", "main-2"),
+        ],
+    ));
+    rig.line_in(ARIA, "[Public] Ann: yo", &["chan-public"]);
+    let mut next = shared(
+        "2",
+        &[
+            (ARIA, "mine", "v2", "channels"),
+            (BRYN, "other", "v2", "channels"),
+        ],
+    );
+    let more = [("main-2", "channels"), ("scratch", "notes")];
+    next.world_layouts[1].steps[0].renames = step("v1", "v2", &more).renames;
+    configure(&rig, next);
+    for world in [ARIA, BRYN] {
+        rig.focus(world);
+        assert_eq!(texts(&rig, rig.pane("channels")), ["[Public] Ann: yo"]);
+    }
+}
+
+#[test]
+fn a_shared_pane_moves_one_time_over_two_configurations() {
+    let on = |hash, aria: (&str, &str), bryn: (&str, &str)| {
+        let aria = (ARIA, "mine", aria.0, aria.1);
+        shared(hash, &[aria, (BRYN, "other", bryn.0, bryn.1)])
+    };
+    let rig = Rig::with_config(on("1", ("v1", "main-2"), ("v1", "main-2")));
+    rig.line_in(ARIA, "[Public] Ann: yo", &["chan-public"]);
+    configure(&rig, on("2", ("v2", "channels"), ("v1", "main-2")));
+    configure(&rig, on("3", ("v2", "channels"), ("v2", "channels")));
+    for world in [ARIA, BRYN] {
+        rig.focus(world);
+        assert_eq!(texts(&rig, rig.pane("channels")), ["[Public] Ann: yo"]);
+    }
+}
+
+#[test]
+fn a_shared_pane_follows_a_save_under_a_new_name() {
+    let rig = Rig::with_config(shared(
+        "1",
+        &[
+            (ARIA, "aaa", "a1", "main-2"),
+            (BRYN, "mine", "v1", "main-2"),
+        ],
+    ));
+    rig.line_in(ARIA, "[Public] Ann: yo", &["chan-public"]);
+    let mut next = shared(
+        "2",
+        &[
+            (ARIA, "aaa", "a1", "main-2"),
+            (BRYN, "night", "n1", "channels"),
+        ],
+    );
+    next.world_layouts[1].steps = vec![step("", "n1", &[("main-2", "channels")])];
+    configure(&rig, next);
+    rig.focus(BRYN);
+    assert_eq!(texts(&rig, rig.pane("channels")), ["[Public] Ann: yo"]);
+}
+
+/// A client with one line in the shared pane `main-2` of the layouts `mine` of ARIA and `other` of
+/// BRYN, where ARIA is the current world.
+fn shared_by_two() -> Rig {
+    let rig = Rig::with_config(shared(
+        "1",
+        &[
+            (ARIA, "mine", "v1", "main-2"),
+            (BRYN, "other", "v1", "main-2"),
+        ],
+    ));
+    rig.line_in(ARIA, "[Public] Ann: yo", &["chan-public"]);
+    rig.focus(ARIA);
+    rig
+}
+
+#[test]
+fn the_same_rename_in_a_second_layout_joins_the_shared_pane() {
+    let rig = shared_by_two();
+    for world in [ARIA, BRYN] {
+        rig.focus(world);
+        rig.run(Command::BlockRename("main-2 channels".to_owned()));
+        rig.port.feed(Input::LayoutSaved(Ok(None)));
+    }
+    for world in [ARIA, BRYN] {
+        rig.focus(world);
+        assert_eq!(texts(&rig, rig.pane("channels")), ["[Public] Ann: yo"]);
+    }
+}
+
+#[test]
+fn an_edit_with_no_save_leaves_the_shared_pane_that_it_joined() {
+    let rig = shared_by_two();
+    rig.run(Command::BlockRename("main-2 channels".to_owned()));
+    rig.port.feed(Input::LayoutSaved(Ok(None)));
+    rig.focus(BRYN);
+    let edit = rig.core.begin_edit(EditKind::Arrange).expect("an edit");
+    let layout = renamed(&rig.layout(), "main-2", "channels");
+    rig.core
+        .show_edit(edit, layout, vec![(block("main-2"), block("channels"))]);
+    rig.core.end_edit(edit, false);
+    rig.focus(ARIA);
+    assert_eq!(texts(&rig, rig.pane("channels")), ["[Public] Ann: yo"]);
+}
+
+#[test]
+fn an_edit_with_no_save_gives_a_shared_pane_its_lines_back() {
+    let rig = shared_by_two();
+    let edit = rig.core.begin_edit(EditKind::Arrange).expect("an edit");
+    let layout = renamed(&rig.layout(), "main-2", "channels");
+    rig.core
+        .show_edit(edit, layout, vec![(block("main-2"), block("channels"))]);
+    rig.line_in(BRYN, "[Public] Bob: hi", &["chan-public"]);
+    rig.core.end_edit(edit, false);
+    assert_eq!(texts(&rig, rig.pane("main-2")), ["[Public] Ann: yo"]);
+}

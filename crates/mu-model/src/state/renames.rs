@@ -9,6 +9,36 @@ use crate::state::State;
 /// The old and the new id of a rename.
 pub(crate) type Rename = (BlockId, BlockId);
 
+/// A rename for the panes of one owner.
+pub(crate) struct Move {
+    rename: Rename,
+    /// The layout that the rename changed, or none for a rename that this one takes back.
+    layout: Option<String>,
+    /// The place of the rename in all renames of the layout, for one that the server does not
+    /// have yet.
+    ahead: Option<usize>,
+}
+
+impl Move {
+    /// A rename of the layout `layout` that the server has.
+    pub(crate) fn of(layout: &str, rename: Rename) -> Self {
+        Self {
+            rename,
+            layout: Some(layout.to_owned()),
+            ahead: None,
+        }
+    }
+
+    /// The moves that take `renames` back.
+    pub(crate) fn back(renames: &[Rename]) -> impl Iterator<Item = Self> + use<> {
+        between(renames, &[]).into_iter().map(|rename| Self {
+            rename,
+            layout: None,
+            ahead: None,
+        })
+    }
+}
+
 /// The renames that lead from a screen with the renames `from` to one with the renames `to`, where
 /// both lists count from the same layout.
 pub(crate) fn between(from: &[Rename], to: &[Rename]) -> Vec<Rename> {
@@ -70,14 +100,14 @@ pub(crate) fn net(renames: &[Rename]) -> Vec<Rename> {
 
 /// The renames of the steps that lead from the version `held` of the layout `name` to its version
 /// `new`. `steps` holds the oldest first. A step that started from another layout renames the
-/// blocks of that one, so it counts only for a screen that showed it, as `shown`. With no path of
-/// steps, there are none.
+/// blocks of that one, so it counts only for an owner that showed it, as one of `shown`. With no
+/// path of steps, there are none.
 pub(crate) fn path(
     steps: &[LayoutStep],
     held: Option<&str>,
     new: &str,
     name: &str,
-    shown: &str,
+    shown: &[String],
 ) -> Vec<Rename> {
     let mut version = new;
     let mut passed = Vec::new();
@@ -88,7 +118,7 @@ pub(crate) fn path(
         if version.is_empty() || step.version != version {
             continue;
         }
-        if step.version_before.is_empty() && step.started_from != shown {
+        if step.version_before.is_empty() && !shown.contains(&step.started_from) {
             return Vec::new();
         }
         passed.push(step);
@@ -103,7 +133,7 @@ pub(crate) fn path(
     let renames = passed
         .iter()
         .rev()
-        .filter(|step| step.started_from == name || step.started_from == shown)
+        .filter(|step| step.started_from == name || shown.contains(&step.started_from))
         .flat_map(|step| &step.renames);
     renames
         .filter_map(|each| Some((BlockId::new(&each.from).ok()?, BlockId::new(&each.to).ok()?)))
@@ -181,40 +211,76 @@ impl State {
     }
 
     /// Runs `change`, which puts another layout on the screen, and swaps the panes of each owner of
-    /// `swaps` as its renames say. A change of the layout on the screen that is only these renames
+    /// `swaps` as its moves say. A change of the layout on the screen that is only these renames
     /// keeps the tabs.
     pub(crate) fn relayout(
         &mut self,
-        swaps: &[(Owner, Vec<Rename>)],
+        swaps: &[(Owner, Vec<Move>)],
         change: impl FnOnce(&mut Self),
     ) {
-        if swaps.iter().all(|(_, renames)| renames.is_empty()) {
+        if swaps.iter().all(|(_, moves)| moves.is_empty()) {
             change(self);
             return;
         }
         self.layout_id();
         let before = self.layout().clone();
         change(self);
-        for (owner, renames) in swaps {
-            for (old, new) in renames {
-                self.swap_block(owner, old, new);
+        for (owner, moves) in swaps {
+            for each in moves {
+                self.move_block(owner, each);
             }
         }
         let focused = self.focused().map(str::to_owned);
         let shown = focused.clone().map_or(Owner::Client, Owner::World);
-        let Some((_, renames)) = swaps
+        let Some((_, moves)) = swaps
             .iter()
-            .find(|(owner, renames)| *owner == shown && !renames.is_empty())
+            .find(|(owner, moves)| *owner == shown && !moves.is_empty())
         else {
             return;
         };
-        for (old, new) in renames {
+        let renames: Vec<Rename> = moves.iter().map(|each| each.rename.clone()).collect();
+        for (old, new) in &renames {
             self.layouts.swap_fronts(old, new);
         }
-        if only_renames(&before, self.layout(), renames) {
+        if only_renames(&before, self.layout(), &renames) {
             let id = self.layouts.stamp(focused.as_deref());
             self.tabs.adopt(id);
         }
+    }
+
+    /// Swaps the panes of `owner` as `each` says, unless its block joins a pane.
+    fn move_block(&mut self, owner: &Owner, each: &Move) {
+        let (old, new) = &each.rename;
+        let layout = each.layout.as_deref();
+        let swaps = layout.is_none_or(|layout| !self.joins(owner, layout, old, new));
+        if swaps {
+            self.swap_block(owner, old, new);
+        }
+        if let (Some(layout), Some(number)) = (layout, each.ahead) {
+            self.layouts
+                .record_ahead(owner, layout, number, &each.rename, swaps);
+        }
+    }
+
+    /// Whether the block that the layout `layout` renamed from `old` to `new` joins the pane of
+    /// `new` as it is. That is so for a shared pane with lines that another layout has under the
+    /// name `new`, because a swap would take those lines from it. A rename that takes back one that
+    /// the server does not have does what that one did.
+    fn joins(&self, owner: &Owner, layout: &str, old: &BlockId, new: &BlockId) -> bool {
+        let Owner::Worlds(worlds) = owner else {
+            return false;
+        };
+        if let Some(swapped) = self.layouts.swapped_back(owner, layout, old, new) {
+            return !swapped;
+        }
+        let key = PaneKey {
+            owner: owner.clone(),
+            id: new.clone(),
+            tab: None,
+        };
+        let pane = self.panes.id(&key).and_then(|id| self.panes.bounds(id));
+        pane.is_some_and(|bounds| bounds.newest.is_some())
+            && self.layouts.another_has(layout, worlds, new)
     }
 
     /// Gives the panes, the tabs and the notices of the block `old` of `owner` to the block `new`,
@@ -281,13 +347,16 @@ impl State {
         renames: &[Rename],
         change: impl FnOnce(&mut Self),
     ) {
-        let swaps: Vec<_> = owners
-            .into_iter()
-            .map(|owner| {
-                self.layouts.record_ahead(&owner, name, renames);
-                (owner, renames.to_vec())
+        let first = self.layouts.first_ahead(name, renames.len());
+        let moves = || {
+            let each = renames.iter().enumerate();
+            each.map(|(at, rename)| Move {
+                ahead: Some(first + at),
+                ..Move::of(name, rename.clone())
             })
-            .collect();
+            .collect()
+        };
+        let swaps: Vec<_> = owners.into_iter().map(|owner| (owner, moves())).collect();
         self.relayout(&swaps, change);
     }
 }
@@ -363,9 +432,15 @@ mod tests {
             started_from: "other".to_owned(),
             ..step("1", "2", &[("a", "b")])
         }];
-        assert_eq!(path(&steps, Some("1"), "2", "mine", "mine"), []);
+        assert_eq!(
+            path(&steps, Some("1"), "2", "mine", &["mine".to_owned()]),
+            []
+        );
         let taken = pairs(&[("a", "b")]);
-        assert_eq!(path(&steps, Some("1"), "2", "mine", "other"), taken);
+        assert_eq!(
+            path(&steps, Some("1"), "2", "mine", &["other".to_owned()]),
+            taken
+        );
     }
 
     #[test]
@@ -376,23 +451,35 @@ mod tests {
             step("3", "4", &[("b", "c")]),
         ];
         let both = pairs(&[("a", "b"), ("b", "c")]);
-        assert_eq!(path(&steps, Some("1"), "4", "mine", "mine"), both);
         assert_eq!(
-            path(&steps, Some("3"), "4", "mine", "mine"),
+            path(&steps, Some("1"), "4", "mine", &["mine".to_owned()]),
+            both
+        );
+        assert_eq!(
+            path(&steps, Some("3"), "4", "mine", &["mine".to_owned()]),
             pairs(&[("b", "c")])
         );
-        assert_eq!(path(&steps, Some("4"), "4", "mine", "mine"), []);
-        assert_eq!(path(&steps, Some("0"), "4", "mine", "mine"), []);
-        assert_eq!(path(&steps[1..], Some("1"), "4", "mine", "mine"), []);
+        assert_eq!(
+            path(&steps, Some("4"), "4", "mine", &["mine".to_owned()]),
+            []
+        );
+        assert_eq!(
+            path(&steps, Some("0"), "4", "mine", &["mine".to_owned()]),
+            []
+        );
+        assert_eq!(
+            path(&steps[1..], Some("1"), "4", "mine", &["mine".to_owned()]),
+            []
+        );
     }
 
     #[test]
     fn a_step_of_a_new_file_counts_only_from_its_layout() {
         let steps = [step("", "1", &[("a", "b")])];
         assert_eq!(
-            path(&steps, None, "1", "mine", "mine"),
+            path(&steps, None, "1", "mine", &["mine".to_owned()]),
             pairs(&[("a", "b")])
         );
-        assert_eq!(path(&steps, None, "1", "mine", "other"), []);
+        assert_eq!(path(&steps, None, "1", "mine", &["other".to_owned()]), []);
     }
 }
