@@ -413,6 +413,7 @@ You can change the layout while the client runs. The screen shows each change at
 | `/block-place <sentence>` | Puts a block on the screen. A block that is on the screen moves, and its table stays |
 | `/block-hide <id>` | Takes a block off the screen. The last editor stays |
 | `/block-size <id> <size>` | Sets the size of a block. The size `fill` removes it |
+| `/block-rename <id> <name>` | Gives a block a new id. See [Name a block](#name-a-block) |
 | `/output-set <id>` | Shows the table of an output |
 | `/output-set <id> show <patterns>` | Sets the streams that the output shows. With no pattern, it gives the default again |
 | `/output-set <id> omit <patterns>` | Sets the streams that the output leaves out. With no pattern, it leaves out none |
@@ -431,6 +432,10 @@ You can change the layout while the client runs. The screen shows each change at
 
 Commas or spaces separate the patterns of `/output-set` and `/quiet-set`.
 
+### Name a block
+
+The id of a block is its name. To change it, run `/block-rename <id> <name>`, such as `/block-rename main-2 channels`, or use [arrange mode](#say-what-a-pane-shows-and-name-it). The block keeps its lines, its tabs and its text, and each line of the plan that named it now names the new id. An output keeps the streams that it showed. A name that another block has, or that is no id, changes nothing, and the client says why. If the layout holds a table of the new name that no block uses, the client tells you which table stays.
+
 The layout on the screen can change just before you press Enter, for example because another client saved it. A command that changes or saves the layout then changes nothing, because its line numbers and its blocks belong to the old layout. A notice says `the layout on the screen changed first, so this command changed nothing`. Your command stays in the editor. Look at the new layout, correct the command if it needs it, and press Enter again. `/layout-use` names its layout, so it always runs.
 
 Two entries take no argument and have no single key. `pane-next` shows the next block of a stack, and `layout-next` uses the next layout in the order of the names. Neither has a default single key. The sequences `leader p n` and `leader l n` run them, and `[keys]` can bind other keys to them.
@@ -445,11 +450,11 @@ A drag inside a pane still selects text. A size from a drag is a whole percent, 
 
 ### Arrange mode
 
-Alt+L, or the command `/arrange-start`, starts arrange mode. In the mode you move, stack, add, hide and resize the blocks, with the keys or with the mouse. Typed text does not reach the editor, and the editor keeps its text. The client saves nothing before Enter.
+Alt+L, or the command `/arrange-start`, starts arrange mode. In the mode you move, stack, add, hide and resize the blocks, with the keys or with the mouse. Typed text does not reach the editor, and the editor keeps its text. The client saves nothing before you press Ctrl+S. Enter does not save, and the last row then names the key that does.
 
 Each pane shows a frame in a color of its own, and its text is dim. Two panes that touch have two colors, while one of the six colors is free. The frame covers the outer cells of the pane, so no pane moves or changes its size when the mode starts. A pane with fewer than three rows or five columns has no frame.
 
-Each pane shows the mark of its block in its center. The mark is the key that picks the block, in uppercase. By default the marks are the letters from `a` to `z` without `h`, `j`, `k` and `l`, in the order of the screen. A large pane shows a large mark, and a small pane shows the mark as a badge of one row. A stack shows the mark of each of its blocks in its title row, before the name of the block. The 23rd block and each later block have no default key, so they have no mark. You can still click such a block.
+Each pane shows the mark of its block in its center. The mark is the key that picks the block, in uppercase. By default the marks are the letters from `a` to `z` without `h`, `j`, `k`, `l` and `w`, in the order of the screen. A large pane shows a large mark, and a small pane shows the mark as a badge of one row. A stack shows the mark of each of its blocks in its title row, before the name of the block. The 22nd block and each later block have no default key, so they have no mark. You can still click such a block.
 
 This picture shows the mode after the key `c` picked the block `notices`:
 
@@ -477,7 +482,7 @@ This picture shows the mode after the key `c` picked the block `notices`:
  ◀  ▲                                  D  ◆                                ▼  ▶
 ────────────────────────────────────────────────────────────────────────────────
 a◀ph▲/aria                             E  ◆                                ▼  ▶
- C notices  h/j/k/l move · mark onto · </> size · - hide · esc drop
+ C notices  h/j/k/l move · , name · . shows · </> size · - hide · esc drop
 ```
 
 The frame of the picked pane has heavy lines, and the mark of the picked block is reversed. In a stack, that is the mark of the block in the title row, if another block is in front. If you name a second block, its frame has double lines.
@@ -498,12 +503,23 @@ The arrow keys do what `h`, `j`, `k` and `l` do.
 | `=` | Puts the picked block in the pane of the second block, as a stack |
 | `>` and `<` | Make the picked block 5 percent larger or smaller |
 | `-` | Hides the picked block |
-| `+` | Lists the blocks that the layout can take. A mark of the list picks one. A new block needs a second block before it moves |
+| `,` | Opens a line for a new name of the picked block |
+| `.` | Opens a line for the streams that the picked output shows |
+| `w` | Opens a line for a name under which to save the layout |
+| `+` | Lists the blocks that the layout can take. A mark of the list picks one. A new block needs a second block before it moves, and it stays picked once it is placed |
 | Ctrl+Z | Takes back the last change of the mode |
-| Enter | Saves the layout and leaves the mode |
+| Ctrl+S | Saves the layout and leaves the mode |
 | Esc | Drops the pick. With no pick, it restores the layout and leaves the mode |
 
 These are the default keys. The table `[keys.arrange]` of a client layer changes them. The guide [The client configuration](/guides/client/) describes the table and its entries.
+
+#### Say what a pane shows, and name it
+
+To name a pane, pick its block, press `,`, type the name and press Enter. To say what an output shows, pick it and press `.`. The line starts with the patterns that the output has now. Type the patterns, such as `chan-*`, with spaces or commas between them, and press Enter. An empty line gives the default again. The row lists the streams of the lines that this client got, and Tab completes the last pattern from that list. A new block must be placed before it can take a name or patterns.
+
+To save the layout under another name, press `w`, type the name and press Enter. The mode ends, and the client saves the layout as `/layout-save <name>` does.
+
+While a line is open, each key that types a character goes into it. Enter accepts the text. Esc closes only the line. Ctrl+S accepts the text and then saves. A text that the client refuses keeps the line open and shows the reason.
 
 #### Move a block with the mouse
 
@@ -518,19 +534,19 @@ A click on the cell beside a touch point, in the same row, counts as a click on 
 
 You can also drag a block onto another block. The drag moves the block in front of the pane where it starts. A drag that starts on a name of a title row moves that block, if the title row has no rule above it. A release near an edge places the block on that side, and a release in the middle makes a stack. The part where the block lands is reversed while the button is down.
 
-A drag of a rule, a divider or a title row changes a size in the mode too. The rule under the mouse lights up. If you press a key of the mode during the drag, the drag ends at that size. The mode saves the new size only when you press Enter. Ctrl+Z takes the whole drag back, and Esc restores the size with the rest of the layout.
+A drag of a rule, a divider or a title row changes a size in the mode too. The rule under the mouse lights up. If you press a key of the mode during the drag, the drag ends at that size. The mode saves the new size only when you press Ctrl+S. Ctrl+Z takes the whole drag back, and Esc restores the size with the rest of the layout.
 
 If you start the mode while you drag a border outside it, the drag ends first. The client saves the size on the screen, and the mode starts from that layout.
 
 #### The last row
 
-The last row names the state and the keys that work now. It starts with a label: `ARRANGE` with no pick, `ADD` for the list of blocks, or the mark and the id of the picked block. With a second block, the label names both blocks, such as `D editor → B main`. Then come the parts, each with its keys and a word:
+The last row names the state and the keys that work now. It starts with a label: `ARRANGE` and the name of the layout with no pick, `ADD` for the list of blocks, or the mark and the id of the picked block. With a second block, the label names both blocks, such as `D editor → B main`. Then come the parts, each with its keys and a word:
 
 ```text
- ARRANGE  mark pick · + add · enter save · esc cancel
+ ARRANGE default  mark pick · + add · w save as · ctrl+s save · esc cancel
 ```
 
-After the first change, the row also shows the part `ctrl+z undo`. If a block of the screen has a pick slot with no key, the row names the entry of the first such slot, such as `arrange-pick-2 no key`. On a narrow screen the row drops parts from its end, and it keeps the parts of save and cancel.
+After the first change, the row also shows the part `ctrl+z undo`. If a block of the screen has a pick slot with no key, the row names the entry of the first such slot, such as `arrange-pick-2 no key`. On a narrow screen the row drops parts, and it keeps the parts of save and cancel. With no pick, it drops the undo part first and then the name of the layout. With a pick, it drops `mark onto` first.
 
 A click on a part runs it. So `add`, `undo`, `save` and `cancel` work with the mouse alone, and a click on a block of the list of `+` picks that block. In a part with several keys, such as `</> size`, click the key that you want.
 
@@ -578,6 +594,7 @@ The verb `mu layout` changes a layout on a running server. A script or an agent 
 | `mu layout block-place <layout> "<sentence>"` | Puts a block on the screen, or moves it |
 | `mu layout block-hide <layout> <id>` | Takes a block off the screen |
 | `mu layout block-size <layout> <id> <size>` | Sets the size of a block |
+| `mu layout block-rename <layout> <id> <name>` | Gives a block a new id. A client that shows the layout keeps the lines of the block |
 | `mu layout plan-insert <layout> <number> "<sentence>"` | Puts a line at that number |
 | `mu layout plan-edit <layout> <line> "<sentence>"` | Replaces a line. The line is a number or the id of its block |
 | `mu layout plan-delete <layout> <line>` | Removes a line |
