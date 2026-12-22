@@ -93,7 +93,7 @@ impl State {
                 let name = self.layout_name_of(&owner);
                 let (version, steps) = steps_of(reply, name);
                 let known = held.get(name).map(LayoutVersion::as_str);
-                renames.extend(path(steps, known, version, &shown));
+                renames.extend(path(steps, known, version, name, &shown));
                 (owner, renames)
             })
             .collect();

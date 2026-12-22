@@ -890,6 +890,9 @@ fn draw_arrange(model: &mut Model, frame: &mut Frame) {
     draw_text_line(model, &overlay.row, frame);
 }
 
+/// The columns that the text line keeps beside a long reason.
+const TEXT_MIN: u16 = 12;
+
 /// Draws the text line of arrange mode after the label of the last row, and at the right of it
 /// the reason of a refused text, or the streams of a line of `show`. The terminal cursor goes to the line.
 fn draw_text_line(model: &mut Model, row: &Row, frame: &mut Frame) {
@@ -911,13 +914,20 @@ fn draw_text_line(model: &mut Model, row: &Row, frame: &mut Frame) {
         || (line.streams.join(" "), plain),
         |reason| (reason, warning),
     );
-    // The note leaves the line its text and the cell of the cursor.
+    // A list of streams leaves the line its text and the cell of the cursor. A reason always
+    // shows, so a long text scrolls beside it.
+    let refused = line.reason.is_some();
     let text = u16::try_from(line.editor.text().width()).unwrap_or(u16::MAX);
     let room = width.saturating_sub(x);
     let for_note = u16::try_from(note.width()).unwrap_or(u16::MAX);
+    let least = if refused {
+        text.saturating_add(1).min(TEXT_MIN)
+    } else {
+        text.saturating_add(1)
+    };
     let for_line = room
         .saturating_sub(for_note.saturating_add(2))
-        .max(text.saturating_add(1))
+        .max(least)
         .min(room);
     let area = Rect::new(x, y, for_line, 1);
     frame.render_stateful_widget(Editor, area, &mut line.editor);

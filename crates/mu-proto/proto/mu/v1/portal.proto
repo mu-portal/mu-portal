@@ -348,7 +348,8 @@ message Rename {
   string to = 2;
 }
 
-// One save of a layout, which the server keeps in memory until it stops.
+// One save of a layout. The server keeps the last 32 of each layout in memory, and none after it
+// stops.
 message LayoutStep {
   // The name of the layout that the save started from.
   string started_from = 1;

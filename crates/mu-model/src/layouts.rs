@@ -74,8 +74,8 @@ impl State {
         self.writes
             .save(name.clone(), layout.clone(), then, shown, from);
         // Each entry with this name gets the layout, because the next save of one of them names
-        // the version of this one. Only a save under the name on the screen carries renames of
-        // their panes.
+        // the version of this one. Only a save under the name on the screen swaps their
+        // panes here.
         if shown {
             self.save_to_worlds(&name, &layout, &renames);
         } else {

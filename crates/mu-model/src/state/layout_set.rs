@@ -70,7 +70,6 @@ pub(crate) struct LayoutSet {
     last_id: LayoutId,
 }
 
-/// An edit of the layout on the screen.
 /// A rename that the panes of `owner` took and that the server does not have yet.
 #[derive(Debug)]
 struct Swapped {
@@ -81,6 +80,7 @@ struct Swapped {
     rename: Rename,
 }
 
+/// An edit of the layout on the screen.
 #[derive(Debug)]
 struct Edit {
     info: EditInfo,

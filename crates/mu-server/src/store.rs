@@ -92,7 +92,8 @@ enum State {
 const NOT_REGULAR: &str = "not a regular file, so the server does not read it";
 
 /// The client part of the store: each entry under `clients/` and what it holds, and the notice
-/// of each bad world file of the last reload, with the store hash of them all.
+/// of each bad world file of the last reload, with the store hash of them all. It also holds the
+/// steps of the saves, which the hash does not count.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ClientPart {
     /// The saves that the store keeps of each layout name.
@@ -2128,7 +2129,8 @@ impl Store {
     /// Applies `change` to the layout `name`, as its file is now, and saves the result. A change of
     /// a built-in layout needs `device`: it saves a new layout, and the choice of that device then
     /// names it. If a layout file has the name of the new layout, only `replace` writes over it.
-    /// With `world`, the choice is the one that gives the layout of that world.
+    /// With `world`, the choice is the one that gives the layout of that world. A rename to the
+    /// same name writes nothing and needs no device.
     ///
     /// # Errors
     ///

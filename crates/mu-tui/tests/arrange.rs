@@ -3237,6 +3237,27 @@ fn a_long_name_on_a_narrow_screen() {
 }
 
 #[test]
+fn a_long_text_leaves_room_for_the_reason() {
+    let mut app = picked_main_2(&[]);
+    keys(&mut app, &format!(",{}", "a".repeat(70)));
+    assert_eq!(enter(&mut app), []);
+    let row = last_row(&mut app);
+    assert!(row.contains("at most 64"), "{row}");
+}
+
+#[test]
+fn a_long_id_leaves_the_text_line_its_text() {
+    let id = "a".repeat(40);
+    let second = format!("output as {id} right of main");
+    let mut app = laptop_set(Some(&["output", "editor below main", &second]), &[], &[]);
+    arrange_at(&mut app, 40, 24);
+    click_pane(&mut app, &id);
+    keys(&mut app, ",xy");
+    let row = last_row_at(&mut app, 40);
+    assert!(row.contains("xy"), "{row}");
+}
+
+#[test]
 fn the_lines_stay() {
     let mut app = laptop_with(NAMED);
     update(

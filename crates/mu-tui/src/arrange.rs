@@ -1,5 +1,6 @@
-//! Arrange mode: the player moves, stacks, adds, hides and resizes the blocks of the screen
-//! with keys or with a drag, and sees each step. Ctrl+S saves, and Esc restores.
+//! Arrange mode: the player moves, stacks, adds, hides, resizes and names the blocks of the
+//! screen, and sets what an output shows, with keys or with a drag, and sees each step. Ctrl+S
+//! saves, `w` saves under another name, and Esc restores.
 
 use mu_config::layout::{
     Area, BLOCKS, Block, BlockId, BlockKind, Border, Change, Changed, LINES_MAX, Layout,
@@ -809,9 +810,10 @@ impl Model {
         Vec::new()
     }
 
-    /// A key while the text line is open. A key that types a character adds it. Else a key of
-    /// `arrange-save`, `arrange-cancel` or `client-quit` runs that entry, and each other key
-    /// edits the line as it edits an editor.
+    /// A key while the text line is open. The key of `editor-send` accepts the line, and the key
+    /// of `editor-complete` completes a stream name. A key that types a character adds it. Else a
+    /// key of `arrange-save`, `arrange-cancel` or `client-quit` runs that entry, and each other
+    /// key edits the line as it edits an editor.
     fn line_key(&mut self, key: KeyEvent) -> Vec<Effect> {
         if let Some(line) = self.edits.arrange_mut().and_then(Arrange::line_mut) {
             line.reason = None;
@@ -954,7 +956,7 @@ impl Model {
     }
 
     /// Runs one step of arrange mode. The screen shows its result, and only
-    /// [`ArrangeAct::Save`] saves it.
+    /// [`ArrangeAct::Save`] or the accept of a save-as line saves it.
     pub(crate) fn arrange_act(&mut self, step: ArrangeAct) {
         if self.edits.arrange().is_some_and(|mode| mode.line.is_some()) {
             match step {

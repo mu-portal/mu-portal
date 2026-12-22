@@ -115,6 +115,14 @@ impl Editors {
         if let Some(state) = old {
             self.states.insert(to.clone(), state);
         }
+        // A held send follows the text that it guards.
+        let held = self.holds.remove(&Some(from.clone()));
+        if self.holds.remove(&Some(to.clone())) {
+            self.holds.insert(Some(from.clone()));
+        }
+        if held {
+            self.holds.insert(Some(to.clone()));
+        }
         if focused && self.input == from.id {
             self.input = to.id.clone();
             self.completion.edited();
@@ -141,5 +149,21 @@ impl Editors {
     #[must_use]
     pub(crate) fn take_hold(&mut self, editor: PaneKey) -> bool {
         self.holds.remove(&Some(editor)) | self.holds.remove(&None)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_held_send_follows_its_renamed_editor() {
+        let mut editors = Editors::new(&Arc::default());
+        let key = |id| PaneKey::new(Owner::of(None), BlockId::new(id).expect("an id"));
+        let (input, say) = (key("input"), key("say"));
+        editors.hold(Some(input.clone()));
+        editors.swap(&input, &say, true);
+        assert!(!editors.take_hold(input));
+        assert!(editors.take_hold(say));
     }
 }

@@ -9,9 +9,9 @@ use support::id_of;
 
 mod support;
 
-/// The layout of the lines `place` with the tables `(id, show, omit, worlds)`.
 type Table<'a> = (&'a str, &'a [&'a str], &'a [&'a str], &'a [&'a str]);
 
+/// The layout of the lines `place` with the tables `(id, show, omit, worlds)`.
 fn layout(place: &[&str], tables: &[Table<'_>]) -> Layout {
     let texts = |list: &[&str]| -> Vec<String> { list.iter().map(ToString::to_string).collect() };
     let outputs = tables

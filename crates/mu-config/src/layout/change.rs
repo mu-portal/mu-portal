@@ -34,8 +34,8 @@ pub fn new_block_id(kind: BlockKind, number: usize) -> String {
     }
 }
 
-/// Whether `id` is the id that mu gives to a further output, so that the player did not
-/// choose it.
+/// Whether `id` has the form of an id that mu gives to a further output. mu then takes it that
+/// the player did not choose it.
 fn mu_gave(id: &BlockId) -> bool {
     id.as_str().strip_prefix(NEW_OUTPUT).is_some_and(|number| {
         !number.starts_with('0') && number.parse::<usize>().is_ok_and(|number| number >= 2)

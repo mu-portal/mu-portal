@@ -42,7 +42,7 @@ fn on_mine() -> Rig {
 
 fn step(before: &str, after: &str, renames: &[(&str, &str)]) -> LayoutStep {
     LayoutStep {
-        started_from: "default".to_owned(),
+        started_from: "mine".to_owned(),
         version_before: before.to_owned(),
         version: after.to_owned(),
         renames: renames
@@ -228,7 +228,11 @@ fn a_layout_that_the_client_did_not_show_moves_no_pane() {
     let main = rig.pane("main");
     let pane = rig.pane("main-2");
     let lines = [MINE[0], MINE[1], "output as main-2 right of main"];
-    let steps = vec![step("", "w1", &[("main", "game")])];
+    // A new file, which a save of the built-in `default` made.
+    let steps = vec![LayoutStep {
+        started_from: "default".to_owned(),
+        ..step("", "w1", &[("main", "game")])
+    }];
     configure(&rig, config("2", "theirs", &lines, "w1", steps));
     assert_eq!(rig.pane("main-2"), pane);
     assert_eq!(texts(&rig, pane), ["[Public] Bob: hi"]);

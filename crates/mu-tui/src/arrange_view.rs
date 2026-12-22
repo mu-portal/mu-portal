@@ -337,7 +337,7 @@ impl Row {
     }
 }
 
-/// The key name as the last row shows it: the character of a key that has a word for its name.
+/// The key name as the last row shows it: the character for `plus` and `period`.
 fn shown_key(name: String) -> String {
     match name.as_str() {
         "plus" => "+".to_owned(),
@@ -527,10 +527,13 @@ fn row_parts(scene: &Scene, order: &[Block]) -> (String, Vec<Option<RowPart>>) {
 /// row is wider than the screen, the fit drops the last part that can go.
 fn row_of(scene: &Scene, order: &[Block], label_part: Part) -> Row {
     // The text line takes the row. Its text is drawn after the label.
-    if scene.mode.line().is_some() {
-        let label = scene.mode.line().map(|line| line.kind.label());
+    if let Some(line) = scene.mode.line() {
+        let mut label = line.kind.label();
+        // A long id gets shorter, so the text keeps columns.
+        let needed = columns_of(&label).saturating_add(LINE_ROOM);
+        shorten(&mut label, needed, scene.screen.0);
         return Row {
-            label: label.unwrap_or_default(),
+            label,
             label_part,
             parts: Vec::new(),
             dropped: Vec::new(),
@@ -572,6 +575,9 @@ fn row_of(scene: &Scene, order: &[Block], label_part: Part) -> Row {
     }
 }
 
+/// The columns that the label of the text line leaves for its text.
+const LINE_ROOM: u16 = 16;
+
 /// Drops parts of the last row until it fits the screen, and gives them in that order. With no
 /// pick, the undo part goes first and the name of the layout second. With a pick, `mark onto`
 /// goes first. After that, the last part that can go goes first. If no part can go, the ids of the
@@ -605,7 +611,7 @@ fn fit(scene: &Scene, label: &mut String, parts: &mut Vec<RowPart>) -> Vec<RowPa
     dropped
 }
 
-/// Cuts the longest words of `label`, which are the ids, until a row of `width` columns fits
+/// Cuts the longest words of `label`, most often the ids, until a row of `width` columns fits
 /// `screen` columns. Each word that it cuts ends with `…`.
 fn shorten(label: &mut String, width: u16, screen: u16) {
     let mut over = width.saturating_sub(screen);

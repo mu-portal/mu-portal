@@ -54,11 +54,13 @@ pub(crate) fn net(renames: &[Rename]) -> Vec<Rename> {
             net.push((from.clone(), to.clone()));
             continue;
         }
-        // Each move waits for another one, so one block steps aside.
-        let ids = held.iter().map(|(id, _)| *id);
-        let Some(aside) = ids.into_iter().find(|id| free(id)) else {
+        // Each move waits for another one, so one block steps aside, to an id that ends with no
+        // block. An id of a block that stays is never free.
+        let empty = held.iter().find(|(id, block)| block.is_none() && free(id));
+        let Some((aside, _)) = empty else {
             break;
         };
+        let aside = *aside;
         let (from, _) = moves[0];
         net.push((from.clone(), aside.clone()));
         moves[0].0 = aside;
@@ -66,13 +68,15 @@ pub(crate) fn net(renames: &[Rename]) -> Vec<Rename> {
     net
 }
 
-/// The renames of the steps that lead from the version `held` of a layout to its version `new`.
-/// `steps` holds the oldest first. A step of a new file counts only for a screen that shows the
-/// layout `shown`, which the save started from. With no path of steps, there are none.
+/// The renames of the steps that lead from the version `held` of the layout `name` to its version
+/// `new`. `steps` holds the oldest first. A step that started from another layout renames the
+/// blocks of that one, so it counts only for a screen that showed it, as `shown`. With no path of
+/// steps, there are none.
 pub(crate) fn path(
     steps: &[LayoutStep],
     held: Option<&str>,
     new: &str,
+    name: &str,
     shown: &str,
 ) -> Vec<Rename> {
     let mut version = new;
@@ -96,7 +100,11 @@ pub(crate) fn path(
     if !version.is_empty() && held != Some(version) {
         return Vec::new();
     }
-    let renames = passed.iter().rev().flat_map(|step| &step.renames);
+    let renames = passed
+        .iter()
+        .rev()
+        .filter(|step| step.started_from == name || step.started_from == shown)
+        .flat_map(|step| &step.renames);
     renames
         .filter_map(|each| Some((BlockId::new(&each.from).ok()?, BlockId::new(&each.to).ok()?)))
         .collect()
@@ -318,6 +326,26 @@ mod tests {
     }
 
     #[test]
+    fn a_swap_steps_aside_to_an_id_that_holds_no_block() {
+        // The block of `x` ends where it started, so `x` is not free for the swap of `a` and `b`.
+        let renames = [("x", "q"), ("q", "x"), ("a", "t"), ("b", "a"), ("t", "b")];
+        let expected = pairs(&[("a", "q"), ("b", "a"), ("q", "b")]);
+        assert_eq!(net(&pairs(&renames)), expected);
+    }
+
+    #[test]
+    fn a_save_over_a_layout_renames_no_block_of_the_replaced_one() {
+        // The save of `mine` started from `other`, and replaced the file of `mine`.
+        let steps = [LayoutStep {
+            started_from: "other".to_owned(),
+            ..step("1", "2", &[("a", "b")])
+        }];
+        assert_eq!(path(&steps, Some("1"), "2", "mine", "mine"), []);
+        let taken = pairs(&[("a", "b")]);
+        assert_eq!(path(&steps, Some("1"), "2", "mine", "other"), taken);
+    }
+
+    #[test]
     fn a_path_needs_each_step_from_the_held_version() {
         let steps = [
             step("1", "2", &[("a", "b")]),
@@ -325,17 +353,23 @@ mod tests {
             step("3", "4", &[("b", "c")]),
         ];
         let both = pairs(&[("a", "b"), ("b", "c")]);
-        assert_eq!(path(&steps, Some("1"), "4", "mine"), both);
-        assert_eq!(path(&steps, Some("3"), "4", "mine"), pairs(&[("b", "c")]));
-        assert_eq!(path(&steps, Some("4"), "4", "mine"), []);
-        assert_eq!(path(&steps, Some("0"), "4", "mine"), []);
-        assert_eq!(path(&steps[1..], Some("1"), "4", "mine"), []);
+        assert_eq!(path(&steps, Some("1"), "4", "mine", "mine"), both);
+        assert_eq!(
+            path(&steps, Some("3"), "4", "mine", "mine"),
+            pairs(&[("b", "c")])
+        );
+        assert_eq!(path(&steps, Some("4"), "4", "mine", "mine"), []);
+        assert_eq!(path(&steps, Some("0"), "4", "mine", "mine"), []);
+        assert_eq!(path(&steps[1..], Some("1"), "4", "mine", "mine"), []);
     }
 
     #[test]
     fn a_step_of_a_new_file_counts_only_from_its_layout() {
         let steps = [step("", "1", &[("a", "b")])];
-        assert_eq!(path(&steps, None, "1", "mine"), pairs(&[("a", "b")]));
-        assert_eq!(path(&steps, None, "1", "other"), []);
+        assert_eq!(
+            path(&steps, None, "1", "mine", "mine"),
+            pairs(&[("a", "b")])
+        );
+        assert_eq!(path(&steps, None, "1", "mine", "other"), []);
     }
 }
