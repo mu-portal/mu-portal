@@ -7,7 +7,7 @@ use tracing::{Instrument as _, Span};
 use crate::ClientError;
 
 /// The span of the kind client of one call of the method of `spec`, with `world` if the call
-/// names one. It has the name and the attributes of the span of the server for the same call.
+/// names one. It has the name of the span of the server for the same call.
 pub(crate) fn call_span(spec: Spec, world: Option<&str>) -> Span {
     let (service, method) = (spec.service(), spec.method());
     let span = tracing::info_span!(

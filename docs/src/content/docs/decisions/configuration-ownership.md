@@ -46,7 +46,7 @@ A bad world or a bad `server.toml` stops the start of the server. A bad client l
 
 `mu world rename` is the third write of a world, with the call `RenameWorld`. It gives one world a new id. The server moves the character file, the scripts of the character, the item of the password that it made, the layout entries and the history. A refused call writes nothing. If a step fails, the server undoes each step before it. The guide [World configuration](/guides/configuration/) names the steps and the repair after a crash.
 
-`AddWorld` chooses the host of a game and the environment variable whose value the server sends at login. So `AddWorld`, `RemoveWorld` and `RenameWorld` must stay behind a transport that only the owner of the server can reach. Today that transport is the private Unix socket. A remote transport needs a check of the caller before it serves these calls.
+`AddWorld` chooses the host of a game and the environment variable whose value the server sends at login. So `AddWorld`, `RemoveWorld` and `RenameWorld` need the scope `owner`. The server checks the scope of the caller before it runs a call. Today each caller comes through the private Unix socket, which only the owner of the server can reach, and which gives this scope. The decision [API access](/decisions/api-access/) states the scopes.
 
 ### A write of a layout
 

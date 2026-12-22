@@ -36,7 +36,7 @@ The server stays one process for one person, and it holds every game connection 
 
 ## The server
 
-The API stays the only way into the server. Read the path of a request from this view. A request enters at a listener, and the caller and scope layer gives it a caller and a scope before the handler runs. The view also shows the new parts behind the API: the pairing and device registry, presence and the alert sender.
+The API stays the only way into the server. Read the path of a request from this view. A request enters at a listener, and the caller and scope layer checks the scope of its caller before the handler runs. The Unix socket listener and this check exist today. Each other listener is planned. The decision [API access](/decisions/api-access/) states which call needs which scope. The view also shows the new parts behind the API: the pairing and device registry, presence and the alert sender.
 
 The image cache exists today. When a client asks for a picture that a line names, the server fetches it from its host and keeps it. The next client then gets the same picture with no new fetch.
 
@@ -64,7 +64,7 @@ Read from this view which crate is new and which dependency it adds. The termina
 
 ## The reach
 
-A surface reaches the server in one of four ways: a Unix socket on the same machine, direct TLS, a tailnet, or iroh. Direct TLS comes first, and iroh comes after it. Read each way from a transport of the client core to its listener. A transport only carries bytes. The device key is the proof on every path from another machine, and the caller and scope layer checks it. The Unix socket needs no device key. The decision [Device pairing](/decisions/pairing/) states the design.
+A surface reaches the server in one of four ways: a Unix socket on the same machine, direct TLS, a tailnet, or iroh. Direct TLS comes first, and iroh comes after it. Read each way from a transport of the client core to its listener. A transport only carries bytes. The Unix socket listener is built. It needs no device key, and it gives its callers the scope `owner`. The three other listeners are planned. On every path from another machine, the device key is the proof, and the caller and scope layer checks it. The decision [Device pairing](/decisions/pairing/) states the design.
 
 <LikeC4View viewId="targetReach" />
 

@@ -97,8 +97,7 @@ model {
 
   extend mu.server {
     listeners = part 'Listeners' {
-      #planned
-      description 'Planned. The server takes a listener as a value. Each kind of listener is one way to reach the server.'
+      description 'The server takes a listener as a value, and the listener gives each connection its caller. Each kind of listener is one way to reach the server.'
 
       unix = part 'Unix socket listener' {
         description 'For a surface on the machine of the server. It gives the owner scope and needs no pairing.'
@@ -118,8 +117,7 @@ model {
     }
 
     scope = part 'Caller and scope' {
-      #planned
-      description 'Planned. A layer that gives each request a caller and a scope before the handler runs. The scopes are read, play and owner.'
+      description 'The check before each handler. It takes the caller of the connection, and a policy decides if the scope of the caller allows the call. The scopes are read, play and owner.'
     }
 
     pairing = part 'Pairing and device registry' {
@@ -139,9 +137,7 @@ model {
   }
 
   // The path of a request inside the server.
-  mu.server.listeners.unix -> mu.server.scope 'each request, with the owner scope' {
-    #planned
-  }
+  mu.server.listeners.unix -> mu.server.scope 'each request, with the owner scope'
   mu.server.listeners.tls -> mu.server.scope 'each request, with the device key of its connection' {
     #planned
   }
@@ -154,9 +150,7 @@ model {
   mu.server.scope -> mu.server.pairing 'checks the device key and reads the scope of the device' {
     #planned
   }
-  mu.server.scope -> mu.server.api 'each request that the scope allows, with its caller' {
-    #planned
-  }
+  mu.server.scope -> mu.server.api 'each request that the scope allows, with its caller'
 
   // The new parts behind the API.
   mu.server.api -> mu.server.pairing 'makes a one-time token, stores a device, and lists and revokes devices' {

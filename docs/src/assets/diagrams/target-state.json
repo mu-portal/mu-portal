@@ -297,7 +297,7 @@
     },
     {
       "id": "scope",
-      "type": "database",
+      "type": "backend",
       "icon": "security",
       "label": "Caller and scope",
       "sublabel": "read, play, owner",
@@ -708,7 +708,7 @@
         "The device key is the proof on every path from another machine.",
         "A transport only carries bytes.",
         "The relay carries bytes when no direct path exists.",
-        "Planned: the server takes each listener as a value."
+        "The server takes each listener as a value."
       ]
     },
     {
