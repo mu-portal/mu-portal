@@ -12,7 +12,7 @@ use ratatui_textarea::{CursorMove, TextArea, WrapMode};
 use crate::pane::Caps;
 
 /// The state of one editor.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct EditorState {
     textarea: TextArea<'static>,
     /// What the terminal can draw, for the widths of the text.

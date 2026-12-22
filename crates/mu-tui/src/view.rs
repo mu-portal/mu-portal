@@ -798,7 +798,7 @@ fn draw_mark(mark: &Mark, style: Style, frame: &mut Frame) {
 /// The overlay of arrange mode, as [`crate::arrange_view::overlay`] gives it: the dim text of
 /// each pane, then its frame, its mark, the marks of its title row and its touch points, then
 /// the part where the block lands, and the keys of the mode on the last row.
-fn draw_arrange(model: &Model, frame: &mut Frame) {
+fn draw_arrange(model: &mut Model, frame: &mut Frame) {
     let Some(overlay) = crate::arrange_view::overlay(model) else {
         return;
     };
@@ -887,6 +887,44 @@ fn draw_arrange(model: &Model, frame: &mut Frame) {
             .set_style(rect(landing), added(Part::ArrangeDrop));
     }
     draw_row(model, &overlay.row, frame);
+    draw_text_line(model, &overlay.row, frame);
+}
+
+/// Draws the text line of arrange mode after the label of the last row, and the reason of a
+/// refused text at the right of it. The terminal cursor goes to the line.
+fn draw_text_line(model: &mut Model, row: &Row, frame: &mut Frame) {
+    let warning = model.part(Part::NoticeWarning);
+    let (width, height) = model.screen.unwrap_or_default();
+    let Some(y) = height.checked_sub(1) else {
+        return;
+    };
+    let Some(line) = model
+        .edits
+        .arrange_mut()
+        .and_then(crate::arrange::Arrange::line_mut)
+    else {
+        return;
+    };
+    let x = row.label_columns().end.saturating_add(1).min(width);
+    let reason = line.reason.clone().unwrap_or_default();
+    // The reason leaves the line its text and the cell of the cursor.
+    let text = u16::try_from(line.editor.text().width()).unwrap_or(u16::MAX);
+    let room = width.saturating_sub(x);
+    let for_reason = u16::try_from(reason.width()).unwrap_or(u16::MAX);
+    let for_line = room
+        .saturating_sub(for_reason.saturating_add(2))
+        .max(text.saturating_add(1))
+        .min(room);
+    let area = Rect::new(x, y, for_line, 1);
+    frame.render_stateful_widget(Editor, area, &mut line.editor);
+    if let Some(cursor) = line.editor.cursor() {
+        frame.set_cursor_position(cursor);
+    }
+    let at = x.saturating_add(for_line).saturating_add(2);
+    if !reason.is_empty() && at < width {
+        let area = Rect::new(at, y, width - at, 1);
+        frame.render_widget(Paragraph::new(Span::styled(reason, warning)), area);
+    }
 }
 
 /// Draws the last row of arrange mode: the reason of a refused change alone, or the label and

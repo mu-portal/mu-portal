@@ -3065,3 +3065,243 @@ fn a_click_on_a_pane_while_the_list_of_blocks_shows() {
     let row = last_row(&mut app);
     assert!(row.starts_with(" A main "), "{row}");
 }
+
+/// Two outputs and the editor, the layout of the scenarios of a name.
+const NAMED: &[&str] = &[
+    "output",
+    "editor below main",
+    "output as main-2 right of main",
+];
+
+/// The layout `NAMED` in arrange mode, with `main-2` picked.
+fn picked_main_2(bound: &[(&str, &str)]) -> Client {
+    let mut app = laptop_set(Some(NAMED), bound, &[]);
+    arrange(&mut app);
+    click_pane(&mut app, "main-2");
+    app
+}
+
+fn enter(app: &mut Client) -> Vec<Effect> {
+    key(app, KeyCode::Enter, Modifiers::NONE)
+}
+
+fn save_key(app: &mut Client) -> Vec<Effect> {
+    key(app, KeyCode::Char('s'), Modifiers::CONTROL)
+}
+
+fn shows_text(app: &mut Client, text: &str) -> bool {
+    rows(app).iter().any(|row| row.contains(text))
+}
+
+#[test]
+fn name_a_pane() {
+    let mut app = picked_main_2(&[]);
+    keys(&mut app, ",channels");
+    assert_eq!(enter(&mut app), []);
+    assert!(shows_text(&mut app, "[channels]"), "{:#?}", rows(&mut app));
+    let row = last_row(&mut app);
+    assert!(app.arranges() && row.contains(" channels  "), "{row}");
+}
+
+#[test]
+fn undo_takes_the_name_back() {
+    let mut app = picked_main_2(&[]);
+    keys(&mut app, ",channels");
+    enter(&mut app);
+    key(&mut app, KeyCode::Char('z'), Modifiers::CONTROL);
+    assert!(shows_text(&mut app, "[main-2]"), "{:#?}", rows(&mut app));
+}
+
+#[test]
+fn a_taken_name_keeps_the_line() {
+    let mut app = picked_main_2(&[]);
+    keys(&mut app, ",main");
+    enter(&mut app);
+    let row = last_row(&mut app);
+    assert!(
+        row.starts_with(" NAME main-2  main  ") && row.contains("another block"),
+        "{row}"
+    );
+}
+
+#[test]
+fn letters_are_text_in_the_name_line() {
+    let mut app = picked_main_2(&[]);
+    keys(&mut app, ",ab-w");
+    assert_eq!(last_row(&mut app).trim_end(), " NAME main-2  ab-w");
+    assert_eq!(app.layout().lines(), NAMED);
+}
+
+#[test]
+fn esc_closes_the_line() {
+    let mut app = picked_main_2(&[]);
+    keys(&mut app, ",x");
+    key(&mut app, KeyCode::Escape, Modifiers::NONE);
+    let row = last_row(&mut app);
+    assert!(app.arranges() && !row.contains("NAME"), "{row}");
+    assert_eq!(app.layout().lines(), NAMED);
+}
+
+#[test]
+fn save_from_the_line() {
+    let mut app = picked_main_2(&[]);
+    keys(&mut app, ",channels");
+    let effects = save_key(&mut app);
+    assert!(!app.arranges());
+    let lines = saved_plan(&effects);
+    assert!(
+        lines.iter().any(|line| line.contains("as channels ")),
+        "{lines:?}"
+    );
+}
+
+#[test]
+fn a_refused_text_with_the_save_key() {
+    let mut app = picked_main_2(&[]);
+    keys(&mut app, ",with");
+    assert_eq!(save_key(&mut app), []);
+    let row = last_row(&mut app);
+    assert!(
+        app.arranges() && row.starts_with(" NAME main-2  with"),
+        "{row}"
+    );
+}
+
+#[test]
+fn a_bound_letter_is_text() {
+    let mut app = picked_main_2(&[("s", "arrange-save"), ("q", "arrange-cancel")]);
+    keys(&mut app, ",sq");
+    assert!(app.arranges());
+    assert_eq!(last_row(&mut app).trim_end(), " NAME main-2  sq");
+}
+
+#[test]
+fn enter_bound_to_save() {
+    let mut app = picked_main_2(&[("enter", "arrange-save")]);
+    keys(&mut app, ",side");
+    let effects = enter(&mut app);
+    assert!(!app.arranges());
+    let lines = saved_plan(&effects);
+    assert!(
+        lines.iter().any(|line| line.contains("as side ")),
+        "{lines:?}"
+    );
+}
+
+#[test]
+fn add_and_name() {
+    let mut app = laptop();
+    arrange(&mut app);
+    keys(&mut app, "+");
+    let row = last_row(&mut app);
+    let mark = row
+        .split(" · ")
+        .find_map(|part| part.trim().strip_suffix(" output"))
+        .and_then(|part| part.chars().last())
+        .unwrap_or_else(|| panic!("no output in {row}"));
+    keys(&mut app, &format!("{}bl", mark.to_ascii_lowercase()));
+    let row = last_row(&mut app);
+    assert!(row.contains(" main-2  "), "{row}");
+}
+
+#[test]
+fn name_before_the_place() {
+    let mut app = laptop_with(BARE);
+    arrange(&mut app);
+    keys(&mut app, "+d,");
+    let row = last_row(&mut app);
+    assert!(row.contains("place") && !row.contains("NAME"), "{row}");
+}
+
+#[test]
+fn the_built_in_layout() {
+    let mut app = laptop();
+    arrange(&mut app);
+    let row = last_row(&mut app);
+    assert!(row.starts_with(" ARRANGE default"), "{row}");
+}
+
+#[test]
+fn a_long_name_on_a_narrow_screen() {
+    let mut app = laptop();
+    app.apply_config(GetClientConfigResponse {
+        revision: "long".to_owned(),
+        echo: "dim".to_owned(),
+        layout_name: "n".repeat(64),
+        layout: support::plan(NAMED).into(),
+        ..GetClientConfigResponse::default()
+    });
+    arrange_at(&mut app, 40, 24);
+    let row = last_row_at(&mut app, 40);
+    assert!(row.contains("ctrl+s") && row.contains("esc"), "{row}");
+}
+
+#[test]
+fn the_lines_stay() {
+    let mut app = laptop_with(NAMED);
+    update(
+        &mut app,
+        game_line("alpha/aria", "[Public] Bob: hi", &["main-2"]),
+    );
+    arrange(&mut app);
+    click_pane(&mut app, "main-2");
+    keys(&mut app, ",channels");
+    enter(&mut app);
+    // The mode draws the marks over the lines, so the save ends it first.
+    save_key(&mut app);
+    assert!(
+        shows_text(&mut app, "[Public] Bob: hi"),
+        "{:#?}",
+        rows(&mut app)
+    );
+}
+
+#[test]
+fn esc_in_the_mode() {
+    let mut app = laptop_with(NAMED);
+    update(
+        &mut app,
+        game_line("alpha/aria", "[Public] Bob: hi", &["main-2"]),
+    );
+    arrange(&mut app);
+    click_pane(&mut app, "main-2");
+    keys(&mut app, ",channels");
+    enter(&mut app);
+    key(&mut app, KeyCode::Escape, Modifiers::NONE);
+    key(&mut app, KeyCode::Escape, Modifiers::NONE);
+    assert!(!app.arranges());
+    assert_eq!(app.layout().lines(), NAMED);
+    assert!(
+        shows_text(&mut app, "[Public] Bob: hi"),
+        "{:#?}",
+        rows(&mut app)
+    );
+}
+
+#[test]
+fn the_text_stays() {
+    let lines = [
+        "output",
+        "editor below main",
+        "editor as scratch below editor",
+    ];
+    let mut app = laptop_with(&lines);
+    let run = |app: &mut Client, entry: &str, arg: Option<&str>| {
+        update(
+            app,
+            Msg::Run {
+                entry: mu_tui::EntryId::named(entry).expect("an entry"),
+                arg: arg.map(str::to_owned),
+            },
+        );
+    };
+    run(&mut app, "editor-next", None);
+    for typed in "draft".chars() {
+        key(&mut app, KeyCode::Char(typed), Modifiers::NONE);
+    }
+    run(&mut app, "block-rename", Some("scratch notes"));
+    key(&mut app, KeyCode::Char('!'), Modifiers::NONE);
+    let notes = mu_config::layout::BlockId::new("notes").expect("an id");
+    let text = app.editor(&notes).map(mu_tui::EditorState::text);
+    assert_eq!(text.as_deref(), Some("draft!"));
+}

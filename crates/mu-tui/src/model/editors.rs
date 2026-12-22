@@ -105,6 +105,22 @@ impl Editors {
         }
     }
 
+    /// Exchanges what the editors of `from` and `to` hold, after a rename of a block. With
+    /// `focused`, the keys are of the world on the screen, so the input focus goes along.
+    pub(crate) fn swap(&mut self, from: &PaneKey, to: &PaneKey, focused: bool) {
+        let old = self.states.remove(from);
+        if let Some(state) = self.states.remove(to) {
+            self.states.insert(from.clone(), state);
+        }
+        if let Some(state) = old {
+            self.states.insert(to.clone(), state);
+        }
+        if focused && self.input == from.id {
+            self.input = to.id.clone();
+            self.completion.edited();
+        }
+    }
+
     /// The completion of the editor with the input focus.
     pub(crate) const fn completion(&self) -> &Completion {
         &self.completion

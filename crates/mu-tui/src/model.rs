@@ -112,6 +112,8 @@ pub struct Model {
     pub(crate) edits: Edits,
     /// The edit of the core that arrange mode or a drag runs.
     edit: Option<EditId>,
+    /// The number of the last swap of panes that the client followed.
+    swapped: u64,
     /// The time zone of the times that the client shows.
     pub(crate) zone: TimeZone,
 }
@@ -140,6 +142,7 @@ impl Model {
             screen: None,
             edits: Edits::default(),
             edit: None,
+            swapped: 0,
             zone: TimeZone::UTC,
         };
         // Before the first configuration, the client has its built-in theme and default keys.
@@ -209,6 +212,7 @@ impl Model {
         let shown: std::collections::HashSet<PaneId> =
             self.seen.panes.iter().map(|info| info.id).collect();
         self.panes.retain(|id| shown.contains(&id));
+        self.follow_swaps();
         let loads = last.loads != self.seen.loads;
         if loads {
             self.leave_edits();
@@ -231,6 +235,18 @@ impl Model {
         }
         self.follow_search(&last);
         self.take_returned();
+    }
+
+    /// Moves the text of each editor and the input focus with each rename of a block that the
+    /// client did not see yet.
+    fn follow_swaps(&mut self) {
+        for swap in &self.seen.layout.swaps {
+            if swap.number > self.swapped {
+                self.swapped = swap.number;
+                let focused = swap.from.owner == Owner::of(self.seen.focus.as_deref());
+                self.editors.swap(&swap.from, &swap.to, focused);
+            }
+        }
     }
 
     /// Follows the lines around a line of the core, which an open search view shows. The view
@@ -404,7 +420,9 @@ impl Model {
     /// Puts `layout` on the screen and saves nothing: a step of a drag, or of arrange mode.
     pub(crate) fn show_edit(&mut self, layout: Layout) {
         if let Some(edit) = self.edit {
-            self.core.show_edit(edit, layout, Vec::new());
+            let renames = self.edits.arrange().map(|mode| mode.renames().to_vec());
+            self.core
+                .show_edit(edit, layout, renames.unwrap_or_default());
             self.sync();
         }
     }

@@ -526,6 +526,17 @@ fn row_parts(scene: &Scene, order: &[Block]) -> (String, Vec<Option<RowPart>>) {
 /// The last row of `scene`. `label_part` is the part of the theme under its label. While the
 /// row is wider than the screen, the fit drops the last part that can go.
 fn row_of(scene: &Scene, order: &[Block], label_part: Part) -> Row {
+    // The text line takes the row. Its text is drawn after the label.
+    if scene.mode.line().is_some() {
+        let id = scene.mode.picked().map(|pick| pick.id().as_str());
+        return Row {
+            label: id.map_or_else(|| "NAME".to_owned(), |id| format!("NAME {id}")),
+            label_part,
+            parts: Vec::new(),
+            dropped: Vec::new(),
+            reason: None,
+        };
+    }
     if let Some(reason) = scene.mode.message() {
         return Row {
             label: String::new(),
