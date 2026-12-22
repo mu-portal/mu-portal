@@ -1,0 +1,234 @@
+{
+  "api": [
+    {
+      "call_of_an_unpaired_device": "unavailable: h2 send failed: connection error",
+      "calls": [
+        "HTTP/2.0 /mu.v1.PortalService/GetServerStatus, PublicKey(1974 bytes, d8fec862a41a125da119944b0c4c714ca14877082aaa88671f3776442314a757)",
+        "HTTP/2.0 /mu.v1.PortalService/Subscribe, PublicKey(1974 bytes, d8fec862a41a125da119944b0c4c714ca14877082aaa88671f3776442314a757)"
+      ],
+      "first_message_of_the_stream": true,
+      "form": "RawKey",
+      "version_in_the_answer": "mldsa-handshake"
+    },
+    {
+      "call_of_an_unpaired_device": "unavailable: h2 send failed: connection error",
+      "calls": [
+        "HTTP/2.0 /mu.v1.PortalService/GetServerStatus, PublicKey(1974 bytes, 90415e883f56e47ff45d3f70f935167482258c2c4f638368e4757e42b9bd3d96)",
+        "HTTP/2.0 /mu.v1.PortalService/Subscribe, PublicKey(1974 bytes, 90415e883f56e47ff45d3f70f935167482258c2c4f638368e4757e42b9bd3d96)"
+      ],
+      "first_message_of_the_stream": true,
+      "form": "SelfSigned",
+      "version_in_the_answer": "mldsa-handshake"
+    }
+  ],
+  "failures": [],
+  "handshakes": [
+    {
+      "both_sides_micros": {
+        "max": 541.7,
+        "median": 289.1,
+        "p95": 391.6,
+        "rounds": 1000
+      },
+      "entry_bytes": 1974,
+      "form": "RawKey",
+      "handshake": {
+        "cipher_suite": "Some(TLS13_AES_256_GCM_SHA384)",
+        "client_bytes": 6897,
+        "device_reads_server_key": "Some(PublicKey(1974 bytes, 8da63c4e9434061757d8d9be59b57e481e9d17c886d59fc269452b261a340f28))",
+        "flights": 3,
+        "key_exchange": "Some(X25519MLKEM768)",
+        "kind": "Some(Full)",
+        "protocol": "Some(TLSv1_3)",
+        "server_bytes": 6643,
+        "server_reads_device_key": "Some(PublicKey(1974 bytes, 33d91461db099c01454f92720e3ada0fa30850ce6bcf1056e0023c3dc1f08ed3))"
+      },
+      "key": "MlDsa65",
+      "private_key_file_bytes": 54,
+      "public_key_bytes": 1974
+    },
+    {
+      "both_sides_micros": {
+        "max": 566.9,
+        "median": 298.6,
+        "p95": 404.3,
+        "rounds": 1000
+      },
+      "entry_bytes": 5453,
+      "form": "SelfSigned",
+      "handshake": {
+        "cipher_suite": "Some(TLS13_AES_256_GCM_SHA384)",
+        "client_bytes": 10364,
+        "device_reads_server_key": "Some(PublicKey(1974 bytes, 5e3210169b3d3bd5499b4ea573357e29e8ef707ff2e81c8d82c365ab366809dc))",
+        "flights": 3,
+        "key_exchange": "Some(X25519MLKEM768)",
+        "kind": "Some(Full)",
+        "protocol": "Some(TLSv1_3)",
+        "server_bytes": 10112,
+        "server_reads_device_key": "Some(PublicKey(1974 bytes, e740de1480b5b2b7cf696357b898116ec40459e46d8e401aadabd5625abda7a5))"
+      },
+      "key": "MlDsa65",
+      "private_key_file_bytes": 54,
+      "public_key_bytes": 1974
+    },
+    {
+      "both_sides_micros": {
+        "max": 245.8,
+        "median": 161.8,
+        "p95": 172.3,
+        "rounds": 1000
+      },
+      "entry_bytes": 44,
+      "form": "RawKey",
+      "handshake": {
+        "cipher_suite": "Some(TLS13_AES_256_GCM_SHA384)",
+        "client_bytes": 1722,
+        "device_reads_server_key": "Some(PublicKey(44 bytes, e87f0f24154726b1d23ed37c4caaa9e57c8d76308e3866eb08456487e1c39146))",
+        "flights": 3,
+        "key_exchange": "Some(X25519MLKEM768)",
+        "kind": "Some(Full)",
+        "protocol": "Some(TLSv1_3)",
+        "server_bytes": 1468,
+        "server_reads_device_key": "Some(PublicKey(44 bytes, 40ba2f7695d94c8f54fc0234adc825ad8a9eaaab9d7341911a1c3778ef384f4f))"
+      },
+      "key": "Ed25519",
+      "private_key_file_bytes": 48,
+      "public_key_bytes": 44
+    },
+    {
+      "both_sides_micros": {
+        "max": 373.0,
+        "median": 162.8,
+        "p95": 172.8,
+        "rounds": 1000
+      },
+      "entry_bytes": 263,
+      "form": "SelfSigned",
+      "handshake": {
+        "cipher_suite": "Some(TLS13_AES_256_GCM_SHA384)",
+        "client_bytes": 1929,
+        "device_reads_server_key": "Some(PublicKey(44 bytes, 1a689852dc71af1a8230dcf7d182ef9906a4d93f98124600d011005d9d094cd5))",
+        "flights": 3,
+        "key_exchange": "Some(X25519MLKEM768)",
+        "kind": "Some(Full)",
+        "protocol": "Some(TLSv1_3)",
+        "server_bytes": 1677,
+        "server_reads_device_key": "Some(PublicKey(44 bytes, 9cd098497109c512af280257614549bb63f07640f13d66e10510b803a7f38496))"
+      },
+      "key": "Ed25519",
+      "private_key_file_bytes": 48,
+      "public_key_bytes": 44
+    }
+  ],
+  "refusals": {
+    "RawKey": [
+      {
+        "case": "a device that is not paired",
+        "client_had_finished": true,
+        "error": "invalid peer certificate: ApplicationVerificationFailure",
+        "refused_by": "Server",
+        "the_other_side_reads": "received fatal alert: AccessDenied"
+      },
+      {
+        "case": "a server with another key",
+        "client_had_finished": false,
+        "error": "invalid peer certificate: ApplicationVerificationFailure",
+        "refused_by": "Client",
+        "the_other_side_reads": "received fatal alert: AccessDenied"
+      },
+      {
+        "case": "a client that shows the key of the device and signs with its own",
+        "client_had_finished": true,
+        "error": "invalid peer certificate: BadSignature",
+        "refused_by": "Server",
+        "the_other_side_reads": "received fatal alert: DecryptError"
+      },
+      {
+        "case": "a server that shows the right key and signs with its own",
+        "client_had_finished": false,
+        "error": "invalid peer certificate: BadSignature",
+        "refused_by": "Client",
+        "the_other_side_reads": "received fatal alert: DecryptError"
+      },
+      {
+        "case": "a device with an Ed25519 key",
+        "client_had_finished": true,
+        "error": "peer sent no certificates",
+        "refused_by": "Server",
+        "the_other_side_reads": "received fatal alert: CertificateRequired"
+      }
+    ],
+    "SelfSigned": [
+      {
+        "case": "a device that is not paired",
+        "client_had_finished": true,
+        "error": "invalid peer certificate: ApplicationVerificationFailure",
+        "refused_by": "Server",
+        "the_other_side_reads": "received fatal alert: AccessDenied"
+      },
+      {
+        "case": "a server with another key",
+        "client_had_finished": false,
+        "error": "invalid peer certificate: ApplicationVerificationFailure",
+        "refused_by": "Client",
+        "the_other_side_reads": "received fatal alert: AccessDenied"
+      },
+      {
+        "case": "a client that shows the key of the device and signs with its own",
+        "client_had_finished": true,
+        "error": "invalid peer certificate: BadSignature",
+        "refused_by": "Server",
+        "the_other_side_reads": "received fatal alert: DecryptError"
+      },
+      {
+        "case": "a server that shows the right key and signs with its own",
+        "client_had_finished": false,
+        "error": "invalid peer certificate: BadSignature",
+        "refused_by": "Client",
+        "the_other_side_reads": "received fatal alert: DecryptError"
+      },
+      {
+        "case": "a device with an Ed25519 key",
+        "client_had_finished": true,
+        "error": "peer sent no certificates",
+        "refused_by": "Server",
+        "the_other_side_reads": "received fatal alert: CertificateRequired"
+      }
+    ]
+  },
+  "revocation": {
+    "RawKey": [
+      {
+        "error": null,
+        "kind": "Some(Resumed)",
+        "revoked_device_connects": true,
+        "server_reads_device_key": true,
+        "tickets": 2
+      },
+      {
+        "error": "invalid peer certificate: ApplicationVerificationFailure",
+        "kind": "Some(Full)",
+        "revoked_device_connects": false,
+        "server_reads_device_key": false,
+        "tickets": 0
+      }
+    ],
+    "SelfSigned": [
+      {
+        "error": null,
+        "kind": "Some(Resumed)",
+        "revoked_device_connects": true,
+        "server_reads_device_key": true,
+        "tickets": 2
+      },
+      {
+        "error": "invalid peer certificate: ApplicationVerificationFailure",
+        "kind": "Some(Full)",
+        "revoked_device_connects": false,
+        "server_reads_device_key": false,
+        "tickets": 0
+      }
+    ]
+  },
+  "system": "macos aarch64"
+}

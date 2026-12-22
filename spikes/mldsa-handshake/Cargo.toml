@@ -1,0 +1,24 @@
+[package]
+name = "mldsa-handshake"
+version = "0.1.0"
+edition = "2024"
+license = "Apache-2.0"
+publish = false
+
+# The versions and the features of `rustls`, `tokio-rustls` and `rcgen` are those of the main
+# workspace, so the result holds for `mu` with no new feature.
+[dependencies]
+aws-lc-rs = { version = "1.20.0", default-features = false, features = ["aws-lc-sys"] }
+axum = { version = "0.8.9", default-features = false }
+futures = "0.3.34"
+hyper = { version = "1.13.1", default-features = false }
+hyper-util = { version = "0.1.22", default-features = false, features = ["http2", "server", "service", "tokio"] }
+mu-client = { path = "../../crates/mu-client" }
+mu-core = { path = "../../crates/mu-core" }
+mu-server = { path = "../../crates/mu-server" }
+rcgen = { version = "0.14.10", default-features = false, features = ["aws_lc_rs", "pem"] }
+rustls = { version = "0.23.46", default-features = false, features = ["aws_lc_rs", "prefer-post-quantum", "std", "tls12"] }
+serde_json = "1.0.154"
+sha2 = "0.11.0"
+tokio = { version = "1.54.1", features = ["macros", "net", "rt-multi-thread", "sync"] }
+tokio-rustls = { version = "0.26.6", default-features = false, features = ["aws_lc_rs", "tls12"] }

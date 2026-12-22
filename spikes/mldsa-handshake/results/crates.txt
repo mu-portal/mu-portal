@@ -1,0 +1,16 @@
+# The crates of the TLS, with their licenses and the features that the spike turns on
+aws-lc-rs v1.20.0 | ISC AND (Apache-2.0 OR ISC) | aws-lc-sys,prebuilt-nasm
+aws-lc-sys v0.48.0 | ISC AND (Apache-2.0 OR ISC) AND Apache-2.0 AND MIT AND BSD-3-Clause AND (Apache-2.0 OR ISC OR MIT) AND (Apache-2.0 OR ISC OR MIT-0) | prebuilt-nasm
+pem v4.0.1 | MIT | default,std
+rcgen v0.14.12 | MIT OR Apache-2.0 | aws_lc_rs,crypto,pem
+rustls v0.23.49 | Apache-2.0 OR ISC OR MIT | aws-lc-rs,aws_lc_rs,prefer-post-quantum,std,tls12
+rustls-pki-types v1.16.0 | MIT OR Apache-2.0 | alloc,default,std
+rustls-webpki v0.103.17 | ISC | alloc,aws-lc-rs,std
+tokio-rustls v0.26.6 | MIT OR Apache-2.0 | aws_lc_rs,tls12
+yasna v0.6.0 | MIT OR Apache-2.0 | default,std,time
+
+# The crates of the spike that the lock file of the main workspace does not hold
+mldsa-handshake 0.1.0
+
+# cargo deny check licenses, with the deny.toml of the main workspace
+licenses ok
