@@ -211,6 +211,24 @@ fn group_change(text: &str) -> Result<proto::GroupChange, String> {
     })
 }
 
+/// The change of `mu layout block-rename`.
+fn rename_change(id: &str, name: &str) -> EditChange {
+    EditChange::Rename(Box::new(proto::Rename {
+        from: id.to_owned(),
+        to: name.to_owned(),
+        ..Default::default()
+    }))
+}
+
+/// The change of `mu layout block-size`.
+fn size_change(id: &str, size: &str) -> EditChange {
+    EditChange::Size(Box::new(proto::SizeChange {
+        id: id.to_owned(),
+        size: size.to_owned(),
+        ..Default::default()
+    }))
+}
+
 /// The fields of `mu layout output-set`, each absent when the verb does not name it.
 struct OutputFields<'a> {
     show: Option<&'a str>,
@@ -307,29 +325,13 @@ pub fn run(args: &LayoutArgs) -> ExitCode {
             id,
             name,
             edit,
-        } => change(
-            layout,
-            edit,
-            EditChange::Rename(Box::new(proto::Rename {
-                from: id.clone(),
-                to: name.clone(),
-                ..Default::default()
-            })),
-        ),
+        } => change(layout, edit, rename_change(id, name)),
         LayoutCommand::BlockSize {
             layout,
             id,
             size,
             edit,
-        } => change(
-            layout,
-            edit,
-            EditChange::Size(Box::new(proto::SizeChange {
-                id: id.clone(),
-                size: size.clone(),
-                ..Default::default()
-            })),
-        ),
+        } => change(layout, edit, size_change(id, size)),
         LayoutCommand::PlanInsert {
             layout,
             number,
