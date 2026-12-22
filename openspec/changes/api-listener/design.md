@@ -200,5 +200,6 @@ No new trait of the project, so the change adds no contract test. The change doe
 - A client and a server from different sides of this change. The owner chose a change note alone.
 - A client that still sends a body after a refusal. It can see a transport error in place of the refusal, because the server does not read the body. `connectrpc` documents this. Such a client has a scope that is too low, and no product client has one before #653.
 - A request with a content type that the API does not speak. `connectrpc` refuses it before the check, so it leaves no span and no warning. No handler runs.
+- An allowed call whose body is over the limit of `connectrpc` or does not decode. `connectrpc` refuses it after the check and before the handler, so it leaves no span. The client gets the error. The server had this gap before this change, and issue 758 moves the span into the interceptor.
 - A flood of refused calls. No network listener ships in this change (D9).
 - A client that asks for its own scope. It learns the scope from a refusal.
