@@ -1,0 +1,4 @@
+schema: spec-driven-reviewed
+created: 2026-12-22
+skip_specs: true
+goal: "This costs $$, or at least has implications it might, even on an oss repo, if we run into volume problems so reviews have to be the _last_ possible step/moment, and/or only once per significant pr. I want the PR to be through all our other normal checks before it's sent for review. incrementals are probably ok after that, and if not we can make an explicit choice to remove the label or add 'hold' label or the like."
