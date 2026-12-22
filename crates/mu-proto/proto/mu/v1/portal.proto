@@ -2,30 +2,20 @@ syntax = "proto3";
 
 package mu.v1;
 
-// The API of the mu server: commands to worlds and one event stream for
-// all worlds.
-service PortalService {
+// The API of the mu server. Each service needs one scope of its caller, and the policy of
+// `mu-server` holds which one.
+
+// The calls that only read: the state of the server and its worlds, the event stream, the
+// journal, the pictures, the client configuration and the layouts. They need the scope `read`.
+service ViewService {
   // Returns what the server process is.
   rpc GetServerStatus(GetServerStatusRequest) returns (GetServerStatusResponse);
-
-  // Stops the server, as a signal does.
-  rpc StopServer(StopServerRequest) returns (StopServerResponse);
-
-  // Checks the command of the server, then stops the server and runs the command again.
-  rpc RestartServer(RestartServerRequest) returns (RestartServerResponse);
 
   // Streams a Hello, the recorded events from `from_seq`, then each new event.
   rpc Subscribe(SubscribeRequest) returns (stream SubscribeResponse);
 
   // Returns each world with its state.
   rpc ListWorlds(ListWorldsRequest) returns (ListWorldsResponse);
-
-  // Sends one line to one world.
-  rpc Send(SendRequest) returns (SendResponse);
-
-  // Records a text that the player typed in a client and sent or ran as a client command, for the
-  // input history of the world. The game never gets it, and the world can be disconnected.
-  rpc RecordTyped(RecordTypedRequest) returns (RecordTypedResponse);
 
   // Returns one picture that a line of a game names. The server gets it from the host of its URL,
   // or it gives the one that it keeps.
@@ -34,6 +24,30 @@ service PortalService {
   // Returns the lines of the journal that match a query: the lines of the game, the lines that
   // the player sent and the texts that the player typed. The call changes nothing.
   rpc SearchLines(SearchLinesRequest) returns (SearchLinesResponse);
+
+  // Returns the configuration of one client: its layers merged from the defaults to the device.
+  rpc GetClientConfig(GetClientConfigRequest) returns (GetClientConfigResponse);
+
+  // Streams the current store hash and count of the changes of the list of the worlds, then
+  // both again after a change of either. A value can repeat.
+  rpc WatchConfig(WatchConfigRequest) returns (stream WatchConfigResponse);
+
+  // Returns each built-in layout and each good layout file, and the notice of each bad one.
+  rpc ListLayouts(ListLayoutsRequest) returns (ListLayoutsResponse);
+
+  // Returns each block of one layout with its rectangle on a screen of one size.
+  rpc DescribeLayout(DescribeLayoutRequest) returns (DescribeLayoutResponse);
+}
+
+// The calls that play in a world, and the reload of the configuration. They need the scope
+// `play`.
+service PlayService {
+  // Sends one line to one world.
+  rpc Send(SendRequest) returns (SendResponse);
+
+  // Records a text that the player typed in a client and sent or ran as a client command, for the
+  // input history of the world. The game never gets it, and the world can be disconnected.
+  rpc RecordTyped(RecordTypedRequest) returns (RecordTypedResponse);
 
   // Connects one world.
   rpc Connect(ConnectRequest) returns (ConnectResponse);
@@ -44,27 +58,12 @@ service PortalService {
   // Asks the game of one world for the list of its players, and hides the reply.
   rpc RefreshPlayerNames(RefreshPlayerNamesRequest) returns (RefreshPlayerNamesResponse);
 
-  // Returns the configuration of one client: its layers merged from the defaults to the device.
-  rpc GetClientConfig(GetClientConfigRequest) returns (GetClientConfigResponse);
-
-  // Streams the current store hash and count of the changes of the list of the worlds, then
-  // both again after a change of either. A value can repeat.
-  rpc WatchConfig(WatchConfigRequest) returns (stream WatchConfigResponse);
-
   // Reads the configuration directory again, and applies the new client layers and the worlds.
   rpc ReloadConfig(ReloadConfigRequest) returns (ReloadConfigResponse);
+}
 
-  // Runs the migration of each configuration file in an old form, keeps a copy of each old
-  // file, then reloads the directory as ReloadConfig does. With restore, it puts back each
-  // migrated file from its copies.
-  rpc MigrateConfig(MigrateConfigRequest) returns (MigrateConfigResponse);
-
-  // Returns each built-in layout and each good layout file, and the notice of each bad one.
-  rpc ListLayouts(ListLayoutsRequest) returns (ListLayoutsResponse);
-
-  // Returns each block of one layout with its rectangle on a screen of one size.
-  rpc DescribeLayout(DescribeLayoutRequest) returns (DescribeLayoutResponse);
-
+// The calls that write a layout or choose one. They need the scope `play`.
+service LayoutService {
   // Writes a layout file. With a device, the layer of that device then names the layout.
   rpc SaveLayout(SaveLayoutRequest) returns (SaveLayoutResponse);
 
@@ -73,7 +72,10 @@ service PortalService {
 
   // Sets the layout of a device, or of one world or one game for that device.
   rpc UseLayout(UseLayoutRequest) returns (UseLayoutResponse);
+}
 
+// The calls that change which worlds the server has. They need the scope `owner`.
+service WorldService {
   // Adds a world: writes its character file, and its game file if the game is new, then applies
   // that world alone.
   rpc AddWorld(AddWorldRequest) returns (AddWorldResponse);
@@ -82,11 +84,15 @@ service PortalService {
   // removal of that world alone. It also deletes the item of the password that the server
   // made for the world.
   rpc RemoveWorld(RemoveWorldRequest) returns (RemoveWorldResponse);
+
   // Gives a disconnected world a new id. The world keeps its character file, the scripts of
   // its character, the item of its password that the server made, its layout entries and its
   // history. A new game gets a copy of the game file and of the scripts of the old game.
   rpc RenameWorld(RenameWorldRequest) returns (RenameWorldResponse);
+}
 
+// The calls about the passwords and the secrets of the server. They need the scope `owner`.
+service SecretService {
   // Names the store of the passwords that the server gets, or the reason that it has none. A
   // client asks before it asks the user for a password.
   rpc GetSecretStore(GetSecretStoreRequest) returns (GetSecretStoreResponse);
@@ -105,6 +111,20 @@ service PortalService {
 
   // Reads a secret reference as a connect reads it. The answer holds no value.
   rpc CheckSecret(CheckSecretRequest) returns (CheckSecretResponse);
+}
+
+// The calls about the server process and its stored data. They need the scope `owner`.
+service ServerService {
+  // Stops the server, as a signal does.
+  rpc StopServer(StopServerRequest) returns (StopServerResponse);
+
+  // Checks the command of the server, then stops the server and runs the command again.
+  rpc RestartServer(RestartServerRequest) returns (RestartServerResponse);
+
+  // Runs the migration of each configuration file in an old form, keeps a copy of each old
+  // file, then reloads the directory as ReloadConfig does. With restore, it puts back each
+  // migrated file from its copies.
+  rpc MigrateConfig(MigrateConfigRequest) returns (MigrateConfigResponse);
 
   // Sends the journal file: first its header, then each stored event up to the last event at
   // the start of the call. A memory journal refuses it with `failed_precondition`.

@@ -19,7 +19,7 @@ use crate::{Control, Identity, Opened, PortalApi, Store as ConfigStore, WorldRec
 
 /// A served API on a journal of `alpha/aria`.
 struct Api {
-    client: proto::PortalServiceClient<SharedHttp2Connection>,
+    client: proto::ViewServiceClient<SharedHttp2Connection>,
     journal: Arc<MemoryJournal>,
     _dir: TempDir,
     stop: watch::Sender<bool>,
@@ -101,7 +101,7 @@ impl Api {
         let authority = axum::http::Uri::from_static("http://localhost");
         let connection = Http2Connection::lazy_unix(&socket, authority.clone()).shared(16);
         Self {
-            client: proto::PortalServiceClient::new(connection, ClientConfig::new(authority)),
+            client: proto::ViewServiceClient::new(connection, ClientConfig::new(authority)),
             journal,
             _dir: dir,
             stop,

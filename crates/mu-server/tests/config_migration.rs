@@ -488,11 +488,11 @@ impl Serving {
         }
     }
 
-    /// A client of the API of the host.
-    fn client(&self) -> proto::PortalServiceClient<SharedHttp2Connection> {
+    /// A client of one service of the host, which `client` makes.
+    fn client<C>(&self, client: impl FnOnce(SharedHttp2Connection, ClientConfig) -> C) -> C {
         let authority = axum::http::Uri::from_static("http://localhost");
         let connection = Http2Connection::lazy_unix(&self.socket, authority.clone()).shared(16);
-        proto::PortalServiceClient::new(connection, ClientConfig::new(authority))
+        client(connection, ClientConfig::new(authority))
     }
 }
 
@@ -521,7 +521,7 @@ async fn an_old_client_layer_at_start() {
         "{lines:?}"
     );
     let worlds = serving
-        .client()
+        .client(proto::ViewServiceClient::new)
         .list_worlds(proto::ListWorldsRequest::default())
         .await
         .unwrap()
@@ -575,7 +575,7 @@ async fn a_start_keeps_the_old_file() {
     let (builder, _) = builder(dir.path(), &[ECHO_MODE]);
     let serving = Serving::start(builder).await;
     serving
-        .client()
+        .client(proto::PlayServiceClient::new)
         .reload_config(proto::ReloadConfigRequest::default())
         .await
         .unwrap();
@@ -591,10 +591,9 @@ async fn a_start_keeps_the_old_file() {
 }
 
 /// The configuration of the device `laptop` of a TUI on Linux.
-async fn laptop_config(
-    client: &proto::PortalServiceClient<SharedHttp2Connection>,
-) -> proto::GetClientConfigResponse {
-    client
+async fn laptop_config(serving: &Serving) -> proto::GetClientConfigResponse {
+    serving
+        .client(proto::ViewServiceClient::new)
         .get_client_config(proto::GetClientConfigRequest {
             kind: "tui".to_owned(),
             os: "linux".to_owned(),
@@ -606,12 +605,10 @@ async fn laptop_config(
         .into_owned()
 }
 
-/// A call of the migration through `client`.
-async fn migrate_call(
-    client: &proto::PortalServiceClient<SharedHttp2Connection>,
-    restore: bool,
-) -> proto::MigrateConfigResponse {
-    client
+/// A call of the migration of the host `serving`.
+async fn migrate_call(serving: &Serving, restore: bool) -> proto::MigrateConfigResponse {
+    serving
+        .client(proto::ServerServiceClient::new)
         .migrate_config(proto::MigrateConfigRequest {
             restore,
             ..Default::default()
@@ -627,8 +624,7 @@ async fn a_migration_through_the_server() {
     write(dir.path(), "clients/global.toml", "echo_mode = \"hide\"\n");
     let (builder, _) = builder(dir.path(), &[ECHO_MODE]);
     let serving = Serving::start(builder).await;
-    let client = serving.client();
-    let reply = migrate_call(&client, false).await;
+    let reply = migrate_call(&serving, false).await;
     let files: Vec<(&str, Vec<&str>)> = reply
         .files
         .iter()
@@ -638,7 +634,7 @@ async fn a_migration_through_the_server() {
         })
         .collect();
     assert_eq!(files, [("clients/global.toml", vec!["echo-mode"])]);
-    let config = laptop_config(&client).await;
+    let config = laptop_config(&serving).await;
     assert_eq!(
         (
             config.echo.as_str(),
@@ -655,7 +651,7 @@ async fn a_server_with_nothing_to_migrate() {
     let before = files(dir.path());
     let (builder, _) = builder(dir.path(), &[ECHO_MODE]);
     let serving = Serving::start(builder).await;
-    let reply = migrate_call(&serving.client(), false).await;
+    let reply = migrate_call(&serving, false).await;
     assert_eq!(reply.files.len(), 0);
     assert_eq!(files(dir.path()), before);
 }
@@ -666,17 +662,16 @@ async fn a_restore_through_the_server() {
     write(dir.path(), "clients/global.toml", "echo_mode = \"hide\"\n");
     let (builder, _) = builder(dir.path(), &[ECHO_MODE]);
     let serving = Serving::start(builder).await;
-    let client = serving.client();
-    migrate_call(&client, false).await;
+    migrate_call(&serving, false).await;
     assert_eq!(read(dir.path(), "clients/global.toml"), "echo = \"hide\"\n");
-    let reply = migrate_call(&client, true).await;
+    let reply = migrate_call(&serving, true).await;
     let paths: Vec<&str> = reply.files.iter().map(|file| file.path.as_str()).collect();
     assert_eq!(paths, ["clients/global.toml"]);
     assert_eq!(
         read(dir.path(), "clients/global.toml"),
         "echo_mode = \"hide\"\n"
     );
-    let config = laptop_config(&client).await;
+    let config = laptop_config(&serving).await;
     let notices: Vec<&str> = config
         .notices
         .iter()

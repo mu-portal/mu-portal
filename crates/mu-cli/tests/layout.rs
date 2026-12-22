@@ -1830,7 +1830,7 @@ async fn conflict_of(
 async fn code_of(server: &ServerProcess, base: &str) -> ErrorCode {
     let authority = http::Uri::from_static("http://localhost");
     let connection = Http2Connection::lazy_unix(server.socket(), authority.clone()).shared(1);
-    let client = mu_proto::PortalServiceClient::new(connection, ClientConfig::new(authority));
+    let client = mu_proto::LayoutServiceClient::new(connection, ClientConfig::new(authority));
     let request = mu_proto::SaveLayoutRequest {
         name: "mine".to_owned(),
         plan: lines(TWO_LINES).into(),
