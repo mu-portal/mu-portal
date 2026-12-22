@@ -3,10 +3,14 @@
 
 use mu_config::layout::{
     Area, BLOCKS, Block, BlockId, BlockKind, Border, Change, Changed, LINES_MAX, Layout,
-    LayoutError, Place, Placed, REWRITTEN, Side, Solved, Step, leftover_notice, new_block_id,
+    LayoutError, Place, Placed, REWRITTEN, Side, Solved, Step, TableChange, leftover_notice,
+    new_block_id,
 };
-use mu_config::{KeyContext, PICK_PREFIX, PICK_SLOTS};
-use mu_model::EditKind;
+use mu_config::stream::Patterns;
+use mu_config::{KeyContext, LayoutName, PICK_PREFIX, PICK_SLOTS};
+use mu_model::rank::rank_words;
+use mu_model::{Command, EditKind};
+use ratatui_textarea::CursorMove;
 use termina::event::{KeyCode, KeyEvent, MouseButton, MouseEvent, MouseEventKind};
 
 use crate::arrange_view::{Hit, overlay};
@@ -99,13 +103,69 @@ struct Before {
     renames: usize,
 }
 
-/// The text line of the last row, for the new name of the picked block.
+/// What the text of a line of the last row is for.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum LineKind {
+    /// The new name of this block.
+    Name(BlockId),
+    /// The patterns of `show` of this output.
+    Show(BlockId),
+    /// The name under which the layout is saved.
+    SaveAs,
+}
+
+impl LineKind {
+    /// The label of the last row while the line is open.
+    pub(crate) fn label(&self) -> String {
+        match self {
+            Self::Name(id) => format!("NAME {id}"),
+            Self::Show(id) => format!("SHOW {id}"),
+            Self::SaveAs => "SAVE AS".to_owned(),
+        }
+    }
+}
+
+/// The text line of the last row.
 #[derive(Clone, Debug)]
 pub(crate) struct TextLine {
+    pub(crate) kind: LineKind,
     /// The text and its cursor.
     pub(crate) editor: EditorState,
+    /// The streams that the line of `show` lists and completes.
+    pub(crate) streams: Vec<String>,
     /// Why the last accept was refused, until the next key.
     pub(crate) reason: Option<String>,
+}
+
+impl TextLine {
+    /// Completes the last pattern of the text from the streams.
+    fn complete(&mut self) {
+        let text = self.editor.text();
+        let part = text.rsplit([' ', ',']).next().unwrap_or_default();
+        if part.is_empty() {
+            return;
+        }
+        let streams: Vec<&str> = self.streams.iter().map(String::as_str).collect();
+        let Some((at, _)) = rank_words(part, &streams).into_iter().next() else {
+            return;
+        };
+        let textarea = self.editor.textarea();
+        textarea.move_cursor(CursorMove::End);
+        for _ in part.chars() {
+            textarea.delete_char();
+        }
+        textarea.insert_str(streams[at]);
+    }
+}
+
+/// What the accept of a text line did.
+enum Accepted {
+    /// The text was refused, and the line stays open with its reason.
+    Refused,
+    /// The line closed. The layout goes on the screen, if the text changed it, with the notice.
+    Closed(Option<Layout>, Option<String>),
+    /// The mode ends, and the layout is saved under this name.
+    SaveAs(LayoutName),
 }
 
 /// The state of arrange mode.
@@ -396,45 +456,63 @@ impl Arrange {
         });
     }
 
-    /// Takes the text of the line as the new name of the pick. Gives the layout for the screen,
-    /// if the name changed it, and the notice of a leftover table. A refused name keeps the line
-    /// open with its reason, and gives `Err`.
-    fn accept_name(&mut self, layout: &Layout) -> Result<(Option<Layout>, Option<String>), ()> {
-        let Some((text, Some(Pick::Shown(old)))) = self
-            .line
-            .as_ref()
-            .map(|line| (line.editor.text(), self.picked.clone()))
-        else {
-            self.line = None;
-            return Ok((None, None));
+    /// Takes the text of the open line.
+    fn accept(&mut self, layout: &Layout) -> Accepted {
+        let Some(line) = &self.line else {
+            return Accepted::Closed(None, None);
         };
-        let named = BlockId::new(text.trim())
-            .map_err(ToString::to_string)
-            .and_then(|name| {
-                let changed = layout.apply(Change::Rename(old.clone(), name.clone()));
-                changed
-                    .map(|changed| (name, changed))
-                    .map_err(|error| error.to_string())
-            });
-        match named {
-            Ok((name, changed)) => {
+        let text = line.editor.text();
+        let text = text.trim();
+        let accepted = match &line.kind {
+            LineKind::Name(old) => {
+                BlockId::new(text)
+                    .map_err(ToString::to_string)
+                    .and_then(|name| {
+                        layout
+                            .apply(Change::Rename(old.clone(), name.clone()))
+                            .map(|changed| (changed, Some((old.clone(), name))))
+                            .map_err(|error| error.to_string())
+                    })
+            }
+            LineKind::Show(id) => Patterns::read(text)
+                .map_err(|(word, reason)| format!("{word}: {reason}"))
+                .and_then(|show| {
+                    let change = TableChange {
+                        show: Some(show),
+                        ..TableChange::default()
+                    };
+                    layout
+                        .apply(Change::Output(id.clone(), change))
+                        .map(|changed| (changed, None))
+                        .map_err(|error| error.to_string())
+                }),
+            LineKind::SaveAs => match LayoutName::new(text) {
+                Ok(name) => return Accepted::SaveAs(name),
+                Err(error) => Err(error.to_string()),
+            },
+        };
+        match accepted {
+            Ok((changed, rename)) => {
                 self.line = None;
                 if changed.layout == *layout {
-                    return Ok((None, None));
+                    return Accepted::Closed(None, None);
                 }
                 self.keep(layout.clone());
-                let notice = changed
-                    .leftover
-                    .map(|leftover| leftover_notice(&name, leftover));
-                self.renames.push((old, name.clone()));
-                self.picked = Some(Pick::Shown(name));
-                Ok((Some(changed.layout), notice))
+                let mut notice = None;
+                if let Some((old, new)) = rename {
+                    notice = changed
+                        .leftover
+                        .map(|leftover| leftover_notice(&new, leftover));
+                    self.picked = Some(Pick::Shown(new.clone()));
+                    self.renames.push((old, new));
+                }
+                Accepted::Closed(Some(changed.layout), notice)
             }
             Err(reason) => {
                 if let Some(line) = &mut self.line {
                     line.reason = Some(reason);
                 }
-                Err(())
+                Accepted::Refused
             }
         }
     }
@@ -755,6 +833,7 @@ impl Model {
         };
         match action {
             Some(Action::Submit) => self.accept_line(),
+            Some(Action::Complete) => line.complete(),
             Some(action) => edit_line(line.editor.textarea(), &action),
             // A name is one line, so no key breaks it.
             None if silent || key.code == KeyCode::Enter => {}
@@ -771,14 +850,81 @@ impl Model {
         let Some(mode) = self.edits.arrange_mut() else {
             return;
         };
-        if let Ok((shown, notice)) = mode.accept_name(layout) {
-            if let Some(shown) = shown {
-                self.show_edit(shown);
+        match mode.accept(layout) {
+            Accepted::Refused => {}
+            Accepted::Closed(shown, notice) => {
+                if let Some(shown) = shown {
+                    self.show_edit(shown);
+                }
+                if let Some(notice) = notice {
+                    self.say(Level::Info, &notice, false);
+                }
             }
-            if let Some(notice) = notice {
-                self.say(Level::Info, &notice, false);
-            }
+            Accepted::SaveAs(name) => self.arrange_save_as(&name),
         }
+    }
+
+    /// Leaves the mode and saves the layout on the screen under `name`, as `/layout-save` does.
+    fn arrange_save_as(&mut self, name: &LayoutName) {
+        let Some(mode) = self.edits.take_arrange() else {
+            return;
+        };
+        self.edits.forget_press();
+        if mode.rewritten && &mode.before != self.layout() {
+            self.say(Level::Info, REWRITTEN, true);
+        }
+        self.run(Command::LayoutSave(name.as_str().to_owned()));
+        // The save is the last one of the edit, so its end puts back nothing older.
+        self.end_edit(false);
+    }
+
+    /// Opens a text line of `kind` that holds `text`.
+    fn open_line(&mut self, kind: LineKind, text: &str) {
+        let mut editor = EditorState::with_caps(std::sync::Arc::clone(&self.caps));
+        editor.set_text(text);
+        let streams = match kind {
+            LineKind::Show(_) => self.core().snapshot().streams,
+            _ => Vec::new(),
+        };
+        if let Some(mode) = self.edits.arrange_mut() {
+            mode.line = Some(TextLine {
+                kind,
+                editor,
+                streams,
+                reason: None,
+            });
+        }
+    }
+
+    /// Opens the line of `arrange-rename`, `arrange-show` or `arrange-save-as`, if the pick can
+    /// take it. If not, the last row says why.
+    fn start_line(&mut self, step: ArrangeAct) {
+        let layout = &self.seen.layout.layout;
+        let Some(mode) = self.edits.arrange_mut() else {
+            return;
+        };
+        let (kind, text) = match step {
+            ArrangeAct::SaveAs => (LineKind::SaveAs, String::new()),
+            ArrangeAct::Show => {
+                let Some(id) = mode.placed_pick() else {
+                    return;
+                };
+                if !layout.holds(BlockKind::Output, &id) {
+                    mode.message = Some(format!("{id} shows no streams"));
+                    return;
+                }
+                let show = layout.table(&id).show;
+                let text = show.map(|show| show.to_texts().join(" "));
+                (LineKind::Show(id), text.unwrap_or_default())
+            }
+            _ => {
+                let Some(id) = mode.placed_pick() else {
+                    return;
+                };
+                (LineKind::Name(id), String::new())
+            }
+        };
+        self.open_line(kind, &text);
     }
 
     /// Runs `entry` in arrange mode. `editor-undo` undoes the last change of the mode, and not the
@@ -864,16 +1010,9 @@ impl Model {
                 None
             }
             ArrangeAct::Undo => mode.undo(),
-            ArrangeAct::Rename => {
-                if mode.placed_pick().is_some() {
-                    mode.line = Some(TextLine {
-                        editor: EditorState::with_caps(std::sync::Arc::clone(&self.caps)),
-                        reason: None,
-                    });
-                }
-                None
+            ArrangeAct::Rename | ArrangeAct::Show | ArrangeAct::SaveAs => {
+                return self.start_line(step);
             }
-            ArrangeAct::Show | ArrangeAct::SaveAs => None,
         };
         if let Some(shown) = shown {
             self.show_edit(shown);

@@ -3305,3 +3305,95 @@ fn the_text_stays() {
     let text = app.editor(&notes).map(mu_tui::EditorState::text);
     assert_eq!(text.as_deref(), Some("draft!"));
 }
+
+#[test]
+fn point_a_pane_at_the_channels() {
+    let mut app = picked_main_2(&[]);
+    keys(&mut app, ",channels");
+    enter(&mut app);
+    keys(&mut app, ".chan-*");
+    enter(&mut app);
+    let effects = save_key(&mut app);
+    let [Effect::SaveLayout { plan, .. }] = effects.as_slice() else {
+        panic!("not one save: {effects:?}");
+    };
+    let show = plan
+        .outputs
+        .get("channels")
+        .and_then(|table| table.show.clone());
+    assert_eq!(show, Some(vec!["chan-*".to_owned()]), "{plan:?}");
+}
+
+#[test]
+fn an_empty_text() {
+    let lines = [
+        "output",
+        "editor below main",
+        "output as side right of main",
+        "[outputs.side]",
+        r#"show = ["pages"]"#,
+    ];
+    let mut app = laptop_with(&lines);
+    arrange(&mut app);
+    click_pane(&mut app, "side");
+    keys(&mut app, ".");
+    let row = last_row(&mut app);
+    assert!(row.starts_with(" SHOW side  pages  "), "{row}");
+    for _ in "pages".chars() {
+        key(&mut app, KeyCode::Backspace, Modifiers::NONE);
+    }
+    enter(&mut app);
+    assert_eq!(app.layout().lines(), lines[..3]);
+}
+
+#[test]
+fn an_editor_shows_no_streams() {
+    let mut app = laptop();
+    arrange(&mut app);
+    click_pane(&mut app, "editor");
+    keys(&mut app, ".");
+    let row = last_row(&mut app);
+    assert!(
+        row.contains("shows no streams") && !row.contains("SHOW"),
+        "{row}"
+    );
+}
+
+#[test]
+fn complete_a_stream() {
+    let mut app = laptop_with(NAMED);
+    update(
+        &mut app,
+        game_line("alpha/aria", "[Public] Bob: hi", &["chan-public"]),
+    );
+    arrange(&mut app);
+    click_pane(&mut app, "main-2");
+    keys(&mut app, ".chan-p");
+    key(&mut app, KeyCode::Tab, Modifiers::NONE);
+    let row = last_row(&mut app);
+    assert!(row.starts_with(" SHOW main-2  chan-public  "), "{row}");
+}
+
+#[test]
+fn a_built_in_name() {
+    let mut app = laptop();
+    arrange(&mut app);
+    keys(&mut app, "wdefault");
+    assert_eq!(enter(&mut app), []);
+    let row = last_row(&mut app);
+    assert!(
+        app.arranges() && row.starts_with(" SAVE AS  default  ") && row.contains("built-in"),
+        "{row}"
+    );
+}
+
+#[test]
+fn save_as_ends_the_mode() {
+    let mut app = laptop();
+    arrange(&mut app);
+    keys(&mut app, "a-wevening");
+    let effects = enter(&mut app);
+    assert!(!app.arranges());
+    assert_eq!(saved_plan(&effects).len(), 3);
+    assert_eq!(app.layout().lines().len(), 3);
+}

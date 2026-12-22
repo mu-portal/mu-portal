@@ -528,9 +528,9 @@ fn row_parts(scene: &Scene, order: &[Block]) -> (String, Vec<Option<RowPart>>) {
 fn row_of(scene: &Scene, order: &[Block], label_part: Part) -> Row {
     // The text line takes the row. Its text is drawn after the label.
     if scene.mode.line().is_some() {
-        let id = scene.mode.picked().map(|pick| pick.id().as_str());
+        let label = scene.mode.line().map(|line| line.kind.label());
         return Row {
-            label: id.map_or_else(|| "NAME".to_owned(), |id| format!("NAME {id}")),
+            label: label.unwrap_or_default(),
             label_part,
             parts: Vec::new(),
             dropped: Vec::new(),

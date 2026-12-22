@@ -890,10 +890,11 @@ fn draw_arrange(model: &mut Model, frame: &mut Frame) {
     draw_text_line(model, &overlay.row, frame);
 }
 
-/// Draws the text line of arrange mode after the label of the last row, and the reason of a
-/// refused text at the right of it. The terminal cursor goes to the line.
+/// Draws the text line of arrange mode after the label of the last row, and at the right of it
+/// the reason of a refused text, or the streams of a line of `show`. The terminal cursor goes to the line.
 fn draw_text_line(model: &mut Model, row: &Row, frame: &mut Frame) {
     let warning = model.part(Part::NoticeWarning);
+    let plain = model.part(Part::ArrangeRow);
     let (width, height) = model.screen.unwrap_or_default();
     let Some(y) = height.checked_sub(1) else {
         return;
@@ -906,13 +907,16 @@ fn draw_text_line(model: &mut Model, row: &Row, frame: &mut Frame) {
         return;
     };
     let x = row.label_columns().end.saturating_add(1).min(width);
-    let reason = line.reason.clone().unwrap_or_default();
-    // The reason leaves the line its text and the cell of the cursor.
+    let (note, style) = line.reason.clone().map_or_else(
+        || (line.streams.join(" "), plain),
+        |reason| (reason, warning),
+    );
+    // The note leaves the line its text and the cell of the cursor.
     let text = u16::try_from(line.editor.text().width()).unwrap_or(u16::MAX);
     let room = width.saturating_sub(x);
-    let for_reason = u16::try_from(reason.width()).unwrap_or(u16::MAX);
+    let for_note = u16::try_from(note.width()).unwrap_or(u16::MAX);
     let for_line = room
-        .saturating_sub(for_reason.saturating_add(2))
+        .saturating_sub(for_note.saturating_add(2))
         .max(text.saturating_add(1))
         .min(room);
     let area = Rect::new(x, y, for_line, 1);
@@ -921,9 +925,9 @@ fn draw_text_line(model: &mut Model, row: &Row, frame: &mut Frame) {
         frame.set_cursor_position(cursor);
     }
     let at = x.saturating_add(for_line).saturating_add(2);
-    if !reason.is_empty() && at < width {
+    if !note.is_empty() && at < width {
         let area = Rect::new(at, y, width - at, 1);
-        frame.render_widget(Paragraph::new(Span::styled(reason, warning)), area);
+        frame.render_widget(Paragraph::new(Span::styled(note, style)), area);
     }
 }
 

@@ -6439,3 +6439,64 @@ async fn a_keepalive_after_a_prompt_keeps_the_last_row() {
     let keepalive = [b"\x1b[0m".as_slice(), &[IAC, GA]].concat();
     assert_eq!(last_row_after(&prompt, &keepalive).await, "HP 10>");
 }
+
+#[tokio::test]
+async fn save_as_from_arrange_mode() {
+    let (session, mut client, config) = with_layer(&["alpha/aria"], "").await;
+    start_arrange(&mut client).await;
+    client.send(b"a-");
+    wait_row(&client, 1, "the output on the first row", |row| {
+        !row.contains("alpha/aria]")
+    })
+    .await;
+    after_save(
+        &session,
+        &mut client,
+        b"wevening\r",
+        "the layout of the device",
+        |shown| has_config_line(shown, "layout = \"evening\" # clients/devices/laptop.toml"),
+    )
+    .await;
+    assert_eq!(
+        place_of(config.path(), "evening"),
+        ["output", "editor below main", "statusline below editor"]
+    );
+}
+
+#[tokio::test]
+async fn a_rename_from_the_shell() {
+    let lines = [
+        "output",
+        "editor below main",
+        "output as main-2 right of main",
+    ];
+    let side = rule("side", "pattern = '^You say, '\nstream = \"main-2\"");
+    let (session, mut client, _config) = with_rules(&["alpha/aria"], &lines, &side).await;
+    client.send(b"hi\r");
+    client
+        .wait_rows("the line in the pane of main-2", |rows| {
+            packed(&sides(rows).1).contains("Yousay,\"hi\"")
+        })
+        .await;
+    let url = server_url(session.server.socket());
+    let output = support::mu_async(
+        &[
+            "layout",
+            "block-rename",
+            "mine",
+            "main-2",
+            "channels",
+            "--server",
+            &url,
+        ],
+        &[],
+    )
+    .await;
+    assert!(output.status.success(), "{}", support::stderr(&output));
+    client
+        .wait_rows("the line in the pane of channels", |rows| {
+            let right = packed(&sides(rows).1);
+            right.contains("[channels]") && right.contains("Yousay,\"hi\"")
+        })
+        .await;
+}
