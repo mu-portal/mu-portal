@@ -244,6 +244,10 @@ pub struct Snapshot {
     pub edit: Option<EditInfo>,
     /// Each output pane, also a pane that no layout shows now.
     pub panes: Vec<PaneInfo>,
+    /// The names of the streams of the lines that the client got, at most 64, those seen last, in
+    /// the order of the text, with no internal stream. No [`Changed`] names them, so a client reads
+    /// a new snapshot when it needs them.
+    pub streams: Vec<String>,
     /// The info notice that shows now.
     pub status: Option<NoticeInfo>,
     /// The warning or the error that shows now.

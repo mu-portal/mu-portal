@@ -209,6 +209,7 @@ impl State {
         } else {
             Streams::from_wire(&event.streams)
         };
+        self.streams.see(streams.names());
         // The layout gets its id before the line finds its tabs, so a new id drops the old tabs
         // before the line arrives, and never after it.
         self.layout_id();

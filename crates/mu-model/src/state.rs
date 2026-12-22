@@ -34,6 +34,7 @@ pub(crate) mod pictures;
 pub(crate) mod renames;
 pub(crate) mod search;
 pub(crate) mod session;
+mod streams;
 pub(crate) mod tabs;
 #[cfg(test)]
 mod tests;
@@ -67,6 +68,8 @@ pub(crate) struct State {
     pub(crate) paced: PacedSends,
     /// The output panes and their lines.
     pub(crate) panes: Panes,
+    /// The names of the streams of the lines, seen last.
+    pub(crate) streams: streams::SeenStreams,
     /// The tabs of the panes of the outputs with a group.
     pub(crate) tabs: Tabs,
     /// The layouts, the block in front of each stack, and the edit of the layout.
@@ -136,6 +139,7 @@ impl State {
             world_block: world_block(layouts.of(None), |blocks| layouts.front_of(blocks)),
             edit: None,
             panes: Vec::new(),
+            streams: Vec::new(),
             status: None,
             alert: None,
             load: None,
@@ -151,6 +155,7 @@ impl State {
             session,
             paced: PacedSends::default(),
             panes: Panes::new(),
+            streams: streams::SeenStreams::default(),
             tabs: Tabs::default(),
             layouts,
             writes: LayoutWrites::default(),
@@ -369,6 +374,7 @@ impl State {
             world_block: self.world_block(focused),
             edit: self.layouts.edit(),
             panes: Vec::new(),
+            streams: self.streams.sorted(),
             status: self.notices.status(focused, self.now).map(shown),
             alert: self
                 .notices
