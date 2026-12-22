@@ -2117,3 +2117,45 @@ async fn a_bad_group_from_the_command_line() {
     )
     .await;
 }
+
+#[tokio::test]
+async fn rename_from_the_shell() {
+    let dir = mine(SIDE);
+    let server = start(dir.path()).await;
+    let output = layout(&server, &["block-rename", "mine", "side", "comms"]).await;
+    assert!(output.status.success(), "{}", stderr(&output));
+    assert_eq!(
+        place_of(dir.path(), "mine")[2],
+        "output as comms right of main"
+    );
+}
+
+#[tokio::test]
+async fn a_rename_to_a_taken_name() {
+    let dir = mine(SIDE);
+    let server = start(dir.path()).await;
+    let output = layout(&server, &["block-rename", "mine", "side", "main"]).await;
+    assert!(
+        output.status.code() == Some(1) && stderr(&output).contains("main"),
+        "{}",
+        stderr(&output)
+    );
+    assert_eq!(place_of(dir.path(), "mine"), SIDE);
+}
+
+#[tokio::test]
+async fn a_rename_onto_a_leftover_table_says_so() {
+    let text = format!(
+        "{}\n[outputs.channels]\nshow = [\"chan-*\"]\n",
+        layout_file(&[
+            "output",
+            "editor below main",
+            "output as main-2 right of main"
+        ])
+    );
+    let dir = ConfigDir::empty().file("clients/layouts/mine.toml", &text);
+    let server = start(dir.path()).await;
+    let output = layout(&server, &["block-rename", "mine", "main-2", "channels"]).await;
+    assert!(output.status.success(), "{}", stderr(&output));
+    assert!(stderr(&output).contains("channels"), "{}", stderr(&output));
+}

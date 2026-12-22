@@ -9,7 +9,7 @@ Load the skill `rust-best-practices` before a task changes Rust code.
 ## 2. The API and the server
 
 - [x] 2.1 Add `Rename`, the field of `SaveLayoutRequest`, the change of `EditLayoutRequest` and the steps of D2 to `portal.proto`, and pass them through `mu-client`. Keep a step for every save and edit in `mu-server`, and refuse more than 64 renames. Test each scenario, also the limits of 64 and 32, in `crates/mu-cli/tests/config_store.rs`. Make sure that the API checks and the tests pass. Verify with `mise run check`. Covers: The server passes the renames of a save
-- [ ] 2.2 Add `mu layout block-rename` to `crates/mu-cli/src/layout_verb.rs`, with tests in `crates/mu-cli/tests/layout.rs`. Make sure that they pass. Verify with `cargo nextest run -p mu-cli --test layout --locked`. Covers: mu layout block-rename renames a block
+- [x] 2.2 Add `mu layout block-rename` to `crates/mu-cli/src/layout_verb.rs`, with tests in `crates/mu-cli/tests/layout.rs`. Make sure that they pass. Verify with `cargo nextest run -p mu-cli --test layout --locked`. Covers: mu layout block-rename renames a block
 
 ## 3. The client core
 

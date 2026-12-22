@@ -6,8 +6,8 @@ use std::process::ExitCode;
 
 use clap::{ArgGroup, Args, Subcommand};
 use mu_client::{ClientError, Refusal};
+use mu_config::layout::{BlockId, Layout, Leftover, REWRITTEN, leftover_notice, numbered, preview};
 use mu_config::layout::{Group, group_value};
-use mu_config::layout::{Layout, REWRITTEN, numbered, preview};
 use mu_config::stream::Patterns;
 use mu_config::{STORE, WorldPatterns, filter, worlds_value};
 use mu_proto as proto;
@@ -69,6 +69,17 @@ enum LayoutCommand {
         layout: String,
         /// The id of the block
         id: String,
+        #[command(flatten)]
+        edit: EditArgs,
+    },
+    /// Give a block of a layout another name
+    BlockRename {
+        /// The name of the layout
+        layout: String,
+        /// The id of the block
+        id: String,
+        /// The new id of the block
+        name: String,
         #[command(flatten)]
         edit: EditArgs,
     },
@@ -291,6 +302,20 @@ pub fn run(args: &LayoutArgs) -> ExitCode {
         LayoutCommand::BlockHide { layout, id, edit } => {
             change(layout, edit, EditChange::Hide(id.clone()))
         }
+        LayoutCommand::BlockRename {
+            layout,
+            id,
+            name,
+            edit,
+        } => change(
+            layout,
+            edit,
+            EditChange::Rename(Box::new(proto::Rename {
+                from: id.clone(),
+                to: name.clone(),
+                ..Default::default()
+            })),
+        ),
         LayoutCommand::BlockSize {
             layout,
             id,
@@ -465,11 +490,23 @@ fn change(layout: &str, edit: &EditArgs, change: EditChange) -> Result<ExitCode,
         replace_existing: edit.replace,
         ..Default::default()
     };
+    let renamed = match &request.change {
+        Some(EditChange::Rename(rename)) => BlockId::new(&rename.to).ok(),
+        _ => None,
+    };
     let reply = call(&server, |client| async move {
         client.edit_layout(request).await.map_err(name_the_flag)
     })?;
     if reply.rewritten {
         crate::warn(VERB, &REWRITTEN);
+    }
+    let leftover = match reply.leftover.as_known() {
+        Some(proto::LeftoverTable::LEFTOVER_TABLE_TAKEN) => Some(Leftover::Taken),
+        Some(proto::LeftoverTable::LEFTOVER_TABLE_REPLACED) => Some(Leftover::Replaced),
+        Some(proto::LeftoverTable::LEFTOVER_TABLE_UNSPECIFIED) | None => None,
+    };
+    if let (Some(id), Some(leftover)) = (renamed, leftover) {
+        crate::warn(VERB, &leftover_notice(&id, leftover));
     }
     let saved = proto::NamedLayout {
         name: reply.name.clone(),
