@@ -29,7 +29,7 @@ The facts about the libraries come from their sources at the versions in `Cargo.
 
 `crates/mu-proto/proto/mu/v1/portal.proto` holds the six services of the spec `api-access`. Each call keeps its name, its messages and its comment. The service `PortalService` goes away, with no alias.
 
-`PortalApi` stays one type and implements the six generated traits. The handlers move between `impl` blocks and do not change. `PortalApi::router` registers the six services on one `Router`.
+`PortalApi` stays one type and implements the six generated traits. The handlers move between `impl` blocks. Four of them change in one way: `SaveLayout`, `EditLayout`, `UseLayout` and `AddWorld` record the world of the request before a check can refuse it. `PortalApi::router` registers the six services on one `Router`.
 
 Alternative: keep one service and give each call a scope in a table. The owner refused it, because the split is the better structure and the API has no stable release yet. Alternative: three services, one for each scope. It keeps the calls about worlds, secrets and the process in one group.
 
