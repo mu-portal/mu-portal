@@ -39,7 +39,7 @@ WHEN the server refuses a call because the scope of its caller is too low, the s
 ## MODIFIED Requirements
 
 ### Requirement: A span for each API call
-The server SHALL make one span for each call of the API, named `mu.v1.<service>/<method>`. It SHALL carry `rpc.system` (`connect_rpc`), `rpc.service` and `rpc.method`. An allowed call that names a world SHALL carry `mu.world`. A call that fails SHALL have the status `error`, and SHALL carry `rpc.connect_rpc.error_code` with the name of its Connect error code. The span of `Subscribe` SHALL cover the call up to the return of its stream. It SHALL NOT cover the life of the stream.
+The server SHALL make one span for each call that reaches its handler, or that it refuses for its scope or its missing caller. Its name SHALL be `mu.v1.<service>/<method>`. It SHALL carry `rpc.system`, `rpc.service` and `rpc.method`. If an allowed call names a world, it SHALL carry `mu.world`. If the handler or the check returns an error, it SHALL have the status `error` and `rpc.connect_rpc.error_code`. The span of a call that gives a stream SHALL end when the call returns the stream.
 
 #### Scenario: The span of a Send
 - **GIVEN** a server with the fake world `alpha/aria` that exports to a fake collector

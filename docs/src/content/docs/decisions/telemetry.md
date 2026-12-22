@@ -66,7 +66,7 @@ For each fetch of a picture from a host, the server makes one `image.fetch` span
 
 Only the server starts the export today, so no process of a client exports the names of `mu-client` and `mu-model` yet.
 
-An API span has `mu.world` only for a call that names a world. The span of a command is a child of the span of its caller. A request to a world carries the span of its caller across the queue of the world. A failed API call sets the status `ERROR` on its span, and `rpc.connect_rpc.error_code` to the name of its Connect error code. The message of the error stays out.
+An API span has `mu.world` only for a call that names a world. The span of a command is a child of the span of its caller. A request to a world carries the span of its caller across the queue of the world. If the handler of an API call or the check of its scope returns an error, the span has the status `ERROR`, and `rpc.connect_rpc.error_code` has the name of the Connect error code. A call that fails outside them, such as at the deadline of its client, has no error on its span. The message of the error stays out.
 
 `<service>` is the service of the call, such as `PlayService`. `mu.listener` is the listener that the call came through, and for the Unix socket it is `unix`. `mu.scope` is the scope of the caller: `read`, `play` or `owner`. The decision [API access](/decisions/api-access/) states the services and the scopes.
 

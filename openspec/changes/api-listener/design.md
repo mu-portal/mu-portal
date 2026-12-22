@@ -108,6 +108,8 @@ If #653 removes a device or changes its scope, its listener closes the connectio
 
 No handler runs for a refused call. So the check makes the span itself, with the same function, and marks it as failed. This span has no `mu.world`, because the world is in the body, and the server did not read it. A request with no caller gets a span with `unauthenticated`, with no `mu.listener` and no `mu.scope`, and it writes no warning. Only a listener with an error in its code can cause it. A refusal by scope also writes one `tracing` warning with the service, the method, the listener and the scope. Names from the schema and three fixed words fill it, so no value of the request can enter it.
 
+The requirement "A span for each API call" promised a span and an error for every call. The server never did that for a call that `connectrpc` ends outside the handler, or for a stream that fails later. The requirement now states what the server does, and issue 758 holds the stronger promise.
+
 The check is on the path of each call, but a call is no hot path in the sense of the page about telemetry. It gets no metric. The count of the spans with `permission_denied` gives the number of the refusals.
 
 ### D9: What #653 gets
@@ -201,5 +203,8 @@ No new trait of the project, so the change adds no contract test. The change doe
 - A client that still sends a body after a refusal. It can see a transport error in place of the refusal, because the server does not read the body. `connectrpc` documents this. Such a client has a scope that is too low, and no product client has one before #653.
 - A request with a content type that the API does not speak. `connectrpc` refuses it before the check, so it leaves no span and no warning. No handler runs.
 - An allowed call whose body is over the limit of `connectrpc` or does not decode. `connectrpc` refuses it after the check and before the handler, so it leaves no span. The client gets the error. The server had this gap before this change, and issue 758 moves the span into the interceptor.
+- A call that ends at the deadline of its client. `connectrpc` drops the handler, so the span has no error. `mu-client` sends no deadline. Issue 758 holds it.
+- A `BackupJournal` that fails after the start of its stream. The span ended with the start, so it has no error. The client gets the error. Issue 758 holds it.
+- A stream that fails after its first message, on the side of the client. The span of the client ends at the first message, as the page about telemetry says.
 - A flood of refused calls. No network listener ships in this change (D9).
 - A client that asks for its own scope. It learns the scope from a refusal.
