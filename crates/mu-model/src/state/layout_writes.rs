@@ -7,6 +7,8 @@ use mu_client::LayoutVersion;
 use mu_config::Choice;
 use mu_config::layout::Layout;
 
+use crate::state::renames::Rename;
+
 /// A write of a layout, in the order in which the user made it.
 #[derive(Clone, Debug)]
 pub(crate) enum Write {
@@ -19,6 +21,34 @@ pub(crate) enum Write {
     },
 }
 
+/// What a save says about the change that it saves.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct SaveFrom {
+    /// The name of the layout that was on the screen.
+    started_from: String,
+    /// The renames of blocks, each chain still in its steps.
+    renames: Vec<Rename>,
+}
+
+impl SaveFrom {
+    pub(crate) const fn new(started_from: String, renames: Vec<Rename>) -> Self {
+        Self {
+            started_from,
+            renames,
+        }
+    }
+
+    /// The name of the layout that was on the screen.
+    pub(crate) fn started_from(&self) -> &str {
+        &self.started_from
+    }
+
+    /// The renames of blocks, in their order.
+    pub(crate) fn renames(&self) -> &[Rename] {
+        &self.renames
+    }
+}
+
 /// A save of a layout.
 #[derive(Clone, Debug)]
 pub(crate) struct Save {
@@ -26,6 +56,7 @@ pub(crate) struct Save {
     layout: Layout,
     then: Option<Choice>,
     start: Start,
+    from: SaveFrom,
 }
 
 impl Save {
@@ -42,6 +73,11 @@ impl Save {
     /// The choice that then names the layout, or none if the layers stay as they are.
     pub(crate) const fn then(&self) -> Option<&Choice> {
         self.then.as_ref()
+    }
+
+    /// The renames that the save carries.
+    pub(crate) const fn from(&self) -> &SaveFrom {
+        &self.from
     }
 
     /// What the change started from.
@@ -92,7 +128,14 @@ pub(crate) struct LayoutWrites {
 impl LayoutWrites {
     /// Adds a save of `layout` under `name`, behind the writes that wait. `shown` says whether the
     /// layout on the screen has that name.
-    pub(crate) fn save(&mut self, name: String, layout: Layout, then: Option<Choice>, shown: bool) {
+    pub(crate) fn save(
+        &mut self,
+        name: String,
+        layout: Layout,
+        then: Option<Choice>,
+        shown: bool,
+        from: SaveFrom,
+    ) {
         let confirmed = self
             .refused
             .take()
@@ -109,7 +152,21 @@ impl LayoutWrites {
             layout,
             then,
             start,
+            from,
         }));
+    }
+
+    /// The count of the renames of the layout `started_from` that a write holds.
+    pub(crate) fn renames_of(&self, started_from: &str) -> usize {
+        let writes = self.out.iter().chain(&self.waiting);
+        writes
+            .filter_map(|write| match write {
+                Write::Save(save) if save.from.started_from == started_from => {
+                    Some(save.from.renames.len())
+                }
+                _ => None,
+            })
+            .sum()
     }
 
     /// Adds a choice of a layout, behind the writes that wait.

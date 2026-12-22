@@ -185,6 +185,7 @@ impl From<mu_model::Effect> for Effect {
                 base,
                 device,
                 then,
+                ..
             } => Self::SaveLayout {
                 name,
                 plan,

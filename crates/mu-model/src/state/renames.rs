@@ -1,0 +1,265 @@
+//! The renames of blocks: the panes that swap with each one, and the renames of a configuration.
+
+use mu_config::layout::{BlockId, Change, Layout};
+use mu_proto::LayoutStep;
+
+use crate::edge::{Owner, PaneKey};
+use crate::state::State;
+
+/// The old and the new id of a rename.
+pub(crate) type Rename = (BlockId, BlockId);
+
+/// The renames that lead from a screen with the renames `from` to one with the renames `to`, where
+/// both lists count from the same layout.
+pub(crate) fn between(from: &[Rename], to: &[Rename]) -> Vec<Rename> {
+    let common = from.iter().zip(to).take_while(|(a, b)| a == b).count();
+    let back = from[common..].iter().rev();
+    back.map(|(old, new)| (new.clone(), old.clone()))
+        .chain(to[common..].iter().cloned())
+        .collect()
+}
+
+/// The renames of `renames` with each chain as one pair. A swap keeps its temporary id.
+pub(crate) fn net(renames: &[Rename]) -> Vec<Rename> {
+    let mut net: Vec<Rename> = Vec::new();
+    for (old, new) in renames {
+        match net.last_mut() {
+            Some(last) if last.1 == *old => {
+                last.1 = new.clone();
+                if last.0 == last.1 {
+                    net.pop();
+                }
+            }
+            _ => net.push((old.clone(), new.clone())),
+        }
+    }
+    net
+}
+
+/// The renames of the steps that lead from the version `held` of a layout to its version `new`.
+/// `steps` holds the oldest first. A step of a new file counts only for a screen that shows the
+/// layout `shown`, which the save started from. With no path of steps, there are none.
+pub(crate) fn path(
+    steps: &[LayoutStep],
+    held: Option<&str>,
+    new: &str,
+    shown: &str,
+) -> Vec<Rename> {
+    let mut version = new;
+    let mut passed = Vec::new();
+    for step in steps.iter().rev() {
+        if held == Some(version) {
+            break;
+        }
+        if version.is_empty() || step.version != version {
+            continue;
+        }
+        if step.version_before.is_empty() && step.started_from != shown {
+            return Vec::new();
+        }
+        passed.push(step);
+        version = &step.version_before;
+        if version.is_empty() {
+            break;
+        }
+    }
+    if !version.is_empty() && held != Some(version) {
+        return Vec::new();
+    }
+    let renames = passed.iter().rev().flat_map(|step| &step.renames);
+    renames
+        .filter_map(|each| Some((BlockId::new(&each.from).ok()?, BlockId::new(&each.to).ok()?)))
+        .collect()
+}
+
+/// Whether `after` is `before` with nothing but the renames `renames`, or `before` is `after` with
+/// nothing but those renames taken back.
+fn only_renames(before: &Layout, after: &Layout, renames: &[Rename]) -> bool {
+    let apply = |layout: &Layout, renames: Vec<Rename>| {
+        renames
+            .into_iter()
+            .try_fold(layout.clone(), |layout, each| {
+                let (old, new) = each;
+                layout
+                    .apply(Change::Rename(old, new))
+                    .ok()
+                    .map(|changed| changed.layout)
+            })
+    };
+    apply(before, renames.to_vec()).as_ref() == Some(after)
+        || apply(after, between(renames, &[])).as_ref() == Some(before)
+}
+
+impl State {
+    /// The owners of panes and editors whose layout is the layout `name`.
+    pub(crate) fn owners_of(&self, name: &str) -> Vec<Owner> {
+        let owners = self.owners();
+        owners
+            .into_iter()
+            .filter(|owner| self.layout_name_of(owner) == name)
+            .collect()
+    }
+
+    /// Each owner that can hold a pane or an editor: no world, each world, and each set of worlds
+    /// that has a pane.
+    pub(crate) fn owners(&self) -> Vec<Owner> {
+        let worlds = self.session.shown();
+        let mut owners: Vec<Owner> = std::iter::once(Owner::Client)
+            .chain(worlds.map(|(_, world)| Owner::World(world.id().to_owned())))
+            .collect();
+        for (_, key, _) in self.panes.iter() {
+            if key.owner.is_shared() && !owners.contains(&key.owner) {
+                owners.push(key.owner.clone());
+            }
+        }
+        owners
+    }
+
+    /// The name of the layout of the panes of `owner`.
+    pub(crate) fn layout_name_of(&self, owner: &Owner) -> &str {
+        let world = match owner {
+            Owner::World(world) => Some(world.as_str()),
+            Owner::Client => None,
+            Owner::Worlds(_) => self.focused(),
+        };
+        self.layouts.name_of(world)
+    }
+
+    /// Runs `change`, which puts another layout on the screen, and swaps the panes of each owner of
+    /// `swaps` as its renames say. A change of the layout on the screen that is only these renames
+    /// keeps the tabs.
+    pub(crate) fn relayout(
+        &mut self,
+        swaps: &[(Owner, Vec<Rename>)],
+        change: impl FnOnce(&mut Self),
+    ) {
+        if swaps.iter().all(|(_, renames)| renames.is_empty()) {
+            change(self);
+            return;
+        }
+        self.layout_id();
+        let before = self.layout().clone();
+        change(self);
+        for (owner, renames) in swaps {
+            for (old, new) in renames {
+                self.swap_block(owner, old, new);
+            }
+        }
+        let focused = self.focused().map(str::to_owned);
+        let shown = focused.clone().map_or(Owner::Client, Owner::World);
+        let Some((_, renames)) = swaps
+            .iter()
+            .find(|(owner, renames)| *owner == shown && !renames.is_empty())
+        else {
+            return;
+        };
+        for (old, new) in renames {
+            self.layouts.swap_fronts(old, new);
+        }
+        if only_renames(&before, self.layout(), renames) {
+            let id = self.layouts.stamp(focused.as_deref());
+            self.tabs.adopt(id);
+        }
+    }
+
+    /// Gives the panes, the tabs and the notices of the block `old` of `owner` to the block `new`,
+    /// and those of `new` to `old`.
+    fn swap_block(&mut self, owner: &Owner, old: &BlockId, new: &BlockId) {
+        self.panes.swap(owner, old, new);
+        self.tabs.swap(owner, old, new);
+        self.notices.swap(owner, old, new);
+        let key = |id: &BlockId| PaneKey {
+            owner: owner.clone(),
+            id: id.clone(),
+            tab: None,
+        };
+        self.layouts.record_swap(key(old), key(new));
+    }
+
+    /// Takes the renames of a change of the layout `name` that is on the screen and not yet on the
+    /// server.
+    pub(crate) fn screen_renamed(
+        &mut self,
+        name: &str,
+        renames: Vec<Rename>,
+        change: impl FnOnce(&mut Self),
+    ) {
+        let swaps: Vec<_> = self
+            .owners_of(name)
+            .into_iter()
+            .map(|owner| (owner, renames.clone()))
+            .collect();
+        self.layouts.add_ahead(name, renames);
+        self.relayout(&swaps, change);
+    }
+}
+
+/// The id with `old` and `new` exchanged, or none for a third id.
+pub(crate) fn swapped<'a>(id: &BlockId, old: &'a BlockId, new: &'a BlockId) -> Option<&'a BlockId> {
+    if id == old {
+        Some(new)
+    } else if id == new {
+        Some(old)
+    } else {
+        None
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use mu_proto::Rename as Proto;
+
+    use super::*;
+
+    fn pairs(renames: &[(&str, &str)]) -> Vec<Rename> {
+        let id = |text: &str| BlockId::new(text).expect("an id");
+        renames.iter().map(|(a, b)| (id(a), id(b))).collect()
+    }
+
+    fn step(before: &str, after: &str, renames: &[(&str, &str)]) -> LayoutStep {
+        LayoutStep {
+            started_from: "mine".to_owned(),
+            version_before: before.to_owned(),
+            version: after.to_owned(),
+            renames: renames
+                .iter()
+                .map(|(from, to)| Proto {
+                    from: (*from).to_owned(),
+                    to: (*to).to_owned(),
+                    ..Proto::default()
+                })
+                .collect(),
+            ..LayoutStep::default()
+        }
+    }
+
+    #[test]
+    fn a_chain_is_one_pair_and_a_swap_keeps_its_temporary_id() {
+        assert_eq!(net(&pairs(&[("a", "b"), ("b", "c")])), pairs(&[("a", "c")]));
+        assert_eq!(net(&pairs(&[("a", "b"), ("b", "a")])), pairs(&[]));
+        let swap = pairs(&[("a", "t"), ("b", "a"), ("t", "b")]);
+        assert_eq!(net(&swap), swap);
+    }
+
+    #[test]
+    fn a_path_needs_each_step_from_the_held_version() {
+        let steps = [
+            step("1", "2", &[("a", "b")]),
+            step("2", "3", &[]),
+            step("3", "4", &[("b", "c")]),
+        ];
+        let both = pairs(&[("a", "b"), ("b", "c")]);
+        assert_eq!(path(&steps, Some("1"), "4", "mine"), both);
+        assert_eq!(path(&steps, Some("3"), "4", "mine"), pairs(&[("b", "c")]));
+        assert_eq!(path(&steps, Some("4"), "4", "mine"), []);
+        assert_eq!(path(&steps, Some("0"), "4", "mine"), []);
+        assert_eq!(path(&steps[1..], Some("1"), "4", "mine"), []);
+    }
+
+    #[test]
+    fn a_step_of_a_new_file_counts_only_from_its_layout() {
+        let steps = [step("", "1", &[("a", "b")])];
+        assert_eq!(path(&steps, None, "1", "mine"), pairs(&[("a", "b")]));
+        assert_eq!(path(&steps, None, "1", "other"), []);
+    }
+}

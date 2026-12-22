@@ -3,8 +3,11 @@
 
 use std::collections::HashMap;
 
-use crate::edge::{LayoutId, PaneId, PaneKey, TabId, TabInfo, TabKey};
+use mu_config::layout::BlockId;
+
+use crate::edge::{LayoutId, Owner, PaneId, PaneKey, TabId, TabInfo, TabKey};
 use crate::key::tab_key_of;
+use crate::state::renames::swapped;
 
 /// The most tabs of a pane beside the tab `all`.
 pub(crate) const TABS_MAX: usize = 32;
@@ -171,6 +174,25 @@ impl Tabs {
             pane,
         });
         Some((pane, true))
+    }
+
+    /// Exchanges the panes of `owner` with the ids `old` and `new`, with their tabs.
+    pub(crate) fn swap(&mut self, owner: &Owner, old: &BlockId, new: &BlockId) {
+        let moved: Vec<_> = self
+            .panes
+            .extract_if(|key, _| key.owner == *owner && swapped(&key.id, old, new).is_some())
+            .collect();
+        for (mut key, tabs) in moved {
+            if let Some(id) = swapped(&key.id, old, new) {
+                key.id = id.clone();
+            }
+            self.panes.insert(key, tabs);
+        }
+    }
+
+    /// Takes `layout` as the layout of the tabs, and keeps them.
+    pub(crate) fn adopt(&mut self, layout: LayoutId) {
+        self.layout = Some(layout);
     }
 
     /// Records `layout` as the layout of the tabs. When it differs from the layout recorded last,

@@ -1,0 +1,233 @@
+//! A rename of a block: the panes keep their lines, tabs and place, on the client that renames and
+//! on each other client.
+
+mod support;
+
+use mu_client::ClientEvent;
+use mu_config::layout::{Change, Layout};
+use mu_model::{Command, EditKind, Front, Input, LayoutError, PaneId};
+use mu_proto::{GetClientConfigResponse, LayoutStep};
+use support::{ARIA, Rig, block, plan, reply};
+
+/// The lines of the player layout `mine`.
+const MINE: &[&str] = &[
+    "output",
+    "editor below main",
+    "output as main-2 right of main",
+];
+
+/// The layout `name` of `lines` with `version`, and the steps that led to it.
+fn config(
+    revision: &str,
+    name: &str,
+    lines: &[&str],
+    version: &str,
+    steps: Vec<LayoutStep>,
+) -> GetClientConfigResponse {
+    GetClientConfigResponse {
+        layout_name: name.to_owned(),
+        layout: plan(lines, &[("main-2", &["chan-*"], &[])]).into(),
+        layout_version: version.to_owned(),
+        layout_steps: steps,
+        ..reply(revision)
+    }
+}
+
+/// A core that shows the player layout `mine`, whose pane `main-2` holds a line.
+fn on_mine() -> Rig {
+    let rig = Rig::with_config(config("1", "mine", MINE, "v1", Vec::new()));
+    rig.line_in(ARIA, "[Public] Bob: hi", &["chan-public"]);
+    rig
+}
+
+fn step(before: &str, after: &str, renames: &[(&str, &str)]) -> LayoutStep {
+    LayoutStep {
+        started_from: "default".to_owned(),
+        version_before: before.to_owned(),
+        version: after.to_owned(),
+        renames: renames
+            .iter()
+            .map(|(from, to)| mu_proto::Rename {
+                from: (*from).to_owned(),
+                to: (*to).to_owned(),
+                ..Default::default()
+            })
+            .collect(),
+        ..Default::default()
+    }
+}
+
+fn configure(rig: &Rig, config: GetClientConfigResponse) {
+    let hash = config.store_hash.clone();
+    rig.feed(ClientEvent::StoreHash(hash.into()));
+    rig.port.feed(Input::Config(Ok(Box::new(config))));
+}
+
+fn texts(rig: &Rig, pane: PaneId) -> Vec<String> {
+    rig.lines(pane).into_iter().map(|(_, text)| text).collect()
+}
+
+fn renamed(layout: &Layout, old: &str, new: &str) -> Layout {
+    let change = Change::Rename(block(old), block(new));
+    layout.apply(change).expect("a rename").layout
+}
+
+/// A rename of `old` to `new` in arrange mode, with a save.
+fn rename(rig: &Rig, old: &str, new: &str) {
+    let edit = rig.core.begin_edit(EditKind::Arrange).expect("an edit");
+    let layout = renamed(&rig.layout(), old, new);
+    rig.core
+        .show_edit(edit, layout, vec![(block(old), block(new))]);
+    rig.core.end_edit(edit, true);
+}
+
+#[test]
+fn the_lines_stay() {
+    let rig = on_mine();
+    let pane = rig.pane("main-2");
+    rename(&rig, "main-2", "channels");
+    assert_eq!(rig.pane("channels"), pane);
+    assert_eq!(texts(&rig, pane), ["[Public] Bob: hi"]);
+}
+
+#[test]
+fn a_failed_save_gives_the_lines_back() {
+    let rig = on_mine();
+    let pane = rig.pane("main-2");
+    rename(&rig, "main-2", "channels");
+    let reason = LayoutError::Failed("no room".to_owned());
+    rig.port.feed(Input::LayoutSaved(Err(reason)));
+    assert_eq!(rig.pane("main-2"), pane);
+    assert_eq!(texts(&rig, pane), ["[Public] Bob: hi"]);
+}
+
+#[test]
+fn an_edit_that_ends_with_no_save_gives_the_lines_back() {
+    let rig = on_mine();
+    let pane = rig.pane("main-2");
+    let edit = rig.core.begin_edit(EditKind::Arrange).expect("an edit");
+    let layout = renamed(&rig.layout(), "main-2", "channels");
+    rig.core
+        .show_edit(edit, layout, vec![(block("main-2"), block("channels"))]);
+    rig.core.end_edit(edit, false);
+    assert_eq!(rig.pane("main-2"), pane);
+    assert_eq!(texts(&rig, pane), ["[Public] Bob: hi"]);
+}
+
+#[test]
+fn the_front_of_a_stack_stays() {
+    let rig = Rig::with_layout(
+        &["output", "editor below main", "output as main-2 with main"],
+        &[],
+    );
+    rig.line_in(ARIA, "two", &["main-2"]);
+    rig.run(Command::PaneFront(Front {
+        stack: block("main"),
+        shown: block("main-2"),
+    }));
+    let pane = rig.pane("main-2");
+    rename(&rig, "main-2", "channels");
+    rename(&rig, "main", "game");
+    assert_eq!(
+        rig.snapshot().layout.fronts,
+        [Front {
+            stack: block("game"),
+            shown: block("channels"),
+        }]
+    );
+    assert_eq!(rig.pane("channels"), pane);
+}
+
+#[test]
+fn a_tab_stays_over_a_rename_and_its_undo() {
+    let rig = Rig::with_groups(
+        &[
+            "output",
+            "editor below main",
+            "output as comms right of main",
+        ],
+        &[("comms", &["chan-*"], &[], "stream")],
+    );
+    rig.line_in(ARIA, "[Public] Bob: hi", &["chan-public"]);
+    let tabs = |id: &str| {
+        let snapshot = rig.snapshot();
+        let pane = snapshot.pane_of(&block(id)).expect("a pane");
+        let info = snapshot.panes.iter().find(|info| info.id == pane);
+        info.map_or_else(Vec::new, |info| info.tabs.clone())
+    };
+    rig.run(Command::TabNext);
+    let before = tabs("comms");
+    assert_eq!(before.len(), 2);
+
+    let edit = rig.core.begin_edit(EditKind::Arrange).expect("an edit");
+    let talk = renamed(&rig.layout(), "comms", "talk");
+    let renames = vec![(block("comms"), block("talk"))];
+    rig.core.show_edit(edit, talk.clone(), renames.clone());
+    assert_eq!(tabs("talk"), before);
+    rig.core.show_edit(edit, renamed(&talk, "talk", "comms"), {
+        let mut renames = renames.clone();
+        renames.push((block("talk"), block("comms")));
+        renames
+    });
+    assert_eq!(tabs("comms"), before);
+    rig.core.show_edit(edit, talk, renames);
+    assert_eq!(tabs("talk"), before);
+}
+
+#[test]
+fn a_second_client_follows_a_rename() {
+    let rig = on_mine();
+    let pane = rig.pane("main-2");
+    let lines = [MINE[0], MINE[1], "output as channels right of main"];
+    let steps = vec![step("v1", "v2", &[("main-2", "channels")])];
+    let mut next = config("2", "mine", &lines, "v2", steps);
+    next.layout = plan(&lines, &[("channels", &["chan-*"], &[])]).into();
+    configure(&rig, next);
+    assert_eq!(rig.pane("channels"), pane);
+    assert_eq!(texts(&rig, pane), ["[Public] Bob: hi"]);
+}
+
+#[test]
+fn a_second_client_follows_two_renames_of_one_save() {
+    let lines = [MINE[0], MINE[1], MINE[2], "output as main-3 below main-2"];
+    let rig = Rig::with_config(config("1", "mine", &lines, "v1", Vec::new()));
+    rig.line_in(ARIA, "[Public] Bob: hi", &["chan-public"]);
+    rig.line_in(ARIA, "three", &["main-3"]);
+    let (two, three) = (rig.pane("main-2"), rig.pane("main-3"));
+    let next = [
+        MINE[0],
+        MINE[1],
+        "output as news right of main",
+        "output as chat below news",
+    ];
+    let steps = vec![step("v1", "v2", &[("main-2", "news"), ("main-3", "chat")])];
+    configure(&rig, config("2", "mine", &next, "v2", steps));
+    assert_eq!((rig.pane("news"), rig.pane("chat")), (two, three));
+    assert_eq!(texts(&rig, two), ["[Public] Bob: hi"]);
+    assert_eq!(texts(&rig, three), ["three"]);
+}
+
+#[test]
+fn a_later_save_with_no_rename_keeps_the_lines() {
+    let rig = on_mine();
+    let pane = rig.pane("main-2");
+    let lines = [MINE[0], MINE[1], "output as channels right of main, 30%"];
+    let steps = vec![
+        step("v1", "v2", &[("main-2", "channels")]),
+        step("v2", "v3", &[]),
+    ];
+    configure(&rig, config("2", "mine", &lines, "v3", steps));
+    assert_eq!(rig.pane("channels"), pane);
+    assert_eq!(texts(&rig, pane), ["[Public] Bob: hi"]);
+}
+
+#[test]
+fn a_layout_that_the_client_did_not_show_moves_no_pane() {
+    let rig = on_mine();
+    let pane = rig.pane("main-2");
+    let lines = [MINE[0], MINE[1], "output as main-2 right of main"];
+    let steps = vec![step("", "w1", &[("main", "game")])];
+    configure(&rig, config("2", "theirs", &lines, "w1", steps));
+    assert_eq!(rig.pane("main-2"), pane);
+    assert_eq!(texts(&rig, pane), ["[Public] Bob: hi"]);
+}

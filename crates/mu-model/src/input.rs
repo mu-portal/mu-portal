@@ -3,6 +3,7 @@
 use std::time::Duration;
 
 use mu_client::{ClientEvent, LayoutVersion, Send, SendAnswer, SendId};
+use mu_config::layout::BlockId;
 use mu_config::{Choice, layout::LayoutFile};
 use mu_proto::{GetClientConfigResponse, SearchLinesResponse, World};
 
@@ -178,6 +179,10 @@ pub enum Effect {
         /// The choice of the device layer that then names the layout, or none if the layers
         /// stay as they are.
         then: Option<Choice>,
+        /// The name of the layout that was on the screen.
+        started_from: String,
+        /// The net renames of blocks, old and new, in their order.
+        renames: Vec<(BlockId, BlockId)>,
     },
     /// Ask the server to set a layout choice of the device layer, and give the result back as an
     /// [`Input::LayoutSaved`].

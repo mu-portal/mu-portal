@@ -17,6 +17,7 @@ use crate::load::Load;
 use crate::state::State;
 use crate::state::layout_writes::{Save, Start, Write};
 use crate::state::paced::Step;
+use crate::state::renames::between;
 use crate::state::session::{Inserted, Returns};
 use crate::text::echo_rows;
 
@@ -417,6 +418,8 @@ impl State {
             (Write::Save(save), Ok(version)) => {
                 self.layouts
                     .confirm(save.name(), save.layout(), save.then(), version);
+                self.layouts
+                    .took_renames(save.from().started_from(), save.from().renames().len());
                 // The last configuration is older than the save. So the next one applies whole,
                 // and the core asks until one applies.
                 self.owes_configuration = true;
@@ -471,7 +474,18 @@ impl State {
         self.notice(Level::Warning, &text);
         let ended = self.drop_edit();
         self.say_ended("the server did not take the change", ended);
-        self.layouts.restore();
+        let ahead = self.layouts.drop_ahead();
+        let swaps: Vec<_> = self
+            .owners()
+            .into_iter()
+            .filter_map(|owner| {
+                let renames = ahead.get(self.layout_name_of(&owner))?;
+                Some((owner, between(renames, &[])))
+            })
+            .collect();
+        self.relayout(&swaps, |state| {
+            state.layouts.restore();
+        });
     }
 
     /// The names of the layouts from the server. The state shows them, or uses the next one.

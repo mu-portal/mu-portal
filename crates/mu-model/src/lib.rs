@@ -36,10 +36,10 @@ pub use edge::{
     AlertId, AlertInfo, Arg, ArgKind, AroundInfo, Bounds, Change, Changed, Command, Configuration,
     EditId, EditInfo, EditKind, EntryCall, EntryInfo, FindResult, FoundLine, Front, Held,
     KeyBinding, LayoutId, LayoutInfo, Level, Line, LineKind, LoadInfo, Match, Matches, NewLines,
-    NoticeInfo, Owner, PacedInfo, Page, PaneId, PaneInfo, PaneKey, Picture, PictureAnswer,
-    PictureFailure, PictureResult, QuotePlan, Returned, ReturnedFor, SearchInfo, SearchKinds, Seen,
-    SendMode, Sender, Sent, ShownTab, Snapshot, StatePart, StyleRun, StyledText, TabFront, TabId,
-    TabInfo, TabKey, TabPart, TextStyle, Toward, WorldInfo, WorldStatus,
+    NoticeInfo, Owner, PacedInfo, Page, PaneId, PaneInfo, PaneKey, PaneSwap, Picture,
+    PictureAnswer, PictureFailure, PictureResult, QuotePlan, Returned, ReturnedFor, SearchInfo,
+    SearchKinds, Seen, SendMode, Sender, Sent, ShownTab, Snapshot, StatePart, StyleRun, StyledText,
+    TabFront, TabId, TabInfo, TabKey, TabPart, TextStyle, Toward, WorldInfo, WorldStatus,
 };
 pub use input::{ControlError, Effect, FillKind, Input, LayoutError, NextLayout, SearchFrom};
 pub use plan::{layout_file, output_group, plan_message};

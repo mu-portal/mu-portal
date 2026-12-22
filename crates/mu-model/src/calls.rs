@@ -4,6 +4,7 @@ use std::fmt;
 use std::io;
 
 use mu_client::{ClientError, LayoutVersion, PortalClient, SaveError, SaveFrom};
+use mu_config::layout::BlockId;
 use mu_config::{Choice, Kind, Os};
 use mu_proto::__buffa::oneof::search_lines_request::Start;
 use mu_proto::{LineKind, SearchLinesRequest};
@@ -213,10 +214,14 @@ impl Calls {
                 base,
                 device,
                 then,
-            } => self.spawn(
-                Call::Layout,
-                save_layout(client, name, plan_message(plan), base, device, then),
-            ),
+                started_from,
+                renames,
+            } => {
+                let from = save_from(started_from, renames);
+                let plan = plan_message(plan);
+                let call = save_layout(client, name, plan, base, device, then, from);
+                self.spawn(Call::Layout, call);
+            }
             Effect::UseLayout {
                 device,
                 name,
@@ -278,6 +283,19 @@ impl Calls {
     }
 }
 
+/// What the server learns about the change of a save.
+fn save_from(started_from: String, renames: Vec<(BlockId, BlockId)>) -> SaveFrom {
+    let renames = renames.into_iter().map(|(from, to)| mu_proto::Rename {
+        from: from.to_string(),
+        to: to.to_string(),
+        ..Default::default()
+    });
+    SaveFrom {
+        started_from,
+        renames: renames.collect(),
+    }
+}
+
 /// The save of the layout `name` with `plan` over the version `base`. The device layer of `device` then names the
 /// layout as `then` says.
 async fn save_layout(
@@ -287,6 +305,7 @@ async fn save_layout(
     base: Option<LayoutVersion>,
     device: String,
     then: Option<Choice>,
+    from: SaveFrom,
 ) -> Input {
     // The server writes the layout file and the choice of the device in one write.
     let (device, key) = match &then {
@@ -295,7 +314,7 @@ async fn save_layout(
     };
     let call = async {
         client
-            .save_layout(&name, plan, base.as_ref(), device, key, SaveFrom::default())
+            .save_layout(&name, plan, base.as_ref(), device, key, from)
             .await
             .map_err(|error| match error {
                 SaveError::Conflict { existing, message } => LayoutError::Conflict {

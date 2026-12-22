@@ -404,7 +404,7 @@ impl Model {
     /// Puts `layout` on the screen and saves nothing: a step of a drag, or of arrange mode.
     pub(crate) fn show_edit(&mut self, layout: Layout) {
         if let Some(edit) = self.edit {
-            self.core.show_edit(edit, layout);
+            self.core.show_edit(edit, layout, Vec::new());
             self.sync();
         }
     }

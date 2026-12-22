@@ -12,7 +12,9 @@ use mu_config::{Choice, LayoutName, SaveTarget, WorldKey, save_target, worlds_va
 use crate::edge::{EditId, EditKind, Level};
 use crate::input::{Effect, NextLayout};
 use crate::state::State;
+use crate::state::layout_writes::SaveFrom;
 use crate::state::layout_writes::{Start, Write};
+use crate::state::renames::{Rename, net};
 use crate::state::session::World;
 
 /// The change that the words after the id of `/output-set <id>` give.
@@ -52,13 +54,24 @@ fn table_change(field: &str, value: &str) -> Result<TableChange, String> {
 }
 
 impl State {
+    /// The renames that a save of the layout on the screen carries: those that no write holds yet.
+    fn renames_to_save(&self) -> SaveFrom {
+        let started_from = self.layouts.name_of(self.focused()).to_owned();
+        let ahead = self.layouts.ahead(&started_from);
+        let held = self.writes.renames_of(&started_from).min(ahead.len());
+        let renames = ahead[held..].to_vec();
+        SaveFrom::new(started_from, renames)
+    }
+
     /// Puts `layout` on the screen under the new name `name`, and saves it. The choice in use then
     /// names it.
     fn save_as(&mut self, name: &LayoutName, layout: Layout) {
         let then = Some(self.choice());
         let shown = self.layouts.name_of(self.focused()) == name.as_str();
         let name = name.as_str().to_owned();
-        self.writes.save(name.clone(), layout.clone(), then, shown);
+        let from = self.renames_to_save();
+        self.writes
+            .save(name.clone(), layout.clone(), then, shown, from);
         // Each entry with this name gets the layout, because the next save of one of them names
         // the version of this one.
         self.layouts.show_saved(&name, &layout);
@@ -76,6 +89,8 @@ impl State {
         let device = self.device.clone();
         let effect = match write {
             Write::Save(save) => Effect::SaveLayout {
+                started_from: save.from().started_from().to_owned(),
+                renames: net(save.from().renames()),
                 name: save.name().to_owned(),
                 plan: save.layout().file(),
                 // The version of the last save of this layout is known only now.
@@ -114,9 +129,15 @@ impl State {
 
     /// Shows `layout`, a step of the edit `id`, and saves nothing. With another edit, or with
     /// none, nothing changes.
-    pub(crate) fn show_edit(&mut self, id: EditId, layout: Layout) {
-        let world = self.session.focused().map(World::id);
-        self.layouts.show_edit(world, id, layout);
+    pub(crate) fn show_edit(&mut self, id: EditId, layout: Layout, renames: Vec<Rename>) {
+        let Some(step) = self.layouts.edit_step(id, renames) else {
+            return;
+        };
+        let name = self.layouts.name_of(self.focused()).to_owned();
+        self.screen_renamed(&name, step, |state| {
+            let world = state.session.focused().map(World::id);
+            state.layouts.show_edit(world, id, layout);
+        });
     }
 
     /// Ends the edit `id`. With `save`, it saves the layout, unless the edit changed nothing.
@@ -147,8 +168,9 @@ impl State {
             Ok(SaveTarget::Same(name)) => {
                 self.layouts.show_saved(name.as_str(), &layout);
                 self.layouts.save_in_edit(layout.clone());
+                let from = self.renames_to_save();
                 self.writes
-                    .save(name.as_str().to_owned(), layout, None, true);
+                    .save(name.as_str().to_owned(), layout, None, true, from);
                 self.send_write();
             }
             Ok(SaveTarget::New(target)) => self.save_as(&target, layout),
@@ -164,13 +186,20 @@ impl State {
     /// Applies `change` to the layout on the screen and saves the result. A change that the
     /// layout rules refuse changes nothing and gives a notice.
     fn change_layout(&mut self, change: Change) {
+        let renames = match &change {
+            Change::Rename(old, new) if old != new => vec![(old.clone(), new.clone())],
+            _ => Vec::new(),
+        };
         match self.layout().apply(change) {
             // A change that gives the same plan changes nothing, so it saves nothing.
             Ok(changed) if &changed.layout == self.layout() => {}
             Ok(changed) => {
                 // The notice goes to an output of the new layout, so it shows after the change.
-                let world = self.session.focused().map(World::id);
-                self.layouts.show(world, changed.layout);
+                let name = self.layouts.name_of(self.focused()).to_owned();
+                self.screen_renamed(&name, renames, |state| {
+                    let world = state.session.focused().map(World::id);
+                    state.layouts.show(world, changed.layout);
+                });
                 if changed.rewritten {
                     self.notice(Level::Info, REWRITTEN);
                 }

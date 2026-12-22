@@ -31,6 +31,7 @@ pub(crate) mod lines;
 pub(crate) mod notices;
 pub(crate) mod paced;
 pub(crate) mod pictures;
+pub(crate) mod renames;
 pub(crate) mod search;
 pub(crate) mod session;
 pub(crate) mod tabs;
@@ -546,7 +547,13 @@ impl State {
     /// one of the last save while it ran.
     pub(crate) fn drop_edit(&mut self) -> Option<EditKind> {
         let focused = self.session.focused().map(World::id);
-        let ended = self.layouts.drop_edit(focused);
+        let back = self.layouts.edit_back();
+        let name = self.layouts.name_of(focused).to_owned();
+        let world = focused.map(str::to_owned);
+        let mut ended = None;
+        self.screen_renamed(&name, back, |state| {
+            ended = state.layouts.drop_edit(world.as_deref());
+        });
         if ended.is_some() {
             self.mark_layouts();
         }
@@ -798,6 +805,7 @@ fn layout_info(layouts: &LayoutSet, world: Option<&str>) -> LayoutInfo {
         name: layouts.name_of(world).to_owned(),
         layout: layouts.of(world).clone(),
         fronts: layouts.fronts(),
+        swaps: layouts.swaps(),
         names: layouts.names().to_vec(),
     }
 }

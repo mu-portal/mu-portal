@@ -799,7 +799,7 @@ impl Run {
                     let step = layout
                         .apply(hidden)
                         .map_or_else(|_| with_side(&layout), |changed| changed.layout);
-                    rig.core.show_edit(edit, step);
+                    rig.core.show_edit(edit, step, Vec::new());
                 }
             }
             Act::EndEdit { late, save } => {

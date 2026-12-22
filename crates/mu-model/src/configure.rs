@@ -1,13 +1,15 @@
 //! How the state applies the client configuration that the server sends.
 
+use mu_client::LayoutVersion;
 use mu_config::layout::Layout;
 use mu_config::{Echo, KeyContext, Label, Segment};
-use mu_proto::{Binding, GetClientConfigResponse};
+use mu_proto::{Binding, GetClientConfigResponse, LayoutStep};
 
 use crate::edge::{Configuration, KeyBinding, Level};
 use crate::plan::layout_file;
 use crate::state::State;
 use crate::state::layout_set::WorldLayouts;
+use crate::state::renames::{between, path};
 
 impl State {
     /// Applies the client configuration `reply`. A reply with the revision of the last applied
@@ -38,7 +40,7 @@ impl State {
         }
         let ended = self.drop_edit();
         self.say_ended("the configuration changed", ended);
-        self.apply_layouts(&reply);
+        self.apply_renamed_layouts(&reply);
         let label = self.label_of(&reply);
         let (left, right) = self.segments_of(&reply);
         let notices: Vec<String> = reply.notices.into_iter().map(|each| each.text).collect();
@@ -66,6 +68,41 @@ impl State {
             left,
             right,
         };
+    }
+
+    /// Takes the layouts of `reply`, and swaps the panes of each owner as the renames say: those
+    /// that the screen holds alone go back, and those of the steps of the server come.
+    fn apply_renamed_layouts(&mut self, reply: &GetClientConfigResponse) {
+        let owners = self.owners();
+        let shown: Vec<String> = owners
+            .iter()
+            .map(|owner| self.layout_name_of(owner).to_owned())
+            .collect();
+        let held = self.layouts.versions().clone();
+        let ahead = self.layouts.drop_ahead();
+        let before = self.layouts.clone_used();
+        self.apply_layouts(reply);
+        let swaps: Vec<_> = owners
+            .into_iter()
+            .zip(shown)
+            .map(|(owner, shown)| {
+                let mut renames = ahead
+                    .get(&shown)
+                    .map_or_else(Vec::new, |renames| between(renames, &[]));
+                let name = self.layout_name_of(&owner);
+                let (version, steps) = steps_of(reply, name);
+                let known = held.get(name).map(LayoutVersion::as_str);
+                // Another name has its own panes only if this client put them there.
+                let known = known.filter(|known| name == shown || *known == version);
+                renames.extend(path(steps, known, version, &shown));
+                (owner, renames)
+            })
+            .collect();
+        let after = self.layouts.clone_used();
+        self.layouts.put_used(before);
+        self.relayout(&swaps, |state| {
+            state.layouts.put_used(after);
+        });
     }
 
     /// Takes the layouts of `reply`. A reply with no line of a layout keeps the layout.
@@ -133,6 +170,18 @@ impl State {
                 self.configuration.right.clone(),
             )
         })
+    }
+}
+
+/// The version and the steps of the layout `name` in `reply`, or no version for a layout that
+/// the reply does not hold.
+fn steps_of<'a>(reply: &'a GetClientConfigResponse, name: &str) -> (&'a str, &'a [LayoutStep]) {
+    if let Some(entry) = reply.world_layouts.iter().find(|entry| entry.name == name) {
+        (&entry.version, &entry.steps)
+    } else if reply.layout_name == name {
+        (&reply.layout_version, &reply.layout_steps)
+    } else {
+        ("", &[])
     }
 }
 

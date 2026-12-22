@@ -18,7 +18,7 @@ fn editing() -> (Rig, EditId, Layout) {
 fn editing_in(rig: Rig) -> (Rig, EditId, Layout) {
     let before = rig.layout();
     let edit = rig.core.begin_edit(EditKind::Arrange).expect("an edit");
-    rig.core.show_edit(edit, with_side(&before));
+    rig.core.show_edit(edit, with_side(&before), Vec::new());
     assert_eq!(rig.layout(), with_side(&before));
     rig.take();
     (rig, edit, before)
@@ -121,7 +121,7 @@ fn a_late_step_changes_nothing() {
     let (rig, edit, before) = editing();
     rig.focus(BRYN);
     rig.take();
-    rig.core.show_edit(edit, with_side(&before));
+    rig.core.show_edit(edit, with_side(&before), Vec::new());
     assert_eq!((rig.layout(), rig.changed()), (before, vec![]));
 }
 
@@ -131,7 +131,7 @@ fn a_late_step_leaves_a_new_edit() {
     rig.focus(BRYN);
     let second = rig.core.begin_edit(EditKind::Arrange).expect("an edit");
     rig.take();
-    rig.core.show_edit(first, with_side(&before));
+    rig.core.show_edit(first, with_side(&before), Vec::new());
     rig.core.end_edit(first, true);
     let snapshot = rig.snapshot();
     assert_eq!(
@@ -205,4 +205,26 @@ fn place_main_again() {
         .map(|(_, text)| text)
         .collect();
     assert_eq!(texts, ["one"]);
+}
+
+#[test]
+fn a_rename_and_back_keeps_each_line() {
+    let rig = Rig::new();
+    rig.line(ARIA, "one");
+    let pane = rig.pane("main");
+    let lines = rig.lines(pane);
+    let edit = rig.core.begin_edit(EditKind::Arrange).expect("an edit");
+    let before = rig.layout();
+    let game = before
+        .apply(mu_config::layout::Change::Rename(
+            block("main"),
+            block("game"),
+        ))
+        .expect("a rename")
+        .layout;
+    let renames = vec![(block("main"), block("game"))];
+    rig.core.show_edit(edit, game, renames);
+    assert_eq!((rig.pane("game"), rig.lines(pane)), (pane, lines.clone()));
+    rig.core.show_edit(edit, before, Vec::new());
+    assert_eq!((rig.pane("main"), rig.lines(pane)), (pane, lines));
 }
