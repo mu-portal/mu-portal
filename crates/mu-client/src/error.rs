@@ -196,6 +196,8 @@ codes! {
         OutOfRange => "out_of_range",
         /// The thing that the user wants to add exists.
         AlreadyExists => "already_exists",
+        /// The scope of the client is too low for the call.
+        PermissionDenied => "permission_denied",
     }
 }
 
@@ -208,8 +210,6 @@ codes! {
         Unknown => "unknown",
         /// The call did not end in time.
         DeadlineExceeded => "deadline_exceeded",
-        /// The caller has no permission.
-        PermissionDenied => "permission_denied",
         /// A resource ran out.
         ResourceExhausted => "resource_exhausted",
         /// The call was aborted.
@@ -253,12 +253,13 @@ mod tests {
         ErrorCode::Unauthenticated,
     ];
 
-    const REFUSAL_NAMES: [&str; 5] = [
+    const REFUSAL_NAMES: [&str; 6] = [
         "not_found",
         "failed_precondition",
         "invalid_argument",
         "out_of_range",
         "already_exists",
+        "permission_denied",
     ];
 
     fn error_of(code: ErrorCode, message: &str) -> ClientError {
