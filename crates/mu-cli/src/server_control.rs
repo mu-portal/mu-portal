@@ -10,7 +10,7 @@ use clap::Subcommand;
 use mu_client::PortalClient;
 use mu_config::{STORE, filter};
 use mu_proto as proto;
-use mu_server::{ServeError, serve::lock};
+use mu_server::{ServeError, listener::lock};
 
 use crate::bootstrap::{BootstrapArgs, Server};
 use crate::build_info::{binary_mark, version_line};

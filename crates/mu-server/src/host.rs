@@ -17,6 +17,7 @@ use mu_core::{
 use thiserror::Error;
 
 use crate::control::{Control, Ending};
+use crate::listener::UnixSocket;
 use crate::migrate::Step;
 use crate::secrets::SecretRouter;
 use crate::serve::{self, Parts, ServeError, server_journal};
@@ -398,19 +399,15 @@ impl Host {
     }
 
     /// Applies the record of a restart to each world, and serves on `socket` until `shutdown`
-    /// resolves or the API accepts a stop or a restart through `control`. It takes the lock of
-    /// the socket, binds it with mode 0600, connects the worlds and serves the API. At the end
-    /// it stops each world and removes the socket file.
-    ///
-    /// The parent of `socket` must be a private directory: owned by this user, with mode 0700.
-    /// Only that directory keeps other users from the socket before its mode changes to 0600.
+    /// resolves or the API accepts a stop or a restart through `control`. It connects the worlds
+    /// and serves the API. At the end it stops each world and removes the socket file.
     ///
     /// # Errors
     ///
     /// A [`ServeError`] that names the path.
     pub async fn serve(
         self,
-        socket: &Path,
+        socket: UnixSocket,
         control: Control,
         shutdown: impl Future<Output = ()> + Send + 'static,
     ) -> Result<Ending, ServeError> {

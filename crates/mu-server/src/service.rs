@@ -5,8 +5,8 @@ use std::sync::Arc;
 
 use buffa::MessageName as _;
 use connectrpc::{
-    ConnectError, ErrorDetail, RequestContext, Response, Router, ServiceRequest, ServiceResult,
-    ServiceStream, Spec,
+    ConnectError, ConnectRpcService, ErrorDetail, RequestContext, Response, Router, ServiceRequest,
+    ServiceResult, ServiceStream, Spec,
 };
 use futures::StreamExt as _;
 use mu_config::matching::Query;
@@ -19,6 +19,7 @@ use proto::__buffa::oneof::subscribe_response::Message;
 use tokio::sync::watch;
 use tracing::{Instrument as _, Span};
 
+use crate::access::{Access, Caller};
 use crate::backup;
 use crate::control::{Answer, Busy, Control, up_worlds};
 use crate::convert;
@@ -150,13 +151,16 @@ impl PortalApi {
         up_worlds(&worlds)
     }
 
-    /// The axum router of the API.
+    /// The axum router of the API. It checks the scope of the caller before each call, so a
+    /// request from a listener that gives no caller is refused.
     pub fn router(self) -> axum::Router {
-        Arc::new(self).calls().into_axum_router()
+        let service =
+            ConnectRpcService::new(Arc::new(self).calls()).with_interceptor(Access::new());
+        axum::Router::new().fallback_service(service)
     }
 
     /// The calls of the six services.
-    fn calls(self: Arc<Self>) -> Router {
+    pub(crate) fn calls(self: Arc<Self>) -> Router {
         let router = proto::ViewServiceExt::register(Arc::clone(&self), Router::new());
         let router = proto::PlayServiceExt::register(Arc::clone(&self), router);
         let router = proto::LayoutServiceExt::register(Arc::clone(&self), router);
@@ -603,11 +607,11 @@ fn refused(answer: Answer) -> (Vec<String>, Option<String>) {
     }
 }
 
-/// The span of one call of the method of `spec`. The caller records `mu.world` and the status
-/// where they apply, and a search records its two counts and whether it read the index. A span
+/// The span of one call of the method of `spec` by `caller`. The handler records `mu.world` and
+/// the status where they apply, and a search records its two counts and whether it read the index. A span
 /// drops a field that this function does not declare. A failed call also records the name of its
 /// Connect error code, never its message.
-fn call_span(spec: Spec) -> Span {
+pub(crate) fn call_span(spec: Spec, caller: Option<Caller>) -> Span {
     let (service, method) = (spec.service(), spec.method());
     tracing::info_span!(
         "rpc",
@@ -615,6 +619,8 @@ fn call_span(spec: Spec) -> Span {
         rpc.system = "connect_rpc",
         rpc.service = service,
         rpc.method = method,
+        mu.listener = caller.map(Caller::listener),
+        mu.scope = caller.map(Caller::scope),
         mu.world = tracing::field::Empty,
         mu.search.examined = tracing::field::Empty,
         mu.search.matches = tracing::field::Empty,
@@ -626,11 +632,13 @@ fn call_span(spec: Spec) -> Span {
 
 /// The span of the call of `ctx`. The router of the API gives each call its `Spec`.
 fn span_of(ctx: &RequestContext) -> Span {
-    ctx.spec().map_or_else(Span::none, call_span)
+    let caller = Caller::of(ctx.extensions());
+    ctx.spec()
+        .map_or_else(Span::none, |spec| call_span(spec, caller))
 }
 
 /// Marks `span` as failed with `error`.
-fn failed(span: &Span, error: &ConnectError) {
+pub(crate) fn failed(span: &Span, error: &ConnectError) {
     span.record("otel.status_code", "ERROR");
     span.record("rpc.connect_rpc.error_code", error.code.as_str());
 }

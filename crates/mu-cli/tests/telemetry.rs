@@ -980,6 +980,8 @@ async fn span_of_a_send() {
         Some("mu.v1.PlayService")
     );
     assert_eq!(attribute(&span, "rpc.method").as_deref(), Some("Send"));
+    assert_eq!(attribute(&span, "mu.listener").as_deref(), Some("unix"));
+    assert_eq!(attribute(&span, "mu.scope").as_deref(), Some("owner"));
 }
 
 #[tokio::test]
@@ -1025,6 +1027,11 @@ async fn span_of_a_subscribe() {
         subscribe.end_time_unix_nano,
         send.start_time_unix_nano
     );
+    assert_eq!(
+        attribute(&subscribe, "mu.listener").as_deref(),
+        Some("unix")
+    );
+    assert_eq!(attribute(&subscribe, "mu.scope").as_deref(), Some("owner"));
 }
 
 #[tokio::test]

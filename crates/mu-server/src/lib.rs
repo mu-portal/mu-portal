@@ -1,21 +1,26 @@
 //! API server of `mu`: the adapter between the engine and the schema.
 
+mod access;
 mod backup;
 pub mod control;
 pub mod convert;
 pub mod host;
 pub mod images;
+pub mod listener;
 pub mod migrate;
 pub mod secrets;
 pub mod serve;
 pub mod service;
 pub mod store;
+#[cfg(test)]
+mod test_api;
 mod watch;
 pub mod write;
 
 pub use control::{Control, Ending, Identity, Preflight};
 pub use host::{Host, HostBuilder, HostError, Secrets, WorldRecipe};
-pub use serve::{SERVING, ServeError, lock_path, signals};
+pub use listener::{UnixSocket, lock_path};
+pub use serve::{SERVING, ServeError, signals};
 pub use service::PortalApi;
 pub use store::Edited;
 pub use store::{
