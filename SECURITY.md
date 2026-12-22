@@ -4,7 +4,7 @@
 
 Report a vulnerability in private. Do not open a public issue for it.
 
-1. Open the [Security tab](https://github.com/seanb4t/mu-portal/security) of the repository.
+1. Open the [Security tab](https://github.com/mu-portal/mu-portal/security) of the repository.
 2. Select "Report a vulnerability".
 3. Describe the problem, the affected version and the steps that show it.
 

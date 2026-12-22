@@ -7,7 +7,7 @@ exclude = ["spikes"]
 version = "0.2.0"
 edition = "2024"
 license = "Apache-2.0"
-repository = "https://github.com/seanb4t/mu-portal"
+repository = "https://github.com/mu-portal/mu-portal"
 rust-version = "1.100"
 publish = false
 

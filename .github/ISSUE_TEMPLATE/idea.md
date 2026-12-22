@@ -17,4 +17,4 @@ labels: [kind:idea]
 
 <!-- Add links, examples from other clients, or constraints. -->
 
-The page [OpenSpec and the GitHub Project](https://github.com/seanb4t/mu-portal/blob/main/docs/src/content/docs/contributing/openspec.md) explains how the project handles a new idea.
+The page [OpenSpec and the GitHub Project](https://github.com/mu-portal/mu-portal/blob/main/docs/src/content/docs/contributing/openspec.md) explains how the project handles a new idea.
