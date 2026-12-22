@@ -223,7 +223,7 @@ The last row of arrange mode SHALL show the name of the layout on the screen aft
 - **THEN** the last row holds `ctrl+s` and `esc`
 
 ### Requirement: Arrange mode saves the layout under a new name
-In arrange mode, `arrange-save-as`, with the default key `w`, SHALL open a text line for a layout name. An accepted name SHALL save the layout on the screen as `/layout-save <name>` does and end the mode. IF the name is bad or built in, THEN the line SHALL stay open with the reason.
+In arrange mode, `arrange-save-as`, with the default key `w`, SHALL open a text line for a layout name. An accepted name SHALL save the layout on the screen as `/layout-save <name>` does and end the mode. IF the name is bad or built in, or another layout of the server has it, THEN the line SHALL stay open with the reason.
 
 #### Scenario: Save as
 - **GIVEN** the layout `default` is in use on the device `laptop`, arrange mode is on, and the user hid the tabs
@@ -234,6 +234,11 @@ In arrange mode, `arrange-save-as`, with the default key `w`, SHALL open a text 
 - **GIVEN** arrange mode is on
 - **WHEN** the user presses `w`, types `default` and presses Enter
 - **THEN** the last row contains `default`, and the line is still open
+
+#### Scenario: A taken name
+- **GIVEN** the server holds the player layout `evening`, and arrange mode is on
+- **WHEN** the user presses `w`, types `evening` and presses Enter
+- **THEN** the last row contains `exists`, the line is still open, and the client saves nothing
 
 ### Requirement: The save key saves and Esc restores
 In arrange mode, `arrange-save`, with the default key Ctrl+S, SHALL leave the mode and save the layout. If the mode changed nothing, it SHALL leave the mode and save nothing. `arrange-cancel`, with the default key Esc, with no block picked SHALL leave the mode and restore the layout from before the mode. With a block picked, it SHALL only drop the pick. IF Enter has no binding in the arrange context, THEN it SHALL change nothing, and the last row SHALL name the key of `arrange-save`.

@@ -349,6 +349,12 @@ impl Core {
         self.act(|state| state.searches.take_failure())
     }
 
+    /// Asks the server for the names of the layouts, which the next state then holds. It shows
+    /// nothing.
+    pub fn learn_layouts(&self) {
+        self.act(|state| state.outbox.effect(Effect::LearnLayouts));
+    }
+
     /// Starts an edit of the layout on the screen. None while another edit runs.
     #[must_use]
     pub fn begin_edit(&self, kind: EditKind) -> Option<EditId> {

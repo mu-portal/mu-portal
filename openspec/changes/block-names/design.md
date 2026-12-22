@@ -64,7 +64,7 @@ Enforced by a test in `mu-model`.
 
 ### D6: The entries and keys
 
-New arrange entries `arrange-rename` (`,`), `arrange-show` (`.`) and `arrange-save-as` (`w`). `arrange-save` gets Ctrl+S, and Enter has no binding in the arrange context. An Enter with no binding sets the message of the last row. The dictionary gets the verb `rename`. The entry and the command are `block-rename`. The verb of `mu layout` has the same name. The last row drops its parts in the order that the spec states.
+New arrange entries `arrange-rename` (`,`), `arrange-show` (`.`) and `arrange-save-as` (`w`). When the line of `arrange-save-as` opens, the client asks the server for the names of the layouts, and the line refuses a taken one, because a refused save drops each change of the mode. `arrange-save` gets Ctrl+S, and Enter has no binding in the arrange context. An Enter with no binding sets the message of the last row. The dictionary gets the verb `rename`. The entry and the command are `block-rename`. The verb of `mu layout` has the same name. The last row drops its parts in the order that the spec states.
 
 Enforced by the tests of the dictionary and of the default keys, and by the tests of the arrange spec.
 

@@ -3236,6 +3236,37 @@ fn a_long_name_on_a_narrow_screen() {
     assert!(row.contains("ctrl+s") && row.contains("esc"), "{row}");
 }
 
+/// Opens the line of `w`, and answers the question for the names with `names`.
+fn save_as_line(app: &mut Client, names: &[&str]) {
+    let asked = key(app, KeyCode::Char('w'), Modifiers::NONE);
+    assert_eq!(asked, [Effect::LearnLayouts]);
+    let names = names.iter().map(|&name| name.to_owned()).collect();
+    assert_eq!(update(app, Msg::LayoutNames(Ok(names))), []);
+}
+
+#[test]
+fn a_taken_layout_name_keeps_the_line() {
+    let mut app = laptop();
+    arrange(&mut app);
+    save_as_line(&mut app, &["evening"]);
+    keys(&mut app, "evening");
+    assert_eq!(enter(&mut app), []);
+    let row = last_row(&mut app);
+    assert!(app.arranges() && row.contains("exists"), "{row}");
+}
+
+#[test]
+fn the_name_on_the_screen_is_not_taken() {
+    let mut app = laptop_with(NAMED);
+    app.apply_config(mine_config(NAMED));
+    arrange(&mut app);
+    save_as_line(&mut app, &["mine"]);
+    keys(&mut app, "mine");
+    let effects = enter(&mut app);
+    assert!(!app.arranges(), "{effects:?}");
+    assert_eq!(saved_plan(&effects).len(), 3);
+}
+
 #[test]
 fn a_long_text_leaves_room_for_the_reason() {
     let mut app = picked_main_2(&[]);
@@ -3404,7 +3435,8 @@ fn complete_a_stream() {
 fn a_built_in_name() {
     let mut app = laptop();
     arrange(&mut app);
-    keys(&mut app, "wdefault");
+    save_as_line(&mut app, &[]);
+    keys(&mut app, "default");
     assert_eq!(enter(&mut app), []);
     let row = last_row(&mut app);
     assert!(
@@ -3417,7 +3449,9 @@ fn a_built_in_name() {
 fn save_as_ends_the_mode() {
     let mut app = laptop();
     arrange(&mut app);
-    keys(&mut app, "a-wevening");
+    keys(&mut app, "a-");
+    save_as_line(&mut app, &[]);
+    keys(&mut app, "evening");
     let effects = enter(&mut app);
     assert!(!app.arranges());
     assert_eq!(saved_plan(&effects).len(), 3);

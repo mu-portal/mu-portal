@@ -10,7 +10,7 @@ use mu_config::layout::{
 use mu_config::stream::Patterns;
 use mu_config::{KeyContext, LayoutName, PICK_PREFIX, PICK_SLOTS};
 use mu_model::rank::rank_words;
-use mu_model::{Command, EditKind};
+use mu_model::{Command, EditKind, LayoutInfo};
 use ratatui_textarea::CursorMove;
 use termina::event::{KeyCode, KeyEvent, MouseButton, MouseEvent, MouseEventKind};
 
@@ -458,7 +458,8 @@ impl Arrange {
     }
 
     /// Takes the text of the open line.
-    fn accept(&mut self, layout: &Layout) -> Accepted {
+    fn accept(&mut self, seen: &LayoutInfo) -> Accepted {
+        let layout = &seen.layout;
         let Some(line) = &self.line else {
             return Accepted::Closed(None, None);
         };
@@ -488,7 +489,15 @@ impl Arrange {
                         .map_err(|error| error.to_string())
                 }),
             LineKind::SaveAs => match LayoutName::new(text) {
-                Ok(name) => return Accepted::SaveAs(name),
+                Ok(name) => {
+                    let taken = name.as_str() != seen.name
+                        && seen.names.iter().any(|each| each == name.as_str());
+                    if !taken {
+                        return Accepted::SaveAs(name);
+                    }
+                    // A refused save drops each change of the mode, so the line stays instead.
+                    Err(format!("a layout {name} exists", name = name.as_str()))
+                }
                 Err(error) => Err(error.to_string()),
             },
         };
@@ -848,11 +857,10 @@ impl Model {
 
     /// Accepts the text of the line.
     fn accept_line(&mut self) {
-        let layout = &self.seen.layout.layout;
         let Some(mode) = self.edits.arrange_mut() else {
             return;
         };
-        match mode.accept(layout) {
+        match mode.accept(&self.seen.layout) {
             Accepted::Refused => {}
             Accepted::Closed(shown, notice) => {
                 if let Some(shown) = shown {
@@ -927,6 +935,11 @@ impl Model {
             }
         };
         self.open_line(kind, &text);
+        if step == ArrangeAct::SaveAs {
+            // The names that the server has now, to refuse a taken one.
+            self.core().learn_layouts();
+            self.sync();
+        }
     }
 
     /// Runs `entry` in arrange mode. `editor-undo` undoes the last change of the mode, and not the

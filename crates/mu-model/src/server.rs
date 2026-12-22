@@ -65,6 +65,7 @@ impl State {
             }
             Input::LayoutSaved(result) => self.on_layout_saved(result),
             Input::Layouts { next, names } => self.on_layouts(next, names),
+            Input::LayoutNames(names) => self.on_layout_names(names),
         }
     }
 
@@ -483,6 +484,17 @@ impl State {
         self.relayout(&swaps, |state| {
             state.layouts.restore();
         });
+    }
+
+    /// The names of the layouts from the server, which a client asked for to refuse a taken one.
+    fn on_layout_names(&mut self, names: Result<Vec<String>, String>) {
+        match names {
+            Ok(names) => self.layouts.learn_names(names),
+            Err(reason) => self.notice(
+                Level::Warning,
+                &format!("could not list the layouts: {reason}"),
+            ),
+        }
     }
 
     /// The names of the layouts from the server. The state shows them, or uses the next one.

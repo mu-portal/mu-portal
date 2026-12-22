@@ -232,12 +232,11 @@ impl Calls {
                 Input::LayoutSaved(used.map(|()| None).map_err(|error| failed(&error)))
             }),
             Effect::ListLayouts { next } => self.spawn(Call::Layout, async move {
-                let names = client
-                    .list_layouts()
-                    .await
-                    .map(|reply| reply.layouts.into_iter().map(|each| each.name).collect())
-                    .map_err(|error| error.to_string());
+                let names = layout_names(client).await;
                 Input::Layouts { next, names }
+            }),
+            Effect::LearnLayouts => self.spawn(Call::Layout, async move {
+                Input::LayoutNames(layout_names(client).await)
             }),
             Effect::AskPicture { event, url } => {
                 self.spawn(Call::Picture, picture_of(client, event, url));
@@ -354,6 +353,13 @@ fn text_of(error: &ClientError, late: &str) -> String {
 }
 
 /// The [`Input::Control`] of a connect of `world` if `connect` is true, else of a disconnect.
+async fn layout_names(client: PortalClient) -> Result<Vec<String>, String> {
+    let reply = client.list_layouts().await;
+    reply
+        .map(|reply| reply.layouts.into_iter().map(|each| each.name).collect())
+        .map_err(|error| error.to_string())
+}
+
 async fn control(client: PortalClient, world: String, connect: bool) -> Input {
     let result = if connect {
         client.connect(&world).await

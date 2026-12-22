@@ -517,7 +517,7 @@ These are the default keys. The table `[keys.arrange]` of a client layer changes
 
 To name a pane, pick its block, press `,`, type the name and press Enter. To say what an output shows, pick it and press `.`. The line starts with the patterns that the output has now. Type the patterns, such as `chan-*`, with spaces or commas between them, and press Enter. An empty line gives the default again. The row lists the streams of the lines that this client got, and Tab completes the last pattern from that list. A new block must be placed before it can take a name or patterns.
 
-To save the layout under another name, press `w`, type the name and press Enter. The mode ends, and the client saves the layout as `/layout-save <name>` does.
+To save the layout under another name, press `w`, type the name and press Enter. The mode ends, and the client saves the layout as `/layout-save <name>` does. If another layout has that name, the line stays open and the client says so, and you lose nothing. To write over that layout, save under another name and use `/layout-save`.
 
 While a line is open, each key that types a character goes into it. Enter accepts the text. Esc closes only the line. Ctrl+S accepts the text and then saves. A text that the client refuses keeps the line open and shows the reason.
 

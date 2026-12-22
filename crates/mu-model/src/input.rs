@@ -54,6 +54,9 @@ pub enum Input {
         /// The names, in their order.
         names: Result<Vec<String>, String>,
     },
+    /// The names of the layouts after an [`Effect::LearnLayouts`], or the reason that the call
+    /// failed.
+    LayoutNames(Result<Vec<String>, String>),
     /// The answer to an [`Effect::AskPicture`].
     Picture(PictureAnswer),
     /// The answer to an [`Effect::SearchLines`] or an [`Effect::FillStep`], or the reason that
@@ -199,6 +202,9 @@ pub enum Effect {
         /// The start of the step, if the core then uses the next layout. If not, it shows the names.
         next: Option<NextLayout>,
     },
+    /// Ask the server for the names of the layouts, and give them back as an
+    /// [`Input::LayoutNames`]. The core only keeps them.
+    LearnLayouts,
     /// Ask the server for a picture, and give the answer back as an [`Input::Picture`].
     AskPicture {
         /// The number of the event that names the picture.
