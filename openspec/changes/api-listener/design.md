@@ -205,6 +205,10 @@ No new trait of the project, so the change adds no contract test. The change doe
 - An allowed call whose body is over the limit of `connectrpc` or does not decode. `connectrpc` refuses it after the check and before the handler, so it leaves no span. The client gets the error. The server had this gap before this change, and issue 758 moves the span into the interceptor.
 - A call that ends at the deadline of its client. `connectrpc` drops the handler, so the span has no error. `mu-client` sends no deadline. Issue 758 holds it.
 - A `BackupJournal` that fails after the start of its stream. The span ended with the start, so it has no error. The client gets the error. Issue 758 holds it.
+- A `RenameWorld` whose old name is no world id. The span has no `mu.world`, because the handler records the old name only.
+- A `SearchLines` that fails. It has no answer to count, so its span has no counts.
+- A request with an HTTP method other than `GET` or `POST`. `connectrpc` refuses it before the check, so it leaves no span.
+- A call that the program drops before its answer. The span of the client has no status.
 - A stream that fails after its first message, on the side of the client. The span of the client ends at the first message, as the page about telemetry says.
 - A flood of refused calls. No network listener ships in this change (D9).
 - A client that asks for its own scope. It learns the scope from a refusal.

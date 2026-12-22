@@ -59,7 +59,7 @@ The server SHALL make one span for each call that reaches its handler, or that i
 - **AND** that span has `rpc.connect_rpc.error_code` equal to `not_found`
 
 ### Requirement: A span for each command of a world
-The server SHALL make one span named `command` for each command that a world handles. It SHALL carry `mu.world`, `mu.command`, `mu.origin` and `mu.depth`. The values of `mu.command` SHALL be `send`, `connect`, `disconnect`, `login`, `echo` and `emit`. The values of `mu.origin` SHALL be `player`, `script` and `system`. The span of a command from the API SHALL be a child of the span of that call. The span of a command that fails SHALL have the status `error`.
+The server SHALL make one span named `command` for each command that a world handles. It SHALL carry `mu.world`, `mu.command`, `mu.origin` and `mu.depth`. The values of `mu.command` SHALL be `send`, `connect`, `disconnect`, `login`, `refresh-player-names`, `echo`, `typed` and `emit`. The values of `mu.origin` SHALL be `player`, `script` and `system`. The span of a command from the API SHALL be a child of the span of that call. The span of a command that fails SHALL have the status `error`.
 
 #### Scenario: A command under its call
 - **GIVEN** a server with the fake world `alpha/aria` that exports to a fake collector
