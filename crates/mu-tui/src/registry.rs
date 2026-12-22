@@ -496,6 +496,7 @@ pub static ENTRIES: &[Entry] = &[
     shared(Group::Blocks, "block-place"),
     shared(Group::Blocks, "block-hide"),
     shared(Group::Blocks, "block-size"),
+    shared(Group::Blocks, "block-rename"),
     shared(Group::Blocks, "pane-next"),
     shared(Group::Blocks, "tab-next"),
     shared(Group::Blocks, "tab-send"),

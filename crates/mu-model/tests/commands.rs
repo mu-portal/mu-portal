@@ -227,3 +227,157 @@ fn a_client_cannot_hide_a_shared_command() {
         (Some(vec!["world-next".to_owned()]), Sent::Taken, Some(BRYN))
     );
 }
+
+/// A core with the player layout `mine` of `lines` and `outputs`.
+fn renaming(lines: &[&str], outputs: &[(&str, &[&str], &[&str])]) -> Rig {
+    let rig = Rig::with_layout(lines, outputs);
+    rig.take();
+    rig
+}
+
+/// Runs `command`, and says whether it asked the server for a save.
+fn saves(rig: &Rig, command: &str) -> bool {
+    assert_eq!(rig.send(command), Sent::Taken);
+    let effects = rig.take().0;
+    effects
+        .iter()
+        .any(|effect| matches!(effect, Effect::SaveLayout { .. }))
+}
+
+const MAIN_2: &[&str] = &[
+    "output",
+    "editor below main",
+    "output as main-2 right of main",
+];
+
+#[test]
+fn block_rename_moves_the_anchors() {
+    let rig = renaming(
+        &[
+            "output",
+            "output as side right of main",
+            "editor below side",
+        ],
+        &[],
+    );
+    assert!(saves(&rig, "/block-rename side comms"));
+    assert_eq!(
+        rig.layout().lines(),
+        [
+            "output",
+            "output as comms right of main",
+            "editor below comms"
+        ]
+    );
+}
+
+#[test]
+fn block_rename_moves_the_table() {
+    let rig = renaming(MAIN_2, &[]);
+    assert!(saves(&rig, "/output-set main-2 omit pages"));
+    rig.port.feed(Input::LayoutSaved(Ok(None)));
+    assert!(saves(&rig, "/block-rename main-2 channels"));
+    let tables = rig.layout().tables_text();
+    assert!(
+        tables.iter().any(|line| line.contains("outputs.channels")),
+        "{tables:?}"
+    );
+    assert!(
+        !tables.iter().any(|line| line.contains("main-2")),
+        "{tables:?}"
+    );
+}
+
+#[test]
+fn block_rename_renames_an_editor() {
+    let rig = renaming(
+        &[
+            "output",
+            "editor below main",
+            "editor as scratch right of editor",
+        ],
+        &[],
+    );
+    assert!(saves(&rig, "/block-rename scratch notes"));
+    assert_eq!(rig.layout().lines()[2], "editor as notes right of editor");
+}
+
+#[test]
+fn block_rename_of_a_hidden_block_changes_nothing() {
+    let rig = Rig::new();
+    rig.take();
+    assert!(!saves(&rig, "/block-rename side comms"));
+    let warnings = rig.notices(ARIA, Level::Warning);
+    assert!(warnings.last().is_some_and(|text| text.contains("side")));
+}
+
+#[test]
+fn a_bad_or_taken_name_renames_nothing() {
+    let rig = renaming(MAIN_2, &[]);
+    let lines = rig.layout().lines();
+    for (command, named) in [
+        ("/block-rename main-2 main", "main"),
+        ("/block-rename main-2 with", "with"),
+    ] {
+        assert!(!saves(&rig, command), "{command}");
+        let warnings = rig.notices(ARIA, Level::Warning);
+        assert!(
+            warnings.last().is_some_and(|text| text.contains(named)),
+            "{command}: {warnings:?}"
+        );
+        assert_eq!(rig.layout().lines(), lines);
+    }
+}
+
+#[test]
+fn a_main_with_worlds_keeps_its_name() {
+    let rig = renaming(
+        &["output as all", "editor below all"],
+        &[("all", &["main", "notices"], &["*"])],
+    );
+    let lines = rig.layout().lines();
+    assert!(!saves(&rig, "/block-rename all main"));
+    let alert = rig.alert().expect("a warning");
+    assert!(alert.text.contains("worlds"), "{}", alert.text);
+    assert_eq!(rig.layout().lines(), lines);
+}
+
+#[test]
+fn the_same_name_saves_nothing() {
+    let rig = renaming(MAIN_2, &[]);
+    assert!(!saves(&rig, "/block-rename main-2 MAIN-2"));
+    let rig = renaming(
+        &[
+            "output",
+            "editor below main",
+            "output as notices right of main",
+        ],
+        &[],
+    );
+    assert!(!saves(&rig, "/block-rename notices NOTICES"));
+    assert!(!saves(&rig, "/block-rename main MAIN"));
+    assert_eq!(rig.layout().tables_text(), Vec::<String>::new());
+    assert_eq!(rig.notices(ARIA, Level::Warning), Vec::<String>::new());
+}
+
+#[test]
+fn block_rename_onto_a_leftover_table_says_so() {
+    let rig = renaming(MAIN_2, &[("channels", &["chan-*"], &[])]);
+    assert!(saves(&rig, "/block-rename main-2 channels"));
+    let notices = rig.notices(ARIA, Level::Info);
+    assert!(
+        notices.iter().any(|text| text.contains("channels")),
+        "{notices:?}"
+    );
+}
+
+#[test]
+fn block_rename_completes_the_id_of_a_block() {
+    let rig = renaming(MAIN_2, &[]);
+    let text = "/block-rename main-";
+    let found = matches(&rig, text, 19).expect("matches");
+    assert!(
+        found.iter().any(|each| each.contains("main-2")),
+        "{found:?}"
+    );
+}

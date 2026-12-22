@@ -14,7 +14,7 @@ Load the skill `rust-best-practices` before a task changes Rust code.
 ## 3. The client core
 
 - [x] 3.1 Swap the panes of a rename as D3 says, for a command, a step of an edit, a put-back and the steps of a configuration, with the tabs and the fronts of D3, send the net renames of a session, and give the swapped pane keys to the listener. Add the tests of I2 and I3 and of each scenario of the two requirements. Make sure that they pass. Verify with `cargo nextest run -p mu-model --locked`. Covers: A renamed block keeps its lines; Other clients follow a rename; A tab lasts until the layout on the screen changes
-- [ ] 3.2 Add the command `/block-rename` with its completion of block ids, the verb `rename` in the dictionary, and its tests in `crates/mu-model/tests/commands.rs`. Make sure that the dictionary test and these tests pass. Verify with `mise run check`. Covers: The block-rename command renames a block; A bad or taken name renames nothing
+- [x] 3.2 Add the command `/block-rename` with its completion of block ids, the verb `rename` in the dictionary, and its tests in `crates/mu-model/tests/commands.rs`. Make sure that the dictionary test and these tests pass. Verify with `mise run check`. Covers: The block-rename command renames a block; A bad or taken name renames nothing
 - [ ] 3.3 Keep the seen streams of D5 and give them in the snapshot, with a test of the limit and of the internal stream. Make sure that it passes. Verify with `cargo nextest run -p mu-model --locked`. Covers: The show line lists the streams that the client saw
 
 ## 4. Arrange mode

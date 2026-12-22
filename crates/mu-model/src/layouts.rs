@@ -4,7 +4,7 @@
 
 use mu_config::layout::{
     Block, BlockId, BlockKind, Change, Layout, LineRef, REWRITTEN, Step, TableChange, group_value,
-    list_text,
+    leftover_notice, list_text,
 };
 use mu_config::stream::Patterns;
 use mu_config::{Choice, LayoutName, SaveTarget, WorldKey, save_target, worlds_value};
@@ -190,6 +190,7 @@ impl State {
             Change::Rename(old, new) if old != new => vec![(old.clone(), new.clone())],
             _ => Vec::new(),
         };
+        let new_name = renames.first().map(|(_, new)| new.clone());
         match self.layout().apply(change) {
             // A change that gives the same plan changes nothing, so it saves nothing.
             Ok(changed) if &changed.layout == self.layout() => {}
@@ -202,6 +203,9 @@ impl State {
                 });
                 if changed.rewritten {
                     self.notice(Level::Info, REWRITTEN);
+                }
+                if let (Some(leftover), Some(name)) = (changed.leftover, new_name) {
+                    self.notice(Level::Info, &leftover_notice(&name, leftover));
                 }
                 self.save_shown();
             }
@@ -245,6 +249,24 @@ impl State {
             .and_then(|id| Change::sized(id, size).map_err(|error| error.to_string()));
         match change {
             Ok(change) => self.change_layout(change),
+            Err(reason) => {
+                self.notice(Level::Warning, &format!("{text}: {reason}"));
+            }
+        }
+    }
+
+    /// The change of `/block-rename <id> <name>`.
+    pub(crate) fn block_rename(&mut self, text: &str) {
+        let Some((id, name)) = text.trim().split_once(' ') else {
+            self.notice(
+                Level::Warning,
+                "/block-rename needs the id of a block and a new name",
+            );
+            return;
+        };
+        let ids = BlockId::new(id).and_then(|id| Ok((id, BlockId::new(name.trim())?)));
+        match ids {
+            Ok((id, name)) => self.change_layout(Change::Rename(id, name)),
             Err(reason) => {
                 self.notice(Level::Warning, &format!("{text}: {reason}"));
             }

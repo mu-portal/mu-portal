@@ -788,6 +788,8 @@ pub enum Command {
     PaneHide(String),
     /// Set the size of a block: its id, then the size.
     PaneSize(String),
+    /// Rename a block: its id, then the new name.
+    BlockRename(String),
     /// Print or change the table of an output: its id, then a field and a value.
     Output(String),
     /// Print or set the quiet streams.
