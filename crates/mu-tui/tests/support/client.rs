@@ -53,6 +53,7 @@ pub enum Msg {
         next: Option<NextLayout>,
         names: Result<Vec<String>, String>,
     },
+    LayoutNames(Result<Vec<String>, String>),
     Searched(Result<Box<SearchLinesResponse>, String>),
 }
 
@@ -109,6 +110,7 @@ pub enum Effect {
         name: Option<String>,
         choice: Choice,
     },
+    LearnLayouts,
     ListLayouts {
         next: Option<NextLayout>,
     },
@@ -185,6 +187,7 @@ impl From<mu_model::Effect> for Effect {
                 base,
                 device,
                 then,
+                ..
             } => Self::SaveLayout {
                 name,
                 plan,
@@ -202,6 +205,7 @@ impl From<mu_model::Effect> for Effect {
                 choice,
             },
             Core::ListLayouts { next } => Self::ListLayouts { next },
+            Core::LearnLayouts => Self::LearnLayouts,
             Core::AskPicture { event, url } => Self::AskPicture { event, url },
             Core::SearchLines {
                 world,
@@ -605,6 +609,7 @@ fn input_of(msg: Msg) -> Result<Input, mu_tui::Msg> {
         Msg::Config(config) => Input::Config(config),
         Msg::LayoutSaved(saved) => Input::LayoutSaved(saved),
         Msg::Layouts { next, names } => Input::Layouts { next, names },
+        Msg::LayoutNames(names) => Input::LayoutNames(names),
         Msg::Searched(found) => Input::Searched(found),
     })
 }

@@ -5272,7 +5272,7 @@ fn the_help_lists_the_keys_of_arrange_mode() {
         .find(|text| text.starts_with("arrange-save "))
         .cloned()
         .unwrap_or_default();
-    assert!(row.contains("enter"), "{row}");
+    assert!(row.contains("ctrl+s"), "{row}");
 }
 
 /// The box of the frame of the open modal on `buffer`.

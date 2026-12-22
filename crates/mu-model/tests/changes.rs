@@ -343,6 +343,8 @@ impl Follower {
     /// The state that the follower knows, with no number. The panes are beside it.
     fn state(&self) -> (Snapshot, BTreeMap<PaneId, Pane>) {
         let mut state = self.snapshot.clone();
+        // No change names the streams.
+        state.streams.clear();
         state.revision = 0;
         state.panes.clear();
         (state, self.panes.clone())
@@ -799,7 +801,7 @@ impl Run {
                     let step = layout
                         .apply(hidden)
                         .map_or_else(|_| with_side(&layout), |changed| changed.layout);
-                    rig.core.show_edit(edit, step);
+                    rig.core.show_edit(edit, step, Vec::new());
                 }
             }
             Act::EndEdit { late, save } => {

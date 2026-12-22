@@ -11,7 +11,7 @@ use mu_model::{
     Change, Command, Front, Level, Owner, PaneKey, SearchKinds, SendMode, Sent, TabFront, Toward,
 };
 use ratatui::layout::Size;
-use ratatui_textarea::{CursorMove, Input, Key};
+use ratatui_textarea::{CursorMove, Input, Key, TextArea};
 use termina::Event as TermEvent;
 use termina::escape::csi::{Csi, DecPrivateMode, DecPrivateModeCode, Device, Mode};
 use termina::event::{
@@ -91,6 +91,12 @@ pub enum ArrangeAct {
     Hide,
     /// List the blocks that the layout can take.
     Add,
+    /// Rename the pick.
+    Rename,
+    /// Set what the picked output shows.
+    Show,
+    /// Save the layout under another name.
+    SaveAs,
     /// Undo the last change of the mode.
     Undo,
 }
@@ -393,6 +399,18 @@ fn on_paste(model: &mut Model, text: &str) -> Vec<Effect> {
         fit_modal(model);
         return Vec::new();
     }
+    if model.arranges() {
+        // A paste goes to the text line of the mode, and never to an editor behind it.
+        if let Some(line) = model
+            .edits
+            .arrange_mut()
+            .and_then(crate::arrange::Arrange::line_mut)
+        {
+            let first = clean.split('\n').next().unwrap_or_default();
+            line.editor.textarea().insert_str(first);
+        }
+        return Vec::new();
+    }
     model.pose().textarea().insert_str(clean);
     edited(model)
 }
@@ -593,7 +611,7 @@ fn run_key_entry(model: &mut Model, entry: EntryId, key: Option<KeyEvent>) -> Ve
 }
 
 /// The character of `key`, if it is printable with no modifier or with only Shift.
-fn printable(key: &KeyEvent) -> Option<char> {
+pub(crate) fn printable(key: &KeyEvent) -> Option<char> {
     match key.code {
         KeyCode::Char(c) if !c.is_control() && (key.modifiers - Modifiers::SHIFT).is_empty() => {
             Some(c)
@@ -1338,11 +1356,7 @@ fn act(model: &mut Model, action: Action, press: Option<&str>) -> Vec<Effect> {
             Vec::new()
         }
         Action::DeleteToLineStart => {
-            let textarea = model.pose().textarea();
-            // At the start of a line, the delete of the library takes the line break before it.
-            if textarea.cursor().1 > 0 {
-                textarea.delete_line_by_head();
-            }
+            edit_line(model.pose().textarea(), &action);
             Vec::new()
         }
         Action::Undo
@@ -1396,6 +1410,24 @@ fn act(model: &mut Model, action: Action, press: Option<&str>) -> Vec<Effect> {
         }
         // Each other action acts on the view or on the layout.
         _ => act_other(model, &action),
+    }
+}
+
+/// Runs an editor entry that changes only the text on `textarea`: an editor of a layout, or a
+/// text line of arrange mode. Each other action does nothing.
+pub(crate) fn edit_line(textarea: &mut TextArea<'static>, action: &Action) {
+    match action {
+        // At the start of a line, the delete of the library takes the line break before it.
+        Action::DeleteToLineStart if textarea.cursor().1 > 0 => {
+            textarea.delete_line_by_head();
+        }
+        Action::Undo => {
+            textarea.undo();
+        }
+        Action::Redo => {
+            textarea.redo();
+        }
+        _ => {}
     }
 }
 
@@ -1568,7 +1600,7 @@ fn join_lines(model: &mut Model) {
 
 /// `key` as the pose editor reads it. A key that the editor does not know becomes
 /// `Key::Null`, which it ignores.
-fn input_key(key: KeyEvent) -> Input {
+pub(crate) fn input_key(key: KeyEvent) -> Input {
     let key_code = match key.code {
         KeyCode::Char(c) => Key::Char(c),
         KeyCode::Function(n) => Key::F(n),

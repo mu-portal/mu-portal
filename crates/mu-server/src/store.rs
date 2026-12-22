@@ -7,7 +7,9 @@ use std::fmt::{self, Write as _};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, PoisonError};
 
-use mu_config::layout::{BUILT_IN, BuiltIn, Change, DEFAULT_LAYOUT, Layout, LayoutFile};
+use mu_config::layout::{
+    BUILT_IN, BlockId, BuiltIn, Change, DEFAULT_LAYOUT, Layout, LayoutFile, Leftover,
+};
 use mu_config::theme::{THEME_TABLE, Theme};
 use mu_config::{
     Choice, ClientLayer, DeviceName, Echo, FIELD_PATHS, KeyContext, KeyError, KeyTables, KeyValue,
@@ -90,13 +92,59 @@ enum State {
 const NOT_REGULAR: &str = "not a regular file, so the server does not read it";
 
 /// The client part of the store: each entry under `clients/` and what it holds, and the notice
-/// of each bad world file of the last reload, with the store hash of them all.
+/// of each bad world file of the last reload, with the store hash of them all. It also holds the
+/// steps of the saves, which the hash does not count.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ClientPart {
+    /// The saves that the store keeps of each layout name.
+    layout_steps: LayoutSteps,
     store_hash: String,
     entries: BTreeMap<String, SnapEntry>,
     states: BTreeMap<String, State>,
     world_notices: Vec<Notice>,
+}
+
+/// One save of a layout, which the store keeps in memory.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LayoutStep {
+    /// The name of the layout that the save started from.
+    pub started_from: String,
+    /// The version of the file before the save. None for a new file.
+    pub before: Option<LayoutVersion>,
+    /// The version of the file that the save wrote.
+    pub after: LayoutVersion,
+    /// The ids that the save changed, old and new, in their order.
+    pub renames: Vec<(BlockId, BlockId)>,
+}
+
+/// The saves of each layout name, the oldest first.
+type LayoutSteps = BTreeMap<String, Vec<LayoutStep>>;
+
+/// The most saves of one layout that the store keeps.
+const STEPS_MAX: usize = 32;
+
+/// The most renames of one save.
+pub const RENAMES_MAX: usize = 64;
+
+/// Keeps `step` of the layout `name`, and drops the oldest one past [`STEPS_MAX`].
+fn keep_step(steps: &Mutexed, name: &str, step: LayoutStep) {
+    let mut steps = steps.lock().unwrap_or_else(PoisonError::into_inner);
+    let kept = steps.entry(name.to_owned()).or_default();
+    kept.push(step);
+    if kept.len() > STEPS_MAX {
+        kept.remove(0);
+    }
+}
+
+type Mutexed = std::sync::Mutex<LayoutSteps>;
+
+/// What a save says about the change that it saves.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct SaveFrom {
+    /// The name of the layout that the player changed. Empty for the name of the save.
+    pub started_from: String,
+    /// The ids that the change renamed, old and new, in their order.
+    pub renames: Vec<(BlockId, BlockId)>,
 }
 
 /// The configuration of one client.
@@ -128,6 +176,8 @@ pub struct ClientConfig {
     pub layout: LayoutFile,
     /// The version of the file of that layout. None for a built-in layout.
     pub layout_version: Option<LayoutVersion>,
+    /// The saves of that layout that the store keeps, the oldest first.
+    pub layout_steps: Vec<LayoutStep>,
     /// The layout of a world or of a game, for each entry of `[world-layouts]` with a good
     /// layout.
     pub world_layouts: Vec<NamedLayout>,
@@ -175,6 +225,8 @@ pub struct NamedLayout {
     pub built_in: bool,
     /// The version of the layout file. None for a built-in layout.
     pub version: Option<LayoutVersion>,
+    /// The saves of this layout that the store keeps, the oldest first.
+    pub steps: Vec<LayoutStep>,
 }
 
 /// The version of a layout file, which comes from its bytes alone. Two files with the same bytes
@@ -540,6 +592,7 @@ impl ClientPart {
             entries,
             states,
             world_notices: Vec::new(),
+            layout_steps: LayoutSteps::new(),
         };
         part.rehash();
         part
@@ -562,6 +615,17 @@ impl ClientPart {
             }
         }
         self
+    }
+
+    /// The same part with the saves of the layouts that the store keeps.
+    fn with_layout_steps(mut self, steps: LayoutSteps) -> Self {
+        self.layout_steps = steps;
+        self
+    }
+
+    /// The saves of the layout `name`.
+    fn steps_of(&self, name: &str) -> Vec<LayoutStep> {
+        self.layout_steps.get(name).cloned().unwrap_or_default()
     }
 
     /// The same part with `notices` for the bad world files, which each client gets.
@@ -643,6 +707,7 @@ impl ClientPart {
             .filter_map(|name| {
                 let (plan, version) = self.layout_named(name)?;
                 Some(NamedLayout {
+                    steps: self.steps_of(name),
                     key: None,
                     name: name.to_owned(),
                     plan,
@@ -704,6 +769,7 @@ impl ClientPart {
             let path = keyed_path(WORLD_LAYOUTS_TABLE, &key);
             if let Some((plan, version)) = self.layout_named(&entry) {
                 worlds.push(NamedLayout {
+                    steps: self.steps_of(&entry),
                     key: Some(key),
                     name: entry,
                     plan,
@@ -821,6 +887,7 @@ impl ClientPart {
             completion_bindings: keys.completion.into_iter().collect(),
             arrange_bindings: keys.arrange.into_iter().collect(),
             shadowed_keys,
+            layout_steps: self.steps_of(&chosen.name),
             layout_name: chosen.name,
             layout: chosen.plan,
             layout_version: chosen.version,
@@ -1201,6 +1268,8 @@ pub struct Store {
     fake_worlds: BTreeSet<WorldId>,
     server_check: ServerCheck,
     report: NoticeSink,
+    /// The saves of the layouts since the start. Only a holder of the `reload` lock changes it.
+    layout_steps: Arc<Mutexed>,
     /// The steps of the migration: the ones that `migrate` runs, and whose old forms a notice
     /// names.
     steps: &'static [Step],
@@ -1263,6 +1332,7 @@ impl Store {
             fake_worlds: BTreeSet::new(),
             server_check,
             report,
+            layout_steps: Arc::default(),
             steps,
         };
         Ok(Opened {
@@ -1597,17 +1667,22 @@ impl Store {
         if let Err(error) = (self.server_check)(snapshot.server_file()) {
             notices.push(Notice::whole(mu_core::world::SERVER_FILE, &error));
         }
+        let layout_steps = self
+            .layout_steps
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone();
         let part = ClientPart::new(snapshot)
+            .with_layout_steps(layout_steps)
             .with_old_forms(self.steps)
             .with_world_notices(world_notices);
         notices.extend(part.notices());
+        // The hash does not count the layout steps. So the part goes in place each time, and only
+        // another hash wakes the watchers.
         self.client.send_if_modified(|current| {
-            if current.store_hash == part.store_hash {
-                false
-            } else {
-                *current = Arc::new(part);
-                true
-            }
+            let changed = current.store_hash != part.store_hash;
+            *current = Arc::new(part);
+            changed
         });
         Reloaded {
             notices,
@@ -1712,8 +1787,11 @@ pub struct Edited {
     pub plan: LayoutFile,
     /// Whether mu wrote the whole plan again.
     pub rewritten: bool,
-    /// The version of the file that the edit wrote.
-    pub version: LayoutVersion,
+    /// What a rename did with a leftover table.
+    pub leftover: Option<Leftover>,
+    /// The version of the file that the edit wrote, or of the file that it left as it is. None
+    /// for a built-in layout that the edit left as it is.
+    pub version: Option<LayoutVersion>,
 }
 
 /// Makes the directories of the client configuration under `root`.
@@ -1967,7 +2045,13 @@ impl Store {
         base: Option<LayoutVersion>,
         device: Option<&str>,
         key: Option<&str>,
+        from: SaveFrom,
     ) -> Result<LayoutVersion, WriteError> {
+        if from.renames.len() > RENAMES_MAX {
+            return Err(WriteError::Refused(format!(
+                "a save has at most {RENAMES_MAX} renames"
+            )));
+        }
         let name = LayoutName::new(name).map_err(|error| refused(&error))?;
         // The file holds the layout as mu writes it, not the text of the request.
         let layout =
@@ -1982,12 +2066,25 @@ impl Store {
                 "a key needs a device: the entry of a key is in the layer of a device".to_owned(),
             ));
         }
+        let steps = Arc::clone(&self.layout_steps);
         self.write(move |root, part| {
             // Each check runs before the first write.
             let chosen = device
                 .map(|device| choice_edit(root, part, &device, &choice, Some(name.as_str())))
                 .transpose()?;
             let version = put_layout(root, &name, &layout, base.as_ref())?;
+            let started_from = if from.started_from.is_empty() {
+                name.as_str().to_owned()
+            } else {
+                from.started_from
+            };
+            let step = LayoutStep {
+                started_from,
+                before: base,
+                after: version.clone(),
+                renames: from.renames,
+            };
+            keep_step(&steps, name.as_str(), step);
             if let Some(edit) = chosen {
                 edit.write_after(root, &layout_path(name.as_str()))?;
             }
@@ -2032,7 +2129,8 @@ impl Store {
     /// Applies `change` to the layout `name`, as its file is now, and saves the result. A change of
     /// a built-in layout needs `device`: it saves a new layout, and the choice of that device then
     /// names it. If a layout file has the name of the new layout, only `replace` writes over it.
-    /// With `world`, the choice is the one that gives the layout of that world.
+    /// With `world`, the choice is the one that gives the layout of that world. A rename to the
+    /// same name writes nothing and needs no device.
     ///
     /// # Errors
     ///
@@ -2055,7 +2153,14 @@ impl Store {
             .transpose()
             .map_err(|error| refused(&error))?;
         let name = name.to_owned();
+        let steps = Arc::clone(&self.layout_steps);
         self.write(move |root, part| {
+            // A rename to the name that the block has changes nothing, so it writes nothing.
+            let same = matches!(&change, Change::Rename(old, new) if old == new);
+            let renames = match &change {
+                Change::Rename(old, new) if old != new => vec![(old.clone(), new.clone())],
+                _ => Vec::new(),
+            };
             let (layout, version) = match BuiltIn::named(&name) {
                 Some(built_in) => {
                     let layout = Layout::from_file(&built_in.file());
@@ -2067,6 +2172,15 @@ impl Store {
             };
             let built_in = version.is_none();
             let changed = layout.apply(change).map_err(|error| refused(&error))?;
+            if same {
+                return Ok(Edited {
+                    name,
+                    plan: changed.layout.file(),
+                    rewritten: false,
+                    leftover: None,
+                    version,
+                });
+            }
             let entries: BTreeMap<String, String> = match &device {
                 Some(device) if built_in => part
                     .resolve(Kind::Tui, Os::current(), device)
@@ -2100,6 +2214,13 @@ impl Store {
                 SaveTarget::Same(_) => version,
             };
             let version = put_layout(root, target.name(), &changed.layout, base.as_ref())?;
+            let step = LayoutStep {
+                started_from: name.clone(),
+                before: base,
+                after: version.clone(),
+                renames,
+            };
+            keep_step(&steps, target.name().as_str(), step);
             if let Some(edit) = chosen {
                 edit.write_after(root, &layout_path(target.name().as_str()))?;
             }
@@ -2108,7 +2229,8 @@ impl Store {
                 name: saved,
                 plan: changed.layout.file(),
                 rewritten: changed.rewritten,
-                version,
+                leftover: changed.leftover,
+                version: Some(version),
             })
         })
         .await

@@ -139,6 +139,13 @@ pub const SHARED_ENTRIES: &[SharedEntry] = &[
         |text| Command::PaneSize(text.unwrap_or_default()),
     ),
     with_arg(
+        "block-rename",
+        "rename a block: its id, then the new name",
+        ArgKind::Block,
+        true,
+        |text| Command::BlockRename(text.unwrap_or_default()),
+    ),
+    with_arg(
         "output-set",
         "an output: its id, then show, omit, worlds or group, then its value",
         ArgKind::Text,
@@ -315,6 +322,7 @@ impl Needs {
             Command::Place(_)
             | Command::PaneHide(_)
             | Command::PaneSize(_)
+            | Command::BlockRename(_)
             | Command::LayoutInsert(_)
             | Command::LayoutDelete(_)
             | Command::LayoutEdit(_)
@@ -532,6 +540,7 @@ impl State {
             Command::Place(sentence) => self.place(&sentence),
             Command::PaneHide(id) => self.pane_hide(&id),
             Command::PaneSize(text) => self.pane_size(&text),
+            Command::BlockRename(text) => self.block_rename(&text),
             Command::Output(text) => self.output(&text),
             Command::Quiet(text) => self.quiet(text.as_deref()),
             Command::PaneNext => self.pane_next(),

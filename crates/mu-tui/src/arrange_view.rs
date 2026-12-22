@@ -5,7 +5,7 @@
 use std::ops::Range;
 
 use mu_config::KeyContext;
-use mu_config::layout::{Area, Block, BlockId, Layout, Place, Placed, Side, Solved};
+use mu_config::layout::{Area, Block, BlockId, BlockKind, Layout, Place, Placed, Side, Solved};
 use mu_config::theme::Part;
 use unicode_width::UnicodeWidthStr;
 
@@ -337,8 +337,17 @@ impl Row {
     }
 }
 
+/// The key name as the last row shows it: the character for `plus` and `period`.
+pub(crate) fn shown_key(name: String) -> String {
+    match name.as_str() {
+        "plus" => "+".to_owned(),
+        "period" => ".".to_owned(),
+        _ => name,
+    }
+}
+
 /// The part of the entries `entries`, each with what it runs: the first key of each entry, or
-/// else its first wheel step, and then `word`. A plain `plus` shows as `+`. `None` if no entry
+/// else its first wheel step, and then `word`. `None` if no entry
 /// has a key or a wheel step.
 fn part_of(
     keymap: &Keymap,
@@ -351,7 +360,7 @@ fn part_of(
         .filter_map(|(entry, act)| {
             let name = first_key(keymap, entry)?;
             Some(RowKey {
-                text: if name == "plus" { "+".to_owned() } else { name },
+                text: shown_key(name),
                 act: Some(*act),
                 columns: 0..0,
             })
@@ -450,10 +459,16 @@ fn row_parts(scene: &Scene, order: &[Block]) -> (String, Vec<Option<RowPart>>) {
             mode.undoes()
                 .then(|| part_of(keymap, &undo, "undo", false))
                 .flatten(),
+            part_of(
+                keymap,
+                &[("arrange-save-as", ArrangeAct::SaveAs)],
+                "save as",
+                false,
+            ),
             part_of(keymap, &[("arrange-save", ArrangeAct::Save)], "save", true),
             cancel_part(keymap, "cancel"),
         ];
-        return ("ARRANGE".to_owned(), parts);
+        return (format!("ARRANGE {}", scene.name), parts);
     };
     let picked = match pick {
         Pick::Shown(id) => named(mark(id), id.as_str()),
@@ -478,7 +493,13 @@ fn row_parts(scene: &Scene, order: &[Block]) -> (String, Vec<Option<RowPart>>) {
     }
     let parts = match pick {
         Pick::New(..) => vec![onto, drop],
-        Pick::Shown(_) => {
+        Pick::Shown(id) => {
+            let output = scene.layout.holds(BlockKind::Output, id);
+            let shows = output.then(|| {
+                let entries = [("arrange-show", ArrangeAct::Show)];
+                part_of(keymap, &entries, "shows", false)
+            });
+            let shows = shows.flatten();
             let sizes = [
                 ("arrange-shrink", ArrangeAct::Shrink),
                 ("arrange-grow", ArrangeAct::Grow),
@@ -486,6 +507,13 @@ fn row_parts(scene: &Scene, order: &[Block]) -> (String, Vec<Option<RowPart>>) {
             vec![
                 part_of(keymap, &MOVES, "move", false),
                 onto,
+                part_of(
+                    keymap,
+                    &[("arrange-rename", ArrangeAct::Rename)],
+                    "name",
+                    false,
+                ),
+                shows,
                 part_of(keymap, &sizes, "size", false),
                 part_of(keymap, &[("arrange-hide", ArrangeAct::Hide)], "hide", false),
                 drop,
@@ -498,6 +526,20 @@ fn row_parts(scene: &Scene, order: &[Block]) -> (String, Vec<Option<RowPart>>) {
 /// The last row of `scene`. `label_part` is the part of the theme under its label. While the
 /// row is wider than the screen, the fit drops the last part that can go.
 fn row_of(scene: &Scene, order: &[Block], label_part: Part) -> Row {
+    // The text line takes the row. Its text is drawn after the label.
+    if let Some(line) = scene.mode.line() {
+        let mut label = line.kind.label();
+        // A long id gets shorter, so the text keeps columns.
+        let needed = columns_of(&label).saturating_add(LINE_ROOM);
+        shorten(&mut label, needed, scene.screen.0);
+        return Row {
+            label,
+            label_part,
+            parts: Vec::new(),
+            dropped: Vec::new(),
+            reason: None,
+        };
+    }
     if let Some(reason) = scene.mode.message() {
         return Row {
             label: String::new(),
@@ -507,16 +549,10 @@ fn row_of(scene: &Scene, order: &[Block], label_part: Part) -> Row {
             reason: Some(reason.to_owned()),
         };
     }
-    let (label, parts) = row_parts(scene, order);
+    let (mut label, parts) = row_parts(scene, order);
     let mut parts: Vec<RowPart> = parts.into_iter().flatten().collect();
+    let dropped = fit(scene, &mut label, &mut parts);
     let label_width = columns_of(&label);
-    let mut dropped = Vec::new();
-    while row_width(label_width, &parts) > scene.screen.0 {
-        let Some(last) = parts.iter().rposition(|part| !part.keep) else {
-            break;
-        };
-        dropped.push(parts.remove(last));
-    }
     let mut column = label_width.saturating_add(2);
     for (at, part) in parts.iter_mut().enumerate() {
         let gap = if at == 0 { 1 } else { columns_of(SEPARATOR) };
@@ -537,6 +573,72 @@ fn row_of(scene: &Scene, order: &[Block], label_part: Part) -> Row {
         dropped,
         reason: None,
     }
+}
+
+/// The columns that the label of the text line leaves for its text.
+const LINE_ROOM: u16 = 16;
+
+/// Drops parts of the last row until it fits the screen, and gives them in that order. With no
+/// pick, the undo part goes first and the name of the layout second. With a pick, `mark onto`
+/// goes first. After that, the last part that can go goes first. If no part can go, the ids of the
+/// label get shorter.
+fn fit(scene: &Scene, label: &mut String, parts: &mut Vec<RowPart>) -> Vec<RowPart> {
+    let undo = |part: &RowPart| part.act == Some(ArrangeAct::Undo);
+    let onto = |part: &RowPart| part.word == "onto";
+    let mut named = scene.mode.picked().is_none() && !scene.mode.adding();
+    let mut dropped = Vec::new();
+    while row_width(columns_of(label), parts.iter()) > scene.screen.0 {
+        let first = parts.iter().position(|part| undo(part) || onto(part));
+        let at = match first {
+            Some(at) => at,
+            None if named => {
+                named = false;
+                "ARRANGE".clone_into(label);
+                continue;
+            }
+            None => match parts.iter().rposition(|part| !part.keep) {
+                Some(at) => at,
+                None => break,
+            },
+        };
+        dropped.push(parts.remove(at));
+    }
+    shorten(
+        label,
+        row_width(columns_of(label), parts.iter()),
+        scene.screen.0,
+    );
+    dropped
+}
+
+/// Cuts the longest words of `label`, most often the ids, until a row of `width` columns fits
+/// `screen` columns. Each word that it cuts ends with `…`.
+fn shorten(label: &mut String, width: u16, screen: u16) {
+    let mut over = width.saturating_sub(screen);
+    let mut words: Vec<(String, bool)> = label
+        .split(' ')
+        .map(|word| (word.to_owned(), false))
+        .collect();
+    while over > 0 {
+        let longest = words
+            .iter_mut()
+            .max_by_key(|(word, cut)| columns_of(word) + u16::from(*cut));
+        let Some((word, cut)) = longest.filter(|(word, _)| word.chars().count() > 2) else {
+            break;
+        };
+        word.pop();
+        // The first cut of a word takes one more character, for the column of the `…`.
+        if !*cut {
+            word.pop();
+            *cut = true;
+        }
+        over -= 1;
+    }
+    *label = words
+        .into_iter()
+        .map(|(word, cut)| if cut { word + "…" } else { word })
+        .collect::<Vec<_>>()
+        .join(" ");
 }
 
 /// Each element of arrange mode on the screen.
@@ -798,6 +900,8 @@ pub(crate) struct Scene<'a> {
     pub(crate) solved: &'a Solved,
     /// The layout on the screen.
     pub(crate) layout: &'a Layout,
+    /// The name of the layout.
+    pub(crate) name: &'a str,
     /// The state of the mode.
     pub(crate) mode: &'a Arrange,
     /// The arrange keymap.
@@ -938,6 +1042,7 @@ pub fn overlay(model: &Model) -> Option<Overlay> {
     Some(build(&Scene {
         solved: &solved,
         layout: model.layout(),
+        name: &model.seen.layout.name,
         mode,
         keymap: model.keys.keymap(KeyContext::Arrange),
         screen: model.screen.unwrap_or_default(),

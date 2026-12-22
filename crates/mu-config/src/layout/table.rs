@@ -146,7 +146,7 @@ impl OutputTable {
     pub fn takes(&self, id: &BlockId, name: &StreamName) -> bool {
         match &self.show {
             Some(show) => show.matches(name),
-            None => name.as_str() == id.as_str() || id.as_str() == MAIN && name.as_str() == NOTICES,
+            None => default_streams(id).contains(&name.as_str()),
         }
     }
 
@@ -190,6 +190,15 @@ impl OutputTable {
             lines.push(format!("group = \"{}\"", group.as_str()));
         }
         lines
+    }
+}
+
+/// The streams that an output with the id `id` and no `show` shows.
+pub(super) fn default_streams(id: &BlockId) -> Vec<&str> {
+    if id.as_str() == MAIN {
+        vec![MAIN, NOTICES]
+    } else {
+        vec![id.as_str()]
     }
 }
 

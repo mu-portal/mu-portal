@@ -13,8 +13,8 @@ use mu_config::{DeviceName, Echo, Kind, Os};
 use mu_core::world::{DirSnapshot, SnapEntry};
 use mu_server::service::add_request;
 use mu_server::store::{
-    AddWorld, ClientConfig, ClientPart, ConflictKind, Content, LayoutVersion, Store, WriteError,
-    framed,
+    AddWorld, ClientConfig, ClientPart, ConflictKind, Content, LayoutVersion, SaveFrom, Store,
+    WriteError, framed,
 };
 use proptest::prelude::*;
 
@@ -754,6 +754,7 @@ async fn a_refused_save_writes_no_layout_file() {
             None,
             Some("laptop"),
             None,
+            SaveFrom::default(),
         )
         .await
         .expect_err("the device layer is bad")
@@ -769,7 +770,14 @@ async fn a_refused_save_keeps_the_old_layout_file() {
     write(dir.path(), "clients/devices/laptop.toml", BAD_LAYER);
     let plan = lines_of(&["output", "editor below main"]);
     let error = store
-        .save_layout("mine", plan, Some(version), Some("laptop"), None)
+        .save_layout(
+            "mine",
+            plan,
+            Some(version),
+            Some("laptop"),
+            None,
+            SaveFrom::default(),
+        )
         .await
         .expect_err("the device layer is bad")
         .to_string();
@@ -840,6 +848,7 @@ async fn a_device_file_that_the_server_cannot_read_writes_no_layout_file() {
             None,
             Some("laptop"),
             None,
+            SaveFrom::default(),
         )
         .await
         .expect_err("the device file is a directory");
@@ -857,6 +866,7 @@ async fn a_save_stores_the_lines_as_mu_writes_them() {
             None,
             None,
             None,
+            SaveFrom::default(),
         )
         .await
         .expect("the save");
@@ -872,7 +882,14 @@ async fn a_line_over_256_characters_is_refused() {
     let long = format!("editor{}", " ".repeat(251));
     assert_eq!(long.chars().count(), 257);
     let error = store
-        .save_layout("mine", lines_of(&[&long]), None, None, None)
+        .save_layout(
+            "mine",
+            lines_of(&[&long]),
+            None,
+            None,
+            None,
+            SaveFrom::default(),
+        )
         .await
         .expect_err("a long line")
         .to_string();
@@ -1005,6 +1022,7 @@ async fn a_save_that_makes_a_good_layer_bad_writes_no_layout_file() {
             None,
             Some("laptop"),
             None,
+            SaveFrom::default(),
         )
         .await
         .expect_err("the edited text is a bad layer");
@@ -1058,6 +1076,7 @@ async fn a_link_to_a_directory_is_not_written() {
             None,
             None,
             None,
+            SaveFrom::default(),
         )
         .await
         .expect_err("a link to a directory")
@@ -1090,6 +1109,7 @@ async fn a_link_to_nothing_is_not_written() {
             None,
             None,
             None,
+            SaveFrom::default(),
         )
         .await
         .expect_err("a link to nothing")
@@ -1110,7 +1130,14 @@ async fn save_mine(
     base: Option<LayoutVersion>,
 ) -> Result<LayoutVersion, WriteError> {
     store
-        .save_layout("mine", lines_of(lines), base, None, None)
+        .save_layout(
+            "mine",
+            lines_of(lines),
+            base,
+            None,
+            None,
+            SaveFrom::default(),
+        )
         .await
 }
 
@@ -1208,7 +1235,14 @@ async fn a_save_of_a_gone_layout_is_refused() {
 async fn a_refused_version_leaves_the_device_file() {
     let (dir, store, _) = with_mine("place = [\"editor\"]\n").await;
     let refused = store
-        .save_layout("mine", lines_of(TWO_LINES), None, Some("laptop"), None)
+        .save_layout(
+            "mine",
+            lines_of(TWO_LINES),
+            None,
+            Some("laptop"),
+            None,
+            SaveFrom::default(),
+        )
         .await;
     assert!(matches!(conflict(refused), ConflictKind::Exists(_)));
     assert!(!dir.path().join("clients/devices/laptop.toml").exists());
@@ -1293,6 +1327,7 @@ async fn a_write_whose_caller_goes_away_still_ends_with_a_reload() {
             None,
             None,
             None,
+            SaveFrom::default(),
         );
         tokio::pin!(save);
         // One poll starts the write. The caller then drops the call, as a call with a

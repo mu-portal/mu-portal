@@ -2,13 +2,19 @@
 //! `[world-layouts]`, and the blocks in front of the stacks. It does not know the focus, so a
 //! method about the layout of one world takes that world as an argument.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, VecDeque};
 
 use mu_client::LayoutVersion;
-use mu_config::layout::{BUILT_IN, Block, BlockId, BuiltIn, DEFAULT_LAYOUT, Layout, LayoutFile};
+use mu_config::layout::{
+    BUILT_IN, Block, BlockId, BlockKind, BuiltIn, DEFAULT_LAYOUT, Layout, LayoutFile,
+};
 use mu_config::{Choice, WorldId, layout_for};
 
-use crate::edge::{EditId, EditInfo, EditKind, Front, LayoutId};
+use crate::edge::{EditId, EditInfo, EditKind, Front, LayoutId, Owner, PaneKey, PaneSwap};
+use crate::state::renames::{Rename, between, swapped};
+
+/// The most swaps that the set keeps for the clients.
+const SWAPS_MAX: usize = 256;
 
 /// The plan of the default layout if the built-in default does not build. Its quiet stream is
 /// `sent`.
@@ -41,8 +47,20 @@ pub(crate) struct LayoutSet {
     /// The version of the file of each layout, by its name. It stands for the content that the
     /// last configuration or the last save of this client gave.
     versions: HashMap<String, LayoutVersion>,
+    /// The version of each layout that the panes of each owner last followed. An owner that
+    /// shows another layout for a while keeps it, so it still takes the renames since then.
+    followed: HashMap<(Owner, String), LayoutVersion>,
     /// The block that shows in each stack of blocks, by the first block of the stack.
     fronts: HashMap<BlockId, BlockId>,
+    /// The renames that the screen holds of each layout, by its name, and that the server did not
+    /// take yet, the oldest first.
+    ahead: HashMap<String, Vec<Rename>>,
+    /// The renames of `ahead` that came to the panes of each owner.
+    swapped_ahead: Vec<Swapped>,
+    /// The count of the renames of each layout that the server took.
+    taken: HashMap<String, usize>,
+    /// The last swaps of panes, the oldest first.
+    swaps: VecDeque<PaneSwap>,
     /// The names of the layouts that the server knows, or the built-in names before the first
     /// list of them.
     names: Vec<String>,
@@ -57,17 +75,33 @@ pub(crate) struct LayoutSet {
     last_id: LayoutId,
 }
 
+/// A rename that came to the panes of `owner` and that the server does not have yet.
+#[derive(Debug)]
+struct Swapped {
+    owner: Owner,
+    name: String,
+    /// The place of the rename in all renames of the layout `name`, from the first one.
+    number: usize,
+    rename: Rename,
+    /// Whether the panes swapped. If not, the block joined a pane.
+    moved: bool,
+}
+
 /// An edit of the layout on the screen.
 #[derive(Debug)]
 struct Edit {
     info: EditInfo,
     /// The layout from before the edit, or the one of the last save while the edit runs.
     before: Layout,
+    /// The renames from the layout at the start of the edit to the one on the screen.
+    shown: Vec<Rename>,
+    /// The renames from the layout at the start of the edit to [`Self::before`].
+    kept: Vec<Rename>,
 }
 
 /// The layout of the field `layout`, and the layouts of the entries of `[world-layouts]`.
 #[derive(Clone, Debug)]
-struct Layouts {
+pub(crate) struct Layouts {
     /// The name of the layout of the field `layout`.
     name: String,
     /// The layout of the field `layout`.
@@ -99,6 +133,31 @@ impl Layouts {
     fn choice(&self, world: Option<&str>) -> Choice {
         let world = world.and_then(|id| id.parse::<WorldId>().ok());
         layout_for(world.as_ref(), &self.worlds)
+    }
+
+    /// The name and the layout of the field `layout` and of each entry.
+    fn all(&self) -> impl Iterator<Item = (&str, &Layout)> {
+        let entries = self.worlds.values();
+        std::iter::once((self.name.as_str(), &self.layout))
+            .chain(entries.map(|(name, layout)| (name.as_str(), layout)))
+    }
+
+    /// The names of the layouts in use that have an output with the list of worlds `worlds`,
+    /// each one time.
+    fn names_with(&self, worlds: &[String]) -> Vec<&str> {
+        let mut names: Vec<&str> = self
+            .all()
+            .filter(|(_, layout)| {
+                layout.outputs().values().any(|table| {
+                    let shared = table.worlds.as_ref();
+                    shared.is_some_and(|shared| shared.to_texts() == worlds)
+                })
+            })
+            .map(|(name, _)| name)
+            .collect();
+        names.sort_unstable();
+        names.dedup();
+        names
     }
 
     /// Gives `layout` with the name `name` to `choice`.
@@ -134,7 +193,12 @@ impl LayoutSet {
             used: Layouts::default(),
             served: None,
             versions: HashMap::new(),
+            followed: HashMap::new(),
             fronts: HashMap::new(),
+            ahead: HashMap::new(),
+            swapped_ahead: Vec::new(),
+            taken: HashMap::new(),
+            swaps: VecDeque::new(),
             names: BUILT_IN.iter().map(|each| each.name.to_owned()).collect(),
             edit: None,
             last_edit: EditId::NONE,
@@ -152,6 +216,66 @@ impl LayoutSet {
     /// The name of the layout of `world`.
     pub(crate) fn name_of(&self, world: Option<&str>) -> &str {
         self.used.of(world).0
+    }
+
+    /// Whether a layout in use other than `name` has the output `id` with the list of worlds
+    /// `worlds`.
+    pub(crate) fn another_has(&self, name: &str, worlds: &[String], id: &BlockId) -> bool {
+        self.used.all().any(|(each, layout)| {
+            let shared = layout.table(id).worlds;
+            each != name
+                && layout.holds(BlockKind::Output, id)
+                && shared.is_some_and(|shared| shared.to_texts() == worlds)
+        })
+    }
+
+    /// The names of the layouts that share the panes of the list of worlds `worlds`.
+    pub(crate) fn names_with(&self, worlds: &[String]) -> Vec<&str> {
+        self.used.names_with(worlds)
+    }
+
+    /// The layouts in use.
+    pub(crate) fn clone_used(&self) -> Layouts {
+        self.used.clone()
+    }
+
+    /// Puts `used` in place of the layouts in use.
+    pub(crate) fn put_used(&mut self, used: Layouts) {
+        self.used = used;
+    }
+
+    /// The version of the file of each layout, by its name.
+    pub(crate) const fn versions(&self) -> &HashMap<String, LayoutVersion> {
+        &self.versions
+    }
+
+    /// The version of the layout `name` that the panes of `owner` last followed.
+    pub(crate) fn followed(&self, owner: &Owner, name: &str) -> Option<&LayoutVersion> {
+        self.followed.get(&(owner.clone(), name.to_owned()))
+    }
+
+    /// Records that the panes of `owner` followed the version of the layout `name`.
+    pub(crate) fn follow(&mut self, owner: &Owner, name: &str) {
+        let key = (owner.clone(), name.to_owned());
+        match self.versions.get(name) {
+            Some(version) => self.followed.insert(key, version.clone()),
+            None => self.followed.remove(&key),
+        };
+    }
+
+    /// [`Self::follow`] for an owner with no record of the layout `name`.
+    pub(crate) fn follow_first(&mut self, owner: &Owner, name: &str) {
+        if self.followed(owner, name).is_none() {
+            self.follow(owner, name);
+        }
+    }
+
+    /// The owners whose panes took a rename of the layout `name` that the server does not have.
+    pub(crate) fn swapped_owners(&self, name: &str) -> impl Iterator<Item = Owner> {
+        let records = self.swapped_ahead.iter();
+        records
+            .filter(move |each| each.name == name)
+            .map(|each| each.owner.clone())
     }
 
     /// The id of the layout of `world`, which is on the screen. It is a new one if the name or the
@@ -307,6 +431,8 @@ impl LayoutSet {
         self.edit = Some(Edit {
             info: EditInfo { id, kind },
             before: self.of(world).clone(),
+            shown: Vec::new(),
+            kept: Vec::new(),
         });
         Some(id)
     }
@@ -317,6 +443,129 @@ impl LayoutSet {
         if self.edit().is_some_and(|edit| edit.id == id) {
             self.show(world, layout);
         }
+    }
+
+    /// Takes `renames`, those from the start of the edit `id` to its next step, and gives the ones
+    /// from its last step to that one. None with another edit, or with none.
+    pub(crate) fn edit_step(&mut self, id: EditId, renames: Vec<Rename>) -> Option<Vec<Rename>> {
+        let edit = self.edit.as_mut().filter(|edit| edit.info.id == id)?;
+        let step = between(&edit.shown, &renames);
+        edit.shown = renames;
+        Some(step)
+    }
+
+    /// The renames that [`Self::drop_edit`] takes back.
+    pub(crate) fn edit_back(&self) -> Vec<Rename> {
+        let edit = self.edit.as_ref();
+        edit.map_or_else(Vec::new, |edit| between(&edit.shown, &edit.kept))
+    }
+
+    /// The renames of the layout `name` that the server did not take yet.
+    pub(crate) fn ahead(&self, name: &str) -> &[Rename] {
+        self.ahead.get(name).map_or(&[], Vec::as_slice)
+    }
+
+    /// Adds `renames` of the layout `name`, which the screen holds now.
+    pub(crate) fn add_ahead(&mut self, name: &str, renames: &[Rename]) {
+        if !renames.is_empty() {
+            self.ahead
+                .entry(name.to_owned())
+                .or_default()
+                .extend_from_slice(renames);
+        }
+    }
+
+    pub(crate) fn took_renames(&mut self, name: &str, count: usize) {
+        let Some(renames) = self.ahead.get_mut(name) else {
+            return;
+        };
+        let count = count.min(renames.len());
+        renames.drain(..count);
+        let taken = self.taken.entry(name.to_owned()).or_default();
+        *taken += count;
+        self.swapped_ahead
+            .retain(|each| each.name != name || each.number >= *taken);
+    }
+
+    /// The place of the first of the last `count` renames of the layout `name` that the server does
+    /// not have yet, in all renames of that layout.
+    pub(crate) fn first_ahead(&self, name: &str, count: usize) -> usize {
+        let taken = self.taken.get(name).copied().unwrap_or_default();
+        taken + self.ahead(name).len().saturating_sub(count)
+    }
+
+    /// Records that the rename `rename` with the place `number` of the layout `name` came to the
+    /// panes of `owner`, and whether they swapped.
+    pub(crate) fn record_ahead(
+        &mut self,
+        owner: &Owner,
+        name: &str,
+        number: usize,
+        rename: &Rename,
+        swapped: bool,
+    ) {
+        self.swapped_ahead.push(Swapped {
+            owner: owner.clone(),
+            name: name.to_owned(),
+            number,
+            rename: rename.clone(),
+            moved: swapped,
+        });
+    }
+
+    /// Whether the panes of `owner` swapped for the last rename of the layout `name` that the one
+    /// from `old` to `new` takes back, or none if it takes back no rename of [`Self::ahead`].
+    pub(crate) fn swapped_back(
+        &self,
+        owner: &Owner,
+        name: &str,
+        old: &BlockId,
+        new: &BlockId,
+    ) -> Option<bool> {
+        let taken_back = self.swapped_ahead.iter().rev().find(|each| {
+            each.owner == *owner
+                && each.name == name
+                && (&each.rename.1, &each.rename.0) == (old, new)
+        });
+        taken_back.map(|each| each.moved)
+    }
+
+    /// Forgets each rename that the server does not have, and gives those that the panes of
+    /// each owner took, in their order.
+    pub(crate) fn drop_ahead(&mut self) -> Vec<(Owner, Vec<Rename>)> {
+        self.ahead.clear();
+        let mut owners: Vec<(Owner, Vec<Rename>)> = Vec::new();
+        let records = std::mem::take(&mut self.swapped_ahead);
+        for each in records.into_iter().filter(|each| each.moved) {
+            match owners.iter_mut().find(|(owner, _)| *owner == each.owner) {
+                Some((_, renames)) => renames.push(each.rename),
+                None => owners.push((each.owner, vec![each.rename])),
+            }
+        }
+        owners
+    }
+
+    /// Exchanges `old` and `new` in the blocks in front of the stacks.
+    pub(crate) fn swap_fronts(&mut self, old: &BlockId, new: &BlockId) {
+        let moved = |id: BlockId| swapped(&id, old, new).cloned().unwrap_or(id);
+        self.fronts = std::mem::take(&mut self.fronts)
+            .into_iter()
+            .map(|(stack, shown)| (moved(stack), moved(shown)))
+            .collect();
+    }
+
+    /// Keeps a swap of the keys `from` and `to` for the clients.
+    pub(crate) fn record_swap(&mut self, from: PaneKey, to: PaneKey) {
+        let number = self.swaps.back().map_or(0, |last| last.number) + 1;
+        self.swaps.push_back(PaneSwap { number, from, to });
+        if self.swaps.len() > SWAPS_MAX {
+            self.swaps.pop_front();
+        }
+    }
+
+    /// The last swaps of panes, the oldest first.
+    pub(crate) fn swaps(&self) -> Vec<PaneSwap> {
+        self.swaps.iter().cloned().collect()
     }
 
     /// Ends the edit that runs and leaves its layout. The result is whether the layout changed.
@@ -330,6 +579,7 @@ impl LayoutSet {
     pub(crate) fn save_in_edit(&mut self, layout: Layout) {
         if let Some(edit) = &mut self.edit {
             edit.before = layout;
+            edit.kept.clone_from(&edit.shown);
         }
     }
 

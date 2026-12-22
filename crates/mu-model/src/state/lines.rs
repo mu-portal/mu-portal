@@ -7,9 +7,12 @@
 use std::collections::{HashMap, VecDeque};
 use std::sync::Arc;
 
+use mu_config::layout::BlockId;
+
 use crate::edge::{
     Bounds, Line, LineKind, Owner, Page, PaneId, PaneKey, StyleRun, StyledText, TextStyle,
 };
+use crate::state::renames::swapped;
 use crate::text::clean_styled;
 
 #[cfg(test)]
@@ -291,6 +294,22 @@ impl Panes {
         if let Some(pane) = self.panes.get_mut(id.index()).and_then(Option::take) {
             self.ids.remove(&pane.key);
         }
+    }
+
+    /// Exchanges the keys of the panes of `owner` with the ids `old` and `new`, tabs too.
+    pub(crate) fn swap(&mut self, owner: &Owner, old: &BlockId, new: &BlockId) {
+        let mut moved = Vec::new();
+        for (index, pane) in self.panes.iter_mut().enumerate() {
+            let Some(pane) = pane.as_mut().filter(|pane| pane.key.owner == *owner) else {
+                continue;
+            };
+            if let Some(id) = swapped(&pane.key.id, old, new) {
+                self.ids.remove(&pane.key);
+                pane.key.id = id.clone();
+                moved.push((pane.key.clone(), PaneId::at(index)));
+            }
+        }
+        self.ids.extend(moved);
     }
 
     /// The id of the pane of `key`, or none for a pane that does not exist yet.

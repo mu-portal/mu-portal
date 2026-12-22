@@ -78,7 +78,7 @@ views {
   dynamic view layoutSave {
     title 'A save of the layout'
     description 'A change of the layout in the client goes to the server, which writes the file if it still holds the version that the change started from. Each attached client gets the result.'
-    player -> mu.terminal.loop 'a command, a drag or Enter in arrange mode'
+    player -> mu.terminal.loop 'a command, a drag or a save in arrange mode'
     mu.terminal.loop -> mu.terminal.update 'the command or the edit'
     mu.terminal.update -> mu.terminal.core 'changes the plan of the layout'
     mu.terminal.loop -> mu.terminal.render 'draws the new layout at once'

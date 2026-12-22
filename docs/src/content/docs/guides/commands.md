@@ -41,7 +41,7 @@ The dictionary is the list of the nouns of each group and the list of the verbs.
 | Modal | `modal` |
 | Client | `alert`, `leader`, `help`, `commands`, `client` |
 
-The verbs are `send`, `newline`, `join`, `delete`, `undo`, `redo`, `next`, `prev`, `accept`, `menu`, `search`, `page`, `up`, `down`, `top`, `bottom`, `open`, `kind`, `older`, `newer`, `mark`, `range`, `preview`, `switch`, `connect`, `disconnect`, `refresh`, `place`, `hide`, `size`, `set`, `use`, `save`, `list`, `show`, `insert`, `edit`, `forget`, `start`, `cancel`, `pick`, `above`, `below`, `left`, `right`, `stack`, `grow`, `shrink`, `add`, `close`, `run`, `erase`, `toggle`, `quit` and `dismiss`.
+The verbs are `send`, `newline`, `join`, `delete`, `undo`, `redo`, `next`, `prev`, `accept`, `menu`, `search`, `page`, `up`, `down`, `top`, `bottom`, `open`, `kind`, `older`, `newer`, `mark`, `range`, `preview`, `switch`, `connect`, `disconnect`, `refresh`, `place`, `hide`, `size`, `set`, `use`, `save`, `list`, `show`, `insert`, `edit`, `forget`, `rename`, `start`, `cancel`, `pick`, `above`, `below`, `left`, `right`, `stack`, `grow`, `shrink`, `add`, `close`, `run`, `erase`, `toggle`, `quit` and `dismiss`.
 
 ### Name a new command
 
@@ -157,6 +157,7 @@ The blocks of the screen, the panes that hold them, the outputs and the tabs of 
 | `block-place` | `<text>` | none |  | yes | Put a block on the screen with a sentence, such as: tabs at top |
 | `block-hide` | `<block id>` | none |  | yes | Take a block off the screen |
 | `block-size` | `<text>` | none |  | yes | Set the size of a block: its id, then 30%, 12, max 3 or fill |
+| `block-rename` | `<block id>` | none |  | yes | Rename a block: its id, then the new name |
 | `pane-next` |  | panes | `leader p n` | yes | Show the next block of a stack |
 | `tab-next` |  | panes | `leader t n` | yes | Show the next tab of the first pane with tabs |
 | `tab-send` | `[text]` | panes |  | yes | Send a page to the persons of the tab in front |
@@ -187,9 +188,9 @@ Arrange mode, which moves the blocks of the screen with keys or the mouse.
 | Command | Argument | Contexts | Default keys | Command line | What it does |
 |---|---|---|---|---|---|
 | `arrange-start` |  | panes | `alt+l`, `leader l a` | yes | Arrange the blocks of the screen with keys or the mouse |
-| `arrange-save` |  | arrange | `enter` | no | Leave arrange mode and save the layout |
+| `arrange-save` |  | arrange | `ctrl+s` | no | Leave arrange mode and save the layout |
 | `arrange-cancel` |  | arrange | `esc` | no | Drop the pick, or leave arrange mode and restore the layout |
-| `arrange-pick-1` to `arrange-pick-26` |  | arrange | `a` to `z` without `h`, `j`, `k` and `l`, for the first 22 entries; the last 4 have no default key | no | Pick that block of the screen, or name it as the second block |
+| `arrange-pick-1` to `arrange-pick-26` |  | arrange | `a` to `z` without `h`, `j`, `k`, `l` and `w`, for the first 21 entries; the last 5 have no default key | no | Pick that block of the screen, or name it as the second block |
 | `arrange-above` |  | arrange | `k`, `up` | no | Place the pick above its neighbor, or above the second block |
 | `arrange-below` |  | arrange | `j`, `down` | no | Place the pick below its neighbor, or below the second block |
 | `arrange-left` |  | arrange | `h`, `left` | no | Place the pick left of its neighbor, or left of the second block |
@@ -199,6 +200,9 @@ Arrange mode, which moves the blocks of the screen with keys or the mouse.
 | `arrange-shrink` |  | arrange | `<` | no | Make the pick smaller by one step |
 | `arrange-hide` |  | arrange | `-` | no | Hide the pick |
 | `arrange-add` |  | arrange | `plus` | no | List the blocks that the layout can take, to pick one |
+| `arrange-rename` |  | arrange | `,` | no | Give the pick another name |
+| `arrange-show` |  | arrange | `period` | no | Set the streams that the picked output shows |
+| `arrange-save-as` |  | arrange | `w` | no | Save the layout under another name |
 
 ### Modal
 

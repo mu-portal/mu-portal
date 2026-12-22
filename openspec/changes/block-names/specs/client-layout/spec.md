@@ -63,6 +63,19 @@ WHEN a client takes a configuration in which the server names renames of its lay
 - **WHEN** the first client later chooses that layout from `mine`
 - **THEN** no pane of `mine` loses its lines
 
+### Requirement: A renamed block joins a shared pane
+The layouts in use that have an output with the same id and the same list of `worlds` share one pane. WHEN one of these layouts renames that output, the lines of the pane SHALL move to the new name. IF another layout in use already has the new name with the same list, and that pane holds a line, THEN no lines SHALL move, and the renamed block SHALL show that pane as it is. A rename that arrange mode or a failed save takes back SHALL undo what that rename did.
+
+#### Scenario: The same rename in two layouts
+- **GIVEN** `alpha/aria` uses `mine` and `beta/bryn` uses `other`, both have the output `main-2` with `worlds = ["*"]`, and its pane holds a line
+- **WHEN** the user renames `main-2` to `channels` in `mine`, and then in `other`
+- **THEN** the pane of `channels` shows the line for both worlds
+
+#### Scenario: Esc after the block joined
+- **GIVEN** the same two layouts, where `mine` already has the name `channels`
+- **WHEN** the user renames `main-2` to `channels` in arrange mode in `other`, and presses Esc two times
+- **THEN** the pane of `channels` shows the line for `alpha/aria`
+
 ## MODIFIED Requirements
 
 ### Requirement: A tab lasts until the layout on the screen changes

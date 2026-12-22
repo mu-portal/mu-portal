@@ -411,6 +411,7 @@ fn layout_commands() -> Vec<Command> {
         Command::PaneSize(text("side 30%")),
         Command::Output(text("side worlds all")),
         Command::Quiet(Some(text("pages"))),
+        Command::BlockRename(text("side comms")),
         Command::LayoutInsert(text("3 output as west above main")),
         Command::LayoutDelete(text("3")),
         Command::LayoutEdit(text("3 output as side above main")),

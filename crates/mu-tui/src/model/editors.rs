@@ -105,6 +105,30 @@ impl Editors {
         }
     }
 
+    /// Exchanges what the editors of `from` and `to` hold, after a rename of a block. With
+    /// `focused`, the keys are of the world on the screen, so the input focus goes along.
+    pub(crate) fn swap(&mut self, from: &PaneKey, to: &PaneKey, focused: bool) {
+        let old = self.states.remove(from);
+        if let Some(state) = self.states.remove(to) {
+            self.states.insert(from.clone(), state);
+        }
+        if let Some(state) = old {
+            self.states.insert(to.clone(), state);
+        }
+        // A held send follows the text that it guards.
+        let held = self.holds.remove(&Some(from.clone()));
+        if self.holds.remove(&Some(to.clone())) {
+            self.holds.insert(Some(from.clone()));
+        }
+        if held {
+            self.holds.insert(Some(to.clone()));
+        }
+        if focused && self.input == from.id {
+            self.input = to.id.clone();
+            self.completion.edited();
+        }
+    }
+
     /// The completion of the editor with the input focus.
     pub(crate) const fn completion(&self) -> &Completion {
         &self.completion
@@ -125,5 +149,21 @@ impl Editors {
     #[must_use]
     pub(crate) fn take_hold(&mut self, editor: PaneKey) -> bool {
         self.holds.remove(&Some(editor)) | self.holds.remove(&None)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_held_send_follows_its_renamed_editor() {
+        let mut editors = Editors::new(&Arc::default());
+        let key = |id| PaneKey::new(Owner::of(None), BlockId::new(id).expect("an id"));
+        let (input, say) = (key("input"), key("say"));
+        editors.hold(Some(input.clone()));
+        editors.swap(&input, &say, true);
+        assert!(!editors.take_hold(input));
+        assert!(editors.take_hold(say));
     }
 }

@@ -107,10 +107,11 @@ fn each_arrange_entry_has_a_default_key() {
         .filter(|name| name.starts_with("arrange-") && *name != "arrange-start")
         .filter(|name| keymap.keys_of(named(name)).is_empty())
         .collect();
-    // The four movement letters are no marks, so the last four slots have no letter.
+    // The movement letters and `w` are no marks, so the last five slots have no letter.
     assert_eq!(
         unbound,
         [
+            "arrange-pick-22",
             "arrange-pick-23",
             "arrange-pick-24",
             "arrange-pick-25",
@@ -144,9 +145,13 @@ fn the_default_marks_skip_the_movement_letters() {
             key_of("arrange-pick-7"),
             key_of("arrange-pick-8"),
             key_of("arrange-pick-9"),
-            key_of("arrange-pick-22"),
+            key_of("arrange-pick-21"),
         ],
         [["g"], ["i"], ["m"], ["z"]]
+    );
+    assert_eq!(
+        [key_of("arrange-pick-18"), key_of("arrange-pick-19")],
+        [["v"], ["x"]]
     );
 }
 

@@ -42,6 +42,8 @@ Enforced by tests in `mu-server`, `mu-model` and `mu-cli`.
 
 The client core swaps the keys of the panes of the old and the new id, tabs too, for each owner whose layout is the renamed one. It swaps the key and the value of the front of each stack (`fronts`) in the same way. A change of the layout that is only renames keeps the tabs: the core tells it apart from another new layout id by the renames that come with it. A swap keeps each `PaneId`, so scroll and selection stay, it loses nothing when the new id already has a pane, and the same swap takes it back. Each place that puts another layout on the screen passes the renames between the two: a command, a step of arrange mode, its undo and cancel, a failed save and a new configuration. The listener gives the surface the pairs of pane keys that it swapped, and `mu-tui` moves the text of an editor and the input focus with them.
 
+The key of the pane of an output with `worlds` holds the list and the id, and no layout. So layouts with the same id and list share one pane, and a rename in one layout meets a pane of several. One rule decides: the pane moves with the rename, unless another layout in use already has the new id with that list and the pane of the new id holds a line. Then the block joins that pane and nothing swaps. A rename that the server does not have yet keeps a record of whether it swapped, so taking it back undoes the same. The core keeps, for each owner, the version of each layout that its panes followed, so a world that was away still takes the renames when it comes back.
+
 Alternative: copy the lines. Rejected: two copies of a line, and an undo that must remove one.
 
 Enforced by tests in `mu-model` and `mu-tui`.
@@ -64,7 +66,7 @@ Enforced by a test in `mu-model`.
 
 ### D6: The entries and keys
 
-New arrange entries `arrange-rename` (`,`), `arrange-show` (`.`) and `arrange-save-as` (`w`). `arrange-save` gets Ctrl+S, and Enter has no binding in the arrange context. An Enter with no binding sets the message of the last row. The dictionary gets the verb `rename`. The entry and the command are `block-rename`. The verb of `mu layout` has the same name. The last row drops its parts in the order that the spec states.
+New arrange entries `arrange-rename` (`,`), `arrange-show` (`.`) and `arrange-save-as` (`w`). When the line of `arrange-save-as` opens, the client asks the server for the names of the layouts, and the line refuses a taken one, because a refused save drops each change of the mode. `arrange-save` gets Ctrl+S, and Enter has no binding in the arrange context. An Enter with no binding sets the message of the last row. The dictionary gets the verb `rename`. The entry and the command are `block-rename`. The verb of `mu layout` has the same name. The last row drops its parts in the order that the spec states.
 
 Enforced by the tests of the dictionary and of the default keys, and by the tests of the arrange spec.
 
@@ -107,6 +109,7 @@ No new entry point, exit point or seam: the renames travel in the calls `SaveLay
 | The start of arrange mode ends a drag of a border | D6 |
 | A renamed block keeps its lines | D3 |
 | Other clients follow a rename | D2, D3 |
+| A renamed block joins a shared pane | D3 |
 | An arrange keymap with no key to leave the mode is refused | D6 |
 | The server passes the renames of a save | D2 |
 | mu layout block-rename renames a block | D1, D2 |
@@ -138,14 +141,15 @@ No new entry point, exit point or seam: the renames travel in the calls `SaveLay
 
 - I1: A rename keeps the shape of the screen. Enforced: `crates/mu-config/src/layout/change.rs`. Test: a property test in `crates/mu-config` that renames a block of a generated layout and compares the solved panes.
 - I2: A rename and then its reverse gives each pane its lines again. Enforced: `crates/mu-model/src/state/lines.rs`. Test: `a_rename_and_back_keeps_each_line` in `crates/mu-model/tests/layout_edit.rs`.
-- I3: A client applies each rename of a step one time. Enforced: `crates/mu-model/src/layouts.rs`. Test: `an_own_rename_is_not_applied_twice` in `crates/mu-model/tests/layout_writes.rs`.
+- I3: A client applies each rename of a step one time. Enforced: `crates/mu-model/src/state/renames.rs`. Test: `an_own_rename_is_not_applied_twice` in `crates/mu-model/tests/layout_writes.rs`.
 - I4: While a text line is open, no key runs a step of arrange mode but save and cancel. Enforced: `crates/mu-tui/src/arrange.rs`. Test: `letters_are_text_in_the_name_line` in `crates/mu-tui/tests/arrange.rs`.
 
 ## Not covered
 
-- `w` with the name of an existing layout ends the mode, then the server refuses it and the screen goes back to the layout of before the mode, so the player arranges again.
+- `w` with a name that another client takes after the line opened, or with Enter before the names arrive, ends the mode. The server then refuses it and the screen goes back to the layout of before the mode, so the player arranges again.
 - A click or a drag while a text line is open has no tested behavior.
-- A pane of an output with `worlds` is shared by the layouts that have its id and list. A rename in one of them moves its lines, also for a world whose layout keeps the old id.
+- A pane of an output with `worlds` is shared by the layouts that have its id and list. A rename in one of them moves its lines, also for a world whose layout keeps the old id. When a block joins a pane, the lines under its old name do not come along. They stay in the journal.
+- Two layouts that share two panes and exchange the names of the two: the lines can end under a name that no layout shows. An output with no `worlds` that has the id of a shared pane of another layout can move that pane when it is renamed.
 - A layout file that a person edits by hand: no renames, so no lines move.
 - A stream that no line of this client carried is not in the list of the `.` line.
 - The renames are not checked against the plan of the save. A caller that sends a false pair swaps two panes of the clients, and no stored data changes.

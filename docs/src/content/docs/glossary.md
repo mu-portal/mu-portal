@@ -15,7 +15,7 @@ The focus is the place where the keys go: an editor of the layout, a modal or ar
 
 ## block
 
-A block is one part of the screen: `tabs`, `output`, `editor` or `statusline`. Each block has an id, such as `main` for the first output. `block-place`, `block-hide` and `block-size` change the blocks of the layout on the screen. The guide [Layouts](/guides/layouts/#the-blocks) lists the blocks.
+A block is one part of the screen: `tabs`, `output`, `editor` or `statusline`. Each block has an id, such as `main` for the first output. `block-place`, `block-hide` and `block-size` change the blocks of the layout on the screen, and `block-rename` changes the id of one. The guide [Layouts](/guides/layouts/#the-blocks) lists the blocks.
 
 ## pane
 

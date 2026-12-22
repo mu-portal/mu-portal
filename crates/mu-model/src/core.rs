@@ -5,6 +5,7 @@
 
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
+use mu_config::layout::BlockId;
 use mu_config::layout::Layout;
 use tokio::sync::Notify;
 
@@ -348,16 +349,23 @@ impl Core {
         self.act(|state| state.searches.take_failure())
     }
 
+    /// Asks the server for the names of the layouts, which the next state then holds. It shows
+    /// nothing.
+    pub fn learn_layouts(&self) {
+        self.act(|state| state.outbox.effect(Effect::LearnLayouts));
+    }
+
     /// Starts an edit of the layout on the screen. None while another edit runs.
     #[must_use]
     pub fn begin_edit(&self, kind: EditKind) -> Option<EditId> {
         self.act(|state| state.begin_edit(kind))
     }
 
-    /// Shows `layout`, a step of `edit`, and saves nothing. A step of an edit that ended changes
+    /// Shows `layout`, a step of `edit`, and saves nothing. `renames` holds the renames of blocks
+    /// from the start of the edit to this step, old and new, so the panes go with their blocks. A step of an edit that ended changes
     /// nothing.
-    pub fn show_edit(&self, edit: EditId, layout: Layout) {
-        self.act(|state| state.show_edit(edit, layout));
+    pub fn show_edit(&self, edit: EditId, layout: Layout, renames: Vec<(BlockId, BlockId)>) {
+        self.act(|state| state.show_edit(edit, layout, renames));
     }
 
     /// Ends `edit`. With `save`, the server gets the layout, if the edit changed it. If the layout

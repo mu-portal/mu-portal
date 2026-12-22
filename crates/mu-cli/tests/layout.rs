@@ -7,6 +7,7 @@ use std::process::Output;
 
 use connectrpc::ErrorCode;
 use connectrpc::client::{ClientConfig, Http2Connection};
+use mu_client::SaveFrom;
 use support::process::{ServerBuilder, ServerProcess, server_url};
 use support::{BARE, ConfigDir, layout_file, mu_async, place_of, stderr, stdout};
 
@@ -715,6 +716,7 @@ async fn a_save_writes_the_file() {
             None,
             None,
             None,
+            SaveFrom::default(),
         )
         .await
         .expect("the save");
@@ -736,7 +738,14 @@ async fn a_save_of_a_bad_layout() {
     let server = start(dir.path()).await;
     let error = server
         .client()
-        .save_layout("mine", lines(&["output"]), None, None, None)
+        .save_layout(
+            "mine",
+            lines(&["output"]),
+            None,
+            None,
+            None,
+            SaveFrom::default(),
+        )
         .await
         .expect_err("no editor")
         .to_string();
@@ -750,7 +759,14 @@ async fn a_save_with_a_built_in_name() {
     let server = start(dir.path()).await;
     let error = server
         .client()
-        .save_layout("default", lines(&["editor"]), None, None, None)
+        .save_layout(
+            "default",
+            lines(&["editor"]),
+            None,
+            None,
+            None,
+            SaveFrom::default(),
+        )
         .await
         .expect_err("a built-in name")
         .to_string();
@@ -763,7 +779,14 @@ async fn a_save_with_a_bad_name() {
     let server = start(dir.path()).await;
     let result = server
         .client()
-        .save_layout("../x", lines(&["editor"]), None, None, None)
+        .save_layout(
+            "../x",
+            lines(&["editor"]),
+            None,
+            None,
+            None,
+            SaveFrom::default(),
+        )
         .await;
     assert!(result.is_err());
     assert!(!dir.path().join("clients").exists());
@@ -782,6 +805,7 @@ async fn a_save_with_the_name_of_two_dots() {
             None,
             None,
             None,
+            SaveFrom::default(),
         )
         .await
         .expect_err("two dots")
@@ -804,6 +828,7 @@ async fn a_clients_path_that_is_a_file() {
             None,
             None,
             None,
+            SaveFrom::default(),
         )
         .await
         .expect_err("clients is a file")
@@ -1347,7 +1372,7 @@ async fn a_save_writes_the_tables() {
     );
     server
         .client()
-        .save_layout("mine", plan, None, None, None)
+        .save_layout("mine", plan, None, None, None, SaveFrom::default())
         .await
         .expect("the save");
     let file = fs::read_to_string(dir.path().join(FILE)).unwrap();
@@ -1575,6 +1600,7 @@ async fn a_save_with_a_key_sets_the_entry_in_one_call() {
             None,
             Some("laptop"),
             Some("alpha/aria"),
+            SaveFrom::default(),
         )
         .await
         .expect("the save");
@@ -1600,6 +1626,7 @@ async fn a_save_with_a_key_and_no_device_is_refused() {
             None,
             None,
             Some("alpha/aria"),
+            SaveFrom::default(),
         )
         .await
         .expect_err("a key with no device")
@@ -1760,7 +1787,14 @@ async fn a_save_gives_the_new_version() {
     let server = start(dir.path()).await;
     let saved = server
         .client()
-        .save_layout("mine", lines(TWO_LINES), None, None, None)
+        .save_layout(
+            "mine",
+            lines(TWO_LINES),
+            None,
+            None,
+            None,
+            SaveFrom::default(),
+        )
         .await
         .expect("the save")
         .expect("a version");
@@ -1774,7 +1808,14 @@ async fn conflict_of(
 ) -> (Option<String>, String) {
     let saved = server
         .client()
-        .save_layout("mine", lines(TWO_LINES), base, None, None)
+        .save_layout(
+            "mine",
+            lines(TWO_LINES),
+            base,
+            None,
+            None,
+            SaveFrom::default(),
+        )
         .await;
     match saved {
         Err(mu_client::SaveError::Conflict { existing, message }) => {
@@ -2075,4 +2116,63 @@ async fn a_bad_group_from_the_command_line() {
         "--group: players",
     )
     .await;
+}
+
+#[tokio::test]
+async fn rename_from_the_shell() {
+    let dir = mine(SIDE);
+    let server = start(dir.path()).await;
+    let output = layout(&server, &["block-rename", "mine", "side", "comms"]).await;
+    assert!(output.status.success(), "{}", stderr(&output));
+    assert_eq!(
+        place_of(dir.path(), "mine")[2],
+        "output as comms right of main"
+    );
+}
+
+#[tokio::test]
+async fn a_rename_to_the_same_name_writes_nothing() {
+    let dir = mine(SIDE);
+    let file = dir.path().join("clients/layouts/mine.toml");
+    let commented = format!("# mine\n{}", std::fs::read_to_string(&file).unwrap());
+    std::fs::write(&file, &commented).unwrap();
+    let server = start(dir.path()).await;
+    for (name, id) in [("mine", "side"), ("default", "main")] {
+        let new = id.to_uppercase();
+        let args = ["block-rename", name, id, &new, "--device", "laptop"];
+        let output = layout(&server, &args).await;
+        assert!(output.status.success(), "{}", stderr(&output));
+    }
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), commented);
+    assert!(!dir.path().join("clients/devices/laptop.toml").exists());
+}
+
+#[tokio::test]
+async fn a_rename_to_a_taken_name() {
+    let dir = mine(SIDE);
+    let server = start(dir.path()).await;
+    let output = layout(&server, &["block-rename", "mine", "side", "main"]).await;
+    assert!(
+        output.status.code() == Some(1) && stderr(&output).contains("main"),
+        "{}",
+        stderr(&output)
+    );
+    assert_eq!(place_of(dir.path(), "mine"), SIDE);
+}
+
+#[tokio::test]
+async fn a_rename_onto_a_leftover_table_says_so() {
+    let text = format!(
+        "{}\n[outputs.channels]\nshow = [\"chan-*\"]\n",
+        layout_file(&[
+            "output",
+            "editor below main",
+            "output as main-2 right of main"
+        ])
+    );
+    let dir = ConfigDir::empty().file("clients/layouts/mine.toml", &text);
+    let server = start(dir.path()).await;
+    let output = layout(&server, &["block-rename", "mine", "main-2", "channels"]).await;
+    assert!(output.status.success(), "{}", stderr(&output));
+    assert!(stderr(&output).contains("channels"), "{}", stderr(&output));
 }

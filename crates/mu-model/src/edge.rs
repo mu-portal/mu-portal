@@ -244,6 +244,10 @@ pub struct Snapshot {
     pub edit: Option<EditInfo>,
     /// Each output pane, also a pane that no layout shows now.
     pub panes: Vec<PaneInfo>,
+    /// The names of the streams of the lines that the client got, at most 64, those seen last, in
+    /// the order of the text, with no internal stream. No [`Changed`] names them, so a client reads
+    /// a new snapshot when it needs them.
+    pub streams: Vec<String>,
     /// The info notice that shows now.
     pub status: Option<NoticeInfo>,
     /// The warning or the error that shows now.
@@ -465,6 +469,17 @@ pub enum WorldStatus {
     Reconnecting,
 }
 
+/// A rename of a block that swapped what two keys name.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PaneSwap {
+    /// The number of the swap, one more than the one before it.
+    pub number: u64,
+    /// The key with the old id.
+    pub from: PaneKey,
+    /// The key with the new id.
+    pub to: PaneKey,
+}
+
 /// The layout on the screen.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LayoutInfo {
@@ -474,6 +489,9 @@ pub struct LayoutInfo {
     pub layout: Layout,
     /// The block in front of each stack that a client brought another block to the front of.
     pub fronts: Vec<Front>,
+    /// The last swaps of panes that renames of blocks made, the oldest first. A client moves what
+    /// it holds for a pane, such as the text of an editor, for each one whose number it did not see.
+    pub swaps: Vec<PaneSwap>,
     /// The names of the layouts that the server knows, or the built-in names before the first
     /// list of them.
     pub names: Vec<String>,
@@ -774,6 +792,8 @@ pub enum Command {
     PaneHide(String),
     /// Set the size of a block: its id, then the size.
     PaneSize(String),
+    /// Rename a block: its id, then the new name.
+    BlockRename(String),
     /// Print or change the table of an output: its id, then a field and a value.
     Output(String),
     /// Print or set the quiet streams.

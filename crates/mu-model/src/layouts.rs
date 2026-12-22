@@ -4,7 +4,7 @@
 
 use mu_config::layout::{
     Block, BlockId, BlockKind, Change, Layout, LineRef, REWRITTEN, Step, TableChange, group_value,
-    list_text,
+    leftover_notice, list_text,
 };
 use mu_config::stream::Patterns;
 use mu_config::{Choice, LayoutName, SaveTarget, WorldKey, save_target, worlds_value};
@@ -12,7 +12,9 @@ use mu_config::{Choice, LayoutName, SaveTarget, WorldKey, save_target, worlds_va
 use crate::edge::{EditId, EditKind, Level};
 use crate::input::{Effect, NextLayout};
 use crate::state::State;
+use crate::state::layout_writes::SaveFrom;
 use crate::state::layout_writes::{Start, Write};
+use crate::state::renames::{Rename, net};
 use crate::state::session::World;
 
 /// The change that the words after the id of `/output-set <id>` give.
@@ -52,16 +54,38 @@ fn table_change(field: &str, value: &str) -> Result<TableChange, String> {
 }
 
 impl State {
+    /// The renames that a save of the layout on the screen carries: those that no write holds yet.
+    fn renames_to_save(&self) -> SaveFrom {
+        let started_from = self.layouts.name_of(self.focused()).to_owned();
+        let ahead = self.layouts.ahead(&started_from);
+        let held = self.writes.renames_of(&started_from).min(ahead.len());
+        let renames = ahead[held..].to_vec();
+        SaveFrom::new(started_from, renames)
+    }
+
     /// Puts `layout` on the screen under the new name `name`, and saves it. The choice in use then
     /// names it.
     fn save_as(&mut self, name: &LayoutName, layout: Layout) {
         let then = Some(self.choice());
         let shown = self.layouts.name_of(self.focused()) == name.as_str();
         let name = name.as_str().to_owned();
-        self.writes.save(name.clone(), layout.clone(), then, shown);
+        let from = self.renames_to_save();
+        let renames = from.renames().to_vec();
+        self.writes
+            .save(name.clone(), layout.clone(), then, shown, from);
+        // The world leaves its layout, so the core keeps the version that its panes followed.
+        let left = self.layouts.name_of(self.focused()).to_owned();
+        for owner in self.owners_of(&left) {
+            self.layouts.follow_first(&owner, &left);
+        }
         // Each entry with this name gets the layout, because the next save of one of them names
-        // the version of this one.
-        self.layouts.show_saved(&name, &layout);
+        // the version of this one. Only a save under the name on the screen swaps their
+        // panes here.
+        if shown {
+            self.save_to_worlds(&name, &layout, &renames);
+        } else {
+            self.layouts.show_saved(&name, &layout);
+        }
         let world = self.session.focused().map(World::id);
         self.layouts.show_as(world, name, layout.clone());
         self.layouts.save_in_edit(layout);
@@ -76,6 +100,8 @@ impl State {
         let device = self.device.clone();
         let effect = match write {
             Write::Save(save) => Effect::SaveLayout {
+                started_from: save.from().started_from().to_owned(),
+                renames: net(save.from().renames()),
                 name: save.name().to_owned(),
                 plan: save.layout().file(),
                 // The version of the last save of this layout is known only now.
@@ -114,9 +140,15 @@ impl State {
 
     /// Shows `layout`, a step of the edit `id`, and saves nothing. With another edit, or with
     /// none, nothing changes.
-    pub(crate) fn show_edit(&mut self, id: EditId, layout: Layout) {
-        let world = self.session.focused().map(World::id);
-        self.layouts.show_edit(world, id, layout);
+    pub(crate) fn show_edit(&mut self, id: EditId, layout: Layout, renames: Vec<Rename>) {
+        let Some(step) = self.layouts.edit_step(id, renames) else {
+            return;
+        };
+        let name = self.layouts.name_of(self.focused()).to_owned();
+        self.screen_renamed(&name, &step, |state| {
+            let world = state.session.focused().map(World::id);
+            state.layouts.show_edit(world, id, layout);
+        });
     }
 
     /// Ends the edit `id`. With `save`, it saves the layout, unless the edit changed nothing.
@@ -145,10 +177,11 @@ impl State {
         let layout = self.layout().clone();
         match save_target(&self.choice(), &name, Some(&self.device)) {
             Ok(SaveTarget::Same(name)) => {
-                self.layouts.show_saved(name.as_str(), &layout);
+                let from = self.renames_to_save();
+                self.save_to_worlds(name.as_str(), &layout, from.renames());
                 self.layouts.save_in_edit(layout.clone());
                 self.writes
-                    .save(name.as_str().to_owned(), layout, None, true);
+                    .save(name.as_str().to_owned(), layout, None, true, from);
                 self.send_write();
             }
             Ok(SaveTarget::New(target)) => self.save_as(&target, layout),
@@ -164,15 +197,26 @@ impl State {
     /// Applies `change` to the layout on the screen and saves the result. A change that the
     /// layout rules refuse changes nothing and gives a notice.
     fn change_layout(&mut self, change: Change) {
+        let renames = match &change {
+            Change::Rename(old, new) if old != new => vec![(old.clone(), new.clone())],
+            _ => Vec::new(),
+        };
+        let new_name = renames.first().map(|(_, new)| new.clone());
         match self.layout().apply(change) {
             // A change that gives the same plan changes nothing, so it saves nothing.
             Ok(changed) if &changed.layout == self.layout() => {}
             Ok(changed) => {
                 // The notice goes to an output of the new layout, so it shows after the change.
-                let world = self.session.focused().map(World::id);
-                self.layouts.show(world, changed.layout);
+                let name = self.layouts.name_of(self.focused()).to_owned();
+                self.screen_renamed(&name, &renames, |state| {
+                    let world = state.session.focused().map(World::id);
+                    state.layouts.show(world, changed.layout);
+                });
                 if changed.rewritten {
                     self.notice(Level::Info, REWRITTEN);
+                }
+                if let (Some(leftover), Some(name)) = (changed.leftover, new_name) {
+                    self.notice(Level::Info, &leftover_notice(&name, leftover));
                 }
                 self.save_shown();
             }
@@ -216,6 +260,24 @@ impl State {
             .and_then(|id| Change::sized(id, size).map_err(|error| error.to_string()));
         match change {
             Ok(change) => self.change_layout(change),
+            Err(reason) => {
+                self.notice(Level::Warning, &format!("{text}: {reason}"));
+            }
+        }
+    }
+
+    /// The change of `/block-rename <id> <name>`.
+    pub(crate) fn block_rename(&mut self, text: &str) {
+        let Some((id, name)) = text.trim().split_once(' ') else {
+            self.notice(
+                Level::Warning,
+                "/block-rename needs the id of a block and a new name",
+            );
+            return;
+        };
+        let ids = BlockId::new(id).and_then(|id| Ok((id, BlockId::new(name.trim())?)));
+        match ids {
+            Ok((id, name)) => self.change_layout(Change::Rename(id, name)),
             Err(reason) => {
                 self.notice(Level::Warning, &format!("{text}: {reason}"));
             }

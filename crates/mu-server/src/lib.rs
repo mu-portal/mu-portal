@@ -19,7 +19,7 @@ pub use serve::{SERVING, ServeError, lock_path, signals};
 pub use service::PortalApi;
 pub use store::Edited;
 pub use store::{
-    ClientConfig, ClientPart, ConflictKind, DEVICES_DIR, LAYOUTS_DIR, LayoutConflict,
-    LayoutVersion, NamedLayout, Notice, NoticeSink, Opened, Reloaded, ServerCheck, Store,
-    WorldChange, WriteError, layout_path,
+    ClientConfig, ClientPart, ConflictKind, DEVICES_DIR, LAYOUTS_DIR, LayoutConflict, LayoutStep,
+    LayoutVersion, NamedLayout, Notice, NoticeSink, Opened, RENAMES_MAX, Reloaded, SaveFrom,
+    ServerCheck, Store, WorldChange, WriteError, layout_path,
 };

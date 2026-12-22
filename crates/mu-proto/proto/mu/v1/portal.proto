@@ -336,6 +336,29 @@ message GetClientConfigResponse {
   repeated string shadowed_keys = 17;
   // The version of `layout`, as in `NamedLayout`. Empty for a built-in layout.
   string layout_version = 18;
+  // The saves of the layout `layout_name` that the server keeps, the oldest first.
+  repeated LayoutStep layout_steps = 19;
+}
+
+// A block id that a save changed to another one.
+message Rename {
+  // The id before the save.
+  string from = 1;
+  // The id after the save.
+  string to = 2;
+}
+
+// One save of a layout. The server keeps the last 32 of each layout in memory, and none after it
+// stops.
+message LayoutStep {
+  // The name of the layout that the save started from.
+  string started_from = 1;
+  // The version of the file before the save. Empty for a new file.
+  string version_before = 2;
+  // The version of the file that the save wrote.
+  string version = 3;
+  // The renames of the save, in their order. A save can have none.
+  repeated Rename renames = 4;
 }
 
 // A whole layout: its lines, its quiet streams and the tables of its outputs.
@@ -412,6 +435,8 @@ message NamedLayout {
   // The version of the layout file, which comes from its bytes. Empty for a built-in layout,
   // because it has no file.
   string version = 5;
+  // The saves of this layout that the server keeps, the oldest first.
+  repeated LayoutStep steps = 6;
 }
 
 message Binding {
@@ -494,6 +519,10 @@ message SaveLayoutRequest {
   // The version of the layout file that the save started from. Empty for a new layout: no file
   // with this name may exist then.
   string base_version = 5;
+  // The blocks that the save renamed, in their order, at most 64.
+  repeated Rename renames = 6;
+  // The name of the layout that the player changed. Empty for `name`.
+  string started_from = 7;
 }
 
 message SaveLayoutResponse {
@@ -546,6 +575,8 @@ message EditLayoutRequest {
     OutputChange output = 10;
     // Set the quiet streams. An empty list leaves none.
     PatternList quiet_streams = 11;
+    // Give a block another id.
+    Rename rename = 13;
   }
   // Whether a change of a built-in layout may replace a layout file that has the new name.
   bool replace_existing = 12;
@@ -579,8 +610,20 @@ message EditLayoutResponse {
   Plan plan = 2;
   // Whether mu wrote the whole plan again, because no edit of one line gave the screen.
   bool rewritten = 3;
-  // The version of the layout file that the edit wrote. Never empty.
+  // The version of the layout file that the edit wrote, or that it left as it is. Empty for a
+  // rename to the same name in a built-in layout, which writes nothing.
   string version = 4;
+  // What a rename did with a table of the new id that no line placed.
+  LeftoverTable leftover = 5;
+}
+
+// What a rename did with a leftover table.
+enum LeftoverTable {
+  LEFTOVER_TABLE_UNSPECIFIED = 0;
+  // The block had no table, so it took the leftover one.
+  LEFTOVER_TABLE_TAKEN = 1;
+  // The table of the block replaced the leftover one.
+  LEFTOVER_TABLE_REPLACED = 2;
 }
 
 message MigrateConfigRequest {

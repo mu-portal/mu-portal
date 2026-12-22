@@ -426,10 +426,11 @@ impl Keymap {
         }
     }
 
-    /// The default keymap of arrange mode. Enter saves and Esc cancels. The letters `h`, `j`, `k`
-    /// and `l` move the pick left, down, up and right, and the arrow keys do the same. The other
-    /// letters, in the order of the alphabet, pick the blocks of the first slots, so the last
-    /// slots have no key. `=` stacks, `>` and `<` resize, `-` hides and `+` adds. Ctrl+Z undoes
+    /// The default keymap of arrange mode. Ctrl+S saves and Esc cancels. The letters `h`, `j`, `k`
+    /// and `l` move the pick left, down, up and right, and the arrow keys do the same. `,` renames
+    /// the pick, `.` sets what it shows and `w` saves under another name. The other letters, in the
+    /// order of the alphabet, pick the blocks of the first slots, so the last slots have no key.
+    /// `=` stacks, `>` and `<` resize, `-` hides and `+` adds. Ctrl+Z undoes
     /// the last change of the mode, and Ctrl+C and Ctrl+D quit. No wheel step has a binding.
     #[must_use]
     pub fn arrange() -> Self {
@@ -441,12 +442,8 @@ impl Keymap {
             ('l', KeyCode::Right, "arrange-right"),
         ];
         let mut keymap = Self::empty();
-        for (code, entry) in [
-            (KeyCode::Enter, "arrange-save"),
-            (KeyCode::Escape, "arrange-cancel"),
-        ] {
-            keymap.bind(Chord::plain(code), EntryId::of(entry));
-        }
+        keymap.bind(Chord::ctrl('s'), EntryId::of("arrange-save"));
+        keymap.bind(Chord::plain(KeyCode::Escape), EntryId::of("arrange-cancel"));
         for (letter, _, entry) in MOVES {
             keymap.bind(Chord::plain(KeyCode::Char(letter)), EntryId::of(entry));
         }
@@ -459,10 +456,14 @@ impl Keymap {
             (KeyCode::Char('<'), "arrange-shrink"),
             (KeyCode::Char('-'), "arrange-hide"),
             (KeyCode::Char('+'), "arrange-add"),
+            (KeyCode::Char(','), "arrange-rename"),
+            (KeyCode::Char('.'), "arrange-show"),
+            (KeyCode::Char('w'), "arrange-save-as"),
         ] {
             keymap.bind(Chord::plain(code), EntryId::of(entry));
         }
-        let marks = ('a'..='z').filter(|letter| MOVES.iter().all(|(each, _, _)| each != letter));
+        let marks = ('a'..='z')
+            .filter(|letter| *letter != 'w' && MOVES.iter().all(|(each, _, _)| each != letter));
         for (slot, letter) in Slot::all().zip(marks) {
             keymap.bind(
                 Chord::plain(KeyCode::Char(letter)),

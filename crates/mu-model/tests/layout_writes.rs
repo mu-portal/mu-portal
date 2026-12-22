@@ -500,7 +500,8 @@ fn a_taken_name_ends_arrange_mode_with_a_warning() {
     let rig = Rig::new();
     let before = rig.layout();
     let edit = rig.core.begin_edit(EditKind::Arrange).expect("an edit");
-    rig.core.show_edit(edit, support::with_side(&before));
+    rig.core
+        .show_edit(edit, support::with_side(&before), Vec::new());
     rig.core.end_edit(edit, true);
     conflict(&rig, "v9");
     let snapshot = rig.snapshot();
@@ -650,4 +651,46 @@ fn a_save_under_the_name_on_the_screen_asks_nothing() {
     assert_eq!(asked(&rig), [save("mine", MINE, "v1")]);
     saved(&rig, "v1");
     assert_eq!(warnings(&rig), [""; 0]);
+}
+
+#[test]
+fn an_own_rename_is_not_applied_twice() {
+    let rig = on_mine();
+    rig.line(ARIA, "one");
+    let pane = rig.pane("main");
+    let edit = rig.core.begin_edit(EditKind::Arrange).expect("an edit");
+    let layout = rig
+        .layout()
+        .apply(mu_config::layout::Change::Rename(
+            support::block("main"),
+            support::block("game"),
+        ))
+        .expect("a rename")
+        .layout;
+    let renames = vec![(support::block("main"), support::block("game"))];
+    rig.core.show_edit(edit, layout.clone(), renames.clone());
+    rig.core.end_edit(edit, true);
+    let sent = rig.take().0.into_iter().find_map(|effect| match effect {
+        Effect::SaveLayout { renames, .. } => Some(renames),
+        _ => None,
+    });
+    assert_eq!(sent, Some(renames));
+    saved(&rig, "v2");
+    let mut next = config("2", "mine", &[], "v2");
+    next.layout = mu_model::plan_message(layout.file()).into();
+    next.layout_steps = vec![mu_proto::LayoutStep {
+        started_from: "mine".to_owned(),
+        version_before: "v1".to_owned(),
+        version: "v2".to_owned(),
+        renames: vec![mu_proto::Rename {
+            from: "main".to_owned(),
+            to: "game".to_owned(),
+            ..Default::default()
+        }],
+        ..Default::default()
+    }];
+    announce(&rig, "2");
+    configure(&rig, next);
+    assert_eq!(rig.layout(), layout);
+    assert_eq!(rig.pane("game"), pane);
 }

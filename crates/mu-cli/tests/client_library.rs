@@ -31,6 +31,7 @@ use tokio::task::JoinHandle;
 use tracing::Dispatch;
 use tracing_subscriber::layer::SubscriberExt as _;
 
+use mu_client::SaveFrom;
 use support::driven;
 use support::process::{BOUND, Relay, ServerBuilder, ServerProcess, private_tempdir, wait_until};
 
@@ -669,6 +670,7 @@ fn a_layout_entry_of_a_world_marks_its_span() {
                 None,
                 Some("laptop"),
                 Some("alpha/aria"),
+                SaveFrom::default(),
             )
             .await;
     });

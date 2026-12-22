@@ -45,6 +45,15 @@ pub struct PortalClient {
     limit: Option<Duration>,
 }
 
+/// What a save of a layout says about the change that it saves.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct SaveFrom {
+    /// The name of the layout that the player changed. Empty for the name of the save.
+    pub started_from: String,
+    /// The ids that the change renamed, in their order.
+    pub renames: Vec<proto::Rename>,
+}
+
 impl PortalClient {
     /// A client of the server at `socket`, over a [`UnixTransport`]. It connects at the first
     /// call.
@@ -635,6 +644,7 @@ impl PortalClient {
         base: Option<&LayoutVersion>,
         device: Option<&str>,
         key: Option<&str>,
+        from: SaveFrom,
     ) -> Result<Option<LayoutVersion>, SaveError> {
         let request = proto::SaveLayoutRequest {
             name: name.to_owned(),
@@ -642,6 +652,8 @@ impl PortalClient {
             device: device.unwrap_or_default().to_owned(),
             key: key.unwrap_or_default().to_owned(),
             base_version: base.map_or_else(String::new, |base| base.as_str().to_owned()),
+            started_from: from.started_from,
+            renames: from.renames,
             ..Default::default()
         };
         // A `ClientError` holds no detail, so the call reads the detail of the error first.

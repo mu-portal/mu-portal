@@ -33,7 +33,7 @@ The solver also gives the rule between each two panes. `view` draws each rule wi
 
 Each change of the layout is one operation of `mu-config` on the plan: place, hide, resize, or an edit of one line. A command, a drag of a border and arrange mode all call these operations. The core shows the new plan at once and then saves it on the server. The page [Server and clients](/architecture/server-and-clients/) shows the save.
 
-In arrange mode, `update` looks up each key and each wheel step in the arrange keymap, and sends each other mouse event to the mode. No key reaches the editor or the keymap of the panes. The mode keeps the layout from before it started and a list of the layouts for the undo. `arrange-save` saves the layout on the screen, and `arrange-cancel` puts the first layout back.
+In arrange mode, `update` looks up each key and each wheel step in the arrange keymap, and sends each other mouse event to the mode. No key reaches the editor or the keymap of the panes. The mode keeps the layout from before it started and a list of the layouts for the undo. `arrange-save` saves the layout on the screen, and `arrange-cancel` puts the first layout back. While a text line is open, for a name or a list of streams, the keys go to that line.
 
 One function, `overlay` of the module `arrange_view`, gives where each element of the mode is on the screen: the frame, the mark and the touch points of each pane, the part where a block lands, and the parts of the last row. The draw code reads it, and so does the mouse code, so a click acts on the element that the screen shows in that cell. The function draws nothing and changes nothing.
 
@@ -43,7 +43,7 @@ A report of the mouse in the mode goes to one of these places:
 - A press on a rule, a divider or a title row also starts the drag of that border, with the code of a drag outside the mode. Each report moves the border. The release saves nothing. It adds one step to the undo list of the mode, with the layout from before the press.
 - A move with no button down sets the cell of the mouse. The touch point and the rule under that cell light up.
 
-Only `arrange-save` asks the server for a save while the mode is on. No drag of a border lives across the start or the end of the mode. If the mode starts during such a drag, the drag ends first as a release ends it, so the client saves the size on the screen, and the mode starts from that layout. If the mode ends during a drag, the drag ends too, and a later report of the mouse changes nothing.
+Only `arrange-save` and `arrange-save-as` ask the server for a save while the mode is on. No drag of a border lives across the start or the end of the mode. If the mode starts during such a drag, the drag ends first as a release ends it, so the client saves the size on the screen, and the mode starts from that layout. If the mode ends during a drag, the drag ends too, and a later report of the mouse changes nothing.
 
 ## The editors and the history
 

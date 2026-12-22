@@ -3042,7 +3042,7 @@ async fn arrange_mode_saves_through_the_server() {
     // Alt+L starts the mode, and its last row shows the keys.
     client.send(b"\x1bl");
     wait_row(&client, 24, "the keys of arrange mode", |row| {
-        row.contains("enter save · esc cancel")
+        row.contains("ctrl+s save · esc cancel")
     })
     .await;
     // The tabs are block A, and the output is block B: A, B and Down put the tabs below it.
@@ -3054,7 +3054,7 @@ async fn arrange_mode_saves_through_the_server() {
     after_save(
         &session,
         &mut client,
-        b"\r",
+        b"\x13",
         "the layout of the device",
         |shown| has_config_line(shown, "layout = \"laptop\" # clients/devices/laptop.toml"),
     )
@@ -4670,12 +4670,12 @@ async fn the_palette_on_a_key_of_a_layer() {
 async fn a_rebound_save_key() {
     let (session, mut client, config) = with_layer(
         &["alpha/aria"],
-        "[keys.arrange]\n\"s\" = \"arrange-save\"\n",
+        "[keys.arrange]\n\"s\" = \"arrange-save\"\n\"ctrl+s\" = \"none\"\n",
     )
     .await;
     client.send(b"\x1bl");
     wait_row(&client, 24, "the keys of arrange mode", |row| {
-        row.contains("enter save")
+        row.contains("s save") && !row.contains("ctrl+s")
     })
     .await;
     // The tabs are block A: A and `-` hide them.
@@ -4708,7 +4708,7 @@ async fn a_removed_arrange_key() {
         with_layer(&["alpha/aria"], "[keys.arrange]\n\"esc\" = \"none\"\n").await;
     client.send(b"\x1bl");
     wait_row(&client, 24, "the keys of arrange mode", |row| {
-        row.trim_end().ends_with("enter save")
+        row.trim_end().ends_with("ctrl+s save")
     })
     .await;
     // Esc does nothing, so the mode is still on and `a` picks the tabs. Esc goes as the CSI
@@ -6218,7 +6218,7 @@ async fn a_reply_with_no_text() {
 // The keys that leave arrange mode.
 
 /// A table `[keys.arrange]` that leaves no key for save, cancel or quit.
-const NO_LEAVE_KEY: &str = "[keys.arrange]\n\"enter\" = \"none\"\n\"esc\" = \"none\"\n\"ctrl+c\" = \"none\"\n\"ctrl+d\" = \"none\"\n";
+const NO_LEAVE_KEY: &str = "[keys.arrange]\n\"ctrl+s\" = \"none\"\n\"esc\" = \"none\"\n\"ctrl+c\" = \"none\"\n\"ctrl+d\" = \"none\"\n";
 
 /// Esc in the CSI form of the kitty keyboard protocol, so that it and a letter after it cannot
 /// arrive as Alt and that letter.
@@ -6287,7 +6287,7 @@ async fn no_key_leaves_the_mode() {
 async fn one_key_is_enough() {
     let (_session, mut client, _config) = with_layer(
         &["alpha/aria"],
-        "[keys.arrange]\n\"enter\" = \"none\"\n\"esc\" = \"none\"\n",
+        "[keys.arrange]\n\"ctrl+s\" = \"none\"\n\"esc\" = \"none\"\n",
     )
     .await;
     // The client applied the configuration before its first frame. The test reads the screen
@@ -6438,4 +6438,65 @@ async fn a_keepalive_after_a_prompt_keeps_the_last_row() {
     let prompt = [b"HP 10> ".as_slice(), &[IAC, GA]].concat();
     let keepalive = [b"\x1b[0m".as_slice(), &[IAC, GA]].concat();
     assert_eq!(last_row_after(&prompt, &keepalive).await, "HP 10>");
+}
+
+#[tokio::test]
+async fn save_as_from_arrange_mode() {
+    let (session, mut client, config) = with_layer(&["alpha/aria"], "").await;
+    start_arrange(&mut client).await;
+    client.send(b"a-");
+    wait_row(&client, 1, "the output on the first row", |row| {
+        !row.contains("alpha/aria]")
+    })
+    .await;
+    after_save(
+        &session,
+        &mut client,
+        b"wevening\r",
+        "the layout of the device",
+        |shown| has_config_line(shown, "layout = \"evening\" # clients/devices/laptop.toml"),
+    )
+    .await;
+    assert_eq!(
+        place_of(config.path(), "evening"),
+        ["output", "editor below main", "statusline below editor"]
+    );
+}
+
+#[tokio::test]
+async fn a_rename_from_the_shell() {
+    let lines = [
+        "output",
+        "editor below main",
+        "output as main-2 right of main",
+    ];
+    let side = rule("side", "pattern = '^You say, '\nstream = \"main-2\"");
+    let (session, mut client, _config) = with_rules(&["alpha/aria"], &lines, &side).await;
+    client.send(b"hi\r");
+    client
+        .wait_rows("the line in the pane of main-2", |rows| {
+            packed(&sides(rows).1).contains("Yousay,\"hi\"")
+        })
+        .await;
+    let url = server_url(session.server.socket());
+    let output = support::mu_async(
+        &[
+            "layout",
+            "block-rename",
+            "mine",
+            "main-2",
+            "channels",
+            "--server",
+            &url,
+        ],
+        &[],
+    )
+    .await;
+    assert!(output.status.success(), "{}", support::stderr(&output));
+    client
+        .wait_rows("the line in the pane of channels", |rows| {
+            let right = packed(&sides(rows).1);
+            right.contains("[channels]") && right.contains("Yousay,\"hi\"")
+        })
+        .await;
 }

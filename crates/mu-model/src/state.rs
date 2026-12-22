@@ -31,8 +31,10 @@ pub(crate) mod lines;
 pub(crate) mod notices;
 pub(crate) mod paced;
 pub(crate) mod pictures;
+pub(crate) mod renames;
 pub(crate) mod search;
 pub(crate) mod session;
+mod streams;
 pub(crate) mod tabs;
 #[cfg(test)]
 mod tests;
@@ -66,6 +68,8 @@ pub(crate) struct State {
     pub(crate) paced: PacedSends,
     /// The output panes and their lines.
     pub(crate) panes: Panes,
+    /// The names of the streams of the lines, seen last.
+    pub(crate) streams: streams::SeenStreams,
     /// The tabs of the panes of the outputs with a group.
     pub(crate) tabs: Tabs,
     /// The layouts, the block in front of each stack, and the edit of the layout.
@@ -135,6 +139,7 @@ impl State {
             world_block: world_block(layouts.of(None), |blocks| layouts.front_of(blocks)),
             edit: None,
             panes: Vec::new(),
+            streams: Vec::new(),
             status: None,
             alert: None,
             load: None,
@@ -150,6 +155,7 @@ impl State {
             session,
             paced: PacedSends::default(),
             panes: Panes::new(),
+            streams: streams::SeenStreams::default(),
             tabs: Tabs::default(),
             layouts,
             writes: LayoutWrites::default(),
@@ -368,6 +374,7 @@ impl State {
             world_block: self.world_block(focused),
             edit: self.layouts.edit(),
             panes: Vec::new(),
+            streams: self.streams.sorted(),
             status: self.notices.status(focused, self.now).map(shown),
             alert: self
                 .notices
@@ -546,7 +553,13 @@ impl State {
     /// one of the last save while it ran.
     pub(crate) fn drop_edit(&mut self) -> Option<EditKind> {
         let focused = self.session.focused().map(World::id);
-        let ended = self.layouts.drop_edit(focused);
+        let back = self.layouts.edit_back();
+        let name = self.layouts.name_of(focused).to_owned();
+        let world = focused.map(str::to_owned);
+        let mut ended = None;
+        self.screen_renamed(&name, &back, |state| {
+            ended = state.layouts.drop_edit(world.as_deref());
+        });
         if ended.is_some() {
             self.mark_layouts();
         }
@@ -798,6 +811,7 @@ fn layout_info(layouts: &LayoutSet, world: Option<&str>) -> LayoutInfo {
         name: layouts.name_of(world).to_owned(),
         layout: layouts.of(world).clone(),
         fronts: layouts.fronts(),
+        swaps: layouts.swaps(),
         names: layouts.names().to_vec(),
     }
 }

@@ -25,4 +25,4 @@ expression: look(&mut app)
                                        C
 ────────────────────────────────────────────────────────────────────────────────
 alpha/aria                             D
- ARRANGE  mark pick · + add · enter save · esc cancel
+ ARRANGE default  mark pick · + add · w save as · ctrl+s save · esc cancel

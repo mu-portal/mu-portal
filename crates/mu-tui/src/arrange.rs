@@ -1,19 +1,25 @@
-//! Arrange mode: the player moves, stacks, adds, hides and resizes the blocks of the screen
-//! with keys or with a drag, and sees each step. Enter saves, and Esc restores.
+//! Arrange mode: the player moves, stacks, adds, hides, resizes and names the blocks of the
+//! screen, and sets what an output shows, with keys or with a drag, and sees each step. Ctrl+S
+//! saves, `w` saves under another name, and Esc restores.
 
 use mu_config::layout::{
     Area, BLOCKS, Block, BlockId, BlockKind, Border, Change, Changed, LINES_MAX, Layout,
-    LayoutError, Place, Placed, REWRITTEN, Side, Solved, Step,
+    LayoutError, Place, Placed, REWRITTEN, Side, Solved, Step, TableChange, leftover_notice,
+    new_block_id,
 };
-use mu_config::{KeyContext, PICK_PREFIX, PICK_SLOTS};
-use mu_model::EditKind;
-use termina::event::{KeyEvent, MouseButton, MouseEvent, MouseEventKind};
+use mu_config::stream::Patterns;
+use mu_config::{KeyContext, LayoutName, PICK_PREFIX, PICK_SLOTS};
+use mu_model::rank::rank_words;
+use mu_model::{Command, EditKind, LayoutInfo};
+use ratatui_textarea::CursorMove;
+use termina::event::{KeyCode, KeyEvent, MouseButton, MouseEvent, MouseEventKind};
 
-use crate::arrange_view::{Hit, overlay};
+use crate::arrange_view::{Hit, overlay, shown_key};
+use crate::editor::EditorState;
 use crate::keymap::{Chord, Keymap};
 use crate::model::{Level, Model, Release};
 use crate::registry::EntryId;
-use crate::update::{ArrangeAct, Effect};
+use crate::update::{Action, ArrangeAct, Effect, edit_line, input_key, printable};
 
 /// A pick slot of arrange mode: a number from 1 to [`PICK_SLOTS`]. The blocks of the screen take
 /// the slots in their order, and a pick entry picks the block of its slot.
@@ -88,14 +94,92 @@ pub(crate) enum Drop {
     Stack,
 }
 
+/// The state before one change of the mode.
+#[derive(Clone, Debug)]
+struct Before {
+    layout: Layout,
+    /// Whether mu had written the whole plan again.
+    rewritten: bool,
+    /// The count of the renames of the mode.
+    renames: usize,
+}
+
+/// What the text of a line of the last row is for.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum LineKind {
+    /// The new name of this block.
+    Name(BlockId),
+    /// The patterns of `show` of this output.
+    Show(BlockId),
+    /// The name under which the layout is saved.
+    SaveAs,
+}
+
+impl LineKind {
+    /// The label of the last row while the line is open.
+    pub(crate) fn label(&self) -> String {
+        match self {
+            Self::Name(id) => format!("NAME {id}"),
+            Self::Show(id) => format!("SHOW {id}"),
+            Self::SaveAs => "SAVE AS".to_owned(),
+        }
+    }
+}
+
+/// The text line of the last row.
+#[derive(Clone, Debug)]
+pub(crate) struct TextLine {
+    pub(crate) kind: LineKind,
+    /// The text and its cursor.
+    pub(crate) editor: EditorState,
+    /// The streams that the line of `show` lists and completes.
+    pub(crate) streams: Vec<String>,
+    /// Why the last accept was refused, until the next key.
+    pub(crate) reason: Option<String>,
+}
+
+impl TextLine {
+    /// Completes the last pattern of the text from the streams.
+    fn complete(&mut self) {
+        let text = self.editor.text();
+        let part = text.rsplit([' ', ',']).next().unwrap_or_default();
+        if part.is_empty() {
+            return;
+        }
+        let streams: Vec<&str> = self.streams.iter().map(String::as_str).collect();
+        let Some((at, _)) = rank_words(part, &streams).into_iter().next() else {
+            return;
+        };
+        let textarea = self.editor.textarea();
+        textarea.move_cursor(CursorMove::End);
+        for _ in part.chars() {
+            textarea.delete_char();
+        }
+        textarea.insert_str(streams[at]);
+    }
+}
+
+/// What the accept of a text line did.
+enum Accepted {
+    /// The text was refused, and the line stays open with its reason.
+    Refused,
+    /// The line closed. The layout goes on the screen, if the text changed it, with the notice.
+    Closed(Option<Layout>, Option<String>),
+    /// The mode ends, and the layout is saved under this name.
+    SaveAs(LayoutName),
+}
+
 /// The state of arrange mode.
 #[derive(Clone, Debug)]
 pub(crate) struct Arrange {
     /// The layout from before the mode, which Esc restores.
     before: Layout,
-    /// The layout before each change of the mode, and whether mu wrote the plan again before
-    /// it, for the undo.
-    undo: Vec<(Layout, bool)>,
+    /// The state before each change of the mode, for the undo.
+    undo: Vec<Before>,
+    /// Each rename of the mode up to the layout on the screen, in order.
+    renames: Vec<(BlockId, BlockId)>,
+    /// The open text line.
+    line: Option<TextLine>,
     /// Whether a change of the mode made mu write the whole plan again.
     rewritten: bool,
     /// The picked block.
@@ -148,8 +232,8 @@ pub(crate) fn addable(layout: &Layout) -> Vec<(BlockKind, BlockId)> {
         .filter_map(|row| {
             let taken = |id: &str| layout.steps().iter().any(|step| step.id.as_str() == id);
             // A plan has at most `LINES_MAX` ids, so one of these candidates is free.
-            let id = std::iter::once(row.id.to_owned())
-                .chain((2..=LINES_MAX + 2).map(|number| format!("{}-{number}", row.id)))
+            let id = (1..=LINES_MAX + 2)
+                .map(|number| new_block_id(row.kind, number))
                 .find(|id| !taken(id))?;
             BlockId::new(&id).ok().map(|id| (row.kind, id))
         })
@@ -289,6 +373,8 @@ impl Arrange {
         Self {
             before,
             undo: Vec::new(),
+            renames: Vec::new(),
+            line: None,
             rewritten: false,
             picked: None,
             second: None,
@@ -331,6 +417,116 @@ impl Arrange {
         !self.undo.is_empty()
     }
 
+    /// The open text line.
+    pub(crate) const fn line(&self) -> Option<&TextLine> {
+        self.line.as_ref()
+    }
+
+    /// The open text line, for its drawing and its keys.
+    pub(crate) const fn line_mut(&mut self) -> Option<&mut TextLine> {
+        self.line.as_mut()
+    }
+
+    /// Each rename of the mode up to the layout on the screen.
+    pub(crate) fn renames(&self) -> &[(BlockId, BlockId)] {
+        &self.renames
+    }
+
+    /// The picked block of the screen, if the pick can take a name or a text. If not, the last
+    /// row says why.
+    fn placed_pick(&mut self) -> Option<BlockId> {
+        match &self.picked {
+            Some(Pick::Shown(id)) => Some(id.clone()),
+            Some(Pick::New(kind, _)) => {
+                self.message = Some(format!("place the {} first", kind.name()));
+                None
+            }
+            None => {
+                self.message = Some("pick a block first".to_owned());
+                None
+            }
+        }
+    }
+
+    /// Adds `layout`, the state before a change, to the undo list.
+    fn keep(&mut self, layout: Layout) {
+        self.undo.push(Before {
+            layout,
+            rewritten: self.rewritten,
+            renames: self.renames.len(),
+        });
+    }
+
+    /// Takes the text of the open line.
+    fn accept(&mut self, seen: &LayoutInfo) -> Accepted {
+        let layout = &seen.layout;
+        let Some(line) = &self.line else {
+            return Accepted::Closed(None, None);
+        };
+        let text = line.editor.text();
+        let text = text.trim();
+        let accepted = match &line.kind {
+            LineKind::Name(old) => {
+                BlockId::new(text)
+                    .map_err(ToString::to_string)
+                    .and_then(|name| {
+                        layout
+                            .apply(Change::Rename(old.clone(), name.clone()))
+                            .map(|changed| (changed, Some((old.clone(), name))))
+                            .map_err(|error| error.to_string())
+                    })
+            }
+            LineKind::Show(id) => Patterns::read(text)
+                .map_err(|(word, reason)| format!("{word}: {reason}"))
+                .and_then(|show| {
+                    let change = TableChange {
+                        show: Some(show),
+                        ..TableChange::default()
+                    };
+                    layout
+                        .apply(Change::Output(id.clone(), change))
+                        .map(|changed| (changed, None))
+                        .map_err(|error| error.to_string())
+                }),
+            LineKind::SaveAs => match LayoutName::new(text) {
+                Ok(name) => {
+                    let taken = name.as_str() != seen.name
+                        && seen.names.iter().any(|each| each == name.as_str());
+                    if !taken {
+                        return Accepted::SaveAs(name);
+                    }
+                    // A refused save drops each change of the mode, so the line stays instead.
+                    Err(format!("a layout {name} exists", name = name.as_str()))
+                }
+                Err(error) => Err(error.to_string()),
+            },
+        };
+        match accepted {
+            Ok((changed, rename)) => {
+                self.line = None;
+                if changed.layout == *layout {
+                    return Accepted::Closed(None, None);
+                }
+                self.keep(layout.clone());
+                let mut notice = None;
+                if let Some((old, new)) = rename {
+                    notice = changed
+                        .leftover
+                        .map(|leftover| leftover_notice(&new, leftover));
+                    self.picked = Some(Pick::Shown(new.clone()));
+                    self.renames.push((old, new));
+                }
+                Accepted::Closed(Some(changed.layout), notice)
+            }
+            Err(reason) => {
+                if let Some(line) = &mut self.line {
+                    line.reason = Some(reason);
+                }
+                Accepted::Refused
+            }
+        }
+    }
+
     /// Forgets the reason of a refused change, which a key or a click does.
     fn forget_message(&mut self) {
         self.message = None;
@@ -353,7 +549,7 @@ impl Arrange {
             Ok(changed) => {
                 // A change at a limit can leave the layout as it is, and that is no step.
                 if changed.layout != *layout {
-                    self.undo.push((layout.clone(), self.rewritten));
+                    self.keep(layout.clone());
                 }
                 self.rewritten |= changed.rewritten;
                 self.message = None;
@@ -370,7 +566,8 @@ impl Arrange {
     /// the slots after the blocks of the screen are the new blocks.
     fn pick(&mut self, slot: Slot, layout: &Layout, keymap: &Keymap) {
         let blocks = shown(layout);
-        let key = pick_key(keymap, slot).unwrap_or_else(|| format!("slot {}", slot.number()));
+        let key =
+            pick_key(keymap, slot).map_or_else(|| format!("slot {}", slot.number()), shown_key);
         self.message = None;
         let index = slot.index();
         if self.adding {
@@ -400,7 +597,7 @@ impl Arrange {
     fn place(&mut self, layout: &Layout, place: impl FnOnce(BlockId) -> Place) -> Option<Layout> {
         let (pick, second) = (self.picked.as_ref()?, self.second.clone()?);
         let change = place_change(layout, pick, place(second))?;
-        self.change(layout, change)
+        self.place_pick(layout, change)
     }
 
     /// Places the pick on `side` of the second block. With no second block, a block of the
@@ -432,13 +629,24 @@ impl Arrange {
             return None;
         };
         let change = place_change(layout, pick, beside(neighbor))?;
-        self.change(layout, change)
+        self.place_pick(layout, change)
+    }
+
+    /// Applies the change that places the pick. A new block stays picked.
+    fn place_pick(&mut self, layout: &Layout, change: Change) -> Option<Layout> {
+        let new = match &self.picked {
+            Some(Pick::New(_, id)) => Some(id.clone()),
+            _ => None,
+        };
+        let shown = self.change(layout, change)?;
+        self.picked = new.map(Pick::Shown);
+        Some(shown)
     }
 
     /// Puts the pick where `place` says, which a click on a touch point does.
     fn place_with(&mut self, layout: &Layout, place: Place) -> Option<Layout> {
         let change = place_change(layout, self.picked.as_ref()?, place)?;
-        self.change(layout, change)
+        self.place_pick(layout, change)
     }
 
     /// Takes the end of a drag of a border that started on `from`, with `now` on the screen. A
@@ -446,7 +654,7 @@ impl Arrange {
     /// drag that the layout rules let move nothing.
     fn resized(&mut self, from: Layout, now: &Layout, refused: Option<String>) {
         if &from != now {
-            self.undo.push((from, self.rewritten));
+            self.keep(from);
         }
         self.message = refused;
     }
@@ -503,12 +711,13 @@ impl Arrange {
 
     /// Takes back the last change of the mode, and gives the layout from before it.
     fn undo(&mut self) -> Option<Layout> {
-        let (layout, rewritten) = self.undo.pop()?;
-        self.rewritten = rewritten;
+        let before = self.undo.pop()?;
+        self.rewritten = before.rewritten;
+        self.renames.truncate(before.renames);
         // The pick can name a block that the older layout does not hold.
         self.picked = None;
         self.second = None;
-        Some(layout)
+        Some(before.layout)
     }
 
     /// Drops the pick or closes the list of `arrange-add`. `false` if the mode had neither, so
@@ -595,14 +804,143 @@ impl Model {
     /// A key in arrange mode. The arrange keymap gives its entry, and no key reaches the editor.
     /// A key with no entry cancels a quit that a key armed.
     pub(crate) fn arrange_key(&mut self, key: KeyEvent) -> Vec<Effect> {
+        if self.edits.arrange().is_some_and(|mode| mode.line.is_some()) {
+            return self.line_key(key);
+        }
         if let Some(entry) = self.keys.keymap(KeyContext::Arrange).get(&key) {
             return self.arrange_entry(entry);
         }
         self.keys.disarm_key();
+        let save = (key.code == KeyCode::Enter && key.modifiers.is_empty())
+            .then(|| first_key(self.keys.keymap(KeyContext::Arrange), "arrange-save"))
+            .flatten();
         if let Some(mode) = self.edits.arrange_mut() {
-            mode.forget_message();
+            mode.message = save.map(|key| format!("press {} to save", shown_key(key)));
         }
         Vec::new()
+    }
+
+    /// A key while the text line is open. The key of `editor-send` accepts the line, and the key
+    /// of `editor-complete` completes a stream name. A key that types a character adds it. Else a
+    /// key of `arrange-save`, `arrange-cancel` or `client-quit` runs that entry, and each other
+    /// key edits the line as it edits an editor.
+    fn line_key(&mut self, key: KeyEvent) -> Vec<Effect> {
+        if let Some(line) = self.edits.arrange_mut().and_then(Arrange::line_mut) {
+            line.reason = None;
+        }
+        if printable(&key).is_none()
+            && let Some(entry) = self.keys.keymap(KeyContext::Arrange).get(&key)
+            && ["arrange-save", "arrange-cancel", "client-quit"].contains(&entry.entry().name)
+        {
+            return self.arrange_entry(entry);
+        }
+        self.keys.disarm_key();
+        let action = (printable(&key).is_none())
+            .then(|| self.keymap().get(&key))
+            .flatten()
+            .map(|entry| entry.entry().action(None));
+        let silent = self.keymap().silences(&key);
+        let Some(line) = self.edits.arrange_mut().and_then(Arrange::line_mut) else {
+            return Vec::new();
+        };
+        match action {
+            Some(Action::Submit) => self.accept_line(),
+            Some(Action::Complete) => line.complete(),
+            Some(action) => edit_line(line.editor.textarea(), &action),
+            // A name is one line, so no key breaks it.
+            None if silent || key.code == KeyCode::Enter => {}
+            None => {
+                line.editor.textarea().input(input_key(key));
+            }
+        }
+        Vec::new()
+    }
+
+    /// Accepts the text of the line.
+    fn accept_line(&mut self) {
+        let Some(mode) = self.edits.arrange_mut() else {
+            return;
+        };
+        match mode.accept(&self.seen.layout) {
+            Accepted::Refused => {}
+            Accepted::Closed(shown, notice) => {
+                if let Some(shown) = shown {
+                    self.show_edit(shown);
+                }
+                if let Some(notice) = notice {
+                    self.say(Level::Info, &notice, false);
+                }
+            }
+            Accepted::SaveAs(name) => self.arrange_save_as(&name),
+        }
+    }
+
+    /// Leaves the mode and saves the layout on the screen under `name`, as `/layout-save` does.
+    fn arrange_save_as(&mut self, name: &LayoutName) {
+        let Some(mode) = self.edits.take_arrange() else {
+            return;
+        };
+        self.edits.forget_press();
+        if mode.rewritten && &mode.before != self.layout() {
+            self.say(Level::Info, REWRITTEN, true);
+        }
+        self.run(Command::LayoutSave(name.as_str().to_owned()));
+        // The save is the last one of the edit, so its end puts back nothing older.
+        self.end_edit(false);
+    }
+
+    /// Opens a text line of `kind` that holds `text`.
+    fn open_line(&mut self, kind: LineKind, text: &str) {
+        let mut editor = EditorState::with_caps(std::sync::Arc::clone(&self.caps));
+        editor.set_text(text);
+        let streams = match kind {
+            LineKind::Show(_) => self.core().snapshot().streams,
+            _ => Vec::new(),
+        };
+        if let Some(mode) = self.edits.arrange_mut() {
+            mode.line = Some(TextLine {
+                kind,
+                editor,
+                streams,
+                reason: None,
+            });
+        }
+    }
+
+    /// Opens the line of `arrange-rename`, `arrange-show` or `arrange-save-as`, if the pick can
+    /// take it. If not, the last row says why.
+    fn start_line(&mut self, step: ArrangeAct) {
+        let layout = &self.seen.layout.layout;
+        let Some(mode) = self.edits.arrange_mut() else {
+            return;
+        };
+        let (kind, text) = match step {
+            ArrangeAct::SaveAs => (LineKind::SaveAs, String::new()),
+            ArrangeAct::Show => {
+                let Some(id) = mode.placed_pick() else {
+                    return;
+                };
+                if !layout.holds(BlockKind::Output, &id) {
+                    mode.message = Some(format!("{id} shows no streams"));
+                    return;
+                }
+                let show = layout.table(&id).show;
+                let text = show.map(|show| show.to_texts().join(" "));
+                (LineKind::Show(id), text.unwrap_or_default())
+            }
+            _ => {
+                let Some(id) = mode.placed_pick() else {
+                    return;
+                };
+                (LineKind::Name(id), String::new())
+            }
+        };
+        self.open_line(kind, &text);
+        if step == ArrangeAct::SaveAs {
+            // The names that the server has now, to refuse a taken one.
+            self.core().learn_layouts();
+            self.sync();
+        }
     }
 
     /// Runs `entry` in arrange mode. `editor-undo` undoes the last change of the mode, and not the
@@ -632,8 +970,26 @@ impl Model {
     }
 
     /// Runs one step of arrange mode. The screen shows its result, and only
-    /// [`ArrangeAct::Save`] saves it.
+    /// [`ArrangeAct::Save`] or the accept of a save-as line saves it.
     pub(crate) fn arrange_act(&mut self, step: ArrangeAct) {
+        if self.edits.arrange().is_some_and(|mode| mode.line.is_some()) {
+            match step {
+                ArrangeAct::Save => {
+                    self.accept_line();
+                    // A refused text keeps the line, and so the mode.
+                    if self.edits.arrange().is_some_and(|mode| mode.line.is_some()) {
+                        return;
+                    }
+                }
+                ArrangeAct::Cancel => {
+                    if let Some(mode) = self.edits.arrange_mut() {
+                        mode.line = None;
+                    }
+                    return;
+                }
+                _ => return,
+            }
+        }
         self.end_border_drag();
         let borders = match step {
             ArrangeAct::Grow | ArrangeAct::Shrink => crate::geometry::solved_now(self).borders,
@@ -670,6 +1026,9 @@ impl Model {
                 None
             }
             ArrangeAct::Undo => mode.undo(),
+            ArrangeAct::Rename | ArrangeAct::Show | ArrangeAct::SaveAs => {
+                return self.start_line(step);
+            }
         };
         if let Some(shown) = shown {
             self.show_edit(shown);
@@ -714,6 +1073,8 @@ impl Model {
                     return;
                 };
                 mode.forget_message();
+                // A click ends the text line.
+                mode.line = None;
                 mode.mouse = None;
                 mode.end_drag();
                 if let Some(from) = from {

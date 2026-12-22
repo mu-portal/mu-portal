@@ -3,7 +3,8 @@
 use std::fmt;
 use std::io;
 
-use mu_client::{ClientError, LayoutVersion, PortalClient, SaveError};
+use mu_client::{ClientError, LayoutVersion, PortalClient, SaveError, SaveFrom};
+use mu_config::layout::BlockId;
 use mu_config::{Choice, Kind, Os};
 use mu_proto::__buffa::oneof::search_lines_request::Start;
 use mu_proto::{LineKind, SearchLinesRequest};
@@ -213,10 +214,14 @@ impl Calls {
                 base,
                 device,
                 then,
-            } => self.spawn(
-                Call::Layout,
-                save_layout(client, name, plan_message(plan), base, device, then),
-            ),
+                started_from,
+                renames,
+            } => {
+                let from = save_from(started_from, renames);
+                let plan = plan_message(plan);
+                let call = save_layout(client, name, plan, base, device, then, from);
+                self.spawn(Call::Layout, call);
+            }
             Effect::UseLayout {
                 device,
                 name,
@@ -227,12 +232,11 @@ impl Calls {
                 Input::LayoutSaved(used.map(|()| None).map_err(|error| failed(&error)))
             }),
             Effect::ListLayouts { next } => self.spawn(Call::Layout, async move {
-                let names = client
-                    .list_layouts()
-                    .await
-                    .map(|reply| reply.layouts.into_iter().map(|each| each.name).collect())
-                    .map_err(|error| error.to_string());
+                let names = layout_names(client).await;
                 Input::Layouts { next, names }
+            }),
+            Effect::LearnLayouts => self.spawn(Call::Layout, async move {
+                Input::LayoutNames(layout_names(client).await)
             }),
             Effect::AskPicture { event, url } => {
                 self.spawn(Call::Picture, picture_of(client, event, url));
@@ -278,6 +282,19 @@ impl Calls {
     }
 }
 
+/// What the server learns about the change of a save.
+fn save_from(started_from: String, renames: Vec<(BlockId, BlockId)>) -> SaveFrom {
+    let renames = renames.into_iter().map(|(from, to)| mu_proto::Rename {
+        from: from.to_string(),
+        to: to.to_string(),
+        ..Default::default()
+    });
+    SaveFrom {
+        started_from,
+        renames: renames.collect(),
+    }
+}
+
 /// The save of the layout `name` with `plan` over the version `base`. The device layer of `device` then names the
 /// layout as `then` says.
 async fn save_layout(
@@ -287,6 +304,7 @@ async fn save_layout(
     base: Option<LayoutVersion>,
     device: String,
     then: Option<Choice>,
+    from: SaveFrom,
 ) -> Input {
     // The server writes the layout file and the choice of the device in one write.
     let (device, key) = match &then {
@@ -295,7 +313,7 @@ async fn save_layout(
     };
     let call = async {
         client
-            .save_layout(&name, plan, base.as_ref(), device, key)
+            .save_layout(&name, plan, base.as_ref(), device, key, from)
             .await
             .map_err(|error| match error {
                 SaveError::Conflict { existing, message } => LayoutError::Conflict {
@@ -335,6 +353,13 @@ fn text_of(error: &ClientError, late: &str) -> String {
 }
 
 /// The [`Input::Control`] of a connect of `world` if `connect` is true, else of a disconnect.
+async fn layout_names(client: PortalClient) -> Result<Vec<String>, String> {
+    let reply = client.list_layouts().await;
+    reply
+        .map(|reply| reply.layouts.into_iter().map(|each| each.name).collect())
+        .map_err(|error| error.to_string())
+}
+
 async fn control(client: PortalClient, world: String, connect: bool) -> Input {
     let result = if connect {
         client.connect(&world).await

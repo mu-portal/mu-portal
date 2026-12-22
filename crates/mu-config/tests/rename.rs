@@ -1,0 +1,309 @@
+//! The rename of a block: its line, its anchors, its table and what the output shows.
+
+use mu_config::layout::{
+    Area, BLOCKS, BlockId, BlockKind, Change, Changed, Layout, LayoutFile, Leftover, Side, Step,
+    TableFile, leftover_notice, new_block_id, solve,
+};
+use proptest::prelude::*;
+use support::id_of;
+
+mod support;
+
+type Table<'a> = (&'a str, &'a [&'a str], &'a [&'a str], &'a [&'a str]);
+
+/// The layout of the lines `place` with the tables `(id, show, omit, worlds)`.
+fn layout(place: &[&str], tables: &[Table<'_>]) -> Layout {
+    let texts = |list: &[&str]| -> Vec<String> { list.iter().map(ToString::to_string).collect() };
+    let outputs = tables
+        .iter()
+        .map(|(id, show, omit, worlds)| {
+            let table = TableFile {
+                show: (!show.is_empty()).then(|| texts(show)),
+                omit: texts(omit),
+                worlds: (!worlds.is_empty()).then(|| texts(worlds)),
+                group: None,
+            };
+            ((*id).to_owned(), table)
+        })
+        .collect();
+    let file = LayoutFile {
+        place: texts(place),
+        quiet: Vec::new(),
+        outputs,
+    };
+    Layout::from_file(&file).expect("a good layout")
+}
+
+fn rename(layout: &Layout, old: &str, new: &str) -> Changed {
+    layout
+        .apply(Change::Rename(id_of(old), id_of(new)))
+        .expect("the rename is good")
+}
+
+fn refused(layout: &Layout, old: &str, new: &str) -> String {
+    layout
+        .apply(Change::Rename(id_of(old), id_of(new)))
+        .expect_err("the rename is refused")
+        .to_string()
+}
+
+fn show(layout: &Layout, id: &str) -> Option<Vec<String>> {
+    layout.table(&id_of(id)).file().show
+}
+
+const TWO: &[&str] = &[
+    "output",
+    "editor below main",
+    "output as main-2 right of main",
+];
+
+#[test]
+fn the_anchors_follow() {
+    let plan = layout(
+        &[
+            "output",
+            "output as side right of main",
+            "editor below side",
+        ],
+        &[],
+    );
+    let lines = rename(&plan, "side", "comms").layout.lines();
+    assert_eq!(lines[1], "output as comms right of main");
+    assert_eq!(lines[2], "editor below comms");
+}
+
+#[test]
+fn the_table_goes_with_the_name() {
+    let plan = layout(TWO, &[("main-2", &[], &["pages"], &[])]);
+    let renamed = rename(&plan, "main-2", "channels").layout;
+    let table = renamed.table(&id_of("channels")).file();
+    assert_eq!(table.omit, ["pages"]);
+    assert!(!renamed.outputs().contains_key(&id_of("main-2")));
+}
+
+#[test]
+fn an_editor() {
+    let plan = layout(
+        &[
+            "output",
+            "editor below main",
+            "editor as scratch right of editor",
+        ],
+        &[],
+    );
+    let renamed = rename(&plan, "scratch", "notes").layout;
+    assert_eq!(renamed.lines()[2], "editor as notes right of editor");
+    assert!(renamed.outputs().is_empty());
+}
+
+#[test]
+fn a_hidden_block() {
+    let plan = layout(&["output", "editor below main"], &[]);
+    assert!(refused(&plan, "side", "comms").contains("side"));
+}
+
+#[test]
+fn a_name_that_mu_gave() {
+    let renamed = rename(&layout(TWO, &[]), "main-2", "pages").layout;
+    assert_eq!(show(&renamed, "pages"), None);
+}
+
+#[test]
+fn a_name_that_mu_did_not_give_is_written() {
+    for old in ["main-1", "main-0", "main-02", "main-x"] {
+        let line = format!("output as {old} right of main");
+        let renamed = rename(
+            &layout(&["output", "editor below main", &line], &[]),
+            old,
+            "pages",
+        )
+        .layout;
+        assert_eq!(show(&renamed, "pages"), Some(vec![old.to_owned()]), "{old}");
+    }
+}
+
+#[test]
+fn a_name_that_the_player_chose() {
+    let plan = layout(
+        &[
+            "output",
+            "editor below main",
+            "output as notices right of main",
+        ],
+        &[],
+    );
+    let renamed = rename(&plan, "notices", "alerts").layout;
+    assert_eq!(show(&renamed, "alerts"), Some(vec!["notices".to_owned()]));
+}
+
+#[test]
+fn the_output_main() {
+    let plan = layout(&["output", "editor below main"], &[]);
+    let renamed = rename(&plan, "main", "game").layout;
+    assert_eq!(renamed.lines(), ["output as game", "editor below game"]);
+    assert_eq!(
+        show(&renamed, "game"),
+        Some(vec!["main".to_owned(), "notices".to_owned()])
+    );
+}
+
+#[test]
+fn a_block_with_no_table() {
+    let plan = layout(TWO, &[("channels", &["chan-*"], &[], &[])]);
+    let changed = rename(&plan, "main-2", "channels");
+    assert_eq!(changed.leftover, Some(Leftover::Taken));
+    assert_eq!(
+        show(&changed.layout, "channels"),
+        Some(vec!["chan-*".to_owned()])
+    );
+}
+
+#[test]
+fn a_block_with_a_table() {
+    let plan = layout(
+        TWO,
+        &[
+            ("main-2", &["pages"], &[], &[]),
+            ("channels", &["chan-*"], &[], &[]),
+        ],
+    );
+    let changed = rename(&plan, "main-2", "channels");
+    assert_eq!(changed.leftover, Some(Leftover::Replaced));
+    assert_eq!(
+        show(&changed.layout, "channels"),
+        Some(vec!["pages".to_owned()])
+    );
+    let notice = leftover_notice(&id_of("channels"), Leftover::Replaced);
+    assert!(notice.contains("channels"), "{notice}");
+}
+
+#[test]
+fn a_chosen_name_onto_a_leftover() {
+    let plan = layout(
+        &[
+            "output",
+            "editor below main",
+            "output as notices right of main",
+        ],
+        &[("alerts", &["chan-*"], &[], &[])],
+    );
+    let changed = rename(&plan, "notices", "alerts");
+    assert_eq!(changed.leftover, Some(Leftover::Replaced));
+    assert_eq!(
+        show(&changed.layout, "alerts"),
+        Some(vec!["notices".to_owned()])
+    );
+}
+
+#[test]
+fn the_output_main_onto_a_leftover() {
+    let plan = layout(
+        &["output", "editor below main"],
+        &[("game", &["chan-*"], &[], &[])],
+    );
+    let renamed = rename(&plan, "main", "game").layout;
+    assert_eq!(
+        show(&renamed, "game"),
+        Some(vec!["main".to_owned(), "notices".to_owned()])
+    );
+}
+
+#[test]
+fn a_taken_name() {
+    assert!(refused(&layout(TWO, &[]), "main-2", "main").contains("main"));
+}
+
+#[test]
+fn a_word_of_the_sentences() {
+    let reason = BlockId::new("with").expect_err("no id");
+    assert!(reason.contains("word"), "{reason}");
+}
+
+#[test]
+fn a_main_with_worlds() {
+    let plan = layout(
+        &["output as all", "editor below all"],
+        &[("all", &["main", "notices"], &[], &["*"])],
+    );
+    assert!(refused(&plan, "all", "main").contains("worlds"));
+}
+
+#[test]
+fn the_same_name() {
+    let plan = layout(TWO, &[]);
+    let changed = rename(&plan, "main-2", "MAIN-2");
+    assert_eq!(changed.layout, plan);
+}
+
+#[test]
+fn the_same_name_that_the_player_chose() {
+    let plan = layout(
+        &[
+            "output",
+            "editor below main",
+            "output as notices right of main",
+        ],
+        &[],
+    );
+    for (old, new) in [("notices", "NOTICES"), ("main", "MAIN")] {
+        assert_eq!(rename(&plan, old, new).layout, plan, "{old}");
+    }
+}
+
+#[test]
+fn the_new_id_of_a_block_counts_from_2() {
+    assert_eq!(new_block_id(BlockKind::Output, 1), "main");
+    assert_eq!(new_block_id(BlockKind::Output, 2), "main-2");
+}
+
+proptest! {
+    /// A rename keeps the shape of the screen.
+    #[test]
+    fn a_rename_keeps_the_screen(
+        further in prop::collection::vec(
+            (any::<prop::sample::Index>(), prop::sample::select(Side::ALL.to_vec())),
+            0..6,
+        ),
+        renamed in any::<prop::sample::Index>(),
+    ) {
+        let mut lines = vec!["output".to_owned(), "editor below main".to_owned()];
+        let mut ids = vec!["main".to_owned(), "editor".to_owned()];
+        let output = BLOCKS
+            .iter()
+            .find(|row| row.kind == BlockKind::Output)
+            .expect("a row");
+        for (number, (anchor, side)) in further.iter().enumerate().take(output.max - 1) {
+            let id = format!("o{number}");
+            let line = format!("output as {id} {} {}", side.words(), anchor.get(&ids));
+            lines.push(Step::parse(&line).expect("a step").to_string());
+            ids.push(id);
+        }
+        let plan = Layout::parse(&lines);
+        prop_assume!(plan.is_ok());
+        let plan = plan.expect("checked above");
+        let old = renamed.get(&ids).clone();
+        let new = id_of("renamed");
+        let after = rename(&plan, &old, new.as_str()).layout;
+
+        let area = Area { x: 0, y: 0, width: 200, height: 60 };
+        let rows = |_: &BlockId, _: u16| 3;
+        let panes = |layout: &Layout, from: &str| -> Vec<(Area, Vec<String>)> {
+            solve(layout, area, &rows)
+                .panes
+                .iter()
+                .map(|pane| {
+                    let ids = pane
+                        .blocks
+                        .iter()
+                        .map(|block| {
+                            let id = block.id.as_str();
+                            if id == from { new.to_string() } else { id.to_owned() }
+                        })
+                        .collect();
+                    (pane.area, ids)
+                })
+                .collect()
+        };
+        prop_assert_eq!(panes(&plan, &old), panes(&after, new.as_str()));
+    }
+}

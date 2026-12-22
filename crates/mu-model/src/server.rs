@@ -17,6 +17,7 @@ use crate::load::Load;
 use crate::state::State;
 use crate::state::layout_writes::{Save, Start, Write};
 use crate::state::paced::Step;
+use crate::state::renames::Move;
 use crate::state::session::{Inserted, Returns};
 use crate::text::echo_rows;
 
@@ -64,6 +65,7 @@ impl State {
             }
             Input::LayoutSaved(result) => self.on_layout_saved(result),
             Input::Layouts { next, names } => self.on_layouts(next, names),
+            Input::LayoutNames(names) => self.on_layout_names(names),
         }
     }
 
@@ -208,6 +210,7 @@ impl State {
         } else {
             Streams::from_wire(&event.streams)
         };
+        self.streams.see(streams.names());
         // The layout gets its id before the line finds its tabs, so a new id drops the old tabs
         // before the line arrives, and never after it.
         self.layout_id();
@@ -417,6 +420,9 @@ impl State {
             (Write::Save(save), Ok(version)) => {
                 self.layouts
                     .confirm(save.name(), save.layout(), save.then(), version);
+                self.follow_save(save.name());
+                self.layouts
+                    .took_renames(save.from().started_from(), save.from().renames().len());
                 // The last configuration is older than the save. So the next one applies whole,
                 // and the core asks until one applies.
                 self.owes_configuration = true;
@@ -471,7 +477,25 @@ impl State {
         self.notice(Level::Warning, &text);
         let ended = self.drop_edit();
         self.say_ended("the server did not take the change", ended);
-        self.layouts.restore();
+        let ahead = self.layouts.drop_ahead();
+        let swaps: Vec<_> = ahead
+            .into_iter()
+            .map(|(owner, renames)| (owner, Move::back(&renames).collect()))
+            .collect();
+        self.relayout(&swaps, |state| {
+            state.layouts.restore();
+        });
+    }
+
+    /// The names of the layouts from the server, which a client asked for to refuse a taken one.
+    fn on_layout_names(&mut self, names: Result<Vec<String>, String>) {
+        match names {
+            Ok(names) => self.layouts.learn_names(names),
+            Err(reason) => self.notice(
+                Level::Warning,
+                &format!("could not list the layouts: {reason}"),
+            ),
+        }
     }
 
     /// The names of the layouts from the server. The state shows them, or uses the next one.
