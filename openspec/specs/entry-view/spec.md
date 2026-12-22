@@ -124,7 +124,7 @@ The keys of an entry SHALL be every key that binds it in the keymap of its conte
 #### Scenario: The keys of an arrange entry
 - **GIVEN** the client runs with the built-in keys
 - **WHEN** the user presses F1
-- **THEN** the row of `arrange-save` holds `enter`
+- **THEN** the row of `arrange-save` holds `ctrl+s`
 
 #### Scenario: The keys of a layer
 - **GIVEN** `clients/global.toml` holds `[keys]` with `"alt+n" = "world-next"`, and a server serves that directory with the fake world `alpha/aria`

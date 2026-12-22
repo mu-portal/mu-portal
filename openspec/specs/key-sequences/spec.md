@@ -114,7 +114,7 @@ The panes SHALL bind by default only these sequences after `leader`, each with i
 #### Scenario: The leader starts arrange mode
 - **GIVEN** the client runs with the built-in keys
 - **WHEN** the user presses Ctrl+G, L and A
-- **THEN** the last row of the screen starts with `enter save`
+- **THEN** the last row of the screen holds `ctrl+s save`
 
 #### Scenario: Each default key of an entry still works
 - **GIVEN** the client runs with the built-in keys and the fake worlds `alpha/aria` and `beta/bryn`
