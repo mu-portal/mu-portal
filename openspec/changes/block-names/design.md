@@ -143,7 +143,7 @@ No new entry point, exit point or seam: the renames travel in the calls `SaveLay
 
 ## Not covered
 
-- `w` with the name of an existing layout ends the mode, then the server refuses it and the screen goes back to the layout of before the mode, so the player arranges again.
+- `w` with a name that another client takes after the line opened, or with Enter before the names arrive, ends the mode. The server then refuses it and the screen goes back to the layout of before the mode, so the player arranges again.
 - A click or a drag while a text line is open has no tested behavior.
 - A pane of an output with `worlds` is shared by the layouts that have its id and list. A rename in one of them moves its lines, also for a world whose layout keeps the old id.
 - A layout file that a person edits by hand: no renames, so no lines move.
