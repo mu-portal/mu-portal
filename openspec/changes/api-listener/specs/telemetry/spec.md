@@ -82,7 +82,7 @@ The span of the call `SearchLines` SHALL carry `mu.search.examined`, the count o
 
 #### Scenario: The span of a search
 - **GIVEN** a server with `--journal-file <dir>/j.db` and the fake world `alpha/aria` exports to a fake collector, and a client called `Send` for `alpha/aria` with the text `say marker-5`
-- **WHEN** a client calls `SearchLines` for `alpha/aria` with the query `marker-5`, and the server gets SIGTERM
+- **WHEN** a client calls `SearchLines` for `alpha/aria` with the query `marker-5` and the kind `LINE_KIND_SENT`, and the server gets SIGTERM
 - **THEN** the collector got a span named `mu.v1.ViewService/SearchLines` with `mu.world` equal to `alpha/aria`
 - **AND** that span has `mu.search.matches` equal to 1 and `mu.search.indexed` equal to true
 

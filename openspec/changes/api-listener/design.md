@@ -94,6 +94,8 @@ Alternative: one compare of two ordered values in Rust. It is smaller by 31 crat
 
 The layout writes do not use `reason`. Their function `text_of` in `crates/mu-model/src/calls.rs` prints the code in front of the message. It takes `ClientError::reason` for a refusal. So each refused layout write shows the message alone, also for the older codes such as `failed_precondition`. The spec `client-connection` asks for this already. The text of a failed call and of a call with no answer stays.
 
+A save of a layout from an older version keeps its own error, `SaveError::Conflict`. It holds the version that exists, so the client can compare. The old text of the requirement did not name this error, and the new text does.
+
 `PortalClient` holds one generated client for each service over the same shared connection. Its public methods do not change. The stream of the events uses the client of `ViewService`.
 
 ### D7: A stream keeps the scope of its start
