@@ -19,24 +19,49 @@ pub(crate) fn between(from: &[Rename], to: &[Rename]) -> Vec<Rename> {
         .collect()
 }
 
-/// The renames of `renames` with each chain as one pair. A swap keeps its temporary id. A chain
-/// joins over the pairs between its two steps only if none of them uses one of its ids.
+/// The fewest renames that move each block from its first id to its last one. A chain is one
+/// pair. Blocks that change places go through a free id, as a swap does.
 pub(crate) fn net(renames: &[Rename]) -> Vec<Rename> {
-    let mut net: Vec<Rename> = Vec::new();
+    // Each id of the renames, with the first id of the block that it holds now.
+    let mut held: Vec<(&BlockId, Option<&BlockId>)> = Vec::new();
     for (old, new) in renames {
-        let Some(at) = net.iter().rposition(|(_, to)| to == old) else {
-            net.push((old.clone(), new.clone()));
-            continue;
-        };
-        let start = net[at].0.clone();
-        let used = |id: &BlockId| *id == start || id == old || id == new;
-        if net[at + 1..].iter().any(|(a, b)| used(a) || used(b)) {
-            net.push((old.clone(), new.clone()));
-        } else if start == *new {
-            net.remove(at);
-        } else {
-            net[at].1 = new.clone();
+        if !held.iter().any(|(id, _)| *id == old) {
+            held.push((old, Some(old)));
         }
+        if !held.iter().any(|(id, _)| *id == new) {
+            held.push((new, None));
+        }
+        let block = held
+            .iter_mut()
+            .find(|(id, _)| *id == old)
+            .and_then(|(_, block)| block.take());
+        if let Some((_, place)) = held.iter_mut().find(|(id, _)| *id == new) {
+            *place = block;
+        }
+    }
+    let mut moves: Vec<(&BlockId, &BlockId)> = held
+        .iter()
+        .filter_map(|(id, block)| block.map(|first| (first, *id)))
+        .filter(|(first, last)| first != last)
+        .collect();
+    let first_place = |id: &BlockId| held.iter().position(|(each, _)| *each == id);
+    moves.sort_by_key(|(first, _)| first_place(first));
+    let mut net = Vec::new();
+    while !moves.is_empty() {
+        let free = |id: &BlockId| !moves.iter().any(|(from, _)| *from == id);
+        if let Some(at) = moves.iter().position(|(_, to)| free(to)) {
+            let (from, to) = moves.remove(at);
+            net.push((from.clone(), to.clone()));
+            continue;
+        }
+        // Each move waits for another one, so one block steps aside.
+        let ids = held.iter().map(|(id, _)| *id);
+        let Some(aside) = ids.into_iter().find(|id| free(id)) else {
+            break;
+        };
+        let (from, _) = moves[0];
+        net.push((from.clone(), aside.clone()));
+        moves[0].0 = aside;
     }
     net
 }
@@ -191,7 +216,7 @@ impl State {
     pub(crate) fn screen_renamed(
         &mut self,
         name: &str,
-        renames: Vec<Rename>,
+        renames: &[Rename],
         change: impl FnOnce(&mut Self),
     ) {
         let choice = self.layouts.choice(self.focused());
@@ -200,8 +225,8 @@ impl State {
             .into_iter()
             .filter(|owner| self.layouts.choice(self.world_of(owner)) == choice)
             .collect();
-        self.swap_ahead(owners, name, &renames, change);
         self.layouts.add_ahead(name, renames);
+        self.swap_ahead(owners, name, renames, change);
     }
 
     /// Gives each world of the player layout `name` the layout `layout`, which a save writes, and
@@ -283,6 +308,13 @@ mod tests {
         assert_eq!(net(&swap), swap);
         let turns = pairs(&[("a", "b"), ("c", "d"), ("b", "e"), ("d", "f")]);
         assert_eq!(net(&turns), pairs(&[("a", "e"), ("c", "f")]));
+        let times = |count: usize| {
+            (0..count)
+                .flat_map(|_| swap.iter().cloned())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(net(&times(2)), pairs(&[]));
+        assert_eq!(net(&times(23)), swap);
     }
 
     #[test]

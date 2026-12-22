@@ -70,11 +70,17 @@ impl State {
         let shown = self.layouts.name_of(self.focused()) == name.as_str();
         let name = name.as_str().to_owned();
         let from = self.renames_to_save();
+        let renames = from.renames().to_vec();
         self.writes
             .save(name.clone(), layout.clone(), then, shown, from);
         // Each entry with this name gets the layout, because the next save of one of them names
-        // the version of this one.
-        self.layouts.show_saved(&name, &layout);
+        // the version of this one. Only a save under the name on the screen carries renames of
+        // their panes.
+        if shown {
+            self.save_to_worlds(&name, &layout, &renames);
+        } else {
+            self.layouts.show_saved(&name, &layout);
+        }
         let world = self.session.focused().map(World::id);
         self.layouts.show_as(world, name, layout.clone());
         self.layouts.save_in_edit(layout);
@@ -134,7 +140,7 @@ impl State {
             return;
         };
         let name = self.layouts.name_of(self.focused()).to_owned();
-        self.screen_renamed(&name, step, |state| {
+        self.screen_renamed(&name, &step, |state| {
             let world = state.session.focused().map(World::id);
             state.layouts.show_edit(world, id, layout);
         });
@@ -197,7 +203,7 @@ impl State {
             Ok(changed) => {
                 // The notice goes to an output of the new layout, so it shows after the change.
                 let name = self.layouts.name_of(self.focused()).to_owned();
-                self.screen_renamed(&name, renames, |state| {
+                self.screen_renamed(&name, &renames, |state| {
                     let world = state.session.focused().map(World::id);
                     state.layouts.show(world, changed.layout);
                 });

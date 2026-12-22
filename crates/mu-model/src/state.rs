@@ -557,7 +557,7 @@ impl State {
         let name = self.layouts.name_of(focused).to_owned();
         let world = focused.map(str::to_owned);
         let mut ended = None;
-        self.screen_renamed(&name, back, |state| {
+        self.screen_renamed(&name, &back, |state| {
             ended = state.layouts.drop_edit(world.as_deref());
         });
         if ended.is_some() {

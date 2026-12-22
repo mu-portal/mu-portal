@@ -50,8 +50,10 @@ pub(crate) struct LayoutSet {
     /// The renames that the screen holds of each layout, by its name, and that the server did not
     /// take yet, the oldest first.
     ahead: HashMap<String, Vec<Rename>>,
-    /// The renames of `ahead` that the panes of each owner took, with the name of the layout.
-    swapped_ahead: Vec<(Owner, String, Rename)>,
+    /// The renames of `ahead` that the panes of each owner took.
+    swapped_ahead: Vec<Swapped>,
+    /// The count of the renames of each layout that the server took.
+    taken: HashMap<String, usize>,
     /// The last swaps of panes, the oldest first.
     swaps: VecDeque<PaneSwap>,
     /// The names of the layouts that the server knows, or the built-in names before the first
@@ -69,6 +71,16 @@ pub(crate) struct LayoutSet {
 }
 
 /// An edit of the layout on the screen.
+/// A rename that the panes of `owner` took and that the server does not have yet.
+#[derive(Debug)]
+struct Swapped {
+    owner: Owner,
+    name: String,
+    /// The place of the rename in all renames of the layout `name`, from the first one.
+    number: usize,
+    rename: Rename,
+}
+
 #[derive(Debug)]
 struct Edit {
     info: EditInfo,
@@ -152,6 +164,7 @@ impl LayoutSet {
             fronts: HashMap::new(),
             ahead: HashMap::new(),
             swapped_ahead: Vec::new(),
+            taken: HashMap::new(),
             swaps: VecDeque::new(),
             names: BUILT_IN.iter().map(|each| each.name.to_owned()).collect(),
             edit: None,
@@ -375,42 +388,39 @@ impl LayoutSet {
     }
 
     /// Adds `renames` of the layout `name`, which the screen holds now.
-    pub(crate) fn add_ahead(&mut self, name: &str, renames: Vec<Rename>) {
+    pub(crate) fn add_ahead(&mut self, name: &str, renames: &[Rename]) {
         if !renames.is_empty() {
             self.ahead
                 .entry(name.to_owned())
                 .or_default()
-                .extend(renames);
+                .extend_from_slice(renames);
         }
     }
 
-    /// Forgets the first `count` renames of the layout `name`, which the server took.
     pub(crate) fn took_renames(&mut self, name: &str, count: usize) {
-        if let Some(renames) = self.ahead.get_mut(name) {
-            renames.drain(..count.min(renames.len()));
-        }
-        let mut taken: Vec<(Owner, usize)> = Vec::new();
-        self.swapped_ahead.retain(|(owner, held, _)| {
-            if held != name {
-                return true;
-            }
-            let place = taken.iter().position(|(each, _)| each == owner);
-            let place = place.unwrap_or_else(|| {
-                taken.push((owner.clone(), 0));
-                taken.len() - 1
-            });
-            taken[place].1 += 1;
-            taken[place].1 > count
-        });
+        let Some(renames) = self.ahead.get_mut(name) else {
+            return;
+        };
+        let count = count.min(renames.len());
+        renames.drain(..count);
+        let taken = self.taken.entry(name.to_owned()).or_default();
+        *taken += count;
+        self.swapped_ahead
+            .retain(|each| each.name != name || each.number >= *taken);
     }
 
-    /// Records that the panes of `owner` took `renames` of the layout `name`, which the server
-    /// does not have yet.
+    /// Records that the panes of `owner` took `renames`, which are the last renames of the layout
+    /// `name` that the server does not have yet.
     pub(crate) fn record_ahead(&mut self, owner: &Owner, name: &str, renames: &[Rename]) {
-        let each = renames
-            .iter()
-            .map(|rename| (owner.clone(), name.to_owned(), rename.clone()));
-        self.swapped_ahead.extend(each);
+        let taken = self.taken.get(name).copied().unwrap_or_default();
+        let first = taken + self.ahead(name).len().saturating_sub(renames.len());
+        let each = renames.iter().enumerate().map(|(at, rename)| Swapped {
+            owner: owner.clone(),
+            name: name.to_owned(),
+            number: first + at,
+            rename: rename.clone(),
+        });
+        self.swapped_ahead.extend(each.collect::<Vec<_>>());
     }
 
     /// Forgets each rename that the server does not have, and gives those that the panes of
@@ -418,10 +428,10 @@ impl LayoutSet {
     pub(crate) fn drop_ahead(&mut self) -> Vec<(Owner, Vec<Rename>)> {
         self.ahead.clear();
         let mut owners: Vec<(Owner, Vec<Rename>)> = Vec::new();
-        for (owner, _, rename) in std::mem::take(&mut self.swapped_ahead) {
-            match owners.iter_mut().find(|(each, _)| *each == owner) {
-                Some((_, renames)) => renames.push(rename),
-                None => owners.push((owner, vec![rename])),
+        for each in std::mem::take(&mut self.swapped_ahead) {
+            match owners.iter_mut().find(|(owner, _)| *owner == each.owner) {
+                Some((_, renames)) => renames.push(each.rename),
+                None => owners.push((each.owner, vec![each.rename])),
             }
         }
         owners

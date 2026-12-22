@@ -322,3 +322,50 @@ fn a_refused_save_gives_each_world_its_lines_back() {
     assert_eq!(rig.pane("main-2"), pane);
     assert_eq!(texts(&rig, pane), ["[Public] Bob: hi"]);
 }
+
+#[test]
+fn a_save_under_the_name_on_the_screen_keeps_the_lines_of_another_world() {
+    let (rig, pane) = two_worlds();
+    let edit = rig.core.begin_edit(EditKind::Arrange).expect("an edit");
+    let layout = renamed(&rig.layout(), "main-2", "channels");
+    rig.core
+        .show_edit(edit, layout, vec![(block("main-2"), block("channels"))]);
+    rig.run(Command::LayoutSave("mine".to_owned()));
+    rig.core.end_edit(edit, false);
+    rig.focus(BRYN);
+    assert_eq!(rig.pane("channels"), pane);
+    assert_eq!(texts(&rig, pane), ["[Public] Bob: hi"]);
+}
+
+#[test]
+fn a_taken_save_leaves_no_rename_to_take_back() {
+    let (rig, _) = two_worlds();
+    rig.line_in(ARIA, "[Public] Ann: yo", &["chan-public"]);
+    let pane = rig.pane("main-2");
+    let edit = rig.core.begin_edit(EditKind::Arrange).expect("an edit");
+    let layout = renamed(&rig.layout(), "main-2", "channels");
+    rig.core
+        .show_edit(edit, layout, vec![(block("main-2"), block("channels"))]);
+    rig.core.end_edit(edit, false);
+    rig.focus(BRYN);
+    rig.run(Command::BlockRename("main-2 x".to_owned()));
+    rig.port.feed(Input::LayoutSaved(Ok(None)));
+    let lines = [MINE[0], MINE[1], "output as x right of main"];
+    let entries = [ARIA, BRYN].map(|world| NamedLayout {
+        key: world.to_owned(),
+        name: "mine".to_owned(),
+        plan: plan(&lines, &[("x", &["chan-*"], &[])]).into(),
+        version: "v2".to_owned(),
+        ..Default::default()
+    });
+    configure(
+        &rig,
+        GetClientConfigResponse {
+            world_layouts: entries.into(),
+            ..reply("2")
+        },
+    );
+    rig.focus(ARIA);
+    assert_eq!(rig.pane("x"), pane);
+    assert_eq!(texts(&rig, pane), ["[Public] Ann: yo"]);
+}
