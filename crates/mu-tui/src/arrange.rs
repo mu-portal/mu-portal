@@ -566,7 +566,8 @@ impl Arrange {
     /// the slots after the blocks of the screen are the new blocks.
     fn pick(&mut self, slot: Slot, layout: &Layout, keymap: &Keymap) {
         let blocks = shown(layout);
-        let key = pick_key(keymap, slot).unwrap_or_else(|| format!("slot {}", slot.number()));
+        let key =
+            pick_key(keymap, slot).map_or_else(|| format!("slot {}", slot.number()), shown_key);
         self.message = None;
         let index = slot.index();
         if self.adding {

@@ -73,6 +73,11 @@ impl State {
         let renames = from.renames().to_vec();
         self.writes
             .save(name.clone(), layout.clone(), then, shown, from);
+        // The world leaves its layout, so the core keeps the version that its panes followed.
+        let left = self.layouts.name_of(self.focused()).to_owned();
+        for owner in self.owners_of(&left) {
+            self.layouts.follow_first(&owner, &left);
+        }
         // Each entry with this name gets the layout, because the next save of one of them names
         // the version of this one. Only a save under the name on the screen swaps their
         // panes here.

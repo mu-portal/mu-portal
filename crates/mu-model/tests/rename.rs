@@ -3,7 +3,7 @@
 
 mod support;
 
-use mu_client::ClientEvent;
+use mu_client::{ClientEvent, LayoutVersion};
 use mu_config::layout::{Change, Layout};
 use mu_model::{Command, EditKind, Front, Input, LayoutError, PaneId};
 use mu_proto::{GetClientConfigResponse, LayoutStep, NamedLayout};
@@ -640,4 +640,31 @@ fn an_edit_with_no_save_gives_a_shared_pane_its_lines_back() {
     rig.line_in(BRYN, "[Public] Bob: hi", &["chan-public"]);
     rig.core.end_edit(edit, false);
     assert_eq!(texts(&rig, rig.pane("main-2")), ["[Public] Ann: yo"]);
+}
+
+#[test]
+fn a_world_that_left_by_a_save_as_takes_the_rename_when_it_returns() {
+    let (rig, pane) = two_worlds();
+    rig.focus(BRYN);
+    rig.run(Command::LayoutSave("night".to_owned()));
+    let saved = |version: &str| Input::LayoutSaved(Ok(LayoutVersion::named(version.to_owned())));
+    rig.port.feed(saved("n1"));
+    let away = [
+        (ARIA, "mine", "v1", "main-2"),
+        (BRYN, "night", "n1", "main-2"),
+    ];
+    configure(&rig, entries("2", &away));
+    rig.focus(ARIA);
+    rig.run(Command::BlockRename("main-2 channels".to_owned()));
+    rig.port.feed(saved("v2"));
+    let back = [
+        (ARIA, "mine", "v2", "channels"),
+        (BRYN, "mine", "v2", "channels"),
+    ];
+    // The client drops the answer to the call that it made before the last save.
+    configure(&rig, entries("2", &away));
+    configure(&rig, entries("3", &back));
+    rig.focus(BRYN);
+    assert_eq!(rig.pane("channels"), pane);
+    assert_eq!(texts(&rig, pane), ["[Public] Bob: hi"]);
 }

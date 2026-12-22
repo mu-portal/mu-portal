@@ -3486,3 +3486,12 @@ fn an_enter_names_a_plus_save_key_as_plus() {
     let row = last_row(&mut app);
     assert!(row.contains("press + to save"), "{row}");
 }
+
+#[test]
+fn a_pick_with_no_block_names_a_plus_key_as_plus() {
+    let mut app = laptop_keys(&[("plus", "arrange-pick-22")]);
+    arrange(&mut app);
+    keys(&mut app, "+");
+    let row = last_row(&mut app);
+    assert!(row.contains("+ is no block of the screen"), "{row}");
+}
