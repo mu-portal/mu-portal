@@ -354,14 +354,7 @@ The client SHALL save the layout after each of these: a command that changed it,
 - **THEN** the second client shows no tabs
 
 ### Requirement: The default keys of arrange mode
-By default, the arrange context SHALL bind only these keys, and no wheel step:
-
-- Ctrl+S to `arrange-save`, and Esc to `arrange-cancel`
-- `,` to `arrange-rename`, `.` to `arrange-show` and `w` to `arrange-save-as`
-- `h` and Left to `arrange-left`, `j` and Down to `arrange-below`, `k` and Up to `arrange-above`, `l` and Right to `arrange-right`
-- the letters of the default marks, from `a` to `z` without `h`, `j`, `k`, `l` and `w`, to pick entries
-- `=`, `>`, `<`, `-` and `plus` to `arrange-stack`, `arrange-grow`, `arrange-shrink`, `arrange-hide` and `arrange-add`
-- Ctrl+Z to `editor-undo`, Ctrl+C and Ctrl+D to `client-quit`
+By default, the arrange context SHALL bind no wheel step, and only these keys to the `arrange-` entries of these names: Ctrl+S `save`, Esc `cancel`, `h` or Left `left`, `j` or Down `below`, `k` or Up `above`, `l` or Right `right`, `,` `rename`, `.` `show`, `w` `save-as`, `=` `stack`, `>` `grow`, `<` `shrink`, `-` `hide`, `plus` `add`, and the other letters to `pick-`. Ctrl+Z SHALL run `editor-undo`, and Ctrl+C and Ctrl+D `client-quit`.
 
 #### Scenario: Ctrl+C quits in arrange mode
 - **GIVEN** no text waits for the server, and arrange mode is on

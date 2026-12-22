@@ -110,7 +110,7 @@ No new entry point, exit point or seam: the renames travel in the calls `SaveLay
 - The rename change follows `Layout::hide` and `Change` in `crates/mu-config/src/layout/change.rs`.
 - The leftover and table rules use `crates/mu-config/src/layout/table.rs`.
 - The pane swap is in `Panes` of `crates/mu-model/src/state/lines.rs` and follows its map of keys.
-- The command follows `/block-hide` in `crates/mu-model/src/commands.rs` and `crates/mu-model/src/layouts.rs`.
+- The command follows the command `block-hide` in `crates/mu-model/src/commands.rs` and `crates/mu-model/src/layouts.rs`.
 - The verb follows `BlockHide` in `crates/mu-cli/src/layout_verb.rs`.
 - The API follows `SaveLayout` in `crates/mu-proto/proto/mu/v1/portal.proto` and `save_layout` in `crates/mu-server/src/store.rs`.
 - The text line uses `crates/mu-tui/src/editor.rs`, as `crates/mu-tui/src/search_view.rs` does.
