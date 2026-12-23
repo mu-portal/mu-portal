@@ -421,7 +421,7 @@ WHEN the user runs the entry `search-quote-open`, the client SHALL open the sear
 - **THEN** no modal shows, and a warning line holds `there is no current world, so search-quote-open opens no search`
 
 ### Requirement: A key marks a line of the game
-WHEN the user runs `search-mark` on a selected line, the client SHALL mark that line, or remove its mark if it has one. Only a line of the game SHALL take a mark. IF the selected line is a sent line, THEN `search-mark` SHALL mark nothing, and the client SHALL show a warning.
+WHEN the user runs `search-mark` on a selected line outside the review step, the client SHALL mark that line, or remove its mark if it has one. Only a line of the game SHALL take a mark. IF the selected line is a sent line, THEN `search-mark` SHALL mark nothing, and the client SHALL show a warning.
 
 #### Scenario: A mark and its removal
 - **GIVEN** the search view shows the rows of `one`, `two` and `three` of the game for `alpha/aria`, which is the current world, with the row of `three` selected
@@ -552,7 +552,7 @@ IF a run of `search-mark`, a second `search-range` or `search-quote-preview` giv
 - **THEN** the row of `t1000` is selected, and the bottom row of the frame holds `1000 marked`
 
 ### Requirement: A key opens the review step
-WHEN the user runs `search-quote-preview` with at least one marked line, the search view SHALL show the review step. The review step SHALL show each marked line and no other line, with the oldest at the top, each with its whole text, with its wrap and with no color of the game. IF no line is marked, THEN `search-quote-preview` SHALL do nothing, and the client SHALL show a warning.
+WHEN the user runs `search-quote-preview` with at least one marked line, the search view SHALL show the review step. The review step SHALL show each marked line and no other line of the journal, with the oldest at the top, each with its whole text, with its wrap and with no color of the game. IF no line is marked, THEN `search-quote-preview` SHALL do nothing, and the client SHALL show a warning.
 
 #### Scenario: The marked lines in the order of the journal
 - **GIVEN** the search view shows the rows of `one`, `two` and `three` of the game for `alpha/aria`, and the user marked `three` and then `one`
@@ -570,7 +570,7 @@ WHEN the user runs `search-quote-preview` with at least one marked line, the sea
 - **THEN** a warning line holds `no line is marked`, and the view shows the same rows as before
 
 ### Requirement: The review step names what goes to the game
-The top row of the frame of the review step SHALL hold `Quote`, the id of the world, the count of the lines that go, the count of the sends, and the wait in milliseconds. The counts SHALL be those that the core gives for the marked lines and the prefix of the review step. One line SHALL show as `1 line`, and one send as `1 send`.
+The top row of the frame of the review step SHALL hold `Quote`, the id of the world, the count of the lines that go, the count of the sends, and the wait in milliseconds. The counts SHALL be those that the core gives for the marked lines, the prefix, the header and the footer of the review step. One line SHALL show as `1 line`, and one send as `1 send`.
 
 #### Scenario: Two groups
 - **GIVEN** `global.toml` sets `quote.prefix = "@emit "`, `quote.max_bytes = 20` and `quote.wait_ms = 500`, and the user marked the lines `aaaa`, `bbbb` and `cccc` of the fake world `alpha/aria`
@@ -581,6 +581,11 @@ The top row of the frame of the review step SHALL hold `Quote`, the id of the wo
 - **GIVEN** the fake world `alpha/aria` has no quote value, and the user marked the line `one`
 - **WHEN** the user presses Alt+Enter
 - **THEN** the top row of the frame holds `1 line`, `1 send` and `wait 1000 ms`
+
+#### Scenario: The counts with a header and a footer
+- **GIVEN** `global.toml` sets `quote.header = "replay starts"` and `quote.footer = "replay ends"`, and the user marked the lines `one` and `two` of the fake world `alpha/aria`
+- **WHEN** the user presses Alt+Enter
+- **THEN** the top row of the frame holds `4 lines` and `4 sends`
 
 ### Requirement: The review step edits the prefix
 The last row inside the frame of the review step SHALL hold `> ` and the prefix. With an empty prefix it SHALL show `no prefix` in the style of `modal-filter`. The prefix SHALL start as the prefix of the world. Typed text and a paste SHALL add to the prefix, and `modal-erase` SHALL remove its last character. The prefix SHALL take no control character and at most 64 characters. The counts of the top row SHALL follow each change. The client SHALL keep the prefix until the search view closes.
@@ -611,7 +616,7 @@ The last row inside the frame of the review step SHALL hold `> ` and the prefix.
 - **THEN** the last row inside the frame holds `> say`
 
 ### Requirement: Enter in the review step sends the quote
-WHEN the user runs `modal-run` in the review step, the client SHALL give the core the quote: the current world, the marked lines and the prefix. IF the core took the quote, THEN the client SHALL close the search view. IF the core did not take it, THEN the review step SHALL stay open with its lines and its prefix. In the review step, `search-mark`, `search-range`, `search-kind-next`, `search-older`, `search-newer` and `search-quote-preview` SHALL do nothing.
+WHEN the user runs `modal-run` in the review step, the client SHALL give the core the quote: the current world, the marked lines, the prefix, and the header and the footer that the review step shows. IF the core took the quote, THEN the client SHALL close the search view. IF the core did not take it, THEN the review step SHALL stay open with its rows and its prefix. In the review step, `search-range`, `search-kind-next`, `search-older`, `search-newer` and `search-quote-preview` SHALL do nothing.
 
 #### Scenario: A quote of two lines
 - **GIVEN** `global.toml` sets `quote.prefix = "@emit "`, the user marked the lines `one` and `two` of the fake world `alpha/aria`, and pressed Alt+Enter
@@ -627,19 +632,34 @@ WHEN the user runs `modal-run` in the review step, the client SHALL give the cor
 
 #### Scenario: The keys of the marks in the review step
 - **GIVEN** the review step shows the rows `one` and `two`
-- **WHEN** the user presses Ctrl+T, Ctrl+R, Tab, Ctrl+P, Ctrl+N and Alt+Enter
+- **WHEN** the user presses Ctrl+R, Tab, Ctrl+P, Ctrl+N and Alt+Enter
 - **THEN** the view shows the same rows and the same top row of the frame as before
 
+#### Scenario: A quote with a header and a footer
+- **GIVEN** `global.toml` sets `quote.prefix = "@emit "`, `quote.header = "replay starts"` and `quote.footer = "replay ends"`, and the review step shows the line `one` of the fake world `alpha/aria`
+- **WHEN** the user presses Enter
+- **THEN** the server records the player events `@emit replay starts`, `@emit one` and `@emit replay ends` for `alpha/aria`, in this order
+
+#### Scenario: The configuration changes during the review step
+- **GIVEN** the review step shows the header `replay starts` and the line `one`, and then a new list of the worlds gives `alpha/aria` the header `other text`
+- **WHEN** the user presses Enter
+- **THEN** the first text that goes to `alpha/aria` holds `replay starts`, and no text holds `other text`
+
 ### Requirement: The review step moves with the selection
-WHEN the review step opens, its oldest line SHALL be selected. The move entries SHALL move the selection as they do in the lines of the search view. The review step SHALL read no line from the journal.
+WHEN the review step opens, its oldest marked line SHALL be selected. The move entries SHALL move the selection as they do in the lines of the search view. The review step SHALL read no line from the journal.
 
 #### Scenario: Down and Up
 - **GIVEN** the review step shows the rows `one`, `two` and `three`
 - **WHEN** the user presses Down two times, and then Up
 - **THEN** the row of `two` is selected
 
+#### Scenario: The first selection with a header
+- **GIVEN** the world `alpha/aria` has the header `replay starts`, and the user marked the lines `one` and `two`
+- **WHEN** the user presses Alt+Enter, and then Up
+- **THEN** the row of `one` is selected after Alt+Enter, and the row of `replay starts` after Up
+
 ### Requirement: Esc drops an open range and leaves the review step
-WHEN the user runs `modal-close` with an open range, the client SHALL close the range, give its lines no mark, and change nothing else. WHEN the user runs `modal-close` in the review step, the client SHALL show the lines of the search view again, with the same marks, the same search text and the same selected line.
+WHEN the user runs `modal-close` with an open range, the client SHALL close the range, give its lines no mark, and change nothing else. WHEN the user runs `modal-close` in the review step, the client SHALL show the lines of the search view again, with the marks of the lines that the review step still shows, the same search text and the same selected line.
 
 #### Scenario: Esc drops an open range
 - **GIVEN** the search view shows the rows of `t1` to `t9`, the user marked the row of `t1`, opened a range at `t9` and moved the selection to `t7`
@@ -674,3 +694,100 @@ The entries `search-mark`, `search-range` and `search-quote-preview` SHALL be mo
 #### Scenario: A mark entry is no command
 - **WHEN** the user types `/search-mark` and presses Enter
 - **THEN** the screen shows a warning line, and the editor holds `/search-mark`
+
+### Requirement: A key drops a row in the review step
+WHEN the user runs `search-mark` in the review step, the client SHALL drop the selected row from the quote. For a marked line, it SHALL also remove the mark of that line. The counts of the top row SHALL follow the change. The prefix SHALL stay as it is.
+
+#### Scenario: A line in the middle
+- **GIVEN** the user marked the lines `one`, `two` and `three` of `alpha/aria`, and the review step shows them with the row of `two` selected
+- **WHEN** the user presses Ctrl+T
+- **THEN** the view shows the rows `one` and `three`, and the top row of the frame holds `2 lines`
+- **AND** after Esc, the bottom row of the frame holds `2 marked`, and the row of `two` has no style of `modal-marked`
+
+#### Scenario: The dropped line does not go
+- **GIVEN** the review step shows the lines `one` and `two` of `alpha/aria`, and the user pressed Ctrl+T on the row of `one`
+- **WHEN** the user presses Enter
+- **THEN** the one text that goes to `alpha/aria` holds `two`
+
+#### Scenario: A typed prefix stays
+- **GIVEN** the review step shows the lines `one` and `two`, and the user typed `say `
+- **WHEN** the user presses Ctrl+T
+- **THEN** the last row inside the frame holds `> say`
+
+#### Scenario: Another key for the drop
+- **GIVEN** `clients/global.toml` holds `[keys.modal]` with `"f3" = "search-mark"`, and the review step shows the lines `one` and `two` with the row of `one` selected
+- **WHEN** the user presses F3
+- **THEN** the view shows the row `two` and no row of `one`
+
+### Requirement: A drop selects a marked line
+WHEN `search-mark` drops a row of the review step, the client SHALL select the next newer marked line. With no newer marked line, it SHALL select the next older one. It SHALL NOT select the header or the footer.
+
+#### Scenario: The next newer line
+- **GIVEN** the review step shows the lines `one`, `two` and `three` with the row of `two` selected
+- **WHEN** the user presses Ctrl+T
+- **THEN** the row of `three` is selected
+
+#### Scenario: The newest line
+- **GIVEN** the world `alpha/aria` has no header and no footer, and the review step shows the lines `one` and `two` with the row of `two` selected
+- **WHEN** the user presses Ctrl+T
+- **THEN** the row of `one` is selected, and the view shows no other row
+
+#### Scenario: The newest line with a footer
+- **GIVEN** the world `alpha/aria` has the footer `replay ends`, and the review step shows the lines `one` and `two` with the row of `two` selected
+- **WHEN** the user presses Ctrl+T
+- **THEN** the row of `one` is selected, and the view still shows the row `replay ends`
+
+#### Scenario: A drop of the header and of the footer
+- **GIVEN** the world `alpha/aria` has the header `replay starts` and the footer `replay ends`, and the review step shows the lines `one` and `two`
+- **WHEN** the user drops the header
+- **THEN** the row of `one` is selected
+- **AND** after a drop of the footer, the row of `two` is selected
+
+### Requirement: The review step closes with its last marked line
+WHEN `search-mark` drops the last marked line of the review step, the client SHALL close the review step, also if a header or a footer shows. The search view SHALL then show its lines again with no mark, the same search text and the same selected line.
+
+#### Scenario: The last line
+- **GIVEN** the search view shows the rows of `one` and `two`, and the user marked `two` and pressed Alt+Enter
+- **WHEN** the user presses Ctrl+T
+- **THEN** the title of the modal is `Search`, the view shows the rows of `one` and `two` with the row of `two` selected, and the bottom row of the frame holds no `marked`
+
+#### Scenario: Only an empty line is left
+- **GIVEN** the world `alpha/aria` has the header `replay starts`, and the review step shows the line `one` and an empty line
+- **WHEN** the user presses Ctrl+T on the row of `one`
+- **THEN** the title of the modal is `Quote`, and the top row of the frame holds `0 lines` and `0 sends`
+- **AND** after Enter, no text goes to `alpha/aria`, and a warning line holds `no line to send`
+
+#### Scenario: The last line with a header and a footer
+- **GIVEN** the world `alpha/aria` has a header and a footer, and the review step shows them and the one line `one`
+- **WHEN** the user presses Ctrl+T on the row of `one`
+- **THEN** the title of the modal is `Search`, and the bottom row of the frame holds no `marked`
+
+### Requirement: The review step shows the header and the footer
+The review step SHALL show the header of the world in a row above the marked lines, and the footer in a row below them, each with its whole text, with its wrap and in the style of `modal-filter`. With an empty text, it SHALL show no row for it. A header or a footer that the user dropped SHALL stay out of the quote until the review step opens again.
+
+#### Scenario: A header and a footer
+- **GIVEN** the world `alpha/aria` has the header `replay starts` and the footer `replay ends`, and the user marked the lines `one` and `two`
+- **WHEN** the user presses Alt+Enter
+- **THEN** the view shows the rows `replay starts`, `one`, `two` and `replay ends` from top to bottom
+- **AND** the rows of `replay starts` and `replay ends` have the style of `modal-filter`, and the row of `two` does not
+
+#### Scenario: A long header
+- **GIVEN** the client runs on a screen of 80 columns and 24 rows, the world `alpha/aria` has a header of 256 letters `h`, and the user marked the line `one`
+- **WHEN** the user presses Alt+Enter
+- **THEN** the rows above the row of `one` hold the 256 letters and no `…`, and each of them has the style of `modal-filter`
+- **AND** the row of `one` is selected
+
+#### Scenario: Only a footer
+- **GIVEN** the world `alpha/aria` has the footer `replay ends` and no header, and the user marked the line `one`
+- **WHEN** the user presses Alt+Enter
+- **THEN** the view shows the rows `one` and `replay ends`, and no other row
+
+#### Scenario: A quote with no header
+- **GIVEN** the world `alpha/aria` has the header `replay starts`, and the review step shows it and the line `one`
+- **WHEN** the user presses Up, then Ctrl+T, and then Enter
+- **THEN** the one text that goes to `alpha/aria` holds `one`
+
+#### Scenario: A dropped header comes back
+- **GIVEN** the user dropped the header `replay starts` in the review step
+- **WHEN** the user presses Esc, and then Alt+Enter
+- **THEN** the view shows the row `replay starts` again
