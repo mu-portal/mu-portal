@@ -31,11 +31,22 @@ pub(crate) enum Kind {
 /// An event that counts.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Counted<'a> {
-    pub(crate) kind: Kind,
-    pub(crate) streams: &'a [StreamName],
-    pub(crate) seq: u64,
-    /// Whether the event gives the unseen mark.
-    pub(crate) news: bool,
+    kind: Kind,
+    streams: &'a [StreamName],
+    seq: u64,
+    news: bool,
+}
+
+impl<'a> Counted<'a> {
+    /// The event `seq` of `kind` in `streams`. `news` says whether it gives the unseen mark.
+    pub(crate) const fn new(kind: Kind, streams: &'a [StreamName], seq: u64, news: bool) -> Self {
+        Self {
+            kind,
+            streams,
+            seq,
+            news,
+        }
+    }
 }
 
 /// The events of one kind of a world that had the same set of streams.
@@ -163,7 +174,7 @@ pub(crate) struct Sight {
     window_focus: bool,
     /// The time of the last use, in milliseconds since the Unix epoch.
     used_ms: i64,
-    pub(crate) rules: SeenRules,
+    rules: SeenRules,
     /// The id of the journal of the events, or empty before the first one.
     journal: JournalId,
     person: Person,
@@ -204,6 +215,16 @@ impl Sight {
     /// Takes a use of the client at `now`.
     pub(crate) const fn note_use(&mut self, now: i64) {
         self.used_ms = now;
+    }
+
+    /// The rules for a seen line.
+    pub(crate) const fn rules(&self) -> SeenRules {
+        self.rules
+    }
+
+    /// Takes new rules for a seen line.
+    pub(crate) const fn set_rules(&mut self, rules: SeenRules) {
+        self.rules = rules;
     }
 
     /// Whether the rules let a visible line count as seen at `now`.

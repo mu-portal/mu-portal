@@ -317,15 +317,8 @@ impl State {
         let news = lost || self.is_news(index, event, streams, keys);
         let id = self.session.at(index).id().to_owned();
         let before = self.has_mark(&id);
-        self.sight.record(
-            &id,
-            Counted {
-                kind,
-                streams: streams.names(),
-                seq: event.seq,
-                news,
-            },
-        );
+        self.sight
+            .record(&id, Counted::new(kind, streams.names(), event.seq, news));
         self.look(Some(&id));
         if self.has_mark(&id) != before {
             self.outbox.mark(StatePart::Worlds);
