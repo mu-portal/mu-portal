@@ -18,7 +18,7 @@ use mu_config::DeviceName;
 use mu_core::world::DirSnapshot;
 use mu_core::{EventKind, Journal, MemoryJournal, NewEvent, Source};
 use mu_identity::code::agree_as_device;
-use mu_identity::endpoint::{self, ALPN, Close, StartError};
+use mu_identity::endpoint::{self, ALPN, Close, Sockets, StartError};
 use mu_identity::key::PrivateKey;
 use mu_identity::link::Link;
 use mu_identity::message::{self, FromDevice, FromServer, Hello};
@@ -109,15 +109,19 @@ impl Setup {
             let (open, sender) = (gate(), sender.clone());
             Box::pin(async move {
                 open.await?;
-                let endpoint = endpoint::serve(&key, &relays, port).await?;
+                let endpoint = endpoint::serve(&key, &relays, port, Sockets::Loopback).await?;
                 sender.send_replace(Some(endpoint.clone()));
                 Ok(endpoint)
             })
         });
         let config = self.dir.path().join("config");
         std::fs::create_dir(&config).unwrap();
-        let mut devices =
-            Devices::new(Some(self.file()), Some(self.relays.clone())).with_bind(bind);
+        let mut devices = Devices::new(
+            Some(self.file()),
+            Some(self.relays.clone()),
+            Sockets::Loopback,
+        )
+        .with_bind(bind);
         if let Some(states) = self.relay_states.take() {
             let states = Mutex::new(Some(states));
             devices = devices.with_relay_states(Box::new(move |_| {
@@ -790,7 +794,7 @@ async fn a_stop_ends_the_wait_for_a_relay() {
 #[tokio::test]
 async fn the_hello_holds_the_relays_of_the_server() {
     let mut setup = Setup::new();
-    let relays = ["https://localhost:1/", "https://localhost:2/"];
+    let relays = ["https://127.0.0.1:1/", "https://127.0.0.1:2/"];
     let relays = relays.map(|relay| relay.parse().unwrap()).to_vec();
     setup.relays = Relays::Named(relays.clone());
     let laptop = setup.paired("laptop", Scope::Play);

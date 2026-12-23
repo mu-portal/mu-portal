@@ -103,6 +103,9 @@ pub fn test_env() -> Vec<(OsString, Option<OsString>)> {
         ("MU_SCRIPT_WATCH".into(), Some("off".into())),
         // No test reads or writes the Keychain of the developer.
         ("MU_KEYCHAIN".into(), Some("memory".into())),
+        // No server of a test takes a packet of the network, so no firewall asks the developer
+        // about a test program.
+        ("MU_IROH_SOCKETS".into(), Some("loopback".into())),
         (
             "MU_CONFIG".into(),
             Some(empty_config_dir().into_os_string()),

@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use mu_core::SecretRef;
 pub use mu_core::world::SERVER_FILE;
 use mu_core::world::{Hidden, SnapEntry, parse_toml};
+use mu_identity::endpoint::Sockets;
 use mu_identity::relays::{NoRelay, Relays};
 use mu_server::migrate::{Step, old_form_text, old_forms};
 use mu_server::secrets::{OnePasswordSettings, StoreKind};
@@ -58,6 +59,27 @@ pub fn relays(table: &IrohTable) -> Result<Option<Relays>, IrohError> {
         .map_or(Ok(Relays::BuiltIn), Relays::named)
         .map_err(IrohError)?;
     Ok(table.enabled.unwrap_or(true).then_some(relays))
+}
+
+/// The variable that keeps iroh on the loopback address, for tests.
+pub const MU_IROH_SOCKETS: &str = "MU_IROH_SOCKETS";
+
+/// A value of [`MU_IROH_SOCKETS`] other than `loopback`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
+#[error("{MU_IROH_SOCKETS}: the only value is loopback")]
+pub struct SocketsError;
+
+/// The sockets of iroh that `value`, the value of [`MU_IROH_SOCKETS`], selects.
+///
+/// # Errors
+///
+/// A [`SocketsError`] for a value other than `loopback`.
+pub fn sockets(value: Option<OsString>) -> Result<Sockets, SocketsError> {
+    match value {
+        None => Ok(Sockets::Every),
+        Some(value) if value == "loopback" => Ok(Sockets::Loopback),
+        Some(_) => Err(SocketsError),
+    }
 }
 
 /// The table `[secrets]`: the store of each password that the server gets through the API.
@@ -216,6 +238,9 @@ pub enum CheckError {
     /// A bad value of the relays.
     #[error(transparent)]
     Iroh(#[from] IrohError),
+    /// A bad value of the sockets of iroh.
+    #[error(transparent)]
+    Sockets(#[from] SocketsError),
     /// An error of a file in an old form, with the note that names the steps of its migration.
     #[error("{error}; {note}")]
     OldForm {
@@ -226,7 +251,8 @@ pub enum CheckError {
     },
 }
 
-/// What [`check`] gives: the export of the telemetry, if it is on, the secrets and the relays.
+/// What [`check`] gives: the export of the telemetry, if it is on, the secrets, the relays and the
+/// sockets.
 #[derive(Debug)]
 pub struct Checked {
     /// The export of the telemetry, if it is on.
@@ -235,6 +261,8 @@ pub struct Checked {
     pub secrets: SecretsSettings,
     /// The relays of the server, or none if it does not use iroh.
     pub relays: Option<Relays>,
+    /// The sockets of iroh.
+    pub sockets: Sockets,
 }
 
 /// Parses `entry`, the entry of `server.toml` in the snapshot of `dir`. With no entry, it is the
@@ -300,10 +328,12 @@ fn checked(
 ) -> Result<Checked, CheckError> {
     let file = read(dir, entry)?;
     let secrets = secrets(&file.secrets, &var)?;
+    let sockets = sockets(var(MU_IROH_SOCKETS))?;
     Ok(Checked {
         export: telemetry::export(var, &file.telemetry)?,
         secrets,
         relays: relays(&file.iroh)?,
+        sockets,
     })
 }
 
@@ -437,6 +467,13 @@ mod tests {
         })
         .map(|checked| checked.relays)
         .map_err(|error| error.to_string())
+    }
+
+    #[test]
+    fn the_sockets_of_iroh() {
+        assert_eq!(sockets(None), Ok(Sockets::Every));
+        assert_eq!(sockets(Some("loopback".into())), Ok(Sockets::Loopback));
+        assert_eq!(sockets(Some("every".into())), Err(SocketsError));
     }
 
     #[test]

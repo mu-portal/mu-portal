@@ -14,7 +14,7 @@ use iroh::{Endpoint, SecretKey};
 use mu_client::transport::contract::{Guard, Peer, Setup};
 use mu_client::{ApiStream, ApiTransport, NotAccepted, OpenError, api_transport_contract};
 use mu_config::DeviceName;
-use mu_identity::endpoint::{self, Close};
+use mu_identity::endpoint::{self, Close, Sockets};
 use mu_identity::key::PrivateKey;
 use mu_identity::message::{self, Hello};
 use mu_identity::relays::{Reach, RelayChoice, Relays};
@@ -59,7 +59,9 @@ impl Desk {
     async fn start(answer: impl FnOnce(Reach) -> Answer) -> Self {
         let relays = Relays::Named(Vec::new());
         let iroh_key = SecretKey::generate();
-        let endpoint = endpoint::serve(&iroh_key, &relays, None).await.unwrap();
+        let endpoint = endpoint::serve(&iroh_key, &relays, None, Sockets::Loopback)
+            .await
+            .unwrap();
         endpoint::reachable(&endpoint, &relays).await;
         let reach = endpoint::reach(&endpoint, &relays);
         let answer = answer(reach.clone());
@@ -231,8 +233,9 @@ async fn a_server_that_cannot_read_its_devices_is_tried_again() {
 #[tokio::test]
 async fn a_pairing_file_that_takes_no_new_address() {
     let mut desk = Desk::start(Answer::Hello).await;
-    // The hello does not hold this address, so the device learns a new way.
-    let old = "192.0.2.7:4000".parse().unwrap();
+    // The hello does not hold this address, so the device learns a new way. Nothing listens at the
+    // discard port of this machine.
+    let old = "127.0.0.1:9".parse().unwrap();
     desk.joined.reach.addresses.push(old);
     let transport = desk.transport(LONG);
     let path = desk.dir.path().join("mu/pairing.db");
