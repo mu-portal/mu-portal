@@ -52,8 +52,8 @@ The alternative is one entry for each client in the API. The owner chose one rec
 
 The policy decides by service, so `crates/mu-server/src/access/policy.cedar` does not change.
 
-- `ReportPresenceRequest` holds `device`, `journal_id`, `used_ago_ms`, an optional `current_world`, and a list of positions with `world`, `stream` and `seq`. A message holds the whole state except the positions, and only the positions that changed since the message before. The first message of a call holds each position that the client knows.
-- `WatchPresenceResponse` holds `journal_id`, a flag `whole`, each record, and the positions of the person that changed. With `whole`, the reader drops the positions that it had. The first message is whole, and so is a message after a rename, a restore or another journal id. A record in this message has no key hash.
+- `ReportPresenceRequest` holds `device`, `journal_id`, `used_ago_ms`, an optional `current_world`, and a list of positions with `world`, `stream` and `seq`. A message holds the whole state except the positions, and only the positions that changed since the message before. The first message of a call, and the first one with another journal id, holds each position that the client knows.
+- `WatchPresenceResponse` holds `journal_id`, a flag `whole`, each record, and the positions of the person that changed. With `whole`, the reader drops the positions that it had. The first message is whole, and so is a message after a rename, a restore or another journal id. Each message holds every record that exists, so a reader sees that a record went. A record in this message has no key hash.
 - `Device` gets `on_host`, `attached`, `last_used_ms` and `current_world`. The field `connected` goes, and its number is reserved.
 - `ForgetDevicesRequest` holds exact names. The answer holds the names that went and the names that are attached now.
 
@@ -69,7 +69,7 @@ A record of a paired device has the hash of its key as the key. A host record ha
 
 A record of a paired device stores no name. The name comes from the device file at each read. So a pairing with a new name keeps the record.
 
-`revoke_device` removes the record after `Registry::revoke` ended the connections, so no report comes after it. The guard of a call that ends later finds no record and makes none. At the start, the server removes each record whose hash the device file does not hold. This repairs a crash between the two steps. If the device file does not open, the server removes nothing.
+`revoke_device` removes the record after `Registry::revoke` ended the connections, so no report comes after it. Both steps run in one task of their own, and the handler waits for it. So the record also goes if the caller of the revoke leaves. The guard of a call that ends later finds no record and makes none. At the start, the server removes each record whose hash the device file does not hold. This repairs a crash between the two steps. If the device file does not open, the server removes nothing.
 
 ### D4: The life of a report call
 
@@ -83,7 +83,7 @@ A report with a value that the server cannot use does not end the call, because 
 
 ### D5: The file
 
-The file is `<journal>.presence`, beside `<journal>.devices`. `crates/mu-server/src/presence/store.rs` opens it with `private_file` of `mu-identity`, with a `Kind` of its own: the `application_id` is the bytes `mupr`, and `rusqlite_migration` runs one migration, the format 1.
+The file is `<journal>.presence`, beside `<journal>.devices`. `device_file` in `crates/mu-cli/src/server.rs` becomes one function that takes the suffix, and gives the path of both files. `crates/mu-server/src/presence/store.rs` opens it with `private_file` of `mu-identity`, with a `Kind` of its own: the `application_id` is the bytes `mups`, which no other file of `mu` has, and `rusqlite_migration` runs one migration, the format 1.
 
 ```sql
 CREATE TABLE IF NOT EXISTS journal (
@@ -119,9 +119,11 @@ The alternative is a table of the journal. The journal has a hash chain, and eac
 
 - A report raises the position of its device and that of the person, and lowers none.
 - The server drops a position for a world that `Portal` does not have, for a number past `Journal::last`, for another journal id than `Journal::journal_id`, for a bad stream name, and for a new stream past 256 streams of the world. The limit holds for the person and for each device.
-- A rename moves the rows of the old id to the new id. It deletes the rows of the new id first. The higher number of the two would hide lines of the renamed world that nobody saw. `rename_world` of `crates/mu-server/src/service.rs` calls it after the store finished. A crash between the two leaves the old id, and only marks come back.
+- A rename moves the rows of the old id to the new id. It also changes the current world of each record and of each open client. The store refuses a rename to an id whose events the journal holds, so the new id has no rows in almost each case. A journal in memory forgets old events, so rows of the new id can be left there. The rename deletes them first, because the higher number of the two would hide lines that nobody saw.
+- `rename_world` of `crates/mu-server/src/service.rs` runs the rename of the store and that of the presence in one task of its own. So both happen if the caller leaves. A refused rename changes no presence. A crash between the two leaves the old id, and only marks come back.
+- An age is a number with no sign, and the client reports 0 if its clock went back. The server subtracts with a lower limit of 0, the start of 1970.
 - A removed world keeps its rows. The journal gives one number to each event of all worlds and never uses a number again, so an old row is lower than each new line. A later world with the same id is safe.
-- At the start, and after `restore_journal`, the server compares the journal id. Another id drops each position. The same id drops each position past the last event, for an old copy of the journal file.
+- At the start, and after `restore_journal`, the server compares the journal id. Another id drops each position. The same id drops each position past the last event, for an old copy of the journal file. The check at the start runs before `Portal::start`, because a session can record an event at once.
 
 ### D7: What the core counts as seen
 
@@ -131,9 +133,11 @@ For each world, the core keeps one entry for each set of streams that a counted 
 
 Looking happens when a line comes, when the visible panes change, when the window gets the focus, when a use comes, and when the rules change. If the rules allow it, the core takes each visible pane and each entry whose streams that pane shows. `route` of `crates/mu-model/src/state.rs` decides which pane shows a set of streams. For a tab of a stream, the stream must be in the set. A tab of persons shows no entry. Each of these entries then has no unseen event.
 
-The position of a stream of a seen entry is the lowest first unseen number of all entries with this stream, minus 1. With no unseen event, it is the highest last number of these entries. So a position never passes an unseen line that another output of this client shows. The core reports a position only if it went up.
+The position of a stream of a seen entry is the lowest first unseen number of all entries with this stream, minus 1. With no unseen event, it is the highest last number of these entries. The core does not report the number 0. So a position never passes an unseen line that another output of this client shows. The core reports a position only if it went up.
 
-A position of the person clears each entry that it covers. If it is lower than the last event of the entry, the first unseen event becomes the next number.
+The core keeps the last positions of the person with the id of their journal. The stream of the presence and the stream of the events do not wait for each other. So the positions can come before the journal, or between two lines of the load. The core uses them for the journal with the same id only, at three times: when they come, when the event stream gives the id of a journal, and when a line comes. A line that a position covers never counts as unseen. A position that is lower than the last event of an entry moves the first unseen event to the next number.
+
+When the event stream gives another journal id, the core drops each entry, each position that it reported and each visit. So the next report starts from nothing, and lower numbers count again. A Reset with the same id keeps them.
 
 A lost connection that no output shows has an entry that each visible pane of its world covers.
 
@@ -181,7 +185,7 @@ The table is in the client configuration and not in `server.toml`, because a per
 
 ### D13: Telemetry
 
-- `WatchPresence` and `ForgetDevices` get the span of each API call. `ReportPresence` gets the same span, which ends after the first report. The rest of the call has no span, because a span of many hours reaches the collector only at its end.
+- `WatchPresence` and `ForgetDevices` get the span of each API call. `ReportPresence` gets the same span, which ends after the first report: `traced` runs only the read and the check of that report, so an error of it marks the span. The rest of the call has no span, because a span of many hours reaches the collector only at its end.
 - The gauge `mu.presence.attached` counts the attached clients. The sum `mu.presence.reports` counts the reports. Neither has an attribute.
 - The failed open and the failed write of the file give a warning with the path. A failed write can hold no value, because the text of SQLite holds none.
 - The telemetry and the log never hold a position, a current world, a time of the last use or the device name of a client on the host. They would show when and where a person plays. The one name is `mu.device` of a paired device, which each of its calls has today.
@@ -237,7 +241,7 @@ The server and each client must have the same build, as with each change of the 
 | A lost connection that no output shows | D7 |
 | The core reports its presence | D9 |
 | The core goes on with no presence | D9 |
-| Another journal clears the positions | D6, D9 |
+| Another journal clears the positions | D2, D7 |
 | A shown line gives the unseen mark | D8 |
 | A lost connection gives the unseen mark | D8 |
 | An attached client gets a new configuration | D1 |
@@ -274,6 +278,7 @@ The server and each client must have the same build, as with each change of the 
 - `crates/mu-client/src/presence.rs` (new) uses `watch`, `Reopen` and `backoff` of `crates/mu-client/src/events.rs`.
 - `crates/mu-model/src/state/sight.rs` (new) uses `route` of `crates/mu-model/src/state.rs` and the tabs of `crates/mu-model/src/state/tabs.rs`.
 - `DevicePattern` uses `wildmatch`, as `crates/mu-config/src/world_id.rs` does.
+- `device_file` of `crates/mu-cli/src/server.rs` gives the path of both files beside the journal.
 - The question moves from `crates/mu-cli/src/pair_verb.rs` to `crates/mu-cli/src/question.rs` (new).
 - The events of the focus come from `termina`, which `crates/mu-tui/Cargo.toml` names already.
 - The tests use `crates/mu-server/src/test_api.rs`, `crates/mu-model/tests/support/mod.rs`, `crates/mu-cli/tests/support/process.rs` and `crates/mu-cli/tests/support/pairing.rs`.
@@ -283,11 +288,11 @@ The server and each client must have the same build, as with each change of the 
 - I1: A position of the person never goes back within one journal. Enforced: `crates/mu-server/src/presence.rs`. Test: `a_position_only_goes_forward`.
 - I2: A caller with the scope `read` changes no record and no position. Enforced: `crates/mu-server/src/access/policy.cedar`. Test: `a_device_with_the_scope_read_reports_nothing`.
 - I3: A paired device writes only its own record. Enforced: `crates/mu-server/src/presence/api.rs`. Test: `a_paired_device_cannot_name_another_one`.
-- I4: A position never passes a line that an output of the reporting client shows and that is unseen there. Enforced: `crates/mu-model/src/state/sight.rs`. Test: `a_position_stops_before_an_unseen_line`.
+- I4: A position never passes a line that an output of the reporting client shows and that is unseen there. Enforced: `crates/mu-model/src/state/sight.rs`. Test: `a_position_stops_before_an_unseen_line` and the property `no_position_passes_an_unseen_line`.
 - I5: A `typed` event changes no position. Enforced: `crates/mu-model/src/server.rs`. Test: `a_typed_text_moves_no_position`.
-- I6: After a revoke, no record of the device exists. Enforced: `crates/mu-server/src/devices/api.rs`. Test: `a_revoke_removes_the_record`.
+- I6: After a revoke, no record of the device exists. Enforced: `crates/mu-server/src/devices/api.rs`. Test: `a_revoke_removes_the_record` and `a_revoke_whose_caller_leaves`.
 - I7: The server never replaces a presence file that it cannot open. Enforced: `crates/mu-identity/src/private_file.rs`. Test: `a_damaged_presence_file_keeps_its_bytes`.
-- I8: No position is past the last event of the journal. Enforced: `crates/mu-server/src/presence.rs`. Test: `a_position_past_the_last_event` and `an_old_copy_of_the_journal`.
+- I8: No position is past the last event of the journal. Enforced: `crates/mu-server/src/presence.rs`. Test: `the_last_event_and_the_one_after_it` and `an_old_copy_of_the_journal`.
 - I9: `mu device forget` removes no attached client and no paired device. Enforced: `crates/mu-server/src/presence.rs`. Test: `a_client_attaches_during_the_question` and `forget_names_a_paired_device`.
 - I10: The export and the log hold no position and no name of a client on the host. Enforced: `crates/mu-server/src/presence/api.rs`. Test: `a_report_leaves_no_trace_in_the_export`.
 

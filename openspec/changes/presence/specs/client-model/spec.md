@@ -49,7 +49,7 @@ The core SHALL count as seen only the lines that the tab in front of a pane show
 - **THEN** the core reports no position for `beta/bryn`
 
 ### Requirement: A read position stops before an unseen line
-The core SHALL report, for each stream of a seen line, the number of the last event before the first unseen line of that stream. If no line of the stream is unseen, it SHALL report the number of the last line of the stream. Only a line, a prompt, a custom event, an echo of a script and a lost connection SHALL count, and only if an output shows it. A quiet stream SHALL have a position too.
+The core SHALL report, for each stream of a seen line, the number of the last event before the first unseen line of that stream. If none is unseen, it SHALL report the number of the last line of the stream. It SHALL report no position 0. Only a line, a prompt, a custom event, an echo of a script and a lost connection SHALL count, and only if an output shows it. A quiet stream SHALL have a position too.
 
 #### Scenario: An older line in a hidden output
 - **GIVEN** the output `main` shows the stream `main` and is visible, the output `log` shows the stream `combat` and is hidden, and line 10 has the streams `combat` and `main` with an omit of `combat` in the output `main`
@@ -72,7 +72,7 @@ The core SHALL report, for each stream of a seen line, the number of the last ev
 - **THEN** the core reports no position for `chat`
 
 ### Requirement: The position of the person clears the mark
-WHEN the read position of the person covers each line and each lost connection that gave a world its mark, the core SHALL remove the mark. A position SHALL cover an event if it belongs to one of the streams of the event and is not lower than its number. A text that came back SHALL keep its mark.
+WHEN the read position of the person covers each line and each lost connection that gave a world its mark, the core SHALL remove the mark. A position SHALL cover an event if it belongs to one of the streams of the event and is not lower than its number. The order of the positions and the lines SHALL NOT matter. A text that came back SHALL keep its mark.
 
 #### Scenario: The person read the line on another client
 - **GIVEN** `alpha/aria` is the current world, and line 10 of `beta/bryn` in the stream `main` gave the mark
@@ -87,6 +87,16 @@ WHEN the read position of the person covers each line and each lost connection t
 #### Scenario: A client that starts
 - **GIVEN** the position of the person for the stream `main` of `beta/bryn` is 10, and the journal holds its line 10
 - **WHEN** a new core loads the journal and then gets the positions
+- **THEN** the snapshot does not mark `beta/bryn` as unseen
+
+#### Scenario: Positions that come before the journal
+- **GIVEN** the position of the person for the stream `main` of `beta/bryn` is 10, and the journal holds its line 10
+- **WHEN** a new core gets the positions, and then the id of the journal and the line 10
+- **THEN** the snapshot does not mark `beta/bryn` as unseen
+
+#### Scenario: Positions that come between two lines of the load
+- **GIVEN** the journal holds the lines 9 and 10 of `beta/bryn` in the stream `main`
+- **WHEN** a new core loads line 9, gets the position 10 of the person, and then loads line 10
 - **THEN** the snapshot does not mark `beta/bryn` as unseen
 
 #### Scenario: A text that came back
@@ -128,6 +138,12 @@ The core SHALL report the device name, the age of the last use, the current worl
 - **GIVEN** a core that sent a report
 - **WHEN** the person presses a key each second for 9 seconds, and no line comes
 - **THEN** the core sends no report in these 9 seconds
+- **AND** it sends one report with the time of the last key when the report before is 10 seconds old
+
+#### Scenario: Nothing changes
+- **GIVEN** a core that sent a report
+- **WHEN** no line comes and nobody uses the client for 5 minutes
+- **THEN** the core sends no report in these 5 minutes
 
 #### Scenario: A new current world
 - **GIVEN** the last report of the core is 2 seconds old
@@ -148,7 +164,7 @@ IF the server refuses a report for the scope of the caller, THEN the core SHALL 
 - **THEN** the first report of the new call holds the position 11
 
 ### Requirement: Another journal clears the positions
-WHEN the event stream gives a journal with another id, the core SHALL drop each position. It SHALL send no position of the old journal to the server after that, and SHALL ignore each position of the person that belongs to another journal than its lines.
+WHEN the event stream gives a journal with another id, the core SHALL drop each position, each unseen line and each visit of the old one. It SHALL send no position of the old journal after that. It SHALL use a position of the person only for the journal that the position belongs to, also if the position came before that journal.
 
 #### Scenario: A restored journal
 - **GIVEN** a core with the position 100 for the stream `main` of `alpha/aria`

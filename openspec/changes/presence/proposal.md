@@ -61,7 +61,7 @@ The server keeps no state about a client. So no client knows what the person saw
 - Two terminals with one device name share one record. Its current world is the one of the terminal that you used last.
 - Only `mu client` attaches. Another verb, such as `mu world list`, does not count.
 - A device whose network fails shows as attached for about 15 seconds.
-- `mu device forget <pattern>…` takes names and patterns with `*` and `?`, and `--all` takes each client on the host. It shows the matches and asks. `--yes` skips the question. It never removes an attached client or a paired device.
+- `mu device forget <pattern>…` takes names and patterns with `*` and `?`, and `--all` takes each client on the host. It shows the matches and asks. `--yes` skips the question. It never removes an attached client or a paired device. If a pattern names one of them, or nothing, the verb still removes the other matches, says what stays, and exits with status 1.
 - The server has no limit for the count of records, and no record goes by its age.
 - `mu device revoke` removes the record of the device and keeps your read positions. `mu leave` tells the server nothing, so the record stays until a revoke.
 - A device with the scope `read` sees which devices are attached, when they were used and their current worlds. It attaches nothing and marks nothing as seen for you. On its own screen its marks still go when it shows a line.

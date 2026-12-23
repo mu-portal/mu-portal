@@ -23,3 +23,5 @@ The ask is the `goal` of `.openspec.yaml`, in the requester's words. The owner a
 ### Q5: How does an old record go?
 
 **Answer:** Only on request. The owner refused a limit of the count and asked for a verb with patterns, or all, and a question before it removes anything. The verb is `mu device forget`.
+
+The plan review asked what the verb does if one match can go and another one is attached. The owner accepted the recommendation on 2026-12-23: it removes what can go, names what stays with the reason, and exits with status 1.

@@ -16,6 +16,16 @@
 - **THEN** stdout holds `idle-minutes = 30` with the source `clients/devices/tablet.toml`
 - **AND** stdout holds `terminal-focus = false` with the source `clients/global.toml`
 
+#### Scenario: The lowest and the highest number
+- **GIVEN** `clients/global.toml` holds `[seen]` with `idle-minutes = 1440`, `clients/devices/tablet.toml` holds `[seen]` with `idle-minutes = 0`, and a server serves that directory on `<dir>/s.sock`
+- **WHEN** the user runs `mu config show --server unix://<dir>/s.sock` with `--device laptop`, and then with `--device tablet`
+- **THEN** the first stdout holds `idle-minutes = 1440`, the second one holds `idle-minutes = 0`, and both stderr are empty
+
+#### Scenario: A number below 0
+- **GIVEN** `clients/global.toml` holds `[seen]` with `idle-minutes = -1`, and a server serves that directory on `<dir>/s.sock`
+- **WHEN** the user runs `mu config show --server unix://<dir>/s.sock --device laptop`
+- **THEN** stderr holds one line that contains `clients/global.toml` and `idle-minutes`
+
 #### Scenario: A number that is too high
 - **GIVEN** `clients/global.toml` holds `[seen]` with `idle-minutes = 1441`, and a server serves that directory on `<dir>/s.sock`
 - **WHEN** the user runs `mu config show --server unix://<dir>/s.sock --device laptop`
