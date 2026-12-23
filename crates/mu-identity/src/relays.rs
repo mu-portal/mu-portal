@@ -6,6 +6,7 @@ use std::net::SocketAddr;
 
 use iroh::{EndpointAddr, EndpointId, RelayMap, RelayMode, RelayUrl, TransportAddr};
 use serde::{Deserialize, Serialize};
+use thiserror::Error;
 
 /// The most addresses of a server that a link or a message holds, without the loopback address.
 pub const ADDRESSES_MAX: usize = 8;
@@ -57,7 +58,29 @@ pub enum Relays {
     Named(Vec<RelayUrl>),
 }
 
+/// A text that is no URL of a relay.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Error)]
+#[error("each relay is an https:// URL")]
+pub struct NoRelay;
+
 impl Relays {
+    /// The relays that the owner named in `urls`. An empty list is no relay.
+    ///
+    /// # Errors
+    ///
+    /// [`NoRelay`] for a text that is no `https` URL.
+    pub fn named(urls: &[String]) -> Result<Self, NoRelay> {
+        urls.iter()
+            .map(|url| {
+                url.parse::<RelayUrl>()
+                    .ok()
+                    .filter(|url| url.scheme() == "https")
+                    .ok_or(NoRelay)
+            })
+            .collect::<Result<_, _>>()
+            .map(Self::Named)
+    }
+
     /// Which of the three cases the relays are.
     #[must_use]
     pub const fn choice(&self) -> RelayChoice {

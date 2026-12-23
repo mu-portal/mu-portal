@@ -10,7 +10,6 @@ use std::process::ExitCode;
 
 use clap::Args;
 use clap::parser::{ArgMatches, ValueSource};
-use mu_client::PortalClient;
 use mu_core::journal::migrate::{self as journal_migrate, State as JournalState};
 use mu_core::lock::{LockError, lock_file};
 use mu_core::world::DirSnapshot;
@@ -18,7 +17,7 @@ use mu_identity::private_file::{checked_dir, current_uid};
 use mu_proto as proto;
 use mu_server::migrate::{self, Outcome, STEPS};
 
-use crate::bootstrap::{SERVER_ENV, Server, server_of};
+use crate::bootstrap::{HostError, HostServer, SERVER_ENV, host_server_of};
 use crate::client::{Found as Listening, answered, listener};
 use crate::config::ConfigArgs;
 use crate::journal::{JournalArgs, journal_path};
@@ -91,13 +90,16 @@ pub(crate) struct Looked {
 ///
 /// # Errors
 ///
-/// A usage error for a bad URL.
-pub(crate) fn target(url: Option<&str>) -> Result<Server, LookError> {
-    server_of(url).map_err(LookError::Usage)
+/// A usage error for a bad URL, and a failure for the URL of a joined server.
+pub(crate) fn target(url: Option<&str>) -> Result<HostServer, LookError> {
+    host_server_of(url).map_err(|error| match error {
+        HostError::Url(text) => LookError::Usage(text),
+        HostError::Joined(text) => LookError::Failed(text),
+    })
 }
 
 /// What answers on the socket of `target`. It never starts a server.
-pub(crate) fn probe(target: &Server) -> Found {
+pub(crate) fn probe(target: &HostServer) -> Found {
     let runtime = match tokio::runtime::Runtime::new() {
         Ok(runtime) => runtime,
         Err(error) => return Found::Silent(error.to_string()),
@@ -105,12 +107,11 @@ pub(crate) fn probe(target: &Server) -> Found {
     runtime.block_on(async {
         match listener(&target.socket).await {
             Ok(Listening::Nothing) => Found::Nothing,
-            Err(error) => Found::Silent(format!("{}: {error}", target.url)),
+            Err(error) => Found::Silent(format!("{}: {error}", target.server.url)),
             Ok(Listening::Listener) => {
-                let client = PortalClient::unix(&target.socket).without_limit();
-                let status =
-                    answered(&target.url, target.wait, Box::pin(client.server_status())).await;
-                let dir = answered(&target.url, target.wait, Box::pin(client.config_dir())).await;
+                let client = target.server.client();
+                let status = answered(&target.server, Box::pin(client.server_status())).await;
+                let dir = answered(&target.server, Box::pin(client.config_dir())).await;
                 match (status, dir) {
                     (Ok(status), Ok(dir)) => Found::Server {
                         status: Box::new(status),
@@ -314,7 +315,7 @@ fn snapshot(looked: &Looked) -> Result<Option<(PathBuf, DirSnapshot)>, LookError
 ///
 /// A failure to read the configuration directory, or a failed call of the server.
 pub(crate) fn pending(
-    target: &Server,
+    target: &HostServer,
     looked: &Looked,
     apply: bool,
     run: &mut Run,
@@ -417,7 +418,7 @@ fn migrate_journal(journal: &PendingJournal, run: &mut Run) {
 /// Runs the migration of the configuration: through the server that answers, else in this
 /// process.
 fn migrate_config(
-    target: &Server,
+    target: &HostServer,
     looked: &Looked,
     dir: &Path,
     snapshot: &DirSnapshot,
@@ -451,7 +452,12 @@ fn migrate_config(
     Ok(())
 }
 
-fn restore(target: &Server, looked: &Looked, apply: bool, run: &mut Run) -> Result<(), LookError> {
+fn restore(
+    target: &HostServer,
+    looked: &Looked,
+    apply: bool,
+    run: &mut Run,
+) -> Result<(), LookError> {
     let Some(dir) = looked
         .config
         .clone()
@@ -506,8 +512,8 @@ fn refused(notice: mu_proto::Notice) -> (String, String) {
     (notice.path, reason)
 }
 
-fn call(target: &Server, restore: bool) -> Result<Outcome, LookError> {
-    let reply = crate::remote::call(target, |client| async move {
+fn call(target: &HostServer, restore: bool) -> Result<Outcome, LookError> {
+    let reply = crate::remote::call(&target.server, |client| async move {
         client.migrate_config(restore).await
     })
     .map_err(LookError::Failed)?;

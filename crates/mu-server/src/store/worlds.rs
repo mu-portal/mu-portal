@@ -188,8 +188,8 @@ impl Store {
     /// # Errors
     ///
     /// A [`WriteError::Refused`] for a fake world, for a server with no configuration directory,
-    /// or for a world that a check refuses. Then no file is written and no directory is made. A
-    /// [`WriteError::Failed`] for a failed read of the directory or of a path of the add before
+    /// or for a world that a check refuses. A [`WriteError::Exists`] for a world that exists.
+    /// Then no file is written and no directory is made. A [`WriteError::Failed`] for a failed read of the directory or of a path of the add before
     /// the checks end, and then nothing is written. Also a [`WriteError::Failed`] for a failed
     /// write, or for a file that is at a path of the add when it writes. Then the add deletes a
     /// new game file that it wrote, and the error says if that delete failed. A directory that
@@ -616,7 +616,7 @@ fn plan_add(root: &Path, snapshot: &DirSnapshot, request: &AddWorld) -> Result<P
         Err(error) => return Err(WriteError::Failed(format!("{character}: {error}"))),
     };
     if there || snapshot.get(&character).is_some() {
-        return Err(WriteError::Refused(format!(
+        return Err(WriteError::Exists(format!(
             "{id}: the world exists: {character} is there"
         )));
     }
@@ -832,7 +832,7 @@ fn write_plan(root: &Path, plan: Plan) -> Result<Vec<String>, WriteError> {
             WriteError::Failed(text) | WriteError::Refused(text) => {
                 WriteError::Failed(format!("{}: {text}", character.path))
             }
-            conflict @ WriteError::Conflict(_) => conflict,
+            other @ (WriteError::Exists(_) | WriteError::Conflict(_)) => other,
         })
         .and_then(|()| {
             write::write_new(

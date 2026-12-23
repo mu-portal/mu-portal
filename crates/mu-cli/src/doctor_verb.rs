@@ -18,7 +18,7 @@ use mu_server::images::store::{self as pictures, FileState};
 use mu_server::migrate::{self, STEPS, Step, old_form_text};
 use mu_server::store::load_notices;
 
-use crate::bootstrap::{SERVER_ENV, Server};
+use crate::bootstrap::{HostServer, SERVER_ENV};
 use crate::build_info::binary_mark;
 use crate::config::ConfigArgs;
 use crate::journal::{JournalArgs, default_pictures};
@@ -177,7 +177,7 @@ fn doctor(args: &DoctorArgs, matches: Option<&ArgMatches>) -> Result<ExitCode, L
 /// Sets the mode 0700 on the socket directory of `target`. A socket in it that another user owns
 /// was made while the directory was open, so the fix warns about it: the mode does not stop it.
 /// It gives whether another user owns the socket.
-fn fix_socket_mode(target: &Server, out: &mut String) -> bool {
+fn fix_socket_mode(target: &HostServer, out: &mut String) -> bool {
     let dir = socket_dir(&target.socket);
     if let Err(error) = fs::set_permissions(dir, fs::Permissions::from_mode(0o700)) {
         crate::report(&format_args!("mu {VERB}: {}: {error}", dir.display()));
@@ -199,7 +199,7 @@ fn fix_socket_mode(target: &Server, out: &mut String) -> bool {
 }
 
 /// The findings of each check, in the order of the report.
-fn checks(target: &Server, looked: &Looked, steps: &[Step]) -> Vec<Finding> {
+fn checks(target: &HostServer, looked: &Looked, steps: &[Step]) -> Vec<Finding> {
     let mut findings = journal(looked);
     findings.push(pictures_file(default_pictures(
         std::env::var_os("XDG_CACHE_HOME"),
@@ -350,7 +350,7 @@ fn configuration(dir: Option<&Path>, steps: &[Step]) -> Vec<Finding> {
     findings
 }
 
-fn socket(target: &Server) -> Finding {
+fn socket(target: &HostServer) -> Finding {
     const CHECK: &str = "socket";
     let dir = socket_dir(&target.socket);
     let shown = dir.display();
@@ -405,7 +405,7 @@ pub(crate) fn absent(path: &Path) -> bool {
     fs::metadata(path).is_err_and(|error| error.kind() == std::io::ErrorKind::NotFound)
 }
 
-fn server(target: &Server, found: &Found) -> Finding {
+fn server(target: &HostServer, found: &Found) -> Finding {
     const CHECK: &str = "server";
     let socket = target.socket.display();
     match found {

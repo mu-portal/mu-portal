@@ -690,6 +690,7 @@ pub(crate) async fn traced<T>(
 fn write_status(error: &WriteError) -> ConnectError {
     match error {
         WriteError::Refused(reason) => ConnectError::invalid_argument(reason.clone()),
+        WriteError::Exists(reason) => ConnectError::already_exists(reason.clone()),
         WriteError::Conflict(conflict) => {
             let text = conflict.to_string();
             let status = match conflict.kind {
@@ -1883,13 +1884,11 @@ impl proto::ServerService for PortalApi {
     ) -> ServiceResult<proto::MigrateConfigResponse> {
         traced(&ctx, async {
             let restore = request.to_owned_message().restore;
-            let outcome = self.store.migrate(restore).await.map_err(|error| {
-                let text = match error {
-                    WriteError::Refused(text) | WriteError::Failed(text) => text,
-                    WriteError::Conflict(conflict) => conflict.to_string(),
-                };
-                ConnectError::failed_precondition(text)
-            })?;
+            let outcome = self
+                .store
+                .migrate(restore)
+                .await
+                .map_err(|error| ConnectError::failed_precondition(error.to_string()))?;
             let recipe = Arc::clone(&self.recipe);
             self.store.apply(self.portal.clone(), recipe).await;
             Response::ok(migrated(&outcome))

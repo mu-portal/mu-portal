@@ -77,8 +77,18 @@ pub(crate) fn first_line(
     input: &mut impl io::BufRead,
     what: &'static str,
 ) -> Result<String, PromptError> {
+    next_line(input, what)?
+        .filter(|line| !line.is_empty())
+        .ok_or(PromptError::Empty(what))
+}
+
+/// The next line of `input` with its line end taken off, or none at the end of `input`.
+pub(crate) fn next_line(
+    input: &mut impl io::BufRead,
+    what: &'static str,
+) -> Result<Option<String>, PromptError> {
     let mut line = String::new();
-    input
+    let count = input
         .read_line(&mut line)
         .map_err(|error| PromptError::Read { what, error })?;
     if line.ends_with('\n') {
@@ -87,10 +97,12 @@ pub(crate) fn first_line(
             line.pop();
         }
     }
-    if line.is_empty() {
-        return Err(PromptError::Empty(what));
-    }
-    Ok(line)
+    Ok((count > 0).then_some(line))
+}
+
+/// Whether `answer` to a question is a yes.
+pub(crate) fn is_yes(answer: &str) -> bool {
+    matches!(answer, "y" | "yes")
 }
 
 #[cfg(test)]

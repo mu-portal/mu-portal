@@ -1,10 +1,13 @@
 //! The scenarios of the client-bootstrap capability that `mu config show` runs, on the built
 //! binary.
 
+use std::fs;
+use std::os::unix::fs::PermissionsExt as _;
 use std::path::Path;
 use std::process::Output;
 
-use support::process::{ServerBuilder, ServerProcess, private_tempdir, server_url};
+use support::pairing::{Device, config_in, joined_host};
+use support::process::{PtyVerb, ServerBuilder, ServerProcess, private_tempdir, server_url};
 use support::{ConfigDir, fails_naming, mu_async, stderr, stdout};
 use tokio::net::UnixListener;
 
@@ -408,4 +411,93 @@ async fn an_empty_device_flag() {
     )
     .await;
     fails_naming(&output, &["device"]);
+}
+
+/// Runs `mu config show --device laptop` and `args` on `machine`.
+async fn show_on(machine: &Device, args: &[&str]) -> Output {
+    machine
+        .mu(&[&["config", "show", "--device", "laptop"], args].concat())
+        .await
+}
+
+/// A configuration directory whose file of the device `laptop` hides the echo.
+fn hiding(dir: ConfigDir) -> ConfigDir {
+    dir.file("clients/devices/laptop.toml", "echo = \"hide\"\n")
+}
+
+#[tokio::test]
+async fn an_unknown_joined_server() {
+    let device = Device::joined(&["desk"]);
+    let output = show_on(&device, &["--server", "mu://attic"]).await;
+    fails_naming(&output, &["mu://attic", "desk"]);
+}
+
+#[tokio::test]
+async fn a_joined_url_with_a_port() {
+    let device = Device::joined(&["desk"]);
+    for (url, reason) in [
+        ("mu://desk:6874", "no port"),
+        ("mu://me@desk", "no user"),
+        ("mu://me:pw@desk", "no password"),
+        ("mu://desk/path", "no path"),
+        ("mu://desk#x", "no fragment"),
+    ] {
+        let output = show_on(&device, &["--server", url]).await;
+        fails_naming(&output, &[url, reason]);
+    }
+}
+
+#[tokio::test]
+async fn a_link_as_the_server() {
+    let link = "mu://pair/1/hello-7d1c";
+    let output = show_on(&Device::new(), &["--server", link]).await;
+    fails_naming(&output, &["mu join"]);
+    assert!(!stderr(&output).contains("7d1c"), "{}", stderr(&output));
+}
+
+#[tokio::test]
+async fn one_joined_server_is_the_default() {
+    let (server, device) = joined_host(&[]).await;
+    hiding(config_in(server.dir().path()));
+    succeeds(&support::reload(server.socket()).await);
+    let _local = default_server(device.run.path()).await;
+    hides_for(&show_on(&device, &[]).await, "laptop");
+}
+
+#[tokio::test]
+async fn two_joined_servers_need_the_flag() {
+    let device = Device::joined(&["desk", "attic"]);
+    let mut client = PtyVerb::start_sized(&[], &device.env(), (24, 80));
+    assert_eq!(client.exit_code().await, 1);
+    let output = String::from_utf8(client.output()).unwrap();
+    for part in ["desk", "attic", "--server"] {
+        assert!(output.contains(part), "{output}");
+    }
+}
+
+#[tokio::test]
+async fn the_local_server_of_a_joined_device() {
+    let device = Device::joined(&["desk"]);
+    let config = hiding(ConfigDir::empty());
+    let server = serve(&config).await;
+    let url = server_url(server.socket());
+    hides_for(&show_on(&device, &["--server", &url]).await, "laptop");
+}
+
+#[tokio::test]
+async fn the_wait_of_a_joined_server() {
+    let device = Device::joined(&["desk"]);
+    let short = show_on(&device, &["--server", "mu://desk?connect_wait=0.3"]);
+    let default = show_on(&device, &["--server", "mu://desk"]);
+    let (short, default) = tokio::join!(short, default);
+    fails_naming(&short, &["mu://desk", "within 0.3 s"]);
+    fails_naming(&default, &["mu://desk", "within 15 s"]);
+}
+
+#[tokio::test]
+async fn a_pairing_file_that_others_can_read() {
+    let device = Device::joined(&["desk"]);
+    let _local = default_server(device.run.path()).await;
+    fs::set_permissions(device.file(), fs::Permissions::from_mode(0o644)).unwrap();
+    fails_naming(&show_on(&device, &[]).await, &["pairing.db", "0644"]);
 }

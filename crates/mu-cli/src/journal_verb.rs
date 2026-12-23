@@ -18,9 +18,9 @@ use proto::__buffa::oneof::restore_journal_request::Part as RestorePart;
 use tempfile::NamedTempFile;
 use tokio::runtime::Runtime;
 
-use crate::backup_age::{Backup, EncryptArgs, Source};
+use crate::backup_age::{Backup, EncryptArgs, Identity, Source};
 use crate::backup_format::{self, LineError};
-use crate::bootstrap::BootstrapArgs;
+use crate::bootstrap::{BootstrapArgs, Place, Server};
 use crate::client::{Found, listener};
 use crate::reached::Reached;
 
@@ -242,11 +242,29 @@ fn restore(
     let identities = backup.identities(file, identity_files)?;
     let server = bootstrap.server()?;
     let runtime = Runtime::new().map_err(|error| error.to_string())?;
+    let restored = restore_on(&server, &runtime, file, backup, &identities);
+    runtime.block_on(server.close());
+    restored
+}
+
+/// Sends `backup`, which comes from `file`, to `server`, and gives the line to print.
+fn restore_on(
+    server: &Server,
+    runtime: &Runtime,
+    file: &Path,
+    backup: Backup,
+    identities: &[Identity],
+) -> Result<String, String> {
+    let shown = file.display();
     let client = {
         let _entered = runtime.enter();
-        PortalClient::unix(&server.socket).without_limit()
+        server.client()
     };
-    match runtime.block_on(listener(&server.socket)) {
+    let found = match &server.place {
+        Place::Local(socket) => runtime.block_on(listener(socket)),
+        Place::Joined(_) => Ok(Found::Listener),
+    };
+    match found {
         Ok(Found::Listener) => {}
         Ok(Found::Nothing) => {
             return Err(format!(
@@ -256,7 +274,7 @@ fn restore(
         }
         Err(error) => return Err(format!("{}: {error}", server.url)),
     }
-    let mut lines = backup.open(file, &identities)?.lines();
+    let mut lines = backup.open(file, identities)?.lines();
     let first = lines
         .next()
         .transpose()

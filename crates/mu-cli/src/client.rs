@@ -10,12 +10,12 @@ use std::time::Duration;
 
 use clap::Args;
 use mu_client::{ClientError, PortalClient};
-use mu_config::{Kind, Os};
+use mu_config::{DeviceName, Kind, Os};
 use mu_identity::private_file::{current_uid, private_dir};
 use mu_model::Setup;
 use tokio::net::UnixStream;
 
-use crate::bootstrap::{BootstrapArgs, Server};
+use crate::bootstrap::{BootstrapArgs, Place, Server};
 use crate::socket::socket_dir;
 
 /// The log of a server that a client started, in the socket directory.
@@ -51,20 +51,17 @@ pub(crate) fn shown(wait: Duration) -> String {
     format!("{} s", wait.as_secs_f64())
 }
 
-/// The message of a server at `url` that did not answer within `wait`.
-pub(crate) fn no_answer(url: &str, wait: Duration) -> String {
-    format!("the server on {url} did not answer within {}", shown(wait))
-}
-
-/// The answer of `call` to the server at `url`, or the error to print: the error of the call,
-/// or a server that did not answer within `wait`.
+/// The answer of `call` to `server`, or the error to print: the error of the call, or a server
+/// that did not answer within its wait.
 pub(crate) async fn answered<T>(
-    url: &str,
-    wait: Duration,
+    server: &Server,
     call: impl Future<Output = Result<T, ClientError>>,
 ) -> Result<T, String> {
-    let call = async { call.await.map_err(|error| format!("{url}: {error}")) };
-    timed(call, wait, || no_answer(url, wait)).await
+    let call = async {
+        call.await
+            .map_err(|error| format!("{}: {error}", server.url))
+    };
+    timed(call, server.wait, || server.no_answer()).await
 }
 
 /// The answer of `call`, or the text of `late` when `wait` ends first.
@@ -82,11 +79,11 @@ pub(crate) async fn timed<T>(
         .unwrap_or_else(|_| Err(late()))
 }
 
-/// The clients of the terminal client on `socket`: the first one runs the terminal client with
+/// The clients of the terminal client on `server`: the first one runs the terminal client with
 /// the default time limit of each call. The second one makes the steps before the screen opens,
 /// with no time limit of its own, because the wait of the server bounds them.
-fn terminal_clients(socket: &Path) -> (PortalClient, PortalClient) {
-    let client = PortalClient::unix(socket);
+fn terminal_clients(server: &Server) -> (PortalClient, PortalClient) {
+    let client = server.limited_client();
     let steps = client.without_limit();
     (client, steps)
 }
@@ -133,7 +130,6 @@ pub fn run(args: &ClientArgs) -> ExitCode {
     if !io::stdin().is_terminal() || !io::stdout().is_terminal() {
         return fail(&"stdin and stdout must be a terminal");
     }
-    let socket = server.socket.clone();
     let reach = match Reach::new(&server) {
         Ok(reach) => reach,
         Err(error) => return fail(&error),
@@ -143,49 +139,57 @@ pub fn run(args: &ClientArgs) -> ExitCode {
         Err(error) => return fail(&error),
     };
     runtime.block_on(async {
-        let (client, steps) = terminal_clients(&socket);
-        let name = socket.display().to_string();
-        let failed = |error: ClientError| format!("{name}: {error}");
-        let list = reach.list(&steps);
-        // Opens the watch once to make sure that the server serves it; the driver of the core opens
-        // its own watch, whose first hash covers any reload in between.
-        let hash = async {
-            let mut hashes = steps.watch_config().await.map_err(failed)?;
-            hashes
-                .next()
-                .await
-                .map_err(failed)?
-                .ok_or_else(|| format!("{name}: the watch of the configuration ended"))
-        };
-        let config = async {
-            steps
-                .client_config(Kind::Tui.name(), Os::current().name(), device.as_str())
-                .await
-                .map_err(failed)
-        };
-        let late = || reach.late();
-        let config = match Box::pin(in_one_wait(server.wait, list, hash, config, late)).await {
-            Ok(config) => config,
-            Err(error) => return fail(&error),
-        };
-        let (core, port) = mu_model::core(Setup {
-            configuration: Some(config),
-            ..Setup::new(Kind::Tui, device.as_str().to_owned())
-        });
-        let drive = |listener| mu_model::drive(port, client, listener);
-        match mu_tui::run(core, mu_model::system_ms, drive).await {
+        let result = screen(&server, &reach, &device).await;
+        server.close().await;
+        match result {
             Ok(()) => ExitCode::SUCCESS,
             Err(error) => fail(&error),
         }
     })
 }
 
+/// Reaches the server, and runs the terminal client on it to its end.
+async fn screen(server: &Server, reach: &Reach, device: &DeviceName) -> Result<(), String> {
+    let (client, steps) = terminal_clients(server);
+    let name = server.shown();
+    let failed = |error: ClientError| format!("{name}: {error}");
+    let list = reach.list(&steps);
+    // Opens the watch once to make sure that the server serves it; the driver of the core opens
+    // its own watch, whose first hash covers any reload in between.
+    let hash = async {
+        let mut hashes = steps.watch_config().await.map_err(failed)?;
+        hashes
+            .next()
+            .await
+            .map_err(failed)?
+            .ok_or_else(|| format!("{name}: the watch of the configuration ended"))
+    };
+    let config = async {
+        steps
+            .client_config(Kind::Tui.name(), Os::current().name(), device.as_str())
+            .await
+            .map_err(failed)
+    };
+    let late = || reach.late();
+    let config = Box::pin(in_one_wait(server.wait, list, hash, config, late)).await?;
+    let (core, port) = mu_model::core(Setup {
+        configuration: Some(config),
+        ..Setup::new(Kind::Tui, device.as_str().to_owned())
+    });
+    let drive = |listener| mu_model::drive(port, client, listener);
+    mu_tui::run(core, mu_model::system_ms, drive)
+        .await
+        .map_err(|error| error.to_string())
+}
+
 /// The way to one server: its address and its wait, its log, the last error of a start, and
-/// whether this verb started it. A verb that reaches a server makes sure that the socket
-/// directory is private, starts a server when nothing listens, and waits for its answer.
+/// whether this verb started it. A verb that reaches a server on this machine makes sure that the
+/// socket directory is private, starts a server when nothing listens, and waits for its answer. It
+/// never starts a joined server.
 pub(crate) struct Reach {
     server: Server,
-    log: PathBuf,
+    /// The socket and the log of a server on this machine.
+    local: Option<(PathBuf, PathBuf)>,
     started: Cell<bool>,
     last_error: RefCell<Option<ClientError>>,
 }
@@ -198,11 +202,17 @@ impl Reach {
     /// The text of a socket directory that the verb cannot make or read, or that is not private
     /// to this user.
     pub(crate) fn new(server: &Server) -> Result<Self, String> {
-        let dir = socket_dir(&server.socket);
-        private_dir(dir, current_uid()).map_err(|error| error.to_string())?;
+        let local = match &server.place {
+            Place::Joined(_) => None,
+            Place::Local(socket) => {
+                let dir = socket_dir(socket);
+                private_dir(dir, current_uid()).map_err(|error| error.to_string())?;
+                Some((socket.clone(), dir.join(SERVER_LOG)))
+            }
+        };
         Ok(Self {
             server: server.clone(),
-            log: dir.join(SERVER_LOG),
+            local,
             started: Cell::new(false),
             last_error: RefCell::new(None),
         })
@@ -215,37 +225,40 @@ impl Reach {
     ///
     /// The text of a failed start, a failed connection, or a failed list.
     pub(crate) async fn list(&self, client: &PortalClient) -> Result<(), String> {
-        let socket = &self.server.socket;
-        let name = socket.display();
-        match listener(socket).await {
-            Ok(Found::Nothing) => {
-                start_server(socket, &self.log, None)?;
+        let name = self.server.shown();
+        let found = match &self.local {
+            None => Ok(Found::Listener),
+            Some((socket, _)) => listener(socket).await,
+        };
+        match (found, &self.local) {
+            (Ok(Found::Nothing), Some((socket, log))) => {
+                start_server(socket, log, None)?;
                 self.started.set(true);
                 answers(client, &self.last_error).await;
                 Ok(())
             }
-            Ok(Found::Listener) => client
+            (Ok(_), _) => client
                 .list_worlds()
                 .await
                 .map(drop)
                 .map_err(|error| format!("{name}: {error}")),
-            Err(error) => Err(format!("{name}: {error}")),
+            (Err(error), _) => Err(format!("{name}: {error}")),
         }
     }
 
     /// The text of a wait that ended. For a server that this verb started, it names the last
     /// error and the log of the server.
     pub(crate) fn late(&self) -> String {
-        let late = no_answer(&self.server.url, self.server.wait);
-        if !self.started.get() {
+        let late = self.server.no_answer();
+        let Some((_, log)) = self.local.as_ref().filter(|_| self.started.get()) else {
             return late;
-        }
+        };
         let cause = self
             .last_error
             .borrow()
             .as_ref()
             .map_or_else(String::new, |error| format!("; the last error was {error}"));
-        format!("{late}{cause}; read {}", self.log.display())
+        format!("{late}{cause}; read {}", log.display())
     }
 }
 
@@ -316,7 +329,13 @@ mod tests {
 
     #[tokio::test]
     async fn the_terminal_client_has_the_default_limit() {
-        let (client, steps) = terminal_clients(Path::new("/nonexistent/s.sock"));
+        let socket = PathBuf::from("/nonexistent/s.sock");
+        let server = Server::local(
+            "unix:///nonexistent/s.sock".to_owned(),
+            socket,
+            DEFAULT_WAIT,
+        );
+        let (client, steps) = terminal_clients(&server);
         assert_eq!(
             (client.limit(), steps.limit()),
             (Some(mu_client::CALL_LIMIT), None)

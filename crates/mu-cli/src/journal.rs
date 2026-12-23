@@ -83,15 +83,19 @@ impl JournalArgs {
     }
 }
 
-/// `mu/journal.db` under the value `data_home` of `XDG_DATA_HOME`, else
-/// `.local/share/mu/journal.db` under the value `home` of `HOME`. An empty or relative value
-/// counts as unset.
+/// The data directory: `mu` under the value `data_home` of `XDG_DATA_HOME`, else
+/// `.local/share/mu` under the value `home` of `HOME`. An empty or relative value counts as unset.
 #[must_use]
-pub fn default_journal(data_home: Option<OsString>, home: Option<OsString>) -> Option<PathBuf> {
+pub fn data_dir(data_home: Option<OsString>, home: Option<OsString>) -> Option<PathBuf> {
     xdg_base(data_home)
         .map(|base| base.join("mu"))
         .or_else(|| xdg_base(home).map(|home| home.join(".local").join("share").join("mu")))
-        .map(|dir| dir.join("journal.db"))
+}
+
+/// The file `journal.db` in the [`data_dir`] of the same values.
+#[must_use]
+pub fn default_journal(data_home: Option<OsString>, home: Option<OsString>) -> Option<PathBuf> {
+    data_dir(data_home, home).map(|dir| dir.join("journal.db"))
 }
 
 /// The file of the pictures: `mu/images.db` under the value `cache_home` of `XDG_CACHE_HOME`,

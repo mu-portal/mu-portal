@@ -12,6 +12,7 @@ use futures::future::BoxFuture;
 use hyper_util::rt::TokioIo;
 use mu_proto as proto;
 use proto::__buffa::oneof::get_image_response::Result as GetImageResult;
+use proto::__buffa::oneof::open_pairing_response::Message as PairingMessage;
 use tracing::Instrument as _;
 
 use crate::SendAnswer;
@@ -20,7 +21,7 @@ use crate::events::HashItems;
 use crate::limit::{CALL_LIMIT, within};
 use crate::telemetry::{Opened, call_span, ended, no_answer, open_span, opened};
 use crate::transport::{ApiStream, ApiTransport, NotAccepted, OpenError, UnixTransport};
-use crate::{ClientError, SaveError};
+use crate::{ClientError, Code, SaveError};
 
 pub(crate) type Transport = SharedHttp2Connection;
 pub(crate) type Events = ServerStream<
@@ -35,6 +36,11 @@ pub(crate) type Hashes = ServerStream<
 pub(crate) type Backups = ServerStream<
     <Transport as connectrpc::client::ClientTransport>::ResponseBody,
     proto::__buffa::view::BackupJournalResponseView<'static>,
+>;
+
+pub(crate) type Pairings = ServerStream<
+    <Transport as connectrpc::client::ClientTransport>::ResponseBody,
+    proto::__buffa::view::OpenPairingResponseView<'static>,
 >;
 
 /// The client of one server, over an [`ApiTransport`]. Its copies share one connection.
@@ -53,6 +59,7 @@ pub(crate) struct Services {
     world: proto::WorldServiceClient<Transport>,
     secret: proto::SecretServiceClient<Transport>,
     server: proto::ServerServiceClient<Transport>,
+    device: proto::DeviceServiceClient<Transport>,
 }
 
 /// What a save of a layout says about the change that it saves.
@@ -90,7 +97,8 @@ impl PortalClient {
             layout: proto::LayoutServiceClient::new(connection.clone(), config.clone()),
             world: proto::WorldServiceClient::new(connection.clone(), config.clone()),
             secret: proto::SecretServiceClient::new(connection.clone(), config.clone()),
-            server: proto::ServerServiceClient::new(connection, config),
+            server: proto::ServerServiceClient::new(connection.clone(), config.clone()),
+            device: proto::DeviceServiceClient::new(connection, config),
         };
         Self {
             services: Arc::new(services),
@@ -856,6 +864,85 @@ impl PortalClient {
             .into_owned())
     }
 
+    /// Opens a pairing, and gives its link and the stream of its messages. A drop of the stream
+    /// ends the pairing. The server can wait for a relay before it gives the link.
+    ///
+    /// # Errors
+    ///
+    /// A [`ClientError`] if the server opens no pairing or the call fails.
+    pub async fn open_pairing(
+        &self,
+        request: proto::OpenPairingRequest,
+    ) -> Result<(proto::PairingLink, PairingStream), ClientError> {
+        let open = self.services.device.open_pairing(request);
+        let mut stream =
+            PairingStream(opened(proto::DEVICE_SERVICE_OPEN_PAIRING_SPEC, open).await?);
+        match stream.next().await? {
+            Some(PairingMessage::Link(link)) => Ok((*link, stream)),
+            _ => Err(ClientError::Failed {
+                code: Code::Internal,
+                message: "the server gave no link".to_owned(),
+            }),
+        }
+    }
+
+    /// Answers the question `id` of an open pairing.
+    ///
+    /// # Errors
+    ///
+    /// A [`ClientError`] if the call fails.
+    pub async fn answer_pairing(&self, id: &str, accept: bool) -> Result<(), ClientError> {
+        let request = proto::AnswerPairingRequest {
+            id: id.to_owned(),
+            accept,
+            ..Default::default()
+        };
+        self.call(
+            proto::DEVICE_SERVICE_ANSWER_PAIRING_SPEC,
+            None,
+            self.services.device.answer_pairing(request),
+        )
+        .await?;
+        Ok(())
+    }
+
+    /// The paired devices, in the order of their names.
+    ///
+    /// # Errors
+    ///
+    /// A [`ClientError`] if the call fails.
+    pub async fn list_devices(&self) -> Result<Vec<proto::Device>, ClientError> {
+        let request = proto::ListDevicesRequest::default();
+        Ok(self
+            .call(
+                proto::DEVICE_SERVICE_LIST_DEVICES_SPEC,
+                None,
+                self.services.device.list_devices(request),
+            )
+            .await?
+            .into_owned()
+            .devices)
+    }
+
+    /// Removes the paired device `name`, and ends its connections.
+    ///
+    /// # Errors
+    ///
+    /// A [`ClientError`] if no device has the name or the call fails.
+    pub async fn revoke_device(&self, name: &str) -> Result<(), ClientError> {
+        let request = proto::RevokeDeviceRequest {
+            name: name.to_owned(),
+            ..Default::default()
+        };
+        self.call(
+            proto::DEVICE_SERVICE_REVOKE_DEVICE_SPEC,
+            None,
+            self.services.device.revoke_device(request),
+        )
+        .await?;
+        Ok(())
+    }
+
     /// One stream from `from_seq`, with no resume: the `Hello`, then each event.
     ///
     /// # Errors
@@ -906,6 +993,24 @@ impl BackupStream {
             .0
             .read(message)?
             .map(|message| message.to_owned_message()))
+    }
+}
+
+/// The messages of one pairing after its link.
+pub struct PairingStream(Opened<Pairings>);
+
+impl PairingStream {
+    /// The next message. None means a clean end.
+    ///
+    /// # Errors
+    ///
+    /// A [`ClientError`] if the stream ends with an error.
+    pub async fn next(&mut self) -> Result<Option<PairingMessage>, ClientError> {
+        let message = self.0.stream.message().await;
+        Ok(self
+            .0
+            .read(message)?
+            .and_then(|message| message.to_owned_message().message))
     }
 }
 

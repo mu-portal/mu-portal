@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use clap::{Args, Subcommand};
+use mu_client::{ClientError, Refusal};
 use mu_core::import::beipmu::{self, Left, Note, PlannedWorld};
 use mu_core::import::{Filter, Filtered, Side};
 use mu_core::tls::{
@@ -185,9 +186,10 @@ fn import(
             client.get_secret_store(None).await?,
         ))
     })?;
-    // The server is on this machine, so the files of its directory tell what exists too, such
-    // as a game with no character.
-    let config_dir = config_dir.map(PathBuf::from);
+    // The files of a server on this machine tell what exists too, such as a game with no
+    // character.
+    let is_joined = server.is_joined();
+    let config_dir = config_dir.filter(|_| !is_joined).map(PathBuf::from);
     let there = |path: &str| {
         config_dir
             .as_deref()
@@ -225,8 +227,19 @@ fn import(
         let new = new.contains(world.id.game());
         let pin = pins.get(world.id.game()).copied();
         let request = request(world, new.then_some(args.kind.as_str()), pin);
-        match server.store_call(async |client| client.add_world(request).await) {
-            Ok(reply) => {
+        let added = server.store_call(async |client| match client.add_world(request).await {
+            Err(ClientError::Refused {
+                refusal: Refusal::AlreadyExists,
+                ..
+            }) if is_joined => Ok(None),
+            added => added.map(Some),
+        });
+        match added {
+            Ok(None) => {
+                lines = format!("{id}: exists, not changed\n");
+                failed |= crate::print_filtered("world", &lines) != ExitCode::SUCCESS;
+            }
+            Ok(Some(reply)) => {
                 failed |= !reply.failures.is_empty();
                 warn_failures(&reply.failures);
                 lines = format!("{id}: added\n");
@@ -305,7 +318,7 @@ fn pin_step(
             ));
             say(&format!("{name}: pin this certificate? Type y or yes"));
             let yes = match password::first_line(input, "answer") {
-                Ok(line) => line == "y" || line == "yes",
+                Ok(line) => password::is_yes(&line),
                 Err(error @ password::PromptError::Read { .. }) => {
                     say(&format!("{name}: {error}"));
                     false

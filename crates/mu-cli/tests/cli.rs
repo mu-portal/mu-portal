@@ -45,8 +45,8 @@ fn help_lists_verbs() {
     assert_eq!(
         names,
         [
-            "client", "config", "doctor", "journal", "layout", "migrate", "secret", "server",
-            "version", "world"
+            "client", "config", "device", "doctor", "join", "journal", "layout", "leave",
+            "migrate", "pair", "secret", "server", "version", "world"
         ]
     );
     for (verb, description) in &listed {
@@ -57,7 +57,8 @@ fn help_lists_verbs() {
 #[test]
 fn help_for_one_verb() {
     for verb in [
-        "config", "doctor", "journal", "layout", "migrate", "secret", "server", "world",
+        "config", "device", "doctor", "join", "journal", "layout", "leave", "migrate", "pair",
+        "secret", "server", "world",
     ] {
         let description = listed_verbs(&stdout(&mu(&["--help"])))
             .remove(verb)

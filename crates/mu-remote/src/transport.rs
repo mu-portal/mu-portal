@@ -2,6 +2,7 @@
 //! inside it.
 
 use std::collections::BTreeSet;
+use std::fmt;
 use std::io;
 use std::path::PathBuf;
 use std::pin::Pin;
@@ -28,6 +29,14 @@ use crate::store::{JoinedServer, PairingFile};
 /// Reaches one joined server. A clone shares the iroh endpoint.
 #[derive(Clone)]
 pub struct RemoteTransport(Arc<Shared>);
+
+impl fmt::Debug for RemoteTransport {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("RemoteTransport")
+            .field("name", &self.0.name)
+            .finish_non_exhaustive()
+    }
+}
 
 struct Shared {
     name: DeviceName,

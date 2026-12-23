@@ -14,6 +14,8 @@ use clap::{Args, ValueEnum};
 use mu_core::world::{DirSnapshot, built_in_names};
 use mu_core::{LineBreak, Reconnect, ResolvedWorld, SecretRef, WorldId, load_password};
 use mu_fake_server::FakeTransport;
+use mu_identity::relays::Relays;
+use mu_server::devices::Devices;
 use mu_server::migrate::STEPS;
 use mu_server::secrets::SecretRouter;
 use mu_server::secrets::keychain::{Keychain, MemoryKeychain};
@@ -336,7 +338,14 @@ fn load(
     .map_err(|error| error.to_string())?;
     telemetry(checked.export.as_ref())?;
     let secrets = router(&checked.secrets)?;
-    load_worlds(args, journal, dir.as_deref(), snapshot, secrets)
+    load_worlds(
+        args,
+        journal,
+        dir.as_deref(),
+        snapshot,
+        secrets,
+        checked.relays,
+    )
 }
 
 /// The store of the secrets of the server: the Keychain in memory with `MU_KEYCHAIN=memory`,
@@ -382,6 +391,7 @@ fn load_worlds(
     dir: Option<&Path>,
     snapshot: DirSnapshot,
     secrets: Arc<SecretRouter>,
+    relays: Option<Relays>,
 ) -> Result<Loaded, String> {
     // The worlds resolve in `open`, before the socket opens, so a bad world file stops the
     // start before the server serves. A journal file opens before them.
@@ -426,7 +436,9 @@ fn load_worlds(
             if std::env::var_os(RESTART_ENV).is_some() && journal.last() > mu_core::Seq(0) {
                 wait_for_restore = false;
             }
-            builder = builder.journal(journal);
+            builder = builder
+                .journal(journal)
+                .devices(Devices::new(Some(device_file(&path)), relays));
         }
         None => {}
     }
@@ -477,6 +489,13 @@ fn load_worlds(
         found_dir: dir.filter(|dir| dir.is_dir()).map(Path::to_path_buf),
         socket,
     })
+}
+
+/// The file with the keys and the devices of the server with the journal at `journal`.
+fn device_file(journal: &Path) -> PathBuf {
+    let mut path = journal.as_os_str().to_owned();
+    path.push(".devices");
+    path.into()
 }
 
 /// The record in `value`, the variable of a restart. A value that does not parse is ignored

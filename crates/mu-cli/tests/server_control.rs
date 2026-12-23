@@ -14,6 +14,7 @@ use rustix::process::Signal;
 use tokio::net::{TcpListener, UnixListener};
 use tokio::sync::watch;
 
+use support::pairing::{Device, host};
 use support::process::{
     BOUND, Reaper, SERVING, ServerBuilder, ServerProcess, TWO_WORLDS, private_tempdir, served,
     wait_until,
@@ -1053,5 +1054,78 @@ async fn the_help_does_not_name_the_owner_variable() {
         !stdout(&output).contains(STOP_WITH_PID),
         "{}",
         stdout(&output)
+    );
+}
+
+/// One command of each verb that works only on the host of a server.
+const HOST_VERBS: &[&[&str]] = &[
+    &["server", "start"],
+    &["server", "stop"],
+    &["server", "restart"],
+    &["server", "status"],
+    &["doctor"],
+    &["migrate"],
+    &["pair"],
+    &["device", "list"],
+    &["device", "revoke", "laptop"],
+];
+
+#[tokio::test]
+async fn the_host_verbs_refuse_a_joined_server() {
+    let device = Device::joined(&["desk"]);
+    for verb in HOST_VERBS {
+        let with_flag = [verb, &["--server", "mu://desk"][..]].concat();
+        let flag = device.mu(&with_flag);
+        let variable = device.mu_env(verb, &[("MU_SERVER", Some("mu://desk"))]);
+        for output in [flag.await, variable.await] {
+            exits(&output, 1);
+            let text = stderr(&output);
+            assert!(text.contains("mu://desk"), "{verb:?}: {text}");
+            assert!(text.contains("only on the host"), "{verb:?}: {text}");
+        }
+    }
+    let made = fs::read_dir(device.run.path()).unwrap().count();
+    assert_eq!(made, 0);
+}
+
+#[tokio::test]
+async fn a_joined_server_does_not_change_the_host_verbs() {
+    let device = Device::joined(&["desk"]);
+    let socket = device.run.path().join("mu/server.sock");
+    let socket_text = socket.display().to_string();
+    let status = device.mu(&["server", "status"]).await;
+    exits(&status, 3);
+    assert!(
+        stdout(&status).contains(&socket_text),
+        "{}",
+        stdout(&status)
+    );
+
+    let _server = host()
+        .socket_flag(None)
+        .env("XDG_RUNTIME_DIR", Some(device.run.path()))
+        .start()
+        .await;
+    for (verb, text) in [
+        (&["server", "status"][..], &*socket_text),
+        (&["server", "start"], &socket_text),
+        (&["doctor"], &socket_text),
+        (&["device", "list"], "no paired devices"),
+        (&["server", "restart"], &socket_text),
+        (&["migrate"], ""),
+        (&["server", "stop"], ""),
+    ] {
+        let output = device.mu(verb).await;
+        let shown = format!("{}{}", stdout(&output), stderr(&output));
+        assert_eq!(code(&output), 0, "{verb:?}: {shown}");
+        assert!(shown.contains(text), "{verb:?}: {shown}");
+    }
+    assert!(!socket.exists());
+    let revoke = device.mu(&["device", "revoke", "laptop"]).await;
+    exits(&revoke, 1);
+    assert!(
+        stderr(&revoke).contains(&socket_text),
+        "{}",
+        stderr(&revoke)
     );
 }
