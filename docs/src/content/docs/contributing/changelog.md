@@ -99,7 +99,7 @@ A test version comes from a branch that never merges. So `main` keeps its versio
 6. Commit the files, and push the branch.
 7. Tag the commit and push the tag: `git tag -a v<version>-rc.1 -m "v<version>-rc.1"`, then `git push origin v<version>-rc.1`
 
-The pushed tag starts the release. No check of the project runs on the branch, unless you open a pull request for it. Do not merge that pull request.
+The pushed tag starts the release. The hook before a push runs `mise run check` on the branch. CI does not run there, unless you open a pull request for it. Do not merge that pull request.
 
 If a test version is wrong, correct the cause on `main` first. Then make the next test version, such as `-rc.2`, on a new branch. To use the same tag again, first make sure that no run of the workflow `release.yml` for this tag still runs. Cancel one that does, because it can publish its archives under the new tag. Then delete the release and its tag:
 

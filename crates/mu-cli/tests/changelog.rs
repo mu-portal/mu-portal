@@ -167,9 +167,10 @@ fn a_test_version_is_a_version_of_the_changelog() {
     changie(&tree, &["merge"]);
 
     let read = |file: &str| fs::read_to_string(tree.root().join(file)).unwrap();
-    let versions = released_versions(&read("CHANGELOG.md"), &read("Cargo.toml"));
+    let manifest = read("Cargo.toml");
+    let versions = released_versions(&read("CHANGELOG.md"), &manifest);
     assert!(versions.contains(&version(test_version)), "{versions:?}");
-    assert_eq!(version(&changie(&tree, &["latest"])), version(test_version));
+    assert_eq!(workspace_version(&manifest), "9.9.9-rc.1");
 }
 
 #[test]
