@@ -143,8 +143,11 @@ impl Joining {
     /// A [`JoinError`].
     pub async fn rename(&mut self, name: &DeviceName) -> Result<Named, JoinError> {
         let name = name.as_str().to_owned();
-        message::write(&mut self.stream, &FromDevice::Name { name }).await?;
-        let answer = message::read(&mut self.stream).await?;
+        // The server drops the connection when the pairing ends during the question for a name.
+        message::write(&mut self.stream, &FromDevice::Name { name })
+            .await
+            .map_err(old)?;
+        let answer = message::read(&mut self.stream).await.map_err(old)?;
         named(&mut self.stream, answer).await
     }
 
@@ -172,8 +175,8 @@ async fn goodbye(endpoint: &Endpoint) {
     let _ = tokio::time::timeout(GOODBYE_MAX, endpoint.close()).await;
 }
 
-/// The error of a connection that fails before the first answer of the server. An answer that this
-/// build cannot read says nothing about the link.
+/// The error of a connection that fails before the server took a name. An answer that this build
+/// cannot read says nothing about the link.
 fn old(error: io::Error) -> JoinError {
     match Mismatch::of(&error) {
         Some(Mismatch::OtherKey) => JoinError::OtherKey,
