@@ -185,7 +185,8 @@ pub enum Action {
     SearchKinds,
     /// In the search view, go to the next match on this side of the selected line.
     SearchFind(Toward),
-    /// In the search view, mark the selected line, or remove its mark.
+    /// In the search view, mark the selected line, or remove its mark. In the review step, drop
+    /// the selected row from the quote.
     SearchMark,
     /// In the search view, start a range at the selected line, or keep the open range.
     SearchRange,
@@ -752,7 +753,8 @@ fn follow_search(model: &mut Model) {
         };
         let (prefix, ends) = match (prefix, ends) {
             (Some(prefix), Some(ends)) => (prefix, ends),
-            // The review step starts with the values of the world.
+            // A value that the view does not have yet starts as the value of the world. A review
+            // step that opens again keeps its prefix.
             (prefix, ends) => {
                 let of_world = plan_of(String::new(), QuoteEnds::default());
                 (

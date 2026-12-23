@@ -129,8 +129,9 @@ impl Core {
     /// the order of the journal, each one time, as plain text. The prefix has at most 64
     /// characters and no control character. By the quote values of the world, the lines join into
     /// groups under a size limit, and the texts go as a paced send, as [`Self::send_paced`] says.
-    /// The header of `ends` is the first text and its footer the last one, each with the prefix,
-    /// at most 256 characters and no control character.
+    /// The header of `ends` goes as the first text and its footer as the last one, each with the
+    /// prefix before it. An empty one does not go. Each has at most 256 characters without the
+    /// prefix, and no control character.
     ///
     /// False if the core did not take the quote, and a warning says why: a limit, a line that the
     /// player sent, a line of another world, no line with a character other than white space, or

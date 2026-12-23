@@ -570,9 +570,9 @@ fn draw_search(
 /// The lines of `view` in `list`: each line with the styles of its text and with its wrap, and
 /// the last row of them on the last row of `list`. The characters that match the search text take
 /// the style `matched`, added to the style of their cell. The header and the footer of a quote have
-/// the style `end`. Each row of a marked line then takes the
-/// style `marked`, and each row of the selected line the style `selected` on top. With no line,
-/// the last row holds [`SearchView::waits`].
+/// the style `end`. Each row of a marked line then takes the style `marked`, and each row of the
+/// selected line the style `selected` on top. With no line, the last row holds
+/// [`SearchView::waits`].
 fn draw_found(
     frame: &mut Frame,
     view: &SearchView,

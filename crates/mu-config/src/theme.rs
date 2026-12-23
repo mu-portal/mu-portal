@@ -59,8 +59,8 @@ pub enum Part {
     ModalSelected,
     /// A marked row of the search view, added to the style of each cell.
     ModalMarked,
-    /// The hint of an empty filter, the labels of the page of an entry, and the sign of a line
-    /// break in the history search.
+    /// The hint of an empty filter, the labels of the page of an entry, the sign of a line break
+    /// in the history search, and the header and the footer of a quote in the review step.
     ModalFilter,
     /// The name of an entry and a value of the argument step.
     ModalName,

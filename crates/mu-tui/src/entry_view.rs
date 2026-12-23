@@ -112,8 +112,8 @@ pub struct Styles {
     pub key: Style,
     /// A matched character, added to the style of its cell.
     pub matched: Style,
-    /// The hint of an empty filter, the labels of the page of an entry, and the sign of a line
-    /// break in the history search.
+    /// The hint of an empty filter, the labels of the page of an entry, the sign of a line break
+    /// in the history search, and the header and the footer of a quote in the review step.
     pub filter: Style,
 }
 

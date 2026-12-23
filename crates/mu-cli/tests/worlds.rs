@@ -557,6 +557,8 @@ async fn a_world_with_no_quote_table() {
         .file("characters/beta/bryn.toml", "");
     let (values, _) = quote_of(configured(&conf), "beta/bryn").await;
     assert_eq!(values, (String::new(), 0, 0, 1000));
+    let ends = ends_of(configured(&conf), "beta/bryn").await;
+    assert_eq!(ends, (String::new(), String::new()));
 }
 
 #[tokio::test]

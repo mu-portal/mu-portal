@@ -501,9 +501,9 @@ impl SearchView {
         Some((lines, self.prefix.clone(), self.ends.clone()))
     }
 
-    /// Takes what the core sends for the quote of the review step. The first plan gives the
-    /// prefix, the header and the footer of the world. The header and the footer then get their
-    /// rows, and the selected line stays selected.
+    /// Takes what the core sends for the quote of the review step. The first plan of
+    /// the view gives the prefix of the world. The first plan of each open review step gives the
+    /// header and the footer, which then get their rows. The selected line stays selected.
     pub(crate) fn set_plan(&mut self, plan: QuotePlan) {
         if self.prefix.is_none() {
             self.prefix = Some(plan.prefix.chars().take(QUOTE_PREFIX_MAX).collect());

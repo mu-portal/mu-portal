@@ -129,8 +129,8 @@ impl State {
         }
     }
 
-    /// Starts the quote of `lines` for `world` with `prefix` and `ends`, as a paced send with the wait of the
-    /// world. False if the quote does not start: a warning then says why, and no text goes.
+    /// Starts the quote of `lines` for `world` with `prefix` and `ends`, as a paced send with
+    /// the wait of the world. False if the quote does not start: a warning then says why, and no text goes.
     pub(crate) fn quote(
         &mut self,
         world: &str,

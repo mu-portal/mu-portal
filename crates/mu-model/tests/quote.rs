@@ -739,6 +739,7 @@ proptest! {
             (u32::try_from(texts.len()).expect("few texts"), u32::try_from(lines).expect("few lines"))
         );
     }
+
     #[test]
     fn a_header_and_a_footer_change_no_other_text(case in case()) {
         let (_, lines) = case.run();

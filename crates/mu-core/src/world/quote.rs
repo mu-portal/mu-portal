@@ -31,8 +31,8 @@ impl Quote {
     ///
     /// # Errors
     ///
-    /// A [`FieldError`] for a prefix, a header, a footer, a number, an entry of the escape table or an exclude
-    /// pattern that is refused.
+    /// A [`FieldError`] for a prefix, a header, a footer, a number, an entry of the escape table
+    /// or an exclude pattern that is refused.
     pub fn new(fields: &QuoteFields) -> Result<Self, FieldError> {
         let prefix = fields.prefix.as_deref().unwrap_or_default();
         let header = fields.header.as_deref().unwrap_or_default();

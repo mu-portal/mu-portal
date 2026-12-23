@@ -247,7 +247,7 @@ message World {
   repeated string name_commands = 5;
   // How the world takes a quote of lines of its log. The server always sets it. A reply with no
   // message comes from an older server: the client then uses an empty prefix, no escape,
-  // `max_bytes` 0 and a wait of 1000 ms.
+  // `max_bytes` 0, a wait of 1000 ms, no header and no footer.
   QuoteValues quote = 6;
   // The page form of the world, such as `page {names}={text}`. Empty means no page form.
   string reply_form = 7;

@@ -143,7 +143,7 @@ pub(crate) struct Quote {
     /// The texts that go to the game, in order. A text holds a line feed between two lines, and
     /// the server puts the line break of the world in its place.
     pub(crate) texts: Vec<String>,
-    /// The count of the lines that go.
+    /// The count of the lines that go, with one for a header and one for a footer.
     pub(crate) lines: usize,
 }
 
