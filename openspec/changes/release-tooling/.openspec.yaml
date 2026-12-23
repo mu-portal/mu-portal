@@ -1,0 +1,6 @@
+schema: spec-driven-reviewed
+created: 2026-12-23
+goal: "A release process that builds, signs and publishes the `mu` binary, and
+  that users install with Homebrew and with mise. Three changes, one for each
+  stage. This change is the first stage: a tag builds an archive for each target
+  and publishes them as a GitHub release."
