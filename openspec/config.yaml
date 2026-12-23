@@ -115,7 +115,7 @@ operations:
         of the plan issue of its phase, as the page contributing/openspec states
       - If a user can see the change, add a change note with `changie new`, as
         the page contributing/changelog states
-      - Write `Closes #<issue>` in the body of the pull request of the change
+      - "Write `Closes #<issue>` in the body of the pull request of the change"
       - After the last task outside the post-merge group, and before the change
         merges, run /sb-agent-skills:openspec-review <change> implementation and
         treat changes-requested as a blocker
