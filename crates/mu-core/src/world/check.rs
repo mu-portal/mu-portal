@@ -8,6 +8,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use fancy_regex::Regex;
+use mu_config::{QUOTE_END_MAX, QUOTE_PREFIX_MAX, QuoteTextError, check_quote_text};
 
 use crate::framer::{Charset, has_line_break};
 use crate::secret::SecretRef;
@@ -44,9 +45,6 @@ const MAX_NAME_ITEMS: usize = 32;
 
 /// The most characters of an item of `names.commands`.
 const MAX_NAME_COMMAND_CHARS: usize = 32;
-
-/// The most characters of `quote.prefix`.
-const MAX_QUOTE_PREFIX_CHARS: usize = 64;
 
 /// The highest value of `quote.max_bytes`.
 const MAX_QUOTE_BYTES: u32 = 65_536;
@@ -290,20 +288,24 @@ pub(crate) fn name_patterns(patterns: &[String]) -> Result<Vec<Regex>, FieldErro
         .collect()
 }
 
-/// Checks the text of `quote.prefix`: at most [`MAX_QUOTE_PREFIX_CHARS`] characters, and no
-/// control character.
-pub(crate) fn check_quote_prefix(prefix: &str) -> Result<(), FieldError> {
-    if prefix.chars().count() > MAX_QUOTE_PREFIX_CHARS {
-        return Err(FieldError::new(
-            "quote.prefix",
-            format!("must hold at most {MAX_QUOTE_PREFIX_CHARS} characters"),
-        ));
-    }
-    if prefix.chars().any(char::is_control) {
-        return Err(FieldError::new(
-            "quote.prefix",
-            "must hold no control character",
-        ));
+/// Checks the prefix, the header and the footer of the table `quote`.
+pub(crate) fn check_quote_texts(
+    prefix: &str,
+    header: &str,
+    footer: &str,
+) -> Result<(), FieldError> {
+    for (field, text, most) in [
+        ("quote.prefix", prefix, QUOTE_PREFIX_MAX),
+        ("quote.header", header, QUOTE_END_MAX),
+        ("quote.footer", footer, QUOTE_END_MAX),
+    ] {
+        check_quote_text(text, most).map_err(|error| {
+            let message = match error {
+                QuoteTextError::Long(_) => format!("must hold at most {most} characters"),
+                QuoteTextError::Control => "must hold no control character".to_owned(),
+            };
+            FieldError::new(field, message)
+        })?;
     }
     Ok(())
 }

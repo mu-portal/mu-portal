@@ -13,6 +13,7 @@ pub mod layout;
 pub mod matching;
 mod names;
 mod player_name;
+mod quote_text;
 mod reply_form;
 pub mod sqlite;
 pub mod stream;
@@ -33,6 +34,7 @@ pub use layer::{
 };
 pub use names::{DEVICE_MAX, DeviceName, Kind, LayoutName, NameError, Os, listed};
 pub use player_name::{NameList, PLAYER_NAME_MAX, PlayerName, is_name_space};
+pub use quote_text::{QUOTE_END_MAX, QUOTE_PREFIX_MAX, QuoteTextError, check_quote_text};
 pub use reply_form::{REPLY_MAX, ReplyForm};
 pub use world_id::{
     BadWorldId, BadWorldKey, Choice, GameName, PART_MAX, PART_RULE, SaveTarget, WORLD_KEY_MAX,

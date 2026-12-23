@@ -304,6 +304,12 @@ pub struct QuoteFields {
     /// The wait between two texts of a quote, in milliseconds.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub wait_ms: Option<u32>,
+    /// The text that goes before the lines of a quote, or an empty text for none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub header: Option<String>,
+    /// The text that goes after the lines of a quote, or an empty text for none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub footer: Option<String>,
     /// The patterns of the lines that are no IC lines.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub exclude: Option<Vec<String>>,
@@ -338,6 +344,8 @@ struct QuoteFile {
     escape: Option<BTreeMap<String, String>>,
     max_bytes: Option<u32>,
     wait_ms: Option<u32>,
+    header: Option<String>,
+    footer: Option<String>,
     exclude: Option<Vec<String>>,
 }
 
@@ -348,6 +356,8 @@ impl From<QuoteFile> for QuoteFields {
             escape: file.escape.map(EscapeFields),
             max_bytes: file.max_bytes,
             wait_ms: file.wait_ms,
+            header: file.header,
+            footer: file.footer,
             exclude: file.exclude,
         }
     }
@@ -459,8 +469,8 @@ pub(crate) struct Quirks {
     rules: toml::Table,
 }
 
-/// The table `quote` of a built-in type. A wait and an exclude pattern are a choice of the
-/// player, so a type sets neither.
+/// The table `quote` of a built-in type. A wait, a header, a footer and an exclude pattern are a
+/// choice of the player, so a type sets none of them.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct QuirkQuote {

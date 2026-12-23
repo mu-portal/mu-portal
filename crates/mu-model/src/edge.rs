@@ -310,19 +310,29 @@ pub struct FoundLine {
     pub matched: Vec<u32>,
 }
 
+/// The texts around the lines of a quote. An empty text means none.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct QuoteEnds {
+    /// The text that goes before the lines.
+    pub header: String,
+    /// The text that goes after the lines.
+    pub footer: String,
+}
+
 /// What a quote sends, before it goes.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct QuotePlan {
-    /// The count of the lines that go. It is 0 if the lines or the prefix break a rule of a
-    /// quote.
+    /// The count of the lines that go, with one for a header and one for a footer. It is 0 if the
+    /// quote breaks a rule.
     pub lines: u32,
-    /// The count of the texts that go to the game. It is 0 if the lines or the prefix break a
-    /// rule of a quote.
+    /// The count of the texts that go to the game. It is 0 if the quote breaks a rule.
     pub texts: u32,
     /// The wait between two texts, in milliseconds.
     pub wait_ms: u32,
     /// The prefix that the world has for a quote.
     pub prefix: String,
+    /// The header and the footer that the world has for a quote.
+    pub ends: QuoteEnds,
 }
 
 /// What the search of the journal holds.

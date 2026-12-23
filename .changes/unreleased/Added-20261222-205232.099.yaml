@@ -1,0 +1,3 @@
+kind: Added
+body: A quote can have a header and a footer, such as a line that says where a replay starts and ends. Set `header` and `footer` in the table `[quote]` of a world, each with at most 256 characters. The review step shows both, and each one goes to the game as a send of its own with the prefix before it. An older mu does not read a configuration file that sets one of them.
+time: 2026-12-22T20:52:32.099073-05:00

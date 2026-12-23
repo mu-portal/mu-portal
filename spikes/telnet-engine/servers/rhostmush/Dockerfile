@@ -3,7 +3,7 @@ FROM debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a63
 
 # The trunk repository has no tags, so the source is a commit SHA on its master branch.
 # The custom manager for RhostMUSH in renovate.json reads this SHA and follows master.
-ARG RHOSTMUSH_VERSION=9ae9a39e3badce61c7f92a35d4dbbd9db0087255
+ARG RHOSTMUSH_VERSION=152a98f549e94f2d7a2b14979858644865469acb
 
 # Toolchain plus OpenSSL, which the default build links. asksource.sh needs bash.
 RUN apt-get update \
