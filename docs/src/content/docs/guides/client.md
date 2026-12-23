@@ -412,7 +412,7 @@ When the view opens, it loads the 100 newest lines. When the selection reaches t
 | PageUp, PageDown | Move the selection by one page |
 | Home, End | Move the selection to the first or the last loaded line |
 | Tab | Change the kinds of line |
-| Ctrl+T | Mark the selected line, or remove its mark |
+| Ctrl+T | Mark the selected line, or remove its mark. In the review step, drop the selected row |
 | Ctrl+R | Start a range at the selected line, or keep the open range |
 | Alt+Enter, Ctrl+Enter | Show the review step of a quote |
 | Backspace | Remove the last character of the search text |
@@ -447,7 +447,11 @@ The search view covers the alert bar. So you see a warning of a mark or of a quo
 
 Press Alt+Enter or Ctrl+Enter to see what goes to the game. An open range first becomes marks. If no line is marked, the key does nothing else, and the client gives the warning `no line is marked`. Otherwise the view shows the review step, with the title `Quote`. It shows the marked lines and no other line, with the oldest at the top. Each line shows with its whole text, with its wrap and with no color of the game, because a quote sends plain text.
 
-The top row of the frame shows the world, the count of the lines that go, the count of the sends and the wait between two sends, such as `Quote: alpha/aria, 12 lines, 2 sends, wait 1000 ms`. A line with only white space does not always go, so the count of the lines can be below the count of the marks. The section [Quotes of the log](/guides/configuration/#quotes-of-the-log) tells how the configuration of a world joins lines into one send and sets the wait.
+A world can have a header and a footer for a quote, such as `--- replay starts ---`. They tell the other players where the quote starts and ends. The review step shows the header above the lines and the footer below them, in another color. Each one goes to the game as a send of its own, with the prefix before it. The section [Quotes of the log](/guides/configuration/#quotes-of-the-log) tells how to set them.
+
+To leave a line out, select it and press Ctrl+T. The line leaves the quote and loses its mark. The next newer line is then selected, or the next older one if no newer line is left. If you drop the last line, the view shows its lines again with no mark. Ctrl+T also drops the header or the footer, for this quote only. To get the header and the footer back, press Esc and then Alt+Enter. To get a line back, press Esc, mark the line again and press Alt+Enter.
+
+The top row of the frame shows the world and the count of the lines that go. Then it shows the count of the sends and the wait between two sends. The header and the footer count as one line and one send each. An example is `Quote: alpha/aria, 12 lines, 2 sends, wait 1000 ms`. A line with only white space does not always go, so the count of the lines can be below the count of the marks. The section [Quotes of the log](/guides/configuration/#quotes-of-the-log) tells how the configuration of a world joins lines into one send and sets the wait.
 
 The last row inside the frame holds the prefix, the text that stands before each send. It starts as the prefix of the world, such as `@emit `. With an empty prefix, the row shows `no prefix`. Typed text and a paste add to the prefix, and Backspace removes its last character. The prefix holds at most 64 characters and no control character. The counts of the top row follow each change. The client keeps your prefix until the search view closes.
 
@@ -455,7 +459,7 @@ The last row inside the frame holds the prefix, the text that stands before each
 A prefix such as `@emit ` makes the game evaluate the text after it. Other players wrote the lines of the log. The escape table of the world keeps the game from running code in a quoted line. If you type a prefix that evaluates its text on a world with no escape table, the game runs that code as your character.
 :::
 
-Enter sends the quote, and the view closes. If the client does not take the quote, the review step stays open with its lines and its prefix, and the client gives a warning that says why. For example, a world takes one send at a time. Esc goes back to the lines of the view, with the same marks, the same search text and the same selected line. In the review step, the keys of the marks, of the kinds and of the finds do nothing.
+Enter sends the quote, and the view closes. If the client does not take the quote, the review step stays open with its lines and its prefix, and the client gives a warning that says why. For example, a world takes one send at a time. Esc goes back to the lines of the view, with the same search text and the same selected line. The lines that the quote still has keep their marks. In the review step, the keys of the range, of the kinds and of the finds do nothing.
 
 ### During a send
 
@@ -502,7 +506,7 @@ underline = true
 | `modal-match` | Each character that matches the filter or the search text. Its fields add to the style of the cell |
 | `modal-selected` | The selected row, also in the completion menu, the history search and the search view. Its fields add to the style of each cell of the row |
 | `modal-marked` | A marked row of the search view. Its fields add to the style of each cell of the row, under the style of `modal-selected` |
-| `modal-filter` | The text `type to filter` in an empty filter row or search row, the labels `group` and `keys` on the page of an entry, and the sign `⏎` in the history search and the search view |
+| `modal-filter` | The text `type to filter` in an empty filter row or search row, the labels `group` and `keys` on the page of an entry, the sign `⏎` in the history search and the search view, and the header and the footer of a quote in the review step |
 | `modal-name` | The name of an entry, and a value of the argument step |
 | `modal-argument` | The text of the argument of an entry, such as `[world]` |
 | `modal-description` | The description of an entry |
@@ -650,7 +654,7 @@ A modal is a box that the client draws over its panes, such as the help. While a
 | `modal-top`, `modal-bottom` | Move the selection to the first or the last row |
 | `search-kind-next` | In the search view, change the kinds of line |
 | `search-older`, `search-newer` | In the search view, go to the next older or the next newer match |
-| `search-mark` | In the search view, mark the selected line, or remove its mark |
+| `search-mark` | In the search view, mark the selected line, or remove its mark. In the review step of a quote, drop the selected row |
 | `search-range` | In the search view, start a range at the selected line, or keep the open range |
 | `search-quote-preview` | In the search view, show the review step of a quote |
 | `help-toggle` | Open or close the help |

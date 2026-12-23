@@ -284,6 +284,40 @@ async fn new_values_after_a_reload() {
 }
 
 #[tokio::test]
+async fn a_client_learns_the_new_header() {
+    let game = |header| {
+        let quote = format!("[quote]\nheader = \"{header}\"\n");
+        game_file("127.0.0.1", 4201, &quote)
+    };
+    let dir = ConfigDir::tcp_world(4201, "").file("games/alpha.toml", &game("replay starts"));
+    let server = serving(&dir).start().await;
+    let header = async || {
+        let worlds = server.client().list_worlds().await.unwrap();
+        let world = worlds.into_iter().find(|world| world.id == "alpha/aria");
+        let quote = world.expect("a world").quote.into_option();
+        quote.expect("the quote values").header
+    };
+    let before = header().await;
+    let mut watch = server.client().watch_config().await.unwrap();
+    let mut changes = async || {
+        wait_until(BOUND, "message of the watch", watch.next())
+            .await
+            .unwrap()
+            .expect("an open watch")
+            .list_changes
+    };
+    let start = changes().await;
+    let dir = dir.file("games/alpha.toml", &game("scene starts"));
+    reload(server.socket()).await;
+    while changes().await == start {}
+    assert_eq!(
+        (before.as_str(), header().await.as_str()),
+        ("replay starts", "scene starts")
+    );
+    drop(dir);
+}
+
+#[tokio::test]
 async fn a_client_learns_the_new_prefix() {
     let (game, listening) = game().await;
     let port = listening.addr().port();

@@ -530,6 +530,15 @@ fn a_built_in_type_sets_no_wait_and_no_exclude_pattern() {
 }
 
 #[test]
+fn a_built_in_type_sets_no_header_and_no_footer() {
+    for field in ["header", "footer"] {
+        let text = format!("[quote]\n{field} = \"replay\"\n");
+        let error = parse_quirks("tinymux", &text).unwrap_err().to_string();
+        assert!(error.contains(field), "{field}: {error}");
+    }
+}
+
+#[test]
 fn anti_idle_of_a_built_in_type_resolves() {
     let worlds = resolve(&[&Layers(base(LayerFields::default()))]).unwrap();
     let anti_idle = &worlds[0].anti_idle;

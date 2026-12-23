@@ -46,7 +46,7 @@ enum Content {
     /// The history search.
     History(Search),
     /// The search view.
-    Search(SearchView),
+    Search(Box<SearchView>),
 }
 
 /// A move of the selection of a modal.
@@ -146,9 +146,9 @@ impl Modal {
 
     /// The modal of the search view `view`.
     #[must_use]
-    pub const fn journal(view: SearchView) -> Self {
+    pub fn journal(view: SearchView) -> Self {
         Self {
-            content: Content::Search(view),
+            content: Content::Search(Box::new(view)),
             offset: 0,
             width: 0,
             height: 0,

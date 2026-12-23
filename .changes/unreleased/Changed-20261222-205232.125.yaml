@@ -1,0 +1,3 @@
+kind: Changed
+body: In the review step of a quote, Ctrl+T drops the selected line from the quote and removes its mark. It also drops the header or the footer for this quote. When the last line leaves, the review step closes.
+time: 2026-12-22T20:52:32.125068-05:00

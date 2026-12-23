@@ -6,7 +6,9 @@ use std::time::Duration;
 
 use mu_config::layout::BlockId;
 
-use crate::edge::{FoundLine, Held, Level, Owner, QuotePlan, Returned, SendMode, WorldStatus};
+use crate::edge::{
+    FoundLine, Held, Level, Owner, QuoteEnds, QuotePlan, Returned, SendMode, WorldStatus,
+};
 use crate::history::History;
 use crate::input::Effect;
 use crate::quote::{QuoteValues, quote};
@@ -127,9 +129,15 @@ impl State {
         }
     }
 
-    /// Starts the quote of `lines` for `world` with `prefix`, as a paced send with the wait of the
-    /// world. False if the quote does not start: a warning then says why, and no text goes.
-    pub(crate) fn quote(&mut self, world: &str, lines: &[FoundLine], prefix: &str) -> bool {
+    /// Starts the quote of `lines` for `world` with `prefix` and `ends`, as a paced send with
+    /// the wait of the world. False if the quote does not start: a warning then says why, and no text goes.
+    pub(crate) fn quote(
+        &mut self,
+        world: &str,
+        lines: &[FoundLine],
+        prefix: &str,
+        ends: &QuoteEnds,
+    ) -> bool {
         let Some(index) = self.session.find_shown(world) else {
             self.hint(Level::Warning, &unknown_world(world));
             return false;
@@ -142,6 +150,7 @@ impl State {
             of_world.quote(),
             of_world.line_break(),
             prefix,
+            ends,
         ) {
             Ok(quote) => self.send_paced(world, quote.texts, wait_ms),
             Err(refusal) => {
@@ -153,7 +162,13 @@ impl State {
 
     /// What [`Self::quote`] sends for the same arguments. A world that does not show has the
     /// quote values of a world with none.
-    pub(crate) fn quote_plan(&self, world: &str, lines: &[FoundLine], prefix: &str) -> QuotePlan {
+    pub(crate) fn quote_plan(
+        &self,
+        world: &str,
+        lines: &[FoundLine],
+        prefix: &str,
+        ends: &QuoteEnds,
+    ) -> QuotePlan {
         let of_world = self
             .session
             .find_shown(world)
@@ -161,7 +176,7 @@ impl State {
         let defaults = QuoteValues::default();
         let values = of_world.map_or(&defaults, |of_world| of_world.quote());
         let line_break = of_world.and_then(|of_world| of_world.line_break());
-        let (lines, texts) = quote(world, lines, values, line_break, prefix)
+        let (lines, texts) = quote(world, lines, values, line_break, prefix, ends)
             .map_or((0, 0), |quote| (quote.lines, quote.texts.len()));
         let count = |count: usize| u32::try_from(count).unwrap_or(u32::MAX);
         QuotePlan {
@@ -169,6 +184,7 @@ impl State {
             texts: count(texts),
             wait_ms: values.wait_ms(),
             prefix: values.prefix().to_owned(),
+            ends: values.ends().clone(),
         }
     }
 

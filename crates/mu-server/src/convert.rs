@@ -107,6 +107,8 @@ fn quote_values(quote: &Quote) -> proto::QuoteValues {
             .collect(),
         max_bytes: quote.max_bytes(),
         wait_ms: quote.wait_ms(),
+        header: quote.header().to_owned(),
+        footer: quote.footer().to_owned(),
         ..Default::default()
     }
 }
