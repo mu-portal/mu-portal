@@ -566,7 +566,7 @@ The built-in types set these values:
 | `tinymux`, `pennmush`, `rhostmush` | `@emit ` | 3000 | `\` before each of `%`, `\`, `[`, `]`, `{`, `}`, `;`, `,`, `(`, `)`, `^` and `$` |
 | `aresmush`, `evennia` | Empty | 0 | Empty |
 
-No built-in type sets `wait_ms`, `header`, `footer` or `exclude`. On a world of `aresmush` or `evennia`, the game reads each line of a quote, the header and the footer as a command, until you set a prefix for that game.
+No built-in type sets `wait_ms`, `header`, `footer` or `exclude`. On a world of `aresmush` or `evennia`, the game reads each line of a quote as a command, until you set a prefix for that game. The same is true for the header and the footer.
 
 A prefix such as `@emit ` makes the game evaluate the text after it. Other players wrote the lines of the log. If a world has such a prefix and no escape table, the game runs the code in each quoted line as your character. A line with `[` and `]` can call a function of the game, and `%` can read a value of your character. The escape table puts a `\` before each character that starts an evaluation, so the game shows the line as its text. If you set a prefix that evaluates its text, also set the escape table that the server of that game needs. The characters of the built-in table are the list of the function `escape()` of TinyMUX.
 
