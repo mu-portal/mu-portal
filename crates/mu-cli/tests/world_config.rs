@@ -1018,6 +1018,20 @@ fn the_edges_of_the_numbers() {
 }
 
 #[test]
+fn the_edges_of_the_header_and_the_footer() {
+    for field in ["header", "footer"] {
+        let config = |text: &str| with_quote(&format!("{field} = \"{text}\"")).list();
+        for text in ["", "--- replay ---", &"é".repeat(256)] {
+            assert_eq!(config(text).status.code(), Some(0), "{field} {text}");
+        }
+        let path = format!("quote.{field}");
+        for text in [&"é".repeat(257), "a\\t"] {
+            fails_naming(&config(text), &["games/alpha.toml", &path]);
+        }
+    }
+}
+
+#[test]
 fn a_field_that_the_table_does_not_have() {
     fails_naming(
         &with_quote("delay = 5").list(),
@@ -1108,6 +1122,29 @@ fn a_character_turns_the_groups_off() {
         "prefix = \"\" # characters/alpha/aria.toml",
         "max_bytes = 0 # characters/alpha/aria.toml",
     ] {
+        assert!(quote.contains(&line), "{line}: {text}");
+    }
+}
+
+#[test]
+fn a_character_turns_the_header_of_its_game_off() {
+    let config = with_quote("header = \"replay starts\"\nfooter = \"replay ends\"")
+        .file("characters/alpha/aria.toml", "[quote]\nheader = \"\"\n");
+    let text = succeeds(&config.show("alpha/aria"));
+    let quote = lines_under(&text, "quote");
+    for line in [
+        "header = \"\" # characters/alpha/aria.toml",
+        "footer = \"replay ends\" # games/alpha.toml",
+    ] {
+        assert!(quote.contains(&line), "{line}: {text}");
+    }
+}
+
+#[test]
+fn the_default_header_and_footer() {
+    let text = succeeds(&Config::base().show("alpha/aria"));
+    let quote = lines_under(&text, "quote");
+    for line in ["header = \"\" # default", "footer = \"\" # default"] {
         assert!(quote.contains(&line), "{line}: {text}");
     }
 }

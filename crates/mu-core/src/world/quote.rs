@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use fancy_regex::Regex;
 
-use super::check::{check_quote_numbers, check_quote_prefix, quote_escape, quote_exclude};
+use super::check::{check_quote_numbers, check_quote_texts, quote_escape, quote_exclude};
 use super::error::FieldError;
 use super::layer::QuoteFields;
 
@@ -16,6 +16,8 @@ pub struct Quote {
     escape: Arc<BTreeMap<char, String>>,
     max_bytes: u32,
     wait_ms: u32,
+    header: Arc<str>,
+    footer: Arc<str>,
     exclude: Arc<[Regex]>,
 }
 
@@ -24,15 +26,18 @@ impl Quote {
     pub const DEFAULT_WAIT_MS: u32 = 1000;
 
     /// The quote values of `fields`. A field that they do not set gets its default: no prefix,
-    /// no escape, no group, a wait of [`Quote::DEFAULT_WAIT_MS`] and no exclude pattern.
+    /// no escape, no group, a wait of [`Quote::DEFAULT_WAIT_MS`], no header, no footer and no
+    /// exclude pattern.
     ///
     /// # Errors
     ///
-    /// A [`FieldError`] for a prefix, a number, an entry of the escape table or an exclude
+    /// A [`FieldError`] for a prefix, a header, a footer, a number, an entry of the escape table or an exclude
     /// pattern that is refused.
     pub fn new(fields: &QuoteFields) -> Result<Self, FieldError> {
         let prefix = fields.prefix.as_deref().unwrap_or_default();
-        check_quote_prefix(prefix)?;
+        let header = fields.header.as_deref().unwrap_or_default();
+        let footer = fields.footer.as_deref().unwrap_or_default();
+        check_quote_texts(prefix, header, footer)?;
         check_quote_numbers(fields.max_bytes, fields.wait_ms)?;
         let escape = match &fields.escape {
             Some(escape) => quote_escape(&escape.0)?,
@@ -44,6 +49,8 @@ impl Quote {
             escape: Arc::new(escape),
             max_bytes: fields.max_bytes.unwrap_or(0),
             wait_ms: fields.wait_ms.unwrap_or(Self::DEFAULT_WAIT_MS),
+            header: header.into(),
+            footer: footer.into(),
             exclude: exclude.into(),
         })
     }
@@ -72,6 +79,18 @@ impl Quote {
         self.wait_ms
     }
 
+    /// The text that goes before the lines of a quote, or an empty text.
+    #[must_use]
+    pub fn header(&self) -> &str {
+        &self.header
+    }
+
+    /// The text that goes after the lines of a quote, or an empty text.
+    #[must_use]
+    pub fn footer(&self) -> &str {
+        &self.footer
+    }
+
     /// The patterns of the lines that are no IC lines, in the order of the configuration.
     #[must_use]
     pub fn exclude(&self) -> &[Regex] {
@@ -86,6 +105,8 @@ impl Default for Quote {
             escape: Arc::default(),
             max_bytes: 0,
             wait_ms: Self::DEFAULT_WAIT_MS,
+            header: "".into(),
+            footer: "".into(),
             exclude: Arc::default(),
         }
     }
@@ -97,6 +118,8 @@ impl PartialEq for Quote {
             && self.escape == other.escape
             && self.max_bytes == other.max_bytes
             && self.wait_ms == other.wait_ms
+            && self.header == other.header
+            && self.footer == other.footer
             && (Arc::ptr_eq(&self.exclude, &other.exclude)
                 || self
                     .exclude

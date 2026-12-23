@@ -67,6 +67,8 @@ pub const FIELD_PATHS: &[&str] = &[
     "quote.escape",
     "quote.max_bytes",
     "quote.wait_ms",
+    "quote.header",
+    "quote.footer",
     "quote.exclude",
 ];
 
@@ -338,6 +340,8 @@ fn defaults() -> LayerFields {
             escape: Some(EscapeFields::default()),
             max_bytes: Some(0),
             wait_ms: Some(Quote::DEFAULT_WAIT_MS),
+            header: Some(String::new()),
+            footer: Some(String::new()),
             exclude: Some(Vec::new()),
         }),
         ..LayerFields::default()

@@ -264,6 +264,10 @@ message QuoteValues {
   uint32 max_bytes = 3;
   // The wait between two texts of a quote, in milliseconds. 0 means no wait.
   uint32 wait_ms = 4;
+  // The text that goes before the lines of a quote, as a text of its own. Empty means none.
+  string header = 5;
+  // The text that goes after the lines of a quote, as a text of its own. Empty means none.
+  string footer = 6;
 }
 
 message SendRequest {

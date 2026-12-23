@@ -981,6 +981,20 @@ mod tests {
                 },
             ),
             (
+                "header",
+                QuoteFields {
+                    header: Some("replay starts".to_owned()),
+                    ..QuoteFields::default()
+                },
+            ),
+            (
+                "footer",
+                QuoteFields {
+                    footer: Some("replay ends".to_owned()),
+                    ..QuoteFields::default()
+                },
+            ),
+            (
                 "exclude",
                 QuoteFields {
                     exclude: Some(vec!["^OOC".to_owned()]),

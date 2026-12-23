@@ -659,6 +659,8 @@ fn value_of(world: &ResolvedWorld, path: &str) -> Option<toml::Value> {
             .into(),
         "quote.max_bytes" => i64::from(world.quote.max_bytes()).into(),
         "quote.wait_ms" => i64::from(world.quote.wait_ms()).into(),
+        "quote.header" => world.quote.header().into(),
+        "quote.footer" => world.quote.footer().into(),
         "quote.exclude" => world
             .quote
             .exclude()

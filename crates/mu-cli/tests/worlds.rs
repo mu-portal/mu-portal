@@ -522,6 +522,16 @@ async fn quote_of(builder: ServerBuilder, id: &str) -> ((String, usize, u32, u32
     )
 }
 
+/// The header and the footer of a quote that `ListWorlds` of the server of `builder` gives for the
+/// world `id`.
+async fn ends_of(builder: ServerBuilder, id: &str) -> (String, String) {
+    let server = builder.start().await;
+    let worlds = server.client().list_worlds().await.unwrap();
+    let world = worlds.iter().find(|world| world.id == id).expect("a world");
+    let quote = world.quote.as_option().expect("the quote values");
+    (quote.header.clone(), quote.footer.clone())
+}
+
 fn configured(conf: &ConfigDir) -> ServerBuilder {
     ServerBuilder::new().arg("--config").arg(conf.path())
 }
@@ -547,6 +557,24 @@ async fn a_world_with_no_quote_table() {
         .file("characters/beta/bryn.toml", "");
     let (values, _) = quote_of(configured(&conf), "beta/bryn").await;
     assert_eq!(values, (String::new(), 0, 0, 1000));
+}
+
+#[tokio::test]
+async fn a_world_with_a_header_and_a_footer() {
+    let conf = ConfigDir::tcp_world(4201, "").file(
+        "games/alpha.toml",
+        "extends = \"tinymux\"\nhost = \"127.0.0.1\"\nport = 4201\n\
+         [quote]\nheader = \"replay starts\"\nfooter = \"replay ends\"\n",
+    );
+    let ends = ends_of(configured(&conf), "alpha/aria").await;
+    assert_eq!(ends, ("replay starts".to_owned(), "replay ends".to_owned()));
+}
+
+#[tokio::test]
+async fn a_world_with_no_header_and_no_footer() {
+    let conf = ConfigDir::tcp_world(4201, "");
+    let ends = ends_of(configured(&conf), "alpha/aria").await;
+    assert_eq!(ends, (String::new(), String::new()));
 }
 
 #[tokio::test]
