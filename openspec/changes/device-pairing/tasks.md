@@ -4,9 +4,9 @@ Each task names the test for each new scenario of its requirements. A scenario o
 
 ## 0. Start
 
-- [ ] 0.1 Compare design.md with the code. Make sure that each cited path and name still exists. Verify with `openspec validate device-pairing --strict`. Covers: none
+- [x] 0.1 Compare design.md with the code. Make sure that each cited path and name still exists. Verify with `openspec validate device-pairing --strict`. Covers: none
 - [ ] 0.2 Write a throwaway program outside the repository with the endpoint of D5 and the relays of n0. Run its two sides on two machines behind two different home or mobile networks, with the directory of iroh off. Ask the owner for the second network. Try a direct path, a relayed path with UDP blocked, and a restart of the server side with the same iroh key. Make sure that HTTP/2 inside the TLS of `mu` answers in each case. If one case fails, stop and ask the owner before any other task. Write the results into the page of task 7.2. Verify by a read of `docs/src/content/docs/decisions/iroh.md`: the reader learns which networks and paths a person tried, and what each try gave. Covers: none
-- [ ] 0.3 Read the current documentation of `iroh`, `aws-lc-rs`, `rustls`, `qrcode`, `petname` and `rqrr`, and compare it with D2, D5, D6, D8 and D12. Read the license and the last release of `rqrr`. Find out how soon `home_relay_status` shows a relay that refuses the connection. Make sure that design.md names no function that does not exist. Verify with `openspec validate device-pairing --strict`. Covers: none
+- [x] 0.3 Read the current documentation of `iroh`, `aws-lc-rs`, `rustls`, `qrcode`, `petname` and `rqrr`, and compare it with D2, D5, D6, D8 and D12. Read the license and the last release of `rqrr`. Find out how soon `home_relay_status` shows a relay that refuses the connection. Make sure that design.md names no function that does not exist. Verify with `openspec validate device-pairing --strict`. Covers: none
 
 ## 1. The shared crate
 
