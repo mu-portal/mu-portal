@@ -305,6 +305,7 @@ The tasks of group 7 name each page. The overview picture and the target views c
 | A paired device has the scope of its pairing | D6, D7 |
 | The calls that only the host can make | D9 |
 | A secret reference comes only from the host | D9 |
+| A new game of a device inherits no login | D9 |
 | A check that fails is an error | D9 |
 | A call with no rule is refused | D9 |
 | A refusal names both scopes | D9 |
