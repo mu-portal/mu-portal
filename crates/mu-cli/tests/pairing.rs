@@ -11,9 +11,11 @@ use iroh::Endpoint;
 use iroh::endpoint::{Connection, RecvStream, SendStream};
 use mu_identity::code::agree_as_device;
 use mu_identity::endpoint::{self, ALPN};
+use mu_identity::key::PrivateKey;
 use mu_identity::link::Link;
 use mu_identity::message::{self, FromDevice, FromServer, Hello};
 use mu_identity::tls::{self, Protocol, client_config};
+use mu_remote::join::Joining;
 use mu_remote::store::{JoinedServer, PairingFile};
 use mu_server::devices::store::DeviceFile;
 use rustix::process::Signal;
@@ -316,6 +318,35 @@ async fn a_used_link() {
 }
 
 #[tokio::test]
+async fn a_second_device_during_the_question() {
+    let server = host().start().await;
+    let (mut pair, link) = open_pairing(&server, &[]).await;
+    let mut first = join(&Device::new(), &link, &["--device", "laptop"]).await;
+    pair.err("its code must be").await;
+    let error = join(&Device::new(), &link, &["--device", "tablet"])
+        .await
+        .fails()
+        .await;
+    assert!(error.contains("too old or used"), "{error}");
+    agree(&mut pair, &mut first).await;
+}
+
+#[tokio::test]
+async fn a_device_that_goes_away() {
+    let server = host().start().await;
+    let (mut pair, link) = open_pairing(&server, &[]).await;
+    let key = PrivateKey::generate().unwrap();
+    let name = mu_config::DeviceName::new("laptop").unwrap();
+    let link = Link::parse(&link.into()).unwrap();
+    let (joining, _) = Joining::start(&key, &link, &name, BOUND).await.unwrap();
+    pair.err("its code must be").await;
+    joining.close().await;
+    let error = pair.fails().await;
+    assert!(error.contains("laptop went away"), "{error}");
+    assert_eq!(devices(&server).await, NO_DEVICES);
+}
+
+#[tokio::test]
 async fn iroh_is_off() {
     let server = host_with("[iroh]\nenabled = false\n").start().await;
     let output = on(&server, &["pair"]).await;
@@ -502,11 +533,30 @@ async fn the_status_with_a_memory_journal() {
 
 /// A server whose device file is the one that `write` makes at the path that it gets.
 async fn over_file(write: impl FnOnce(&Path)) -> (ServerProcess, PathBuf, Vec<u8>) {
-    let builder = host().fake_worlds(&["alpha/aria"]);
+    over_file_with(NO_RELAYS, write).await
+}
+
+/// A server of [`over_file`] with the `server.toml` text `table`.
+async fn over_file_with(
+    table: &str,
+    write: impl FnOnce(&Path),
+) -> (ServerProcess, PathBuf, Vec<u8>) {
+    let builder = host_with(table).fake_worlds(&["alpha/aria"]);
     let path = builder.dir().join("j.db.devices");
     write(&path);
     let bytes = fs::read(&path).unwrap();
     (builder.start().await, path, bytes)
+}
+
+/// Waits for the warning that names the device file, and asserts that there is one.
+async fn warns_once(server: &ServerProcess) {
+    let names_file = |line: &str| line.contains("j.db.devices");
+    let warning = server.wait_stderr(names_file);
+    let warning = wait_until(BOUND, "the warning of the device file", warning).await;
+    assert!(warning.unwrap().contains("WARN"));
+    let lines = server.stderr();
+    let count = lines.iter().filter(|line| names_file(line)).count();
+    assert_eq!(count, 1, "{lines:?}");
 }
 
 /// Writes a device file with the mode 0644 at `path`.
@@ -550,9 +600,15 @@ async fn a_device_file_of_a_later_format() {
     .await;
     server.up("alpha/aria").await;
     fails_naming(&on(&server, &["device", "list"]).await, &["j.db.devices"]);
-    let warnings = server.stderr();
-    let warnings = warnings.iter().filter(|line| line.contains("j.db.devices"));
-    assert_eq!(warnings.count(), 1, "{:?}", server.stderr());
+    warns_once(&server).await;
+    assert_eq!(fs::read(path).unwrap(), bytes);
+}
+
+#[tokio::test]
+async fn an_unusable_device_file_with_iroh_off() {
+    let off = format!("{NO_RELAYS}enabled = false\n");
+    let (server, path, bytes) = over_file_with(&off, open_to_others).await;
+    warns_once(&server).await;
     assert_eq!(fs::read(path).unwrap(), bytes);
 }
 

@@ -346,6 +346,9 @@ impl Devices {
             .unwrap_or_else(PoisonError::into_inner)
             .take();
         let (Some(relays), true, Some(waiting)) = (&self.relays, self.has_file, waiting) else {
+            if let Err(error) = self.has_devices() {
+                warn_of_file(&error);
+            }
             return Ok(());
         };
         let (ready, receiver) = mpsc::channel(HANDSHAKES_MAX);
@@ -372,6 +375,11 @@ impl Devices {
     fn has_devices(&self) -> Result<bool, PrivateFileError> {
         Ok(!self.registry.devices()?.is_empty())
     }
+}
+
+/// Logs that the file of the devices fails.
+fn warn_of_file(error: &PrivateFileError) {
+    tracing::warn!("the server takes no device: {error}");
 }
 
 /// The task of the endpoint: it starts and stops iroh, and it takes the connections.
@@ -418,7 +426,7 @@ impl Runner<'_> {
             }
             Err(error) => {
                 if !std::mem::replace(&mut self.has_warned, true) {
-                    tracing::warn!("the server takes no device: {error}");
+                    warn_of_file(&error);
                 }
                 None
             }
