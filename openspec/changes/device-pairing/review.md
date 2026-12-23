@@ -1,10 +1,10 @@
 ---
-verdict: changes-requested
+verdict: approve
 phase: implementation
-reviewed_at: 2026-12-23T13:51:30+00:00
-head: 95dfec7b0a243a7d9ac69f1750d318e2d168cf85
-round: 4
-next_id: 46
+reviewed_at: 2026-12-23T14:01:23+00:00
+head: 9f43666d9aaa3030426e293a379b8810bb278c9c
+round: 5
+next_id: 47
 lenses:
   spec-lint: not-applicable
   plan-approach: not-applicable
@@ -15,14 +15,21 @@ lenses:
 ---
 # Review
 
+## Escalation
+
+Round 5 is retry 2 of 2, and these still fail:
+
+- R-41: the requirement 'A device file that the server cannot use' is PARTIAL: The three scenarios hold and have tests, and so does an unusable file at the start with iroh off. The sentence 'THEN the server SHALL leave it as it is, log one warning that names it, and take no device' does not hold for a file that becomes unusable after the start. Input: enabled = false, no device file at the start, then a <journal>.devices with the mode 0644 comes, and the user runs mu device list. The verb exits with status 1 and names the file, but the log holds no warning. With iroh on and idle, mu pair gives the same result. See ver-1. Either the code logs the warning there too, or the requirement or Not covered says that the warning belongs to the start.
+- R-46: A device file that becomes unusable after the start can stay without a warning in the log. The requirement asks for one warning and names no time. Case 1: enabled = false, no device file at the start, then a file with the mode 0644 comes, for example from a backup. serve() looked one time and returned, so nothing waits on `changed`. mu device list and mu pair exit with status 1, and the log holds no line. Case 2: iroh is on and idle, and the same file comes. open_pairing returns the error of the file and wakes no Runner, and an idle Runner has no timer. So mu pair fails and the log holds no line until mu device list or mu device revoke runs.
+
+For each one, decide whether the spec, the code or the test is wrong. Change the delta spec, which starts a new pass, or fix the code or the test and run a pass with --full --reason.
+
 ## Findings
 
 | id | lens | severity | scope | claim | evidence | action | mark | judge | consequence |
 |---|---|---|---|---|---|---|---|---|---|
-| R-41 | verify | blocker | in-change | the requirement 'A device file that the server cannot use' is PARTIAL: The three scenarios hold and have tests, and the missing warning of the last round is repaired. One part of the sentence does not hold for each input: '`mu pair`, `mu device list` and `mu device revoke` SHALL then exit with status 1 and name the file.' Input: server.toml has enabled = false in [iroh], <journal>.devices has the mode 0644, and the user runs mu pair. It exits with status 1, but stderr says only `iroh is off in server.toml, so no device can pair` and does not name the file. See ver-1. Either check the file first, or write the exception for iroh off into the requirement. | review > requirement — "A device file that the server cannot use" | change the code or the test so that the requirement is met, or change the delta spec | regression |  | unmet-requirement |
-| R-43 | verify | blocker | in-change | With enabled = false in [iroh] and a device file that the server cannot use, mu pair does not name the file. open_pairing returns PairingError::Off before it reads the file, so stderr says only that iroh is off in server.toml. The requirement asks mu pair to name the file whenever the file is unusable, and it has no exception for iroh off. | crates/mu-server/src/devices.rs:296 — "return Err(PairingError::Off);" | In open_pairing, call self.has_devices()? before the check of the relays, and run mu pair in an_unusable_device_file_with_iroh_off with an assertion on the file name. If iroh off is meant to win, write that exception into the requirement instead. |  | severity? should-fix 0.82 | unmet-requirement |
-| R-44 | verify | blocker | in-change | a_pairing_that_ends_during_the_question_for_a_name still passes when the new map_err(old) on the write of Joining::rename is removed. The test runs on one thread and calls rename directly after the drop, with no await between. So the device has not seen the close yet, and the write into the QUIC stream succeeds. The read then fails, and its own map_err(old) gives OldLink. The failed write of R-29, more than 5 seconds after the end, is never reached. | crates/mu-remote/tests/join.rs:55 — "let error = joining.rename(&name).await.unwrap_err();" | Between the drop and the rename, let the device receive the close, for example with server.close().await on the endpoint of the test. Then make sure that the test fails when the write in rename uses a plain `?`. |  | severity? should-fix 0.63 | false-test |
-| R-45 | verify | blocker | in-change | a verification run failed and matches no matrix row: exit 1 | review > unmatched-failure — "rg -q '^verdict: approve' openspec/changes/device-pairing/review.md" | map the run to a scenario or fix it |  |  | unmet-requirement |
+| R-41 | verify | blocker | in-change | the requirement 'A device file that the server cannot use' is PARTIAL: The three scenarios hold and have tests, and so does an unusable file at the start with iroh off. The sentence 'THEN the server SHALL leave it as it is, log one warning that names it, and take no device' does not hold for a file that becomes unusable after the start. Input: enabled = false, no device file at the start, then a <journal>.devices with the mode 0644 comes, and the user runs mu device list. The verb exits with status 1 and names the file, but the log holds no warning. With iroh on and idle, mu pair gives the same result. See ver-1. Either the code logs the warning there too, or the requirement or Not covered says that the warning belongs to the start. | review > requirement — "A device file that the server cannot use" | change the code or the test so that the requirement is met, or change the delta spec | regression |  | unmet-requirement |
+| R-46 | verify | blocker | in-change | A device file that becomes unusable after the start can stay without a warning in the log. The requirement asks for one warning and names no time. Case 1: enabled = false, no device file at the start, then a file with the mode 0644 comes, for example from a backup. serve() looked one time and returned, so nothing waits on `changed`. mu device list and mu pair exit with status 1, and the log holds no line. Case 2: iroh is on and idle, and the same file comes. open_pairing returns the error of the file and wakes no Runner, and an idle Runner has no timer. So mu pair fails and the log holds no line until mu device list or mu device revoke runs. | crates/mu-server/src/devices.rs:351 — "if let Err(error) = self.has_devices() {" | In open_pairing, call changed.notify_one() when the read of the file fails, as list and revoke do. With iroh off, let serve() look at the file again on each `changed` until the stop, with the same has_warned guard as Runner::need. Add a test that puts a file with the mode 0644 there after the start and reads one warning, with iroh off and with iroh idle. If the owner wants the warning only at the start, say so in the requirement or in Not covered of design.md instead. |  | severity? should-fix 0.89 | unmet-requirement |
 
 ## Repeats
 
@@ -30,7 +37,10 @@ None.
 
 ## Accepted
 
-None.
+| id | severity | disposition | reason | ticket |
+|---|---|---|---|---|
+| R-41 | blocker | accepted | The owner accepts that a device file that becomes unusable after the start can stay without a warning in the log. The verb still exits with status 1 and names the file, no device gets in, and each scenario of the requirement covers the start. |  |
+| R-46 | blocker | accepted | The owner accepts that a device file that becomes unusable after the start can stay without a warning in the log. The verb still exits with status 1 and names the file, no device gets in, and each scenario of the requirement covers the start. |  |
 
 ## Rounds
 
@@ -40,10 +50,11 @@ None.
 | 2 | plan | check | e09504af396ef59c70d3caf8d098eb2082be272b | a2e93561e59cc4b0bd7040cdd69e7e3c8cffe65014ead3790e6a76123df41725 | b17defe709c6 | approve | 0 | 0 | 0 | 0 |  |
 | 3 | implementation | pass | 7338efbbcdd06b586edf57a5cbec76cded97541c | 95511533267a3ca928431c52e2d50fd82e965f4fd72a601299bc3d137291d5be | ca63934af458 | changes-requested | 15 | 0 | 0 | 27 |  |
 | 4 | implementation | retry | 95dfec7b0a243a7d9ac69f1750d318e2d168cf85 | 4119a24d91a865a076fd4dd4a3056736d4f209fa71219c6d264aef8e8b691e17 | ca63934af458 | changes-requested | 3 | 0 | 1 | 14 |  |
+| 5 | implementation | retry | 9f43666d9aaa3030426e293a379b8810bb278c9c | 2731a9a459663b8445eed5f0f3b81cbef4e7cf9153831ffb6d11e3fe7f57dcc4 | ca63934af458 | changes-requested | 1 | 0 | 1 | 3 | escalated: the operator picks spec, code or test |
 
 ## Judge
 
-judge: 4 questions, 0.000 USD
+judge: 2 questions, 0.000 USD
 
 ## Requirements
 
@@ -79,7 +90,7 @@ judge: 4 questions, 0.000 USD
 | The offer of a name | MET | crates/mu-cli/src/name_offer.rs:61 — "Err(error) => say(&error.to_string()),"; crates/mu-config/src/names.rs:131 — "const NAME_RULE: &str = "1 to 64 characters from a to z, 0 to 9, -, _ and .";"; crates/mu-cli/src/name_offer.rs:120 — "assert!(said[2].contains("a to z, 0 to 9, -, _ and ."), "{said:?}");"; crates/mu-cli/src/name_offer.rs:111 — "assert!(error.contains("--device"), "{input:?}: {error}");"; crates/mu-cli/tests/pairing.rs:375 — "row(&server, &offered).await;" |  | 4 |
 | The scope of a paired device | MET | crates/mu-cli/src/pair_verb.rs:69 — "#[arg(long, value_enum, default_value_t)]"; crates/mu-server/src/devices/pairing.rs:382 — "scope: claim.scope,"; crates/mu-cli/tests/remote.rs:106 — "let text = "this needs the scope owner, and this client has the scope play";"; crates/mu-cli/tests/remote.rs:115 — "assert_eq!(stdout(&output), "alpha/aria: removed\\n");"; crates/mu-cli/tests/pairing.rs:397 — "assert_eq!(mu(&["pair", "--scope", "admin"]).status.code(), Some(2));" |  | 3 |
 | The server keeps its keys and its devices in one private file | MET | crates/mu-server/src/devices/store.rs:99 — "let conn = private_file::open_or_create(path, &KIND)?;"; crates/mu-server/src/devices/registry.rs:113 — "inner.file = Some(DeviceFile::open_or_create(path)?);"; crates/mu-cli/src/server.rs:497 — "path.push(".devices");"; crates/mu-cli/tests/pairing.rs:75 — "has_mode(&device_file(&server), 0o600);"; crates/mu-server/tests/devices.rs:429 — "assert!(!server.setup.file().exists());"; crates/mu-cli/tests/pairing.rs:539 — "restart(server.socket()).await;" |  | 3 |
-| A device file that the server cannot use | PARTIAL | crates/mu-server/src/devices.rs:350 — "warn_of_file(&error);"; crates/mu-server/src/devices.rs:296 — "return Err(PairingError::Off);"; crates/mu-cli/tests/pairing.rs:611 — "warns_once(&server).await;"; crates/mu-cli/tests/pairing.rs:635 — "fails_naming(&on(&server, &["pair"]).await, &["j.db.devices"]);" | The three scenarios hold and have tests, and the missing warning of the last round is repaired. One part of the sentence does not hold for each input: '`mu pair`, `mu device list` and `mu device revoke` SHALL then exit with status 1 and name the file.' Input: server.toml has enabled = false in [iroh], <journal>.devices has the mode 0644, and the user runs mu pair. It exits with status 1, but stderr says only `iroh is off in server.toml, so no device can pair` and does not name the file. See ver-1. Either check the file first, or write the exception for iroh off into the requirement. | 4 |
+| A device file that the server cannot use | PARTIAL | crates/mu-server/src/devices.rs:351 — "if let Err(error) = self.has_devices() {"; crates/mu-server/src/devices.rs:430 — "if !std::mem::replace(&mut self.has_warned, true) {"; crates/mu-cli/tests/pairing.rs:603 — "warns_once(&server).await;"; crates/mu-cli/tests/pairing.rs:614 — "fails_naming(&on(&server, &words).await, &["j.db.devices", "0644"]);"; crates/mu-cli/tests/pairing.rs:639 — "fails_naming(&on(&server, &["pair"]).await, &["j.db.devices"]);" | The three scenarios hold and have tests, and so does an unusable file at the start with iroh off. The sentence 'THEN the server SHALL leave it as it is, log one warning that names it, and take no device' does not hold for a file that becomes unusable after the start. Input: enabled = false, no device file at the start, then a <journal>.devices with the mode 0644 comes, and the user runs mu device list. The verb exits with status 1 and names the file, but the log holds no warning. With iroh on and idle, mu pair gives the same result. See ver-1. Either the code logs the warning there too, or the requirement or Not covered says that the warning belongs to the start. | 5 |
 | A device keeps its key and its servers in one private file | MET | crates/mu-remote/src/store.rs:88 — "private_file::private_dir(dir, private_file::current_uid())?;"; crates/mu-cli/src/joined.rs:16 — "Some(dir.join("pairing.db"))"; crates/mu-identity/src/private_file.rs:225 — "if !metadata.is_file() {"; crates/mu-cli/tests/pairing.rs:77 — "has_mode(&device.data.path().join("mu"), 0o700);"; crates/mu-cli/tests/bootstrap.rs:502 — "fails_naming(&show_on(&device, &[]).await, &["pairing.db", "0644"]);"; crates/mu-cli/tests/pairing.rs:591 — "row(&desk, "laptop").await[4]," |  | 3 |
 | The name of a joined server | MET | crates/mu-cli/src/join_verb.rs:83 — "let mut name = wanted.unwrap_or_else(\|\| link.name.clone());"; crates/mu-cli/src/join_verb.rs:90 — "name = offer(&why, "--name", input, &mut say)?;"; crates/mu-remote/src/store.rs:145 — "ON CONFLICT (key_hash) DO UPDATE"; crates/mu-cli/tests/pairing.rs:380 — "let expected = if server.key == desk { "desk" } else { &offered };"; crates/mu-cli/tests/pairing.rs:392 — "shows(&device, &["--server", "mu://attic"]).await;"; crates/mu-remote/src/store.rs:325 — "assert_eq!(file.servers().unwrap(), [new.clone()]);" |  | 3 |
 | mu leave forgets a server | MET | crates/mu-cli/src/join_verb.rs:160 — "&& file.remove(name).map_err(\|error\| error.to_string())?"; crates/mu-cli/src/join_verb.rs:151 — "crate::print(LEAVE, &format!("{}: left\\n", args.name))"; crates/mu-cli/tests/pairing.rs:405 — "assert_eq!(stdout(&output), "desk: left\\n");"; crates/mu-cli/tests/pairing.rs:412 — "shows(&device, &[]).await;"; crates/mu-cli/tests/pairing.rs:418 — "fails_naming(&device.mu(&["leave", "attic"]).await, &["attic", "desk"]);" |  | 3 |
@@ -274,11 +285,11 @@ judge: 4 questions, 0.000 USD
 | The user types another name | crates/mu-cli/src/name_offer.rs: another_name_takes_its_place | covered | pass | 4 |
 | The user says no | crates/mu-cli/src/name_offer.rs: a_no_names_the_flag | covered | pass | 4 |
 | A bad name as the answer | crates/mu-cli/src/name_offer.rs: a_bad_name_asks_again | covered | pass | 4 |
-| A file of a later format | crates/mu-cli/tests/pairing.rs: a_device_file_of_a_later_format | covered | pass | 4 |
-| A file that others can read | crates/mu-cli/tests/pairing.rs: a_device_file_that_others_can_read | covered | pass | 4 |
-| A damaged file | crates/mu-cli/tests/pairing.rs: a_damaged_device_file | covered | pass | 4 |
 | A device that connects | crates/mu-server/tests/devices.rs: the_metrics_of_the_devices | covered | pass | 4 |
 | A pairing that is refused | crates/mu-server/tests/devices.rs: the_metric_of_a_refused_pairing | covered | pass | 4 |
+| A file of a later format | crates/mu-cli/tests/pairing.rs: a_device_file_of_a_later_format | covered | pass | 5 |
+| A file that others can read | crates/mu-cli/tests/pairing.rs: a_device_file_that_others_can_read | covered | pass | 5 |
+| A damaged file | crates/mu-cli/tests/pairing.rs: a_damaged_device_file | covered | pass | 5 |
 
 ### Not run
 
@@ -286,196 +297,195 @@ None.
 
 ## Verification runs
 
-- exit 0: `openspec validate device-pairing --strict` (round 4)
-- exit 0: `cargo deny --locked check` (round 4)
-- exit 0: `mise run docs:check` (round 4)
-- exit 0: `pnpm --dir docs model:check` (round 4)
-- exit 0: `PR_TITLE="feat: pair a device and reach the server over iroh" mise run lint:change-note` (round 4)
-- exit 1: `rg -q '^verdict: approve' openspec/changes/device-pairing/review.md` (round 4)
-- exit 0: `mise run check` (round 4)
-- exit 0: `cargo nextest run -p mu-identity -p mu-config -p mu-core -p mu-cli --lib --locked` (round 4)
-- exit 0: `cargo nextest run -p mu-identity --test handshake --locked` (round 4)
-- exit 0: `cargo nextest run -p mu-identity --locked` (round 4)
-- exit 0: `cargo nextest run -p mu-identity --lib --locked` (round 4)
-- exit 0: `cargo nextest run -p mu-server --locked -E 'test(/devices/) or test(=a_device_file_of_format_1_opens)'` (round 4)
-- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(/devices::registry/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-server --test devices --locked` (round 4)
-- exit 0: `cargo nextest run -p mu-server --locked -E 'test(/devices/) or binary(devices)'` (round 4)
-- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(/access/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-server --locked -E 'test(/pairing/) or binary(devices)'` (round 4)
-- exit 0: `cargo nextest run -p mu-client --locked` (round 4)
-- exit 0: `cargo nextest run -p mu-model --lib --locked` (round 4)
-- exit 0: `cargo nextest run -p mu-remote --locked` (round 4)
-- exit 0: `cargo nextest run -p mu-remote -p mu-cli --test transport --test workspace_boundary --locked` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test bootstrap --test server_control --locked` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --lib --locked -E 'test(/server_config/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test pairing --locked` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test remote --locked` (round 4)
-- exit 0: `cargo nextest run -p mu-cli -p mu-server --test telemetry --test devices --locked` (round 4)
-- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(/warnings/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --lib --locked -E 'test(/(^|::)a_bad_name_asks_again$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --lib --locked -E 'test(/(^|::)a_no_names_the_flag$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --lib --locked -E 'test(/(^|::)another_name_takes_its_place$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --lib --locked -E 'test(/(^|::)the_relays_of_the_owner$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test bootstrap --locked -E 'test(/(^|::)a_fragment$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test bootstrap --locked -E 'test(/(^|::)a_host$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test bootstrap --locked -E 'test(/(^|::)a_joined_url_with_a_port$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test bootstrap --locked -E 'test(/(^|::)a_link_as_the_server$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test bootstrap --locked -E 'test(/(^|::)a_negative_wait$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test bootstrap --locked -E 'test(/(^|::)a_pairing_file_that_others_can_read$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test bootstrap --locked -E 'test(/(^|::)a_password$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test bootstrap --locked -E 'test(/(^|::)a_path_with_a_space$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test bootstrap --locked -E 'test(/(^|::)a_relative_path$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test bootstrap --locked -E 'test(/(^|::)a_short_wait$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test bootstrap --locked -E 'test(/(^|::)a_user$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test bootstrap --locked -E 'test(/(^|::)a_wait_of_zero$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test bootstrap --locked -E 'test(/(^|::)a_wait_that_is_not_a_number$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test bootstrap --locked -E 'test(/(^|::)a_wait_under_one_nanosecond$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test bootstrap --locked -E 'test(/(^|::)an_empty_server_variable$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test bootstrap --locked -E 'test(/(^|::)an_infinite_wait$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test bootstrap --locked -E 'test(/(^|::)an_option_twice$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test bootstrap --locked -E 'test(/(^|::)an_unknown_joined_server$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test bootstrap --locked -E 'test(/(^|::)an_unknown_option$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test bootstrap --locked -E 'test(/(^|::)another_scheme$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test bootstrap --locked -E 'test(/(^|::)mu_socket_does_not_count$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test bootstrap --locked -E 'test(/(^|::)no_double_slash$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test bootstrap --locked -E 'test(/(^|::)one_joined_server_is_the_default$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test bootstrap --locked -E 'test(/(^|::)the_default$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test bootstrap --locked -E 'test(/(^|::)the_local_server_of_a_joined_device$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test bootstrap --locked -E 'test(/(^|::)the_server_flag_wins$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test bootstrap --locked -E 'test(/(^|::)the_server_variable$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test bootstrap --locked -E 'test(/(^|::)two_joined_servers_need_the_flag$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test client_library --locked -E 'test(/(^|::)a_server_that_refuses_the_stream_reports_one_loss$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test layout --locked -E 'test(/(^|::)a_refused_save_gives_the_existing_version$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test pairing --locked -E 'test(/(^|::)a_damaged_device_file$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test pairing --locked -E 'test(/(^|::)a_device_file_of_a_later_format$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test pairing --locked -E 'test(/(^|::)a_device_file_that_others_can_read$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test pairing --locked -E 'test(/(^|::)a_link_as_an_argument_is_a_usage_error$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test pairing --locked -E 'test(/(^|::)a_link_of_a_later_version_names_a_newer_mu$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test pairing --locked -E 'test(/(^|::)a_list_shows_a_connected_device$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test pairing --locked -E 'test(/(^|::)a_list_with_no_device$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test pairing --locked -E 'test(/(^|::)a_memory_journal_cannot_pair$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test pairing --locked -E 'test(/(^|::)a_narrow_terminal_shows_the_link$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test pairing --locked -E 'test(/(^|::)a_pairing_from_start_to_end$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test pairing --locked -E 'test(/(^|::)a_pairing_leaves_no_secret_in_the_export$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test pairing --locked -E 'test(/(^|::)a_pairing_that_the_user_stops$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test pairing --locked -E 'test(/(^|::)a_pipe_gets_the_link_alone$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test pairing --locked -E 'test(/(^|::)a_relay_that_does_not_answer$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test pairing --locked -E 'test(/(^|::)a_relay_that_is_no_https_url_stops_the_start$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test pairing --locked -E 'test(/(^|::)a_revoke_of_an_unknown_device$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test pairing --locked -E 'test(/(^|::)a_revoked_device_cannot_connect$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test pairing --locked -E 'test(/(^|::)a_server_name_from_the_flag$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test pairing --locked -E 'test(/(^|::)a_server_that_is_left$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test pairing --locked -E 'test(/(^|::)a_taken_name_gets_an_offer$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test pairing --locked -E 'test(/(^|::)a_terminal_shows_the_code_of_the_link$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test pairing --locked -E 'test(/(^|::)a_text_that_is_no_link_is_not_shown$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test pairing --locked -E 'test(/(^|::)a_used_link$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test pairing --locked -E 'test(/(^|::)an_empty_stdin_stores_nothing$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test pairing --locked -E 'test(/(^|::)an_offered_server_name_stays$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test pairing --locked -E 'test(/(^|::)an_unknown_scope$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test pairing --locked -E 'test(/(^|::)both_commands_show_the_same_code$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test pairing --locked -E 'test(/(^|::)iroh_is_off$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test pairing --locked -E 'test(/(^|::)iroh_off_keeps_the_devices$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test pairing --locked -E 'test(/(^|::)leave_names_the_known_servers$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test pairing --locked -E 'test(/(^|::)one_key_for_two_servers$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test pairing --locked -E 'test(/(^|::)the_devices_after_a_restart$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test pairing --locked -E 'test(/(^|::)the_owner_says_no$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test pairing --locked -E 'test(/(^|::)the_same_device_gets_the_new_scope$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test pairing --locked -E 'test(/(^|::)the_server_has_the_name_of_its_host$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test pairing --locked -E 'test(/(^|::)the_status_after_a_pairing_with_no_device$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test pairing --locked -E 'test(/(^|::)the_status_from_the_pairing_to_the_revoke$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test pairing --locked -E 'test(/(^|::)the_status_with_a_memory_journal$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test pairing --locked -E 'test(/(^|::)two_pairings_at_once$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test pairing --locked -E 'test(/(^|::)two_servers_with_one_name$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test remote --locked -E 'test(/(^|::)a_client_on_a_joined_server$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test remote --locked -E 'test(/(^|::)a_client_that_runs_during_a_new_pairing$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test remote --locked -E 'test(/(^|::)a_joined_server_that_does_not_run$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test remote --locked -E 'test(/(^|::)a_restart_with_no_relay$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test remote --locked -E 'test(/(^|::)a_running_client_of_a_revoked_device$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test remote --locked -E 'test(/(^|::)a_verb_of_a_revoked_device$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test remote --locked -E 'test(/(^|::)an_import_into_a_joined_server$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test remote --locked -E 'test(/(^|::)another_server_at_the_address$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test remote --locked -E 'test(/(^|::)the_default_scope_cannot_remove_a_world$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test remote --locked -E 'test(/(^|::)the_scope_owner_can_remove_a_world$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test resume --locked -E 'test(/(^|::)a_clean_end_names_no_error$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test resume --locked -E 'test(/(^|::)a_cut_connection_names_an_error$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test resume --locked -E 'test(/(^|::)a_server_that_stays_away_reports_one_loss$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test resume --locked -E 'test(/(^|::)a_stream_reports_a_refusal_one_time$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test server_control --locked -E 'test(/(^|::)a_joined_server_does_not_change_the_host_verbs$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test server_control --locked -E 'test(/(^|::)flag_before_verb$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test server_control --locked -E 'test(/(^|::)no_verb_serves_in_foreground$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test server_control --locked -E 'test(/(^|::)server_flag_names_server$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test server_control --locked -E 'test(/(^|::)socket_variable_does_not_count$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test server_control --locked -E 'test(/(^|::)the_host_verbs_refuse_a_joined_server$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test telemetry --locked -E 'test(/(^|::)span_of_a_send$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test telemetry --locked -E 'test(/(^|::)span_of_a_subscribe$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test telemetry --locked -E 'test(/(^|::)the_span_of_a_paired_device$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test world_edit --locked -E 'test(/(^|::)a_world_verb_takes_the_server_variable$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-client --lib --locked -E 'test(/(^|::)a_client_that_is_not_accepted_is_a_kind$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-client --lib --locked -E 'test(/(^|::)a_detail_with_no_version_says_that_no_file_exists$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-client --lib --locked -E 'test(/(^|::)a_failure_during_a_wait_after_an_apply_is_reported_once$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-client --lib --locked -E 'test(/(^|::)a_failure_during_a_wait_does_not_count$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-client --lib --locked -E 'test(/(^|::)a_failure_of_an_applied_hash_changes_nothing$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-client --lib --locked -E 'test(/(^|::)a_hash_back_to_the_applied_one_stops_the_fetch$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-client --lib --locked -E 'test(/(^|::)a_new_hash_asks_for_a_fetch$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-client --lib --locked -E 'test(/(^|::)a_refusal_asks_for_no_fetch$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-client --lib --locked -E 'test(/(^|::)a_refused_open_is_the_last_one$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-client --lib --locked -E 'test(/(^|::)a_reply_of_an_older_hash_is_not_applied$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-client --lib --locked -E 'test(/(^|::)an_apply_starts_the_waits_again$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-client --lib --locked -E 'test(/(^|::)each_failure_waits_longer$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-client --lib --locked -E 'test(/(^|::)each_other_code_is_a_failed_call$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-client --lib --locked -E 'test(/(^|::)each_refusal_code_is_a_refusal$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-client --lib --locked -E 'test(/(^|::)one_wait_at_a_time$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-client --lib --locked -E 'test(/(^|::)the_text_of_an_error_is_code_and_message$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-identity --lib --locked -E 'test(/(^|::)a_named_relay_leaves_out_the_built_in_ones$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-identity --lib --locked -E 'test(/(^|::)a_server_with_no_relay_gives_an_address_with_none$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-identity --lib --locked -E 'test(/(^|::)the_dialed_address_holds_the_stored_and_the_built_in_relays$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-identity --test handshake --locked -E 'test(/(^|::)a_revoked_device_cannot_resume$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-identity --test handshake --locked -E 'test(/(^|::)an_ed25519_device_is_refused$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-identity --test handshake --locked -E 'test(/(^|::)another_key_exchange_is_refused$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-identity --test handshake --locked -E 'test(/(^|::)each_connection_has_its_own_code$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --lib --locked -E 'test(/(^|::)a_client_that_is_not_accepted_shows_the_repair$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-remote --test transport --locked -E 'test(/(^|::)a_close_as_not_accepted_is_a_refused_open$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-remote --test transport --locked -E 'test(/(^|::)a_refusal_is_a_refused_open$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-remote --test transport --locked -E 'test(/(^|::)the_hello_changes_the_pairing_file$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(/(^|::)a_device_that_goes_away_ends_the_pairing$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(/(^|::)a_device_that_leaves_at_the_name_frees_the_link$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(/(^|::)a_lost_relay_gives_one_warning_each_time$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(/(^|::)a_refusal_names_both_scopes$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(/(^|::)a_refused_call_leaves_a_span$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(/(^|::)a_revoke_during_a_handshake$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(/(^|::)a_rule_that_fails_is_an_error$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(/(^|::)a_second_device_is_refused_during_the_pairing$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(/(^|::)a_service_with_no_rule_is_refused$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(/(^|::)a_silent_connection_ends_after_ten_seconds$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(/(^|::)a_wrong_token_leaves_the_pairing_open$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(/(^|::)an_allowed_call_writes_no_warning$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(/(^|::)an_old_token_is_refused$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(/(^|::)an_unknown_path_is_unimplemented$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(/(^|::)each_call_has_the_scope_of_the_spec$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(/(^|::)many_refused_calls_write_eleven_warnings$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(/(^|::)no_device_can_manage_devices$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(/(^|::)the_33rd_handshake_is_closed$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(/(^|::)the_unix_socket_can_list_devices$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(/(^|::)the_warning_of_a_refusal_holds_no_text$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(/(^|::)two_minutes_with_no_answer$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-server --test devices --locked -E 'test(/(^|::)a_call_after_the_yes$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-server --test devices --locked -E 'test(/(^|::)a_call_over_a_pairing_connection$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-server --test devices --locked -E 'test(/(^|::)a_failed_bind_is_tried_again$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-server --test devices --locked -E 'test(/(^|::)a_lost_relay_does_not_stop_the_server$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-server --test devices --locked -E 'test(/(^|::)a_new_game_of_a_device_inherits_no_secret$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-server --test devices --locked -E 'test(/(^|::)a_revoke_ends_an_open_stream$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-server --test devices --locked -E 'test(/(^|::)a_secret_reference_comes_only_from_the_host$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-server --test devices --locked -E 'test(/(^|::)a_silent_connection_delays_nobody$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-server --test devices --locked -E 'test(/(^|::)an_unpaired_device_reaches_no_call$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-server --test devices --locked -E 'test(/(^|::)no_open_pairing_refuses_the_handshake$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-server --test devices --locked -E 'test(/(^|::)the_hello_holds_the_relays_of_the_server$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-server --test devices --locked -E 'test(/(^|::)the_metric_of_a_refused_pairing$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-server --test devices --locked -E 'test(/(^|::)the_metrics_of_the_devices$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-server --test devices --locked -E 'test(/(^|::)two_devices_have_two_scopes$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test pairing --locked -E 'test(/(^|::)a_device_that_goes_away$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test pairing --locked -E 'test(/(^|::)a_second_device_during_the_question$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-server --test devices --locked -E 'test(/(^|::)an_accepted_server_name_is_in_each_later_link$/)'` (round 4)
+- exit 0: `openspec validate device-pairing --strict` (round 5)
+- exit 0: `cargo deny --locked check` (round 5)
+- exit 0: `mise run docs:check` (round 5)
+- exit 0: `pnpm --dir docs model:check` (round 5)
+- exit 0: `PR_TITLE="feat: pair a device and reach the server over iroh" mise run lint:change-note` (round 5)
+- exit 0: `mise run check` (round 5)
+- exit 0: `cargo nextest run -p mu-identity -p mu-config -p mu-core -p mu-cli --lib --locked` (round 5)
+- exit 0: `cargo nextest run -p mu-identity --test handshake --locked` (round 5)
+- exit 0: `cargo nextest run -p mu-identity --locked` (round 5)
+- exit 0: `cargo nextest run -p mu-identity --lib --locked` (round 5)
+- exit 0: `cargo nextest run -p mu-server --locked -E 'test(/devices/) or test(=a_device_file_of_format_1_opens)'` (round 5)
+- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(/devices::registry/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-server --test devices --locked` (round 5)
+- exit 0: `cargo nextest run -p mu-server --locked -E 'test(/devices/) or binary(devices)'` (round 5)
+- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(/access/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-server --locked -E 'test(/pairing/) or binary(devices)'` (round 5)
+- exit 0: `cargo nextest run -p mu-client --locked` (round 5)
+- exit 0: `cargo nextest run -p mu-model --lib --locked` (round 5)
+- exit 0: `cargo nextest run -p mu-remote --locked` (round 5)
+- exit 0: `cargo nextest run -p mu-remote -p mu-cli --test transport --test workspace_boundary --locked` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test bootstrap --test server_control --locked` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --lib --locked -E 'test(/server_config/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test pairing --locked` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test remote --locked` (round 5)
+- exit 0: `cargo nextest run -p mu-cli -p mu-server --test telemetry --test devices --locked` (round 5)
+- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(/warnings/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --lib --locked -E 'test(/(^|::)a_bad_name_asks_again$/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --lib --locked -E 'test(/(^|::)a_no_names_the_flag$/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --lib --locked -E 'test(/(^|::)another_name_takes_its_place$/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --lib --locked -E 'test(/(^|::)the_relays_of_the_owner$/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test bootstrap --locked -E 'test(/(^|::)a_fragment$/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test bootstrap --locked -E 'test(/(^|::)a_host$/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test bootstrap --locked -E 'test(/(^|::)a_joined_url_with_a_port$/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test bootstrap --locked -E 'test(/(^|::)a_link_as_the_server$/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test bootstrap --locked -E 'test(/(^|::)a_negative_wait$/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test bootstrap --locked -E 'test(/(^|::)a_pairing_file_that_others_can_read$/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test bootstrap --locked -E 'test(/(^|::)a_password$/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test bootstrap --locked -E 'test(/(^|::)a_path_with_a_space$/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test bootstrap --locked -E 'test(/(^|::)a_relative_path$/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test bootstrap --locked -E 'test(/(^|::)a_short_wait$/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test bootstrap --locked -E 'test(/(^|::)a_user$/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test bootstrap --locked -E 'test(/(^|::)a_wait_of_zero$/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test bootstrap --locked -E 'test(/(^|::)a_wait_that_is_not_a_number$/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test bootstrap --locked -E 'test(/(^|::)a_wait_under_one_nanosecond$/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test bootstrap --locked -E 'test(/(^|::)an_empty_server_variable$/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test bootstrap --locked -E 'test(/(^|::)an_infinite_wait$/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test bootstrap --locked -E 'test(/(^|::)an_option_twice$/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test bootstrap --locked -E 'test(/(^|::)an_unknown_joined_server$/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test bootstrap --locked -E 'test(/(^|::)an_unknown_option$/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test bootstrap --locked -E 'test(/(^|::)another_scheme$/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test bootstrap --locked -E 'test(/(^|::)mu_socket_does_not_count$/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test bootstrap --locked -E 'test(/(^|::)no_double_slash$/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test bootstrap --locked -E 'test(/(^|::)one_joined_server_is_the_default$/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test bootstrap --locked -E 'test(/(^|::)the_default$/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test bootstrap --locked -E 'test(/(^|::)the_local_server_of_a_joined_device$/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test bootstrap --locked -E 'test(/(^|::)the_server_flag_wins$/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test bootstrap --locked -E 'test(/(^|::)the_server_variable$/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test bootstrap --locked -E 'test(/(^|::)two_joined_servers_need_the_flag$/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test client_library --locked -E 'test(/(^|::)a_server_that_refuses_the_stream_reports_one_loss$/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test layout --locked -E 'test(/(^|::)a_refused_save_gives_the_existing_version$/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test pairing --locked -E 'test(/(^|::)a_damaged_device_file$/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test pairing --locked -E 'test(/(^|::)a_device_file_of_a_later_format$/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test pairing --locked -E 'test(/(^|::)a_device_file_that_others_can_read$/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test pairing --locked -E 'test(/(^|::)a_link_as_an_argument_is_a_usage_error$/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test pairing --locked -E 'test(/(^|::)a_link_of_a_later_version_names_a_newer_mu$/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test pairing --locked -E 'test(/(^|::)a_list_shows_a_connected_device$/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test pairing --locked -E 'test(/(^|::)a_list_with_no_device$/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test pairing --locked -E 'test(/(^|::)a_memory_journal_cannot_pair$/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test pairing --locked -E 'test(/(^|::)a_narrow_terminal_shows_the_link$/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test pairing --locked -E 'test(/(^|::)a_pairing_from_start_to_end$/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test pairing --locked -E 'test(/(^|::)a_pairing_leaves_no_secret_in_the_export$/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test pairing --locked -E 'test(/(^|::)a_pairing_that_the_user_stops$/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test pairing --locked -E 'test(/(^|::)a_pipe_gets_the_link_alone$/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test pairing --locked -E 'test(/(^|::)a_relay_that_does_not_answer$/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test pairing --locked -E 'test(/(^|::)a_relay_that_is_no_https_url_stops_the_start$/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test pairing --locked -E 'test(/(^|::)a_revoke_of_an_unknown_device$/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test pairing --locked -E 'test(/(^|::)a_revoked_device_cannot_connect$/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test pairing --locked -E 'test(/(^|::)a_server_name_from_the_flag$/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test pairing --locked -E 'test(/(^|::)a_server_that_is_left$/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test pairing --locked -E 'test(/(^|::)a_taken_name_gets_an_offer$/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test pairing --locked -E 'test(/(^|::)a_terminal_shows_the_code_of_the_link$/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test pairing --locked -E 'test(/(^|::)a_text_that_is_no_link_is_not_shown$/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test pairing --locked -E 'test(/(^|::)a_used_link$/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test pairing --locked -E 'test(/(^|::)an_empty_stdin_stores_nothing$/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test pairing --locked -E 'test(/(^|::)an_offered_server_name_stays$/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test pairing --locked -E 'test(/(^|::)an_unknown_scope$/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test pairing --locked -E 'test(/(^|::)both_commands_show_the_same_code$/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test pairing --locked -E 'test(/(^|::)iroh_is_off$/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test pairing --locked -E 'test(/(^|::)iroh_off_keeps_the_devices$/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test pairing --locked -E 'test(/(^|::)leave_names_the_known_servers$/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test pairing --locked -E 'test(/(^|::)one_key_for_two_servers$/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test pairing --locked -E 'test(/(^|::)the_devices_after_a_restart$/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test pairing --locked -E 'test(/(^|::)the_owner_says_no$/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test pairing --locked -E 'test(/(^|::)the_same_device_gets_the_new_scope$/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test pairing --locked -E 'test(/(^|::)the_server_has_the_name_of_its_host$/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test pairing --locked -E 'test(/(^|::)the_status_after_a_pairing_with_no_device$/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test pairing --locked -E 'test(/(^|::)the_status_from_the_pairing_to_the_revoke$/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test pairing --locked -E 'test(/(^|::)the_status_with_a_memory_journal$/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test pairing --locked -E 'test(/(^|::)two_pairings_at_once$/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test pairing --locked -E 'test(/(^|::)two_servers_with_one_name$/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test remote --locked -E 'test(/(^|::)a_client_on_a_joined_server$/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test remote --locked -E 'test(/(^|::)a_client_that_runs_during_a_new_pairing$/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test remote --locked -E 'test(/(^|::)a_joined_server_that_does_not_run$/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test remote --locked -E 'test(/(^|::)a_restart_with_no_relay$/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test remote --locked -E 'test(/(^|::)a_running_client_of_a_revoked_device$/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test remote --locked -E 'test(/(^|::)a_verb_of_a_revoked_device$/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test remote --locked -E 'test(/(^|::)an_import_into_a_joined_server$/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test remote --locked -E 'test(/(^|::)another_server_at_the_address$/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test remote --locked -E 'test(/(^|::)the_default_scope_cannot_remove_a_world$/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test remote --locked -E 'test(/(^|::)the_scope_owner_can_remove_a_world$/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test resume --locked -E 'test(/(^|::)a_clean_end_names_no_error$/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test resume --locked -E 'test(/(^|::)a_cut_connection_names_an_error$/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test resume --locked -E 'test(/(^|::)a_server_that_stays_away_reports_one_loss$/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test resume --locked -E 'test(/(^|::)a_stream_reports_a_refusal_one_time$/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test server_control --locked -E 'test(/(^|::)a_joined_server_does_not_change_the_host_verbs$/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test server_control --locked -E 'test(/(^|::)flag_before_verb$/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test server_control --locked -E 'test(/(^|::)no_verb_serves_in_foreground$/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test server_control --locked -E 'test(/(^|::)server_flag_names_server$/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test server_control --locked -E 'test(/(^|::)socket_variable_does_not_count$/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test server_control --locked -E 'test(/(^|::)the_host_verbs_refuse_a_joined_server$/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test telemetry --locked -E 'test(/(^|::)span_of_a_send$/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test telemetry --locked -E 'test(/(^|::)span_of_a_subscribe$/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test telemetry --locked -E 'test(/(^|::)the_span_of_a_paired_device$/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test world_edit --locked -E 'test(/(^|::)a_world_verb_takes_the_server_variable$/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-client --lib --locked -E 'test(/(^|::)a_client_that_is_not_accepted_is_a_kind$/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-client --lib --locked -E 'test(/(^|::)a_detail_with_no_version_says_that_no_file_exists$/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-client --lib --locked -E 'test(/(^|::)a_failure_during_a_wait_after_an_apply_is_reported_once$/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-client --lib --locked -E 'test(/(^|::)a_failure_during_a_wait_does_not_count$/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-client --lib --locked -E 'test(/(^|::)a_failure_of_an_applied_hash_changes_nothing$/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-client --lib --locked -E 'test(/(^|::)a_hash_back_to_the_applied_one_stops_the_fetch$/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-client --lib --locked -E 'test(/(^|::)a_new_hash_asks_for_a_fetch$/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-client --lib --locked -E 'test(/(^|::)a_refusal_asks_for_no_fetch$/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-client --lib --locked -E 'test(/(^|::)a_refused_open_is_the_last_one$/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-client --lib --locked -E 'test(/(^|::)a_reply_of_an_older_hash_is_not_applied$/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-client --lib --locked -E 'test(/(^|::)an_apply_starts_the_waits_again$/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-client --lib --locked -E 'test(/(^|::)each_failure_waits_longer$/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-client --lib --locked -E 'test(/(^|::)each_other_code_is_a_failed_call$/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-client --lib --locked -E 'test(/(^|::)each_refusal_code_is_a_refusal$/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-client --lib --locked -E 'test(/(^|::)one_wait_at_a_time$/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-client --lib --locked -E 'test(/(^|::)the_text_of_an_error_is_code_and_message$/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-identity --lib --locked -E 'test(/(^|::)a_named_relay_leaves_out_the_built_in_ones$/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-identity --lib --locked -E 'test(/(^|::)a_server_with_no_relay_gives_an_address_with_none$/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-identity --lib --locked -E 'test(/(^|::)the_dialed_address_holds_the_stored_and_the_built_in_relays$/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-identity --test handshake --locked -E 'test(/(^|::)a_revoked_device_cannot_resume$/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-identity --test handshake --locked -E 'test(/(^|::)an_ed25519_device_is_refused$/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-identity --test handshake --locked -E 'test(/(^|::)another_key_exchange_is_refused$/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-identity --test handshake --locked -E 'test(/(^|::)each_connection_has_its_own_code$/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --lib --locked -E 'test(/(^|::)a_client_that_is_not_accepted_shows_the_repair$/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-remote --test transport --locked -E 'test(/(^|::)a_close_as_not_accepted_is_a_refused_open$/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-remote --test transport --locked -E 'test(/(^|::)a_refusal_is_a_refused_open$/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-remote --test transport --locked -E 'test(/(^|::)the_hello_changes_the_pairing_file$/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(/(^|::)a_device_that_goes_away_ends_the_pairing$/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(/(^|::)a_device_that_leaves_at_the_name_frees_the_link$/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(/(^|::)a_lost_relay_gives_one_warning_each_time$/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(/(^|::)a_refusal_names_both_scopes$/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(/(^|::)a_refused_call_leaves_a_span$/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(/(^|::)a_revoke_during_a_handshake$/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(/(^|::)a_rule_that_fails_is_an_error$/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(/(^|::)a_second_device_is_refused_during_the_pairing$/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(/(^|::)a_service_with_no_rule_is_refused$/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(/(^|::)a_silent_connection_ends_after_ten_seconds$/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(/(^|::)a_wrong_token_leaves_the_pairing_open$/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(/(^|::)an_allowed_call_writes_no_warning$/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(/(^|::)an_old_token_is_refused$/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(/(^|::)an_unknown_path_is_unimplemented$/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(/(^|::)each_call_has_the_scope_of_the_spec$/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(/(^|::)many_refused_calls_write_eleven_warnings$/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(/(^|::)no_device_can_manage_devices$/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(/(^|::)the_33rd_handshake_is_closed$/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(/(^|::)the_unix_socket_can_list_devices$/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(/(^|::)the_warning_of_a_refusal_holds_no_text$/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(/(^|::)two_minutes_with_no_answer$/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-server --test devices --locked -E 'test(/(^|::)a_call_after_the_yes$/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-server --test devices --locked -E 'test(/(^|::)a_call_over_a_pairing_connection$/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-server --test devices --locked -E 'test(/(^|::)a_failed_bind_is_tried_again$/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-server --test devices --locked -E 'test(/(^|::)a_lost_relay_does_not_stop_the_server$/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-server --test devices --locked -E 'test(/(^|::)a_new_game_of_a_device_inherits_no_secret$/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-server --test devices --locked -E 'test(/(^|::)a_revoke_ends_an_open_stream$/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-server --test devices --locked -E 'test(/(^|::)a_secret_reference_comes_only_from_the_host$/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-server --test devices --locked -E 'test(/(^|::)a_silent_connection_delays_nobody$/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-server --test devices --locked -E 'test(/(^|::)an_unpaired_device_reaches_no_call$/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-server --test devices --locked -E 'test(/(^|::)no_open_pairing_refuses_the_handshake$/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-server --test devices --locked -E 'test(/(^|::)the_hello_holds_the_relays_of_the_server$/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-server --test devices --locked -E 'test(/(^|::)the_metric_of_a_refused_pairing$/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-server --test devices --locked -E 'test(/(^|::)the_metrics_of_the_devices$/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-server --test devices --locked -E 'test(/(^|::)two_devices_have_two_scopes$/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test pairing --locked -E 'test(/(^|::)a_device_that_goes_away$/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test pairing --locked -E 'test(/(^|::)a_second_device_during_the_question$/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-server --test devices --locked -E 'test(/(^|::)an_accepted_server_name_is_in_each_later_link$/)'` (round 5)
 
 ## Dropped
 
@@ -483,21 +493,11 @@ None.
 
 ## Lens notes
 
-- verify: R-28 is gone: task 8.1 is done, and decisions/iroh.md has the part 'The finished program' with the steps and results on two networks, so its read check holds.
-- verify: R-32 and R-36 are gone: the test now reads the attribute name `missing`, which only the text of Cedar brings into the ERROR line.
-- verify: R-34 is gone: a_verb_of_a_revoked_device now reads 'the server desk does not accept this device', which the text for another server key does not hold.
-- verify: Rows R-29, R-30, R-31, R-33, R-35 and R-37 to R-42 belong to the requirements of batches 2 and 3, so this batch did not read them.
-- verify: This retry read only the read check of task 8.1, because row R-28 names that task. It did not read the documents of the other read checks again.
-- verify: Task 8.3 is open. Its only step is this review, so it is no open-task finding. The one failed run is its check for the approve verdict in review.md.
-- verify: R-29: the code is repaired. Both the write and the read of Joining::rename now give the text with `too old or used`. Only its test is weak, see ver-2. No scenario of the spec names this case, so ver-2 lowers no grade.
-- verify: R-30 and R-41: the missing warning is repaired. Devices::serve now warns of an unusable file with iroh off, and an_unusable_device_file_with_iroh_off reads it. ver-1 is another part of the same sentence.
-- verify: R-31, R-33, R-37, R-38, R-39 and R-40: the named defects are gone at head.
-- verify: ver-1 comes from an overlap of two requirements. `A pairing needs iroh and a journal file` asks stderr to name the cause when iroh is off, and mu pair does that and exits with status 1. The owner can decide that this is enough and add the exception to the spec.
-- verify: The one failed run of verification-runs.txt is the read of the verdict in review.md, which belongs to task 8.3, this review.
-- verify: unlisted-edge: a device file whose mode is opened to others while the server already holds it open. Registry keeps the open file, so the server goes on and logs no warning until its next start.
-- verify: R-35 and R-42 are gone: the_metrics_of_the_devices now reads the name mu.device.handshakes and the value 1 for each outcome.
-- verify: The one failed verification run is the read of the verdict in review.md, which waits for this review. It is no test of the code.
-- verify: docs/src/content/docs/decisions/telemetry.md says that mu.pairing.outcome is refused if the owner or the server said no. In pairing.rs only a no of the owner gives refused, and a server that cannot store the device gives stopped.
+- verify: R-41: the input that it names is repaired. With enabled = false and a file of the mode 0644 at the start, serve() logs the warning, and an_unusable_device_file_with_iroh_off waits for it. ver-1 is another input of the same sentence: a file that becomes unusable after the start.
+- verify: R-43: repaired. open_pairing reads the file before it returns PairingError::Off, and an_unusable_device_file_with_iroh_off reads the file name and 0644 in the error of mu pair, mu device list and mu device revoke.
+- verify: R-44: repaired. The second call of rename runs after the read of the first one failed, so the device knows that the connection ended and the write itself fails. Without map_err(old) on the write, that call gives Broken, and the assertion fails.
+- verify: R-45: repaired. Task 8.3 no longer verifies with a search for the verdict, and verification-runs.txt holds no failed run.
+- verify: Task 8.3 is the one open task. Its only step is this review, so it is no finding.
 
 ## Ledger
 
@@ -543,11 +543,12 @@ None.
 | R-38 | 3 | 4 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"A link pairs one device within five minutes"] | resolved | resolved in round 4 from fixed 9af063781393ca9c558b8bd8b156467b68df3552 | 3 |  |  | the requirement 'A link pairs one device within five minutes' is PARTIAL: The spec says `IF the time is over [...] Stderr SHALL say that the link can be too old or used, and that mu pair makes a new one.` The input that breaks it: mu join waits at the question for another name, the five minutes end, and the user answers more than 5 seconds later. The server has dropped the connection, so the write in Joining::rename fails, and stderr says `the pairing failed: connection lost`. See ver-1. Also, no test runs mu join against a busy pairing, so the exit status 1 of `A second device during the pairing` has no assertion. |
 | R-39 | 3 | 4 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"The name of the server in the link"] | resolved | resolved in round 4 from fixed da0b1a3526b12ae6ac2089309fdfe845729e168c | 3 |  |  | the requirement 'The name of the server in the link' is PARTIAL: The code holds, but the scenario `A host name that is no device name` has no test that fails without its behavior. an_offered_server_name_stays writes the name into the file itself, and a_host_name_that_is_no_device_name stops at the offer. No test sends OpenPairingRequest with keep_name = true. So if the server drops the set_name of ServerName::Keep, or mu pair sends false, each test passes and the next mu pair asks again. Add a test to crates/mu-server/tests/devices.rs that opens a pairing with keep_name = true, reads the name in its link, and opens the next one with no name. |
 | R-40 | 3 | 4 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"The offer of a name"] | resolved | resolved in round 4 from fixed da0b1a3526b12ae6ac2089309fdfe845729e168c | 3 |  |  | the requirement 'The offer of a name' is PARTIAL: The code holds, but the only test of `A bad name as the answer` does not check that the text says which characters a name can have. It checks that the line repeats the typed name. See ver-2. |
-| R-41 | 3 | 4 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"A device file that the server cannot use"] | fixed | d9422a11b1f801ee593d0a24247fb32aab3ac526 | 4 |  |  | the requirement 'A device file that the server cannot use' is PARTIAL: The three scenarios hold and have tests. The sentence 'THEN the server SHALL leave it as it is, log one warning that names it, and take no device' does not hold for each start. Input: server.toml has enabled = false in [iroh], and <journal>.devices has the mode 0644. Devices::serve returns at line 349 before the Runner starts, so the log holds no warning, although mu device list still uses the file. See ver-1. |
+| R-41 | 3 | 5 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"A device file that the server cannot use"] | accepted | ticket: none; reason: The owner accepts that a device file that becomes unusable after the start can stay without a warning in the log. The verb still exits with status 1 and names the file, no device gets in, and each scenario of the requirement covers the start. | 4 | operator override |  | the requirement 'A device file that the server cannot use' is PARTIAL: The three scenarios hold and have tests. The sentence 'THEN the server SHALL leave it as it is, log one warning that names it, and take no device' does not hold for each start. Input: server.toml has enabled = false in [iroh], and <journal>.devices has the mode 0644. Devices::serve returns at line 349 before the Runner starts, so the log holds no warning, although mu device list still uses the file. See ver-1. |
 | R-42 | 3 | 4 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"Metrics of the devices"] | resolved | resolved in round 4 from fixed da0b1a3526b12ae6ac2089309fdfe845729e168c | 3 |  |  | the requirement 'Metrics of the devices' is PARTIAL: The code holds: the gauge, both sums and each outcome are there. The scenario "A device that connects" has a weak test. It asks that `mu.device.handshakes` is 1 for `accepted` and 1 for `refused`, but the_metrics_of_the_devices searches only for the outcome and then `monotonic_counter.`. So the test passes with a wrong name or a wrong value of the sum, and no other test names it. A search for `monotonic_counter.mu.device.handshakes=1` repairs it. |
-| R-43 | 4 | 4 | blocker | in-change | unmet-requirement | ["path","crates/mu-server/src/devices.rs",296] | fixed | d9422a11b1f801ee593d0a24247fb32aab3ac526 | 4 |  | severity? should-fix 0.82 | With enabled = false in [iroh] and a device file that the server cannot use, mu pair does not name the file. open_pairing returns PairingError::Off before it reads the file, so stderr says only that iroh is off in server.toml. The requirement asks mu pair to name the file whenever the file is unusable, and it has no exception for iroh off. |
-| R-44 | 4 | 4 | blocker | in-change | false-test | ["path","crates/mu-remote/tests/join.rs",55] | fixed | 2f9ecddc418e8f66f6f114c2e2cade972339634c | 4 |  | severity? should-fix 0.63 | a_pairing_that_ends_during_the_question_for_a_name still passes when the new map_err(old) on the write of Joining::rename is removed. The test runs on one thread and calls rename directly after the drop, with no await between. So the device has not seen the close yet, and the write into the QUIC stream succeeds. The read then fails, and its own map_err(old) gives OldLink. The failed write of R-29, more than 5 seconds after the end, is never reached. |
-| R-45 | 4 | 4 | blocker | in-change | unmet-requirement | ["artifact",["review","unmatched-failure"],"rg -q '^verdict: approve' openspec/changes/device-pairing/review.md"] | fixed | 7dd42317e5fb0e4dc20da3a3e2fe235e0cf5971a | 4 |  |  | a verification run failed and matches no matrix row: exit 1 |
+| R-43 | 4 | 5 | blocker | in-change | unmet-requirement | ["path","crates/mu-server/src/devices.rs",296] | resolved | resolved in round 5 from fixed d9422a11b1f801ee593d0a24247fb32aab3ac526 | 4 |  | severity? should-fix 0.82 | With enabled = false in [iroh] and a device file that the server cannot use, mu pair does not name the file. open_pairing returns PairingError::Off before it reads the file, so stderr says only that iroh is off in server.toml. The requirement asks mu pair to name the file whenever the file is unusable, and it has no exception for iroh off. |
+| R-44 | 4 | 5 | blocker | in-change | false-test | ["path","crates/mu-remote/tests/join.rs",55] | resolved | resolved in round 5 from fixed 2f9ecddc418e8f66f6f114c2e2cade972339634c | 4 |  | severity? should-fix 0.63 | a_pairing_that_ends_during_the_question_for_a_name still passes when the new map_err(old) on the write of Joining::rename is removed. The test runs on one thread and calls rename directly after the drop, with no await between. So the device has not seen the close yet, and the write into the QUIC stream succeeds. The read then fails, and its own map_err(old) gives OldLink. The failed write of R-29, more than 5 seconds after the end, is never reached. |
+| R-45 | 4 | 5 | blocker | in-change | unmet-requirement | ["artifact",["review","unmatched-failure"],"rg -q '^verdict: approve' openspec/changes/device-pairing/review.md"] | resolved | resolved in round 5 from fixed 7dd42317e5fb0e4dc20da3a3e2fe235e0cf5971a | 4 |  |  | a verification run failed and matches no matrix row: exit 1 |
+| R-46 | 5 | 5 | blocker | in-change | unmet-requirement | ["path","crates/mu-server/src/devices.rs",351] | accepted | ticket: none; reason: The owner accepts that a device file that becomes unusable after the start can stay without a warning in the log. The verb still exits with status 1 and names the file, no device gets in, and each scenario of the requirement covers the start. |  | operator override | severity? should-fix 0.89 | A device file that becomes unusable after the start can stay without a warning in the log. The requirement asks for one warning and names no time. Case 1: enabled = false, no device file at the start, then a file with the mode 0644 comes, for example from a backup. serve() looked one time and returned, so nothing waits on `changed`. mu device list and mu pair exit with status 1, and the log holds no line. Case 2: iroh is on and idle, and the same file comes. open_pairing returns the error of the file and wakes no Runner, and an idle Runner has no timer. So mu pair fails and the log holds no line until mu device list or mu device revoke runs. |
 
 ## Reviewed files
 
@@ -585,7 +586,7 @@ None.
 | crates/mu-cli/src/world_import.rs | 49b9878470412c55dfb51b917dc7e4c2adac53b9 | sha256:bab33b4db9572dbd46a3471b61a95a03b77a8e6f56f07610e47659fa234ff815 |
 | crates/mu-cli/tests/bootstrap.rs | ec610267445fb3ca464113de20b3a841530aaff6 | sha256:a9f8c174a0cf90a74ebb3c03069f0fa1075808567928e3175641cb05a2194b2f |
 | crates/mu-cli/tests/cli.rs | 21f92a8a7bf8489c2fe798426085608c7b2af416 | sha256:5d760f9d9c420a6d2cce31e2c7ef9beb0d42496559f4555dcf0a54c426e07a40 |
-| crates/mu-cli/tests/pairing.rs | bd56c1917345fde85604f5b4d90661c72af20316 | sha256:81bc75274dc73cd1914fadd6e8b5f122f85d2c3d96cfb2e2c827e1a0a6c5428d |
+| crates/mu-cli/tests/pairing.rs | 6a41e1400ec48017715ebb5b896dbe36854f7c37 | sha256:1c1ff17fe14fddc662104dd6e1d6a66b128077c5a3c9ceeb0838bcf5e29dd3f6 |
 | crates/mu-cli/tests/remote.rs | 207df9534ea67221e952381e0e6a6ddacb6a281b | sha256:afccf76c94734e51ccb77e8a453b2a451b377fce0f930e33e681975f2330582a |
 | crates/mu-cli/tests/resume.rs | f34688589b41cd412f47be4688a3cfda6c15feb7 | sha256:99a510fac163be11e74000f4e947ea509ec151570a6f2bbf15a7a17fabb23de6 |
 | crates/mu-cli/tests/server_control.rs | fa1e56220afd446627b9e7c8b0390590f108491b | sha256:62b95884ab1d427dccec500753655e48bc69b2ba07b499b81ac3c48f78165b4a |
@@ -633,14 +634,14 @@ None.
 | crates/mu-remote/src/store.rs | b5f3f034637e9ad37fe63f43e050b09a547b489a | sha256:b634e93e5b82c31b00ee5288f1faa88a67e25e47a9179aba3b8fb9cbff1b57fa |
 | crates/mu-remote/src/transport.rs | 9c553443d33af305f32c96a47178a69f0370f787 | sha256:1123132e1edcd1297ded300c5891f945a5a3793e9e942ffa8afaa63fc8d13f6f |
 | crates/mu-remote/tests/data/pairing-format-1.db | 55ecc76f63db9509f1988d2bf53d53bb14944bb1 |  |
-| crates/mu-remote/tests/join.rs | c8cf806b5d8fdaf6ed271196e3ba47a64092e7b1 | sha256:e70a653fef945660f559dc7e67002d43d013e700d54ce20e445db32ea63605ec |
+| crates/mu-remote/tests/join.rs | 725e4c044fd32363c3fa327672e0c391c9776594 | sha256:9dca261433a3026570237497153126faa0828a963606752c486b3919c1733fae |
 | crates/mu-remote/tests/transport.rs | e1a7496bb4b1f070017e3f40d73ea8003692a2cb | sha256:74d31a72eb8701355ed1a203d565f8e04ff33a9b1825b8bf62db6530b13d1e43 |
 | crates/mu-server/Cargo.toml | 7c3263543b6fa55f3aaf3194405a9694cd3dd060 | sha256:d01819db646ff1cb9fc69f13834c9501112e4eee531c6b20fefdabd65067c5a8 |
 | crates/mu-server/src/access.rs | 9a6f63254486d2694fe672489965b249d7c9b4af | sha256:4b67e0b5c367f355ea85ed12eec1ed931a7db14cfc3551ad25efddc2659b2616 |
 | crates/mu-server/src/access/policy.cedar | a9b34e21afefd13ab0fd5645f3d9dd3b1e87fac0 | sha256:f675838d7ca3dd741d1038020de9c199d60f9c29207631dc5dd641a371835dab |
 | crates/mu-server/src/access/schema.cedarschema | f3142ae6a738cfc06867bbcb09ea9170b8a05d01 | sha256:5d36829230c967aaa6b0bea7ab87afc0661ca25accdbff03254f88e30ec19e05 |
 | crates/mu-server/src/access/tests.rs | 8f0de660c46a510f14aefcc7eb995ee9f9190613 | sha256:ecf79fcb7585faec2a41aa4560354c209cc153284b8cdf46b866839b72f223cc |
-| crates/mu-server/src/devices.rs | 76fb4ef0ac57f4860942fa9f838c2968ac1804d0 | sha256:335e9b88be2975ed7e0fa13b934ccf6cd0d0caf9730d2a28d40b46a019581b1f |
+| crates/mu-server/src/devices.rs | f1129bff2ec3310830d22b85bc73a7d846260af0 | sha256:3e79685ea37a1ee20bd646edbb699fe0220cc8b0a15d8222532fb647a004f51a |
 | crates/mu-server/src/devices/api.rs | f2cfb1540af3092dea3521d3cac287758b56d36b | sha256:248685734070ba96897f835a98cae3f6cd718765df1911e3644fb0fcda1cf0f5 |
 | crates/mu-server/src/devices/listener.rs | 350bf358a92f1deaefdcdda4482411ff7fb5ccbd | sha256:b966ea4177652d786a7f519fab467d1a96a963fffaa7a9d14a22b4c5a1622f67 |
 | crates/mu-server/src/devices/pairing.rs | 099c201ac7ead3dfb43dbb99ee4d4b2b37ff5e11 | sha256:1a78d4f9ece3894762d45f30f8d80ff0e76417a09147b3e38ead029f0c942c88 |
@@ -675,7 +676,7 @@ None.
 | docs/src/content/docs/decisions/iroh.md | 52e98fae91889e3b04f3a00d41b4f0d24b9d84a8 | sha256:fceb9cf556dc2ad207892584bbacbbe7c702f07e6f655cc4957221554477fd89 |
 | docs/src/content/docs/decisions/mldsa-handshake.md | 4c7dbf17925d4527698054c1d8a6530abffb3b07 | sha256:00a8773fbb0b7d07456d35eebdff9d0faeff9547c96df2e231de69ebd7bb7d62 |
 | docs/src/content/docs/decisions/pairing.md | c3bec872f6e221f707e4a3f399ce7a256c4e8b63 | sha256:7c473a59a46414799fea1426396a305b161490884f68b4f729bcf8b6c6f798db |
-| docs/src/content/docs/decisions/telemetry.md | de40043620053081565fc8e6e34c46693feb9d1a | sha256:d7fd7af238abddca41062bf9fe90ebf5f27f92419fddeee6a5a7688090055b5f |
+| docs/src/content/docs/decisions/telemetry.md | 13c601e471cda4d814e04573c1dc82c9497479b5 | sha256:187a033a8ed6120f7290fb1e854c3d172bf0050994dd2593b9fa3d3ab314aa8a |
 | docs/src/content/docs/decisions/where-the-server-runs.md | b000c623c6e955afc258bc9a40acf2ecdc1a0fd5 | sha256:b8754eb01ad248d211d5f8e7ae027caab1a514409f0d39f7b89ee8ef4ef3d9ec |
 | docs/src/content/docs/glossary.md | bf1d270c9012e5b8f0146c6d052f5b9280b76172 | sha256:2e9dc070713cba591e07ccb2cbfb8eefa04b7dccd93bca708f789e98246b4712 |
 | docs/src/content/docs/guides/client.md | 71be8b1ffca9e030459d3c46573279a478230e65 | sha256:09fd25a0994c8bd437ce7c931c57dc203b22b944d4c5a19e461eac7473beca0a |
@@ -699,7 +700,7 @@ None.
 | openspec/changes/device-pairing/specs/device-pairing/spec.md | 31addf8a862dad70bc418df16fda1b0612a5fe52 |  |
 | openspec/changes/device-pairing/specs/server-process/spec.md | a5728c59639fa60c057e3aaa45025c9a4398fbdd |  |
 | openspec/changes/device-pairing/specs/telemetry/spec.md | 436369ba7d320a0860199bf5da7ca2dabef8ee8c |  |
-| openspec/changes/device-pairing/tasks.md | sha256:de204475626bfb3518b8aa59ce5ea182a27cfb26dffd9dece9f6752a83a73396 |  |
+| openspec/changes/device-pairing/tasks.md | sha256:80687eaeb2b1b32b949dd39a4a2bdc2b653f429f54834b63120644e607e79d20 |  |
 | openspec/review.json | absent |  |
 
 ## Plan review (2026-12-23)
