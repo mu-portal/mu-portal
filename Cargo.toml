@@ -73,7 +73,7 @@ insta = "1.49.0"
 # The time zone of the system, for the time of a line in the terminal client.
 jiff = "1.1.1"
 # No network and no file reads: a test checks the backup lines against one schema file.
-jsonschema = { version = "0.66.1", default-features = false }
+jsonschema = { version = "0.67.0", default-features = false }
 linkify = "0.12.0"
 miniz_oxide = "0.9.1"
 mlua = { version = "0.12.3", default-features = false, features = [
