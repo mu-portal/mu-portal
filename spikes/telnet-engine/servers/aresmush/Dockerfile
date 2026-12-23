@@ -1,4 +1,4 @@
-FROM ruby:3.4.13-slim-trixie@sha256:b52345aadece7434239b7d331ac4e812e79ebbb1d27b9180b2c2685e880fdd8d
+FROM ruby:4.0.10-slim-trixie@sha256:eaecebca63205af55a09292294e4d2421c20b07ae5ee7192ae6a9c3f7aff07f5
 
 # Build tools for the native gems (eventmachine, bcrypt, sassc, thin, redcarpet).
 # git is required at run time: rake configure shells out to `git config`.
