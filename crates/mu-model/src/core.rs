@@ -32,7 +32,7 @@ pub struct Core {
 pub(crate) struct Shared {
     state: Mutex<State>,
     /// The time, in milliseconds since the Unix epoch.
-    clock: fn() -> i64,
+    pub(crate) clock: fn() -> i64,
     /// Wakes the driver after each call that can give it work.
     pub(crate) wake: Notify,
 }

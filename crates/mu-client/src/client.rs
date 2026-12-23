@@ -17,7 +17,7 @@ use tracing::Instrument as _;
 
 use crate::SendAnswer;
 use crate::config::LayoutVersion;
-use crate::events::HashItems;
+use crate::events::Items;
 use crate::limit::{CALL_LIMIT, within};
 use crate::telemetry::{Opened, call_span, ended, no_answer, open_span, opened};
 use crate::transport::{ApiStream, ApiTransport, NotAccepted, OpenError, UnixTransport};
@@ -54,7 +54,7 @@ pub struct PortalClient {
 /// One client for each service of the API, over one connection.
 pub(crate) struct Services {
     pub(crate) view: proto::ViewServiceClient<Transport>,
-    play: proto::PlayServiceClient<Transport>,
+    pub(crate) play: proto::PlayServiceClient<Transport>,
     layout: proto::LayoutServiceClient<Transport>,
     world: proto::WorldServiceClient<Transport>,
     secret: proto::SecretServiceClient<Transport>,
@@ -1033,7 +1033,7 @@ impl HashStream {
     }
 
     /// The messages as a stream that ends after a clean end or an error.
-    pub(crate) fn into_stream(self) -> HashItems {
+    pub(crate) fn into_stream(self) -> Items<proto::WatchConfigResponse> {
         Box::pin(futures::stream::unfold(Some(self), |hashes| async move {
             let mut hashes = hashes?;
             match hashes.next().await {

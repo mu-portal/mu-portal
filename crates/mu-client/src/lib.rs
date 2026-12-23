@@ -4,6 +4,8 @@ mod client;
 mod config;
 mod error;
 mod events;
+#[cfg(feature = "fake")]
+pub mod fake;
 mod limit;
 mod presence;
 mod sends;
