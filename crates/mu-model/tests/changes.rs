@@ -15,8 +15,8 @@ use mu_proto::GetClientConfigResponse;
 use proptest::prelude::*;
 use support::store::{Store, content, version};
 use support::{
-    ARIA, BRYN, Rig, game_line, game_lines, notice, parts, reply, searches_of, send_of, texts,
-    with_side,
+    ARIA, BRYN, Rig, down, game_line, game_lines, notice, parts, reply, searches_of, send_of,
+    texts, with_side,
 };
 
 /// The store whose layout `mine` has two outputs that show the stream `pages`.
@@ -721,7 +721,7 @@ impl Run {
                     let asked = self.asked.remove(at);
                     let result = match end {
                         End::Now => Ok(Box::new(self.store.config())),
-                        End::Failed => Err("down".to_owned()),
+                        End::Failed => Err(down()),
                         End::Late => Ok(Box::new(asked.then)),
                     };
                     rig.port.feed(Input::Config(result));

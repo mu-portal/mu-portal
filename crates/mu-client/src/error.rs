@@ -12,9 +12,10 @@ use mu_proto::LayoutConflict;
 use thiserror::Error;
 
 use crate::config::LayoutVersion;
+use crate::transport::NotAccepted;
 
-/// A failed call. Its kind is a refusal of what the user asked, a failed call, or no answer in
-/// time.
+/// A failed call. Its kind is a refusal of what the user asked, a failed call, no answer in
+/// time, or a client that the server does not accept.
 #[derive(Clone, Debug, Error, PartialEq, Eq)]
 pub enum ClientError {
     /// The server refused what the user asked.
@@ -39,6 +40,9 @@ pub enum ClientError {
         /// The time limit of the call.
         limit: Duration,
     },
+    /// The server does not accept this client, so the client connects no more.
+    #[error(transparent)]
+    NotAccepted(NotAccepted),
 }
 
 impl ClientError {
@@ -58,22 +62,29 @@ impl ClientError {
         match self {
             Self::Refused { message, .. } | Self::Failed { message, .. } => message,
             Self::NoAnswer { .. } => "",
+            Self::NotAccepted(NotAccepted(text)) => text,
         }
     }
 
-    /// The name of the code of the protocol: `deadline_exceeded` for a call with no answer.
+    /// The name of the code of the protocol: `deadline_exceeded` for a call with no answer, and
+    /// `unauthenticated` for a client that the server does not accept.
     #[must_use]
     pub const fn code_name(&self) -> &'static str {
         match self {
             Self::Refused { refusal, .. } => refusal.as_str(),
             Self::Failed { code, .. } => code.as_str(),
             Self::NoAnswer { .. } => Code::DeadlineExceeded.as_str(),
+            Self::NotAccepted(_) => Code::Unauthenticated.as_str(),
         }
     }
 }
 
 impl From<ConnectError> for ClientError {
     fn from(error: ConnectError) -> Self {
+        let source = error.source_arc();
+        if let Some(refused) = source.and_then(|source| source.downcast_ref().cloned()) {
+            return Self::NotAccepted(refused);
+        }
         let name = error.code.as_str();
         let message = error.message.unwrap_or_default();
         match Refusal::from_name(name) {

@@ -348,7 +348,9 @@ fn key_of(choice: &Choice) -> Option<&str> {
 fn text_of(error: &ClientError, late: &str) -> String {
     match error {
         ClientError::NoAnswer { .. } => format!("{error}{late}"),
-        ClientError::Refused { .. } | ClientError::Failed { .. } => error.reason(),
+        ClientError::Refused { .. } | ClientError::Failed { .. } | ClientError::NotAccepted(_) => {
+            error.reason()
+        }
     }
 }
 
@@ -395,7 +397,6 @@ async fn config_of(client: PortalClient, kind: Kind, device: String) -> Input {
             .client_config(kind.name(), Os::current().name(), &device)
             .await
             .map(Box::new)
-            .map_err(|error| error.to_string())
     };
     Input::Config(call.await)
 }
@@ -471,7 +472,9 @@ fn control_error(error: &ClientError) -> ControlError {
     let reason = error.reason();
     match error {
         ClientError::Refused { .. } => ControlError::Refused(reason),
-        ClientError::Failed { .. } | ClientError::NoAnswer { .. } => ControlError::Failed(reason),
+        ClientError::Failed { .. } | ClientError::NoAnswer { .. } | ClientError::NotAccepted(_) => {
+            ControlError::Failed(reason)
+        }
     }
 }
 

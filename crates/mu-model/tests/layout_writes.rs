@@ -6,7 +6,7 @@ mod support;
 use mu_client::{ClientEvent, LayoutVersion};
 use mu_model::{Command, EditKind, Effect, Input, LayoutError, Level};
 use mu_proto::{GetClientConfigResponse, NamedLayout};
-use support::{ARIA, BRYN, Rig, plan, reply, world_layout};
+use support::{ARIA, BRYN, Rig, down, plan, reply, world_layout};
 
 /// The lines of the player layout `mine`.
 const MINE: &[&str] = &["output", "tabs above main", "editor below main"];
@@ -317,7 +317,7 @@ fn a_failed_configuration_while_a_save_runs_gives_no_notice() {
     announce(&rig, "2");
     hide(&rig, "tabs");
     asked(&rig);
-    rig.port.feed(Input::Config(Err("down".to_owned())));
+    rig.port.feed(Input::Config(Err(down())));
     assert_eq!(
         (asked(&rig), rig.notices(ARIA, Level::Error)),
         (vec![], vec![])
@@ -330,7 +330,7 @@ fn a_failed_configuration_while_a_save_runs_gives_no_notice() {
 fn the_end_of_a_wait_while_a_save_runs_starts_no_call() {
     let rig = on_mine();
     announce(&rig, "2");
-    rig.port.feed(Input::Config(Err("down".to_owned())));
+    rig.port.feed(Input::Config(Err(down())));
     assert_eq!(asked(&rig), [Asked::Config, Asked::Wait]);
     hide(&rig, "tabs");
     asked(&rig);
@@ -379,7 +379,7 @@ fn a_failed_configuration_after_a_save_is_asked_again() {
     hide(&rig, "tabs");
     saved(&rig, "v2");
     asked(&rig);
-    rig.port.feed(Input::Config(Err("down".to_owned())));
+    rig.port.feed(Input::Config(Err(down())));
     assert_eq!(asked(&rig), [Asked::Wait]);
     rig.port.feed(Input::RetryConfig);
     assert_eq!(asked(&rig), [Asked::Config]);

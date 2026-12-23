@@ -4,8 +4,8 @@
 
 use std::time::Duration;
 
-use crate::backoff;
 use crate::events::LONGEST_WAIT;
+use crate::{ClientError, backoff};
 
 /// The store hash of the server: it changes with each change of the configuration store.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -110,8 +110,9 @@ impl ConfigFollow {
     }
 
     /// Takes a failed fetch. A failure while the configuration is not stale changes nothing. A
-    /// failure while a wait runs asks for no wait and does not make the next wait longer.
-    pub fn failed(&mut self) -> Failure {
+    /// failure while a wait runs asks for no wait and does not make the next wait longer. A client
+    /// that is not accepted asks for no wait.
+    pub fn failed(&mut self, error: &ClientError) -> Failure {
         if !self.stale() {
             return Failure {
                 report: false,
@@ -119,7 +120,7 @@ impl ConfigFollow {
             };
         }
         let report = !std::mem::replace(&mut self.reported, true);
-        if self.waiting {
+        if self.waiting || matches!(error, ClientError::NotAccepted(_)) {
             return Failure { report, wait: None };
         }
         let wait = backoff().nth(self.failures).unwrap_or(LONGEST_WAIT);
@@ -161,6 +162,23 @@ mod tests {
     use proptest::prelude::*;
 
     use super::*;
+    use crate::{Code, NotAccepted};
+
+    /// The error of a fetch from a server that is not there.
+    fn down() -> ClientError {
+        ClientError::Failed {
+            code: Code::Unavailable,
+            message: "down".to_owned(),
+        }
+    }
+
+    #[test]
+    fn a_refusal_asks_for_no_fetch() {
+        let mut follow = at_h1();
+        follow.hash(hash("h2"));
+        let refused = ClientError::NotAccepted(NotAccepted("run mu pair".to_owned()));
+        assert_eq!(millis(follow.failed(&refused)), (true, None));
+    }
 
     fn hash(name: &str) -> StoreHash {
         StoreHash(name.to_owned())
@@ -184,7 +202,7 @@ mod tests {
     fn fail_and_wait(follow: &mut ConfigFollow, count: usize) -> Vec<Failure> {
         (0..count)
             .map(|_| {
-                let failure = follow.failed();
+                let failure = follow.failed(&down());
                 follow.wait_ended();
                 failure
             })
@@ -221,14 +239,14 @@ mod tests {
         assert!(follow.fetched(&hash("h2")));
         follow.applied(hash("h2"));
         follow.hash(hash("h3"));
-        assert_eq!(millis(follow.failed()), (true, Some(100)));
+        assert_eq!(millis(follow.failed(&down())), (true, Some(100)));
     }
 
     #[test]
     fn a_failure_of_an_applied_hash_changes_nothing() {
         let mut follow = at_h1();
         assert_eq!(
-            follow.failed(),
+            follow.failed(&down()),
             Failure {
                 report: false,
                 wait: None
@@ -240,11 +258,11 @@ mod tests {
     fn a_hash_back_to_the_applied_one_stops_the_fetch() {
         let mut follow = at_h1();
         follow.hash(hash("h2"));
-        follow.failed();
+        follow.failed(&down());
         follow.hash(hash("h1"));
         assert!(!follow.wait_ended());
         follow.hash(hash("h3"));
-        assert_eq!(millis(follow.failed()), (true, Some(100)));
+        assert_eq!(millis(follow.failed(&down())), (true, Some(100)));
     }
 
     #[test]
@@ -259,31 +277,31 @@ mod tests {
     fn one_wait_at_a_time() {
         let mut follow = at_h1();
         follow.hash(hash("h2"));
-        follow.failed();
-        assert_eq!(follow.failed().wait, None);
+        follow.failed(&down());
+        assert_eq!(follow.failed(&down()).wait, None);
     }
 
     #[test]
     fn a_failure_during_a_wait_does_not_count() {
         let mut follow = at_h1();
         follow.hash(hash("h2"));
-        follow.failed();
-        follow.failed();
+        follow.failed(&down());
+        follow.failed(&down());
         assert!(follow.wait_ended());
-        assert_eq!(millis(follow.failed()), (false, Some(200)));
+        assert_eq!(millis(follow.failed(&down())), (false, Some(200)));
     }
 
     #[test]
     fn a_failure_during_a_wait_after_an_apply_is_reported_once() {
         let mut follow = at_h1();
         follow.hash(hash("h2"));
-        follow.failed();
+        follow.failed(&down());
         follow.hash(hash("h3"));
         follow.applied(hash("h3"));
         follow.hash(hash("h4"));
-        let during = follow.failed();
+        let during = follow.failed(&down());
         follow.wait_ended();
-        let after = follow.failed();
+        let after = follow.failed(&down());
         assert_eq!((during.report, after.report), (true, false));
     }
 
@@ -331,7 +349,7 @@ mod tests {
                         }
                     }
                     Step::Failed => {
-                        let failure = follow.failed();
+                        let failure = follow.failed(&down());
                         reports += usize::from(failure.report);
                         if let Some(wait) = failure.wait {
                             prop_assert!(!waiting, "a second wait runs");

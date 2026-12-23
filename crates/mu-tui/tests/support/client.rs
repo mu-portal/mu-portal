@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use std::ops::{Deref, DerefMut};
 use std::time::Duration;
 
-use mu_client::{ClientEvent, LayoutVersion, Send, SendAnswer, SendId};
+use mu_client::{ClientError, ClientEvent, Code, LayoutVersion, Send, SendAnswer, SendId};
 use mu_config::layout::LayoutFile;
 use mu_config::{Choice, Echo, Kind};
 pub use mu_model::{ControlError, LayoutError};
@@ -606,7 +606,10 @@ fn input_of(msg: Msg) -> Result<Input, mu_tui::Msg> {
         Msg::Listed(listed) => Input::Listed(listed),
         Msg::Reply(Reply { send, answer }) => Input::Answer { send, answer },
         Msg::Control { world, result } => Input::Control { world, result },
-        Msg::Config(config) => Input::Config(config),
+        Msg::Config(config) => Input::Config(config.map_err(|message| ClientError::Failed {
+            code: Code::Unavailable,
+            message,
+        })),
         Msg::LayoutSaved(saved) => Input::LayoutSaved(saved),
         Msg::Layouts { next, names } => Input::Layouts { next, names },
         Msg::LayoutNames(names) => Input::LayoutNames(names),

@@ -6,7 +6,7 @@ pub mod store;
 
 use std::cell::{Cell, RefCell};
 
-use mu_client::{ClientError, ClientEvent, LostCause, Refusal, Send, SendAnswer};
+use mu_client::{ClientError, ClientEvent, Code, LostCause, Refusal, Send, SendAnswer};
 use mu_config::Kind;
 use mu_config::layout::{BlockId, BlockKind, Change as LayoutChange, Layout, LayoutFile};
 use mu_model::{
@@ -24,6 +24,14 @@ pub const BRYN: &str = "beta/bryn";
 
 /// The id of the journal of [`Rig::reset`] and of [`Rig::found`].
 pub const JOURNAL: &str = "i";
+
+/// The error of a call to a server that is not there.
+pub fn down() -> ClientError {
+    ClientError::Failed {
+        code: Code::Unavailable,
+        message: "down".to_owned(),
+    }
+}
 
 thread_local! {
     /// The time that the clock of a core of this test gives.

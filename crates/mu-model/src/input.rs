@@ -2,7 +2,7 @@
 
 use std::time::Duration;
 
-use mu_client::{ClientEvent, LayoutVersion, Send, SendAnswer, SendId};
+use mu_client::{ClientError, ClientEvent, LayoutVersion, Send, SendAnswer, SendId};
 use mu_config::layout::BlockId;
 use mu_config::{Choice, layout::LayoutFile};
 use mu_proto::{GetClientConfigResponse, SearchLinesResponse, World};
@@ -31,9 +31,9 @@ pub enum Input {
         /// `Ok` if the server took the call, else why it did not.
         result: Result<(), ControlError>,
     },
-    /// The client configuration after an [`Effect::FetchConfig`], or the reason that the call
-    /// failed.
-    Config(Result<Box<GetClientConfigResponse>, String>),
+    /// The client configuration after an [`Effect::FetchConfig`], or the error of the
+    /// call.
+    Config(Result<Box<GetClientConfigResponse>, ClientError>),
     /// The wait of an [`Effect::RetryConfig`] ended.
     RetryConfig,
     /// The wait of an [`Effect::PacedWait`] ended.

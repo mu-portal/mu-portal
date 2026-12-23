@@ -335,6 +335,8 @@ pub(crate) struct Session {
     returned: Vec<Returns>,
     /// True from the end of the event stream until the stream goes on or starts again.
     lost: bool,
+    /// True after the server said that it does not accept this client.
+    refused: bool,
     /// The server instance and its count of the changes of the list of the worlds that the
     /// watch gave last, or none before the first message and after a failed list.
     list_changes: Option<(InstanceId, u64)>,
@@ -576,6 +578,12 @@ impl Session {
     /// loss gives one notice.
     pub(crate) const fn lose(&mut self) -> bool {
         !std::mem::replace(&mut self.lost, true)
+    }
+
+    /// Notes that the server does not accept this client. `true` for the first time.
+    pub(crate) const fn refuse(&mut self) -> bool {
+        self.lost = true;
+        !std::mem::replace(&mut self.refused, true)
     }
 
     /// Whether the client lost the server.

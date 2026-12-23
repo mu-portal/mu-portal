@@ -16,4 +16,4 @@ pub use events::{ClientEvent, InstanceId, JournalId, LostCause, Position, backof
 pub use limit::{CALL_LIMIT, within};
 pub use sends::{Answered, Send, SendAnswer, SendId, Sends};
 pub use telemetry::METRICS_TARGET;
-pub use transport::{ApiStream, ApiTransport, OpenError, UnixTransport};
+pub use transport::{ApiStream, ApiTransport, NotAccepted, OpenError, UnixTransport};

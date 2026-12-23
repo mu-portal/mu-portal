@@ -1,7 +1,9 @@
 //! What the state does with each input: an event of the server, the answer of a call, or the end of
 //! a wait.
 
-use mu_client::{Answered, ClientError, ClientEvent, LayoutVersion, LostCause, SendAnswer, SendId};
+use mu_client::{
+    Answered, ClientError, ClientEvent, LayoutVersion, LostCause, NotAccepted, SendAnswer, SendId,
+};
 use mu_config::Echo;
 use mu_config::ansi::has_visible_text;
 use mu_config::stream::{StreamName, Streams};
@@ -128,6 +130,7 @@ impl State {
                 }
                 self.return_waiting(LOST_SERVER);
             }
+            ClientEvent::NotAccepted(refused) => self.not_accepted(&refused),
             ClientEvent::Event(event) => {
                 if self.session.event_came() {
                     self.outbox.mark(StatePart::Worlds);
@@ -539,7 +542,7 @@ impl State {
 
     /// The end of a fetch of the configuration. A reply or a failure from before the last write of
     /// a layout, or while one runs or waits, changes nothing and gives no notice.
-    fn on_config(&mut self, reply: Result<Box<GetClientConfigResponse>, String>) {
+    fn on_config(&mut self, reply: Result<Box<GetClientConfigResponse>, ClientError>) {
         if self.writes.answered() {
             match reply {
                 Ok(reply) => {
@@ -547,25 +550,36 @@ impl State {
                         self.apply(*reply);
                     }
                 }
-                Err(reason) => self.config_failed(&reason),
+                Err(error) => self.config_failed(&error),
             }
         }
         self.ask_after_writes();
     }
 
-    /// A failed fetch of the configuration, for `reason`: a notice of the first failure while the
+    /// A failed fetch of the configuration, for `error`: a notice of the first failure while the
     /// configuration stays stale, and a fetch again after a wait if no other wait runs.
-    fn config_failed(&mut self, reason: &str) {
-        let failure = self.follow.failed();
-        if failure.report {
+    fn config_failed(&mut self, error: &ClientError) {
+        let failure = self.follow.failed(error);
+        if let ClientError::NotAccepted(refused) = error {
+            self.not_accepted(refused);
+        } else if failure.report {
             self.notice(
                 Level::Error,
-                &format!("could not get the client configuration: {reason}"),
+                &format!("could not get the client configuration: {error}"),
             );
         }
         if let Some(after) = failure.wait {
             self.outbox.effect(Effect::RetryConfig { after });
         }
+    }
+
+    /// The server does not accept this client, and the client connects no more: one warning that
+    /// says what the user can do.
+    fn not_accepted(&mut self, refused: &NotAccepted) {
+        if self.session.refuse() {
+            self.notice(Level::Warning, &refused.to_string());
+        }
+        self.return_waiting(LOST_SERVER);
     }
 
     /// A list of the worlds if the call `goes`.
@@ -697,5 +711,52 @@ fn refusal_reason(error: &ClientError) -> String {
             format!("{error}, so the game can have the line or not")
         }
         _ => error.reason(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::state::lines::Panes;
+
+    /// Whether a pane has the line `text`.
+    fn shows(panes: &Panes, text: &str) -> bool {
+        panes.iter().any(|(id, ..)| {
+            let page = panes.page(id, None, 100);
+            page.lines.iter().any(|line| line.text == text)
+        })
+    }
+
+    #[test]
+    fn a_client_that_is_not_accepted_shows_the_repair() {
+        let text = "the server desk does not accept this device: run mu pair on its host, and then mu join here";
+        let refused = NotAccepted(text.to_owned());
+        let mut state = State::new(String::new(), None, Some(Vec::new()), 0);
+        let line = Event {
+            seq: 1,
+            world: "alpha/aria".to_owned(),
+            kind: EventKind::EVENT_KIND_LINE.into(),
+            source: Source::SOURCE_GAME.into(),
+            text: "The rain stops.".to_owned(),
+            ..Default::default()
+        };
+        state.step(Input::Event(ClientEvent::Event(line)), 0);
+        state.step(
+            Input::Event(ClientEvent::StoreHash("h2".to_owned().into())),
+            0,
+        );
+        state.take_out();
+
+        let error = ClientError::NotAccepted(refused.clone());
+        state.step(Input::Event(ClientEvent::NotAccepted(refused)), 0);
+        state.step(Input::Config(Err(error)), 0);
+        let notices: Vec<_> = state
+            .kept_notices()
+            .into_iter()
+            .map(|notice| (notice.level, notice.text))
+            .collect();
+        assert_eq!(notices, [(Level::Warning, text.to_owned())]);
+        assert!(shows(&state.panes, "The rain stops."));
+        assert_eq!(state.take_out().effects, []);
     }
 }

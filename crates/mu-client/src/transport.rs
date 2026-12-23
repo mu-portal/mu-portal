@@ -24,12 +24,20 @@ pub trait ApiTransport: Send + Sync + 'static {
     fn open(&self) -> BoxFuture<'static, Result<Box<dyn ApiStream>, OpenError>>;
 }
 
-/// A failed open: what the transport tried, and the error of the system.
+/// A failed open.
 #[derive(Debug, Error)]
-#[error("{context}: {source}")]
-pub struct OpenError {
-    context: String,
-    source: std::io::Error,
+pub enum OpenError {
+    /// The transport did not reach the server. A later open can succeed.
+    #[error("{context}: {source}")]
+    Failed {
+        /// What failed, such as `unix socket connect to <path> failed`.
+        context: String,
+        /// The error of the system.
+        source: std::io::Error,
+    },
+    /// The server does not accept this client, so the client opens nothing more.
+    #[error(transparent)]
+    NotAccepted(#[from] NotAccepted),
 }
 
 impl OpenError {
@@ -37,30 +45,18 @@ impl OpenError {
     /// `unix socket connect to <path> failed`.
     #[must_use]
     pub fn new(context: impl Into<String>, source: std::io::Error) -> Self {
-        Self {
+        Self::Failed {
             context: context.into(),
             source,
         }
     }
-
-    /// What failed.
-    #[must_use]
-    pub fn context(&self) -> &str {
-        &self.context
-    }
-
-    /// The error of the system.
-    #[must_use]
-    pub const fn io(&self) -> &std::io::Error {
-        &self.source
-    }
-
-    /// What failed, and the error of the system.
-    #[must_use]
-    pub fn into_parts(self) -> (String, std::io::Error) {
-        (self.context, self.source)
-    }
 }
+
+/// The server does not accept this client, or it is another server. The text is a full sentence
+/// that says what the user can do.
+#[derive(Clone, Debug, Error, PartialEq, Eq)]
+#[error("{0}")]
+pub struct NotAccepted(pub String);
 
 /// The transport over the Unix socket file of a server.
 #[derive(Clone, Debug)]
@@ -163,10 +159,13 @@ mod tests {
         let Err(error) = UnixTransport::new(&path).open().await else {
             panic!("the open of a path with no file succeeded");
         };
+        let OpenError::Failed { context, source } = error else {
+            panic!("{error}");
+        };
         assert_eq!(
-            (error.context(), error.io().kind()),
+            (context, source.kind()),
             (
-                format!("unix socket connect to {} failed", path.display()).as_str(),
+                format!("unix socket connect to {} failed", path.display()),
                 std::io::ErrorKind::NotFound
             )
         );

@@ -1,7 +1,7 @@
 //! The client of one server.
 
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 use std::task::{Context, Poll};
 use std::time::Duration;
 
@@ -19,7 +19,7 @@ use crate::config::LayoutVersion;
 use crate::events::HashItems;
 use crate::limit::{CALL_LIMIT, within};
 use crate::telemetry::{Opened, call_span, ended, no_answer, open_span, opened};
-use crate::transport::{ApiStream, ApiTransport, UnixTransport};
+use crate::transport::{ApiStream, ApiTransport, NotAccepted, OpenError, UnixTransport};
 use crate::{ClientError, SaveError};
 
 pub(crate) type Transport = SharedHttp2Connection;
@@ -77,7 +77,10 @@ impl PortalClient {
     #[must_use]
     pub fn over(transport: impl ApiTransport) -> Self {
         let authority = http::Uri::from_static("http://localhost");
-        let connector = Connector(Arc::new(transport));
+        let connector = Connector {
+            transport: Arc::new(transport),
+            refused: Arc::default(),
+        };
         let connection =
             Http2Connection::lazy_with_connector(connector, authority.clone()).shared(1024);
         let config = ClientConfig::new(authority);
@@ -945,7 +948,11 @@ fn world_of(key: Option<&str>) -> Option<&str> {
 
 /// The connector that `connectrpc` calls for each new connection: one open of the transport.
 #[derive(Clone)]
-struct Connector(Arc<dyn ApiTransport>);
+struct Connector {
+    transport: Arc<dyn ApiTransport>,
+    /// The refusal of the server. After it, the connector opens nothing more.
+    refused: Arc<OnceLock<NotAccepted>>,
+}
 
 impl tower_service::Service<http::Uri> for Connector {
     type Response = TokioIo<Box<dyn ApiStream>>;
@@ -957,24 +964,81 @@ impl tower_service::Service<http::Uri> for Connector {
     }
 
     fn call(&mut self, _: http::Uri) -> Self::Future {
-        let span = open_span(self.0.name());
-        let open = self.0.open().instrument(span.clone());
+        if let Some(refused) = self.refused.get() {
+            return Box::pin(std::future::ready(Err(not_accepted(refused.clone()))));
+        }
+        let refused = Arc::clone(&self.refused);
+        let span = open_span(self.transport.name());
+        let open = self.transport.open().instrument(span.clone());
         Box::pin(async move {
-            match open.await {
-                Ok(stream) => Ok(TokioIo::new(stream)),
-                Err(error) => {
-                    span.record("otel.status_code", "ERROR");
-                    let (context, source) = error.into_parts();
-                    Err(ConnectError::unavailable_from_transport(context, source))
+            let error = match open.await {
+                Ok(stream) => return Ok(TokioIo::new(stream)),
+                Err(error) => error,
+            };
+            span.record("otel.status_code", "ERROR");
+            Err(match error {
+                OpenError::Failed { context, source } => {
+                    ConnectError::unavailable_from_transport(context, source)
                 }
-            }
+                OpenError::NotAccepted(error) => {
+                    not_accepted(refused.get_or_init(|| error).clone())
+                }
+            })
         })
     }
 }
 
+/// The error of the connector for `refused`. [`ClientError`] reads it from the source.
+fn not_accepted(refused: NotAccepted) -> ConnectError {
+    ConnectError::unauthenticated(refused.to_string()).with_source(refused)
+}
+
 #[cfg(test)]
 mod tests {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    use futures::StreamExt as _;
+
     use super::*;
+
+    /// A transport of a server that does not accept the client. It counts its opens.
+    struct Refusing(Arc<AtomicUsize>);
+
+    impl ApiTransport for Refusing {
+        fn name(&self) -> &'static str {
+            "refusing"
+        }
+
+        fn open(&self) -> BoxFuture<'static, Result<Box<dyn ApiStream>, OpenError>> {
+            self.0.fetch_add(1, Ordering::SeqCst);
+            let refused = NotAccepted("run mu pair".to_owned());
+            Box::pin(std::future::ready(Err(refused.into())))
+        }
+    }
+
+    #[tokio::test]
+    async fn a_refused_open_is_the_last_one() {
+        let opens = Arc::new(AtomicUsize::new(0));
+        let client = PortalClient::over(Refusing(Arc::clone(&opens)));
+        let refused = NotAccepted("run mu pair".to_owned());
+        for _ in 0..2 {
+            let error = client.list_worlds().await.unwrap_err();
+            assert_eq!(error, ClientError::NotAccepted(refused.clone()));
+        }
+        let events: Vec<_> = client.events(None).collect().await;
+        assert_eq!(events, [crate::ClientEvent::NotAccepted(refused)]);
+        assert_eq!(client.config_hashes().count().await, 0);
+        assert_eq!(opens.load(Ordering::SeqCst), 1);
+    }
+
+    #[tokio::test]
+    async fn a_client_that_is_not_accepted_is_a_kind() {
+        let client = PortalClient::over(Refusing(Arc::default()));
+        let error = client.list_worlds().await.unwrap_err();
+        assert!(matches!(error, ClientError::NotAccepted(_)), "{error:?}");
+        assert_eq!(error.to_string(), "run mu pair");
+        assert_eq!(error.reason(), "run mu pair");
+    }
 
     #[tokio::test]
     async fn a_failed_connect_names_the_socket_path() {

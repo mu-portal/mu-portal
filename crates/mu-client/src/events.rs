@@ -10,6 +10,7 @@ use ulid::Ulid;
 
 use crate::client::{Events, Transport};
 use crate::telemetry::{Opened, opened, stream_lost};
+use crate::transport::NotAccepted;
 use crate::{ClientError, PortalClient, StoreHash};
 
 /// One item of [`PortalClient::events`].
@@ -43,6 +44,8 @@ pub enum ClientEvent {
     Event(proto::Event),
     /// The stream ended, with its cause. The client subscribes again by itself.
     Lost(LostCause),
+    /// The server does not accept this client. This is the last item of the stream.
+    NotAccepted(NotAccepted),
     /// The store hash of the client layers, from each message of the watch of the
     /// configuration. A hash can repeat.
     StoreHash(StoreHash),
@@ -147,7 +150,8 @@ pub fn backoff() -> ExponentialBackoff {
 }
 
 impl PortalClient {
-    /// The events after `from`, or from the first one with no position, with no end. After an
+    /// The events after `from`, or from the first one with no position. The stream ends only after a
+    /// [`ClientEvent::NotAccepted`]. After an
     /// error or a clean end, the stream yields one [`ClientEvent::Lost`], waits by [`backoff`] and
     /// subscribes again from the next number, until a [`ClientEvent::Resumed`] or a
     /// [`ClientEvent::Reset`] says that it is back. A position of another journal,
@@ -164,13 +168,16 @@ impl PortalClient {
             reopen: Reopen::new(),
             lost: false,
         };
-        futures::stream::unfold(resume, |mut resume| async move {
+        futures::stream::unfold(Some(resume), |resume| async move {
+            let mut resume = resume?;
             let event = resume.next().await;
-            Some((event, resume))
+            let is_last = matches!(event, ClientEvent::NotAccepted(_));
+            Some((event, (!is_last).then_some(resume)))
         })
     }
 
-    /// The watch of the configuration, with no end: each message gives a
+    /// The watch of the configuration, which ends only when the server does not accept this
+    /// client: each message gives a
     /// [`ClientEvent::StoreHash`] and then a [`ClientEvent::ListChanges`]. After an error or a
     /// clean end, the watch waits by [`backoff`] and opens again, and its first message holds
     /// the current values.
@@ -199,8 +206,8 @@ fn watch_events(message: proto::WatchConfigResponse) -> [ClientEvent; 2] {
 pub(crate) type HashItems =
     std::pin::Pin<Box<dyn Stream<Item = Result<proto::WatchConfigResponse, ClientError>> + Send>>;
 
-/// Each message of the streams that `open` gives, with no end. A failed open, an error and a clean
-/// end each open again after a wait by [`backoff`].
+/// Each message of the streams that `open` gives. A failed open, an error and a clean end each open
+/// again after a wait by [`backoff`]. Only a client that is not accepted ends it.
 fn watch<O, F>(open: O) -> impl Stream<Item = proto::WatchConfigResponse> + Send
 where
     O: FnMut() -> F + Send,
@@ -213,6 +220,7 @@ where
                 reopen.pause().await;
                 match open().await {
                     Ok(items) => stream = Some(items),
+                    Err(ClientError::NotAccepted(_)) => return None,
                     Err(_) => reopen.failed(),
                 }
                 continue;
@@ -275,7 +283,9 @@ impl Resume {
     async fn next(&mut self) -> ClientEvent {
         loop {
             let Some(opened) = self.stream.as_mut() else {
-                self.open().await;
+                if let Err(refused) = self.open().await {
+                    return ClientEvent::NotAccepted(refused);
+                }
                 continue;
             };
             let message = opened.stream.message().await;
@@ -316,8 +326,9 @@ impl Resume {
         }
     }
 
-    /// Subscribes from the next number. A failure waits by the backoff and tries again.
-    async fn open(&mut self) {
+    /// Subscribes from the next number. After a failure, the next open waits by the backoff. Only a
+    /// client that is not accepted gives an error.
+    async fn open(&mut self) -> Result<(), NotAccepted> {
         self.reopen.pause().await;
         let from = self.cursor.open_from();
         let request = proto::SubscribeRequest {
@@ -331,8 +342,10 @@ impl Resume {
         .await
         {
             Ok(stream) => self.stream = Some(stream),
+            Err(ClientError::NotAccepted(refused)) => return Err(refused),
             Err(_) => self.reopen.failed(),
         }
+        Ok(())
     }
 }
 
