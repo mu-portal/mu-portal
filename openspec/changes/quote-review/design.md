@@ -27,7 +27,26 @@ See `proposal.md` for the reason, and `explore.md` for the choices of the owner.
 
 `QuoteFields`, `QuoteFile` and `Quote` of `mu-core` get `header` and `footer`, two texts. The defaults, the list `FIELD_PATHS` and `mu world show` get them too. The merge of the layers needs no change, because it replaces a text whole. `QuirkQuote` does not get them, so a built-in type that sets one does not load.
 
-`check_quote_prefix` becomes `check_quote_text`, which takes the name of the field and the most characters. It checks the prefix with 64 and the two new fields with 256. A header is a sentence and not a command, so 64 characters are too few.
+The prefix has at most 64 characters and the two new fields 256. A header is a sentence and not a command, so 64 characters are too few. The limits and their check are in `mu-config`, because `mu-core` checks the configuration, `mu-model` checks a quote, and both use that crate:
+
+```rust
+/// The most characters of the prefix of a quote.
+pub const QUOTE_PREFIX_MAX: usize = 64;
+/// The most characters of the header and of the footer of a quote.
+pub const QUOTE_END_MAX: usize = 256;
+
+/// Why a text around a quote is refused.
+pub enum QuoteTextError {
+    /// The text has this count of characters, which is too high.
+    Long(usize),
+    /// The text holds a control character.
+    Control,
+}
+
+pub fn check_quote_text(text: &str, most: usize) -> Result<(), QuoteTextError>;
+```
+
+Today `mu-core`, `mu-model` and `mu-tui` each hold the limit of the prefix, and the first two each hold its check. This change removes these copies. The messages of the prefix stay as they are.
 
 A header has no line break, because a control character is refused. A header of several lines needs the line break of the world and a place in a group, and the owner did not ask for it.
 
@@ -55,7 +74,7 @@ The type has names for its two texts, because two more `String` arguments beside
 
 ### D4: The core puts them around the groups
 
-The function `quote` checks the limits of both texts where it checks the prefix, and it gives a `Refusal` that names the text. It then makes the groups as before. After that it puts the header before the first text and the footer after the last text, each with the prefix. `Quote::lines` counts each one as a line.
+The function `quote` checks the limits of both texts where it checks the prefix, and it calls `check_quote_text` of D1 for all three. One variant of `Refusal` takes the name of the text and the `QuoteTextError`, in the place of the two variants of the prefix. It then makes the groups as before. After that it puts the header before the first text and the footer after the last text, each with the prefix. `Quote::lines` counts each one as a line.
 
 So the rules of the groups do not see the header and the footer. The escape does not see them either. A quote with no line to send is refused before this step, so a header never goes alone.
 
@@ -81,7 +100,7 @@ The part of a header row has one span with the style `modal-filter`. The view ha
 
 ### D6: The view keeps the header and the footer of the open review step
 
-`SearchView` gets `ends: Option<QuoteEnds>`. `review` sets it to none, so each opening starts with the texts of the world. `take_quote` gives the core the ends with the lines and the prefix. If the prefix or the ends are none, `follow_search` first asks for a plan to learn the value of the world. `set_plan` takes the ends of the first plan and adds a row for each text that is not empty. The header goes in front of the rows, so the place of the selected row moves down by one, and the oldest marked line stays selected.
+`SearchView` gets `ends: Option<QuoteEnds>`. `review` sets it to none, so each opening starts with the texts of the world. `take_quote`, which asks for the plan, and `quote`, which the send reads, give the core the ends with the lines and the prefix. If the prefix or the ends are none, `follow_search` first asks for a plan to learn the value of the world. `set_plan` takes the ends of the first plan and adds a row for each text that is not empty. The header goes in front of the rows, so the place of the selected row moves down by one, and the oldest marked line stays selected.
 
 `fit` keeps the selected row on the screen. If the rows fit, the header shows. If not, Up brings it in.
 
@@ -113,7 +132,8 @@ The change adds no entry point, no exit point and no seam. Each text goes throug
 
 ### D10: The documents
 
-- `docs/src/content/docs/guides/configuration.md`, the part "Quotes of the log": the two fields, that they are sends of their own, and that the escape table does not apply.
+- `docs/src/content/docs/guides/configuration.md`, the part "Quotes of the log": the two fields, that they are sends of their own, that the escape table does not apply, the count of the values that `mu world show` prints, and the fields that no built-in type sets. The row of `quote` in the table of the fields names them too.
+- `docs/src/content/docs/architecture/server-and-clients.mdx`: the list of the quote values that `ListWorlds` gives.
 - `docs/src/content/docs/guides/client.md`: the part "The review step" and the sentence about the keys that do nothing, the row of `search-mark` in the table of the entries, and the row of `modal-filter` in the table of the theme.
 - `docs/src/content/docs/guides/commands.md`: the description of `search-mark`.
 - `docs/src/content/docs/glossary.md`: an entry "quote" that also says what its header and its footer are.
@@ -156,6 +176,7 @@ The change adds no entry point, no exit point and no seam. Each text goes throug
 - The output of `mu world show`: the arm of `quote.prefix` in `crates/mu-cli/src/world.rs`.
 - The values for a client: `quote_values` in `crates/mu-server/src/convert.rs` and the message in `crates/mu-proto/proto/mu/v1/portal.proto`.
 - `QuoteEnds`: the prefix of `QuotePlan` in `crates/mu-model/src/edge.rs`, which goes to the client and comes back the same way.
+- The limits and the check of the three texts: `crates/mu-config/src/quote_text.rs` (new), after `crates/mu-config/src/reply_form.rs`, which holds the limit of a text that the server and the client check.
 - The refusals of a header and a footer: `Refusal` in `crates/mu-model/src/quote.rs`.
 - The send: the paced send in `crates/mu-model/src/texts.rs`, with no change.
 - The drop of a row: `end_review` and `take_quote` in `crates/mu-tui/src/search_view.rs`.
@@ -166,7 +187,7 @@ The change adds no entry point, no exit point and no seam. Each text goes throug
 
 - I1: The plan of a quote gives the counts of the texts that go, for each header and each footer. Enforced: `crates/mu-model/src/quote.rs`. Test: `the_plan_counts_the_texts_of_the_quote` in `crates/mu-model/tests/quote.rs`, whose cases get a header and a footer.
 - I2: The texts between the header and the footer are those of the same quote with none. Enforced: `crates/mu-model/src/quote.rs`. Test: `a_header_and_a_footer_change_no_other_text` in `crates/mu-model/tests/quote.rs`.
-- I3: After a drop, a marked line is selected or the review step is closed. Enforced: `crates/mu-tui/src/search_view.rs`. Test: `each_drop_selects_a_marked_line_or_closes_the_review_step` in `crates/mu-tui/tests/search_view.rs`, which drops each row from each start of a review step with both texts.
+- I3: After a drop, a marked line is selected or the review step is closed. Enforced: `crates/mu-tui/src/search_view.rs`. Test: `each_drop_selects_a_marked_line_or_closes_the_review_step` in `crates/mu-tui/tests/search_view.rs`, which drops each row from each start of a review step with no text, only a header, only a footer, and both. It draws the screen after each drop.
 - I4: The header and the footer that go are those that the review step shows. Enforced: `crates/mu-tui/src/search_view.rs`. Test: `the_configuration_changes_during_the_review_step` in `crates/mu-tui/tests/search_view.rs`.
 
 ## Not covered

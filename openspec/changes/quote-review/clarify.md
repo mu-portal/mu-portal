@@ -2,7 +2,7 @@
 
 The ask is the `goal` of `.openspec.yaml`, in the words of the owner. The record `explore.md` holds each choice.
 
-The session showed the owner one table with each open decision of #756 and #757, a recommendation and its alternative. The owner answered "just go ahead", which accepts each recommendation.
+The session showed the owner one table with each open decision of #756 and #757, a recommendation and its alternative. It then listed the recommendations again, and asked: "Do you accept all seven, and should this change go before `device-pairing` on those two files?" The whole answer of the owner is: "just go ahead, we'll deal with the merge conflicts if they arise". The session reads the first part as a yes to the seven recommendations, and the second part as the answer to Q5. The owner named no recommendation to change.
 
 ## Questions
 

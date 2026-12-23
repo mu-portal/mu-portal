@@ -70,8 +70,9 @@ A client SHALL give the core a header and a footer with each quote, and an empty
 A header and a footer SHALL each hold at most 256 characters and no control character. IF one of them breaks a limit, or none of the lines of the quote holds a character other than white space, THEN the core SHALL NOT take the quote, and it SHALL give a warning that names the reason. The header and the footer SHALL NOT count for the limit of 1000 lines.
 
 #### Scenario: The edges of a header and a footer
-- **WHEN** the client gives a quote with a header of 256 letters `é`, then one with a header of 257 letters `é`, and then one with a footer that holds a tab
-- **THEN** the core took the first quote, and it did not take the other two
+- **WHEN** the client gives quotes whose header is 256 letters `é`, 257 letters `é`, or `a` with a tab, and quotes whose footer is each of these texts
+- **THEN** the core took the two quotes with 256 letters, and it did not take the other four
+- **AND** the warning of each refused quote names `header` or `footer`, the text that breaks the limit
 
 #### Scenario: 1000 lines with a header and a footer
 - **WHEN** the client gives a quote with 1000 lines, a header and a footer

@@ -144,6 +144,11 @@ WHEN `search-mark` drops a row of the review step, the client SHALL select the n
 - **WHEN** the user presses Ctrl+T
 - **THEN** the row of `three` is selected
 
+#### Scenario: The newest line
+- **GIVEN** the world `alpha/aria` has no header and no footer, and the review step shows the lines `one` and `two` with the row of `two` selected
+- **WHEN** the user presses Ctrl+T
+- **THEN** the row of `one` is selected, and the view shows no other row
+
 #### Scenario: The newest line with a footer
 - **GIVEN** the world `alpha/aria` has the footer `replay ends`, and the review step shows the lines `one` and `two` with the row of `two` selected
 - **WHEN** the user presses Ctrl+T
@@ -163,6 +168,12 @@ WHEN `search-mark` drops the last marked line of the review step, the client SHA
 - **WHEN** the user presses Ctrl+T
 - **THEN** the title of the modal is `Search`, the view shows the rows of `one` and `two` with the row of `two` selected, and the bottom row of the frame holds no `marked`
 
+#### Scenario: Only an empty line is left
+- **GIVEN** the world `alpha/aria` has the header `replay starts`, and the review step shows the line `one` and an empty line
+- **WHEN** the user presses Ctrl+T on the row of `one`
+- **THEN** the title of the modal is `Quote`, and the top row of the frame holds `0 lines` and `0 sends`
+- **AND** after Enter, no text goes to `alpha/aria`, and a warning line holds `no line to send`
+
 #### Scenario: The last line with a header and a footer
 - **GIVEN** the world `alpha/aria` has a header and a footer, and the review step shows them and the one line `one`
 - **WHEN** the user presses Ctrl+T on the row of `one`
@@ -176,6 +187,12 @@ The review step SHALL show the header of the world in a row above the marked lin
 - **WHEN** the user presses Alt+Enter
 - **THEN** the view shows the rows `replay starts`, `one`, `two` and `replay ends` from top to bottom
 - **AND** the rows of `replay starts` and `replay ends` have the style of `modal-filter`, and the row of `two` does not
+
+#### Scenario: A long header
+- **GIVEN** the client runs on a screen of 80 columns and 24 rows, the world `alpha/aria` has a header of 256 letters `h`, and the user marked the line `one`
+- **WHEN** the user presses Alt+Enter
+- **THEN** the rows above the row of `one` hold the 256 letters and no `…`, and each of them has the style of `modal-filter`
+- **AND** the row of `one` is selected
 
 #### Scenario: Only a footer
 - **GIVEN** the world `alpha/aria` has the footer `replay ends` and no header, and the user marked the line `one`
