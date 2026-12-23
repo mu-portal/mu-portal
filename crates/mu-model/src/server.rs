@@ -429,6 +429,7 @@ impl State {
             .map(|world| world.id().to_owned())
             .collect();
         for world in gone {
+            self.sight.forget(&world);
             self.fill_unlisted(&world);
         }
         for listed in worlds {

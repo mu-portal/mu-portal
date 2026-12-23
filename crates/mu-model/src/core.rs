@@ -225,8 +225,8 @@ impl Core {
 
     /// Takes the panes that the client drew last and that show their newest row. A pane that is
     /// scrolled back, or that is behind another one, is not one of them. While the rules of the
-    /// configuration allow it, each line of these panes counts as seen. The client calls this
-    /// after each change of the list.
+    /// configuration allow it, each line of these panes counts as seen, except in a tab of persons.
+    /// The client calls this after each change of the list.
     pub fn shows(&self, panes: Vec<PaneId>) {
         self.act(|state| {
             state.sight.show(panes);

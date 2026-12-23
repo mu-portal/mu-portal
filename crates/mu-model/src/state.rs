@@ -252,6 +252,7 @@ impl State {
         // A clock that goes back can bring a notice back.
         let due = now < self.now || self.next_end().is_some_and(|end| end <= now);
         self.now = now;
+        self.sight.follow_clock(now);
         if due {
             self.outbox.mark(StatePart::Notices);
             if self.load.is_some() {

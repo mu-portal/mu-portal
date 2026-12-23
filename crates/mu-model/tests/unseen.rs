@@ -573,3 +573,45 @@ fn another_journal_clears_the_positions() {
     read(&rig, JOURNAL, 101);
     assert!(unseen(&rig, BRYN));
 }
+
+#[test]
+fn a_line_after_an_old_copy_of_the_journal() {
+    let rig = Rig::new();
+    rig.reset(100);
+    line(&rig, 100, &["main"]);
+    read(&rig, JOURNAL, 100);
+    // The server started again with an old copy, and its positions did not come yet.
+    rig.reset(80);
+    rig.give_event(game_line(ARIA, 80, "news"));
+    assert!(!unseen(&rig, BRYN));
+    line(&rig, 85, &["main"]);
+    assert!(unseen(&rig, BRYN));
+}
+
+#[test]
+fn a_world_that_left_the_list() {
+    let rig = live(Rig::new());
+    rig.focus(BRYN);
+    rig.core.shows(vec![rig.main(BRYN)]);
+    line(&rig, 100, &["main"]);
+    assert_eq!(reported(&rig), [("main".to_owned(), 100)]);
+    rig.list(&[ARIA]);
+    assert_eq!(reported(&rig), []);
+    // Another world can have the id now, so the old position says nothing about its lines.
+    rig.list(&[ARIA, BRYN]);
+    rig.focus(BRYN);
+    rig.core.shows(vec![rig.main(BRYN)]);
+    assert_eq!(reported(&rig), []);
+}
+
+#[test]
+fn a_world_that_comes_back_to_the_list_keeps_its_mark() {
+    let rig = live(Rig::new());
+    line(&rig, 10, &["main"]);
+    rig.list(&[ARIA]);
+    rig.list(&[ARIA, BRYN]);
+    assert!(unseen(&rig, BRYN));
+    rig.focus(BRYN);
+    rig.focus(ARIA);
+    assert!(!unseen(&rig, BRYN));
+}

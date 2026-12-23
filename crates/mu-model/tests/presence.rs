@@ -102,6 +102,19 @@ fn a_client_that_nobody_uses() {
 }
 
 #[test]
+fn a_clock_that_goes_back() {
+    let rig = visible(Rig::new());
+    rig.tick(60 * MINUTE);
+    rig.core.used();
+    rig.tick(0);
+    for (minutes, seq, seen) in [(10, 10, 10), (11, 11, 10)] {
+        rig.tick(minutes * MINUTE);
+        line(&rig, seq, ARIA, &["main"]);
+        assert_eq!(position(&rig, ARIA, "main"), Some(seen), "{minutes}");
+    }
+}
+
+#[test]
 fn both_rules_are_off() {
     let rig = visible(Rig::with_config(rules("1", 0, false)));
     rig.core.window_focus(false);

@@ -84,11 +84,18 @@ struct WorldSight {
     entries: Vec<Entry>,
     /// The number of the last event at the start or the end of the last visit.
     visited: u64,
-    /// Whether a text came back since the last visit.
-    returned: bool,
+    /// Whether the world keeps its mark until the next visit: a text came back, or the world left
+    /// the list with news.
+    keeps_mark: bool,
 }
 
 impl WorldSight {
+    /// Whether the world has news that the person did not see.
+    fn has_news(&self) -> bool {
+        let mut entries = self.entries.iter();
+        self.keeps_mark || entries.any(|entry| entry.has_news(self.visited))
+    }
+
     /// Takes `event`, which the person already read up to `read`. An event that came before, such
     /// as one of a replay, changes nothing.
     fn record(&mut self, event: Counted<'_>, read: u64) {
@@ -279,27 +286,42 @@ impl Sight {
         let world = self.of(world);
         let last = world.entries.iter().map(|entry| entry.last).max();
         world.visited = world.visited.max(last.unwrap_or(0));
-        world.returned = false;
+        world.keeps_mark = false;
     }
 
     /// Takes a text that came back for `world`, which gives it the mark.
     pub(crate) fn give_back(&mut self, world: &str) {
-        self.of(world).returned = true;
+        self.of(world).keeps_mark = true;
     }
 
     /// Whether `world` has news that the person did not see.
     pub(crate) fn has_news(&self, world: &str) -> bool {
-        self.worlds.get(world).is_some_and(|world| {
-            world.returned
-                || world
-                    .entries
-                    .iter()
-                    .any(|entry| entry.has_news(world.visited))
-        })
+        self.worlds.get(world).is_some_and(WorldSight::has_news)
+    }
+
+    /// Forgets the events and the positions of `world`, which left the list of the worlds. Another
+    /// world can take its id, and an old position would hide the lines of that one. The mark stays.
+    pub(crate) fn forget(&mut self, world: &str) {
+        if let Some(sight) = self.worlds.get_mut(world) {
+            *sight = WorldSight {
+                keeps_mark: sight.has_news(),
+                ..Default::default()
+            };
+        }
+        if self.positions.keys().any(|(id, _)| id == world) {
+            Arc::make_mut(&mut self.positions).retain(|(id, _), _| id != world);
+        }
+    }
+
+    /// Takes a clock that shows `now`. After a clock that went back, the last use is not in the
+    /// future.
+    pub(crate) fn follow_clock(&mut self, now: i64) {
+        self.used_ms = self.used_ms.min(now);
     }
 
     /// Takes the journal `id` of the events, whose last event is `last`. Another journal starts
-    /// from nothing. An old copy of the same journal drops what is past its end.
+    /// with no event and no position, and an old copy of the same journal drops what is past its
+    /// end. A mark that stays until the next visit stays here too.
     pub(crate) fn follow_journal(&mut self, id: JournalId, last: u64) {
         let same = self.journal == id;
         self.journal = id;
@@ -310,6 +332,10 @@ impl Sight {
         }
         if self.positions.values().any(|read| *read > kept) {
             Arc::make_mut(&mut self.positions).retain(|_, read| *read <= kept);
+        }
+        // The positions of the person come on another stream, so the old ones can still be here.
+        if same && self.person.journal == self.journal {
+            self.person.positions.retain(|_, read| *read <= last);
         }
         self.cover();
     }
@@ -353,7 +379,8 @@ impl Sight {
 }
 
 /// Whether one of the visible panes `visible` shows an event of `world` of `kind` in `streams`,
-/// which goes to the output panes `routed`.
+/// which goes to the output panes `routed`. A tab of persons shows only a part of its stream, so it
+/// counts for no event.
 pub(crate) fn is_visible(
     visible: &[PaneKey],
     routed: &[PaneKey],
