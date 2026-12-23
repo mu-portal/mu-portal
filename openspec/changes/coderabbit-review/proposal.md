@@ -16,7 +16,7 @@ Choices that the owner notices in use:
 | Choice | Value |
 |---|---|
 | A pull request that gets a review | The one that implements an OpenSpec change, so it closes a `kind:change` issue |
-| Any other pull request | No review, unless the owner asks. This holds for plans, archives, documentation, spikes and dependency updates |
+| Any other pull request | No review, unless the owner asks. This holds for plans, archives, documentation, spikes and dependency updates, and for each pull request from a fork |
 | Who adds `review-ready` | The agent that works on the pull request |
 | When | Last: `ci-ok` is green, the implementation review and the suite review are done, their findings are handled, and no push is planned |
 | Later pushes | Each one gets a review while the label stays |
@@ -24,8 +24,8 @@ Choices that the owner notices in use:
 | The label starts no review in 10 minutes | The agent writes one comment, `@coderabbitai review` |
 | The limit is reached | The agent waits for an hour at most, asks one more time, and then reports to the owner. It never pays |
 | Proof of a review | A completed review of the latest commit. The CodeRabbit check alone is no proof, because it also passes with no review |
-| Confirmed findings | The agent publishes all fixes in one push without a question, replies, and resolves the threads |
-| Other findings | One question to the owner for all of them |
+| Confirmed findings of CodeRabbit | The agent publishes all fixes in one push without a question, replies, and resolves the threads |
+| Other findings, and comments of anyone else | One question to the owner for all of them |
 | A finding of the severity Major or Critical | CodeRabbit requests changes, and approves after a second review. This is allowed |
 | Files that CodeRabbit skips | `openspec/changes/`, `.changes/`, `CHANGELOG.md`, `docs/src/assets/diagrams/` and the generated `openspec*` skills, beside its own default list |
 | Rules that CodeRabbit reads | For `crates/`: the pages on the workspace, stored data and build, and the telemetry decision page. For `crates/mu-tui/`, also the TUI style page. For `docs/`: the brand and diagram pages. It finds `AGENTS.md`, `CLAUDE.md` and the project skills by itself |

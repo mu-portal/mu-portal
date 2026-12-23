@@ -31,6 +31,8 @@ The CodeRabbit settings are in its web settings: automatic review off, the label
 6. The limit (D4).
 7. The settings, as a table with the reason of each one.
 
+A pull request from a fork gets a review only when the owner asks, even if it implements a change. Its author is not a member of the project, and the standing yes of D3 must not cover pushes to that branch. The suite review of this change raised the point, and the agent made the choice.
+
 Alternative: a part of the page on OpenSpec. Rejected, because that page owns the status of the work, and the rules also hold for a pull request with no change.
 
 ### D2: The review status is the proof, not the check
@@ -40,6 +42,8 @@ The CodeRabbit check also passes for a review that the limit stopped and for a p
 ### D3: The page gives the standing yes for confirmed fixes
 
 The agent runs the skill `pr-triage`. That skill asks before it publishes a fix, if `pr-watch` started the pass. The page says that the owner already accepted the push of each confirmed fix on a pull request with the label. All fixes go in one push, because each push is one more review.
+
+The yes covers only the findings of the CodeRabbit account. The repository is public, so anyone can comment on a pull request, and `pr-triage` reads each comment. For a comment of anyone else, the agent asks before it pushes a fix. For the same reason, only a comment of that account counts as a summary or as a notice of the limit.
 
 A fix can change a file that the implementation review approved. Then the agent runs the next round of that review before the push, so that its `review.md` is in the same push.
 
