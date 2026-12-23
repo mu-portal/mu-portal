@@ -294,7 +294,8 @@ run = '''
 set -eu
 : "${RELEASE_TAG:?}" "${RELEASE_REF:?}" "${RELEASE_COMMIT:?}"
 still="The release can still go out. Look at the runs of release.yml before you start this job again"
-address="$(gh workflow run release.yml --ref="$RELEASE_REF" -f tag="$RELEASE_TAG")"
+# A start that fails can still have reached GitHub, so it counts as one with no address.
+address="$(gh workflow run release.yml --ref="$RELEASE_REF" -f tag="$RELEASE_TAG")" || address=""
 run="$(printf '%s\n' "$address" | sed -n 's|^https://.*/actions/runs/\([0-9][0-9]*\)$|\1|p')"
 if [ -z "$run" ]; then
   echo "GitHub named no run, so this task cannot wait for one. $still" >&2

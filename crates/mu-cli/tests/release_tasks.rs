@@ -283,7 +283,7 @@ fn no_run_to_wait_for() {
         "echo https://github.com/owner/name/actions/runs/4217; exit 1",
     ] {
         let (tools, output) = start(answer, "true", &format!("echo {COMMIT}"));
-        assert!(!output.status.success(), "{answer}: {output:?}");
+        fails_naming(&output, &["can still go out"]);
         assert_eq!(tools.calls("gh").len(), 1, "{answer}: no wait");
     }
 }
