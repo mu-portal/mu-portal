@@ -204,6 +204,7 @@ tokio-rustls = { version = "0.26.6", default-features = false, features = [
   "aws_lc_rs",
   "tls12",
 ] }
+tokio-util = { version = "0.7.20", default-features = false, features = ["rt"] }
 toml = { version = "1.2.1", features = ["preserve_order"] }
 toml_edit = { version = "0.25.19", default-features = false, features = [
   "display",

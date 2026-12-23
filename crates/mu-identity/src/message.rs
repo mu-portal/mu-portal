@@ -81,6 +81,8 @@ pub enum Refusal {
     No,
     /// The user of the server gave no answer in time.
     NoAnswer,
+    /// `mu pair` ended before the answer.
+    Stopped,
     /// The server could not store the device.
     Store,
 }

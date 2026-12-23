@@ -28,3 +28,13 @@ permit (
   ],
   resource
 );
+
+// Only the host manages the devices, so no device can pair or remove another one.
+@id("host")
+permit (
+  principal in Scope::"owner",
+  action == Action::"mu.v1.DeviceService",
+  resource
+) when {
+  principal.listener == "unix"
+};

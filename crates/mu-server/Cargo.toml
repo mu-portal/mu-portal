@@ -13,6 +13,7 @@ workspace = true
 
 [dependencies]
 axum = { workspace = true }
+backon = { workspace = true }
 buffa = { workspace = true }
 cedar-policy = { workspace = true }
 connectrpc = { workspace = true }
@@ -21,10 +22,12 @@ governor = { workspace = true }
 hex = { workspace = true }
 hyper = { workspace = true }
 image = { workspace = true }
+iroh = { workspace = true }
 linkify = { workspace = true }
 moka = { workspace = true }
 mu-config = { path = "../mu-config" }
 mu-core = { path = "../mu-core" }
+mu-identity = { path = "../mu-identity" }
 mu-proto = { path = "../mu-proto" }
 notify = { workspace = true }
 notify-debouncer-mini = { workspace = true }
@@ -34,11 +37,13 @@ reqwest-ssrf-guard = { workspace = true }
 rusqlite = { workspace = true }
 rusqlite_migration = { workspace = true }
 rustls = { workspace = true }
+secrecy = { workspace = true }
 serde_json = { workspace = true }
 sha2 = { workspace = true }
 tempfile = { workspace = true }
 thiserror = { workspace = true }
 tokio = { workspace = true }
+tokio-util = { workspace = true }
 toml_edit = { workspace = true }
 tracing = { workspace = true }
 url = { workspace = true }
@@ -49,10 +54,12 @@ security-framework = { workspace = true }
 
 [dev-dependencies]
 axum-server = { workspace = true }
+hyper-util = { workspace = true }
 mu-core = { path = "../mu-core", features = ["contract"] }
 mu-fake-server = { path = "../mu-fake-server", features = ["certificates"] }
 proptest = { workspace = true }
 rustix = { workspace = true }
 testcontainers = { workspace = true }
 tokio = { workspace = true, features = ["test-util"] }
+tower-service = { workspace = true }
 tracing-subscriber = { workspace = true }

@@ -4,7 +4,9 @@
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::time::Duration;
 
-use iroh::endpoint::{BindOpts, Builder, QuicTransportConfig, presets};
+use iroh::endpoint::{
+    BindOpts, Builder, Connection, ConnectionError, QuicTransportConfig, presets,
+};
 use iroh::{Endpoint, RelayUrl, SecretKey, Watcher as _};
 use thiserror::Error;
 
@@ -133,6 +135,56 @@ pub fn reach_of_link(endpoint: &Endpoint, relays: &Relays) -> Reach {
     }
 }
 
+/// Why a server closed the connection of a device.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Close {
+    /// The connection did its work, or the server stops.
+    Done,
+    /// The server does not accept the key of the device.
+    NotAccepted,
+    /// The device paired again, so it connects again with its new scope.
+    PairedAgain,
+}
+
+impl Close {
+    const ALL: [Self; 3] = [Self::Done, Self::NotAccepted, Self::PairedAgain];
+
+    const fn code(self) -> u32 {
+        match self {
+            Self::Done => 0,
+            Self::NotAccepted => 1,
+            Self::PairedAgain => 2,
+        }
+    }
+
+    /// The name of the reason, which goes over the connection.
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Done => "done",
+            Self::NotAccepted => "not-accepted",
+            Self::PairedAgain => "paired-again",
+        }
+    }
+
+    /// Closes `connection` for this reason. No byte passes after it.
+    pub fn close(self, connection: &Connection) {
+        connection.close(self.code().into(), self.name().as_bytes());
+    }
+
+    /// The reason that the other side of `connection` gave, or none for an open connection and
+    /// for one that ended in another way.
+    #[must_use]
+    pub fn of(connection: &Connection) -> Option<Self> {
+        let Some(ConnectionError::ApplicationClosed(close)) = connection.close_reason() else {
+            return None;
+        };
+        Self::ALL
+            .into_iter()
+            .find(|reason| close.error_code == reason.code().into())
+    }
+}
+
 /// Up to [`ADDRESSES_MAX`] addresses of `endpoint`, and the loopback address for a device on the
 /// same machine.
 fn addresses(endpoint: &Endpoint) -> Vec<SocketAddr> {
@@ -183,8 +235,14 @@ mod tests {
         let accept = async { server.accept().await.unwrap().await.unwrap() };
         let connect = device.connect(reach.address(), ALPN);
         let (accepted, connected) = tokio::join!(accept, connect);
-        assert_eq!(connected.unwrap().remote_id(), server.id());
+        let connection = connected.unwrap();
+        assert_eq!(connection.remote_id(), server.id());
         assert_eq!(accepted.remote_id(), device.id());
+
+        assert_eq!(Close::of(&connection), None);
+        Close::PairedAgain.close(&accepted);
+        connection.closed().await;
+        assert_eq!(Close::of(&connection), Some(Close::PairedAgain));
         tokio::join!(device.close(), server.close());
     }
 }

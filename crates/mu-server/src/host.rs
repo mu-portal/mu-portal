@@ -17,6 +17,7 @@ use mu_core::{
 use thiserror::Error;
 
 use crate::control::{Control, Ending};
+use crate::devices::Devices;
 use crate::listener::UnixSocket;
 use crate::migrate::Step;
 use crate::secrets::SecretRouter;
@@ -130,6 +131,7 @@ pub struct HostBuilder {
     script_watch: bool,
     wait_for_restore: bool,
     picture_file: Option<PathBuf>,
+    devices: Devices,
     steps: &'static [Step],
 }
 
@@ -150,6 +152,7 @@ impl HostBuilder {
             script_watch: false,
             wait_for_restore: false,
             picture_file: None,
+            devices: Devices::new(None, None),
             steps: &[],
         }
     }
@@ -232,6 +235,13 @@ impl HostBuilder {
         self
     }
 
+    /// The devices on other machines. The default takes none.
+    #[must_use]
+    pub fn devices(mut self, devices: Devices) -> Self {
+        self.devices = devices;
+        self
+    }
+
     /// The steps of the migration of the configuration, whose old forms an error or a notice of
     /// a bad file names. The default is none.
     #[must_use]
@@ -290,6 +300,7 @@ impl HostBuilder {
             script_watch: self.script_watch,
             wait_for_restore: self.wait_for_restore,
             picture_file: self.picture_file,
+            devices: self.devices,
         })
     }
 }
@@ -337,6 +348,7 @@ pub struct Host {
     script_watch: bool,
     wait_for_restore: bool,
     picture_file: Option<PathBuf>,
+    devices: Devices,
 }
 
 impl Host {
@@ -451,6 +463,7 @@ impl Host {
             secrets: self.secrets,
             wait_for_restore: self.wait_for_restore,
             picture_file: self.picture_file,
+            devices: Arc::new(self.devices),
         };
         serve::serve(socket, parts, Arc::new(control), shutdown).await
     }

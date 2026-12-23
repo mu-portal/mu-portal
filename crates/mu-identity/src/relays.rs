@@ -1,5 +1,6 @@
 //! The ways to reach a server over iroh: its relays and its addresses.
 
+use std::collections::BTreeSet;
 use std::fmt;
 use std::net::SocketAddr;
 
@@ -24,6 +25,26 @@ pub enum RelayChoice {
     Named,
     /// None.
     Off,
+}
+
+impl RelayChoice {
+    const ALL: [Self; 3] = [Self::BuiltIn, Self::Named, Self::Off];
+
+    /// The name of the case in a file.
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::BuiltIn => "built-in",
+            Self::Named => "named",
+            Self::Off => "off",
+        }
+    }
+
+    /// The case with the name `name`.
+    #[must_use]
+    pub fn of_name(name: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|choice| choice.name() == name)
+    }
 }
 
 /// The relays that a server uses.
@@ -96,11 +117,16 @@ impl Reach {
         mode(self.choice, self.relays.clone())
     }
 
+    /// The URL of each relay that a device tries.
+    #[must_use]
+    pub fn tried_relays(&self) -> BTreeSet<RelayUrl> {
+        self.mode().relay_map().urls()
+    }
+
     /// The address that a device dials. iroh tries each part of it.
     #[must_use]
     pub fn address(&self) -> EndpointAddr {
-        let relays: Vec<RelayUrl> = self.mode().relay_map().urls();
-        let relays = relays.into_iter().map(TransportAddr::Relay);
+        let relays = self.tried_relays().into_iter().map(TransportAddr::Relay);
         let addresses = self.addresses.iter().copied().map(TransportAddr::Ip);
         EndpointAddr::from_parts(self.endpoint, relays.chain(addresses))
     }

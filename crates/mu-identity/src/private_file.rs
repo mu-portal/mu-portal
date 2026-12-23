@@ -150,6 +150,9 @@ pub enum PrivateFileError {
         /// The format of this build.
         supported: usize,
     },
+    /// No key could be made for the file.
+    #[error("{}: no new key could be made", .0.display())]
+    NoKey(PathBuf),
     /// SQLite cannot read or change the file.
     #[error("{}: {source}", path.display())]
     Sqlite {

@@ -84,7 +84,9 @@ impl fmt::Debug for KeyHash {
 pub struct PublicKey(Vec<u8>);
 
 impl PublicKey {
-    pub(crate) fn new(der: &[u8]) -> Self {
+    /// The key with these DER bytes. A handshake checks them, and this does not.
+    #[must_use]
+    pub fn new(der: &[u8]) -> Self {
         Self(der.to_vec())
     }
 

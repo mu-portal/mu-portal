@@ -16,8 +16,8 @@ use rustls::server::danger::{ClientCertVerified, ClientCertVerifier};
 use rustls::server::{Acceptor, AlwaysResolvesServerRawPublicKeys};
 use rustls::version::TLS13;
 use rustls::{
-    CertificateError, ClientConfig, DigitallySignedStruct, DistinguishedName, Error,
-    PeerMisbehaved, ServerConfig, SignatureScheme,
+    AlertDescription, CertificateError, ClientConfig, DigitallySignedStruct, DistinguishedName,
+    Error, PeerMisbehaved, ServerConfig, SignatureScheme,
 };
 use tokio::io::{AsyncRead, AsyncWrite};
 use tokio_rustls::{LazyConfigAcceptor, TlsConnector, client, server};
@@ -250,11 +250,41 @@ pub fn client_config(
     Ok(config)
 }
 
+/// Why the two sides of a handshake do not accept each other.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Mismatch {
+    /// The other side does not accept the key of this side.
+    OwnKey,
+    /// This side does not accept the key of the other side.
+    OtherKey,
+}
+
+impl Mismatch {
+    /// The mismatch that `error` reports, or none for another error. The error of [`connect`] or
+    /// of the first read can hold it.
+    #[must_use]
+    pub fn of(error: &io::Error) -> Option<Self> {
+        match error.get_ref()?.downcast_ref()? {
+            Error::AlertReceived(AlertDescription::AccessDenied) => Some(Self::OwnKey),
+            Error::InvalidCertificate(CertificateError::ApplicationVerificationFailure) => {
+                Some(Self::OtherKey)
+            }
+            _ => None,
+        }
+    }
+}
+
+/// The TLS stream of the server side.
+pub type ServerStream<S> = server::TlsStream<S>;
+
+/// The TLS stream of the device side.
+pub type DeviceStream<S> = client::TlsStream<S>;
+
 /// A finished handshake on the server side.
 #[derive(Debug)]
 pub struct Accepted<S> {
     /// The stream inside the TLS.
-    pub stream: server::TlsStream<S>,
+    pub stream: ServerStream<S>,
     /// What the device asked for.
     pub protocol: Protocol,
     /// The key that the device proved.

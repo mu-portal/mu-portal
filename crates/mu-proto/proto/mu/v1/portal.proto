@@ -140,6 +140,28 @@ service ServerService {
   rpc RestoreJournal(stream RestoreJournalRequest) returns (RestoreJournalResponse);
 }
 
+// The calls about the devices on other machines. They work only on the host of the server, and
+// they need the scope `owner`.
+service DeviceService {
+  // Opens a pairing: first its link, then a question when a device brought the token, and then
+  // the end. The end of the stream closes the pairing. While another pairing is open, the
+  // server refuses the call with `already_exists`. It refuses a call with no name for the
+  // server with `invalid_argument`, if it keeps none. If iroh is off, or if the server has no
+  // file for the devices, it refuses the call with `failed_precondition`.
+  rpc OpenPairing(OpenPairingRequest) returns (stream OpenPairingResponse);
+
+  // Answers the question of the open pairing. An answer to an older question counts for
+  // nothing.
+  rpc AnswerPairing(AnswerPairingRequest) returns (AnswerPairingResponse);
+
+  // Names each paired device, in the order of the names.
+  rpc ListDevices(ListDevicesRequest) returns (ListDevicesResponse);
+
+  // Removes a paired device and ends its connections. If no device has the name, the answer is
+  // `not_found`.
+  rpc RevokeDevice(RevokeDeviceRequest) returns (RevokeDeviceResponse);
+}
+
 // `from_seq` is the first sequence number that the client wants. 0 and 1
 // both mean the start of the journal.
 message SubscribeRequest {
@@ -721,7 +743,117 @@ message GetServerStatusResponse {
   int64 binary_modified_ns = 5;
   // The absolute path of the journal file, or `memory` for a journal in memory.
   string journal = 6;
+  // The state of iroh, which carries the devices on other machines.
+  IrohState iroh = 7;
+  // The number of the paired devices, and of those with an open connection.
+  uint32 paired_devices = 8;
+  uint32 connected_devices = 9;
 }
+
+enum IrohState {
+  // The server is older than this field.
+  IROH_STATE_UNSPECIFIED = 0;
+  // `server.toml` turns iroh off, or the journal is in memory.
+  IROH_STATE_OFF = 1;
+  // No device is paired, and no pairing is open.
+  IROH_STATE_IDLE = 2;
+  IROH_STATE_ON = 3;
+  // iroh cannot start, or the server cannot use the file of the devices.
+  IROH_STATE_FAILED = 4;
+}
+
+// What a paired device can do. Each scope allows what the scopes before it allow.
+enum DeviceScope {
+  DEVICE_SCOPE_UNSPECIFIED = 0;
+  DEVICE_SCOPE_READ = 1;
+  DEVICE_SCOPE_PLAY = 2;
+  DEVICE_SCOPE_OWNER = 3;
+}
+
+message OpenPairingRequest {
+  DeviceScope scope = 1;
+  // The name of the server for the device. With none, the server uses the name that it keeps.
+  optional string server_name = 2;
+  // The server keeps `server_name` for each later pairing with no name.
+  bool keep_name = 3;
+}
+
+message OpenPairingResponse {
+  oneof message {
+    PairingLink link = 1;
+    PairingQuestion question = 2;
+    PairingEnd end = 3;
+  }
+}
+
+message PairingLink {
+  // One line that starts with `mu://pair/`. It is a secret until the end of the pairing.
+  string link = 1;
+  // The relays of the server, if none of them answered in time. The link then holds the
+  // addresses of the machine.
+  repeated string silent_relays = 2;
+}
+
+message PairingQuestion {
+  // The id for `AnswerPairing`.
+  string id = 1;
+  string device = 2;
+  // Six digits, which the device shows too.
+  string code = 3;
+}
+
+message PairingEnd {
+  PairingOutcome outcome = 1;
+  // The name of the device, or empty if none brought the token.
+  string device = 2;
+  // What went wrong, for the outcome `failed`.
+  string reason = 3;
+}
+
+enum PairingOutcome {
+  PAIRING_OUTCOME_UNSPECIFIED = 0;
+  // The server stored the device.
+  PAIRING_OUTCOME_PAIRED = 1;
+  // The answer was no.
+  PAIRING_OUTCOME_REFUSED = 2;
+  // No answer came in time.
+  PAIRING_OUTCOME_NO_ANSWER = 3;
+  // The device went away before the answer.
+  PAIRING_OUTCOME_GONE = 4;
+  // No device came in time.
+  PAIRING_OUTCOME_EXPIRED = 5;
+  // The server could not store the device.
+  PAIRING_OUTCOME_FAILED = 6;
+}
+
+message AnswerPairingRequest {
+  string id = 1;
+  bool accept = 2;
+}
+
+message AnswerPairingResponse {}
+
+message ListDevicesRequest {}
+
+message ListDevicesResponse {
+  repeated Device devices = 1;
+}
+
+message Device {
+  string name = 1;
+  DeviceScope scope = 2;
+  // The time of the pairing, in milliseconds since the Unix epoch.
+  int64 paired_ms = 3;
+  bool connected = 4;
+  // The SHA-256 of the public key of the device, in hex.
+  string key_hash = 5;
+}
+
+message RevokeDeviceRequest {
+  string name = 1;
+}
+
+message RevokeDeviceResponse {}
 
 // Without `force`, a server with a world that is not disconnected refuses the request.
 message StopServerRequest {

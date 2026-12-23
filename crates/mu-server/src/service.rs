@@ -1,4 +1,4 @@
-//! The six services of the schema over the `Portal` of the engine.
+//! The services of the schema over the `Portal` of the engine.
 
 use std::future::{Future, Ready, ready};
 use std::sync::Arc;
@@ -23,6 +23,8 @@ use crate::access::{Access, Caller};
 use crate::backup;
 use crate::control::{Answer, Busy, Control, up_worlds};
 use crate::convert;
+use crate::devices::Devices;
+use crate::devices::api::iroh_state;
 use crate::host::WorldRecipe;
 use crate::images::Images;
 use crate::migrate::Outcome;
@@ -66,6 +68,7 @@ pub struct PortalApi {
     control: Arc<Control>,
     secrets: Arc<SecretRouter>,
     images: Arc<Images>,
+    devices: Arc<Devices>,
 }
 
 /// The texts that the API reports about the server.
@@ -103,7 +106,26 @@ impl PortalApi {
             control,
             secrets: Arc::new(SecretRouter::env_only()),
             images: Arc::new(Images::new(None)),
+            devices: Arc::new(Devices::new(None, None)),
         }
+    }
+
+    /// The same API, with `devices` for the calls about the devices. Without this, no device can
+    /// pair.
+    #[must_use]
+    pub fn with_devices(mut self, devices: Arc<Devices>) -> Self {
+        self.devices = devices;
+        self
+    }
+
+    /// The devices on other machines.
+    pub(crate) fn devices(&self) -> &Devices {
+        &self.devices
+    }
+
+    /// Holds true after the server began to stop.
+    pub(crate) fn stopping(&self) -> watch::Receiver<bool> {
+        self.stopping.clone()
     }
 
     /// The same API, with `secrets` for the calls of the secrets and the passwords of a write.
@@ -159,14 +181,15 @@ impl PortalApi {
         axum::Router::new().fallback_service(service)
     }
 
-    /// The calls of the six services.
+    /// The calls of the services.
     pub(crate) fn calls(self: Arc<Self>) -> Router {
         let router = proto::ViewServiceExt::register(Arc::clone(&self), Router::new());
         let router = proto::PlayServiceExt::register(Arc::clone(&self), router);
         let router = proto::LayoutServiceExt::register(Arc::clone(&self), router);
         let router = proto::WorldServiceExt::register(Arc::clone(&self), router);
         let router = proto::SecretServiceExt::register(Arc::clone(&self), router);
-        proto::ServerServiceExt::register(self, router)
+        let router = proto::ServerServiceExt::register(Arc::clone(&self), router);
+        proto::DeviceServiceExt::register(self, router)
     }
 }
 
@@ -611,7 +634,7 @@ fn refused(answer: Answer) -> (Vec<String>, Option<String>) {
 /// search records its two counts and whether it read the index. [`failed`] records the status and
 /// the name of the Connect error code of a failed or refused call, never its message. A span drops
 /// a field that this function does not declare.
-pub(crate) fn call_span(spec: Spec, caller: Option<Caller>) -> Span {
+pub(crate) fn call_span(spec: Spec, caller: Option<&Caller>) -> Span {
     let (service, method) = (spec.service(), spec.method());
     tracing::info_span!(
         "rpc",
@@ -621,6 +644,7 @@ pub(crate) fn call_span(spec: Spec, caller: Option<Caller>) -> Span {
         rpc.method = method,
         mu.listener = caller.map(Caller::listener),
         mu.scope = caller.map(Caller::scope),
+        mu.device = caller.and_then(Caller::device),
         mu.world = tracing::field::Empty,
         mu.search.examined = tracing::field::Empty,
         mu.search.matches = tracing::field::Empty,
@@ -652,7 +676,7 @@ fn ended<T>(span: &Span, result: ServiceResult<T>) -> ServiceResult<T> {
 }
 
 /// Runs `call` in the span of the call of `ctx`.
-async fn traced<T>(
+pub(crate) async fn traced<T>(
     ctx: &RequestContext,
     call: impl Future<Output = ServiceResult<T>>,
 ) -> ServiceResult<T> {
@@ -1033,6 +1057,7 @@ impl proto::ViewService for PortalApi {
         let span = span_of(&ctx);
         let _entered = span.enter();
         let identity = self.control.identity();
+        let (iroh, paired_devices, connected_devices) = iroh_state(self.devices.status());
         ready(Response::ok(proto::GetServerStatusResponse {
             process_id: std::process::id(),
             instance_id: self.instance_id.clone(),
@@ -1040,6 +1065,9 @@ impl proto::ViewService for PortalApi {
             binary_size: identity.binary_size,
             binary_modified_ns: identity.binary_modified_ns,
             journal: self.shown.journal.clone(),
+            iroh: iroh.into(),
+            paired_devices,
+            connected_devices,
             ..Default::default()
         }))
     }

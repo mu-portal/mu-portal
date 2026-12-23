@@ -1,0 +1,594 @@
+//! The devices on other machines, over real iroh endpoints on this machine and with no relay.
+
+use std::io;
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
+use std::task::{Context, Poll};
+use std::time::Duration;
+
+use connectrpc::ErrorCode;
+use connectrpc::client::{ClientConfig, Http2Connection, SharedHttp2Connection};
+use futures::future::BoxFuture;
+use hyper_util::rt::TokioIo;
+use iroh::Endpoint;
+use iroh::endpoint::{Connection, RecvStream, SendStream};
+use mu_config::DeviceName;
+use mu_core::world::DirSnapshot;
+use mu_identity::code::agree_as_device;
+use mu_identity::endpoint::{self, ALPN, Close, StartError};
+use mu_identity::key::PrivateKey;
+use mu_identity::link::Link;
+use mu_identity::message::{self, FromDevice, FromServer, Hello};
+use mu_identity::relays::{Reach, Relays};
+use mu_identity::tls::{self, DeviceStream, Protocol, client_config};
+use mu_proto as proto;
+use mu_server::devices::store::{Device, DeviceFile};
+use mu_server::devices::{Bind, Devices};
+use mu_server::{Control, HostBuilder, Identity, Scope, UnixSocket};
+use proto::__buffa::oneof::open_pairing_response::Message;
+use secrecy::SecretString;
+use tempfile::TempDir;
+use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _, Join};
+use tokio::sync::{Notify, oneshot, watch};
+use tokio::task::JoinHandle;
+
+/// How long a test waits for a step of the server.
+const BOUND: Duration = Duration::from_secs(30);
+
+type IrohStream = DeviceStream<Join<RecvStream, SendStream>>;
+
+async fn bounded<T>(what: &str, step: impl Future<Output = T>) -> T {
+    let answer = tokio::time::timeout(BOUND, step).await;
+    answer.unwrap_or_else(|_| panic!("waited too long: {what}"))
+}
+
+/// A server before its start, in directories of the test.
+struct Setup {
+    dir: TempDir,
+    relays: Relays,
+}
+
+impl Setup {
+    fn new() -> Self {
+        let mode = std::os::unix::fs::PermissionsExt::from_mode(0o700);
+        let dir = tempfile::Builder::new().permissions(mode).tempdir();
+        Self {
+            dir: dir.unwrap(),
+            relays: Relays::Named(Vec::new()),
+        }
+    }
+
+    fn file(&self) -> PathBuf {
+        self.dir.path().join("journal.db.devices")
+    }
+
+    /// Stores a device with a new key.
+    fn paired(&self, name: &str, scope: Scope) -> PrivateKey {
+        let key = PrivateKey::generate().unwrap();
+        let device = Device {
+            name: DeviceName::new(name).unwrap(),
+            key: key.public().clone(),
+            scope,
+            paired_ms: 1,
+        };
+        let file = DeviceFile::open_or_create(&self.file()).unwrap();
+        file.put(&device).unwrap();
+        key
+    }
+
+    /// Starts the server. `gate` runs before each start of iroh.
+    fn start_with(
+        self,
+        gate: impl Fn() -> BoxFuture<'static, Result<(), StartError>> + Send + Sync + 'static,
+    ) -> Server {
+        let (sender, endpoint) = watch::channel(None);
+        let starts = Arc::new(AtomicUsize::new(0));
+        let count = Arc::clone(&starts);
+        let bind: Bind = Box::new(move |key, relays, port| {
+            count.fetch_add(1, Ordering::SeqCst);
+            let (open, sender) = (gate(), sender.clone());
+            Box::pin(async move {
+                open.await?;
+                let endpoint = endpoint::serve(&key, &relays, port).await?;
+                sender.send_replace(Some(endpoint.clone()));
+                Ok(endpoint)
+            })
+        });
+        let config = self.dir.path().join("config");
+        std::fs::create_dir(&config).unwrap();
+        let devices = Devices::new(Some(self.file()), Some(self.relays.clone())).with_bind(bind);
+        let host = HostBuilder::new(Some(&config), DirSnapshot::take(&config).unwrap())
+            .devices(devices)
+            .open()
+            .unwrap();
+        let socket = self.dir.path().join("s.sock");
+        let served = UnixSocket::bind(&socket).unwrap();
+        let identity = Identity {
+            version: "test".to_owned(),
+            binary_size: 0,
+            binary_modified_ns: 0,
+        };
+        let control = Control::new(identity, Box::new(|| Box::pin(async { Ok(()) })));
+        let (stop, stopped) = oneshot::channel::<()>();
+        let task = tokio::spawn(async move {
+            let stopped = async move {
+                let _ = stopped.await;
+            };
+            host.serve(served, control, stopped).await.unwrap();
+        });
+        Server {
+            setup: self,
+            socket,
+            endpoint,
+            starts,
+            stop: Some(stop),
+            task,
+        }
+    }
+
+    fn start(self) -> Server {
+        self.start_with(|| Box::pin(async { Ok(()) }))
+    }
+}
+
+/// A server that runs until the test drops it.
+struct Server {
+    setup: Setup,
+    socket: PathBuf,
+    /// The newest endpoint of the server.
+    endpoint: watch::Receiver<Option<Endpoint>>,
+    starts: Arc<AtomicUsize>,
+    stop: Option<oneshot::Sender<()>>,
+    task: JoinHandle<()>,
+}
+
+impl Drop for Server {
+    fn drop(&mut self) {
+        self.task.abort();
+    }
+}
+
+impl Server {
+    /// A client of one service over the Unix socket.
+    fn host<C>(&self, client: impl FnOnce(SharedHttp2Connection, ClientConfig) -> C) -> C {
+        let authority = axum::http::Uri::from_static("http://localhost");
+        let connection = Http2Connection::lazy_unix(&self.socket, authority.clone()).shared(16);
+        client(connection, ClientConfig::new(authority))
+    }
+
+    async fn the_socket_answers(&self) {
+        let client = self.host(proto::ViewServiceClient::new);
+        let call = client.list_worlds(proto::ListWorldsRequest::default());
+        bounded("ListWorlds on the Unix socket", call)
+            .await
+            .unwrap();
+    }
+
+    /// The state of iroh, and the counts of the paired and the connected devices.
+    async fn status(&self) -> (proto::IrohState, u32, u32) {
+        let client = self.host(proto::ViewServiceClient::new);
+        let status = client.get_server_status(proto::GetServerStatusRequest::default());
+        let status = bounded("the status", status).await.unwrap().into_owned();
+        let state = status.iroh.as_known().unwrap();
+        (state, status.paired_devices, status.connected_devices)
+    }
+
+    async fn running(&self) -> Endpoint {
+        let mut endpoint = self.endpoint.clone();
+        let running = endpoint.wait_for(Option::is_some);
+        bounded("the start of iroh", running)
+            .await
+            .unwrap()
+            .clone()
+            .unwrap()
+    }
+
+    async fn reach(&self) -> Reach {
+        endpoint::reach(&self.running().await, &self.setup.relays)
+    }
+
+    /// Opens the connection of the device with `key` for `protocol`.
+    async fn dial(&self, key: &PrivateKey, protocol: Protocol) -> Dialed {
+        let server = DeviceFile::open(&self.setup.file()).unwrap().unwrap();
+        let config = client_config(key, protocol, server.keys().key.public().hash()).unwrap();
+        let reach = self.reach().await;
+        let endpoint = endpoint::dial(&reach).await.unwrap();
+        let connection = endpoint.connect(reach.address(), ALPN);
+        let connection = bounded("the connection", connection).await.unwrap();
+        let (send, receive) = connection.open_bi().await.unwrap();
+        let stream = tokio::io::join(receive, send);
+        let stream = bounded("the TLS", tls::connect(stream, Arc::new(config))).await;
+        Dialed {
+            endpoint,
+            connection,
+            stream,
+        }
+    }
+
+    /// Connects the paired device with `key`.
+    async fn connect(&self, key: &PrivateKey) -> Paired {
+        let dialed = self.dial(key, Protocol::Api).await;
+        let mut stream = dialed.stream.unwrap();
+        let hello = bounded("the hello", message::read(&mut stream)).await;
+        let authority = axum::http::Uri::from_static("http://localhost");
+        let connector = Once(Some(stream));
+        let http = Http2Connection::lazy_with_connector(connector, authority);
+        Paired {
+            _endpoint: dialed.endpoint,
+            connection: dialed.connection,
+            hello: hello.unwrap(),
+            http: http.shared(16),
+        }
+    }
+
+    /// Opens a pairing over the Unix socket, and gives its link and its messages.
+    async fn pair(&self) -> (Link, PairingStream) {
+        let client = self.host(proto::DeviceServiceClient::new);
+        let request = proto::OpenPairingRequest {
+            scope: proto::DeviceScope::Play.into(),
+            server_name: Some("desk".to_owned()),
+            ..Default::default()
+        };
+        let stream = bounded("the pairing", client.open_pairing(request)).await;
+        let mut stream = PairingStream(stream.unwrap());
+        let Message::Link(link) = stream.next().await else {
+            panic!("the first message is no link");
+        };
+        let link = Link::parse(&SecretString::from(link.link.clone())).unwrap();
+        (link, stream)
+    }
+}
+
+/// The messages of one pairing.
+struct PairingStream(
+    connectrpc::client::ServerStream<
+        <SharedHttp2Connection as connectrpc::client::ClientTransport>::ResponseBody,
+        proto::OpenPairingResponseView<'static>,
+    >,
+);
+
+impl PairingStream {
+    async fn next(&mut self) -> Message {
+        let message = bounded("a message of the pairing", self.0.message()).await;
+        let message = message.unwrap().unwrap().to_owned_message();
+        message.message.unwrap()
+    }
+}
+
+/// The device side of a connection after its handshake.
+struct Dialed {
+    endpoint: Endpoint,
+    connection: Connection,
+    stream: io::Result<IrohStream>,
+}
+
+/// A connected device.
+struct Paired {
+    _endpoint: Endpoint,
+    connection: Connection,
+    hello: Hello,
+    http: SharedHttp2Connection,
+}
+
+impl Paired {
+    fn client<C>(&self, client: impl FnOnce(SharedHttp2Connection, ClientConfig) -> C) -> C {
+        let authority = axum::http::Uri::from_static("http://localhost");
+        client(self.http.clone(), ClientConfig::new(authority))
+    }
+}
+
+/// The connector of one stream that is open already.
+struct Once(Option<IrohStream>);
+
+impl tower_service::Service<axum::http::Uri> for Once {
+    type Response = TokioIo<IrohStream>;
+    type Error = io::Error;
+    type Future = std::future::Ready<io::Result<Self::Response>>;
+
+    fn poll_ready(&mut self, _: &mut Context<'_>) -> Poll<io::Result<()>> {
+        Poll::Ready(Ok(()))
+    }
+
+    fn call(&mut self, _: axum::http::Uri) -> Self::Future {
+        let stream = self.0.take().map(TokioIo::new);
+        std::future::ready(stream.ok_or_else(|| io::ErrorKind::NotConnected.into()))
+    }
+}
+
+/// The reason of the server for the end of `connection`.
+async fn closed(connection: &Connection) -> Option<Close> {
+    bounded("the end of the connection", connection.closed()).await;
+    Close::of(connection)
+}
+
+fn a_send() -> proto::SendRequest {
+    proto::SendRequest {
+        world: "alpha/aria".to_owned(),
+        text: "look".to_owned(),
+        ..Default::default()
+    }
+}
+
+#[tokio::test]
+async fn an_unpaired_device_reaches_no_call() {
+    let setup = Setup::new();
+    setup.paired("laptop", Scope::Play);
+    let server = setup.start();
+    let stranger = PrivateKey::generate().unwrap();
+    let dialed = server.dial(&stranger, Protocol::Api).await;
+    assert_eq!(closed(&dialed.connection).await, Some(Close::NotAccepted));
+    if let Ok(mut stream) = dialed.stream {
+        message::read::<Hello, _>(&mut stream).await.unwrap_err();
+    }
+    assert_eq!(server.status().await, (proto::IrohState::On, 1, 0));
+    server.the_socket_answers().await;
+}
+
+#[tokio::test]
+async fn a_revoke_ends_an_open_stream() {
+    let setup = Setup::new();
+    let laptop = setup.paired("laptop", Scope::Play);
+    setup.paired("tablet", Scope::Play);
+    let server = setup.start();
+    let device = server.connect(&laptop).await;
+    let view = device.client(proto::ViewServiceClient::new);
+    let mut stream = view
+        .subscribe(proto::SubscribeRequest::default())
+        .await
+        .unwrap();
+    stream.message().await.unwrap().unwrap();
+    assert_eq!(server.status().await, (proto::IrohState::On, 2, 1));
+
+    let request = proto::RevokeDeviceRequest {
+        name: "laptop".to_owned(),
+        ..Default::default()
+    };
+    let host = server.host(proto::DeviceServiceClient::new);
+    bounded("the revoke", host.revoke_device(request))
+        .await
+        .unwrap();
+    let end = bounded("the end of the stream", stream.message()).await;
+    assert!(!matches!(end, Ok(Some(_))));
+    assert_eq!(closed(&device.connection).await, Some(Close::NotAccepted));
+    let again = server.dial(&laptop, Protocol::Api).await;
+    assert_eq!(closed(&again.connection).await, Some(Close::NotAccepted));
+    server.the_socket_answers().await;
+}
+
+#[tokio::test]
+async fn iroh_runs_only_for_a_device_or_a_pairing() {
+    let server = Setup::new().start();
+    server.the_socket_answers().await;
+    assert_eq!(server.status().await, (proto::IrohState::Idle, 0, 0));
+    assert_eq!(server.starts.load(Ordering::SeqCst), 0);
+    assert!(!server.setup.file().exists());
+
+    let (_, stream) = server.pair().await;
+    assert_eq!(server.status().await, (proto::IrohState::On, 0, 0));
+    let endpoint = server.running().await;
+    drop(stream);
+    bounded("the end of iroh", endpoint.closed()).await;
+    assert_eq!(server.status().await, (proto::IrohState::Idle, 0, 0));
+    assert_eq!(server.starts.load(Ordering::SeqCst), 1);
+    server.the_socket_answers().await;
+
+    let setup = Setup::new();
+    setup.paired("laptop", Scope::Play);
+    let server = setup.start();
+    server.running().await;
+    server.the_socket_answers().await;
+}
+
+#[tokio::test]
+async fn two_devices_have_two_scopes() {
+    let setup = Setup::new();
+    let reader = setup.paired("reader", Scope::Read);
+    let player = setup.paired("player", Scope::Play);
+    let server = setup.start();
+    let (reader, player) = tokio::join!(server.connect(&reader), server.connect(&player));
+    for device in [&reader, &player] {
+        let view = device.client(proto::ViewServiceClient::new);
+        let worlds = view.list_worlds(proto::ListWorldsRequest::default());
+        bounded("ListWorlds of a device", worlds).await.unwrap();
+    }
+    let send = |device: &Paired| {
+        let play = device.client(proto::PlayServiceClient::new);
+        async move { play.send(a_send()).await.unwrap_err() }
+    };
+    let refused = bounded("the refusal", send(&reader)).await;
+    assert_eq!(refused.code, ErrorCode::PermissionDenied);
+    assert_eq!(
+        refused.message.as_deref(),
+        Some("this needs the scope play, and this client has the scope read")
+    );
+    // The server has no world, so the call of the player gets past the check of its scope.
+    let unknown = bounded("the answer", send(&player)).await;
+    assert_eq!(unknown.code, ErrorCode::NotFound);
+    server.the_socket_answers().await;
+}
+
+#[tokio::test]
+async fn a_silent_connection_delays_nobody() {
+    let setup = Setup::new();
+    let laptop = setup.paired("laptop", Scope::Play);
+    let server = setup.start();
+    let reach = server.reach().await;
+    let silent = endpoint::dial(&reach).await.unwrap();
+    let connection = silent.connect(reach.address(), ALPN);
+    let connection = bounded("the silent connection", connection).await.unwrap();
+
+    let device = server.connect(&laptop).await;
+    let view = device.client(proto::ViewServiceClient::new);
+    let worlds = view.list_worlds(proto::ListWorldsRequest::default());
+    bounded("ListWorlds of the device", worlds).await.unwrap();
+    assert_eq!(connection.close_reason(), None);
+    server.the_socket_answers().await;
+}
+
+/// The log of the server on the thread of the test.
+#[derive(Clone, Default)]
+struct Log(Arc<Mutex<Vec<u8>>>);
+
+impl io::Write for Log {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        io::Write::write(&mut *self.0.lock().unwrap(), bytes)
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+impl Log {
+    fn capture(&self) -> tracing::subscriber::DefaultGuard {
+        let writer = self.clone();
+        let subscriber = tracing_subscriber::fmt()
+            .with_writer(move || writer.clone())
+            .with_ansi(false)
+            .finish();
+        tracing::subscriber::set_default(subscriber)
+    }
+
+    fn count(&self, part: &str) -> usize {
+        let text = String::from_utf8(self.0.lock().unwrap().clone()).unwrap();
+        text.lines().filter(|line| line.contains(part)).count()
+    }
+}
+
+#[tokio::test]
+async fn a_failed_bind_is_tried_again() {
+    let log = Log::default();
+    let _guard = log.capture();
+    let setup = Setup::new();
+    let laptop = setup.paired("laptop", Scope::Play);
+    let (tries, second) = (AtomicUsize::new(0), Arc::new(Notify::new()));
+    let open = Arc::clone(&second);
+    let server = setup.start_with(move || {
+        let is_first = tries.fetch_add(1, Ordering::SeqCst) == 0;
+        let open = Arc::clone(&open);
+        Box::pin(async move {
+            if is_first {
+                return Err(StartError);
+            }
+            open.notified().await;
+            Ok(())
+        })
+    });
+    let failed = async {
+        while server.status().await.0 != proto::IrohState::Failed {
+            tokio::task::yield_now().await;
+        }
+    };
+    bounded("the failed start", failed).await;
+    server.the_socket_answers().await;
+    assert_eq!(log.count("iroh does not start"), 1);
+    second.notify_one();
+    server.connect(&laptop).await;
+    assert_eq!(server.starts.load(Ordering::SeqCst), 2);
+    assert_eq!(log.count("iroh does not start"), 1);
+    server.the_socket_answers().await;
+}
+
+#[tokio::test]
+async fn the_hello_holds_the_relays_of_the_server() {
+    let mut setup = Setup::new();
+    let relays = ["https://localhost:1/", "https://localhost:2/"];
+    let relays = relays.map(|relay| relay.parse().unwrap()).to_vec();
+    setup.relays = Relays::Named(relays.clone());
+    let laptop = setup.paired("laptop", Scope::Play);
+    let server = setup.start();
+    let device = server.connect(&laptop).await;
+    assert_eq!(device.hello.reach.relays, relays);
+    assert_eq!(device.hello.reach.endpoint, server.running().await.id());
+    server.the_socket_answers().await;
+}
+
+/// Sends the start of an HTTP/2 connection, and gives the bytes of the answer.
+async fn http2_answer(stream: &mut IrohStream) -> Vec<u8> {
+    let start = b"PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n\0\0\0\x04\0\0\0\0\0";
+    let _ = stream.write_all(start).await;
+    let _ = stream.flush().await;
+    let mut answer = Vec::new();
+    let _ = bounded("the end of the stream", stream.read_to_end(&mut answer)).await;
+    answer
+}
+
+#[tokio::test]
+async fn a_call_over_a_pairing_connection() {
+    let server = Setup::new().start();
+    let (_, _pairing) = server.pair().await;
+    let key = PrivateKey::generate().unwrap();
+    let dialed = server.dial(&key, Protocol::Pairing).await;
+    let mut stream = dialed.stream.unwrap();
+    assert_eq!(http2_answer(&mut stream).await, b"");
+    server.the_socket_answers().await;
+}
+
+#[tokio::test]
+async fn a_call_after_the_yes() {
+    let server = Setup::new().start();
+    let (link, mut pairing) = server.pair().await;
+    let key = PrivateKey::generate().unwrap();
+    let mut stream = server.dial(&key, Protocol::Pairing).await;
+    let device = stream.stream.as_mut().unwrap();
+    let join = FromDevice::Join {
+        token: link.token,
+        name: "laptop".to_owned(),
+    };
+    message::write(device, &join).await.unwrap();
+    let Ok(FromServer::Commit { hash }) = bounded("the hash", message::read(device)).await else {
+        panic!("the server did not take the name");
+    };
+    let code = agree_as_device(device, hash).await.unwrap();
+    let Message::Question(question) = pairing.next().await else {
+        panic!("the server asked no question");
+    };
+    assert_eq!(question.code, code.to_string());
+    let answer = proto::AnswerPairingRequest {
+        id: question.id.clone(),
+        accept: true,
+        ..Default::default()
+    };
+    let host = server.host(proto::DeviceServiceClient::new);
+    host.answer_pairing(answer).await.unwrap();
+    let last = bounded("the yes", message::read::<FromServer, _>(device)).await;
+    assert_eq!(last.unwrap(), FromServer::Paired);
+    let Message::End(end) = pairing.next().await else {
+        panic!("the pairing did not end");
+    };
+    assert_eq!(end.outcome.as_known(), Some(proto::PairingOutcome::Paired));
+
+    assert_eq!(http2_answer(device).await, b"");
+    server.connect(&key).await;
+    server.the_socket_answers().await;
+}
+
+#[tokio::test]
+async fn no_open_pairing_refuses_the_handshake() {
+    let setup = Setup::new();
+    let laptop = setup.paired("laptop", Scope::Play);
+    let server = setup.start();
+    let dialed = server.dial(&laptop, Protocol::Pairing).await;
+    assert!(dialed.stream.is_err());
+    server.the_socket_answers().await;
+}
+
+#[tokio::test]
+async fn a_stop_ends_the_stream_of_a_device() {
+    let setup = Setup::new();
+    let laptop = setup.paired("laptop", Scope::Play);
+    let mut server = setup.start();
+    let device = server.connect(&laptop).await;
+    let view = device.client(proto::ViewServiceClient::new);
+    let mut stream = view
+        .subscribe(proto::SubscribeRequest::default())
+        .await
+        .unwrap();
+    stream.message().await.unwrap().unwrap();
+    server.stop.take().unwrap().send(()).unwrap();
+    bounded("the end of the server", &mut server.task)
+        .await
+        .unwrap();
+    assert_eq!(closed(&device.connection).await, Some(Close::Done));
+}
