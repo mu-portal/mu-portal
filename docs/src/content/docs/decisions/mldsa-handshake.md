@@ -118,7 +118,7 @@ The document that adds ML-DSA to TLS 1.3 is an IETF draft, `draft-ietf-tls-mldsa
 
 ## Source
 
-The spike of issue 652, in pull request 753. The code is `spikes/mldsa-handshake`: `src/lib.rs` holds the TLS configuration and the verifier, and `src/api.rs` holds the server and the transport. The results are in `spikes/mldsa-handshake/results`, with one file for each system. The script `spikes/mldsa-handshake/run.sh` makes each result again:
+The spike of issue 652, in pull request 753. The code is `spikes/mldsa-handshake`: `src/lib.rs` holds the TLS configuration and the verifier, and `src/api.rs` holds the server and the transport. The results are in `spikes/mldsa-handshake/results`, with one file for each system. The script `spikes/mldsa-handshake/run.sh` makes each result again. Run it on the code as merged in pull request 753, because the spike does not run on newer code:
 
 - `run.sh here` runs every check on this machine. The exit status is 1 if a result differs from this page.
 - `run.sh linux` runs the same checks in a Linux container, from the Dockerfile of the spike. `run.sh linux linux/amd64` does it for x86-64.

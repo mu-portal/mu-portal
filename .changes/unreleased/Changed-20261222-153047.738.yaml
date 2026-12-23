@@ -1,3 +1,3 @@
 kind: Changed
-body: The span of an API call has the name of its new service, such as `mu.v1.PlayService/Send`. It also has the attributes `mu.listener` and `mu.scope`, and the span of each call that names a world has `mu.world`.
+body: The span of an API call has the name of its new service, such as `mu.v1.PlayService/Send`. It also has the attributes `mu.listener` and `mu.scope`. The span of an allowed call that names a world has `mu.world`.
 time: 2026-12-22T15:30:47.738132-05:00
