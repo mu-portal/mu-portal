@@ -9,12 +9,15 @@ use std::fs;
 
 mod support;
 
-use support::{repo_file, repo_root};
+use support::{repo_file, repo_root, task_script};
 
 const CHECK_TASKS: [&str; 5] = ["fmt", "lint", "test", "doc", "deny"];
 const AGGREGATE_JOB: &str = "ci-ok";
 const AGGREGATE_ACTION: &str = "re-actors/alls-green@";
 const PULL_REQUEST_JOB: &str = "commits";
+/// The workflow that dist generates. dist writes its own steps and its own release into it, so the
+/// rules for the workflows of the project do not fit.
+const GENERATED_WORKFLOW: &str = "release.yml";
 const DECISION_JOB: &str = "affected";
 const FILTER_ACTION: &str = "dorny/paths-filter@";
 /// The output of the decision job: false only for two answers that are false.
@@ -858,6 +861,11 @@ fn workflow_files() -> Vec<(String, String)> {
     files
 }
 
+fn project_workflows() -> impl Iterator<Item = (String, String)> {
+    let files = workflow_files().into_iter();
+    files.filter(|(name, _)| name != GENERATED_WORKFLOW)
+}
+
 fn workflow_with_step(run: &str) -> String {
     format!("jobs:\n  rust:\n    steps:\n      - run: {run}\n")
 }
@@ -866,7 +874,7 @@ fn workflow_with_step(run: &str) -> String {
 fn ci_steps_are_tasks() {
     let none: Vec<String> = Vec::new();
     let mise = repo_file("mise.toml");
-    for (name, workflow) in workflow_files() {
+    for (name, workflow) in project_workflows() {
         assert_eq!(steps_that_are_not_tasks(&workflow, &mise), none, "{name}");
     }
     assert_eq!(
@@ -895,7 +903,7 @@ fn ci_steps_are_tasks() {
 fn ci_states_no_tool_release() {
     let none: Vec<String> = Vec::new();
     let releases = tool_releases(&repo_file("mise.toml"), &repo_file("rust-toolchain.toml"));
-    for (name, workflow) in workflow_files() {
+    for (name, workflow) in project_workflows() {
         assert_eq!(releases_in_workflow(&workflow, &releases), none, "{name}");
     }
 
@@ -2578,4 +2586,385 @@ fn games_workflow_is_not_required() {
     ] {
         assert_eq!(required_jobs(&ruleset, workflow), ["ci-ok"], "{case}");
     }
+}
+
+const RELEASE_SETTINGS: &str = "dist-workspace.toml";
+const BUILD_SETUP: &str = ".github/build-setup.yml";
+const RELEASE_WORKFLOW: &str = ".github/workflows/release.yml";
+const START_WORKFLOW: &str = ".github/workflows/release-start.yml";
+const VERIFY_WORKFLOW: &str = ".github/workflows/release-verify.yml";
+
+fn release_settings() -> toml::Table {
+    let settings = toml(&repo_file(RELEASE_SETTINGS));
+    settings["dist"].as_table().expect("a table").clone()
+}
+
+#[test]
+fn settings_name_the_archives() {
+    let settings = release_settings();
+    assert_eq!(
+        strings(&settings["targets"]),
+        [
+            "aarch64-apple-darwin",
+            "x86_64-unknown-linux-musl",
+            "aarch64-unknown-linux-musl",
+        ]
+    );
+    assert_eq!(settings["unix-archive"].as_str(), Some(".tar.gz"));
+    assert_eq!(settings["checksum"].as_str(), Some("sha256"));
+    assert_eq!(settings["installers"].as_array().map(Vec::len), Some(0));
+    let package = toml(&repo_file("crates/mu-cli/dist.toml"));
+    assert_eq!(package["package"]["name"].as_str(), Some("mu-portal"));
+}
+
+#[test]
+fn lint_release_compares_the_workflow_with_the_settings() {
+    let commands = commands_of(&repo_file("mise.toml"), "lint:release");
+    assert_eq!(commands, ["dist generate --check"]);
+    // This setting turns the comparison off.
+    assert!(!release_settings().contains_key("allow-dirty"));
+}
+
+#[test]
+fn a_hook_step_checks_the_release_workflow() {
+    let hk_pkl = repo_file("hk.pkl");
+    let (steps, _) = hk_pkl.split_once("\nhooks {").expect("the hooks");
+    let step = hook_block(steps, "release");
+    assert!(step.contains("check = \"mise run lint:release\""), "{step}");
+    for path in [
+        RELEASE_SETTINGS,
+        "crates/mu-cli/dist.toml",
+        BUILD_SETUP,
+        RELEASE_WORKFLOW,
+    ] {
+        assert!(step.contains(&format!("\"{path}\"")), "{path}: {step}");
+    }
+}
+
+#[test]
+fn one_release_of_dist() {
+    let mise = toml(&repo_file("mise.toml"));
+    assert_eq!(
+        release_settings()["cargo-dist-version"],
+        mise["tools"]["cargo-dist"]
+    );
+}
+
+#[test]
+fn the_button_starts_a_dry_run_by_default() {
+    let workflow = yaml(&repo_file(RELEASE_WORKFLOW));
+    let on = workflow["on"].as_object().expect("the triggers");
+    assert_eq!(on.keys().collect::<Vec<_>>(), ["workflow_dispatch"]);
+    let tag = &on["workflow_dispatch"]["inputs"]["tag"];
+    assert_eq!(tag["default"], "dry-run");
+}
+
+/// The macOS machine of the project.
+const MACOS_MACHINE: &str = "seattle-macos";
+
+#[test]
+fn the_runners_of_a_release() {
+    let settings = release_settings();
+    let custom = settings["github-custom-runners"]
+        .as_table()
+        .expect("a table");
+    let mut runners = Vec::new();
+    for target in strings(&settings["targets"]).into_iter().chain(["global"]) {
+        let runner = &custom[target];
+        let runner = runner.get("runner").unwrap_or(runner);
+        runners.push((target.to_owned(), runner.as_str().expect("a runner")));
+    }
+
+    let workflows = [RELEASE_WORKFLOW, START_WORKFLOW, VERIFY_WORKFLOW].map(|path| {
+        let workflow = yaml(&repo_file(path));
+        (path, workflow)
+    });
+    for (path, workflow) in &workflows {
+        for (id, job) in jobs(workflow) {
+            match job["runs-on"].as_str() {
+                // The matrix of release.yml comes from the settings.
+                Some("${{ matrix.runner }}") if *path == RELEASE_WORKFLOW => {}
+                Some("${{ matrix.runner }}") => {
+                    let entries = job["strategy"]["matrix"]["include"].as_array();
+                    for entry in entries.expect("the entries of the matrix") {
+                        let field = |name: &str| entry[name].as_str().expect("a text");
+                        runners.push((field("target").to_owned(), field("runner")));
+                    }
+                }
+                Some(runner) => runners.push((id.to_owned(), runner)),
+                None => assert!(job["uses"].is_string(), "{path}: {id} has no runner"),
+            }
+        }
+    }
+
+    for (name, runner) in runners {
+        if name == "aarch64-apple-darwin" {
+            assert_eq!(runner, MACOS_MACHINE);
+        } else {
+            let hosted = runner.starts_with("ubuntu-") && !runner.contains("${{");
+            assert!(hosted, "{name}: {runner}");
+        }
+    }
+}
+
+#[test]
+fn the_permissions_of_a_release() {
+    let read = serde_json::json!({ "contents": "read", "checks": "read" });
+    let verify = yaml(&repo_file(VERIFY_WORKFLOW));
+    assert_eq!(verify["permissions"], read);
+    let start = yaml(&repo_file(START_WORKFLOW));
+    assert_eq!(
+        start["permissions"],
+        serde_json::json!({ "actions": "write", "checks": "read", "contents": "read" })
+    );
+    for workflow in [&verify, &start] {
+        for (id, job) in jobs(workflow) {
+            assert!(job["permissions"].is_null(), "{id} has its own permissions");
+        }
+    }
+    let settings = release_settings();
+    let given = serde_json::to_value(&settings["github-custom-job-permissions"]).expect("JSON");
+    assert_eq!(given, serde_json::json!({ "release-verify": read }));
+}
+
+/// Each `uses` in a workflow or in a list of steps.
+fn uses_in(value: &Json) -> Vec<&str> {
+    match value {
+        Json::Object(fields) => {
+            let own = fields.get("uses").and_then(Json::as_str);
+            own.into_iter()
+                .chain(fields.values().flat_map(uses_in))
+                .collect()
+        }
+        Json::Array(items) => items.iter().flat_map(uses_in).collect(),
+        _ => Vec::new(),
+    }
+}
+
+#[test]
+fn each_action_of_a_release_has_a_commit() {
+    for path in [
+        RELEASE_WORKFLOW,
+        START_WORKFLOW,
+        VERIFY_WORKFLOW,
+        BUILD_SETUP,
+    ] {
+        let text = yaml(&repo_file(path));
+        let uses = uses_in(&text);
+        assert!(!uses.is_empty(), "{path} uses an action");
+        for used in uses {
+            // dist writes `$/` for the root of the repository.
+            let holds = match used.strip_prefix("$/") {
+                Some(file) => repo_root().join(file).exists(),
+                None => used.split_once('@').is_some_and(|(_, at)| is_commit(at)),
+            };
+            assert!(holds, "{path}: {used}");
+        }
+    }
+}
+
+/// The match strings of the two managers of the release settings. Each action has a line of the
+/// form `"<action>" = "<commit>" # v<release>`.
+const DIST_MATCH: &str = r#"cargo-dist-version = "(?<currentValue>[0-9.]+)""#;
+const ACTION_MATCH: &str =
+    r#""(?<depName>[^"/]+/[^"/]+)" = "(?<currentDigest>[0-9a-f]{40})" # (?<currentValue>v[0-9.]+)"#;
+
+#[test]
+fn renovate_reads_the_release_settings() {
+    let renovate: Json = serde_json::from_str(&repo_file("renovate.json")).expect("JSON");
+    let managers: Vec<(&str, &str)> = managers_of(&renovate, r"dist-workspace\.toml")
+        .map(|manager| {
+            (
+                manager["datasourceTemplate"].as_str().expect("a source"),
+                manager["matchStrings"][0].as_str().expect("a match string"),
+            )
+        })
+        .collect();
+    assert_eq!(
+        managers,
+        [
+            ("github-releases", DIST_MATCH),
+            ("github-tags", ACTION_MATCH)
+        ]
+    );
+    // An action with no release after it is one that Renovate does not see.
+    let settings = repo_file(RELEASE_SETTINGS);
+    let (_, actions) = settings
+        .split_once("[dist.github-action-commits]\n")
+        .expect("the actions");
+    for line in actions.lines() {
+        let release = line.split_once("\" # v").map(|(_, release)| release);
+        assert!(
+            release.is_some_and(|release| release.starts_with(|c: char| c.is_ascii_digit())),
+            "{line}"
+        );
+    }
+
+    assert_eq!(
+        renovate["github-actions"]["managerFilePatterns"],
+        serde_json::json!([r"/^\.github/build-setup\.yml$/"])
+    );
+    let ignored = renovate["ignorePaths"].as_array().expect("a list");
+    assert!(ignored.iter().any(|path| path == RELEASE_WORKFLOW));
+}
+
+#[test]
+fn the_gate_asks_for_the_required_check() {
+    let ruleset: Json = serde_json::from_str(&repo_file(".github/rulesets/main.json"))
+        .expect("the ruleset is JSON");
+    let contexts = required_contexts(&ruleset);
+    let script = task_script("release:gate");
+    let (_, rest) = script.split_once("check_name=").expect("a check");
+    let (check, _) = rest.split_once('&').expect("the end of the name");
+    assert_eq!(contexts, [check]);
+}
+
+#[test]
+fn each_target_has_one_run() {
+    let workflow = yaml(&repo_file(VERIFY_WORKFLOW));
+    let entries = workflow["jobs"]["run"]["strategy"]["matrix"]["include"].as_array();
+    let mut runs: Vec<&str> = entries
+        .expect("the entries of the matrix")
+        .iter()
+        .filter_map(|entry| entry["target"].as_str())
+        .collect();
+    runs.sort_unstable();
+    let settings = release_settings();
+    let mut targets = strings(&settings["targets"]);
+    targets.sort_unstable();
+    assert_eq!(runs, targets);
+}
+
+#[test]
+fn the_gate_runs_two_times() {
+    let start = task_of(&repo_file("mise.toml"), "release:start").expect("the task");
+    assert_eq!(strings(&start["depends"]), ["release:gate"]);
+    let workflow = yaml(&repo_file(VERIFY_WORKFLOW));
+    // The gate lets a dry run through, so a wrong value here turns it off for the button.
+    assert_eq!(
+        env_of(&workflow, "gate", "release:gate"),
+        serde_json::json!({
+            "GH_TOKEN": "${{ github.token }}",
+            "RELEASE_TAG": "${{ github.event.inputs.tag }}",
+            "RELEASE_COMMIT": "${{ github.sha }}",
+        })
+    );
+    // The tag can move while the binaries run.
+    assert_eq!(workflow["jobs"]["gate"]["needs"], "run");
+}
+
+/// The variables of the step of the job `id` that runs `task`.
+fn env_of(workflow: &Json, id: &str, task: &str) -> Json {
+    let steps = workflow["jobs"][id]["steps"].as_array();
+    let run = format!("mise run {task}");
+    let step = steps
+        .expect("the steps")
+        .iter()
+        .find(|step| step["run"] == run.as_str());
+    step.expect("a step with the task")["env"].clone()
+}
+
+#[test]
+fn a_run_gets_the_facts_of_the_release() {
+    let workflow = yaml(&repo_file(VERIFY_WORKFLOW));
+    assert_eq!(
+        env_of(&workflow, "run", "release:verify"),
+        serde_json::json!({
+            "RELEASE_TARGET": "${{ matrix.target }}",
+            "RELEASE_COMMIT": "${{ github.sha }}",
+            "RELEASE_VERSION": "${{ fromJson(inputs.plan).announcement_tag }}",
+        })
+    );
+}
+
+/// dist publishes after a failed job of the kind `plan-jobs`, and after a skipped job of each kind.
+#[test]
+fn the_publishing_waits_for_the_checks() {
+    let settings = release_settings();
+    assert!(!settings.contains_key("plan-jobs"));
+    let waits = strings(&settings["global-artifacts-jobs"]);
+    assert_eq!(waits, ["./release-verify"]);
+    let generated = yaml(&repo_file(RELEASE_WORKFLOW));
+    let host = &generated["jobs"]["host"];
+    let needs = host["needs"].as_array().expect("the jobs before it");
+    assert!(needs.iter().any(|job| job == "custom-release-verify"));
+    let condition = host["if"].as_str().expect("a condition");
+    let result = "(needs.custom-release-verify.result == 'skipped' || needs.custom-release-verify.result == 'success')";
+    assert!(
+        condition.contains(&format!("&& {result} &&")),
+        "{condition}"
+    );
+
+    let workflow = yaml(&repo_file(VERIFY_WORKFLOW));
+    for (id, job) in jobs(&workflow) {
+        let steps = job["steps"].as_array().expect("the steps");
+        for value in std::iter::once(job).chain(steps) {
+            for key in ["if", "continue-on-error"] {
+                assert!(value[key].is_null(), "{id} has {key}");
+            }
+        }
+    }
+}
+
+#[test]
+fn start_workflow_is_not_required() {
+    let none: Vec<String> = Vec::new();
+    let ruleset = repo_file(".github/rulesets/main.json");
+    assert_eq!(required_jobs(&ruleset, &repo_file(START_WORKFLOW)), none);
+}
+
+#[test]
+fn a_version_tag_starts_a_release() {
+    let workflow = yaml(&repo_file(START_WORKFLOW));
+    assert_eq!(
+        workflow["on"]["push"],
+        serde_json::json!({ "tags": ["v*"] })
+    );
+}
+
+#[test]
+fn a_release_file_starts_a_dry_run() {
+    let workflow = yaml(&repo_file(START_WORKFLOW));
+    let paths: Vec<&str> = workflow["on"]["pull_request"]["paths"]
+        .as_array()
+        .expect("the paths")
+        .iter()
+        .filter_map(Json::as_str)
+        .collect();
+    let expected = [
+        RELEASE_SETTINGS,
+        "crates/mu-cli/dist.toml",
+        "crates/mu-cli/build.rs",
+        "crates/mu-cli/build/**",
+        ".cargo/config.toml",
+        BUILD_SETUP,
+        ".github/workflows/release*.yml",
+        "rust-toolchain.toml",
+        "mise.toml",
+    ];
+    assert_eq!(paths, expected);
+    // Each path names a file or a directory of the repository, so the filter can match.
+    for path in expected.iter().filter(|path| !path.contains("release*")) {
+        let file = path.trim_end_matches("/**");
+        assert!(repo_root().join(file).exists(), "{path} names no file");
+    }
+}
+
+#[test]
+fn a_pull_request_is_a_dry_run() {
+    let workflow = yaml(&repo_file(START_WORKFLOW));
+    let job = &workflow["jobs"]["start"];
+    assert_eq!(
+        env_of(&workflow, "start", "release:start"),
+        serde_json::json!({
+            "GH_TOKEN": "${{ github.token }}",
+            "RELEASE_TAG": "${{ github.event_name == 'push' && github.ref_name || 'dry-run' }}",
+            "RELEASE_REF": "${{ github.event_name == 'push' && github.ref_name || github.head_ref }}",
+            "RELEASE_COMMIT": "${{ github.event_name == 'push' && github.sha || github.event.pull_request.head.sha }}",
+        })
+    );
+    assert_eq!(
+        job["if"],
+        "github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository"
+    );
 }

@@ -1,0 +1,3 @@
+# dist needs a profile with this name. It is the release profile with no change.
+[profile.dist]
+inherits = "release"

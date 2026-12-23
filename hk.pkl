@@ -33,6 +33,16 @@ steps {
         glob = ".github/workflows/*.{yml,yaml}"
         check = "mise run lint:actions"
     }
+    // dist generates the workflow, so a change of its settings needs a new one.
+    ["release"] {
+        glob = List(
+            "dist-workspace.toml",
+            "crates/mu-cli/dist.toml",
+            ".github/build-setup.yml",
+            ".github/workflows/release.yml"
+        )
+        check = "mise run lint:release"
+    }
     ["changes"] {
         glob = List(".changie.yaml", "CHANGELOG.md", ".changes/**")
         check = "mise run lint:changes"

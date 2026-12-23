@@ -1,0 +1,12 @@
+# The macOS machine of the project. A label that is in no list is a mistake.
+self-hosted-runner:
+  labels:
+    - seattle-macos
+
+# dist generates release.yml, so nobody corrects it by hand. actionlint does not know the form `$/`
+# that dist writes for a path. Each other workflow gets every check.
+paths:
+  .github/workflows/release.yml:
+    ignore:
+      - shellcheck reported issue
+      - reusable workflow call .+ is not following the format

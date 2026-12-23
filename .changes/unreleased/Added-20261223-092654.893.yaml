@@ -1,0 +1,3 @@
+kind: Added
+body: A release on GitHub holds a binary of mu for macOS on Apple silicon and for Linux on x86-64 and arm64, each in an archive with a checksum. The Linux binary is static, so it runs on each distribution.
+time: 2026-12-23T09:26:54.893088-05:00

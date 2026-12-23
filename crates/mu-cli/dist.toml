@@ -1,0 +1,7 @@
+# Each archive of a release starts with this name. Without it, the name is the one of the crate.
+[package]
+name = "mu-portal"
+
+# dist skips a crate with `publish = false`, unless this value is true.
+[dist]
+dist = true

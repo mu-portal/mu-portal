@@ -1,0 +1,48 @@
+name: Start a release
+
+# dist starts from a tag or from the button, and not from both. So release.yml has the button, and
+# this workflow presses it for a pushed tag. For a pull request that changes a file of the release,
+# it starts a dry run, which publishes nothing.
+# The ruleset of main must not require this workflow, because a pull request that changes none of
+# these files never runs it.
+on:
+  push:
+    tags: ["v*"]
+  pull_request:
+    paths:
+      - dist-workspace.toml
+      - crates/mu-cli/dist.toml
+      - crates/mu-cli/build.rs
+      - crates/mu-cli/build/**
+      - .cargo/config.toml
+      - .github/build-setup.yml
+      - .github/workflows/release*.yml
+      - rust-toolchain.toml
+      - mise.toml
+
+permissions:
+  actions: write
+  checks: read
+  contents: read
+
+env:
+  # The task needs only the shell and tools of the runner.
+  MISE_TASK_RUN_AUTO_INSTALL: "false"
+
+jobs:
+  start:
+    name: start
+    # The token of a pull request from a fork cannot start a workflow.
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+        with:
+          install: false
+      - run: mise run release:start
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.event_name == 'push' && github.ref_name || 'dry-run' }}
+          RELEASE_REF: ${{ github.event_name == 'push' && github.ref_name || github.head_ref }}
+          RELEASE_COMMIT: ${{ github.event_name == 'push' && github.sha || github.event.pull_request.head.sha }}
