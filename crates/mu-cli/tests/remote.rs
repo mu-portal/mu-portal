@@ -8,8 +8,10 @@ use mu_server::devices::store::DeviceFile;
 use rustix::process::Signal;
 
 use support::pairing::{Device, config_in, device_file, host, on, on_host_dir, paired_with};
+use support::presence::{game_says, wait_position, wait_tabs, wait_text};
 use support::process::{
-    Answers, BOUND, PtyClient, ServerBuilder, ServerProcess, restart, wait_until,
+    Answers, BOUND, PtyClient, ServerBuilder, ServerProcess, Session, TWO_WORLDS, restart,
+    wait_until,
 };
 use support::{ConfigDir, fails_naming, game_file, stderr, stdout};
 
@@ -247,4 +249,46 @@ async fn a_restart_with_no_relay() {
     })
     .await;
     ok(&device.mu(&["config", "show"]).await);
+}
+
+/// A server with two worlds, a client on its socket and a client on a device that paired with
+/// `args`. Both have the current world `alpha/aria`, and show the mark of `beta/bryn`.
+async fn two_marks(args: &[&str]) -> (Session, PtyClient, PtyClient, Device) {
+    let server = host().fake_worlds(TWO_WORLDS).start().await;
+    let device = Device::new();
+    paired_with(&server, &device, "laptop", args).await;
+    let on_host = PtyClient::start(server.socket(), server.dir().path());
+    let paired = client_on(&device).await;
+    for client in [&on_host, &paired] {
+        wait_tabs(client, "[alpha/aria] beta/bryn*").await;
+    }
+    (Session::on(server), on_host, paired, device)
+}
+
+const ALT_RIGHT: &[u8] = b"\x1b[1;3C";
+
+#[tokio::test]
+async fn a_paired_client_clears_the_mark_on_the_host() {
+    let (_session, on_host, mut paired, _device) = two_marks(&[]).await;
+    paired.send(ALT_RIGHT);
+    wait_tabs(&on_host, "[alpha/aria] beta/bryn").await;
+}
+
+#[tokio::test]
+async fn a_client_with_the_scope_read_clears_nothing() {
+    let (mut session, on_host, mut paired, _device) = two_marks(&["--scope", "read"]).await;
+    paired.send(ALT_RIGHT);
+    wait_tabs(&paired, "alpha/aria [beta/bryn]").await;
+    // A client reports at most one time each second. So the second report of the client on the
+    // host comes after each report that the paired client could make of its change.
+    let server = session.server.client();
+    for text in ["one", "two", "three"] {
+        let seq = game_says(&mut session, "alpha/aria", text).await;
+        wait_position(&server, "alpha/aria", "main", seq).await;
+    }
+    wait_text(&on_host, "You say, \"three\"").await;
+    wait_tabs(&on_host, "[alpha/aria] beta/bryn*").await;
+    let devices = server.list_devices().await.unwrap();
+    let laptop = devices.iter().find(|device| device.name == "laptop");
+    assert!(!laptop.unwrap().attached);
 }

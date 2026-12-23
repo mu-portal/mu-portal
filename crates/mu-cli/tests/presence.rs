@@ -1,16 +1,14 @@
 //! The scenarios of the presence on the built binary: several screens of one person.
 
-use futures::StreamExt as _;
 use mu_client::PortalClient;
 
+use support::presence::{game_says, position, wait_position, wait_tabs, wait_text};
 use support::process::{
     Answers, BOUND, PtyClient, ServerBuilder, Session, TWO_WORLDS, greeting, wait_until,
 };
 use support::{BARE, ConfigDir, layout_file, rule};
 
 mod support;
-
-use support::SendText as _;
 
 const ALT_RIGHT: &[u8] = b"\x1b[1;3C";
 const ALT_LEFT: &[u8] = b"\x1b[1;3D";
@@ -60,53 +58,11 @@ async fn two_screens(config: &ConfigDir) -> (Session, PtyClient, PtyClient) {
     (session, desk, laptop)
 }
 
-/// Waits until the top row of `client` is `tabs`.
-async fn wait_tabs(client: &PtyClient, tabs: &str) {
-    let what = format!("top row {tabs}");
-    client.wait_top(&what, |top| top.trim_end() == tabs).await;
-}
-
-/// Waits until a row of `client` holds `text`.
-async fn wait_text(client: &PtyClient, text: &str) {
-    client
-        .wait_rows(text, |rows| rows.iter().any(|row| row.contains(text)))
-        .await;
-}
-
 /// Types `text` into the editor of `client`, and waits until it shows. So the client read each
 /// byte that came before it.
 async fn type_in(client: &mut PtyClient, text: &str) {
     client.send(text.as_bytes());
     wait_text(client, text).await;
-}
-
-/// The number of the line `text` that the game of `world` gives now.
-async fn game_says(session: &mut Session, world: &str, text: &str) -> u64 {
-    let client = session.server.client();
-    client.send_text(world, text).await.unwrap();
-    let line = format!("You say, \"{text}\"");
-    session.line(world, &line).await.seq
-}
-
-/// The read position of the person in `stream` of `alpha/aria`, or 0 with none.
-async fn position(client: &PortalClient, stream: &str) -> u64 {
-    let mut answers = Box::pin(client.presence());
-    let answer = wait_until(BOUND, "the presence", answers.next()).await;
-    let positions = answer.expect("a first answer").positions;
-    positions
-        .iter()
-        .find(|position| position.world == "alpha/aria" && position.stream == stream)
-        .map_or(0, |position| position.seq)
-}
-
-/// Waits until the person saw the event `seq` of `stream` of `alpha/aria`.
-async fn wait_position(client: &PortalClient, stream: &str, seq: u64) {
-    wait_until(BOUND, format_args!("position {seq} of {stream}"), async {
-        while position(client, stream).await < seq {
-            tokio::task::yield_now().await;
-        }
-    })
-    .await;
 }
 
 /// Waits until the server has `world` as the current world of `device`. The report with it holds
@@ -172,10 +128,10 @@ async fn a_window_with_no_focus_leaves_the_mark() {
     desk.send(ALT_RIGHT);
     let server = session.server.client();
     wait_current(&server, "desk", "beta/bryn").await;
-    assert!(position(&server, "main").await < seq);
+    assert!(position(&server, "alpha/aria", "main").await < seq);
     desk.send(ALT_LEFT);
     wait_current(&server, "desk", "alpha/aria").await;
-    assert!(position(&server, "main").await < seq);
+    assert!(position(&server, "alpha/aria", "main").await < seq);
     desk.send(FOCUS_IN);
     wait_tabs(&laptop, "alpha/aria [beta/bryn]").await;
 }
@@ -184,7 +140,7 @@ async fn a_window_with_no_focus_leaves_the_mark() {
 async fn a_terminal_that_reports_nothing() {
     let (mut session, _desk, laptop) = two_screens(&ConfigDir::empty()).await;
     let seq = game_says(&mut session, "alpha/aria", "hello").await;
-    wait_position(&session.server.client(), "main", seq).await;
+    wait_position(&session.server.client(), "alpha/aria", "main", seq).await;
     // The laptop has the line of alpha/aria when it shows the next one.
     game_says(&mut session, "beta/bryn", "next").await;
     wait_text(&laptop, "You say, \"next\"").await;
@@ -224,8 +180,8 @@ async fn a_scrolled_pane_leaves_the_mark() {
     // The pane of chat shows this line, so the client has the line of main too.
     let chat = game_says(&mut session, "alpha/aria", "[ooc] hi").await;
     let server = session.server.client();
-    wait_position(&server, "chat", chat).await;
-    assert!(position(&server, "main").await < seq);
+    wait_position(&server, "alpha/aria", "chat", chat).await;
+    assert!(position(&server, "alpha/aria", "main").await < seq);
     wait_tabs(&laptop, "alpha/aria* [beta/bryn]").await;
     for _ in 0..2 {
         desk.send(PAGE_DOWN);
@@ -246,8 +202,8 @@ async fn a_pane_behind_another_one() {
     let chat = game_says(&mut session, "alpha/aria", "[ooc] hi").await;
     let seq = game_says(&mut session, "alpha/aria", "hello").await;
     let server = session.server.client();
-    wait_position(&server, "main", seq).await;
-    assert!(position(&server, "chat").await < chat);
+    wait_position(&server, "alpha/aria", "main", seq).await;
+    assert!(position(&server, "alpha/aria", "chat").await < chat);
     wait_tabs(&laptop, "alpha/aria* [beta/bryn]").await;
     // The draft goes first, because the editor takes the command.
     desk.send(b"\x15/pane-next\r");
