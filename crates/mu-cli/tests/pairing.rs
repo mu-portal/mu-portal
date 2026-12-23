@@ -6,7 +6,6 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use data_encoding::{BASE32_NOPAD, BASE64_NOPAD, BASE64URL_NOPAD, HEXLOWER, HEXUPPER};
-use futures::StreamExt as _;
 use iroh::Endpoint;
 use iroh::endpoint::{Connection, RecvStream, SendStream};
 use mu_identity::code::agree_as_device;
@@ -26,6 +25,7 @@ use support::pairing::{
     Device, NO_RELAYS, Verb, agree, device_file, devices, digits, has_mode, host, host_with,
     iroh_becomes, iroh_of, join, joined_host, on, on_host_dir, open_pairing, paired_with,
 };
+use support::presence::{attach, left};
 use support::process::{
     BOUND, PtyVerb, Reaper, ServerBuilder, ServerProcess, restart, server_url, wait_until,
 };
@@ -35,7 +35,7 @@ use support::{ConfigDir, fails_naming, mu, mu_stdin, stderr, stdout};
 mod collector;
 mod support;
 
-const NO_DEVICES: &str = "no paired devices\n";
+const NO_DEVICES: &str = "no devices\n";
 
 /// The line of `mu device list` for `name`, in its columns.
 async fn row(server: &ServerProcess, name: &str) -> Vec<String> {
@@ -450,30 +450,50 @@ async fn leave_names_the_known_servers() {
     assert_eq!(device.server_names(), ["desk"]);
 }
 
-/// Waits until `mu device list` shows `state` for `name`.
-async fn becomes(server: &ServerProcess, name: &str, state: &str) {
-    wait_until(BOUND, format_args!("{name} {state}"), async {
-        while row(server, name).await[3] != state {}
-    })
-    .await;
+#[tokio::test]
+async fn a_list_shows_a_connected_device() {
+    let server = host().fake_worlds(&["alpha/aria"]).start().await;
+    let device = Device::new();
+    paired_with(&server, &device, "laptop", &[]).await;
+    let _attached = attach(device.client(), &server.client(), "laptop").await;
+    let row = row(&server, "laptop").await;
+    assert_eq!(row[1], "play");
+    let days: Vec<&str> = row[2].split('-').collect();
+    assert_eq!(days.len(), 3, "{row:?}");
+    assert_eq!(row[3..5], ["attached", "alpha/aria"]);
+    assert_eq!(row[5].len(), 16, "{row:?}");
 }
 
 #[tokio::test]
-async fn a_list_shows_a_connected_device() {
-    let builder = host().fake_worlds(&["alpha/aria"]);
+async fn a_list_shows_a_client_on_the_host() {
+    let builder = ServerBuilder::new().fake_worlds(&["alpha/aria"]);
     let server = builder.start().await;
-    let device = Device::new();
-    paired_with(&server, &device, "laptop", &[]).await;
-    becomes(&server, "laptop", "not connected").await;
-    let client = device.client();
-    let mut events = Box::pin(client.events(None));
-    wait_until(BOUND, "an event", events.next()).await.unwrap();
-    let row = row(&server, "laptop").await;
-    assert_eq!(row[1], "play");
-    assert_eq!(row[3], "connected");
-    let days: Vec<&str> = row[2].split('-').collect();
-    assert_eq!(days.len(), 3, "{row:?}");
-    assert_eq!(row[4].len(), 16, "{row:?}");
+    left(&server.client(), "desk").await;
+    let row = row(&server, "desk").await;
+    assert_eq!(row[1..3], ["host", "-"]);
+    let last = row[3].strip_prefix("last used ").expect("a last use");
+    jiff::civil::DateTime::strptime("%Y-%m-%d %H:%M", last).expect("a date and a time");
+    assert_eq!(row[4..], ["alpha/aria", "-"]);
+}
+
+#[tokio::test]
+async fn a_device_that_never_attached() {
+    let (server, device) = joined_host(&[]).await;
+    let output = device.mu(&["world", "list"]).await;
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert_eq!(row(&server, "laptop").await[3..5], ["not attached", "-"]);
+}
+
+#[tokio::test]
+async fn one_name_gives_two_lines() {
+    let (server, _device) = joined_host(&[]).await;
+    left(&server.client(), "laptop").await;
+    let text = devices(&server).await;
+    let starts: Vec<Vec<&str>> = text
+        .lines()
+        .map(|line| line.split_whitespace().take(2).collect())
+        .collect();
+    assert_eq!(starts, [["laptop", "play"], ["laptop", "host"]]);
 }
 
 #[tokio::test]

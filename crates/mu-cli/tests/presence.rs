@@ -2,11 +2,13 @@
 
 use mu_client::PortalClient;
 
-use support::presence::{game_says, position, wait_position, wait_tabs, wait_text};
+use support::pairing::{Verb, joined_host, on};
+use support::presence::{attach, game_says, left, position, wait_position, wait_tabs, wait_text};
 use support::process::{
-    Answers, BOUND, PtyClient, ServerBuilder, Session, TWO_WORLDS, greeting, wait_until,
+    Answers, BOUND, PtyClient, ServerBuilder, ServerProcess, Session, TWO_WORLDS, greeting,
+    server_url, wait_until,
 };
-use support::{BARE, ConfigDir, layout_file, rule};
+use support::{BARE, ConfigDir, layout_file, rule, stderr, stdout};
 
 mod support;
 
@@ -209,4 +211,165 @@ async fn a_pane_behind_another_one() {
     desk.send(b"\x15/pane-next\r");
     wait_text(&desk, "[ooc] hi").await;
     wait_tabs(&laptop, "alpha/aria [beta/bryn]").await;
+}
+
+/// A server, and a client of it, after the clients `devices` on the host left.
+async fn server_with(devices: &[&str]) -> (ServerProcess, PortalClient) {
+    let server = ServerBuilder::new().start().await;
+    let client = server.client();
+    for device in devices {
+        left(&client, device).await;
+    }
+    (server, client)
+}
+
+/// The names of the records on the server of `client`.
+async fn names(client: &PortalClient) -> Vec<String> {
+    let devices = client.list_devices().await.unwrap();
+    devices.into_iter().map(|device| device.name).collect()
+}
+
+/// Runs `mu device forget <args>` on `server`, asserts the exit status `code`, and gives stdout
+/// and stderr.
+async fn forget(server: &ServerProcess, args: &[&str], code: i32) -> (String, String) {
+    let output = on(server, &[&["device", "forget"], args].concat()).await;
+    let texts = (stdout(&output), stderr(&output));
+    assert_eq!(output.status.code(), Some(code), "{texts:?}");
+    texts
+}
+
+/// Starts `mu device forget <args>` on `server`.
+fn asked(server: &ServerProcess, args: &[&str]) -> Verb {
+    let url = server_url(server.socket());
+    let start = ["device", "forget", "--server", &url];
+    Verb::start(&[&start, args].concat(), &[])
+}
+
+#[tokio::test]
+async fn forget_with_a_pattern() {
+    let (server, client) = server_with(&["desk", "test-1", "test-2"]).await;
+    let (out, err) = forget(&server, &["test-*", "--yes"], 0).await;
+    assert_eq!(out, "test-1: forgotten\ntest-2: forgotten\n");
+    assert_eq!(err, "");
+    assert_eq!(names(&client).await, ["desk"]);
+}
+
+#[tokio::test]
+async fn forget_with_a_question_mark() {
+    let (server, client) = server_with(&["test-1", "test-10"]).await;
+    let (out, _) = forget(&server, &["test-?", "--yes"], 0).await;
+    assert_eq!(out, "test-1: forgotten\n");
+    assert_eq!(names(&client).await, ["test-10"]);
+}
+
+#[tokio::test]
+async fn forget_with_a_bad_pattern() {
+    let (server, client) = server_with(&["test-1"]).await;
+    let (_, err) = forget(&server, &["test-1", "Test*", "--yes"], 2).await;
+    assert!(err.contains("Test*"), "{err}");
+    assert_eq!(names(&client).await, ["test-1"]);
+}
+
+#[tokio::test]
+async fn forget_each_client_of_the_host() {
+    let (server, _device) = joined_host(&[]).await;
+    let client = server.client();
+    left(&client, "test-1").await;
+    let _desk = attach(client.clone(), &client, "desk").await;
+    let (out, err) = forget(&server, &["--all", "--yes"], 0).await;
+    assert_eq!((&*out, &*err), ("test-1: forgotten\n", ""));
+    assert_eq!(names(&client).await, ["desk", "laptop"]);
+}
+
+#[tokio::test]
+async fn forget_needs_a_pattern_or_all() {
+    let (server, client) = server_with(&["test-1"]).await;
+    forget(&server, &["--yes"], 2).await;
+    assert_eq!(names(&client).await, ["test-1"]);
+}
+
+#[tokio::test]
+async fn forget_takes_no_pattern_with_all() {
+    let (server, client) = server_with(&["test-1"]).await;
+    forget(&server, &["test-*", "--all", "--yes"], 2).await;
+    assert_eq!(names(&client).await, ["test-1"]);
+}
+
+#[tokio::test]
+async fn a_no_forgets_nothing() {
+    let (server, client) = server_with(&["test-1"]).await;
+    let mut verb = asked(&server, &["test-1"]);
+    verb.err("test-1  last used ").await;
+    verb.answer("n").await;
+    let text = verb.fails().await;
+    assert!(text.contains("Forget this device? [y/N]"), "{text}");
+    assert_eq!(names(&client).await, ["test-1"]);
+}
+
+#[tokio::test]
+async fn the_end_of_stdin_forgets_nothing() {
+    let (server, client) = server_with(&["test-1"]).await;
+    let mut verb = asked(&server, &["test-1"]);
+    verb.end_stdin();
+    verb.fails().await;
+    assert_eq!(names(&client).await, ["test-1"]);
+}
+
+#[tokio::test]
+async fn a_yes_forgets_the_matches() {
+    let (server, client) = server_with(&["test-1", "test-2"]).await;
+    let mut verb = asked(&server, &["test-*"]);
+    verb.answer("y").await;
+    let (code, text) = verb.exit().await;
+    assert_eq!(code, Some(0), "{text}");
+    assert!(text.contains("Forget these 2 devices? [y/N]"), "{text}");
+    assert!(names(&client).await.is_empty());
+}
+
+#[tokio::test]
+async fn forget_of_an_attached_client() {
+    let (server, client) = server_with(&[]).await;
+    let _desk = attach(client.clone(), &client, "desk").await;
+    let (out, err) = forget(&server, &["desk", "--yes"], 1).await;
+    assert_eq!(out, "");
+    assert!(err.contains("desk") && err.contains("attached"), "{err}");
+    assert_eq!(names(&client).await, ["desk"]);
+}
+
+#[tokio::test]
+async fn forget_names_a_paired_device() {
+    let (server, _device) = joined_host(&[]).await;
+    let (out, err) = forget(&server, &["laptop", "--yes"], 1).await;
+    assert_eq!(out, "");
+    assert!(err.contains("mu device revoke laptop"), "{err}");
+}
+
+#[tokio::test]
+async fn forget_of_an_unknown_name() {
+    let (server, _client) = server_with(&["desk"]).await;
+    let (out, err) = forget(&server, &["attic", "--yes"], 1).await;
+    assert_eq!(out, "");
+    assert!(err.contains("attic"), "{err}");
+}
+
+#[tokio::test]
+async fn one_match_goes_and_one_stays() {
+    let (server, client) = server_with(&["test-1"]).await;
+    let _desk = attach(client.clone(), &client, "desk").await;
+    let (out, err) = forget(&server, &["test-*", "desk", "--yes"], 1).await;
+    assert_eq!(out, "test-1: forgotten\n");
+    assert!(err.contains("desk") && err.contains("attached"), "{err}");
+    assert_eq!(names(&client).await, ["desk"]);
+}
+
+#[tokio::test]
+async fn a_client_attaches_during_the_question() {
+    let (server, client) = server_with(&["test-1"]).await;
+    let mut verb = asked(&server, &["test-1"]);
+    verb.err("test-1  last used ").await;
+    let _attached = attach(client.clone(), &client, "test-1").await;
+    verb.answer("y").await;
+    let text = verb.fails().await;
+    assert!(text.contains("test-1: a client is attached"), "{text}");
+    assert_eq!(names(&client).await, ["test-1"]);
 }

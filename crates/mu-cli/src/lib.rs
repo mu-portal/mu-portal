@@ -20,6 +20,7 @@ pub mod migrate_verb;
 pub mod name_offer;
 pub mod pair_verb;
 pub mod password;
+mod question;
 pub mod reached;
 pub mod remote;
 pub mod restart;

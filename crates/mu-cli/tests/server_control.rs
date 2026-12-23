@@ -1068,6 +1068,7 @@ const HOST_VERBS: &[&[&str]] = &[
     &["pair"],
     &["device", "list"],
     &["device", "revoke", "laptop"],
+    &["device", "forget", "laptop"],
 ];
 
 #[tokio::test]
@@ -1110,7 +1111,7 @@ async fn a_joined_server_does_not_change_the_host_verbs() {
         (&["server", "status"][..], &*socket_text),
         (&["server", "start"], &socket_text),
         (&["doctor"], &socket_text),
-        (&["device", "list"], "no paired devices"),
+        (&["device", "list"], "no devices"),
         (&["server", "restart"], &socket_text),
         (&["migrate"], ""),
         (&["server", "stop"], ""),

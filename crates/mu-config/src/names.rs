@@ -130,6 +130,11 @@ pub const DEVICE_MAX: usize = 64;
 /// The rule of the characters of a device name and of a layout name, as the end of a sentence.
 const NAME_RULE: &str = "1 to 64 characters from a to z, 0 to 9, -, _ and .";
 
+/// Whether a device name can hold `byte`.
+const fn is_device_byte(byte: u8) -> bool {
+    matches!(byte, b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.')
+}
+
 /// The name of a device: 1 to [`DEVICE_MAX`] characters from `a` to `z`, `0` to `9`, `-`, `_`
 /// and `.`.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -142,10 +147,7 @@ impl DeviceName {
     ///
     /// A [`NameError`] that names the device name and the rule.
     pub fn new(name: &str) -> Result<Self, NameError> {
-        let good = (1..=DEVICE_MAX).contains(&name.len())
-            && name
-                .bytes()
-                .all(|byte| matches!(byte, b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.'));
+        let good = (1..=DEVICE_MAX).contains(&name.len()) && name.bytes().all(is_device_byte);
         if good {
             Ok(Self(name.to_owned()))
         } else {
@@ -167,6 +169,48 @@ impl DeviceName {
 impl fmt::Display for DeviceName {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(&self.0)
+    }
+}
+
+/// A pattern of device names. In it, `*` is any text and `?` is one character.
+#[derive(Clone, Debug)]
+pub struct DevicePattern {
+    text: String,
+    glob: wildmatch::WildMatch,
+}
+
+impl DevicePattern {
+    /// Reads a pattern.
+    ///
+    /// # Errors
+    ///
+    /// The reason that `text` can match no device name.
+    pub fn new(text: &str) -> Result<Self, &'static str> {
+        if text.is_empty() {
+            return Err("a pattern is not empty");
+        }
+        if !text
+            .bytes()
+            .all(|byte| is_device_byte(byte) || b"*?".contains(&byte))
+        {
+            return Err("a device pattern holds only a-z, 0-9, '-', '_', '.', '*' and '?'");
+        }
+        Ok(Self {
+            glob: wildmatch::WildMatch::new(text),
+            text: text.to_owned(),
+        })
+    }
+
+    /// The pattern as text.
+    #[must_use]
+    pub fn as_str(&self) -> &str {
+        &self.text
+    }
+
+    /// Whether the pattern matches the whole name `device`.
+    #[must_use]
+    pub fn matches(&self, device: &str) -> bool {
+        self.glob.matches(device)
     }
 }
 

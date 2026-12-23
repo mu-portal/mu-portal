@@ -943,6 +943,31 @@ impl PortalClient {
         Ok(())
     }
 
+    /// Removes the presence records of the clients on the host with the exact device names `names`.
+    /// Gives the names whose records are gone, and the names whose records stay because a client
+    /// is attached.
+    ///
+    /// # Errors
+    ///
+    /// A [`ClientError`] if the call fails.
+    pub async fn forget_devices(
+        &self,
+        names: Vec<String>,
+    ) -> Result<proto::ForgetDevicesResponse, ClientError> {
+        let request = proto::ForgetDevicesRequest {
+            names,
+            ..Default::default()
+        };
+        Ok(self
+            .call(
+                proto::DEVICE_SERVICE_FORGET_DEVICES_SPEC,
+                None,
+                self.services.device.forget_devices(request),
+            )
+            .await?
+            .into_owned())
+    }
+
     /// One stream from `from_seq`, with no resume: the `Hello`, then each event.
     ///
     /// # Errors

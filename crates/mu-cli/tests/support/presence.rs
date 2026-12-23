@@ -1,7 +1,9 @@
 //! The marks on the screens of a person, and what the server has as seen.
 
 use futures::StreamExt as _;
-use mu_client::PortalClient;
+use mu_client::{PortalClient, PresenceState};
+use tokio::sync::watch;
+use tokio::task::JoinHandle;
 
 use super::SendText as _;
 use super::process::{BOUND, PtyClient, Session, wait_until};
@@ -42,6 +44,57 @@ pub async fn position(client: &PortalClient, world: &str, stream: &str) -> u64 {
 pub async fn wait_position(client: &PortalClient, world: &str, stream: &str, seq: u64) {
     wait_until(BOUND, format_args!("position {seq} of {world}"), async {
         while position(client, world, stream).await < seq {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await;
+}
+
+/// A client that reports its presence until its drop.
+pub struct Attached {
+    task: JoinHandle<()>,
+    /// The end of this side ends the reports.
+    _states: watch::Sender<PresenceState>,
+}
+
+impl Drop for Attached {
+    fn drop(&mut self) {
+        self.task.abort();
+    }
+}
+
+/// `client` as an attached client with the device name `device` and the current world
+/// `alpha/aria`, which a person uses now. `list` is a client on the host of the server.
+pub async fn attach(client: PortalClient, list: &PortalClient, device: &str) -> Attached {
+    let (states, watched) = watch::channel(PresenceState {
+        current_world: Some("alpha/aria".to_owned()),
+        ..Default::default()
+    });
+    let name = device.to_owned();
+    let task = tokio::spawn(async move { client.report_presence(name, || 0, watched).await });
+    wait_attached(list, device, true).await;
+    Attached {
+        task,
+        _states: states,
+    }
+}
+
+/// Makes the record of a client on the host with the device name `device`, which left.
+pub async fn left(client: &PortalClient, device: &str) {
+    drop(attach(client.clone(), client, device).await);
+    wait_attached(client, device, false).await;
+}
+
+/// Waits until a record of `device` exists whose client is attached or not, as `is` says.
+async fn wait_attached(list: &PortalClient, device: &str, is: bool) {
+    wait_until(BOUND, format_args!("{device} attached: {is}"), async {
+        while !list
+            .list_devices()
+            .await
+            .unwrap()
+            .iter()
+            .any(|record| record.name == device && record.attached == is)
+        {
             tokio::task::yield_now().await;
         }
     })
