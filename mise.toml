@@ -292,7 +292,7 @@ depends = ["release:gate"]
 # The name of a branch is text from a pull request, so it stays in a quoted expansion.
 run = '''
 set -eu
-: "${RELEASE_TAG:?}" "${RELEASE_REF:?}"
+: "${RELEASE_TAG:?}" "${RELEASE_REF:?}" "${RELEASE_COMMIT:?}"
 still="The release can still go out. Look at the runs of release.yml before you start this job again"
 address="$(gh workflow run release.yml --ref="$RELEASE_REF" -f tag="$RELEASE_TAG")"
 run="$(printf '%s\n' "$address" | sed -n 's|^https://.*/actions/runs/\([0-9][0-9]*\)$|\1|p')"
@@ -305,6 +305,13 @@ gh run watch "$run" --exit-status --compact --interval 30 || {
   echo "The run failed, or GitHub did not answer. $still" >&2
   exit 1
 }
+
+# GitHub starts a run on a name only, and the name can move to a new commit before that.
+built="$(gh run view "$run" --json headSha --jq .headSha)"
+if [ "$built" != "$RELEASE_COMMIT" ]; then
+  echo "The run built the commit '$built', so its result does not count for $RELEASE_COMMIT" >&2
+  exit 1
+fi
 '''
 
 [tasks."release:verify"]

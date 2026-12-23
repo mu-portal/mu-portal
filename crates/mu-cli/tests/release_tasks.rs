@@ -209,29 +209,33 @@ fn a_tag_that_is_no_version() {
 /// Answers as `gh workflow run` does, with the address of the run.
 const RUN_ADDRESS: &str = "echo https://github.com/owner/name/actions/runs/4217";
 
-/// Runs `release:start` for a test version. `start` answers `gh workflow run`, and `watch`
-/// answers `gh run watch`.
-fn start(start: &str, watch: &str) -> (StandIns, Output) {
+/// Runs `release:start` for a test version. `start` answers `gh workflow run`, `watch` answers
+/// `gh run watch`, and `view` answers `gh run view`.
+fn start(start: &str, watch: &str, view: &str) -> (StandIns, Output) {
     let tools = StandIns::new();
     tools.file(
         "bin/gh",
         &format!(
-            "case \"$1 $2\" in\n  'workflow run') {start} ;;\n  'run watch') {watch} ;;\n  *) exit 98 ;;\nesac"
+            "case \"$1 $2\" in\n  'workflow run') {start} ;;\n  'run watch') {watch} ;;\n  'run view') {view} ;;\n  *) exit 98 ;;\nesac"
         ),
     );
     let output = tools.run(
         &task_script("release:start"),
-        &[("RELEASE_TAG", TEST_VERSION), ("RELEASE_REF", TEST_VERSION)],
+        &[
+            ("RELEASE_TAG", TEST_VERSION),
+            ("RELEASE_REF", TEST_VERSION),
+            ("RELEASE_COMMIT", COMMIT),
+        ],
     );
     (tools, output)
 }
 
 #[test]
 fn a_tag_starts_the_workflow() {
-    let (tools, output) = start(RUN_ADDRESS, "true");
+    let (tools, output) = start(RUN_ADDRESS, "true", &format!("echo {COMMIT}"));
     assert!(output.status.success(), "{output:?}");
     let calls = tools.calls("gh");
-    assert_eq!(calls.len(), 2, "one start and one wait: {calls:?}");
+    assert_eq!(calls.len(), 3, "a start, a wait and a question: {calls:?}");
     assert_eq!(
         calls[0],
         [
@@ -244,11 +248,28 @@ fn a_tag_starts_the_workflow() {
         ]
     );
     assert_eq!(calls[1][..4], ["run", "watch", "4217", "--exit-status"]);
+    assert_eq!(
+        calls[2],
+        [
+            "run", "view", "4217", "--json", "headSha", "--jq", ".headSha"
+        ]
+    );
+}
+
+#[test]
+fn a_run_of_another_commit() {
+    let other = "b".repeat(40);
+    let (_tools, output) = start(RUN_ADDRESS, "true", &format!("echo {other}"));
+    fails_naming(&output, &[&other, COMMIT]);
+    for answer in ["true", "exit 1", &format!("echo {COMMIT}; exit 1")] {
+        let (_tools, output) = start(RUN_ADDRESS, "true", answer);
+        assert!(!output.status.success(), "{answer}: {output:?}");
+    }
 }
 
 #[test]
 fn the_release_workflow_fails() {
-    let (tools, output) = start(RUN_ADDRESS, "exit 1");
+    let (tools, output) = start(RUN_ADDRESS, "exit 1", &format!("echo {COMMIT}"));
     fails_naming(&output, &["can still go out"]);
     assert_eq!(tools.calls("gh").len(), 2, "one start and one wait");
 }
@@ -261,7 +282,7 @@ fn no_run_to_wait_for() {
         "echo started",
         "echo https://github.com/owner/name/actions/runs/4217; exit 1",
     ] {
-        let (tools, output) = start(answer, "true");
+        let (tools, output) = start(answer, "true", &format!("echo {COMMIT}"));
         assert!(!output.status.success(), "{answer}: {output:?}");
         assert_eq!(tools.calls("gh").len(), 1, "{answer}: no wait");
     }
