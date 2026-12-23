@@ -66,4 +66,4 @@ None.
 
 - `dist` can sign by itself. Most projects that use it do so, and each build job then gets the certificate. Here one job gets it, after the builds.
 - Many projects use one proof of origin. This project gives two, a cosign signature and an attestation of GitHub, because the owner asked for both.
-- An SBOM tool often lists more crates than the program holds. Here a filter removes them, and a check compares the list with Cargo.
+- An SBOM tool often lists more crates than the program holds. Here a filter removes them, and the macros that run only in the compiler too. A check compares the list with Cargo.

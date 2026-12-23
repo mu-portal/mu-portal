@@ -66,7 +66,7 @@ The alternative was `macos-sign = true` of `dist`. It gives the certificate to e
 | `prove`, after both | `ubuntu-24.04` | `mise run release:prove`, then one step of `actions/attest` for each target | `artifacts-proofs` |
 
 - The job `build` gets its tools from `jdx/mise-action`, as `.github/build-setup.yml` does today: `rust`, `protoc`, `zig` and `cargo-zigbuild`, and now `cargo-dist`, `cargo-about` and `cargo-cyclonedx`. The file `.github/build-setup.yml` goes away, and with it its rules in `hk.pkl` and `renovate.json`. The matrix of the job names each target, its machine and its upload. A test compares it with the settings.
-- The task `release:build` runs `release:licenses` first, because the archive holds that file. Then it runs `dist build` for the target and `release:sbom`. It writes the manifest of the build beside the files with the name that `dist` uses, `<target>-dist-manifest.json`.
+- The task `release:build` does the work of the job `build-local-artifacts` that `dist` generates today. It runs `release:licenses` first, because the archive holds that file. Then it runs `dist build --artifacts=local` for the target, with the tag of the plan (`announcement_tag`), and `release:sbom`. `dist print-upload-files-from-manifest` gives the list of the files for the upload. The task adds the SBOM and the manifest of the build with the name that `dist` uses, `<target>-dist-manifest.json`, and copies all of them into one directory. The job uploads that directory.
 - Only the job `prove` has the permissions `id-token: write` and `attestations: write`. It runs no program that a build made.
 - No job and no step has an `if` or a `continue-on-error`, because the publishing counts a skipped job as a good one. The steps of `actions/attest` are the one exception (D6).
 
@@ -86,7 +86,7 @@ environment:
 
 The environment `release` holds the secrets and allows the tags `v*` only. A pull request runs on a branch, so it could not use that environment. Its dry run names the environment `dry-run`, which holds nothing. GitHub makes that one by itself. `deployment: false` keeps the list of deployments of the repository empty (F29).
 
-One step gets the five secrets, and runs `mise run release:sign` with them, `RELEASE_TAG` and `GITHUB_REF`. The job installs no tool: the script uses the tools of macOS and of the runner.
+One step gets the five secrets, and runs `mise run release:sign` with them, `RELEASE_TAG`, `RELEASE_VERSION` (the `announcement_tag` of the plan, as in `release-verify.yml`) and `GITHUB_REF`. The job gets mise with `install: false`, so it installs no tool of `mise.toml`. The script uses the tools of macOS and of the runner.
 
 The task does this:
 
@@ -94,11 +94,11 @@ The task does this:
 2. It makes sure that `xcrun` finds `notarytool` and `stapler`.
 3. It unpacks the archive of the build into a new directory.
 4. For a release, it makes a keychain with a random password in that directory, imports the certificates, and lets the tools of Apple use the keys with no dialog. The last part needs `security set-key-partition-list`, because `codesign` else waits for a person. The keychain is not the default one. A trap deletes it and each file with a secret at each exit.
-5. It signs `mu` with `codesign --force --sign <identity> --identifier io.github.mu-portal.mu-portal --options runtime --timestamp`. The identity is `Developer ID Application`, which is the start of the name of the one certificate of that kind in the keychain. For a dry run, the identity is `-`, and there is no timestamp.
+5. It signs `mu` with `codesign --force --sign <identity> --identifier io.github.mu-portal.mu-portal --options runtime --timestamp`. The identity is the full name of the one certificate of the kind Developer ID Application, which `security find-identity` gives for the new keychain. If there is none or more than one, the task fails. The script does not print the name. For a dry run, the identity is `-`, and there is no timestamp.
 6. It makes the package (D4).
 7. For a release, it sends the package to Apple with `notarytool submit --wait --timeout 30m --output-format json`. The status must be `Accepted`. `notarytool` can end with status 0 for a refused file, so the script reads the answer. For another status, it prints the log of the service. Then it attaches the ticket with `stapler staple`.
 8. It packs the archive again with the signed program and `COPYFILE_DISABLE=1`, so that `tar` adds no file for the attributes. It writes the two checksum files, and it corrects the two checksums in the manifest with `jq`. If the manifest has no entry for a file, it fails.
-9. It moves the finished files to the place of the upload. So a failure leaves nothing there.
+9. It moves the finished files, the manifest and the SBOM of the build to the place of the upload. So a failure leaves nothing there.
 
 One request covers both files: the ticket names the hash of the program, and the archive holds the same program as the package.
 
@@ -118,9 +118,11 @@ The plan of the first stage named a secret for the name of the certificate. The 
 
 ### D4: The package
 
-The script makes a directory with `usr/local/bin/mu` and the four texts in `usr/local/share/doc/mu-portal`. `pkgbuild` packs it with the identifier `io.github.mu-portal.mu-portal.pkg` and the version of the release. `productbuild` wraps it with the layout file `packaging/macos/distribution.xml`, which allows `arm64` only (F34). For a release, `productbuild` signs with the identity `Developer ID Installer` of the same keychain and `--timestamp`. A dry run makes a package with no signature.
+The script makes a directory with `usr/local/bin/mu` and the four texts in `usr/local/share/doc/mu-portal`. `pkgbuild` packs it with the identifier `io.github.mu-portal.mu-portal.pkg` and `RELEASE_VERSION` with no `v`. A dry run has the version of the source there. `productbuild` wraps it with the layout file `packaging/macos/distribution.xml`, which allows `arm64` only (F34). For a release, `productbuild` signs with the one certificate of the kind Developer ID Installer and `--timestamp`. The script finds its full name as in D3, because the manual of `productbuild` asks for the full name. A dry run makes a package with no signature.
 
 The identifier of the package differs from the one of the program. macOS keeps the first one in its list of installed packages, and the second one in the rules of the Keychain.
+
+Both identifiers stand in more than one file, because each tool reads its own file. `crates/mu-cli/tests/support/mod.rs` gets one constant for each. The tests of `build`, `release:sign` and `release:verify` compare the calls with the first one. The tests of the settings, the layout file and `release:sign` compare them with the second one.
 
 `dist` makes a package too, but only with the program and with no limit for the processor type. So the script uses only its name and its place in the manifest.
 
@@ -128,18 +130,18 @@ A disk image was the alternative. It can hold a ticket too, but the user must th
 
 ### D5: The check of the signature and of the package
 
-`release:verify` gets the variable `RELEASE_TAG`. The list of files in an archive grows by `THIRD-PARTY-LICENSES.txt`. For the macOS target, the task does this too, before it starts `mu`:
+`release:verify` gets the variable `RELEASE_TAG`. Only the exact text `dry-run` leaves out the checks of a release. An empty or missing variable fails the task. The list of files in an archive grows by `THIRD-PARTY-LICENSES.txt`. The task makes sure that this file names `luau0-src`, the standard library of Rust and, for a Linux target, musl and the C++ library. For the macOS target, the task does this too, before it starts `mu`:
 
 1. `codesign --verify --strict` passes for the program. The identifier is the one of D3, and the flags hold `runtime`.
 2. For a release, the program also passes the requirement of a Developer ID Application certificate and the check for the ticket of Apple. The requirement names the identifier and the kind of the certificate, and no team.
-3. The checksum of the package is right. `pkgutil --expand-full` unpacks the package with no installation. The list of its files is the one of D4, and its program has the same bytes as the one in the archive. `pkgbuild` adds `._` files for the attributes of macOS (F26), so the check leaves out these names.
+3. The checksum of the package is right. `pkgutil --expand-full` unpacks the package with no installation. The list of its files is the one of D4, and its program is executable and has the same bytes as the one in the archive. `pkgbuild` adds `._` files for the attributes of macOS (F26), so the check leaves out these names.
 4. For a release, `pkgutil --check-signature`, `stapler validate` and `spctl --assess --type install` pass for the package.
 
 `mu` in the archive of a dry run has a signature with no certificate, which fails step 2. So a release cannot pass with such a program.
 
 ### D6: The proofs of origin
 
-`mise run release:prove` gets the files of the three builds. It first compares the list of archives, packages and SBOMs with the seven names that a release has. Then it runs for each file:
+`mise run release:prove` gets the files of the three builds. It takes the names of the archives and the package from the plan of `dist`, which the workflow gets as its input, and the name of each SBOM from the name of its archive. So the script holds no list of targets. It first compares these seven names with the files. Then it runs for each file:
 
 ```sh
 cosign sign-blob --yes --bundle "$file.sigstore.json" "$file"
@@ -163,18 +165,20 @@ If the attestation of an SBOM passes and a later check fails, an attestation sta
 
 `mise run release:sbom` makes `mu-portal-<target>.cdx.json`:
 
-1. It asks Cargo for the crates of the target: each normal dependency of `mu-cli`, and each build dependency with a name that ends in `-src`. Such a crate holds C or C++ code that the build puts into the program. Today the only one is `luau0-src`, the Lua engine (F38).
+1. The task `release:crates` asks Cargo for the crates of the target: each normal dependency of `mu-cli` with no macro (`cargo tree -e normal,no-proc-macro`), and each build dependency with a name that ends in `-src`. A macro and the crates that only it uses run in the compiler, and their code is not in the program. A `-src` crate holds C or C++ code that the build puts into the program. Today the only one is `luau0-src`, the Lua engine (F38).
 2. `cargo cyclonedx` writes its SBOM for the target.
-3. The filter `packaging/sbom/filter.jq` removes each entry and each dependency that is not in the list, and removes the path of the checkout from each address.
-4. It compares the names and versions of the SBOM with the list. If they differ, or an entry has no license, the task fails and names the crate.
+3. The filter `packaging/sbom/filter.jq` removes each entry and each dependency that is not in the list, by name and version. It also removes the path of the checkout from each reference and each address.
+4. It compares the names and versions of the SBOM with the list. If they differ, or an entry has no license, the task fails and names the crate. It also fails if the finished file still holds the path of the checkout.
 
 This filter gave the exact list for macOS and for Linux on x86-64 (F39). `cargo cyclonedx` writes its file beside each `Cargo.toml`. The task runs after `dist build`, so these files cannot give the program the mark of a changed build. The task removes them.
 
-`cargo-auditable` puts the list into the program and was an alternative. Its list has too many crates and leaves out the macros (F13).
+`cargo-auditable` puts the list into the program and was an alternative. Its list has 77 crates too many (F13), and it needs another way to build the program.
 
 ### D8: The license texts
 
-`mise run release:licenses` runs `cargo about generate` for the target with `packaging/licenses/about.toml` and `packaging/licenses/about.hbs`. It writes `target/licenses/THIRD-PARTY-LICENSES.txt`. Build dependencies are on, so the text of `luau0-src` is in the file (F38). The file then also names the tools of the build. That is more than needed and does no harm.
+`mise run release:licenses` runs `cargo about generate --fail` for the target with `packaging/licenses/about.toml` and `packaging/licenses/about.hbs`. It writes `target/licenses/THIRD-PARTY-LICENSES.txt`. Build dependencies are on, so the text of `luau0-src` is in the file (F38). The file then also names the tools of the build. That is more than needed and does no harm.
+
+With `--fail`, the tool stops for a crate with a license that it cannot read or that is not accepted (F14). Then the task compares the crates that the file names with the list of `release:crates`. It fails if one is missing or a text is empty. Some crates bring no license file. For these, the file holds the standard text of their license.
 
 The template holds a fixed part for the code that is no crate (F36):
 
@@ -184,7 +188,7 @@ The template holds a fixed part for the code that is no crate (F36):
 | musl | Linux | MIT, with the notice of musl |
 | The C++ library of LLVM, which zig brings | Linux | Apache-2.0 with the LLVM exception |
 
-`about.toml` holds the list of accepted licenses, and `deny.toml` holds the policy. A test compares the two, so the policy has one owner. `cargo deny` checks each pull request. So a new license fails there first, and not in a release.
+`about.toml` holds the list of accepted licenses, and `deny.toml` holds the policy. An exception of `deny.toml` counts for one named crate, so `about.toml` holds it in the table of that crate and not in its global list. A test compares both parts, so the policy has one owner. `cargo deny` checks each pull request. So a new license fails there first, and not in a release.
 
 ### D9: The pins and the paths
 
@@ -198,7 +202,7 @@ The template holds a fixed part for the code that is no crate (F36):
 - `docs/src/content/docs/contributing/release-signing.md` is new. It tells the owner how to make the two certificates, the API key, the environment `release` with its rule for tags, and the five secrets. Each command reads a secret from a file or asks for it, so no secret is on the screen or in the history of the shell. The page also has the steps for an expired certificate and for a leaked one.
 - `docs/src/content/docs/decisions/releases.md`: the list of the files, the signing job and its reason, the two proofs, the SBOM, the license texts and the limits. The limit "no signature yet" goes away.
 - `docs/src/content/docs/decisions/code-signature.md`: a released build gets its signature in the release workflow, and a certificate of its own of the same team.
-- `docs/src/content/docs/contributing/changelog.md`: the steps for a final version need a signed test version first. The part "What stops a release" names the signature, Apple and the proofs. The part about the button says that a release needs the version tag.
+- `docs/src/content/docs/contributing/changelog.md`: the steps for a final version need a signed test version first. The part "What stops a release" names the signature, Apple and the proofs. The part about the button says that a release needs the version tag. The part "Change the release workflow" names the new workflow in place of `.github/build-setup.yml`.
 - `docs/src/content/docs/guides/secrets.md`: a release and a signed local build must have the same team to read the same items.
 - `SECURITY.md`: how to check a download, with a link to the guide.
 
@@ -261,7 +265,7 @@ The change adds no entry point, exit point or seam of `mu`, so it needs no span 
 
 ## Reuse
 
-- The workflow `.github/workflows/release-build.yml` (new) follows `.github/workflows/release-verify.yml`: a called workflow with one task for each step. Its first job takes the step of `.github/build-setup.yml` (removed).
+- The workflow `.github/workflows/release-build.yml` (new) follows `.github/workflows/release-verify.yml`: a called workflow with one task for each step. Its first job takes the step of `.github/build-setup.yml` (removed), and the task `release:build` follows the job `build-local-artifacts` of the generated `.github/workflows/release.yml`.
 - The scripts are tasks in `mise.toml`, as `release:verify` and `build` are. The signature follows the call of `codesign` in the task `build`.
 - The layout file `packaging/macos/distribution.xml` (new) has the form that `productbuild` defines.
 - The files `packaging/licenses/about.toml` (new) and `packaging/licenses/about.hbs` (new) have the form that `cargo-about` defines. The list of licenses follows `deny.toml`.

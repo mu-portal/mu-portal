@@ -123,7 +123,8 @@ The signature of each macOS program that a release holds SHALL have the identifi
 - **GIVEN** the same script and stand-ins
 - **WHEN** it runs for `dry-run`
 - **THEN** it signs `mu` with the identity `-`, the same identifier and the hardened runtime
-- **AND** it makes no keychain, and it exits with status 0 with no secret in the environment
+- **AND** it exits with status 0 with no secret in the environment
+- **AND** with all five secrets in the environment, it does the same: it makes no keychain, imports no certificate and sends nothing to Apple
 
 #### Scenario: A secret is missing
 - **GIVEN** the same script and stand-ins
@@ -142,9 +143,15 @@ The signature of each macOS program that a release holds SHALL have the identifi
 
 #### Scenario: The check refuses a wrong signature
 - **GIVEN** the script of the task `release:verify`, with stand-ins for its tools
-- **WHEN** it runs for a version, and the program or the package does not pass the check of its signature
+- **WHEN** it runs for a version, and one check of the program or of the package fails alone
 - **THEN** the script fails and names the file
-- **AND** for `dry-run`, the script asks for the identifier and the hardened runtime, and not for the certificate
+- **AND** the checks are the signature, the identifier, the hardened runtime, the kind of the certificate and the ticket of the program, and the signature, the ticket and the assessment of the package
+- **AND** for `dry-run`, the script asks for the signature, the identifier and the hardened runtime of the program only
+
+#### Scenario: The check gets no tag
+- **GIVEN** the same script and stand-ins
+- **WHEN** `RELEASE_TAG` is empty, not set, or `Dry-Run`
+- **THEN** the script does not take the run for a dry run, and it fails
 
 ### Requirement: A release has an installer package for macOS
 A release SHALL hold the package `mu-portal-aarch64-apple-darwin.pkg` with a SHA-256 checksum. The package SHALL put the program at `/usr/local/bin/mu`, and the license, the readme, the changelog and the license texts of the crates into `/usr/local/share/doc/mu-portal`. The program SHALL be the same as the one in the archive.
@@ -154,15 +161,21 @@ A release SHALL hold the package `mu-portal-aarch64-apple-darwin.pkg` with a SHA
 - **WHEN** it makes the package
 - **THEN** the directory that it packs holds exactly the program and the four texts at these paths
 - **AND** the program there has the same bytes as the one in the archive
+- **AND** the package gets the version of the release with no `v`, in a dry run too
 
 #### Scenario: The layout of the package
 - **WHEN** a reader reads the layout file of the package and the release settings
 - **THEN** the layout allows the processor type `arm64` only
-- **AND** the identifier of the package is `io.github.mu-portal.mu-portal.pkg` in both
+- **AND** the identifier of the package is `io.github.mu-portal.mu-portal.pkg` in both, and in the call of the tool that makes the package
 
 #### Scenario: The package holds another program
 - **GIVEN** the script of the task `release:verify`, with stand-ins for its tools
-- **WHEN** the program in the package differs from the one in the archive, or the package holds another file
+- **WHEN** the program in the package differs from the one in the archive or cannot be started, or the package holds another file
+- **THEN** the script fails and names the package
+
+#### Scenario: The checksum of the package is wrong
+- **GIVEN** the same script and stand-ins
+- **WHEN** the checksum of the package differs, names another file or is missing
 - **THEN** the script fails and names the package
 
 ### Requirement: Apple accepts the macOS files before a release
@@ -201,7 +214,7 @@ The secrets of the signature SHALL reach one step of one job only. That job SHAL
 
 #### Scenario: The signing job builds nothing
 - **WHEN** a reader reads the signing job and the task `release:sign`
-- **THEN** the job installs no tool, and the task does not run `cargo`, `dist` or `mu`
+- **THEN** the job installs no tool of `mise.toml`, and the task does not run `cargo`, `dist` or `mu`
 
 #### Scenario: Nothing stays behind
 - **GIVEN** the script of the task `release:sign`, with stand-ins for its tools
@@ -228,7 +241,7 @@ WHEN the project signs the macOS program, it SHALL pack the archive again. The c
 Beside each archive, package and SBOM, a release SHALL hold a cosign signature with the name `<file>.sigstore.json`. The signature SHALL name the workflow that built the file and the tag of the release. The project SHALL check each signature before it publishes. IF a signature is missing or wrong, THEN nothing SHALL be published.
 
 #### Scenario: Each file gets a signature
-- **GIVEN** the script of the task `release:prove`, with a stand-in for `cosign`, and the files of three builds
+- **GIVEN** the script of the task `release:prove`, with a stand-in for `cosign`, the plan of `dist` and the files of three builds
 - **WHEN** it runs
 - **THEN** it signs each of the three archives, the package and the three SBOMs one time
 - **AND** it checks each signature against the path of the workflow and the ref of the run
@@ -240,7 +253,7 @@ Beside each archive, package and SBOM, a release SHALL hold a cosign signature w
 
 #### Scenario: A file is missing
 - **GIVEN** the same script and stand-in
-- **WHEN** one of the seven files is missing, or there is another archive, package or SBOM
+- **WHEN** one of the files that the plan of `dist` names is missing, an archive has no SBOM, or there is another archive, package or SBOM
 - **THEN** the script fails and names the file
 
 ### Requirement: GitHub attests a release only
@@ -257,11 +270,11 @@ GitHub SHALL attest each file of a published release, and SHALL link each archiv
 - **AND** the only condition of these steps is that the tag is not `dry-run`
 
 ### Requirement: Each binary has a list of its crates
-A release SHALL hold one SBOM in the CycloneDX JSON format for each target, with the name `mu-portal-<target>.cdx.json`. The SBOM SHALL list each crate whose code is in the binary, with its version and its license, and no other crate. The SBOM SHALL hold no path of the machine that built it.
+A release SHALL hold one SBOM in the CycloneDX JSON format for each target, with the name `mu-portal-<target>.cdx.json`. The SBOM SHALL list each crate whose code is in the binary, with its version and its license, and no other crate. A macro that runs only in the compiler is no such crate. The SBOM SHALL hold no path of the machine that built it.
 
 #### Scenario: Only the crates of the binary
 - **GIVEN** the script of the task `release:sbom`, with stand-ins for `cargo`
-- **WHEN** the SBOM tool lists a crate that is not in the tree of the target
+- **WHEN** the SBOM tool lists a crate that is not in the tree of the target, or another version of a crate that is
 - **THEN** the SBOM of the release has no entry for it, and no dependency names it
 
 #### Scenario: A crate with C or C++ sources
@@ -276,8 +289,9 @@ A release SHALL hold one SBOM in the CycloneDX JSON format for each target, with
 
 #### Scenario: No path of the machine
 - **GIVEN** the same script and stand-ins
-- **WHEN** the SBOM tool writes the path of the checkout into a name or an address
+- **WHEN** the SBOM tool writes the path of the checkout into the reference of the root, the reference or the address of a crate, or an entry of the dependencies
 - **THEN** the SBOM of the release does not hold that path
+- **AND** if the path stays in another place, the script fails
 
 ### Requirement: Each archive holds the license texts of its crates
 Each archive SHALL hold the file `THIRD-PARTY-LICENSES.txt` with the license text of each crate in the binary, and of each part of the binary that is no crate. IF a crate has a license that the policy in `deny.toml` does not allow, or a license with no text, THEN the build SHALL fail.
@@ -288,7 +302,13 @@ Each archive SHALL hold the file `THIRD-PARTY-LICENSES.txt` with the license tex
 
 #### Scenario: One policy for the licenses
 - **WHEN** a reader compares the licenses that the settings of the license texts accept with those of `deny.toml`
-- **THEN** the first list holds exactly the allowed licenses and the licenses of the exceptions
+- **THEN** the first list holds exactly the allowed licenses
+- **AND** each exception names the same crate and the same licenses in both files
+
+#### Scenario: A crate with no license text
+- **GIVEN** the script of the task `release:licenses`, with a stand-in for `cargo`
+- **WHEN** the tool for the texts cannot read or accept the license of a crate, or its file leaves out a crate of the binary or holds an empty text
+- **THEN** the script fails, and it names the crate that the file leaves out
 
 #### Scenario: The file is missing or empty
 - **GIVEN** the script of the task `release:verify`, and an archive with a stand-in for `mu`
@@ -296,6 +316,6 @@ Each archive SHALL hold the file `THIRD-PARTY-LICENSES.txt` with the license tex
 - **THEN** the script fails and names the file
 
 #### Scenario: The texts name the bundled code
-- **GIVEN** the same script and an archive whose file of the license texts names no `luau0-src`
-- **WHEN** the script runs
-- **THEN** it fails and names the crate
+- **GIVEN** the same script and an archive whose file of the license texts leaves out one part
+- **WHEN** the part is `luau0-src` or the standard library of Rust, or for a Linux target musl or the C++ library
+- **THEN** the script fails and names the part
