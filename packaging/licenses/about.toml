@@ -1,0 +1,39 @@
+# The licenses that the text file of a release accepts. deny.toml holds the policy, and a test
+# compares the two files.
+accepted = [
+  "Apache-2.0",
+  "BSD-2-Clause",
+  "BSD-3-Clause",
+  "ISC",
+  "MIT",
+  "Unicode-3.0",
+  "Zlib",
+]
+# A build dependency can hold C++ code that goes into the program, such as luau0-src.
+ignore-build-dependencies = false
+ignore-dev-dependencies = true
+
+# Each table names one exception of deny.toml, which counts for that crate only.
+[webpki-root-certs]
+accepted = ["CDLA-Permissive-2.0"]
+
+[notify]
+accepted = ["CC0-1.0"]
+
+[xxhash-rust]
+accepted = ["BSL-1.0"]
+
+[ar_archive_writer]
+accepted = ["Apache-2.0 WITH LLVM-exception"]
+
+[webpki-roots]
+accepted = ["CDLA-Permissive-2.0"]
+
+[async_io_stream]
+accepted = ["Unlicense"]
+
+[pharos]
+accepted = ["Unlicense"]
+
+[ws_stream_wasm]
+accepted = ["Unlicense"]

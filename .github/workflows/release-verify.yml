@@ -63,6 +63,7 @@ jobs:
           path: target/distrib
       - run: mise run release:verify
         env:
+          RELEASE_TAG: ${{ github.event.inputs.tag }}
           RELEASE_TARGET: ${{ matrix.target }}
           RELEASE_COMMIT: ${{ github.sha }}
           RELEASE_VERSION: ${{ fromJson(inputs.plan).announcement_tag }}

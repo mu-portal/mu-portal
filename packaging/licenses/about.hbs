@@ -1,0 +1,19 @@
+The licenses of the software in mu
+
+mu contains the crates below, and some tools of its build are in the list too. After the crates
+come the parts of mu that are no crate, such as the standard library of Rust.
+
+{{#each licenses}}
+== {{{name}}} ({{{id}}})
+
+{{#each used_by}}
+- {{{crate.name}}} {{{crate.version}}}
+{{/each}}
+
+{{#if text}}
+{{{text}}}
+{{else}}
+This license has no text.
+{{/if}}
+
+{{/each}}
