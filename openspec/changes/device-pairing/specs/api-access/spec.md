@@ -34,6 +34,18 @@ IF a caller over another listener makes one of them, THEN the server SHALL refus
 - **WHEN** a caller on the Unix socket calls `ListDevices`
 - **THEN** the server does not refuse the call for its scope
 
+### Requirement: A secret reference comes only from the host
+IF a caller over another listener than the Unix socket calls `AddWorld` with a secret reference as the password, THEN the server SHALL refuse the call with the code `permission_denied` and write no file. The message SHALL say that a secret reference works only on the host of the server, and it SHALL NOT hold the reference. The server SHALL still take a typed password from a caller with the scope `owner`.
+
+#### Scenario: A device names a secret of the server
+- **GIVEN** a device that is paired with the scope `owner`
+- **WHEN** it calls `AddWorld` with the password `env:HOME`
+- **THEN** the answer has the code `permission_denied`, and the configuration directory holds no file of the world
+
+#### Scenario: The host names a secret of the server
+- **WHEN** a caller on the Unix socket calls `AddWorld` with the password `env:HOME`
+- **THEN** the server adds the world
+
 ### Requirement: A check that fails is an error
 IF the policy engine cannot decide a call, or reports an error of a rule, THEN the server SHALL refuse the call with the code `internal` and the message `the server could not check this call`. It SHALL write the error of the engine to its log as an error, and not as a refusal by scope. No handler SHALL run.
 

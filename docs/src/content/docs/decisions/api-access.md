@@ -41,6 +41,8 @@ The API has seven services, and each service needs one scope. So the scope of a 
 
 The calls of `DeviceService` pair, list and revoke devices. They need the Unix socket, so they work only on the host of the server. A device with the scope `owner` cannot make them, and it gets the text `this works only on the host of the server`. So a stolen device can never add another device.
 
+A device with the scope `owner` can add a world, but it cannot give a [secret reference](/guides/secrets/) for the password. The server sends the secret to the game at the login, and the same call names the address of the game. So a stolen device could else read the secrets of the server. A device gives the password itself.
+
 ### Cedar decides
 
 Cedar is a small language for rules about access, with a Rust library that evaluates them. The rules of `mu` are in the file `crates/mu-server/src/access/policy.cedar`, and the build puts them into the binary. The file has one rule for each scope, and one for the calls of the host. That rule asks for the scope `owner` and for the Unix socket. Cedar refuses each call that no rule allows, so a new service is closed until it has a rule.

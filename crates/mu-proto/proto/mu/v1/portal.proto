@@ -919,7 +919,8 @@ message NewLogin {
   // The login name.
   string name = 1;
   oneof password {
-    // A secret reference: `env:`, `keychain:` or `op://`. The server does not read it.
+    // A secret reference: `env:`, `keychain:` or `op://`. The server does not read it. It
+    // takes one only from its host, and refuses another caller with `permission_denied`.
     string secret = 2;
     // A password. The server stores it in the store of `[secrets].store`, and writes the
     // reference that the store gives.

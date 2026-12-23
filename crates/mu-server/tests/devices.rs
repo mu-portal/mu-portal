@@ -28,6 +28,7 @@ use mu_proto as proto;
 use mu_server::devices::store::{Device, DeviceFile};
 use mu_server::devices::{Bind, Devices};
 use mu_server::{Control, HostBuilder, Identity, Scope, UnixSocket};
+use proto::__buffa::oneof::new_login::Password as LoginPassword;
 use proto::__buffa::oneof::open_pairing_response::Message;
 use secrecy::SecretString;
 use tempfile::TempDir;
@@ -460,6 +461,45 @@ async fn two_devices_have_two_scopes() {
     let unknown = bounded("the answer", send(&player)).await;
     assert_eq!(unknown.code, ErrorCode::NotFound);
     server.the_socket_answers().await;
+}
+
+#[tokio::test]
+async fn a_secret_reference_comes_only_from_the_host() {
+    let setup = Setup::new();
+    let laptop = setup.paired("laptop", Scope::Owner);
+    let server = setup.start();
+    let device = server.connect(&laptop).await;
+    let view = device.client(proto::WorldServiceClient::new);
+    let add = |world: &str, secret: Option<&str>| proto::AddWorldRequest {
+        world: world.to_owned(),
+        host: Some("mush.example.org".to_owned()),
+        port: Some(4201),
+        extends: Some("tinymux".to_owned()),
+        login: secret
+            .map(|secret| proto::NewLogin {
+                name: "Aria".to_owned(),
+                password: Some(LoginPassword::Secret(secret.to_owned())),
+                ..Default::default()
+            })
+            .into(),
+        ..Default::default()
+    };
+    let files = server.setup.dir.path().join("config/characters");
+    for secret in ["env:HOME", "keychain:a/b", "op://a/b/c", "no reference"] {
+        let call = view.add_world(add("alpha/aria", Some(secret)));
+        let error = bounded("the refusal", call).await.unwrap_err();
+        assert_eq!(error.code, ErrorCode::PermissionDenied, "{secret}");
+        let text = error.message.unwrap();
+        assert!(text.contains("only on the host"), "{text}");
+        assert!(!text.contains(secret), "{text}");
+        assert!(!files.exists());
+    }
+    let call = view.add_world(add("alpha/aria", None));
+    bounded("a world with no login", call).await.unwrap();
+    let host = server.host(proto::WorldServiceClient::new);
+    let call = host.add_world(add("alpha/bryn", Some("env:HOME")));
+    bounded("the add on the host", call).await.unwrap();
+    assert!(files.join("alpha/bryn.toml").exists());
 }
 
 #[tokio::test]

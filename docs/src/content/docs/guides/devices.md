@@ -49,6 +49,8 @@ A device has a scope, which is the set of the calls that the server allows it. G
 | `play` | Also send lines, connect worlds, reload the configuration and change the layouts. This is the default |
 | `owner` | Also change the worlds, the secrets and the server, and back up the journal |
 
+A device cannot add a world with a [secret reference](/guides/secrets/), whatever its scope is, because the reference could send another secret of the server to a host of its choice. `mu world add` on a device asks for the password instead.
+
 No scope lets a device pair or revoke another device. To change the scope, pair the device again with another `--scope`. The server then replaces the old entry, and a client that runs on the device connects again with the new scope.
 
 ## The names

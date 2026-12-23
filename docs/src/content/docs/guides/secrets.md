@@ -37,7 +37,7 @@ The server checks the world first. Then it stores the password and writes the re
 - A password with a line break.
 - A password of one to four stars. The journal shows a password as `****`, so the mask cannot hide it.
 
-To use a password that you keep in another place, give `--secret` with a reference. The command then asks nothing, and the server does not read the secret at the add:
+To use a password that you keep in another place, give `--secret` with a reference. This works only on the machine of the server, and not on a [paired device](/guides/devices/). The command then asks nothing, and the server does not read the secret at the add:
 
 ```bash
 mu world add alpha/aria --host mux.example.org --port 4201 --type tinymux --login-name Aria --secret op://MUSH/aria/password

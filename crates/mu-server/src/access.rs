@@ -100,6 +100,11 @@ impl Caller {
         }
     }
 
+    /// Whether the caller is on the machine of the server.
+    pub(crate) const fn is_on_host(&self) -> bool {
+        matches!(self.listener, ListenerKind::Unix)
+    }
+
     /// The name of the listener.
     pub(crate) const fn listener(&self) -> &'static str {
         match self.listener {

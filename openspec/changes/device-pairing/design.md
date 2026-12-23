@@ -156,6 +156,8 @@ After the end of the first pairing, a server with no device stops iroh. Then `mu
 
 `Access::allows` hides an error of Cedar today: `question(...).is_ok_and(...)` makes it a refusal by scope. It now returns three outcomes: allowed, refused and failed. An error in the diagnostics of the answer is also a failure. `GetServerStatusResponse` gets the state of iroh and two counts.
 
+`AddWorld` stays in the scope `owner`, but the handler refuses a secret reference from a caller that is not on the Unix socket. The request also names the host of the game, and the server sends the secret to it at the login. So a stolen device could else read each secret that the server can read. The policy sees no field of a request, so the handler makes this check.
+
 ### D10: The client that is not accepted
 
 `OpenError` gets a second kind, with a full sentence as its text. `RemoteTransport` gives it for the alert `AccessDenied`, for the close code `not-accepted` and for a server with another key.
@@ -302,6 +304,7 @@ The tasks of group 7 name each page. The overview picture and the target views c
 | An error of iroh does not stop the server | D5 |
 | A paired device has the scope of its pairing | D6, D7 |
 | The calls that only the host can make | D9 |
+| A secret reference comes only from the host | D9 |
 | A check that fails is an error | D9 |
 | A call with no rule is refused | D9 |
 | A refusal names both scopes | D9 |

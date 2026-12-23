@@ -824,6 +824,17 @@ pub fn add_request(request: proto::AddWorldRequest) -> Result<AddWorld, ConnectE
     })
 }
 
+/// The refusal of a secret reference from another machine. The host in the same request gets the
+/// secret at the login, so the caller could read each secret of the server.
+const REFERENCE_ON_HOST: &str = "a secret reference works only on the host of the server: give \
+                                 the password itself, or add the world on the host";
+
+/// Whether the login of `request` names a secret of the server.
+fn has_reference(request: &proto::AddWorldRequest) -> bool {
+    let login = request.login.as_option();
+    login.is_some_and(|login| matches!(login.password, Some(LoginPassword::Secret(_))))
+}
+
 /// The text `text` of a request for an error message: its first 64 characters in quotes, with
 /// each control character escaped.
 fn shown(text: &str) -> String {
@@ -1589,7 +1600,12 @@ impl proto::WorldService for PortalApi {
     ) -> ServiceResult<proto::AddWorldResponse> {
         traced(&ctx, async {
             mark_world(request.world);
-            let request = add_request(request.to_owned_message())?;
+            let request = request.to_owned_message();
+            let is_on_host = Caller::of(ctx.extensions()).is_some_and(Caller::is_on_host);
+            if !is_on_host && has_reference(&request) {
+                return Err(ConnectError::permission_denied(REFERENCE_ON_HOST));
+            }
+            let request = add_request(request)?;
             let world = request.id().clone();
             let recipe = Arc::clone(&self.recipe);
             let done = self

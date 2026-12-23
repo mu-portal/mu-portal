@@ -11,6 +11,7 @@ GitHub issue #653 tracks this change, and the change also closes #754. Today a c
 - `mu join` runs on the other device. It reads the link, makes the key of the device and keeps the server in one private file.
 - The server listens over iroh. iroh is a library that connects two devices by their keys, through home routers. If no direct path exists, a relay carries the encrypted bytes.
 - Inside iroh, both sides prove their ML-DSA-65 keys with the TLS of `mu`. Only a paired device reaches the API, and it has the scope of its pairing.
+- A paired device cannot add a world with a secret reference. It gives the password itself.
 - `mu device list` shows the paired devices. `mu device revoke` removes one and ends its connections at once.
 - The verbs that only call the API work on a joined server: `mu client`, `mu world`, `mu layout`, `mu config`, `mu secret` and `mu journal`.
 - A device that the server does not accept says so, and it names the repair. It does not try again with no end.
@@ -28,7 +29,7 @@ GitHub issue #653 tracks this change, and the change also closes #754. Today a c
 
 ### Modified Capabilities
 
-- `api-access`: a paired device is a caller with the scope of its pairing. Four new calls work only on the Unix socket. A check that fails is an error, not a refusal by scope.
+- `api-access`: a paired device is a caller with the scope of its pairing. Four new calls work only on the Unix socket, and so does a secret reference in `AddWorld`. A check that fails is an error, not a refusal by scope.
 - `client-bootstrap`: a server URL can name a joined server, and a joined server is the default of the client verbs.
 - `client-connection`: a client that the server does not accept stops its tries, and its error is a kind of its own.
 - `server-process`: the verbs about the host take only a server of this machine, and `mu server status` shows the state of iroh.
