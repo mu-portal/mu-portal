@@ -51,12 +51,17 @@ IF a caller over another listener than the Unix socket calls `AddWorld` with a s
 - **THEN** the server adds the world
 
 ### Requirement: A new game of a device inherits no login
-IF a caller over another listener than the Unix socket adds a new game, and the files of the server give a world of that game a login, THEN the server SHALL refuse the call with the code `permission_denied` and write no file, also when the call has a typed password. A type, `global.toml` and a character file can give such a login.
+IF a caller over another listener than the Unix socket adds a new game, and the type of the game or `global.toml` sets a login, THEN the server SHALL refuse the call with the code `permission_denied` and write no file, also when the call has a typed password. The server SHALL refuse an add and a rename of such a caller in the same way when they make a new game that has another character file already.
 
-#### Scenario: A type or a character file holds a login
-- **GIVEN** a type file whose table `login` has a name and the secret `env:HOME`, and a character file with such a login in a game that has no file
-- **WHEN** the device adds a world on a new game of that type, one time with no login and one time with a typed password, and a world to the game that has no file
+#### Scenario: A type holds a login
+- **GIVEN** a type file whose table `login` has a name and the secret `env:HOME`
+- **WHEN** the device adds a world on a new game of that type, one time with no login and one time with a typed password
 - **THEN** each answer has the code `permission_denied`, and the configuration directory holds no game file
+
+#### Scenario: A character file is left in the new game
+- **GIVEN** the file `characters/beta/bryn.toml`, and no file `games/beta.toml`
+- **WHEN** the device adds the world `beta/aria`, and then renames its world `gamma/aria` to `beta/aria`
+- **THEN** each answer has the code `permission_denied`, and there is still no file `games/beta.toml`
 
 #### Scenario: A game that the host added
 - **GIVEN** the host added a game of that type

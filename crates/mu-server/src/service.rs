@@ -830,6 +830,11 @@ pub fn add_request(request: proto::AddWorldRequest) -> Result<AddWorld, ConnectE
 const REFERENCE_ON_HOST: &str = "a secret reference works only on the host of the server: give \
                                  the password itself, or add the world on the host";
 
+/// Whether the caller is on another machine, or unknown.
+fn is_from_device(ctx: &RequestContext) -> bool {
+    !Caller::of(ctx.extensions()).is_some_and(Caller::is_on_host)
+}
+
 /// Whether the login of `request` names a secret of the server.
 fn has_reference(request: &proto::AddWorldRequest) -> bool {
     let login = request.login.as_option();
@@ -1602,12 +1607,12 @@ impl proto::WorldService for PortalApi {
         traced(&ctx, async {
             mark_world(request.world);
             let request = request.to_owned_message();
-            let is_on_host = Caller::of(ctx.extensions()).is_some_and(Caller::is_on_host);
-            if !is_on_host && has_reference(&request) {
+            let is_from_device = is_from_device(&ctx);
+            if is_from_device && has_reference(&request) {
                 return Err(ConnectError::permission_denied(REFERENCE_ON_HOST));
             }
             let mut request = add_request(request)?;
-            if !is_on_host {
+            if is_from_device {
                 request = request.from_device();
             }
             let world = request.id().clone();
@@ -1679,7 +1684,13 @@ impl proto::WorldService for PortalApi {
             let secrets = Arc::clone(&self.secrets);
             let done = self
                 .store
-                .rename_world(self.portal.clone(), recipe, secrets, old, new.clone())
+                .rename_world(
+                    self.portal.clone(),
+                    recipe,
+                    secrets,
+                    (old, new.clone()),
+                    is_from_device(&ctx),
+                )
                 .await
                 .map_err(|error| write_status(&error))?;
             Response::ok(proto::RenameWorldResponse {

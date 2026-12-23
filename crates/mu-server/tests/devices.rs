@@ -551,6 +551,21 @@ async fn a_new_game_of_a_device_inherits_no_secret() {
         assert!(!config.join("games").exists());
     }
     assert_eq!(server.setup.keychain.names("mu").unwrap(), [""; 0]);
+    let call = view.add_world(add("gamma/aria", "tinymux", None));
+    bounded("the add of a game of the device", call)
+        .await
+        .unwrap();
+    let rename = |new: &str| proto::RenameWorldRequest {
+        world: "gamma/aria".to_owned(),
+        new_world: new.to_owned(),
+        ..Default::default()
+    };
+    let call = view.rename_world(rename("beta/aria"));
+    let error = bounded("the refused rename", call).await.unwrap_err();
+    assert_eq!(error.code, ErrorCode::PermissionDenied);
+    assert!(!config.join("games/beta.toml").exists());
+    let call = view.rename_world(rename("delta/aria"));
+    bounded("the rename to a free game", call).await.unwrap();
     let host = server.host(proto::WorldServiceClient::new);
     let call = host.add_world(add("alpha/aria", "shared", None));
     bounded("the add on the host", call).await.unwrap();

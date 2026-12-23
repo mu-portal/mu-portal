@@ -97,7 +97,7 @@ impl AddWorld {
     }
 
     /// The same request, from a caller on another machine. Such an add makes no new
-    /// game if the files of the server give a world of that game a login.
+    /// game that gets a login or a character from the files of the server.
     #[must_use]
     pub fn from_device(mut self) -> Self {
         self.is_from_device = true;
@@ -675,11 +675,15 @@ fn plan_add(root: &Path, snapshot: &DirSnapshot, request: &AddWorld) -> Result<P
     paths.extend(type_file.as_deref());
     let world = resolved(&full, id, &paths)?;
     if request.is_from_device && new_game.is_some() {
+        only_character(&full, id)?;
         let bare = character_text(None, &request.settings).into_bytes();
-        if has_login(&full.with_file(&character.path, bare), id.game()) {
+        let bare = full.with_file(&character.path, bare);
+        let load = WorldLoad::of(&bare);
+        let mut worlds = load.worlds().iter();
+        if !worlds.any(|world| world.id == *id && world.login.is_none()) {
             return Err(WriteError::OnlyOnHost(format!(
-                "{game}: the files of the server give a world of this new game a login: add the \
-                 game on the host, because this works only on the host of the server"
+                "{game}: the type or global.toml sets a login for this new game: add the game on \
+                 the host, because this works only on the host of the server"
             )));
         }
     }
@@ -691,12 +695,21 @@ fn plan_add(root: &Path, snapshot: &DirSnapshot, request: &AddWorld) -> Result<P
     })
 }
 
-/// Whether the files of `snapshot` give a world of `game` a login. A device that chooses the host
-/// of the game would get the secret of that login.
-fn has_login(snapshot: &DirSnapshot, game: &str) -> bool {
-    let load = WorldLoad::of(snapshot);
-    let mut worlds = load.worlds().iter();
-    worlds.any(|world| world.id.game() == game && world.login.is_some())
+/// Refuses the new game of `id` for a device if `snapshot` has another entry in the directory of
+/// its characters. The device chose the host of the game, and that character could send its
+/// secret there.
+pub(super) fn only_character(snapshot: &DirSnapshot, id: &WorldId) -> Result<(), WriteError> {
+    let dir = Path::new("characters").join(id.game());
+    let character = character_path(id);
+    let mut entries = snapshot.entries();
+    match entries.find(|(path, _)| Path::new(path).starts_with(&dir) && *path != character) {
+        None => Ok(()),
+        Some((path, _)) => Err(WriteError::OnlyOnHost(format!(
+            "{}: {path} is there and belongs to this new game: make the game on the host, because \
+             this works only on the host of the server",
+            game_path(id)
+        ))),
+    }
 }
 
 /// The world `id` of `snapshot`, or the errors that hold it back: each error of a file in
