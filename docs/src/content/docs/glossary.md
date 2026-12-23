@@ -1,6 +1,6 @@
 ---
 title: Glossary
-description: The meaning of each term that the commands of mu client use, such as the current world, the focus, a block and a pane.
+description: The meaning of each term that the commands of mu use, such as the current world, the focus, a block, a pane and a device.
 ---
 
 Each term on this page has one meaning, and the commands, the help and the guides use it only in that meaning. The page [The client commands](/guides/commands/) lists the commands that use these terms.
@@ -56,3 +56,19 @@ A stream is a named set of lines. The lines of a world are in the stream `main`,
 ## quote
 
 A quote is a set of lines of the log of a world that you send back to its game. You mark the lines in the search view, and the review step shows what goes. The header of a quote is a text that goes before its lines, and the footer is a text that goes after them. The configuration of a world sets both. `search-quote-open` and `search-quote-preview` make a quote. The guide [The client configuration](/guides/client/#a-quote-of-the-log) tells how to send one.
+
+## device
+
+A device is a machine, or an account on a machine, that a client runs on. It has a device name, which picks its client layer. A device on another machine than the server must have a [pairing](#pairing) with the server before it can connect. `mu device list` shows the paired devices, and `mu device revoke` removes one. The guide [Devices on other machines](/guides/devices/) describes them.
+
+## scope
+
+A scope is the set of the calls that the server allows a client: `read`, `play` or `owner`. Each scope allows all of the scope before it. A client on the machine of the server has the scope `owner`. A paired [device](#device) has the scope that `mu pair --scope` gave it. The guide [Devices on other machines](/guides/devices/#choose-what-a-device-can-do) lists what each scope allows.
+
+## pairing
+
+A pairing is the step that makes a [device](#device) known to a server: `mu pair` on the host shows a link, `mu join` on the device takes it, and the owner compares a code. After it, the server knows the key of the device, and the device knows the key of the server. The guide [Devices on other machines](/guides/devices/#pair-a-device) shows the steps.
+
+## relay
+
+A relay is a server on the internet that helps a [device](#device) and the server of `mu` to find each other. If the two have no direct path, it carries their encrypted bytes. It cannot read them. The field `relays` of `server.toml` names the relays. The guide [Devices on other machines](/guides/devices/#the-relays) describes them.

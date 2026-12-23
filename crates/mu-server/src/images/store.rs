@@ -316,7 +316,7 @@ pub fn state(path: &Path) -> io::Result<FileState> {
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(FileState::Missing),
         Err(error) => return Err(error),
     }
-    let Some(header) = mu_core::sqlite::sqlite_header(path)?
+    let Some(header) = mu_config::sqlite::sqlite_header(path)?
         .filter(|header| header.application_id == i64::from(APPLICATION_ID))
     else {
         return Ok(FileState::NotAPicturesFile);

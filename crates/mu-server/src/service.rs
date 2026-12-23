@@ -1,4 +1,4 @@
-//! The six services of the schema over the `Portal` of the engine.
+//! The services of the schema over the `Portal` of the engine.
 
 use std::future::{Future, Ready, ready};
 use std::sync::Arc;
@@ -23,6 +23,8 @@ use crate::access::{Access, Caller};
 use crate::backup;
 use crate::control::{Answer, Busy, Control, up_worlds};
 use crate::convert;
+use crate::devices::Devices;
+use crate::devices::api::iroh_state;
 use crate::host::WorldRecipe;
 use crate::images::Images;
 use crate::migrate::Outcome;
@@ -66,6 +68,7 @@ pub struct PortalApi {
     control: Arc<Control>,
     secrets: Arc<SecretRouter>,
     images: Arc<Images>,
+    devices: Arc<Devices>,
 }
 
 /// The texts that the API reports about the server.
@@ -103,7 +106,26 @@ impl PortalApi {
             control,
             secrets: Arc::new(SecretRouter::env_only()),
             images: Arc::new(Images::new(None)),
+            devices: Arc::new(Devices::new(None, None)),
         }
+    }
+
+    /// The same API, with `devices` for the calls about the devices. Without this, no device can
+    /// pair.
+    #[must_use]
+    pub fn with_devices(mut self, devices: Arc<Devices>) -> Self {
+        self.devices = devices;
+        self
+    }
+
+    /// The devices on other machines.
+    pub(crate) fn devices(&self) -> &Devices {
+        &self.devices
+    }
+
+    /// Holds true after the server began to stop.
+    pub(crate) fn stopping(&self) -> watch::Receiver<bool> {
+        self.stopping.clone()
     }
 
     /// The same API, with `secrets` for the calls of the secrets and the passwords of a write.
@@ -159,14 +181,15 @@ impl PortalApi {
         axum::Router::new().fallback_service(service)
     }
 
-    /// The calls of the six services.
+    /// The calls of the services.
     pub(crate) fn calls(self: Arc<Self>) -> Router {
         let router = proto::ViewServiceExt::register(Arc::clone(&self), Router::new());
         let router = proto::PlayServiceExt::register(Arc::clone(&self), router);
         let router = proto::LayoutServiceExt::register(Arc::clone(&self), router);
         let router = proto::WorldServiceExt::register(Arc::clone(&self), router);
         let router = proto::SecretServiceExt::register(Arc::clone(&self), router);
-        proto::ServerServiceExt::register(self, router)
+        let router = proto::ServerServiceExt::register(Arc::clone(&self), router);
+        proto::DeviceServiceExt::register(self, router)
     }
 }
 
@@ -611,7 +634,7 @@ fn refused(answer: Answer) -> (Vec<String>, Option<String>) {
 /// search records its two counts and whether it read the index. [`failed`] records the status and
 /// the name of the Connect error code of a failed or refused call, never its message. A span drops
 /// a field that this function does not declare.
-pub(crate) fn call_span(spec: Spec, caller: Option<Caller>) -> Span {
+pub(crate) fn call_span(spec: Spec, caller: Option<&Caller>) -> Span {
     let (service, method) = (spec.service(), spec.method());
     tracing::info_span!(
         "rpc",
@@ -621,6 +644,7 @@ pub(crate) fn call_span(spec: Spec, caller: Option<Caller>) -> Span {
         rpc.method = method,
         mu.listener = caller.map(Caller::listener),
         mu.scope = caller.map(Caller::scope),
+        mu.device = caller.and_then(Caller::device),
         mu.world = tracing::field::Empty,
         mu.search.examined = tracing::field::Empty,
         mu.search.matches = tracing::field::Empty,
@@ -652,7 +676,7 @@ fn ended<T>(span: &Span, result: ServiceResult<T>) -> ServiceResult<T> {
 }
 
 /// Runs `call` in the span of the call of `ctx`.
-async fn traced<T>(
+pub(crate) async fn traced<T>(
     ctx: &RequestContext,
     call: impl Future<Output = ServiceResult<T>>,
 ) -> ServiceResult<T> {
@@ -666,6 +690,8 @@ async fn traced<T>(
 fn write_status(error: &WriteError) -> ConnectError {
     match error {
         WriteError::Refused(reason) => ConnectError::invalid_argument(reason.clone()),
+        WriteError::Exists(reason) => ConnectError::already_exists(reason.clone()),
+        WriteError::OnlyOnHost(reason) => ConnectError::permission_denied(reason.clone()),
         WriteError::Conflict(conflict) => {
             let text = conflict.to_string();
             let status = match conflict.kind {
@@ -797,6 +823,22 @@ pub fn add_request(request: proto::AddWorldRequest) -> Result<AddWorld, ConnectE
         Some(password) => add.with_password(password),
         None => add,
     })
+}
+
+/// The refusal of a secret reference from another machine. The host in the same request gets the
+/// secret at the login, so the caller could read each secret of the server.
+const REFERENCE_ON_HOST: &str = "a secret reference works only on the host of the server: give \
+                                 the password itself, or add the world on the host";
+
+/// Whether the caller is on another machine, or unknown.
+fn is_from_device(ctx: &RequestContext) -> bool {
+    !Caller::of(ctx.extensions()).is_some_and(Caller::is_on_host)
+}
+
+/// Whether the login of `request` names a secret of the server.
+fn has_reference(request: &proto::AddWorldRequest) -> bool {
+    let login = request.login.as_option();
+    login.is_some_and(|login| matches!(login.password, Some(LoginPassword::Secret(_))))
 }
 
 /// The text `text` of a request for an error message: its first 64 characters in quotes, with
@@ -1033,6 +1075,7 @@ impl proto::ViewService for PortalApi {
         let span = span_of(&ctx);
         let _entered = span.enter();
         let identity = self.control.identity();
+        let (iroh, paired_devices, connected_devices) = iroh_state(self.devices.status());
         ready(Response::ok(proto::GetServerStatusResponse {
             process_id: std::process::id(),
             instance_id: self.instance_id.clone(),
@@ -1040,6 +1083,9 @@ impl proto::ViewService for PortalApi {
             binary_size: identity.binary_size,
             binary_modified_ns: identity.binary_modified_ns,
             journal: self.shown.journal.clone(),
+            iroh: iroh.into(),
+            paired_devices,
+            connected_devices,
             ..Default::default()
         }))
     }
@@ -1560,7 +1606,15 @@ impl proto::WorldService for PortalApi {
     ) -> ServiceResult<proto::AddWorldResponse> {
         traced(&ctx, async {
             mark_world(request.world);
-            let request = add_request(request.to_owned_message())?;
+            let request = request.to_owned_message();
+            let is_from_device = is_from_device(&ctx);
+            if is_from_device && has_reference(&request) {
+                return Err(ConnectError::permission_denied(REFERENCE_ON_HOST));
+            }
+            let mut request = add_request(request)?;
+            if is_from_device {
+                request = request.from_device();
+            }
             let world = request.id().clone();
             let recipe = Arc::clone(&self.recipe);
             let done = self
@@ -1630,7 +1684,13 @@ impl proto::WorldService for PortalApi {
             let secrets = Arc::clone(&self.secrets);
             let done = self
                 .store
-                .rename_world(self.portal.clone(), recipe, secrets, old, new.clone())
+                .rename_world(
+                    self.portal.clone(),
+                    recipe,
+                    secrets,
+                    (old, new.clone()),
+                    is_from_device(&ctx),
+                )
                 .await
                 .map_err(|error| write_status(&error))?;
             Response::ok(proto::RenameWorldResponse {
@@ -1855,13 +1915,11 @@ impl proto::ServerService for PortalApi {
     ) -> ServiceResult<proto::MigrateConfigResponse> {
         traced(&ctx, async {
             let restore = request.to_owned_message().restore;
-            let outcome = self.store.migrate(restore).await.map_err(|error| {
-                let text = match error {
-                    WriteError::Refused(text) | WriteError::Failed(text) => text,
-                    WriteError::Conflict(conflict) => conflict.to_string(),
-                };
-                ConnectError::failed_precondition(text)
-            })?;
+            let outcome = self
+                .store
+                .migrate(restore)
+                .await
+                .map_err(|error| ConnectError::failed_precondition(error.to_string()))?;
             let recipe = Arc::clone(&self.recipe);
             self.store.apply(self.portal.clone(), recipe).await;
             Response::ok(migrated(&outcome))

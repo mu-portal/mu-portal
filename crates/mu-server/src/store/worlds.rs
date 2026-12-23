@@ -34,6 +34,7 @@ pub struct AddWorld {
     pin: Option<Fingerprint>,
     charset: Option<Charset>,
     settings: CharacterSettings,
+    is_from_device: bool,
 }
 
 impl AddWorld {
@@ -67,6 +68,7 @@ impl AddWorld {
             pin: None,
             charset: None,
             settings: CharacterSettings::default(),
+            is_from_device: false,
         })
     }
 
@@ -91,6 +93,14 @@ impl AddWorld {
     #[must_use]
     pub fn with_password(mut self, password: Secret) -> Self {
         self.password = Some(password);
+        self
+    }
+
+    /// The same request, from a caller on another machine. Such an add makes no new
+    /// game that gets a login or a character from the files of the server.
+    #[must_use]
+    pub fn from_device(mut self) -> Self {
+        self.is_from_device = true;
         self
     }
 
@@ -188,8 +198,9 @@ impl Store {
     /// # Errors
     ///
     /// A [`WriteError::Refused`] for a fake world, for a server with no configuration directory,
-    /// or for a world that a check refuses. Then no file is written and no directory is made. A
-    /// [`WriteError::Failed`] for a failed read of the directory or of a path of the add before
+    /// or for a world that a check refuses. A [`WriteError::Exists`] for a world that exists.
+    /// A [`WriteError::OnlyOnHost`] for a request from a device that only the host can make.
+    /// Then no file is written and no directory is made. A [`WriteError::Failed`] for a failed read of the directory or of a path of the add before
     /// the checks end, and then nothing is written. Also a [`WriteError::Failed`] for a failed
     /// write, or for a file that is at a path of the add when it writes. Then the add deletes a
     /// new game file that it wrote, and the error says if that delete failed. A directory that
@@ -616,7 +627,7 @@ fn plan_add(root: &Path, snapshot: &DirSnapshot, request: &AddWorld) -> Result<P
         Err(error) => return Err(WriteError::Failed(format!("{character}: {error}"))),
     };
     if there || snapshot.get(&character).is_some() {
-        return Err(WriteError::Refused(format!(
+        return Err(WriteError::Exists(format!(
             "{id}: the world exists: {character} is there"
         )));
     }
@@ -663,12 +674,42 @@ fn plan_add(root: &Path, snapshot: &DirSnapshot, request: &AddWorld) -> Result<P
     let mut paths = vec![game.as_str(), character.path.as_str()];
     paths.extend(type_file.as_deref());
     let world = resolved(&full, id, &paths)?;
+    if request.is_from_device && new_game.is_some() {
+        only_character(&full, id)?;
+        let bare = character_text(None, &request.settings).into_bytes();
+        let bare = full.with_file(&character.path, bare);
+        let load = WorldLoad::of(&bare);
+        let mut worlds = load.worlds().iter();
+        if !worlds.any(|world| world.id == *id && world.login.is_none()) {
+            return Err(WriteError::OnlyOnHost(format!(
+                "{game}: the type or global.toml sets a login for this new game: add the game on \
+                 the host, because this works only on the host of the server"
+            )));
+        }
+    }
     Ok(Plan {
         game: new_game,
         character_dir,
         character,
         world,
     })
+}
+
+/// Refuses the new game of `id` for a device if `snapshot` has another entry in the directory of
+/// its characters. The device chose the host of the game, and that character could send its
+/// secret there.
+pub(super) fn only_character(snapshot: &DirSnapshot, id: &WorldId) -> Result<(), WriteError> {
+    let dir = Path::new("characters").join(id.game());
+    let character = character_path(id);
+    let mut entries = snapshot.entries();
+    match entries.find(|(path, _)| Path::new(path).starts_with(&dir) && *path != character) {
+        None => Ok(()),
+        Some((path, _)) => Err(WriteError::OnlyOnHost(format!(
+            "{}: {path} is there and belongs to this new game: make the game on the host, because \
+             this works only on the host of the server",
+            game_path(id)
+        ))),
+    }
 }
 
 /// The world `id` of `snapshot`, or the errors that hold it back: each error of a file in
@@ -832,7 +873,9 @@ fn write_plan(root: &Path, plan: Plan) -> Result<Vec<String>, WriteError> {
             WriteError::Failed(text) | WriteError::Refused(text) => {
                 WriteError::Failed(format!("{}: {text}", character.path))
             }
-            conflict @ WriteError::Conflict(_) => conflict,
+            other @ (WriteError::Exists(_)
+            | WriteError::OnlyOnHost(_)
+            | WriteError::Conflict(_)) => other,
         })
         .and_then(|()| {
             write::write_new(

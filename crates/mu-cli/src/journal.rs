@@ -10,9 +10,9 @@ use std::sync::Arc;
 
 use clap::{Args, ValueEnum};
 use mu_core::{FileJournal, Journal};
+use mu_identity::private_file::{PrivatePathError, checked_dir, current_uid, private_dir};
 
 use crate::env_path::{PathValue, parse_path, xdg_base};
-use crate::socket::{PrivateDirError, checked_dir, current_uid, private_dir};
 
 /// The variable that chooses the kind of journal.
 pub const JOURNAL_KIND_ENV: &str = "MU_JOURNAL_KIND";
@@ -83,15 +83,19 @@ impl JournalArgs {
     }
 }
 
-/// `mu/journal.db` under the value `data_home` of `XDG_DATA_HOME`, else
-/// `.local/share/mu/journal.db` under the value `home` of `HOME`. An empty or relative value
-/// counts as unset.
+/// The data directory: `mu` under the value `data_home` of `XDG_DATA_HOME`, else
+/// `.local/share/mu` under the value `home` of `HOME`. An empty or relative value counts as unset.
 #[must_use]
-pub fn default_journal(data_home: Option<OsString>, home: Option<OsString>) -> Option<PathBuf> {
+pub fn data_dir(data_home: Option<OsString>, home: Option<OsString>) -> Option<PathBuf> {
     xdg_base(data_home)
         .map(|base| base.join("mu"))
         .or_else(|| xdg_base(home).map(|home| home.join(".local").join("share").join("mu")))
-        .map(|dir| dir.join("journal.db"))
+}
+
+/// The file `journal.db` in the [`data_dir`] of the same values.
+#[must_use]
+pub fn default_journal(data_home: Option<OsString>, home: Option<OsString>) -> Option<PathBuf> {
+    data_dir(data_home, home).map(|dir| dir.join("journal.db"))
 }
 
 /// The file of the pictures: `mu/images.db` under the value `cache_home` of `XDG_CACHE_HOME`,
@@ -179,7 +183,7 @@ pub fn check_journal(path: &Path) -> Result<(), String> {
     let dir = journal_dir(path);
     safe_parents(dir, current_uid())?;
     match checked_dir(dir, current_uid()) {
-        Err(PrivateDirError::Io { source, .. }) if source.kind() == io::ErrorKind::NotFound => {
+        Err(PrivatePathError::Io { source, .. }) if source.kind() == io::ErrorKind::NotFound => {
             return Ok(());
         }
         checked => checked.map_err(|error| error.to_string())?,

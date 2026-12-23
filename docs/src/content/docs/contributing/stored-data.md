@@ -5,11 +5,13 @@ sidebar:
   order: 9
 ---
 
-This page states the rules for the data that mu keeps between two runs. Stored data is the event journal, the configuration files, the secret items that the server makes, and the file of the pictures.
+This page states the rules for the data that mu keeps between two runs. Stored data is the event journal, the configuration files, the secret items that the server makes, the file of the pictures, and the two files of the [pairing](/decisions/pairing/): the device file of the server and the pairing file of a device.
 
 ## Who writes stored data
 
-In mu, only the server writes the configuration files, the secret items and the file of the pictures. A client and a verb ask the server through the API, and the server writes. A person can still edit a configuration file by hand. The decision [Configuration ownership](/decisions/configuration-ownership/) gives the reason.
+In mu, only the server writes the configuration files, the secret items, the file of the pictures and its device file. A client and a verb ask the server through the API, and the server writes. A person can still edit a configuration file by hand. The decision [Configuration ownership](/decisions/configuration-ownership/) gives the reason.
+
+The pairing file is the one exception, because it belongs to the device and not to the server. `mu join` and `mu leave` write it on the machine of the device. Each client also writes the current addresses of its server into it.
 
 No password goes into a file. A file of mu holds only a secret reference, the short text that names the place of a secret. The guide [Secrets and passwords](/guides/secrets/) lists the forms of a reference.
 
@@ -55,9 +57,26 @@ Two functions of the module `mu_core::journal::migrate` are the whole interface:
 
 `mu doctor` reports the state of the journal file with `state`. `mu migrate --apply` and `mu doctor --fix` take the lock of the file and call `run`, so a player can move a journal with no start of the server. The guide [Check and migrate](/guides/doctor/) describes both verbs.
 
+### The device file and the pairing file
+
+The device file is `<journal>.devices`, beside the journal. It holds the ML-DSA-65 key and the iroh key of the server, its last UDP port, and the paired devices. The pairing file is `mu/pairing.db` in the data directory of a device. It holds the key of the device and the servers that it joined.
+
+Both are SQLite files in format 1. The crate `rusqlite_migration` runs the list of each file, and `user_version` holds the format:
+
+| File | The list |
+|---|---|
+| `<journal>.devices` | `crates/mu-server/src/devices/store.rs` |
+| `mu/pairing.db` | `crates/mu-remote/src/store.rs` |
+
+To change the schema, add one migration to the end of the list. The first format needs no copy, because no older data exists. A later migration must first make a copy of the file, as the third item of the list above asks. A test opens a file of format 1 that the first build wrote, so a new build that cannot read it fails.
+
+Both files hold private keys, so they have stricter rules than the other files. The module `private_file` of `mu-identity` opens them. It makes a new file with the mode 0600. It refuses a symbolic link, a file of another user and a file that the group or others can read.
+
+`mu` never replaces a file that it cannot read, because the keys in it cannot come back. The server then logs one warning that names the device file, takes no device and leaves the bytes as they are. It still serves its worlds and its Unix socket.
+
 ### The configuration files
 
-The configuration files are TOML files that the player writes. So they are the one exception to the rule of the library. No migration library keeps the comments and the layout of a TOML file. A configuration file moves through a named step instead, and the step edits the file with the crate `toml_edit`, which keeps each comment and the order of the keys. The files of SQLite, the journal and the pictures, keep `rusqlite_migration`.
+The configuration files are TOML files that the player writes. So they are the one exception to the rule of the library. No migration library keeps the comments and the layout of a TOML file. A configuration file moves through a named step instead, and the step edits the file with the crate `toml_edit`, which keeps each comment and the order of the keys. The files of SQLite keep `rusqlite_migration`.
 
 The list `STEPS` in `crates/mu-server/src/migrate.rs` holds each step, in the order in which they run. To move a file to a new form, add one `Step` to the end of the list. A step gives:
 

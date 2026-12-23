@@ -9,15 +9,16 @@ use std::time::Duration;
 use clap::Subcommand;
 use mu_client::PortalClient;
 use mu_config::{STORE, filter};
+use mu_identity::private_file::{current_uid, private_dir};
 use mu_proto as proto;
 use mu_server::{ServeError, listener::lock};
 
-use crate::bootstrap::{BootstrapArgs, Server};
+use crate::bootstrap::{BootstrapArgs, HostServer};
 use crate::build_info::{binary_mark, version_line};
-use crate::client::{Found, SERVER_LOG, answered, listener, no_answer, shown, start_server};
+use crate::client::{Found, SERVER_LOG, answered, listener, shown, start_server};
 use crate::env_path::{PathValue, parse_path};
 use crate::remote;
-use crate::socket::{current_uid, private_dir, socket_dir};
+use crate::socket::socket_dir;
 
 const VERB: &str = "server";
 
@@ -82,17 +83,17 @@ fn say(text: &str, status: ExitCode) -> ExitCode {
     }
 }
 
-/// The status of the server on the socket of `server`, or `None` if nothing listens.
+/// The status of the server on the socket of `host`, or `None` if nothing listens.
 async fn probe(
-    server: &Server,
+    host: &HostServer,
     client: &PortalClient,
 ) -> Result<Option<proto::GetServerStatusResponse>, String> {
-    match listener(&server.socket).await {
+    match listener(&host.socket).await {
         Ok(Found::Nothing) => Ok(None),
-        Ok(Found::Listener) => answered(&server.url, server.wait, Box::pin(client.server_status()))
+        Ok(Found::Listener) => answered(&host.server, Box::pin(client.server_status()))
             .await
             .map(Some),
-        Err(error) => Err(format!("{}: {error}", server.url)),
+        Err(error) => Err(format!("{}: {error}", host.server.url)),
     }
 }
 
@@ -112,13 +113,13 @@ async fn until<T>(wait: Duration, mut done: impl AsyncFnMut() -> Option<T>) -> O
 }
 
 fn start(bootstrap: &BootstrapArgs, config: Option<&Path>) -> Result<ExitCode, String> {
-    let server = bootstrap.server()?;
+    let server = bootstrap.host_server()?;
     let dir = socket_dir(&server.socket).to_path_buf();
     private_dir(&dir, current_uid()).map_err(|error| error.to_string())?;
     let log = dir.join(SERVER_LOG);
     let socket = server.socket.display().to_string();
     let target = server.clone();
-    remote::run(&server, async move |client| {
+    remote::run(&server.server, async move |client| {
         if let Some(running) = probe(&target, &client).await? {
             let unused = if config.is_some() {
                 "; --config was not applied"
@@ -135,8 +136,8 @@ fn start(bootstrap: &BootstrapArgs, config: Option<&Path>) -> Result<ExitCode, S
         }
         let mut child = start_server(&target.socket, &log, config)?;
         let mut seen = None;
-        let started = until(target.wait, async || {
-            match probe(&target, &PortalClient::unix(&target.socket).without_limit()).await {
+        let started = until(target.server.wait, async || {
+            match probe(&target, &target.server.client()).await {
                 Ok(Some(status)) => return Some(Ok(status)),
                 Ok(None) => {}
                 Err(error) => seen = Some(error),
@@ -150,7 +151,7 @@ fn start(bootstrap: &BootstrapArgs, config: Option<&Path>) -> Result<ExitCode, S
         })
         .await
         .unwrap_or_else(|| {
-            let late = no_answer(&target.url, target.wait);
+            let late = target.server.no_answer();
             let last = seen.map_or_else(String::new, |error| format!("; {error}"));
             Err(format!("{late}; process {} still runs{last}", child.id()))
         })
@@ -183,9 +184,9 @@ fn released(socket: &Path) -> Option<Result<(), String>> {
 }
 
 fn stop(bootstrap: &BootstrapArgs, force: bool) -> Result<ExitCode, String> {
-    let server = bootstrap.server()?;
+    let server = bootstrap.host_server()?;
     let target = server.clone();
-    remote::run(&server, async move |client| {
+    remote::run(&server.server, async move |client| {
         let socket = target.socket.display();
         let Some(running) = probe(&target, &client).await? else {
             return Ok(say(
@@ -193,24 +194,19 @@ fn stop(bootstrap: &BootstrapArgs, force: bool) -> Result<ExitCode, String> {
                 ExitCode::SUCCESS,
             ));
         };
-        let reply = answered(
-            &target.url,
-            target.wait,
-            Box::pin(client.stop_server(force)),
-        )
-        .await?;
+        let reply = answered(&target.server, Box::pin(client.stop_server(force))).await?;
         if !reply.live_worlds.is_empty() {
             return Err(refused(&reply.live_worlds));
         }
         // The server waits for open connections, this one included.
         drop(client);
-        until(target.wait, async || released(&target.socket))
+        until(target.server.wait, async || released(&target.socket))
             .await
             .unwrap_or_else(|| {
                 Err(format!(
                     "the server (process {}) did not stop within {}",
                     running.process_id,
-                    shown(target.wait)
+                    shown(target.server.wait)
                 ))
             })?;
         Ok(say(
@@ -221,19 +217,14 @@ fn stop(bootstrap: &BootstrapArgs, force: bool) -> Result<ExitCode, String> {
 }
 
 fn restart(bootstrap: &BootstrapArgs, force: bool) -> Result<ExitCode, String> {
-    let server = bootstrap.server()?;
+    let server = bootstrap.host_server()?;
     let target = server.clone();
-    remote::run(&server, async move |client| {
+    remote::run(&server.server, async move |client| {
         let socket = target.socket.display();
         let Some(old) = probe(&target, &client).await? else {
             return Err(format!("no server runs on {socket}. Use `mu server start`"));
         };
-        let reply = answered(
-            &target.url,
-            target.wait,
-            Box::pin(client.restart_server(force)),
-        )
-        .await?;
+        let reply = answered(&target.server, Box::pin(client.restart_server(force))).await?;
         if !reply.live_worlds.is_empty() {
             return Err(refused(&reply.live_worlds));
         }
@@ -244,8 +235,8 @@ fn restart(bootstrap: &BootstrapArgs, force: bool) -> Result<ExitCode, String> {
         }
         drop(client);
         let mut seen = "no server answers".to_owned();
-        let new = until(target.wait, async || {
-            match probe(&target, &PortalClient::unix(&target.socket).without_limit()).await {
+        let new = until(target.server.wait, async || {
+            match probe(&target, &target.server.client()).await {
                 Ok(Some(status)) if status.instance_id != old.instance_id => return Some(status),
                 Ok(Some(_)) => "the old run still answers".clone_into(&mut seen),
                 Ok(None) => "no server answers".clone_into(&mut seen),
@@ -257,7 +248,7 @@ fn restart(bootstrap: &BootstrapArgs, force: bool) -> Result<ExitCode, String> {
         .ok_or_else(|| {
             format!(
                 "the new run did not answer within {}: {seen}. Read the log of the server",
-                shown(target.wait)
+                shown(target.server.wait)
             )
         })?;
         Ok(say(
@@ -288,6 +279,24 @@ pub(crate) fn build_of(server: &proto::GetServerStatusResponse, mark: (u64, i64)
         Build::Same
     } else {
         Build::Different
+    }
+}
+
+/// The state of iroh on `server`, with the counts of its devices.
+fn iroh(server: &proto::GetServerStatusResponse) -> String {
+    match server.iroh.as_known() {
+        Some(proto::IrohState::Off) => "off".to_owned(),
+        Some(proto::IrohState::Idle) => "idle".to_owned(),
+        Some(proto::IrohState::Failed) => "failed".to_owned(),
+        Some(proto::IrohState::On) => {
+            let paired = server.paired_devices;
+            let devices = if paired == 1 { "device" } else { "devices" };
+            format!(
+                "on, {paired} paired {devices}, {} connected",
+                server.connected_devices
+            )
+        }
+        Some(proto::IrohState::Unspecified) | None => "unknown".to_owned(),
     }
 }
 
@@ -327,14 +336,15 @@ impl Running {
             "worlds:  {} connected of {}",
             self.connected, self.worlds
         );
+        let _ = writeln!(text, "iroh:    {}", iroh(&self.server));
         text
     }
 }
 
 fn status(bootstrap: &BootstrapArgs) -> Result<ExitCode, String> {
-    let server = bootstrap.server()?;
+    let server = bootstrap.host_server()?;
     let target = server.clone();
-    remote::run(&server, async move |client| {
+    remote::run(&server.server, async move |client| {
         let Some(running) = probe(&target, &client).await? else {
             let socket = target.socket.display();
             return Ok(say(
@@ -342,8 +352,8 @@ fn status(bootstrap: &BootstrapArgs) -> Result<ExitCode, String> {
                 ExitCode::from(NOT_RUNNING),
             ));
         };
-        let worlds = answered(&target.url, target.wait, Box::pin(client.list_worlds())).await?;
-        let config_dir = answered(&target.url, target.wait, Box::pin(client.config_dir())).await?;
+        let worlds = answered(&target.server, Box::pin(client.list_worlds())).await?;
+        let config_dir = answered(&target.server, Box::pin(client.config_dir())).await?;
         let connected = worlds
             .iter()
             .filter(|world| world.state == proto::WorldState::WORLD_STATE_CONNECTED)
@@ -392,7 +402,7 @@ mod tests {
             worlds: 0,
         };
         let text = running.lines("mine", (0, 0));
-        assert_eq!(text.lines().count(), 7, "{text:?}");
+        assert_eq!(text.lines().count(), 8, "{text:?}");
         assert!(
             text.chars().all(|c| c == '\n' || !c.is_control()),
             "{text:?}"

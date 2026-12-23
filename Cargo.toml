@@ -31,6 +31,10 @@ age = { version = "0.13.0", default-features = false, features = ["armor"] }
 anstyle = "1.0.14"
 anstyle-lossy = "1.1.5"
 anstyle-query = "1.1.5"
+# The keys of the devices. `rustls` uses the same crate as its provider.
+aws-lc-rs = { version = "1.20.0", default-features = false, features = [
+  "aws-lc-sys",
+] }
 axum = { version = "0.8.9", default-features = false, features = [
   "http1",
   "http2",
@@ -50,6 +54,7 @@ connectrpc = { version = "0.10.0", default-features = false, features = [
   "client",
 ] }
 connectrpc-build = "0.10.0"
+data-encoding = "2.11.1"
 fancy-regex = "0.21.0"
 fastrand = "2.5.0"
 figment2 = { version = "0.11.5", default-features = false }
@@ -70,6 +75,10 @@ image = { version = "0.25.10", default-features = false, features = [
   "webp",
 ] }
 insta = "1.49.0"
+# `tls-aws-lc-rs` keeps `ring` out of the TLS of iroh.
+iroh = { version = "1.7.0", default-features = false, features = [
+  "tls-aws-lc-rs",
+] }
 # The time zone of the system, for the time of a line in the terminal client.
 jiff = "1.1.1"
 # No network and no file reads: a test checks the backup lines against one schema file.
@@ -111,7 +120,13 @@ opentelemetry_sdk = { version = "0.33.1", default-features = false, features = [
   "metrics",
   "trace",
 ] }
+petname = { version = "3.2.0", default-features = false, features = [
+  "default-rng",
+  "default-words",
+] }
 portable-pty = "0.9.0"
+# The bytes of a pairing link. iroh brings the same crate.
+postcard = { version = "1.2.0", default-features = false, features = ["use-std"] }
 proc-macro2 = "1.0.107"
 process-wrap = { version = "11.1.0", default-features = false, features = [
   "kill-on-drop",
@@ -121,6 +136,7 @@ process-wrap = { version = "11.1.0", default-features = false, features = [
 proptest = "1.12.0"
 prost = "0.14.6"
 pulldown-cmark = { version = "0.13.6", default-features = false }
+qrcode = { version = "0.15.0", default-features = false }
 ratatui = { version = "0.30.2", default-features = false, features = [
   "layout-cache",
   "termina",
@@ -139,6 +155,7 @@ reqwest = { version = "0.13.5", default-features = false, features = [
 reqwest-ssrf-guard = "=0.3.0"
 rand_core = "0.10.1"
 rpassword = "7.5.5"
+rqrr = { version = "0.11.0", default-features = false }
 rusqlite = { version = "0.43.0", default-features = false, features = [
   "bundled",
   "cache",
@@ -194,6 +211,7 @@ tokio-rustls = { version = "0.26.6", default-features = false, features = [
   "aws_lc_rs",
   "tls12",
 ] }
+tokio-util = { version = "0.7.20", default-features = false, features = ["rt"] }
 toml = { version = "1.2.1", features = ["preserve_order"] }
 toml_edit = { version = "0.25.19", default-features = false, features = [
   "display",

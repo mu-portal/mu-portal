@@ -11,7 +11,7 @@ This guide shows how to send the traces and metrics of `mu server` to a collecto
 
 The file `server.toml` holds the configuration of the server. It goes at the top level of the configuration directory, next to `global.toml`. The guide [The configuration files](/guides/configuration/) tells where that directory is. `server.toml` makes no world, and `mu world` ignores it.
 
-The file holds one table, `[telemetry]`:
+The table `[telemetry]` holds the configuration of the telemetry:
 
 ```toml
 # server.toml

@@ -1392,7 +1392,13 @@ pub struct PtyVerb {
 impl PtyVerb {
     /// Starts `mu <args>` with [`super::test_env`].
     pub fn start(args: &[&str]) -> Self {
-        Self::start_program(env!("CARGO_BIN_EXE_mu"), args)
+        Self::start_sized(args, &[], (24, 80))
+    }
+
+    /// Starts `mu <args>` with [`super::test_env`] and then `env`, in a pseudo-terminal of
+    /// `rows` by `cols`.
+    pub fn start_sized(args: &[&str], env: &[(&str, Option<&str>)], size: (u16, u16)) -> Self {
+        Self::start_program(env!("CARGO_BIN_EXE_mu"), args, env, size)
     }
 
     /// Starts the shell script `script` with [`super::test_env`], for a verb whose streams are
@@ -1400,23 +1406,32 @@ impl PtyVerb {
     /// `args`.
     pub fn start_shell(script: &str, args: &[&str]) -> Self {
         let start = ["-c", script, env!("CARGO_BIN_EXE_mu")];
-        Self::start_program("sh", &[start.as_slice(), args].concat())
+        Self::start_program("sh", &[start.as_slice(), args].concat(), &[], (24, 80))
     }
 
-    fn start_program(program: &str, args: &[&str]) -> Self {
+    fn start_program(
+        program: &str,
+        args: &[&str],
+        env: &[(&str, Option<&str>)],
+        (rows, cols): (u16, u16),
+    ) -> Self {
         use portable_pty::{CommandBuilder, PtySize, native_pty_system};
 
         let pair = native_pty_system()
             .openpty(PtySize {
-                rows: 24,
-                cols: 80,
+                rows,
+                cols,
                 pixel_width: 0,
                 pixel_height: 0,
             })
             .unwrap();
         let mut command = CommandBuilder::new(program);
         command.args(args);
-        for (name, value) in super::test_env() {
+        let changes = super::test_env().into_iter().chain(
+            env.iter()
+                .map(|(name, value)| ((*name).into(), value.map(OsString::from))),
+        );
+        for (name, value) in changes {
             match value {
                 Some(value) => command.env(name, value),
                 None => command.env_remove(name),

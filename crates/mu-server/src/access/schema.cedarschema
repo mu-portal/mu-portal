@@ -3,5 +3,6 @@ entity Caller in [Scope] { listener: String };
 entity Server;
 
 action "mu.v1.ViewService", "mu.v1.PlayService", "mu.v1.LayoutService",
-       "mu.v1.WorldService", "mu.v1.SecretService", "mu.v1.ServerService"
+       "mu.v1.WorldService", "mu.v1.SecretService", "mu.v1.ServerService",
+       "mu.v1.DeviceService"
   appliesTo { principal: Caller, resource: Server };

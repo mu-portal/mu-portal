@@ -18,8 +18,11 @@ The workspace holds the crates of the product. `mu-tui` does not depend on `mu-c
 - The filter that writes U+FFFD in place of a control character in a notice.
 - The names of the streams of a line, and the lists of them that an event carries.
 - The walk of game text: the printable characters and the color codes.
+- The check of the start of a SQLite file: its kind and its format version.
 
 `mu-config` depends on no other crate of the workspace. `mu-server` checks each client layer with it. `mu-model` checks the layouts with it, and `mu-tui` turns its key names into terminal keys. `mu-cli` checks the device name, the kind and the OS with it. `mu-core` and `mu-model` read the stream names and the walk of game text from it, so the server and each client read a stream name and a color code the same way. `mu-server` and `mu-tui` reach the key grammar only through `mu-config`, so the server and the terminal client read a key name the same way.
+
+`mu-identity` holds what the server and a device on another machine share: the keys, the TLS between them, the pairing link and the start of an iroh endpoint. `mu-remote` holds the side of the device: the servers that it joined, and the transport that reaches them. `mu-server` does not depend on `mu-remote`.
 
 `mu-fake-server` holds the fake games. It depends on `mu-core`, and the tests of `mu-core` and `mu-server` depend on it. Cargo accepts the cycle with `mu-core` for a dev-dependency. The `--fake-world` flag of `mu-cli` also uses it.
 

@@ -2,7 +2,7 @@
 title: Back up the journal
 description: Write the journal of the server to a file, and put a backup in the place of a lost journal.
 sidebar:
-  order: 8
+  order: 9
 ---
 
 This guide tells how to make a backup of the journal, and how to restore it. The journal is the file where the server records each event of each world. A backup is a copy of that file as text, and you can encrypt it. A restore puts a backup in the place of an empty journal.

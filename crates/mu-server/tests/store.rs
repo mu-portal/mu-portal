@@ -1728,8 +1728,8 @@ async fn renamed(
             portal,
             recipe,
             secrets,
-            old.parse().unwrap(),
-            new.parse().unwrap(),
+            (old.parse().unwrap(), new.parse().unwrap()),
+            false,
         )
         .await
 }

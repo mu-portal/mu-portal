@@ -9,7 +9,7 @@ sidebar:
 
 The engine makes its spans and metric events with `tracing` alone. `mu-core` and `mu-server` take no OpenTelemetry crate. `mu server` adds the layers of `tracing-opentelemetry`, which turn the spans and the events into OpenTelemetry data.
 
-A filter on the two OpenTelemetry layers passes only the targets `mu_core`, `mu_server`, `mu_cli`, `mu_client` and `mu::metrics`. Thus the events of the libraries, for example `h2`, `hyper` and `reqwest`, never become span events or metrics. The metric events use the target `mu::metrics`.
+A filter on the two OpenTelemetry layers passes only the targets `mu_core`, `mu_server`, `mu_cli`, `mu_client`, `mu_identity`, `mu_remote` and `mu::metrics`. Thus the events of the libraries, for example `h2`, `hyper` and `reqwest`, never become span events or metrics. The metric events use the target `mu::metrics`.
 
 ### Transports and TLS
 
@@ -27,11 +27,16 @@ At the stop, each provider shuts down on a helper thread of its own, so a slow t
 
 | Name | Kind | Attributes |
 |---|---|---|
-| `mu.v1.<service>/<method>` | span | `rpc.system`, `rpc.service`, `rpc.method`, `mu.listener`, `mu.scope`, `mu.world`, `rpc.connect_rpc.error_code`, `mu.search.examined`, `mu.search.matches`, `mu.search.indexed` |
+| `mu.v1.<service>/<method>` | span | `rpc.system`, `rpc.service`, `rpc.method`, `mu.listener`, `mu.scope`, `mu.device`, `mu.world`, `rpc.connect_rpc.error_code`, `mu.search.examined`, `mu.search.matches`, `mu.search.indexed` |
 | `command` | span | `mu.world`, `mu.command`, `mu.origin`, `mu.depth` |
 | `world.connection` | span | `mu.world`, `mu.connection.end` |
 | `journal.migration` | span | `mu.journal.format.from`, `mu.journal.format.to` |
 | `config.migration` | span | `mu.config.migration.files`, `mu.config.migration.restore` |
+| `mu.pairing` | span | `mu.pairing.outcome` |
+| `mu.device.handshake` | span | `mu.handshake.outcome` |
+| `mu.pairings` | sum | `mu.pairing.outcome` |
+| `mu.device.handshakes` | sum | `mu.handshake.outcome` |
+| `mu.devices.connected` | gauge | none |
 | `image.fetch` | span | `mu.world`, `mu.image.result` |
 | `mu.image.fetches` | sum | `mu.world`, `mu.image.result` |
 | `mu.journal.events` | sum | `mu.world`, `mu.event.kind` |
@@ -58,9 +63,13 @@ For each move of a journal file to a new format, the server makes one `journal.m
 
 For each migration or restore of the configuration files that writes, the server makes one `config.migration` span. `mu.config.migration.files` is the count of the files of the run, and `mu.config.migration.restore` is true for a restore. The span holds no path and no step name, and a run that fails sets the status `ERROR`. A run of `mu migrate` with no server exports no span, because only `mu server` exports telemetry.
 
+For each pairing that `mu pair` opens, the server makes one `mu.pairing` span and adds 1 to `mu.pairings`. `mu.pairing.outcome` is `paired`, `refused` if the owner said no, or `expired` if a time limit ran out. It is `stopped` if `mu pair`, the device or the server ended first, or if the server could not store the device.
+
+For each handshake of a device, the server makes one `mu.device.handshake` span. `mu.handshake.outcome` is `accepted`, `refused` or `timeout`, and the server adds 1 to `mu.device.handshakes`. If the connection broke before a decision, the span has the outcome `failed`, and the sum does not change. `mu.devices.connected` is the number of the paired devices with an open connection.
+
 For each fetch of a picture from a host, the server makes one `image.fetch` span and adds 1 to `mu.image.fetches`. `mu.image.result` is `ok`, `blocked` for an address that is not public, `redirects`, `status`, `too-large`, `too-slow`, `not-a-picture`, `too-many-pixels` or `failed`. Each result but `ok` sets the status `ERROR`. A picture that the server keeps makes no span, and neither does a fetch that a limit of the server stops before it starts. The span and the metric hold no URL and no host, because another player can write them.
 
-`mu-client` makes the two spans of a client, `mu.client.stream.losses` and `mu.client.calls.no_answer`. The span of a call of a client has the name and the attributes of the span of the server for the same call. It has no `mu.listener` and no `mu.scope`, because only the server knows them. A call with no answer in time sets `rpc.connect_rpc.error_code` to `deadline_exceeded`. The span of a call that gives a stream ends at the first message, because the server sends a refusal as that message. `mu.transport` is the name of the transport, such as `unix`. `mu.stream.end` is `ended` for an event stream that the server ended with no error, and else `failed`.
+`mu-client` makes the two spans of a client, `mu.client.stream.losses` and `mu.client.calls.no_answer`. The span of a call of a client has the name and the attributes of the span of the server for the same call. It has no `mu.listener`, no `mu.scope` and no `mu.device`, because only the server knows them. A call with no answer in time sets `rpc.connect_rpc.error_code` to `deadline_exceeded`. The span of a call that gives a stream ends at the first message, because the server sends a refusal as that message. `mu.transport` is the name of the transport, `unix` or `iroh`. `mu.stream.end` is `ended` for an event stream that the server ended with no error, and else `failed`.
 
 `mu-model` makes the last two names, for the changes that a client gets from its core. `mu.change` is `lines` for new lines, and `parts` for a change of another part of the screen. `mu.client.listener.duration` is the time in milliseconds that the client took for one change. These names are on the path of each line, so they are metrics and no span.
 
@@ -68,15 +77,19 @@ Only the server starts the export today, so no process of a client exports the n
 
 An API span has `mu.world` only for a call that names a world. The span of a command is a child of the span of its caller. A request to a world carries the span of its caller across the queue of the world. If the handler of an API call or the check of its scope returns an error, the span has the status `ERROR`, and `rpc.connect_rpc.error_code` has the name of the Connect error code. A call that fails outside them, such as at the deadline of its client, has no error on its span. The message of the error stays out.
 
-`<service>` is the service of the call, such as `PlayService`. `mu.listener` is the listener that the call came through, and for the Unix socket it is `unix`. `mu.scope` is the scope of the caller: `read`, `play` or `owner`. The decision [API access](/decisions/api-access/) states the services and the scopes.
+`<service>` is the service of the call, such as `PlayService`. `mu.listener` is the listener that the call came through, which is `unix` for the Unix socket and `iroh` for a device on another machine. `mu.device` is the name of the paired device, and a call on the Unix socket has no such field. `mu.scope` is the scope of the caller: `read`, `play` or `owner`. The decision [API access](/decisions/api-access/) states the services and the scopes.
 
-If the scope of a caller is too low for a call, the server refuses the call before it reads the body. The call still leaves its span, with the error code `permission_denied` and with no `mu.world`, because the world is in the body. The server also writes one warning to its log. The warning names the service, the method, the listener and the scope, and it holds no value of the request.
+If the scope of a caller is too low for a call, the server refuses the call before it reads the body. The call still leaves its span, with the error code `permission_denied` and with no `mu.world`, because the world is in the body. The server also writes one warning to its log. The warning names the service, the method, the listener, the scope and the paired device, and it holds no value of the request.
+
+A device can repeat a refused call without end, so these warnings have a limit. A window of one minute starts at the first refusal, and the server writes at most 10 warnings in it. The first warning after the window tells how many refusals wrote no line. The refused connections of devices have the same limit with a count of their own. The limit changes no span and no metric.
 
 Only the span of the call `SearchLines` has the three `mu.search` fields. `mu.search.examined` is the count of the lines that the call examined. `mu.search.matches` is the count of the lines of its reply. `mu.search.indexed` is true when the index of the journal file gave the lines to examine. The query stays out.
 
 ### No text in a field
 
 A field of a span or a metric event holds only ids, names, numbers and states. It never holds the text of a line, a template or a password. `mu.command` is the name of the variant of the command, not its text.
+
+For the devices, the telemetry and the log hold only the name of a device. They never hold a private key, an iroh key, the link of a pairing, its token, its code or the network address of a device. The server drops each line of iroh and of its network crates from stderr, because such a line can hold a key or an address. So a warning of `mu` about iroh gives no text of iroh.
 
 ### New code
 
@@ -94,7 +107,7 @@ The [TLS decision](/decisions/tls/) gives the reason for the provider. The roots
 
 The export stays off the runtime of the engine, so a slow collector does not slow a world. The bounded stop keeps a dead collector from holding the exit.
 
-No text in a field keeps the password and the content of the game out of the collector. A test reads each byte that the collector gets.
+No text in a field keeps the password and the content of the game out of the collector. A test reads each byte that the collector gets. Another test pairs two devices, and searches the export and the log for each key, link, token, code and address.
 
 ## Source
 

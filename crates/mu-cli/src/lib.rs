@@ -8,12 +8,17 @@ pub mod client;
 pub mod config;
 pub mod config_file;
 pub mod config_verb;
+pub mod device_verb;
 pub mod doctor_verb;
 pub mod env_path;
+pub mod join_verb;
+pub mod joined;
 pub mod journal;
 pub mod journal_verb;
 pub mod layout_verb;
 pub mod migrate_verb;
+pub mod name_offer;
+pub mod pair_verb;
 pub mod password;
 pub mod reached;
 pub mod remote;
@@ -107,14 +112,22 @@ pub enum Verb {
     Client(ClientArgs),
     /// Show the configuration of one client, or reload the directory, on a running server
     Config(config_verb::ConfigVerbArgs),
+    /// List the devices that are paired with the server of this machine, or revoke one
+    Device(device_verb::DeviceArgs),
+    /// Pair this device with a server on another machine, with the link of mu pair
+    Join(join_verb::JoinArgs),
     /// Back up the journal of a running server to a file, or restore a backup
     Journal(journal_verb::JournalVerbArgs),
     /// List, show, choose and change the layouts of a running server
     Layout(layout_verb::LayoutArgs),
+    /// Forget a server that this device joined
+    Leave(join_verb::LeaveArgs),
     /// Find what is wrong with the installation, and fix what mu can with --fix
     Doctor(doctor_verb::DoctorArgs),
     /// List the pending migrations of the journal and the configuration, and run them with --apply
     Migrate(migrate_verb::MigrateArgs),
+    /// Pair a device on another machine with the server of this machine
+    Pair(pair_verb::PairArgs),
     /// Set, list, remove and check the secrets of a running server
     Secret(secret_verb::SecretArgs),
     /// Run the server
@@ -155,6 +168,10 @@ pub fn run_with(cli: Cli, matches: &clap::ArgMatches) -> ExitCode {
         None => client::run(&cli.client),
         Some(Verb::Client(args)) => client::run(&args),
         Some(Verb::Config(args)) => config_verb::run(&args),
+        Some(Verb::Device(args)) => device_verb::run(&args),
+        Some(Verb::Join(args)) => join_verb::join(&args),
+        Some(Verb::Leave(args)) => join_verb::leave(&args),
+        Some(Verb::Pair(args)) => pair_verb::run(&args),
         Some(Verb::Journal(args)) => journal_verb::run(&args),
         Some(Verb::Layout(args)) => layout_verb::run(&args),
         Some(Verb::Doctor(args)) => doctor_verb::run(&args, matches.subcommand_matches("doctor")),

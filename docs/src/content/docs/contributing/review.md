@@ -115,7 +115,7 @@ CodeRabbit finds `AGENTS.md`, `CLAUDE.md` and the project skills by itself. The 
 
 | Pages | Files |
 |---|---|
-| [Workspace layout](/contributing/workspace/), [Stored data and safety](/contributing/stored-data/), [Build and test](/contributing/build/) and the decisions [Telemetry](/decisions/telemetry/), [Device pairing](/decisions/pairing/), [ML-DSA handshake](/decisions/mldsa-handshake/) and [API access](/decisions/api-access/) | `crates/**` |
+| [Workspace layout](/contributing/workspace/), [Stored data and safety](/contributing/stored-data/), [Build and test](/contributing/build/) and the decisions [Telemetry](/decisions/telemetry/), [Device pairing](/decisions/pairing/), [ML-DSA handshake](/decisions/mldsa-handshake/), [iroh](/decisions/iroh/) and [API access](/decisions/api-access/) | `crates/**` |
 | [The style of the client](/contributing/tui-style/) | `crates/mu-tui/**` |
 | [The brand](/contributing/brand/) and [Diagram policy](/contributing/diagrams/) | `docs/**` |
 

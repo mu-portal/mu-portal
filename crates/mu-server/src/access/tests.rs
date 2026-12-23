@@ -22,7 +22,7 @@ use crate::test_api::{Logs, Parts, TestApi, line};
 const BOUND: Duration = Duration::from_secs(15);
 
 /// Each call of the API with the scope that it needs, by the tables of the spec `api-access`.
-const CALLS: [(&str, Scope); 32] = [
+const CALLS: [(&str, Scope); 36] = [
     ("/mu.v1.ViewService/GetServerStatus", Scope::Read),
     ("/mu.v1.ViewService/Subscribe", Scope::Read),
     ("/mu.v1.ViewService/ListWorlds", Scope::Read),
@@ -55,6 +55,10 @@ const CALLS: [(&str, Scope); 32] = [
     ("/mu.v1.ServerService/MigrateConfig", Scope::Owner),
     ("/mu.v1.ServerService/BackupJournal", Scope::Owner),
     ("/mu.v1.ServerService/RestoreJournal", Scope::Owner),
+    ("/mu.v1.DeviceService/OpenPairing", Scope::Owner),
+    ("/mu.v1.DeviceService/AnswerPairing", Scope::Owner),
+    ("/mu.v1.DeviceService/ListDevices", Scope::Owner),
+    ("/mu.v1.DeviceService/RevokeDevice", Scope::Owner),
 ];
 
 /// The place of `scope` in the order of the scopes.
@@ -68,12 +72,26 @@ fn rank(scope: Scope) -> usize {
 
 /// The answer of the check to the head of a call of `path` by a caller with `scope`.
 async fn checked(path: &'static str, scope: Scope) -> Result<(), ConnectError> {
+    checked_by(&Access::new(), path, Caller::with_scope(scope)).await
+}
+
+/// The answer of `access` to the head of a call of `path` by `caller`.
+async fn checked_by(
+    access: &Access,
+    path: &'static str,
+    caller: Caller,
+) -> Result<(), ConnectError> {
     let headers = HeaderMap::new();
     let mut extensions = Extensions::new();
-    extensions.insert(ConnectInfo(Caller::with_scope(scope)));
+    extensions.insert(ConnectInfo(caller));
     let spec = Spec::server(path, StreamType::Unary);
     let mut head = RequestHead::new(path, &headers, &mut extensions).with_spec(Some(spec));
-    Access::new().intercept_head(&mut head).await
+    access.intercept_head(&mut head).await
+}
+
+/// The paired device `laptop` with `scope`.
+fn laptop(scope: Scope) -> Caller {
+    Caller::device_over_iroh(DeviceName::new("laptop").unwrap(), scope)
 }
 
 /// A served API whose callers have `scope`, or whose listener gives no caller.
@@ -144,6 +162,75 @@ async fn a_service_with_no_rule_is_refused() {
             )
         );
     }
+}
+
+#[tokio::test]
+async fn no_device_can_manage_devices() {
+    let access = Access::new();
+    let calls = CALLS.map(|(path, _)| path);
+    let calls = calls.iter().filter(|path| path.contains("DeviceService"));
+    for (path, scope) in calls.flat_map(|path| Scope::ALL.map(|scope| (path, scope))) {
+        let error = checked_by(&access, path, laptop(scope)).await.unwrap_err();
+        assert_eq!(
+            text(&error),
+            (
+                ErrorCode::PermissionDenied,
+                Some("this works only on the host of the server")
+            ),
+            "{path} at {scope:?}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn the_unix_socket_can_list_devices() {
+    let answer = served(Some(Scope::Owner))
+        .client(proto::DeviceServiceClient::new)
+        .list_devices(proto::ListDevicesRequest::default())
+        .await
+        .unwrap();
+    assert_eq!(answer.into_owned().devices, []);
+}
+
+#[tokio::test]
+async fn a_refused_device_gets_both_scopes() {
+    let stop = "/mu.v1.ServerService/StopServer";
+    let error = checked_by(&Access::new(), stop, laptop(Scope::Play)).await;
+    assert_eq!(
+        text(&error.unwrap_err()),
+        (
+            ErrorCode::PermissionDenied,
+            Some("this needs the scope owner, and this client has the scope play")
+        )
+    );
+}
+
+#[tokio::test]
+async fn a_rule_that_fails_is_an_error() {
+    let logs = Logs::default();
+    let _here = tracing::dispatcher::set_default(&logs.dispatch());
+    let access = Access {
+        authorizer: Authorizer::new(),
+        policies: "permit (principal, action, resource) when { principal.missing };"
+            .parse()
+            .unwrap(),
+        warnings: Warnings::default(),
+    };
+    let caller = Caller::with_scope(Scope::Owner);
+    let error = checked_by(&access, "/mu.v1.ViewService/ListWorlds", caller)
+        .await
+        .unwrap_err();
+    assert_eq!(
+        text(&error),
+        (
+            ErrorCode::Internal,
+            Some("the server could not check this call")
+        )
+    );
+    let errors = logs.with("ERROR rpc");
+    assert_eq!(errors.len(), 1, "{}", logs.text());
+    assert!(errors[0].contains("`missing`"), "{errors:?}");
+    assert_eq!(logs.with("WARN"), Vec::<String>::new());
 }
 
 #[tokio::test]
@@ -366,4 +453,24 @@ async fn an_allowed_call_writes_no_warning() {
     // The span of the call shows that the log works.
     assert_eq!(logs.with("mu.v1.ViewService/ListWorlds").len(), 1);
     assert_eq!(logs.with("WARN"), Vec::<String>::new());
+}
+
+#[tokio::test(start_paused = true)]
+async fn many_refused_calls_write_eleven_warnings() {
+    let logs = Logs::default();
+    let _here = tracing::dispatcher::set_default(&logs.dispatch());
+    let access = Access::new();
+    for (wait, calls, lines) in [(0, 15, 10), (6, 5, 10), (53, 5, 10), (2, 1, 11)] {
+        tokio::time::advance(Duration::from_secs(wait)).await;
+        for _ in 0..calls {
+            let send = "/mu.v1.PlayService/Send";
+            let answer = checked_by(&access, send, laptop(Scope::Read)).await;
+            answer.unwrap_err();
+        }
+        assert_eq!(logs.with("WARN").len(), lines, "{}", logs.text());
+    }
+    let last = logs.with("WARN").pop().unwrap();
+    assert!(last.contains("scope read, device laptop"), "{last}");
+    assert!(last.ends_with("no line: 15"), "{last}");
+    assert_eq!(logs.with("close").len(), 26, "{}", logs.text());
 }

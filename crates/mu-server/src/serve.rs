@@ -13,6 +13,7 @@ use thiserror::Error;
 use tokio::sync::watch;
 
 use crate::control::{Control, Ending, Kind, records};
+use crate::devices::Devices;
 use crate::host::WorldRecipe;
 use crate::images::Images;
 use crate::listener::{UnixSocket, at, serve_on};
@@ -75,6 +76,8 @@ pub(crate) struct Parts {
     pub wait_for_restore: bool,
     /// The file of the pictures, or none to keep them in memory alone.
     pub picture_file: Option<PathBuf>,
+    /// The devices on other machines.
+    pub devices: Arc<Devices>,
 }
 
 /// Runs the server on the bound `socket`: write the line on stderr, build the `Portal`, connect
@@ -122,6 +125,7 @@ pub(crate) async fn serve(
         secrets,
         wait_for_restore,
         picture_file,
+        devices,
     } = parts;
     let portal = if wait_for_restore {
         // The release after a restore connects the worlds of the start.
@@ -151,7 +155,8 @@ pub(crate) async fn serve(
         Arc::clone(&control),
     )
     .with_secrets(secrets)
-    .with_images(Images::new(picture_file));
+    .with_images(Images::new(picture_file))
+    .with_devices(Arc::clone(&devices));
     let stop = async {
         let accepted = tokio::select! {
             biased;
@@ -177,18 +182,20 @@ pub(crate) async fn serve(
         stopping.send_replace(true);
         Ok(ending)
     };
-    let served = serve_on(listener, api.router(), stopped(stop_receiver));
-    let result = tokio::try_join!(served, stop);
+    let router = api.router();
+    let served_devices = devices.serve(router.clone(), stop_receiver.clone());
+    let served = serve_on(listener, router, stopped(stop_receiver));
+    let result = tokio::try_join!(served, served_devices, stop);
 
     let ended = result.map_err(at(file.path()));
     let removed = file.remove();
-    let ((), ending) = ended?;
+    let ((), (), ending) = ended?;
     removed?;
     Ok(ending)
 }
 
 /// Resolves when `stopping` holds true, or when its sender is gone.
-async fn stopped(mut stopping: watch::Receiver<bool>) {
+pub(crate) async fn stopped(mut stopping: watch::Receiver<bool>) {
     let _ = stopping.wait_for(|stop| *stop).await;
 }
 

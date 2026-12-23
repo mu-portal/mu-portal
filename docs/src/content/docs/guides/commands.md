@@ -2,7 +2,7 @@
 title: The client commands
 description: Each command of mu client by group, with its argument, the key contexts in which a key runs it and its default keys, and the rule that gives each command its name.
 sidebar:
-  order: 10
+  order: 11
 ---
 
 This page lists each entry of `mu client`. An entry is one thing that the client can do, such as `world-next`. You run an entry with one of its keys, from the list of commands, or as a command. A command is a line that starts with `/` and the name of the entry, such as `/world-switch beta/bryn`. The help of the client, which F1 opens, lists the same entries for the build that you run. The guide [The client configuration](/guides/client/#the-keys-table) shows how to bind a key to an entry, and the [glossary](/glossary/) gives the meaning of each term of the commands.

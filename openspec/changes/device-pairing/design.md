@@ -100,6 +100,10 @@ Two client processes can use the file at once. SQLite locks it, and each open wa
 
 A start that fails gives one warning. While a device is paired, `Devices` tries again with `backon`, from 1 second to at most 60 seconds. The function that binds is an argument, so a test can make the first try fail.
 
+A device file that cannot be read gives one warning until it can be read again. `Devices` then looks at the file again with the same delays. It keeps an endpoint that runs, because the error says nothing about a device.
+
+A stop waits at most 2 seconds for the open calls and the open handshakes together, and then at most 1 second for the last packets of iroh. So a device with no network does not hold up `mu server stop` past its default wait of 5 seconds. A stop also ends a call of `mu pair` that waits for a relay.
+
 `Devices` also watches `home_relay_status` of the endpoint. The change from connected to not connected gives one warning, and only a new connection arms the next one. The watch takes a stream of states, so a test sends them.
 
 ### D6: One task for each connection
@@ -124,6 +128,8 @@ A start that fails gives one warning. While a device is paired, `Devices` tries 
 
 So a connection is either in the registry before the delete, or it does not find its row. The stream type returns an I/O error after the cancel, and that ends the open streams. The server closes the iroh connection with the code `not-accepted`. So a client that runs learns the reason, also before a stop of iroh.
 
+If the store cannot be read, the server does not know whether the device is paired. It closes the connection with the code `unsure`, and the client tries again. The log names the file.
+
 A pairing with a known key uses the same steps: it replaces the row and ends the old connections. Its close code is `paired-again`. A client treats that code as a lost stream, so it connects again with the new scope.
 
 ### D8: The pairing
@@ -133,10 +139,12 @@ A pairing with a known key uses the same steps: it replaces the row and ends the
 1. `OpenPairing` makes a token of 16 random bytes and starts iroh. It waits at most 10 seconds for the first relay, then sends the link.
 2. The device connects with `mu-pair/1`, checks the hash of the server key, and sends its token and its name. The server compares the tokens with `verify_slices_are_equal` of `aws-lc-rs`. The device now holds the pairing, and the server refuses each other device.
 3. The server checks the name. For a taken name it answers `name-in-use`, and `mu join` sends another name on the same connection. If the device goes away in this state, the pairing waits again and the link stays good.
-4. Both sides compute the code. The server sends the question to `mu pair`, with a random id.
+4. Both sides exchange their numbers and compute the code. The server sends the question to `mu pair`, with a random id.
 5. `AnswerPairing` brings the id and the yes or the no. The server ignores an answer with another id, so a late yes never stores another device. On a yes, the server stores the device and tells it. It then closes the connection.
 
-The code is a number from 0 to 999999. It comes from 8 bytes of `export_keying_material` with the label `EXPORTER-mu-pairing-code`, modulo one million. Somebody between the two sides needs two connections, and these have two codes. One guess is right with a chance of one in a million, and the token allows one try.
+The code is a number from 0 to 999999. Before it, both sides fix one random number each: the server sends the SHA-256 of its number, the device sends its number, and the server then sends its own. The device ends the pairing if that number does not have the hash. The code comes from 8 bytes of `export_keying_material` with the label `EXPORTER-mu-pairing-code` and both numbers as the context, modulo one million. `mu-identity/src/code.rs` holds the steps of both sides.
+
+Somebody who replaced the link is between the two sides and needs two connections, and these have two codes. Without the hash, that person could repeat the own half of one handshake until the codes are equal, in about a million tries with no message to anyone. With the hash, each number is fixed before the other one is known. So one guess is right with a chance of one in a million, and the token allows one try.
 
 `OpenPairing` is a stream. When `mu pair` ends, the stream ends, and a guard closes the pairing. The five minutes and the two minutes for the answer use the clock of `tokio`, so a test moves it. The five minutes also end the state naming.
 
@@ -147,6 +155,8 @@ After the end of the first pairing, a server with no device stops iroh. Then `mu
 `DeviceService` in `crates/mu-proto/proto/mu/v1/portal.proto` has `OpenPairing`, `AnswerPairing`, `ListDevices` and `RevokeDevice`. The policy gets a rule for it: the scope `owner` and `principal.listener == "unix"`. The schema gets the attribute `listener`. A call of this service over another listener always gets the host sentence of the spec, with each scope. The check asks Cedar a second time with the listener `unix` and the scope `owner`. If that is allowed, and the same scope over the listener of the caller is not, the call is for the host.
 
 `Access::allows` hides an error of Cedar today: `question(...).is_ok_and(...)` makes it a refusal by scope. It now returns three outcomes: allowed, refused and failed. An error in the diagnostics of the answer is also a failure. `GetServerStatusResponse` gets the state of iroh and two counts.
+
+`AddWorld` stays in the scope `owner`, but the handler refuses a secret reference from a caller that is not on the Unix socket. The request also names the host of the game, and the server sends the secret to it at the login. So a stolen device could else read each secret that the server can read. The policy sees no field of a request, so the handler makes this check. A type or `global.toml` can hold a login too, and a new game gets it with no word in the request. So the store resolves the new game with no login in the character file, and it refuses the game of a device if that gives a login or an error. A typed password does not help, because a later add or rename could put a world with no login into the game. A character file with no game file is the same risk, so a device cannot make a game that has one, by an add or by a rename. A game that exists keeps its host, so the store lets a device add a world to it.
 
 ### D10: The client that is not accepted
 
@@ -159,6 +169,8 @@ A server that does not answer is another case: the client tries again as before.
 ### D11: The relays
 
 `mu-identity/src/relays.rs` has one function for the default relays of the build. Today it returns `iroh::defaults::prod::default_relay_map`, so no host name of n0 is in this repository. A relay of the owner later replaces this one function.
+
+The link of `mu pair` holds only a relay that is connected. If none is, it holds the addresses of the machine and the relays that `server.toml` names, so a device can use a relay that comes back later.
 
 `[iroh]` in `server.toml` has `enabled` and `relays`. The type `ServerFile` in `crates/mu-cli/src/server_config.rs` reads it with its other tables.
 
@@ -209,7 +221,7 @@ The design uses the spike as the page Spikes asks. Each item under "Not tested" 
 | Item | Answer |
 |---|---|
 | Linux with no container, x86-64 with no emulation | CI runs the new tests on its Linux and macOS runners |
-| A real network | Task 0.2, by a person |
+| A real network | Task 0.2, by a person. The owner accepted a Linux server at a hosting company as the second network, with a container behind address translation in place of a second home or mobile network |
 | A second TLS library | Not a goal |
 | The clauses of the standards | Not claimed, D14 |
 | The text of a refused device | D10 |
@@ -292,6 +304,8 @@ The tasks of group 7 name each page. The overview picture and the target views c
 | An error of iroh does not stop the server | D5 |
 | A paired device has the scope of its pairing | D6, D7 |
 | The calls that only the host can make | D9 |
+| A secret reference comes only from the host | D9 |
+| A new game of a device inherits no login | D9 |
 | A check that fails is an error | D9 |
 | A call with no rule is refused | D9 |
 | A refusal names both scopes | D9 |

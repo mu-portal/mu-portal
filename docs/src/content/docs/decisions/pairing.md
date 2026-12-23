@@ -9,17 +9,26 @@ sidebar:
 
 A client on another device must pair with the server before it can attach. The server can list its paired devices and can revoke one. A client on the same machine uses a local socket and needs no pairing.
 
-This page states the design. None of it is built yet. The [target architecture](/architecture/target/) shows its parts.
+The pairing and the first transport, iroh, are built. Direct TLS and the tailnet node are planned. The [target architecture](/architecture/target/) shows the parts, and the guide [Devices](/guides/devices/) shows how to use them.
 
 Three things stay apart, so each one can change alone: the identity of a device, the pairing, and the way to reach the server.
 
 ### The identity is one key for each device
 
-Each device makes one ML-DSA-65 key pair, and the private key never leaves the device. ML-DSA is a signature standard that a quantum computer cannot break as far as anyone knows. The server has an ML-DSA-65 key pair too. For each paired device, the server stores the public key, the type of the key and a scope. The type of the key lets a later kind of key join.
+Each device makes one ML-DSA-65 key pair, and the private key never leaves the device. The device uses the same key for each server that it joins. ML-DSA is a signature standard that a quantum computer cannot break as far as anyone knows. The server has an ML-DSA-65 key pair too. For each paired device, the server stores the public key, the type of the key and a scope. The type of the key lets a later kind of key join.
 
 No key needs special hardware. The server runs on Linux and on macOS, also in a container, so its key is a software key. A native app on an Apple device can keep its own key in the Secure Enclave, the key chip of the device. The server sees no difference.
 
-The server keeps its private key in a file of its own with the mode 0600, in the data directory beside the journal.
+### Each side keeps its keys in one private file
+
+| Side | File | What it holds |
+|---|---|---|
+| The server | `<journal>.devices`, beside the journal | The key of the server, its iroh key and the paired devices |
+| A device | `mu/pairing.db`, in the data directory of the person | The key of the device and the servers that it joined |
+
+Both files are SQLite files with the mode 0600. `mu` refuses a file that the group or others can read, and it never replaces a file that it cannot read. The page [Stored data](/contributing/stored-data/) gives the format rules.
+
+The first plan had a file for the key of the server alone. One file is safer, because nobody can lose the keys and keep the devices.
 
 ### A transport only carries bytes
 
@@ -29,8 +38,8 @@ Each side shows its key as a raw public key (RFC 7250), with no certificate arou
 
 The transports come in this order:
 
-1. Direct TLS to an address. It comes with the first pairing. It works on a local network, through a forwarded port and over any VPN, and it needs no third party.
-2. iroh, a library that connects two devices by their public keys through home routers. If no direct path exists, a relay carries the encrypted bytes. It comes in the next change, after a spike.
+1. iroh, a library that connects two devices by their public keys through home routers. If no direct path exists, a relay carries the encrypted bytes. It is built, and the decision [iroh](/decisions/iroh/) gives the reason for its place.
+2. Direct TLS to an address. It works on a local network, through a forwarded port and over any VPN, and it needs no third party. It is the next transport.
 3. The tailnet node of the decision [Embedded Tailscale](/decisions/embedded-tailscale/).
 
 ### A scope limits a device
@@ -38,10 +47,10 @@ The transports come in this order:
 | Scope | What it allows | For |
 |---|---|---|
 | `read` | See the games | An agent |
-| `play` | All of `read`, and send, connect and use layouts | A phone, as the default |
+| `play` | All of `read`, and send lines, connect worlds, reload the configuration and write layouts | A phone or a laptop, as the default |
 | `owner` | Every call, except to pair or to revoke a device | The main client of the owner |
 
-Each call of the API needs one of the three scopes.
+Each call of the API needs one of the three scopes. The decision [API access](/decisions/api-access/) lists the calls. `play` can write a layout and reload the configuration, because a player changes the screen while playing.
 
 ### Only the host of the server pairs a device
 
@@ -49,11 +58,13 @@ The owner runs `mu pair` on the host of the server. The verb uses the Unix socke
 
 1. The verb shows a QR code and a link. Both hold the SHA-256 hash of the server key, the ways to reach the server and a one-time token.
 2. The device reads the QR code or the link, connects, and compares the key of the server with the hash.
-3. The device sends the token and proves its own key.
-4. Both sides show the same short code, and the owner confirms it on the host.
+3. The device proves its own key, and sends the token and its name.
+4. Both sides show the same code of six digits, and the owner confirms it on the host.
 5. The server stores the device with its scope.
 
-The token pairs one device, and it is valid for five minutes. A terminal client on a far machine has no camera, so it takes the link as text. It reads the link from standard input, so the link stays out of the history of the shell.
+The token pairs one device, and it is valid for five minutes. A terminal client on a far machine has no camera, so `mu join` takes the link as text. It reads the link from standard input, so the link stays out of the history of the shell.
+
+The code protects against a person who replaces the link and sits between the two sides. Such a person needs two connections, and two connections have two codes. No message holds the code. Each side computes it from the TLS connection and from one random number of each side. The server sends the hash of its number before it sees the number of the device, so nobody can try numbers until two codes are equal.
 
 If the owner revokes a device, the server closes the open connections of that device at once. The server gives out no TLS session tickets, because a device with a ticket can connect again with no new check of its key.
 
@@ -87,19 +98,25 @@ The secret store is not the place for the key of the server. One of its stores i
 
 - Traffic over iroh or a tailnet is encrypted twice.
 - To pair a device with a server in the cloud, the owner needs a shell on its host.
-- Until the iroh transport ships, a person with no VPN reaches the server only on the local network or through a forwarded port.
-- If the key file of the server is lost, each device must pair again.
+- Until direct TLS ships, a device on another machine needs iroh, also on the local network.
+- If the file of the server with its keys is lost, each device must pair again.
+- A person who can read the pairing file of a device can act as that device, until the owner revokes it. The file has no passphrase.
 
-## Still open
+## Questions that are closed
 
-- Where the terminal client keeps its key.
-- Whether iroh uses the public relays of its makers or a relay of the owner.
+- The terminal client keeps its key in one private file with the servers that it joined. `mu join` writes the file, so the pairing needs no other place for a key.
+- iroh uses the public relays of its makers for now. The owner can name other relays or none. A relay of the owner can become the default later.
+
+## Tested
+
+- HTTP/2 runs over an iroh connection with the TLS of `mu` inside it. The tests of the workspace use real iroh endpoints on one machine, and the decision [iroh](/decisions/iroh/) tells what a person tried between two networks.
+- A device that is not paired, a server with another key and a wrong signature are refused.
+- A revoke ends the open connections of a device, also one with an open stream.
 
 ## Not tested
 
-- HTTP/2 over an iroh connection, with the TLS of `mu` inside it.
 - A `rustls` handshake with a key in the Secure Enclave. It matters for a native app only.
 
 ## Source
 
-The first exploration recorded the need to pair, in the OpenSpec change `project-foundation`. The owner decided the design on 2026-12-16. A later change builds it.
+The first exploration recorded the need to pair, in the OpenSpec change `project-foundation`. The owner decided the design on 2026-12-16, and put iroh before direct TLS on 2026-12-22. The OpenSpec change `device-pairing` built the pairing and iroh.

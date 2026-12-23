@@ -127,8 +127,8 @@ const INPUTS_MAX: usize = 256;
 ///
 /// It holds no lock while `listener` runs. A listener that is slow slows the read of the events.
 pub async fn drive(port: Port, client: PortalClient, listener: Arc<dyn Listener>) -> Panic {
-    let events = Box::pin(client.events(None));
-    let hashes = Box::pin(client.config_hashes());
+    let events = Box::pin(client.events(None).fuse());
+    let hashes = Box::pin(client.config_hashes().fuse());
     let (replies, answers) = reply_channel();
     let calls = Calls {
         client,

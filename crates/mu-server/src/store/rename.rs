@@ -13,7 +13,7 @@ use mu_core::tls::Fingerprint;
 use mu_core::world::{DirSnapshot, SCRIPTS_DIR, character_path, character_scripts_path, game_path};
 use mu_core::{Portal, ResolvedWorld, Secret, Seq, WorldId, WorldState, load_password};
 
-use super::worlds::{blocking, resolved, task_failed};
+use super::worlds::{blocking, only_character, resolved, task_failed};
 use super::{Notice, Served, Store, WorldChange, WorldEdit, WorldNotices, WriteError, layer_rule};
 use crate::host::WorldRecipe;
 use crate::secrets::{self, ItemInfo, NewPassword, PasswordStore as _, SecretRouter};
@@ -143,13 +143,16 @@ impl Store {
     /// character and each layout entry of the world, and the journal gives the history of the
     /// world the new id. An item of the password that the server made moves to a new item in
     /// the store of `secrets`. A new game gets a copy of the game file and of the scripts of the
-    /// old game. The world then enters `portal` as an added world does.
+    /// old game. The world then enters `portal` as an added world does. `is_from_device` says that
+    /// the caller is on another machine.
     ///
     /// The lock, the writes and the apply run in a task of their own, as [`Store::apply`] does.
     ///
     /// # Errors
     ///
-    /// A [`WriteError::Refused`] for a request that a check refuses. Then nothing is written.
+    /// A [`WriteError::Refused`] for a request that a check refuses, and a
+    /// [`WriteError::OnlyOnHost`] for one from a device that only the host can make. Then nothing
+    /// is written.
     /// A [`WriteError::Failed`] for a step that failed. The rename then undoes each step
     /// before it, and the error names the step and each path or reference that the undo left.
     /// A step that fails after the journal took the new id is a notice in
@@ -159,8 +162,8 @@ impl Store {
         portal: Portal,
         recipe: Arc<WorldRecipe>,
         secrets: Arc<SecretRouter>,
-        old: WorldId,
-        new: WorldId,
+        (old, new): (WorldId, WorldId),
+        is_from_device: bool,
     ) -> Result<WorldRenamed, WriteError> {
         let store = Arc::clone(self);
         let shown = old.clone();
@@ -173,6 +176,7 @@ impl Store {
                 secrets: &secrets,
                 old: &old,
                 new: &new,
+                is_from_device,
             };
             let (root, world, up) = rename.engine_checks(&applied)?;
             let plan = rename.plan(&root, world.clone(), up).await?;
@@ -227,6 +231,7 @@ struct Rename<'a> {
     secrets: &'a Arc<SecretRouter>,
     old: &'a WorldId,
     new: &'a WorldId,
+    is_from_device: bool,
 }
 
 impl Rename<'_> {
@@ -280,10 +285,15 @@ impl Rename<'_> {
     /// The checks of the files and of the journal, and what the rename writes.
     async fn plan(&self, root: &Path, world: ResolvedWorld, up: bool) -> Result<Plan, WriteError> {
         let (checked, new) = (root.to_owned(), self.new.clone());
+        let is_from_device = self.is_from_device;
         let plan = blocking(move || {
             let snapshot = DirSnapshot::take(&checked)
                 .map_err(|error| WriteError::Failed(error.to_string()))?;
-            plan_rename(&checked, &snapshot, &world, &new, up)
+            let plan = plan_rename(&checked, &snapshot, &world, &new, up)?;
+            if is_from_device && plan.game.is_some() {
+                only_character(&snapshot, &new)?;
+            }
+            Ok(plan)
         })
         .await?;
         let journal = Arc::clone(self.portal.journal());

@@ -4,12 +4,13 @@
 use std::path::PathBuf;
 use std::pin::Pin;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use futures::future::BoxFuture;
 use futures::{Stream, StreamExt as _};
 use mu_client::{
-    ApiStream, ApiTransport, ClientEvent, JournalId, LostCause, OpenError, PortalClient, Position,
-    UnixTransport,
+    ApiStream, ApiTransport, ClientEvent, JournalId, LostCause, NotAccepted, OpenError,
+    PortalClient, Position, UnixTransport,
 };
 use rustix::process::Signal;
 use tokio::sync::watch;
@@ -454,4 +455,58 @@ async fn a_server_that_stays_away_reports_one_loss() {
         .filter(|item| matches!(item, ClientEvent::Lost(_)))
         .count();
     assert_eq!(losses, 1, "{seen:?}");
+}
+
+/// A transport to a Unix socket whose server accepts the client one time. It counts its opens.
+struct AcceptedOnce {
+    socket: PathBuf,
+    opens: Arc<AtomicUsize>,
+}
+
+impl ApiTransport for AcceptedOnce {
+    fn name(&self) -> &'static str {
+        "accepted once"
+    }
+
+    fn open(&self) -> BoxFuture<'static, Result<Box<dyn ApiStream>, OpenError>> {
+        if self.opens.fetch_add(1, Ordering::SeqCst) == 0 {
+            return UnixTransport::new(&self.socket).open();
+        }
+        let refused = NotAccepted("run mu pair".to_owned());
+        Box::pin(std::future::ready(Err(refused.into())))
+    }
+}
+
+#[tokio::test]
+async fn a_stream_reports_a_refusal_one_time() {
+    let mut server = builder().start().await;
+    let opens = Arc::new(AtomicUsize::new(0));
+    let client = PortalClient::over(AcceptedOnce {
+        socket: server.socket().to_owned(),
+        opens: Arc::clone(&opens),
+    });
+    let mut events: Events = Box::pin(client.events(None));
+    let mut seen = Vec::new();
+    let reset = |item: &ClientEvent| matches!(item, ClientEvent::Reset { .. });
+    wait_until(
+        BOUND,
+        "the first reset",
+        read_to(&mut events, &mut seen, reset),
+    )
+    .await;
+    server.signal(Signal::KILL);
+    server.wait_exit().await;
+    let states = events.filter(|item| {
+        let is_state = !matches!(item, ClientEvent::Event(_));
+        std::future::ready(is_state)
+    });
+    let last: Vec<ClientEvent> = wait_until(BOUND, "the end of the stream", states.collect()).await;
+    assert!(
+        matches!(
+            last.as_slice(),
+            [ClientEvent::Lost(_), ClientEvent::NotAccepted(_)]
+        ),
+        "{last:?}"
+    );
+    assert_eq!(opens.load(Ordering::SeqCst), 2);
 }

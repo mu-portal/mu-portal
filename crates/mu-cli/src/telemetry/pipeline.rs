@@ -20,7 +20,7 @@ use opentelemetry_sdk::trace::{SdkTracerProvider, SpanExporter};
 use tokio::sync::oneshot;
 use tracing::Subscriber;
 use tracing_subscriber::Layer;
-use tracing_subscriber::filter::{LevelFilter, filter_fn};
+use tracing_subscriber::filter::{LevelFilter, Targets, filter_fn};
 use tracing_subscriber::layer::SubscriberExt as _;
 use tracing_subscriber::registry::LookupSpan;
 
@@ -35,7 +35,18 @@ const EXPORT_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// The crates whose spans and events reach the span layer. A target matches a crate when it is
 /// the crate name or starts with the crate name and `::`.
-pub const CRATES: [&str; 4] = ["mu_core", "mu_server", "mu_cli", "mu_client"];
+pub const CRATES: [&str; 6] = [
+    "mu_core",
+    "mu_server",
+    "mu_cli",
+    "mu_client",
+    "mu_identity",
+    "mu_remote",
+];
+
+/// The starts of the targets of iroh and of the network crates that only iroh uses. A line of
+/// one can hold a key or an address of a device.
+const IROH_TARGETS: [&str; 5] = ["iroh", "n0_", "netlink_", "netwatch", "noq"];
 
 /// The stop of one provider.
 type Stop = Box<dyn FnOnce() -> OTelSdkResult + Send>;
@@ -441,14 +452,20 @@ fn transport(
     })
 }
 
-/// The lines at `WARN` and above, to stderr.
+/// The lines at `WARN` and above, to stderr, with no line of [`IROH_TARGETS`].
 fn stderr_layer<S>() -> impl Layer<S> + Send + Sync
 where
     S: Subscriber + for<'span> LookupSpan<'span>,
 {
     tracing_subscriber::fmt::layer()
         .with_writer(std::io::stderr)
-        .with_filter(LevelFilter::WARN)
+        .with_filter(stderr_filter())
+}
+
+fn stderr_filter() -> Targets {
+    Targets::new()
+        .with_default(LevelFilter::WARN)
+        .with_targets(IROH_TARGETS.map(|target| (target, LevelFilter::OFF)))
 }
 
 /// Whether `target` is one of [`CRATES`] or a module of one.
@@ -566,6 +583,25 @@ mod tests {
             None,
         );
         Providers::start(&export).unwrap()
+    }
+
+    #[test]
+    fn stderr_gets_no_line_of_iroh() {
+        let filter = stderr_filter();
+        for (target, is_shown) in [
+            ("mu_server::devices", true),
+            ("hyper_util::client", true),
+            ("iroh::socket", false),
+            ("iroh_relay::client", false),
+            ("noq_proto::connection", false),
+            ("netwatch::netmon", false),
+            ("netlink_proto::connection", false),
+            ("n0_dns_resolver", false),
+        ] {
+            let shows = filter.would_enable(target, &tracing::Level::ERROR);
+            assert_eq!(shows, is_shown, "{target}");
+        }
+        assert!(!filter.would_enable("mu_server", &tracing::Level::INFO));
     }
 
     #[test]

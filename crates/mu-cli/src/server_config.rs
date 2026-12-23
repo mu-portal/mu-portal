@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use mu_core::SecretRef;
 pub use mu_core::world::SERVER_FILE;
 use mu_core::world::{Hidden, SnapEntry, parse_toml};
+use mu_identity::relays::{NoRelay, Relays};
 use mu_server::migrate::{Step, old_form_text, old_forms};
 use mu_server::secrets::{OnePasswordSettings, StoreKind};
 use serde::Deserialize;
@@ -24,6 +25,39 @@ pub struct ServerFile {
     /// The table `[secrets]`. A missing table is the default, the same as an empty one.
     #[serde(default)]
     pub secrets: SecretsTable,
+    /// The table `[iroh]`. A missing table is the default, the same as an empty one.
+    #[serde(default)]
+    pub iroh: IrohTable,
+}
+
+/// The table `[iroh]`: how a device on another machine reaches the server.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct IrohTable {
+    /// Whether the server uses iroh. The default is true.
+    pub enabled: Option<bool>,
+    /// The `https` URL of each relay. With none, the server uses the default relays of its
+    /// build, and an empty list is no relay.
+    pub relays: Option<Vec<String>>,
+}
+
+/// A bad value of `[iroh]`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
+#[error("{SERVER_FILE}: iroh.relays: {0}")]
+pub struct IrohError(NoRelay);
+
+/// The relays of `table`, or none for a server that does not use iroh.
+///
+/// # Errors
+///
+/// An [`IrohError`] that names the field.
+pub fn relays(table: &IrohTable) -> Result<Option<Relays>, IrohError> {
+    let relays = table
+        .relays
+        .as_deref()
+        .map_or(Ok(Relays::BuiltIn), Relays::named)
+        .map_err(IrohError)?;
+    Ok(table.enabled.unwrap_or(true).then_some(relays))
 }
 
 /// The table `[secrets]`: the store of each password that the server gets through the API.
@@ -179,6 +213,9 @@ pub enum CheckError {
     /// A bad value of the secrets.
     #[error(transparent)]
     Secrets(#[from] SecretsError),
+    /// A bad value of the relays.
+    #[error(transparent)]
+    Iroh(#[from] IrohError),
     /// An error of a file in an old form, with the note that names the steps of its migration.
     #[error("{error}; {note}")]
     OldForm {
@@ -189,13 +226,15 @@ pub enum CheckError {
     },
 }
 
-/// What [`check`] gives: the export of the telemetry, if it is on, and the secrets.
+/// What [`check`] gives: the export of the telemetry, if it is on, the secrets and the relays.
 #[derive(Debug)]
 pub struct Checked {
     /// The export of the telemetry, if it is on.
     pub export: Option<Export>,
     /// The secrets of the server.
     pub secrets: SecretsSettings,
+    /// The relays of the server, or none if it does not use iroh.
+    pub relays: Option<Relays>,
 }
 
 /// Parses `entry`, the entry of `server.toml` in the snapshot of `dir`. With no entry, it is the
@@ -264,6 +303,7 @@ fn checked(
     Ok(Checked {
         export: telemetry::export(var, &file.telemetry)?,
         secrets,
+        relays: relays(&file.iroh)?,
     })
 }
 
@@ -389,6 +429,44 @@ mod tests {
             .unwrap_err()
             .to_string();
         assert!(error.contains("secrets.onepassword"), "{error}");
+    }
+
+    fn relays_of(text: &str) -> Result<Option<Relays>, String> {
+        check(Some(Path::new("/etc/mu")), Some(&entry(text)), &[], |_| {
+            None
+        })
+        .map(|checked| checked.relays)
+        .map_err(|error| error.to_string())
+    }
+
+    #[test]
+    fn the_relays_of_the_owner() {
+        let relays = relays_of("[iroh]\nrelays = [\"https://relay.example.org\"]\n");
+        let urls = relays.unwrap().unwrap().urls();
+        let urls: Vec<_> = urls.iter().map(ToString::to_string).collect();
+        assert_eq!(urls, ["https://relay.example.org/"]);
+    }
+
+    #[test]
+    fn no_relays_is_the_default_of_the_build() {
+        for text in ["", "[iroh]\n", "[iroh]\nenabled = true\n"] {
+            assert_eq!(relays_of(text), Ok(Some(Relays::BuiltIn)), "{text:?}");
+        }
+        assert_eq!(relays_of("[iroh]\nenabled = false\n"), Ok(None));
+    }
+
+    #[test]
+    fn an_empty_list_is_no_relay() {
+        let relays = relays_of("[iroh]\nrelays = []\n");
+        assert_eq!(relays, Ok(Some(Relays::Named(Vec::new()))));
+    }
+
+    #[test]
+    fn a_relay_that_is_no_https_url() {
+        for value in ["[\"http://relay.example.org\"]", "[\"relay\"]", "true"] {
+            let error = relays_of(&format!("[iroh]\nrelays = {value}\n")).unwrap_err();
+            assert!(error.contains("iroh.relays"), "{value}: {error}");
+        }
     }
 
     #[test]

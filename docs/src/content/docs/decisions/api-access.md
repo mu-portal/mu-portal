@@ -9,7 +9,7 @@ sidebar:
 
 Each connection to the server has a caller. The caller has the listener that the connection came through, and one scope: `read`, `play` or `owner`. The server checks the scope before it runs a call. A caller cannot change its scope, because the server reads no header and no field of a request for it.
 
-Today the server has one listener, its private Unix socket. Each caller on that socket has the scope `owner`. So a local client can do all that it could do before the check.
+The server has two listeners. Each caller on the private Unix socket has the scope `owner`, so a local client can make every call. A caller over iroh is a paired device. It has the scope that the server stored for the device at the pairing, by the decision [Device pairing](/decisions/pairing/).
 
 ### The scopes
 
@@ -25,7 +25,7 @@ A caller with the scope `read` sees the whole journal, with the lines that the p
 
 ### Each service needs one scope
 
-The API has six services, and each service needs one scope. So the scope of a call follows from its service.
+The API has seven services, and each service needs one scope. So the scope of a call follows from its service.
 
 | Service | Scope | Its calls |
 |---|---|---|
@@ -35,10 +35,17 @@ The API has six services, and each service needs one scope. So the scope of a ca
 | `WorldService` | `owner` | `AddWorld`, `RemoveWorld`, `RenameWorld` |
 | `SecretService` | `owner` | `GetSecretStore`, `SetWorldPassword`, `SetServerSecret`, `ListServerSecrets`, `RemoveServerSecret`, `CheckSecret` |
 | `ServerService` | `owner` | `StopServer`, `RestartServer`, `MigrateConfig`, `BackupJournal`, `RestoreJournal` |
+| `DeviceService` | `owner`, and only on the host | `OpenPairing`, `AnswerPairing`, `ListDevices`, `RevokeDevice` |
+
+### Some calls work only on the host
+
+The calls of `DeviceService` pair, list and revoke devices. They need the Unix socket, so they work only on the host of the server. A device with the scope `owner` cannot make them, and it gets the text `this works only on the host of the server`. So a stolen device can never add another device.
+
+A device with the scope `owner` can add a world, but it cannot give a [secret reference](/guides/secrets/) for the password. The server sends the secret to the game at the login, and the same call names the address of the game. So a stolen device could else read the secrets of the server. A device gives the password itself. For the same reason, a device cannot add a new game that gets a login from its type or from `global.toml`. It also cannot add or rename a world to a new game that has a character file already.
 
 ### Cedar decides
 
-Cedar is a small language for rules about access, with a Rust library that evaluates them. The rules of `mu` are in the file `crates/mu-server/src/access/policy.cedar`, and the build puts them into the binary. The file has one rule for each scope. Cedar refuses each call that no rule allows, so a new service is closed until it has a rule.
+Cedar is a small language for rules about access, with a Rust library that evaluates them. The rules of `mu` are in the file `crates/mu-server/src/access/policy.cedar`, and the build puts them into the binary. The file has one rule for each scope, and one for the calls of the host. That rule asks for the scope `owner` and for the Unix socket. Cedar refuses each call that no rule allows, so a new service is closed until it has a rule.
 
 ### What a refused caller gets
 
@@ -73,10 +80,6 @@ The next rules can be about a device or a world. Cedar can express them in the s
 - The names of the calls on the wire changed with the split into services. A client and a server from different sides of that change do not understand each other.
 - The check sees no value of a request. A rule about one world needs a second check after the server reads the body.
 
-## Not tested
-
-- A second listener. The tests use a listener of their own for the lower scopes.
-
 ## Source
 
-The OpenSpec change `api-listener` built the listener and the check. The decision [Device pairing](/decisions/pairing/) states what the scopes are for, and it adds the devices.
+The OpenSpec change `api-listener` built the listener and the check. The OpenSpec change `device-pairing` added the devices, the second listener and the calls of the host.

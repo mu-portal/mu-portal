@@ -1,0 +1,816 @@
+//! The scenarios of the device-pairing capability, on the built binary.
+
+use std::fs;
+use std::os::unix::fs::PermissionsExt as _;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use data_encoding::{BASE32_NOPAD, BASE64_NOPAD, BASE64URL_NOPAD, HEXLOWER, HEXUPPER};
+use futures::StreamExt as _;
+use iroh::Endpoint;
+use iroh::endpoint::{Connection, RecvStream, SendStream};
+use mu_identity::code::agree_as_device;
+use mu_identity::endpoint::{self, ALPN};
+use mu_identity::key::PrivateKey;
+use mu_identity::link::Link;
+use mu_identity::message::{self, FromDevice, FromServer, Hello};
+use mu_identity::tls::{self, Protocol, client_config};
+use mu_remote::join::Joining;
+use mu_remote::store::{JoinedServer, PairingFile};
+use mu_server::devices::store::DeviceFile;
+use rustix::process::Signal;
+use tokio::io::Join;
+
+use collector::{Collector, Mode};
+use support::pairing::{
+    Device, NO_RELAYS, Verb, agree, device_file, devices, digits, has_mode, host, host_with,
+    iroh_becomes, iroh_of, join, joined_host, on, on_host_dir, open_pairing, paired_with,
+};
+use support::process::{
+    BOUND, PtyVerb, Reaper, ServerBuilder, ServerProcess, restart, server_url, wait_until,
+};
+use support::{ConfigDir, fails_naming, mu, mu_stdin, stderr, stdout};
+
+#[path = "support/collector.rs"]
+mod collector;
+mod support;
+
+const NO_DEVICES: &str = "no paired devices\n";
+
+/// The line of `mu device list` for `name`, in its columns.
+async fn row(server: &ServerProcess, name: &str) -> Vec<String> {
+    let text = devices(server).await;
+    let mut rows = text
+        .lines()
+        .map(|line| line.split("  ").map(|part| part.trim().to_owned()));
+    rows.find_map(|row| {
+        let row: Vec<String> = row.filter(|part| !part.is_empty()).collect();
+        (row[0] == name).then_some(row)
+    })
+    .unwrap_or_else(|| panic!("no {name}: {text}"))
+}
+
+/// The name of the server in `link`.
+fn name_in(link: &str) -> String {
+    let link = Link::parse(&link.to_owned().into()).unwrap();
+    link.name.to_string()
+}
+
+/// Asserts that `mu config show` works on the device with the arguments `args`.
+async fn shows(device: &Device, args: &[&str]) {
+    let output = device.mu(&[&["config", "show"], args].concat()).await;
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+}
+
+/// The name that `verb` offers.
+async fn offer(verb: &Verb) -> String {
+    let line = verb.err("use the name ").await;
+    let (_, rest) = line.split_once("use the name ").unwrap();
+    rest.split_once('?').unwrap().0.to_owned()
+}
+
+#[tokio::test]
+async fn a_pairing_from_start_to_end() {
+    let (server, device) = joined_host(&[]).await;
+    let row = row(&server, "laptop").await;
+    assert_eq!(row[1], "play");
+    has_mode(&device_file(&server), 0o600);
+    has_mode(&device.file(), 0o600);
+    has_mode(&device.data.path().join("mu"), 0o700);
+    shows(&device, &[]).await;
+}
+
+#[tokio::test]
+async fn two_pairings_at_once() {
+    let server = host().start().await;
+    let (_first, _) = open_pairing(&server, &[]).await;
+    fails_naming(&on(&server, &["pair"]).await, &["a pairing is open"]);
+}
+
+#[tokio::test]
+async fn mu_pair_starts_a_server() {
+    let config = ConfigDir::empty().file("server.toml", NO_RELAYS);
+    let machine = Device::new();
+    let socket = machine.run.path().join("mu/server.sock");
+    let _reaper = Reaper(machine.run.path().join("mu/server.log"));
+    let env = [
+        &machine.env()[..],
+        &[
+            ("MU_CONFIG", config.path().to_str()),
+            ("MU_JOURNAL_KIND", None),
+        ],
+    ]
+    .concat();
+    let mut pair = Verb::start(&["pair"], &env);
+    let link = pair.out("mu://pair/").await;
+    assert!(socket.exists());
+    let device = Device::new();
+    let mut join = join(&device, &link, &[]).await;
+    agree(&mut pair, &mut join).await;
+}
+
+#[tokio::test]
+async fn a_pairing_that_the_user_stops() {
+    let server = host().start().await;
+    let (mut pair, link) = open_pairing(&server, &[]).await;
+    pair.signal(Signal::INT);
+    pair.exit().await;
+    iroh_becomes(&server, "idle").await;
+    let error = join(&Device::new(), &link, &[]).await.fails().await;
+    assert!(error.contains("too old or used"), "{error}");
+    assert!(error.contains("mu pair"), "{error}");
+    assert_eq!(devices(&server).await, NO_DEVICES);
+}
+
+#[tokio::test]
+async fn a_relay_that_does_not_answer() {
+    let port = {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        listener.local_addr().unwrap().port()
+    };
+    let relay = format!("https://127.0.0.1:{port}/");
+    let table = format!("[iroh]\nrelays = [\"{relay}\"]\n");
+    let server = host_with(&table).start().await;
+    let (mut pair, link) = open_pairing(&server, &[]).await;
+    let warning = pair.err("warning").await;
+    assert!(warning.contains(&relay), "{warning}");
+    let mut join = join(&Device::new(), &link, &[]).await;
+    agree(&mut pair, &mut join).await;
+}
+
+#[tokio::test]
+async fn the_server_has_the_name_of_its_host() {
+    let server = host().start().await;
+    let url = server_url(server.socket());
+    let mut pair = Verb::start(&["pair", "--server", &url], &[("MU_DEVICE", Some("desk"))]);
+    let link = pair.out("mu://pair/").await;
+    let device = Device::new();
+    let mut join = join(&device, &link, &[]).await;
+    agree(&mut pair, &mut join).await;
+    assert_eq!(device.server_names(), ["desk"]);
+
+    let host = rustix::system::uname()
+        .nodename()
+        .to_string_lossy()
+        .to_lowercase();
+    if mu_config::DeviceName::new(&host).is_ok() {
+        let pair = Verb::start(&["pair", "--server", &url], &[("MU_DEVICE", None)]);
+        assert_eq!(name_in(&pair.out("mu://pair/").await), host);
+    }
+}
+
+#[tokio::test]
+async fn an_offered_server_name_stays() {
+    let builder = host();
+    let file = DeviceFile::open_or_create(&builder.dir().join("j.db.devices")).unwrap();
+    let name = mu_config::DeviceName::new("brave-otter").unwrap();
+    file.set_name(&name).unwrap();
+    drop(file);
+    let server = builder.start().await;
+    let url = server_url(server.socket());
+    let pair = Verb::start(&["pair", "--server", &url], &[("MU_DEVICE", None)]);
+    assert_eq!(name_in(&pair.out("mu://pair/").await), "brave-otter");
+}
+
+#[tokio::test]
+async fn a_pipe_gets_the_link_alone() {
+    let server = host().start().await;
+    let (mut pair, link) = open_pairing(&server, &[]).await;
+    let mut join = join(&Device::new(), &link, &[]).await;
+    agree(&mut pair, &mut join).await;
+    assert_eq!(pair.out_lines(), [link]);
+}
+
+/// `mu pair` in a terminal of `rows` by `cols`, after it said what to do with the link, with
+/// its screen.
+async fn pair_on(server: &ServerProcess, rows: u16, cols: u16) -> vt100::Parser {
+    let url = server_url(server.socket());
+    let verb = PtyVerb::start_sized(&["pair", "--server", &url], &[], (rows, cols));
+    verb.wait_text("five minutes").await;
+    let mut parser = vt100::Parser::new(rows.try_into().unwrap(), cols.try_into().unwrap(), 0);
+    parser.process(&verb.output());
+    parser
+}
+
+/// The link on `screen`, which can go over more than one row.
+fn link_on(screen: &vt100::Screen) -> String {
+    let text = screen.contents();
+    let start = text.find("mu://pair/").expect("a link");
+    text[start..].lines().next().unwrap().to_owned()
+}
+
+/// The text of the QR code on `screen`, or none if there is no code.
+fn code_on(screen: &vt100::Screen) -> Option<String> {
+    const SCALE: usize = 4;
+    let (rows, cols) = screen.size();
+    let is_dark = |x: usize, y: usize| {
+        let (x, y) = (x / SCALE, y / SCALE);
+        let cell = screen.cell((y / 2).try_into().unwrap(), x.try_into().unwrap());
+        cell.is_some_and(|cell| {
+            let half = if y.is_multiple_of(2) { "▀" } else { "▄" };
+            let light = vt100::Color::Idx(231);
+            cell.bgcolor() == light && ["█", half].contains(&cell.contents())
+        })
+    };
+    let (width, height) = (usize::from(cols.get()), usize::from(rows.get()) * 2);
+    let mut image =
+        rqrr::PreparedImage::prepare_from_bitmap(width * SCALE, height * SCALE, is_dark);
+    let grids = image.detect_grids();
+    grids.first().map(|grid| grid.decode().unwrap().1)
+}
+
+#[tokio::test]
+async fn a_terminal_shows_the_code_of_the_link() {
+    let server = host().start().await;
+    let parser = pair_on(&server, 60, 100).await;
+    let screen = parser.screen();
+    assert_eq!(code_on(screen), Some(link_on(screen)));
+}
+
+#[tokio::test]
+async fn a_narrow_terminal_shows_the_link() {
+    let server = host().start().await;
+    let parser = pair_on(&server, 60, 40).await;
+    let screen = parser.screen();
+    assert!(Link::parse(&link_on(screen).into()).is_ok());
+    assert_eq!(code_on(screen), None);
+    let text = screen.contents().replace('\n', "");
+    assert!(text.contains("the terminal is too small"), "{text}");
+}
+
+/// `mu join` with `text` on stdin, on a new device.
+fn join_with(text: &str) -> std::process::Output {
+    let device = Device::new();
+    let output = mu_stdin(&["join"], &device.env(), format!("{text}\n").as_bytes());
+    assert_eq!(device.server_names(), [""; 0]);
+    output
+}
+
+#[test]
+fn a_text_that_is_no_link_is_not_shown() {
+    let output = join_with("hello-7d1c");
+    fails_naming(&output, &["the text is no link of mu pair"]);
+    assert!(!stderr(&output).contains("7d1c"), "{}", stderr(&output));
+}
+
+#[test]
+fn a_link_of_a_later_version_names_a_newer_mu() {
+    fails_naming(&join_with("mu://pair/2/abc"), &["a newer mu"]);
+}
+
+#[test]
+fn a_link_as_an_argument_is_a_usage_error() {
+    assert_eq!(mu(&["join", "mu://pair/abc"]).status.code(), Some(2));
+}
+
+#[tokio::test]
+async fn both_commands_show_the_same_code() {
+    let server = host().start().await;
+    let (pair, link) = open_pairing(&server, &[]).await;
+    let join = join(&Device::new(), &link, &["--device", "laptop"]).await;
+    let question = pair.err("its code must be").await;
+    assert!(question.contains("laptop"), "{question}");
+    assert!(question.contains("play"), "{question}");
+    assert_eq!(digits(&question), digits(&join.err("the code is").await));
+}
+
+/// A pairing whose owner ends stdin, or answers with `answer`. The device gets no server and
+/// the server no device. Gives the stderr of `mu join`.
+async fn refused(answer: Option<&str>) -> String {
+    let server = host().start().await;
+    let (mut pair, link) = open_pairing(&server, &[]).await;
+    let device = Device::new();
+    let mut join = join(&device, &link, &["--device", "laptop"]).await;
+    pair.err("its code must be").await;
+    match answer {
+        Some(answer) => pair.answer(answer).await,
+        None => pair.end_stdin(),
+    }
+    pair.fails().await;
+    let error = join.fails().await;
+    assert_eq!(devices(&server).await, NO_DEVICES);
+    assert_eq!(device.server_names(), [""; 0]);
+    error
+}
+
+#[tokio::test]
+async fn the_owner_says_no() {
+    let error = refused(Some("n")).await;
+    assert!(error.contains("the host refused this device"), "{error}");
+}
+
+#[tokio::test]
+async fn an_empty_stdin_stores_nothing() {
+    refused(None).await;
+}
+
+#[tokio::test]
+async fn a_used_link() {
+    let server = host().start().await;
+    let (mut pair, link) = open_pairing(&server, &[]).await;
+    let mut first = join(&Device::new(), &link, &["--device", "laptop"]).await;
+    agree(&mut pair, &mut first).await;
+    let error = join(&Device::new(), &link, &["--device", "tablet"])
+        .await
+        .fails()
+        .await;
+    assert!(error.contains("too old or used"), "{error}");
+}
+
+#[tokio::test]
+async fn a_second_device_during_the_question() {
+    let server = host().start().await;
+    let (mut pair, link) = open_pairing(&server, &[]).await;
+    let mut first = join(&Device::new(), &link, &["--device", "laptop"]).await;
+    pair.err("its code must be").await;
+    let error = join(&Device::new(), &link, &["--device", "tablet"])
+        .await
+        .fails()
+        .await;
+    assert!(error.contains("too old or used"), "{error}");
+    agree(&mut pair, &mut first).await;
+}
+
+#[tokio::test]
+async fn a_device_that_goes_away() {
+    let server = host().start().await;
+    let (mut pair, link) = open_pairing(&server, &[]).await;
+    let key = PrivateKey::generate().unwrap();
+    let name = mu_config::DeviceName::new("laptop").unwrap();
+    let link = Link::parse(&link.into()).unwrap();
+    let (joining, _) = Joining::start(&key, &link, &name, BOUND).await.unwrap();
+    pair.err("its code must be").await;
+    joining.close().await;
+    let error = pair.fails().await;
+    assert!(error.contains("laptop went away"), "{error}");
+    assert_eq!(devices(&server).await, NO_DEVICES);
+}
+
+#[tokio::test]
+async fn iroh_is_off() {
+    let server = host_with("[iroh]\nenabled = false\n").start().await;
+    let output = on(&server, &["pair"]).await;
+    fails_naming(&output, &["iroh", "server.toml"]);
+    assert_eq!(stdout(&output), "");
+}
+
+#[tokio::test]
+async fn a_memory_journal_cannot_pair() {
+    let server = ServerBuilder::new().start().await;
+    let output = on(&server, &["pair"]).await;
+    fails_naming(&output, &["journal"]);
+    assert_eq!(stdout(&output), "");
+}
+
+#[tokio::test]
+async fn a_taken_name_gets_an_offer() {
+    let (server, _laptop) = joined_host(&[]).await;
+    let (mut pair, link) = open_pairing(&server, &[]).await;
+    let mut join = join(&Device::new(), &link, &["--device", "laptop"]).await;
+    let offered = offer(&join).await;
+    join.err("has the name laptop").await;
+    join.answer("").await;
+    agree(&mut pair, &mut join).await;
+    row(&server, "laptop").await;
+    row(&server, &offered).await;
+}
+
+#[tokio::test]
+async fn a_taken_name_and_no_answer() {
+    let (server, _laptop) = joined_host(&[]).await;
+    let (_pair, link) = open_pairing(&server, &[]).await;
+    let mut ended = join(&Device::new(), &link, &["--device", "laptop"]).await;
+    offer(&ended).await;
+    ended.end_stdin();
+    let error = ended.fails().await;
+    assert!(error.contains("--device"), "{error}");
+}
+
+#[tokio::test]
+async fn the_same_device_gets_the_new_scope() {
+    let (server, device) = joined_host(&[]).await;
+    paired_with(&server, &device, "laptop", &["--scope", "read"]).await;
+    assert_eq!(devices(&server).await.lines().count(), 1);
+    assert_eq!(row(&server, "laptop").await[1], "read");
+    assert_eq!(device.server_names(), ["desk"]);
+}
+
+#[tokio::test]
+async fn two_servers_with_one_name() {
+    let (_first, device) = joined_host(&[]).await;
+    let desk = device.servers().remove(0).key;
+    let second = host().start().await;
+    let (mut pair, link) = open_pairing(&second, &["--device", "desk"]).await;
+    let mut join = join(&device, &link, &[]).await;
+    let offered = offer(&join).await;
+    join.answer("").await;
+    agree(&mut pair, &mut join).await;
+    let servers = device.servers();
+    assert_eq!(servers.len(), 2);
+    for server in servers {
+        let expected = if server.key == desk { "desk" } else { &offered };
+        assert_eq!(server.name.as_str(), expected);
+    }
+}
+
+#[tokio::test]
+async fn a_server_name_from_the_flag() {
+    let server = host().start().await;
+    let (mut pair, link) = open_pairing(&server, &["--device", "desk"]).await;
+    let device = Device::new();
+    let mut join = join(&device, &link, &["--name", "attic"]).await;
+    agree(&mut pair, &mut join).await;
+    shows(&device, &["--server", "mu://attic"]).await;
+}
+
+#[test]
+fn an_unknown_scope() {
+    assert_eq!(mu(&["pair", "--scope", "admin"]).status.code(), Some(2));
+}
+
+#[tokio::test]
+async fn a_server_that_is_left() {
+    let device = Device::joined(&["desk"]);
+    let output = device.mu(&["leave", "desk"]).await;
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert_eq!(stdout(&output), "desk: left\n");
+    assert!(stderr(&output).contains("mu device revoke"));
+    let _server = ServerBuilder::new()
+        .socket_flag(None)
+        .env("XDG_RUNTIME_DIR", Some(device.run.path()))
+        .start()
+        .await;
+    shows(&device, &[]).await;
+}
+
+#[tokio::test]
+async fn leave_names_the_known_servers() {
+    let device = Device::joined(&["desk"]);
+    fails_naming(&device.mu(&["leave", "attic"]).await, &["attic", "desk"]);
+    assert_eq!(device.server_names(), ["desk"]);
+}
+
+/// Waits until `mu device list` shows `state` for `name`.
+async fn becomes(server: &ServerProcess, name: &str, state: &str) {
+    wait_until(BOUND, format_args!("{name} {state}"), async {
+        while row(server, name).await[3] != state {}
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn a_list_shows_a_connected_device() {
+    let builder = host().fake_worlds(&["alpha/aria"]);
+    let server = builder.start().await;
+    let device = Device::new();
+    paired_with(&server, &device, "laptop", &[]).await;
+    becomes(&server, "laptop", "not connected").await;
+    let client = device.client();
+    let mut events = Box::pin(client.events(None));
+    wait_until(BOUND, "an event", events.next()).await.unwrap();
+    let row = row(&server, "laptop").await;
+    assert_eq!(row[1], "play");
+    assert_eq!(row[3], "connected");
+    let days: Vec<&str> = row[2].split('-').collect();
+    assert_eq!(days.len(), 3, "{row:?}");
+    assert_eq!(row[4].len(), 16, "{row:?}");
+}
+
+#[tokio::test]
+async fn a_list_with_no_device() {
+    let server = host().start().await;
+    assert_eq!(devices(&server).await, NO_DEVICES);
+}
+
+#[tokio::test]
+async fn a_revoked_device_cannot_connect() {
+    let (server, device) = joined_host(&[]).await;
+    // A second device keeps iroh running, so the server itself refuses the first one.
+    paired_with(&server, &Device::new(), "tablet", &[]).await;
+    shows(&device, &[]).await;
+    let output = on(&server, &["device", "revoke", "laptop"]).await;
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert_eq!(stdout(&output), "laptop: revoked\n");
+    let show = ["config", "show"];
+    fails_naming(&device.mu(&show).await, &["mu pair", "mu join"]);
+    restart(server.socket()).await;
+    fails_naming(&device.mu(&show).await, &["mu pair", "mu join"]);
+}
+
+#[tokio::test]
+async fn a_revoke_of_an_unknown_device() {
+    let (server, _device) = joined_host(&[]).await;
+    let output = on(&server, &["device", "revoke", "tablet"]).await;
+    fails_naming(&output, &["tablet"]);
+    row(&server, "laptop").await;
+}
+
+#[tokio::test]
+async fn the_status_from_the_pairing_to_the_revoke() {
+    let server = host().start().await;
+    assert_eq!(iroh_of(&server).await, "idle");
+    paired_with(&server, &Device::new(), "laptop", &[]).await;
+    assert_eq!(iroh_of(&server).await, "on, 1 paired device, 0 connected");
+    on(&server, &["device", "revoke", "laptop"]).await;
+    iroh_becomes(&server, "idle").await;
+}
+
+#[tokio::test]
+async fn the_status_after_a_pairing_with_no_device() {
+    let server = host().start().await;
+    let (mut pair, _link) = open_pairing(&server, &[]).await;
+    assert_eq!(iroh_of(&server).await, "on, 0 paired devices, 0 connected");
+    pair.signal(Signal::INT);
+    pair.exit().await;
+    iroh_becomes(&server, "idle").await;
+}
+
+#[tokio::test]
+async fn the_status_with_a_memory_journal() {
+    let server = ServerBuilder::new().start().await;
+    assert_eq!(iroh_of(&server).await, "off");
+}
+
+/// A server whose device file is the one that `write` makes at the path that it gets.
+async fn over_file(write: impl FnOnce(&Path)) -> (ServerProcess, PathBuf, Vec<u8>) {
+    over_file_with(NO_RELAYS, write).await
+}
+
+/// A server of [`over_file`] with the `server.toml` text `table`.
+async fn over_file_with(
+    table: &str,
+    write: impl FnOnce(&Path),
+) -> (ServerProcess, PathBuf, Vec<u8>) {
+    let builder = host_with(table).fake_worlds(&["alpha/aria"]);
+    let path = builder.dir().join("j.db.devices");
+    write(&path);
+    let bytes = fs::read(&path).unwrap();
+    (builder.start().await, path, bytes)
+}
+
+/// Waits for the warning that names the device file, and asserts that there is one.
+async fn warns_once(server: &ServerProcess) {
+    let names_file = |line: &str| line.contains("j.db.devices");
+    let warning = server.wait_stderr(names_file);
+    let warning = wait_until(BOUND, "the warning of the device file", warning).await;
+    assert!(warning.unwrap().contains("WARN"));
+    let lines = server.stderr();
+    let count = lines.iter().filter(|line| names_file(line)).count();
+    assert_eq!(count, 1, "{lines:?}");
+}
+
+/// Writes a device file with the mode 0644 at `path`.
+fn open_to_others(path: &Path) {
+    drop(DeviceFile::open_or_create(path).unwrap());
+    fs::set_permissions(path, fs::Permissions::from_mode(0o644)).unwrap();
+}
+
+#[tokio::test]
+async fn the_status_with_an_unusable_file() {
+    let (server, ..) = over_file(open_to_others).await;
+    assert_eq!(iroh_of(&server).await, "failed");
+}
+
+#[tokio::test]
+async fn iroh_off_keeps_the_devices() {
+    let (mut server, _device) = joined_host(&[]).await;
+    server.signal(Signal::TERM);
+    server.wait_exit().await;
+    let off = format!("{NO_RELAYS}enabled = false\n");
+    let builder = ServerBuilder::new().in_dir(server.dir());
+    let server = on_host_dir(builder, &off).start().await;
+    assert_eq!(iroh_of(&server).await, "off");
+    row(&server, "laptop").await;
+}
+
+#[tokio::test]
+async fn the_devices_after_a_restart() {
+    let (server, device) = joined_host(&[]).await;
+    restart(server.socket()).await;
+    shows(&device, &[]).await;
+}
+
+#[tokio::test]
+async fn a_device_file_of_a_later_format() {
+    let (server, path, bytes) = over_file(|path| {
+        drop(DeviceFile::open_or_create(path).unwrap());
+        let conn = rusqlite::Connection::open(path).unwrap();
+        conn.pragma_update(None, "user_version", 99).unwrap();
+    })
+    .await;
+    server.up("alpha/aria").await;
+    fails_naming(&on(&server, &["device", "list"]).await, &["j.db.devices"]);
+    warns_once(&server).await;
+    assert_eq!(fs::read(path).unwrap(), bytes);
+}
+
+#[tokio::test]
+async fn an_unusable_device_file_with_iroh_off() {
+    let off = format!("{NO_RELAYS}enabled = false\n");
+    let (server, path, bytes) = over_file_with(&off, open_to_others).await;
+    warns_once(&server).await;
+    for verb in ["pair", "device list", "device revoke laptop"] {
+        let words: Vec<&str> = verb.split(' ').collect();
+        fails_naming(&on(&server, &words).await, &["j.db.devices", "0644"]);
+    }
+    assert_eq!(fs::read(path).unwrap(), bytes);
+}
+
+#[tokio::test]
+async fn a_device_file_that_others_can_read() {
+    let (server, path, bytes) = over_file(open_to_others).await;
+    let output = on(&server, &["device", "list"]).await;
+    fails_naming(&output, &["j.db.devices", "0644"]);
+    let output = on(&server, &["device", "revoke", "laptop"]).await;
+    fails_naming(&output, &["j.db.devices", "0644"]);
+    assert_eq!(fs::read(path).unwrap(), bytes);
+}
+
+#[tokio::test]
+async fn a_damaged_device_file() {
+    let (server, path, bytes) = over_file(|path| {
+        let noise: Vec<u8> = (0..4096_u32)
+            .map(|at| at.wrapping_mul(2_654_435_761).to_be_bytes()[0])
+            .collect();
+        fs::write(path, noise).unwrap();
+        fs::set_permissions(path, fs::Permissions::from_mode(0o600)).unwrap();
+    })
+    .await;
+    fails_naming(&on(&server, &["pair"]).await, &["j.db.devices"]);
+    assert_eq!(fs::read(path).unwrap(), bytes);
+}
+
+#[tokio::test]
+async fn one_key_for_two_servers() {
+    let (desk, device) = joined_host(&[]).await;
+    let attic = host().start().await;
+    let (mut pair, link) = open_pairing(&attic, &["--device", "attic"]).await;
+    let mut join = join(&device, &link, &["--device", "laptop"]).await;
+    agree(&mut pair, &mut join).await;
+    assert_eq!(
+        row(&desk, "laptop").await[4],
+        row(&attic, "laptop").await[4]
+    );
+}
+
+#[tokio::test]
+async fn a_relay_that_is_no_https_url_stops_the_start() {
+    let table = "[iroh]\nrelays = [\"http://relay.example.org\"]\n";
+    let output = host_with(table).output().await;
+    fails_naming(&output, &["iroh.relays"]);
+}
+
+/// `bytes` raw and as text: hex, base32 and base64, and the form of `Debug`.
+fn forms(bytes: &[u8]) -> Vec<Vec<u8>> {
+    let base32 = BASE32_NOPAD.encode(bytes);
+    let texts = [
+        HEXLOWER.encode(bytes),
+        HEXUPPER.encode(bytes),
+        base32.to_ascii_lowercase(),
+        base32,
+        BASE64_NOPAD.encode(bytes),
+        BASE64URL_NOPAD.encode(bytes),
+        format!("{bytes:?}"),
+    ];
+    let texts = texts.into_iter().map(String::into_bytes);
+    [bytes.to_vec()].into_iter().chain(texts).collect()
+}
+
+/// The device `laptop` of a test. Its connection for the pairing runs in the test, so the test
+/// knows its iroh key and its port.
+struct Laptop {
+    device: Device,
+    file: PairingFile,
+    endpoint: Endpoint,
+    link: Link,
+}
+
+impl Laptop {
+    async fn new(link: Link) -> Self {
+        let device = Device::new();
+        Self {
+            file: PairingFile::open_or_create(&device.file()).unwrap(),
+            endpoint: endpoint::dial(&link.reach).await.unwrap(),
+            device,
+            link,
+        }
+    }
+
+    /// Connects for `protocol`. The connection ends with a drop of the first part.
+    async fn connect(
+        &self,
+        protocol: Protocol,
+    ) -> (Connection, tls::DeviceStream<Join<RecvStream, SendStream>>) {
+        let config = client_config(self.file.key(), protocol, self.link.server).unwrap();
+        let connecting = self.endpoint.connect(self.link.reach.address(), ALPN);
+        let connection = wait_until(BOUND, "connection", connecting).await.unwrap();
+        let (send, receive) = connection.open_bi().await.unwrap();
+        let stream = tokio::io::join(receive, send);
+        let stream = tls::connect(stream, Arc::new(config)).await.unwrap();
+        (connection, stream)
+    }
+
+    /// Runs the pairing that `pair` opened, and stores the server. Gives the code.
+    async fn pair(&self, pair: &mut Verb) -> String {
+        let (_connection, mut stream) = self.connect(Protocol::Pairing).await;
+        let first = FromDevice::Join {
+            token: self.link.token.clone(),
+            name: "laptop".to_owned(),
+        };
+        message::write(&mut stream, &first).await.unwrap();
+        let FromServer::Commit { hash } = message::read(&mut stream).await.unwrap() else {
+            panic!("the server did not take the name");
+        };
+        let code = agree_as_device(&mut stream, hash).await.unwrap();
+        pair.err("its code must be").await;
+        pair.answer("y").await;
+        pair.succeeds().await;
+        let server = JoinedServer {
+            name: self.link.name.clone(),
+            key: self.link.server,
+            reach: self.link.reach.clone(),
+        };
+        self.file.put(&server).unwrap();
+        code.to_string()
+    }
+}
+
+#[tokio::test]
+async fn a_pairing_leaves_no_secret_in_the_export() {
+    let collector = Collector::start(Mode::Http).await;
+    let table = format!(
+        "{NO_RELAYS}[telemetry]\nendpoint = \"{}\"\n",
+        collector.url()
+    );
+    let mut server = host_with(&table).start().await;
+
+    let (mut pair, laptop_link) = open_pairing(&server, &["--device", "desk"]).await;
+    let laptop = Laptop::new(Link::parse(&laptop_link.clone().into()).unwrap()).await;
+    let laptop_code = laptop.pair(&mut pair).await;
+
+    let tablet = Device::new();
+    let (mut pair, tablet_link) = open_pairing(&server, &["--device", "desk"]).await;
+    let mut joining = join(&tablet, &tablet_link, &["--device", "tablet"]).await;
+    let tablet_code = digits(&joining.err("the code is").await);
+    agree(&mut pair, &mut joining).await;
+
+    shows(&laptop.device, &[]).await;
+    let revoked = on(&server, &["device", "revoke", "laptop"]).await;
+    assert_eq!(revoked.status.code(), Some(0), "{}", stderr(&revoked));
+    let refused = laptop.device.mu(&["config", "show"]).await;
+    assert_eq!(refused.status.code(), Some(1), "{}", stderr(&refused));
+    let (_connection, mut stream) = laptop.connect(Protocol::Api).await;
+    let refused = wait_until(BOUND, "refusal", message::read::<Hello, _>(&mut stream)).await;
+    refused.unwrap_err();
+
+    let host = DeviceFile::open(&device_file(&server)).unwrap().unwrap();
+    let keys = host.keys();
+    let tablet_file = PairingFile::open(&tablet.file()).unwrap().unwrap();
+    let port = endpoint::port(&laptop.endpoint).unwrap();
+    let mut secrets = vec![
+        ("port of the device", vec![format!(":{port}").into_bytes()]),
+        ("code", vec![laptop_code.into_bytes()]),
+        ("code", vec![tablet_code.into_bytes()]),
+    ];
+    for link in [laptop_link, tablet_link] {
+        let token = Link::parse(&link.clone().into()).unwrap().token;
+        let token = serde_json::to_value(&token).unwrap();
+        let token: [u8; 16] = serde_json::from_value(token).unwrap();
+        secrets.extend([("link", vec![link.into_bytes()]), ("token", forms(&token))]);
+    }
+    for (name, bytes) in [
+        ("key of the server", keys.key.pkcs8()),
+        ("key of laptop", laptop.file.key().pkcs8()),
+        ("key of tablet", tablet_file.key().pkcs8()),
+        ("private iroh key of the server", &keys.iroh.to_bytes()),
+        (
+            "private iroh key of laptop",
+            &laptop.endpoint.secret_key().to_bytes(),
+        ),
+        ("iroh key of the server", keys.iroh.public().as_bytes()),
+        ("iroh key of laptop", laptop.endpoint.id().as_bytes()),
+    ] {
+        secrets.push((name, forms(bytes)));
+    }
+
+    server.signal(Signal::TERM);
+    server.wait_exit().await;
+    server.wait_stderr(|_| false).await;
+    let stderr = server.stderr().join("\n");
+    assert!(stderr.contains("it is not paired"), "{stderr}");
+    let requests = collector.requests();
+    let holds = |text: &[u8], part: &[u8]| text.windows(part.len()).any(|each| each == part);
+    for part in ["mu.pairing.outcome", "mu.handshake.outcome", "laptop"] {
+        let mut bodies = requests.iter().map(|request| &request.body);
+        assert!(bodies.any(|body| holds(body, part.as_bytes())), "no {part}");
+    }
+    for (name, forms) in secrets {
+        for form in forms {
+            assert!(!holds(stderr.as_bytes(), &form), "the {name}: {stderr}");
+            for request in &requests {
+                assert!(!holds(&request.body, &form), "the {name}: {}", request.path);
+            }
+        }
+    }
+    laptop.endpoint.close().await;
+}

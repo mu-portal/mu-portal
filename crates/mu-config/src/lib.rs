@@ -1,7 +1,7 @@
 //! The client configuration of mu: the fields of a client layer, the grammar of key names, the
 //! names of the entries that a key can run, the names of a client, the theme, and the match rule
 //! of a search text. The server checks a layer with this crate, and the terminal client applies
-//! it.
+//! it. It also reads the header of a SQLite file, for each crate that keeps one.
 
 pub mod ansi;
 mod entries;
@@ -15,6 +15,7 @@ mod names;
 mod player_name;
 mod quote_text;
 mod reply_form;
+pub mod sqlite;
 pub mod stream;
 pub mod theme;
 mod world_id;

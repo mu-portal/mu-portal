@@ -12,16 +12,18 @@ use cedar_policy::{
     RestrictedExpression,
 };
 use connectrpc::{ConnectError, Interceptor, RequestHead, Spec};
+use mu_config::DeviceName;
 use tokio::net::UnixListener;
 
 use crate::service::{call_span, failed};
+use crate::warnings::Warnings;
 
 /// The rules of the check.
 const POLICY: &str = include_str!("access/policy.cedar");
 
 /// What a caller can do. Each scope allows what the scopes before it allow.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Scope {
+pub enum Scope {
     /// Read the state of the server and its worlds.
     Read,
     /// Play in the worlds, change the layouts, and reload the configuration.
@@ -34,12 +36,20 @@ impl Scope {
     /// Each scope, from the lowest to the highest.
     const ALL: [Self; 3] = [Self::Read, Self::Play, Self::Owner];
 
-    const fn as_str(self) -> &'static str {
+    /// The name of the scope.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
         match self {
             Self::Read => "read",
             Self::Play => "play",
             Self::Owner => "owner",
         }
+    }
+
+    /// The scope with the name `name`.
+    #[must_use]
+    pub fn of_name(name: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|scope| scope.as_str() == name)
     }
 }
 
@@ -48,22 +58,36 @@ impl Scope {
 enum ListenerKind {
     /// The Unix socket of the server.
     Unix,
+    /// The iroh endpoint of the server.
+    Iroh,
 }
 
-/// The caller of each request of one connection. The type of the listener decides it, so no
-/// header and no field of a request can change it.
-#[derive(Clone, Copy, Debug)]
+/// The caller of each request of one connection. The listener decides it, so no header and no field
+/// of a request can change it. The name and the scope of a device stay for the life of its
+/// connection, so a new pairing must end the old connections.
+#[derive(Clone, Debug)]
 pub(crate) struct Caller {
     listener: ListenerKind,
     scope: Scope,
+    /// The name of a paired device.
+    device: Option<DeviceName>,
 }
 
 impl Caller {
     /// The caller that a listener gave to the connection of a request with `extensions`.
-    pub(crate) fn of(extensions: &Extensions) -> Option<Self> {
+    pub(crate) fn of(extensions: &Extensions) -> Option<&Self> {
         extensions
             .get::<ConnectInfo<Self>>()
-            .map(|ConnectInfo(caller)| *caller)
+            .map(|ConnectInfo(caller)| caller)
+    }
+
+    /// The paired device `name` with the scope `scope`, over iroh.
+    pub(crate) const fn device_over_iroh(name: DeviceName, scope: Scope) -> Self {
+        Self {
+            listener: ListenerKind::Iroh,
+            scope,
+            device: Some(name),
+        }
     }
 
     /// A caller on the Unix socket with `scope`.
@@ -72,19 +96,31 @@ impl Caller {
         Self {
             listener: ListenerKind::Unix,
             scope,
+            device: None,
         }
     }
 
+    /// Whether the caller is on the machine of the server.
+    pub(crate) const fn is_on_host(&self) -> bool {
+        matches!(self.listener, ListenerKind::Unix)
+    }
+
     /// The name of the listener.
-    pub(crate) const fn listener(self) -> &'static str {
+    pub(crate) const fn listener(&self) -> &'static str {
         match self.listener {
             ListenerKind::Unix => "unix",
+            ListenerKind::Iroh => "iroh",
         }
     }
 
     /// The name of the scope.
-    pub(crate) const fn scope(self) -> &'static str {
+    pub(crate) const fn scope(&self) -> &'static str {
         self.scope.as_str()
+    }
+
+    /// The name of the paired device, or none on the Unix socket.
+    pub(crate) fn device(&self) -> Option<&str> {
+        self.device.as_ref().map(DeviceName::as_str)
     }
 }
 
@@ -93,15 +129,28 @@ impl Connected<IncomingStream<'_, UnixListener>> for Caller {
         Self {
             listener: ListenerKind::Unix,
             scope: Scope::Owner,
+            device: None,
         }
     }
 }
 
-/// The check before each call of the API: Cedar decides it for the scope of the caller and the
-/// service of the call.
+/// The answer of Cedar to one question.
+enum Answer {
+    /// A rule permits the call.
+    Allowed,
+    /// No rule permits the call.
+    Refused,
+    /// Cedar cannot decide, with the text of its error.
+    Failed(String),
+}
+
+/// The check before each call of the API: Cedar decides it for the scope and the listener of the
+/// caller, and for the service of the call.
 pub(crate) struct Access {
     authorizer: Authorizer,
     policies: PolicySet,
+    /// The limit of the warnings about refused calls.
+    warnings: Warnings,
 }
 
 impl Access {
@@ -113,61 +162,97 @@ impl Access {
         Self {
             authorizer: Authorizer::new(),
             policies,
+            warnings: Warnings::default(),
         }
     }
 
-    /// Whether a rule lets `caller` call `service`. A question that Cedar cannot read gets a no.
-    fn allows(&self, caller: Caller, service: &str) -> bool {
-        question(caller, service).is_ok_and(|(request, entities)| {
-            let answer = self
-                .authorizer
-                .is_authorized(&request, &self.policies, &entities);
-            answer.decision() == Decision::Allow
-        })
+    /// What the rules say about a call of `service` with `scope` through `listener`.
+    fn ask(&self, listener: ListenerKind, scope: Scope, service: &str) -> Answer {
+        let caller = Caller {
+            listener,
+            scope,
+            device: None,
+        };
+        let (request, entities) = match question(&caller, service) {
+            Ok(question) => question,
+            Err(error) => return Answer::Failed(error.to_string()),
+        };
+        let answer = self
+            .authorizer
+            .is_authorized(&request, &self.policies, &entities);
+        // Cedar skips a rule that fails, so an answer with an error is no decision.
+        if let Some(error) = answer.diagnostics().errors().next() {
+            return Answer::Failed(error.to_string());
+        }
+        match answer.decision() {
+            Decision::Allow => Answer::Allowed,
+            Decision::Deny => Answer::Refused,
+        }
     }
 
-    /// The refusal of a call of `service` by `caller`, or none for an allowed call.
-    fn refusal(&self, caller: Caller, service: &str) -> Option<ConnectError> {
-        if self.allows(caller, service) {
-            return None;
-        }
+    /// Whether the rules allow a call of `service` with `scope` through `listener`.
+    fn allows(&self, listener: ListenerKind, scope: Scope, service: &str) -> bool {
+        matches!(self.ask(listener, scope, service), Answer::Allowed)
+    }
+
+    /// The text of the refusal of a call of `service` by `caller`.
+    fn reason(&self, caller: &Caller, service: &str) -> String {
+        let listener = caller.listener;
         let needed = Scope::ALL
             .into_iter()
-            .find(|&scope| self.allows(Caller { scope, ..caller }, service));
-        Some(ConnectError::permission_denied(match needed {
+            .find(|&scope| self.allows(listener, scope, service));
+        match needed {
             Some(needed) => format!(
                 "this needs the scope {}, and this client has the scope {}",
                 needed.as_str(),
                 caller.scope()
             ),
+            None if self.allows(ListenerKind::Unix, Scope::Owner, service) => {
+                "this works only on the host of the server".to_owned()
+            }
             None => "no scope allows this call".to_owned(),
-        }))
+        }
     }
 
     /// Checks one call. A refused call gets its span here, because no handler runs for it.
-    fn check(&self, spec: Spec, caller: Option<Caller>) -> Result<(), ConnectError> {
-        let error = match caller {
-            Some(caller) => self.refusal(caller, spec.service()),
-            None => Some(ConnectError::unauthenticated(
-                "the server does not know the caller of this call",
-            )),
+    fn check(&self, spec: Spec, caller: Option<&Caller>) -> Result<(), ConnectError> {
+        let span = || call_span(spec, caller);
+        let Some(caller) = caller else {
+            let error =
+                ConnectError::unauthenticated("the server does not know the caller of this call");
+            failed(&span(), &error);
+            return Err(error);
         };
-        let Some(error) = error else {
-            return Ok(());
+        let (service, method) = (spec.service(), spec.method());
+        let error = match self.ask(caller.listener, caller.scope, service) {
+            Answer::Allowed => return Ok(()),
+            Answer::Refused => ConnectError::permission_denied(self.reason(caller, service)),
+            Answer::Failed(reason) => {
+                let error = ConnectError::internal("the server could not check this call");
+                let span = span();
+                failed(&span, &error);
+                span.in_scope(|| {
+                    tracing::error!(
+                        "the server could not check a call: service {service}, method {method}: {reason}"
+                    );
+                });
+                return Err(error);
+            }
         };
-        let span = call_span(spec, caller);
+        let span = span();
         failed(&span, &error);
-        if let Some(caller) = caller {
-            span.in_scope(|| {
+        span.in_scope(|| {
+            let device = caller
+                .device()
+                .map_or_else(String::new, |device| format!(", device {device}"));
+            self.warnings.refusal(|end| {
                 tracing::warn!(
-                    "the server refused a call for its scope: service {}, method {}, listener {}, scope {}",
-                    spec.service(),
-                    spec.method(),
+                    "the server refused a call for its scope: service {service}, method {method}, listener {}, scope {}{device}{end}",
                     caller.listener(),
                     caller.scope()
                 );
             });
-        }
+        });
         Err(error)
     }
 }
@@ -186,7 +271,7 @@ impl Interceptor for Access {
 }
 
 /// The question to Cedar whether `caller` can call `service`.
-fn question(caller: Caller, service: &str) -> Result<(Request, Entities), Box<dyn Error>> {
+fn question(caller: &Caller, service: &str) -> Result<(Request, Entities), Box<dyn Error>> {
     let [read, play, owner] = Scope::ALL.map(|scope| uid("Scope", scope.as_str()));
     let (read, play, owner) = (read?, play?, owner?);
     let principal = uid("Caller", "caller")?;

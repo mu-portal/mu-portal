@@ -16,6 +16,7 @@ use mu_model::{Change, Core, Listener, Setup};
 use tempfile::TempDir;
 use tokio::sync::mpsc;
 
+pub mod pairing;
 pub mod process;
 
 /// A send of one text, with a queue of its own, for a test that needs no order of the sends.

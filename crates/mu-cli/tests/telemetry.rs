@@ -16,8 +16,9 @@ use opentelemetry_proto::tonic::trace::v1::status::StatusCode;
 use rustix::process::Signal;
 
 use collector::{Collector, METRICS_EXPORT, Mode, TRACE_EXPORT};
+use support::pairing::{Device, NO_RELAYS, host_with, paired_with};
 use support::process::{PW, SERVING, ServerBuilder, Session};
-use support::{ConfigDir, fails_naming};
+use support::{ConfigDir, fails_naming, stderr};
 
 mod support;
 
@@ -982,6 +983,7 @@ async fn span_of_a_send() {
     assert_eq!(attribute(&span, "rpc.method").as_deref(), Some("Send"));
     assert_eq!(attribute(&span, "mu.listener").as_deref(), Some("unix"));
     assert_eq!(attribute(&span, "mu.scope").as_deref(), Some("owner"));
+    assert_eq!(attribute(&span, "mu.device"), None);
 }
 
 #[tokio::test]
@@ -1032,6 +1034,7 @@ async fn span_of_a_subscribe() {
         Some("unix")
     );
     assert_eq!(attribute(&subscribe, "mu.scope").as_deref(), Some("owner"));
+    assert_eq!(attribute(&subscribe, "mu.device"), None);
 }
 
 #[tokio::test]
@@ -1488,4 +1491,36 @@ async fn the_url_of_a_picture_stays_out_of_the_telemetry() {
             assert!(!text.contains(part), "{part}: {text}");
         }
     }
+}
+
+#[tokio::test]
+async fn the_span_of_a_paired_device() {
+    let collector = Collector::start(Mode::Http).await;
+    let table = format!(
+        "{NO_RELAYS}[telemetry]\nendpoint = \"{}\"\n",
+        collector.url()
+    );
+    let server = host_with(&table).start().await;
+    let device = Device::new();
+    paired_with(&server, &device, "laptop", &[]).await;
+    let shown = device.mu(&["config", "show"]).await;
+    assert_eq!(shown.status.code(), Some(0), "{}", stderr(&shown));
+    stop(server).await;
+
+    let call = one_span(&collector, "mu.v1.ViewService/GetClientConfig");
+    let value = |key| attribute(&call, key);
+    assert_eq!(value("mu.listener").as_deref(), Some("iroh"));
+    assert_eq!(value("mu.scope").as_deref(), Some("play"));
+    assert_eq!(value("mu.device").as_deref(), Some("laptop"));
+
+    let pairing = one_span(&collector, "mu.pairing");
+    let outcome = attribute(&pairing, "mu.pairing.outcome");
+    assert_eq!(outcome.as_deref(), Some("paired"));
+    // One handshake of the pairing, and one of the call.
+    let handshakes = spans_named(&collector, "mu.device.handshake");
+    let outcomes: Vec<_> = handshakes
+        .iter()
+        .map(|span| attribute(span, "mu.handshake.outcome").unwrap())
+        .collect();
+    assert_eq!(outcomes, ["accepted", "accepted"]);
 }

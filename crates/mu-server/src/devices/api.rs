@@ -1,0 +1,221 @@
+//! The calls about the devices.
+
+use connectrpc::{
+    ConnectError, RequestContext, Response, ServiceRequest, ServiceResult, ServiceStream,
+};
+use futures::{StreamExt as _, stream};
+use mu_config::DeviceName;
+use mu_identity::private_file::PrivateFileError;
+use mu_proto as proto;
+use proto::__buffa::oneof::open_pairing_response::Message;
+use proto::PairingOutcome as Outcome;
+use secrecy::ExposeSecret as _;
+
+use super::pairing::{Ending, Event, Opened};
+use super::store::Device;
+use super::{NewPairing, NoEndpoint, PairingError, ServerName, Status};
+use crate::access::Scope;
+use crate::serve::stopped;
+use crate::service::{PortalApi, traced};
+
+#[expect(
+    refining_impl_trait_reachable,
+    reason = "connectrpc generates `impl Encodable` returns; the concrete messages implement it"
+)]
+impl proto::DeviceService for PortalApi {
+    async fn open_pairing(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, proto::OpenPairingRequest>,
+    ) -> ServiceResult<ServiceStream<proto::OpenPairingResponse>> {
+        // The span ends when this method returns, not with the stream.
+        traced(&ctx, async {
+            let scope = scope_of(request.scope.as_known())?;
+            let name = request
+                .server_name
+                .map(|name| {
+                    DeviceName::new(name)
+                        .map_err(|error| ConnectError::invalid_argument(error.to_string()))
+                })
+                .transpose()?;
+            let name = match name {
+                Some(name) if request.keep_name => ServerName::Keep(name),
+                Some(name) => ServerName::Once(name),
+                None => ServerName::Kept,
+            };
+            let NewPairing {
+                link,
+                silent,
+                opened,
+            } = tokio::select! {
+                biased;
+                // The server waits for this call before it ends, and a relay can be silent.
+                () = stopped(self.stopping()) => Err(NoEndpoint::Stopping.into()),
+                pairing = self.devices().open_pairing(scope, name) => pairing,
+            }
+            .map_err(|error: PairingError| pairing_status(&error))?;
+            let link = Message::from(proto::PairingLink {
+                link: link.expose_secret().to_owned(),
+                silent_relays: silent.iter().map(ToString::to_string).collect(),
+                ..Default::default()
+            });
+            let messages = stream::once(async { link })
+                .chain(events(opened))
+                .map(|message| {
+                    Ok(proto::OpenPairingResponse {
+                        message: Some(message),
+                        ..Default::default()
+                    })
+                })
+                .take_until(stopped(self.stopping()));
+            Response::stream_ok(Box::pin(messages))
+        })
+        .await
+    }
+
+    async fn answer_pairing(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, proto::AnswerPairingRequest>,
+    ) -> ServiceResult<proto::AnswerPairingResponse> {
+        traced(&ctx, async {
+            self.devices().answer(request.id, request.accept);
+            Response::ok(proto::AnswerPairingResponse::default())
+        })
+        .await
+    }
+
+    async fn list_devices(
+        &self,
+        ctx: RequestContext,
+        _request: ServiceRequest<'_, proto::ListDevicesRequest>,
+    ) -> ServiceResult<proto::ListDevicesResponse> {
+        traced(&ctx, async {
+            let devices = self.devices().list().map_err(|error| file_status(&error))?;
+            Response::ok(proto::ListDevicesResponse {
+                devices: devices.into_iter().map(device_message).collect(),
+                ..Default::default()
+            })
+        })
+        .await
+    }
+
+    async fn revoke_device(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, proto::RevokeDeviceRequest>,
+    ) -> ServiceResult<proto::RevokeDeviceResponse> {
+        traced(&ctx, async {
+            let name = request.name;
+            let is_revoked = self
+                .devices()
+                .revoke(name)
+                .await
+                .map_err(|error| file_status(&error))?;
+            if !is_revoked {
+                return Err(ConnectError::not_found(format!(
+                    "no paired device has the name {name:?}"
+                )));
+            }
+            Response::ok(proto::RevokeDeviceResponse::default())
+        })
+        .await
+    }
+}
+
+/// The events of `opened` up to the end of the pairing. A drop of the stream closes the pairing.
+fn events(opened: Opened) -> impl futures::Stream<Item = Message> + Send {
+    stream::unfold(Some(opened), |opened| async {
+        let mut opened = opened?;
+        let event = opened.events.recv().await?;
+        let rest = matches!(event, Event::Question { .. }).then_some(opened);
+        Some((event_message(event), rest))
+    })
+}
+
+fn event_message(event: Event) -> Message {
+    let ending = match event {
+        Event::Question { id, name, code } => {
+            return Message::from(proto::PairingQuestion {
+                id,
+                device: name.to_string(),
+                code,
+                ..Default::default()
+            });
+        }
+        Event::Ended(ending) => ending,
+    };
+    let (outcome, device, reason) = match ending {
+        Ending::Paired(name) => (Outcome::Paired, name.to_string(), String::new()),
+        Ending::Refused(name) => (Outcome::Refused, name.to_string(), String::new()),
+        Ending::NoAnswer(name) => (Outcome::NoAnswer, name.to_string(), String::new()),
+        Ending::Gone(name) => (Outcome::Gone, name.to_string(), String::new()),
+        Ending::Expired => (Outcome::Expired, String::new(), String::new()),
+        Ending::Failed(reason) => (Outcome::Failed, String::new(), reason),
+    };
+    Message::from(proto::PairingEnd {
+        outcome: outcome.into(),
+        device,
+        reason,
+        ..Default::default()
+    })
+}
+
+fn device_message((device, is_connected): (Device, bool)) -> proto::Device {
+    proto::Device {
+        name: device.name.to_string(),
+        scope: match device.scope {
+            Scope::Read => proto::DeviceScope::Read,
+            Scope::Play => proto::DeviceScope::Play,
+            Scope::Owner => proto::DeviceScope::Owner,
+        }
+        .into(),
+        paired_ms: device.paired_ms,
+        connected: is_connected,
+        key_hash: device.key.hash().to_string(),
+        ..Default::default()
+    }
+}
+
+fn scope_of(scope: Option<proto::DeviceScope>) -> Result<Scope, ConnectError> {
+    match scope {
+        Some(proto::DeviceScope::Read) => Ok(Scope::Read),
+        Some(proto::DeviceScope::Play) => Ok(Scope::Play),
+        Some(proto::DeviceScope::Owner) => Ok(Scope::Owner),
+        Some(proto::DeviceScope::Unspecified) | None => Err(ConnectError::invalid_argument(
+            "the scope of a device is read, play or owner",
+        )),
+    }
+}
+
+/// The fields of iroh in the status of the server: the state, the paired and the connected
+/// devices.
+pub(crate) fn iroh_state(status: Status) -> (proto::IrohState, u32, u32) {
+    let count = |number| u32::try_from(number).unwrap_or(u32::MAX);
+    match status {
+        Status::Off => (proto::IrohState::Off, 0, 0),
+        Status::Idle => (proto::IrohState::Idle, 0, 0),
+        Status::Failed => (proto::IrohState::Failed, 0, 0),
+        Status::On { paired, connected } => (proto::IrohState::On, count(paired), count(connected)),
+    }
+}
+
+fn file_status(error: &PrivateFileError) -> ConnectError {
+    ConnectError::failed_precondition(error.to_string())
+}
+
+fn pairing_status(error: &PairingError) -> ConnectError {
+    let text = error.to_string();
+    match error {
+        PairingError::Open => ConnectError::already_exists(text),
+        PairingError::NoName => ConnectError::invalid_argument(text),
+        PairingError::Off
+        | PairingError::Memory
+        | PairingError::File(_)
+        | PairingError::Start(NoEndpoint::File(_) | NoEndpoint::NoFile) => {
+            ConnectError::failed_precondition(text)
+        }
+        PairingError::Start(_) => ConnectError::unavailable(text),
+        PairingError::Link => ConnectError::internal(text),
+    }
+}

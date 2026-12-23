@@ -34,6 +34,40 @@ IF a caller over another listener makes one of them, THEN the server SHALL refus
 - **WHEN** a caller on the Unix socket calls `ListDevices`
 - **THEN** the server does not refuse the call for its scope
 
+### Requirement: A secret reference comes only from the host
+IF a caller over another listener than the Unix socket calls `AddWorld` with a secret reference as the password, THEN the server SHALL refuse the call with the code `permission_denied` and write no file. The message SHALL say that a secret reference works only on the host of the server, and it SHALL NOT hold the reference. The server SHALL still take a typed password from a caller with the scope `owner`.
+
+#### Scenario: A device names a secret of the server
+- **GIVEN** a device that is paired with the scope `owner`
+- **WHEN** it calls `AddWorld` with the password `env:HOME`
+- **THEN** the answer has the code `permission_denied`, and the configuration directory holds no file of the world
+
+#### Scenario: A device gives a password
+- **WHEN** the device calls `AddWorld` with a typed password
+- **THEN** the server stores the password and adds the world
+
+#### Scenario: The host names a secret of the server
+- **WHEN** a caller on the Unix socket calls `AddWorld` with the password `env:HOME`
+- **THEN** the server adds the world
+
+### Requirement: A new game of a device inherits no login
+IF a caller over another listener than the Unix socket adds a new game, and the type of the game or `global.toml` sets a login, THEN the server SHALL refuse the call with the code `permission_denied` and write no file, also when the call has a typed password. The server SHALL refuse an add and a rename of such a caller in the same way when they make a new game that has another character file already.
+
+#### Scenario: A type holds a login
+- **GIVEN** a type file whose table `login` has a name and the secret `env:HOME`
+- **WHEN** the device adds a world on a new game of that type, one time with no login and one time with a typed password
+- **THEN** each answer has the code `permission_denied`, and the configuration directory holds no game file
+
+#### Scenario: A character file is left in the new game
+- **GIVEN** the file `characters/beta/bryn.toml`, and no file `games/beta.toml`
+- **WHEN** the device adds the world `beta/aria`, and then renames its world `gamma/aria` to `beta/aria`
+- **THEN** each answer has the code `permission_denied`, and there is still no file `games/beta.toml`
+
+#### Scenario: A game that the host added
+- **GIVEN** the host added a game of that type
+- **WHEN** the device adds a world with no login to that game
+- **THEN** the server adds the world
+
 ### Requirement: A check that fails is an error
 IF the policy engine cannot decide a call, or reports an error of a rule, THEN the server SHALL refuse the call with the code `internal` and the message `the server could not check this call`. It SHALL write the error of the engine to its log as an error, and not as a refusal by scope. No handler SHALL run.
 

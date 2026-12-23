@@ -1,7 +1,7 @@
 //! The client of one server.
 
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 use std::task::{Context, Poll};
 use std::time::Duration;
 
@@ -12,6 +12,7 @@ use futures::future::BoxFuture;
 use hyper_util::rt::TokioIo;
 use mu_proto as proto;
 use proto::__buffa::oneof::get_image_response::Result as GetImageResult;
+use proto::__buffa::oneof::open_pairing_response::Message as PairingMessage;
 use tracing::Instrument as _;
 
 use crate::SendAnswer;
@@ -19,8 +20,8 @@ use crate::config::LayoutVersion;
 use crate::events::HashItems;
 use crate::limit::{CALL_LIMIT, within};
 use crate::telemetry::{Opened, call_span, ended, no_answer, open_span, opened};
-use crate::transport::{ApiStream, ApiTransport, UnixTransport};
-use crate::{ClientError, SaveError};
+use crate::transport::{ApiStream, ApiTransport, NotAccepted, OpenError, UnixTransport};
+use crate::{ClientError, Code, SaveError};
 
 pub(crate) type Transport = SharedHttp2Connection;
 pub(crate) type Events = ServerStream<
@@ -35,6 +36,11 @@ pub(crate) type Hashes = ServerStream<
 pub(crate) type Backups = ServerStream<
     <Transport as connectrpc::client::ClientTransport>::ResponseBody,
     proto::__buffa::view::BackupJournalResponseView<'static>,
+>;
+
+pub(crate) type Pairings = ServerStream<
+    <Transport as connectrpc::client::ClientTransport>::ResponseBody,
+    proto::__buffa::view::OpenPairingResponseView<'static>,
 >;
 
 /// The client of one server, over an [`ApiTransport`]. Its copies share one connection.
@@ -53,6 +59,7 @@ pub(crate) struct Services {
     world: proto::WorldServiceClient<Transport>,
     secret: proto::SecretServiceClient<Transport>,
     server: proto::ServerServiceClient<Transport>,
+    device: proto::DeviceServiceClient<Transport>,
 }
 
 /// What a save of a layout says about the change that it saves.
@@ -77,7 +84,10 @@ impl PortalClient {
     #[must_use]
     pub fn over(transport: impl ApiTransport) -> Self {
         let authority = http::Uri::from_static("http://localhost");
-        let connector = Connector(Arc::new(transport));
+        let connector = Connector {
+            transport: Arc::new(transport),
+            refused: Arc::default(),
+        };
         let connection =
             Http2Connection::lazy_with_connector(connector, authority.clone()).shared(1024);
         let config = ClientConfig::new(authority);
@@ -87,7 +97,8 @@ impl PortalClient {
             layout: proto::LayoutServiceClient::new(connection.clone(), config.clone()),
             world: proto::WorldServiceClient::new(connection.clone(), config.clone()),
             secret: proto::SecretServiceClient::new(connection.clone(), config.clone()),
-            server: proto::ServerServiceClient::new(connection, config),
+            server: proto::ServerServiceClient::new(connection.clone(), config.clone()),
+            device: proto::DeviceServiceClient::new(connection, config),
         };
         Self {
             services: Arc::new(services),
@@ -853,6 +864,85 @@ impl PortalClient {
             .into_owned())
     }
 
+    /// Opens a pairing, and gives its link and the stream of its messages. A drop of the stream
+    /// ends the pairing. The server can wait for a relay before it gives the link.
+    ///
+    /// # Errors
+    ///
+    /// A [`ClientError`] if the server opens no pairing or the call fails.
+    pub async fn open_pairing(
+        &self,
+        request: proto::OpenPairingRequest,
+    ) -> Result<(proto::PairingLink, PairingStream), ClientError> {
+        let open = self.services.device.open_pairing(request);
+        let mut stream =
+            PairingStream(opened(proto::DEVICE_SERVICE_OPEN_PAIRING_SPEC, open).await?);
+        match stream.next().await? {
+            Some(PairingMessage::Link(link)) => Ok((*link, stream)),
+            _ => Err(ClientError::Failed {
+                code: Code::Internal,
+                message: "the server gave no link".to_owned(),
+            }),
+        }
+    }
+
+    /// Answers the question `id` of an open pairing.
+    ///
+    /// # Errors
+    ///
+    /// A [`ClientError`] if the call fails.
+    pub async fn answer_pairing(&self, id: &str, accept: bool) -> Result<(), ClientError> {
+        let request = proto::AnswerPairingRequest {
+            id: id.to_owned(),
+            accept,
+            ..Default::default()
+        };
+        self.call(
+            proto::DEVICE_SERVICE_ANSWER_PAIRING_SPEC,
+            None,
+            self.services.device.answer_pairing(request),
+        )
+        .await?;
+        Ok(())
+    }
+
+    /// The paired devices, in the order of their names.
+    ///
+    /// # Errors
+    ///
+    /// A [`ClientError`] if the call fails.
+    pub async fn list_devices(&self) -> Result<Vec<proto::Device>, ClientError> {
+        let request = proto::ListDevicesRequest::default();
+        Ok(self
+            .call(
+                proto::DEVICE_SERVICE_LIST_DEVICES_SPEC,
+                None,
+                self.services.device.list_devices(request),
+            )
+            .await?
+            .into_owned()
+            .devices)
+    }
+
+    /// Removes the paired device `name`, and ends its connections.
+    ///
+    /// # Errors
+    ///
+    /// A [`ClientError`] if no device has the name or the call fails.
+    pub async fn revoke_device(&self, name: &str) -> Result<(), ClientError> {
+        let request = proto::RevokeDeviceRequest {
+            name: name.to_owned(),
+            ..Default::default()
+        };
+        self.call(
+            proto::DEVICE_SERVICE_REVOKE_DEVICE_SPEC,
+            None,
+            self.services.device.revoke_device(request),
+        )
+        .await?;
+        Ok(())
+    }
+
     /// One stream from `from_seq`, with no resume: the `Hello`, then each event.
     ///
     /// # Errors
@@ -906,6 +996,24 @@ impl BackupStream {
     }
 }
 
+/// The messages of one pairing after its link.
+pub struct PairingStream(Opened<Pairings>);
+
+impl PairingStream {
+    /// The next message. None means a clean end.
+    ///
+    /// # Errors
+    ///
+    /// A [`ClientError`] if the stream ends with an error.
+    pub async fn next(&mut self) -> Result<Option<PairingMessage>, ClientError> {
+        let message = self.0.stream.message().await;
+        Ok(self
+            .0
+            .read(message)?
+            .and_then(|message| message.to_owned_message().message))
+    }
+}
+
 /// One stream of [`PortalClient::watch_config`].
 pub struct HashStream(Opened<Hashes>);
 
@@ -945,7 +1053,11 @@ fn world_of(key: Option<&str>) -> Option<&str> {
 
 /// The connector that `connectrpc` calls for each new connection: one open of the transport.
 #[derive(Clone)]
-struct Connector(Arc<dyn ApiTransport>);
+struct Connector {
+    transport: Arc<dyn ApiTransport>,
+    /// The refusal of the server. After it, the connector opens nothing more.
+    refused: Arc<OnceLock<NotAccepted>>,
+}
 
 impl tower_service::Service<http::Uri> for Connector {
     type Response = TokioIo<Box<dyn ApiStream>>;
@@ -957,24 +1069,81 @@ impl tower_service::Service<http::Uri> for Connector {
     }
 
     fn call(&mut self, _: http::Uri) -> Self::Future {
-        let span = open_span(self.0.name());
-        let open = self.0.open().instrument(span.clone());
+        if let Some(refused) = self.refused.get() {
+            return Box::pin(std::future::ready(Err(not_accepted(refused.clone()))));
+        }
+        let refused = Arc::clone(&self.refused);
+        let span = open_span(self.transport.name());
+        let open = self.transport.open().instrument(span.clone());
         Box::pin(async move {
-            match open.await {
-                Ok(stream) => Ok(TokioIo::new(stream)),
-                Err(error) => {
-                    span.record("otel.status_code", "ERROR");
-                    let (context, source) = error.into_parts();
-                    Err(ConnectError::unavailable_from_transport(context, source))
+            let error = match open.await {
+                Ok(stream) => return Ok(TokioIo::new(stream)),
+                Err(error) => error,
+            };
+            span.record("otel.status_code", "ERROR");
+            Err(match error {
+                OpenError::Failed { context, source } => {
+                    ConnectError::unavailable_from_transport(context, source)
                 }
-            }
+                OpenError::NotAccepted(error) => {
+                    not_accepted(refused.get_or_init(|| error).clone())
+                }
+            })
         })
     }
 }
 
+/// The error of the connector for `refused`. [`ClientError`] reads it from the source.
+fn not_accepted(refused: NotAccepted) -> ConnectError {
+    ConnectError::unauthenticated(refused.to_string()).with_source(refused)
+}
+
 #[cfg(test)]
 mod tests {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    use futures::StreamExt as _;
+
     use super::*;
+
+    /// A transport of a server that does not accept the client. It counts its opens.
+    struct Refusing(Arc<AtomicUsize>);
+
+    impl ApiTransport for Refusing {
+        fn name(&self) -> &'static str {
+            "refusing"
+        }
+
+        fn open(&self) -> BoxFuture<'static, Result<Box<dyn ApiStream>, OpenError>> {
+            self.0.fetch_add(1, Ordering::SeqCst);
+            let refused = NotAccepted("run mu pair".to_owned());
+            Box::pin(std::future::ready(Err(refused.into())))
+        }
+    }
+
+    #[tokio::test]
+    async fn a_refused_open_is_the_last_one() {
+        let opens = Arc::new(AtomicUsize::new(0));
+        let client = PortalClient::over(Refusing(Arc::clone(&opens)));
+        let refused = NotAccepted("run mu pair".to_owned());
+        for _ in 0..2 {
+            let error = client.list_worlds().await.unwrap_err();
+            assert_eq!(error, ClientError::NotAccepted(refused.clone()));
+        }
+        let events: Vec<_> = client.events(None).collect().await;
+        assert_eq!(events, [crate::ClientEvent::NotAccepted(refused)]);
+        assert_eq!(client.config_hashes().count().await, 0);
+        assert_eq!(opens.load(Ordering::SeqCst), 1);
+    }
+
+    #[tokio::test]
+    async fn a_client_that_is_not_accepted_is_a_kind() {
+        let client = PortalClient::over(Refusing(Arc::default()));
+        let error = client.list_worlds().await.unwrap_err();
+        assert!(matches!(error, ClientError::NotAccepted(_)), "{error:?}");
+        assert_eq!(error.to_string(), "run mu pair");
+        assert_eq!(error.reason(), "run mu pair");
+    }
 
     #[tokio::test]
     async fn a_failed_connect_names_the_socket_path() {

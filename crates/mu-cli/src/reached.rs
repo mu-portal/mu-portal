@@ -8,7 +8,7 @@ use mu_client::{ClientError, PortalClient};
 use mu_core::READ_LIMIT;
 use tokio::runtime::Runtime;
 
-use crate::bootstrap::BootstrapArgs;
+use crate::bootstrap::{BootstrapArgs, Place, Server};
 use crate::client::Reach;
 
 /// The answer of `call` on the server of `bootstrap`. If nothing listens, it starts a server
@@ -27,14 +27,16 @@ pub fn reached<T>(
     let reach = Reach::new(&server)?;
     let runtime = Runtime::new().map_err(|error| error.to_string())?;
     runtime.block_on(async {
-        let client = PortalClient::unix(&server.socket).without_limit();
+        let client = server.client();
         let called = Cell::new(false);
         let steps = async {
             reach.list(&client).await?;
             called.set(true);
             call(&client).await.map_err(|error| error.to_string())
         };
-        crate::client::timed(steps, server.wait, || late(&reach, called.get())).await
+        let answer = crate::client::timed(steps, server.wait, || late(&reach, called.get())).await;
+        server.close().await;
+        answer
     })
 }
 
@@ -71,7 +73,13 @@ pub struct Reached {
     runtime: Runtime,
     client: PortalClient,
     reach: Reach,
-    wait: Duration,
+    server: Server,
+}
+
+impl Drop for Reached {
+    fn drop(&mut self) {
+        self.runtime.block_on(self.server.close());
+    }
 }
 
 impl Reached {
@@ -85,27 +93,40 @@ impl Reached {
         bootstrap: &BootstrapArgs,
         call: impl AsyncFnOnce(&PortalClient) -> Result<T, ClientError>,
     ) -> Result<(Self, T), String> {
-        let server = bootstrap.server()?;
+        Self::on(bootstrap.server()?, call)
+    }
+
+    /// Reaches `server` as [`Reached::first`] does.
+    ///
+    /// # Errors
+    ///
+    /// The text of a failed start, a failed call, or a wait that ended.
+    pub fn on<T>(
+        server: Server,
+        call: impl AsyncFnOnce(&PortalClient) -> Result<T, ClientError>,
+    ) -> Result<(Self, T), String> {
         let reach = Reach::new(&server)?;
         let runtime = Runtime::new().map_err(|error| error.to_string())?;
         // The client starts its connection task on the runtime that it is made in.
         let client = {
             let _entered = runtime.enter();
-            PortalClient::unix(&server.socket).without_limit()
+            server.client()
         };
-        let answer = runtime.block_on(async {
-            let steps = async {
-                reach.list(&client).await?;
-                call(&client).await.map_err(|error| error.to_string())
-            };
-            crate::client::timed(steps, server.wait, || reach.late()).await
-        })?;
         let reached = Self {
             runtime,
             client,
             reach,
-            wait: server.wait,
+            server,
         };
+        let answer = reached.runtime.block_on(async {
+            let steps = async {
+                reached.reach.list(&reached.client).await?;
+                call(&reached.client)
+                    .await
+                    .map_err(|error| error.to_string())
+            };
+            crate::client::timed(steps, reached.server.wait, || reached.late()).await
+        })?;
         Ok((reached, answer))
     }
 
@@ -119,7 +140,13 @@ impl Reached {
         &self,
         call: impl AsyncFnOnce(&PortalClient, Duration) -> Result<T, String>,
     ) -> Result<T, String> {
-        self.runtime.block_on(call(&self.client, self.wait))
+        self.runtime.block_on(call(&self.client, self.server.wait))
+    }
+
+    /// Whether the server is on another machine that this device joined.
+    #[must_use]
+    pub const fn is_joined(&self) -> bool {
+        matches!(self.server.place, Place::Joined(_))
     }
 
     /// The text of a wait for an answer that ended.
@@ -140,7 +167,7 @@ impl Reached {
     ) -> Result<T, String> {
         self.runtime.block_on(crate::client::timed(
             async { call(&self.client).await.map_err(|error| error.to_string()) },
-            READ_LIMIT + self.wait,
+            READ_LIMIT + self.server.wait,
             || late(&self.reach, true),
         ))
     }

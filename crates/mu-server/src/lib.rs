@@ -4,6 +4,7 @@ mod access;
 mod backup;
 pub mod control;
 pub mod convert;
+pub mod devices;
 pub mod host;
 pub mod images;
 pub mod listener;
@@ -14,9 +15,11 @@ pub mod service;
 pub mod store;
 #[cfg(test)]
 mod test_api;
+mod warnings;
 mod watch;
 pub mod write;
 
+pub use access::Scope;
 pub use control::{Control, Ending, Identity, Preflight};
 pub use host::{Host, HostBuilder, HostError, Secrets, WorldRecipe};
 pub use listener::{UnixSocket, lock_path};

@@ -252,7 +252,7 @@
     },
     {
       "id": "iroh",
-      "type": "database",
+      "type": "backend",
       "icon": "cloud",
       "label": "iroh by key",
       "sublabel": "no VPN, no open port",
@@ -282,7 +282,7 @@
     },
     {
       "id": "pairing",
-      "type": "database",
+      "type": "backend",
       "icon": "security",
       "label": "Pairing and devices",
       "sublabel": "one key pair per device",
@@ -430,7 +430,7 @@
     },
     {
       "id": "relay",
-      "type": "database",
+      "type": "backend",
       "icon": "external",
       "label": "Relay",
       "sublabel": "sees keys, not content",
@@ -717,9 +717,9 @@
       "items": [
         "Screen rules: built in mu-model. The Swift binding is planned.",
         "Tailnet: built as a spike, planned in the server.",
-        "Pairing: decided, with one post-quantum key per device.",
-        "Direct TLS comes first, and iroh comes after it.",
-        "The verbs mu pair and mu presence are planned."
+        "Pairing: built, with one post-quantum key per device.",
+        "iroh is built. Direct TLS comes next, and then the tailnet.",
+        "The verb mu pair is built, and mu presence is planned."
       ]
     }
   ]

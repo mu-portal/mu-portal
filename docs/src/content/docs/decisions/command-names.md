@@ -88,3 +88,16 @@ A rule that a test checks holds for each later command. The dictionary is in cod
 - The step writes `none` for a binding of `ignore`. A single key bound to `none` does nothing, as a key of `ignore` did. A key sequence bound to `none` is removed, so the help and the statusline no longer list it.
 - A new entry needs a noun of its group and a verb of the list, or a change of the dictionary.
 - The top-level verbs of `mu` keep their own names.
+
+## The verbs for devices
+
+`mu` has four top-level verbs for a [device](/glossary/#device) on another machine. The six rules do not apply to them, but each one has one meaning.
+
+| Verb | Where it runs | What it does | Why this name |
+|---|---|---|---|
+| `mu pair` | The host of the server | Opens a pairing and shows its link | "Pair" is the common word for a link between two devices with a code on both screens |
+| `mu join` | The device | Takes the link and stores the server | The device joins a server that exists. "Pair" on both sides does not tell which side shows the link |
+| `mu leave` | The device | Forgets a joined server | It is the opposite of `join` |
+| `mu device list`, `mu device revoke` | The host of the server | Lists the paired devices, or removes one | The noun comes first, as in the client commands. "Revoke" says that the access ends, also for an open connection |
+
+`leave` and `revoke` are different things. `leave` changes only the device, and the server still accepts the key of the device. `revoke` changes only the server, and the device still has the server in its list.
