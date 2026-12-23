@@ -669,7 +669,7 @@ async fn a_link_of_a_server_on_the_loopback_address() {
     let (_pair, link) = open_pairing(&server, &[]).await;
     let link = Link::parse(&link.into()).unwrap();
     let addresses = link.reach.addresses;
-    assert!(!addresses.is_empty());
+    assert_ne!(addresses, []);
     assert!(
         addresses.iter().all(|address| address.ip().is_loopback()),
         "{addresses:?}"
