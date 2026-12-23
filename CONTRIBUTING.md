@@ -22,6 +22,7 @@ mise run check
 - [OpenSpec and the GitHub Project](docs/src/content/docs/contributing/openspec.md)
 - [Changelog and versions](docs/src/content/docs/contributing/changelog.md)
 - [Stored data and safety](docs/src/content/docs/contributing/stored-data.md)
+- [Review and merge](docs/src/content/docs/contributing/review.md)
 
 ## Conduct and security
 
