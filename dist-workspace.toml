@@ -15,7 +15,8 @@ checksum = "sha256"
 source-tarball = false
 # The button starts a release. The workflow release-start.yml presses it for a tag.
 dispatch-releases = true
-pr-run-mode = "skip"
+pr-run-mode = "upload"
+cache-builds = false
 github-build-setup = "../build-setup.yml"
 # A failed job of this kind stops the publishing. A failed job of the kind `plan-jobs` does not.
 global-artifacts-jobs = ["./release-verify"]
