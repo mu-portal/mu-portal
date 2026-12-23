@@ -609,6 +609,10 @@ async fn an_unusable_device_file_with_iroh_off() {
     let off = format!("{NO_RELAYS}enabled = false\n");
     let (server, path, bytes) = over_file_with(&off, open_to_others).await;
     warns_once(&server).await;
+    for verb in ["pair", "device list", "device revoke laptop"] {
+        let words: Vec<&str> = verb.split(' ').collect();
+        fails_naming(&on(&server, &words).await, &["j.db.devices", "0644"]);
+    }
     assert_eq!(fs::read(path).unwrap(), bytes);
 }
 

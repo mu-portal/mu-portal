@@ -292,6 +292,8 @@ impl Devices {
         if !self.has_file {
             return Err(PairingError::Memory);
         }
+        // A failure of the file comes first, also with iroh off.
+        self.has_devices()?;
         if self.relays.is_none() {
             return Err(PairingError::Off);
         }
