@@ -43,7 +43,7 @@ The CodeRabbit check also passes for a review that the limit stopped and for a p
 
 The agent runs the skill `pr-triage`. That skill asks before it publishes a fix, if `pr-watch` started the pass. The page says that the owner already accepted the push of each confirmed fix on a pull request with the label. All fixes go in one push, because each push is one more review.
 
-The yes covers only the findings of the CodeRabbit account. The repository is public, so anyone can comment on a pull request, and `pr-triage` reads each comment. For a comment of anyone else, the agent asks before it pushes a fix. For the same reason, only a comment of that account counts as a summary or as a notice of the limit.
+The yes covers only the findings of the CodeRabbit account, and never a pull request from a fork. The repository is public, so anyone can comment on a pull request, and `pr-triage` reads each comment. For a comment of anyone else, the agent asks before it pushes a fix. For the same reason, only a comment of that account counts as a summary or as a notice of the limit.
 
 A fix can change a file that the implementation review approved. Then the agent runs the next round of that review before the push, so that its `review.md` is in the same push.
 

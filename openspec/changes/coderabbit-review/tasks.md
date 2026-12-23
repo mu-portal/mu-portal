@@ -9,7 +9,12 @@
 - [x] 2.1 Add the entry of D5 at the end of `operations.apply.guidance`. Make sure that the tests of the repository configuration pass. Verify with `cargo nextest run -p mu-cli --test repo_config --locked`. Verify by a read of `openspec/config.yaml`: after the pull request of a change opens, the agent follows the page on review and merge, and adds the label as the last step. Covers: none
 - [x] 2.2 Add the line of D5 to `AGENTS.md` and to `CONTRIBUTING.md`. Make sure that each line points to the page and restates no rule. Verify by a read of `AGENTS.md`: an agent learns that the page decides when a pull request gets the label. Verify by a read of `CONTRIBUTING.md`: a reader finds the page in the list. Covers: none
 
-## 3. Review and checks
+## 3. The checks
 
-- [ ] 3.1 Run the implementation review and the suite review, and fix or triage each finding. Make sure that the verdict is not changes-requested. Verify with `rg '^verdict: approve' openspec/changes/coderabbit-review/review.md`. Covers: none
-- [x] 3.2 Make sure that every check of the workspace passes. Verify with `mise run check`. Covers: none
+- [x] 3.1 Make sure that every check of the workspace passes. Verify with `mise run check`. Covers: none
+
+## Workflow follow-up
+
+- Run the implementation review and the suite review, and fix or triage each finding. Then open the pull request with `Closes #759`.
+- When everything else passed, add `review-ready`, and follow the new page for the result and the findings.
+- After the merge, archive the change in its own pull request with `Part of #759`, and run the skill `tracking-audit`.
