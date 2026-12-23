@@ -12,8 +12,11 @@ use rustls::crypto::CryptoProvider;
 use rustls::crypto::aws_lc_rs::{default_provider, kx_group, sign::any_supported_type};
 use rustls::pki_types::{PrivateKeyDer, PrivatePkcs8KeyDer};
 use rustls::server::AlwaysResolvesServerRawPublicKeys;
-use rustls::sign::CertifiedKey;
-use rustls::{AlertDescription, ClientConfig, Error, PeerIncompatible, ServerConfig};
+use rustls::sign::{CertifiedKey, Signer, SigningKey};
+use rustls::{
+    AlertDescription, ClientConfig, Error, PeerIncompatible, PeerMisbehaved, ServerConfig,
+    SignatureAlgorithm, SignatureScheme,
+};
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _, DuplexStream};
 
 type ServerSide = io::Result<Accepted<DuplexStream>>;
@@ -111,24 +114,61 @@ async fn another_server_is_refused() {
     );
 }
 
+/// An Ed25519 key. If it is `stubborn`, it signs with Ed25519 for each offer.
+#[derive(Debug)]
+struct Ed25519 {
+    signer: Arc<dyn SigningKey>,
+    stubborn: bool,
+}
+
+impl SigningKey for Ed25519 {
+    fn choose_scheme(&self, offered: &[SignatureScheme]) -> Option<Box<dyn Signer>> {
+        let own = [SignatureScheme::ED25519];
+        self.signer
+            .choose_scheme(if self.stubborn { &own } else { offered })
+    }
+
+    fn algorithm(&self) -> SignatureAlgorithm {
+        self.signer.algorithm()
+    }
+}
+
+/// A client for `server` with an Ed25519 key.
+fn classic_client(server: &PrivateKey, protocol: Protocol, stubborn: bool) -> Arc<ClientConfig> {
+    let pkcs8 = Ed25519KeyPair::generate().unwrap().to_pkcs8v1().unwrap();
+    let der = PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(pkcs8.as_ref().to_vec()));
+    let signer = any_supported_type(&der).unwrap();
+    let entry = signer.public_key().unwrap().to_vec();
+    let key = Arc::new(Ed25519 { signer, stubborn });
+    let certified = Arc::new(CertifiedKey::new(vec![entry.into()], key));
+    let mut client = client_config(&self::key(), protocol, server.public().hash()).unwrap();
+    client.client_auth_cert_resolver = Arc::new(AlwaysResolvesClientRawPublicKeys::new(certified));
+    Arc::new(client)
+}
+
 #[tokio::test]
 async fn an_ed25519_device_is_refused() {
     let server = key();
     let api = Arc::new(api_config(&server, |_| true).unwrap());
-    let mut client = client_config(&key(), Protocol::Api, server.public().hash()).unwrap();
-    let pkcs8 = Ed25519KeyPair::generate().unwrap().to_pkcs8v1().unwrap();
-    let der = PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(pkcs8.as_ref().to_vec()));
-    let signer = any_supported_type(&der).unwrap();
-    let entry = signer.public_key().unwrap();
-    client.client_auth_cert_resolver = Arc::new(AlwaysResolvesClientRawPublicKeys::new(certified(
-        &entry,
-        pkcs8.as_ref(),
-    )));
-    let (client, accepted) = handshake(&Arc::new(client), &api, None).await;
+    let client = classic_client(&server, Protocol::Api, false);
+    let (client, accepted) = handshake(&client, &api, None).await;
     assert!(accepted.is_err());
     assert_eq!(
         error_of(client),
         Error::AlertReceived(AlertDescription::CertificateRequired)
+    );
+}
+
+#[tokio::test]
+async fn a_signature_that_nobody_offered_cannot_pair() {
+    let server = key();
+    let (_, api) = pair(&key(), &server);
+    let pairing = Arc::new(pairing_config(&server).unwrap());
+    let client = classic_client(&server, Protocol::Pairing, true);
+    let (_, accepted) = handshake(&client, &api, Some(&pairing)).await;
+    assert_eq!(
+        error_of(accepted),
+        Error::PeerMisbehaved(PeerMisbehaved::SignedHandshakeWithUnadvertisedSigScheme)
     );
 }
 
