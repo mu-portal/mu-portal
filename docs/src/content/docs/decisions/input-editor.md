@@ -15,7 +15,7 @@ The project patches `ratatui-textarea` in three places and offers each patch ups
 - The cursor position, the soft wrap and the render use one width function. The client gives that function the width profile from the [character width decision](/decisions/character-width/). With the function, the render gives each cell its width as a forced width.
 - The library gives the count of the wrapped rows for a width. The client sizes the editor with it.
 
-Until upstream accepts each patch, the client builds on the fork `seanb4t/ratatui-textarea`. The branch `mu` of the fork holds the three patches. The entry `[patch.crates-io]` of the root `Cargo.toml` names one commit of that branch. A Renovate regex manager follows the branch, because the cargo manager of Renovate reads no `[patch]` table. If the patch does not apply, the test `textarea_comes_from_the_fork` fails. After a Renovate update of the commit, run `cargo update -p ratatui-textarea` on its branch.
+Until upstream accepts each patch, the client builds on the fork `seanb4t/ratatui-textarea`. The branch `mu` of the fork holds the three patches. The entry `[patch.crates-io]` of the root `Cargo.toml` names one commit of that branch. A Renovate regex manager follows the branch, because the cargo manager of Renovate reads no `[patch]` table. A rule in `renovate.json` turns off the updates of the published crate in the root `Cargo.toml`, because they fail while the fork replaces the crate. If the patch does not apply, the test `textarea_comes_from_the_fork` fails. After a Renovate update of the commit, run `cargo update -p ratatui-textarea` on its branch.
 
 The pull requests to upstream open after the pose editor merges.
 

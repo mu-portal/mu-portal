@@ -149,6 +149,19 @@
       ]
     },
     {
+      "description": "Cargo takes ratatui-textarea from the fork in [patch.crates-io], so an update of the published crate in the root Cargo.toml fails. The custom manager of the fork still updates the commit",
+      "matchManagers": [
+        "cargo"
+      ],
+      "matchFileNames": [
+        "Cargo.toml"
+      ],
+      "matchPackageNames": [
+        "ratatui-textarea"
+      ],
+      "enabled": false
+    },
+    {
       "description": "rusqlite_migration 2.9.0 needs rusqlite 0.43, so rusqlite stays below 0.44 until issue 587 lifts the pin",
       "matchPackageNames": [
         "rusqlite"
