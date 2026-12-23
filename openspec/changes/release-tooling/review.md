@@ -1,9 +1,9 @@
 ---
-verdict: approve-with-notes
+verdict: approve
 phase: implementation
-reviewed_at: 2026-12-23T18:51:34+00:00
-head: 8bafbfc36f007f47f821c2c60b8b6df4ca3e9df0
-round: 5
+reviewed_at: 2026-12-23T18:59:07+00:00
+head: 79d3189c1f19e1dcb2e9e3d232b938af61a7d615
+round: 6
 next_id: 21
 lenses:
   spec-lint: not-applicable
@@ -19,8 +19,6 @@ lenses:
 
 | id | lens | severity | scope | claim | evidence | action | mark | judge | consequence |
 |---|---|---|---|---|---|---|---|---|---|
-| R-19 | verify | should-fix | in-change | If `gh workflow run` itself fails, `set -e` ends release:start at that line, before any message. So the task does not say that the release can still go out, as D4 states for a failure of the start. The case matters when gh starts the run and then fails, which the test no_run_to_wait_for has as an answer, but it checks only the exit status and the number of calls. | design.md > D4: A small workflow starts dist — "After a failure of the start or the wait, it says that the release can still go out, because the run does not depend on " | Handle a failure of `gh workflow run` as the wait does: print a message with `$still` and exit 1. Assert "can still go out" for each answer in no_run_to_wait_for. |  |  | drift |
-| R-20 | verify | should-fix | in-change | D4 says that the task tells the reader that the release can still go out after a failure of the start. If `gh workflow run` exits with an error, `set -e` ends the script at the assignment, so that message never shows. Only an answer with no address and a failed wait print it. A start that reached GitHub and then lost its answer leaves a run with no warning. | design.md > D4: A small workflow starts dist — "After a failure of the start or the wait, it says that the release can still go out" | Handle the failure of `gh workflow run` as the wait does: print a message with $still and exit with status 1. Then assert `can still go out` for each answer in no_run_to_wait_for. |  |  | drift |
 
 ## Repeats
 
@@ -39,25 +37,26 @@ None.
 | 3 | implementation | pass | 007d8175656aab58d8500a6312b75aced7040020 | 2ce73d34d72a66e64e6cb3e9360d3422245cbf746ca0e8539f832245e1f60dc3 | d73816cb5481 | changes-requested | 3 | 0 | 0 | 15 |  |
 | 4 | implementation | pass | e44dfa827fcf70a6d392f809d36c78b39ac663c6 | d264d0c837e2950c94ea33458f83b9526df052e19ee02b8726d9176bb584f464 | 17bdd7da9170 | approve | 0 | 0 | 0 | 3 |  |
 | 5 | implementation | pass | 8bafbfc36f007f47f821c2c60b8b6df4ca3e9df0 | 9d0db09bcf974118e06395ca1d5838bb277720e6e411c08b0eb37ee624e8057e | e4f3836f815b | approve-with-notes | 2 | 0 | 0 | 0 |  |
+| 6 | implementation | narrow | 79d3189c1f19e1dcb2e9e3d232b938af61a7d615 | 9d0db09bcf974118e06395ca1d5838bb277720e6e411c08b0eb37ee624e8057e | e4f3836f815b | approve | 0 | 0 | 0 | 2 |  |
 
 ## Judge
 
-judge: 4 questions, 0.000 USD
+judge: 0 questions, 0.000 USD
 
 ## Requirements
 
 | requirement | grade | evidence | reason | round |
 |---|---|---|---|---|
-| CI runs the tasks | MET | .github/workflows/release-start.yml:43 — "- run: mise run release:start"; .github/workflows/release-verify.yml:33 — "- run: mise run release:gate"; .github/workflows/release-verify.yml:64 — "- run: mise run release:verify"; mise.toml:239 — "[tasks."release:gate"]"; crates/mu-cli/tests/repo_config.rs:866 — "files.filter(\|(name, _)\| name != GENERATED_WORKFLOW)"; crates/mu-cli/tests/repo_config.rs:878 — "assert_eq!(steps_that_are_not_tasks(&workflow, &mise), none, "{name}");"; crates/mu-cli/tests/repo_config.rs:907 — "assert_eq!(releases_in_workflow(&workflow, &releases), none, "{name}");" |  | 5 |
+| CI runs the tasks | MET | .github/workflows/release-start.yml:43 — "- run: mise run release:start"; .github/workflows/release-verify.yml:33 — "- run: mise run release:gate"; .github/workflows/release-verify.yml:64 — "- run: mise run release:verify"; mise.toml:289 — "[tasks."release:start"]"; crates/mu-cli/tests/repo_config.rs:866 — "files.filter(\|(name, _)\| name != GENERATED_WORKFLOW)"; crates/mu-cli/tests/repo_config.rs:878 — "assert_eq!(steps_that_are_not_tasks(&workflow, &mise), none, "{name}");"; crates/mu-cli/tests/repo_config.rs:907 — "assert_eq!(releases_in_workflow(&workflow, &releases), none, "{name}");" |  | 6 |
 | A release holds one archive for each platform | MET | dist-workspace.toml:11 — "targets = ["aarch64-apple-darwin", "x86_64-unknown-linux-musl", "aarch64-unknown-linux-musl"]"; crates/mu-cli/dist.toml:3 — "name = "mu-portal""; crates/mu-cli/tests/repo_config.rs:2615 — "assert_eq!(settings["installers"].as_array().map(Vec::len), Some(0));" |  | 5 |
 | Each job of a release has a fixed machine | MET | dist-workspace.toml:28 — "aarch64-apple-darwin = "seattle-macos""; .github/workflows/release-verify.yml:47 — "runner: seattle-macos"; crates/mu-cli/tests/repo_config.rs:2702 — "assert_eq!(runner, MACOS_MACHINE);" |  | 5 |
-| The release workflow follows its settings | MET | mise.toml:195 — "run = "dist generate --check""; hk.pkl:44 — "check = "mise run lint:release""; crates/mu-cli/tests/repo_config.rs:2623 — "assert_eq!(commands, ["dist generate --check"]);" |  | 5 |
+| The release workflow follows its settings | MET | mise.toml:195 — "run = "dist generate --check""; hk.pkl:44 — "check = "mise run lint:release""; dist-workspace.toml:8 — "cargo-dist-version = "0.34.0""; crates/mu-cli/tests/repo_config.rs:2623 — "assert_eq!(commands, ["dist generate --check"]);"; crates/mu-cli/tests/repo_config.rs:2625 — "assert!(!release_settings().contains_key("allow-dirty"));"; crates/mu-cli/tests/repo_config.rs:2633 — "assert!(step.contains("check = \\"mise run lint:release\\""), "{step}");"; crates/mu-cli/tests/repo_config.rs:2648 — "release_settings()["cargo-dist-version"]," |  | 6 |
 | Each action of a release has a fixed commit | MET | dist-workspace.toml:41 — "[dist.github-action-commits]"; renovate.json:29 — ""/^\\\\.github/build-setup\\\\.yml$/""; crates/mu-cli/tests/repo_config.rs:2761 — "assert!(holds, "{path}: {used}");"; crates/mu-cli/tests/repo_config.rs:2808 — "assert!(ignored.iter().any(\|path\| path == RELEASE_WORKFLOW));" |  | 5 |
-| A pushed tag starts a release | MET | .github/workflows/release-start.yml:10 — "tags: ["v*"]"; mise.toml:304 — "gh run watch "$run" --exit-status --compact --interval 30 \|\| {"; mise.toml:311 — "if [ "$built" != "$RELEASE_COMMIT" ]; then"; crates/mu-cli/tests/release_tasks.rs:250 — "assert_eq!(calls[1][..4], ["run", "watch", "4217", "--exit-status"]);" |  | 5 |
+| A pushed tag starts a release | MET | .github/workflows/release-start.yml:10 — "tags: ["v*"]"; mise.toml:298 — "address="$(gh workflow run release.yml --ref="$RELEASE_REF" -f tag="$RELEASE_TAG")" \|\| address="""; mise.toml:305 — "gh run watch "$run" --exit-status --compact --interval 30 \|\| {"; mise.toml:312 — "if [ "$built" != "$RELEASE_COMMIT" ]; then"; crates/mu-cli/tests/release_tasks.rs:250 — "assert_eq!(calls[1][..4], ["run", "watch", "4217", "--exit-status"]);"; crates/mu-cli/tests/release_tasks.rs:263 — "fails_naming(&output, &[&other, COMMIT]);"; crates/mu-cli/tests/release_tasks.rs:273 — "fails_naming(&output, &["can still go out"]);"; crates/mu-cli/tests/release_tasks.rs:287 — "assert_eq!(tools.calls("gh").len(), 1, "{answer}: no wait");" |  | 6 |
 | A button starts a release or a dry run | MET | .github/workflows/release.yml:47 — "default: dry-run"; .github/workflows/release.yml:58 — "publishing: ${{ inputs.tag && inputs.tag != 'dry-run' }}"; crates/mu-cli/tests/repo_config.rs:2659 — "assert_eq!(tag["default"], "dry-run");" |  | 5 |
 | A change of a release file starts a dry run | MET | .github/workflows/release-start.yml:36 — "if: github.event_name == 'push' \|\| github.event.pull_request.head.repo.full_name == github.repository"; .github/workflows/release-start.yml:46 — "RELEASE_TAG: ${{ github.event_name == 'push' && github.ref_name \|\| 'dry-run' }}"; crates/mu-cli/tests/repo_config.rs:2945 — "assert_eq!(paths, expected);" |  | 5 |
-| A final version comes from a checked commit of main | MET | mise.toml:277 — "identical \| behind) ;;"; mise.toml:285 — "[ "$result" = success ] \|\| refuse "The check ci-ok of $RELEASE_COMMIT did not pass: $result""; .github/workflows/release-verify.yml:26 — "needs: run"; crates/mu-cli/tests/release_tasks.rs:79 — "fails_naming(&output, &["A final version comes from main"]);"; crates/mu-cli/tests/repo_config.rs:2853 — "assert_eq!(workflow["jobs"]["gate"]["needs"], "run");" |  | 5 |
-| Each binary runs before a release is published | MET | mise.toml:355 — "files="$(cd "$work/archive" && find . ! -type d)""; mise.toml:397 — "alone server start --server "$socket" --config "$work/config""; .github/workflows/release.yml:239 — "- custom-release-verify"; crates/mu-cli/tests/release_tasks.rs:447 — "fails_naming(&beside.pack().verify(&[]), &["exactly", "install.sh"]);"; crates/mu-cli/tests/release_tasks.rs:411 — "assert_eq!(archive.server_verbs(), ["start", "status", "stop"]);" |  | 5 |
+| A final version comes from a checked commit of main | MET | mise.toml:266 — "[ "$tagged" = "$RELEASE_COMMIT" ] \|\| refuse "The tag $tag exists on the commit $tagged, not on $RELEASE_COMMIT""; mise.toml:277 — "identical \| behind) ;;"; mise.toml:285 — "[ "$result" = success ] \|\| refuse "The check ci-ok of $RELEASE_COMMIT did not pass: $result""; mise.toml:291 — "depends = ["release:gate"]"; .github/workflows/release-verify.yml:26 — "needs: run"; crates/mu-cli/tests/release_tasks.rs:79 — "fails_naming(&output, &["A final version comes from main"]);"; crates/mu-cli/tests/release_tasks.rs:93 — "fails_naming(&output, &["ci-ok"]);"; crates/mu-cli/tests/release_tasks.rs:133 — "assert_eq!(tools.calls("gh").len(), questions, "no later question");"; crates/mu-cli/tests/release_tasks.rs:173 — "fails_naming(&output, &[tag, OTHER_COMMIT]);"; crates/mu-cli/tests/release_tasks.rs:205 — "fails_naming(&output, &["v<version>"]);"; crates/mu-cli/tests/repo_config.rs:2853 — "assert_eq!(workflow["jobs"]["gate"]["needs"], "run");"; crates/mu-cli/tests/repo_config.rs:2903 — "assert!(value[key].is_null(), "{id} has {key}");" |  | 6 |
+| Each binary runs before a release is published | MET | .github/workflows/release-verify.yml:64 — "- run: mise run release:verify"; mise.toml:333 — "\|\| refuse "The checksum of $name.tar.gz is wrong""; mise.toml:356 — "files="$(cd "$work/archive" && find . ! -type d)""; mise.toml:380 — "grep -Eq '^[0-9a-f]{7,40}$' \|\| refuse"; mise.toml:390 — "*INTERP*) refuse "mu is not static: it names a program interpreter" ;;"; mise.toml:398 — "alone server start --server "$socket" --config "$work/config""; crates/mu-cli/tests/repo_config.rs:2835 — "assert_eq!(runs, targets);"; crates/mu-cli/tests/release_tasks.rs:411 — "assert_eq!(archive.server_verbs(), ["start", "status", "stop"]);"; crates/mu-cli/tests/release_tasks.rs:447 — "fails_naming(&beside.pack().verify(&[]), &["exactly", "install.sh"]);"; crates/mu-cli/tests/release_tasks.rs:464 — "fails_naming(&archive.verify(&[]), &[&format!("The {field} of mu")]);"; crates/mu-cli/tests/release_tasks.rs:476 — "fails_naming(&interpreter(LINUX), &["not static"]);"; crates/mu-cli/tests/release_tasks.rs:499 — "fails_naming(&archive.verify(&[]), &["the reason"]);"; crates/mu-cli/tests/release_tasks.rs:540 — "assert!(!environment.contains("/outside"), "{environment}");" |  | 6 |
 
 ## Post-merge proofs
 
@@ -69,38 +68,38 @@ judge: 4 questions, 0.000 USD
 
 | scenario | covered by | status | verified | added |
 |---|---|---|---|---|
-| Workflow steps | crates/mu-cli/tests/repo_config.rs: ci_steps_are_tasks | covered | pass | 5 |
-| No tool release in the workflow | crates/mu-cli/tests/repo_config.rs: ci_states_no_tool_release | covered | pass | 5 |
 | The settings name the archives | crates/mu-cli/tests/repo_config.rs: settings_name_the_archives | covered | pass | 5 |
 | The runners of a release | crates/mu-cli/tests/repo_config.rs: the_runners_of_a_release | covered | pass | 5 |
-| A task compares the two | crates/mu-cli/tests/repo_config.rs: lint_release_compares_the_workflow_with_the_settings | covered | pass | 5 |
-| A hook step runs the task | crates/mu-cli/tests/repo_config.rs: a_hook_step_checks_the_release_workflow | covered | pass | 5 |
-| One release of dist | crates/mu-cli/tests/repo_config.rs: one_release_of_dist | covered | pass | 5 |
 | The actions of the workflows | crates/mu-cli/tests/repo_config.rs: each_action_of_a_release_has_a_commit | covered | pass | 5 |
 | Renovate reads the settings | crates/mu-cli/tests/repo_config.rs: renovate_reads_the_release_settings | covered | pass | 5 |
-| A tag starts the workflow | crates/mu-cli/tests/release_tasks.rs: a_tag_starts_the_workflow | covered | pass | 5 |
-| The release workflow fails | crates/mu-cli/tests/release_tasks.rs: the_release_workflow_fails | covered | pass | 5 |
-| No run to wait for | crates/mu-cli/tests/release_tasks.rs: no_run_to_wait_for | covered | pass | 5 |
-| A run of another commit | crates/mu-cli/tests/release_tasks.rs: a_run_of_another_commit | covered | pass | 5 |
 | The start by hand | crates/mu-cli/tests/repo_config.rs: the_button_starts_a_dry_run_by_default | covered | pass | 5 |
 | The files that start a dry run | crates/mu-cli/tests/repo_config.rs: a_release_file_starts_a_dry_run | covered | pass | 5 |
 | A pull request publishes nothing | crates/mu-cli/tests/repo_config.rs: a_pull_request_is_a_dry_run | covered | pass | 5 |
-| A checked commit of main | crates/mu-cli/tests/release_tasks.rs: a_checked_commit_of_main | covered | pass | 5 |
-| A commit outside main | crates/mu-cli/tests/release_tasks.rs: a_commit_outside_main | covered | pass | 5 |
-| A check that did not pass | crates/mu-cli/tests/release_tasks.rs: a_check_that_did_not_pass | covered | pass | 5 |
-| GitHub gives no answer | crates/mu-cli/tests/release_tasks.rs: gate_fails_with_no_answer | covered | pass | 5 |
-| A dry run | crates/mu-cli/tests/release_tasks.rs: a_dry_run | covered | pass | 5 |
-| A test version | crates/mu-cli/tests/release_tasks.rs: a_test_version | covered | pass | 5 |
-| A tag on another commit | crates/mu-cli/tests/release_tasks.rs: a_tag_on_another_commit | covered | pass | 5 |
-| A tag that is no version | crates/mu-cli/tests/release_tasks.rs: a_tag_that_is_no_version | covered | pass | 5 |
-| The gate runs two times | crates/mu-cli/tests/repo_config.rs: the_gate_runs_two_times | covered | pass | 5 |
-| One run for each target | crates/mu-cli/tests/repo_config.rs: each_target_has_one_run | covered | pass | 5 |
-| A good archive | crates/mu-cli/tests/release_tasks.rs: a_good_archive | covered | pass | 5 |
-| A bad archive | crates/mu-cli/tests/release_tasks.rs: a_bad_archive | covered | pass | 5 |
-| A wrong build | crates/mu-cli/tests/release_tasks.rs: a_wrong_build | covered | pass | 5 |
-| A Linux binary that is not static | crates/mu-cli/tests/release_tasks.rs: a_linux_binary_that_is_not_static | covered | pass | 5 |
-| A server that does not work | crates/mu-cli/tests/release_tasks.rs: a_server_that_does_not_work | covered | pass | 5 |
-| No other server is touched | crates/mu-cli/tests/release_tasks.rs: verify_names_its_own_server | covered | pass | 5 |
+| Workflow steps | crates/mu-cli/tests/repo_config.rs: ci_steps_are_tasks | covered | pass | 6 |
+| No tool release in the workflow | crates/mu-cli/tests/repo_config.rs: ci_states_no_tool_release | covered | pass | 6 |
+| A task compares the two | crates/mu-cli/tests/repo_config.rs: lint_release_compares_the_workflow_with_the_settings | covered | pass | 6 |
+| A hook step runs the task | crates/mu-cli/tests/repo_config.rs: a_hook_step_checks_the_release_workflow | covered | pass | 6 |
+| One release of dist | crates/mu-cli/tests/repo_config.rs: one_release_of_dist | covered | pass | 6 |
+| A tag starts the workflow | crates/mu-cli/tests/release_tasks.rs: a_tag_starts_the_workflow | covered | pass | 6 |
+| The release workflow fails | crates/mu-cli/tests/release_tasks.rs: the_release_workflow_fails | covered | pass | 6 |
+| No run to wait for | crates/mu-cli/tests/release_tasks.rs: no_run_to_wait_for | covered | pass | 6 |
+| A run of another commit | crates/mu-cli/tests/release_tasks.rs: a_run_of_another_commit | covered | pass | 6 |
+| A checked commit of main | crates/mu-cli/tests/release_tasks.rs: a_checked_commit_of_main | covered | pass | 6 |
+| A commit outside main | crates/mu-cli/tests/release_tasks.rs: a_commit_outside_main | covered | pass | 6 |
+| A check that did not pass | crates/mu-cli/tests/release_tasks.rs: a_check_that_did_not_pass | covered | pass | 6 |
+| GitHub gives no answer | crates/mu-cli/tests/release_tasks.rs: gate_fails_with_no_answer | covered | pass | 6 |
+| A dry run | crates/mu-cli/tests/release_tasks.rs: a_dry_run | covered | pass | 6 |
+| A test version | crates/mu-cli/tests/release_tasks.rs: a_test_version | covered | pass | 6 |
+| A tag on another commit | crates/mu-cli/tests/release_tasks.rs: a_tag_on_another_commit | covered | pass | 6 |
+| A tag that is no version | crates/mu-cli/tests/release_tasks.rs: a_tag_that_is_no_version | covered | pass | 6 |
+| The gate runs two times | crates/mu-cli/tests/repo_config.rs: the_gate_runs_two_times | covered | pass | 6 |
+| One run for each target | crates/mu-cli/tests/repo_config.rs: each_target_has_one_run | covered | pass | 6 |
+| A good archive | crates/mu-cli/tests/release_tasks.rs: a_good_archive | covered | pass | 6 |
+| A bad archive | crates/mu-cli/tests/release_tasks.rs: a_bad_archive | covered | pass | 6 |
+| A wrong build | crates/mu-cli/tests/release_tasks.rs: a_wrong_build | covered | pass | 6 |
+| A Linux binary that is not static | crates/mu-cli/tests/release_tasks.rs: a_linux_binary_that_is_not_static | covered | pass | 6 |
+| A server that does not work | crates/mu-cli/tests/release_tasks.rs: a_server_that_does_not_work | covered | pass | 6 |
+| No other server is touched | crates/mu-cli/tests/release_tasks.rs: verify_names_its_own_server | covered | pass | 6 |
 
 ### Not run
 
@@ -108,58 +107,58 @@ None.
 
 ## Verification runs
 
-- exit 0: `mise run lint:release` (round 5)
-- exit 0: `mise run lint:actions && cargo nextest run -p mu-cli --test repo_config --locked` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test repo_config --locked` (round 5)
-- exit 0: `mise exec -- dist plan` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test release_tasks --test repo_config --locked` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test release_tasks --locked` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test repo_config --locked --no-run` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test repo_config --locked && mise run lint:actions` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test release_tasks --test repo_config --locked && mise run lint:actions` (round 5)
-- exit 0: `PR_TITLE="feat: publish binaries with each release" mise run lint:change-note` (round 5)
-- exit 0: `mise run docs:check` (round 5)
-- exit 0: `mise run check && mise run hooks:check` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test repo_config --locked -E 'test(=settings_name_the_archives)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test repo_config --locked -E 'test(=lint_release_compares_the_workflow_with_the_settings)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test repo_config --locked -E 'test(=a_hook_step_checks_the_release_workflow)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test repo_config --locked -E 'test(=one_release_of_dist)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test repo_config --locked -E 'test(=the_button_starts_a_dry_run_by_default)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test repo_config --locked -E 'test(=the_runners_of_a_release)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test repo_config --locked -E 'test(=the_permissions_of_a_release)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test repo_config --locked -E 'test(=each_action_of_a_release_has_a_commit)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test repo_config --locked -E 'test(=renovate_reads_the_release_settings)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test repo_config --locked -E 'test(=the_gate_asks_for_the_required_check)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test repo_config --locked -E 'test(=each_target_has_one_run)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test repo_config --locked -E 'test(=the_gate_runs_two_times)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test repo_config --locked -E 'test(=a_run_gets_the_facts_of_the_release)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test repo_config --locked -E 'test(=the_publishing_waits_for_the_checks)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test repo_config --locked -E 'test(=start_workflow_is_not_required)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test repo_config --locked -E 'test(=a_version_tag_starts_a_release)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test repo_config --locked -E 'test(=a_release_file_starts_a_dry_run)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test repo_config --locked -E 'test(=a_pull_request_is_a_dry_run)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test repo_config --locked -E 'test(=ci_steps_are_tasks)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test repo_config --locked -E 'test(=ci_states_no_tool_release)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test repo_config --locked -E 'test(=hk_pins_match_mise)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test repo_config --locked -E 'test(=games_workflow_is_not_required)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test release_tasks --locked -E 'test(=a_checked_commit_of_main)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test release_tasks --locked -E 'test(=a_commit_outside_main)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test release_tasks --locked -E 'test(=a_check_that_did_not_pass)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test release_tasks --locked -E 'test(=gate_fails_with_no_answer)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test release_tasks --locked -E 'test(=a_dry_run)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test release_tasks --locked -E 'test(=a_test_version)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test release_tasks --locked -E 'test(=a_tag_on_another_commit)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test release_tasks --locked -E 'test(=a_tag_that_is_no_version)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test release_tasks --locked -E 'test(=a_tag_starts_the_workflow)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test release_tasks --locked -E 'test(=the_release_workflow_fails)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test release_tasks --locked -E 'test(=no_run_to_wait_for)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test release_tasks --locked -E 'test(=a_run_of_another_commit)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test release_tasks --locked -E 'test(=a_good_archive)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test release_tasks --locked -E 'test(=a_bad_archive)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test release_tasks --locked -E 'test(=a_wrong_build)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test release_tasks --locked -E 'test(=a_linux_binary_that_is_not_static)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test release_tasks --locked -E 'test(=a_server_that_does_not_work)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test release_tasks --locked -E 'test(=verify_names_its_own_server)'` (round 5)
+- exit 0: `mise run lint:release` (round 6)
+- exit 0: `mise run lint:actions && cargo nextest run -p mu-cli --test repo_config --locked` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test repo_config --locked` (round 6)
+- exit 0: `mise exec -- dist plan` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test release_tasks --test repo_config --locked` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test release_tasks --locked` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test repo_config --locked --no-run` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test repo_config --locked && mise run lint:actions` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test release_tasks --test repo_config --locked && mise run lint:actions` (round 6)
+- exit 0: `PR_TITLE="feat: publish binaries with each release" mise run lint:change-note` (round 6)
+- exit 0: `mise run docs:check` (round 6)
+- exit 0: `mise run check && mise run hooks:check` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test repo_config --locked -E 'test(=settings_name_the_archives)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test repo_config --locked -E 'test(=lint_release_compares_the_workflow_with_the_settings)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test repo_config --locked -E 'test(=a_hook_step_checks_the_release_workflow)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test repo_config --locked -E 'test(=one_release_of_dist)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test repo_config --locked -E 'test(=the_button_starts_a_dry_run_by_default)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test repo_config --locked -E 'test(=the_runners_of_a_release)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test repo_config --locked -E 'test(=the_permissions_of_a_release)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test repo_config --locked -E 'test(=each_action_of_a_release_has_a_commit)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test repo_config --locked -E 'test(=renovate_reads_the_release_settings)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test repo_config --locked -E 'test(=the_gate_asks_for_the_required_check)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test repo_config --locked -E 'test(=each_target_has_one_run)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test repo_config --locked -E 'test(=the_gate_runs_two_times)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test repo_config --locked -E 'test(=a_run_gets_the_facts_of_the_release)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test repo_config --locked -E 'test(=the_publishing_waits_for_the_checks)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test repo_config --locked -E 'test(=start_workflow_is_not_required)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test repo_config --locked -E 'test(=a_version_tag_starts_a_release)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test repo_config --locked -E 'test(=a_release_file_starts_a_dry_run)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test repo_config --locked -E 'test(=a_pull_request_is_a_dry_run)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test repo_config --locked -E 'test(=ci_steps_are_tasks)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test repo_config --locked -E 'test(=ci_states_no_tool_release)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test repo_config --locked -E 'test(=hk_pins_match_mise)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test repo_config --locked -E 'test(=games_workflow_is_not_required)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test release_tasks --locked -E 'test(=a_checked_commit_of_main)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test release_tasks --locked -E 'test(=a_commit_outside_main)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test release_tasks --locked -E 'test(=a_check_that_did_not_pass)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test release_tasks --locked -E 'test(=gate_fails_with_no_answer)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test release_tasks --locked -E 'test(=a_dry_run)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test release_tasks --locked -E 'test(=a_test_version)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test release_tasks --locked -E 'test(=a_tag_on_another_commit)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test release_tasks --locked -E 'test(=a_tag_that_is_no_version)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test release_tasks --locked -E 'test(=a_tag_starts_the_workflow)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test release_tasks --locked -E 'test(=the_release_workflow_fails)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test release_tasks --locked -E 'test(=no_run_to_wait_for)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test release_tasks --locked -E 'test(=a_run_of_another_commit)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test release_tasks --locked -E 'test(=a_good_archive)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test release_tasks --locked -E 'test(=a_bad_archive)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test release_tasks --locked -E 'test(=a_wrong_build)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test release_tasks --locked -E 'test(=a_linux_binary_that_is_not_static)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test release_tasks --locked -E 'test(=a_server_that_does_not_work)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test release_tasks --locked -E 'test(=verify_names_its_own_server)'` (round 6)
 
 ## Dropped
 
@@ -167,13 +166,10 @@ None.
 
 ## Lens notes
 
-- verify: Task 3.4 is ticked, and it asks for a dry run on GitHub that passes on the last change of a release file. The local record of origin/release-tooling-build is ac6e897a. The later commits b4eed5b9 and b434b913 changed the release scripts and the order of the jobs in release-verify.yml, so no dry run of this head is on record. The push starts one, and it must pass before the merge.
-- verify: Each read check of the tasks 4.1, 4.2 and 4.3 holds in the document that it names.
-- verify: The only open task is 6.1. It is under the Post-merge heading, so it stays open now.
-- verify: This batch graded one requirement. It read the code of the other requirements only to compare it with design.md, and their grades come from the other batches.
-- verify: The tests in repo_config.rs that read the settings and the workflows were not reported as not-our-code. Their scenarios state what a configuration file of the project holds, the tests parse the file and compare its values, and openspec/config.yaml names the configuration as a thing that a test covers.
-- verify: The read checks of tasks.md belong to batch 1, so this batch did not judge them.
-- verify: Task 6.1 is open. It is under the Post-merge heading, so it is no open-task finding.
+- verify: The rows R-19 and R-20 belong to the requirement A pushed tag starts a release, which batch 2 grades, so this batch does not judge them.
+- verify: The read checks of tasks 4.1, 4.2 and 4.3 hold at head.
+- verify: The one open task is 6.1, a proof task under the Post-merge heading.
+- verify: R-19 and R-20 are gone: a failed `gh workflow run` now gives an empty address, so release:start prints that the release can still go out. no_run_to_wait_for asserts that message for a start that fails with and without an address.
 
 ## Ledger
 
@@ -197,8 +193,8 @@ None.
 | R-16 | 3 | 4 | blocker | in-change | unmet-requirement | ["artifact",["tasks.md","3. The start and the check of the binaries"],"- [ ] 3.4 Prove the workflow on GitHub before the merge."] | resolved | resolved in round 4 from fixed 9a24ae4e3d574507a0e5bc96c8f43acf39e05fae | 3 |  |  | ver-1.1: Task 3.4 is not done. It is the proof on GitHub, before the merge, that the three builds and the four jobs of the check pass, and it is not under the Post-merge heading.; ver-2.2: Task 3.4, the proof of the workflow on GitHub before the merge, is not done: its box is open, and it is not under the Post-merge heading. |
 | R-17 | 3 | 4 | blocker | in-change | unmet-requirement | ["path","mise.toml",334] | resolved | resolved in round 4 from fixed fc2dfe2a24c41e25477832d605392abd0e95e3ae | 3 |  |  | release:verify lists only the files inside the directory mu-portal-<target> of the unpacked archive. An archive with another file at its root, such as install.sh beside that directory, passes the check and can be published. |
 | R-18 | 3 | 4 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"Each binary runs before a release is published"] | resolved | resolved in round 4 from fixed fc2dfe2a24c41e25477832d605392abd0e95e3ae | 3 |  |  | the requirement 'Each binary runs before a release is published' is PARTIAL: The scenario A bad archive says: "WHEN the checksum differs, a file is missing or another file is in the archive THEN the script fails and names the reason". An archive with install.sh at its root, beside the directory mu-portal-<target>, exits with status 0, because the script lists only the files under that directory. The test puts its other file inside the directory only. Each other scenario holds in the code and in its test. |
-| R-19 | 5 | 5 | should-fix | in-change | drift | ["artifact",["design.md","D4: A small workflow starts dist"],"After a failure of the start or the wait, it says that the release can still go out, because the run does not depend on the task."] | fixed | 146166e02a580067f4165f6bbc63990904200d26 | 5 |  |  | If `gh workflow run` itself fails, `set -e` ends release:start at that line, before any message. So the task does not say that the release can still go out, as D4 states for a failure of the start. The case matters when gh starts the run and then fails, which the test no_run_to_wait_for has as an answer, but it checks only the exit status and the number of calls. |
-| R-20 | 5 | 5 | should-fix | in-change | drift | ["artifact",["design.md","D4: A small workflow starts dist"],"After a failure of the start or the wait, it says that the release can still go out"] | fixed | 146166e02a580067f4165f6bbc63990904200d26 | 5 |  |  | D4 says that the task tells the reader that the release can still go out after a failure of the start. If `gh workflow run` exits with an error, `set -e` ends the script at the assignment, so that message never shows. Only an answer with no address and a failed wait print it. A start that reached GitHub and then lost its answer leaves a run with no warning. |
+| R-19 | 5 | 6 | should-fix | in-change | drift | ["artifact",["design.md","D4: A small workflow starts dist"],"After a failure of the start or the wait, it says that the release can still go out, because the run does not depend on the task."] | resolved | resolved in round 6 from fixed 146166e02a580067f4165f6bbc63990904200d26 | 5 |  |  | If `gh workflow run` itself fails, `set -e` ends release:start at that line, before any message. So the task does not say that the release can still go out, as D4 states for a failure of the start. The case matters when gh starts the run and then fails, which the test no_run_to_wait_for has as an answer, but it checks only the exit status and the number of calls. |
+| R-20 | 5 | 6 | should-fix | in-change | drift | ["artifact",["design.md","D4: A small workflow starts dist"],"After a failure of the start or the wait, it says that the release can still go out"] | resolved | resolved in round 6 from fixed 146166e02a580067f4165f6bbc63990904200d26 | 5 |  |  | D4 says that the task tells the reader that the release can still go out after a failure of the start. If `gh workflow run` exits with an error, `set -e` ends the script at the assignment, so that message never shows. Only an answer with no address and a failed wait print it. A start that reached GitHub and then lost its answer leaves a run with no warning. |
 
 ## Reviewed files
 
@@ -214,7 +210,7 @@ None.
 | README.md | 8a0ffdee6589e2d073451b422abd9486c3a45ad3 | sha256:868ec9dc26128b5cdc67e6ef0fe3bd08c120f5211d34dd133044ccca22a39c23 |
 | SECURITY.md | 3963cfc27d81c0f92885a1a197d35ad9bb822bee | sha256:81fc57785e011b9998574b5ad493fff70aed7d282abb0f52765f63d1183a3bcc |
 | crates/mu-cli/dist.toml | fea39e49875e12bbf5c9fb4516569149f72de847 | sha256:a0c8c7539ff1d85f8b1acd38f134690d89ef3223079cf2ff5b64b34c2e937080 |
-| crates/mu-cli/tests/release_tasks.rs | 22df9b44086648d35e23f7f36da46e40d5c4f235 | sha256:dee7cb5f7c4d8ea87ca5193f8c2710efaf9d8492d95267b9292d2949978ca1b4 |
+| crates/mu-cli/tests/release_tasks.rs | 10e0ec119df6b116b1e34de5dbafd8457a6eb01c | sha256:f0c8bc9e15fbc7f201a8d390e6105c4039337383153c7f4817a196c09367e6a7 |
 | crates/mu-cli/tests/repo_config.rs | 2d555f0706b1baec2a3650b758ace91f3f3bc89c | sha256:c6701639ecb637d93f86bc5565c7555582aaa793887336c2a4ab4feff3ff698a |
 | dist-workspace.toml | a29f26106d8c0a06afc87f922268880c85832e3f | sha256:417fd810eb07de977b68e01e07e765efd6d8ef3b21c8f5b6924f939892b1efd7 |
 | docs/src/content/docs/contributing/build.md | 2e55d70113a0fc0fedc6b1778f66fbf884f9274e | sha256:1bec32f931e091aeae6da21affc97bf4baf672bf80569bbe2dae4e8dd6fca314 |
@@ -222,7 +218,7 @@ None.
 | docs/src/content/docs/decisions/releases.md | 91ab2a4349682509900a160da16c1dd4bed9ff0a | sha256:f4f629a256a65a508ab8489d09b5bc20869e63cfad421cc34bf011922f0b81b3 |
 | docs/src/content/docs/index.md | 33155ef8328f8f34ab929b1243e376e45ef3e427 | sha256:b005ad31801a17906ded2f7158ebd716c756fb163c0c0ffaa0dfbdc52a95079b |
 | hk.pkl | b2e49cf819436f2222d9e220c4774955af5f007d | sha256:74f920e19eaba42f9815ee684323ac19d5a70e7032d4f7152fa7b04539d2e3ed |
-| mise.toml | 3d01c4a94be7337357a0f26cfe62bab91a4eed88 | sha256:0fefcc45d5eacbfec06d85f4acaa22231a1e5482356499f4597c510b59c3bfea |
+| mise.toml | 52830843fe40852fd18531752a397f24b4377c40 | sha256:99e560fbd0959c8eab1bee3dac184969a02cba8fa70ccd583dcd7cd4507f3632 |
 | openspec/changes/release-tooling/.openspec.yaml | 69f29c368a97377cf152b5364babdb14286305c0 |  |
 | openspec/changes/release-tooling/clarify.md | 7eff5c32381b4ba2e22f800889f1e78b2c8c2313 |  |
 | openspec/changes/release-tooling/design.md | 71e9bdea9d3098638317621887a9c1471d1e04db |  |
