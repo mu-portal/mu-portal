@@ -114,6 +114,7 @@ const ALLOWED_CRATES: &[(&str, &[&str])] = &[
             "axum",
             "axum-server",
             "buffa",
+            "cedar-policy",
             "connectrpc",
             "futures",
             "governor",

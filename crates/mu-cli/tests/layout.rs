@@ -1801,7 +1801,7 @@ async fn a_save_gives_the_new_version() {
     assert_eq!(saved.as_str(), version_of(&server, "mine").await);
 }
 
-/// The version and the message of the conflict of a save of `mine` over the version `base`.
+/// The version and the text of the conflict of a save of `mine` over the version `base`.
 async fn conflict_of(
     server: &ServerProcess,
     base: Option<&mu_client::LayoutVersion>,
@@ -1817,11 +1817,13 @@ async fn conflict_of(
             SaveFrom::default(),
         )
         .await;
-    match saved {
-        Err(mu_client::SaveError::Conflict { existing, message }) => {
-            (existing.map(|found| found.as_str().to_owned()), message)
+    let error = saved.expect_err("a conflict");
+    let text = error.to_string();
+    match error {
+        mu_client::SaveError::Conflict { existing, .. } => {
+            (existing.map(|found| found.as_str().to_owned()), text)
         }
-        other => panic!("no conflict: {other:?}"),
+        other @ mu_client::SaveError::Call(_) => panic!("no conflict: {other:?}"),
     }
 }
 
@@ -1830,7 +1832,7 @@ async fn conflict_of(
 async fn code_of(server: &ServerProcess, base: &str) -> ErrorCode {
     let authority = http::Uri::from_static("http://localhost");
     let connection = Http2Connection::lazy_unix(server.socket(), authority.clone()).shared(1);
-    let client = mu_proto::PortalServiceClient::new(connection, ClientConfig::new(authority));
+    let client = mu_proto::LayoutServiceClient::new(connection, ClientConfig::new(authority));
     let request = mu_proto::SaveLayoutRequest {
         name: "mine".to_owned(),
         plan: lines(TWO_LINES).into(),

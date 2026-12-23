@@ -22,7 +22,7 @@ GitHub issue #296 tracks this change. The server binds one Unix socket itself, a
 ### Modified Capabilities
 
 - `client-connection`: `permission_denied` is a refusal, and the spans of the client carry the names of the new services.
-- `telemetry`: the API spans carry the names of the new services, the listener and the scope. A refused call leaves a span and a warning.
+- `telemetry`: the API spans carry the names of the new services, the listener and the scope. A refused call leaves a span and a warning. The requirement of the API spans states which calls get a span and an error, because the old text promised more than the server does.
 
 ## Impact
 

@@ -158,7 +158,7 @@ impl PortalClient {
         from: Option<Position>,
     ) -> impl Stream<Item = ClientEvent> + Send + 'static {
         let resume = Resume {
-            client: self.inner.clone(),
+            client: self.services.view.clone(),
             cursor: Cursor::new(from),
             stream: None,
             reopen: Reopen::new(),
@@ -263,7 +263,7 @@ impl Reopen {
 }
 
 struct Resume {
-    client: proto::PortalServiceClient<Transport>,
+    client: proto::ViewServiceClient<Transport>,
     cursor: Cursor,
     stream: Option<Opened<Events>>,
     reopen: Reopen,
@@ -324,7 +324,12 @@ impl Resume {
             from_seq: from,
             ..Default::default()
         };
-        match opened("Subscribe", self.client.subscribe(request)).await {
+        match opened(
+            proto::VIEW_SERVICE_SUBSCRIBE_SPEC,
+            self.client.subscribe(request),
+        )
+        .await
+        {
             Ok(stream) => self.stream = Some(stream),
             Err(_) => self.reopen.failed(),
         }

@@ -3,7 +3,6 @@
 use std::fs::{self, Permissions};
 use std::future::{Future, Ready, ready};
 use std::os::unix::fs::PermissionsExt as _;
-use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use axum::Router;
@@ -28,10 +27,10 @@ use tokio::net::TcpStream;
 use tokio::sync::{oneshot, watch};
 use tokio::task::JoinHandle;
 use tokio::time::Instant;
-use tracing_subscriber::fmt::format::FmtSpan;
 
 use super::store::Limits as FileLimits;
 use super::*;
+use crate::test_api::{Logs, aria};
 
 mod call;
 
@@ -903,10 +902,6 @@ async fn metadata_does_not_reach_the_client() {
 const MINUTE: i64 = 60 * 1000;
 const DAY: i64 = 24 * 60 * MINUTE;
 
-fn aria() -> WorldId {
-    "alpha/aria".parse().unwrap()
-}
-
 /// Uses up the fetches that `world` can start at once.
 fn reach_limit(images: &Images, world: &WorldId) {
     for _ in 0..30 {
@@ -1362,49 +1357,9 @@ async fn a_damaged_picture_is_fetched_again() {
     assert_eq!(cache.after_a_fault().await, (true, 1));
 }
 
-/// The log lines of a test.
-#[derive(Clone, Default)]
-struct Logs(Arc<Mutex<Vec<u8>>>);
-
-impl io::Write for Logs {
-    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
-        self.0.lock().unwrap().write(bytes)
-    }
-
-    fn flush(&mut self) -> io::Result<()> {
-        Ok(())
-    }
-}
-
-impl Logs {
-    /// The log of a subscriber that writes a line at the end of each span, with its fields.
-    fn dispatch(&self) -> tracing::Dispatch {
-        let writer = self.clone();
-        tracing::Dispatch::new(
-            tracing_subscriber::fmt()
-                .with_writer(move || writer.clone())
-                .with_ansi(false)
-                .without_time()
-                .with_span_events(FmtSpan::CLOSE)
-                .finish(),
-        )
-    }
-
-    fn text(&self) -> String {
-        String::from_utf8(self.0.lock().unwrap().clone()).unwrap()
-    }
-
-    /// The lines with `part`.
-    fn with(&self, part: &str) -> Vec<String> {
-        let text = self.text();
-        let lines = text.lines().filter(|line| line.contains(part));
-        lines.map(|line| line.trim().to_owned()).collect()
-    }
-
-    /// The end of each span of a fetch, with its fields, and each event of the metric.
-    fn fetches(&self) -> (Vec<String>, Vec<String>) {
-        (self.with("image.fetch{"), self.with("mu.image.fetches"))
-    }
+/// The end of each span of a fetch in `logs`, with its fields, and each event of the metric.
+fn fetches_of(logs: &Logs) -> (Vec<String>, Vec<String>) {
+    (logs.with("image.fetch{"), logs.with("mu.image.fetches"))
 }
 
 #[test]
@@ -1503,7 +1458,7 @@ async fn a_fetch_has_a_span_and_a_count() {
     let _guard = tracing::dispatcher::set_default(&logs.dispatch());
     let (host, images) = host(small);
     images.get(&aria(), &host.url("/a.png")).await.unwrap();
-    let (spans, counts) = logs.fetches();
+    let (spans, counts) = fetches_of(&logs);
     assert_eq!((spans.len(), counts.len()), (1, 1), "{}", logs.text());
     assert!(
         spans[0].contains("image.fetch{mu.world=alpha/aria mu.image.result=\"ok\"}"),
@@ -1523,7 +1478,7 @@ async fn a_refused_address_marks_the_span() {
     let failure = Images::new(None)
         .get(&aria(), "https://10.77.88.99/a.png")
         .await;
-    let (spans, _) = logs.fetches();
+    let (spans, _) = fetches_of(&logs);
     assert_eq!((failure, spans.len()), (Err(Failure::Address), 1));
     assert!(
         spans[0].contains("mu.image.result=\"blocked\" otel.status_code=\"ERROR\""),
@@ -1539,7 +1494,7 @@ async fn a_kept_picture_has_no_span() {
     let url = host.url("/a.png");
     images.get(&aria(), &url).await.unwrap();
     images.get(&aria(), &url).await.unwrap();
-    let (spans, counts) = logs.fetches();
+    let (spans, counts) = fetches_of(&logs);
     assert_eq!((spans.len(), counts.len()), (1, 1));
 }
 
@@ -1552,7 +1507,7 @@ async fn a_failed_fetch_names_no_url() {
         ready(body(Some(1000), futures::stream::iter(chunks)))
     });
     let failure = images.get(&aria(), &host.url("/marker-9c1d.png")).await;
-    let (spans, _) = logs.fetches();
+    let (spans, _) = fetches_of(&logs);
     let failure = failure.unwrap_err();
     assert_eq!((failure, spans.len()), (Failure::Connection, 1));
     assert!(spans[0].contains("mu.image.result=\"failed\""), "{spans:?}");
@@ -1612,7 +1567,7 @@ async fn a_refused_certificate_names_no_host() {
     let (host, mut images) = host(small);
     images.rules.roots = Some(Arc::new(Loud));
     let failure = images.get(&aria(), &host.url("/a.png")).await;
-    let (spans, _) = logs.fetches();
+    let (spans, _) = fetches_of(&logs);
     assert_eq!((failure, spans.len()), (Err(Failure::Certificate), 1));
     assert!(!logs.text().contains("localhost"), "{}", logs.text());
 }

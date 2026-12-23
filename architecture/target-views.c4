@@ -18,7 +18,7 @@ views {
 
   view targetServer {
     title 'Target server'
-    description 'The parts of the server and the callers of the API. A request enters at a listener and gets a caller and a scope. The view shows two of the mu verbs, and each mu verb calls the API. Blue and gray mean built. Green means planned. Amber means proposed.'
+    description 'The parts of the server and the callers of the API. A request enters at a listener and gets a caller and a scope. The Unix socket listener and the check of the scope are built. The view shows two of the mu verbs, and each mu verb calls the API. Blue and gray mean built. Green means planned. Amber means proposed.'
     include mu.server, mu.server.*, mu.server.listeners.*
     include games, apns
     include mu.terminal, mu.macApp, mu.ipadApp, mu.iphoneApp, mu.mcp, mu.configVerb, mu.pairVerb

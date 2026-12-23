@@ -6,20 +6,16 @@ use std::fs;
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
-use std::time::Duration;
 
 use connectrpc::client::{ClientConfig, Http2Connection, SharedHttp2Connection};
 use mu_core::world::DirSnapshot;
 use mu_proto as proto;
 use mu_server::migrate::{self, FileKind, MigrateError, Migrated, Step, same_text_twice};
-use mu_server::{Control, HostBuilder, HostError, Identity};
+use mu_server::{Control, HostBuilder, HostError, Identity, UnixSocket};
 use tempfile::TempDir;
 use tokio::sync::oneshot;
 use tokio::task::JoinHandle;
 use toml_edit::{DocumentMut, Key, value};
-
-/// How long a test waits for a step of the server.
-const BOUND: Duration = Duration::from_secs(15);
 
 /// Moves the entry `old` of the root table to the key `new`, with its comments and its value.
 fn rename(file: &mut DocumentMut, old: &str, new: &str) {
@@ -449,7 +445,7 @@ struct Serving {
 
 impl Serving {
     /// Opens the host of `builder` and serves it on a socket in a private directory.
-    async fn start(builder: HostBuilder) -> Self {
+    fn start(builder: HostBuilder) -> Self {
         let host = builder.open().unwrap();
         let dir = tempfile::Builder::new()
             .permissions(fs::Permissions::from_mode(0o700))
@@ -463,23 +459,14 @@ impl Serving {
         };
         let control = Control::new(identity, Box::new(|| Box::pin(async { Ok(()) })));
         let (stop, stopped) = oneshot::channel::<()>();
-        let served = socket.clone();
+        let served = UnixSocket::bind(&socket).unwrap();
         let task = tokio::spawn(async move {
-            host.serve(&served, control, async move {
+            host.serve(served, control, async move {
                 let _ = stopped.await;
             })
             .await
             .unwrap();
         });
-        // The socket file comes at the bind, before the listen, so only a connect shows that
-        // the host takes calls.
-        tokio::time::timeout(BOUND, async {
-            while tokio::net::UnixStream::connect(&socket).await.is_err() {
-                tokio::task::yield_now().await;
-            }
-        })
-        .await
-        .expect("the host listens on its socket");
         Self {
             _dir: dir,
             socket,
@@ -488,11 +475,11 @@ impl Serving {
         }
     }
 
-    /// A client of the API of the host.
-    fn client(&self) -> proto::PortalServiceClient<SharedHttp2Connection> {
+    /// A client of one service of the host, which `client` makes.
+    fn client<C>(&self, client: impl FnOnce(SharedHttp2Connection, ClientConfig) -> C) -> C {
         let authority = axum::http::Uri::from_static("http://localhost");
         let connection = Http2Connection::lazy_unix(&self.socket, authority.clone()).shared(16);
-        proto::PortalServiceClient::new(connection, ClientConfig::new(authority))
+        client(connection, ClientConfig::new(authority))
     }
 }
 
@@ -512,7 +499,7 @@ async fn an_old_client_layer_at_start() {
     let dir = world_dir();
     write(dir.path(), "clients/global.toml", "echo_mode = \"hide\"\n");
     let (builder, notices) = builder(dir.path(), &[ECHO_MODE]);
-    let serving = Serving::start(builder).await;
+    let serving = Serving::start(builder);
     let lines = notices_of(&notices, "clients/global.toml");
     assert!(
         lines.len() == 1
@@ -521,7 +508,7 @@ async fn an_old_client_layer_at_start() {
         "{lines:?}"
     );
     let worlds = serving
-        .client()
+        .client(proto::ViewServiceClient::new)
         .list_worlds(proto::ListWorldsRequest::default())
         .await
         .unwrap()
@@ -573,9 +560,9 @@ async fn a_start_keeps_the_old_file() {
     let dir = world_dir();
     write(dir.path(), "clients/global.toml", "echo_mode = \"hide\"\n");
     let (builder, _) = builder(dir.path(), &[ECHO_MODE]);
-    let serving = Serving::start(builder).await;
+    let serving = Serving::start(builder);
     serving
-        .client()
+        .client(proto::PlayServiceClient::new)
         .reload_config(proto::ReloadConfigRequest::default())
         .await
         .unwrap();
@@ -591,10 +578,9 @@ async fn a_start_keeps_the_old_file() {
 }
 
 /// The configuration of the device `laptop` of a TUI on Linux.
-async fn laptop_config(
-    client: &proto::PortalServiceClient<SharedHttp2Connection>,
-) -> proto::GetClientConfigResponse {
-    client
+async fn laptop_config(serving: &Serving) -> proto::GetClientConfigResponse {
+    serving
+        .client(proto::ViewServiceClient::new)
         .get_client_config(proto::GetClientConfigRequest {
             kind: "tui".to_owned(),
             os: "linux".to_owned(),
@@ -606,12 +592,10 @@ async fn laptop_config(
         .into_owned()
 }
 
-/// A call of the migration through `client`.
-async fn migrate_call(
-    client: &proto::PortalServiceClient<SharedHttp2Connection>,
-    restore: bool,
-) -> proto::MigrateConfigResponse {
-    client
+/// A call of the migration of the host `serving`.
+async fn migrate_call(serving: &Serving, restore: bool) -> proto::MigrateConfigResponse {
+    serving
+        .client(proto::ServerServiceClient::new)
         .migrate_config(proto::MigrateConfigRequest {
             restore,
             ..Default::default()
@@ -626,9 +610,8 @@ async fn a_migration_through_the_server() {
     let dir = world_dir();
     write(dir.path(), "clients/global.toml", "echo_mode = \"hide\"\n");
     let (builder, _) = builder(dir.path(), &[ECHO_MODE]);
-    let serving = Serving::start(builder).await;
-    let client = serving.client();
-    let reply = migrate_call(&client, false).await;
+    let serving = Serving::start(builder);
+    let reply = migrate_call(&serving, false).await;
     let files: Vec<(&str, Vec<&str>)> = reply
         .files
         .iter()
@@ -638,7 +621,7 @@ async fn a_migration_through_the_server() {
         })
         .collect();
     assert_eq!(files, [("clients/global.toml", vec!["echo-mode"])]);
-    let config = laptop_config(&client).await;
+    let config = laptop_config(&serving).await;
     assert_eq!(
         (
             config.echo.as_str(),
@@ -654,8 +637,8 @@ async fn a_server_with_nothing_to_migrate() {
     write(dir.path(), "clients/global.toml", "echo = \"hide\"\n");
     let before = files(dir.path());
     let (builder, _) = builder(dir.path(), &[ECHO_MODE]);
-    let serving = Serving::start(builder).await;
-    let reply = migrate_call(&serving.client(), false).await;
+    let serving = Serving::start(builder);
+    let reply = migrate_call(&serving, false).await;
     assert_eq!(reply.files.len(), 0);
     assert_eq!(files(dir.path()), before);
 }
@@ -665,18 +648,17 @@ async fn a_restore_through_the_server() {
     let dir = world_dir();
     write(dir.path(), "clients/global.toml", "echo_mode = \"hide\"\n");
     let (builder, _) = builder(dir.path(), &[ECHO_MODE]);
-    let serving = Serving::start(builder).await;
-    let client = serving.client();
-    migrate_call(&client, false).await;
+    let serving = Serving::start(builder);
+    migrate_call(&serving, false).await;
     assert_eq!(read(dir.path(), "clients/global.toml"), "echo = \"hide\"\n");
-    let reply = migrate_call(&client, true).await;
+    let reply = migrate_call(&serving, true).await;
     let paths: Vec<&str> = reply.files.iter().map(|file| file.path.as_str()).collect();
     assert_eq!(paths, ["clients/global.toml"]);
     assert_eq!(
         read(dir.path(), "clients/global.toml"),
         "echo_mode = \"hide\"\n"
     );
-    let config = laptop_config(&client).await;
+    let config = laptop_config(&serving).await;
     let notices: Vec<&str> = config
         .notices
         .iter()

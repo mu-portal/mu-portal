@@ -16,7 +16,7 @@ use mu_client::{
     SendAnswer, Sends, UnixTransport,
 };
 use mu_model::{Changed, NewLines, SendMode, Sent, WorldStatus};
-use mu_proto::{Hello, PORTAL_SERVICE_SERVICE_NAME, SubscribeRequest, SubscribeResponse};
+use mu_proto::{Hello, SubscribeRequest, SubscribeResponse, VIEW_SERVICE_SERVICE_NAME};
 use opentelemetry::KeyValue;
 use opentelemetry::trace::{SpanKind, Status};
 use opentelemetry_sdk::metrics::InMemoryMetricExporter;
@@ -243,7 +243,7 @@ fn a_send_makes_a_client_span() {
         server.client().send(&send).await
     });
     assert!(matches!(answer, SendAnswer::Taken(_)), "{answer:?}");
-    let span = memory.span("mu.v1.PortalService/Send");
+    let span = memory.span("mu.v1.PlayService/Send");
     let fields =
         ["mu.world", "rpc.system", "rpc.service", "rpc.method"].map(|key| attribute(&span, key));
     assert_eq!(
@@ -253,7 +253,7 @@ fn a_send_makes_a_client_span() {
             [
                 Some("alpha/aria".to_owned()),
                 Some("connect_rpc".to_owned()),
-                Some("mu.v1.PortalService".to_owned()),
+                Some("mu.v1.PlayService".to_owned()),
                 Some("Send".to_owned())
             ]
         )
@@ -267,7 +267,7 @@ fn a_refused_call_marks_its_span() {
         server.client().connect("zeta/zed").await.unwrap_err()
     });
     assert_eq!(error.code_name(), "not_found", "{error}");
-    let span = memory.span("mu.v1.PortalService/Connect");
+    let span = memory.span("mu.v1.PlayService/Connect");
     assert_eq!(failure_of(&span), (true, Some("not_found".to_owned())));
 }
 
@@ -287,7 +287,7 @@ fn a_refused_stream_marks_its_span() {
         "failed_precondition",
         "the server has no journal file"
     );
-    let span = memory.span("mu.v1.PortalService/BackupJournal");
+    let span = memory.span("mu.v1.ServerService/BackupJournal");
     assert_eq!(
         failure_of(&span),
         (true, Some("failed_precondition".to_owned()))
@@ -303,7 +303,7 @@ fn a_call_with_no_answer_marks_its_span() {
         client.list_worlds().await.unwrap_err()
     });
     assert_eq!(error, ClientError::NoAnswer { limit: SHORT_LIMIT });
-    let span = memory.span("mu.v1.PortalService/ListWorlds");
+    let span = memory.span("mu.v1.ViewService/ListWorlds");
     assert_eq!(
         failure_of(&span),
         (true, Some("deadline_exceeded".to_owned()))
@@ -444,8 +444,7 @@ fn refusing_server(socket: &Path, refusals: usize) -> JoinHandle<std::io::Result
             _ => Response::stream_ok(stream::iter([hello]).chain(stream::pending()).boxed()),
         })
     });
-    let router =
-        Router::new().route_server_stream(PORTAL_SERVICE_SERVICE_NAME, "Subscribe", handler);
+    let router = Router::new().route_server_stream(VIEW_SERVICE_SERVICE_NAME, "Subscribe", handler);
     let listener = UnixListener::bind(socket).unwrap();
     tokio::spawn(axum::serve(listener, router.into_axum_router()).into_future())
 }
@@ -609,7 +608,7 @@ fn an_added_world_marks_its_span() {
         };
         let _ = server.client().add_world(request).await;
     });
-    let span = memory.span("mu.v1.PortalService/AddWorld");
+    let span = memory.span("mu.v1.WorldService/AddWorld");
     assert_eq!(attribute(&span, "mu.world"), Some("beta/bryn".to_owned()));
 }
 
@@ -622,7 +621,7 @@ fn a_renamed_world_marks_its_span_with_the_old_id() {
             .rename_world("alpha/aria", "alpha/bryn")
             .await;
     });
-    let span = memory.span("mu.v1.PortalService/RenameWorld");
+    let span = memory.span("mu.v1.WorldService/RenameWorld");
     assert_eq!(attribute(&span, "mu.world"), Some("alpha/aria".to_owned()));
 }
 
@@ -637,7 +636,7 @@ fn an_edit_of_a_layout_with_a_world_marks_its_span() {
         };
         let _ = server.client().edit_layout(request).await;
     });
-    let span = memory.span("mu.v1.PortalService/EditLayout");
+    let span = memory.span("mu.v1.LayoutService/EditLayout");
     assert_eq!(attribute(&span, "mu.world"), Some("alpha/aria".to_owned()));
 }
 
@@ -651,7 +650,7 @@ fn an_edit_of_a_layout_with_no_world_has_no_world_in_its_span() {
         };
         let _ = server.client().edit_layout(request).await;
     });
-    let span = memory.span("mu.v1.PortalService/EditLayout");
+    let span = memory.span("mu.v1.LayoutService/EditLayout");
     assert_eq!(attribute(&span, "mu.world"), None);
 }
 
@@ -676,7 +675,7 @@ fn a_layout_entry_of_a_world_marks_its_span() {
     });
     let worlds = ["UseLayout", "SaveLayout"].map(|method| {
         attribute(
-            &memory.span(&format!("mu.v1.PortalService/{method}")),
+            &memory.span(&format!("mu.v1.LayoutService/{method}")),
             "mu.world",
         )
     });
@@ -695,7 +694,7 @@ fn a_layout_entry_of_a_game_has_no_world_in_its_span() {
             .use_layout("laptop", "default", Some("alpha"))
             .await;
     });
-    let span = memory.span("mu.v1.PortalService/UseLayout");
+    let span = memory.span("mu.v1.LayoutService/UseLayout");
     assert_eq!(attribute(&span, "mu.world"), None);
 }
 

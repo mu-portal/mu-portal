@@ -27,7 +27,7 @@ At the stop, each provider shuts down on a helper thread of its own, so a slow t
 
 | Name | Kind | Attributes |
 |---|---|---|
-| `mu.v1.PortalService/<method>` | span | `rpc.system`, `rpc.service`, `rpc.method`, `mu.world`, `rpc.connect_rpc.error_code`, `mu.search.examined`, `mu.search.matches`, `mu.search.indexed` |
+| `mu.v1.<service>/<method>` | span | `rpc.system`, `rpc.service`, `rpc.method`, `mu.listener`, `mu.scope`, `mu.world`, `rpc.connect_rpc.error_code`, `mu.search.examined`, `mu.search.matches`, `mu.search.indexed` |
 | `command` | span | `mu.world`, `mu.command`, `mu.origin`, `mu.depth` |
 | `world.connection` | span | `mu.world`, `mu.connection.end` |
 | `journal.migration` | span | `mu.journal.format.from`, `mu.journal.format.to` |
@@ -45,7 +45,7 @@ At the stop, each provider shuts down on a helper thread of its own, so a slow t
 | `mu.keepalive.sent` | sum | `mu.world` |
 | `mu.anti_idle.sent` | sum | `mu.world` |
 | `mu.world.state` | gauge | `mu.world`, `mu.world.state.name` |
-| `mu.v1.PortalService/<method>` of a client | span of the kind client | `rpc.system`, `rpc.service`, `rpc.method`, `mu.world`, `rpc.connect_rpc.error_code` |
+| `mu.v1.<service>/<method>` of a client | span of the kind client | `rpc.system`, `rpc.service`, `rpc.method`, `mu.world`, `rpc.connect_rpc.error_code` |
 | `transport.open` | span | `mu.transport` |
 | `mu.client.stream.losses` | sum | `mu.stream.end` |
 | `mu.client.calls.no_answer` | sum | `rpc.method` |
@@ -60,13 +60,17 @@ For each migration or restore of the configuration files that writes, the server
 
 For each fetch of a picture from a host, the server makes one `image.fetch` span and adds 1 to `mu.image.fetches`. `mu.image.result` is `ok`, `blocked` for an address that is not public, `redirects`, `status`, `too-large`, `too-slow`, `not-a-picture`, `too-many-pixels` or `failed`. Each result but `ok` sets the status `ERROR`. A picture that the server keeps makes no span, and neither does a fetch that a limit of the server stops before it starts. The span and the metric hold no URL and no host, because another player can write them.
 
-`mu-client` makes the two spans of a client, `mu.client.stream.losses` and `mu.client.calls.no_answer`. The span of a call of a client has the name and the attributes of the span of the server for the same call. A call with no answer in time sets `rpc.connect_rpc.error_code` to `deadline_exceeded`. The span of a call that gives a stream ends at the first message, because the server sends a refusal as that message. `mu.transport` is the name of the transport, such as `unix`. `mu.stream.end` is `ended` for an event stream that the server ended with no error, and else `failed`.
+`mu-client` makes the two spans of a client, `mu.client.stream.losses` and `mu.client.calls.no_answer`. The span of a call of a client has the name and the attributes of the span of the server for the same call. It has no `mu.listener` and no `mu.scope`, because only the server knows them. A call with no answer in time sets `rpc.connect_rpc.error_code` to `deadline_exceeded`. The span of a call that gives a stream ends at the first message, because the server sends a refusal as that message. `mu.transport` is the name of the transport, such as `unix`. `mu.stream.end` is `ended` for an event stream that the server ended with no error, and else `failed`.
 
 `mu-model` makes the last two names, for the changes that a client gets from its core. `mu.change` is `lines` for new lines, and `parts` for a change of another part of the screen. `mu.client.listener.duration` is the time in milliseconds that the client took for one change. These names are on the path of each line, so they are metrics and no span.
 
 Only the server starts the export today, so no process of a client exports the names of `mu-client` and `mu-model` yet.
 
-An API span has `mu.world` only for a call that names a world. The span of a command is a child of the span of its caller. A request to a world carries the span of its caller across the queue of the world. A failed API call sets the status `ERROR` on its span, and `rpc.connect_rpc.error_code` to the name of its Connect error code. The message of the error stays out.
+An API span has `mu.world` only for a call that names a world. The span of a command is a child of the span of its caller. A request to a world carries the span of its caller across the queue of the world. If the handler of an API call or the check of its scope returns an error, the span has the status `ERROR`, and `rpc.connect_rpc.error_code` has the name of the Connect error code. A call that fails outside them, such as at the deadline of its client, has no error on its span. The message of the error stays out.
+
+`<service>` is the service of the call, such as `PlayService`. `mu.listener` is the listener that the call came through, and for the Unix socket it is `unix`. `mu.scope` is the scope of the caller: `read`, `play` or `owner`. The decision [API access](/decisions/api-access/) states the services and the scopes.
+
+If the scope of a caller is too low for a call, the server refuses the call before it reads the body. The call still leaves its span, with the error code `permission_denied` and with no `mu.world`, because the world is in the body. The server also writes one warning to its log. The warning names the service, the method, the listener and the scope, and it holds no value of the request.
 
 Only the span of the call `SearchLines` has the three `mu.search` fields. `mu.search.examined` is the count of the lines that the call examined. `mu.search.matches` is the count of the lines of its reply. `mu.search.indexed` is true when the index of the journal file gave the lines to examine. The query stays out.
 

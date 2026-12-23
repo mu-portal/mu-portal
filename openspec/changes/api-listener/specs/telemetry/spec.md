@@ -39,7 +39,7 @@ WHEN the server refuses a call because the scope of its caller is too low, the s
 ## MODIFIED Requirements
 
 ### Requirement: A span for each API call
-The server SHALL make one span for each call of the API, named `mu.v1.<service>/<method>`. It SHALL carry `rpc.system` (`connect_rpc`), `rpc.service` and `rpc.method`. An allowed call that names a world SHALL carry `mu.world`. A call that fails SHALL have the status `error`, and SHALL carry `rpc.connect_rpc.error_code` with the name of its Connect error code. The span of `Subscribe` SHALL cover the call up to the return of its stream. It SHALL NOT cover the life of the stream.
+The server SHALL make one span for each call that reaches its handler, or that it refuses for its scope or its missing caller. Its name SHALL be `mu.v1.<service>/<method>`. It SHALL carry `rpc.system`, `rpc.service` and `rpc.method`. If an allowed call names a world, it SHALL carry `mu.world`. If the handler or the check returns an error, it SHALL have the status `error` and `rpc.connect_rpc.error_code`. The span of a call that gives a stream SHALL end when the call returns the stream.
 
 #### Scenario: The span of a Send
 - **GIVEN** a server with the fake world `alpha/aria` that exports to a fake collector
@@ -59,7 +59,7 @@ The server SHALL make one span for each call of the API, named `mu.v1.<service>/
 - **AND** that span has `rpc.connect_rpc.error_code` equal to `not_found`
 
 ### Requirement: A span for each command of a world
-The server SHALL make one span named `command` for each command that a world handles. It SHALL carry `mu.world`, `mu.command`, `mu.origin` and `mu.depth`. The values of `mu.command` SHALL be `send`, `connect`, `disconnect`, `login`, `echo` and `emit`. The values of `mu.origin` SHALL be `player`, `script` and `system`. The span of a command from the API SHALL be a child of the span of that call. The span of a command that fails SHALL have the status `error`.
+The server SHALL make one span named `command` for each command that a world handles. It SHALL carry `mu.world`, `mu.command`, `mu.origin` and `mu.depth`. The values of `mu.command` SHALL be `send`, `connect`, `disconnect`, `login`, `refresh-player-names`, `echo`, `typed` and `emit`. The values of `mu.origin` SHALL be `player`, `script` and `system`. The span of a command from the API SHALL be a child of the span of that call. The span of a command that fails SHALL have the status `error`.
 
 #### Scenario: A command under its call
 - **GIVEN** a server with the fake world `alpha/aria` that exports to a fake collector
@@ -82,7 +82,7 @@ The span of the call `SearchLines` SHALL carry `mu.search.examined`, the count o
 
 #### Scenario: The span of a search
 - **GIVEN** a server with `--journal-file <dir>/j.db` and the fake world `alpha/aria` exports to a fake collector, and a client called `Send` for `alpha/aria` with the text `say marker-5`
-- **WHEN** a client calls `SearchLines` for `alpha/aria` with the query `marker-5`, and the server gets SIGTERM
+- **WHEN** a client calls `SearchLines` for `alpha/aria` with the query `marker-5` and the kind `LINE_KIND_SENT`, and the server gets SIGTERM
 - **THEN** the collector got a span named `mu.v1.ViewService/SearchLines` with `mu.world` equal to `alpha/aria`
 - **AND** that span has `mu.search.matches` equal to 1 and `mu.search.indexed` equal to true
 

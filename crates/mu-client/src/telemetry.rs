@@ -1,16 +1,15 @@
 //! The spans of the calls of the client. A span field never holds the text of a send or the
 //! message of an error.
 
-use connectrpc::ConnectError;
-use mu_proto as proto;
+use connectrpc::{ConnectError, Spec};
 use tracing::{Instrument as _, Span};
 
 use crate::ClientError;
 
-/// The span of the kind client of one call of `method`, with `world` if the call names one. It
-/// has the name and the attributes of the span of the server for the same call.
-pub(crate) fn call_span(method: &'static str, world: Option<&str>) -> Span {
-    let service = proto::PORTAL_SERVICE_SERVICE_NAME;
+/// The span of the kind client of one call of the method of `spec`, with `world` if the call
+/// names one. It has the name of the span of the server for the same call.
+pub(crate) fn call_span(spec: Spec, world: Option<&str>) -> Span {
+    let (service, method) = (spec.service(), spec.method());
     let span = tracing::info_span!(
         "rpc",
         otel.name = format!("{service}/{method}"),
@@ -90,12 +89,12 @@ impl<S> Opened<S> {
     }
 }
 
-/// The open of the stream of `method`, in the span of the call.
+/// The open of the stream of the method of `spec`, in the span of the call.
 pub(crate) async fn opened<S>(
-    method: &'static str,
+    spec: Spec,
     open: impl Future<Output = Result<S, ConnectError>>,
 ) -> Result<Opened<S>, ClientError> {
-    let span = call_span(method, None);
+    let span = call_span(spec, None);
     let result = open
         .instrument(span.clone())
         .await

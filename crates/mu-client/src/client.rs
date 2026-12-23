@@ -5,8 +5,8 @@ use std::sync::Arc;
 use std::task::{Context, Poll};
 use std::time::Duration;
 
-use connectrpc::ConnectError;
 use connectrpc::client::{ClientConfig, Http2Connection, ServerStream, SharedHttp2Connection};
+use connectrpc::{ConnectError, Spec};
 use futures::Stream;
 use futures::future::BoxFuture;
 use hyper_util::rt::TokioIo;
@@ -37,12 +37,22 @@ pub(crate) type Backups = ServerStream<
     proto::__buffa::view::BackupJournalResponseView<'static>,
 >;
 
-/// The client of one server, over an [`ApiTransport`].
+/// The client of one server, over an [`ApiTransport`]. Its copies share one connection.
 #[derive(Clone)]
 pub struct PortalClient {
-    pub(crate) inner: proto::PortalServiceClient<Transport>,
+    pub(crate) services: Arc<Services>,
     /// The time limit of each call that gives one answer, or none.
     limit: Option<Duration>,
+}
+
+/// One client for each service of the API, over one connection.
+pub(crate) struct Services {
+    pub(crate) view: proto::ViewServiceClient<Transport>,
+    play: proto::PlayServiceClient<Transport>,
+    layout: proto::LayoutServiceClient<Transport>,
+    world: proto::WorldServiceClient<Transport>,
+    secret: proto::SecretServiceClient<Transport>,
+    server: proto::ServerServiceClient<Transport>,
 }
 
 /// What a save of a layout says about the change that it saves.
@@ -70,8 +80,17 @@ impl PortalClient {
         let connector = Connector(Arc::new(transport));
         let connection =
             Http2Connection::lazy_with_connector(connector, authority.clone()).shared(1024);
+        let config = ClientConfig::new(authority);
+        let services = Services {
+            view: proto::ViewServiceClient::new(connection.clone(), config.clone()),
+            play: proto::PlayServiceClient::new(connection.clone(), config.clone()),
+            layout: proto::LayoutServiceClient::new(connection.clone(), config.clone()),
+            world: proto::WorldServiceClient::new(connection.clone(), config.clone()),
+            secret: proto::SecretServiceClient::new(connection.clone(), config.clone()),
+            server: proto::ServerServiceClient::new(connection, config),
+        };
         Self {
-            inner: proto::PortalServiceClient::new(connection, ClientConfig::new(authority)),
+            services: Arc::new(services),
             limit: Some(CALL_LIMIT),
         }
     }
@@ -105,11 +124,11 @@ impl PortalClient {
     /// Runs one call that gives one answer, under the limit of the client.
     async fn call<T>(
         &self,
-        method: &'static str,
+        spec: Spec,
         world: Option<&str>,
         call: impl Future<Output = Result<T, ConnectError>>,
     ) -> Result<T, ClientError> {
-        let span = call_span(method, world);
+        let span = call_span(spec, world);
         // The future of a call is large, so it goes in a box.
         let call = Box::pin(call.instrument(span.clone()));
         let result = match self.limit {
@@ -119,7 +138,7 @@ impl PortalClient {
             None => call.await.map_err(ClientError::from),
         };
         if matches!(result, Err(ClientError::NoAnswer { .. })) {
-            no_answer(method);
+            no_answer(spec.method());
         }
         ended(&span, result)
     }
@@ -142,9 +161,9 @@ impl PortalClient {
         let request = proto::GetServerStatusRequest::default();
         Ok(self
             .call(
-                "GetServerStatus",
+                proto::VIEW_SERVICE_GET_SERVER_STATUS_SPEC,
                 None,
-                self.inner.get_server_status(request),
+                self.services.view.get_server_status(request),
             )
             .await?
             .into_owned())
@@ -161,7 +180,11 @@ impl PortalClient {
             ..Default::default()
         };
         Ok(self
-            .call("StopServer", None, self.inner.stop_server(request))
+            .call(
+                proto::SERVER_SERVICE_STOP_SERVER_SPEC,
+                None,
+                self.services.server.stop_server(request),
+            )
             .await?
             .into_owned())
     }
@@ -180,7 +203,11 @@ impl PortalClient {
             ..Default::default()
         };
         Ok(self
-            .call("RestartServer", None, self.inner.restart_server(request))
+            .call(
+                proto::SERVER_SERVICE_RESTART_SERVER_SPEC,
+                None,
+                self.services.server.restart_server(request),
+            )
             .await?
             .into_owned())
     }
@@ -199,7 +226,11 @@ impl PortalClient {
     async fn list(&self) -> Result<proto::ListWorldsResponse, ClientError> {
         let request = proto::ListWorldsRequest::default();
         let reply = self
-            .call("ListWorlds", None, self.inner.list_worlds(request))
+            .call(
+                proto::VIEW_SERVICE_LIST_WORLDS_SPEC,
+                None,
+                self.services.view.list_worlds(request),
+            )
             .await?;
         Ok(reply.into_owned())
     }
@@ -213,7 +244,11 @@ impl PortalClient {
             ..Default::default()
         };
         match self
-            .call("Send", Some(send.world()), self.inner.send(request))
+            .call(
+                proto::PLAY_SERVICE_SEND_SPEC,
+                Some(send.world()),
+                self.services.play.send(request),
+            )
             .await
         {
             Ok(reply) => SendAnswer::Taken(reply.into_owned().seq),
@@ -235,7 +270,11 @@ impl PortalClient {
             ..Default::default()
         };
         let reply = self
-            .call("RecordTyped", Some(world), self.inner.record_typed(request))
+            .call(
+                proto::PLAY_SERVICE_RECORD_TYPED_SPEC,
+                Some(world),
+                self.services.play.record_typed(request),
+            )
             .await?;
         Ok(reply.into_owned().seq)
     }
@@ -250,8 +289,12 @@ impl PortalClient {
             world: world.to_owned(),
             ..Default::default()
         };
-        self.call("Connect", Some(world), self.inner.connect(request))
-            .await?;
+        self.call(
+            proto::PLAY_SERVICE_CONNECT_SPEC,
+            Some(world),
+            self.services.play.connect(request),
+        )
+        .await?;
         Ok(())
     }
 
@@ -266,9 +309,9 @@ impl PortalClient {
             ..Default::default()
         };
         self.call(
-            "RefreshPlayerNames",
+            proto::PLAY_SERVICE_REFRESH_PLAYER_NAMES_SPEC,
             Some(world),
-            self.inner.refresh_player_names(request),
+            self.services.play.refresh_player_names(request),
         )
         .await?;
         Ok(())
@@ -291,7 +334,11 @@ impl PortalClient {
             ..Default::default()
         };
         let reply = self
-            .call("GetImage", None, self.inner.get_image(request))
+            .call(
+                proto::VIEW_SERVICE_GET_IMAGE_SPEC,
+                None,
+                self.services.view.get_image(request),
+            )
             .await?
             .into_owned();
         Ok(match reply.result {
@@ -317,9 +364,9 @@ impl PortalClient {
         let world = (!request.world.is_empty()).then(|| request.world.clone());
         let reply = self
             .call(
-                "SearchLines",
+                proto::VIEW_SERVICE_SEARCH_LINES_SPEC,
                 world.as_deref(),
-                self.inner.search_lines(request),
+                self.services.view.search_lines(request),
             )
             .await?;
         Ok(reply.into_owned())
@@ -335,8 +382,12 @@ impl PortalClient {
             world: world.to_owned(),
             ..Default::default()
         };
-        self.call("Disconnect", Some(world), self.inner.disconnect(request))
-            .await?;
+        self.call(
+            proto::PLAY_SERVICE_DISCONNECT_SPEC,
+            Some(world),
+            self.services.play.disconnect(request),
+        )
+        .await?;
         Ok(())
     }
 
@@ -359,9 +410,9 @@ impl PortalClient {
         };
         Ok(self
             .call(
-                "GetClientConfig",
+                proto::VIEW_SERVICE_GET_CLIENT_CONFIG_SPEC,
                 None,
-                self.inner.get_client_config(request),
+                self.services.view.get_client_config(request),
             )
             .await?
             .into_owned())
@@ -375,7 +426,11 @@ impl PortalClient {
     pub async fn reload_config(&self) -> Result<proto::ReloadConfigResponse, ClientError> {
         let request = proto::ReloadConfigRequest::default();
         Ok(self
-            .call("ReloadConfig", None, self.inner.reload_config(request))
+            .call(
+                proto::PLAY_SERVICE_RELOAD_CONFIG_SPEC,
+                None,
+                self.services.play.reload_config(request),
+            )
             .await?
             .into_owned())
     }
@@ -395,7 +450,11 @@ impl PortalClient {
             ..Default::default()
         };
         Ok(self
-            .call("MigrateConfig", None, self.inner.migrate_config(request))
+            .call(
+                proto::SERVER_SERVICE_MIGRATE_CONFIG_SPEC,
+                None,
+                self.services.server.migrate_config(request),
+            )
             .await?
             .into_owned())
     }
@@ -411,7 +470,11 @@ impl PortalClient {
     ) -> Result<proto::AddWorldResponse, ClientError> {
         let world = request.world.clone();
         Ok(self
-            .call("AddWorld", Some(&world), self.inner.add_world(request))
+            .call(
+                proto::WORLD_SERVICE_ADD_WORLD_SPEC,
+                Some(&world),
+                self.services.world.add_world(request),
+            )
             .await?
             .into_owned())
     }
@@ -431,7 +494,11 @@ impl PortalClient {
             ..Default::default()
         };
         Ok(self
-            .call("RemoveWorld", Some(world), self.inner.remove_world(request))
+            .call(
+                proto::WORLD_SERVICE_REMOVE_WORLD_SPEC,
+                Some(world),
+                self.services.world.remove_world(request),
+            )
             .await?
             .into_owned())
     }
@@ -452,7 +519,11 @@ impl PortalClient {
             ..Default::default()
         };
         Ok(self
-            .call("RenameWorld", Some(world), self.inner.rename_world(request))
+            .call(
+                proto::WORLD_SERVICE_RENAME_WORLD_SPEC,
+                Some(world),
+                self.services.world.rename_world(request),
+            )
             .await?
             .into_owned())
     }
@@ -473,9 +544,9 @@ impl PortalClient {
         };
         Ok(self
             .call(
-                "GetSecretStore",
+                proto::SECRET_SERVICE_GET_SECRET_STORE_SPEC,
                 world,
-                self.inner.get_secret_store(request),
+                self.services.secret.get_secret_store(request),
             )
             .await?
             .into_owned())
@@ -498,9 +569,9 @@ impl PortalClient {
         };
         Ok(self
             .call(
-                "SetWorldPassword",
+                proto::SECRET_SERVICE_SET_WORLD_PASSWORD_SPEC,
                 Some(world),
-                self.inner.set_world_password(request),
+                self.services.secret.set_world_password(request),
             )
             .await?
             .into_owned())
@@ -523,9 +594,9 @@ impl PortalClient {
         };
         Ok(self
             .call(
-                "SetServerSecret",
+                proto::SECRET_SERVICE_SET_SERVER_SECRET_SPEC,
                 None,
-                self.inner.set_server_secret(request),
+                self.services.secret.set_server_secret(request),
             )
             .await?
             .into_owned())
@@ -542,9 +613,9 @@ impl PortalClient {
         let request = proto::ListServerSecretsRequest::default();
         Ok(self
             .call(
-                "ListServerSecrets",
+                proto::SECRET_SERVICE_LIST_SERVER_SECRETS_SPEC,
                 None,
-                self.inner.list_server_secrets(request),
+                self.services.secret.list_server_secrets(request),
             )
             .await?
             .into_owned())
@@ -565,9 +636,9 @@ impl PortalClient {
         };
         Ok(self
             .call(
-                "RemoveServerSecret",
+                proto::SECRET_SERVICE_REMOVE_SERVER_SECRET_SPEC,
                 None,
-                self.inner.remove_server_secret(request),
+                self.services.secret.remove_server_secret(request),
             )
             .await?
             .into_owned())
@@ -587,7 +658,11 @@ impl PortalClient {
             ..Default::default()
         };
         Ok(self
-            .call("CheckSecret", None, self.inner.check_secret(request))
+            .call(
+                proto::SECRET_SERVICE_CHECK_SECRET_SPEC,
+                None,
+                self.services.secret.check_secret(request),
+            )
             .await?
             .into_owned())
     }
@@ -600,7 +675,11 @@ impl PortalClient {
     pub async fn list_layouts(&self) -> Result<proto::ListLayoutsResponse, ClientError> {
         let request = proto::ListLayoutsRequest::default();
         Ok(self
-            .call("ListLayouts", None, self.inner.list_layouts(request))
+            .call(
+                proto::VIEW_SERVICE_LIST_LAYOUTS_SPEC,
+                None,
+                self.services.view.list_layouts(request),
+            )
             .await?
             .into_owned())
     }
@@ -623,7 +702,11 @@ impl PortalClient {
             ..Default::default()
         };
         Ok(self
-            .call("DescribeLayout", None, self.inner.describe_layout(request))
+            .call(
+                proto::VIEW_SERVICE_DESCRIBE_LAYOUT_SPEC,
+                None,
+                self.services.view.describe_layout(request),
+            )
             .await?
             .into_owned())
     }
@@ -659,11 +742,14 @@ impl PortalClient {
         // A `ClientError` holds no detail, so the call reads the detail of the error first.
         let mut conflict = None;
         let call = async {
-            let answer = self.inner.save_layout(request).await;
+            let answer = self.services.layout.save_layout(request).await;
             conflict = answer.as_ref().err().and_then(SaveError::conflict);
             answer
         };
-        match self.call("SaveLayout", world_of(key), call).await {
+        match self
+            .call(proto::LAYOUT_SERVICE_SAVE_LAYOUT_SPEC, world_of(key), call)
+            .await
+        {
             Ok(reply) => Ok(LayoutVersion::named(reply.into_owned().version)),
             Err(error) => Err(conflict.unwrap_or(SaveError::Call(error))),
         }
@@ -687,8 +773,12 @@ impl PortalClient {
             key: key.unwrap_or_default().to_owned(),
             ..Default::default()
         };
-        self.call("UseLayout", world_of(key), self.inner.use_layout(request))
-            .await?;
+        self.call(
+            proto::LAYOUT_SERVICE_USE_LAYOUT_SPEC,
+            world_of(key),
+            self.services.layout.use_layout(request),
+        )
+        .await?;
         Ok(())
     }
 
@@ -704,7 +794,11 @@ impl PortalClient {
         let world = request.world.clone();
         let world = (!world.is_empty()).then_some(world.as_str());
         Ok(self
-            .call("EditLayout", world, self.inner.edit_layout(request))
+            .call(
+                proto::LAYOUT_SERVICE_EDIT_LAYOUT_SPEC,
+                world,
+                self.services.layout.edit_layout(request),
+            )
             .await?
             .into_owned())
     }
@@ -717,8 +811,10 @@ impl PortalClient {
     /// A [`ClientError`] if the call fails.
     pub async fn watch_config(&self) -> Result<HashStream, ClientError> {
         let request = proto::WatchConfigRequest::default();
-        let open = self.inner.watch_config(request);
-        Ok(HashStream(opened("WatchConfig", open).await?))
+        let open = self.services.view.watch_config(request);
+        Ok(HashStream(
+            opened(proto::VIEW_SERVICE_WATCH_CONFIG_SPEC, open).await?,
+        ))
     }
 
     /// The stream of a backup of the journal file: the header, then the stored events. A refusal
@@ -730,8 +826,10 @@ impl PortalClient {
     /// A [`ClientError`] if the stream does not open.
     pub async fn backup_journal(&self) -> Result<BackupStream, ClientError> {
         let request = proto::BackupJournalRequest::default();
-        let open = self.inner.backup_journal(request);
-        Ok(BackupStream(opened("BackupJournal", open).await?))
+        let open = self.services.server.backup_journal(request);
+        Ok(BackupStream(
+            opened(proto::SERVER_SERVICE_BACKUP_JOURNAL_SPEC, open).await?,
+        ))
     }
 
     /// Sends a backup to the server, which puts it in the place of its journal. `requests`
@@ -746,7 +844,11 @@ impl PortalClient {
         requests: impl Stream<Item = proto::RestoreJournalRequest> + Send + 'static,
     ) -> Result<proto::RestoreJournalResponse, ClientError> {
         Ok(self
-            .call("RestoreJournal", None, self.inner.restore_journal(requests))
+            .call(
+                proto::SERVER_SERVICE_RESTORE_JOURNAL_SPEC,
+                None,
+                self.services.server.restore_journal(requests),
+            )
             .await?
             .into_owned())
     }
@@ -761,8 +863,10 @@ impl PortalClient {
             from_seq,
             ..Default::default()
         };
-        let open = self.inner.subscribe(request);
-        Ok(EventStream(opened("Subscribe", open).await?))
+        let open = self.services.view.subscribe(request);
+        Ok(EventStream(
+            opened(proto::VIEW_SERVICE_SUBSCRIBE_SPEC, open).await?,
+        ))
     }
 }
 

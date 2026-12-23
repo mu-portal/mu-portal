@@ -1,10 +1,9 @@
 //! The call `GetImage`, over a real Connect route.
 
 use connectrpc::ErrorCode;
-use connectrpc::client::{ClientConfig, Http2Connection, SharedHttp2Connection};
+use connectrpc::client::SharedHttp2Connection;
 use mu_config::stream::Streams;
-use mu_core::world::DirSnapshot;
-use mu_core::{ImagesMode, Journal, MemoryJournal, NewEvent, Portal, ResolvedWorld, WorldSetup};
+use mu_core::{ImagesMode, NewEvent};
 use mu_fake_server::{Script, ScriptedGame, Step};
 use mu_proto as proto;
 use proto::__buffa::oneof::get_image_response::Result as Answer;
@@ -13,35 +12,13 @@ use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 use tokio::net::TcpListener;
 
 use super::*;
-use crate::secrets::SecretRouter;
-use crate::service::Shown;
-use crate::{Control, Identity, Opened, PortalApi, Store as ConfigStore, WorldRecipe};
+use crate::access::Scope;
+use crate::test_api::{Parts, TestApi, line};
 
-/// A served API on a journal of `alpha/aria`.
+/// A served API whose callers have the scope `read`.
 struct Api {
-    client: proto::PortalServiceClient<SharedHttp2Connection>,
-    journal: Arc<MemoryJournal>,
-    _dir: TempDir,
-    stop: watch::Sender<bool>,
-    task: JoinHandle<()>,
-}
-
-impl Drop for Api {
-    fn drop(&mut self) {
-        self.task.abort();
-    }
-}
-
-/// A line of the game with `text`.
-fn line(text: &str) -> NewEvent {
-    NewEvent {
-        world: aria(),
-        kind: EventKind::Line,
-        source: Source::Game,
-        text: text.to_owned(),
-        depth: 0,
-        streams: Streams::main(),
-    }
+    served: TestApi,
+    client: proto::ViewServiceClient<SharedHttp2Connection>,
 }
 
 impl Api {
@@ -52,66 +29,14 @@ impl Api {
     }
 
     fn with_mode(images: Images, limit: usize, mode: ImagesMode) -> Self {
-        let journal = Arc::new(MemoryJournal::with_limit(16, limit).unwrap());
-        let world = ResolvedWorld {
-            images: mode,
-            ..ResolvedWorld::with_default_login(aria(), "env:UNUSED".parse().unwrap())
-        };
-        let portal = Portal::start(
-            Arc::clone(&journal) as Arc<dyn Journal>,
-            vec![WorldSetup::without_transport(world)],
-            Vec::new(),
-        );
-        let Opened { store, .. } = ConfigStore::open(
-            None,
-            DirSnapshot::default(),
-            Box::new(|_| Ok(())),
-            Box::new(|_| {}),
-        )
-        .unwrap();
-        let recipe = WorldRecipe::new(Arc::new(SecretRouter::env_only()));
-        let identity = Identity {
-            version: "test".to_owned(),
-            binary_size: 0,
-            binary_modified_ns: 0,
-        };
-        let (stop, stopping) = watch::channel(false);
-        let api = PortalApi::new(
-            portal,
-            "id".to_owned(),
-            stopping,
-            Arc::new(store),
-            Arc::new(recipe),
-            Shown {
-                config_dir: None,
-                journal: "memory".to_owned(),
-            },
-            Arc::new(Control::new(
-                identity,
-                Box::new(|| Box::pin(async { Ok(()) })),
-            )),
-        )
-        .with_images(images);
-        let dir = tempfile::tempdir().unwrap();
-        let socket = dir.path().join("s.sock");
-        let listener = tokio::net::UnixListener::bind(&socket).unwrap();
-        let task = tokio::spawn(async move {
-            axum::serve(listener, api.router()).await.unwrap();
-        });
-        let authority = axum::http::Uri::from_static("http://localhost");
-        let connection = Http2Connection::lazy_unix(&socket, authority.clone()).shared(16);
-        Self {
-            client: proto::PortalServiceClient::new(connection, ClientConfig::new(authority)),
-            journal,
-            _dir: dir,
-            stop,
-            task,
-        }
+        let served = TestApi::serve(Parts::new(mode, limit), images, Some(Scope::Read));
+        let client = served.client(proto::ViewServiceClient::new);
+        Self { served, client }
     }
 
     /// Records `event`, and gives its number.
     fn record(&self, event: &NewEvent) -> u64 {
-        self.journal.append(event).unwrap().seq.0
+        self.served.record(event)
     }
 
     async fn call(&self, seq: u64, url: &str) -> Result<Answer, ErrorCode> {
@@ -484,7 +409,7 @@ async fn a_stop_of_the_server_ends_a_call() {
     let call = api.call(api.record(&line(&url)), &url);
     let stop = async {
         host.got(1).await;
-        api.stop.send_replace(true);
+        api.served.stop.send_replace(true);
     };
     // Less than the 20 seconds of a fetch.
     let (answer, ()) =

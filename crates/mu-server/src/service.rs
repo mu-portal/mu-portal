@@ -1,12 +1,12 @@
-//! The `PortalService` of the schema over the `Portal` of the engine.
+//! The six services of the schema over the `Portal` of the engine.
 
 use std::future::{Future, Ready, ready};
 use std::sync::Arc;
 
 use buffa::MessageName as _;
 use connectrpc::{
-    ConnectError, ErrorDetail, RequestContext, Response, Router, ServiceRequest, ServiceResult,
-    ServiceStream,
+    ConnectError, ConnectRpcService, ErrorDetail, RequestContext, Response, Router, ServiceRequest,
+    ServiceResult, ServiceStream, Spec,
 };
 use futures::StreamExt as _;
 use mu_config::matching::Query;
@@ -16,10 +16,10 @@ use mu_core::{
 };
 use mu_proto as proto;
 use proto::__buffa::oneof::subscribe_response::Message;
-use proto::PortalServiceExt as _;
 use tokio::sync::watch;
 use tracing::{Instrument as _, Span};
 
+use crate::access::{Access, Caller};
 use crate::backup;
 use crate::control::{Answer, Busy, Control, up_worlds};
 use crate::convert;
@@ -151,9 +151,22 @@ impl PortalApi {
         up_worlds(&worlds)
     }
 
-    /// The axum router of the API.
+    /// The axum router of the API. It checks the scope of the caller before each call, so a
+    /// request from a listener that gives no caller is refused.
     pub fn router(self) -> axum::Router {
-        Arc::new(self).register(Router::new()).into_axum_router()
+        let service =
+            ConnectRpcService::new(Arc::new(self).calls()).with_interceptor(Access::new());
+        axum::Router::new().fallback_service(service)
+    }
+
+    /// The calls of the six services.
+    pub(crate) fn calls(self: Arc<Self>) -> Router {
+        let router = proto::ViewServiceExt::register(Arc::clone(&self), Router::new());
+        let router = proto::PlayServiceExt::register(Arc::clone(&self), router);
+        let router = proto::LayoutServiceExt::register(Arc::clone(&self), router);
+        let router = proto::WorldServiceExt::register(Arc::clone(&self), router);
+        let router = proto::SecretServiceExt::register(Arc::clone(&self), router);
+        proto::ServerServiceExt::register(self, router)
     }
 }
 
@@ -594,18 +607,20 @@ fn refused(answer: Answer) -> (Vec<String>, Option<String>) {
     }
 }
 
-/// The span of one call of `method`. The caller records `mu.world` and the status where they
-/// apply, and a search records its two counts and whether it read the index. A span drops a field that this function does
-/// not declare. A failed call also records the name of its Connect error code, never its
-/// message.
-fn call_span(method: &'static str) -> Span {
-    let service = proto::PORTAL_SERVICE_SERVICE_NAME;
+/// The span of one call of the method of `spec` by `caller`. The handler records `mu.world`, and a
+/// search records its two counts and whether it read the index. [`failed`] records the status and
+/// the name of the Connect error code of a failed or refused call, never its message. A span drops
+/// a field that this function does not declare.
+pub(crate) fn call_span(spec: Spec, caller: Option<Caller>) -> Span {
+    let (service, method) = (spec.service(), spec.method());
     tracing::info_span!(
         "rpc",
         otel.name = format!("{service}/{method}"),
         rpc.system = "connect_rpc",
         rpc.service = service,
         rpc.method = method,
+        mu.listener = caller.map(Caller::listener),
+        mu.scope = caller.map(Caller::scope),
         mu.world = tracing::field::Empty,
         mu.search.examined = tracing::field::Empty,
         mu.search.matches = tracing::field::Empty,
@@ -615,8 +630,15 @@ fn call_span(method: &'static str) -> Span {
     )
 }
 
+/// The span of the call of `ctx`. The router of the API gives each call its `Spec`.
+fn span_of(ctx: &RequestContext) -> Span {
+    let caller = Caller::of(ctx.extensions());
+    ctx.spec()
+        .map_or_else(Span::none, |spec| call_span(spec, caller))
+}
+
 /// Marks `span` as failed with `error`.
-fn failed(span: &Span, error: &ConnectError) {
+pub(crate) fn failed(span: &Span, error: &ConnectError) {
     span.record("otel.status_code", "ERROR");
     span.record("rpc.connect_rpc.error_code", error.code.as_str());
 }
@@ -629,12 +651,12 @@ fn ended<T>(span: &Span, result: ServiceResult<T>) -> ServiceResult<T> {
     result
 }
 
-/// Runs `call` in the span of one call of `method`.
+/// Runs `call` in the span of the call of `ctx`.
 async fn traced<T>(
-    method: &'static str,
+    ctx: &RequestContext,
     call: impl Future<Output = ServiceResult<T>>,
 ) -> ServiceResult<T> {
-    let span = call_span(method);
+    let span = span_of(ctx);
     let result = call.instrument(span.clone()).await;
     ended(&span, result)
 }
@@ -845,6 +867,14 @@ fn change_of(change: Option<EditChange>) -> Result<Change, ConnectError> {
     }
 }
 
+/// Records the world `text` in the current span. A text that is no world id, such as the name of a
+/// game, records nothing.
+fn mark_world(text: &str) {
+    if let Ok(world) = text.parse::<WorldId>() {
+        Span::current().record("mu.world", tracing::field::display(&world));
+    }
+}
+
 /// The world of a request, recorded in the current span.
 fn named_world(text: &str) -> Result<WorldId, ConnectError> {
     let world = world(text)?;
@@ -994,13 +1024,13 @@ fn search_page(
     refining_impl_trait_reachable,
     reason = "connectrpc generates `impl Encodable` returns; the concrete messages implement it"
 )]
-impl proto::PortalService for PortalApi {
+impl proto::ViewService for PortalApi {
     fn get_server_status(
         &self,
-        _ctx: RequestContext,
+        ctx: RequestContext,
         _request: ServiceRequest<'_, proto::GetServerStatusRequest>,
     ) -> Ready<ServiceResult<proto::GetServerStatusResponse>> {
-        let span = call_span("GetServerStatus");
+        let span = span_of(&ctx);
         let _entered = span.enter();
         let identity = self.control.identity();
         ready(Response::ok(proto::GetServerStatusResponse {
@@ -1014,54 +1044,13 @@ impl proto::PortalService for PortalApi {
         }))
     }
 
-    async fn stop_server(
-        &self,
-        _ctx: RequestContext,
-        request: ServiceRequest<'_, proto::StopServerRequest>,
-    ) -> ServiceResult<proto::StopServerResponse> {
-        traced("StopServer", async {
-            let answer = self
-                .control
-                .stop(request.force, || self.up())
-                .map_err(busy)?;
-            let (live_worlds, _) = refused(answer);
-            Response::ok(proto::StopServerResponse {
-                live_worlds,
-                ..Default::default()
-            })
-        })
-        .await
-    }
-
-    async fn restart_server(
-        &self,
-        _ctx: RequestContext,
-        request: ServiceRequest<'_, proto::RestartServerRequest>,
-    ) -> ServiceResult<proto::RestartServerResponse> {
-        let force = request.force;
-        traced("RestartServer", async {
-            let answer = self
-                .control
-                .restart(force, || self.up())
-                .await
-                .map_err(busy)?;
-            let (live_worlds, check_failure) = refused(answer);
-            Response::ok(proto::RestartServerResponse {
-                live_worlds,
-                check_failure,
-                ..Default::default()
-            })
-        })
-        .await
-    }
-
     fn subscribe(
         &self,
-        _ctx: RequestContext,
+        ctx: RequestContext,
         request: ServiceRequest<'_, proto::SubscribeRequest>,
     ) -> Ready<ServiceResult<ServiceStream<proto::SubscribeResponse>>> {
         // The span ends when this method returns, not with the stream.
-        let span = call_span("Subscribe");
+        let span = span_of(&ctx);
         let _entered = span.enter();
         ready(ended(
             &span,
@@ -1099,63 +1088,12 @@ impl proto::PortalService for PortalApi {
         ))
     }
 
-    fn backup_journal(
-        &self,
-        _ctx: RequestContext,
-        _request: ServiceRequest<'_, proto::BackupJournalRequest>,
-    ) -> Ready<ServiceResult<ServiceStream<proto::BackupJournalResponse>>> {
-        let span = call_span("BackupJournal");
-        let _entered = span.enter();
-        let journal = Arc::clone(self.portal.journal());
-        ready(ended(
-            &span,
-            match journal.head() {
-                Ok(head) => Response::stream_ok(backup::backup_stream(
-                    journal,
-                    &head,
-                    &self.control.identity().version,
-                    backup::PAGE,
-                )),
-                Err(error) => Err(backup::status(&error, None)),
-            },
-        ))
-    }
-
-    async fn restore_journal(
-        &self,
-        _ctx: RequestContext,
-        requests: connectrpc::InboundStream<proto::RestoreJournalRequest>,
-    ) -> ServiceResult<proto::RestoreJournalResponse> {
-        traced("RestoreJournal", async {
-            let (restored, events) = backup::restore(self.portal.journal(), requests)
-                .await
-                .inspect_err(|error| tracing::warn!("a restore of the journal failed: {error}"))?;
-            if restored.dropped_prompts > 0 {
-                tracing::warn!(
-                    "a restore left out {}, so the journal has the new id {}",
-                    empty_prompts(restored.dropped_prompts),
-                    restored.head.journal_id
-                );
-            }
-            // The worlds connect while the answer goes out.
-            let portal = self.portal.clone();
-            tokio::spawn(async move { portal.release().await });
-            Response::ok(proto::RestoreJournalResponse {
-                events,
-                journal_id: restored.head.journal_id.to_string(),
-                dropped_prompts: restored.dropped_prompts,
-                ..Default::default()
-            })
-        })
-        .await
-    }
-
     fn list_worlds(
         &self,
-        _ctx: RequestContext,
+        ctx: RequestContext,
         _request: ServiceRequest<'_, proto::ListWorldsRequest>,
     ) -> Ready<ServiceResult<proto::ListWorldsResponse>> {
-        let span = call_span("ListWorlds");
+        let span = span_of(&ctx);
         let _entered = span.enter();
         let worlds = self
             .portal
@@ -1182,550 +1120,12 @@ impl proto::PortalService for PortalApi {
         }))
     }
 
-    async fn send(
-        &self,
-        _ctx: RequestContext,
-        request: ServiceRequest<'_, proto::SendRequest>,
-    ) -> ServiceResult<proto::SendResponse> {
-        traced("Send", async {
-            let world = named_world(request.world)?;
-            let seq = self
-                .portal
-                .send(&world, request.text)
-                .await
-                .map_err(|error| convert::status(&error))?;
-            Response::ok(proto::SendResponse {
-                seq: seq.map(|seq| seq.0),
-                ..Default::default()
-            })
-        })
-        .await
-    }
-
-    async fn record_typed(
-        &self,
-        _ctx: RequestContext,
-        request: ServiceRequest<'_, proto::RecordTypedRequest>,
-    ) -> ServiceResult<proto::RecordTypedResponse> {
-        traced("RecordTyped", async {
-            let world = named_world(request.world)?;
-            check_typed(request.text)?;
-            let seq = self
-                .portal
-                .record_typed(&world, request.text)
-                .await
-                .map_err(|error| convert::status(&error))?
-                .ok_or_else(|| ConnectError::internal("the typed text got no number"))?;
-            Response::ok(proto::RecordTypedResponse {
-                seq: seq.0,
-                ..Default::default()
-            })
-        })
-        .await
-    }
-
-    async fn connect(
-        &self,
-        _ctx: RequestContext,
-        request: ServiceRequest<'_, proto::ConnectRequest>,
-    ) -> ServiceResult<proto::ConnectResponse> {
-        traced("Connect", async {
-            let world = named_world(request.world)?;
-            self.portal
-                .connect(&world)
-                .await
-                .map_err(|error| convert::status(&error))?;
-            Response::ok(proto::ConnectResponse::default())
-        })
-        .await
-    }
-
-    async fn get_client_config(
-        &self,
-        _ctx: RequestContext,
-        request: ServiceRequest<'_, proto::GetClientConfigRequest>,
-    ) -> ServiceResult<proto::GetClientConfigResponse> {
-        traced("GetClientConfig", async {
-            let reply = client_config(
-                &self.store.client(),
-                request.kind,
-                request.os,
-                request.device,
-            )?;
-            Response::ok(reply)
-        })
-        .await
-    }
-
-    fn watch_config(
-        &self,
-        _ctx: RequestContext,
-        _request: ServiceRequest<'_, proto::WatchConfigRequest>,
-    ) -> Ready<ServiceResult<ServiceStream<proto::WatchConfigResponse>>> {
-        // The span ends when this method returns, not with the stream.
-        let span = call_span("WatchConfig");
-        let _entered = span.enter();
-        ready(Response::stream_ok(watch_stream(
-            self.instance_id.clone(),
-            self.store.watch(),
-            self.portal.list_changes(),
-            self.stopping.clone(),
-        )))
-    }
-
-    async fn list_layouts(
-        &self,
-        _ctx: RequestContext,
-        _request: ServiceRequest<'_, proto::ListLayoutsRequest>,
-    ) -> ServiceResult<proto::ListLayoutsResponse> {
-        traced("ListLayouts", async {
-            let (layouts, notices) = self.store.client().layouts();
-            Response::ok(proto::ListLayoutsResponse {
-                layouts: layouts.into_iter().map(named_layout).collect(),
-                notices: notices.iter().map(notice).collect(),
-                ..Default::default()
-            })
-        })
-        .await
-    }
-
-    async fn describe_layout(
-        &self,
-        _ctx: RequestContext,
-        request: ServiceRequest<'_, proto::DescribeLayoutRequest>,
-    ) -> ServiceResult<proto::DescribeLayoutResponse> {
-        traced("DescribeLayout", async {
-            let part = self.store.client();
-            let (layouts, _) = part.layouts();
-            let named = layouts
-                .iter()
-                .find(|layout| layout.name == request.name)
-                .ok_or_else(|| match part.layout_notice(request.name) {
-                    // The file is there and bad, so the reply says what is wrong with it.
-                    Some(notice) => ConnectError::invalid_argument(notice.text),
-                    None => ConnectError::not_found(format!(
-                        "no good layout is named {}",
-                        shown(request.name)
-                    )),
-                })?;
-            let layout = Layout::from_file(&named.plan)
-                .map_err(|error| ConnectError::internal(error.to_string()))?;
-            let cells = |count: u32, what: &str| {
-                u16::try_from(count).map_err(|_| {
-                    ConnectError::invalid_argument(format!(
-                        "the {what} {count} is over {}",
-                        u16::MAX
-                    ))
-                })
-            };
-            let (width, height) = (
-                cells(request.width, "width")?,
-                cells(request.height, "height")?,
-            );
-            let blocks = describe(&layout, width, height)
-                .into_iter()
-                .map(|block| proto::DescribedBlock {
-                    id: block.id.to_string(),
-                    name: block.name.to_owned(),
-                    line: u32::try_from(block.line).unwrap_or(u32::MAX),
-                    x: u32::from(block.area.x),
-                    y: u32::from(block.area.y),
-                    width: u32::from(block.area.width),
-                    height: u32::from(block.area.height),
-                    front: block.front,
-                    data_source: block.source,
-                    ..Default::default()
-                })
-                .collect();
-            Response::ok(proto::DescribeLayoutResponse {
-                blocks,
-                ..Default::default()
-            })
-        })
-        .await
-    }
-
-    async fn save_layout(
-        &self,
-        _ctx: RequestContext,
-        request: ServiceRequest<'_, proto::SaveLayoutRequest>,
-    ) -> ServiceResult<proto::SaveLayoutResponse> {
-        traced("SaveLayout", async {
-            let request = request.to_owned_message();
-            let device = (!request.device.is_empty()).then_some(request.device.as_str());
-            let key = (!request.key.is_empty()).then_some(request.key.as_str());
-            let from = SaveFrom {
-                started_from: request.started_from,
-                renames: request
-                    .renames
-                    .iter()
-                    .map(rename_of)
-                    .collect::<Result<_, _>>()?,
-            };
-            let version = self
-                .store
-                .save_layout(
-                    &request.name,
-                    layout_file(request.plan.into_option().unwrap_or_default()),
-                    LayoutVersion::named(&request.base_version),
-                    device,
-                    key,
-                    from,
-                )
-                .await
-                .map_err(|error| write_status(&error))?;
-            Response::ok(proto::SaveLayoutResponse {
-                version: version.as_str().to_owned(),
-                ..Default::default()
-            })
-        })
-        .await
-    }
-
-    async fn edit_layout(
-        &self,
-        _ctx: RequestContext,
-        request: ServiceRequest<'_, proto::EditLayoutRequest>,
-    ) -> ServiceResult<proto::EditLayoutResponse> {
-        traced("EditLayout", async {
-            let request = request.to_owned_message();
-            let change = change_of(request.change)?;
-            let device = (!request.device.is_empty()).then_some(request.device.as_str());
-            let world = (!request.world.is_empty()).then_some(request.world.as_str());
-            let edited = self
-                .store
-                .edit_layout(
-                    &request.name,
-                    change,
-                    device,
-                    world,
-                    request.replace_existing,
-                )
-                .await
-                .map_err(|error| write_status(&error))?;
-            Response::ok(proto::EditLayoutResponse {
-                name: edited.name,
-                plan: plan(edited.plan).into(),
-                rewritten: edited.rewritten,
-                leftover: leftover(edited.leftover).into(),
-                version: version_text(edited.version.as_ref()),
-                ..Default::default()
-            })
-        })
-        .await
-    }
-
-    async fn use_layout(
-        &self,
-        _ctx: RequestContext,
-        request: ServiceRequest<'_, proto::UseLayoutRequest>,
-    ) -> ServiceResult<proto::UseLayoutResponse> {
-        traced("UseLayout", async {
-            let key = (!request.key.is_empty()).then_some(request.key);
-            self.store
-                .use_layout(request.device, request.name, key)
-                .await
-                .map_err(|error| write_status(&error))?;
-            Response::ok(proto::UseLayoutResponse::default())
-        })
-        .await
-    }
-
-    async fn reload_config(
-        &self,
-        _ctx: RequestContext,
-        _request: ServiceRequest<'_, proto::ReloadConfigRequest>,
-    ) -> ServiceResult<proto::ReloadConfigResponse> {
-        traced("ReloadConfig", async {
-            let recipe = Arc::clone(&self.recipe);
-            let done = self.store.apply(self.portal.clone(), recipe).await;
-            Response::ok(reloaded(&done))
-        })
-        .await
-    }
-
-    async fn migrate_config(
-        &self,
-        _ctx: RequestContext,
-        request: ServiceRequest<'_, proto::MigrateConfigRequest>,
-    ) -> ServiceResult<proto::MigrateConfigResponse> {
-        traced("MigrateConfig", async {
-            let restore = request.to_owned_message().restore;
-            let outcome = self.store.migrate(restore).await.map_err(|error| {
-                let text = match error {
-                    WriteError::Refused(text) | WriteError::Failed(text) => text,
-                    WriteError::Conflict(conflict) => conflict.to_string(),
-                };
-                ConnectError::failed_precondition(text)
-            })?;
-            let recipe = Arc::clone(&self.recipe);
-            self.store.apply(self.portal.clone(), recipe).await;
-            Response::ok(migrated(&outcome))
-        })
-        .await
-    }
-
-    async fn add_world(
-        &self,
-        _ctx: RequestContext,
-        request: ServiceRequest<'_, proto::AddWorldRequest>,
-    ) -> ServiceResult<proto::AddWorldResponse> {
-        traced("AddWorld", async {
-            let request = add_request(request.to_owned_message())?;
-            let world = request.id().clone();
-            Span::current().record("mu.world", tracing::field::display(request.id()));
-            let recipe = Arc::clone(&self.recipe);
-            let done = self
-                .store
-                .add_world(self.portal.clone(), recipe, self.passwords(), request)
-                .await
-                .map_err(|error| write_status(&error))?;
-            Response::ok(proto::AddWorldResponse {
-                written: done.written,
-                world: done
-                    .change
-                    .map(|change| world_change(&world, change.into()))
-                    .into(),
-                failures: done.failures.iter().map(notice).collect(),
-                ..Default::default()
-            })
-        })
-        .await
-    }
-
-    async fn remove_world(
-        &self,
-        _ctx: RequestContext,
-        request: ServiceRequest<'_, proto::RemoveWorldRequest>,
-    ) -> ServiceResult<proto::RemoveWorldResponse> {
-        traced("RemoveWorld", async {
-            let world: WorldId = request.world.parse().map_err(|error| {
-                ConnectError::invalid_argument(format!("{}: {error}", shown(request.world)))
-            })?;
-            Span::current().record("mu.world", tracing::field::display(&world));
-            let recipe = Arc::clone(&self.recipe);
-            let done = self
-                .store
-                .remove_world(self.portal.clone(), recipe, self.passwords(), world.clone())
-                .await
-                .map_err(|error| write_status(&error))?;
-            Response::ok(proto::RemoveWorldResponse {
-                world: done
-                    .change
-                    .map(|change| world_change(&world, change.into()))
-                    .into(),
-                failures: done.failures.iter().map(notice).collect(),
-                ..Default::default()
-            })
-        })
-        .await
-    }
-
-    async fn rename_world(
-        &self,
-        _ctx: RequestContext,
-        request: ServiceRequest<'_, proto::RenameWorldRequest>,
-    ) -> ServiceResult<proto::RenameWorldResponse> {
-        traced("RenameWorld", async {
-            let id = |text: &str| {
-                text.parse::<WorldId>().map_err(|error| {
-                    ConnectError::invalid_argument(format!("{}: {error}", shown(text)))
-                })
-            };
-            let old = id(request.world)?;
-            Span::current().record("mu.world", tracing::field::display(&old));
-            let new = id(request.new_world)?;
-            if self.portal.is_held() {
-                return Err(convert::status(&PortalError::WaitsForRestore));
-            }
-            let recipe = Arc::clone(&self.recipe);
-            let secrets = Arc::clone(&self.secrets);
-            let done = self
-                .store
-                .rename_world(self.portal.clone(), recipe, secrets, old, new.clone())
-                .await
-                .map_err(|error| write_status(&error))?;
-            Response::ok(proto::RenameWorldResponse {
-                written: done.written,
-                world: Some(world_change(&new, WorldChange::Renamed)).into(),
-                failures: done.failures.iter().map(notice).collect(),
-                ..Default::default()
-            })
-        })
-        .await
-    }
-
-    async fn disconnect(
-        &self,
-        _ctx: RequestContext,
-        request: ServiceRequest<'_, proto::DisconnectRequest>,
-    ) -> ServiceResult<proto::DisconnectResponse> {
-        traced("Disconnect", async {
-            let world = named_world(request.world)?;
-            self.portal
-                .disconnect(&world)
-                .await
-                .map_err(|error| convert::status(&error))?;
-            Response::ok(proto::DisconnectResponse::default())
-        })
-        .await
-    }
-
-    async fn refresh_player_names(
-        &self,
-        _ctx: RequestContext,
-        request: ServiceRequest<'_, proto::RefreshPlayerNamesRequest>,
-    ) -> ServiceResult<proto::RefreshPlayerNamesResponse> {
-        traced("RefreshPlayerNames", async {
-            let world = named_world(request.world)?;
-            self.portal
-                .refresh_player_names(&world)
-                .await
-                .map_err(|error| convert::status(&error))?;
-            Response::ok(proto::RefreshPlayerNamesResponse::default())
-        })
-        .await
-    }
-    async fn get_secret_store(
-        &self,
-        _ctx: RequestContext,
-        request: ServiceRequest<'_, proto::GetSecretStoreRequest>,
-    ) -> ServiceResult<proto::GetSecretStoreResponse> {
-        traced("GetSecretStore", async {
-            let (store, reason) = match request.world {
-                None => match self.secrets.store_kind() {
-                    Some(kind) => (Some(kind.name().to_owned()), None),
-                    None => (None, Some(secrets::WriteError::NoStore.to_string())),
-                },
-                Some(text) => {
-                    let (world, login) = self.login_of(text).await?;
-                    let reference = login.secret();
-                    match self.secrets.owns(reference, &world.id).await {
-                        Ok(true) => (Some(store_name_of(reference).to_owned()), None),
-                        Ok(false) => (
-                            None,
-                            Some(secrets::WriteError::NotMade(reference.clone()).to_string()),
-                        ),
-                        Err(error) => {
-                            return Err(secret_status_text(
-                                &error,
-                                format!("{reference}: {error}"),
-                            ));
-                        }
-                    }
-                }
-            };
-            Response::ok(proto::GetSecretStoreResponse {
-                store,
-                reason,
-                ..Default::default()
-            })
-        })
-        .await
-    }
-
-    async fn set_world_password(
-        &self,
-        _ctx: RequestContext,
-        request: ServiceRequest<'_, proto::SetWorldPasswordRequest>,
-    ) -> ServiceResult<proto::SetWorldPasswordResponse> {
-        traced("SetWorldPassword", async {
-            let request = request.to_owned_message();
-            let (world, login) = self.login_of(&request.world).await?;
-            let item = ItemInfo {
-                world: world.id.clone(),
-                kind: world.types.first().cloned().unwrap_or_default(),
-                login: login.name().to_owned(),
-                host: world.host.clone(),
-                port: world.port,
-                tls: world.tls.enabled,
-            };
-            let reference = login.secret();
-            self.secrets
-                .replace(
-                    reference,
-                    &item,
-                    NewPassword::Given(Secret::new(request.password)),
-                )
-                .await
-                .map_err(|error| secret_status(&error))?;
-            Response::ok(proto::SetWorldPasswordResponse {
-                reference: reference.to_string(),
-                ..Default::default()
-            })
-        })
-        .await
-    }
-
-    async fn set_server_secret(
-        &self,
-        _ctx: RequestContext,
-        request: ServiceRequest<'_, proto::SetServerSecretRequest>,
-    ) -> ServiceResult<proto::SetServerSecretResponse> {
-        traced("SetServerSecret", async {
-            let request = request.to_owned_message();
-            secret_name(&request.name)?;
-            let reference = self
-                .secrets
-                .set_server_secret(&request.name, Secret::new(request.value))
-                .await
-                .map_err(|error| secret_status(&error))?;
-            Response::ok(proto::SetServerSecretResponse {
-                reference: reference.to_string(),
-                ..Default::default()
-            })
-        })
-        .await
-    }
-
-    async fn list_server_secrets(
-        &self,
-        _ctx: RequestContext,
-        _request: ServiceRequest<'_, proto::ListServerSecretsRequest>,
-    ) -> ServiceResult<proto::ListServerSecretsResponse> {
-        traced("ListServerSecrets", async {
-            let names = self
-                .secrets
-                .server_secret_names()
-                .await
-                .map_err(|error| secret_status(&error))?;
-            Response::ok(proto::ListServerSecretsResponse {
-                names,
-                ..Default::default()
-            })
-        })
-        .await
-    }
-
-    async fn remove_server_secret(
-        &self,
-        _ctx: RequestContext,
-        request: ServiceRequest<'_, proto::RemoveServerSecretRequest>,
-    ) -> ServiceResult<proto::RemoveServerSecretResponse> {
-        traced("RemoveServerSecret", async {
-            let name = request.name;
-            secret_name(name)?;
-            let removed = self
-                .secrets
-                .remove_server_secret(name)
-                .await
-                .map_err(|error| secret_status(&error))?;
-            if !removed {
-                return Err(ConnectError::not_found(format!(
-                    "{name}: no secret of the server has this name"
-                )));
-            }
-            Response::ok(proto::RemoveServerSecretResponse::default())
-        })
-        .await
-    }
-
     async fn get_image(
         &self,
-        _ctx: RequestContext,
+        ctx: RequestContext,
         request: ServiceRequest<'_, proto::GetImageRequest>,
     ) -> ServiceResult<proto::GetImageResponse> {
-        traced("GetImage", async {
+        traced(&ctx, async {
             let seq = Seq(request.seq);
             let page = self.portal.journal().read(seq, 1).map_err(|error| {
                 ConnectError::unavailable(format!("the journal failed: {}", error.cause()))
@@ -1786,10 +1186,10 @@ impl proto::PortalService for PortalApi {
 
     async fn search_lines(
         &self,
-        _ctx: RequestContext,
+        ctx: RequestContext,
         request: ServiceRequest<'_, proto::SearchLinesRequest>,
     ) -> ServiceResult<proto::SearchLinesResponse> {
-        traced("SearchLines", async {
+        traced(&ctx, async {
             let search = search_of(&request.to_owned_message(), &self.portal)?;
             let journal = Arc::clone(self.portal.journal());
             let journal_id = journal.journal_id();
@@ -1838,12 +1238,557 @@ impl proto::PortalService for PortalApi {
         .await
     }
 
+    async fn get_client_config(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, proto::GetClientConfigRequest>,
+    ) -> ServiceResult<proto::GetClientConfigResponse> {
+        traced(&ctx, async {
+            let reply = client_config(
+                &self.store.client(),
+                request.kind,
+                request.os,
+                request.device,
+            )?;
+            Response::ok(reply)
+        })
+        .await
+    }
+
+    fn watch_config(
+        &self,
+        ctx: RequestContext,
+        _request: ServiceRequest<'_, proto::WatchConfigRequest>,
+    ) -> Ready<ServiceResult<ServiceStream<proto::WatchConfigResponse>>> {
+        // The span ends when this method returns, not with the stream.
+        let span = span_of(&ctx);
+        let _entered = span.enter();
+        ready(Response::stream_ok(watch_stream(
+            self.instance_id.clone(),
+            self.store.watch(),
+            self.portal.list_changes(),
+            self.stopping.clone(),
+        )))
+    }
+
+    async fn list_layouts(
+        &self,
+        ctx: RequestContext,
+        _request: ServiceRequest<'_, proto::ListLayoutsRequest>,
+    ) -> ServiceResult<proto::ListLayoutsResponse> {
+        traced(&ctx, async {
+            let (layouts, notices) = self.store.client().layouts();
+            Response::ok(proto::ListLayoutsResponse {
+                layouts: layouts.into_iter().map(named_layout).collect(),
+                notices: notices.iter().map(notice).collect(),
+                ..Default::default()
+            })
+        })
+        .await
+    }
+
+    async fn describe_layout(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, proto::DescribeLayoutRequest>,
+    ) -> ServiceResult<proto::DescribeLayoutResponse> {
+        traced(&ctx, async {
+            let part = self.store.client();
+            let (layouts, _) = part.layouts();
+            let named = layouts
+                .iter()
+                .find(|layout| layout.name == request.name)
+                .ok_or_else(|| match part.layout_notice(request.name) {
+                    // The file is there and bad, so the reply says what is wrong with it.
+                    Some(notice) => ConnectError::invalid_argument(notice.text),
+                    None => ConnectError::not_found(format!(
+                        "no good layout is named {}",
+                        shown(request.name)
+                    )),
+                })?;
+            let layout = Layout::from_file(&named.plan)
+                .map_err(|error| ConnectError::internal(error.to_string()))?;
+            let cells = |count: u32, what: &str| {
+                u16::try_from(count).map_err(|_| {
+                    ConnectError::invalid_argument(format!(
+                        "the {what} {count} is over {}",
+                        u16::MAX
+                    ))
+                })
+            };
+            let (width, height) = (
+                cells(request.width, "width")?,
+                cells(request.height, "height")?,
+            );
+            let blocks = describe(&layout, width, height)
+                .into_iter()
+                .map(|block| proto::DescribedBlock {
+                    id: block.id.to_string(),
+                    name: block.name.to_owned(),
+                    line: u32::try_from(block.line).unwrap_or(u32::MAX),
+                    x: u32::from(block.area.x),
+                    y: u32::from(block.area.y),
+                    width: u32::from(block.area.width),
+                    height: u32::from(block.area.height),
+                    front: block.front,
+                    data_source: block.source,
+                    ..Default::default()
+                })
+                .collect();
+            Response::ok(proto::DescribeLayoutResponse {
+                blocks,
+                ..Default::default()
+            })
+        })
+        .await
+    }
+}
+
+#[expect(
+    refining_impl_trait_reachable,
+    reason = "connectrpc generates `impl Encodable` returns; the concrete messages implement it"
+)]
+impl proto::PlayService for PortalApi {
+    async fn send(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, proto::SendRequest>,
+    ) -> ServiceResult<proto::SendResponse> {
+        traced(&ctx, async {
+            let world = named_world(request.world)?;
+            let seq = self
+                .portal
+                .send(&world, request.text)
+                .await
+                .map_err(|error| convert::status(&error))?;
+            Response::ok(proto::SendResponse {
+                seq: seq.map(|seq| seq.0),
+                ..Default::default()
+            })
+        })
+        .await
+    }
+
+    async fn record_typed(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, proto::RecordTypedRequest>,
+    ) -> ServiceResult<proto::RecordTypedResponse> {
+        traced(&ctx, async {
+            let world = named_world(request.world)?;
+            check_typed(request.text)?;
+            let seq = self
+                .portal
+                .record_typed(&world, request.text)
+                .await
+                .map_err(|error| convert::status(&error))?
+                .ok_or_else(|| ConnectError::internal("the typed text got no number"))?;
+            Response::ok(proto::RecordTypedResponse {
+                seq: seq.0,
+                ..Default::default()
+            })
+        })
+        .await
+    }
+
+    async fn connect(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, proto::ConnectRequest>,
+    ) -> ServiceResult<proto::ConnectResponse> {
+        traced(&ctx, async {
+            let world = named_world(request.world)?;
+            self.portal
+                .connect(&world)
+                .await
+                .map_err(|error| convert::status(&error))?;
+            Response::ok(proto::ConnectResponse::default())
+        })
+        .await
+    }
+
+    async fn disconnect(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, proto::DisconnectRequest>,
+    ) -> ServiceResult<proto::DisconnectResponse> {
+        traced(&ctx, async {
+            let world = named_world(request.world)?;
+            self.portal
+                .disconnect(&world)
+                .await
+                .map_err(|error| convert::status(&error))?;
+            Response::ok(proto::DisconnectResponse::default())
+        })
+        .await
+    }
+
+    async fn refresh_player_names(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, proto::RefreshPlayerNamesRequest>,
+    ) -> ServiceResult<proto::RefreshPlayerNamesResponse> {
+        traced(&ctx, async {
+            let world = named_world(request.world)?;
+            self.portal
+                .refresh_player_names(&world)
+                .await
+                .map_err(|error| convert::status(&error))?;
+            Response::ok(proto::RefreshPlayerNamesResponse::default())
+        })
+        .await
+    }
+
+    async fn reload_config(
+        &self,
+        ctx: RequestContext,
+        _request: ServiceRequest<'_, proto::ReloadConfigRequest>,
+    ) -> ServiceResult<proto::ReloadConfigResponse> {
+        traced(&ctx, async {
+            let recipe = Arc::clone(&self.recipe);
+            let done = self.store.apply(self.portal.clone(), recipe).await;
+            Response::ok(reloaded(&done))
+        })
+        .await
+    }
+}
+
+#[expect(
+    refining_impl_trait_reachable,
+    reason = "connectrpc generates `impl Encodable` returns; the concrete messages implement it"
+)]
+impl proto::LayoutService for PortalApi {
+    async fn save_layout(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, proto::SaveLayoutRequest>,
+    ) -> ServiceResult<proto::SaveLayoutResponse> {
+        traced(&ctx, async {
+            let request = request.to_owned_message();
+            mark_world(&request.key);
+            let device = (!request.device.is_empty()).then_some(request.device.as_str());
+            let key = (!request.key.is_empty()).then_some(request.key.as_str());
+            let from = SaveFrom {
+                started_from: request.started_from,
+                renames: request
+                    .renames
+                    .iter()
+                    .map(rename_of)
+                    .collect::<Result<_, _>>()?,
+            };
+            let version = self
+                .store
+                .save_layout(
+                    &request.name,
+                    layout_file(request.plan.into_option().unwrap_or_default()),
+                    LayoutVersion::named(&request.base_version),
+                    device,
+                    key,
+                    from,
+                )
+                .await
+                .map_err(|error| write_status(&error))?;
+            Response::ok(proto::SaveLayoutResponse {
+                version: version.as_str().to_owned(),
+                ..Default::default()
+            })
+        })
+        .await
+    }
+
+    async fn edit_layout(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, proto::EditLayoutRequest>,
+    ) -> ServiceResult<proto::EditLayoutResponse> {
+        traced(&ctx, async {
+            let request = request.to_owned_message();
+            mark_world(&request.world);
+            let change = change_of(request.change)?;
+            let device = (!request.device.is_empty()).then_some(request.device.as_str());
+            let world = (!request.world.is_empty()).then_some(request.world.as_str());
+            let edited = self
+                .store
+                .edit_layout(
+                    &request.name,
+                    change,
+                    device,
+                    world,
+                    request.replace_existing,
+                )
+                .await
+                .map_err(|error| write_status(&error))?;
+            Response::ok(proto::EditLayoutResponse {
+                name: edited.name,
+                plan: plan(edited.plan).into(),
+                rewritten: edited.rewritten,
+                leftover: leftover(edited.leftover).into(),
+                version: version_text(edited.version.as_ref()),
+                ..Default::default()
+            })
+        })
+        .await
+    }
+
+    async fn use_layout(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, proto::UseLayoutRequest>,
+    ) -> ServiceResult<proto::UseLayoutResponse> {
+        traced(&ctx, async {
+            mark_world(request.key);
+            let key = (!request.key.is_empty()).then_some(request.key);
+            self.store
+                .use_layout(request.device, request.name, key)
+                .await
+                .map_err(|error| write_status(&error))?;
+            Response::ok(proto::UseLayoutResponse::default())
+        })
+        .await
+    }
+}
+
+#[expect(
+    refining_impl_trait_reachable,
+    reason = "connectrpc generates `impl Encodable` returns; the concrete messages implement it"
+)]
+impl proto::WorldService for PortalApi {
+    async fn add_world(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, proto::AddWorldRequest>,
+    ) -> ServiceResult<proto::AddWorldResponse> {
+        traced(&ctx, async {
+            mark_world(request.world);
+            let request = add_request(request.to_owned_message())?;
+            let world = request.id().clone();
+            let recipe = Arc::clone(&self.recipe);
+            let done = self
+                .store
+                .add_world(self.portal.clone(), recipe, self.passwords(), request)
+                .await
+                .map_err(|error| write_status(&error))?;
+            Response::ok(proto::AddWorldResponse {
+                written: done.written,
+                world: done
+                    .change
+                    .map(|change| world_change(&world, change.into()))
+                    .into(),
+                failures: done.failures.iter().map(notice).collect(),
+                ..Default::default()
+            })
+        })
+        .await
+    }
+
+    async fn remove_world(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, proto::RemoveWorldRequest>,
+    ) -> ServiceResult<proto::RemoveWorldResponse> {
+        traced(&ctx, async {
+            let world: WorldId = request.world.parse().map_err(|error| {
+                ConnectError::invalid_argument(format!("{}: {error}", shown(request.world)))
+            })?;
+            Span::current().record("mu.world", tracing::field::display(&world));
+            let recipe = Arc::clone(&self.recipe);
+            let done = self
+                .store
+                .remove_world(self.portal.clone(), recipe, self.passwords(), world.clone())
+                .await
+                .map_err(|error| write_status(&error))?;
+            Response::ok(proto::RemoveWorldResponse {
+                world: done
+                    .change
+                    .map(|change| world_change(&world, change.into()))
+                    .into(),
+                failures: done.failures.iter().map(notice).collect(),
+                ..Default::default()
+            })
+        })
+        .await
+    }
+
+    async fn rename_world(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, proto::RenameWorldRequest>,
+    ) -> ServiceResult<proto::RenameWorldResponse> {
+        traced(&ctx, async {
+            let id = |text: &str| {
+                text.parse::<WorldId>().map_err(|error| {
+                    ConnectError::invalid_argument(format!("{}: {error}", shown(text)))
+                })
+            };
+            let old = id(request.world)?;
+            Span::current().record("mu.world", tracing::field::display(&old));
+            let new = id(request.new_world)?;
+            if self.portal.is_held() {
+                return Err(convert::status(&PortalError::WaitsForRestore));
+            }
+            let recipe = Arc::clone(&self.recipe);
+            let secrets = Arc::clone(&self.secrets);
+            let done = self
+                .store
+                .rename_world(self.portal.clone(), recipe, secrets, old, new.clone())
+                .await
+                .map_err(|error| write_status(&error))?;
+            Response::ok(proto::RenameWorldResponse {
+                written: done.written,
+                world: Some(world_change(&new, WorldChange::Renamed)).into(),
+                failures: done.failures.iter().map(notice).collect(),
+                ..Default::default()
+            })
+        })
+        .await
+    }
+}
+
+#[expect(
+    refining_impl_trait_reachable,
+    reason = "connectrpc generates `impl Encodable` returns; the concrete messages implement it"
+)]
+impl proto::SecretService for PortalApi {
+    async fn get_secret_store(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, proto::GetSecretStoreRequest>,
+    ) -> ServiceResult<proto::GetSecretStoreResponse> {
+        traced(&ctx, async {
+            let (store, reason) = match request.world {
+                None => match self.secrets.store_kind() {
+                    Some(kind) => (Some(kind.name().to_owned()), None),
+                    None => (None, Some(secrets::WriteError::NoStore.to_string())),
+                },
+                Some(text) => {
+                    let (world, login) = self.login_of(text).await?;
+                    let reference = login.secret();
+                    match self.secrets.owns(reference, &world.id).await {
+                        Ok(true) => (Some(store_name_of(reference).to_owned()), None),
+                        Ok(false) => (
+                            None,
+                            Some(secrets::WriteError::NotMade(reference.clone()).to_string()),
+                        ),
+                        Err(error) => {
+                            return Err(secret_status_text(
+                                &error,
+                                format!("{reference}: {error}"),
+                            ));
+                        }
+                    }
+                }
+            };
+            Response::ok(proto::GetSecretStoreResponse {
+                store,
+                reason,
+                ..Default::default()
+            })
+        })
+        .await
+    }
+
+    async fn set_world_password(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, proto::SetWorldPasswordRequest>,
+    ) -> ServiceResult<proto::SetWorldPasswordResponse> {
+        traced(&ctx, async {
+            let request = request.to_owned_message();
+            let (world, login) = self.login_of(&request.world).await?;
+            let item = ItemInfo {
+                world: world.id.clone(),
+                kind: world.types.first().cloned().unwrap_or_default(),
+                login: login.name().to_owned(),
+                host: world.host.clone(),
+                port: world.port,
+                tls: world.tls.enabled,
+            };
+            let reference = login.secret();
+            self.secrets
+                .replace(
+                    reference,
+                    &item,
+                    NewPassword::Given(Secret::new(request.password)),
+                )
+                .await
+                .map_err(|error| secret_status(&error))?;
+            Response::ok(proto::SetWorldPasswordResponse {
+                reference: reference.to_string(),
+                ..Default::default()
+            })
+        })
+        .await
+    }
+
+    async fn set_server_secret(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, proto::SetServerSecretRequest>,
+    ) -> ServiceResult<proto::SetServerSecretResponse> {
+        traced(&ctx, async {
+            let request = request.to_owned_message();
+            secret_name(&request.name)?;
+            let reference = self
+                .secrets
+                .set_server_secret(&request.name, Secret::new(request.value))
+                .await
+                .map_err(|error| secret_status(&error))?;
+            Response::ok(proto::SetServerSecretResponse {
+                reference: reference.to_string(),
+                ..Default::default()
+            })
+        })
+        .await
+    }
+
+    async fn list_server_secrets(
+        &self,
+        ctx: RequestContext,
+        _request: ServiceRequest<'_, proto::ListServerSecretsRequest>,
+    ) -> ServiceResult<proto::ListServerSecretsResponse> {
+        traced(&ctx, async {
+            let names = self
+                .secrets
+                .server_secret_names()
+                .await
+                .map_err(|error| secret_status(&error))?;
+            Response::ok(proto::ListServerSecretsResponse {
+                names,
+                ..Default::default()
+            })
+        })
+        .await
+    }
+
+    async fn remove_server_secret(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, proto::RemoveServerSecretRequest>,
+    ) -> ServiceResult<proto::RemoveServerSecretResponse> {
+        traced(&ctx, async {
+            let name = request.name;
+            secret_name(name)?;
+            let removed = self
+                .secrets
+                .remove_server_secret(name)
+                .await
+                .map_err(|error| secret_status(&error))?;
+            if !removed {
+                return Err(ConnectError::not_found(format!(
+                    "{name}: no secret of the server has this name"
+                )));
+            }
+            Response::ok(proto::RemoveServerSecretResponse::default())
+        })
+        .await
+    }
+
     async fn check_secret(
         &self,
-        _ctx: RequestContext,
+        ctx: RequestContext,
         request: ServiceRequest<'_, proto::CheckSecretRequest>,
     ) -> ServiceResult<proto::CheckSecretResponse> {
-        traced("CheckSecret", async {
+        traced(&ctx, async {
             let reference: SecretRef = request
                 .reference
                 .parse()
@@ -1857,12 +1802,133 @@ impl proto::PortalService for PortalApi {
     }
 }
 
+#[expect(
+    refining_impl_trait_reachable,
+    reason = "connectrpc generates `impl Encodable` returns; the concrete messages implement it"
+)]
+impl proto::ServerService for PortalApi {
+    async fn stop_server(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, proto::StopServerRequest>,
+    ) -> ServiceResult<proto::StopServerResponse> {
+        traced(&ctx, async {
+            let answer = self
+                .control
+                .stop(request.force, || self.up())
+                .map_err(busy)?;
+            let (live_worlds, _) = refused(answer);
+            Response::ok(proto::StopServerResponse {
+                live_worlds,
+                ..Default::default()
+            })
+        })
+        .await
+    }
+
+    async fn restart_server(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, proto::RestartServerRequest>,
+    ) -> ServiceResult<proto::RestartServerResponse> {
+        let force = request.force;
+        traced(&ctx, async {
+            let answer = self
+                .control
+                .restart(force, || self.up())
+                .await
+                .map_err(busy)?;
+            let (live_worlds, check_failure) = refused(answer);
+            Response::ok(proto::RestartServerResponse {
+                live_worlds,
+                check_failure,
+                ..Default::default()
+            })
+        })
+        .await
+    }
+
+    async fn migrate_config(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, proto::MigrateConfigRequest>,
+    ) -> ServiceResult<proto::MigrateConfigResponse> {
+        traced(&ctx, async {
+            let restore = request.to_owned_message().restore;
+            let outcome = self.store.migrate(restore).await.map_err(|error| {
+                let text = match error {
+                    WriteError::Refused(text) | WriteError::Failed(text) => text,
+                    WriteError::Conflict(conflict) => conflict.to_string(),
+                };
+                ConnectError::failed_precondition(text)
+            })?;
+            let recipe = Arc::clone(&self.recipe);
+            self.store.apply(self.portal.clone(), recipe).await;
+            Response::ok(migrated(&outcome))
+        })
+        .await
+    }
+
+    fn backup_journal(
+        &self,
+        ctx: RequestContext,
+        _request: ServiceRequest<'_, proto::BackupJournalRequest>,
+    ) -> Ready<ServiceResult<ServiceStream<proto::BackupJournalResponse>>> {
+        let span = span_of(&ctx);
+        let _entered = span.enter();
+        let journal = Arc::clone(self.portal.journal());
+        ready(ended(
+            &span,
+            match journal.head() {
+                Ok(head) => Response::stream_ok(backup::backup_stream(
+                    journal,
+                    &head,
+                    &self.control.identity().version,
+                    backup::PAGE,
+                )),
+                Err(error) => Err(backup::status(&error, None)),
+            },
+        ))
+    }
+
+    async fn restore_journal(
+        &self,
+        ctx: RequestContext,
+        requests: connectrpc::InboundStream<proto::RestoreJournalRequest>,
+    ) -> ServiceResult<proto::RestoreJournalResponse> {
+        traced(&ctx, async {
+            let (restored, events) = backup::restore(self.portal.journal(), requests)
+                .await
+                .inspect_err(|error| tracing::warn!("a restore of the journal failed: {error}"))?;
+            if restored.dropped_prompts > 0 {
+                tracing::warn!(
+                    "a restore left out {}, so the journal has the new id {}",
+                    empty_prompts(restored.dropped_prompts),
+                    restored.head.journal_id
+                );
+            }
+            // The worlds connect while the answer goes out.
+            let portal = self.portal.clone();
+            tokio::spawn(async move { portal.release().await });
+            Response::ok(proto::RestoreJournalResponse {
+                events,
+                journal_id: restored.head.journal_id.to_string(),
+                dropped_prompts: restored.dropped_prompts,
+                ..Default::default()
+            })
+        })
+        .await
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use connectrpc::ErrorCode;
     use mu_core::{EventKind, MemoryJournal, NewEvent, Source};
 
     use super::*;
+    use crate::access::Scope;
+    use crate::test_api::{Logs, Parts, TestApi};
 
     fn append(journal: &MemoryJournal, text: &str) {
         journal
@@ -2147,5 +2213,79 @@ mod tests {
                 .unwrap_or("")
                 .contains("the disk is full")
         );
+    }
+
+    /// The one line of `logs` for the end of the span of `call`.
+    fn span_of_call(logs: &Logs, call: &str) -> String {
+        let spans = logs.with(&format!("otel.name=\"mu.v1.{call}\""));
+        let [span] = spans.as_slice() else {
+            panic!("{call}: {spans:?}");
+        };
+        span.clone()
+    }
+
+    #[tokio::test]
+    async fn each_refused_write_marks_its_span_with_the_world() {
+        let logs = Logs::default();
+        let _here = tracing::dispatcher::set_default(&logs.dispatch());
+        let parts = Parts::new(ImagesMode::Off, 16);
+        let api = TestApi::serve(parts, Images::new(None), Some(Scope::Owner));
+        let world = || "alpha/aria".to_owned();
+        let layouts = api.client(proto::LayoutServiceClient::new);
+        // The first rename has no names.
+        let save = proto::SaveLayoutRequest {
+            key: world(),
+            renames: vec![proto::Rename::default()],
+            ..Default::default()
+        };
+        layouts.save_layout(save).await.unwrap_err();
+        // The edit has no change.
+        let edit = proto::EditLayoutRequest {
+            world: world(),
+            ..Default::default()
+        };
+        layouts.edit_layout(edit).await.unwrap_err();
+        // The request has no device.
+        let choice = proto::UseLayoutRequest {
+            key: world(),
+            ..Default::default()
+        };
+        layouts.use_layout(choice).await.unwrap_err();
+        let add = proto::AddWorldRequest {
+            world: world(),
+            port: Some(70_000),
+            ..Default::default()
+        };
+        api.client(proto::WorldServiceClient::new)
+            .add_world(add)
+            .await
+            .unwrap_err();
+        for call in [
+            "LayoutService/SaveLayout",
+            "LayoutService/EditLayout",
+            "LayoutService/UseLayout",
+            "WorldService/AddWorld",
+        ] {
+            let span = span_of_call(&logs, call);
+            assert!(span.contains("mu.world=alpha/aria"), "{call}: {span}");
+        }
+    }
+
+    #[tokio::test]
+    async fn a_layout_of_a_game_has_no_world_in_its_span() {
+        let logs = Logs::default();
+        let _here = tracing::dispatcher::set_default(&logs.dispatch());
+        let parts = Parts::new(ImagesMode::Off, 16);
+        let choice = proto::UseLayoutRequest {
+            key: "alpha".to_owned(),
+            ..Default::default()
+        };
+        TestApi::serve(parts, Images::new(None), Some(Scope::Owner))
+            .client(proto::LayoutServiceClient::new)
+            .use_layout(choice)
+            .await
+            .unwrap_err();
+        let span = span_of_call(&logs, "LayoutService/UseLayout");
+        assert!(!span.contains("mu.world"), "{span}");
     }
 }

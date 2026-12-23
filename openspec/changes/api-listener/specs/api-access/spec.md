@@ -49,7 +49,7 @@ The calls of this table SHALL need the scope `play` or a higher scope.
 - **WHEN** a caller with the scope `play` makes each call of the table
 - **THEN** the server refuses none of them for its scope
 
-#### Scenario: A caller with the scope read
+#### Scenario: A play call with the scope read
 - **WHEN** a caller with the scope `read` makes each call of the table
 - **THEN** the server refuses each of them with the code `permission_denied`
 

@@ -961,7 +961,7 @@ async fn no_migration_span_for_a_current_file() {
     let second = on_journal(&collector, &path).one_send().await;
     assert!(second.status.success(), "{:?}", second.stderr);
     // The collector got the spans of both servers, so a migration span would be there.
-    assert_eq!(spans_named(&collector, "mu.v1.PortalService/Send").len(), 2);
+    assert_eq!(spans_named(&collector, "mu.v1.PlayService/Send").len(), 2);
     assert_eq!(spans_named(&collector, "journal.migration").len(), 0);
 }
 
@@ -969,7 +969,7 @@ async fn no_migration_span_for_a_current_file() {
 async fn span_of_a_send() {
     let collector = Collector::start(Mode::Http).await;
     Setup::endpoint(&collector.url()).one_send().await;
-    let span = one_span(&collector, "mu.v1.PortalService/Send");
+    let span = one_span(&collector, "mu.v1.PlayService/Send");
     assert_eq!(attribute(&span, "mu.world").as_deref(), Some("alpha/aria"));
     assert_eq!(
         attribute(&span, "rpc.system").as_deref(),
@@ -977,9 +977,11 @@ async fn span_of_a_send() {
     );
     assert_eq!(
         attribute(&span, "rpc.service").as_deref(),
-        Some("mu.v1.PortalService")
+        Some("mu.v1.PlayService")
     );
     assert_eq!(attribute(&span, "rpc.method").as_deref(), Some("Send"));
+    assert_eq!(attribute(&span, "mu.listener").as_deref(), Some("unix"));
+    assert_eq!(attribute(&span, "mu.scope").as_deref(), Some("owner"));
 }
 
 #[tokio::test]
@@ -997,7 +999,7 @@ async fn get_client_config_has_a_span() {
         .await
         .unwrap_err();
     stop(session.server).await;
-    let spans = spans_named(&collector, "mu.v1.PortalService/GetClientConfig");
+    let spans = spans_named(&collector, "mu.v1.ViewService/GetClientConfig");
     let failed: Vec<_> = spans.iter().filter(|span| is_error(span)).collect();
     assert_eq!((spans.len(), failed.len()), (2, 1), "{spans:?}");
     assert_eq!(
@@ -1017,14 +1019,19 @@ async fn span_of_a_subscribe() {
         .unwrap();
     session.line("alpha/aria", "You say, \"hello\"").await;
     stop(session.server).await;
-    let subscribe = one_span(&collector, "mu.v1.PortalService/Subscribe");
-    let send = one_span(&collector, "mu.v1.PortalService/Send");
+    let subscribe = one_span(&collector, "mu.v1.ViewService/Subscribe");
+    let send = one_span(&collector, "mu.v1.PlayService/Send");
     assert!(
         subscribe.end_time_unix_nano <= send.start_time_unix_nano,
         "Subscribe ends at {}, Send starts at {}",
         subscribe.end_time_unix_nano,
         send.start_time_unix_nano
     );
+    assert_eq!(
+        attribute(&subscribe, "mu.listener").as_deref(),
+        Some("unix")
+    );
+    assert_eq!(attribute(&subscribe, "mu.scope").as_deref(), Some("owner"));
 }
 
 #[tokio::test]
@@ -1033,7 +1040,7 @@ async fn span_of_a_failed_call() {
     let session = Setup::endpoint(&collector.url()).start().await;
     session.client.connect("zeta/zed").await.unwrap_err();
     stop(session.server).await;
-    let span = one_span(&collector, "mu.v1.PortalService/Connect");
+    let span = one_span(&collector, "mu.v1.PlayService/Connect");
     let status = span.status.as_ref().expect("the span has a status");
     assert_eq!(status.code, StatusCode::Error as i32);
     assert_eq!(
@@ -1049,7 +1056,7 @@ async fn subscribe_past_the_end() {
     let mut stream = session.client.subscribe(1_000_000).await.unwrap();
     while stream.next().await.is_ok_and(|item| item.is_some()) {}
     stop(session.server).await;
-    let failed: Vec<_> = spans_named(&collector, "mu.v1.PortalService/Subscribe")
+    let failed: Vec<_> = spans_named(&collector, "mu.v1.ViewService/Subscribe")
         .into_iter()
         .filter(is_error)
         .collect();
@@ -1060,7 +1067,7 @@ async fn subscribe_past_the_end() {
 async fn command_under_its_call() {
     let collector = Collector::start(Mode::Http).await;
     Setup::endpoint(&collector.url()).one_send().await;
-    let call = one_span(&collector, "mu.v1.PortalService/Send");
+    let call = one_span(&collector, "mu.v1.PlayService/Send");
     let commands: Vec<_> = spans_named(&collector, "command")
         .into_iter()
         .filter(|span| attribute(span, "mu.command").as_deref() == Some("send"))
@@ -1298,7 +1305,7 @@ async fn span_of_a_search_for(sent: &str, request: SearchLinesRequest) -> Span {
     session.client.search_lines(request).await.unwrap();
     let run = stop(session.server).await;
     assert!(run.status.success(), "{:?}", run.stderr);
-    one_span(&collector, "mu.v1.PortalService/SearchLines")
+    one_span(&collector, "mu.v1.ViewService/SearchLines")
 }
 
 #[tokio::test]
@@ -1353,7 +1360,7 @@ async fn the_query_stays_out() {
     let search = session.client.search_lines(search_for("marker-9c2e"));
     search.await.unwrap();
     let run = stop(session.server).await;
-    one_span(&collector, "mu.v1.PortalService/SearchLines");
+    one_span(&collector, "mu.v1.ViewService/SearchLines");
     stays_out(&collector, &run, "marker-9c2e");
 }
 
@@ -1374,7 +1381,7 @@ async fn the_query_of_a_refused_search_stays_out() {
         "{refused:?}"
     );
     let run = stop(session.server).await;
-    one_span(&collector, "mu.v1.PortalService/SearchLines");
+    one_span(&collector, "mu.v1.ViewService/SearchLines");
     stays_out(&collector, &run, "marker-9c2e");
 }
 

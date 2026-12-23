@@ -29,7 +29,7 @@ The facts about the libraries come from their sources at the versions in `Cargo.
 
 `crates/mu-proto/proto/mu/v1/portal.proto` holds the six services of the spec `api-access`. Each call keeps its name, its messages and its comment. The service `PortalService` goes away, with no alias.
 
-`PortalApi` stays one type and implements the six generated traits. The handlers move between `impl` blocks and do not change. `PortalApi::router` registers the six services on one `Router`.
+`PortalApi` stays one type and implements the six generated traits. The handlers move between `impl` blocks. Four of them change in one way: `SaveLayout`, `EditLayout`, `UseLayout` and `AddWorld` record the world of the request before a check can refuse it. `PortalApi::router` registers the six services on one `Router`.
 
 Alternative: keep one service and give each call a scope in a table. The owner refused it, because the split is the better structure and the API has no stable release yet. Alternative: three services, one for each scope. It keeps the calls about worlds, secrets and the process in one group.
 
@@ -94,6 +94,8 @@ Alternative: one compare of two ordered values in Rust. It is smaller by 31 crat
 
 The layout writes do not use `reason`. Their function `text_of` in `crates/mu-model/src/calls.rs` prints the code in front of the message. It takes `ClientError::reason` for a refusal. So each refused layout write shows the message alone, also for the older codes such as `failed_precondition`. The spec `client-connection` asks for this already. The text of a failed call and of a call with no answer stays.
 
+A save of a layout that meets a conflict keeps its own error, `SaveError::Conflict`. It holds the version of a file that exists, or none if the file is gone, so the client can compare. The old text of the requirement did not name this error, and the new text does.
+
 `PortalClient` holds one generated client for each service over the same shared connection. Its public methods do not change. The stream of the events uses the client of `ViewService`.
 
 ### D7: A stream keeps the scope of its start
@@ -107,6 +109,8 @@ If #653 removes a device or changes its scope, its listener closes the connectio
 `call_span` in `crates/mu-server/src/service.rs` takes the `Spec` of the call, with the service and the method, and the `Caller` or none. A handler reads both from its `RequestContext`, and the check reads both from the `RequestHead`. The span gets two more fields, `mu.listener` and `mu.scope`. The `call_span` of `crates/mu-client/src/telemetry.rs` takes the generated `Spec` of the call, so the two sides use the same names.
 
 No handler runs for a refused call. So the check makes the span itself, with the same function, and marks it as failed. This span has no `mu.world`, because the world is in the body, and the server did not read it. A request with no caller gets a span with `unauthenticated`, with no `mu.listener` and no `mu.scope`, and it writes no warning. Only a listener with an error in its code can cause it. A refusal by scope also writes one `tracing` warning with the service, the method, the listener and the scope. Names from the schema and three fixed words fill it, so no value of the request can enter it.
+
+The requirement "A span for each API call" promised a span and an error for every call. The server never did that for a call that `connectrpc` ends outside the handler, or for a stream that fails later. The requirement now states what the server does, and issue 758 holds the stronger promise.
 
 The check is on the path of each call, but a call is no hot path in the sense of the page about telemetry. It gets no metric. The count of the spans with `permission_denied` gives the number of the refusals.
 
@@ -200,5 +204,13 @@ No new trait of the project, so the change adds no contract test. The change doe
 - A client and a server from different sides of this change. The owner chose a change note alone.
 - A client that still sends a body after a refusal. It can see a transport error in place of the refusal, because the server does not read the body. `connectrpc` documents this. Such a client has a scope that is too low, and no product client has one before #653.
 - A request with a content type that the API does not speak. `connectrpc` refuses it before the check, so it leaves no span and no warning. No handler runs.
+- An allowed call whose body is over the limit of `connectrpc` or does not decode. `connectrpc` refuses it after the check and before the handler, so it leaves no span. The client gets the error. The server had this gap before this change, and issue 758 moves the span into the interceptor.
+- A call that ends at the deadline of its client. `connectrpc` drops the handler, so the span has no error. `mu-client` sends no deadline. Issue 758 holds it.
+- A `BackupJournal` that fails after the start of its stream. The span ended with the start, so it has no error. The client gets the error. Issue 758 holds it.
+- A `RenameWorld` whose old name is no world id. The span has no `mu.world`, because the handler records the old name only.
+- A `SearchLines` that fails. It has no answer to count, so its span has no counts.
+- A request with an HTTP method other than `GET` or `POST`. `connectrpc` refuses it before the check, so it leaves no span.
+- A call that the program drops before its answer. The span of the client has no status.
+- A stream that fails after its first message, on the side of the client. The span of the client ends at the first message, as the page about telemetry says.
 - A flood of refused calls. No network listener ships in this change (D9).
 - A client that asks for its own scope. It learns the scope from a refusal.

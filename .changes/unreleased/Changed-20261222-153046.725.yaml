@@ -1,0 +1,3 @@
+kind: Changed
+body: A refused save or choice of a layout shows only the message of the server, without the error code in front of it.
+time: 2026-12-22T15:30:46.725062-05:00

@@ -17,7 +17,7 @@ use mu_fake_server::FakeTransport;
 use mu_server::migrate::STEPS;
 use mu_server::secrets::SecretRouter;
 use mu_server::secrets::keychain::{Keychain, MemoryKeychain};
-use mu_server::{Control, Ending, Host, HostBuilder, Identity, Preflight, ServerCheck};
+use mu_server::{Control, Ending, Host, HostBuilder, Identity, Preflight, ServerCheck, UnixSocket};
 use tokio::runtime::Runtime;
 use tokio::sync::watch;
 use tracing_subscriber::util::SubscriberInitExt as _;
@@ -415,12 +415,13 @@ fn load_worlds(
         Some(path) if args.check => check_journal(&path)?,
         Some(path) => {
             // When another server serves this socket, the error names the socket and not the
-            // journal. So the socket lock is tried first, then released: `serve` takes it again.
+            // journal. So the socket lock is tried first, then released: `UnixSocket::bind` takes
+            // it again.
             let socket = args
                 .socket
                 .private_socket()
                 .map_err(|error| error.to_string())?;
-            drop(mu_server::serve::lock(&socket).map_err(|error| error.to_string())?);
+            drop(mu_server::listener::lock(&socket).map_err(|error| error.to_string())?);
             let journal = open_journal(&path)?;
             if std::env::var_os(RESTART_ENV).is_some() && journal.last() > mu_core::Seq(0) {
                 wait_for_restore = false;
@@ -531,9 +532,10 @@ fn serve_worlds(
             let _ = stop.wait_for(|signalled| *signalled).await;
         };
         let control = Control::new(identity, preflight(loaded.found_dir));
+        let socket = UnixSocket::bind(&loaded.socket).map_err(|error| error.to_string())?;
         loaded
             .host
-            .serve(&loaded.socket, control, shutdown)
+            .serve(socket, control, shutdown)
             .await
             .map_err(|error| error.to_string())
     })?;

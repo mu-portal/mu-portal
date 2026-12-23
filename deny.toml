@@ -36,10 +36,13 @@ unused-allowed-license = "allow"
 # mu never builds. The graph covers each target, so the crate is listed.
 # notify, the file watcher of the scripts, is the one crate under CC0-1.0.
 # xxhash-rust, a dependency of notify, is the one crate under BSL-1.0.
+# ar_archive_writer runs only in the build script of psm, which cedar-policy-core brings through
+# stacker. mu does not ship it.
 exceptions = [
   { crate = "webpki-root-certs", allow = ["CDLA-Permissive-2.0"] },
   { crate = "notify", allow = ["CC0-1.0"] },
   { crate = "xxhash-rust", allow = ["BSL-1.0"] },
+  { crate = "ar_archive_writer", allow = ["Apache-2.0 WITH LLVM-exception"] },
 ]
 
 [bans]

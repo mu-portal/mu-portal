@@ -11,9 +11,10 @@ use mu_core::world::DirSnapshot;
 use mu_core::{Command, EnvSecretStore, Event, EventKind, Handler, Journal, MemoryJournal, Seq};
 use mu_proto as proto;
 use mu_proto::__buffa::oneof::new_login::Password as LoginPassword;
+use mu_server::listener::lock;
 use mu_server::secrets::keychain::{Keychain, MemoryKeychain, NewItem};
 use mu_server::secrets::{OnePasswordSettings, SecretRouter, StoreKind};
-use mu_server::{Control, HostBuilder, Identity};
+use mu_server::{Control, HostBuilder, Identity, UnixSocket};
 use tempfile::TempDir;
 use tokio::io::AsyncReadExt as _;
 use tokio::net::{TcpListener, TcpStream};
@@ -73,7 +74,7 @@ struct Serving {
 
 impl Serving {
     /// Opens the host of `builder` and serves it on a socket in a private directory.
-    async fn start(builder: HostBuilder) -> Self {
+    fn start(builder: HostBuilder) -> Self {
         let host = builder.open().unwrap();
         let dir = tempfile::Builder::new()
             .permissions(std::os::unix::fs::PermissionsExt::from_mode(0o700))
@@ -87,23 +88,14 @@ impl Serving {
         };
         let control = Control::new(identity, Box::new(|| Box::pin(async { Ok(()) })));
         let (stop, stopped) = oneshot::channel::<()>();
-        let served = socket.clone();
+        let served = UnixSocket::bind(&socket).unwrap();
         let task = tokio::spawn(async move {
-            host.serve(&served, control, async move {
+            host.serve(served, control, async move {
                 let _ = stopped.await;
             })
             .await
             .unwrap();
         });
-        // The socket file comes at the bind, before the listen, so only a connect shows that
-        // the host takes calls.
-        tokio::time::timeout(BOUND, async {
-            while tokio::net::UnixStream::connect(&socket).await.is_err() {
-                tokio::task::yield_now().await;
-            }
-        })
-        .await
-        .expect("the host listens on its socket");
         Self {
             _dir: dir,
             socket,
@@ -112,11 +104,11 @@ impl Serving {
         }
     }
 
-    /// A client of the API of the host.
-    fn client(&self) -> proto::PortalServiceClient<SharedHttp2Connection> {
+    /// A client of one service of the host, which `client` makes.
+    fn client<C>(&self, client: impl FnOnce(SharedHttp2Connection, ClientConfig) -> C) -> C {
         let authority = axum::http::Uri::from_static("http://localhost");
         let connection = Http2Connection::lazy_unix(&self.socket, authority.clone()).shared(16);
-        proto::PortalServiceClient::new(connection, ClientConfig::new(authority))
+        client(connection, ClientConfig::new(authority))
     }
 }
 
@@ -191,7 +183,7 @@ async fn the_host_records_in_the_given_journal() {
     let (listener, port) = game().await;
     let dir = config(port, "autoconnect = true\n");
     let journal = Arc::new(MemoryJournal::new(64).unwrap());
-    let _serving = Serving::start(builder(dir.path()).journal(journal.clone())).await;
+    let _serving = Serving::start(builder(dir.path()).journal(journal.clone()));
     let _game = accepted(&listener).await;
     eventually("the given journal holds the connect", || {
         connects_in(&journal).len() == 1
@@ -212,8 +204,7 @@ async fn the_host_runs_each_given_handler() {
             .journal(journal.clone())
             .handler(first.clone())
             .handler(second.clone()),
-    )
-    .await;
+    );
     let _game = accepted(&listener).await;
     eventually("each handler counts the connect", || {
         !first.seen().is_empty() && !second.seen().is_empty()
@@ -238,7 +229,7 @@ async fn the_host_reads_the_given_secret_store() {
         (name == "MU_HOST_TEST_PW").then(|| "given-store-pw".into())
     });
     let router = mu_server::secrets::SecretRouter::env_only().with_env(secrets);
-    let _serving = Serving::start(builder(dir.path()).secrets(Arc::new(router))).await;
+    let _serving = Serving::start(builder(dir.path()).secrets(Arc::new(router)));
     let mut game = accepted(&listener).await;
     // The login comes after a quiet second, so the game reads until it sees the password.
     let mut read = Vec::new();
@@ -258,14 +249,14 @@ async fn the_host_reads_the_given_secret_store() {
 async fn the_recipe_of_the_start_is_the_recipe_of_a_reload() {
     let (listener, port) = game().await;
     let dir = config(port, "");
-    let serving = Serving::start(builder(dir.path())).await;
+    let serving = Serving::start(builder(dir.path()));
     write(
         dir.path(),
         "characters/alpha/bryn.toml",
         "autoconnect = true\n",
     );
     serving
-        .client()
+        .client(proto::PlayServiceClient::new)
         .reload_config(proto::ReloadConfigRequest::default())
         .await
         .unwrap();
@@ -276,16 +267,17 @@ async fn the_recipe_of_the_start_is_the_recipe_of_a_reload() {
 async fn the_recipe_of_the_start_is_the_recipe_of_an_add() {
     let (listener, port) = game().await;
     let dir = config(port, "");
-    let serving = Serving::start(builder(dir.path())).await;
-    let client = serving.client();
-    client
+    let serving = Serving::start(builder(dir.path()));
+    serving
+        .client(proto::WorldServiceClient::new)
         .add_world(proto::AddWorldRequest {
             world: "alpha/bryn".to_owned(),
             ..Default::default()
         })
         .await
         .unwrap();
-    client
+    serving
+        .client(proto::PlayServiceClient::new)
         .connect(proto::ConnectRequest {
             world: "alpha/bryn".to_owned(),
             ..Default::default()
@@ -345,7 +337,7 @@ async fn hello_from(
     from_seq: u64,
 ) -> (proto::Hello, Option<connectrpc::ConnectError>) {
     let mut stream = serving
-        .client()
+        .client(proto::ViewServiceClient::new)
         .subscribe(proto::SubscribeRequest {
             from_seq,
             ..Default::default()
@@ -371,7 +363,7 @@ async fn hello_carries_the_journal_id() {
     let dir = config(port, "");
     let journal = Arc::new(MemoryJournal::new(64).unwrap());
     let id = journal.journal_id().to_string();
-    let serving = Serving::start(builder(dir.path()).journal(journal.clone())).await;
+    let serving = Serving::start(builder(dir.path()).journal(journal.clone()));
     let (from_one, error) = hello_from(&serving, 1).await;
     assert_eq!(
         (from_one.journal_id.as_str(), error.is_none()),
@@ -386,14 +378,14 @@ async fn hello_carries_the_journal_id() {
 }
 
 /// A host over `dir` with the Keychain `keychain` in memory as the store of the passwords.
-async fn with_keychain(dir: &Path, keychain: &Arc<MemoryKeychain>) -> Serving {
+fn with_keychain(dir: &Path, keychain: &Arc<MemoryKeychain>) -> Serving {
     let router = SecretRouter::new(
         Some(Arc::clone(keychain) as Arc<dyn Keychain>),
         OnePasswordSettings::default(),
     )
     .unwrap()
     .with_store(Some(StoreKind::Keychain));
-    Serving::start(builder(dir).secrets(Arc::new(router))).await
+    Serving::start(builder(dir).secrets(Arc::new(router)))
 }
 
 /// An add of `alpha/bryn` on a new game `beta` of `extends`, with the login `Bryn` and the
@@ -419,9 +411,9 @@ fn add_bryn(extends: Option<&str>, password: &str) -> proto::AddWorldRequest {
 async fn an_add_stores_its_password_and_a_remove_deletes_it() {
     let dir = config(1, "");
     let keychain = Arc::new(MemoryKeychain::new());
-    let serving = with_keychain(dir.path(), &keychain).await;
-    let client = serving.client();
-    client
+    let serving = with_keychain(dir.path(), &keychain);
+    serving
+        .client(proto::WorldServiceClient::new)
         .add_world(add_bryn(Some("tinymux"), "s3cret-pw"))
         .await
         .unwrap();
@@ -434,7 +426,8 @@ async fn an_add_stores_its_password_and_a_remove_deletes_it() {
         keychain.get("mu", "beta/bryn").unwrap().expose(),
         "s3cret-pw"
     );
-    let store = client
+    let store = serving
+        .client(proto::SecretServiceClient::new)
         .get_secret_store(proto::GetSecretStoreRequest {
             world: Some("beta/bryn".to_owned()),
             ..Default::default()
@@ -443,7 +436,8 @@ async fn an_add_stores_its_password_and_a_remove_deletes_it() {
         .unwrap()
         .into_owned();
     assert_eq!(store.store.as_deref(), Some("keychain"));
-    client
+    serving
+        .client(proto::SecretServiceClient::new)
         .set_world_password(proto::SetWorldPasswordRequest {
             world: "beta/bryn".to_owned(),
             password: "new-pw".to_owned(),
@@ -452,7 +446,8 @@ async fn an_add_stores_its_password_and_a_remove_deletes_it() {
         .await
         .unwrap();
     assert_eq!(keychain.get("mu", "beta/bryn").unwrap().expose(), "new-pw");
-    client
+    serving
+        .client(proto::WorldServiceClient::new)
         .remove_world(proto::RemoveWorldRequest {
             world: "beta/bryn".to_owned(),
             ..Default::default()
@@ -475,9 +470,9 @@ async fn keep_an_item_of_the_user() {
         comment: "",
     };
     keychain.set("games", "aria", &item).unwrap();
-    let serving = with_keychain(dir.path(), &keychain).await;
+    let serving = with_keychain(dir.path(), &keychain);
     serving
-        .client()
+        .client(proto::WorldServiceClient::new)
         .remove_world(proto::RemoveWorldRequest {
             world: "alpha/aria".to_owned(),
             ..Default::default()
@@ -491,9 +486,9 @@ async fn keep_an_item_of_the_user() {
 async fn a_refused_add_stores_nothing() {
     let dir = config(1, "");
     let keychain = Arc::new(MemoryKeychain::new());
-    let serving = with_keychain(dir.path(), &keychain).await;
+    let serving = with_keychain(dir.path(), &keychain);
     let error = serving
-        .client()
+        .client(proto::WorldServiceClient::new)
         .add_world(add_bryn(None, "s3cret-pw"))
         .await
         .unwrap_err();
@@ -506,9 +501,9 @@ async fn a_refused_add_stores_nothing() {
 async fn a_server_secret_name_with_a_slash_is_refused() {
     let dir = config(1, "");
     let keychain = Arc::new(MemoryKeychain::new());
-    let serving = with_keychain(dir.path(), &keychain).await;
+    let serving = with_keychain(dir.path(), &keychain);
     let error = serving
-        .client()
+        .client(proto::SecretServiceClient::new)
         .set_server_secret(proto::SetServerSecretRequest {
             name: "a/b".to_owned(),
             value: "t0ken".to_owned(),
@@ -525,9 +520,9 @@ async fn a_server_secret_name_with_a_slash_is_refused() {
 async fn an_empty_server_secret_through_the_api() {
     let dir = config(1, "");
     let keychain = Arc::new(MemoryKeychain::new());
-    let serving = with_keychain(dir.path(), &keychain).await;
+    let serving = with_keychain(dir.path(), &keychain);
     let error = serving
-        .client()
+        .client(proto::SecretServiceClient::new)
         .set_server_secret(proto::SetServerSecretRequest {
             name: "tok".to_owned(),
             ..Default::default()
@@ -542,9 +537,9 @@ async fn an_empty_server_secret_through_the_api() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_server_with_no_store_names_the_reason() {
     let dir = config(1, "");
-    let serving = Serving::start(builder(dir.path())).await;
+    let serving = Serving::start(builder(dir.path()));
     let store = serving
-        .client()
+        .client(proto::SecretServiceClient::new)
         .get_secret_store(proto::GetSecretStoreRequest::default())
         .await
         .unwrap()
@@ -560,16 +555,17 @@ async fn a_check_of_a_secret_holds_no_value() {
     let secrets =
         EnvSecretStore::with_lookup(|name: &str| (name == "ARIA_PW").then(|| "s3cret-pw".into()));
     let router = SecretRouter::env_only().with_env(secrets);
-    let serving = Serving::start(builder(dir.path()).secrets(Arc::new(router))).await;
-    let client = serving.client();
-    client
+    let serving = Serving::start(builder(dir.path()).secrets(Arc::new(router)));
+    serving
+        .client(proto::SecretServiceClient::new)
         .check_secret(proto::CheckSecretRequest {
             reference: "env:ARIA_PW".to_owned(),
             ..Default::default()
         })
         .await
         .unwrap();
-    let missing = client
+    let missing = serving
+        .client(proto::SecretServiceClient::new)
         .check_secret(proto::CheckSecretRequest {
             reference: "env:BEA_PW".to_owned(),
             ..Default::default()
@@ -577,7 +573,8 @@ async fn a_check_of_a_secret_holds_no_value() {
         .await
         .unwrap_err();
     assert_eq!(missing.code, connectrpc::ErrorCode::FailedPrecondition);
-    let bad = client
+    let bad = serving
+        .client(proto::SecretServiceClient::new)
         .check_secret(proto::CheckSecretRequest {
             reference: "hunter2".to_owned(),
             ..Default::default()
@@ -662,9 +659,9 @@ async fn a_restore_ends_the_streams() {
     let (_listener, port) = game().await;
     let dir = config(port, "");
     let journal_dir = tempfile::tempdir().unwrap();
-    let serving = Serving::start(waiting(dir.path(), journal_dir.path())).await;
-    let client = serving.client();
-    let mut stream = client
+    let serving = Serving::start(waiting(dir.path(), journal_dir.path()));
+    let mut stream = serving
+        .client(proto::ViewServiceClient::new)
         .subscribe(proto::SubscribeRequest::default())
         .await
         .unwrap();
@@ -674,7 +671,8 @@ async fn a_restore_ends_the_streams() {
         Some(proto::__buffa::oneof::subscribe_response::Message::Hello(_))
     ));
     let (requests, id) = backup_of(3);
-    let answer = client
+    let answer = serving
+        .client(proto::ServerServiceClient::new)
         .restore_journal(connectrpc::stream_iter(requests))
         .await
         .unwrap()
@@ -697,18 +695,19 @@ async fn a_held_server_skips_an_autoconnect_reload() {
     let (listener, port) = game().await;
     let dir = config(port, "");
     let journal_dir = tempfile::tempdir().unwrap();
-    let serving = Serving::start(waiting(dir.path(), journal_dir.path())).await;
-    let client = serving.client();
+    let serving = Serving::start(waiting(dir.path(), journal_dir.path()));
     write(
         dir.path(),
         "characters/alpha/aria.toml",
         "autoconnect = true\n",
     );
-    client
+    serving
+        .client(proto::PlayServiceClient::new)
         .reload_config(proto::ReloadConfigRequest::default())
         .await
         .unwrap();
-    let worlds = client
+    let worlds = serving
+        .client(proto::ViewServiceClient::new)
         .list_worlds(proto::ListWorldsRequest::default())
         .await
         .unwrap()
@@ -725,7 +724,8 @@ async fn a_held_server_skips_an_autoconnect_reload() {
             proto::WorldState::WORLD_STATE_DISCONNECTED.into()
         )]
     );
-    let refused = client
+    let refused = serving
+        .client(proto::PlayServiceClient::new)
         .connect(proto::ConnectRequest {
             world: "alpha/aria".to_owned(),
             ..Default::default()
@@ -734,7 +734,8 @@ async fn a_held_server_skips_an_autoconnect_reload() {
         .unwrap_err();
     assert_eq!(refused.code, connectrpc::ErrorCode::FailedPrecondition);
     let (requests, _) = backup_of(0);
-    client
+    serving
+        .client(proto::ServerServiceClient::new)
         .restore_journal(connectrpc::stream_iter(requests))
         .await
         .unwrap();
@@ -758,11 +759,12 @@ async fn a_wait_on_a_memory_journal_fails() {
         binary_modified_ns: 0,
     };
     let control = Control::new(identity, Box::new(|| Box::pin(async { Ok(()) })));
-    let error = host
-        .serve(&socket_dir.path().join("s.sock"), control, async {})
-        .await
-        .unwrap_err();
+    let path = socket_dir.path().join("s.sock");
+    let socket = UnixSocket::bind(&path).unwrap();
+    let error = host.serve(socket, control, async {}).await.unwrap_err();
     assert!(error.to_string().contains("memory"), "{error}");
+    assert!(!path.exists());
+    assert!(lock(&path).is_ok());
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -770,13 +772,17 @@ async fn a_rename_during_the_wait_is_failed_precondition() {
     let (_listener, port) = game().await;
     let dir = config(port, "");
     let journal_dir = tempfile::tempdir().unwrap();
-    let serving = Serving::start(waiting(dir.path(), journal_dir.path())).await;
+    let serving = Serving::start(waiting(dir.path(), journal_dir.path()));
     let request = proto::RenameWorldRequest {
         world: "alpha/aria".to_owned(),
         new_world: "alpha/bryn".to_owned(),
         ..Default::default()
     };
-    let error = serving.client().rename_world(request).await.unwrap_err();
+    let error = serving
+        .client(proto::WorldServiceClient::new)
+        .rename_world(request)
+        .await
+        .unwrap_err();
     assert_eq!(error.code, connectrpc::ErrorCode::FailedPrecondition);
     assert!(dir.path().join("characters/alpha/aria.toml").exists());
 }
