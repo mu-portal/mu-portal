@@ -1,0 +1,7 @@
+# dist reads this file beside Cargo.toml. The name is the name of each archive of a release.
+[package]
+name = "mu-portal"
+
+# dist skips a crate with `publish = false`, unless this value is true.
+[dist]
+dist = true

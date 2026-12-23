@@ -1,0 +1,8 @@
+# dist generates release.yml, so its style is not ours to correct. Each other workflow gets every
+# check.
+paths:
+  .github/workflows/release.yml:
+    ignore:
+      - shellcheck reported issue
+      - reusable workflow call .+ is not following the format
+      - property "output" is not defined

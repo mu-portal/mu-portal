@@ -1,0 +1,3 @@
+# dist builds with this profile.
+[profile.dist]
+inherits = "release"

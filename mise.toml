@@ -8,6 +8,9 @@ idiomatic_version_file_enable_tools = ["rust"]
 [tools]
 actionlint = "1.7.12"
 cargo-deny = "0.22.3"
+# dist-workspace.toml pins the same release, and a test compares them.
+cargo-dist = "0.34.0"
+cargo-zigbuild = "0.25.1"
 "cargo:cargo-insta" = "1.49.0"
 "cargo:cargo-nextest" = "0.9.154"
 changie = "1.27.0"
@@ -20,6 +23,7 @@ protoc = "37.1"
 python = "3.15.3"
 taplo = "0.10.0"
 yq = "4.55.1"
+zig = "0.17.1"
 
 [tasks.build]
 description = "Build mu, sign it on macOS and put it at target/local/mu, unless that file is up to date"
@@ -186,6 +190,10 @@ echo "Run 'changie new', or add a line 'Changelog: none, <reason>' to the pull r
 exit 1
 '''
 
+[tasks."lint:release"]
+description = "Check that the release workflow agrees with the settings of dist"
+run = "dist generate --check"
+
 [tasks."lint:specs"]
 description = "Validate the specs of OpenSpec. The draft changes are not specs, so they do not count"
 env = { OPENSPEC_TELEMETRY = "0" }
@@ -223,6 +231,147 @@ depends = ["fmt", "lint", "test", "doc", "deny"]
 description = "Check the architecture model, the brand exports and the diagram files, build the documentation site and test the brand"
 dir = "docs"
 run = ["pnpm install --frozen-lockfile", "pnpm model:check", "pnpm brand:check", "pnpm diagrams:test", "pnpm build", "pnpm brand:test"]
+
+[tasks."release:generate"]
+description = "Write the release workflow from the settings of dist"
+run = "dist generate"
+
+[tasks."release:gate"]
+description = "Refuse a release that must not go out. For the workflows of a release"
+# Each question is a command of its own, so a question that fails ends the task.
+run = '''
+set -eu
+tag="${RELEASE_TAG:-}"
+if [ "$tag" = dry-run ]; then
+  echo "This is a dry run, so it publishes nothing" >&2
+  exit 0
+fi
+refuse() {
+  echo "$1" >&2
+  exit 1
+}
+form="'$tag' is no tag of a release. The form is v<version>, such as v1.2.3 or v1.2.3-rc.1"
+case "$tag" in
+  *[!0-9A-Za-z.-]*) refuse "$form" ;;
+esac
+printf '%s\n' "$tag" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$' || refuse "$form"
+: "${RELEASE_COMMIT:?}" "${GITHUB_REPOSITORY:?}"
+
+# GitHub attaches a release to a tag that exists, whatever commit it names. For a tag that is an
+# object of its own, the last line of the answer names the commit.
+refs="$(git ls-remote origin "refs/tags/$tag" "refs/tags/$tag^{}")"
+if [ -n "$refs" ]; then
+  tagged="$(printf '%s\n' "$refs" | tail -n 1 | cut -f 1)"
+  [ "$tagged" = "$RELEASE_COMMIT" ] || refuse "The tag $tag exists on the commit $tagged, not on $RELEASE_COMMIT"
+fi
+case "$tag" in
+  *-*)
+    echo "$tag is a test version, so it can come from any branch" >&2
+    exit 0
+    ;;
+esac
+
+place="$(gh api "repos/$GITHUB_REPOSITORY/compare/main...$RELEASE_COMMIT" --jq .status)"
+case "$place" in
+  identical | behind) ;;
+  *) refuse "A final version comes from main, and $RELEASE_COMMIT is not on it: '$place'" ;;
+esac
+
+# A check that still runs has no conclusion, so its status stands in.
+results="$(gh api "repos/$GITHUB_REPOSITORY/commits/$RELEASE_COMMIT/check-runs?check_name=ci-ok&filter=latest" --jq '.check_runs[] | .conclusion // .status')"
+[ -n "$results" ] || refuse "The commit $RELEASE_COMMIT has no check ci-ok"
+for result in $results; do
+  [ "$result" = success ] || refuse "The check ci-ok of $RELEASE_COMMIT did not pass: $result"
+done
+'''
+
+[tasks."release:start"]
+description = "Start the release workflow and wait for it. For the workflow release-start.yml"
+depends = ["release:gate"]
+# The name of a branch is text from a pull request, so it stays in a quoted expansion.
+run = '''
+set -eu
+: "${RELEASE_TAG:?}" "${RELEASE_REF:?}"
+address="$(gh workflow run release.yml --ref="$RELEASE_REF" -f tag="$RELEASE_TAG")"
+run="$(printf '%s\n' "$address" | sed -n 's|^https://.*/actions/runs/\([0-9][0-9]*\)$|\1|p')"
+if [ -z "$run" ]; then
+  echo "GitHub named no run, so this task cannot wait for one. Look at the runs of release.yml" >&2
+  exit 1
+fi
+echo "Waiting for $address" >&2
+gh run watch "$run" --exit-status --compact --interval 30
+'''
+
+[tasks."release:verify"]
+description = "Check and run one archive of a release. For the workflow release-verify.yml"
+run = '''
+set -eu
+: "${RELEASE_TARGET:?}" "${RELEASE_COMMIT:?}" "${RELEASE_VERSION:?}"
+refuse() {
+  echo "$1" >&2
+  exit 1
+}
+name="mu-portal-$RELEASE_TARGET"
+(cd target/distrib && shasum -a 256 -c "$name.tar.gz.sha256") || refuse "The checksum of $name.tar.gz is wrong"
+
+# The path of a socket has a limit of about 100 characters, so the directory has a short path.
+work="$(mktemp -d /tmp/mu.XXXXXX)"
+started=
+# The server verbs do not read MU_SOCKET, and variables such as MU_JOURNAL_FILE win over the home
+# directory. So each call gets an empty environment, and each server verb names its socket.
+alone() {
+  env -i HOME="$work/home" PATH="$PATH" "$work/$name/mu" "$@"
+}
+socket="unix://$work/s.sock"
+clean_up() {
+  [ -z "$started" ] || alone server stop --server "$socket" >&2 || true
+  rm -rf "$work"
+}
+trap clean_up EXIT
+mkdir "$work/home" "$work/config"
+
+tar -xzf "target/distrib/$name.tar.gz" -C "$work"
+files="$(cd "$work" && find "$name" ! -type d | LC_ALL=C sort)"
+[ "$files" = "$name/CHANGELOG.md
+$name/LICENSE
+$name/README.md
+$name/mu" ] || refuse "The archive holds other files: $files"
+
+facts="$(alone version --verbose)"
+fact() {
+  printf '%s\n' "$facts" | sed -n "s/^$1: *//p"
+}
+expect() {
+  [ "$2" = "$3" ] || refuse "The $1 of mu is '$2', not '$3'"
+}
+expect version "$(printf '%s\n' "$facts" | head -n 1)" "mu ${RELEASE_VERSION#v}"
+expect target "$(fact target)" "$RELEASE_TARGET"
+expect profile "$(fact profile)" release
+expect builder "$(fact by)" ci
+# mu names the commit in a short form. A build with changed files adds a mark to it.
+commit="$(fact commit)"
+[ -n "$commit" ] || refuse "The commit of mu is not recorded"
+case "$RELEASE_COMMIT" in
+  "$commit"*) ;;
+  *) refuse "The commit of mu is '$commit', not '$RELEASE_COMMIT'" ;;
+esac
+
+case "$RELEASE_TARGET" in
+  *-linux-*)
+    headers="$(readelf --program-headers --wide "$work/$name/mu")"
+    case "$headers" in
+      *INTERP*) refuse "mu is not static: it names a program interpreter" ;;
+    esac
+    ;;
+esac
+
+started=yes
+alone server start --server "$socket" --config "$work/config"
+alone server status --server "$socket"
+alone server stop --server "$socket"
+started=
+echo "$name.tar.gz is good" >&2
+'''
 
 [tasks."hooks:check"]
 description = "Run the hook checks on every file"

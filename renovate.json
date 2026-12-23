@@ -7,7 +7,8 @@
   "description": [
     "ignorePaths replaces the list of the preset :ignoreModulesAndTests, with **/tests/** left out, so that Renovate reads the game images of the live tests in crates/mu-server/tests/games.",
     "Renovate therefore reads each tests/ directory. If a test fixture holds a package file, add its path to ignorePaths.",
-    "When Renovate changes the list of that preset, copy the new list here, again with **/tests/** left out."
+    "When Renovate changes the list of that preset, copy the new list here, again with **/tests/** left out.",
+    "ignorePaths also holds release.yml, because dist writes it from the pins in dist-workspace.toml."
   ],
   "ignorePaths": [
     "**/node_modules/**",
@@ -19,8 +20,15 @@
     "**/__fixtures__/**",
     "**/.mise/locks/**",
     "**/.config/mise/locks/**",
-    "crates/mu-cli/tests/fixtures/**"
+    "crates/mu-cli/tests/fixtures/**",
+    ".github/workflows/release.yml"
   ],
+  "github-actions": {
+    "description": "The steps that dist puts before each build of a release",
+    "managerFilePatterns": [
+      "/^\\.github/build-setup\\.yml$/"
+    ]
+  },
   "customManagers": [
     {
       "customType": "regex",
@@ -35,6 +43,30 @@
       "depNameTemplate": "jdx/hk",
       "datasourceTemplate": "github-releases",
       "extractVersionTemplate": "^v(?<version>.*)$"
+    },
+    {
+      "customType": "regex",
+      "description": "The release of dist in its own settings. mise.toml pins the same one",
+      "managerFilePatterns": [
+        "/^dist-workspace\\.toml$/"
+      ],
+      "matchStrings": [
+        "cargo-dist-version = \"(?<currentValue>[0-9.]+)\""
+      ],
+      "depNameTemplate": "axodotdev/cargo-dist",
+      "datasourceTemplate": "github-releases",
+      "extractVersionTemplate": "^v(?<version>.*)$"
+    },
+    {
+      "customType": "regex",
+      "description": "The commit and the release of each action that dist writes into the release workflow",
+      "managerFilePatterns": [
+        "/^dist-workspace\\.toml$/"
+      ],
+      "matchStrings": [
+        "\"(?<depName>[^\"/]+/[^\"/]+)\" = \"(?<currentDigest>[0-9a-f]{40})\" # (?<currentValue>v[0-9.]+)"
+      ],
+      "datasourceTemplate": "github-tags"
     },
     {
       "customType": "regex",
@@ -136,6 +168,21 @@
       "matchPackageNames": [
         "hk",
         "jdx/hk"
+      ]
+    },
+    {
+      "description": "dist generates the release workflow from the pins in these files. So the pull request fails until somebody runs `mise run release:generate` on its branch, and a group of its own holds back no other update",
+      "groupName": "release tooling",
+      "matchFileNames": [
+        "dist-workspace.toml",
+        ".github/build-setup.yml"
+      ]
+    },
+    {
+      "description": "mise.toml and dist-workspace.toml pin the same release of dist, and a test compares them",
+      "groupName": "release tooling",
+      "matchPackageNames": [
+        "axodotdev/cargo-dist"
       ]
     },
     {
