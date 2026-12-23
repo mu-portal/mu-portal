@@ -258,10 +258,11 @@ printf '%s\n' "$tag" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$' ||
 : "${RELEASE_COMMIT:?}" "${GITHUB_REPOSITORY:?}"
 
 # GitHub attaches a release to a tag that exists, whatever commit it names. For a tag that is an
-# object of its own, the last line of the answer names the commit.
+# object of its own, the last line of the answer names the commit. git also answers with a longer
+# name that ends in the same way, so only the exact names count.
 refs="$(git ls-remote origin "refs/tags/$tag" "refs/tags/$tag^{}")"
-if [ -n "$refs" ]; then
-  tagged="$(printf '%s\n' "$refs" | tail -n 1 | cut -f 1)"
+tagged="$(printf '%s\n' "$refs" | awk -v ref="refs/tags/$tag" '$2 == ref || $2 == ref "^{}" { commit = $1 } END { print commit }')"
+if [ -n "$tagged" ]; then
   [ "$tagged" = "$RELEASE_COMMIT" ] || refuse "The tag $tag exists on the commit $tagged, not on $RELEASE_COMMIT"
 fi
 case "$tag" in
@@ -292,14 +293,18 @@ depends = ["release:gate"]
 run = '''
 set -eu
 : "${RELEASE_TAG:?}" "${RELEASE_REF:?}"
+still="The release can still go out. Look at the runs of release.yml before you start this job again"
 address="$(gh workflow run release.yml --ref="$RELEASE_REF" -f tag="$RELEASE_TAG")"
 run="$(printf '%s\n' "$address" | sed -n 's|^https://.*/actions/runs/\([0-9][0-9]*\)$|\1|p')"
 if [ -z "$run" ]; then
-  echo "GitHub named no run, so this task cannot wait for one. Look at the runs of release.yml" >&2
+  echo "GitHub named no run, so this task cannot wait for one. $still" >&2
   exit 1
 fi
 echo "Waiting for $address" >&2
-gh run watch "$run" --exit-status --compact --interval 30
+gh run watch "$run" --exit-status --compact --interval 30 || {
+  echo "The run failed, or GitHub did not answer. $still" >&2
+  exit 1
+}
 '''
 
 [tasks."release:verify"]
@@ -312,6 +317,11 @@ refuse() {
   exit 1
 }
 name="mu-portal-$RELEASE_TARGET"
+sums="$(cat "target/distrib/$name.tar.gz.sha256")"
+case "$sums" in
+  *" *$name.tar.gz") ;;
+  *) refuse "The checksum file of $name.tar.gz names another file: $sums" ;;
+esac
 (cd target/distrib && shasum -a 256 -c "$name.tar.gz.sha256") || refuse "The checksum of $name.tar.gz is wrong"
 
 # The path of a socket has a limit of about 100 characters, so the directory has a short path.
@@ -324,18 +334,27 @@ alone() {
 }
 socket="unix://$work/s.sock"
 clean_up() {
-  [ -z "$started" ] || alone server stop --server "$socket" >&2 || true
+  if [ -n "$started" ]; then
+    alone server stop --server "$socket" >&2 || true
+    # The message of a failed start names this file, and the next command removes it.
+    cat "$work/server.log" >&2 || true
+  fi
   rm -rf "$work"
 }
 trap clean_up EXIT
 mkdir "$work/home" "$work/config" "$work/archive"
 
 tar -xzf "target/distrib/$name.tar.gz" -C "$work/archive"
-files="$(cd "$work/archive" && find . ! -type d | LC_ALL=C sort)"
+files="$(cd "$work/archive" && find . ! -type d)"
+files="$(printf '%s\n' "$files" | LC_ALL=C sort)"
 [ "$files" = "./$name/CHANGELOG.md
 ./$name/LICENSE
 ./$name/README.md
-./$name/mu" ] || refuse "The archive holds other files: $files"
+./$name/mu" ] || refuse "The archive does not hold exactly its four files: $files"
+for file in CHANGELOG.md LICENSE README.md mu; do
+  path="$work/archive/$name/$file"
+  { [ -f "$path" ] && [ ! -L "$path" ] && [ -s "$path" ]; } || refuse "The file $file of the archive is a link or is empty"
+done
 
 facts="$(alone version --verbose)"
 fact() {
@@ -350,7 +369,7 @@ expect profile "$(fact profile)" release
 expect builder "$(fact by)" ci
 # mu names the commit in a short form. A build with changed files adds a mark to it.
 commit="$(fact commit)"
-[ -n "$commit" ] || refuse "The commit of mu is not recorded"
+printf '%s\n' "$commit" | grep -Eq '^[0-9a-f]{7,40}$' || refuse "The commit of mu is '$commit', which is no commit"
 case "$RELEASE_COMMIT" in
   "$commit"*) ;;
   *) refuse "The commit of mu is '$commit', not '$RELEASE_COMMIT'" ;;
@@ -361,6 +380,8 @@ case "$RELEASE_TARGET" in
     headers="$(readelf --program-headers --wide "$work/archive/$name/mu")"
     case "$headers" in
       *INTERP*) refuse "mu is not static: it names a program interpreter" ;;
+      *LOAD*) ;;
+      *) refuse "readelf shows no program header of mu" ;;
     esac
     ;;
 esac
@@ -368,7 +389,12 @@ esac
 started=yes
 alone server start --server "$socket" --config "$work/config"
 alone server status --server "$socket"
-alone server stop --server "$socket"
+# The stop also passes if no server answers, so a server that died shows in its words only.
+stopped="$(alone server stop --server "$socket")"
+case "$stopped" in
+  stopped*) ;;
+  *) refuse "The server did not run until its stop: $stopped" ;;
+esac
 started=
 echo "$name.tar.gz is good" >&2
 '''

@@ -3,7 +3,8 @@ name: Start a release
 # dist starts from a tag or from the button, and not from both. So release.yml has the button, and
 # this workflow presses it for a pushed tag. For a pull request that changes a file of the release,
 # it starts a dry run, which publishes nothing.
-# The ruleset of main does not require this workflow.
+# The ruleset of main must not require this workflow, because a pull request that changes none of
+# these files never runs it.
 on:
   push:
     tags: ["v*"]

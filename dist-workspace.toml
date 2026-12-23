@@ -23,10 +23,12 @@ github-custom-job-permissions = { "release-verify" = { contents = "read", checks
 
 [dist.github-custom-runners]
 global = "ubuntu-24.04"
-aarch64-apple-darwin = "macos-15"
+# The macOS machine of the project, because the ones of GitHub are often not free. Each job gets a
+# new virtual machine there. release-verify.yml names the same machine.
+aarch64-apple-darwin = "seattle-macos"
 
 # Each Linux binary is built on the other processor type. Only then does dist build with
-# cargo-zigbuild, which brings a C++ compiler for musl.
+# cargo-zigbuild, which uses zig as the C++ compiler for musl.
 [dist.github-custom-runners.x86_64-unknown-linux-musl]
 runner = "ubuntu-24.04-arm"
 host = "aarch64-unknown-linux-gnu"

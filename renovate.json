@@ -8,7 +8,7 @@
     "ignorePaths replaces the list of the preset :ignoreModulesAndTests, with **/tests/** left out, so that Renovate reads the game images of the live tests in crates/mu-server/tests/games.",
     "Renovate therefore reads each tests/ directory. If a test fixture holds a package file, add its path to ignorePaths.",
     "When Renovate changes the list of that preset, copy the new list here, again with **/tests/** left out.",
-    "ignorePaths also holds release.yml, because dist writes it from the pins in dist-workspace.toml."
+    "ignorePaths also holds release.yml, because dist writes it from the pins in dist-workspace.toml and .github/build-setup.yml."
   ],
   "ignorePaths": [
     "**/node_modules/**",

@@ -48,7 +48,7 @@ github-custom-job-permissions = { "release-verify" = { contents = "read", checks
 
 [dist.github-custom-runners]
 global = "ubuntu-24.04"
-aarch64-apple-darwin = "macos-15"
+aarch64-apple-darwin = "seattle-macos"
 
 [dist.github-custom-runners.x86_64-unknown-linux-musl]
 runner = "ubuntu-24.04-arm"
@@ -89,7 +89,7 @@ GoReleaser and a workflow of the project were the alternatives. explore.md holds
 
 `mise run release:generate` runs `dist generate`, which writes `.github/workflows/release.yml`. `mise run lint:release` runs `dist generate --check`. If the file and the settings differ, it fails (F15). A step of `hk.pkl` calls the check, so CI runs it in the job `hooks`. Its globs are `dist-workspace.toml`, `crates/mu-cli/dist.toml`, `.github/build-setup.yml` and `.github/workflows/release.yml`.
 
-The tests `ci_steps_are_tasks` and `ci_states_no_tool_release` skip `release.yml` by its name. Each other workflow of a release follows both rules. `.github/actionlint.yaml` holds an ignore list for `release.yml` alone, with three entries: the notes of shellcheck, the path form `$/`, and the property `output`.
+The tests `ci_steps_are_tasks` and `ci_states_no_tool_release` skip `release.yml` by its name. Each other workflow of a release follows both rules. `.github/actionlint.yaml` holds an ignore list for `release.yml` alone, with two entries: the notes of shellcheck, and the path form `$/`. It also names the label `seattle-macos`, so actionlint still reports each other unknown label.
 
 `mise.toml` pins `dist`, because the two tasks run it. The settings pin it too, because the generated workflow installs that release. A test compares the two, as `hk_pins_match` does for `hk`.
 
@@ -97,7 +97,7 @@ The tests `ci_steps_are_tasks` and `ci_states_no_tool_release` skip `release.yml
 
 If the host and the target have different processor types, `dist` builds with `cargo-zigbuild`. On the same type, it calls plain Cargo, and the C++ parts of `mu` then need a C++ compiler for musl (F12). The setup of `dist` installs none. So the x86-64 binary is built on an arm64 machine, and the arm64 binary on an x86-64 machine. A build of the x86-64 archive in this way works, and its binary runs on Alpine.
 
-`.github/build-setup.yml` holds one setup step before each build. It runs `jdx/mise-action` with `install_args: protoc zig cargo-zigbuild`. So `mise.toml` pins these tools too, and the step of `dist` that installs `cargo-zigbuild` with no version finds one and does nothing. The file is not in `.github/workflows/`, because GitHub reads each file there as a workflow.
+`.github/build-setup.yml` holds one setup step before each build. It runs `jdx/mise-action` with `install_args: rust protoc zig cargo-zigbuild`. The macOS machine has no Rust of its own. So `mise.toml` pins these tools too, and the step of `dist` that installs `cargo-zigbuild` with no version finds one and does nothing. The file is not in `.github/workflows/`, because GitHub reads each file there as a workflow.
 
 A build in a container image that has the compiler was the alternative. It adds an image to pin and to trust.
 
@@ -113,7 +113,7 @@ Its one job runs `mise run release:start` with these values, and with the permis
 | `RELEASE_REF` | the tag | the branch |
 | `RELEASE_COMMIT` | the commit of the tag | the head commit of the branch |
 
-The task depends on `release:gate`, so a bad tag fails in seconds. Then it calls `gh workflow run release.yml --ref="$RELEASE_REF" -f tag="$RELEASE_TAG"`, takes the id of the run from the address that `gh` prints, and calls `gh run watch <id> --exit-status`. If `gh` prints no address, the task fails. The name of a branch is text from the pull request, so it reaches the script only as a variable in quotes.
+The task depends on `release:gate`, so a bad tag fails in seconds. Then it calls `gh workflow run release.yml --ref="$RELEASE_REF" -f tag="$RELEASE_TAG"`, takes the id of the run from the address that `gh` prints, and calls `gh run watch <id> --exit-status`. If `gh` prints no address, or the wait ends with a failure, the task fails. It then says that the release can still go out, because the run does not depend on the task. The name of a branch is text from the pull request, so it reaches the script only as a variable in quotes.
 
 The job has the condition that the head repository of a pull request is this repository. A workflow can start another one with its own token (F17).
 
@@ -125,7 +125,7 @@ The setting `pr-run-mode = "upload"` of `dist` was the alternative. It builds th
 
 1. For `dry-run`, it exits with status 0.
 2. If the tag does not have the form `v<major>.<minor>.<patch>`, with an optional `-` and a pre-release part, it fails.
-3. It asks the remote for the tag with `git ls-remote`, which also gives the commit of a tag that is an object of its own. If the tag exists and names another commit than `RELEASE_COMMIT`, it fails. `gh release create` uses its target commit only for a new tag, so a release from the button would land on the old one.
+3. It asks the remote for the tag with `git ls-remote`, which also gives the commit of a tag that is an object of its own. `git` also answers with a longer name that ends in the same way, so the task uses the exact name only. If the tag exists and names another commit than `RELEASE_COMMIT`, it fails. `gh release create` uses its target commit only for a new tag, so a release from the button would land on the old one.
 4. For a tag with a pre-release part, it exits with status 0.
 5. It asks GitHub to compare `main` with the commit. The answers `identical` and `behind` mean that the commit is on `main`. For each other answer, such as `ahead`, `diverged` or an empty one, it fails.
 6. It asks for the newest check runs with the name `ci-ok` of the commit. If there is none, or one has another conclusion than `success`, it fails.
@@ -142,18 +142,20 @@ The gate runs in `release:start` and in the workflow `release-verify.yml`. The s
 
 `.github/workflows/release-verify.yml` is a reusable workflow that `dist` calls after the builds. It has two jobs with read permissions only:
 
-- `gate` runs `mise run release:gate` on `ubuntu-24.04`. For a pull request, its tag is `dry-run`, because `dist` never publishes there. For each other event, it is the tag of the start by hand. If that tag is empty, the gate fails.
-- `run` has one entry for each target, on `macos-15`, `ubuntu-24.04` and `ubuntu-24.04-arm`. It gets the artifact `artifacts-build-local-<target>` and runs `mise run release:verify`.
+- `gate` runs `mise run release:gate` on `ubuntu-24.04`. Its tag is the tag of the start by hand, which is the only start of `release.yml`. If that tag is empty, the gate fails.
+- `run` has one entry for each target, on `seattle-macos`, `ubuntu-24.04` and `ubuntu-24.04-arm`. It gets the artifact `artifacts-build-local-<target>` and runs `mise run release:verify`.
 
-Both jobs turn off the install of the tools by mise, because the tasks need only the shell and `gh`.
+Both jobs turn off the install of the tools by mise, because the tasks need only the shell and `gh`. The checkout of `run` keeps no token, because that job runs the new binary.
+
+The macOS machine belongs to the owner. In the first dry runs, GitHub had a free Mac for one of five jobs, and it cancels a job that waits 15 minutes. The jobs of CI use the same machine, and it gives each job a new virtual machine. The settings name its label, and not the variable `MACOS_RUNNER`, because `dist` puts the label into its plan. A test compares the label in the two files. If the machine is gone for a long time, a pull request puts a label of GitHub there.
 
 The task reads `RELEASE_TARGET`, `RELEASE_COMMIT` and `RELEASE_VERSION`. The version comes from the plan that `dist` gives the workflow. The task does this:
 
-1. It compares the checksum of the archive with the file beside it.
-2. It unpacks the archive into a new directory under `/tmp`, and compares the list of files with `mu`, `README.md`, `CHANGELOG.md` and `LICENSE`. The path under `/tmp` is short, because a socket path has a limit of about 100 characters.
-3. It reads `mu version --verbose`. The version is `RELEASE_VERSION` with no `v`, the commit is the start of `RELEASE_COMMIT`, the target is `RELEASE_TARGET`, the profile is `release` and the builder is `ci`. The script compares the whole value after `commit:`. A changed build prints `<commit> (dirty)` there, so it fails.
-4. For a Linux target, it reads the program headers of the binary with `readelf`. A static binary has no header `INTERP`, so one is a failure. A failed `readelf` is a failure too.
-5. It runs `mu server start`, `status` and `stop`. Each call has `--server unix://<directory>/s.sock` and a home directory in the new directory. The start has `--config` with an empty directory there. The server verbs do not read `MU_SOCKET`, so the option is what keeps them away from a server that runs on the machine. Each call starts with `env -i` and gets `HOME` and `PATH` only, because `MU_JOURNAL_FILE` and `XDG_DATA_HOME` win over the home directory. A trap stops the started server at each exit of the script.
+1. It compares the checksum of the archive with the file beside it, and makes sure that this file names the archive.
+2. It unpacks the archive into a new directory under `/tmp`, and compares the list of files with `mu`, `README.md`, `CHANGELOG.md` and `LICENSE`. Each one is a file with content, and no link. The path under `/tmp` is short, because a socket path has a limit of about 100 characters.
+3. It reads `mu version --verbose`. The version is `RELEASE_VERSION` with no `v`, the commit is the start of `RELEASE_COMMIT`, the target is `RELEASE_TARGET`, the profile is `release` and the builder is `ci`. The script compares the whole value after `commit:`. A commit has 7 to 40 hexadecimal digits. A changed build prints `<commit> (dirty)` there, so it fails.
+4. For a Linux target, it reads the program headers of the binary with `readelf`. A static binary has no header `INTERP`, so one is a failure. A failed `readelf` is a failure too, and so is one that shows no header `LOAD`.
+5. It runs `mu server start`, `status` and `stop`. Each call has `--server unix://<directory>/s.sock` and a home directory in the new directory. The start has `--config` with an empty directory there. The server verbs do not read `MU_SOCKET`, so the option is what keeps them away from a server that runs on the machine. Each call starts with `env -i` and gets `HOME` and `PATH` only, because `MU_JOURNAL_FILE` and `XDG_DATA_HOME` win over the home directory. `mu server stop` also passes if no server answers, so the script reads its words. A trap stops the started server at each exit of the script. After a failure, it prints the log of the server before it removes the directory.
 
 The static binary for arm64 passed step 5 in a container.
 
@@ -192,7 +194,7 @@ The memory allocator of musl can be slower than the one of glibc. Before the pul
 
 This stage gives them the names of the files, the path of the workflow and the place for more jobs.
 
-- **Stage 2.** `dist` signs with `macos-sign = true`. The identifier comes from an `Info.plist` that the linker puts into the binary (F6). The notarization, the cosign signatures and one SBOM for each target are jobs of the project. The setting `github-attestations-phase = "host"` makes the attestations for a published release only. The plan of that stage decides how the secrets stay out of the Linux jobs, because `dist` gives them to each build job.
+- **Stage 2.** `dist` signs with `macos-sign = true`. The identifier comes from an `Info.plist` that the linker puts into the binary (F6). The notarization, the cosign signatures and one SBOM for each target are jobs of the project. The setting `github-attestations-phase = "host"` makes the attestations for a published release only. The plan of that stage decides how the secrets stay out of the Linux jobs and out of the dry runs of Renovate, because `dist` gives them to each build job and to the check of the binaries. It also decides whether the certificate goes to `seattle-macos`.
 - **Stage 3.** The settings `installers = ["homebrew"]`, `tap` and `formula = "mu-portal"` make the formula. mise finds the files by the target in their names.
 
 The owner supplies these, and nothing in this stage needs them:
@@ -215,12 +217,12 @@ The owner supplies these, and nothing in this stage needs them:
 | The generated workflow agrees with the settings | `lint:release`, in the hook before a commit and in CI |
 | The scripts of the start, the gate and the check of a binary | Tests in `crates/mu-cli/tests/release_tasks.rs`, with stand-ins |
 | The generated workflow works on GitHub | The dry run of the pull request |
-| The publishing waits for the checks | Review alone, on the generated file. `dist` owns that part |
+| The publishing waits for the checks | Tests in `crates/mu-cli/tests/repo_config.rs`, on the settings and on the condition in the generated file |
 | No final version before the signatures, a test version on a branch that never merges, and the state of immutable releases | The owner, by the page `contributing/changelog.md` |
 
 ### Facts about third-party tools
 
-explore.md holds the facts that were checked, with their sources. These were not checked on GitHub, so task 3.4 proves them: the setup step with a part of the tools, the static build on the machines of GitHub, and the event that a reusable workflow sees. The address that `gh workflow run` prints with the token of a run can be proved only after the merge, and the first pull request or test version after it shows it. If there is no address, `release:start` fails, but the release itself runs. Task 2.4 reads the documentation of Renovate before its rules are written.
+explore.md holds the facts that were checked, with their sources. These were not checked on GitHub, so task 3.4 proves them: the setup step with a part of the tools, the static build on the machines of GitHub, the build on the macOS machine, the event that a reusable workflow sees, and the address that `gh workflow run` prints with the token of a run. GitHub starts `release.yml` for the branch of a pull request, also before `main` has the file. Task 2.4 reads the documentation of Renovate before its rules are written.
 
 ### Telemetry
 
@@ -229,8 +231,11 @@ The change adds no entry point, exit point or seam of `mu`, so it needs no span 
 ## Risks / Trade-offs
 
 - [A new release of `dist` generates another workflow] → The file is in the repository, so the pull request shows each changed line, and the dry run tests it.
-- [The generated workflow gives `contents: write` to each job of `dist`] → The jobs of the project have read permissions. The start by hand and the tag need write access to the repository. A dry run also builds the branch of a pull request with that token, so only a branch of this repository starts one.
-- [A pull request that changes `mise.toml` waits for a dry run] → The machines of GitHub are free for a public repository, and `ci-ok` does not need the dry run.
+- [The generated workflow gives `contents: write` to each job of `dist`] → The jobs of the project have read permissions. The start by hand and the tag need write access to the repository. A dry run also builds the branch of a pull request with that token, so only a branch of this repository starts one. A branch of Renovate is one too. So a new release of a build tool runs with that token before a person reads the update. The owner knows this and keeps it. The job of `release-start.yml` has `actions: write`, to start the workflow.
+- [The macOS machine is off] → A release waits, and publishes nothing. The owner starts the machine, or a pull request names a machine of GitHub.
+- [The gate comes from the commit that it checks] → It stops mistakes. It does not stop a person with write access, who can change it on a branch or make a release by hand.
+- [`dist` writes the tag of the button into its scripts with no quotes] → Only a person with write access can press the button. The gate checks the form of a pushed tag before `release.yml` gets it.
+- [A pull request that changes `mise.toml` waits for a dry run] → No machine costs money for a public repository, and `ci-ok` does not need the dry run.
 - [A check of a final version fails because a later merge cancelled the CI run of the commit] → The gate names `ci-ok`. The owner runs CI again for the commit, and then the release.
 
 ## Migration Plan
@@ -244,7 +249,7 @@ The change adds no entry point, exit point or seam of `mu`, so it needs no span 
 | Requirement | Decision |
 |---|---|
 | A release holds one archive for each platform | D1, D3 |
-| Release builds run on the machines of GitHub | D1, D6 |
+| Each job of a release has a fixed machine | D1, D6 |
 | The release workflow follows its settings | D2 |
 | Each action of a release has a fixed commit | D1, D8 |
 | A pushed tag starts a release | D4 |
@@ -270,7 +275,7 @@ The change adds no entry point, exit point or seam of `mu`, so it needs no span 
 
 - I1: A failed or missing answer of GitHub never lets a final version through. Enforced: `mise.toml`. Test: `gate_fails_with_no_answer`.
 - I2: The check of a binary never reaches a server or a journal outside its temporary directory. Enforced: `mise.toml`. Test: `verify_names_its_own_server`.
-- I3: A failed or skipped check never lets a release out. The settings use no job of the kind `plan-jobs`, and no job or step of the check has an `if` or a `continue-on-error`. Enforced: `dist-workspace.toml` and `.github/workflows/release-verify.yml`. Test: `the_publishing_waits_for_the_checks`.
+- I3: A failed or skipped check never lets a release out. The settings use no job of the kind `plan-jobs`, and no job or step of the check has an `if` or a `continue-on-error`. The generated workflow also publishes after a skipped check, and it skips the check only if it has nothing to build. The settings always name three targets. Enforced: `dist-workspace.toml` and `.github/workflows/release-verify.yml`. Test: `the_publishing_waits_for_the_checks`.
 - I4: A pull request never gives another tag than `dry-run`. Enforced: `.github/workflows/release-start.yml`. Test: `a_pull_request_is_a_dry_run`.
 
 ## Not covered

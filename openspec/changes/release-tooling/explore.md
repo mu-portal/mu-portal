@@ -93,7 +93,7 @@ If nothing is done: Only a person with the Rust tools can use `mu`, and nobody c
 | C11 | When is a final version refused? | If its commit is not on `main`, or its check `ci-ok` did not pass. | agent | no | yes | yes |
 | C12 | What proves a binary before it is published? | The workflow runs each binary on its own platform. It checks the version and the commit, and starts and stops a server. | agent | no | yes | yes |
 | C13 | Which pull request starts a dry run? | One that changes a release file. No other pull request starts a job of the release. | agent | no | yes | yes |
-| C14 | On which machines do the release builds run? | On those of GitHub, and not on the runner of the operator. | agent | no | yes | yes |
+| C14 | On which machines do the release builds run? | The macOS binary is built and checked on `seattle-macos`, the runner of the operator. Each other job runs on those of GitHub. The first plan used GitHub for all, and GitHub had a free Mac for one of five jobs. | operator | no | yes | yes |
 | C15 | What is in a release? | One `.tar.gz` for each target with `mu`, the README, the changelog and the license, and the checksums. No install script and no archive of the source, because GitHub gives one. | agent | no | yes | yes |
 | C16 | Are the test versions signed? | Not before stage 2. So macOS warns about them, and they cannot read the saved passwords. | agent | no | yes | yes |
 | C17 | How does the generated workflow get an update? | Renovate updates the settings. A person or an agent then runs one task that generates the workflow again. | agent | no | yes | yes |

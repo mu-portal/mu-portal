@@ -3,4 +3,5 @@
 - name: Install the build tools
   uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
   with:
-    install_args: protoc zig cargo-zigbuild
+    # The macOS machine has no Rust of its own.
+    install_args: rust protoc zig cargo-zigbuild

@@ -30,7 +30,8 @@ context: |
 
   Dependencies and pins: a third-party crate enters through
   `[workspace.dependencies]`. Each version pin is in a file that Renovate
-  reads, and no workflow states a toolchain version a second time.
+  reads, and no workflow states a toolchain version a second time. The one
+  exception is `release.yml`, which `dist` generates from its settings.
 
   Tests: a test covers what the project owns - its code, its configuration, its
   assumptions and its requirements. No test proves the behavior of Rust, Cargo or

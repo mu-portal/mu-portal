@@ -21,9 +21,11 @@ A release holds one archive for each of three platforms, and a file with the SHA
 - The Linux binary is static, so it uses no library of the system.
 - A Mac with an Intel processor, Windows and each other platform get no binary. A user of such a system can try to build `mu` from the source.
 
+The macOS archive is built on the macOS machine of the project, and the Linux archives on machines of GitHub.
+
 Two things start a release: a pushed tag `v<version>`, and a button in GitHub that asks for a tag. The button makes a dry run by default, which publishes nothing.
 
-Each binary runs on its own platform before the release goes out. A final version comes only from a commit of `main` that passed its checks. The page [Changelog and versions](/contributing/changelog/) gives the steps.
+Each binary runs on its own platform before the release goes out. A check refuses a final version from a commit that is not on `main` or that did not pass its checks. The page [Changelog and versions](/contributing/changelog/) gives the steps.
 
 ## Reason
 
@@ -37,10 +39,14 @@ A pushed tag alone cannot test the release before it exists. With the button, a 
 
 A build can pass and still give a binary that does not start. So the check runs the binary itself, and not only the build.
 
+GitHub offers macOS machines too, but often none is free, and a job that waits too long fails. The machine of the project gives each job a new virtual machine.
+
 Apple sells no more Macs with an Intel processor, and Homebrew does not support them. So a binary for them would serve few users for a short time.
 
 ## Limits
 
+- The checks of a release stop mistakes. They do not stop a person who can write to the repository, because that person can change them on a branch.
+- If the macOS machine of the project is off, a release waits for it.
 - The static binary finds a host name with the DNS and the file `/etc/hosts` only. A name that needs a plug-in of the system, such as a `.local` name, can fail on Linux.
 - The binaries have no signature yet. macOS can refuse to open one that a browser downloaded. So the project publishes test versions only.
 

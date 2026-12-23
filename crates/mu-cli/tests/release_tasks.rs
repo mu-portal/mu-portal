@@ -40,11 +40,17 @@ fn gate(tag: &str, answers: Answers) -> (StandIns, Output) {
         checks,
     } = answers;
     let tools = StandIns::new();
-    tools.file("bin/git", refs);
+    // Another question gets no answer, so a test sees a wrong one.
+    tools.file(
+        "bin/git",
+        &format!(
+            "[ \"$*\" = 'ls-remote origin refs/tags/{tag} refs/tags/{tag}^{{}}' ] || exit 98\n{refs}"
+        ),
+    );
     tools.file(
         "bin/gh",
         &format!(
-            "case \"$2\" in\n  repos/owner/name/compare/main...{COMMIT}) {place} ;;\n  repos/owner/name/commits/{COMMIT}/check-runs?*) {checks} ;;\n  *) exit 98 ;;\nesac"
+            "case \"$*\" in\n  'api repos/owner/name/compare/main...{COMMIT} --jq .status') {place} ;;\n  'api repos/owner/name/commits/{COMMIT}/check-runs?check_name=ci-ok&filter=latest --jq .check_runs[] | .conclusion // .status') {checks} ;;\n  *) exit 98 ;;\nesac"
         ),
     );
     let output = tools.run(
@@ -88,29 +94,43 @@ fn a_check_that_did_not_pass() {
     }
 }
 
-/// A question can fail after it printed a good answer, so each bad script prints one first.
+/// A question can fail after it gave a good answer, so the answer alone proves nothing. For the
+/// tag, the good answer is empty. The last case is a question that passes with no answer.
 #[test]
 fn gate_fails_with_no_answer() {
-    for answers in [
-        Answers {
-            refs: "exit 1",
-            ..GOOD
-        },
-        Answers {
-            place: "echo identical; exit 1",
-            ..GOOD
-        },
-        Answers {
-            checks: "echo success; exit 1",
-            ..GOOD
-        },
-        Answers {
-            place: "true",
-            ..GOOD
-        },
+    for (questions, answers) in [
+        (
+            0,
+            Answers {
+                refs: "exit 1",
+                ..GOOD
+            },
+        ),
+        (
+            1,
+            Answers {
+                place: "echo identical; exit 1",
+                ..GOOD
+            },
+        ),
+        (
+            2,
+            Answers {
+                checks: "echo success; exit 1",
+                ..GOOD
+            },
+        ),
+        (
+            1,
+            Answers {
+                place: "true",
+                ..GOOD
+            },
+        ),
     ] {
-        let (_, output) = gate(FINAL, answers);
-        assert!(!output.status.success(), "{output:?}");
+        let (tools, output) = gate(FINAL, answers);
+        assert_eq!(output.status.code(), Some(1), "{output:?}");
+        assert_eq!(tools.calls("gh").len(), questions, "no later question");
     }
 }
 
@@ -155,6 +175,8 @@ fn a_tag_on_another_commit() {
         for refs in [
             line(COMMIT, ""),
             format!("{object}; {}", line(COMMIT, "^{}")),
+            // git also answers with a longer name that ends in the same way.
+            format!("printf '{OTHER_COMMIT}\\trefs/tags/x/refs/tags/{tag}\\n'"),
         ] {
             let (_, output) = gate(
                 tag,
@@ -184,7 +206,7 @@ fn a_tag_that_is_no_version() {
     }
 }
 
-/// What `gh workflow run` prints.
+/// Answers as `gh workflow run` does, with the address of the run.
 const RUN_ADDRESS: &str = "echo https://github.com/owner/name/actions/runs/4217";
 
 /// Runs `release:start` for a test version. `start` answers `gh workflow run`, and `watch`
@@ -226,8 +248,9 @@ fn a_tag_starts_the_workflow() {
 
 #[test]
 fn the_release_workflow_fails() {
-    let (_, output) = start(RUN_ADDRESS, "exit 1");
-    assert!(!output.status.success(), "{output:?}");
+    let (tools, output) = start(RUN_ADDRESS, "exit 1");
+    fails_naming(&output, &["can still go out"]);
+    assert_eq!(tools.calls("gh").len(), 2, "one start and one wait");
 }
 
 #[test]
@@ -263,6 +286,12 @@ rustc:       1.90.0
     )
 }
 
+/// Answers each server verb as a stop that worked.
+const GOOD_SERVER: &str = "echo stopped";
+
+/// The one call of `mu` before a server starts.
+const FACTS_CALL: [[&str; 2]; 1] = [["version", "--verbose"]];
+
 /// An archive of a release, whose `mu` is a stand-in.
 struct Archive {
     tools: StandIns,
@@ -271,7 +300,7 @@ struct Archive {
 
 impl Archive {
     /// An archive for `target` whose `mu` prints `facts` and runs `server` for a server verb. The
-    /// `readelf` of the host finds no program interpreter.
+    /// stand-in for `readelf` finds no program interpreter.
     fn new(target: &'static str, facts: &str, server: &str) -> Self {
         let archive = Self {
             tools: StandIns::new(),
@@ -297,7 +326,7 @@ impl Archive {
     }
 
     fn good(target: &'static str) -> Self {
-        Self::new(target, &good_facts(target), "true")
+        Self::new(target, &good_facts(target), GOOD_SERVER)
     }
 
     fn name(&self) -> String {
@@ -336,13 +365,13 @@ impl Archive {
     /// The arguments of each call of the stand-in for `mu`.
     fn calls(&self) -> Vec<Vec<String>> {
         fs::read_to_string(self.tools.path().join("mu-calls"))
-            .unwrap_or_default()
+            .expect("the script called mu")
             .lines()
             .map(|line| line.split('|').map(str::to_owned).collect())
             .collect()
     }
 
-    /// The first two arguments of each call of a server verb.
+    /// The verb of each call of `mu server`.
     fn server_verbs(&self) -> Vec<String> {
         self.calls()
             .iter()
@@ -373,15 +402,28 @@ fn a_bad_archive() {
 
     let missing = Archive::good(MACOS);
     fs::remove_file(missing.content().join("LICENSE")).expect("a file");
-    fails_naming(&missing.pack().verify(&[]), &["other files"]);
+    fails_naming(&missing.pack().verify(&[]), &["exactly its four files"]);
+
+    let empty = Archive::good(MACOS);
+    fs::write(empty.content().join("LICENSE"), "").expect("a file");
+    fails_naming(&empty.pack().verify(&[]), &["LICENSE", "is empty"]);
+
+    let other = Archive::good(MACOS).pack();
+    let sums = other
+        .content()
+        .with_file_name(other.name() + ".tar.gz.sha256");
+    let text = fs::read_to_string(&sums).expect("the checksum");
+    let renamed = text.replace(&other.name(), "another");
+    fs::write(&sums, renamed).expect("the checksum");
+    fails_naming(&other.verify(&[]), &["names another file"]);
 
     let more = Archive::good(MACOS);
     fs::write(more.content().join("install.sh"), "").expect("a file");
-    fails_naming(&more.pack().verify(&[]), &["other files", "install.sh"]);
+    fails_naming(&more.pack().verify(&[]), &["exactly", "install.sh"]);
 
     let beside = Archive::good(MACOS);
     fs::write(beside.content().with_file_name("install.sh"), "").expect("a file");
-    fails_naming(&beside.pack().verify(&[]), &["other files", "install.sh"]);
+    fails_naming(&beside.pack().verify(&[]), &["exactly", "install.sh"]);
 }
 
 #[test]
@@ -390,15 +432,16 @@ fn a_wrong_build() {
         ("mu 0.2.0", "mu 0.1.0", "version"),
         ("3f9a1c2\n", "91c0ffe\n", "commit"),
         ("3f9a1c2\n", "3f9a1c2 (dirty)\n", "commit"),
+        ("3f9a1c2\n", "3f9\n", "commit"),
         ("commit:      3f9a1c2\n", "", "commit"),
         (MACOS, LINUX, "target"),
         ("release\n", "debug\n", "profile"),
         ("ci\n", "local\n", "builder"),
     ] {
         let facts = good_facts(MACOS).replacen(good, wrong, 1);
-        let archive = Archive::new(MACOS, &facts, "true").pack();
+        let archive = Archive::new(MACOS, &facts, GOOD_SERVER).pack();
         fails_naming(&archive.verify(&[]), &[&format!("The {field} of mu")]);
-        assert!(archive.server_verbs().is_empty(), "{wrong}: no server");
+        assert_eq!(archive.calls(), FACTS_CALL, "{wrong}: no server");
     }
 }
 
@@ -413,23 +456,33 @@ fn a_linux_binary_that_is_not_static() {
     let macos = interpreter(MACOS);
     assert!(macos.status.success(), "{macos:?}");
 
-    let unread = Archive::good(LINUX).pack();
-    unread.tools.file("bin/readelf", "echo LOAD; exit 1");
-    let output = unread.verify(&[]);
-    assert!(!output.status.success(), "{output:?}");
+    // The first script fails after a good answer, and the second one passes with no answer.
+    for script in ["echo LOAD; exit 1", "true"] {
+        let unread = Archive::good(LINUX).pack();
+        unread.tools.file("bin/readelf", script);
+        let output = unread.verify(&[]);
+        assert_eq!(output.status.code(), Some(1), "{script}: {output:?}");
+        assert_eq!(unread.calls(), FACTS_CALL, "{script}: no server");
+    }
 }
 
 #[test]
 fn a_server_that_does_not_work() {
     for verb in ["start", "status", "stop"] {
-        let server = format!("[ \"$2\" != {verb} ]");
+        // A server writes its log beside its socket.
+        let server = format!(
+            "[ \"$2\" != start ] || echo 'the reason' > \"$(dirname \"${{4#unix://}}\")/server.log\"\n[ \"$2\" != {verb} ] && {GOOD_SERVER}"
+        );
         let archive = Archive::new(MACOS, &good_facts(MACOS), &server).pack();
-        let output = archive.verify(&[]);
-        assert!(!output.status.success(), "{verb}: {output:?}");
+        // The directory goes away, so the output has the log.
+        fails_naming(&archive.verify(&[]), &["the reason"]);
         // A server that started does not stay behind.
         let verbs = archive.server_verbs();
         assert_eq!(verbs.last().map(String::as_str), Some("stop"), "{verb}");
     }
+
+    let gone = Archive::new(MACOS, &good_facts(MACOS), "echo no server runs").pack();
+    fails_naming(&gone.verify(&[]), &["did not run until its stop"]);
 }
 
 #[test]

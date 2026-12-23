@@ -133,7 +133,7 @@ jobs:
       - name: "Install the build tools"
         uses: "jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01"
         with:
-          "install_args": "protoc zig cargo-zigbuild"
+          "install_args": "rust protoc zig cargo-zigbuild"
       - name: Install dist
         run: ${{ matrix.install_dist.run }}
       # Get the dist-manifest

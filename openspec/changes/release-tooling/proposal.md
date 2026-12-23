@@ -54,11 +54,12 @@ Not in this change:
 - A pushed tag starts two workflows. "Start a release" checks the tag, starts "Release" and waits for it.
 - The button accepts a branch and a tag name. Its default is a dry run.
 - A final version is refused while `ci-ok` still runs. The owner then runs the workflow again after the check passed.
-- The release builds run on the machines of GitHub, and not on the runner of the owner.
+- The macOS binary is built and checked on the macOS machine of the owner, `seattle-macos`. Each job gets a new virtual machine there. Each other job runs on the machines of GitHub. If that machine is off, a release waits.
+- A pull request of Renovate that updates a tool in `mise.toml` starts a dry run by itself. That run uses the new tool with a token that can write to the repository, before a person reads the update.
 - When Renovate updates `dist` or an action of the release, the pull request fails until a person or an agent runs `mise run release:generate` on its branch.
 - `mise install` gets three more tools.
 - The owner turns immutable releases off for the test versions, and on again before the first final version. No file of the repository holds that setting.
-- Untested until the first dry run on GitHub: the setup steps of the build on the machines of GitHub.
+- Untested until the first dry run on GitHub: the setup steps of each build.
 
 ## Where this differs from the convention of the field
 

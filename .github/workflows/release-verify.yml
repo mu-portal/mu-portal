@@ -31,8 +31,7 @@ jobs:
       - run: mise run release:gate
         env:
           GH_TOKEN: ${{ github.token }}
-          # dist publishes nothing for a pull request.
-          RELEASE_TAG: ${{ github.event_name == 'pull_request' && 'dry-run' || github.event.inputs.tag }}
+          RELEASE_TAG: ${{ github.event.inputs.tag }}
           RELEASE_COMMIT: ${{ github.sha }}
 
   run:
@@ -43,13 +42,16 @@ jobs:
       matrix:
         include:
           - target: aarch64-apple-darwin
-            runner: macos-15
+            runner: seattle-macos
           - target: x86_64-unknown-linux-musl
             runner: ubuntu-24.04
           - target: aarch64-unknown-linux-musl
             runner: ubuntu-24.04-arm
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # This job runs the new binary, which needs no token.
+          persist-credentials: false
       - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         with:
           install: false

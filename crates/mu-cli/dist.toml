@@ -1,4 +1,4 @@
-# dist reads this file beside Cargo.toml. The name is the name of each archive of a release.
+# Each archive of a release starts with this name. Without it, the name is the one of the crate.
 [package]
 name = "mu-portal"
 
