@@ -1,0 +1,7 @@
+schema: spec-driven-reviewed
+created: 2026-12-23
+goal: Sign the builds that the project hands out, and write down how a user
+  checks the signature (#257). Each release also publishes a list of each crate
+  and each version that the binary holds, with its license, and each archive
+  holds the license texts (#421). This change is the second of three stages of
+  the release process.

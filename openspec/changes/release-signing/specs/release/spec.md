@@ -1,0 +1,301 @@
+# Spec Delta
+
+## MODIFIED Requirements
+
+### Requirement: A release holds one archive for each platform
+A release SHALL hold one `.tar.gz` archive with a SHA-256 checksum for each of three targets: `aarch64-apple-darwin`, `x86_64-unknown-linux-musl` and `aarch64-unknown-linux-musl`. The name of an archive SHALL be `mu-portal-<target>.tar.gz`. A release SHALL hold no install script.
+
+#### Scenario: The settings name the archives
+- **WHEN** a reader reads the release settings of the repository
+- **THEN** the targets are exactly the three
+- **AND** the name is `mu-portal`, the format is `.tar.gz` and the checksum is SHA-256
+- **AND** the list of the installers holds exactly the macOS package
+
+### Requirement: Each job of a release has a fixed machine
+The build, the signature and the run of the macOS binary SHALL use the macOS machine of the project, which has the label `seattle-macos`. Each other job of a release SHALL run on a machine that GitHub hosts. No job SHALL take its machine from a variable of the repository.
+
+#### Scenario: The runners of a release
+- **WHEN** a reader reads each workflow of a release and the release settings
+- **THEN** the build, the signature and the run for `aarch64-apple-darwin` name `seattle-macos`
+- **AND** each other runner is a label of GitHub that starts with `ubuntu-`
+- **AND** none of them names a variable of the repository
+
+#### Scenario: One build for each target
+- **WHEN** a reader compares the workflow that builds a release with the release settings
+- **THEN** the workflow has one build for each target of the settings and no other
+- **AND** the runner of each build is the one that the settings name for its target
+
+### Requirement: The release workflow follows its settings
+The workflow that builds and publishes a release SHALL be the output of the tool `dist` for the release settings. IF the workflow and the settings differ, THEN a check of the project SHALL fail.
+
+#### Scenario: A task compares the two
+- **WHEN** a reader reads the task `lint:release` in `mise.toml`
+- **THEN** it runs the generator of `dist` in its check mode, and it writes no file
+- **AND** the release settings hold no `allow-dirty`, which turns that check off
+
+#### Scenario: A hook step runs the task
+- **WHEN** a reader reads `hk.pkl`
+- **THEN** a top-level step calls `mise run lint:release`, with globs for the release settings and the generated workflow
+
+#### Scenario: One release of dist
+- **WHEN** a reader compares the release of `dist` in `mise.toml` with the one in the release settings
+- **THEN** the two are the same
+
+### Requirement: Each action of a release has a fixed commit
+Each third-party action that a workflow of a release uses SHALL be named by a full commit. The file that holds that commit SHALL be one that Renovate reads.
+
+#### Scenario: The actions of the workflows
+- **WHEN** a reader lists each `uses` of the workflows of a release
+- **THEN** each one is a file of the repository or names a commit of 40 hexadecimal digits
+
+#### Scenario: Renovate reads the settings
+- **WHEN** a reader reads `renovate.json`
+- **THEN** it holds a rule that reads the commits of the actions in the release settings, and one that reads the release of `dist` there
+- **AND** it does not read the generated workflow
+
+### Requirement: A change of a release file starts a dry run
+WHEN a pull request of a branch of this repository changes a file that shapes a release, the project SHALL start a dry run for the branch and SHALL wait for its result. A pull request from a fork SHALL start none, because its token cannot start a workflow.
+
+#### Scenario: The files that start a dry run
+- **WHEN** a reader reads the triggers of the workflow that starts a release
+- **THEN** a pushed tag starts it only if the tag starts with `v`
+- **AND** its list of paths holds the release settings, the files of the package, the license texts and the SBOM, each workflow of a release, each file of the build script of `mu-cli`, the build profile, `rust-toolchain.toml` and `mise.toml`
+
+#### Scenario: A pull request publishes nothing
+- **WHEN** a reader reads the job of that workflow
+- **THEN** a pull request always gives the tag `dry-run`
+- **AND** the job does not run for a pull request from a fork
+
+### Requirement: Each binary runs before a release is published
+Before a release is published, the project SHALL run each binary on a machine of its own target. IF the archive, the version, the commit, the target or a start of the server is wrong, THEN nothing SHALL be published.
+
+#### Scenario: One run for each target
+- **WHEN** a reader compares the workflow that verifies a release with the release settings
+- **THEN** the workflow has one run for each target of the settings and no other
+
+#### Scenario: A good archive
+- **GIVEN** the script of the task `release:verify`, and an archive with a stand-in for `mu`
+- **WHEN** the archive is good
+- **THEN** the script starts a server, asks for its status, stops it and exits with status 0
+
+#### Scenario: A bad archive
+- **GIVEN** the same script and stand-in
+- **WHEN** the checksum differs or names another file, a file is missing or empty, or another file is in the archive
+- **THEN** the script fails and names the reason
+
+#### Scenario: A wrong build
+- **GIVEN** the same script and stand-in
+- **WHEN** `mu` reports another version, another commit, a commit with the mark `(dirty)`, no commit, another target, another profile than `release` or another builder than `ci`
+- **THEN** the script fails and names the wrong field
+
+#### Scenario: A Linux binary that is not static
+- **GIVEN** the same script and stand-in
+- **WHEN** the binary for a Linux target names a program interpreter
+- **THEN** the script fails and says that the binary is not static
+- **AND** it also fails if the tool that reads the binary fails or prints nothing
+
+#### Scenario: A server that does not work
+- **GIVEN** the same script and stand-in
+- **WHEN** the start, the status or the stop of the server fails, or the server is gone before the stop
+- **THEN** the script fails
+- **AND** its output holds the log of the server, if there is one
+
+#### Scenario: No other server is touched
+- **GIVEN** the same script and stand-in
+- **WHEN** the script runs
+- **THEN** each `mu server` call names a socket in a new temporary directory
+- **AND** the start names a configuration directory there, and the home directory of the call is there too
+- **AND** no variable of the caller that names a journal, a data directory or a configuration reaches the call
+
+## ADDED Requirements
+
+### Requirement: The macOS program of a release has a signature
+The signature of each macOS program that a release holds SHALL have the identifier `io.github.mu-portal.mu-portal`, a certificate of the kind Developer ID Application, a trusted timestamp and the hardened runtime with no entitlement. IF the signature fails, THEN nothing SHALL be published.
+
+#### Scenario: A release signs the program
+- **GIVEN** the script of the task `release:sign`, with stand-ins for its tools
+- **WHEN** it runs for `v0.2.0-rc.2` on the tag of that name
+- **THEN** it calls `codesign` one time for `mu`, with the identity `Developer ID Application`, the identifier, `--options runtime` and `--timestamp`
+- **AND** the call names no entitlement
+- **AND** each secret comes from a variable, and `mise.toml` holds no name of a person, no team id and no certificate hash
+
+#### Scenario: A dry run signs with no certificate
+- **GIVEN** the same script and stand-ins
+- **WHEN** it runs for `dry-run`
+- **THEN** it signs `mu` with the identity `-`, the same identifier and the hardened runtime
+- **AND** it makes no keychain, and it exits with status 0 with no secret in the environment
+
+#### Scenario: A secret is missing
+- **GIVEN** the same script and stand-ins
+- **WHEN** it runs for a version and one of the five secrets is empty or not set
+- **THEN** it fails, names the variable and signs nothing
+
+#### Scenario: A release from a branch
+- **GIVEN** the same script and stand-ins
+- **WHEN** it runs for a version on a branch, or on a tag with another name
+- **THEN** it fails, says that a release needs its tag, and signs nothing
+
+#### Scenario: A signature that fails
+- **GIVEN** the same script and stand-ins
+- **WHEN** the import of the certificate, `codesign` or the tool that signs the package fails
+- **THEN** the script fails and leaves no signed file in the place of the upload
+
+#### Scenario: The check refuses a wrong signature
+- **GIVEN** the script of the task `release:verify`, with stand-ins for its tools
+- **WHEN** it runs for a version, and the program or the package does not pass the check of its signature
+- **THEN** the script fails and names the file
+- **AND** for `dry-run`, the script asks for the identifier and the hardened runtime, and not for the certificate
+
+### Requirement: A release has an installer package for macOS
+A release SHALL hold the package `mu-portal-aarch64-apple-darwin.pkg` with a SHA-256 checksum. The package SHALL put the program at `/usr/local/bin/mu`, and the license, the readme, the changelog and the license texts of the crates into `/usr/local/share/doc/mu-portal`. The program SHALL be the same as the one in the archive.
+
+#### Scenario: The content of the package
+- **GIVEN** the script of the task `release:sign`, with stand-ins for its tools
+- **WHEN** it makes the package
+- **THEN** the directory that it packs holds exactly the program and the four texts at these paths
+- **AND** the program there has the same bytes as the one in the archive
+
+#### Scenario: The layout of the package
+- **WHEN** a reader reads the layout file of the package and the release settings
+- **THEN** the layout allows the processor type `arm64` only
+- **AND** the identifier of the package is `io.github.mu-portal.mu-portal.pkg` in both
+
+#### Scenario: The package holds another program
+- **GIVEN** the script of the task `release:verify`, with stand-ins for its tools
+- **WHEN** the program in the package differs from the one in the archive, or the package holds another file
+- **THEN** the script fails and names the package
+
+### Requirement: Apple accepts the macOS files before a release
+Before a release is published, the notary service of Apple SHALL accept the package with the program in it, and the package SHALL hold the ticket of Apple. IF Apple refuses the package or gives no answer in 30 minutes, THEN nothing SHALL be published. A dry run SHALL send nothing to Apple.
+
+#### Scenario: Apple accepts
+- **GIVEN** the script of the task `release:sign`, with stand-ins for its tools
+- **WHEN** it runs for a version, and the service answers `Accepted`
+- **THEN** it sent the signed package one time, with a limit of 30 minutes
+- **AND** it attaches the ticket to the package before it writes the checksum
+
+#### Scenario: Apple refuses
+- **GIVEN** the same script and stand-ins
+- **WHEN** the service answers with another status than `Accepted`, also with exit status 0
+- **THEN** the script prints the log of the service and fails
+
+#### Scenario: No answer from Apple
+- **GIVEN** the same script and stand-ins
+- **WHEN** the request fails, ends at its time limit or prints no status
+- **THEN** the script fails
+
+#### Scenario: A dry run asks for the tools only
+- **GIVEN** the same script and stand-ins
+- **WHEN** it runs for `dry-run`
+- **THEN** it makes sure that the tools `notarytool` and `stapler` exist, and it sends nothing
+- **AND** without one of the two tools, it fails
+
+### Requirement: Only the signing job gets the certificate
+The secrets of the signature SHALL reach one step of one job only. That job SHALL build no code. In a dry run, the job SHALL name an environment that holds no secret. The script SHALL delete the keychain and each file with a secret at each of its exits.
+
+#### Scenario: One job names the secrets
+- **WHEN** a reader reads each workflow of a release
+- **THEN** exactly one step names a secret of the signature, and it runs `mise run release:sign`
+- **AND** the job of that step is the only one that names an environment
+- **AND** the environment is `dry-run` for the tag `dry-run`, and `release` for each other tag
+
+#### Scenario: The signing job builds nothing
+- **WHEN** a reader reads the signing job and the task `release:sign`
+- **THEN** the job installs no tool, and the task does not run `cargo`, `dist` or `mu`
+
+#### Scenario: Nothing stays behind
+- **GIVEN** the script of the task `release:sign`, with stand-ins for its tools
+- **WHEN** it ends with success, or any of its tools fails
+- **THEN** the keychain that it made is deleted
+- **AND** no file with the certificate or the key is left
+
+### Requirement: The checksums belong to the signed files
+WHEN the project signs the macOS program, it SHALL pack the archive again. The checksum files and the manifest SHALL then hold the checksums of the new archive and of the finished package.
+
+#### Scenario: New checksums
+- **GIVEN** the script of the task `release:sign`, with stand-ins for its tools, and the files of a build
+- **WHEN** it runs for a version or for `dry-run`
+- **THEN** the archive holds the signed program, and its other files are the same as before
+- **AND** the two checksum files and the two entries in the manifest are the checksums of the new files
+- **AND** without an entry for one of the two files in the manifest, the script fails
+
+#### Scenario: The unsigned files are not published
+- **WHEN** a reader reads the workflow that builds a release
+- **THEN** the name of the upload with the unsigned macOS files does not start with `artifacts-`, which is the start of each name that the publishing reads
+- **AND** the signing job uploads the signed files with a name that starts with it
+
+### Requirement: Each file for a user has a proof of its origin
+Beside each archive, package and SBOM, a release SHALL hold a cosign signature with the name `<file>.sigstore.json`. The signature SHALL name the workflow that built the file and the tag of the release. The project SHALL check each signature before it publishes. IF a signature is missing or wrong, THEN nothing SHALL be published.
+
+#### Scenario: Each file gets a signature
+- **GIVEN** the script of the task `release:prove`, with a stand-in for `cosign`, and the files of three builds
+- **WHEN** it runs
+- **THEN** it signs each of the three archives, the package and the three SBOMs one time
+- **AND** it checks each signature against the path of the workflow and the ref of the run
+
+#### Scenario: A signature that fails
+- **GIVEN** the same script and stand-in
+- **WHEN** one signature or one check fails
+- **THEN** the script fails and names the file
+
+#### Scenario: A file is missing
+- **GIVEN** the same script and stand-in
+- **WHEN** one of the seven files is missing, or there is another archive, package or SBOM
+- **THEN** the script fails and names the file
+
+### Requirement: GitHub attests a release only
+GitHub SHALL attest each file of a published release, and SHALL link each archive and the package to the SBOM of its target. A dry run SHALL make no attestation, because the simple check of an attestation names only the repository.
+
+#### Scenario: The attestation of the files
+- **WHEN** a reader reads the release settings and the generated workflow
+- **THEN** the attestation covers each file of the release
+- **AND** it is a step of the job that publishes, before the step that publishes
+
+#### Scenario: The attestation of the SBOMs
+- **WHEN** a reader reads the workflow that builds a release
+- **THEN** it has one attestation for each target, which names the files and the SBOM of that target
+- **AND** the only condition of these steps is that the tag is not `dry-run`
+
+### Requirement: Each binary has a list of its crates
+A release SHALL hold one SBOM in the CycloneDX JSON format for each target, with the name `mu-portal-<target>.cdx.json`. The SBOM SHALL list each crate whose code is in the binary, with its version and its license, and no other crate. The SBOM SHALL hold no path of the machine that built it.
+
+#### Scenario: Only the crates of the binary
+- **GIVEN** the script of the task `release:sbom`, with stand-ins for `cargo`
+- **WHEN** the SBOM tool lists a crate that is not in the tree of the target
+- **THEN** the SBOM of the release has no entry for it, and no dependency names it
+
+#### Scenario: A crate with C or C++ sources
+- **GIVEN** the same script and stand-ins
+- **WHEN** the tree of the target has a build dependency with a name that ends in `-src`
+- **THEN** the SBOM has an entry for it, and for no other build dependency
+
+#### Scenario: A crate is missing
+- **GIVEN** the same script and stand-ins
+- **WHEN** the SBOM tool does not list a crate of the tree, or an entry has no license
+- **THEN** the script fails and names the crate
+
+#### Scenario: No path of the machine
+- **GIVEN** the same script and stand-ins
+- **WHEN** the SBOM tool writes the path of the checkout into a name or an address
+- **THEN** the SBOM of the release does not hold that path
+
+### Requirement: Each archive holds the license texts of its crates
+Each archive SHALL hold the file `THIRD-PARTY-LICENSES.txt` with the license text of each crate in the binary, and of each part of the binary that is no crate. IF a crate has a license that the policy in `deny.toml` does not allow, or a license with no text, THEN the build SHALL fail.
+
+#### Scenario: The settings of the archive
+- **WHEN** a reader reads the release settings
+- **THEN** they put `THIRD-PARTY-LICENSES.txt` into each archive
+
+#### Scenario: One policy for the licenses
+- **WHEN** a reader compares the licenses that the settings of the license texts accept with those of `deny.toml`
+- **THEN** the first list holds exactly the allowed licenses and the licenses of the exceptions
+
+#### Scenario: The file is missing or empty
+- **GIVEN** the script of the task `release:verify`, and an archive with a stand-in for `mu`
+- **WHEN** the archive has no `THIRD-PARTY-LICENSES.txt`, or the file is empty
+- **THEN** the script fails and names the file
+
+#### Scenario: The texts name the bundled code
+- **GIVEN** the same script and an archive whose file of the license texts names no `luau0-src`
+- **WHEN** the script runs
+- **THEN** it fails and names the crate
