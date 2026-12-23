@@ -20,7 +20,7 @@ use tokio::sync::{Notify, Semaphore, mpsc};
 use tokio::task::JoinHandle;
 use tokio_util::sync::CancellationToken;
 
-use super::listener::{DeviceStream, Door, HANDSHAKES_MAX, Outcome};
+use super::listener::{DeviceStream, Door, HANDSHAKES_MAX, Outcome, other_error};
 use super::pairing::Pairings;
 use super::registry::{Closer, Registry};
 use super::store::Device;
@@ -48,7 +48,7 @@ pub(crate) struct TestDoor {
     pub(crate) door: Arc<Door<DuplexStream>>,
     pub(crate) ready: mpsc::Receiver<(DeviceStream<DuplexStream>, Caller)>,
     server: PrivateKey,
-    _dir: TempDir,
+    dir: TempDir,
 }
 
 /// A connection before its TLS.
@@ -76,7 +76,9 @@ impl TestDoor {
         let door = Door {
             registry: Arc::clone(&registry),
             pairings: Arc::clone(&pairings),
-            api: Arc::new(api_config(&server, move |hash| known.knows(hash)).unwrap()),
+            api: Arc::new(
+                api_config(&server, move |hash| known.knows(hash).map_err(other_error)).unwrap(),
+            ),
             pairing: Arc::new(pairing_config(&server).unwrap()),
             handshakes: Arc::new(Semaphore::new(HANDSHAKES_MAX)),
             closing: CancellationToken::new(),
@@ -97,7 +99,7 @@ impl TestDoor {
             door: Arc::new(door),
             ready,
             server,
-            _dir: dir,
+            dir,
         }
     }
 
@@ -112,6 +114,13 @@ impl TestDoor {
         };
         self.registry.write(|file| file.put(&device)).unwrap();
         (key, device)
+    }
+
+    /// Gives the row of the device `name` a scope that this build does not know.
+    pub(crate) fn damage(&self, name: &str) {
+        let conn = rusqlite::Connection::open(self.dir.path().join("j.devices")).unwrap();
+        let change = "UPDATE devices SET scope = 'x' WHERE name = ?1";
+        assert_eq!(conn.execute(change, [name]).unwrap(), 1);
     }
 
     /// The names and the scopes of the stored devices.

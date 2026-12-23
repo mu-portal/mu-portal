@@ -220,17 +220,25 @@ async fn ask() -> bool {
     let (send, answer) = oneshot::channel();
     if io::stdin().is_terminal() {
         // Without the flush, an early yes would answer a question that nobody read.
-        if tcflush(io::stdin(), QueueSelector::IFlush).is_err() {
-            return false;
+        if let Err(error) = tcflush(io::stdin(), QueueSelector::IFlush) {
+            return no(&error);
         }
     }
     // A thread of its own, because the end of a runtime waits for its blocking tasks, and a
     // pairing can end with no answer.
     std::thread::spawn(move || {
         let line = first_line(&mut io::stdin().lock(), "answer");
-        let _ = send.send(line.is_ok_and(|line| is_yes(&line)));
+        let _ = send.send(line.map_or_else(|error| no(&error), |line| is_yes(&line)));
     });
     answer.await.unwrap_or(false)
+}
+
+/// The no of a stdin that gives no answer, with its reason on stderr.
+fn no(error: &dyn std::fmt::Display) -> bool {
+    say(&format!(
+        "no answer came from stdin, which counts as a no: {error}"
+    ));
+    false
 }
 
 /// The name of the paired device, or the reason that the pairing gave none.

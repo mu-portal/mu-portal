@@ -117,20 +117,30 @@ pub fn reach(endpoint: &Endpoint, relays: &Relays) -> Reach {
     }
 }
 
-/// The shortest way to reach `endpoint`, for a link: its relay, or its addresses if no relay
-/// answered.
+/// The shortest way to reach `endpoint`, for a link: its connected relay. With no connected
+/// relay, it is the addresses, and the relays that the owner named: a device knows only the
+/// built-in ones.
 #[must_use]
 pub fn reach_of_link(endpoint: &Endpoint, relays: &Relays) -> Reach {
-    let home: Vec<RelayUrl> = endpoint.addr().relay_urls().cloned().collect();
-    let addresses = if home.is_empty() {
-        addresses(endpoint)
+    // The address of an endpoint also names a relay that is down.
+    let statuses = endpoint.home_relay_status().get();
+    let connected: Vec<RelayUrl> = statuses
+        .iter()
+        .filter(|relay| relay.is_connected())
+        .map(|relay| relay.url().clone())
+        .collect();
+    let choice = relays.choice();
+    let (relays, addresses) = if !connected.is_empty() {
+        (connected, Vec::new())
+    } else if choice == RelayChoice::Named {
+        (relays.urls(), addresses(endpoint))
     } else {
-        Vec::new()
+        (Vec::new(), addresses(endpoint))
     };
     Reach {
         endpoint: endpoint.id(),
-        choice: relays.choice(),
-        relays: home,
+        choice,
+        relays,
         addresses,
     }
 }
@@ -144,26 +154,37 @@ pub enum Close {
     NotAccepted,
     /// The device paired again, so it connects again with its new scope.
     PairedAgain,
+    /// The server cannot read its devices now, so it does not know the device.
+    Unsure,
 }
 
 impl Close {
-    const ALL: [Self; 3] = [Self::Done, Self::NotAccepted, Self::PairedAgain];
+    const ALL: [Self; 4] = [
+        Self::Done,
+        Self::NotAccepted,
+        Self::PairedAgain,
+        Self::Unsure,
+    ];
 
+    /// The number of the reason, which the other side reads. Builds of different versions share
+    /// these numbers, so a number never changes. iroh closes with 0 at the end of an endpoint.
     const fn code(self) -> u32 {
         match self {
             Self::Done => 0,
             Self::NotAccepted => 1,
             Self::PairedAgain => 2,
+            Self::Unsure => 3,
         }
     }
 
-    /// The name of the reason, which goes over the connection.
+    /// The name of the reason, which goes over the connection for a person who reads it.
     #[must_use]
     pub const fn name(self) -> &'static str {
         match self {
             Self::Done => "done",
             Self::NotAccepted => "not-accepted",
             Self::PairedAgain => "paired-again",
+            Self::Unsure => "unsure",
         }
     }
 
@@ -221,6 +242,22 @@ mod tests {
         let same = serve(&key, &relays, Some(wanted)).await.unwrap();
         assert_eq!(port(&same), Some(wanted));
         same.close().await;
+    }
+
+    #[tokio::test]
+    async fn the_link_of_a_silent_relay_has_the_addresses_too() {
+        // Nothing listens at the discard port of this machine.
+        let relays = Relays::Named(vec!["https://127.0.0.1:9".parse().unwrap()]);
+        let server = serve(&SecretKey::generate(), &relays, None).await.unwrap();
+        let reach = reach_of_link(&server, &relays);
+        assert_eq!(reach.relays, relays.urls());
+        assert_ne!(reach.addresses, []);
+        server.close().await;
+    }
+
+    #[test]
+    fn the_numbers_of_the_reasons_stay() {
+        assert_eq!(Close::ALL.map(Close::code), [0, 1, 2, 3]);
     }
 
     #[tokio::test]

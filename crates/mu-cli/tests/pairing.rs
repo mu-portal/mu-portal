@@ -347,15 +347,12 @@ async fn a_taken_name_gets_an_offer() {
 #[tokio::test]
 async fn a_taken_name_and_no_answer() {
     let (server, _laptop) = joined_host(&[]).await;
-    let (mut pair, link) = open_pairing(&server, &[]).await;
-    let device = Device::new();
-    let mut ended = join(&device, &link, &["--device", "laptop"]).await;
+    let (_pair, link) = open_pairing(&server, &[]).await;
+    let mut ended = join(&Device::new(), &link, &["--device", "laptop"]).await;
     offer(&ended).await;
     ended.end_stdin();
     let error = ended.fails().await;
     assert!(error.contains("--device"), "{error}");
-    let mut join = join(&device, &link, &["--device", "tablet"]).await;
-    agree(&mut pair, &mut join).await;
 }
 
 #[tokio::test]

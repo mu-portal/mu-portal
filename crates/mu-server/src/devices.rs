@@ -13,10 +13,12 @@ use std::future::Future;
 use std::io;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, PoisonError};
+use std::task::Poll;
 use std::time::Duration;
 
 use backon::{BackoffBuilder as _, ExponentialBackoff, ExponentialBuilder};
 use futures::future::BoxFuture;
+use futures::stream::BoxStream;
 use futures::{Stream, StreamExt as _};
 use iroh::endpoint::{Incoming, RecvStream, SendStream};
 use iroh::{Endpoint, RelayUrl, SecretKey, Watcher as _};
@@ -39,7 +41,7 @@ use crate::access::{Caller, Scope};
 use crate::listener::serve_on;
 use crate::serve::stopped;
 use crate::warnings::Warnings;
-use listener::{DeviceListener, DeviceStream, Door, HANDSHAKES_MAX};
+use listener::{DeviceListener, DeviceStream, Door, HANDSHAKES_MAX, other_error};
 use pairing::{Opened, Pairings};
 use registry::{Closer, Registry};
 use store::Device;
@@ -47,8 +49,10 @@ use store::Device;
 /// How long the link of a pairing waits for a relay.
 pub const RELAY_MAX: Duration = Duration::from_secs(10);
 
-/// How long the end of the endpoint waits for the open calls, and then for the open handshakes.
-const END_MAX: Duration = Duration::from_secs(5);
+/// How long the end of the endpoint waits for the open calls and the open handshakes together. A
+/// device with no network holds them up. With [`DRAIN_MAX`], the whole end must stay clearly under
+/// the 5 seconds that `mu server stop` and `mu server restart` wait by default.
+const END_MAX: Duration = Duration::from_secs(2);
 
 /// How long the end of the endpoint waits for the last packets of its connections. The devices
 /// know of the end before that: iroh sends it at once.
@@ -64,9 +68,12 @@ pub type Bind = Box<
         + Sync,
 >;
 
+/// The function that gives the connected relay of the endpoint after each change, or none.
+pub type RelayStates = Box<dyn Fn(&Endpoint) -> BoxStream<'static, Option<RelayUrl>> + Send + Sync>;
+
 /// The state of iroh that `GetServerStatus` reports.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Status {
+pub(crate) enum Status {
     /// The server never uses iroh.
     Off,
     /// No device is paired, and no pairing is open.
@@ -82,9 +89,29 @@ pub enum Status {
     Failed,
 }
 
+/// Why no endpoint runs.
+#[derive(Clone, Debug, Error)]
+pub(crate) enum NoEndpoint {
+    /// iroh opened no socket.
+    #[error(transparent)]
+    Socket(#[from] StartError),
+    /// The file of the devices cannot be used.
+    #[error(transparent)]
+    File(#[from] Arc<PrivateFileError>),
+    /// The file of the devices is gone.
+    #[error("the server has no file for its devices")]
+    NoFile,
+    /// The library has no TLS 1.3.
+    #[error(transparent)]
+    Tls(#[from] rustls::Error),
+    /// The server stops.
+    #[error("the server stops")]
+    Stopping,
+}
+
 /// Why no pairing opens.
 #[derive(Debug, Error)]
-pub enum PairingError {
+pub(crate) enum PairingError {
     /// `server.toml` turns iroh off.
     #[error("iroh is off in server.toml, so no device can pair")]
     Off,
@@ -100,9 +127,9 @@ pub enum PairingError {
     /// The file of the devices cannot be used.
     #[error(transparent)]
     File(#[from] PrivateFileError),
-    /// iroh does not start.
+    /// No endpoint runs.
     #[error(transparent)]
-    Start(#[from] StartError),
+    Start(#[from] NoEndpoint),
     /// The link has no text form, or no token could be made.
     #[error("the server could not make a link")]
     Link,
@@ -116,10 +143,10 @@ impl From<LinkError> for PairingError {
 
 /// The name of the server in a link.
 #[derive(Clone, Debug)]
-pub enum ServerName {
+pub(crate) enum ServerName {
     /// This name, for this pairing.
     Once(DeviceName),
-    /// This name, for this pairing and each later one with [`ServerName::Kept`].
+    /// This name, for this pairing and each later one with [`Self::Kept`].
     Keep(DeviceName),
     /// The name that the server kept.
     Kept,
@@ -141,7 +168,7 @@ struct Running {
 }
 
 /// The caller that waits for the endpoint.
-type Start = oneshot::Sender<Result<Running, StartError>>;
+type Start = oneshot::Sender<Result<Running, NoEndpoint>>;
 
 /// The devices of one server.
 pub struct Devices {
@@ -151,6 +178,7 @@ pub struct Devices {
     relays: Option<Relays>,
     has_file: bool,
     bind: Bind,
+    relay_states: RelayStates,
     /// Tells the task of the endpoint to look again whether anybody needs it.
     changed: Arc<Notify>,
     starts: mpsc::UnboundedSender<Start>,
@@ -177,12 +205,20 @@ impl Devices {
             bind: Box::new(|key, relays, port| {
                 Box::pin(async move { endpoint::serve(&key, &relays, port).await })
             }),
+            relay_states: Box::new(|endpoint| relay_states(endpoint).boxed()),
             changed,
             starts,
             waiting: Mutex::new(Some(waiting)),
             is_failed: watch::channel(false).0,
             warnings: Arc::default(),
         }
+    }
+
+    /// Uses `states` to learn when the endpoint loses its relay.
+    #[must_use]
+    pub fn with_relay_states(mut self, states: RelayStates) -> Self {
+        self.relay_states = states;
+        self
     }
 
     /// Uses `bind` to start the endpoint.
@@ -193,8 +229,7 @@ impl Devices {
     }
 
     /// The state of iroh.
-    #[must_use]
-    pub fn status(&self) -> Status {
+    pub(crate) fn status(&self) -> Status {
         if self.relays.is_none() || !self.has_file {
             return Status::Off;
         }
@@ -218,7 +253,7 @@ impl Devices {
     /// # Errors
     ///
     /// A [`PrivateFileError`] that names the file.
-    pub fn list(&self) -> Result<Vec<(Device, bool)>, PrivateFileError> {
+    pub(crate) fn list(&self) -> Result<Vec<(Device, bool)>, PrivateFileError> {
         let devices = self.registry.devices();
         // A file that the user repaired can hold a device.
         self.changed.notify_one();
@@ -231,10 +266,16 @@ impl Devices {
     /// # Errors
     ///
     /// A [`PrivateFileError`] that names the file.
-    pub async fn revoke(&self, name: &str) -> Result<bool, PrivateFileError> {
-        let result = self.registry.revoke(name).await;
+    pub(crate) async fn revoke(&self, name: &str) -> Result<bool, PrivateFileError> {
+        let mut revoke = std::pin::pin!(self.registry.revoke(name));
+        // The first poll removes the device. The caller can go away during the rest, which waits
+        // for the end of the connections.
+        let first = futures::poll!(&mut revoke);
         self.changed.notify_one();
-        result
+        match first {
+            Poll::Ready(result) => result,
+            Poll::Pending => revoke.await,
+        }
     }
 
     /// Gives the answer of the user to the question `id` of the open pairing.
@@ -278,7 +319,7 @@ impl Devices {
         let (start, started) = oneshot::channel();
         // Without its task, the server ends now, and `started` gives the error.
         let _ = self.starts.send(start);
-        let Running { endpoint, relays } = started.await.map_err(|_| StartError)??;
+        let Running { endpoint, relays } = started.await.map_err(|_| NoEndpoint::Stopping)??;
         let silent = silent_relays(&relays, endpoint::reachable(&endpoint, &relays)).await;
         let link = Link {
             server,
@@ -307,9 +348,6 @@ impl Devices {
         let (Some(relays), true, Some(waiting)) = (&self.relays, self.has_file, waiting) else {
             return Ok(());
         };
-        if let Err(error) = self.registry.read(|_| Ok(())) {
-            tracing::warn!("the server takes no device: {error}");
-        }
         let (ready, receiver) = mpsc::channel(HANDSHAKES_MAX);
         let served = CancellationToken::new();
         let serving = async {
@@ -325,20 +363,14 @@ impl Devices {
             stopping: stopping.clone(),
             waiting,
             served: served.clone(),
+            has_warned: false,
         };
         let (result, ()) = tokio::join!(serving, runner.run());
         result
     }
 
-    /// Whether anybody needs the endpoint.
-    fn is_needed(&self) -> bool {
-        self.pairings.is_open() || self.has_devices()
-    }
-
-    fn has_devices(&self) -> bool {
-        self.registry
-            .devices()
-            .is_ok_and(|devices| !devices.is_empty())
+    fn has_devices(&self) -> Result<bool, PrivateFileError> {
+        Ok(!self.registry.devices()?.is_empty())
     }
 }
 
@@ -349,8 +381,10 @@ struct Runner<'a> {
     ready: mpsc::Sender<(DeviceStream<IrohStream>, Caller)>,
     stopping: watch::Receiver<bool>,
     waiting: mpsc::UnboundedReceiver<Start>,
-    /// Turns on when no call of a device is open.
+    /// Turns on after the server began to stop and the last call of a device ended.
     served: CancellationToken,
+    /// Whether the log has the failure that the file of the devices has now.
+    has_warned: bool,
 }
 
 /// Why a wait of the [`Runner`] ended.
@@ -371,18 +405,60 @@ impl Runner<'_> {
         }
     }
 
+    /// Whether anybody needs the endpoint, or none if the file of the devices fails. A failure
+    /// writes one warning until the file works again.
+    fn need(&mut self) -> Option<bool> {
+        if self.devices.pairings.is_open() {
+            return Some(true);
+        }
+        match self.devices.has_devices() {
+            Ok(has_devices) => {
+                self.has_warned = false;
+                Some(has_devices)
+            }
+            Err(error) => {
+                if !std::mem::replace(&mut self.has_warned, true) {
+                    tracing::warn!("the server takes no device: {error}");
+                }
+                None
+            }
+        }
+    }
+
+    /// Waits for `delay`, or without an end for none, unless a [`Wake`] comes before.
+    async fn pause(&mut self, delay: Option<Duration>) -> Option<Wake> {
+        let end = async {
+            match delay {
+                Some(delay) => tokio::time::sleep(delay).await,
+                None => std::future::pending().await,
+            }
+        };
+        tokio::select! {
+            () = end => None,
+            wake = self.wake() => Some(wake),
+        }
+    }
+
     async fn run(mut self) {
         let mut starts: Vec<Start> = Vec::new();
         let mut delays = delays();
         loop {
-            if !self.devices.is_needed() {
-                self.devices.is_failed.send_replace(false);
+            let need = self.need();
+            if need != Some(true) {
+                self.devices.is_failed.send_replace(need.is_none());
+                // A file that fails can hold a device, so the server looks again.
+                let delay = if need.is_none() {
+                    delays.next()
+                } else {
+                    delays = self::delays();
+                    None
+                };
                 // Their pairing ended, so nobody reads the answer.
                 starts.clear();
-                match self.wake().await {
-                    Wake::Stop => return,
-                    Wake::Look => {}
-                    Wake::Start(start) => starts.push(start),
+                match self.pause(delay).await {
+                    Some(Wake::Stop) => return,
+                    Some(Wake::Start(start)) => starts.push(start),
+                    Some(Wake::Look) | None => {}
                 }
                 continue;
             }
@@ -401,22 +477,14 @@ impl Runner<'_> {
                     self.devices.is_failed.send_replace(true);
                     tracing::warn!("iroh does not start, so no device can connect: {error}");
                     for start in starts.drain(..) {
-                        let _ = start.send(Err(error));
+                        let _ = start.send(Err(error.clone()));
                     }
-                    let delay = delays.next().filter(|_| self.devices.has_devices());
-                    let again = async {
-                        match delay {
-                            Some(delay) => tokio::time::sleep(delay).await,
-                            None => std::future::pending().await,
-                        }
-                    };
-                    tokio::select! {
-                        () = again => {}
-                        wake = self.wake() => match wake {
-                            Wake::Stop => return,
-                            Wake::Look => {}
-                            Wake::Start(start) => starts.push(start),
-                        },
+                    let is_final = matches!(self.devices.has_devices(), Ok(false));
+                    let delay = delays.next().filter(|_| !is_final);
+                    match self.pause(delay).await {
+                        Some(Wake::Stop) => return,
+                        Some(Wake::Start(start)) => starts.push(start),
+                        Some(Wake::Look) | None => {}
                     }
                 }
             }
@@ -424,19 +492,25 @@ impl Runner<'_> {
     }
 
     /// Starts the endpoint with the keys of the file, and stores its port.
-    async fn start(&self) -> Result<(Running, Door<IrohStream>), StartError> {
+    async fn start(&self) -> Result<(Running, Door<IrohStream>), NoEndpoint> {
         let registry = &self.devices.registry;
-        let stored = registry.read(|file| Ok((file.keys().clone(), file.port()?)));
-        let (keys, port) = stored.ok().flatten().ok_or(StartError)?;
+        let (keys, port) = registry
+            .read(|file| Ok((file.keys().clone(), file.port()?)))
+            .map_err(Arc::new)?
+            .ok_or(NoEndpoint::NoFile)?;
         let known = Arc::clone(registry);
-        let api = api_config(&keys.key, move |hash| known.knows(hash)).map_err(|_| StartError)?;
-        let pairing = pairing_config(&keys.key).map_err(|_| StartError)?;
+        let api = api_config(&keys.key, move |hash| {
+            known.knows(hash).map_err(other_error)
+        })?;
+        let pairing = pairing_config(&keys.key)?;
         let endpoint = (self.devices.bind)(keys.iroh, self.relays.clone(), port).await?;
-        let new_port = endpoint::port(&endpoint).filter(|new| port != Some(*new));
-        if let Some(port) = new_port
-            && let Err(error) = registry.write(|file| file.set_port(port))
-        {
-            tracing::warn!("the server cannot store its UDP port: {error}");
+        if let Some(new) = endpoint::port(&endpoint).filter(|new| port != Some(*new)) {
+            if let Some(old) = port {
+                tracing::warn!("the UDP port {old} is taken, so iroh uses the port {new}");
+            }
+            if let Err(error) = registry.write(|file| file.set_port(new)) {
+                tracing::warn!("the server cannot store its UDP port: {error}");
+            }
         }
         let running = Running {
             endpoint,
@@ -466,14 +540,18 @@ impl Runner<'_> {
     async fn accept(&mut self, running: &Running, door: Arc<Door<IrohStream>>) -> bool {
         let endpoint = &running.endpoint;
         let tasks = TaskTracker::new();
-        let lost = warn_of_lost_relays(relay_states(endpoint));
+        let lost = warn_of_lost_relays((self.devices.relay_states)(endpoint));
         tokio::pin!(lost);
         let is_stopping = loop {
             tokio::select! {
                 wake = self.wake() => match wake {
                     Wake::Stop => break true,
-                    Wake::Look if self.devices.is_needed() => {}
-                    Wake::Look => break false,
+                    // A file that fails says nothing about a device, so its connections stay.
+                    Wake::Look => {
+                        if self.need() == Some(false) {
+                            break false;
+                        }
+                    }
                     Wake::Start(start) => {
                         let _ = start.send(Ok(running.clone()));
                     }
@@ -488,18 +566,31 @@ impl Runner<'_> {
                 }
             }
         };
-        if is_stopping {
-            // A device with no network would else hold up the stop.
-            let _ = tokio::time::timeout(END_MAX, self.served.cancelled()).await;
-        }
-        // A device can go away in the middle of a handshake, and the server learns it only from
-        // the silence.
-        door.closing.cancel();
-        tasks.close();
-        let _ = tokio::time::timeout(END_MAX, tasks.wait()).await;
-        let _ = tokio::time::timeout(DRAIN_MAX, endpoint.close()).await;
+        let served = async {
+            if is_stopping {
+                self.served.cancelled().await;
+            }
+        };
+        ended(served, &door.closing, &tasks, endpoint.close()).await;
         is_stopping
     }
+}
+
+/// Ends the connections of an endpoint: it waits until `served` resolves, turns on `closing`,
+/// waits for `tasks`, and then runs `close`. A device can go away with no word, and the server
+/// learns it only from the silence, so the waits have the limits [`END_MAX`] and [`DRAIN_MAX`].
+async fn ended(
+    served: impl Future<Output = ()>,
+    closing: &CancellationToken,
+    tasks: &TaskTracker,
+    close: impl Future<Output = ()>,
+) {
+    let end = tokio::time::Instant::now() + END_MAX;
+    let _ = tokio::time::timeout_at(end, served).await;
+    closing.cancel();
+    tasks.close();
+    let _ = tokio::time::timeout_at(end, tasks.wait()).await;
+    let _ = tokio::time::timeout(DRAIN_MAX, close).await;
 }
 
 /// The delays between two starts of the endpoint: from one second to one minute.
@@ -562,6 +653,17 @@ mod tests {
 
     use super::*;
     use crate::test_api::Logs;
+
+    #[tokio::test(start_paused = true)]
+    async fn a_silent_device_holds_up_the_end_for_three_seconds() {
+        let (closing, tasks) = (CancellationToken::new(), TaskTracker::new());
+        tasks.spawn(std::future::pending::<()>());
+        let start = tokio::time::Instant::now();
+        let never = std::future::pending::<()>;
+        ended(never(), &closing, &tasks, never()).await;
+        assert_eq!(start.elapsed(), Duration::from_secs(3));
+        assert!(closing.is_cancelled());
+    }
 
     #[test]
     fn a_lost_relay_gives_one_warning_each_time() {

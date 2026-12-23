@@ -64,7 +64,7 @@ fn key() -> PrivateKey {
 /// The client configuration of `device` for `server`, and a server that knows only `device`.
 fn pair(device: &PrivateKey, server: &PrivateKey) -> (Arc<ClientConfig>, Arc<ServerConfig>) {
     let known = device.public().hash();
-    let api = api_config(server, move |hash| *hash == known).unwrap();
+    let api = api_config(server, move |hash| Ok(*hash == known)).unwrap();
     let client = client_config(device, Protocol::Api, server.public().hash()).unwrap();
     (Arc::new(client), Arc::new(api))
 }
@@ -152,7 +152,7 @@ fn classic_client(server: &PrivateKey, protocol: Protocol, stubborn: bool) -> Ar
 #[tokio::test]
 async fn an_ed25519_device_is_refused() {
     let server = key();
-    let api = Arc::new(api_config(&server, |_| true).unwrap());
+    let api = Arc::new(api_config(&server, |_| Ok(true)).unwrap());
     let client = classic_client(&server, Protocol::Api, false);
     let (client, accepted) = handshake(&client, &api, None).await;
     assert!(accepted.is_err());
@@ -227,7 +227,7 @@ async fn a_revoked_device_cannot_resume() {
     let paired = Arc::new(AtomicBool::new(true));
     let api = api_config(&server, {
         let paired = Arc::clone(&paired);
-        move |_| paired.load(Ordering::SeqCst)
+        move |_| Ok(paired.load(Ordering::SeqCst))
     });
     let api = Arc::new(api.unwrap());
     let mut client = client_config(&device, Protocol::Api, server.public().hash()).unwrap();

@@ -12,8 +12,9 @@ use axum::extract::connect_info::Connected;
 use axum::serve::{IncomingStream, Listener};
 use mu_identity::endpoint::Close;
 use mu_identity::message::{self, FromDevice, FromServer, Hello, Refusal};
+use mu_identity::private_file::PrivateFileError;
 use mu_identity::tls::{self, Accepted, Protocol, ServerStream};
-use rustls::{CertificateError, ServerConfig};
+use rustls::{CertificateError, OtherError, ServerConfig};
 use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 use tokio::sync::{Semaphore, mpsc};
 use tokio::time::Instant;
@@ -21,7 +22,7 @@ use tokio_util::sync::{CancellationToken, WaitForCancellationFutureOwned};
 use tracing::{Instrument as _, Span};
 
 use super::pairing::{Claim, Pairings, last};
-use super::registry::{Closer, Registered, Registry};
+use super::registry::{Closer, Registered, Registry, Unregistered};
 use crate::access::Caller;
 use crate::warnings::Warnings;
 
@@ -255,6 +256,10 @@ impl<S: AsyncRead + AsyncWrite + Unpin + Send + 'static> Door<S> {
                         close(Close::NotAccepted);
                         self.refused(NOT_PAIRED)
                     }
+                    Some(rustls::Error::InvalidCertificate(CertificateError::Other(error))) => {
+                        close(Close::Unsure);
+                        self.refused(&error.to_string())
+                    }
                     // The alert is the refusal of the other side.
                     Some(rustls::Error::AlertReceived(_)) | None => Outcome::Failed,
                     Some(_) => self.refused("its TLS does not fit"),
@@ -278,9 +283,16 @@ impl<S: AsyncRead + AsyncWrite + Unpin + Send + 'static> Door<S> {
         }
         let registered = match self.registry.register(&accepted.peer.hash(), close) {
             Ok(registered) => registered,
-            Err(close) => {
+            Err(Unregistered { close, error: None }) => {
                 close(Close::NotAccepted);
                 return Err(self.refused(NOT_PAIRED));
+            }
+            Err(Unregistered {
+                close,
+                error: Some(error),
+            }) => {
+                close(Close::Unsure);
+                return Err(self.refused(&error.to_string()));
             }
         };
         message::write(&mut accepted.stream, &(self.hello)())
@@ -313,6 +325,11 @@ fn handshake_span() -> Span {
 /// The reason of a refusal for a key that no paired device has.
 const NOT_PAIRED: &str = "it is not paired";
 
+/// The error of the file of the devices, as an error of the TLS.
+pub(crate) fn other_error(error: PrivateFileError) -> OtherError {
+    OtherError(Arc::new(error))
+}
+
 /// The TLS error in `error`, or none for an error of the stream.
 fn tls_error(error: &io::Error) -> Option<&rustls::Error> {
     error.get_ref()?.downcast_ref()
@@ -326,7 +343,7 @@ mod tests {
 
     use super::*;
     use crate::access::Scope;
-    use crate::devices::test_door::TestDoor;
+    use crate::devices::test_door::{Closes, TestDoor};
     use crate::test_api::Logs;
 
     #[tokio::test(start_paused = true)]
@@ -417,6 +434,23 @@ mod tests {
         let (_stream, closes, task) = test.connect(&key, Protocol::Api).await.unwrap();
         assert_eq!(task.await.unwrap(), Outcome::Refused);
         assert_eq!(closes.seen(), [Close::NotAccepted]);
+    }
+
+    #[tokio::test]
+    async fn a_file_that_fails_says_nothing_about_a_key() {
+        let test = TestDoor::new();
+        let (key, _) = test.paired("laptop", Scope::Play);
+        test.damage("laptop");
+        let logs = Logs::default();
+        let _here = tracing::dispatcher::set_default(&logs.dispatch());
+        let (_stream, closes, task) = test.connect(&key, Protocol::Api).await.unwrap();
+        assert_eq!(task.await.unwrap(), Outcome::Refused);
+        assert_eq!(closes.seen(), [Close::Unsure]);
+        assert_eq!(logs.with("j.devices").len(), 1);
+
+        let hash = key.public().hash();
+        let refused = test.registry.register(&hash, Closes::default().closer());
+        assert!(refused.err().unwrap().error.is_some());
     }
 
     #[tokio::test]

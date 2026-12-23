@@ -1,7 +1,9 @@
 //! `RemoteTransport` against a server of the test, over real iroh endpoints on this machine and
 //! with no relay.
 
+use std::fs;
 use std::io;
+use std::os::unix::fs::PermissionsExt as _;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
@@ -110,7 +112,7 @@ async fn serve(
 ) -> io::Result<Option<Stream>> {
     let (send, receive) = connection.accept_bi().await?;
     let knows = !matches!(answer, Answer::Alert);
-    let config = Arc::new(api_config(key, move |_| knows).unwrap());
+    let config = Arc::new(api_config(key, move |_| Ok(knows)).unwrap());
     let accepted = tls::accept(tokio::io::join(receive, send), config, || None).await?;
     let mut stream = accepted.stream;
     match answer {
@@ -209,6 +211,34 @@ async fn a_device_that_paired_again_opens_again() {
     Close::PairedAgain.close(&connection);
     stream.read_u8().await.unwrap_err();
     transport.open().await.unwrap();
+}
+
+#[tokio::test]
+async fn a_server_that_cannot_read_its_devices_is_tried_again() {
+    let desk = Desk::start(|_| Answer::Close(Close::Unsure)).await;
+    let transport = desk.transport(LONG);
+    for tries in 1..=2 {
+        let Err(error) = transport.open().await else {
+            panic!("the server accepted the device");
+        };
+        assert!(!matches!(error, OpenError::NotAccepted(_)), "{error}");
+        let text = error.to_string();
+        assert!(text.contains("cannot read its devices"), "{text}");
+        assert_eq!(desk.connections.load(Ordering::SeqCst), tries);
+    }
+}
+
+#[tokio::test]
+async fn a_pairing_file_that_takes_no_new_address() {
+    let mut desk = Desk::start(Answer::Hello).await;
+    desk.joined.reach.addresses.truncate(1);
+    let transport = desk.transport(LONG);
+    let path = desk.dir.path().join("mu/pairing.db");
+    fs::set_permissions(&path, fs::Permissions::from_mode(0o644)).unwrap();
+    let _stream = transport.open().await.unwrap();
+    let error = transport.unstored().unwrap();
+    assert!(error.contains("pairing.db"), "{error}");
+    assert_eq!(transport.unstored(), None);
 }
 
 #[tokio::test]

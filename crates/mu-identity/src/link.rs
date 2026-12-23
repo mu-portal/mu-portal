@@ -14,7 +14,8 @@ use crate::token::Token;
 /// The start of each link.
 pub const START: &str = "mu://pair/";
 
-/// The version of the links of this build.
+/// The version of the links of this build. It goes up with each change of the bytes of [`Parts`],
+/// also inside [`Reach`].
 const VERSION: u32 = 1;
 
 /// What a link holds. Its `Debug` shows no secret.
@@ -106,6 +107,8 @@ mod tests {
     use super::*;
     use crate::relays::RelayChoice;
 
+    const VERSION_1: &str = "mu://pair/1/BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwf9FyQ4WqDHW2T7eM1gL6HZkf3r92sTxY7XAurINen2GAEBGmh0dHBzOi8vcmVsYXkuZXhhbXBsZS5vcmcvAQDAAAIHoB-KpOW8aDX1NaL38iGE6sQiBGRlc2s";
+
     fn link() -> Link {
         Link {
             server: KeyHash::new([7; 32]),
@@ -135,6 +138,23 @@ mod tests {
         assert_eq!(read.name, link.name);
         assert!(read.token.matches(&link.token));
         assert!(!read.token.matches(&Token::generate().unwrap()));
+    }
+
+    /// A link of the first build with version 1. A build that reads version 1 must read it.
+    #[test]
+    fn a_link_of_version_1_opens() {
+        let link = Link::parse(&VERSION_1.to_owned().into()).unwrap();
+        assert_eq!(link.server, KeyHash::new([7; 32]));
+        assert_eq!(link.name.as_str(), "desk");
+        assert_eq!(
+            link.reach.endpoint,
+            SecretKey::from_bytes(&[9; 32]).public()
+        );
+        assert_eq!(link.reach.choice, RelayChoice::Named);
+        let relay: iroh::RelayUrl = "https://relay.example.org".parse().unwrap();
+        assert_eq!(link.reach.relays, [relay]);
+        assert_eq!(link.reach.addresses, ["192.0.2.7:4000".parse().unwrap()]);
+        assert_eq!(text(&link), VERSION_1);
     }
 
     #[test]

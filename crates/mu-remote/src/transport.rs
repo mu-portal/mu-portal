@@ -16,7 +16,7 @@ use iroh::endpoint::{Connection, RecvStream, SendStream};
 use iroh::{Endpoint, RelayUrl};
 use mu_client::{ApiStream, ApiTransport, NotAccepted, OpenError};
 use mu_config::DeviceName;
-use mu_identity::endpoint::{self, ALPN, Close};
+use mu_identity::endpoint::{self, ALPN, Close, StartError};
 use mu_identity::key::KeyHash;
 use mu_identity::message::{self, Hello};
 use mu_identity::relays::Reach;
@@ -48,6 +48,8 @@ struct Shared {
     dialer: tokio::sync::Mutex<Option<Dialer>>,
     /// Whether the server closed a connection because it does not accept the device any more.
     revoked: Arc<AtomicBool>,
+    /// Why the pairing file does not hold the newest `reach`.
+    unstored: Mutex<Option<String>>,
 }
 
 /// A running iroh endpoint, and the relays that it uses.
@@ -59,6 +61,10 @@ struct Dialer {
 /// Why an open failed.
 enum Problem {
     Mismatch(Mismatch),
+    /// iroh does not start on this device.
+    Start(StartError),
+    /// The server cannot read its devices now.
+    Unsure,
     Io(io::Error),
 }
 
@@ -90,7 +96,19 @@ impl RemoteTransport {
             reach: Mutex::new(server.reach),
             dialer: tokio::sync::Mutex::default(),
             revoked: Arc::default(),
+            unstored: Mutex::default(),
         })))
+    }
+
+    /// Why the pairing file does not hold the way to the server that this transport learned, or
+    /// none. It gives each reason once.
+    #[must_use]
+    pub fn unstored(&self) -> Option<String> {
+        let unstored = &self.0.unstored;
+        unstored
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .take()
     }
 
     /// Ends each connection and stops iroh, so that the server knows at once that the device is
@@ -124,9 +142,24 @@ impl Shared {
         }
         let opened = tokio::time::timeout(self.wait, self.connect()).await;
         let error = match opened {
-            Ok(Ok(stream)) => return Ok(stream),
+            Ok(Ok((stream, reach))) => {
+                // Outside the wait, because another process can hold the lock of the file.
+                self.learn(reach).await;
+                return Ok(stream);
+            }
             Ok(Err(Problem::Mismatch(mismatch))) => {
                 return Err(self.not_accepted(mismatch).into());
+            }
+            Ok(Err(Problem::Start(error))) => {
+                return Err(OpenError::new(
+                    "this device cannot use iroh",
+                    io::Error::other(error),
+                ));
+            }
+            Ok(Err(Problem::Unsure)) => {
+                let context = format!("the server {} cannot read its devices now", self.name);
+                let error = io::Error::other("its log gives the reason");
+                return Err(OpenError::new(context, error));
             }
             Ok(Err(Problem::Io(error))) => error,
             Err(_) => {
@@ -141,9 +174,10 @@ impl Shared {
         Err(OpenError::new(context, error))
     }
 
-    async fn connect(&self) -> Result<RemoteStream, Problem> {
+    /// A stream to the server, and the ways to reach it from its hello.
+    async fn connect(&self) -> Result<(RemoteStream, Reach), Problem> {
         let reach = self.reach().clone();
-        let endpoint = self.endpoint(&reach).await.map_err(io::Error::other)?;
+        let endpoint = self.endpoint(&reach).await.map_err(Problem::Start)?;
         // The error of iroh can hold an address, so it stays out of the text.
         let connection = endpoint
             .connect(reach.address(), ALPN)
@@ -157,26 +191,27 @@ impl Shared {
             let hello: Hello = message::read(&mut stream).await?;
             Ok((stream, hello))
         };
-        let (stream, hello) = greeted.await.map_err(|error: io::Error| {
-            if Close::of(&connection) == Some(Close::NotAccepted) {
-                Problem::Mismatch(Mismatch::OwnKey)
-            } else {
-                error.into()
-            }
-        })?;
-        self.learn(hello.reach).await;
-        Ok(RemoteStream {
+        let (stream, hello) =
+            greeted
+                .await
+                .map_err(|error: io::Error| match Close::of(&connection) {
+                    Some(Close::NotAccepted) => Problem::Mismatch(Mismatch::OwnKey),
+                    Some(Close::Unsure) => Problem::Unsure,
+                    _ => error.into(),
+                })?;
+        let stream = RemoteStream {
             stream,
             received: Box::pin(async move {
                 let _ = stopped.await;
             }),
             connection,
             revoked: Arc::clone(&self.revoked),
-        })
+        };
+        Ok((stream, hello.reach))
     }
 
     /// The endpoint for `reach`. It starts one if none runs with the relays of `reach`.
-    async fn endpoint(&self, reach: &Reach) -> Result<Endpoint, endpoint::StartError> {
+    async fn endpoint(&self, reach: &Reach) -> Result<Endpoint, StartError> {
         let relays = reach.tried_relays();
         let mut dialer = self.dialer.lock().await;
         if let Some(running) = dialer.as_ref().filter(|running| running.relays == relays) {
@@ -211,9 +246,11 @@ impl Shared {
         let stored = tokio::task::spawn_blocking(move || {
             PairingFile::open(&path)?.map_or(Ok(()), |file| file.set_reach(&key, &reach))
         });
-        if let Ok(Err(error)) = stored.await {
-            tracing::warn!(%error, "the new address of the server is not stored");
-        }
+        let unstored = match stored.await {
+            Ok(stored) => stored.err().map(|error| error.to_string()),
+            Err(error) => Some(error.to_string()),
+        };
+        *self.unstored.lock().unwrap_or_else(PoisonError::into_inner) = unstored;
     }
 
     fn reach(&self) -> MutexGuard<'_, Reach> {

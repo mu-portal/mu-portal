@@ -127,6 +127,12 @@ impl Server {
         if let Place::Joined(transport) = &self.place {
             // A server that is gone answers no goodbye.
             let _ = tokio::time::timeout(GOODBYE_MAX, transport.close()).await;
+            if let Some(error) = transport.unstored() {
+                crate::report(&format_args!(
+                    "mu: the new address of {} is not stored: {error}",
+                    self.url
+                ));
+            }
         }
     }
 
@@ -151,7 +157,7 @@ impl BootstrapArgs {
     ///
     /// # Errors
     ///
-    /// The text that names the URL and the reason.
+    /// The text of [`server_of`].
     pub fn server(&self) -> Result<Server, String> {
         server_of(self.server.as_deref())
     }
@@ -236,7 +242,9 @@ fn user_name(flag: Option<&str>, var: Option<OsString>) -> Result<Option<DeviceN
 ///
 /// # Errors
 ///
-/// The text that names the URL and the reason.
+/// The text that names the URL and the reason. The text for a link of `mu pair` does not hold the
+/// link, because the link is a secret. With no URL and more than one joined server, the text names
+/// the servers.
 pub fn server_of(url: Option<&str>) -> Result<Server, String> {
     let joined = |url: String, name: &str, wait: Option<Duration>| {
         let wait = wait.unwrap_or(JOINED_WAIT);
@@ -259,7 +267,8 @@ pub fn server_of(url: Option<&str>) -> Result<Server, String> {
     }
 }
 
-/// Why a URL gives no server to a verb of the host. Each text names the URL.
+/// Why a URL gives no server to a verb of the host. Each text names the URL, but the text for a
+/// link of `mu pair` does not hold the link, because the link is a secret.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum HostError {
     /// The URL is not one of `mu`.

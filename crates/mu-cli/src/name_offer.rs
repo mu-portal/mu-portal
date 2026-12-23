@@ -35,7 +35,8 @@ pub fn host_or_offer(
 ///
 /// # Errors
 ///
-/// A text that names `flag`, for `n`, `no` or the end of `input`.
+/// A text that names `flag`, for `n`, `no` or the end of `input`. The error of an `input` that
+/// fails names no flag.
 pub fn offer(
     why: &str,
     flag: &str,

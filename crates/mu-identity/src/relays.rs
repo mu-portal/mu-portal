@@ -16,7 +16,8 @@ fn built_in() -> RelayMap {
     iroh::defaults::prod::default_relay_map()
 }
 
-/// Which relays a server uses.
+/// Which relays a server uses. A link holds the place of the case in this list, so a change of the
+/// order needs a new version of the links.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum RelayChoice {
@@ -67,8 +68,12 @@ fn is_https(url: &RelayUrl) -> bool {
     url.scheme() == "https"
 }
 
-/// Reads the relays of a link or of a message.
-fn https_relays<'de, D: Deserializer<'de>>(from: D) -> Result<Vec<RelayUrl>, D::Error> {
+/// Reads the relays of a link, of a message or of a file.
+///
+/// # Errors
+///
+/// An error of `from`, also for a URL that is no `https` URL.
+pub fn https_relays<'de, D: Deserializer<'de>>(from: D) -> Result<Vec<RelayUrl>, D::Error> {
     let urls = Vec::<RelayUrl>::deserialize(from)?;
     if urls.iter().all(is_https) {
         Ok(urls)
@@ -129,7 +134,8 @@ fn mode(choice: RelayChoice, urls: Vec<RelayUrl>) -> RelayMode {
     }
 }
 
-/// How a device reaches a server. Its `Debug` shows no key and no address.
+/// How a device reaches a server. Its `Debug` shows no key and no address. A link holds the fields
+/// in this order, so a change of them needs a new version of the links.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Reach {
     /// The iroh key of the server. It finds the server, and it proves nothing.

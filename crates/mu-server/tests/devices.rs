@@ -10,11 +10,13 @@ use std::time::Duration;
 use connectrpc::ErrorCode;
 use connectrpc::client::{ClientConfig, Http2Connection, SharedHttp2Connection};
 use futures::future::BoxFuture;
+use futures::{StreamExt as _, stream};
 use hyper_util::rt::TokioIo;
-use iroh::Endpoint;
 use iroh::endpoint::{Connection, RecvStream, SendStream};
+use iroh::{Endpoint, RelayUrl};
 use mu_config::DeviceName;
 use mu_core::world::DirSnapshot;
+use mu_core::{EventKind, Journal, MemoryJournal, NewEvent, Source};
 use mu_identity::code::agree_as_device;
 use mu_identity::endpoint::{self, ALPN, Close, StartError};
 use mu_identity::key::PrivateKey;
@@ -30,7 +32,7 @@ use proto::__buffa::oneof::open_pairing_response::Message;
 use secrecy::SecretString;
 use tempfile::TempDir;
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _, Join};
-use tokio::sync::{Notify, oneshot, watch};
+use tokio::sync::{Notify, mpsc, oneshot, watch};
 use tokio::task::JoinHandle;
 
 /// How long a test waits for a step of the server.
@@ -47,6 +49,9 @@ async fn bounded<T>(what: &str, step: impl Future<Output = T>) -> T {
 struct Setup {
     dir: TempDir,
     relays: Relays,
+    journal: Arc<MemoryJournal>,
+    /// The states of the relay that the server sees in place of the real ones.
+    relay_states: Option<mpsc::UnboundedReceiver<Option<RelayUrl>>>,
 }
 
 impl Setup {
@@ -56,6 +61,8 @@ impl Setup {
         Self {
             dir: dir.unwrap(),
             relays: Relays::Named(Vec::new()),
+            journal: Arc::new(MemoryJournal::new(16).unwrap()),
+            relay_states: None,
         }
     }
 
@@ -77,9 +84,16 @@ impl Setup {
         key
     }
 
+    /// Changes the scope of each stored device, also to a text that no build knows.
+    fn set_scope(&self, scope: &str) {
+        let conn = rusqlite::Connection::open(self.file()).unwrap();
+        conn.execute("UPDATE devices SET scope = ?1", [scope])
+            .unwrap();
+    }
+
     /// Starts the server. `gate` runs before each start of iroh.
     fn start_with(
-        self,
+        mut self,
         gate: impl Fn() -> BoxFuture<'static, Result<(), StartError>> + Send + Sync + 'static,
     ) -> Server {
         let (sender, endpoint) = watch::channel(None);
@@ -97,8 +111,20 @@ impl Setup {
         });
         let config = self.dir.path().join("config");
         std::fs::create_dir(&config).unwrap();
-        let devices = Devices::new(Some(self.file()), Some(self.relays.clone())).with_bind(bind);
+        let mut devices =
+            Devices::new(Some(self.file()), Some(self.relays.clone())).with_bind(bind);
+        if let Some(states) = self.relay_states.take() {
+            let states = Mutex::new(Some(states));
+            devices = devices.with_relay_states(Box::new(move |_| {
+                let states = states.lock().unwrap().take().unwrap();
+                stream::unfold(states, |mut states| async {
+                    states.recv().await.map(|state| (state, states))
+                })
+                .boxed()
+            }));
+        }
         let host = HostBuilder::new(Some(&config), DirSnapshot::take(&config).unwrap())
+            .journal(Arc::clone(&self.journal) as Arc<dyn Journal>)
             .devices(devices)
             .open()
             .unwrap();
@@ -222,6 +248,19 @@ impl Server {
         }
     }
 
+    /// Records a line with `text` in the journal of the server.
+    fn record(&self, text: &str) {
+        let line = NewEvent {
+            world: "alpha/aria".parse().unwrap(),
+            kind: EventKind::Line,
+            source: Source::Game,
+            text: text.to_owned(),
+            depth: 0,
+            streams: mu_config::stream::Streams::main(),
+        };
+        self.setup.journal.append(&line).unwrap();
+    }
+
     /// Opens a pairing over the Unix socket, and gives its link and its messages.
     async fn pair(&self) -> (Link, PairingStream) {
         let client = self.host(proto::DeviceServiceClient::new);
@@ -240,12 +279,13 @@ impl Server {
     }
 }
 
+type Body = <SharedHttp2Connection as connectrpc::client::ClientTransport>::ResponseBody;
+
+type EventStream = connectrpc::client::ServerStream<Body, proto::SubscribeResponseView<'static>>;
+
 /// The messages of one pairing.
 struct PairingStream(
-    connectrpc::client::ServerStream<
-        <SharedHttp2Connection as connectrpc::client::ClientTransport>::ResponseBody,
-        proto::OpenPairingResponseView<'static>,
-    >,
+    connectrpc::client::ServerStream<Body, proto::OpenPairingResponseView<'static>>,
 );
 
 impl PairingStream {
@@ -275,6 +315,16 @@ impl Paired {
     fn client<C>(&self, client: impl FnOnce(SharedHttp2Connection, ClientConfig) -> C) -> C {
         let authority = axum::http::Uri::from_static("http://localhost");
         client(self.http.clone(), ClientConfig::new(authority))
+    }
+
+    /// The stream of the events after its hello.
+    async fn events(&self) -> EventStream {
+        let view = self.client(proto::ViewServiceClient::new);
+        let stream = view.subscribe(proto::SubscribeRequest::default());
+        let mut stream = bounded("the stream", stream).await.unwrap();
+        let hello = bounded("the hello of the stream", stream.message()).await;
+        hello.unwrap().unwrap();
+        stream
     }
 }
 
@@ -329,16 +379,13 @@ async fn an_unpaired_device_reaches_no_call() {
 async fn a_revoke_ends_an_open_stream() {
     let setup = Setup::new();
     let laptop = setup.paired("laptop", Scope::Play);
-    setup.paired("tablet", Scope::Play);
+    let tablet = setup.paired("tablet", Scope::Play);
     let server = setup.start();
     let device = server.connect(&laptop).await;
-    let view = device.client(proto::ViewServiceClient::new);
-    let mut stream = view
-        .subscribe(proto::SubscribeRequest::default())
-        .await
-        .unwrap();
-    stream.message().await.unwrap().unwrap();
-    assert_eq!(server.status().await, (proto::IrohState::On, 2, 1));
+    let mut stream = device.events().await;
+    let other = server.connect(&tablet).await;
+    let mut going = other.events().await;
+    assert_eq!(server.status().await, (proto::IrohState::On, 2, 2));
 
     let request = proto::RevokeDeviceRequest {
         name: "laptop".to_owned(),
@@ -348,8 +395,15 @@ async fn a_revoke_ends_an_open_stream() {
     bounded("the revoke", host.revoke_device(request))
         .await
         .unwrap();
+    server.record("after the revoke");
     let end = bounded("the end of the stream", stream.message()).await;
     assert!(!matches!(end, Ok(Some(_))));
+    let event = bounded("the event of the tablet", going.message()).await;
+    let event = event.unwrap().unwrap().to_owned_message().message.unwrap();
+    let proto::__buffa::oneof::subscribe_response::Message::Event(event) = event else {
+        panic!("the tablet got no event");
+    };
+    assert_eq!(event.text, "after the revoke");
     assert_eq!(closed(&device.connection).await, Some(Close::NotAccepted));
     let again = server.dial(&laptop, Protocol::Api).await;
     assert_eq!(closed(&again.connection).await, Some(Close::NotAccepted));
@@ -417,6 +471,9 @@ async fn a_silent_connection_delays_nobody() {
     let silent = endpoint::dial(&reach).await.unwrap();
     let connection = silent.connect(reach.address(), ALPN);
     let connection = bounded("the silent connection", connection).await.unwrap();
+    let (mut send, _receive) = connection.open_bi().await.unwrap();
+    // The server sees a stream only after its first byte. This one starts a TLS record.
+    send.write_all(&[22]).await.unwrap();
 
     let device = server.connect(&laptop).await;
     let view = device.client(proto::ViewServiceClient::new);
@@ -452,6 +509,21 @@ impl Log {
 
     fn text(&self) -> String {
         String::from_utf8(self.0.lock().unwrap().clone()).unwrap()
+    }
+
+    /// Waits for a line that holds `part`.
+    async fn wait(&self, part: &str) {
+        self.wait_for(1, part).await;
+    }
+
+    /// Waits for `count` lines that hold `part`.
+    async fn wait_for(&self, count: usize, part: &str) {
+        let line = async {
+            while self.count(part) < count {
+                tokio::task::yield_now().await;
+            }
+        };
+        bounded(part, line).await;
     }
 
     fn count(&self, part: &str) -> usize {
@@ -501,6 +573,97 @@ async fn a_failed_bind_is_tried_again() {
     assert_eq!(server.starts.load(Ordering::SeqCst), 2);
     assert_eq!(log.count("iroh does not start"), 1);
     server.the_socket_answers().await;
+}
+
+#[tokio::test]
+async fn a_lost_relay_does_not_stop_the_server() {
+    let log = Log::default();
+    let _guard = log.capture();
+    let mut setup = Setup::new();
+    setup.paired("laptop", Scope::Play);
+    let (states, receiver) = mpsc::unbounded_channel();
+    setup.relay_states = Some(receiver);
+    let server = setup.start();
+    let relay: RelayUrl = "https://relay.example.org".parse().unwrap();
+    for (warnings, changes) in [(1, 1), (2, 3)] {
+        states.send(Some(relay.clone())).unwrap();
+        for _ in 0..changes {
+            states.send(None).unwrap();
+        }
+        log.wait_for(warnings, relay.as_str()).await;
+        server.the_socket_answers().await;
+    }
+    assert_eq!(log.count(relay.as_str()), 2);
+}
+
+const NO_FILE: &str = "the server takes no device";
+
+#[tokio::test]
+async fn a_bad_row_at_the_start_is_looked_at_again() {
+    let log = Log::default();
+    let _guard = log.capture();
+    let setup = Setup::new();
+    let laptop = setup.paired("laptop", Scope::Play);
+    setup.set_scope("x");
+    let server = setup.start();
+    log.wait(NO_FILE).await;
+    assert_eq!(server.status().await, (proto::IrohState::Failed, 0, 0));
+    assert_eq!(server.starts.load(Ordering::SeqCst), 0);
+    assert_eq!(log.count("journal.db.devices"), 1);
+    server.the_socket_answers().await;
+
+    server.setup.set_scope("play");
+    server.connect(&laptop).await;
+    assert_eq!(log.count(NO_FILE), 1);
+    assert_eq!(server.status().await, (proto::IrohState::On, 1, 1));
+}
+
+#[tokio::test]
+async fn a_file_that_fails_keeps_the_connections() {
+    let log = Log::default();
+    let _guard = log.capture();
+    let setup = Setup::new();
+    let laptop = setup.paired("laptop", Scope::Play);
+    let server = setup.start();
+    let device = server.connect(&laptop).await;
+    server.setup.set_scope("x");
+    let host = server.host(proto::DeviceServiceClient::new);
+    let list = host.list_devices(proto::ListDevicesRequest::default());
+    let error = bounded("the list", list).await.unwrap_err();
+    assert_eq!(error.code, ErrorCode::FailedPrecondition);
+    log.wait(NO_FILE).await;
+
+    let view = device.client(proto::ViewServiceClient::new);
+    let worlds = view.list_worlds(proto::ListWorldsRequest::default());
+    bounded("ListWorlds of the device", worlds).await.unwrap();
+    assert_eq!(device.connection.close_reason(), None);
+}
+
+#[tokio::test]
+async fn a_stop_ends_the_wait_for_a_relay() {
+    let mut setup = Setup::new();
+    // Nothing listens at the discard port of this machine.
+    setup.relays = Relays::Named(vec!["https://127.0.0.1:9".parse().unwrap()]);
+    let mut server = setup.start();
+    let client = server.host(proto::DeviceServiceClient::new);
+    let request = proto::OpenPairingRequest {
+        scope: proto::DeviceScope::Play.into(),
+        server_name: Some("desk".to_owned()),
+        ..Default::default()
+    };
+    let stop = server.stop.take().unwrap();
+    let stopping = async {
+        server.running().await;
+        stop.send(()).unwrap();
+    };
+    let call = bounded("the refusal", client.open_pairing(request));
+    let (answer, ()) = tokio::join!(call, stopping);
+    let error = match answer {
+        Ok(mut stream) => stream.message().await.map(drop).unwrap_err(),
+        Err(error) => error,
+    };
+    assert_eq!(error.code, ErrorCode::Unavailable);
+    assert_eq!(error.message.as_deref(), Some("the server stops"));
 }
 
 #[tokio::test]
@@ -579,11 +742,14 @@ async fn a_call_after_the_yes() {
 
 #[tokio::test]
 async fn no_open_pairing_refuses_the_handshake() {
+    let log = Log::default();
+    let _guard = log.capture();
     let setup = Setup::new();
     let laptop = setup.paired("laptop", Scope::Play);
     let server = setup.start();
     let dialed = server.dial(&laptop, Protocol::Pairing).await;
     assert!(dialed.stream.is_err());
+    log.wait("its TLS does not fit").await;
     server.the_socket_answers().await;
 }
 
@@ -593,12 +759,7 @@ async fn a_stop_ends_the_stream_of_a_device() {
     let laptop = setup.paired("laptop", Scope::Play);
     let mut server = setup.start();
     let device = server.connect(&laptop).await;
-    let view = device.client(proto::ViewServiceClient::new);
-    let mut stream = view
-        .subscribe(proto::SubscribeRequest::default())
-        .await
-        .unwrap();
-    stream.message().await.unwrap().unwrap();
+    let _stream = device.events().await;
     server.stop.take().unwrap().send(()).unwrap();
     bounded("the end of the server", &mut server.task)
         .await

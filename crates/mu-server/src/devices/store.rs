@@ -38,7 +38,7 @@ const KIND: Kind = Kind {
 };
 
 /// The columns of a device, in the order of [`DeviceFile::device_of`].
-const COLUMNS: &str = "kind, public_key, name, scope, paired_ms";
+const COLUMNS: &str = "kind, public_key, name, scope, paired_ms, key_hash";
 
 /// A paired device.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -253,12 +253,16 @@ impl DeviceFile {
         let (kind, key): (String, Vec<u8>) = (row.get(0)?, row.get(1)?);
         let (name, scope): (String, String) = (row.get(2)?, row.get(3)?);
         let paired_ms = row.get(4)?;
+        let key = PublicKey::new(&key);
+        // A revoke finds the row by the hash of the key.
+        let is_whole = row.get::<_, [u8; 32]>(5)? == *key.hash().as_bytes();
         let device = KeyKind::of_name(&kind)
+            .filter(|_| is_whole)
             .zip(DeviceName::new(&name).ok())
             .zip(Scope::of_name(&scope))
             .map(|((_, name), scope)| Device {
                 name,
-                key: PublicKey::new(&key),
+                key,
                 scope,
                 paired_ms,
             });
@@ -370,6 +374,18 @@ mod tests {
         };
         file.put(&new).unwrap();
         assert_eq!(file.devices().unwrap(), [new]);
+    }
+
+    #[test]
+    fn a_row_with_the_key_of_another_device_is_damage() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = DeviceFile::open_or_create(&dir.path().join("d")).unwrap();
+        file.put(&device("laptop", Scope::Play)).unwrap();
+        let other = device("tablet", Scope::Play).key;
+        let change = "UPDATE devices SET public_key = ?1";
+        assert_eq!(file.conn.execute(change, [other.der()]).unwrap(), 1);
+        let error = file.devices().unwrap_err();
+        assert!(matches!(error, PrivateFileError::OtherKind(_)), "{error}");
     }
 
     /// The file is of the first build with this format. It holds keys that only this test uses.

@@ -16,7 +16,8 @@ pub fn pairing_path() -> Option<PathBuf> {
     Some(dir.join("pairing.db"))
 }
 
-/// The pairing file of this device, or none if the device joined no server yet.
+/// The pairing file of this device, or none if this device has no key yet. The first `mu join`
+/// makes the file, so a file can hold no server.
 pub(crate) fn open() -> Result<Option<PairingFile>, String> {
     pairing_path().map_or(Ok(None), |path| {
         PairingFile::open(&path).map_err(|error| error.to_string())

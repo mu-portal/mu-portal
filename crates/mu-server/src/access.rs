@@ -62,8 +62,9 @@ enum ListenerKind {
     Iroh,
 }
 
-/// The caller of each request of one connection. The type of the listener decides it, so no
-/// header and no field of a request can change it.
+/// The caller of each request of one connection. The listener decides it, so no header and no field
+/// of a request can change it. The name and the scope of a device stay for the life of its
+/// connection, so a new pairing must end the old connections.
 #[derive(Clone, Debug)]
 pub(crate) struct Caller {
     listener: ListenerKind,
@@ -138,8 +139,8 @@ enum Answer {
     Failed(String),
 }
 
-/// The check before each call of the API: Cedar decides it for the scope of the caller and the
-/// service of the call.
+/// The check before each call of the API: Cedar decides it for the scope and the listener of the
+/// caller, and for the service of the call.
 pub(crate) struct Access {
     authorizer: Authorizer,
     policies: PolicySet,

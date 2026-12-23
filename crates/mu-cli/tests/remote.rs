@@ -185,6 +185,14 @@ async fn a_client_that_runs_during_a_new_pairing() {
     let (server, device) = with_fake_world(&["--scope", "read"]).await;
     let mut client = client_on(&device).await;
     paired_with(&server, &device, "laptop", &["--scope", "play"]).await;
+    // The new pairing ends the old connection, and a text goes out only on the new one.
+    client
+        .wait_rows("the new connection", |rows| {
+            rows.iter()
+                .any(|row| row.contains("the client lost the server"))
+                && !rows.first().unwrap().contains("disconnected")
+        })
+        .await;
     client.send(b"hello\r");
     shows(&client, "You say, \"hello\"").await;
 }

@@ -41,16 +41,21 @@ pub enum JoinError {
     )]
     OldLink,
     /// Another key than the one of the link answered.
-    #[error("the key of the server is not the key in the link")]
+    #[error("the key of the server is not the key in the link: run mu pair again on the host")]
     OtherKey,
     /// The user of the host said no.
     #[error("the host refused this device")]
     Refused,
     /// The user of the host gave no answer in time.
-    #[error("nobody answered on the host in time, so this device is not paired")]
+    #[error(
+        "nobody answered on the host in time, so this device is not paired: run mu pair again there"
+    )]
     NoAnswer,
     /// `mu pair` ended before the answer.
-    #[error("mu pair ended on the host before the answer, so this device is not paired")]
+    #[error(
+        "mu pair ended on the host before the answer, so this device is not paired: run it again \
+         there"
+    )]
     Stopped,
     /// The server could not store the device.
     #[error("the server could not store this device: mu pair on the host shows the reason")]
@@ -110,19 +115,13 @@ impl Joining {
                 .map_err(|_| JoinError::NoServer)?;
             let (send, receive) = connection.open_bi().await.map_err(|_| JoinError::OldLink)?;
             let stream = tokio::io::join(receive, send);
-            let mut stream = tls::connect(stream, Arc::new(config))
-                .await
-                .map_err(|error| old(&error))?;
+            let mut stream = tls::connect(stream, Arc::new(config)).await.map_err(old)?;
             let first = FromDevice::Join {
                 token: link.token.clone(),
                 name: name.as_str().to_owned(),
             };
-            message::write(&mut stream, &first)
-                .await
-                .map_err(|error| old(&error))?;
-            let answer = message::read(&mut stream)
-                .await
-                .map_err(|error| old(&error))?;
+            message::write(&mut stream, &first).await.map_err(old)?;
+            let answer = message::read(&mut stream).await.map_err(old)?;
             let named = named(&mut stream, answer).await?;
             Ok((stream, named))
         };
@@ -173,12 +172,22 @@ async fn goodbye(endpoint: &Endpoint) {
     let _ = tokio::time::timeout(GOODBYE_MAX, endpoint.close()).await;
 }
 
-/// The error of a server that ends the connection before its first answer.
-fn old(error: &io::Error) -> JoinError {
-    match Mismatch::of(error) {
+/// The error of a connection that fails before the first answer of the server. An answer that this
+/// build cannot read says nothing about the link.
+fn old(error: io::Error) -> JoinError {
+    match Mismatch::of(&error) {
         Some(Mismatch::OtherKey) => JoinError::OtherKey,
+        None if is_unreadable(&error) => JoinError::Broken(error),
         Some(Mismatch::OwnKey) | None => JoinError::OldLink,
     }
+}
+
+/// Whether `error` is of a message and not of the TLS.
+fn is_unreadable(error: &io::Error) -> bool {
+    error.kind() == io::ErrorKind::InvalidData
+        && error
+            .get_ref()
+            .is_some_and(|source| !source.is::<rustls::Error>())
 }
 
 /// The step after `answer`, which the server gave to a name.

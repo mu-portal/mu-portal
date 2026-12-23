@@ -55,7 +55,7 @@ pub(crate) enum Ending {
     NoAnswer(DeviceName),
     /// The device went away before the answer.
     Gone(DeviceName),
-    /// No device came in time.
+    /// No device got a name in time.
     Expired,
     /// The server could not store the device.
     Failed(String),
@@ -83,7 +83,7 @@ struct Open {
     scope: Scope,
     state: State,
     events: mpsc::Sender<Event>,
-    /// Turns on when the pairing ends with no step of its device.
+    /// Turns on when the pairing ends, for each outcome.
     stopped: CancellationToken,
     span: Span,
 }
@@ -132,7 +132,8 @@ pub(crate) struct Opened {
 
 impl Drop for Opened {
     fn drop(&mut self) {
-        // The pairing is open here only if `mu pair` or the server stops.
+        // The pairing is open here only if `mu pair` or the server stops, or if the server could
+        // not make the link.
         self.pairings.end(self.number, STOPPED);
     }
 }
@@ -222,10 +223,17 @@ impl Pairings {
         if matches!(open.state, State::Asking(_)) {
             return;
         }
-        // The channel has room for the question and the end.
-        let _ = open.events.try_send(Event::Ended(Ending::Expired));
+        let events = open.events.clone();
         drop(inner);
-        self.end(number, Ending::Expired.outcome());
+        self.close(number, &events, Ending::Expired);
+    }
+
+    /// Ends the pairing `number`, and tells its user. The end comes first, because a user who
+    /// knows the end drops the [`Opened`], which would else end the pairing as stopped.
+    fn close(&self, number: u64, events: &mpsc::Sender<Event>, ending: Ending) {
+        self.end(number, ending.outcome());
+        // The channel has room for the question and the end. `mu pair` can be gone already.
+        let _ = events.try_send(Event::Ended(ending));
     }
 
     /// Ends the pairing `number` with `outcome`, if it is open.
@@ -380,17 +388,17 @@ impl Pairings {
                         Ending::Failed("the server has no file for its devices".to_owned()),
                         FromServer::Refused(Refusal::Store),
                     ),
-                    Err(error) => (
-                        Ending::Failed(error.to_string()),
-                        FromServer::Refused(Refusal::Store),
-                    ),
+                    Err(error) => {
+                        tracing::warn!("the server cannot store the device: {error}");
+                        (
+                            Ending::Failed(error.to_string()),
+                            FromServer::Refused(Refusal::Store),
+                        )
+                    }
                 }
             }
         };
-        // `mu pair` can be gone already.
-        let outcome = ending.outcome();
-        let _ = claim.events.try_send(Event::Ended(ending));
-        self.end(claim.number, outcome);
+        self.close(claim.number, &claim.events, ending);
         answer
     }
 

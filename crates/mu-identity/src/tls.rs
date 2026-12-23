@@ -17,7 +17,7 @@ use rustls::server::{Acceptor, AlwaysResolvesServerRawPublicKeys};
 use rustls::version::TLS13;
 use rustls::{
     AlertDescription, CertificateError, ClientConfig, DigitallySignedStruct, DistinguishedName,
-    Error, PeerMisbehaved, ServerConfig, SignatureScheme,
+    Error, OtherError, PeerMisbehaved, ServerConfig, SignatureScheme,
 };
 use tokio::io::{AsyncRead, AsyncWrite};
 use tokio_rustls::{LazyConfigAcceptor, TlsConnector, client, server};
@@ -44,8 +44,8 @@ impl Protocol {
     }
 }
 
-/// Whether a side takes a key.
-type Takes = Box<dyn Fn(&KeyHash) -> bool + Send + Sync>;
+/// Whether a side takes a key, or the error of the store that knows the keys.
+type Takes = Box<dyn Fn(&KeyHash) -> Result<bool, OtherError> + Send + Sync>;
 
 /// Takes the other side by its public key alone. The signature of the handshake proves the key.
 struct KeyVerifier {
@@ -67,12 +67,13 @@ impl KeyVerifier {
         })
     }
 
-    /// Refuses a key with the alert `AccessDenied`.
+    /// Refuses a key with the alert `AccessDenied`. An error of the store gives another alert,
+    /// because it says nothing about the key.
     fn check(&self, entry: &CertificateDer<'_>) -> Result<(), Error> {
-        if (self.takes)(&PublicKey::new(entry).hash()) {
-            Ok(())
-        } else {
-            Err(CertificateError::ApplicationVerificationFailure.into())
+        match (self.takes)(&PublicKey::new(entry).hash()) {
+            Ok(true) => Ok(()),
+            Ok(false) => Err(CertificateError::ApplicationVerificationFailure.into()),
+            Err(error) => Err(CertificateError::Other(error).into()),
         }
     }
 
@@ -205,14 +206,15 @@ fn server_config(
     Ok(config)
 }
 
-/// The API side of a server with `key`. It takes a device whose key hash `knows` accepts.
+/// The API side of a server with `key`. It takes a device whose key hash `knows` accepts. An
+/// error of `knows` refuses the device with [`CertificateError::Other`].
 ///
 /// # Errors
 ///
 /// An [`Error`] if the library has no TLS 1.3.
 pub fn api_config(
     key: &PrivateKey,
-    knows: impl Fn(&KeyHash) -> bool + Send + Sync + 'static,
+    knows: impl Fn(&KeyHash) -> Result<bool, OtherError> + Send + Sync + 'static,
 ) -> Result<ServerConfig, Error> {
     server_config(key, Protocol::Api, Box::new(knows))
 }
@@ -223,7 +225,7 @@ pub fn api_config(
 ///
 /// An [`Error`] if the library has no TLS 1.3.
 pub fn pairing_config(key: &PrivateKey) -> Result<ServerConfig, Error> {
-    server_config(key, Protocol::Pairing, Box::new(|_| true))
+    server_config(key, Protocol::Pairing, Box::new(|_| Ok(true)))
 }
 
 /// The side of a device with `key`. It takes only the server with the key hash `server`.
@@ -237,7 +239,7 @@ pub fn client_config(
     server: KeyHash,
 ) -> Result<ClientConfig, Error> {
     let provider = provider();
-    let verifier = KeyVerifier::new(&provider, Box::new(move |hash| *hash == server));
+    let verifier = KeyVerifier::new(&provider, Box::new(move |hash| Ok(*hash == server)));
     let mut config = ClientConfig::builder_with_provider(provider)
         .with_protocol_versions(&[&TLS13])?
         .dangerous()

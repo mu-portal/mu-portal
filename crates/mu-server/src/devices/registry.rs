@@ -54,6 +54,13 @@ pub(crate) struct Registered {
     _running: TaskTrackerToken,
 }
 
+/// A connection that the registry did not take.
+pub(crate) struct Unregistered {
+    pub(crate) close: Closer,
+    /// The error of the file, or none for a key that no device has.
+    pub(crate) error: Option<PrivateFileError>,
+}
+
 impl Drop for Registered {
     fn drop(&mut self) {
         let mut inner = self.registry.lock();
@@ -109,8 +116,8 @@ impl Registry {
     }
 
     /// Whether the key with the hash `hash` is the key of a paired device.
-    pub(crate) fn knows(&self, hash: &KeyHash) -> bool {
-        found(self.lock().device(hash)).is_some()
+    pub(crate) fn knows(&self, hash: &KeyHash) -> Result<bool, PrivateFileError> {
+        Ok(self.lock().device(hash)?.is_some())
     }
 
     /// Whether another key than `hash` has the name `name`.
@@ -139,10 +146,15 @@ impl Registry {
         self: &Arc<Self>,
         hash: &KeyHash,
         close: Closer,
-    ) -> Result<Registered, Closer> {
+    ) -> Result<Registered, Unregistered> {
         let mut inner = self.lock();
-        let Some(device) = found(inner.device(hash)) else {
-            return Err(close);
+        let device = match inner.device(hash) {
+            Ok(Some(device)) => device,
+            Ok(None) => return Err(Unregistered { close, error: None }),
+            Err(error) => {
+                let error = Some(error);
+                return Err(Unregistered { close, error });
+            }
         };
         inner.last_id += 1;
         let id = inner.last_id;
@@ -196,14 +208,6 @@ impl Registry {
         ended(ending, &device).await;
         Ok(true)
     }
-}
-
-/// The device of an answer of the file. With a file that fails, the server takes no device.
-fn found(device: Result<Option<Device>, PrivateFileError>) -> Option<Device> {
-    device.unwrap_or_else(|error| {
-        tracing::warn!("the server takes no device: {error}");
-        None
-    })
 }
 
 impl Inner {
@@ -272,6 +276,7 @@ mod tests {
 
     use super::*;
     use crate::access::Scope;
+    use crate::devices::listener::other_error;
     use crate::devices::test_door::{Closes, TestDoor};
     use crate::test_api::Logs;
 
@@ -285,7 +290,7 @@ mod tests {
             .unwrap()
             .unwrap();
         let known = Arc::clone(&test.registry);
-        let api = api_config(&server, move |hash| known.knows(hash)).unwrap();
+        let api = api_config(&server, move |hash| known.knows(hash).map_err(other_error)).unwrap();
         let client = client_config(&key, Protocol::Api, server.public().hash()).unwrap();
         let (near, far) = tokio::io::duplex(64 * 1024);
         let (accepted, connected) = tokio::join!(
@@ -297,7 +302,8 @@ mod tests {
 
         assert!(test.registry.revoke("laptop").await.unwrap());
         let closes = Closes::default();
-        assert!(test.registry.register(&hash, closes.closer()).is_err());
+        let refused = test.registry.register(&hash, closes.closer()).err();
+        assert!(refused.unwrap().error.is_none());
     }
 
     #[tokio::test]

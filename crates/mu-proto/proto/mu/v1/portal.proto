@@ -145,9 +145,11 @@ service ServerService {
 service DeviceService {
   // Opens a pairing: first its link, then a question when a device brought the token, and then
   // the end. The end of the stream closes the pairing. While another pairing is open, the
-  // server refuses the call with `already_exists`. It refuses a call with no name for the
-  // server with `invalid_argument`, if it keeps none. If iroh is off, or if the server has no
-  // file for the devices, it refuses the call with `failed_precondition`.
+  // server refuses the call with `already_exists`. It refuses a call with no scope, with a bad
+  // name, or with no name for a server that keeps none, with `invalid_argument`. If iroh is off,
+  // or if the server cannot use a file for the devices, it refuses the call with
+  // `failed_precondition`. If iroh does not start, or if the server stops, the code is
+  // `unavailable`.
   rpc OpenPairing(OpenPairingRequest) returns (stream OpenPairingResponse);
 
   // Answers the question of the open pairing. An answer to an older question counts for
@@ -749,7 +751,8 @@ message GetServerStatusResponse {
   string journal = 6;
   // The state of iroh, which carries the devices on other machines.
   IrohState iroh = 7;
-  // The number of the paired devices, and of those with an open connection.
+  // The number of the paired devices, and of those with an open connection. Both count only in
+  // the state `IROH_STATE_ON`, and else they are 0.
   uint32 paired_devices = 8;
   uint32 connected_devices = 9;
 }
@@ -794,7 +797,7 @@ message PairingLink {
   // One line that starts with `mu://pair/`. It is a secret until the end of the pairing.
   string link = 1;
   // The relays of the server, if none of them answered in time. The link then holds the
-  // addresses of the machine.
+  // addresses of the machine, and the relays that `server.toml` names.
   repeated string silent_relays = 2;
 }
 
@@ -808,7 +811,7 @@ message PairingQuestion {
 
 message PairingEnd {
   PairingOutcome outcome = 1;
-  // The name of the device, or empty if none brought the token.
+  // The name of the device, for the outcomes that name one: paired, refused, no answer and gone.
   string device = 2;
   // What went wrong, for the outcome `failed`.
   string reason = 3;
@@ -824,7 +827,7 @@ enum PairingOutcome {
   PAIRING_OUTCOME_NO_ANSWER = 3;
   // The device went away before the answer.
   PAIRING_OUTCOME_GONE = 4;
-  // No device came in time.
+  // No device got a name in time.
   PAIRING_OUTCOME_EXPIRED = 5;
   // The server could not store the device.
   PAIRING_OUTCOME_FAILED = 6;

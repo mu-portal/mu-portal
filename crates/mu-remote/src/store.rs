@@ -6,7 +6,7 @@ use iroh::EndpointId;
 use mu_config::DeviceName;
 use mu_identity::key::{KeyHash, KeyKind, PrivateKey};
 use mu_identity::private_file::{self, Kind, PrivateFileError};
-use mu_identity::relays::{Reach, RelayChoice};
+use mu_identity::relays::{Reach, RelayChoice, https_relays};
 use rusqlite::{Connection, OptionalExtension as _, Row, params};
 use rusqlite_migration::M;
 use serde::Serialize;
@@ -208,7 +208,7 @@ impl PairingFile {
                 reach: Reach {
                     endpoint: EndpointId::from_bytes(&iroh).ok()?,
                     choice: RelayChoice::of_name(&choice)?,
-                    relays: list(&relays)?,
+                    relays: https_relays(&mut serde_json::Deserializer::from_str(&relays)).ok()?,
                     addresses: list(&addresses)?,
                 },
             })
@@ -328,6 +328,17 @@ mod tests {
         file.set_reach(&new.key, &new.reach).unwrap();
         file.set_reach(&server("attic").key, &old.reach).unwrap();
         assert_eq!(file.servers().unwrap(), [new]);
+    }
+
+    #[test]
+    fn a_relay_that_is_no_https_url_is_damage() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = PairingFile::open_or_create(&dir.path().join("mu/pairing.db")).unwrap();
+        let mut desk = server("desk");
+        desk.reach.relays = vec!["http://relay.example.org".parse().unwrap()];
+        file.put(&desk).unwrap();
+        let error = file.servers().unwrap_err();
+        assert!(matches!(error, PrivateFileError::OtherKind(_)), "{error}");
     }
 
     #[test]

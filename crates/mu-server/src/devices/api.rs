@@ -13,7 +13,7 @@ use secrecy::ExposeSecret as _;
 
 use super::pairing::{Ending, Event, Opened};
 use super::store::Device;
-use super::{NewPairing, PairingError, ServerName, Status};
+use super::{NewPairing, NoEndpoint, PairingError, ServerName, Status};
 use crate::access::Scope;
 use crate::serve::stopped;
 use crate::service::{PortalApi, traced};
@@ -47,11 +47,13 @@ impl proto::DeviceService for PortalApi {
                 link,
                 silent,
                 opened,
-            } = self
-                .devices()
-                .open_pairing(scope, name)
-                .await
-                .map_err(|error| pairing_status(&error))?;
+            } = tokio::select! {
+                biased;
+                // The server waits for this call before it ends, and a relay can be silent.
+                () = stopped(self.stopping()) => Err(NoEndpoint::Stopping.into()),
+                pairing = self.devices().open_pairing(scope, name) => pairing,
+            }
+            .map_err(|error: PairingError| pairing_status(&error))?;
             let link = Message::from(proto::PairingLink {
                 link: link.expose_secret().to_owned(),
                 silent_relays: silent.iter().map(ToString::to_string).collect(),
@@ -207,7 +209,10 @@ fn pairing_status(error: &PairingError) -> ConnectError {
     match error {
         PairingError::Open => ConnectError::already_exists(text),
         PairingError::NoName => ConnectError::invalid_argument(text),
-        PairingError::Off | PairingError::Memory | PairingError::File(_) => {
+        PairingError::Off
+        | PairingError::Memory
+        | PairingError::File(_)
+        | PairingError::Start(NoEndpoint::File(_) | NoEndpoint::NoFile) => {
             ConnectError::failed_precondition(text)
         }
         PairingError::Start(_) => ConnectError::unavailable(text),

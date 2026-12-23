@@ -95,7 +95,12 @@ fn joined_server(args: &JoinArgs, input: &mut impl BufRead) -> Result<DeviceName
         key: link.server,
         reach: link.reach,
     };
-    file.put(&server).map_err(text)?;
+    file.put(&server).map_err(|error| {
+        format!(
+            "the host paired this device, but this device could not store the server: {error}. \
+             Repair the file, and run mu pair and mu join again"
+        )
+    })?;
     Ok(name)
 }
 
