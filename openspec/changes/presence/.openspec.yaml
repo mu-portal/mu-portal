@@ -1,2 +1,6 @@
 schema: spec-driven-reviewed
 created: 2026-12-13
+goal: >-
+  Today the server keeps no state about a client, so no client knows what the person saw on another client, or which
+  world has the focus there. The change gives the server one presence record for each device: attached or not, the time
+  of the last activity, the world in focus, and a read cursor for each world and stream.
