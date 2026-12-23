@@ -1737,23 +1737,15 @@ impl proto::WorldService for PortalApi {
             }
             let recipe = Arc::clone(&self.recipe);
             let secrets = Arc::clone(&self.secrets);
-            let (store, portal) = (Arc::clone(&self.store), self.portal.clone());
-            let presence = Arc::clone(&self.presence);
+            let (portal, presence) = (self.portal.clone(), Arc::clone(&self.presence));
             let (is_from_device, names) = (is_from_device(&ctx), (old, new.clone()));
-            // The caller can go away before the rename ends, and the positions move with the world.
-            let rename = tokio::spawn(
-                async move {
-                    let done = store
-                        .rename_world(portal, recipe, secrets, names.clone(), is_from_device)
-                        .await?;
-                    presence.rename(&names.0, &names.1);
-                    Ok(done)
-                }
-                .in_current_span(),
-            );
-            let done = rename
+            let moved = names.clone();
+            let done = self
+                .store
+                .rename_world(portal, recipe, secrets, names, is_from_device, move || {
+                    presence.rename(&moved.0, &moved.1);
+                })
                 .await
-                .map_err(|error| ConnectError::internal(format!("the rename failed: {error}")))?
                 .map_err(|error| write_status(&error))?;
             Response::ok(proto::RenameWorldResponse {
                 written: done.written,

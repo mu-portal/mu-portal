@@ -1730,6 +1730,7 @@ async fn renamed(
             secrets,
             (old.parse().unwrap(), new.parse().unwrap()),
             false,
+            || {},
         )
         .await
 }
@@ -1902,6 +1903,32 @@ impl mu_core::Journal for NoRename {
     fn journal_id(&self) -> mu_core::Ulid {
         self.0.journal_id()
     }
+}
+
+#[tokio::test]
+async fn a_rename_calls_back_before_the_new_world_is_there() {
+    let dir = world_dir();
+    let store = open(dir.path());
+    let journal = Arc::new(mu_core::MemoryJournal::new(64).unwrap());
+    let (portal, recipe) = engine_on(journal);
+    let (old, new): (mu_core::WorldId, mu_core::WorldId) =
+        ("alpha/aria".parse().unwrap(), "beta/bryn".parse().unwrap());
+    let (engine, id) = (portal.clone(), new.clone());
+    let (tell, told) = tokio::sync::oneshot::channel();
+    let renamed = move || tell.send(engine.state(&id).is_ok()).unwrap();
+    store
+        .rename_world(
+            portal.clone(),
+            recipe,
+            no_secrets(),
+            (old, new.clone()),
+            false,
+            renamed,
+        )
+        .await
+        .unwrap();
+    assert!(!told.await.unwrap());
+    assert!(portal.state(&new).is_ok());
 }
 
 #[tokio::test]
