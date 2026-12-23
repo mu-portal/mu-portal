@@ -44,10 +44,14 @@ use registry::{Closer, Registry};
 use store::Device;
 
 /// How long the link of a pairing waits for a relay.
-const RELAY_MAX: Duration = Duration::from_secs(10);
+pub const RELAY_MAX: Duration = Duration::from_secs(10);
 
 /// How long the end of the endpoint waits for the open calls, and then for the open handshakes.
 const END_MAX: Duration = Duration::from_secs(5);
+
+/// How long the end of the endpoint waits for the last packets of its connections. The devices
+/// know of the end before that: iroh sends it at once.
+const DRAIN_MAX: Duration = Duration::from_secs(1);
 
 /// One stream of an iroh connection, for both directions.
 type IrohStream = Join<RecvStream, SendStream>;
@@ -440,6 +444,7 @@ impl Runner<'_> {
             api: Arc::new(api),
             pairing: Arc::new(pairing),
             handshakes: Arc::new(Semaphore::new(HANDSHAKES_MAX)),
+            closing: CancellationToken::new(),
             hello: Box::new({
                 let Running { endpoint, relays } = running.clone();
                 move || Hello {
@@ -482,9 +487,12 @@ impl Runner<'_> {
             // A device with no network would else hold up the stop.
             let _ = tokio::time::timeout(END_MAX, self.served.cancelled()).await;
         }
+        // A device can go away in the middle of a handshake, and the server learns it only from
+        // the silence.
+        door.closing.cancel();
         tasks.close();
         let _ = tokio::time::timeout(END_MAX, tasks.wait()).await;
-        endpoint.close().await;
+        let _ = tokio::time::timeout(DRAIN_MAX, endpoint.close()).await;
         is_stopping
     }
 }

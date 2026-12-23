@@ -16,7 +16,7 @@ use mu_identity::tls::{self, Accepted, Protocol, ServerStream};
 use rustls::{CertificateError, ServerConfig};
 use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 use tokio::sync::{Semaphore, mpsc};
-use tokio_util::sync::WaitForCancellationFutureOwned;
+use tokio_util::sync::{CancellationToken, WaitForCancellationFutureOwned};
 
 use super::pairing::Pairings;
 use super::registry::{Closer, Registered, Registry};
@@ -135,6 +135,8 @@ pub(crate) struct Door<S> {
     pub(crate) api: Arc<ServerConfig>,
     pub(crate) pairing: Arc<ServerConfig>,
     pub(crate) handshakes: Arc<Semaphore>,
+    /// Ends each open handshake, but no pairing.
+    pub(crate) closing: CancellationToken,
     pub(crate) hello: Box<dyn Fn() -> Hello + Send + Sync>,
     pub(crate) ready: mpsc::Sender<(DeviceStream<S>, Caller)>,
 }
@@ -156,7 +158,11 @@ impl<S: AsyncRead + AsyncWrite + Unpin + Send + 'static> Door<S> {
         let Ok(permit) = self.handshakes.try_acquire() else {
             return Outcome::Refused;
         };
-        let admitted = tokio::time::timeout(HANDSHAKE_MAX, self.handshake(opening)).await;
+        let handshake = tokio::time::timeout(HANDSHAKE_MAX, self.handshake(opening));
+        let admitted = tokio::select! {
+            admitted = handshake => admitted,
+            () = self.closing.cancelled() => return Outcome::Failed,
+        };
         drop(permit);
         match admitted {
             Err(_) => Outcome::Timeout,
@@ -241,6 +247,19 @@ mod tests {
         assert_eq!(knock.stream.read(&mut [0; 1]).await.unwrap(), 0);
         assert_eq!(start.elapsed(), HANDSHAKE_MAX);
         assert_eq!(knock.task.await.unwrap(), Outcome::Timeout);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_silent_connection_does_not_hold_up_the_end() {
+        let test = TestDoor::new();
+        let knock = test.knock();
+        while test.door.handshakes.available_permits() == HANDSHAKES_MAX {
+            tokio::task::yield_now().await;
+        }
+        let start = Instant::now();
+        test.door.closing.cancel();
+        assert_eq!(knock.task.await.unwrap(), Outcome::Failed);
+        assert_eq!(start.elapsed(), Duration::ZERO);
     }
 
     #[tokio::test(start_paused = true)]

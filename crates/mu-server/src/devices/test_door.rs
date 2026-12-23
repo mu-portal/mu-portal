@@ -18,6 +18,7 @@ use tempfile::TempDir;
 use tokio::io::DuplexStream;
 use tokio::sync::{Notify, Semaphore, mpsc};
 use tokio::task::JoinHandle;
+use tokio_util::sync::CancellationToken;
 
 use super::listener::{DeviceStream, Door, HANDSHAKES_MAX, Outcome};
 use super::pairing::Pairings;
@@ -78,6 +79,7 @@ impl TestDoor {
             api: Arc::new(api_config(&server, move |hash| known.knows(hash)).unwrap()),
             pairing: Arc::new(pairing_config(&server).unwrap()),
             handshakes: Arc::new(Semaphore::new(HANDSHAKES_MAX)),
+            closing: CancellationToken::new(),
             hello: Box::new(move || Hello {
                 reach: Reach {
                     endpoint,
