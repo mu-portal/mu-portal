@@ -825,17 +825,26 @@ async fn a_line_break_that_the_world_refuses() {
 
 #[tokio::test]
 async fn bracketed_paste_at_the_start_and_at_exit() {
+    a_mode_at_the_start_and_at_exit("2004").await;
+}
+
+#[tokio::test]
+async fn the_focus_report_at_the_start_and_at_exit() {
+    a_mode_at_the_start_and_at_exit("1004").await;
+}
+
+/// Asserts that a client turns `mode` of the terminal on at its start, and off only at its exit.
+async fn a_mode_at_the_start_and_at_exit(mode: &str) {
+    let (on, off) = (format!("\x1b[?{mode}h"), format!("\x1b[?{mode}l"));
     let session = Session::with_worlds(TWO_WORLDS).await;
     let mut client = PtyClient::start(session.server.socket(), session.server.dir().path());
     client.wait_greeting().await;
     // The greeting is in the first frame with a world, so the mode came before it.
-    assert!(holds(&client.output(), b"\x1b[?2004h"));
-    assert!(!holds(&client.output(), b"\x1b[?2004l"));
+    assert!(holds(&client.output(), on.as_bytes()));
+    assert!(!holds(&client.output(), off.as_bytes()));
     client.send(b"\x03\x03");
     assert!(client.exit_within(BOUND).await.is_some());
-    client
-        .wait_output("bracketed paste off", b"\x1b[?2004l")
-        .await;
+    client.wait_output("the mode off", off.as_bytes()).await;
 }
 
 #[tokio::test]

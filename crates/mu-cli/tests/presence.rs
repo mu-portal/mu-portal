@@ -56,7 +56,10 @@ async fn two_screens(config: &ConfigDir) -> (Session, PtyClient, PtyClient) {
     let mut laptop = screen(&session, "laptop").await;
     laptop.send(ALT_RIGHT);
     wait_tabs(&laptop, "alpha/aria [beta/bryn]").await;
-    type_in(&mut desk, "draft").await;
+    // A client reads a key after it told its core which panes the last frame drew.
+    for client in [&mut desk, &mut laptop] {
+        type_in(client, "draft").await;
+    }
     (session, desk, laptop)
 }
 
@@ -178,6 +181,8 @@ async fn a_scrolled_pane_leaves_the_mark() {
         !rows.iter().any(|row| row.contains("\"line 30.\""))
     })
     .await;
+    // The core has the panes of that frame when the client reads the next key.
+    type_in(&mut desk, " more").await;
     let seq = game_says(&mut session, "alpha/aria", "hello").await;
     // The pane of chat shows this line, so the client has the line of main too.
     let chat = game_says(&mut session, "alpha/aria", "[ooc] hi").await;

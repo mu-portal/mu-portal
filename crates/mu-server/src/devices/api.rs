@@ -17,10 +17,10 @@ use tracing::Instrument as _;
 
 use super::pairing::{Ending, Event, Opened};
 use super::store::Device;
-use super::{NewPairing, NoEndpoint, PairingError, ServerName, Status};
+use super::{Devices, NewPairing, NoEndpoint, PairingError, ServerName, Status};
 use crate::access::Scope;
 use crate::presence::api::forget;
-use crate::presence::{Key, Seen};
+use crate::presence::{Key, Presence, Seen};
 use crate::serve::stopped;
 use crate::service::{PortalApi, traced};
 
@@ -113,25 +113,7 @@ impl proto::DeviceService for PortalApi {
     ) -> ServiceResult<proto::RevokeDeviceResponse> {
         traced(&ctx, async {
             let name = request.name;
-            let (devices, presence) = (Arc::clone(self.devices()), Arc::clone(self.presence()));
-            let revoked = name.to_owned();
-            // The caller can go away before the connections of the device ended. The record goes
-            // after them, so no report comes later.
-            let revoke = tokio::spawn(
-                async move {
-                    let hash = devices.revoke(&revoked).await?;
-                    if let Some(hash) = &hash {
-                        presence.remove_device(hash);
-                    }
-                    Ok(hash.is_some())
-                }
-                .in_current_span(),
-            );
-            let is_revoked = revoke
-                .await
-                .map_err(|error| ConnectError::internal(format!("the revoke failed: {error}")))?
-                .map_err(|error| file_status(&error))?;
-            if !is_revoked {
+            if !revoke(self.devices(), self.presence(), name).await? {
                 return Err(ConnectError::not_found(format!(
                     "no paired device has the name {name:?}"
                 )));
@@ -151,6 +133,29 @@ impl proto::DeviceService for PortalApi {
         })
         .await
     }
+}
+
+/// Removes the device `name`, and its record after its connections ended, so no report comes later.
+/// It gives false if no device has the name. The caller can go away before the end, so both run in
+/// a task of their own.
+async fn revoke(
+    devices: &Arc<Devices>,
+    presence: &Arc<Presence>,
+    name: &str,
+) -> Result<bool, ConnectError> {
+    let (devices, presence) = (Arc::clone(devices), Arc::clone(presence));
+    let name = name.to_owned();
+    let revoke = async move {
+        let hash = devices.revoke(&name).await?;
+        if let Some(hash) = &hash {
+            presence.remove_device(hash);
+        }
+        Ok(hash.is_some())
+    };
+    tokio::spawn(revoke.in_current_span())
+        .await
+        .map_err(|error| ConnectError::internal(format!("the revoke failed: {error}")))?
+        .map_err(|error| file_status(&error))
 }
 
 /// The events of `opened` up to the end of the pairing. A drop of the stream closes the pairing.
@@ -290,5 +295,61 @@ fn pairing_status(error: &PairingError) -> ConnectError {
         }
         PairingError::Start(_) => ConnectError::unavailable(text),
         PairingError::Link => ConnectError::internal(text),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use futures::poll;
+    use mu_core::MemoryJournal;
+    use mu_identity::endpoint::Sockets;
+    use mu_identity::key::PrivateKey;
+
+    use super::*;
+    use crate::presence::{Known, Report};
+
+    #[tokio::test]
+    async fn a_revoke_whose_caller_leaves() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("j.devices");
+        let devices = Arc::new(Devices::new(Some(path), None, Sockets::Loopback));
+        let device = Device {
+            name: DeviceName::new("laptop").unwrap(),
+            key: PrivateKey::generate().unwrap().public().clone(),
+            scope: Scope::Play,
+            paired_ms: 1,
+        };
+        let hash = device.key.hash();
+        devices.registry.write(|file| file.put(&device)).unwrap();
+        let connection = devices.registry.register(&hash, Box::new(|_| ()));
+        let connection = connection.ok().unwrap();
+        let journal = MemoryJournal::new(4).unwrap();
+        let presence = Arc::new(Presence::in_memory(&journal));
+        let known = Known {
+            now_ms: 0,
+            journal: &journal,
+            has_world: &|_| true,
+        };
+        let _client = presence.attach(Key::Paired(hash), Report::default(), &known, || true);
+
+        let mut call = Box::pin(revoke(&devices, &presence, "laptop"));
+        assert!(poll!(&mut call).is_pending());
+        drop(call);
+        let ends = async {
+            while devices.is_paired(&hash) {
+                tokio::task::yield_now().await;
+            }
+            // The connection did not end yet, so its record is still there.
+            assert_eq!(presence.records().len(), 1);
+            drop(connection);
+            while !presence.records().is_empty() {
+                tokio::task::yield_now().await;
+            }
+        };
+        tokio::time::timeout(Duration::from_secs(10), ends)
+            .await
+            .expect("the record goes");
     }
 }

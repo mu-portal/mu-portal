@@ -1024,9 +1024,13 @@ async fn a_pairing_with_a_new_name_keeps_the_record() {
 async fn a_device_with_the_scope_read_reports_nothing() {
     let (server, laptop) = with_laptop(Scope::Read);
     let _desk = server.report("desk");
+    let mut host = server.watch().await;
+    host.until(|message| holds(message, "desk", true)).await;
     let device = server.connect(&laptop).await;
     let mut reader = Reader::open(&device.client(proto::ViewServiceClient::new)).await;
-    reader.until(|message| holds(message, "desk", true)).await;
+    let first = reader.next().await;
+    assert!(holds(&first, "desk", true));
+    assert_eq!(first.positions, [position("alpha/aria", "main", 10)]);
     let refused = bounded("the refusal", device.report(&server, "laptop").call).await;
     let (code, _) = refused.unwrap().unwrap_err();
     assert_eq!(code, ErrorCode::PermissionDenied);
@@ -1085,32 +1089,4 @@ async fn a_revoke_removes_the_record() {
     let message = server.watch().await.next().await;
     assert_eq!(message.records, []);
     assert_eq!(message.positions, [position("alpha/aria", "main", 10)]);
-}
-
-#[tokio::test]
-async fn a_revoke_whose_caller_leaves() {
-    let (server, laptop) = with_laptop(Scope::Play);
-    let device = server.connect(&laptop).await;
-    let _client = device.report(&server, "laptop");
-    let mut reader = server.watch().await;
-    reader.until(|message| holds(message, "laptop", true)).await;
-    let host = server.host(proto::DeviceServiceClient::new);
-    let revoke = tokio::spawn(async move { host.revoke_device(a_revoke()).await.map(drop) });
-    let file = DeviceFile::open(&server.setup.file()).unwrap().unwrap();
-    let begins = async {
-        while file.device_named("laptop").unwrap().is_some() {
-            tokio::task::yield_now().await;
-        }
-    };
-    bounded("the start of the revoke", begins).await;
-    revoke.abort();
-    assert_eq!(closed(&device.connection).await, Some(Close::NotAccepted));
-
-    pair_again(&server, &laptop);
-    let is_gone = async {
-        while !server.watch().await.next().await.records.is_empty() {
-            tokio::task::yield_now().await;
-        }
-    };
-    bounded("the end of the record", is_gone).await;
 }
