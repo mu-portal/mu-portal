@@ -7,7 +7,7 @@ sidebar:
 
 The site holds the product pages and the documentation of mu-portal. This page says what goes where, and why. If a pull request changes the structure of the site, it changes this page too.
 
-Some parts of the site are planned. The table of the parts marks them, and the pull request that adds a part changes its state there.
+The site does not have each part yet. The table of the parts marks each planned part, and the pull request that adds a part changes its state there.
 
 ## The readers
 
@@ -41,7 +41,7 @@ This table says what each part holds:
 
 | Part | Holds | Does not hold |
 |---|---|---|
-| Landing page | One claim, a recording of the client, one picture for each further claim, what comes next, what `mu` does not do yet, and the install commands | The state of the project, the reasons for the design, or a statement about another client |
+| Landing page | One claim, a recording of the client, one picture for each further claim, a link to the tour, what comes next, what `mu` does not do yet, the install commands, the latest changes, and the state of the project | The reasons for the design, or a statement about another client |
 | Start here | The path from the install to the first game, in order, with one page for each step | Each option of a command. A guide holds those |
 | Tour | The large features. Each one has a recording, a few sentences and a link to its guide | Steps to follow |
 | Other clients | A comparison, and one page for each client that a player comes from. The page says what you keep, what you gain and what you lose today | A statement with no source |
@@ -63,9 +63,10 @@ Answer these questions in order, and stop at the first yes.
 4. Is the page about one kind of game? It goes into `games/`.
 5. Does the page tell a player how to do one task? It goes into `guides/`.
 6. Does the page record a choice of the project and its reason? It goes into `decisions/`.
-7. Does the page state a rule for contributors? It goes into `contributing/`.
+7. Does the page show the model of the system, or a view of it? It goes into `architecture/`.
+8. Does the page state a rule for contributors? It goes into `contributing/`.
 
-If no question fits, do not add a folder at the top of the site. Change this page first, in a pull request of its own.
+If no question fits, do not add a folder at the top of the site. Change this page first.
 
 ## The landing page
 
@@ -73,35 +74,36 @@ The landing page has these parts, in this order:
 
 1. The headline with one claim, and a recording of the client in the first screen.
 2. What the server does.
-3. One picture for each further claim.
+3. One picture for each further claim, and then a link to the tour.
 4. What comes next. Each item there has the word "planned" and no date.
 5. What `mu` does not do yet.
 6. The install commands.
-7. The links for contributors.
+7. The latest changes, with a link to the changelog.
+8. The state of the project, and the links for contributors.
 
 These rules hold for the landing page:
 
 - One claim leads the page. A visitor reads the headline and the first picture, and often no more.
-- A claim with no picture of the real client stays off the page.
-- The page says nothing about another client. The part "Other clients" holds each comparison, with its sources.
+- Each claim of part 3 has a picture of the real client. The picture shows that the feature exists, and a sentence alone does not.
+- The page says nothing about another client. A comparison needs its sources and more room than this page has, so the part "Other clients" holds each comparison.
 - The list of what `mu` does not do yet stays on the page. A player who needs one of those things learns it here, and not after the install.
-- The links for contributors come last, because the page is for a new player.
+- The state of the project and the links for contributors come last, because the page is for a new player.
 
 ## The rules of the text
 
 The page [The brand](/contributing/brand/) holds the rules for the voice and for the name. These rules are about the facts.
 
 - A page says what `mu` does today. If a thing is not built, the text has the word "planned" beside it, and it gives no date. A visitor tries what a page says, so a wrong statement costs that visitor.
-- If no live test connects to a kind of game, no page names that kind. The part [Test against real games](/contributing/build/#test-against-real-games) names those kinds. The project knows nothing about `mu` on a kind of game that it does not test.
+- If no live test connects to a kind of game, the pages for a new player and the pages in `games/` do not name that kind. The part [Test against real games](/contributing/build/#test-against-real-games) names those kinds. If another page names a kind that no live test connects to, it says so. Without a live test, the project does not know how `mu` works with that kind of game today.
 - Each statement about another client links to a source that somebody opened. Other clients change, and a statement from memory can be old or wrong.
-- A page names no GitHub issue, discussion, project or commit. It links to other documentation only. A player cannot use such a link. When the work ends, the link loses its meaning.
-- A page gives no version number and no count in its text. It names the command that shows the value. The changelog is the exception.
+- A page names no GitHub issue, discussion, project or commit. A player cannot use such a link. When the work ends, the link loses its meaning.
+- A page gives no version number in its text. It names the command that shows the value. A number in the text is wrong after the next release. The changelog is the exception.
 
 ## The rules of the pictures
 
-The tapes and their task are planned.
+The repository has no tape and no task yet.
 
-- A tape makes each picture. A tape is a script that drives the real client against a test game, and one task of the repository runs each tape. Nobody takes a picture by hand. So a picture shows what `mu` does, and each contributor can make it again.
+- A tape makes each picture of the client. A tape is a script that drives the real client against a test game, and one task of the repository runs each tape. Nobody takes a picture by hand. So a picture shows what `mu` does, and each contributor can make it again.
 - Each name in a picture is made up: the game, the players and the text. The players of a real game did not agree to be on the site.
 - One picture shows one claim. A reader then knows what to look at.
 - If the look of the client changes, run the task and commit the new pictures. An old picture is a wrong statement.
@@ -110,10 +112,10 @@ The tapes and their task are planned.
 
 ## The sidebar
 
-This order is planned.
+The sidebar does not have this order yet.
 
-- The group "Start here" is first. Then come the guides, the pages on games and on other clients, the glossary and the changelog.
-- The decisions, the architecture and the Contributing pages come last, and they are closed by default. A new player then sees the pages for players first.
+- The group "Start here" is first, and the tour follows it. Then come the guides, the pages on games and on other clients, the glossary and the changelog.
+- The decisions, the architecture and the Contributing pages come last, and the sidebar closes them by default. A new player then sees the pages for players first.
 - Each group fills from its folder. A new page then needs no change to the configuration of the site.
 
 ## The addresses
