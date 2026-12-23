@@ -92,7 +92,7 @@ The task does this:
 
 1. The tag `dry-run` in `RELEASE_TAG` means a dry run. For another tag, `GITHUB_REF` must be `refs/tags/<tag>`, and each secret must have a value. A missing secret never turns a release into a dry run.
 2. It makes sure that `xcrun` finds `notarytool` and `stapler`.
-3. It unpacks the archive of the build into a new directory.
+3. It unpacks the archive of the build into a new directory. If a file of the build is a link or a special file, the task fails. A link could bring a secret of the later steps into the package.
 4. For a release, it makes a keychain with a random password in that directory, imports the certificates, and lets the tools of Apple use the keys with no dialog. The last part needs `security set-key-partition-list`, because `codesign` else waits for a person. The keychain is not the default one. A trap deletes it and each file with a secret at each exit.
 5. It signs `mu` with `codesign --force --sign <identity> --identifier io.github.mu-portal.mu-portal --options runtime --timestamp`. The identity is the full name of the one certificate of the kind Developer ID Application, which `security find-identity` gives for the new keychain. If there is none or more than one, the task fails. The script does not print the name. For a dry run, the identity is `-`, and there is no timestamp.
 6. It makes the package (D4).
@@ -141,7 +141,7 @@ A disk image was the alternative. It can hold a ticket too, but the user must th
 
 ### D6: The proofs of origin
 
-`mise run release:prove` gets the files of the three builds. It takes the names of the archives and the package from the plan of `dist`, which the workflow gets as its input, and the name of each SBOM from the name of its archive. So the script holds no list of targets. It first compares these seven names with the files. Then it runs for each file:
+`mise run release:prove` gets the files of the three builds. It takes the names of the archives and the package from the plan of `dist`, which the workflow gets as its input, and the name of each SBOM from the name of its archive. So the script holds no list of targets. The publishing puts the files of all uploads with a name `artifacts-*` into one directory. A build runs foreign code, so it could upload a second file with the name of a checked one. For that reason the job downloads each of these uploads into a directory of its own. The task compares them with the plan: each file must be in the upload of its own target, and there must be no other file and no other upload. The builds are over then, so nothing of this can change later. Then the task runs for each of the seven files:
 
 ```sh
 cosign sign-blob --yes --bundle "$file.sigstore.json" "$file"

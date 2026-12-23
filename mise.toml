@@ -587,7 +587,7 @@ mv "$work/finished" "$upload"
 
 [tasks."release:prove"]
 description = "Sign each file of a release with cosign, and check the signatures. For the workflow release-build.yml"
-# The files of the three builds are in target/distrib. The job uploads target/proofs.
+# Each upload of the run so far is a directory in target/uploads. The job uploads target/proofs.
 run = '''
 set -eu
 : "${RELEASE_PLAN:?}" "${GITHUB_REPOSITORY:?}" "${GITHUB_REF:?}"
@@ -597,13 +597,23 @@ refuse() {
 }
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
-rm -rf target/proofs
-# The plan names no SBOM, and each archive has one.
-printf '%s\n' "$RELEASE_PLAN" | jq -er '.releases[].artifacts[] | select(endswith(".sha256") or . == "sha256.sum" | not) | ., (select(endswith(".tar.gz")) | rtrimstr(".tar.gz") + ".cdx.json")' > "$work/names" || refuse "The plan of dist names no file"
+rm -rf target/proofs target/distrib
+# The publishing puts the files of all uploads into one directory. So a file in the upload of
+# another build can take the place of a checked one, and each file must be in its own upload.
+# The plan names no SBOM and no manifest, and each archive has one of each.
+printf '%s\n' "$RELEASE_PLAN" | jq -er '
+  .releases[].artifacts[] | select(. != "sha256.sum") | . as $file
+  | capture("^mu-portal-(?<target>[^.]+)[.]").target as $target
+  | "artifacts-build-local-\($target)/" + ($file, (select($file | endswith(".tar.gz")) | "mu-portal-\($target).cdx.json", "\($target)-dist-manifest.json"))
+' > "$work/names" || refuse "The plan of dist names no file"
+echo artifacts-plan-dist-manifest/plan-dist-manifest.json >> "$work/names"
 LC_ALL=C sort "$work/names" > "$work/planned"
-(cd target/distrib && find . ! -type d ! -name '*.sha256' ! -name '*-dist-manifest.json') > "$work/found"
+(cd target/uploads && find . ! -type d) > "$work/found"
 sed 's|^\./||' "$work/found" | LC_ALL=C sort > "$work/built"
-wrong="$(diff "$work/planned" "$work/built")" || refuse "The builds do not hold exactly the files of the plan: $wrong"
+wrong="$(diff "$work/planned" "$work/built")" || refuse "The uploads do not hold exactly the files of the plan: $wrong"
+mkdir -p target/distrib
+cp target/uploads/artifacts-build-local-*/* target/distrib
+sed -n -e '/\.sha256$/d' -e '/-dist-manifest\.json$/d' -e 's|.*/||p' "$work/planned" > "$work/files"
 
 mkdir "$work/proofs"
 identity="https://github.com/$GITHUB_REPOSITORY/.github/workflows/release-build.yml@$GITHUB_REF"
@@ -612,7 +622,7 @@ while IFS= read -r file; do
   cosign sign-blob --yes --bundle "$bundle" "target/distrib/$file" < /dev/null || refuse "cosign cannot sign $file"
   # The guide check-a-download gives this command to a user.
   cosign verify-blob --bundle "$bundle" --certificate-identity "$identity" --certificate-oidc-issuer https://token.actions.githubusercontent.com "target/distrib/$file" < /dev/null || refuse "The signature of $file is wrong"
-done < "$work/planned"
+done < "$work/files"
 mv "$work/proofs" target/proofs
 '''
 

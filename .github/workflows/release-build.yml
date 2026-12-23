@@ -111,9 +111,9 @@ jobs:
           install_args: cosign
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          pattern: artifacts-build-local-*
-          path: target/distrib
-          merge-multiple: true
+          # The publishing reads each of these uploads, so the task checks each of them.
+          pattern: artifacts-*
+          path: target/uploads
       - run: mise run release:prove
         env:
           RELEASE_PLAN: ${{ inputs.plan }}

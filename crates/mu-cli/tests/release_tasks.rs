@@ -1694,19 +1694,37 @@ const PROVED: [&str; 7] = [
     "mu-portal-x86_64-unknown-linux-musl.tar.gz",
 ];
 
-/// The files of three builds, and a stand-in for `cosign` that runs `script` first.
+/// The path of `file` in the upload of its own build.
+fn uploaded_path(file: &str) -> String {
+    let target = file.strip_prefix("mu-portal-").expect("a file of a build");
+    let (target, _) = target.split_once('.').expect("an ending");
+    format!("target/uploads/artifacts-build-local-{target}/{file}")
+}
+
+/// The uploads of the plan and of three builds, and a stand-in for `cosign` that runs `script`
+/// first.
 fn builds(script: &str) -> StandIns {
     let tools = StandIns::new();
     for file in PROVED {
-        write(&tools, &format!("target/distrib/{file}"), file);
+        write(&tools, &uploaded_path(file), file);
         if !file.ends_with(".cdx.json") {
-            write(&tools, &format!("target/distrib/{file}.sha256"), "");
+            write(&tools, &uploaded_path(&format!("{file}.sha256")), "");
         }
     }
-    for target in ["aarch64-apple-darwin", "x86_64-unknown-linux-musl"] {
-        let path = format!("target/distrib/{target}-dist-manifest.json");
-        write(&tools, &path, "{}");
+    for target in [
+        MACOS,
+        "x86_64-unknown-linux-musl",
+        "aarch64-unknown-linux-musl",
+    ] {
+        let upload = format!("target/uploads/artifacts-build-local-{target}");
+        write(
+            &tools,
+            &format!("{upload}/{target}-dist-manifest.json"),
+            "{}",
+        );
     }
+    let plan = "target/uploads/artifacts-plan-dist-manifest/plan-dist-manifest.json";
+    write(&tools, plan, "{}");
     tools.file(
         "bin/cosign",
         &format!("{script}\n[ \"$1\" != sign-blob ] || echo proof > \"$4\""),
@@ -1783,14 +1801,28 @@ fn a_proof_that_fails() {
 fn a_file_is_missing() {
     for file in PROVED {
         let tools = builds("");
-        fs::remove_file(tools.path().join("target/distrib").join(file)).expect("a file");
+        fs::remove_file(tools.path().join(uploaded_path(file))).expect("a file");
         fails_naming(&prove(&tools), &[file]);
         assert!(tools.calls("cosign").is_empty(), "{file}: no proof");
     }
-    for file in ["other.tar.gz", "other.pkg", "other.cdx.json"] {
+}
+
+/// The publishing merges the uploads by the names of the files.
+#[test]
+fn a_file_in_the_wrong_upload() {
+    let linux = "artifacts-build-local-x86_64-unknown-linux-musl";
+    for (upload, file) in [
+        (linux, "other.tar.gz"),
+        (linux, "mu-portal-aarch64-apple-darwin.pkg"),
+        (linux, "mu-portal-aarch64-apple-darwin.pkg.sha256"),
+        (linux, "aarch64-apple-darwin-dist-manifest.json"),
+        ("artifacts-more", "mu-portal-aarch64-apple-darwin.pkg"),
+        ("artifacts-plan-dist-manifest", "sha256.sum"),
+    ] {
         let tools = builds("");
-        write(&tools, &format!("target/distrib/{file}"), "");
-        fails_naming(&prove(&tools), &[file]);
+        write(&tools, &format!("target/uploads/{upload}/{file}"), "");
+        fails_naming(&prove(&tools), &[&format!("{upload}/{file}")]);
         assert!(tools.calls("cosign").is_empty(), "{file}: no proof");
+        assert!(!tools.path().join("target/distrib").exists(), "{file}");
     }
 }

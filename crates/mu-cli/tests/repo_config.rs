@@ -3171,8 +3171,10 @@ fn the_unsigned_files_are_not_published() {
     assert_eq!(*upload("prove"), "artifacts-proofs");
     let unsigned = &step_with(&workflow, "sign", "actions/download-artifact")["name"];
     assert_eq!(*unsigned, "unsigned-aarch64-apple-darwin");
-    let proved = &step_with(&workflow, "prove", "actions/download-artifact")["pattern"];
-    assert_eq!(*proved, "artifacts-build-local-*");
+    // The task checks each upload that the publishing reads, and needs to see which one holds a file.
+    let proved = step_with(&workflow, "prove", "actions/download-artifact");
+    let expected = serde_json::json!({ "pattern": "artifacts-*", "path": "target/uploads" });
+    assert_eq!(*proved, expected);
 
     // The name `unsigned-*` helps only while each reader asks for this pattern.
     let generated = yaml(&repo_file(RELEASE_WORKFLOW));
