@@ -1,0 +1,3 @@
+schema: spec-driven-reviewed
+created: 2026-12-22
+goal: "Today a client on another device cannot attach to the server, because the server listens on a Unix socket only. The change gives the server a key, a store of paired devices, the command `mu pair`, a direct TLS listener, and a way for the terminal client on a far machine to attach. The owner wants the API work first, so that a client on another device can attach soon. In the clarify step the owner added: pairing via that dynamic 'hostless' endpoint and QR code, let's be ambitious and simple and not presume ssh access. The owner then chose iroh first, and direct TLS as the next change."
