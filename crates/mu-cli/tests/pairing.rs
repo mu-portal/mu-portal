@@ -677,6 +677,17 @@ async fn a_link_of_a_server_on_the_loopback_address() {
 }
 
 #[tokio::test]
+async fn a_link_of_a_server_that_the_network_reaches() {
+    let server = host().env("MU_IROH_SOCKETS", None::<&str>).start().await;
+    let (_pair, link) = open_pairing(&server, &[]).await;
+    let addresses = Link::parse(&link.into()).unwrap().reach.addresses;
+    assert!(
+        addresses.iter().any(|address| !address.ip().is_loopback()),
+        "{addresses:?}"
+    );
+}
+
+#[tokio::test]
 async fn other_sockets_stop_the_start() {
     let output = host().env("MU_IROH_SOCKETS", Some("every")).output().await;
     fails_naming(&output, &["MU_IROH_SOCKETS"]);

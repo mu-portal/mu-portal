@@ -794,7 +794,7 @@ async fn a_stop_ends_the_wait_for_a_relay() {
 #[tokio::test]
 async fn the_hello_holds_the_relays_of_the_server() {
     let mut setup = Setup::new();
-    let relays = ["https://localhost:1/", "https://localhost:2/"];
+    let relays = ["https://127.0.0.1:1/", "https://127.0.0.1:2/"];
     let relays = relays.map(|relay| relay.parse().unwrap()).to_vec();
     setup.relays = Relays::Named(relays.clone());
     let laptop = setup.paired("laptop", Scope::Play);

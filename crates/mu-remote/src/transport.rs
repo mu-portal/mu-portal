@@ -52,7 +52,7 @@ struct Shared {
     unstored: Mutex<Option<String>>,
 }
 
-/// A running iroh endpoint, and the relays that it uses.
+/// A running iroh endpoint, and the relays and the sockets that it uses.
 struct Dialer {
     endpoint: Endpoint,
     relays: BTreeSet<RelayUrl>,

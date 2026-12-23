@@ -420,12 +420,17 @@ The table `[iroh]` of `server.toml` SHALL hold `enabled` and `relays`. `enabled`
 - **THEN** `mu server status` shows `iroh:    off`, and `mu device list` still shows `laptop`
 
 ### Requirement: iroh on the loopback address
-WHERE the environment of the server sets `MU_IROH_SOCKETS=loopback`, the server SHALL open its iroh socket on `127.0.0.1` alone. Another value SHALL stop the start of the server, and the error SHALL name the variable. `mu server --help` SHALL NOT name the variable. IF the addresses and the relays of a server are all on `127.0.0.1`, THEN a device SHALL open its iroh socket on `127.0.0.1` alone.
+WHERE the environment of the server sets `MU_IROH_SOCKETS=loopback`, the server SHALL open its iroh socket on `127.0.0.1` alone. Another value SHALL stop the start of the server, and the error SHALL name the variable. `mu server --help` SHALL NOT name the variable. IF a device knows an address of its server, and each address and each relay of the server is on `127.0.0.1`, THEN a device SHALL open its iroh socket on `127.0.0.1` alone.
 
 #### Scenario: A link of a server on the loopback address
 - **GIVEN** a server with `relays = []` and `MU_IROH_SOCKETS=loopback`
 - **WHEN** a test reads the link of `mu pair`
 - **THEN** the link holds an address, and each address of it is `127.0.0.1`
+
+#### Scenario: A server without the variable
+- **GIVEN** a server on a machine with a network, with `relays = []` and no `MU_IROH_SOCKETS`
+- **WHEN** a test reads the link of `mu pair`
+- **THEN** the link holds an address other than `127.0.0.1`
 
 #### Scenario: Another value of the variable
 - **WHEN** the user runs `mu server` with `MU_IROH_SOCKETS=every`
