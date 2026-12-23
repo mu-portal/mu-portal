@@ -1,0 +1,305 @@
+# Spec Delta
+
+## Purpose
+
+The server keeps what it knows about the use of each device: whether it is attached, when a person used it last, its current world, and what the person saw on it. So each client shows the same news as unseen, and a later client can find out where the person is.
+
+## ADDED Requirements
+
+### Requirement: A device is attached while a client reports
+WHILE a client holds the call `ReportPresence` open, the server SHALL show its device as attached. WHEN the last such call of a device ends, the server SHALL show the device as not attached. No other call SHALL attach a device.
+
+#### Scenario: A client attaches and leaves
+- **GIVEN** a client with the device name `desk` on the Unix socket that sent a first report
+- **WHEN** the client ends its call
+- **THEN** the record of `desk` was attached before the end of the call, and it is not attached after it
+
+#### Scenario: Two clients of one device
+- **GIVEN** two clients with the device name `desk` that each sent a report
+- **WHEN** one of them ends its call
+- **THEN** the record of `desk` is attached
+
+#### Scenario: A client that only reads
+- **WHEN** a client on the Unix socket calls `WatchPresence` and `ListWorlds`, and reports nothing
+- **THEN** no record of its device exists
+
+### Requirement: The record holds the last use and the current world
+The record of a device SHALL hold the time of its last use and its current world. If several clients of the device are attached, both SHALL come from the client that was used last. After the last client left, the record SHALL keep both values.
+
+#### Scenario: The client that was used last
+- **GIVEN** two attached clients of `desk`, one with the current world `alpha/aria` that was used 5 seconds ago, and one with `beta/bryn` that was used 60 seconds ago
+- **WHEN** a test reads the record of `desk`
+- **THEN** its current world is `alpha/aria`
+
+#### Scenario: The client that was used last leaves
+- **GIVEN** the two clients of the scenario before
+- **WHEN** the client with `alpha/aria` ends its call
+- **THEN** the current world of the record is `beta/bryn`, and the time of its last use does not go back
+
+#### Scenario: A device that left
+- **GIVEN** the only client of `desk` reported the current world `alpha/aria`
+- **WHEN** it ends its call
+- **THEN** the record still holds `alpha/aria` and the time of the last use
+
+### Requirement: The clock of the server gives the time of the last use
+A report SHALL give the time of the last use as an age. The server SHALL subtract the age from its own clock. IF the result is before 1970, THEN the server SHALL take the start of 1970.
+
+#### Scenario: A client with a wrong clock
+- **GIVEN** the clock of the server says 14:02:10
+- **WHEN** a client whose clock is one day ahead reports an age of 10 seconds
+- **THEN** the time of the last use in the record is 14:02:00
+
+#### Scenario: The highest age
+- **WHEN** a client reports the highest age that the message can hold, and then an age of 0
+- **THEN** the call is still open, and the time of the last use is the time of the second report
+
+### Requirement: The connection identifies a paired device
+The server SHALL take the device of a report over iroh from its connection, by the hash of its key, and SHALL ignore a name in the report. On the Unix socket it SHALL take the device name of the first report. A paired device and a client on the host SHALL NOT share a record.
+
+#### Scenario: A paired device that names another one
+- **GIVEN** the paired device `laptop` with the scope `play`
+- **WHEN** it reports with the device name `desk`
+- **THEN** the record of `laptop` is attached, and no record `desk` exists
+
+#### Scenario: One name on the host and on a paired device
+- **GIVEN** the paired device `desk`, and a client on the Unix socket with the device name `desk`
+- **WHEN** both report
+- **THEN** two records exist
+
+#### Scenario: A pairing with a new name
+- **GIVEN** the paired device `laptop` with a record
+- **WHEN** the same key pairs again with the name `tablet`
+- **THEN** the record has the name `tablet` and keeps its current world
+
+#### Scenario: A bad device name
+- **WHEN** a client on the Unix socket sends a first report with the device name `My Laptop`
+- **THEN** the call ends with the code `invalid_argument`, and its message contains `My Laptop`
+
+### Requirement: A read position only goes forward
+The server SHALL keep a read position of the person and one of each device, for each world and stream. A position SHALL be the number of an event. WHEN a report holds a higher position, the server SHALL raise the position of the device, and that of the person if it is lower. A report SHALL NOT lower a position.
+
+#### Scenario: Two devices
+- **GIVEN** `desk` reported 100 for the stream `main` of `alpha/aria`
+- **WHEN** `laptop` reports 80 for the same stream
+- **THEN** the position of the person is 100, and the position of `laptop` is 80
+
+#### Scenario: A lower report of one device
+- **GIVEN** `desk` reported 100 for the stream `main` of `alpha/aria`
+- **WHEN** `desk` reports 90 for the same stream
+- **THEN** the position of the person and the position of `desk` are 100
+
+### Requirement: The server ignores a position that it cannot use
+The server SHALL ignore a position of a world that it does not have, one past the last event of the journal, and one from another journal. It SHALL take each other value of the report, and the call SHALL go on. IF the current world of a report is unknown, THEN the record SHALL hold no current world.
+
+#### Scenario: A world that another client removed
+- **GIVEN** the server has the world `alpha/aria` and no world `beta/bryn`
+- **WHEN** a client reports 10 for the stream `main` of both worlds
+- **THEN** the position of `alpha/aria` is 10, no position of `beta/bryn` exists, and the call is still open
+
+#### Scenario: An unknown current world
+- **GIVEN** the record of `desk` has the current world `alpha/aria`, and the server has no world `beta/bryn`
+- **WHEN** `desk` reports the current world `beta/bryn`
+- **THEN** the record holds no current world, and the call is still open
+
+#### Scenario: The last event
+- **GIVEN** the last event of the journal has the number 50
+- **WHEN** a client reports 50 for the stream `main` of `alpha/aria`
+- **THEN** the position of that stream is 50
+
+#### Scenario: A position past the last event
+- **GIVEN** the last event of the journal has the number 50
+- **WHEN** a client reports 51 for the stream `main` of `alpha/aria`
+- **THEN** no position of that stream exists
+
+#### Scenario: A report about another journal
+- **WHEN** a client reports positions with the id of another journal
+- **THEN** no position changes, and the device is attached
+
+### Requirement: A world has the positions of at most 256 streams
+The server SHALL keep the positions of at most 256 streams for each world, for the person and for each device. IF a report names a new stream past that limit, THEN the server SHALL ignore that position. IF a report names a stream with a bad name, THEN the server SHALL ignore that position.
+
+#### Scenario: The 257th stream
+- **GIVEN** the person has positions for 256 streams of `alpha/aria`
+- **WHEN** a client reports a position for one more stream and a higher one for the first stream
+- **THEN** the new stream has no position, and the first stream has the higher one
+
+### Requirement: WatchPresence gives the records and the positions
+The first message of `WatchPresence` SHALL hold the id of the journal, each record and each position of the person. A later message SHALL hold each record that exists then, and each position that changed. A record SHALL hold the name, whether it is a paired device, whether it is attached, the time of the last use and the current world. It SHALL hold no key hash and no position of the device.
+
+#### Scenario: A change
+- **GIVEN** a client that read the first message of `WatchPresence`
+- **WHEN** another client reports 10 for the stream `main` of `alpha/aria`
+- **THEN** the next messages give the position 10 for that stream and the record of the other client
+
+#### Scenario: A record that went
+- **GIVEN** a client that read the record `test-1` in the first message of `WatchPresence`
+- **WHEN** the user runs `mu device forget test-1 --yes`
+- **THEN** the next message holds no record `test-1`
+
+#### Scenario: A slow reader
+- **GIVEN** a client that opened `WatchPresence` and reads nothing
+- **WHEN** another client reports 1000 positions of one stream, one after the other, and the first client then reads
+- **THEN** the first client gets the last position, and it does not get each of the 1000
+
+#### Scenario: A caller with the scope read
+- **GIVEN** a paired device with the scope `read`
+- **WHEN** it calls `WatchPresence`
+- **THEN** it gets the records and the positions of the person, and no record of it is attached
+
+### Requirement: The presence survives a restart
+The server SHALL keep each record and each position in the file `<journal>.presence`. It SHALL make the file at the first report, with the mode 0600. It SHALL write a change within one second, and at its stop. A failed write SHALL give one warning and SHALL NOT end a call.
+
+#### Scenario: A restart
+- **GIVEN** the client `desk` reported 10 for the stream `main` of `alpha/aria` and the current world `alpha/aria`, and left
+- **WHEN** the server stops and starts again with the same journal
+- **THEN** the position of the person is 10, and the record of `desk` holds `alpha/aria` and is not attached
+
+#### Scenario: A server that is killed
+- **GIVEN** the client `desk` reported 10 for the stream `main` of `alpha/aria` 2 seconds ago
+- **WHEN** the server gets SIGKILL and starts again with the same journal
+- **THEN** the position of the person is 10
+
+#### Scenario: No client yet
+- **WHEN** a server starts with a new journal, and no client reports
+- **THEN** no file `<journal>.presence` exists
+
+#### Scenario: A journal in memory
+- **WHEN** a server with a journal in memory gets a report
+- **THEN** the record exists, and the server makes no file
+
+### Requirement: A presence file that the server cannot use
+IF the server cannot open `<journal>.presence`, THEN it SHALL start, write one warning that names the file, leave its bytes, and keep the presence of this run in memory. A damaged file, a file of a later format, a file of another kind, and a file that another user can read SHALL count as such a file.
+
+#### Scenario: A damaged file
+- **GIVEN** `<journal>.presence` holds the text `not a database`
+- **WHEN** the server starts, and a client reports
+- **THEN** the log has one warning that names the file, the record of the client is attached, and the file holds the same bytes
+
+#### Scenario: A file of a later format
+- **GIVEN** a presence file with a format that this build does not know
+- **WHEN** the server starts, and a client reports
+- **THEN** the file holds the same bytes, and the record of the client is attached
+
+### Requirement: The positions belong to one journal
+WHEN the id of the journal differs from the id in the presence file, the server SHALL drop each position and keep the records. WHEN the server starts, it SHALL drop each position past the last event of the journal, before a world records a new event.
+
+#### Scenario: A restore of a backup
+- **GIVEN** a server with an empty journal, an attached client `desk`, and a reader of `WatchPresence`
+- **WHEN** a restore gives the journal another id and 60 events
+- **THEN** the reader gets the new id with the record of `desk` and no position
+- **AND** a report of `desk` with the new id and the position 10 raises the position of the person
+
+#### Scenario: Another journal at the same path
+- **GIVEN** the person has the position 10 for the stream `main` of `alpha/aria`, the record of `desk` exists, and the server stopped
+- **WHEN** the server starts with a journal of another id at the same path
+- **THEN** the person has no position, and the record of `desk` exists
+
+#### Scenario: An old copy of the journal file
+- **GIVEN** the person has the positions 60 for the stream `main`, 61 for `chat` and 100 for `pages` of `alpha/aria`, and the server stopped
+- **WHEN** the server starts with a copy of the same journal whose last event has the number 60, and `alpha/aria` connects
+- **THEN** the person has the position 60 for `main`, and none for `chat` and `pages`
+
+### Requirement: A renamed world keeps its positions
+WHEN a world gets a new id, the server SHALL move its positions to the new id. The current world of each record SHALL get the new id too, also of a client that is attached. A refused rename SHALL change nothing. WHEN a world is removed, the server SHALL keep its positions.
+
+#### Scenario: A rename
+- **GIVEN** the person has the position 10 for the stream `main` of `alpha/aria`
+- **WHEN** the user renames `alpha/aria` to `alpha/ann`
+- **THEN** the position of the stream `main` of `alpha/ann` is 10, and `alpha/aria` has none
+
+#### Scenario: The current world of two devices
+- **GIVEN** `desk` is attached with the current world `alpha/aria`, and `attic` left with the same current world
+- **WHEN** the user renames `alpha/aria` to `alpha/ann`
+- **THEN** both records have the current world `alpha/ann`, before `desk` sends another report
+
+### Requirement: A revoke removes the record of the device
+WHEN the owner revokes a device, the server SHALL remove the record and the positions of that device. It SHALL keep the positions of the person. WHEN the server starts, it SHALL remove each record of a paired device that its device file does not hold. IF it cannot read the device file, THEN it SHALL remove none.
+
+#### Scenario: A revoke of an attached device
+- **GIVEN** `laptop` is attached and reported 10 for the stream `main` of `alpha/aria`
+- **WHEN** the owner runs `mu device revoke laptop`
+- **THEN** no record of `laptop` exists, also after its connection ended
+- **AND** the position of the person is 10
+
+#### Scenario: A caller that leaves during the revoke
+- **GIVEN** `laptop` is attached, and its connection needs a moment to end
+- **WHEN** the caller of the revoke leaves before the answer
+- **THEN** no record of `laptop` exists after its connection ended
+
+#### Scenario: A device file that the server cannot read
+- **GIVEN** a stopped server with a record of the paired device `laptop`, and a device file that others can read
+- **WHEN** the server starts
+- **THEN** the record of `laptop` exists
+
+### Requirement: mu device forget removes records of the host
+`mu device forget` SHALL take one or more patterns, or `--all`. It SHALL match the names of the records of clients on the host that are not attached. A pattern SHALL take `*` for any text and `?` for one character. After a yes, it SHALL remove each match and print `<name>: forgotten` for each one. The exit status SHALL be 0 if nothing that a pattern named stays. The positions of the person SHALL stay.
+
+#### Scenario: A pattern
+- **GIVEN** the host has the records `desk`, `test-1` and `test-2`, and none is attached
+- **WHEN** the user runs `mu device forget 'test-*' --yes`
+- **THEN** stdout is `test-1: forgotten` and `test-2: forgotten`, each with a line end
+- **AND** the exit status is 0, and `mu device list` still shows `desk`
+
+#### Scenario: One character
+- **GIVEN** the host has the records `test-1` and `test-10`, and none is attached
+- **WHEN** the user runs `mu device forget 'test-?' --yes`
+- **THEN** stdout is `test-1: forgotten` and a line end
+
+#### Scenario: Each record of the host
+- **GIVEN** the host has the records `desk` and `test-1`, `desk` is attached, and the device `laptop` is paired
+- **WHEN** the user runs `mu device forget --all --yes`
+- **THEN** stdout is `test-1: forgotten` and a line end, and the exit status is 0
+- **AND** `mu device list` still shows `desk` and `laptop`
+
+#### Scenario: No pattern and no flag
+- **WHEN** the user runs `mu device forget`
+- **THEN** the exit status is 2
+
+#### Scenario: A pattern and the flag
+- **WHEN** the user runs `mu device forget 'test-*' --all`
+- **THEN** the exit status is 2
+
+### Requirement: mu device forget asks first
+Without `--yes`, `mu device forget` SHALL print each match with its last use, and ask one question that names the count. Only `y` or `yes` SHALL count as a yes. IF the answer is another text, or stdin ends, THEN it SHALL remove nothing and exit with status 1.
+
+#### Scenario: A no
+- **GIVEN** the host has the record `test-1`, which is not attached
+- **WHEN** the user runs `mu device forget test-1` and answers `n`
+- **THEN** the output holds `test-1` and `Forget this device? [y/N]`, the exit status is 1, and `mu device list` still shows `test-1`
+
+#### Scenario: The end of stdin
+- **GIVEN** the host has the record `test-1`, which is not attached
+- **WHEN** the user runs `mu device forget test-1` with an empty stdin
+- **THEN** the exit status is 1, and `mu device list` still shows `test-1`
+
+#### Scenario: A yes
+- **GIVEN** the host has the records `test-1` and `test-2`, which are not attached
+- **WHEN** the user runs `mu device forget 'test-*'` and answers `y`
+- **THEN** the output holds `Forget these 2 devices? [y/N]`, and both records are gone
+
+### Requirement: mu device forget names what it cannot remove
+IF a pattern matches nothing, an attached client or a paired device, THEN `mu device forget` SHALL still remove each other match, SHALL exit with status 1, and SHALL name on stderr what stays and why. For a paired device, stderr SHALL name `mu device revoke`. IF a client attaches after the question, THEN the server SHALL keep its record. `--all` SHALL leave out attached clients and paired devices with no message.
+
+#### Scenario: An attached client
+- **GIVEN** `desk` is attached
+- **WHEN** the user runs `mu device forget desk --yes`
+- **THEN** the exit status is 1, and stderr contains `desk` and `attached`
+
+#### Scenario: A paired device
+- **GIVEN** the device `laptop` is paired, and the host has no record `laptop`
+- **WHEN** the user runs `mu device forget laptop --yes`
+- **THEN** the exit status is 1, and stderr contains `laptop` and `mu device revoke`
+
+#### Scenario: An unknown name
+- **WHEN** the user runs `mu device forget attic --yes`
+- **THEN** the exit status is 1, and stderr contains `attic`
+
+#### Scenario: One match goes and one stays
+- **GIVEN** the host has the record `test-1`, which is not attached, and `desk` is attached
+- **WHEN** the user runs `mu device forget 'test-*' desk --yes`
+- **THEN** stdout is `test-1: forgotten` and a line end, stderr contains `desk` and `attached`, and the exit status is 1
+
+#### Scenario: A client that attaches during the question
+- **GIVEN** `mu device forget test-1` asks its question
+- **WHEN** a client with the device name `test-1` attaches, and the user then answers `y`
+- **THEN** the exit status is 1, stderr contains `test-1` and `attached`, and the record exists
