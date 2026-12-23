@@ -14,6 +14,7 @@ use clap::{Args, ValueEnum};
 use mu_core::world::{DirSnapshot, built_in_names};
 use mu_core::{LineBreak, Reconnect, ResolvedWorld, SecretRef, WorldId, load_password};
 use mu_fake_server::FakeTransport;
+use mu_identity::endpoint::Sockets;
 use mu_identity::relays::Relays;
 use mu_server::devices::Devices;
 use mu_server::migrate::STEPS;
@@ -345,6 +346,7 @@ fn load(
         snapshot,
         secrets,
         checked.relays,
+        checked.sockets,
     )
 }
 
@@ -392,6 +394,7 @@ fn load_worlds(
     snapshot: DirSnapshot,
     secrets: Arc<SecretRouter>,
     relays: Option<Relays>,
+    sockets: Sockets,
 ) -> Result<Loaded, String> {
     // The worlds resolve in `open`, before the socket opens, so a bad world file stops the
     // start before the server serves. A journal file opens before them.
@@ -439,7 +442,11 @@ fn load_worlds(
             builder = builder
                 .journal(journal)
                 .presence_file(Some(beside(&path, ".presence")))
-                .devices(Devices::new(Some(beside(&path, ".devices")), relays));
+                .devices(Devices::new(
+                    Some(beside(&path, ".devices")),
+                    relays,
+                    sockets,
+                ));
         }
         None => {}
     }

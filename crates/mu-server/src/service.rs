@@ -14,6 +14,7 @@ use mu_core::{
     Found, ImagesMode, Journal, LineKinds, NameFinder, NameSettings, Portal, PortalError,
     SearchRequest, SearchStart, Seq, StreamError, Subscription, WorldId,
 };
+use mu_identity::endpoint::Sockets;
 use mu_proto as proto;
 use proto::__buffa::oneof::subscribe_response::Message;
 use tokio::sync::watch;
@@ -109,7 +110,7 @@ impl PortalApi {
             control,
             secrets: Arc::new(SecretRouter::env_only()),
             images: Arc::new(Images::new(None)),
-            devices: Arc::new(Devices::new(None, None)),
+            devices: Arc::new(Devices::new(None, None, Sockets::default())),
         }
     }
 

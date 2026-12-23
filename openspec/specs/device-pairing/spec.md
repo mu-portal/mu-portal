@@ -419,6 +419,32 @@ The table `[iroh]` of `server.toml` SHALL hold `enabled` and `relays`. `enabled`
 - **WHEN** the server starts again
 - **THEN** `mu server status` shows `iroh:    off`, and `mu device list` still shows `laptop`
 
+### Requirement: iroh on the loopback address
+WHERE the environment of the server sets `MU_IROH_SOCKETS=loopback`, the server SHALL open its iroh socket on `127.0.0.1` alone. Another value SHALL stop the start of the server, and the error SHALL name the variable. `mu server --help` SHALL NOT name the variable. IF a device knows an address of its server, and each address and each relay of the server is on `127.0.0.1`, THEN a device SHALL open its iroh socket on `127.0.0.1` alone.
+
+#### Scenario: A link of a server on the loopback address
+- **GIVEN** a server with `relays = []` and `MU_IROH_SOCKETS=loopback`
+- **WHEN** a test reads the link of `mu pair`
+- **THEN** the link holds an address, and each address of it is `127.0.0.1`
+
+#### Scenario: A server without the variable
+- **GIVEN** a server on a machine with a network, with `relays = []` and no `MU_IROH_SOCKETS`
+- **WHEN** a test reads the link of `mu pair`
+- **THEN** the link holds an address other than `127.0.0.1`
+
+#### Scenario: Another value of the variable
+- **WHEN** the user runs `mu server` with `MU_IROH_SOCKETS=every`
+- **THEN** the exit status is 1, and stderr contains `MU_IROH_SOCKETS`
+
+#### Scenario: A device on the machine of the server
+- **GIVEN** a server whose only address is `127.0.0.1`, with no relay
+- **WHEN** a device starts its iroh endpoint for the server
+- **THEN** each socket of the endpoint is on `127.0.0.1`
+
+#### Scenario: The help does not name the sockets
+- **WHEN** the user runs `mu server --help`
+- **THEN** stdout does not contain `MU_IROH_SOCKETS`
+
 ### Requirement: A device keeps up with its server
 WHEN the server accepts a device, it SHALL first send its current iroh key, relays and addresses, and the device SHALL store them in its pairing file. A device SHALL try the stored addresses and relays. Only for a server that uses the default relays of its build, it SHALL also try those of its own build. For a server with no relay, it SHALL contact no relay. After a restart, the server SHALL have the same iroh key. If its last port is free, it SHALL also have the same port.
 

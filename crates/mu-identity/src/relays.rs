@@ -2,11 +2,13 @@
 
 use std::collections::BTreeSet;
 use std::fmt;
-use std::net::SocketAddr;
+use std::net::{Ipv4Addr, SocketAddr};
 
 use iroh::{EndpointAddr, EndpointId, RelayMap, RelayMode, RelayUrl, TransportAddr};
 use serde::{Deserialize, Deserializer, Serialize, de};
 use thiserror::Error;
+
+use crate::endpoint::Sockets;
 
 /// The most addresses of a server that a link or a message holds, without the loopback address.
 pub const ADDRESSES_MAX: usize = 8;
@@ -162,6 +164,23 @@ impl Reach {
         self.mode().relay_map().urls()
     }
 
+    /// The sockets that a device needs: the loopback address alone, if the server is on the same
+    /// machine and nothing else leads to it.
+    #[must_use]
+    pub fn sockets(&self) -> Sockets {
+        let has_address = !self.addresses.is_empty();
+        let mut addresses = self.addresses.iter();
+        let relays = self.tried_relays();
+        let is_local = has_address
+            && addresses.all(|address| address.ip() == Ipv4Addr::LOCALHOST)
+            && relays.iter().all(|url| url.host_str() == Some("127.0.0.1"));
+        if is_local {
+            Sockets::Loopback
+        } else {
+            Sockets::Every
+        }
+    }
+
     /// The address that a device dials. iroh tries each part of it.
     #[must_use]
     pub fn address(&self) -> EndpointAddr {
@@ -211,6 +230,35 @@ mod tests {
         let built_in: Vec<RelayUrl> = built_in().urls();
         assert_ne!(built_in, []);
         assert!(built_in.iter().all(|url| dialed.contains(url)));
+    }
+
+    #[test]
+    fn only_a_server_on_the_same_machine_needs_the_loopback_address_alone() {
+        let near = "127.0.0.1:4000";
+        let far = "192.0.2.7:4000";
+        let near_relay = || vec!["https://127.0.0.1:9".parse().unwrap()];
+        for (choice, relays, addresses, sockets) in [
+            (RelayChoice::Off, vec![], vec![near], Sockets::Loopback),
+            (
+                RelayChoice::Named,
+                near_relay(),
+                vec![near],
+                Sockets::Loopback,
+            ),
+            (
+                RelayChoice::Named,
+                vec![relay()],
+                vec![near],
+                Sockets::Every,
+            ),
+            (RelayChoice::BuiltIn, vec![], vec![near], Sockets::Every),
+            (RelayChoice::Off, vec![], vec![near, far], Sockets::Every),
+            (RelayChoice::Off, vec![], vec![], Sockets::Every),
+        ] {
+            let mut reach = reach(choice, relays);
+            reach.addresses = addresses.iter().map(|text| text.parse().unwrap()).collect();
+            assert_eq!(reach.sockets(), sockets, "{choice:?} {addresses:?}");
+        }
     }
 
     #[test]

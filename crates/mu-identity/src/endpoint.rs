@@ -26,6 +26,16 @@ const SILENCE_MAX: Duration = Duration::from_secs(15);
 #[error("no UDP socket for iroh could be opened")]
 pub struct StartError;
 
+/// The addresses of the machine on which an endpoint opens its sockets.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Sockets {
+    /// Every address, so that another machine can reach the endpoint.
+    #[default]
+    Every,
+    /// Only `127.0.0.1`. No packet of the network arrives, so no firewall asks about the program.
+    Loopback,
+}
+
 fn builder() -> Builder {
     let silence = SILENCE_MAX.try_into().ok();
     let transport = QuicTransportConfig::builder()
@@ -34,8 +44,8 @@ fn builder() -> Builder {
     Endpoint::builder(presets::Minimal).transport_config(transport)
 }
 
-/// Starts the endpoint of a server with the stored `key`. If `port` is taken, the endpoint gets
-/// another port. [`port`] tells which one.
+/// Starts the endpoint of a server with the stored `key` on `sockets`. If `port` is taken, the
+/// endpoint gets another port. [`port`] tells which one.
 ///
 /// # Errors
 ///
@@ -44,6 +54,7 @@ pub async fn serve(
     key: &SecretKey,
     relays: &Relays,
     port: Option<u16>,
+    sockets: Sockets,
 ) -> Result<Endpoint, StartError> {
     let start = |port| {
         let builder = builder()
@@ -51,17 +62,20 @@ pub async fn serve(
             .alpns(vec![ALPN.to_vec()])
             .relay_mode(relays.mode());
         async move {
-            // A machine with no IPv6 has the IPv4 socket alone.
-            let optional = BindOpts::default().set_is_required(false);
-            builder
-                .bind_addr((Ipv4Addr::UNSPECIFIED, port))
-                .and_then(|builder| {
-                    builder.bind_addr_with_opts((Ipv6Addr::UNSPECIFIED, port), optional)
-                })
-                .map_err(|_| StartError)?
-                .bind()
-                .await
-                .map_err(|_| StartError)
+            let builder = match sockets {
+                Sockets::Every => {
+                    // A machine with no IPv6 has the IPv4 socket alone.
+                    let optional = BindOpts::default().set_is_required(false);
+                    builder
+                        .bind_addr((Ipv4Addr::UNSPECIFIED, port))
+                        .and_then(|builder| {
+                            builder.bind_addr_with_opts((Ipv6Addr::UNSPECIFIED, port), optional)
+                        })
+                        .map_err(|_| StartError)?
+                }
+                Sockets::Loopback => on_loopback(builder, port)?,
+            };
+            builder.bind().await.map_err(|_| StartError)
         }
     };
     match port {
@@ -73,14 +87,25 @@ pub async fn serve(
     }
 }
 
+/// `builder` with one socket, at `port` of the loopback address.
+fn on_loopback(builder: Builder, port: u16) -> Result<Builder, StartError> {
+    builder
+        .clear_ip_transports()
+        .bind_addr((Ipv4Addr::LOCALHOST, port))
+        .map_err(|_| StartError)
+}
+
 /// Starts the endpoint of a device for the server of `reach`, with a new key and only the relays
-/// that `reach` allows.
+/// and the sockets that `reach` needs.
 ///
 /// # Errors
 ///
 /// [`StartError`] if no socket opens.
 pub async fn dial(reach: &Reach) -> Result<Endpoint, StartError> {
-    let builder = builder().relay_mode(reach.mode());
+    let mut builder = builder().relay_mode(reach.mode());
+    if reach.sockets() == Sockets::Loopback {
+        builder = on_loopback(builder, 0)?;
+    }
     builder.bind().await.map_err(|_| StartError)
 }
 
@@ -231,15 +256,19 @@ mod tests {
     async fn a_taken_port_gives_another_port() {
         let relays = Relays::Named(Vec::new());
         let key = SecretKey::generate();
-        let taken = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0)).unwrap();
+        let taken = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
         let wanted = taken.local_addr().unwrap().port();
 
-        let other = serve(&key, &relays, Some(wanted)).await.unwrap();
+        let other = serve(&key, &relays, Some(wanted), Sockets::Loopback)
+            .await
+            .unwrap();
         assert!(port(&other).is_some_and(|port| port != wanted));
         other.close().await;
 
         drop(taken);
-        let same = serve(&key, &relays, Some(wanted)).await.unwrap();
+        let same = serve(&key, &relays, Some(wanted), Sockets::Loopback)
+            .await
+            .unwrap();
         assert_eq!(port(&same), Some(wanted));
         same.close().await;
     }
@@ -248,7 +277,9 @@ mod tests {
     async fn the_link_of_a_silent_relay_has_the_addresses_too() {
         // Nothing listens at the discard port of this machine.
         let relays = Relays::Named(vec!["https://127.0.0.1:9".parse().unwrap()]);
-        let server = serve(&SecretKey::generate(), &relays, None).await.unwrap();
+        let server = serve(&SecretKey::generate(), &relays, None, Sockets::Loopback)
+            .await
+            .unwrap();
         let reach = reach_of_link(&server, &relays);
         assert_eq!(reach.relays, relays.urls());
         assert_ne!(reach.addresses, []);
@@ -261,14 +292,35 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_device_reaches_a_server_with_no_relay() {
+    async fn a_link_with_no_relay_has_the_addresses_of_the_machine() {
         let relays = Relays::Named(Vec::new());
-        let server = serve(&SecretKey::generate(), &relays, None).await.unwrap();
+        let server = serve(&SecretKey::generate(), &relays, None, Sockets::Every)
+            .await
+            .unwrap();
         reachable(&server, &relays).await;
         let reach = reach_of_link(&server, &relays);
         assert!((2..=ADDRESSES_MAX + 1).contains(&reach.addresses.len()));
+        assert_eq!(reach.sockets(), Sockets::Every);
+        server.close().await;
+    }
+
+    #[tokio::test]
+    async fn a_device_reaches_a_server_on_the_loopback_address() {
+        let relays = Relays::Named(Vec::new());
+        let server = serve(&SecretKey::generate(), &relays, None, Sockets::Loopback)
+            .await
+            .unwrap();
+        reachable(&server, &relays).await;
+        let reach = reach_of_link(&server, &relays);
 
         let device = dial(&reach).await.unwrap();
+        for endpoint in [&server, &device] {
+            let sockets = endpoint.bound_sockets();
+            assert!(
+                sockets.iter().all(|socket| socket.ip().is_loopback()),
+                "{sockets:?}"
+            );
+        }
         let accept = async { server.accept().await.unwrap().await.unwrap() };
         let connect = device.connect(reach.address(), ALPN);
         let (accepted, connected) = tokio::join!(accept, connect);

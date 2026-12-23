@@ -24,7 +24,7 @@ use futures::{Stream, StreamExt as _};
 use iroh::endpoint::{Incoming, RecvStream, SendStream};
 use iroh::{Endpoint, RelayUrl, SecretKey, Watcher as _};
 use mu_config::DeviceName;
-use mu_identity::endpoint::{self, StartError};
+use mu_identity::endpoint::{self, Sockets, StartError};
 use mu_identity::key::KeyHash;
 use mu_identity::link::{Link, LinkError};
 use mu_identity::message::Hello;
@@ -192,9 +192,10 @@ pub struct Devices {
 
 impl Devices {
     /// The devices in the file at `path`, over iroh with `relays`. A server with a journal in
-    /// memory has no `path`, and one that turns iroh off has no `relays`. This starts nothing.
+    /// memory has no `path`, and one that turns iroh off has no `relays`. The endpoint opens
+    /// `sockets`. This starts nothing.
     #[must_use]
-    pub fn new(path: Option<PathBuf>, relays: Option<Relays>) -> Self {
+    pub fn new(path: Option<PathBuf>, relays: Option<Relays>, sockets: Sockets) -> Self {
         let has_file = path.is_some();
         let registry = Arc::new(Registry::new(path));
         let changed = Arc::new(Notify::new());
@@ -204,8 +205,8 @@ impl Devices {
             registry,
             relays,
             has_file,
-            bind: Box::new(|key, relays, port| {
-                Box::pin(async move { endpoint::serve(&key, &relays, port).await })
+            bind: Box::new(move |key, relays, port| {
+                Box::pin(async move { endpoint::serve(&key, &relays, port, sockets).await })
             }),
             relay_states: Box::new(|endpoint| relay_states(endpoint).boxed()),
             changed,

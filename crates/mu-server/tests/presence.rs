@@ -15,6 +15,7 @@ use mu_config::DeviceName;
 use mu_config::stream::Streams;
 use mu_core::world::DirSnapshot;
 use mu_core::{EventKind, FileJournal, Journal, MemoryJournal, NewEvent, Source};
+use mu_identity::endpoint::Sockets;
 use mu_identity::key::PrivateKey;
 use mu_identity::relays::Relays;
 use mu_proto as proto;
@@ -111,7 +112,11 @@ fn builder(dir: &Path, journal: Arc<dyn Journal>) -> HostBuilder {
     HostBuilder::new(Some(&config), DirSnapshot::take(&config).unwrap())
         .journal(journal)
         .presence_file(Some(dir.join("journal.db.presence")))
-        .devices(Devices::new(devices, Some(Relays::Named(Vec::new()))))
+        .devices(Devices::new(
+            devices,
+            Some(Relays::Named(Vec::new())),
+            Sockets::Loopback,
+        ))
 }
 
 /// A server that runs until the test stops or drops it.
