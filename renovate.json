@@ -107,7 +107,29 @@
       "datasourceTemplate": "git-refs"
     }
   ],
+  "lockFileMaintenance": {
+    "automerge": true
+  },
   "packageRules": [
+    {
+      "description": "Minor and patch updates merge without a person after a release age of 3 days. A major update waits for a person",
+      "matchUpdateTypes": [
+        "minor",
+        "patch"
+      ],
+      "minimumReleaseAge": "3 days",
+      "automerge": true
+    },
+    {
+      "description": "Pins and digests merge without a person and with no release age, because a digest has no release date",
+      "matchUpdateTypes": [
+        "pin",
+        "pinDigest",
+        "digest"
+      ],
+      "minimumReleaseAge": null,
+      "automerge": true
+    },
     {
       "description": "hk.pkl and mise.toml pin the same hk release, and a test compares them",
       "groupName": "hk",
