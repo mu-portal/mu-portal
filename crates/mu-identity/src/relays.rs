@@ -5,7 +5,7 @@ use std::fmt;
 use std::net::SocketAddr;
 
 use iroh::{EndpointAddr, EndpointId, RelayMap, RelayMode, RelayUrl, TransportAddr};
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize, de};
 use thiserror::Error;
 
 /// The most addresses of a server that a link or a message holds, without the loopback address.
@@ -63,6 +63,20 @@ pub enum Relays {
 #[error("each relay is an https:// URL")]
 pub struct NoRelay;
 
+fn is_https(url: &RelayUrl) -> bool {
+    url.scheme() == "https"
+}
+
+/// Reads the relays of a link or of a message.
+fn https_relays<'de, D: Deserializer<'de>>(from: D) -> Result<Vec<RelayUrl>, D::Error> {
+    let urls = Vec::<RelayUrl>::deserialize(from)?;
+    if urls.iter().all(is_https) {
+        Ok(urls)
+    } else {
+        Err(de::Error::custom(NoRelay))
+    }
+}
+
 impl Relays {
     /// The relays that the owner named in `urls`. An empty list is no relay.
     ///
@@ -71,12 +85,7 @@ impl Relays {
     /// [`NoRelay`] for a text that is no `https` URL.
     pub fn named(urls: &[String]) -> Result<Self, NoRelay> {
         urls.iter()
-            .map(|url| {
-                url.parse::<RelayUrl>()
-                    .ok()
-                    .filter(|url| url.scheme() == "https")
-                    .ok_or(NoRelay)
-            })
+            .map(|url| url.parse::<RelayUrl>().ok().filter(is_https).ok_or(NoRelay))
             .collect::<Result<_, _>>()
             .map(Self::Named)
     }
@@ -128,6 +137,7 @@ pub struct Reach {
     /// Which relays the server uses.
     pub choice: RelayChoice,
     /// The relays that the server gave.
+    #[serde(deserialize_with = "https_relays")]
     pub relays: Vec<RelayUrl>,
     /// The addresses that the server gave.
     pub addresses: Vec<SocketAddr>,

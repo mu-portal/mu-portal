@@ -375,7 +375,11 @@ impl Pairings {
                     paired_ms: time_ms(SystemTime::now()),
                 };
                 match self.registry.pair(&device).await {
-                    Ok(()) => (Ending::Paired(device.name), FromServer::Paired),
+                    Ok(true) => (Ending::Paired(device.name), FromServer::Paired),
+                    Ok(false) => (
+                        Ending::Failed("the server has no file for its devices".to_owned()),
+                        FromServer::Refused(Refusal::Store),
+                    ),
                     Err(error) => (
                         Ending::Failed(error.to_string()),
                         FromServer::Refused(Refusal::Store),

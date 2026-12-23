@@ -65,7 +65,7 @@ Each task names the test for each new scenario of its requirements. A scenario o
 ## 8. Reviews and checks
 
 - [ ] 8.1 Pair a second machine on another network with a server of the branch, with the owner. Use a data directory, a socket and a journal of their own, never the live server. Play on a fake world, turn the network off and on, and revoke the device while its client runs. Make sure that each step does what the walkthrough of explore.md says, and write the result into the page. Verify by a read of `docs/src/content/docs/decisions/iroh.md`: the reader learns what a person tried with the finished program on two networks. Covers: none
-- [ ] 8.2 Run the skill `sb-agent-skills:fable-security-review` on the new crates and on the diff. Make sure that no blocker stays open. Verify with `cargo deny --locked check`. Covers: none
+- [x] 8.2 Run the skill `sb-agent-skills:fable-security-review` on the new crates and on the diff. Make sure that no blocker stays open. Verify with `cargo deny --locked check`. Covers: none
 - [ ] 8.3 Run /sb-agent-skills:openspec-review device-pairing implementation. Make sure that its verdict is approve. Verify with `rg -q '^verdict: approve' openspec/changes/device-pairing/review.md`. Covers: none
 - [ ] 8.4 Run /sb-agent-skills:suite-review on the branch, and fix or triage each blocker and major finding. Make sure that every check of the workspace passes. Verify with `mise run check`. Covers: none
 

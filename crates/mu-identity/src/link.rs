@@ -156,6 +156,14 @@ mod tests {
     }
 
     #[test]
+    fn a_link_with_a_relay_that_is_no_https_url() {
+        let mut link = link();
+        link.reach.relays = vec!["http://relay.example.org".parse().unwrap()];
+        let error = Link::parse(&text(&link).into()).unwrap_err();
+        assert_eq!(error, LinkError::NotALink);
+    }
+
+    #[test]
     fn an_error_never_holds_the_text() {
         for text in [
             "hello-7d1c",

@@ -15,8 +15,8 @@ ignore = [
   # Only i18n-config uses basic-toml, through the build-time macros of age. Remove this entry
   # when i18n-config drops it.
   { id = "RUSTSEC-2026-0374", reason = "basic-toml is unmaintained and only the build-time macros of age use it, through i18n-config" },
-  # Only netwatch, which iroh brings, names chrono, and only for a Windows build, which mu never
-  # makes. Remove this entry when netwatch drops it (n0-computer/net-tools#290).
+  # Only netwatch, which iroh brings, and its dependency wmi use chrono, and only in a Windows
+  # build, which mu never makes. Remove this entry when netwatch drops it (n0-computer/net-tools#290).
   { id = "RUSTSEC-2026-0543", reason = "chrono is unmaintained and only a Windows build of netwatch, which iroh brings, uses it" },
 ]
 

@@ -164,17 +164,19 @@ impl Registry {
         Ok(registered)
     }
 
-    /// Stores `device`, and ends each connection that its key has.
-    pub(crate) async fn pair(&self, device: &Device) -> Result<(), PrivateFileError> {
+    /// Stores `device`, and ends each connection that its key has. It gives false if no file
+    /// exists, and then it stores nothing.
+    pub(crate) async fn pair(&self, device: &Device) -> Result<bool, PrivateFileError> {
         let ending = {
             let mut inner = self.lock();
-            if let Some(file) = inner.file()? {
-                file.put(device)?;
-            }
+            let Some(file) = inner.file()? else {
+                return Ok(false);
+            };
+            file.put(device)?;
             inner.end(&device.key.hash(), Close::PairedAgain)
         };
         ended(ending, device).await;
-        Ok(())
+        Ok(true)
     }
 
     /// Removes the device with the name `name`, and ends each of its connections. It gives false
@@ -362,7 +364,8 @@ mod tests {
             scope: Scope::Read,
             ..device
         };
-        test.registry.pair(&device).await.unwrap();
+        assert!(test.registry.pair(&device).await.unwrap());
+        assert!(!Registry::new(None).pair(&device).await.unwrap());
         assert_eq!(closes.seen(), [Close::PairedAgain]);
         assert_eq!(closes.seen()[0].name(), "paired-again");
         assert_eq!(test.stored(), [("notebook".to_owned(), Scope::Read)]);
