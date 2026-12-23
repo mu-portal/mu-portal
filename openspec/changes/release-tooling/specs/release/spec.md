@@ -29,6 +29,7 @@ The workflow that builds and publishes a release SHALL be the output of the tool
 #### Scenario: A task compares the two
 - **WHEN** a reader reads the task `lint:release` in `mise.toml`
 - **THEN** it runs the generator of `dist` in its check mode, and it writes no file
+- **AND** the release settings hold no `allow-dirty`, which turns that check off
 
 #### Scenario: A hook step runs the task
 - **WHEN** a reader reads `hk.pkl`
@@ -38,22 +39,12 @@ The workflow that builds and publishes a release SHALL be the output of the tool
 - **WHEN** a reader compares the release of `dist` in `mise.toml` with the one in the release settings
 - **THEN** the two are the same
 
-#### Scenario: Two releases of dist
-- **GIVEN** settings that name another release of `dist` than `mise.toml`
-- **WHEN** the test of the repository configuration reads both
-- **THEN** the test reports the difference
-
 ### Requirement: Each action of a release has a fixed commit
 Each third-party action that a workflow of a release uses SHALL be named by a full commit. The file that holds that commit SHALL be one that Renovate reads.
 
 #### Scenario: The actions of the workflows
 - **WHEN** a reader lists each `uses` of the workflows of a release and of the setup steps
 - **THEN** each one is a file of the repository or names a commit of 40 hexadecimal digits
-
-#### Scenario: An action with a tag
-- **GIVEN** a workflow of a release that names an action by a tag
-- **WHEN** the test of the repository configuration reads it
-- **THEN** the test reports the action
 
 #### Scenario: Renovate reads the settings
 - **WHEN** a reader reads `renovate.json`
@@ -91,7 +82,7 @@ WHEN a pull request of a branch of this repository changes a file that shapes a 
 
 #### Scenario: The files that start a dry run
 - **WHEN** a reader reads the triggers of the workflow that starts a release
-- **THEN** its list of paths holds the release settings, the setup steps, each workflow of a release, the build script of `mu-cli`, the build profile, `rust-toolchain.toml` and `mise.toml`
+- **THEN** its list of paths holds the release settings, the setup steps, each workflow of a release, each file of the build script of `mu-cli`, the build profile, `rust-toolchain.toml` and `mise.toml`
 
 #### Scenario: A pull request publishes nothing
 - **WHEN** a reader reads the job of that workflow
@@ -99,16 +90,16 @@ WHEN a pull request of a branch of this repository changes a file that shapes a 
 - **AND** the job does not run for a pull request from a fork
 
 ### Requirement: A final version comes from a checked commit of main
-IF the tag of a release has no pre-release part, THEN the release SHALL stop, unless its commit is on `main` and the check `ci-ok` of that commit passed. The check SHALL run before the release workflow starts for a tag, and again before the release is published.
+IF the tag of a release has no pre-release part, THEN the release SHALL stop, unless its commit is on `main` and the check `ci-ok` of that commit passed. IF the tag exists and names another commit than the release, THEN the release SHALL stop. The check SHALL run before the release workflow starts for a tag, and again before the release is published.
 
 #### Scenario: A checked commit of main
 - **GIVEN** the script of the task `release:gate`, with stand-ins for its tools
-- **WHEN** it runs for `v0.2.0` and a commit of `main` whose `ci-ok` passed
+- **WHEN** it runs for `v0.2.0` and the newest or an older commit of `main` whose `ci-ok` passed
 - **THEN** it exits with status 0
 
 #### Scenario: A commit outside main
 - **GIVEN** the same script and stand-ins
-- **WHEN** the commit is not on `main`
+- **WHEN** the commit is ahead of `main`, or `main` and the commit have different histories
 - **THEN** it fails and says that a final version comes from `main`
 
 #### Scenario: A check that did not pass
@@ -118,23 +109,34 @@ IF the tag of a release has no pre-release part, THEN the release SHALL stop, un
 
 #### Scenario: GitHub gives no answer
 - **GIVEN** the same script and stand-ins
-- **WHEN** a question to GitHub fails
+- **WHEN** a question to GitHub fails, or its answer is empty
 - **THEN** it fails
 
-#### Scenario: A test version or a dry run
+#### Scenario: A dry run
 - **GIVEN** the same script and stand-ins
-- **WHEN** it runs for `v0.2.0-rc.1` or for `dry-run`
+- **WHEN** it runs for `dry-run`
 - **THEN** it exits with status 0 and asks GitHub nothing
+
+#### Scenario: A test version
+- **GIVEN** the same script and stand-ins
+- **WHEN** it runs for `v0.2.0-rc.1` and a commit outside `main`
+- **THEN** it exits with status 0
+
+#### Scenario: A tag on another commit
+- **GIVEN** the same script and stand-ins
+- **WHEN** the tag `v0.2.0` or `v0.2.0-rc.1` exists on another commit than the one of the release
+- **THEN** it fails and names the tag
 
 #### Scenario: A tag that is no version
 - **GIVEN** the same script and stand-ins
-- **WHEN** it runs for `v2`, `0.2.0`, `v0.2.0+1` or an empty tag
+- **WHEN** it runs for `v2`, `0.2.0`, `v0.2.0-`, `v0.2.0+1` or an empty tag
 - **THEN** it fails and names the form `v<version>`
 
 #### Scenario: The gate runs two times
 - **WHEN** a reader reads the task `release:start` and the workflow that verifies a release
 - **THEN** each of them runs the task `release:gate`
 - **AND** the release settings name the verifying workflow as a job that the publishing waits for
+- **AND** no job and no step of that workflow has a condition or can fail without an effect
 
 ### Requirement: Each binary runs before a release is published
 Before a release is published, the project SHALL run each binary on a machine of its own target. IF the archive, the version, the commit, the target or a start of the server is wrong, THEN nothing SHALL be published.
@@ -155,8 +157,13 @@ Before a release is published, the project SHALL run each binary on a machine of
 
 #### Scenario: A wrong build
 - **GIVEN** the same script and stand-in
-- **WHEN** `mu` reports another version, another commit, a commit with `-dirty`, no commit, another target, another profile than `release` or another builder than `ci`
+- **WHEN** `mu` reports another version, another commit, a commit with the mark `(dirty)`, no commit, another target, another profile than `release` or another builder than `ci`
 - **THEN** the script fails and names the wrong field
+
+#### Scenario: A Linux binary that is not static
+- **GIVEN** the same script and stand-in
+- **WHEN** the binary for a Linux target names a program interpreter
+- **THEN** the script fails and says that the binary is not static
 
 #### Scenario: A server that does not work
 - **GIVEN** the same script and stand-in
@@ -168,3 +175,4 @@ Before a release is published, the project SHALL run each binary on a machine of
 - **WHEN** the script runs
 - **THEN** each `mu server` call names a socket in a new temporary directory
 - **AND** the start names a configuration directory there, and the home directory of the call is there too
+- **AND** no variable of the caller that names a journal, a data directory or a configuration reaches the call

@@ -103,7 +103,7 @@ A build in a container image that has the compiler was the alternative. It adds 
 
 ### D4: A small workflow starts dist
 
-`.github/workflows/release-start.yml` has two triggers: a pushed tag `v*`, and a pull request that changes one of these paths: `dist-workspace.toml`, `crates/mu-cli/dist.toml`, `crates/mu-cli/build.rs`, `.cargo/config.toml`, `.github/build-setup.yml`, `.github/workflows/release*.yml`, `rust-toolchain.toml` and `mise.toml`.
+`.github/workflows/release-start.yml` has two triggers: a pushed tag `v*`, and a pull request that changes one of these paths: `dist-workspace.toml`, `crates/mu-cli/dist.toml`, `crates/mu-cli/build.rs`, `crates/mu-cli/build/**`, `.cargo/config.toml`, `.github/build-setup.yml`, `.github/workflows/release*.yml`, `rust-toolchain.toml` and `mise.toml`.
 
 Its one job runs `mise run release:start` with these values, and with the permissions `actions: write`, `checks: read` and `contents: read`:
 
@@ -125,15 +125,18 @@ The setting `pr-run-mode = "upload"` of `dist` was the alternative. It builds th
 
 1. For `dry-run`, it exits with status 0.
 2. If the tag does not have the form `v<major>.<minor>.<patch>`, with an optional `-` and a pre-release part, it fails.
-3. For a tag with a pre-release part, it exits with status 0.
-4. It asks GitHub to compare `main` with the commit. If the answer is not `identical` or `behind`, the commit is not on `main`, and it fails.
-5. It asks for the newest check runs with the name `ci-ok` of the commit. If there is none, or one has another conclusion than `success`, it fails.
+3. It asks the remote for the tag with `git ls-remote`, which also gives the commit of a tag that is an object of its own. If the tag exists and names another commit than `RELEASE_COMMIT`, it fails. `gh release create` uses its target commit only for a new tag, so a release from the button would land on the old one.
+4. For a tag with a pre-release part, it exits with status 0.
+5. It asks GitHub to compare `main` with the commit. The answers `identical` and `behind` mean that the commit is on `main`. For each other answer, such as `ahead`, `diverged` or an empty one, it fails.
+6. It asks for the newest check runs with the name `ci-ok` of the commit. If there is none, or one has another conclusion than `success`, it fails.
 
 Each question is a command of its own, so a failed question ends the task. The task needs no clone with the history.
 
 `dist` compares the tag with the version in `Cargo.toml` (F9), so the gate does not.
 
-The gate runs in `release:start` and in the workflow `release-verify.yml`. The second run covers the button. The workflow is not a job of the kind `plan-jobs`, because such a job does not stop the publishing.
+The ruleset `.github/rulesets/main.json` also names the check `ci-ok`. A test compares the two names, so a new name of the check cannot leave the gate behind.
+
+The gate runs in `release:start` and in the workflow `release-verify.yml`. The second run covers the button. The workflow is not a job of the kind `plan-jobs`, because such a job does not stop the publishing. The publishing also counts a skipped job as a good one, so no job and no step of `release-verify.yml` has an `if` or a `continue-on-error`.
 
 ### D6: Each binary runs on its own platform
 
@@ -148,15 +151,15 @@ The task reads `RELEASE_TARGET`, `RELEASE_COMMIT` and `RELEASE_VERSION`. The ver
 
 1. It compares the checksum of the archive with the file beside it.
 2. It unpacks the archive into a new directory under `/tmp`, and compares the list of files with `mu`, `README.md`, `CHANGELOG.md` and `LICENSE`. The path under `/tmp` is short, because a socket path has a limit of about 100 characters.
-3. It reads `mu version --verbose`. The version is `RELEASE_VERSION` with no `v`, the commit is the start of `RELEASE_COMMIT`, the target is `RELEASE_TARGET`, the profile is `release` and the builder is `ci`. A commit with `-dirty` is no start of the commit, so it fails.
-4. On Linux, it looks for the name of a program loader in the binary. A static binary has none, so a name is a failure.
-5. It runs `mu server start`, `status` and `stop`. Each call has `--server unix://<directory>/s.sock` and a home directory in the new directory. The start has `--config` with an empty directory there. The server verbs do not read `MU_SOCKET`, so the option is what keeps them away from a server that runs on the machine.
+3. It reads `mu version --verbose`. The version is `RELEASE_VERSION` with no `v`, the commit is the start of `RELEASE_COMMIT`, the target is `RELEASE_TARGET`, the profile is `release` and the builder is `ci`. The script compares the whole value after `commit:`. A changed build prints `<commit> (dirty)` there, so it fails.
+4. For a Linux target, it reads the program headers of the binary with `readelf`. A static binary has no header `INTERP`, so one is a failure. A failed `readelf` is a failure too.
+5. It runs `mu server start`, `status` and `stop`. Each call has `--server unix://<directory>/s.sock` and a home directory in the new directory. The start has `--config` with an empty directory there. The server verbs do not read `MU_SOCKET`, so the option is what keeps them away from a server that runs on the machine. Each call starts with `env -i` and gets `HOME` and `PATH` only, because `MU_JOURNAL_FILE` and `XDG_DATA_HOME` win over the home directory. A trap stops the started server at each exit of the script.
 
 The static binary for arm64 passed step 5 in a container.
 
 ### D7: Test versions and immutable releases
 
-A test version has a pre-release part, such as `-rc.1`. `dist` marks its release as a pre-release (F22). The branch gets the version with `changie batch v<version> --keep` and `changie merge`, so the notes stay unreleased (F21). The branch never merges, so `main` keeps its version, its notes and its changelog.
+A test version has a pre-release part, such as `-rc.1`. `dist` marks its release as a pre-release (F22). The branch gets the version with `changie batch v<version> --keep` and `changie merge`, so the notes stay unreleased (F21). The branch never merges, so `main` keeps its version, its notes and its changelog. The page gives the branch another name than the tag, because `gh workflow run` takes a branch or a tag by its short name.
 
 The owner turns immutable releases off before the first test version, and on before the first final version. While the setting is off, the owner can delete a test release and its tag, and use the same version again. No code reads the setting.
 
@@ -178,9 +181,8 @@ Renovate cannot run `dist generate`. So the pull request of this group fails in 
 
 - `docs/src/content/docs/contributing/changelog.md`: the part "Versions" gets the rule of the test versions. The part "Make a release" tells the steps of a dry run, a test version and a final version, what the gate refuses, and what the owner does with immutable releases. It says that no final version goes out until the builds are signed. A new part tells how to update the generated workflow.
 - `docs/src/content/docs/decisions/releases.md` is new. It records `dist`, the three platforms, the static Linux binary with its limit for host names, the names of the files and the two starts, each with its reason.
-- `README.md`: the sentence on the binaries says that the project publishes test versions only.
-
-`contributing/build.md` says that each step of the workflow `ci.yml` is one task. That stays true, so the page needs no edit.
+- `README.md`, `SECURITY.md` and `docs/src/content/docs/index.md`: the sentence on the binaries says that the project publishes test versions only. In `SECURITY.md`, the rule stays that only `main` receives fixes until a final version is out.
+- `docs/src/content/docs/contributing/build.md`: the row of the hook before a commit names the check of the release workflow. The change `device-pairing` adds a paragraph to another part of this page. If the two edits conflict, the change that merges second repairs it.
 
 ### D10: The speed of the static build
 
@@ -209,7 +211,7 @@ The owner supplies these, and nothing in this stage needs them:
 
 | Rule | Enforced by |
 |---|---|
-| The settings, the pins, the triggers, the runners and the permissions of the jobs of the project | Tests in `crates/mu-cli/tests/release_config.rs` |
+| The settings, the pins, the triggers, the runners and the permissions of the jobs of the project | Tests in `crates/mu-cli/tests/repo_config.rs` |
 | The generated workflow agrees with the settings | `lint:release`, in the hook before a commit and in CI |
 | The scripts of the start, the gate and the check of a binary | Tests in `crates/mu-cli/tests/release_tasks.rs`, with stand-ins |
 | The generated workflow works on GitHub | The dry run of the pull request |
@@ -261,14 +263,14 @@ The change adds no entry point, exit point or seam of `mu`, so it needs no span 
 - The ignore list `.github/actionlint.yaml` (new) is the settings file that actionlint defines.
 - The tasks are scripts in `mise.toml`, as the task `build` is.
 - The tests in `crates/mu-cli/tests/release_tasks.rs` (new) use `StandIns` and `task_script` of `crates/mu-cli/tests/support/mod.rs`, as `crates/mu-cli/tests/build_task.rs` does.
-- The tests in `crates/mu-cli/tests/release_config.rs` (new) follow the pattern of `crates/mu-cli/tests/repo_config.rs`: a rule is a function over the text of a file, and one test runs it on the real file and on bad ones.
+- The tests of the settings and the workflows go into `crates/mu-cli/tests/repo_config.rs`. They use its readers `commands_of`, `hook_block`, `managers_of`, `is_commit` and `required_contexts`. A file of their own would need a second copy of these readers. Each test reads the real files only.
 - The page `docs/src/content/docs/decisions/releases.md` (new) follows `docs/src/content/docs/decisions/code-signature.md`.
 
 ## Invariants
 
 - I1: A failed or missing answer of GitHub never lets a final version through. Enforced: `mise.toml`. Test: `gate_fails_with_no_answer`.
-- I2: The check of a binary never reaches a server outside its temporary directory. Enforced: `mise.toml`. Test: `verify_names_its_own_server`.
-- I3: The settings use no job of the kind `plan-jobs`, because its failure does not stop the publishing. Enforced: `dist-workspace.toml`. Test: `the_publishing_waits_for_the_checks`.
+- I2: The check of a binary never reaches a server or a journal outside its temporary directory. Enforced: `mise.toml`. Test: `verify_names_its_own_server`.
+- I3: A failed or skipped check never lets a release out. The settings use no job of the kind `plan-jobs`, and no job or step of the check has an `if` or a `continue-on-error`. Enforced: `dist-workspace.toml` and `.github/workflows/release-verify.yml`. Test: `the_publishing_waits_for_the_checks`.
 - I4: A pull request never gives another tag than `dry-run`. Enforced: `.github/workflows/release-start.yml`. Test: `a_pull_request_is_a_dry_run`.
 
 ## Not covered
