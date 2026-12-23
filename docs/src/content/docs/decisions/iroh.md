@@ -52,6 +52,20 @@ In each case the server side was killed and started again with the same iroh key
 
 An endpoint found its relay in about 3 seconds in most starts. In one start it found none in 10 seconds, and iroh found one on its next try, 20 seconds later. For a relay that does not answer, iroh reports no state at all.
 
+### The finished program
+
+On 2026-12-23, a person paired a Linux server at a hosting company with a `mu` server on a Mac behind a home router. The `mu` server had its own data directory, socket and journal, and a fake world.
+
+| Step | Result |
+|---|---|
+| `mu pair` on the Mac, `mu join` on Linux | Both sides showed the same six digits about one second after the link was pasted. After the yes, both sides reported the pairing |
+| `mu` on Linux, and a line to the fake world | The client opened on the server of the Mac, and the answer of the world came back |
+| A firewall rule dropped all packets that the client sent | The client showed that it lost the server after 34 seconds |
+| The rule went away | The client was connected again within about a second, and the next line got its answer |
+| `mu device revoke` on the Mac while the client ran | The client showed at once that the server does not accept the device |
+
+Both machines were also in one Tailscale network, and iroh first chose the path through it. After the cut, a firewall rule kept the client out of Tailscale. iroh then used a direct path between the public IPv6 addresses. So `mu` does not need Tailscale, but iroh can use it if both machines have it.
+
 ## Not tested
 
 - Two home networks, and a mobile network. The address translation of a mobile network can be stricter than the one of the container, and the relay then carries the bytes.
