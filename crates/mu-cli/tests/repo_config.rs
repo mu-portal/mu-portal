@@ -381,6 +381,12 @@ fn signing_checks(mise: &str) -> BTreeSet<String> {
     found
 }
 
+/// The runner of the `rust` job: the variable `MACOS_RUNNER` can replace `macos-latest`, but not for
+/// a pull request from a fork.
+const RUST_RUNNER: &str = "${{ matrix.os == 'macos-latest' \
+    && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) \
+    && vars.MACOS_RUNNER || matrix.os }}";
+
 /// What keeps the `rust` job of a workflow from a run of the `build` task on Linux and on macOS.
 fn build_job_gaps(workflow: &str) -> Vec<&'static str> {
     let workflow = yaml(workflow);
@@ -398,7 +404,7 @@ fn build_job_gaps(workflow: &str) -> Vec<&'static str> {
     }
     let systems = job["strategy"]["matrix"]["os"].as_array();
     let runs_on = |system: &str| {
-        job["runs-on"] == "${{ matrix.os }}"
+        job["runs-on"] == RUST_RUNNER
             && systems
                 .into_iter()
                 .flatten()
@@ -1099,7 +1105,7 @@ fn ci_runs_the_build_task() {
 
     let job = |systems: &str, step: &str| {
         format!(
-            "jobs:\n  rust:\n    runs-on: ${{{{ matrix.os }}}}\n    strategy:\n      matrix:\n        os: [{systems}]\n    steps:\n      - {step}\n"
+            "jobs:\n  rust:\n    runs-on: {RUST_RUNNER}\n    strategy:\n      matrix:\n        os: [{systems}]\n    steps:\n      - {step}\n"
         )
     };
     let both = "ubuntu-latest, macos-latest";
@@ -1139,6 +1145,16 @@ fn ci_runs_the_build_task() {
         build_job_gaps(&job("macos-latest", build)),
         ["not on Linux"]
     );
+    for (part, other) in [
+        (" || matrix.os }}", " }}"),
+        ("head.repo.full_name == github.repository", "head.repo.fork"),
+    ] {
+        assert_eq!(
+            build_job_gaps(&job(both, build).replace(part, other)),
+            ["not on Linux", "not on macOS"],
+            "{other}"
+        );
+    }
 }
 
 #[test]
