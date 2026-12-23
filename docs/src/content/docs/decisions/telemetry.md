@@ -63,7 +63,7 @@ For each move of a journal file to a new format, the server makes one `journal.m
 
 For each migration or restore of the configuration files that writes, the server makes one `config.migration` span. `mu.config.migration.files` is the count of the files of the run, and `mu.config.migration.restore` is true for a restore. The span holds no path and no step name, and a run that fails sets the status `ERROR`. A run of `mu migrate` with no server exports no span, because only `mu server` exports telemetry.
 
-For each pairing that `mu pair` opens, the server makes one `mu.pairing` span and adds 1 to `mu.pairings`. `mu.pairing.outcome` is `paired`, `refused` if the owner or the server said no, `expired` if a time limit ran out, or `stopped` if `mu pair`, the device or the server ended first.
+For each pairing that `mu pair` opens, the server makes one `mu.pairing` span and adds 1 to `mu.pairings`. `mu.pairing.outcome` is `paired`, `refused` if the owner said no, or `expired` if a time limit ran out. It is `stopped` if `mu pair`, the device or the server ended first, or if the server could not store the device.
 
 For each handshake of a device, the server makes one `mu.device.handshake` span. `mu.handshake.outcome` is `accepted`, `refused` or `timeout`, and the server adds 1 to `mu.device.handshakes`. If the connection broke before a decision, the span has the outcome `failed`, and the sum does not change. `mu.devices.connected` is the number of the paired devices with an open connection.
 
