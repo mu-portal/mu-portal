@@ -133,10 +133,12 @@ A pairing with a known key uses the same steps: it replaces the row and ends the
 1. `OpenPairing` makes a token of 16 random bytes and starts iroh. It waits at most 10 seconds for the first relay, then sends the link.
 2. The device connects with `mu-pair/1`, checks the hash of the server key, and sends its token and its name. The server compares the tokens with `verify_slices_are_equal` of `aws-lc-rs`. The device now holds the pairing, and the server refuses each other device.
 3. The server checks the name. For a taken name it answers `name-in-use`, and `mu join` sends another name on the same connection. If the device goes away in this state, the pairing waits again and the link stays good.
-4. Both sides compute the code. The server sends the question to `mu pair`, with a random id.
+4. Both sides exchange their numbers and compute the code. The server sends the question to `mu pair`, with a random id.
 5. `AnswerPairing` brings the id and the yes or the no. The server ignores an answer with another id, so a late yes never stores another device. On a yes, the server stores the device and tells it. It then closes the connection.
 
-The code is a number from 0 to 999999. It comes from 8 bytes of `export_keying_material` with the label `EXPORTER-mu-pairing-code`, modulo one million. Somebody between the two sides needs two connections, and these have two codes. One guess is right with a chance of one in a million, and the token allows one try.
+The code is a number from 0 to 999999. Before it, both sides fix one random number each: the server sends the SHA-256 of its number, the device sends its number, and the server then sends its own. The device ends the pairing if that number does not have the hash. The code comes from 8 bytes of `export_keying_material` with the label `EXPORTER-mu-pairing-code` and both numbers as the context, modulo one million. `mu-identity/src/code.rs` holds the steps of both sides.
+
+Somebody who replaced the link is between the two sides and needs two connections, and these have two codes. Without the hash, that person could repeat the own half of one handshake until the codes are equal, in about a million tries with no message to anyone. With the hash, each number is fixed before the other one is known. So one guess is right with a chance of one in a million, and the token allows one try.
 
 `OpenPairing` is a stream. When `mu pair` ends, the stream ends, and a guard closes the pairing. The five minutes and the two minutes for the answer use the clock of `tokio`, so a test moves it. The five minutes also end the state naming.
 

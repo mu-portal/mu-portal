@@ -7,6 +7,7 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use tokio::io::{AsyncRead, AsyncReadExt as _, AsyncWrite, AsyncWriteExt as _};
 
+use crate::code::{Commitment, Nonce};
 use crate::relays::Reach;
 use crate::token::Token;
 
@@ -37,6 +38,11 @@ pub enum FromDevice {
         /// The name that the device asks for.
         name: String,
     },
+    /// The number of the device for the code, after [`FromServer::Commit`].
+    Nonce {
+        /// The number.
+        nonce: Nonce,
+    },
 }
 
 /// A message of a server during a pairing.
@@ -45,8 +51,16 @@ pub enum FromDevice {
 pub enum FromServer {
     /// Another device has the name.
     NameInUse,
+    /// The server accepted the name. The hash fixes its number for the code.
+    Commit {
+        /// The hash.
+        hash: Commitment,
+    },
     /// The server asks its user now, so the device shows the code.
-    Asking,
+    Asking {
+        /// The number of the server for the code.
+        nonce: Nonce,
+    },
     /// The server stored the device.
     Paired,
     /// The pairing ended with no device.
@@ -149,11 +163,11 @@ mod tests {
     #[tokio::test]
     async fn the_reader_takes_only_the_message() {
         let mut sent = Vec::new();
-        write(&mut sent, &FromServer::Asking).await.unwrap();
+        write(&mut sent, &FromServer::Paired).await.unwrap();
         sent.extend_from_slice(b"PRI * HTTP/2.0");
         let mut stream = &sent[..];
         let message: FromServer = read(&mut stream).await.unwrap();
-        assert_eq!(message, FromServer::Asking);
+        assert_eq!(message, FromServer::Paired);
         assert_eq!(stream, b"PRI * HTTP/2.0");
     }
 }

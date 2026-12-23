@@ -5,8 +5,9 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use aws_lc_rs::signature::Ed25519KeyPair;
-use mu_identity::code::Code;
+use mu_identity::code::{Commitment, Nonce, agree_as_device, agree_as_server};
 use mu_identity::key::PrivateKey;
+use mu_identity::message::{self, FromDevice, FromServer};
 use mu_identity::tls::{self, Accepted, Protocol, api_config, client_config, pairing_config};
 use rustls::client::{AlwaysResolvesClientRawPublicKeys, Resumption};
 use rustls::crypto::CryptoProvider;
@@ -19,9 +20,10 @@ use rustls::{
     SignatureAlgorithm, SignatureScheme,
 };
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _, DuplexStream};
+use tokio_rustls::client::TlsStream;
 
 type ServerSide = io::Result<Accepted<DuplexStream>>;
-type ClientSide = io::Result<tokio_rustls::client::TlsStream<DuplexStream>>;
+type ClientSide = io::Result<TlsStream<DuplexStream>>;
 
 /// Runs both sides of one handshake. The server writes one byte, and the client reads it, so the
 /// client learns of a refusal.
@@ -279,12 +281,55 @@ async fn each_connection_has_its_own_code() {
     let mut codes = Vec::new();
     for _ in 0..2 {
         let (client, accepted) = handshake(&client, &api, None).await;
-        let of_client = Code::of(client.unwrap().get_ref().1).unwrap();
-        let of_server = Code::of(accepted.unwrap().stream.get_ref().1).unwrap();
+        let (mut client, mut stream) = (client.unwrap(), accepted.unwrap().stream);
+        let (of_client, of_server) = tokio::join!(
+            async {
+                let hash = commitment(&mut client).await;
+                agree_as_device(&mut client, hash).await.unwrap()
+            },
+            async { agree_as_server(&mut stream).await.unwrap() },
+        );
         assert_eq!(of_client, of_server);
         let shown = of_client.to_string();
         assert!(shown.len() == 6 && shown.bytes().all(|byte| byte.is_ascii_digit()));
         codes.push(of_client);
     }
     assert_ne!(codes[0], codes[1]);
+}
+
+/// The hash that the server sends first.
+async fn commitment(client: &mut TlsStream<DuplexStream>) -> Commitment {
+    match message::read(client).await.unwrap() {
+        FromServer::Commit { hash } => hash,
+        other => panic!("{other:?}"),
+    }
+}
+
+#[tokio::test]
+async fn a_server_cannot_change_its_number() {
+    let (client, api) = pair(&key(), &key());
+    let (client, accepted) = handshake(&client, &api, None).await;
+    let (mut client, mut stream) = (client.unwrap(), accepted.unwrap().stream);
+    let (first, second) = (Nonce::generate().unwrap(), Nonce::generate().unwrap());
+    let asking = FromServer::Asking { nonce: second };
+    message::write(&mut stream, &asking).await.unwrap();
+    let error = agree_as_device(&mut client, first.commitment())
+        .await
+        .unwrap_err();
+    assert_eq!(error.kind(), io::ErrorKind::InvalidData);
+}
+
+#[tokio::test]
+async fn a_server_shows_its_number_only_after_the_one_of_the_device() {
+    let (client, api) = pair(&key(), &key());
+    let (client, accepted) = handshake(&client, &api, None).await;
+    let (mut client, mut stream) = (client.unwrap(), accepted.unwrap().stream);
+    let name = "laptop".to_owned();
+    message::write(&mut client, &FromDevice::Name { name })
+        .await
+        .unwrap();
+    agree_as_server(&mut stream).await.unwrap_err();
+    drop(stream);
+    commitment(&mut client).await;
+    assert!(message::read::<FromServer, _>(&mut client).await.is_err());
 }
