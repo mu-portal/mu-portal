@@ -137,7 +137,11 @@ The position of a stream of a seen entry is the lowest first unseen number of al
 
 The core keeps the last positions of the person with the id of their journal. The stream of the presence and the stream of the events do not wait for each other. So the positions can come before the journal, or between two lines of the load. The core uses them for the journal with the same id only, at three times: when they come, when the event stream gives the id of a journal, and when a line comes. A line that a position covers never counts as unseen. A position that is lower than the last event of an entry removes only the numbers up to it. So the first unseen event is always a real one, and the reported position is as high as it can be.
 
-When the event stream gives another journal id, the core drops each entry, each position that it reported and each visit. So the next report starts from nothing, and lower numbers count again. A Reset with the same id keeps them.
+When the event stream gives another journal id, the core drops each entry, each position that it reported and each visit. So the next report starts from nothing, and lower numbers count again. A Reset with the same id keeps them. If the journal is an old copy, the core drops each entry, each reported position and each position of the person past its end. The new positions of the person come on another stream, so without this an old one could cover a new line.
+
+When a world leaves the list of the worlds, the core drops its entries and the positions that it reported for it. Another world can get the id through a rename, and an old position would then hide unread lines of that world on each device. If the world had news, it keeps the mark until the next visit.
+
+If the clock of the client goes back, the core sets a last use that is in the future to the new time. So the idle time still ends.
 
 A lost connection that no output shows has an entry that each visible pane of its world covers.
 
@@ -147,7 +151,7 @@ While the journal loads, the client draws no pane, so nothing counts as seen bef
 
 ### D8: The mark
 
-A world has the mark if one entry has an unseen event, its last news is not before that event, and its last news is after the last visit. A returned text keeps a flag of its own. A visit sets the last visit to the last event of the world, at its start and at its end, and clears the flag. The current world never has the mark. `is_news` of `crates/mu-model/src/server.rs` stays as it is and decides which event is news, with the quiet streams.
+A world has the mark if one entry has an unseen event, its last news is not before that event, and its last news is after the last visit. A returned text, and news of a world that left the list, set a flag of their own. A visit sets the last visit to the last event of the world, at its start and at its end, and clears the flag. The current world never has the mark. `is_news` of `crates/mu-model/src/server.rs` stays as it is and decides which event is news, with the quiet streams.
 
 A visit changes no position. So the mark goes on this client, and each other device keeps it.
 
@@ -292,9 +296,9 @@ The server and each client must have the same build, as with each change of the 
 - I5: A `typed` event changes no position. Enforced: `crates/mu-model/src/server.rs`. Test: `a_typed_text_moves_no_position`.
 - I6: After a revoke, no record of the device exists. Enforced: `crates/mu-server/src/devices/api.rs`. Test: `a_revoke_removes_the_record` and `a_revoke_whose_caller_leaves`.
 - I7: The server never replaces a presence file that it cannot open. Enforced: `crates/mu-identity/src/private_file.rs`. Test: `a_damaged_presence_file_keeps_its_bytes`.
-- I8: No position is past the last event of the journal. Enforced: `crates/mu-server/src/presence.rs`. Test: `the_last_event_and_the_one_after_it` and `an_old_copy_of_the_journal`.
+- I8: No position is past the last event of the journal. Enforced: `crates/mu-server/src/presence.rs` and `crates/mu-model/src/state/sight.rs`. Test: `the_last_event_and_the_one_after_it`, `an_old_copy_of_the_journal` and `a_line_after_an_old_copy_of_the_journal`.
 - I9: `mu device forget` removes no attached client and no paired device. Enforced: `crates/mu-server/src/presence.rs`. Test: `a_client_attaches_during_the_question` and `forget_names_a_paired_device`.
-- I10: The export and the log hold no position and no name of a client on the host. Enforced: `crates/mu-server/src/presence/api.rs`. Test: `a_report_leaves_no_trace_in_the_export`.
+- I10: The export and the log hold no position and no name of a client on the host. Enforced: `crates/mu-server/src/presence/api.rs`. Test: `a_report_leaves_no_trace_in_the_export`, and `a_report_leaves_no_trace_in_the_log` for the log at the level `debug`.
 
 ## Not covered
 
@@ -304,7 +308,9 @@ The server and each client must have the same build, as with each change of the 
 - A terminal that reports its focus wrongly, and tmux without `focus-events`. Rex on macOS reports nothing when the person changes to another session of Rex, so only the idle rule ends the counting there.
 - A tab of persons counts nothing. A tab of `all` or a visit clears the mark.
 - More than 256 sets of streams in one world on one client. The oldest set goes, and its mark goes with it.
-- More than 256 streams in one world. The later streams have no position, so each client keeps its own mark for them.
+- More than 256 streams in one world. The later streams have no position, so each client keeps its own mark for them. A paired device with the scope `play` can fill them with names that no world uses, and a revoke keeps the positions of the person. Such a device can mark each line as read in any case.
+- Two renames, `a` to `b` and `c` to `a`, while a client has no connection. It never sees that `a` left the list, so its first report can hide unread lines of the new `a`.
+- A position that the server drops while its world or its journal is away for a moment. The client sends it again when it goes up, or when the call opens again.
 - Two running servers with copies of one data directory. Each one writes its own file.
 - A copy of the journal without the file `.presence`. The marks start again.
 - A crash can lose the last second. The clients report each position again when they reconnect.
