@@ -12,10 +12,10 @@ use mu_config::layout::{
 };
 use mu_config::theme::{THEME_TABLE, Theme};
 use mu_config::{
-    Choice, ClientLayer, DeviceName, Echo, FIELD_PATHS, KeyContext, KeyError, KeyTables, KeyValue,
-    Kind, LABEL_DEFAULT, LayoutName, NameError, Os, STORE, SaveTarget, Segment,
-    WORLD_LAYOUTS_TABLE, WorldId, WorldKey, check_fields, check_keys, drop_shadowed, filter,
-    key_tables, keyed_path, layout_for, save_target,
+    Choice, ClientLayer, DeviceName, Echo, FIELD_PATHS, IdleMinutes, KeyContext, KeyError,
+    KeyTables, KeyValue, Kind, LABEL_DEFAULT, LayoutName, NameError, Os, STORE, SaveTarget,
+    Segment, TERMINAL_FOCUS_DEFAULT, WORLD_LAYOUTS_TABLE, WorldId, WorldKey, check_fields,
+    check_keys, drop_shadowed, filter, key_tables, keyed_path, layout_for, save_target,
 };
 use mu_core::rules::Rules;
 use mu_core::world::{
@@ -187,6 +187,10 @@ pub struct ClientConfig {
     pub statusline_left: Vec<String>,
     /// The names of the segments of the statusline to the right edge.
     pub statusline_right: Vec<String>,
+    /// How long after its last use the client counts a line as seen.
+    pub idle_minutes: IdleMinutes,
+    /// Whether a line counts as seen only while the window of the client has the focus.
+    pub terminal_focus: bool,
     /// The theme, as [`Theme::to_reply`] writes it.
     pub theme: BTreeMap<String, String>,
     /// The path of each field, such as `echo` or `keys.alt+n`, and the layer that set it, or
@@ -875,6 +879,7 @@ impl ClientPart {
         let shadowed_keys = drop_clashes(&mut keys, &places, &mut sources);
         let tabs = merged.tabs.unwrap_or_default();
         let statusline = merged.statusline.unwrap_or_default();
+        let seen = merged.seen.unwrap_or_default();
         let segments = |list: Option<Vec<String>>, default: &[Segment]| {
             list.unwrap_or_else(|| default.iter().map(|each| each.name().to_owned()).collect())
         };
@@ -895,6 +900,8 @@ impl ClientPart {
             tab_label: tabs.label.unwrap_or_else(|| LABEL_DEFAULT.to_owned()),
             statusline_left: segments(statusline.left, &Segment::LEFT_DEFAULT),
             statusline_right: segments(statusline.right, &Segment::RIGHT_DEFAULT),
+            idle_minutes: seen.idle_minutes.unwrap_or_default(),
+            terminal_focus: seen.terminal_focus.unwrap_or(TERMINAL_FOCUS_DEFAULT),
             theme: theme.to_reply(),
             sources,
             notices,

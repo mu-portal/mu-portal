@@ -66,6 +66,47 @@ impl TryFrom<String> for Echo {
     }
 }
 
+/// How many minutes after its last use a client still counts a line as seen. With 0, the time does
+/// not count.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(into = "u16", try_from = "i64")]
+pub struct IdleMinutes(u16);
+
+impl IdleMinutes {
+    /// The highest number, which is one day.
+    pub const MAX: u16 = 24 * 60;
+
+    /// The number of the minutes.
+    #[must_use]
+    pub const fn get(self) -> u16 {
+        self.0
+    }
+}
+
+impl Default for IdleMinutes {
+    fn default() -> Self {
+        Self(10)
+    }
+}
+
+impl From<IdleMinutes> for u16 {
+    fn from(minutes: IdleMinutes) -> Self {
+        minutes.0
+    }
+}
+
+impl TryFrom<i64> for IdleMinutes {
+    type Error = String;
+
+    fn try_from(minutes: i64) -> Result<Self, String> {
+        u16::try_from(minutes)
+            .ok()
+            .filter(|minutes| *minutes <= Self::MAX)
+            .map(Self)
+            .ok_or_else(|| format!("{minutes} is no number of minutes from 0 to {}", Self::MAX))
+    }
+}
+
 /// The fields of one client layer. Each is optional, and an unset field serializes as nothing,
 /// so a later layer without it keeps the value of an earlier layer.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -83,6 +124,9 @@ pub struct ClientLayer {
     /// The table `[statusline]`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub statusline: Option<Statusline>,
+    /// The table `[seen]`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub seen: Option<Seen>,
     /// Each key name and the name of the entry that it runs, or `none`, and the table of the
     /// keys of a modal.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -255,6 +299,21 @@ pub struct Statusline {
     pub right: Option<Vec<String>>,
 }
 
+/// The table `[seen]` of a client layer: when a line on the screen counts as seen.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "kebab-case")]
+pub struct Seen {
+    /// How long after its last use the client counts a line as seen.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub idle_minutes: Option<IdleMinutes>,
+    /// Whether a line counts only while the window has the focus.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub terminal_focus: Option<bool>,
+}
+
+/// The value of `terminal-focus` that no layer sets.
+pub const TERMINAL_FOCUS_DEFAULT: bool = true;
+
 impl ClientLayer {
     /// The built-in values: each field of [`FIELD_PATHS`] set, the built-in theme, and no
     /// binding.
@@ -269,6 +328,10 @@ impl ClientLayer {
             statusline: Some(Statusline {
                 left: Some(names(&Segment::LEFT_DEFAULT)),
                 right: Some(names(&Segment::RIGHT_DEFAULT)),
+            }),
+            seen: Some(Seen {
+                idle_minutes: Some(IdleMinutes::default()),
+                terminal_focus: Some(TERMINAL_FOCUS_DEFAULT),
             }),
             keys: None,
             world_layouts: None,
@@ -290,6 +353,8 @@ pub const FIELD_PATHS: &[&str] = &[
     "tabs.label",
     "statusline.left",
     "statusline.right",
+    "seen.idle-minutes",
+    "seen.terminal-focus",
 ];
 
 /// The name of the table of the bindings.

@@ -28,9 +28,9 @@ pub use filter::{ControlMap, REPORT, STORE, filter};
 pub use key::{Key, KeyName, KeyNameError, KeySequence, LEADER, Modifiers, SEQUENCE_MAX, Step};
 pub use label::{FieldError, LABEL_DEFAULT, LABEL_MAX, Label, LabelField, Segment};
 pub use layer::{
-    Binding, ClientLayer, Echo, FIELD_PATHS, KEYS_TABLE, KeyError, KeyTables, KeyValue,
-    LEADER_ENTRY, NONE, Statusline, Tabs, WORLD_LAYOUTS_TABLE, check_fields, check_keys,
-    drop_shadowed, key_tables, keyed_path,
+    Binding, ClientLayer, Echo, FIELD_PATHS, IdleMinutes, KEYS_TABLE, KeyError, KeyTables,
+    KeyValue, LEADER_ENTRY, NONE, Seen, Statusline, TERMINAL_FOCUS_DEFAULT, Tabs,
+    WORLD_LAYOUTS_TABLE, check_fields, check_keys, drop_shadowed, key_tables, keyed_path,
 };
 pub use names::{DEVICE_MAX, DeviceName, Kind, LayoutName, NameError, Os, listed};
 pub use player_name::{NameList, PLAYER_NAME_MAX, PlayerName, is_name_space};

@@ -169,6 +169,8 @@ pub fn field_value(reply: &proto::GetClientConfigResponse, path: &str) -> Option
         "tabs.label" => Some(toml::Value::String(reply.tab_label.clone())),
         "statusline.left" => Some(list(&reply.statusline_left)),
         "statusline.right" => Some(list(&reply.statusline_right)),
+        "seen.idle-minutes" => Some(toml::Value::Integer(reply.seen.idle_minutes.into())),
+        "seen.terminal-focus" => Some(toml::Value::Boolean(reply.seen.terminal_focus)),
         _ => None,
     }
 }

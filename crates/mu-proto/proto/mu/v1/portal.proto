@@ -403,6 +403,17 @@ message GetClientConfigResponse {
   string layout_version = 18;
   // The saves of the layout `layout_name` that the server keeps, the oldest first.
   repeated LayoutStep layout_steps = 19;
+  // When a line on the screen of the client counts as seen.
+  SeenRules seen = 20;
+}
+
+// The table `[seen]` of a client: when a line on its screen counts as seen.
+message SeenRules {
+  // How many minutes after its last use the client still counts a line, from 0 to 1440. With 0,
+  // the time does not count.
+  uint32 idle_minutes = 1;
+  // Whether a line counts only while the window of the client has the focus.
+  bool terminal_focus = 2;
 }
 
 // A block id that a save changed to another one.

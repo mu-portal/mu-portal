@@ -365,6 +365,12 @@ pub fn client_config(
         tab_label: config.tab_label,
         statusline_left: config.statusline_left,
         statusline_right: config.statusline_right,
+        seen: proto::SeenRules {
+            idle_minutes: config.idle_minutes.get().into(),
+            terminal_focus: config.terminal_focus,
+            ..Default::default()
+        }
+        .into(),
         world_layouts: config.world_layouts.into_iter().map(named_layout).collect(),
         theme: config.theme.into_iter().collect(),
         ..Default::default()
