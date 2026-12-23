@@ -15,6 +15,7 @@ pub mod service;
 pub mod store;
 #[cfg(test)]
 mod test_api;
+mod warnings;
 mod watch;
 pub mod write;
 

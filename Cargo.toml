@@ -54,6 +54,7 @@ connectrpc = { version = "0.10.0", default-features = false, features = [
   "client",
 ] }
 connectrpc-build = "0.10.0"
+data-encoding = "2.11.1"
 fancy-regex = "0.21.0"
 fastrand = "2.5.0"
 figment2 = { version = "0.11.5", default-features = false }

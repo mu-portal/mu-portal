@@ -62,6 +62,8 @@ axum = { workspace = true }
 axum-server = { workspace = true }
 cargo_metadata = { workspace = true }
 connectrpc = { workspace = true }
+data-encoding = { workspace = true }
+iroh = { workspace = true }
 jsonschema = { workspace = true }
 opentelemetry-proto = { workspace = true }
 opentelemetry_sdk = { workspace = true, features = ["testing"] }

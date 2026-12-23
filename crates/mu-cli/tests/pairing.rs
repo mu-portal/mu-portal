@@ -3,12 +3,23 @@
 use std::fs;
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
+use data_encoding::{BASE32_NOPAD, BASE64_NOPAD, BASE64URL_NOPAD, HEXLOWER, HEXUPPER};
 use futures::StreamExt as _;
+use iroh::Endpoint;
+use iroh::endpoint::{Connection, RecvStream, SendStream};
+use mu_identity::code::agree_as_device;
+use mu_identity::endpoint::{self, ALPN};
 use mu_identity::link::Link;
+use mu_identity::message::{self, FromDevice, FromServer, Hello};
+use mu_identity::tls::{self, Protocol, client_config};
+use mu_remote::store::{JoinedServer, PairingFile};
 use mu_server::devices::store::DeviceFile;
 use rustix::process::Signal;
+use tokio::io::Join;
 
+use collector::{Collector, Mode};
 use support::pairing::{
     Device, NO_RELAYS, Verb, agree, device_file, devices, digits, has_mode, host, host_with,
     iroh_becomes, iroh_of, join, joined_host, on, on_host_dir, open_pairing, paired_with,
@@ -18,6 +29,8 @@ use support::process::{
 };
 use support::{ConfigDir, fails_naming, mu, mu_stdin, stderr, stdout};
 
+#[path = "support/collector.rs"]
+mod collector;
 mod support;
 
 const NO_DEVICES: &str = "no paired devices\n";
@@ -588,4 +601,159 @@ async fn a_relay_that_is_no_https_url_stops_the_start() {
     let table = "[iroh]\nrelays = [\"http://relay.example.org\"]\n";
     let output = host_with(table).output().await;
     fails_naming(&output, &["iroh.relays"]);
+}
+
+/// `bytes` raw and as text: hex, base32 and base64, and the form of `Debug`.
+fn forms(bytes: &[u8]) -> Vec<Vec<u8>> {
+    let base32 = BASE32_NOPAD.encode(bytes);
+    let texts = [
+        HEXLOWER.encode(bytes),
+        HEXUPPER.encode(bytes),
+        base32.to_ascii_lowercase(),
+        base32,
+        BASE64_NOPAD.encode(bytes),
+        BASE64URL_NOPAD.encode(bytes),
+        format!("{bytes:?}"),
+    ];
+    let texts = texts.into_iter().map(String::into_bytes);
+    [bytes.to_vec()].into_iter().chain(texts).collect()
+}
+
+/// The device `laptop` of a test. Its connection for the pairing runs in the test, so the test
+/// knows its iroh key and its port.
+struct Laptop {
+    device: Device,
+    file: PairingFile,
+    endpoint: Endpoint,
+    link: Link,
+}
+
+impl Laptop {
+    async fn new(link: Link) -> Self {
+        let device = Device::new();
+        Self {
+            file: PairingFile::open_or_create(&device.file()).unwrap(),
+            endpoint: endpoint::dial(&link.reach).await.unwrap(),
+            device,
+            link,
+        }
+    }
+
+    /// Connects for `protocol`. The connection ends with a drop of the first part.
+    async fn connect(
+        &self,
+        protocol: Protocol,
+    ) -> (Connection, tls::DeviceStream<Join<RecvStream, SendStream>>) {
+        let config = client_config(self.file.key(), protocol, self.link.server).unwrap();
+        let connecting = self.endpoint.connect(self.link.reach.address(), ALPN);
+        let connection = wait_until(BOUND, "connection", connecting).await.unwrap();
+        let (send, receive) = connection.open_bi().await.unwrap();
+        let stream = tokio::io::join(receive, send);
+        let stream = tls::connect(stream, Arc::new(config)).await.unwrap();
+        (connection, stream)
+    }
+
+    /// Runs the pairing that `pair` opened, and stores the server. Gives the code.
+    async fn pair(&self, pair: &mut Verb) -> String {
+        let (_connection, mut stream) = self.connect(Protocol::Pairing).await;
+        let first = FromDevice::Join {
+            token: self.link.token.clone(),
+            name: "laptop".to_owned(),
+        };
+        message::write(&mut stream, &first).await.unwrap();
+        let FromServer::Commit { hash } = message::read(&mut stream).await.unwrap() else {
+            panic!("the server did not take the name");
+        };
+        let code = agree_as_device(&mut stream, hash).await.unwrap();
+        pair.err("its code must be").await;
+        pair.answer("y").await;
+        pair.succeeds().await;
+        let server = JoinedServer {
+            name: self.link.name.clone(),
+            key: self.link.server,
+            reach: self.link.reach.clone(),
+        };
+        self.file.put(&server).unwrap();
+        code.to_string()
+    }
+}
+
+#[tokio::test]
+async fn a_pairing_leaves_no_secret_in_the_export() {
+    let collector = Collector::start(Mode::Http).await;
+    let table = format!(
+        "{NO_RELAYS}[telemetry]\nendpoint = \"{}\"\n",
+        collector.url()
+    );
+    let mut server = host_with(&table).start().await;
+
+    let (mut pair, laptop_link) = open_pairing(&server, &["--device", "desk"]).await;
+    let laptop = Laptop::new(Link::parse(&laptop_link.clone().into()).unwrap()).await;
+    let laptop_code = laptop.pair(&mut pair).await;
+
+    let tablet = Device::new();
+    let (mut pair, tablet_link) = open_pairing(&server, &["--device", "desk"]).await;
+    let mut joining = join(&tablet, &tablet_link, &["--device", "tablet"]).await;
+    let tablet_code = digits(&joining.err("the code is").await);
+    agree(&mut pair, &mut joining).await;
+
+    shows(&laptop.device, &[]).await;
+    let revoked = on(&server, &["device", "revoke", "laptop"]).await;
+    assert_eq!(revoked.status.code(), Some(0), "{}", stderr(&revoked));
+    let refused = laptop.device.mu(&["config", "show"]).await;
+    assert_eq!(refused.status.code(), Some(1), "{}", stderr(&refused));
+    let (_connection, mut stream) = laptop.connect(Protocol::Api).await;
+    let refused = wait_until(BOUND, "refusal", message::read::<Hello, _>(&mut stream)).await;
+    refused.unwrap_err();
+
+    let host = DeviceFile::open(&device_file(&server)).unwrap().unwrap();
+    let keys = host.keys();
+    let tablet_file = PairingFile::open(&tablet.file()).unwrap().unwrap();
+    let port = endpoint::port(&laptop.endpoint).unwrap();
+    let mut secrets = vec![
+        ("port of the device", vec![format!(":{port}").into_bytes()]),
+        ("code", vec![laptop_code.into_bytes()]),
+        ("code", vec![tablet_code.into_bytes()]),
+    ];
+    for link in [laptop_link, tablet_link] {
+        let token = Link::parse(&link.clone().into()).unwrap().token;
+        let token = serde_json::to_value(&token).unwrap();
+        let token: [u8; 16] = serde_json::from_value(token).unwrap();
+        secrets.extend([("link", vec![link.into_bytes()]), ("token", forms(&token))]);
+    }
+    for (name, bytes) in [
+        ("key of the server", keys.key.pkcs8()),
+        ("key of laptop", laptop.file.key().pkcs8()),
+        ("key of tablet", tablet_file.key().pkcs8()),
+        ("private iroh key of the server", &keys.iroh.to_bytes()),
+        (
+            "private iroh key of laptop",
+            &laptop.endpoint.secret_key().to_bytes(),
+        ),
+        ("iroh key of the server", keys.iroh.public().as_bytes()),
+        ("iroh key of laptop", laptop.endpoint.id().as_bytes()),
+    ] {
+        secrets.push((name, forms(bytes)));
+    }
+
+    server.signal(Signal::TERM);
+    server.wait_exit().await;
+    server.wait_stderr(|_| false).await;
+    let stderr = server.stderr().join("\n");
+    assert!(stderr.contains("it is not paired"), "{stderr}");
+    let requests = collector.requests();
+    let holds = |text: &[u8], part: &[u8]| text.windows(part.len()).any(|each| each == part);
+    for part in ["mu.pairing.outcome", "mu.handshake.outcome", "laptop"] {
+        let mut bodies = requests.iter().map(|request| &request.body);
+        assert!(bodies.any(|body| holds(body, part.as_bytes())), "no {part}");
+    }
+    for (name, forms) in secrets {
+        for form in forms {
+            assert!(!holds(stderr.as_bytes(), &form), "the {name}: {stderr}");
+            for request in &requests {
+                assert!(!holds(&request.body, &form), "the {name}: {}", request.path);
+            }
+        }
+    }
+    laptop.endpoint.close().await;
 }

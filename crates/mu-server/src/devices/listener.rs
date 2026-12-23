@@ -11,16 +11,19 @@ use std::time::Duration;
 use axum::extract::connect_info::Connected;
 use axum::serve::{IncomingStream, Listener};
 use mu_identity::endpoint::Close;
-use mu_identity::message::{self, FromDevice, Hello};
+use mu_identity::message::{self, FromDevice, FromServer, Hello, Refusal};
 use mu_identity::tls::{self, Accepted, Protocol, ServerStream};
 use rustls::{CertificateError, ServerConfig};
 use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 use tokio::sync::{Semaphore, mpsc};
+use tokio::time::Instant;
 use tokio_util::sync::{CancellationToken, WaitForCancellationFutureOwned};
+use tracing::{Instrument as _, Span};
 
-use super::pairing::Pairings;
+use super::pairing::{Claim, Pairings, last};
 use super::registry::{Closer, Registered, Registry};
 use crate::access::Caller;
+use crate::warnings::Warnings;
 
 /// The most handshakes at once.
 pub(crate) const HANDSHAKES_MAX: usize = 32;
@@ -128,6 +131,28 @@ pub(crate) enum Outcome {
     Timeout,
 }
 
+impl Outcome {
+    /// Records the outcome on the span of the handshake, and counts it. A connection that failed
+    /// with no decision counts for nothing.
+    fn record(self, span: &Span) {
+        let (name, is_counted) = match self {
+            Self::Accepted => ("accepted", true),
+            Self::Refused => ("refused", true),
+            Self::Failed => ("failed", false),
+            Self::Timeout => ("timeout", true),
+        };
+        span.record("mu.handshake.outcome", name);
+        if is_counted {
+            tracing::event!(
+                target: mu_core::METRICS_TARGET,
+                tracing::Level::INFO,
+                mu.handshake.outcome = name,
+                "monotonic_counter.mu.device.handshakes" = 1_u64,
+            );
+        }
+    }
+}
+
 /// What a connection needs to become a stream of the API or a pairing.
 pub(crate) struct Door<S> {
     pub(crate) registry: Arc<Registry>,
@@ -139,12 +164,26 @@ pub(crate) struct Door<S> {
     pub(crate) closing: CancellationToken,
     pub(crate) hello: Box<dyn Fn() -> Hello + Send + Sync>,
     pub(crate) ready: mpsc::Sender<(DeviceStream<S>, Caller)>,
+    /// The limit of the warnings about refused connections, over each start of the endpoint.
+    pub(crate) warnings: Arc<Warnings>,
 }
 
 /// A connection after its handshake.
-enum Admitted<S> {
+enum Admitted<'a, S> {
     Api(DeviceStream<S>, Caller),
-    Pairing(Accepted<S>, FromDevice),
+    /// The device brought the token of the open pairing, and asks for this name.
+    Pairing(Accepted<S>, Claim<'a>, String),
+    /// The device brought no good token, and it gets this answer.
+    NoPairing(Accepted<S>, Refusal),
+}
+
+impl<S> Admitted<'_, S> {
+    const fn outcome(&self) -> Outcome {
+        match self {
+            Self::Api(..) | Self::Pairing(..) => Outcome::Accepted,
+            Self::NoPairing(..) => Outcome::Refused,
+        }
+    }
 }
 
 impl<S: AsyncRead + AsyncWrite + Unpin + Send + 'static> Door<S> {
@@ -155,52 +194,93 @@ impl<S: AsyncRead + AsyncWrite + Unpin + Send + 'static> Door<S> {
         &self,
         opening: impl Future<Output = io::Result<(S, Closer)>> + Send,
     ) -> Outcome {
+        let ends = Instant::now() + HANDSHAKE_MAX;
         let Ok(permit) = self.handshakes.try_acquire() else {
-            return Outcome::Refused;
+            let span = handshake_span();
+            let outcome = span.in_scope(|| self.refused("too many handshakes run"));
+            outcome.record(&span);
+            return outcome;
         };
-        let handshake = tokio::time::timeout(HANDSHAKE_MAX, self.handshake(opening));
-        let admitted = tokio::select! {
-            admitted = handshake => admitted,
-            () = self.closing.cancelled() => return Outcome::Failed,
+        // A late copy of the first packet of a device comes as a connection that nobody finishes,
+        // so a connection that does not open is no handshake.
+        let Ok(Ok((stream, close))) = self.in_time(ends, opening).await else {
+            return Outcome::Failed;
         };
-        drop(permit);
+        let span = handshake_span();
+        let handshake = self.in_time(ends, self.handshake(stream, close));
+        let admitted = handshake.instrument(span.clone()).await.flatten();
+        let outcome = match &admitted {
+            Ok(admitted) => admitted.outcome(),
+            Err(outcome) => *outcome,
+        };
+        outcome.record(&span);
+        drop((span, permit));
         match admitted {
-            Err(_) => Outcome::Timeout,
-            Ok(Err(outcome)) => outcome,
-            Ok(Ok(Admitted::Api(stream, caller))) => {
+            Ok(Admitted::Api(stream, caller)) => {
                 // The receiver is gone only at the end of the server.
                 let _ = self.ready.send((stream, caller)).await;
-                Outcome::Accepted
             }
-            Ok(Ok(Admitted::Pairing(accepted, first))) => self.pairings.run(accepted, first).await,
+            Ok(Admitted::Pairing(accepted, claim, name)) => {
+                self.pairings.run(accepted, claim, name).await;
+            }
+            Ok(Admitted::NoPairing(mut accepted, refusal)) => {
+                last(&mut accepted.stream, FromServer::Refused(refusal)).await;
+            }
+            Err(_) => {}
+        }
+        outcome
+    }
+
+    /// The result of `step`, unless its time is up at `ends` or the server stops.
+    async fn in_time<T>(
+        &self,
+        ends: Instant,
+        step: impl Future<Output = T> + Send,
+    ) -> Result<T, Outcome> {
+        tokio::select! {
+            result = tokio::time::timeout_at(ends, step) => result.map_err(|_| Outcome::Timeout),
+            () = self.closing.cancelled() => Err(Outcome::Failed),
         }
     }
 
-    async fn handshake(
-        &self,
-        opening: impl Future<Output = io::Result<(S, Closer)>> + Send,
-    ) -> Result<Admitted<S>, Outcome> {
-        let (stream, close) = opening.await.map_err(|_| Outcome::Failed)?;
+    async fn handshake(&self, stream: S, close: Closer) -> Result<Admitted<'_, S>, Outcome> {
         let pairing = || self.pairings.is_open().then(|| Arc::clone(&self.pairing));
         let mut accepted = match tls::accept(stream, Arc::clone(&self.api), pairing).await {
             Ok(accepted) => accepted,
-            Err(error) if is_unknown_key(&error) => {
-                close(Close::NotAccepted);
-                return Err(Outcome::Refused);
+            Err(error) => {
+                return Err(match tls_error(&error) {
+                    Some(rustls::Error::InvalidCertificate(
+                        CertificateError::ApplicationVerificationFailure,
+                    )) => {
+                        close(Close::NotAccepted);
+                        self.refused(NOT_PAIRED)
+                    }
+                    // The alert is the refusal of the other side.
+                    Some(rustls::Error::AlertReceived(_)) | None => Outcome::Failed,
+                    Some(_) => self.refused("its TLS does not fit"),
+                });
             }
-            Err(_) => return Err(Outcome::Failed),
         };
         if accepted.protocol == Protocol::Pairing {
             let first = message::read(&mut accepted.stream)
                 .await
                 .map_err(|_| Outcome::Failed)?;
-            return Ok(Admitted::Pairing(accepted, first));
+            let FromDevice::Join { token, name } = first else {
+                return Err(Outcome::Failed);
+            };
+            return Ok(match self.pairings.claim(&token) {
+                Ok(claim) => Admitted::Pairing(accepted, claim, name),
+                Err(refusal) => {
+                    self.refused("its link is not good, or another device uses it");
+                    Admitted::NoPairing(accepted, refusal)
+                }
+            });
         }
         let registered = match self.registry.register(&accepted.peer.hash(), close) {
             Ok(registered) => registered,
             Err(close) => {
                 close(Close::NotAccepted);
-                return Err(Outcome::Refused);
+                return Err(self.refused(NOT_PAIRED));
             }
         };
         message::write(&mut accepted.stream, &(self.hello)())
@@ -213,19 +293,29 @@ impl<S: AsyncRead + AsyncWrite + Unpin + Send + 'static> Door<S> {
             caller,
         ))
     }
+
+    /// Writes the warning of a refused connection, within its limit.
+    fn refused(&self, reason: &str) -> Outcome {
+        self.warnings.refusal(|end| {
+            tracing::warn!("the server refused a connection of a device: {reason}{end}");
+        });
+        Outcome::Refused
+    }
 }
 
-/// Whether the server refused the key of the other side.
-fn is_unknown_key(error: &io::Error) -> bool {
-    let error = error
-        .get_ref()
-        .and_then(|error| error.downcast_ref::<rustls::Error>());
-    matches!(
-        error,
-        Some(rustls::Error::InvalidCertificate(
-            CertificateError::ApplicationVerificationFailure
-        ))
+fn handshake_span() -> Span {
+    tracing::info_span!(
+        "mu.device.handshake",
+        mu.handshake.outcome = tracing::field::Empty
     )
+}
+
+/// The reason of a refusal for a key that no paired device has.
+const NOT_PAIRED: &str = "it is not paired";
+
+/// The TLS error in `error`, or none for an error of the stream.
+fn tls_error(error: &io::Error) -> Option<&rustls::Error> {
+    error.get_ref()?.downcast_ref()
 }
 
 #[cfg(test)]
@@ -233,11 +323,33 @@ mod tests {
     use mu_identity::key::PrivateKey;
     use mu_identity::token::Token;
     use tokio::io::AsyncReadExt as _;
-    use tokio::time::Instant;
 
     use super::*;
     use crate::access::Scope;
     use crate::devices::test_door::TestDoor;
+    use crate::test_api::Logs;
+
+    #[tokio::test(start_paused = true)]
+    async fn many_refused_handshakes_write_eleven_warnings() {
+        let logs = Logs::default();
+        let _here = tracing::dispatcher::set_default(&logs.dispatch());
+        let test = TestDoor::new();
+        let key = PrivateKey::generate().unwrap();
+        for (wait, tries, lines) in [(0, 15, 10), (6, 5, 10), (53, 5, 10), (2, 1, 11)] {
+            tokio::time::advance(Duration::from_secs(wait)).await;
+            for _ in 0..tries {
+                let (_stream, _, task) = test.connect(&key, Protocol::Api).await.unwrap();
+                assert_eq!(task.await.unwrap(), Outcome::Refused);
+            }
+            assert_eq!(logs.with("WARN").len(), lines, "{}", logs.text());
+        }
+        let last = logs.with("WARN").pop().unwrap();
+        assert!(last.contains("it is not paired"), "{last}");
+        assert!(last.ends_with("no line: 15"), "{last}");
+        let spans = logs.with("mu.handshake.outcome=\"refused\"}: ");
+        let closed = spans.iter().filter(|span| span.contains("close"));
+        assert_eq!(closed.count(), 26, "{}", logs.text());
+    }
 
     #[tokio::test(start_paused = true)]
     async fn a_silent_connection_ends_after_ten_seconds() {
@@ -247,6 +359,17 @@ mod tests {
         assert_eq!(knock.stream.read(&mut [0; 1]).await.unwrap(), 0);
         assert_eq!(start.elapsed(), HANDSHAKE_MAX);
         assert_eq!(knock.task.await.unwrap(), Outcome::Timeout);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_connection_that_never_opens_is_no_handshake() {
+        let logs = Logs::default();
+        let _here = tracing::dispatcher::set_default(&logs.dispatch());
+        let test = TestDoor::new();
+        let start = Instant::now();
+        assert_eq!(test.door.admit(pending()).await, Outcome::Failed);
+        assert_eq!(start.elapsed(), HANDSHAKE_MAX);
+        assert_eq!(logs.with("handshake"), [""; 0]);
     }
 
     #[tokio::test(start_paused = true)]

@@ -14,9 +14,9 @@ use tokio::io::{AsyncRead, AsyncReadExt as _, AsyncWrite, AsyncWriteExt as _};
 use tokio::sync::{Notify, mpsc, oneshot};
 use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
+use tracing::Span;
 use uuid::Uuid;
 
-use super::listener::Outcome;
 use super::registry::Registry;
 use super::store::Device;
 use crate::access::Scope;
@@ -61,6 +61,21 @@ pub(crate) enum Ending {
     Failed(String),
 }
 
+/// The outcome of a pairing that ended with no decision.
+const STOPPED: &str = "stopped";
+
+impl Ending {
+    /// The outcome in the telemetry.
+    const fn outcome(&self) -> &'static str {
+        match self {
+            Self::Paired(_) => "paired",
+            Self::Refused(_) => "refused",
+            Self::NoAnswer(_) | Self::Expired => "expired",
+            Self::Gone(_) | Self::Failed(_) => STOPPED,
+        }
+    }
+}
+
 /// The open pairing.
 struct Open {
     number: u64,
@@ -70,6 +85,7 @@ struct Open {
     events: mpsc::Sender<Event>,
     /// Turns on when the pairing ends with no step of its device.
     stopped: CancellationToken,
+    span: Span,
 }
 
 enum State {
@@ -116,13 +132,14 @@ pub(crate) struct Opened {
 
 impl Drop for Opened {
     fn drop(&mut self) {
-        self.pairings.end(self.number);
+        // The pairing is open here only if `mu pair` or the server stops.
+        self.pairings.end(self.number, STOPPED);
     }
 }
 
 /// The hold of one device on the open pairing. A drop frees the link again, unless the token is
 /// used.
-struct Claim<'a> {
+pub(crate) struct Claim<'a> {
     pairings: &'a Pairings,
     number: u64,
     scope: Scope,
@@ -176,6 +193,7 @@ impl Pairings {
                 state: State::Waiting,
                 events,
                 stopped: stopped.clone(),
+                span: tracing::info_span!("mu.pairing", mu.pairing.outcome = tracing::field::Empty),
             });
             number
         };
@@ -207,17 +225,24 @@ impl Pairings {
         // The channel has room for the question and the end.
         let _ = open.events.try_send(Event::Ended(Ending::Expired));
         drop(inner);
-        self.end(number);
+        self.end(number, Ending::Expired.outcome());
     }
 
-    /// Ends the pairing `number`, if it is open.
-    fn end(&self, number: u64) {
+    /// Ends the pairing `number` with `outcome`, if it is open.
+    fn end(&self, number: u64, outcome: &'static str) {
         let mut inner = self.lock();
         if inner.current(number).is_some()
             && let Some(open) = inner.open.take()
         {
             open.stopped.cancel();
             drop(inner);
+            open.span.record("mu.pairing.outcome", outcome);
+            tracing::event!(
+                target: mu_core::METRICS_TARGET,
+                tracing::Level::INFO,
+                mu.pairing.outcome = outcome,
+                "monotonic_counter.mu.pairings" = 1_u64,
+            );
             self.changed.notify_one();
         }
     }
@@ -236,7 +261,7 @@ impl Pairings {
     }
 
     /// Takes the open pairing for a device with `token`.
-    fn claim(&self, token: &Token) -> Result<Claim<'_>, Refusal> {
+    pub(crate) fn claim(&self, token: &Token) -> Result<Claim<'_>, Refusal> {
         let mut inner = self.lock();
         let open = inner
             .open
@@ -256,34 +281,23 @@ impl Pairings {
         })
     }
 
-    /// Runs the pairing of the device behind `accepted`, whose first message is `first`. The
-    /// connection ends with it, so it never reaches the API.
-    pub(crate) async fn run<S>(&self, accepted: Accepted<S>, first: FromDevice) -> Outcome
+    /// Runs the pairing of the device behind `accepted`, which holds `claim` and asks for `name`.
+    /// The connection ends with it, so it never reaches the API.
+    pub(crate) async fn run<S>(&self, accepted: Accepted<S>, claim: Claim<'_>, name: String)
     where
         S: AsyncRead + AsyncWrite + Unpin + Send,
     {
         let Accepted {
             mut stream, peer, ..
         } = accepted;
-        let FromDevice::Join { token, name } = first else {
-            return Outcome::Failed;
-        };
-        let claim = match self.claim(&token) {
-            Ok(claim) => claim,
-            Err(refusal) => {
-                last(&mut stream, FromServer::Refused(refusal)).await;
-                return Outcome::Refused;
-            }
-        };
         let answer = match self.named(&mut stream, &claim, &peer, name).await {
             Ok(Ok(name)) => self.asked(&mut stream, &claim, peer, name).await,
             Ok(Err(refusal)) => FromServer::Refused(refusal),
             // The device went away before it had a name, so the link stays good.
-            Err(_) => return Outcome::Accepted,
+            Err(_) => return,
         };
         drop(claim);
         last(&mut stream, answer).await;
-        Outcome::Accepted
     }
 
     /// The name of the device: the first one that no other device has.
@@ -370,8 +384,9 @@ impl Pairings {
             }
         };
         // `mu pair` can be gone already.
+        let outcome = ending.outcome();
         let _ = claim.events.try_send(Event::Ended(ending));
-        self.end(claim.number);
+        self.end(claim.number, outcome);
         answer
     }
 
@@ -406,7 +421,7 @@ impl Pairings {
 }
 
 /// Sends the last message, and waits until the device closed the connection.
-async fn last<S>(stream: &mut ServerStream<S>, message: FromServer)
+pub(crate) async fn last<S>(stream: &mut ServerStream<S>, message: FromServer)
 where
     S: AsyncRead + AsyncWrite + Unpin + Send,
 {

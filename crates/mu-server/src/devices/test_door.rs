@@ -89,6 +89,7 @@ impl TestDoor {
                 },
             }),
             ready: sender,
+            warnings: Arc::default(),
         };
         Self {
             registry,

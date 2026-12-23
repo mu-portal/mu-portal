@@ -38,6 +38,7 @@ use tokio_util::task::TaskTracker;
 use crate::access::{Caller, Scope};
 use crate::listener::serve_on;
 use crate::serve::stopped;
+use crate::warnings::Warnings;
 use listener::{DeviceListener, DeviceStream, Door, HANDSHAKES_MAX};
 use pairing::{Opened, Pairings};
 use registry::{Closer, Registry};
@@ -155,6 +156,8 @@ pub struct Devices {
     starts: mpsc::UnboundedSender<Start>,
     waiting: Mutex<Option<mpsc::UnboundedReceiver<Start>>>,
     is_failed: watch::Sender<bool>,
+    /// The limit of the warnings about refused connections.
+    warnings: Arc<Warnings>,
 }
 
 impl Devices {
@@ -178,6 +181,7 @@ impl Devices {
             starts,
             waiting: Mutex::new(Some(waiting)),
             is_failed: watch::channel(false).0,
+            warnings: Arc::default(),
         }
     }
 
@@ -452,6 +456,7 @@ impl Runner<'_> {
                 }
             }),
             ready: self.ready.clone(),
+            warnings: Arc::clone(&self.devices.warnings),
         };
         Ok((running, door))
     }

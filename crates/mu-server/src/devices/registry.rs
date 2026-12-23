@@ -62,6 +62,7 @@ impl Drop for Registered {
             open.retain(|open| open.id != self.id);
             if open.is_empty() {
                 inner.open.remove(&hash);
+                inner.gauge();
             }
         }
     }
@@ -159,6 +160,7 @@ impl Registry {
             close,
             task,
         });
+        inner.gauge();
         Ok(registered)
     }
 
@@ -203,6 +205,15 @@ fn found(device: Result<Option<Device>, PrivateFileError>) -> Option<Device> {
 }
 
 impl Inner {
+    /// Records the number of the connected devices.
+    fn gauge(&self) {
+        tracing::event!(
+            target: mu_core::METRICS_TARGET,
+            tracing::Level::INFO,
+            "gauge.mu.devices.connected" = self.open.len() as u64,
+        );
+    }
+
     /// The open file. It opens a file that exists, so a repaired file works with no restart.
     fn file(&mut self) -> Result<Option<&DeviceFile>, PrivateFileError> {
         if self.file.is_none()
@@ -224,6 +235,7 @@ impl Inner {
     /// Closes each connection of the key `hash`, and gives the tasks that still run.
     fn end(&mut self, hash: &KeyHash, reason: Close) -> Vec<TaskTracker> {
         let open = self.open.remove(hash).unwrap_or_default();
+        self.gauge();
         open.into_iter()
             .map(|open| {
                 // The reason goes first, because the end of the task also closes the connection.

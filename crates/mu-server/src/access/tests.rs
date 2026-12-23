@@ -214,6 +214,7 @@ async fn a_rule_that_fails_is_an_error() {
         policies: "permit (principal, action, resource) when { principal.missing };"
             .parse()
             .unwrap(),
+        warnings: Warnings::default(),
     };
     let caller = Caller::with_scope(Scope::Owner);
     let error = checked_by(&access, "/mu.v1.ViewService/ListWorlds", caller)
@@ -450,4 +451,24 @@ async fn an_allowed_call_writes_no_warning() {
     // The span of the call shows that the log works.
     assert_eq!(logs.with("mu.v1.ViewService/ListWorlds").len(), 1);
     assert_eq!(logs.with("WARN"), Vec::<String>::new());
+}
+
+#[tokio::test(start_paused = true)]
+async fn many_refused_calls_write_eleven_warnings() {
+    let logs = Logs::default();
+    let _here = tracing::dispatcher::set_default(&logs.dispatch());
+    let access = Access::new();
+    for (wait, calls, lines) in [(0, 15, 10), (6, 5, 10), (53, 5, 10), (2, 1, 11)] {
+        tokio::time::advance(Duration::from_secs(wait)).await;
+        for _ in 0..calls {
+            let send = "/mu.v1.PlayService/Send";
+            let answer = checked_by(&access, send, laptop(Scope::Read)).await;
+            answer.unwrap_err();
+        }
+        assert_eq!(logs.with("WARN").len(), lines, "{}", logs.text());
+    }
+    let last = logs.with("WARN").pop().unwrap();
+    assert!(last.contains("scope read, device laptop"), "{last}");
+    assert!(last.ends_with("no line: 15"), "{last}");
+    assert_eq!(logs.with("close").len(), 26, "{}", logs.text());
 }

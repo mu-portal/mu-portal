@@ -450,9 +450,22 @@ impl Log {
         tracing::subscriber::set_default(subscriber)
     }
 
+    fn text(&self) -> String {
+        String::from_utf8(self.0.lock().unwrap().clone()).unwrap()
+    }
+
     fn count(&self, part: &str) -> usize {
-        let text = String::from_utf8(self.0.lock().unwrap().clone()).unwrap();
-        text.lines().filter(|line| line.contains(part)).count()
+        self.text()
+            .lines()
+            .filter(|line| line.contains(part))
+            .count()
+    }
+
+    /// The word after the last `part`.
+    fn last(&self, part: &str) -> String {
+        let text = self.text();
+        let (_, end) = text.rsplit_once(part).unwrap();
+        end.split_whitespace().next().unwrap().to_owned()
     }
 }
 
@@ -591,4 +604,67 @@ async fn a_stop_ends_the_stream_of_a_device() {
         .await
         .unwrap();
     assert_eq!(closed(&device.connection).await, Some(Close::Done));
+}
+
+#[tokio::test]
+async fn the_metrics_of_the_devices() {
+    let log = Log::default();
+    let _here = log.capture();
+    let setup = Setup::new();
+    let laptop = setup.paired("laptop", Scope::Play);
+    let server = setup.start();
+    let device = server.connect(&laptop).await;
+    let stranger = PrivateKey::generate().unwrap();
+    let dialed = server.dial(&stranger, Protocol::Api).await;
+    assert_eq!(closed(&dialed.connection).await, Some(Close::NotAccepted));
+    server.the_socket_answers().await;
+
+    assert_eq!(log.last("mu.devices.connected="), "1");
+    for outcome in ["accepted", "refused"] {
+        let count = format!("mu.handshake.outcome=\"{outcome}\" monotonic_counter.");
+        assert_eq!(log.count(&count), 1, "{outcome}");
+    }
+
+    device.connection.close(0_u8.into(), b"");
+    let gone = async {
+        while server.status().await.2 > 0 {
+            tokio::task::yield_now().await;
+        }
+    };
+    bounded("the end of the device", gone).await;
+    assert_eq!(log.last("mu.devices.connected="), "0");
+}
+
+#[tokio::test]
+async fn the_metric_of_a_refused_pairing() {
+    let log = Log::default();
+    let _here = log.capture();
+    let server = Setup::new().start();
+    let (link, mut messages) = server.pair().await;
+    let key = PrivateKey::generate().unwrap();
+    let dialed = server.dial(&key, Protocol::Pairing).await;
+    let mut stream = dialed.stream.unwrap();
+    let join = FromDevice::Join {
+        token: link.token.clone(),
+        name: "laptop".to_owned(),
+    };
+    message::write(&mut stream, &join).await.unwrap();
+    let FromServer::Commit { hash } = message::read(&mut stream).await.unwrap() else {
+        panic!("the server did not take the name");
+    };
+    agree_as_device(&mut stream, hash).await.unwrap();
+    let Message::Question(question) = messages.next().await else {
+        panic!("the server asked no question");
+    };
+    let answer = proto::AnswerPairingRequest {
+        id: question.id,
+        accept: false,
+        ..Default::default()
+    };
+    let host = server.host(proto::DeviceServiceClient::new);
+    host.answer_pairing(answer).await.unwrap();
+    assert!(matches!(messages.next().await, Message::End(_)));
+    let count = "mu.pairing.outcome=\"refused\" monotonic_counter.mu.pairings=1";
+    assert_eq!(log.count(count), 1);
+    assert_eq!(log.count("monotonic_counter.mu.pairings"), 1);
 }

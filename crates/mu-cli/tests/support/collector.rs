@@ -1,5 +1,7 @@
 //! A fake OTLP collector on `127.0.0.1`, which records each request that it gets.
 
+#![allow(dead_code, reason = "each test binary uses a part of this module")]
+
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};

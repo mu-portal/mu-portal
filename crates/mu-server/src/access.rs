@@ -16,6 +16,7 @@ use mu_config::DeviceName;
 use tokio::net::UnixListener;
 
 use crate::service::{call_span, failed};
+use crate::warnings::Warnings;
 
 /// The rules of the check.
 const POLICY: &str = include_str!("access/policy.cedar");
@@ -142,6 +143,8 @@ enum Answer {
 pub(crate) struct Access {
     authorizer: Authorizer,
     policies: PolicySet,
+    /// The limit of the warnings about refused calls.
+    warnings: Warnings,
 }
 
 impl Access {
@@ -153,6 +156,7 @@ impl Access {
         Self {
             authorizer: Authorizer::new(),
             policies,
+            warnings: Warnings::default(),
         }
     }
 
@@ -235,11 +239,13 @@ impl Access {
             let device = caller
                 .device()
                 .map_or_else(String::new, |device| format!(", device {device}"));
-            tracing::warn!(
-                "the server refused a call for its scope: service {service}, method {method}, listener {}, scope {}{device}",
-                caller.listener(),
-                caller.scope()
-            );
+            self.warnings.refusal(|end| {
+                tracing::warn!(
+                    "the server refused a call for its scope: service {service}, method {method}, listener {}, scope {}{device}{end}",
+                    caller.listener(),
+                    caller.scope()
+                );
+            });
         });
         Err(error)
     }
