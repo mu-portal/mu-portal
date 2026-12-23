@@ -7,8 +7,8 @@ No span, attribute, event, metric, resource or log line SHALL hold a private key
 
 #### Scenario: A pairing with an export
 - **GIVEN** a server that exports to a fake collector
-- **WHEN** `laptop` pairs, runs `mu config show` and is revoked, and the server gets SIGTERM
-- **THEN** no byte sequence of any request that the collector got, and no line of stderr of the server, holds the link, its token, the code, or a private key of either side in raw bytes, in hex or in base64
+- **WHEN** `laptop` and `tablet` pair, `laptop` runs `mu config show`, is revoked and runs it again, and the server gets SIGTERM
+- **THEN** no byte sequence of any request that the collector got, and no line of stderr of the server, holds the link, its token, the code, a private key or an iroh key of either side in raw bytes, in hex, in base32 or in base64, or the address and port of the device
 
 ### Requirement: Metrics of the devices
 The server SHALL export the gauge `mu.devices.connected`, the number of the paired devices with an open connection. It SHALL export the sum `mu.device.handshakes` with `mu.handshake.outcome` equal to `accepted`, `refused` or `timeout`. It SHALL export the sum `mu.pairings` with `mu.pairing.outcome` equal to `paired`, `refused`, `expired` or `stopped`.
@@ -25,11 +25,11 @@ The server SHALL export the gauge `mu.devices.connected`, the number of the pair
 - **THEN** `mu.pairings` is 1 for `refused`
 
 ### Requirement: The warnings of refusals have a limit
-The server SHALL write at most 10 warnings in one minute about refused calls, and at most 10 about refused handshakes. Each further refusal in that minute SHALL write no line. The first warning after that SHALL hold the number of the refusals that wrote no line. The limit SHALL NOT change the spans and the counts.
+A window of one minute SHALL start at a refusal with no open window. The server SHALL write at most 10 warnings about refused calls in one window. Each further refusal in the window SHALL write no line. The first warning of the next window SHALL hold the number of the refusals that wrote no line. Refused handshakes SHALL have windows of their own. The limit SHALL NOT change the spans and the counts.
 
 #### Scenario: Many refused calls
 - **GIVEN** a test with a clock of its own that reads the log of an API whose caller has the scope `read`
-- **WHEN** the client calls `Send` 25 times, the clock moves by one minute, and the client calls `Send` again
+- **WHEN** the client calls `Send` 15 times, then 5 times after 6 seconds and 5 times after 59 seconds, and then one time after 61 seconds
 - **THEN** the log holds 11 warnings, and the last one holds the number 15
 - **AND** the test reads 26 spans named `mu.v1.PlayService/Send`
 

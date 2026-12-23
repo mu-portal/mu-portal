@@ -54,6 +54,11 @@ WHEN a verb uses a joined server, it SHALL check no socket directory, create no 
 - **WHEN** the user runs `mu config show --server "mu://desk?connect_wait=1"`
 - **THEN** the exit status is 1, stderr contains `mu://desk` and `1 s`, and no server starts
 
+#### Scenario: An import into a joined server
+- **GIVEN** the device joined a server that has the world `alpha/aria`, and the disk of the device has a file `alpha/borin.toml` at the path of the configuration directory of the server
+- **WHEN** the user runs `mu world import` with a file that holds `alpha/aria` and `alpha/borin`
+- **THEN** the server gets the world `alpha/borin`, and the output names `alpha/aria` as a world that is there
+
 ## MODIFIED Requirements
 
 ### Requirement: The server URL

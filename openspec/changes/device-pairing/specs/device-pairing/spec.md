@@ -96,7 +96,7 @@ WHEN a device brought the right token, `mu pair` and `mu join` SHALL each show a
 - **THEN** `mu pair` exits with status 1, and the server stores no device
 
 ### Requirement: A link pairs one device within five minutes
-A link SHALL work for five minutes after `mu pair` showed it, and for one device. The server SHALL take the first device that brings the token, and it SHALL refuse each later one. IF the time is over, or the token is used or wrong, THEN `mu join` SHALL exit with status 1, and stderr SHALL say that the link is too old or was used, and that `mu pair` makes a new one. WHEN the time is over with no device, `mu pair` SHALL exit with status 1.
+A link SHALL work for five minutes and for one device. WHILE a device that brought the token is connected, the server SHALL refuse each other one. IF the time is over, the token is used or wrong, or the server does not answer, THEN `mu join` SHALL exit with status 1. Stderr SHALL say that the link can be too old or used, and that `mu pair` makes a new one. WHEN the time is over with no device, `mu pair` SHALL exit with status 1.
 
 #### Scenario: A link after five minutes
 - **GIVEN** a server with a clock of the test, a paired device, and an open pairing
@@ -106,7 +106,17 @@ A link SHALL work for five minutes after `mu pair` showed it, and for one device
 #### Scenario: A link that was used
 - **GIVEN** a device paired with a link
 - **WHEN** a second device gives the same link to `mu join`
-- **THEN** its exit status is 1, and stderr contains `too old or was used`
+- **THEN** its exit status is 1, and stderr contains `too old or used`
+
+#### Scenario: An old link and no paired device
+- **GIVEN** a server with no paired device, and its `mu pair` ended
+- **WHEN** a device gives that link to `mu join`
+- **THEN** the exit status is 1, and stderr contains `too old or used` and `mu pair`
+
+#### Scenario: A second device during the pairing
+- **GIVEN** `mu pair` asks about the device `laptop`
+- **WHEN** a second device gives the same link to `mu join`
+- **THEN** its exit status is 1, and the question about `laptop` stays open
 
 #### Scenario: A wrong token
 - **GIVEN** an open pairing
@@ -114,7 +124,7 @@ A link SHALL work for five minutes after `mu pair` showed it, and for one device
 - **THEN** the server refuses the device, and the pairing stays open for the right token
 
 ### Requirement: A pairing needs iroh and a journal file
-IF iroh is off in `server.toml`, or the journal is in memory, THEN `mu pair` SHALL show no link and exit with status 1. Stderr SHALL name the cause. IF no relay answers within 10 seconds, THEN `mu pair` SHALL show a warning and a link with the addresses of the machine.
+IF iroh is off in `server.toml`, or the journal is in memory, THEN `mu pair` SHALL show no link and exit with status 1. Stderr SHALL name the cause. IF no relay answers within 10 seconds, THEN `mu pair` SHALL warn on stderr, name the relays, and show a link with the addresses of the machine.
 
 #### Scenario: iroh is off
 - **GIVEN** `server.toml` holds `enabled = false` in the table `[iroh]`
@@ -132,17 +142,68 @@ IF iroh is off in `server.toml`, or the journal is in memory, THEN `mu pair` SHA
 - **THEN** stderr holds a warning that names the relay, and stdout holds a link that `mu join` on the same machine can use
 
 ### Requirement: The name of a paired device
-The name of a paired device SHALL be the device name that `mu join` has by the rules of `client-bootstrap`. IF another device with that name is paired, THEN the server SHALL refuse the pairing before it shows a code, and `mu join` SHALL name `--device`. WHEN a device pairs again with the same key, the server SHALL replace its name, its scope and its day.
+The name of a paired device SHALL be the device name that `mu join` has by the rules of `client-bootstrap`. IF another device with that name is paired, THEN the server SHALL refuse the name before it shows a code, and it SHALL wait for another name on the same connection. A refused name SHALL NOT use up the link.
 
 #### Scenario: A name that is taken
 - **GIVEN** the device `laptop` is paired
-- **WHEN** another device runs `mu join --device laptop` with a new link
-- **THEN** its exit status is 1, and stderr contains `laptop` and `--device`
+- **WHEN** another device runs `mu join --device laptop` with a new link, and the user accepts the offered name
+- **THEN** stderr of `mu join` says that `laptop` is in use, and both commands show the same code
+- **AND** after a yes on the host, `mu device list` shows `laptop` and the offered name
+
+#### Scenario: A taken name and no answer
+- **GIVEN** the device `laptop` is paired, and `mu join --device laptop` of another device ended at the question for a name
+- **WHEN** that device runs `mu join --device tablet` with the same link
+- **THEN** both commands show the same code
+
+### Requirement: A device that pairs again
+WHEN a device pairs again with the same key, the server SHALL replace its name, its scope and its day, and it SHALL end the open connections of the device. A client that runs on the device SHALL connect again and have the new scope.
 
 #### Scenario: The same device again
 - **GIVEN** the device `laptop` is paired with the scope `play`
 - **WHEN** the same device joins again with the link of `mu pair --scope read`
 - **THEN** `mu device list` shows one device, `laptop`, with the scope `read`
+
+#### Scenario: A client that runs during the new pairing
+- **GIVEN** the device `laptop` is paired with the scope `read`, and its client reads the event stream
+- **WHEN** the same device joins again with the link of `mu pair --scope play`
+- **THEN** the client connects again, and it can send a line
+
+### Requirement: The name of the server in the link
+The name of the server in the link SHALL be the device name of its host, by the rules of `client-bootstrap`. `mu pair` SHALL take `--device` for it. IF the host name is no valid device name, THEN `mu pair` SHALL offer a name before it opens the pairing. The server SHALL keep the accepted name for each later pairing.
+
+#### Scenario: The host name
+- **GIVEN** the host has the device name `desk`
+- **WHEN** a device joins with the link of `mu pair`
+- **THEN** the pairing file of the device holds the server `desk`
+
+#### Scenario: A host name that is no device name
+- **GIVEN** the host name is `my desk!`, and neither `--device` nor `MU_DEVICE` is given
+- **WHEN** the user runs `mu pair` and accepts the offered name
+- **THEN** the device that joins knows the server by the offered name
+- **AND** the next `mu pair` uses that name and asks no question about it
+
+### Requirement: The offer of a name
+IF a host name is no valid device name, or a name is in use, THEN `mu pair` or `mu join` SHALL say why on stderr, offer a random name of two words with a hyphen, and ask. An empty line, `y` or `yes` SHALL take the offer. Another valid name SHALL take its place. At `n`, `no` or the end of stdin, the command SHALL exit with status 1 and name the flag that sets the name.
+
+#### Scenario: The user accepts the offer
+- **GIVEN** a name that is in use
+- **WHEN** `mu join` offers `brave-otter`, and the user presses Enter
+- **THEN** `mu join` goes on with the name `brave-otter`
+
+#### Scenario: The user types another name
+- **GIVEN** a name that is in use
+- **WHEN** `mu join` offers a name, and the user types `tablet`
+- **THEN** `mu join` goes on with the name `tablet`
+
+#### Scenario: The user says no
+- **GIVEN** a name that is in use
+- **WHEN** `mu join` offers a name, and the user types `n`
+- **THEN** the exit status is 1, and stderr contains `--device`
+
+#### Scenario: A bad name as the answer
+- **GIVEN** a name that is in use
+- **WHEN** `mu join` offers a name, and the user types `My Tablet`
+- **THEN** `mu join` says which characters a name can have, and it asks again
 
 ### Requirement: The scope of a paired device
 `mu pair` SHALL give the device the scope of `--scope`, which is `read`, `play` or `owner`. With no `--scope`, the scope SHALL be `play`. Another value SHALL be a usage error with exit status 2.
@@ -212,12 +273,12 @@ IF `<journal>.devices` has a later format, is damaged, is of another kind, or gi
 - **THEN** both servers show the same key hash for the device in `mu device list`
 
 ### Requirement: The name of a joined server
-`mu join` SHALL give the server the name of `--name`, else the name in the link. A name SHALL follow the rule of a device name. IF the pairing file holds another server with that name, THEN `mu join` SHALL stop before it connects, exit with status 1 and name `--name`. WHEN the device joins the same server again, `mu join` SHALL replace its entry.
+`mu join` SHALL give the server the name of `--name`, else the name in the link. A name SHALL follow the rule of a device name. IF the pairing file holds another server with that name, THEN `mu join` SHALL offer another name before it connects. WHEN the device joins the same server again, `mu join` SHALL replace its entry.
 
 #### Scenario: Two servers with one name
 - **GIVEN** a device joined a server with the name `desk`
-- **WHEN** it runs `mu join` with the link of another server whose name is `desk`
-- **THEN** the exit status is 1, stderr contains `--name`, and the pairing of the link stays open
+- **WHEN** it runs `mu join` with the link of another server whose name is `desk`, and the user accepts the offered name
+- **THEN** the pairing file holds `desk` and the offered name, and `desk` is still the first server
 
 #### Scenario: A name from the flag
 - **WHEN** a device joins with `mu join --name attic`
@@ -308,10 +369,15 @@ WHILE a pairing is open, the server SHALL also accept a connection with an ML-DS
 - **WHEN** a device opens a pairing connection and sends an HTTP/2 request for `ListWorlds`
 - **THEN** the server closes the connection, and no handler runs
 
+#### Scenario: A call after the yes
+- **GIVEN** the owner said yes to the device on a pairing connection
+- **WHEN** the device sends an HTTP/2 request for `ListWorlds` on the same connection
+- **THEN** the server closes the connection, and no handler runs
+
 #### Scenario: No open pairing
 - **GIVEN** a server with a paired device and no open pairing
 - **WHEN** a device opens a pairing connection
-- **THEN** the handshake fails, and `mu join` says that the link is too old or was used
+- **THEN** the handshake fails, and `mu join` says that the link can be too old or used
 
 ### Requirement: The server uses iroh only for a device or a pairing
 WHILE no device is paired and no pairing is open, the server SHALL open no network socket for iroh and contact no relay. WHEN a pairing opens, or WHEN the server starts with a paired device, it SHALL start iroh. WHEN the last device is revoked and no pairing is open, it SHALL stop iroh.
@@ -354,7 +420,7 @@ The table `[iroh]` of `server.toml` SHALL hold `enabled` and `relays`. `enabled`
 - **THEN** `mu server status` shows `iroh:    off`, and `mu device list` still shows `laptop`
 
 ### Requirement: A device keeps up with its server
-WHEN the server accepts a device, it SHALL first send its current iroh key, relays and addresses, and the device SHALL store them in its pairing file. A device SHALL try the stored relays, the stored addresses and the default relays of its own build. After a restart, the server SHALL have the same iroh key. If its last port is free, it SHALL also have the same port.
+WHEN the server accepts a device, it SHALL first send its current iroh key, relays and addresses, and the device SHALL store them in its pairing file. A device SHALL try the stored addresses and relays. Only for a server that uses the default relays of its build, it SHALL also try those of its own build. For a server with no relay, it SHALL contact no relay. After a restart, the server SHALL have the same iroh key. If its last port is free, it SHALL also have the same port.
 
 #### Scenario: New relays
 - **GIVEN** a device that joined a server with the relays `A`
@@ -362,9 +428,19 @@ WHEN the server accepts a device, it SHALL first send its current iroh key, rela
 - **THEN** the pairing file of the device holds `A` and `B`
 
 #### Scenario: A new default relay
-- **GIVEN** a device whose pairing file holds only the relay `A`, and whose build has the default relay `B`
+- **GIVEN** a device whose server used the default relay `A` of its build, and the build of the device has the default relay `B`
 - **WHEN** the device makes the address that it dials
 - **THEN** the address holds `A` and `B`
+
+#### Scenario: A server that names its relay
+- **GIVEN** a device whose server names the relay `A` in `server.toml`, and the build of the device has the default relay `B`
+- **WHEN** the device makes the address that it dials
+- **THEN** the address holds `A` and not `B`
+
+#### Scenario: A server with no relay
+- **GIVEN** a device whose server has `relays = []`
+- **WHEN** the device starts its iroh endpoint and makes the address that it dials
+- **THEN** the endpoint and the address hold no relay
 
 #### Scenario: A restart with no relay
 - **GIVEN** `server.toml` holds `relays = []`, and `laptop` is paired
@@ -409,10 +485,16 @@ The server SHALL end a connection that does not finish its handshake within 10 s
 - **THEN** the server closes the new one, and the 32 others stay open
 
 ### Requirement: An error of iroh does not stop the server
-IF iroh cannot start, or loses its relay, THEN the server SHALL log a warning and keep its worlds and its Unix socket. It SHALL try to start iroh again WHILE a device is paired.
+IF iroh cannot start, or loses its relay, THEN the server SHALL log one warning for each failure and keep its worlds and its Unix socket. It SHALL try to start iroh again WHILE a device is paired.
 
 #### Scenario: iroh cannot start
 - **GIVEN** a server with a paired device, and an iroh endpoint that fails to bind on the first try
 - **WHEN** the server starts
 - **THEN** `ListWorlds` on the Unix socket answers, and the log holds one warning
 - **AND** after the second try, the device connects
+
+#### Scenario: A lost relay
+- **GIVEN** a server with a paired device and a connected relay
+- **WHEN** the relay goes away, stays away for two tries, comes back and goes away again
+- **THEN** the log holds two warnings that name the relay
+- **AND** `ListWorlds` on the Unix socket answers after each of them

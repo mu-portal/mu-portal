@@ -25,6 +25,11 @@ IF a caller over another listener makes one of them, THEN the server SHALL refus
 - **WHEN** it makes each call of the table
 - **THEN** the server refuses each of them with the message `this works only on the host of the server`
 
+#### Scenario: A device with a lower scope
+- **GIVEN** a device that is paired with the scope `read`, and one with the scope `play`
+- **WHEN** each of them makes each call of the table
+- **THEN** each refusal has the message `this works only on the host of the server`
+
 #### Scenario: The Unix socket
 - **WHEN** a caller on the Unix socket calls `ListDevices`
 - **THEN** the server does not refuse the call for its scope
@@ -39,6 +44,17 @@ IF the policy engine cannot decide a call, or reports an error of a rule, THEN t
 - **AND** the log holds one error with the text of the engine, and no warning of a refusal
 
 ## MODIFIED Requirements
+
+### Requirement: A refusal names both scopes
+WHEN the scope of a caller is too low for a call that works on its listener, the message of the refusal SHALL be `this needs the scope <needed>, and this client has the scope <held>`. `<needed>` SHALL be the lowest scope that allows the call.
+
+#### Scenario: A send with the scope read
+- **WHEN** a caller with the scope `read` calls `Send`
+- **THEN** the message is `this needs the scope play, and this client has the scope read`
+
+#### Scenario: A stop with the scope play
+- **WHEN** a caller with the scope `play` calls `StopServer`
+- **THEN** the message is `this needs the scope owner, and this client has the scope play`
 
 ### Requirement: A call with no rule is refused
 The tables of this spec SHALL name each call that the server serves. IF no rule covers the service of a call, THEN the server SHALL refuse the call for each scope with the code `permission_denied`. IF the server does not know the path of a request, THEN it SHALL answer with the code `unimplemented`.

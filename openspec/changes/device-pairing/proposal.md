@@ -15,6 +15,10 @@ GitHub issue #653 tracks this change, and the change also closes #754. Today a c
 - The verbs that only call the API work on a joined server: `mu client`, `mu world`, `mu layout`, `mu config`, `mu secret` and `mu journal`.
 - A device that the server does not accept says so, and it names the repair. It does not try again with no end.
 - The warnings of refused calls get a limit, and an error of the policy engine gets a log line of its own.
+- `mu leave` makes a device forget a server.
+- `mu server status` shows if iroh runs, and how many devices are paired and connected.
+- The API spans name the listener and the device. New metrics count the connected devices, the handshakes and the pairings. No key, link, token or code reaches the telemetry.
+- If a name is in use, or the host name is no valid name, `mu pair` and `mu join` offer a random name of two words and ask.
 
 ## Capabilities
 
@@ -37,7 +41,7 @@ GitHub issue #653 tracks this change, and the change also closes #754. Today a c
 - `crates/mu-server`: the store of the devices, the iroh listener, the pairing and the registry of the open connections.
 - `crates/mu-client`: an open of a transport can say that the server does not accept the device.
 - `crates/mu-cli`: the verbs `pair`, `join`, `leave` and `device`, the table `[iroh]` of `server.toml`, and the choice of the server.
-- Dependencies: `iroh`, `qrcode`, and `aws-lc-rs` and `tokio-util` as direct dependencies. The tests also use `rqrr`, which reads a QR code. In a throwaway program, iroh added about 65 crates and about 7 MB to a stripped binary. `deny.toml` gets four license exceptions. Three of them are for crates that only a browser build uses.
+- Dependencies: `iroh`, `qrcode`, `petname` for the random names, and `aws-lc-rs` and `tokio-util` as direct dependencies. The tests also use `rqrr`, which reads a QR code. In a throwaway program, iroh added about 65 crates and about 7 MB to a stripped binary. `deny.toml` gets four license exceptions. Three of them are for crates that only a browser build uses.
 - Documentation: the decision pages Device pairing, ML-DSA handshake, Telemetry and Where the server runs, a new decision page about iroh, the guides Server and Client, a new guide about devices, the glossary, the page Command names, the page Stored data, the target architecture and both LikeC4 models.
 - The dictionary of the commands in code does not change, because it holds only the entries of `mu client`. The page Command names lists the new top-level verbs. The glossary gets "device", "scope", "pairing" and "relay".
 
@@ -47,11 +51,13 @@ GitHub issue #653 tracks this change, and the change also closes #754. Today a c
 - The first `mu pair` starts iroh, and the server then connects to a public relay of n0, the company behind iroh. That relay sees addresses, iroh keys, times and amounts, and not the content. n0 gives no guarantee for it.
 - With no paired device and no open pairing, the server contacts no relay.
 - The table `[iroh]` of `server.toml` names other relays, or no relay, or turns iroh off. It applies at the next start of the server.
-- A new build can have another default relay. A device tries the relays that its server named last and the relays of its own build.
+- A new build can have another default relay. A device tries the relays that its server told it last. If that server uses the default relays, the device also tries the default relays of its own build. A server that names its own relays, or none, keeps its devices away from the relays of n0.
 - The link has about 170 characters. It works for one device and five minutes, and a restart of the server ends it.
 - The code has six digits. Without a yes on the host, no device is stored.
 - The scope of a device is `play`, unless `--scope` names another one. To change it, pair the device again.
-- The name of a device is the device name of `mu join`. A second device with the same name is refused.
+- The name of a device is the device name of `mu join`. If it is in use, `mu join` says so and offers a random name, such as `brave-otter`. The link stays open during that question.
+- The name of a server is the device name of its host. If the host name is no valid name, `mu pair` offers a random name, and the server keeps it.
+- A name that a person took from an offer names the device at the server alone. The layer `clients/devices/` still uses the device name of the client.
 - On a machine that joined one server, plain `mu` goes to that server and not to a local one. With two or more, `mu` names them and asks for `--server`.
 - `mu server`, `mu doctor`, `mu migrate`, `mu pair` and `mu device` act on this machine only.
 - A client waits 15 seconds for a joined server, and 5 seconds for a local one, unless `connect_wait` says another time.

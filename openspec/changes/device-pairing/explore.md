@@ -75,7 +75,7 @@ If nothing is done: A person needs a shell on the host to play from another devi
 | C9 | What are the names? | `mu pair`, `mu join`, `mu leave`, `mu device list`, `mu device revoke`, and `mu://<name>` for a joined server. | agent | no | yes | yes |
 | C10 | What does a refused device see? | One sentence that names `mu pair`, and no endless retry. This repairs #754. | agent | no | yes | yes |
 | C11 | What do the settings of direct TLS become? | The next change takes them. They are the address 127.0.0.1:6874, a flag, a variable and a table of `server.toml`. If the user set the address, a taken port fails the start. Else it gives a warning. | operator | no | yes | yes |
-| C12 | Does the server publish its address in a directory of n0? | No. A device keeps the relays of its server, and it also tries the relays of its own build. | agent | no | no | yes |
+| C12 | Does the server publish its address in a directory of n0? | No. A device keeps the relays of its server. If the server uses the default relays, the device also tries those of its own build. | agent | no | no | yes |
 
 ## Options
 
@@ -93,11 +93,11 @@ If nothing is done: A person needs a shell on the host to play from another devi
 
 | id | name | renamed | moved | copied | merged | made again |
 |---|---|---|---|---|---|---|
-| N1 | The name of a device, in the file of the server | not supported: revoke it and pair again | not supported: a name belongs to one server | not supported: two devices of one server never share a name | not supported: each device has its own key | A pairing with the same key replaces the row. Another key with a taken name is refused |
+| N1 | The name of a device, in the file of the server | not supported: revoke it and pair again | not supported: a name belongs to one server | not supported: two devices of one server never share a name | not supported: each device has its own key | A pairing with the same key replaces the row. For another key with a taken name, `mu join` offers a random name |
 | N2 | The key of a device | not supported: a key has no name | The pairing file can move to another machine of the person, and it is then the same device | Two copies are one device for the server, and one revoke ends both | not supported: one file holds one key | A lost pairing file means a new key and a new pairing |
-| N3 | The name of a server, in the pairing file | `mu leave`, and then `mu join --name` with a new link | If `<journal>.devices` moves with the journal, the server keeps its keys | not supported: two running copies have one iroh key, and a device reaches either one | not supported: each server has its own key | A server with a new file has a new key, so each device pairs again |
+| N3 | The name of a server, in the pairing file | `mu leave`, and then `mu join --name` with a new link. The first name is the device name of the host | If `<journal>.devices` moves with the journal, the server keeps its keys | not supported: two running copies have one iroh key, and a device reaches either one | not supported: each server has its own key | A server with a new file has a new key, so each device pairs again |
 | N4 | The path `<journal>.devices` | It follows the name of the journal. If only the journal gets a new name, the server starts with no device | Both files move together | See N3 | not supported: one journal has one file | See N3 |
-| N5 | The relay URLs of a server, in the pairing file | The server sends its relays at each connection, and the device replaces the list | The same | none: a list is a value | none: a list is a value | The device also tries the relays of its own build |
+| N5 | The relay URLs of a server, in the pairing file | The server sends its relays at each connection, and the device replaces the list | The same | none: a list is a value | none: a list is a value | For a server with the default relays, the device also tries those of its own build |
 
 ## Prior art
 
@@ -138,7 +138,7 @@ If nothing is done: A person needs a shell on the host to play from another devi
 |---|---|---|---|
 | R1 | The relays of n0 fail, change or refuse an old build. | accepted | The owner chose them with the text of n0 in the question. `server.toml` names another relay, and direct TLS follows |
 | R2 | A leaked link lets a stranger pair. | designed-out | C3: the code belongs to the connection, and only a yes on the host stores the device |
-| R3 | A default relay changes while a device is away. | designed-out | C12: the device also tries the relays of its own build |
+| R3 | A default relay changes while a device is away. | designed-out | C12: for a server with the default relays, the device also tries those of its own build |
 | R4 | A revoke meets a handshake that is not finished. | designed-out | The listener registers a connection first, and then it reads the store again |
 | R5 | iroh makes the binary bigger by about 7 MB and adds about 65 crates. | accepted | The owner saw both numbers and chose iroh |
 | R6 | A person joins the server of a stranger and sends passwords to it. | designed-out | `mu join` shows the name of the server and never replaces a server that is there. With two servers, each verb asks for the name |

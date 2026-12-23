@@ -16,7 +16,7 @@
 - **THEN** the exit status is 1, and stderr contains `mu://desk`
 
 ### Requirement: mu server status reports iroh
-`mu server status` SHALL print one line that starts with `iroh:`. Its value SHALL be `off` if `server.toml` turns iroh off or the journal is in memory, `idle` if no device is paired and no pairing is open, `failed` if iroh could not start, and else `on` with the number of the paired devices and of the connected ones.
+`mu server status` SHALL print one line that starts with `iroh:`. Its value SHALL be `off` if `server.toml` turns iroh off or the journal is in memory, `idle` if no device is paired and no pairing is open, `failed` if iroh could not start or `<journal>.devices` cannot be used, and else `on` with the number of the paired devices and of the connected ones.
 
 #### Scenario: One paired device
 - **GIVEN** the device `laptop` is paired and not connected
