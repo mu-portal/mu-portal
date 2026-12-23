@@ -887,7 +887,7 @@ In the row for step 4 or step 5, move the scripts first, because `mu world remov
 
 ## Import the worlds of BeipMU
 
-`mu world import beipmu` reads the configuration file of BeipMU and adds one world for each character. The file of BeipMU is `Config.txt`, in the folder of BeipMU. The command runs on the machine of the server.
+`mu world import beipmu` reads the configuration file of BeipMU and adds one world for each character. The file of BeipMU is `Config.txt`, in the folder of BeipMU. The command reads the file on the machine where you run it, and the server gets the worlds. So a [device](/guides/devices/) with the scope `owner` can also run it.
 
 First, look at the worlds that the file gives:
 

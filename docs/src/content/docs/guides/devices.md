@@ -112,7 +112,7 @@ Both files hold a private key, and only you can read them. Do not send them to a
 - If you move the journal to another machine, move the file `.devices` with it. The devices then find the server again.
 - Do not run two servers with a copy of the same data directory. They have the same key, so a device can reach either one. `mu` does not support this.
 
-If the server cannot read its file, it leaves the file as it is and takes no device. The error of `mu pair` and of `mu device list` names the file.
+If the server cannot read its file, it leaves the file as it is and takes no new connection of a device. The error of `mu pair` and of `mu device list` names the file. After you repair the file, the server uses it again with no restart.
 
 A server with `--journal-kind memory` keeps nothing, so it cannot pair a device.
 
@@ -121,6 +121,7 @@ A server with `--journal-kind memory` keeps nothing, so it cannot pair a device.
 1. On the host, run `mu server status`. The line `iroh:` tells the state, as the guide [The server process](/guides/server/#status) shows.
 2. If the server does not run, start it. A device cannot start a server on another machine.
 3. If the device shows that the server does not accept it, pair it again.
-4. If `mu join` gets no answer, run `mu pair` again. The link can be too old or used.
+4. If the device shows that the server cannot read its devices, read the log of the server. It names the file and the reason.
+5. If `mu join` gets no answer, run `mu pair` again. The link can be too old or used.
 
 The network of the device must allow UDP or a connection with HTTPS to the relays. A network that blocks both has no way through.
