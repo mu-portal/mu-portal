@@ -1,0 +1,3 @@
+kind: Added
+body: Your clients share what you saw. When you read a world on one client, its `*` goes on the others too, and a client that starts again does not mark what you read before. A line counts as seen while its pane shows the newest line, the terminal window has the focus, and you used the client in the last 10 minutes. The table `[seen]` of a client layer changes this with `idle-minutes` and `terminal-focus`. In tmux, turn on `focus-events`.
+time: 2026-12-23T16:10:13.279044-05:00
