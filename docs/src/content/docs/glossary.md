@@ -59,7 +59,15 @@ A quote is a set of lines of the log of a world that you send back to its game. 
 
 ## device
 
-A device is a machine, or an account on a machine, that a client runs on. It has a device name, which picks its client layer. A device on another machine than the server must have a [pairing](#pairing) with the server before it can connect. `mu device list` shows the paired devices, and `mu device revoke` removes one. The guide [Devices on other machines](/guides/devices/) describes them.
+A device is a machine, or an account on a machine, that a client runs on. It has a device name, which picks its client layer. A device on another machine than the server must have a [pairing](#pairing) with the server before it can connect. `mu device list` shows the paired devices and the clients on the host. `mu device revoke` removes a paired device, and `mu device forget` removes the record of a client on the host. The guide [Devices on other machines](/guides/devices/) describes them.
+
+## attached
+
+A [device](#device) is attached while `mu client` runs on it and has a connection to the server. A device that is not attached shows the time of its last use in `mu device list`. Another verb, such as `mu world list`, does not attach a device, and a device with the [scope](#scope) `read` never attaches. The decision [Presence](/decisions/presence/) gives the rules.
+
+## read position
+
+A read position is the number of the last event that you saw in one [stream](#stream) of one world. The server keeps the read positions of each [device](#device), and the highest of them as yours. A world shows `*` for news after your read position. The guide [The client configuration](/guides/client/#when-a-line-counts-as-seen) tells when a line counts as seen.
 
 ## scope
 

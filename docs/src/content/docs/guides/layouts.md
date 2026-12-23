@@ -228,6 +228,8 @@ worlds = ["alpha/aria", "beta/bryn"]
 
 To show every character of the game `alpha` and the character `beta/bryn`, write `worlds = ["alpha/*", "beta/bryn"]`.
 
+While the pane shows its newest line, its lines [count as seen](/guides/client/#when-a-line-counts-as-seen), also those of a world that is not the current world. So such a line gives no `*` to the tab of its world, and none on your other clients.
+
 Each line in such an output starts with its owner and `: `, in dim text, also if the list matches one world. The owner of a line of a world is the id of the world, such as `alpha/aria: `. The owner of a notice is the world that the notice is about.
 
 A notice that is about no world shows in each output with `worlds` that shows the stream `notices`, whatever its patterns, with the owner `client`. The output that shows the notices of every world has no `worlds`, or a `worlds` that holds `*`, so a layout with one notices output cannot give it the list `["alpha/*"]`.

@@ -50,9 +50,8 @@ model {
       description 'It runs on another machine. It takes the link of mu pair, shows the code, and stores the server with the key of the device.'
     }
 
-    presenceVerb = client 'mu presence' {
-      #planned
-      description 'Planned. A new verb for the presence of the devices and the surfaces.'
+    deviceVerb = client 'mu device' {
+      description 'It runs on the server host. It lists the paired devices and the clients on the host with their presence, revokes a paired device, and forgets an old client.'
     }
 
     core = part 'Client core' {
@@ -124,14 +123,9 @@ model {
       description 'Each device has one ML-DSA-65 key pair and one scope. Only the host of the server pairs or revokes a device. A revoked device loses its connections.'
     }
 
-    presence = part 'Presence' {
-      #planned
-      description 'Planned. For each device and surface, it holds the attach state, the last activity, the focus and the read cursors of each world and stream. The unread mark comes from the cursors of all devices.'
-    }
-
     alerts = part 'Alert sender' {
       #proposed
-      description 'Proposed. If no surface is attached and in focus, it sends an alert through the Apple Push Notification service.'
+      description 'Proposed. If no surface is attached and in use, it sends an alert through the Apple Push Notification service.'
     }
   }
 
@@ -149,16 +143,10 @@ model {
 
   // The new parts behind the API.
   mu.server.api -> mu.server.pairing 'makes a one-time token, stores a device, and lists and revokes devices'
-  mu.server.api -> mu.server.presence 'the attach state, the activity, the focus and the read cursors' {
-    #planned
-  }
-  mu.server.presence -> mu.server.api 'the unread marks' {
-    #planned
-  }
   mu.server.journal -> mu.server.alerts 'each event' {
     #proposed
   }
-  mu.server.alerts -> mu.server.presence 'reads which surfaces are attached and in focus' {
+  mu.server.alerts -> mu.server.presence 'reads which surfaces are attached and in use' {
     #proposed
   }
   mu.server.alerts -> apns 'an alert for the phone' {
@@ -169,10 +157,10 @@ model {
   }
 
   // Who calls the API.
-  mu.macApp -> mu.server.api 'commands, event stream, presence and read cursors' {
+  mu.macApp -> mu.server.api 'commands, event stream and presence' {
     #planned
   }
-  mu.ipadApp -> mu.server.api 'event stream, presence and read cursors' {
+  mu.ipadApp -> mu.server.api 'event stream and presence' {
     #planned
   }
   mu.iphoneApp -> mu.server.api 'commands, event stream and presence' {
@@ -183,9 +171,7 @@ model {
   }
   mu.pairVerb -> mu.server.api 'starts a pairing'
   mu.joinVerb -> mu.server.listeners.iroh 'asks for a pairing with the token'
-  mu.presenceVerb -> mu.server.api 'reads the presence' {
-    #planned
-  }
+  mu.deviceVerb -> mu.server.api 'reads the presence, and revokes or forgets a device'
 
   player -> mu.macApp 'plays in' {
     #planned
@@ -198,9 +184,7 @@ model {
   }
   player -> mu.pairVerb 'pairs a device'
   player -> mu.joinVerb 'joins a server'
-  player -> mu.presenceVerb 'shows the presence' {
-    #planned
-  }
+  player -> mu.deviceVerb 'lists, revokes and forgets devices'
   player -> agent 'runs' {
     #planned
   }
@@ -223,9 +207,7 @@ model {
     #planned
   }
   mu.pairVerb -> mu.core.connection 'uses'
-  mu.presenceVerb -> mu.core.connection 'uses' {
-    #planned
-  }
+  mu.deviceVerb -> mu.core.connection 'uses'
   mu.configVerb -> mu.core.connection 'uses'
   mu.layoutVerb -> mu.core.connection 'uses'
   mu.worldVerbs -> mu.core.connection 'uses'
