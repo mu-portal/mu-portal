@@ -7,6 +7,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
+use cargo_metadata::semver::Version;
 use proptest::prelude::*;
 use proptest::test_runner::Config;
 
@@ -82,14 +83,10 @@ fn changie(tree: &TreeCopy, args: &[&str]) -> String {
     stdout(&output).trim().to_owned()
 }
 
-/// `1.2.3` or `v1.2.3` as numbers that compare.
-fn version(text: &str) -> [u64; 3] {
-    let parts: Vec<u64> = text
-        .trim_start_matches('v')
-        .split('.')
-        .map(|part| part.parse().expect("a number"))
-        .collect();
-    parts.try_into().expect("three numbers")
+/// `1.2.3`, `v1.2.3` or `v1.2.3-rc.1` as a version that compares.
+fn version(text: &str) -> Version {
+    let number = text.trim_start_matches('v');
+    Version::parse(number).unwrap_or_else(|error| panic!("{text}: {error}"))
 }
 
 fn workspace_version(manifest: &str) -> String {
@@ -127,18 +124,20 @@ fn no_kind_raises_the_major_number() {
     let tree = kinds().iter().fold(notes_tree(), |tree, kind| {
         with_note(tree, &format!("{kind}.yaml"), &note(kind))
     });
-    let [major, minor, _] = version(&changie(&tree, &["latest"]));
+    let latest = version(&changie(&tree, &["latest"]));
 
     changie(&tree, &["batch", "auto"]);
 
     let next = changie(&tree, &["latest"]);
-    assert_eq!(version(&next), [major, minor + 1, 0]);
+    assert_eq!(
+        version(&next),
+        Version::new(latest.major, latest.minor + 1, 0)
+    );
 }
 
-#[test]
-fn the_changelog_holds_the_first_version() {
-    let changelog = repo_file("CHANGELOG.md");
-    let versions: Vec<[u64; 3]> = changelog
+/// The versions of the changelog, after a check that the workspace is not older than the newest.
+fn released_versions(changelog: &str, manifest: &str) -> Vec<Version> {
+    let versions: Vec<Version> = changelog
         .lines()
         .filter_map(|line| line.strip_prefix("## "))
         .map(|heading| {
@@ -147,9 +146,31 @@ fn the_changelog_holds_the_first_version() {
         })
         .collect();
 
-    assert!(versions.contains(&[0, 1, 0]), "{versions:?}");
-    let newest = versions.into_iter().max().expect("a version");
-    assert!(version(&workspace_version(&repo_file("Cargo.toml"))) >= newest);
+    let newest = versions.iter().max().expect("a version");
+    let workspace = version(&workspace_version(manifest));
+    assert!(workspace >= *newest, "{workspace} is older than {newest}");
+    versions
+}
+
+#[test]
+fn the_changelog_holds_the_first_version() {
+    let versions = released_versions(&repo_file("CHANGELOG.md"), &repo_file("Cargo.toml"));
+    assert!(versions.contains(&Version::new(0, 1, 0)), "{versions:?}");
+}
+
+/// The branch of a test version runs the tests above before its push, so they must read it.
+#[test]
+fn a_test_version_is_a_version_of_the_changelog() {
+    let tree = with_note(notes_tree(), "a.yaml", &note("Added"));
+    let test_version = "v9.9.9-rc.1";
+    changie(&tree, &["batch", test_version, "--keep"]);
+    changie(&tree, &["merge"]);
+
+    let read = |file: &str| fs::read_to_string(tree.root().join(file)).unwrap();
+    let manifest = read("Cargo.toml");
+    let versions = released_versions(&read("CHANGELOG.md"), &manifest);
+    assert!(versions.contains(&version(test_version)), "{versions:?}");
+    assert_eq!(workspace_version(&manifest), "9.9.9-rc.1");
 }
 
 #[test]
