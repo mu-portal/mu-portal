@@ -273,10 +273,17 @@ impl Server {
 
     /// Opens a pairing over the Unix socket, and gives its link and its messages.
     async fn pair(&self) -> (Link, PairingStream) {
+        self.pair_as(Some("desk"), false).await
+    }
+
+    /// Opens a pairing with the name `name` for the server, which keeps it if `keep_name` is
+    /// true.
+    async fn pair_as(&self, name: Option<&str>, keep_name: bool) -> (Link, PairingStream) {
         let client = self.host(proto::DeviceServiceClient::new);
         let request = proto::OpenPairingRequest {
             scope: proto::DeviceScope::Play.into(),
-            server_name: Some("desk".to_owned()),
+            server_name: name.map(str::to_owned),
+            keep_name,
             ..Default::default()
         };
         let stream = bounded("the pairing", client.open_pairing(request)).await;
@@ -816,6 +823,18 @@ async fn a_call_over_a_pairing_connection() {
 }
 
 #[tokio::test]
+async fn an_accepted_server_name_is_in_each_later_link() {
+    let server = Setup::new().start();
+    let (link, pairing) = server.pair_as(Some("brave-otter"), true).await;
+    assert_eq!(link.name.as_str(), "brave-otter");
+    let endpoint = server.running().await;
+    drop(pairing);
+    bounded("the end of iroh", endpoint.closed()).await;
+    let (link, _pairing) = server.pair_as(None, false).await;
+    assert_eq!(link.name.as_str(), "brave-otter");
+}
+
+#[tokio::test]
 async fn a_call_after_the_yes() {
     let server = Setup::new().start();
     let (link, mut pairing) = server.pair().await;
@@ -896,7 +915,8 @@ async fn the_metrics_of_the_devices() {
 
     assert_eq!(log.last("mu.devices.connected="), "1");
     for outcome in ["accepted", "refused"] {
-        let count = format!("mu.handshake.outcome=\"{outcome}\" monotonic_counter.");
+        let count =
+            format!("mu.handshake.outcome=\"{outcome}\" monotonic_counter.mu.device.handshakes=1");
         assert_eq!(log.count(&count), 1, "{outcome}");
     }
 

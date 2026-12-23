@@ -132,7 +132,18 @@ async fn a_verb_of_a_revoked_device() {
     paired_with(&server, &Device::new(), "tablet", &[]).await;
     ok(&on(&server, &["device", "revoke", "laptop"]).await);
     let output = device.mu(&["config", "reload"]).await;
-    fails_naming(&output, &["mu://desk", "mu pair", "mu join"]);
+    let text = "the server desk does not accept this device";
+    fails_naming(&output, &["mu://desk", text, "mu pair", "mu join"]);
+}
+
+#[tokio::test]
+async fn a_stop_of_a_joined_server() {
+    let (_server, device) = with_files(&["--scope", "owner"]).await;
+    let output = device
+        .mu(&["server", "stop", "--server", "mu://desk"])
+        .await;
+    fails_naming(&output, &["mu://desk", "only on the host"]);
+    ok(&device.mu(&["config", "reload"]).await);
 }
 
 #[tokio::test]

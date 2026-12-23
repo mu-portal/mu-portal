@@ -1,7 +1,7 @@
 //! The verb `mu pair`: the side of the host in a pairing.
 
 use std::fmt::Write as _;
-use std::io::{self, IsTerminal as _};
+use std::io::{self, BufRead, IsTerminal as _};
 use std::pin::pin;
 use std::process::ExitCode;
 use std::time::Duration;
@@ -91,13 +91,7 @@ fn pair(args: &PairArgs) -> Result<String, String> {
     let host = host_server_of(args.server.as_deref())?;
     let given = given_device(args.device.as_deref())?;
     let (reached, ()) = Reached::on(host.server, async |_| Ok(()))?;
-    let open = |name: Option<&DeviceName>, keep_name| {
-        let request = proto::OpenPairingRequest {
-            scope: args.scope.proto().into(),
-            server_name: name.map(|name| name.as_str().to_owned()),
-            keep_name,
-            ..Default::default()
-        };
+    let open = |request: proto::OpenPairingRequest| {
         reached.unbounded(async |client: &PortalClient, wait: Duration| {
             // The server waits for a relay before it gives the link.
             let call = async { Ok(client.open_pairing(request).await) };
@@ -105,15 +99,14 @@ fn pair(args: &PairArgs) -> Result<String, String> {
         })
     };
     let text = |error: ClientError| error.reason();
-    let opened = match open(given.as_ref(), false)? {
+    let opened = match open(request(args.scope, given.as_ref(), false))? {
         // The server keeps no name, so the host gives one.
         Err(ClientError::Refused {
             refusal: Refusal::InvalidArgument,
             ..
         }) if given.is_none() => {
             let input = &mut io::stdin().lock();
-            let (name, is_offered) = host_or_offer(&host_name(), "--device", input, &mut say)?;
-            open(Some(&name), is_offered)?
+            open(request_of_host(args.scope, &host_name(), input, &mut say)?)?
         }
         opened => opened,
     };
@@ -135,6 +128,32 @@ fn pair(args: &PairArgs) -> Result<String, String> {
     }
     say("run mu join on the device, and give it the link. The link works for five minutes");
     reached.unbounded(async |client: &PortalClient, _| answered(client, messages, args.scope).await)
+}
+
+/// The request for a pairing with `scope`. The server keeps `name` if `keep_name` is true.
+fn request(
+    scope: ScopeArg,
+    name: Option<&DeviceName>,
+    keep_name: bool,
+) -> proto::OpenPairingRequest {
+    proto::OpenPairingRequest {
+        scope: scope.proto().into(),
+        server_name: name.map(|name| name.as_str().to_owned()),
+        keep_name,
+        ..Default::default()
+    }
+}
+
+/// The request with the name of the host `host`, or with the name that the user of `input`
+/// accepted. The server keeps only an accepted name.
+fn request_of_host(
+    scope: ScopeArg,
+    host: &str,
+    input: &mut impl BufRead,
+    say: &mut impl FnMut(&str),
+) -> Result<proto::OpenPairingRequest, String> {
+    let (name, is_offered) = host_or_offer(host, "--device", input, say)?;
+    Ok(request(scope, Some(&name), is_offered))
 }
 
 /// Shows `link` as a QR code, or says why it does not.
@@ -263,4 +282,20 @@ fn ending(end: proto::PairingEnd) -> Result<String, String> {
             "the pairing ended for a reason that this mu does not know".to_owned()
         }
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_server_keeps_only_a_name_that_the_user_accepted() {
+        let of = |host: &str, input: &str| {
+            let input = &mut input.as_bytes();
+            let request = request_of_host(ScopeArg::Play, host, input, &mut |_| {}).unwrap();
+            (request.server_name.unwrap(), request.keep_name)
+        };
+        assert_eq!(of("my desk!", "blue-fox\n"), ("blue-fox".to_owned(), true));
+        assert_eq!(of("laptop", ""), ("laptop".to_owned(), false));
+    }
 }

@@ -117,6 +117,7 @@ mod tests {
         let (name, said) = offered("Blue Fox\nblue-fox\n");
         assert_eq!(name.unwrap().as_str(), "blue-fox");
         assert!(said[2].contains("Blue Fox"), "{said:?}");
+        assert!(said[2].contains("a to z, 0 to 9, -, _ and ."), "{said:?}");
         assert_eq!(said[1], said[3]);
     }
 

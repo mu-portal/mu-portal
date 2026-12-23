@@ -227,7 +227,9 @@ async fn a_rule_that_fails_is_an_error() {
             Some("the server could not check this call")
         )
     );
-    assert_eq!(logs.with("ERROR rpc").len(), 1, "{}", logs.text());
+    let errors = logs.with("ERROR rpc");
+    assert_eq!(errors.len(), 1, "{}", logs.text());
+    assert!(errors[0].contains("`missing`"), "{errors:?}");
     assert_eq!(logs.with("WARN"), Vec::<String>::new());
 }
 
