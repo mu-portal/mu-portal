@@ -130,7 +130,7 @@ The search view, which reads the lines of the current world in the journal.
 | `search-kind-next` |  | modal | `tab` | no | In the search view, show the next kind: all lines, game lines, IC lines or sent lines |
 | `search-older` |  | modal | `ctrl+p` | no | In the search view, go to the next older line that matches the search text |
 | `search-newer` |  | modal | `ctrl+n` | no | In the search view, go to the next newer line that matches the search text |
-| `search-mark` |  | modal | `ctrl+t` | no | In the search view, mark the selected line of the game for a quote, or remove its mark |
+| `search-mark` |  | modal | `ctrl+t` | no | In the search view, mark or unmark a line for a quote, or drop a row of the review step |
 | `search-range` |  | modal | `ctrl+r` | no | In the search view, start a range of marks at the selected line, or keep the open range |
 | `search-quote-preview` |  | modal | `alt+enter`, `ctrl+enter` | no | In the search view, show the marked lines and what a quote of them sends, before it goes |
 

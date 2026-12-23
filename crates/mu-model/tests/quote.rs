@@ -4,7 +4,7 @@ mod support;
 
 use std::time::Duration;
 
-use mu_model::{Effect, FoundLine, Input, Level, QuotePlan};
+use mu_model::{Effect, FoundLine, Input, Level, QuoteEnds, QuotePlan};
 use mu_proto::{QuoteValues, World, WorldState};
 use proptest::prelude::*;
 use support::{ARIA, BRYN, Rig, send_of, sends_of};
@@ -72,7 +72,19 @@ fn lines(texts: &[&str]) -> Vec<FoundLine> {
 /// Gives the quote of `lines` for `world` with `prefix` to the core. If the core took it, the
 /// server takes each text, and each wait ends at once: the texts that the server got, in order.
 fn quoted(rig: &Rig, world: &str, lines: Vec<FoundLine>, prefix: &str) -> Option<Vec<String>> {
-    if !rig.core.quote(world.to_owned(), lines, prefix.to_owned()) {
+    quoted_with(rig, world, lines, prefix, &QuoteEnds::default())
+}
+
+/// As [`quoted`], with the header and the footer `ends`.
+fn quoted_with(
+    rig: &Rig,
+    world: &str,
+    lines: Vec<FoundLine>,
+    prefix: &str,
+    ends: &QuoteEnds,
+) -> Option<Vec<String>> {
+    let core = &rig.core;
+    if !core.quote(world.to_owned(), lines, prefix.to_owned(), ends.clone()) {
         return None;
     }
     let mut texts = Vec::new();
@@ -95,6 +107,27 @@ fn quoted(rig: &Rig, world: &str, lines: Vec<FoundLine>, prefix: &str) -> Option
 /// The texts of the quote of the lines `texts` of `alpha/aria` with `prefix`.
 fn quote(rig: &Rig, texts: &[&str], prefix: &str) -> Option<Vec<String>> {
     quoted(rig, ARIA, lines(texts), prefix)
+}
+
+/// No header and no footer.
+fn none() -> QuoteEnds {
+    QuoteEnds::default()
+}
+
+fn ends(header: &str, footer: &str) -> QuoteEnds {
+    QuoteEnds {
+        header: header.to_owned(),
+        footer: footer.to_owned(),
+    }
+}
+
+/// `values` with the header and the footer `ends` of the world.
+fn with_ends(values: QuoteValues, ends: QuoteEnds) -> QuoteValues {
+    QuoteValues {
+        header: ends.header,
+        footer: ends.footer,
+        ..values
+    }
 }
 
 fn owned(texts: &[&str]) -> Vec<String> {
@@ -276,9 +309,9 @@ fn the_count_of_the_lines() {
     let of = |world: &str, count: u64| (1..=count).map(|seq| game(world, seq, "x")).collect();
     let took = [
         rig.core
-            .quote(ARIA.to_owned(), of(ARIA, 1000), String::new()),
+            .quote(ARIA.to_owned(), of(ARIA, 1000), String::new(), none()),
         rig.core
-            .quote(BRYN.to_owned(), of(BRYN, 1001), String::new()),
+            .quote(BRYN.to_owned(), of(BRYN, 1001), String::new(), none()),
     ];
     let warning = warning(&rig);
     assert!(warning.contains("at most 1000 lines"), "{warning}");
@@ -289,8 +322,8 @@ fn the_count_of_the_lines() {
 fn the_prefix() {
     let rig = aria(None, None);
     let took = |world: &str, prefix: String| {
-        rig.core
-            .quote(world.to_owned(), vec![game(world, 1, "one")], prefix)
+        let lines = vec![game(world, 1, "one")];
+        rig.core.quote(world.to_owned(), lines, prefix, none())
     };
     assert_eq!(
         [
@@ -311,12 +344,110 @@ fn only_empty_lines() {
     assert_eq!(took, None);
 }
 
+// A quote can have a header and a footer
+
+#[test]
+fn a_header_and_a_footer_around_two_lines() {
+    let rig = aria(None, None);
+    let ends = ends("replay starts", "replay ends");
+    assert_eq!(
+        quoted_with(&rig, ARIA, lines(&["one", "two"]), "@emit ", &ends),
+        Some(owned(&[
+            "@emit replay starts",
+            "@emit one",
+            "@emit two",
+            "@emit replay ends"
+        ]))
+    );
+}
+
+#[test]
+fn a_header_with_groups() {
+    let rig = aria(Some("%r"), Some(limit(100)));
+    let ends = ends("replay starts", "");
+    assert_eq!(
+        quoted_with(&rig, ARIA, lines(&["one", "two"]), "", &ends),
+        Some(owned(&["replay starts", "one\ntwo"]))
+    );
+}
+
+#[test]
+fn a_header_that_is_longer_than_the_size_limit() {
+    let rig = aria(Some("%r"), Some(limit(10)));
+    let header = "x".repeat(30);
+    assert_eq!(
+        quoted_with(&rig, ARIA, lines(&["one"]), "", &ends(&header, "")),
+        Some(owned(&[&header, "one"]))
+    );
+}
+
+#[test]
+fn a_header_with_a_key_of_the_escape_table() {
+    let rig = aria(None, Some(values("", &[("%", "\\%")], 0, 0)));
+    assert_eq!(
+        quoted_with(&rig, ARIA, lines(&["5%"]), "", &ends("%chreplay", "")),
+        Some(owned(&["%chreplay", "5\\%"]))
+    );
+}
+
+#[test]
+fn the_header_of_the_world_and_a_quote_with_none() {
+    let of_world = with_ends(limit(0), ends("replay starts", ""));
+    let rig = aria(None, Some(of_world));
+    assert_eq!(quote(&rig, &["one"], ""), Some(owned(&["one"])));
+}
+
+// A header and a footer have limits
+
+#[test]
+fn the_edges_of_a_header_and_a_footer() {
+    type Place = fn(&str) -> QuoteEnds;
+    let places: [(&str, Place); 2] = [
+        ("header", |text| ends(text, "")),
+        ("footer", |text| ends("", text)),
+    ];
+    for (name, place) in places {
+        for (text, good) in [
+            ("é".repeat(256), true),
+            ("é".repeat(257), false),
+            ("a\t".to_owned(), false),
+        ] {
+            let rig = aria(None, None);
+            let took = quoted_with(&rig, ARIA, lines(&["one"]), "", &place(&text));
+            assert_eq!(took.is_some(), good, "{name} {text:?}");
+            if !good {
+                let warning = warning(&rig);
+                let named = format!("the {name} of a quote");
+                assert!(warning.contains(&named), "{text:?}: {warning}");
+            }
+        }
+    }
+}
+
+#[test]
+fn a_thousand_lines_with_a_header_and_a_footer() {
+    let rig = aria(None, None);
+    let lines = (1..=1000).map(|seq| game(ARIA, seq, "x")).collect();
+    let ends = ends("replay starts", "replay ends");
+    assert!(rig.core.quote(ARIA.to_owned(), lines, String::new(), ends));
+}
+
+#[test]
+fn only_empty_lines_between_a_header_and_a_footer() {
+    let rig = aria(None, None);
+    let ends = ends("replay starts", "replay ends");
+    let took = quoted_with(&rig, ARIA, lines(&[""]), "", &ends);
+    let warning = warning(&rig);
+    assert!(warning.contains("no line to send"), "{warning}");
+    assert_eq!(took, None);
+}
+
 // A quote says its counts before it goes
 
 /// The plan of the quote of the lines `texts` of `alpha/aria` with `prefix`.
 fn plan(rig: &Rig, texts: &[&str], prefix: &str) -> QuotePlan {
     rig.core
-        .quote_plan(ARIA.to_owned(), lines(texts), prefix.to_owned())
+        .quote_plan(ARIA.to_owned(), lines(texts), prefix.to_owned(), none())
 }
 
 fn plan_of(lines: u32, texts: u32, wait_ms: u32, prefix: &str) -> QuotePlan {
@@ -325,6 +456,7 @@ fn plan_of(lines: u32, texts: u32, wait_ms: u32, prefix: &str) -> QuotePlan {
         texts,
         wait_ms,
         prefix: prefix.to_owned(),
+        ends: none(),
     }
 }
 
@@ -333,6 +465,26 @@ fn the_plan_of_a_quote() {
     let rig = aria(Some("%r"), Some(values("@emit ", &[], 20, 500)));
     let plan = plan(&rig, &["aaaa", "bbbb", "cccc", ""], "@emit ");
     assert_eq!((plan, rig.take().0), (plan_of(3, 2, 500, "@emit "), vec![]));
+}
+
+#[test]
+fn the_plan_of_a_quote_with_a_header_and_a_footer() {
+    let ends = ends("replay starts", "replay ends");
+    let rig = aria(Some("%r"), Some(with_ends(limit(20), ends.clone())));
+    let lines = lines(&["aaaa", "bbbb", "cccc"]);
+    let prefix = "@emit ".to_owned();
+    let plan = rig
+        .core
+        .quote_plan(ARIA.to_owned(), lines, prefix, ends.clone());
+    assert_eq!((plan.lines, plan.texts, plan.ends), (5, 4, ends));
+}
+
+#[test]
+fn the_plan_without_the_header_of_the_world() {
+    let ends = ends("replay starts", "");
+    let rig = aria(None, Some(with_ends(limit(0), ends.clone())));
+    let plan = plan(&rig, &["one"], "");
+    assert_eq!((plan.lines, plan.texts, plan.ends), (1, 1, ends));
 }
 
 #[test]
@@ -358,9 +510,12 @@ fn a_world_with_the_wait_0() {
 #[test]
 fn the_texts_go_with_the_wait_of_the_world() {
     let rig = aria(None, Some(values("", &[], 0, 500)));
-    let took = rig
-        .core
-        .quote(ARIA.to_owned(), lines(&["one", "two"]), "@emit ".to_owned());
+    let took = rig.core.quote(
+        ARIA.to_owned(),
+        lines(&["one", "two"]),
+        "@emit ".to_owned(),
+        none(),
+    );
     let first = rig.take().0;
     rig.accept(&send_of(&first).expect("the send of the first text"));
     let after_answer = rig.take().0;
@@ -403,6 +558,8 @@ struct Case {
     line_break: Option<&'static str>,
     max_bytes: u32,
     prefix: &'static str,
+    /// The header and the footer.
+    ends: (&'static str, &'static str),
     escape: Vec<(char, &'static str)>,
     /// The lines in the order of the journal, each with whether it is blank. A line that is not
     /// blank ends with its number, so it holds a digit, and no blank line and no value of the
@@ -433,14 +590,28 @@ fn case() -> impl Strategy<Value = Case> {
         prop::sample::select(BREAKS.to_vec()),
         0..40u32,
         prop::sample::select(vec!["", "@emit ", "é "]),
+        // Each one can hold a key of the escape table, and be longer than the size limit.
+        (
+            prop::sample::select(vec![
+                "",
+                "-- % é --",
+                "a header longer than the size limit is",
+            ]),
+            prop::sample::select(vec![
+                "",
+                "-- \\ --",
+                "a footer longer than the size limit is",
+            ]),
+        ),
         prop::collection::btree_map(keys, replacements, 0..4),
         lines,
     )
         .prop_map(
-            |(line_break, max_bytes, prefix, escape, (lines, order))| Case {
+            |(line_break, max_bytes, prefix, ends, escape, (lines, order))| Case {
                 line_break,
                 max_bytes,
                 prefix,
+                ends,
                 escape: escape.into_iter().collect(),
                 lines: (0..)
                     .zip(lines)
@@ -484,13 +655,19 @@ impl Case {
         self.order.iter().map(line).collect()
     }
 
-    /// The plan of the quote, and the texts that the server got.
+    /// The plan of the quote with no header and no footer, and the texts that the server got.
     fn run(&self) -> (QuotePlan, Vec<String>) {
+        self.run_with(&none())
+    }
+
+    /// The plan of the quote with `ends`, and the texts that the server got.
+    fn run_with(&self, ends: &QuoteEnds) -> (QuotePlan, Vec<String>) {
         let rig = self.rig();
+        let prefix = self.prefix.to_owned();
         let plan = rig
             .core
-            .quote_plan(ARIA.to_owned(), self.given(), self.prefix.to_owned());
-        let texts = quoted(&rig, ARIA, self.given(), self.prefix);
+            .quote_plan(ARIA.to_owned(), self.given(), prefix, ends.clone());
+        let texts = quoted_with(&rig, ARIA, self.given(), self.prefix, ends);
         (plan, texts.unwrap_or_default())
     }
 
@@ -555,11 +732,23 @@ proptest! {
 
     #[test]
     fn the_plan_counts_the_texts_of_the_quote(case in case()) {
-        let (plan, texts) = case.run();
+        let (plan, texts) = case.run_with(&ends(case.ends.0, case.ends.1));
         let lines: usize = texts.iter().map(|text| case.parts(text).len()).sum();
         prop_assert_eq!(
             (plan.texts, plan.lines),
             (u32::try_from(texts.len()).expect("few texts"), u32::try_from(lines).expect("few lines"))
         );
+    }
+    #[test]
+    fn a_header_and_a_footer_change_no_other_text(case in case()) {
+        let (_, lines) = case.run();
+        let (_, texts) = case.run_with(&ends(case.ends.0, case.ends.1));
+        let end = |text: &str| (!text.is_empty()).then(|| format!("{}{text}", case.prefix));
+        let mut expected = lines;
+        if !expected.is_empty() {
+            expected.splice(0..0, end(case.ends.0));
+            expected.extend(end(case.ends.1));
+        }
+        prop_assert_eq!(texts, expected);
     }
 }

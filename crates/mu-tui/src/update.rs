@@ -8,7 +8,8 @@ use mu_config::KeyContext;
 use mu_config::layout::{BlockId, BlockKind};
 use mu_model::command;
 use mu_model::{
-    Change, Command, Front, Level, Owner, PaneKey, SearchKinds, SendMode, Sent, TabFront, Toward,
+    Change, Command, Front, Level, Owner, PaneKey, QuoteEnds, SearchKinds, SendMode, Sent,
+    TabFront, Toward,
 };
 use ratatui::layout::Size;
 use ratatui_textarea::{CursorMove, Input, Key, TextArea};
@@ -744,14 +745,23 @@ fn follow_search(model: &mut Model) {
     if let Some(warning) = view.take_warning() {
         model.say(Level::Warning, warning, false);
     }
-    if let Some((lines, prefix)) = quote {
-        // With no prefix of the view yet, the review step starts with the prefix of the world.
+    if let Some((lines, prefix, ends)) = quote {
         let core = model.core();
-        let of_world = |prefix: String| core.quote_plan(world.clone(), lines.clone(), prefix);
-        let plan = match prefix {
-            Some(prefix) => of_world(prefix),
-            None => of_world(of_world(String::new()).prefix),
+        let plan_of = |prefix: String, ends: QuoteEnds| {
+            core.quote_plan(world.clone(), lines.clone(), prefix, ends)
         };
+        let (prefix, ends) = match (prefix, ends) {
+            (Some(prefix), Some(ends)) => (prefix, ends),
+            // The review step starts with the values of the world.
+            (prefix, ends) => {
+                let of_world = plan_of(String::new(), QuoteEnds::default());
+                (
+                    prefix.unwrap_or(of_world.prefix),
+                    ends.unwrap_or(of_world.ends),
+                )
+            }
+        };
+        let plan = plan_of(prefix, ends);
         if let Some(view) = model.modal.as_mut().and_then(Modal::search_view_mut) {
             view.set_plan(plan);
         }
@@ -781,11 +791,11 @@ fn send_quote(model: &mut Model) {
     let Some(view) = model.modal.as_ref().and_then(Modal::search_view) else {
         return;
     };
-    let Some((lines, prefix)) = view.quote() else {
+    let Some((lines, prefix, ends)) = view.quote() else {
         return;
     };
     let world = view.world().to_owned();
-    let took = model.core().quote(world, lines, prefix);
+    let took = model.core().quote(world, lines, prefix, ends);
     if took {
         model.modal = None;
     }

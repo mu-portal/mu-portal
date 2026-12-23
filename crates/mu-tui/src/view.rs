@@ -548,7 +548,7 @@ fn draw_search(
         view,
         list,
         profile,
-        (styles.matched, marked, selected),
+        (styles.matched, styles.filter, marked, selected),
     );
     let row = padded(row);
     // The columns of `> ` and of the cursor.
@@ -569,7 +569,8 @@ fn draw_search(
 
 /// The lines of `view` in `list`: each line with the styles of its text and with its wrap, and
 /// the last row of them on the last row of `list`. The characters that match the search text take
-/// the style `matched`, added to the style of their cell. Each row of a marked line then takes the
+/// the style `matched`, added to the style of their cell. The header and the footer of a quote have
+/// the style `end`. Each row of a marked line then takes the
 /// style `marked`, and each row of the selected line the style `selected` on top. With no line,
 /// the last row holds [`SearchView::waits`].
 fn draw_found(
@@ -577,7 +578,7 @@ fn draw_found(
     view: &SearchView,
     list: Rect,
     profile: &Profile,
-    (matched, marked, selected): (Style, Style, Style),
+    (matched, end, marked, selected): (Style, Style, Style, Style),
 ) {
     let inner = padded(list);
     let shown = view.shown_rows(usize::from(inner.height));
@@ -594,6 +595,9 @@ fn draw_found(
     }
     for (row, y) in shown.iter().zip(top..) {
         let style_at = |offset: usize| {
+            if row.end {
+                return end;
+            }
             let byte = row.start + offset;
             let style = style_of(row.spans, byte);
             if row.matched.iter().any(|each| each.contains(&byte)) {

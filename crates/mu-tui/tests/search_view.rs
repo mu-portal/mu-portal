@@ -1835,12 +1835,30 @@ fn a_layer_sets_the_part() {
 /// Gives `app` the world `alpha/aria` in the state `connected`, with the line break `%r` and
 /// these quote values.
 fn quote_values(app: &mut Client, prefix: &str, max_bytes: u32, wait_ms: u32) {
-    let quote = QuoteValues {
+    list_quote(app, values(prefix, max_bytes, wait_ms));
+}
+
+fn values(prefix: &str, max_bytes: u32, wait_ms: u32) -> QuoteValues {
+    QuoteValues {
         prefix: prefix.to_owned(),
         max_bytes,
         wait_ms,
         ..Default::default()
-    };
+    }
+}
+
+/// Quote values with this header and this footer, and no wait.
+fn ends(header: &str, footer: &str) -> QuoteValues {
+    QuoteValues {
+        header: header.to_owned(),
+        footer: footer.to_owned(),
+        ..Default::default()
+    }
+}
+
+/// Gives `app` a list of the worlds with the connected world `alpha/aria` and its quote values
+/// `quote`.
+fn list_quote(app: &mut Client, quote: QuoteValues) {
     let world = World {
         state: WorldState::WORLD_STATE_CONNECTED.into(),
         line_break: Some("%r".to_owned()),
@@ -1858,17 +1876,70 @@ fn alt_enter(app: &mut Client, journal: &Journal) {
 /// The model of `alpha/aria` with these quote values, and the review step of a quote of each
 /// line of `texts`, which are the lines of the game.
 fn reviewed(texts: &[&str], prefix: &str, max_bytes: u32, wait_ms: u32) -> (Client, Journal) {
+    reviewed_with(texts, values(prefix, max_bytes, wait_ms))
+}
+
+/// As [`reviewed`], with the quote values `quote`.
+fn reviewed_with(texts: &[&str], quote: QuoteValues) -> (Client, Journal) {
     let journal = texts
         .iter()
         .fold(Journal::default(), |journal, text| journal.game(ARIA, text));
     let mut app = client();
-    quote_values(&mut app, prefix, max_bytes, wait_ms);
+    list_quote(&mut app, quote);
     ctrl(&mut app, &journal, 'f');
     ctrl(&mut app, &journal, 'r');
     keys(&mut app, &journal, KeyCode::Up, texts.len() - 1);
     alt_enter(&mut app, &journal);
     assert_eq!(title(&app), Some("Quote"));
     (app, journal)
+}
+
+/// Presses Enter in the review step. The server takes each text, and each wait ends at once.
+/// Gives the texts that went to `alpha/aria`, in order.
+fn sent_texts(app: &mut Client) -> Vec<String> {
+    let mut texts = Vec::new();
+    let mut effects = press(app, KeyCode::Enter, Modifiers::NONE);
+    while let [(world, text)] = sends_of(&effects)[..] {
+        assert_eq!(world, ARIA);
+        texts.push(text.to_owned());
+        let send = support::send_of(&effects);
+        effects = update(app, Msg::Reply(support::taken(&send)));
+        if let Some(Effect::PacedWait { world, run, .. }) = effects.first() {
+            let waited = Msg::PacedWait {
+                world: world.clone(),
+                run: *run,
+            };
+            effects = update(app, waited);
+        }
+    }
+    texts
+}
+
+/// The rows of the view with the style of the selection.
+fn selected_rows(app: &mut Client) -> Vec<String> {
+    let buffer = draw(app);
+    let area = box_of(app, &buffer);
+    (area.y + 1..area.bottom() - 2)
+        .filter(|y| {
+            let cell = &buffer[(area.x + 2, *y)];
+            cell.modifier.contains(Modifier::REVERSED)
+        })
+        .map(|y| support::row_of(&buffer, y, area.x + 2..area.right() - 2))
+        .collect()
+}
+
+/// Whether each cell of `text` has the color of `modal-filter` of the built-in theme.
+fn has_filter(app: &mut Client, text: &str) -> bool {
+    let cells = cells_of(app, text);
+    cells.iter().all(|cell| cell.fg == xterm(0x5c, 0x63, 0x70))
+}
+
+/// Asserts that the top row of the frame holds each text of `parts`.
+fn assert_top(app: &mut Client, parts: &[&str]) {
+    let top = top_row(app);
+    for part in parts {
+        assert!(top.contains(part), "{part}: {top}");
+    }
 }
 
 #[test]
@@ -2078,7 +2149,6 @@ fn the_keys_of_the_marks_in_the_review_step() {
     alt_enter(&mut app, &journal);
     assert_eq!(list_rows(&mut app), ["one", "two"]);
     let review = draw(&mut app);
-    ctrl(&mut app, &journal, 't');
     ctrl(&mut app, &journal, 'r');
     key(&mut app, &journal, KeyCode::Tab);
     ctrl(&mut app, &journal, 'p');
@@ -2137,6 +2207,213 @@ fn esc_in_the_review_step() {
     assert_eq!(selected(&app), Some("a dragon"));
     assert_eq!(search_row(&mut app), "> dragon");
     assert_eq!(marked(&mut app), Some(1));
+}
+
+// A drop in the review step.
+
+#[test]
+fn a_line_in_the_middle() {
+    let (mut app, journal) = reviewed(&["one", "two", "three"], "", 0, 0);
+    key(&mut app, &journal, KeyCode::Down);
+    ctrl(&mut app, &journal, 't');
+    assert_eq!(list_rows(&mut app), ["one", "three"]);
+    assert_top(&mut app, &["2 lines"]);
+    // The next newer line.
+    assert_eq!(selected(&app), Some("three"));
+
+    key(&mut app, &journal, KeyCode::Escape);
+    assert_eq!(marked(&mut app), Some(2));
+    key(&mut app, &journal, KeyCode::End);
+    assert_eq!(marked_rows(&mut app), ["one", "three"]);
+}
+
+#[test]
+fn the_dropped_line_does_not_go() {
+    let (mut app, journal) = reviewed(&["one", "two"], "", 0, 0);
+    ctrl(&mut app, &journal, 't');
+    assert_eq!(sent_texts(&mut app), ["two"]);
+}
+
+#[test]
+fn a_typed_prefix_stays_after_a_drop() {
+    let (mut app, journal) = reviewed(&["one", "two"], "", 0, 0);
+    typed(&mut app, &journal, "say ");
+    ctrl(&mut app, &journal, 't');
+    assert_eq!(search_row(&mut app), "> say");
+}
+
+#[test]
+fn another_key_for_the_drop() {
+    let (mut app, journal) = reviewed(&["one", "two"], "", 0, 0);
+    bind_keys(&mut app, &[(KeyContext::Modal, &[("f3", "search-mark")])]);
+    key(&mut app, &journal, KeyCode::Function(3));
+    assert_eq!(list_rows(&mut app), ["two"]);
+}
+
+#[test]
+fn the_newest_line() {
+    let (mut app, journal) = reviewed(&["one", "two"], "", 0, 0);
+    key(&mut app, &journal, KeyCode::Down);
+    ctrl(&mut app, &journal, 't');
+    assert_eq!(list_rows(&mut app), ["one"]);
+    assert_eq!(selected_rows(&mut app), ["one"]);
+}
+
+#[test]
+fn the_newest_line_with_a_footer() {
+    let (mut app, journal) = reviewed_with(&["one", "two"], ends("", "replay ends"));
+    key(&mut app, &journal, KeyCode::Down);
+    ctrl(&mut app, &journal, 't');
+    assert_eq!(list_rows(&mut app), ["one", "replay ends"]);
+    assert_eq!(selected_rows(&mut app), ["one"]);
+}
+
+#[test]
+fn a_drop_of_the_header_and_of_the_footer() {
+    let quote = ends("replay starts", "replay ends");
+    let (mut app, journal) = reviewed_with(&["one", "two"], quote);
+    key(&mut app, &journal, KeyCode::Up);
+    ctrl(&mut app, &journal, 't');
+    assert_eq!(selected_rows(&mut app), ["one"]);
+    keys(&mut app, &journal, KeyCode::Down, 2);
+    ctrl(&mut app, &journal, 't');
+    assert_eq!(selected_rows(&mut app), ["two"]);
+    assert_eq!(list_rows(&mut app), ["one", "two"]);
+}
+
+#[test]
+fn each_drop_selects_a_marked_line_or_closes_the_review_step() {
+    let texts = ["one", "two", "three"];
+    for (header, footer) in [("", ""), ("head", ""), ("", "foot"), ("head", "foot")] {
+        let rows = texts.len() + usize::from(!header.is_empty()) + usize::from(!footer.is_empty());
+        for start in 0..rows {
+            let (mut app, journal) = reviewed_with(&texts, ends(header, footer));
+            key(&mut app, &journal, KeyCode::Home);
+            keys(&mut app, &journal, KeyCode::Down, start);
+            while title(&app) == Some("Quote") {
+                let before = list_rows(&mut app).len();
+                ctrl(&mut app, &journal, 't');
+                let case = format!("{header:?} {footer:?} from {start}");
+                assert!(selected(&app).is_some(), "{case}");
+                if title(&app) == Some("Quote") {
+                    assert_eq!(list_rows(&mut app).len(), before - 1, "{case}");
+                }
+            }
+            assert_eq!(marked(&mut app), None);
+        }
+    }
+}
+
+#[test]
+fn the_last_line() {
+    let journal = Journal::default().game(ARIA, "one").game(ARIA, "two");
+    let mut app = opened(&journal);
+    ctrl(&mut app, &journal, 't');
+    alt_enter(&mut app, &journal);
+    ctrl(&mut app, &journal, 't');
+    assert_eq!((title(&app), selected(&app)), (Some("Search"), Some("two")));
+    assert_eq!(list_rows(&mut app), ["one", "two"]);
+    assert_eq!(marked(&mut app), None);
+}
+
+#[test]
+fn only_an_empty_line_is_left() {
+    let (mut app, journal) = reviewed_with(&["one", ""], ends("replay starts", ""));
+    ctrl(&mut app, &journal, 't');
+    assert_top(&mut app, &["Quote", "0 lines", "0 sends"]);
+    assert_eq!(sent_texts(&mut app), [] as [&str; 0]);
+    key(&mut app, &journal, KeyCode::Escape);
+    assert!(warned_after_close(&mut app, &journal, "no line to send"));
+}
+
+#[test]
+fn the_last_line_with_a_header_and_a_footer() {
+    let (mut app, journal) = reviewed_with(&["one"], ends("replay starts", "replay ends"));
+    ctrl(&mut app, &journal, 't');
+    assert_eq!(title(&app), Some("Search"));
+    assert_eq!(marked(&mut app), None);
+}
+
+// The header and the footer in the review step.
+
+#[test]
+fn a_header_and_a_footer() {
+    let quote = ends("replay starts", "replay ends");
+    let (mut app, journal) = reviewed_with(&["one", "two"], quote);
+    assert_eq!(
+        list_rows(&mut app),
+        ["replay starts", "one", "two", "replay ends"]
+    );
+    assert!(has_filter(&mut app, "replay starts"));
+    assert!(has_filter(&mut app, "replay ends"));
+    assert!(!has_filter(&mut app, "two"));
+    assert_top(&mut app, &["4 lines", "4 sends"]);
+
+    // The oldest line is selected, and the header is above it.
+    assert_eq!(selected_rows(&mut app), ["one"]);
+    key(&mut app, &journal, KeyCode::Up);
+    assert_eq!(selected_rows(&mut app), ["replay starts"]);
+}
+
+#[test]
+fn a_long_header() {
+    let header = "h".repeat(256);
+    let (mut app, _) = reviewed_with(&["one"], ends(&header, ""));
+    let rows = list_rows(&mut app);
+    let (line, above) = rows.split_last().expect("the row of `one`");
+    assert_eq!((line.as_str(), above.concat()), ("one", header));
+    let buffer = draw(&mut app);
+    let first = row_with(&buffer, "hhh");
+    for (y, row) in (first..).zip(above) {
+        let styled = |x: u16| buffer[(x, y)].fg == xterm(0x5c, 0x63, 0x70);
+        assert!(columns_of(&buffer, y, row).all(styled), "{row}");
+    }
+    assert_eq!(selected_rows(&mut app), ["one"]);
+}
+
+#[test]
+fn only_a_footer() {
+    let (mut app, _) = reviewed_with(&["one"], ends("", "replay ends"));
+    assert_eq!(list_rows(&mut app), ["one", "replay ends"]);
+}
+
+#[test]
+fn a_quote_with_a_header_and_a_footer() {
+    let quote = QuoteValues {
+        prefix: "@emit ".to_owned(),
+        ..ends("replay starts", "replay ends")
+    };
+    let (mut app, _) = reviewed_with(&["one"], quote);
+    assert_eq!(
+        sent_texts(&mut app),
+        ["@emit replay starts", "@emit one", "@emit replay ends"]
+    );
+}
+
+#[test]
+fn a_quote_with_no_header() {
+    let (mut app, journal) = reviewed_with(&["one"], ends("replay starts", ""));
+    key(&mut app, &journal, KeyCode::Up);
+    ctrl(&mut app, &journal, 't');
+    assert_eq!(sent_texts(&mut app), ["one"]);
+}
+
+#[test]
+fn a_dropped_header_comes_back() {
+    let (mut app, journal) = reviewed_with(&["one"], ends("replay starts", ""));
+    key(&mut app, &journal, KeyCode::Up);
+    ctrl(&mut app, &journal, 't');
+    assert_eq!(list_rows(&mut app), ["one"]);
+    key(&mut app, &journal, KeyCode::Escape);
+    alt_enter(&mut app, &journal);
+    assert_eq!(list_rows(&mut app), ["replay starts", "one"]);
+}
+
+#[test]
+fn the_configuration_changes_during_the_review_step() {
+    let (mut app, _) = reviewed_with(&["one"], ends("replay starts", ""));
+    list_quote(&mut app, ends("other text", "other text"));
+    assert_eq!(sent_texts(&mut app), ["replay starts", "one"]);
 }
 
 #[test]

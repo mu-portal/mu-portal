@@ -460,7 +460,7 @@ pub static ENTRIES: &[Entry] = &[
     plain(
         Group::Search,
         "search-mark",
-        "in the search view, mark the selected line of the game for a quote, or remove its mark",
+        "in the search view, mark or unmark a line for a quote, or drop a row of the review step",
         false,
         Action::SearchMark,
     ),

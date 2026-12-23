@@ -5,14 +5,12 @@
 use std::collections::BTreeMap;
 
 use mu_config::ansi::plain;
+use mu_config::{QUOTE_END_MAX, QUOTE_PREFIX_MAX, QuoteTextError, check_quote_text};
 
-use crate::edge::FoundLine;
+use crate::edge::{FoundLine, QuoteEnds};
 
 /// The most lines of one quote.
 const LINES_MAX: usize = 1000;
-
-/// The most characters of the prefix of a quote.
-const PREFIX_MAX: usize = 64;
 
 /// The wait between two texts of a quote, for a world whose server gave no quote values.
 const DEFAULT_WAIT_MS: u32 = 1000;
@@ -28,6 +26,8 @@ pub(crate) struct QuoteValues {
     max_bytes: u32,
     /// The wait between two texts, in milliseconds.
     wait_ms: u32,
+    /// The header and the footer that the review step shows at first.
+    ends: QuoteEnds,
 }
 
 impl Default for QuoteValues {
@@ -38,6 +38,7 @@ impl Default for QuoteValues {
             escape: BTreeMap::new(),
             max_bytes: 0,
             wait_ms: DEFAULT_WAIT_MS,
+            ends: QuoteEnds::default(),
         }
     }
 }
@@ -60,12 +61,21 @@ impl QuoteValues {
             escape: escape.collect(),
             max_bytes: listed.max_bytes,
             wait_ms: listed.wait_ms,
+            ends: QuoteEnds {
+                header: listed.header.clone(),
+                footer: listed.footer.clone(),
+            },
         }
     }
 
     /// The prefix of the world.
     pub(crate) fn prefix(&self) -> &str {
         &self.prefix
+    }
+
+    /// The header and the footer of the world.
+    pub(crate) const fn ends(&self) -> &QuoteEnds {
+        &self.ends
     }
 
     /// The wait between two texts, in milliseconds.
@@ -95,10 +105,12 @@ pub(crate) enum Refusal {
     OtherWorld(String),
     /// The quote has this count of lines, which is too high.
     Lines(usize),
-    /// The prefix has this count of characters, which is too high.
-    PrefixLength(usize),
-    /// The prefix holds a control character.
-    PrefixControl,
+    /// The text around the lines of this name, such as `prefix`, breaks a rule.
+    Text {
+        name: &'static str,
+        most: usize,
+        error: QuoteTextError,
+    },
     /// No line holds a character other than white space.
     NoLine,
 }
@@ -112,10 +124,14 @@ impl Refusal {
             Self::Lines(count) => {
                 format!("a quote takes at most {LINES_MAX} lines, and this one has {count}")
             }
-            Self::PrefixLength(count) => format!(
-                "the prefix of a quote has at most {PREFIX_MAX} characters, and this one has {count}"
-            ),
-            Self::PrefixControl => "the prefix of a quote takes no control character".to_owned(),
+            Self::Text { name, most, error } => match error {
+                QuoteTextError::Long(count) => format!(
+                    "the {name} of a quote has at most {most} characters, and this one has {count}"
+                ),
+                QuoteTextError::Control => {
+                    format!("the {name} of a quote takes no control character")
+                }
+            },
             Self::NoLine => "no line to send".to_owned(),
         }
     }
@@ -132,7 +148,7 @@ pub(crate) struct Quote {
 }
 
 /// The quote of `lines` for `world`, whose quote values are `values` and whose line break is
-/// `line_break`, with `prefix` before each text.
+/// `line_break`, with `prefix` before each text and `ends` around the lines.
 ///
 /// The lines go in the order of their sequence numbers, each one time. A line is blank if its
 /// text holds no character other than white space, before the escape. With `max_bytes` 0 or no
@@ -140,12 +156,16 @@ pub(crate) struct Quote {
 /// takes the next line while the prefix, its lines and the line break of the world for each line
 /// feed are at most `max_bytes` bytes. A group never starts or ends with a blank line, and a line
 /// that is too long goes alone.
+///
+/// The header is the first text and the footer the last one. They join no group, and the escape
+/// table does not change them.
 pub(crate) fn quote(
     world: &str,
     lines: &[FoundLine],
     values: &QuoteValues,
     line_break: Option<&str>,
     prefix: &str,
+    ends: &QuoteEnds,
 ) -> Result<Quote, Refusal> {
     if lines.iter().any(|line| line.sent) {
         return Err(Refusal::SentLine);
@@ -156,12 +176,13 @@ pub(crate) fn quote(
     if lines.len() > LINES_MAX {
         return Err(Refusal::Lines(lines.len()));
     }
-    let characters = prefix.chars().count();
-    if characters > PREFIX_MAX {
-        return Err(Refusal::PrefixLength(characters));
-    }
-    if prefix.chars().any(char::is_control) {
-        return Err(Refusal::PrefixControl);
+    let QuoteEnds { header, footer } = ends;
+    for (name, text, most) in [
+        ("prefix", prefix, QUOTE_PREFIX_MAX),
+        ("header", header, QUOTE_END_MAX),
+        ("footer", footer, QUOTE_END_MAX),
+    ] {
+        check_quote_text(text, most).map_err(|error| Refusal::Text { name, most, error })?;
     }
 
     let mut ordered: Vec<&FoundLine> = lines.iter().collect();
@@ -182,7 +203,7 @@ pub(crate) fn quote(
     }
 
     let max_bytes = usize::try_from(values.max_bytes).unwrap_or(usize::MAX);
-    let groups = match line_break.filter(|text| !text.is_empty()) {
+    let mut groups = match line_break.filter(|text| !text.is_empty()) {
         Some(line_break) if max_bytes > 0 => {
             groups(&escaped, prefix.len(), line_break.len(), max_bytes)
         }
@@ -191,6 +212,12 @@ pub(crate) fn quote(
             alone.map(|(text, _)| vec![text.as_str()]).collect()
         }
     };
+    if !header.is_empty() {
+        groups.insert(0, vec![header]);
+    }
+    if !footer.is_empty() {
+        groups.push(vec![footer]);
+    }
     Ok(Quote {
         lines: groups.iter().map(Vec::len).sum(),
         texts: groups
