@@ -66,9 +66,27 @@ The file stands beside the journal, and not inside it. The journal has a chain o
 
 - A person who reads for more than 10 minutes and touches nothing gets marks on the other clients. The next key clears them.
 - A terminal that reports no focus counts as a window with the focus. In tmux, the option `focus-events` must be on.
+- Rex on macOS reports no focus when the person changes to another session of Rex. The client then counts new lines as seen until the idle time ends.
 - A tab of persons counts no line as seen, because it shows only a part of its stream. The tab `all` does.
 - A line that the layout hides counts as seen when the person sees a later line of the same stream.
 - A crash of the server can lose the last second. The clients report their positions again when they reconnect.
+
+## What a person tried by hand
+
+The tests run on one machine and send the bytes of a focus report. So the finished program also ran on two Macs in Rex 1.0.2, with a server, a journal and two small games of its own. One Mac ran the server and the client `desk`. The other one was paired as `laptop` over iroh.
+
+| Step | Result |
+|---|---|
+| A new line in a world that no client showed | Both clients marked the world |
+| The laptop opened that world | The mark on `desk` was gone about one second later |
+| Another tab of Rex had the focus on the Mac of `desk` | A new line stayed unseen, and the return to the tab cleared its mark |
+| The owner left the tab of `desk` two times | New lines stayed unseen each time, and the return cleared the mark |
+| Nobody used `desk` for ten minutes, and its tab kept the focus | A new line stayed unseen, and the next key cleared its mark |
+| `idle-minutes` of one device changed to 30 and back to 1, each time with `mu config reload` | The client that ran took each new value |
+| `mu device forget` with a pattern | It named both devices, asked, and removed them |
+| `mu device revoke laptop` | The laptop left the list, and its client told that the server does not accept it |
+
+The trial also found the gap of Rex on macOS that [Cost](#cost) names. Nobody tried tmux or another terminal.
 
 ## Source
 

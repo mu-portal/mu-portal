@@ -221,6 +221,8 @@ A terminal that does not report its focus counts as a window with the focus. tmu
 set -g focus-events on
 ```
 
+Rex on macOS reports a change to another tab or app, but not a change to another session of Rex. After such a change, new lines count as seen until the idle time ends. A smaller `idle-minutes` makes that time shorter.
+
 Some cases can surprise you:
 
 - If you visit a world and no pane shows the unseen line, the `*` goes on this client only. Your other devices keep it, and so does this client after a restart.

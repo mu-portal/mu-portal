@@ -301,7 +301,7 @@ The server and each client must have the same build, as with each change of the 
 - A line that the layout of the client hides counts as seen when the person sees a later line of the same stream. The core cannot tell a line that a person hid from one that they did not notice.
 - A pane that comes back to its newest row counts each line above it as seen, also those that scrolled past. Each marker of a chat works in this way.
 - A person who sits in front of the window and touches nothing for the idle time. The next key counts the lines.
-- A terminal that reports its focus wrongly, and tmux without `focus-events`.
+- A terminal that reports its focus wrongly, and tmux without `focus-events`. Rex on macOS reports nothing when the person changes to another session of Rex, so only the idle rule ends the counting there.
 - A tab of persons counts nothing. A tab of `all` or a visit clears the mark.
 - More than 256 sets of streams in one world on one client. The oldest set goes, and its mark goes with it.
 - More than 256 streams in one world. The later streams have no position, so each client keeps its own mark for them.
@@ -310,4 +310,4 @@ The server and each client must have the same build, as with each change of the 
 - A crash can lose the last second. The clients report each position again when they reconnect.
 - A client that connects a moment after another one read a line can show the mark for up to two seconds.
 - `mu doctor` does not name the file. The warning of the server does.
-- Two real machines, a real terminal that reports its focus, and tmux have no test. The task 7.1 tries them by hand.
+- Two real machines and a real terminal that reports its focus have no test. The task 7.1 tries them by hand, with Rex. Nobody tries tmux.
