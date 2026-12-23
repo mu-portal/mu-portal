@@ -11,10 +11,11 @@ The site of the project has the address `https://mu-portal.org`. One site holds 
 
 - GitHub Pages hosts the site. A workflow builds the site from `main` and publishes it after each merge.
 - The address uses a domain of the project, and the DNS of the domain is at Cloudflare.
+- The project also has the domain `muportal.org`, for a visitor who types the name with no hyphen. A rule at Cloudflare sends each request for that domain to `mu-portal.org`.
 - The site goes public before the project publishes a signed binary. Until then, the install page says how to build `mu` from the source, and the project announces nothing.
-- The owner of the project registers the domain, sets the DNS records and turns GitHub Pages on.
+- The owner of the project registers the domains, sets the DNS records and turns GitHub Pages on.
 
-This page states the target. Today, the configuration of the site holds the address. The owner did not register the domain yet, and no workflow publishes the site yet. The install page and the landing page with the recording do not exist yet.
+This page states the target. Today, the configuration of the site holds the address, and the owner registered both domains. No DNS record points to the site yet, no rule sends `muportal.org` to it yet, and no workflow publishes the site yet. The install page and the landing page with the recording do not exist yet.
 
 ## Reason
 
@@ -44,7 +45,7 @@ A visitor who can build a Rust program can use `mu` today, so the site does not 
 - GitHub Pages gives no preview for a pull request. A reviewer builds the site on a local machine.
 - GitHub Pages sets no headers of the project, and it does not count the visitors.
 - GitHub Pages limits the size of a site and its traffic in a month. The documentation of GitHub gives the numbers. The recordings of the site are short, so the files are small.
-- The domain has a yearly fee, and a lapsed domain can go to another person. So its renewal stays automatic.
+- Each domain has a yearly fee, and a lapsed domain can go to another person. So the renewal of each domain stays automatic.
 - The address is in each link from outside, in the sitemap and in the social picture. A change of the address breaks those links.
 
 ## Source
