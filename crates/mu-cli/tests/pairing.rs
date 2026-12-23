@@ -660,6 +660,35 @@ async fn a_relay_that_is_no_https_url_stops_the_start() {
     fails_naming(&output, &["iroh.relays"]);
 }
 
+#[tokio::test]
+async fn a_link_of_a_server_on_the_loopback_address() {
+    let server = host()
+        .env("MU_IROH_SOCKETS", Some("loopback"))
+        .start()
+        .await;
+    let (_pair, link) = open_pairing(&server, &[]).await;
+    let link = Link::parse(&link.into()).unwrap();
+    let addresses = link.reach.addresses;
+    assert!(!addresses.is_empty());
+    assert!(
+        addresses.iter().all(|address| address.ip().is_loopback()),
+        "{addresses:?}"
+    );
+}
+
+#[tokio::test]
+async fn other_sockets_stop_the_start() {
+    let output = host().env("MU_IROH_SOCKETS", Some("every")).output().await;
+    fails_naming(&output, &["MU_IROH_SOCKETS"]);
+}
+
+#[test]
+fn the_help_of_the_server_hides_the_sockets() {
+    let help = stdout(&mu(&["server", "--help"]));
+    assert!(help.contains("Usage"), "{help}");
+    assert!(!help.contains("MU_IROH_SOCKETS"), "{help}");
+}
+
 /// `bytes` raw and as text: hex, base32 and base64, and the form of `Debug`.
 fn forms(bytes: &[u8]) -> Vec<Vec<u8>> {
     let base32 = BASE32_NOPAD.encode(bytes);

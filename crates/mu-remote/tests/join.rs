@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use iroh::SecretKey;
 use mu_config::DeviceName;
-use mu_identity::endpoint;
+use mu_identity::endpoint::{self, Sockets};
 use mu_identity::key::PrivateKey;
 use mu_identity::link::Link;
 use mu_identity::message::{self, FromDevice, FromServer};
@@ -21,7 +21,7 @@ const WAIT: Duration = Duration::from_secs(30);
 #[tokio::test]
 async fn a_pairing_that_ends_during_the_question_for_a_name() {
     let relays = Relays::Named(Vec::new());
-    let server = endpoint::serve(&SecretKey::generate(), &relays, None)
+    let server = endpoint::serve(&SecretKey::generate(), &relays, None, Sockets::Loopback)
         .await
         .unwrap();
     endpoint::reachable(&server, &relays).await;

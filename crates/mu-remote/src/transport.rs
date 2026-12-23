@@ -16,7 +16,7 @@ use iroh::endpoint::{Connection, RecvStream, SendStream};
 use iroh::{Endpoint, RelayUrl};
 use mu_client::{ApiStream, ApiTransport, NotAccepted, OpenError};
 use mu_config::DeviceName;
-use mu_identity::endpoint::{self, ALPN, Close, StartError};
+use mu_identity::endpoint::{self, ALPN, Close, Sockets, StartError};
 use mu_identity::key::KeyHash;
 use mu_identity::message::{self, Hello};
 use mu_identity::relays::Reach;
@@ -56,6 +56,7 @@ struct Shared {
 struct Dialer {
     endpoint: Endpoint,
     relays: BTreeSet<RelayUrl>,
+    sockets: Sockets,
 }
 
 /// Why an open failed.
@@ -210,11 +211,15 @@ impl Shared {
         Ok((stream, hello.reach))
     }
 
-    /// The endpoint for `reach`. It starts one if none runs with the relays of `reach`.
+    /// The endpoint for `reach`. It starts one if none runs with the relays and the sockets of
+    /// `reach`.
     async fn endpoint(&self, reach: &Reach) -> Result<Endpoint, StartError> {
-        let relays = reach.tried_relays();
+        let (relays, sockets) = (reach.tried_relays(), reach.sockets());
         let mut dialer = self.dialer.lock().await;
-        if let Some(running) = dialer.as_ref().filter(|running| running.relays == relays) {
+        if let Some(running) = dialer
+            .as_ref()
+            .filter(|running| running.relays == relays && running.sockets == sockets)
+        {
             return Ok(running.endpoint.clone());
         }
         if let Some(old) = dialer.take() {
@@ -224,6 +229,7 @@ impl Shared {
         *dialer = Some(Dialer {
             endpoint: endpoint.clone(),
             relays,
+            sockets,
         });
         Ok(endpoint)
     }
@@ -362,5 +368,34 @@ mod tests {
         assert_eq!(same.id(), endpoint.id());
         transport.close().await;
         assert!(endpoint.is_closed());
+    }
+
+    #[tokio::test]
+    async fn a_server_that_gets_an_address_of_the_network() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = PairingFile::open_or_create(&dir.path().join("mu/pairing.db")).unwrap();
+        let local = Reach {
+            endpoint: iroh::SecretKey::generate().public(),
+            choice: RelayChoice::Named,
+            relays: Vec::new(),
+            addresses: vec!["127.0.0.1:9".parse().unwrap()],
+        };
+        let server = JoinedServer {
+            name: DeviceName::new("desk").unwrap(),
+            key: PrivateKey::generate().unwrap().public().hash(),
+            reach: local.clone(),
+        };
+        let transport = RemoteTransport::new(&file, server, Duration::from_secs(5)).unwrap();
+        let first = transport.0.endpoint(&local).await.unwrap();
+        let mut wide = local;
+        wide.addresses.push("192.0.2.1:9".parse().unwrap());
+        let second = transport.0.endpoint(&wide).await.unwrap();
+        assert!(first.is_closed());
+        let sockets = second.bound_sockets();
+        assert!(
+            sockets.iter().any(|socket| socket.ip().is_unspecified()),
+            "{sockets:?}"
+        );
+        transport.close().await;
     }
 }

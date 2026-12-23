@@ -14,6 +14,7 @@ use clap::{Args, ValueEnum};
 use mu_core::world::{DirSnapshot, built_in_names};
 use mu_core::{LineBreak, Reconnect, ResolvedWorld, SecretRef, WorldId, load_password};
 use mu_fake_server::FakeTransport;
+use mu_identity::endpoint::Sockets;
 use mu_identity::relays::Relays;
 use mu_server::devices::Devices;
 use mu_server::migrate::STEPS;
@@ -345,6 +346,7 @@ fn load(
         snapshot,
         secrets,
         checked.relays,
+        checked.sockets,
     )
 }
 
@@ -392,6 +394,7 @@ fn load_worlds(
     snapshot: DirSnapshot,
     secrets: Arc<SecretRouter>,
     relays: Option<Relays>,
+    sockets: Sockets,
 ) -> Result<Loaded, String> {
     // The worlds resolve in `open`, before the socket opens, so a bad world file stops the
     // start before the server serves. A journal file opens before them.
@@ -436,9 +439,11 @@ fn load_worlds(
             if std::env::var_os(RESTART_ENV).is_some() && journal.last() > mu_core::Seq(0) {
                 wait_for_restore = false;
             }
-            builder = builder
-                .journal(journal)
-                .devices(Devices::new(Some(device_file(&path)), relays));
+            builder = builder.journal(journal).devices(Devices::new(
+                Some(device_file(&path)),
+                relays,
+                sockets,
+            ));
         }
         None => {}
     }

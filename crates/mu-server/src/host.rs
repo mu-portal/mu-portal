@@ -14,6 +14,7 @@ use mu_core::{
     Handler, Journal, Quote, ResolvedWorld, Secret, SecretSource, SecretStore, TcpTransport,
     TelnetFramer, TelnetSettings, Transport, WorldId, WorldSetup,
 };
+use mu_identity::endpoint::Sockets;
 use thiserror::Error;
 
 use crate::control::{Control, Ending};
@@ -152,7 +153,7 @@ impl HostBuilder {
             script_watch: false,
             wait_for_restore: false,
             picture_file: None,
-            devices: Devices::new(None, None),
+            devices: Devices::new(None, None, Sockets::default()),
             steps: &[],
         }
     }
