@@ -320,7 +320,7 @@ started=
 # The server verbs do not read MU_SOCKET, and variables such as MU_JOURNAL_FILE win over the home
 # directory. So each call gets an empty environment, and each server verb names its socket.
 alone() {
-  env -i HOME="$work/home" PATH="$PATH" "$work/$name/mu" "$@"
+  env -i HOME="$work/home" PATH="$PATH" "$work/archive/$name/mu" "$@"
 }
 socket="unix://$work/s.sock"
 clean_up() {
@@ -328,14 +328,14 @@ clean_up() {
   rm -rf "$work"
 }
 trap clean_up EXIT
-mkdir "$work/home" "$work/config"
+mkdir "$work/home" "$work/config" "$work/archive"
 
-tar -xzf "target/distrib/$name.tar.gz" -C "$work"
-files="$(cd "$work" && find "$name" ! -type d | LC_ALL=C sort)"
-[ "$files" = "$name/CHANGELOG.md
-$name/LICENSE
-$name/README.md
-$name/mu" ] || refuse "The archive holds other files: $files"
+tar -xzf "target/distrib/$name.tar.gz" -C "$work/archive"
+files="$(cd "$work/archive" && find . ! -type d | LC_ALL=C sort)"
+[ "$files" = "./$name/CHANGELOG.md
+./$name/LICENSE
+./$name/README.md
+./$name/mu" ] || refuse "The archive holds other files: $files"
 
 facts="$(alone version --verbose)"
 fact() {
@@ -358,7 +358,7 @@ esac
 
 case "$RELEASE_TARGET" in
   *-linux-*)
-    headers="$(readelf --program-headers --wide "$work/$name/mu")"
+    headers="$(readelf --program-headers --wide "$work/archive/$name/mu")"
     case "$headers" in
       *INTERP*) refuse "mu is not static: it names a program interpreter" ;;
     esac

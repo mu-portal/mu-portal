@@ -309,10 +309,10 @@ impl Archive {
         self.tools.path().join("target/distrib").join(self.name())
     }
 
-    /// Packs the archive and writes its checksum.
+    /// Packs the archive, with each file beside its directory, and writes its checksum.
     fn pack(self) -> Self {
         let script = format!(
-            "tar -czf {0}.tar.gz {0} && shasum -a 256 -b {0}.tar.gz > {0}.tar.gz.sha256",
+            "tar -czf {0}.tar.gz * && shasum -a 256 -b {0}.tar.gz > {0}.tar.gz.sha256",
             self.name()
         );
         // With this variable, the tar of macOS adds no file for the attributes of a file.
@@ -378,6 +378,10 @@ fn a_bad_archive() {
     let more = Archive::good(MACOS);
     fs::write(more.content().join("install.sh"), "").expect("a file");
     fails_naming(&more.pack().verify(&[]), &["other files", "install.sh"]);
+
+    let beside = Archive::good(MACOS);
+    fs::write(beside.content().with_file_name("install.sh"), "").expect("a file");
+    fails_naming(&beside.pack().verify(&[]), &["other files", "install.sh"]);
 }
 
 #[test]
