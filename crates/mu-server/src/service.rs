@@ -366,8 +366,8 @@ pub fn client_config(
         statusline_left: config.statusline_left,
         statusline_right: config.statusline_right,
         seen: proto::SeenRules {
-            idle_minutes: config.idle_minutes.get().into(),
-            terminal_focus: config.terminal_focus,
+            idle_minutes: config.seen.idle_minutes.get().into(),
+            terminal_focus: config.seen.terminal_focus,
             ..Default::default()
         }
         .into(),

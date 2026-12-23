@@ -311,14 +311,42 @@ pub struct Seen {
     pub terminal_focus: Option<bool>,
 }
 
-/// The value of `terminal-focus` that no layer sets.
-pub const TERMINAL_FOCUS_DEFAULT: bool = true;
+impl Seen {
+    /// The rules of the table, with the default for each field that no layer sets.
+    #[must_use]
+    pub fn rules(&self) -> SeenRules {
+        let default = SeenRules::default();
+        SeenRules {
+            idle_minutes: self.idle_minutes.unwrap_or(default.idle_minutes),
+            terminal_focus: self.terminal_focus.unwrap_or(default.terminal_focus),
+        }
+    }
+}
+
+/// When a line on the screen of a client counts as seen.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SeenRules {
+    /// How long after its last use the client counts a line as seen.
+    pub idle_minutes: IdleMinutes,
+    /// Whether a line counts only while the window has the focus.
+    pub terminal_focus: bool,
+}
+
+impl Default for SeenRules {
+    fn default() -> Self {
+        Self {
+            idle_minutes: IdleMinutes::default(),
+            terminal_focus: true,
+        }
+    }
+}
 
 impl ClientLayer {
     /// The built-in values: each field of [`FIELD_PATHS`] set, the built-in theme, and no
     /// binding.
     #[must_use]
     pub fn defaults() -> Self {
+        let seen = SeenRules::default();
         Self {
             echo: Some(Echo::default()),
             layout: Some(DEFAULT_LAYOUT.to_owned()),
@@ -330,8 +358,8 @@ impl ClientLayer {
                 right: Some(names(&Segment::RIGHT_DEFAULT)),
             }),
             seen: Some(Seen {
-                idle_minutes: Some(IdleMinutes::default()),
-                terminal_focus: Some(TERMINAL_FOCUS_DEFAULT),
+                idle_minutes: Some(seen.idle_minutes),
+                terminal_focus: Some(seen.terminal_focus),
             }),
             keys: None,
             world_layouts: None,

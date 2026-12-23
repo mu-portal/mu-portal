@@ -6,7 +6,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use futures::{FutureExt as _, Stream, StreamExt as _};
-use mu_client::{ClientEvent, PortalClient};
+use mu_client::{ClientEvent, PortalClient, PresenceState};
 use mu_config::Kind;
 use mu_proto::GetClientConfigResponse;
 
@@ -102,6 +102,12 @@ impl Port {
     #[must_use]
     pub fn next_end(&self) -> Option<i64> {
         self.shared.state().next_end()
+    }
+
+    /// What the client tells the server about its use.
+    #[must_use]
+    pub fn presence(&self) -> PresenceState {
+        self.shared.state().presence()
     }
 
     /// The notices whose lines come back after a Reset of the journal, oldest first. [`drive`] does

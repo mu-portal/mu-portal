@@ -312,6 +312,11 @@ impl Panes {
         self.ids.extend(moved);
     }
 
+    /// The key of the pane `id`, or none for a pane that is gone.
+    pub(crate) fn key(&self, id: PaneId) -> Option<&PaneKey> {
+        self.get(id).map(|pane| &pane.key)
+    }
+
     /// The id of the pane of `key`, or none for a pane that does not exist yet.
     pub(crate) fn id(&self, key: &PaneKey) -> Option<PaneId> {
         self.ids.get(key).copied()

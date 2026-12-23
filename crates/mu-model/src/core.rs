@@ -223,6 +223,33 @@ impl Core {
         self.act(|state| state.take_returned(held))
     }
 
+    /// Takes the panes that the client drew last and that show their newest row. A pane that is
+    /// scrolled back, or that is behind another one, is not one of them. While the rules of the
+    /// configuration allow it, each line of these panes counts as seen. The client calls this
+    /// after each change of the list.
+    pub fn shows(&self, panes: Vec<PaneId>) {
+        self.act(|state| {
+            state.sight.show(panes);
+            state.look(None);
+        });
+    }
+
+    /// Takes whether the window of the client has the focus. Until the first call, it has it.
+    pub fn window_focus(&self, has: bool) {
+        self.act(|state| {
+            state.sight.focus_window(has);
+            state.look(None);
+        });
+    }
+
+    /// Says that the person uses the client now, such as with a key.
+    pub fn used(&self) {
+        self.act(|state| {
+            state.sight.note_use(state.now);
+            state.look(None);
+        });
+    }
+
     /// Says that this client draws pictures. From then on, each picture that a line names gets a
     /// line of the kind [`Image`](crate::LineKind::Image). The client calls this before the first
     /// event comes, because the lines before this call get none.

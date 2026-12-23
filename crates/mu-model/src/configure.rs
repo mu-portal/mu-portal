@@ -2,7 +2,7 @@
 
 use mu_client::LayoutVersion;
 use mu_config::layout::Layout;
-use mu_config::{Echo, KeyContext, Label, Segment};
+use mu_config::{Echo, IdleMinutes, KeyContext, Label, SeenRules, Segment};
 use mu_proto::{Binding, GetClientConfigResponse, LayoutStep};
 
 use crate::edge::{Configuration, KeyBinding, Level};
@@ -43,11 +43,13 @@ impl State {
         self.apply_renamed_layouts(&reply);
         let label = self.label_of(&reply);
         let (left, right) = self.segments_of(&reply);
+        self.sight.rules = self.seen_rules_of(&reply);
         let notices: Vec<String> = reply.notices.into_iter().map(|each| each.text).collect();
         let last = std::mem::replace(&mut self.config_notices, notices.clone());
         for text in notices.iter().filter(|text| !last.contains(text)) {
             self.notice(Level::Warning, text);
         }
+        self.look(None);
         self.configuration = Configuration {
             revision: reply.revision,
             store_hash: reply.store_hash,
@@ -165,6 +167,27 @@ impl State {
             }
         }
         self.configuration.label.clone()
+    }
+
+    /// The rules of when a line counts as seen of `reply`, or the last ones for no rules or a bad
+    /// number.
+    fn seen_rules_of(&mut self, reply: &GetClientConfigResponse) -> SeenRules {
+        let Some(seen) = reply.seen.as_option() else {
+            return self.sight.rules;
+        };
+        match IdleMinutes::try_from(i64::from(seen.idle_minutes)) {
+            Ok(idle_minutes) => SeenRules {
+                idle_minutes,
+                terminal_focus: seen.terminal_focus,
+            },
+            Err(error) => {
+                self.notice(
+                    Level::Error,
+                    &format!("the server sent the bad idle-minutes: {error}"),
+                );
+                self.sight.rules
+            }
+        }
     }
 
     /// The segments of `reply`, or the last ones if one of them is bad.
