@@ -25,7 +25,7 @@ hk install --mise
 
 | Hook | Checks |
 |---|---|
-| Before a commit | The formatting, the workflows, the change notes, the TOML and YAML files and merge marks. The specs of OpenSpec, if a file under `openspec/` changed. The release workflow against its settings, if one of these files changed. The tests of the tracking audit, if a file of that skill changed. A scan of the staged content for secrets, with `gitleaks` |
+| Before a commit | The formatting, the workflows, the change notes, the TOML and YAML files and merge marks. The specs of OpenSpec, if a file under `openspec/` changed. The release workflow against its settings, if the workflow or a file of its settings changed. The part [Change the release workflow](/contributing/changelog/#change-the-release-workflow) names these files. The tests of the tracking audit, if a file of that skill changed. A scan of the staged content for secrets, with `gitleaks` |
 | The commit message | The Conventional Commits format |
 | Before a push | `mise run check`, if the push can break it. The part [Changes that skip the Rust check](#changes-that-skip-the-rust-check) gives the rule. Also `mise run docs:check`, if a pushed commit adds or edits a text file under `docs/` or `architecture/` |
 

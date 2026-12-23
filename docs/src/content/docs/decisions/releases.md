@@ -17,6 +17,8 @@ A release holds one archive for each of three platforms, and a file with the SHA
 | Linux on x86-64 | `mu-portal-x86_64-unknown-linux-musl.tar.gz` |
 | Linux on arm64 | `mu-portal-aarch64-unknown-linux-musl.tar.gz` |
 
+`dist` adds two files of its own. The file `sha256.sum` holds all the checksums, and `dist-manifest.json` describes the release for other tools.
+
 - An archive holds `mu`, the readme, the changelog and the license. There is no install script.
 - The Linux binary is static, so it uses no library of the system.
 - A Mac with an Intel processor, Windows and each other platform get no binary. A user of such a system can try to build `mu` from the source.

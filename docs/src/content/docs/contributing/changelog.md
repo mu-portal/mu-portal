@@ -101,7 +101,7 @@ A test version comes from a branch that never merges. So `main` keeps its versio
 
 The pushed tag starts the release. No check of the project runs on the branch, unless you open a pull request for it. Do not merge that pull request.
 
-If a test version is wrong, correct the cause on `main` first. Then make the next test version, such as `-rc.2`, on a new branch. To use the same tag again, delete the release and its tag first:
+If a test version is wrong, correct the cause on `main` first. Then make the next test version, such as `-rc.2`, on a new branch. To use the same tag again, first make sure that no run of the workflow `release.yml` for this tag still runs. Cancel one that does, because it can publish its archives under the new tag. Then delete the release and its tag:
 
 ```sh
 gh release delete v<version>-rc.1 --cleanup-tag
@@ -124,7 +124,7 @@ Make no final version until the builds are signed. Before the first one, the own
 
 ## What stops a release
 
-Before a release starts, the task `release:gate` checks its tag. It checks again before the release goes out. It refuses each of these:
+The task `release:gate` checks the tag of each release after the binaries ran, just before the release goes out. For a pushed tag, it also checks before the builds start. A release from the button gets only the check after the builds. The task refuses each of these:
 
 - a tag that does not have the form `v<version>`
 - a tag that exists on another commit than the one of the release
