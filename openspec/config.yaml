@@ -122,6 +122,9 @@ operations:
       - After the implementation review passes and before you open a pull
         request, run /sb-agent-skills:suite-review on the branch, and fix or
         triage each blocker and major finding
+      - After the pull request of the change opens, follow the page
+        contributing/review. The label `review-ready` is the last step before
+        the owner merges
   archive:
     guidance:
       - Archive only with an implementation-phase review.md whose verdict is not
