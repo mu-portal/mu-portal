@@ -231,7 +231,9 @@ async fn a_server_that_cannot_read_its_devices_is_tried_again() {
 #[tokio::test]
 async fn a_pairing_file_that_takes_no_new_address() {
     let mut desk = Desk::start(Answer::Hello).await;
-    desk.joined.reach.addresses.truncate(1);
+    // The hello does not hold this address, so the device learns a new way.
+    let old = "192.0.2.7:4000".parse().unwrap();
+    desk.joined.reach.addresses.push(old);
     let transport = desk.transport(LONG);
     let path = desk.dir.path().join("mu/pairing.db");
     fs::set_permissions(&path, fs::Permissions::from_mode(0o644)).unwrap();
