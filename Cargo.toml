@@ -31,6 +31,10 @@ age = { version = "0.13.0", default-features = false, features = ["armor"] }
 anstyle = "1.0.14"
 anstyle-lossy = "1.1.5"
 anstyle-query = "1.1.5"
+# The keys of the devices. `rustls` uses the same crate as its provider.
+aws-lc-rs = { version = "1.20.0", default-features = false, features = [
+  "aws-lc-sys",
+] }
 axum = { version = "0.8.9", default-features = false, features = [
   "http1",
   "http2",
@@ -70,6 +74,10 @@ image = { version = "0.25.10", default-features = false, features = [
   "webp",
 ] }
 insta = "1.49.0"
+# `tls-aws-lc-rs` keeps `ring` out of the TLS of iroh.
+iroh = { version = "1.7.0", default-features = false, features = [
+  "tls-aws-lc-rs",
+] }
 # The time zone of the system, for the time of a line in the terminal client.
 jiff = "1.1.1"
 # No network and no file reads: a test checks the backup lines against one schema file.

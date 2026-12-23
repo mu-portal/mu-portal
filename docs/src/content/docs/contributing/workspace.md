@@ -24,6 +24,8 @@ sidebar:
 | `mu-config` | Shared configuration: the fields of a client layer, the key names, the entry names, the stream names and the walk of game text |
 | `mu-core` | Server engine, with no knowledge of the wire format |
 | `mu-server` | API server: the adapter between the engine and the schema |
+| `mu-identity` | What the server and a device share: the keys, the TLS between them, the pairing link and the start of an iroh endpoint |
+| `mu-remote` | The side of a device: the servers that it joined, and the transport that reaches them |
 | `mu-client` | API client, with the resume of the event stream |
 | `mu-model` | The screen rules that each client shares: the worlds, the current world, the lines, the history, the layouts and the shared commands, with no terminal |
 | `mu-tui` | Terminal client |

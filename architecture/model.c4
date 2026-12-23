@@ -145,6 +145,12 @@ model {
     muConfig = crate 'mu-config' {
       description 'Shared configuration: the fields of a client layer, the key names, the entry names, the stream names and the walk of game text.'
     }
+    muIdentity = crate 'mu-identity' {
+      description 'What the server and a device share: the keys, the TLS between them, the pairing link and the start of an iroh endpoint.'
+    }
+    muRemote = crate 'mu-remote' {
+      description 'The side of a device: the servers that it joined, and the transport that reaches them.'
+    }
     muFakeServer = crate 'mu-fake-server' {
       description 'Fake games for the tests and for the --fake-world flag.'
     }
@@ -167,6 +173,11 @@ model {
     muServer -> muCore 'depends on'
     muServer -> muProto 'depends on'
     muServer -> muConfig 'depends on'
+    muServer -> muIdentity 'depends on'
+    muIdentity -> muConfig 'depends on'
+    muRemote -> muIdentity 'depends on'
+    muRemote -> muClient 'depends on'
+    muRemote -> muConfig 'depends on'
     muClient -> muProto 'depends on'
     muModel -> muClient 'depends on'
     muModel -> muProto 'depends on'
@@ -187,5 +198,7 @@ model {
     muCli -> muModel 'depends on'
     muCli -> muProto 'depends on'
     muCli -> muConfig 'depends on'
+    muCli -> muIdentity 'depends on'
+    muCli -> muRemote 'depends on'
   }
 }

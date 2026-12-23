@@ -15,6 +15,9 @@ ignore = [
   # Only i18n-config uses basic-toml, through the build-time macros of age. Remove this entry
   # when i18n-config drops it.
   { id = "RUSTSEC-2026-0374", reason = "basic-toml is unmaintained and only the build-time macros of age use it, through i18n-config" },
+  # Only netwatch, which iroh brings, names chrono, and only for a Windows build, which mu never
+  # makes. Remove this entry when netwatch drops it (n0-computer/net-tools#290).
+  { id = "RUSTSEC-2026-0543", reason = "chrono is unmaintained and only a Windows build of netwatch, which iroh brings, uses it" },
 ]
 
 [licenses]
@@ -38,11 +41,18 @@ unused-allowed-license = "allow"
 # xxhash-rust, a dependency of notify, is the one crate under BSL-1.0.
 # ar_archive_writer runs only in the build script of psm, which cedar-policy-core brings through
 # stacker. mu does not ship it.
+# webpki-roots holds the root certificates that iroh uses for the TLS to its relays.
+# async_io_stream, pharos and ws_stream_wasm are in iroh only for a build for the browser, which mu
+# never makes.
 exceptions = [
   { crate = "webpki-root-certs", allow = ["CDLA-Permissive-2.0"] },
   { crate = "notify", allow = ["CC0-1.0"] },
   { crate = "xxhash-rust", allow = ["BSL-1.0"] },
   { crate = "ar_archive_writer", allow = ["Apache-2.0 WITH LLVM-exception"] },
+  { crate = "webpki-roots", allow = ["CDLA-Permissive-2.0"] },
+  { crate = "async_io_stream", allow = ["Unlicense"] },
+  { crate = "pharos", allow = ["Unlicense"] },
+  { crate = "ws_stream_wasm", allow = ["Unlicense"] },
 ]
 
 [bans]
