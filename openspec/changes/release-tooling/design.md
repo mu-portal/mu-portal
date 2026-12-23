@@ -113,7 +113,7 @@ Its one job runs `mise run release:start` with these values, and with the permis
 | `RELEASE_REF` | the tag | the branch |
 | `RELEASE_COMMIT` | the commit of the tag | the head commit of the branch |
 
-The task depends on `release:gate`, so a bad tag fails in seconds. Then it calls `gh workflow run release.yml --ref="$RELEASE_REF" -f tag="$RELEASE_TAG"`, takes the id of the run from the address that `gh` prints, and calls `gh run watch <id> --exit-status`. If `gh` prints no address, or the wait ends with a failure, the task fails. It then says that the release can still go out, because the run does not depend on the task. The name of a branch is text from the pull request, so it reaches the script only as a variable in quotes.
+The task depends on `release:gate`, so a bad tag fails in seconds. Then it calls `gh workflow run release.yml --ref="$RELEASE_REF" -f tag="$RELEASE_TAG"`, takes the id of the run from the address that `gh` prints, and calls `gh run watch <id> --exit-status`. If `gh` prints no address, or the wait ends with a failure, the task fails. After the wait, it asks for the commit of the run with `gh run view <id> --json headSha`. If that is not `RELEASE_COMMIT`, it fails too, because GitHub starts a run on the name of a branch or a tag, and the name can move before that. After a failure of the start or the wait, it says that the release can still go out, because the run does not depend on the task. The name of a branch is text from the pull request, so it reaches the script only as a variable in quotes.
 
 The job has the condition that the head repository of a pull request is this repository. A workflow can start another one with its own token (F17).
 
@@ -136,13 +136,13 @@ Each question is a command of its own, so a failed question ends the task. The t
 
 The ruleset `.github/rulesets/main.json` also names the check `ci-ok`. A test compares the two names, so a new name of the check cannot leave the gate behind.
 
-The gate runs in `release:start` and in the workflow `release-verify.yml`. The second run covers the button. The workflow is not a job of the kind `plan-jobs`, because such a job does not stop the publishing. The publishing also counts a skipped job as a good one, so no job and no step of `release-verify.yml` has an `if` or a `continue-on-error`.
+The gate runs in `release:start` and in the workflow `release-verify.yml`. The second run covers the button. It comes after the runs of the binaries, so the time between the last look at the tag and the publishing is short. The workflow is not a job of the kind `plan-jobs`, because such a job does not stop the publishing. The publishing also counts a skipped job as a good one, so no job and no step of `release-verify.yml` has an `if` or a `continue-on-error`.
 
 ### D6: Each binary runs on its own platform
 
 `.github/workflows/release-verify.yml` is a reusable workflow that `dist` calls after the builds. It has two jobs with read permissions only:
 
-- `gate` runs `mise run release:gate` on `ubuntu-24.04`. Its tag is the tag of the start by hand, which is the only start of `release.yml`. If that tag is empty, the gate fails.
+- `gate` runs `mise run release:gate` on `ubuntu-24.04`. Its tag is the tag of the start by hand, which is the only start of `release.yml`. If that tag is empty, the gate fails. It needs the job `run`, so it is the last check.
 - `run` has one entry for each target, on `seattle-macos`, `ubuntu-24.04` and `ubuntu-24.04-arm`. It gets the artifact `artifacts-build-local-<target>` and runs `mise run release:verify`.
 
 Both jobs turn off the install of the tools by mise, because the tasks need only the shell and `gh`. The checkout of `run` keeps no token, because that job runs the new binary.
@@ -281,7 +281,7 @@ The change adds no entry point, exit point or seam of `mu`, so it needs no span 
 ## Not covered
 
 - Two runs for one tag at the same time. `gh` refuses a second published release with the same tag, and only the owner starts a release.
-- A tag that moves while its release builds. The builds of one run use the commit of its start.
+- A tag that moves between the last gate and the publishing. `dist` writes the publishing job, and it does not look at the tag again. The old run would then publish its archives under the new tag. Only the owner can move a tag of a test version, and the page tells the owner to cancel an older run first.
 - A Linux system on another processor type, a Mac with an Intel processor, and Windows. They have no binary.
 - A host name that needs a plug-in of the system on Linux. The new decision page states the limit.
 - A proof of the whole path from the tag to the published release before the merge. The dry run stops before the publishing, and the first test version proves the rest.
