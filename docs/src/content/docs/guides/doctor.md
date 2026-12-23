@@ -2,7 +2,7 @@
 title: Check and migrate
 description: Find what is wrong with an installation with mu doctor, and move old files to the format of a new build with mu migrate.
 sidebar:
-  order: 9
+  order: 10
 ---
 
 This guide shows two verbs. `mu doctor` finds what is wrong with your installation of mu. `mu migrate` moves the journal file and the configuration files to the format of the build that you run. Neither verb starts a server.

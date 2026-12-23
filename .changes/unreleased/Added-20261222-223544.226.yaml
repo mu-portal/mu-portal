@@ -1,0 +1,3 @@
+kind: Added
+body: mu pair on the machine of the server shows a QR code and a link, and mu join on another machine takes the link. After that, mu reaches the server from another network with no open port and no VPN. mu device list and mu device revoke manage the paired devices, and mu leave removes a server from a device. By default, the two machines find each other with the public relays of n0, which see addresses and times but no content. The table [iroh] of server.toml names other relays, no relay, or turns this off.
+time: 2026-12-22T22:35:44.22653-05:00

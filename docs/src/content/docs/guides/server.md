@@ -18,7 +18,7 @@ This guide shows how to start, stop and restart `mu server`, and how to see whic
 | `mu server restart` | Checks the command of the server, then runs it again |
 | `mu server status` | Shows whether a server runs, and what it is |
 
-Each verb takes the server URL as `mu client` does: `--server`, then `MU_SERVER`, then the default socket. `MU_SOCKET` and `--socket` name the socket of a server in the foreground, and the verbs do not read them. A server flag before a verb, such as `mu server --socket s.sock stop`, is a usage error.
+Each verb takes the server URL from `--server`, then `MU_SERVER`, then the default socket. The verbs act only on a server of this machine. If the URL names a [joined server](/guides/devices/), a verb changes nothing and exits with status 1. `MU_SOCKET` and `--socket` name the socket of a server in the foreground, and the verbs do not read them. A server flag before a verb, such as `mu server --socket s.sock stop`, is a usage error.
 
 Each step of a verb waits at most the `connect_wait` time of the URL. The default is 5 seconds.
 
@@ -72,6 +72,17 @@ If the file is damaged, or a newer `mu` made it, the server logs one warning and
 ## Secrets
 
 The table `[secrets]` of `server.toml` sets where the server stores the password of a world. `mu secret` keeps the secrets of the server itself, such as the token of 1Password. The guide [Secrets and passwords](/guides/secrets/) tells both.
+
+## Devices on other machines
+
+A device on another machine reaches the server over iroh, a library that connects two machines through home routers. The server uses iroh only while a device is paired or a pairing is open. The table `[iroh]` of `server.toml` turns it off or names other relays:
+
+| Field | Default | What it does |
+|---|---|---|
+| `enabled` | `true` | With `false`, no device can connect or pair |
+| `relays` | The public relays of n0 | The `https://` URLs of the relays that help both sides to find each other. An empty list uses no relay |
+
+A relay that is no `https://` URL stops the start of the server, and the error names the field. The guide [Devices on other machines](/guides/devices/) shows how to pair a device, and where the server keeps its keys.
 
 ## The watcher of the scripts
 
@@ -127,9 +138,19 @@ build:   same
 config:  /home/you/.config/mu
 journal: /home/you/.local/share/mu/journal.db
 worlds:  2 connected of 5
+iroh:    on, 1 paired device, 0 connected
 ```
 
 The line `journal` shows the absolute path of the journal file, or `memory`.
+
+The line `iroh` shows the way for devices on other machines:
+
+| Value | Meaning |
+|---|---|
+| `off` | `server.toml` turns iroh off, or the journal is in memory |
+| `idle` | No device is paired, and no pairing is open. The server contacts no relay |
+| `on` | iroh runs. The line counts the paired devices and the connected ones |
+| `failed` | iroh did not start, or the server cannot use the file of its devices. A warning on stderr gives the reason |
 
 If the binary of the server and your binary differ in size or modification time, the line `build` says `different`. If one of the files cannot be read, it says `unknown`. If the command name of the server leads to your `mu`, restart the server to run it. A copy of the same binary with another time also counts as different.
 

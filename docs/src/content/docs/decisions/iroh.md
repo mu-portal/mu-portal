@@ -11,8 +11,9 @@ iroh is the first way for a device on another machine to reach the server. iroh 
 
 - `mu` runs its own TLS inside the iroh stream, by the decision [Device pairing](/decisions/pairing/). The key of iroh only finds the server.
 - The server publishes no address, and it reads no directory. Each device keeps the relays and the addresses that its server gave it.
-- The server contacts a relay only while a device is paired or a pairing is open.
-- The relays are the public ones of n0, the company behind iroh. The owner can name other relays, or none, or turn iroh off.
+- The server contacts a relay only while a device is paired or a pairing is open. Otherwise it opens no network socket for iroh.
+- The relays are the public ones of n0, the company behind iroh. The owner can name other relays, or none, or turn iroh off. With no relay, a device reaches the server only at an address of its machine.
+- A device follows the choice of its server. It uses the default relays of its own build only if the server uses the default relays too.
 
 ## Reason
 
@@ -21,6 +22,20 @@ A pairing over iroh needs no open port, no VPN and no shell on another machine. 
 The key of iroh is an Ed25519 key, which is not post-quantum. So it proves nothing to `mu`. Each side proves its ML-DSA-65 key in the TLS inside the stream.
 
 A relay sees the network addresses of both sides, their iroh keys, the times and the amounts of data. It does not see the content.
+
+## Alternatives
+
+| Alternative | Why not |
+|---|---|
+| Direct TLS first | It needs a forwarded port or a VPN, so a person behind a home router cannot use it with no more work. It is the next transport, for a person who wants no third party |
+| The key of iroh as the proof of a device | It is not post-quantum, and the other transports then need a second proof |
+| The public directory of iroh, which finds a server by its key | It publishes the key and the addresses of the server. The link and the paired devices already hold them |
+
+## Cost
+
+- The bytes are encrypted two times: by the TLS of `mu`, and by iroh.
+- iroh makes the binary larger and adds many crates to the build.
+- A device that was away while the server changed its relays and its addresses can no longer find it. It must then pair again.
 
 ## Tried on real networks
 

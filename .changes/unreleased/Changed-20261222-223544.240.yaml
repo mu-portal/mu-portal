@@ -1,0 +1,3 @@
+kind: Changed
+body: The API answers an add of a world that exists with the code already_exists. Before, the code was invalid_argument.
+time: 2026-12-22T22:35:44.240993-05:00

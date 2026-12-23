@@ -11,27 +11,37 @@ The server owns the configuration. The client reads no configuration file. It ge
 
 ## The server URL
 
-The client finds the server through a URL. The URL is `unix://`, then the absolute path of the socket of the server, then an optional query. A space or another special character in the path goes in as a percent escape, such as `%20` for a space.
+The client finds the server through a URL. The URL has one of two forms, and an optional query can follow each one:
+
+- `unix://`, then the absolute path of the socket of a server on this machine. A space or another special character in the path goes in as a percent escape, such as `%20` for a space.
+- `mu://`, then the name of a server on another machine that this device joined, such as `mu://desk`. The guide [Devices on other machines](/guides/devices/) shows how to join a server.
 
 The client takes the URL in this order:
 
 1. The flag `--server <URL>`.
 2. The variable `MU_SERVER`. An empty value counts as unset.
-3. `unix://` and the default socket of `mu server`. That socket is `mu/server.sock` under `XDG_RUNTIME_DIR`. If `XDG_RUNTIME_DIR` is not set, the socket is in the directory `mu-<uid>` under the temporary directory.
+3. The joined server, if this device joined one server. If it joined more than one, the client exits with status 1, and the error names each of them. Then give `--server`.
+4. `unix://` and the default socket of `mu server`. That socket is `mu/server.sock` under `XDG_RUNTIME_DIR`. If `XDG_RUNTIME_DIR` is not set, the socket is in the directory `mu-<uid>` under the temporary directory.
 
-This example names a socket and a wait of two seconds:
+The verbs `mu config`, `mu layout`, `mu world`, `mu secret` and `mu journal` take the URL in the same order. The [scope](/guides/devices/#choose-what-a-device-can-do) of the device decides what they can do on a joined server.
+
+The verbs `mu server`, `mu pair`, `mu device`, `mu doctor` and `mu migrate` work only on a server of this machine. They skip step 3, and a URL with `mu://` stops them with status 1.
+
+If this device joined a server and you want the server on this machine, name its socket with `--server`. This example names a socket and a wait of two seconds:
 
 ```bash
 mu client --server 'unix:///run/user/1000/mu/server.sock?connect_wait=2'
 ```
 
-The URL cannot hold a host, a user, a password or a fragment. A scheme other than `unix` and a relative path are also errors. For each of these errors, the client exits with status 1 before it connects, and the error names the URL.
+The URL cannot hold a user, a password, a port or a fragment. A `unix://` URL cannot hold a host, and its path must be absolute. A `mu://` URL cannot hold a path. Another scheme is also an error. For each of these errors, the client exits with status 1 before it connects, and the error names the URL.
 
 ## The wait for a server
 
-The query option `connect_wait` is the longest time, in seconds, that the client waits for a server to answer. The default is 5. A fraction such as `0.5` is a valid value. A value of 0 or less, a value under 1 ns, and a value that is not finite are errors. The only query option is `connect_wait`. An unknown option and an option that occurs twice are also errors. Each error names the option, and the exit status is 1.
+The query option `connect_wait` is the longest time, in seconds, that the client waits for a server to answer. The default is 5 for a server on this machine and 15 for a joined server. A fraction such as `0.5` is a valid value. A value of 0 or less, a value under 1 ns, and a value that is not finite are errors. The only query option is `connect_wait`. An unknown option and an option that occurs twice are also errors. Each error names the option, and the exit status is 1.
 
 Before the screen opens, the client lists the worlds and gets its configuration from the server. All of these steps share the one wait. If nothing listens on the socket, the client starts a server for that socket and waits for it. That server finds its configuration directory from the environment, as `mu server` does. It writes its output to `server.log` next to the socket. If no server answers in time, the client exits with status 1, and the error names the socket and the time.
+
+A client never starts a joined server. If a joined server does not answer in time, the client exits with status 1. If the server does not accept this device, the error says so and names `mu pair` and `mu join`.
 
 If a server listens but the list fails for another reason, the client does not start a second server. It writes the error and exits with status 1.
 

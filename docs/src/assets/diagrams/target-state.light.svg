@@ -1842,11 +1842,11 @@ opened. The complete license is preserved in
           <text x="1006" y="352" class="t-muted" font-size="10.5" text-anchor="start" data-card-width="172">spike built, node planned</text>
         </g>
 
-        <g id="node-iroh" data-node-id="iroh" data-node-label="iroh by key" tabindex="0" role="button" aria-label="Focus iroh by key, no VPN, no open port, Ways to reach the server" aria-pressed="false" data-node-kind="database" data-node-sublabel="no VPN, no open port" data-node-context="Ways to reach the server" data-node-card="">
+        <g id="node-iroh" data-node-id="iroh" data-node-label="iroh by key" tabindex="0" role="button" aria-label="Focus iroh by key, no VPN, no open port, Ways to reach the server" aria-pressed="false" data-node-kind="backend" data-node-sublabel="no VPN, no open port" data-node-context="Ways to reach the server" data-node-card="">
           <title>iroh by key · no VPN, no open port · Ways to reach the server</title>
           <rect x="1000" y="428" width="184" height="56" rx="8" class="c-mask"/>
-          <rect x="1000" y="428" width="184" height="56" rx="8" class="c-database" data-animate="node" style="--step: 12; --flow-node-name: archify-relay-node-23;" stroke-width="1.5"/>
-          <g aria-hidden="true" data-semantic-sigil="cloud" class="semantic-sigil s-database" transform="translate(1009 450) scale(0.75)"><rect class="sigil-badge" x="-4" y="-4" width="24" height="24" rx="6.5"/>
+          <rect x="1000" y="428" width="184" height="56" rx="8" class="c-backend" data-animate="node" style="--step: 12; --flow-node-name: archify-relay-node-23;" stroke-width="1.5"/>
+          <g aria-hidden="true" data-semantic-sigil="cloud" class="semantic-sigil s-backend" transform="translate(1009 450) scale(0.75)"><rect class="sigil-badge" x="-4" y="-4" width="24" height="24" rx="6.5"/>
             <path d="M4.3 12.5h7.3a2.4 2.4 0 0 0 .2-4.8 4 4 0 0 0-7.5-1.3A3.1 3.1 0 0 0 4.3 12.5Z"/>
           </g>
           <text data-node-label="" x="1029" y="451.5" class="t-primary" font-size="14" font-weight="600" text-anchor="start" data-card-width="149">iroh by key</text>
@@ -1864,11 +1864,11 @@ opened. The complete license is preserved in
           <text x="1250" y="372" class="t-muted" font-size="10.5" text-anchor="start" data-card-width="116">the only way in</text>
         </g>
 
-        <g id="node-pairing" data-node-id="pairing" data-node-label="Pairing and devices" tabindex="0" role="button" aria-label="Focus Pairing and devices, one key pair per device, mu server: one process, always on" aria-pressed="false" data-node-kind="database" data-node-sublabel="one key pair per device" data-node-context="mu server: one process, always on" data-node-card="">
+        <g id="node-pairing" data-node-id="pairing" data-node-label="Pairing and devices" tabindex="0" role="button" aria-label="Focus Pairing and devices, one key pair per device, mu server: one process, always on" aria-pressed="false" data-node-kind="backend" data-node-sublabel="one key pair per device" data-node-context="mu server: one process, always on" data-node-card="">
           <title>Pairing and devices · one key pair per device · mu server: one process, always on</title>
           <rect x="1408" y="50" width="160" height="56" rx="8" class="c-mask"/>
-          <rect x="1408" y="50" width="160" height="56" rx="8" class="c-database" data-animate="node" style="--step: 12; --flow-node-name: archify-relay-node-3;" stroke-width="1.5"/>
-          <g data-sigil-anchor=""><g aria-hidden="true" data-semantic-sigil="security" class="semantic-sigil s-database" transform="translate(1417 63.5) scale(0.75)"><rect class="sigil-badge" x="-4" y="-4" width="24" height="24" rx="6.5"/>
+          <rect x="1408" y="50" width="160" height="56" rx="8" class="c-backend" data-animate="node" style="--step: 12; --flow-node-name: archify-relay-node-3;" stroke-width="1.5"/>
+          <g data-sigil-anchor=""><g aria-hidden="true" data-semantic-sigil="security" class="semantic-sigil s-backend" transform="translate(1417 63.5) scale(0.75)"><rect class="sigil-badge" x="-4" y="-4" width="24" height="24" rx="6.5"/>
             <path d="M8 2.2 13 4v3.5c0 3.1-1.8 5.4-5 6.5-3.2-1.1-5-3.4-5-6.5V4Z"/>
             <path d="m5.8 8 1.5 1.5 3-3"/>
           </g></g>
@@ -1982,11 +1982,11 @@ opened. The complete license is preserved in
           <text x="1634" y="602" class="t-muted" font-size="10.5" text-anchor="start" data-card-width="108"><tspan x="1634" dy="-6.5">Apple push </tspan><tspan x="1634" dy="13">service</tspan></text>
         </g>
 
-        <g id="node-relay" data-node-id="relay" data-node-label="Relay" tabindex="0" role="button" aria-label="Focus Relay, sees keys, not content, Architecture component" aria-pressed="false" data-node-kind="database" data-node-sublabel="sees keys, not content" data-node-context="Architecture component" data-node-card="">
+        <g id="node-relay" data-node-id="relay" data-node-label="Relay" tabindex="0" role="button" aria-label="Focus Relay, sees keys, not content, Architecture component" aria-pressed="false" data-node-kind="backend" data-node-sublabel="sees keys, not content" data-node-context="Architecture component" data-node-card="">
           <title>Relay · sees keys, not content · Architecture component</title>
           <rect x="1000" y="564" width="184" height="56" rx="8" class="c-mask"/>
-          <rect x="1000" y="564" width="184" height="56" rx="8" class="c-database" data-animate="node" style="--step: 12; --flow-node-name: archify-relay-node-25;" stroke-width="1.5"/>
-          <g aria-hidden="true" data-semantic-sigil="external" class="semantic-sigil s-database" transform="translate(1009 586) scale(0.75)"><rect class="sigil-badge" x="-4" y="-4" width="24" height="24" rx="6.5"/>
+          <rect x="1000" y="564" width="184" height="56" rx="8" class="c-backend" data-animate="node" style="--step: 12; --flow-node-name: archify-relay-node-25;" stroke-width="1.5"/>
+          <g aria-hidden="true" data-semantic-sigil="external" class="semantic-sigil s-backend" transform="translate(1009 586) scale(0.75)"><rect class="sigil-badge" x="-4" y="-4" width="24" height="24" rx="6.5"/>
             <rect x="2.5" y="5" width="8.5" height="8" rx="1.5"/>
             <path d="M8 2.5h5.5V8M13.5 2.5 7.5 8.5"/>
           </g>

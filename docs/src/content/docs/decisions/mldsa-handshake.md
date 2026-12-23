@@ -105,21 +105,17 @@ The document that adds ML-DSA to TLS 1.3 is an IETF draft, `draft-ietf-tls-mldsa
 
 ## Not tested
 
-- A Linux machine with no container, and an x86-64 machine with no emulation.
-- A real network, with its delay, lost packets and a small packet size.
 - A second TLS library on one side. Both sides were `rustls`, so the spike does not show that other software reads the same handshake.
 - The clauses of RFC 7250 and of the ML-DSA draft one by one. The spike claims no conformance.
-- The text that a device shows when the server refuses its key. The alert `AccessDenied` tells an unpaired device apart from other errors, but `mu-client` does not pass it on today.
-- The first pairing, in which the server accepts a key that it does not know yet, together with a token.
-- The close of the open connections of a device when the owner revokes it.
-- A limit on the time and on the number of handshakes from devices that are not paired.
 - `rustls` 0.24, which moves the crypto provider into a crate of its own. It had no release at the time of the spike.
-- A key in the Secure Enclave, and the same TLS inside iroh.
+- A key in the Secure Enclave.
+
+The spike also left out these items, and the pairing answered them later. The tests of the workspace cover the text for a refused device, the first pairing with a token, the close of the connections at a revoke, the limits for handshakes and the same TLS inside iroh. They run on machines with no emulation. The decision [iroh](/decisions/iroh/) tells what a person tried on real networks.
 
 ## Source
 
-The spike of issue 652, in pull request 753. The code is `spikes/mldsa-handshake`: `src/lib.rs` holds the TLS configuration and the verifier, and `src/api.rs` holds the server and the transport. The results are in `spikes/mldsa-handshake/results`, with one file for each system. The script `spikes/mldsa-handshake/run.sh` makes each result again. Run it on the code as merged in pull request 753, because the spike does not run on newer code:
+The spike of issue 652, in pull request 753. The code is `spikes/mldsa-handshake`: `src/lib.rs` holds the TLS configuration and the verifier, and `src/api.rs` holds the server and the transport. The results are in `spikes/mldsa-handshake/results`, with one file for each system. The script `spikes/mldsa-handshake/run.sh` repeats the checks. The outcomes and the sizes are the same at each run, but the times differ at each run and on each machine. Run it on the code as merged in pull request 753, because the spike does not run on newer code:
 
-- `run.sh here` runs every check on this machine. The exit status is 1 if a result differs from this page.
+- `run.sh here` runs every check on this machine. The exit status is 1 if an outcome differs from this page.
 - `run.sh linux` runs the same checks in a Linux container, from the Dockerfile of the spike. `run.sh linux linux/amd64` does it for x86-64.
 - `run.sh crates` lists the crates, their features and their licenses, and runs `cargo deny`.

@@ -13,8 +13,7 @@ model {
   }
 
   relay = externalSystem 'Relay' {
-    #planned
-    description 'Planned. An iroh relay. Both sides connect out to it. If no direct path exists, it carries the bytes. It sees addresses and keys, not content.'
+    description 'An iroh relay. Both sides connect out to it. If no direct path exists, it carries the bytes. It sees addresses and keys, not content.'
   }
 
   tailnet = externalSystem 'Tailnet' {
@@ -44,8 +43,11 @@ model {
     }
 
     pairVerb = client 'mu pair' {
-      #planned
-      description 'Planned. It runs on the server host. It shows a QR code with the hash of the server key, the ways to reach the server and a one-time token.'
+      description 'It runs on the server host. It shows a QR code with the hash of the server key, the ways to reach the server and a one-time token.'
+    }
+
+    joinVerb = client 'mu join' {
+      description 'It runs on another machine. It takes the link of mu pair, shows the code, and stores the server with the key of the device.'
     }
 
     presenceVerb = client 'mu presence' {
@@ -54,29 +56,28 @@ model {
     }
 
     core = part 'Client core' {
-      description 'The shared Rust code under every surface, as a set of layers. It is a library inside each client, not a process. The binding and the network transports are planned.'
+      description 'The shared Rust code under every surface, as a set of layers. It is a library inside each client, not a process. The binding, direct TLS and the tailnet transport are planned.'
 
       wire = part 'Wire' {
         description 'Layer 1. The crate mu-proto: the generated messages and services.'
       }
 
       transport = part 'Transport' {
-        description 'Layer 2, in mu-client. It is a trait, because more than one transport ships. A transport only carries bytes. Inside each network transport, mu runs its own TLS with the device key.'
+        description 'Layer 2. It is a trait of mu-client, because more than one transport ships. A transport only carries bytes. Inside each network transport, mu runs its own TLS with the device key.'
 
         unix = part 'Unix socket transport' {
           description 'For a surface on the machine of the server.'
         }
         tls = part 'Direct TLS transport' {
           #planned
-          description 'Planned. The first network transport. It goes to an address on a local network, through a forwarded port or over any VPN.'
+          description 'Planned, as the next network transport. It goes to an address on a local network, through a forwarded port or over any VPN.'
         }
         tailnet = part 'Tailnet transport' {
           #planned
           description 'Planned. A tailnet node inside the app.'
         }
         iroh = part 'iroh transport' {
-          #planned
-          description 'Planned, after direct TLS. It finds the server by an iroh key, with no VPN and no open port.'
+          description 'In mu-remote. The first network transport. It finds the server by an iroh key, with no VPN and no open port.'
         }
       }
 
@@ -111,8 +112,7 @@ model {
         description 'Planned. A tailnet node inside the server.'
       }
       iroh = part 'iroh listener' {
-        #planned
-        description 'Planned, after direct TLS. It takes connections by the iroh key of the server.'
+        description 'It takes connections by the iroh key of the server. It runs only while a device is paired or a pairing is open.'
       }
     }
 
@@ -121,8 +121,7 @@ model {
     }
 
     pairing = part 'Pairing and device registry' {
-      #planned
-      description 'Planned. Each device has one ML-DSA-65 key pair and one scope. Only the host of the server pairs or revokes a device. A revoked device loses its connections.'
+      description 'Each device has one ML-DSA-65 key pair and one scope. Only the host of the server pairs or revokes a device. A revoked device loses its connections.'
     }
 
     presence = part 'Presence' {
@@ -144,18 +143,12 @@ model {
   mu.server.listeners.tailnetNode -> mu.server.scope 'each request, with the device key of its connection' {
     #planned
   }
-  mu.server.listeners.iroh -> mu.server.scope 'each request, with the device key of its connection' {
-    #planned
-  }
-  mu.server.scope -> mu.server.pairing 'checks the device key and reads the scope of the device' {
-    #planned
-  }
+  mu.server.listeners.iroh -> mu.server.scope 'each request, with the paired device and its scope'
+  mu.server.listeners.iroh -> mu.server.pairing 'checks the device key, reads the scope of the device and registers the connection'
   mu.server.scope -> mu.server.api 'each request that the scope allows, with its caller'
 
   // The new parts behind the API.
-  mu.server.api -> mu.server.pairing 'makes a one-time token, stores a device, and lists and revokes devices' {
-    #planned
-  }
+  mu.server.api -> mu.server.pairing 'makes a one-time token, stores a device, and lists and revokes devices'
   mu.server.api -> mu.server.presence 'the attach state, the activity, the focus and the read cursors' {
     #planned
   }
@@ -188,9 +181,8 @@ model {
   mu.mcp -> mu.server.api 'reads world output, sends to a world, and reads or changes the configuration' {
     #planned
   }
-  mu.pairVerb -> mu.server.api 'starts a pairing' {
-    #planned
-  }
+  mu.pairVerb -> mu.server.api 'starts a pairing'
+  mu.joinVerb -> mu.server.listeners.iroh 'asks for a pairing with the token'
   mu.presenceVerb -> mu.server.api 'reads the presence' {
     #planned
   }
@@ -204,9 +196,8 @@ model {
   player -> mu.iphoneApp 'sends from, and gets alerts on' {
     #planned
   }
-  player -> mu.pairVerb 'pairs a device' {
-    #planned
-  }
+  player -> mu.pairVerb 'pairs a device'
+  player -> mu.joinVerb 'joins a server'
   player -> mu.presenceVerb 'shows the presence' {
     #planned
   }
@@ -231,9 +222,7 @@ model {
   mu.mcp -> mu.core.connection 'uses' {
     #planned
   }
-  mu.pairVerb -> mu.core.connection 'uses' {
-    #planned
-  }
+  mu.pairVerb -> mu.core.connection 'uses'
   mu.presenceVerb -> mu.core.connection 'uses' {
     #planned
   }
@@ -263,15 +252,9 @@ model {
   mu.server.listeners.tailnetNode -> tailnet 'joins as a node' {
     #planned
   }
-  mu.core.transport.iroh -> mu.server.listeners.iroh 'a direct path, by public key' {
-    #planned
-  }
-  mu.core.transport.iroh -> relay 'connects out' {
-    #planned
-  }
-  mu.server.listeners.iroh -> relay 'connects out' {
-    #planned
-  }
+  mu.core.transport.iroh -> mu.server.listeners.iroh 'a direct path, by public key'
+  mu.core.transport.iroh -> relay 'connects out'
+  mu.server.listeners.iroh -> relay 'connects out'
 
   extend workspace {
     binding = crate 'binding crate' {

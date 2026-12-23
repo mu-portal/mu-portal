@@ -18,10 +18,10 @@ views {
 
   view targetServer {
     title 'Target server'
-    description 'The parts of the server and the callers of the API. A request enters at a listener and gets a caller and a scope. The Unix socket listener and the check of the scope are built. The view shows two of the mu verbs, and each mu verb calls the API. Blue and gray mean built. Green means planned. Amber means proposed.'
+    description 'The parts of the server and the callers of the API. A request enters at a listener and gets a caller and a scope. The Unix socket listener, the iroh listener, the pairing and the check of the scope are built. The view shows three of the mu verbs. Each mu verb calls the API, except mu join, which only pairs. Blue and gray mean built. Green means planned. Amber means proposed.'
     include mu.server, mu.server.*, mu.server.listeners.*
     include games, apns
-    include mu.terminal, mu.macApp, mu.ipadApp, mu.iphoneApp, mu.mcp, mu.configVerb, mu.pairVerb
+    include mu.terminal, mu.macApp, mu.ipadApp, mu.iphoneApp, mu.mcp, mu.configVerb, mu.pairVerb, mu.joinVerb
     exclude mu, apns -> mu.iphoneApp
   }
 
@@ -41,7 +41,7 @@ views {
 
   view targetReach {
     title 'Target reach'
-    description 'The four ways from the client core of a surface to the server. A transport only carries bytes. The caller and scope layer checks the device key on every path from another machine. Blue and gray mean built. Green means planned.'
+    description 'The four ways from the client core of a surface to the server. A transport only carries bytes. The listener checks the device key on every path from another machine. Then the caller and scope layer checks each call. Blue and gray mean built. Green means planned.'
     include mu.core, mu.core.transport, mu.core.transport.*
     include relay, tailnet
     include mu.server, mu.server.listeners, mu.server.listeners.*, mu.server.scope, mu.server.pairing, mu.server.api
@@ -75,33 +75,34 @@ views {
 
   dynamic view targetPairing {
     title 'Target: the pairing of a phone'
-    description 'The owner pairs a phone with the server. After the pairing, the phone proves its device key on each connection. Blue means built. Green means planned.'
+    description 'The owner pairs a phone with the server. A laptop with mu join pairs in the same way today. After the pairing, the phone proves its device key on each connection. Blue means built. Green means planned.'
     player -> mu.pairVerb 'runs mu pair on the server host'
     mu.pairVerb -> mu.server.api 'starts a pairing over the Unix socket'
     mu.server.api -> mu.server.pairing 'makes a one-time token'
     mu.pairVerb <- mu.server.api 'the hash of the server key, the ways to reach the server and the token'
     player <- mu.pairVerb 'shows a QR code'
     player -> mu.iphoneApp 'scans the QR code'
-    mu.iphoneApp -> mu.server.api 'makes a key pair, connects and compares the server key with the hash'
-    mu.iphoneApp -> mu.server.api 'sends the token and its public key'
-    mu.server.api -> mu.server.pairing 'checks the token'
+    mu.iphoneApp -> mu.server.listeners.iroh 'makes a key pair, connects and compares the server key with the hash'
+    mu.iphoneApp -> mu.server.listeners.iroh 'proves its key, and sends the token and its name'
+    mu.server.listeners.iroh -> mu.server.pairing 'checks the token'
     parallel {
-      mu.iphoneApp <- mu.server.api 'a short code'
-      mu.pairVerb <- mu.server.api 'the same short code'
+      mu.iphoneApp <- mu.server.listeners.iroh 'the random number for the code of six digits'
+      mu.pairVerb <- mu.server.api 'the same code'
     }
-    player -> mu.pairVerb 'confirms the short code'
+    player -> mu.pairVerb 'confirms the code'
     mu.pairVerb -> mu.server.api 'the confirmation'
     mu.server.api -> mu.server.pairing 'stores the device with a scope'
-    mu.iphoneApp -> mu.server.scope 'proves its device key on each later connection'
-    mu.server.scope -> mu.server.pairing 'reads the device and its scope'
+    mu.iphoneApp -> mu.server.listeners.iroh 'proves its device key on each later connection'
+    mu.server.listeners.iroh -> mu.server.pairing 'reads the device and its scope'
   }
 
   dynamic view targetAgentSend {
     title 'Target: an agent sends a line'
     description 'An agent sends a line to a world through the MCP server. The caller and scope layer allows or refuses the call. Blue and gray mean built. Green means planned.'
     agent -> mu.mcp 'calls the tool that sends a line'
-    mu.mcp -> mu.server.scope 'calls the API with its device key'
-    mu.server.scope -> mu.server.pairing 'reads the scope of the MCP server'
+    mu.mcp -> mu.server.listeners.iroh 'connects with its device key'
+    mu.server.listeners.iroh -> mu.server.pairing 'reads the scope of the MCP server'
+    mu.server.listeners.iroh -> mu.server.scope 'the call, with that scope'
     alt {
       when 'If the scope allows the call' {
         mu.server.scope -> mu.server.api 'allows the call, with the agent as its caller'

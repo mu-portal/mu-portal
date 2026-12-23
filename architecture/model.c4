@@ -84,7 +84,7 @@ model {
     }
 
     devices = client 'Other paired devices' {
-      description 'Later clients, for example a phone or a tablet. Each one is paired with the server.'
+      description 'Clients on other machines, such as a terminal client on a laptop. Each one is paired with the server and reaches it over iroh.'
     }
 
     server = part 'Server' {

@@ -53,6 +53,12 @@ The test fails for each of these:
 - a workspace that does not state `publish = false`
 - a third-party dependency that does not come from `[workspace.dependencies]`
 
+## The two crates of the pairing
+
+`mu-identity` holds what both sides of a pairing need, so `mu-server` and `mu-remote` depend on it. It depends on `mu-config` alone, for the rule of a device name. `mu-remote` holds the side of the device, and `mu-server` never depends on it.
+
+The trait `ApiTransport` of `mu-client` has two implementations that ship: the Unix socket in `mu-client`, and `RemoteTransport` in `mu-remote`. Both pass the same contract tests, in `crates/mu-client/src/transport/contract.rs`. `mu-client` links no library of a network transport, and the boundary test checks this. So a new network transport is a crate of its own, or a part of `mu-remote`.
+
 ## How to change the crates
 
 To add a crate or a dependency between crates, change these in the same change:
@@ -70,7 +76,7 @@ New code follows these rules.
 
 | Rule | What enforces it | Where the code does not follow it yet |
 |---|---|---|
-| A seam gets a trait only if two or more implementations of it ship in `mu`. A fake for a test does not count. Each other layer is a concrete type. | The plan review, through the design rule for seams in `openspec/config.yaml` | The trait `PasswordStore` of `mu-server`, which has one implementation that ships. The trait `ApiTransport` of `mu-client`, which has one implementation that ships, the Unix socket. The trait `Listener` of `mu-model`, which has one implementation that ships, the one of the terminal client |
+| A seam gets a trait only if two or more implementations of it ship in `mu`. A fake for a test does not count. Each other layer is a concrete type. | The plan review, through the design rule for seams in `openspec/config.yaml` | The trait `PasswordStore` of `mu-server`, which has one implementation that ships. The trait `Listener` of `mu-model`, which has one implementation that ships, the one of the terminal client |
 | A trait at a seam has contract tests that take any implementation of the trait. A change that adds an implementation runs them against it. | The plan review, through a design rule in `openspec/config.yaml` | None |
 | `mu-cli` only composes. It reads the arguments and the files, and it connects the parts. A rule about a world, the server or a client is in the crate that owns it. | Review, and the source rule test `crates/mu-cli/tests/source_rules.rs`, which fails when the source of `mu-cli` names a part of the recipe of a world or of the engine | None |
 | A write through the API takes the context of the caller from the request. The server does not put its own kind or OS in its place. | Review, and the spec scenarios of the call | The layout writes, and the compare of the revision |
