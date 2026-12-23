@@ -41,7 +41,7 @@ The API has seven services, and each service needs one scope. So the scope of a 
 
 The calls of `DeviceService` pair, list and revoke devices. They need the Unix socket, so they work only on the host of the server. A device with the scope `owner` cannot make them, and it gets the text `this works only on the host of the server`. So a stolen device can never add another device.
 
-A device with the scope `owner` can add a world, but it cannot give a [secret reference](/guides/secrets/) for the password. The server sends the secret to the game at the login, and the same call names the address of the game. So a stolen device could else read the secrets of the server. A device gives the password itself.
+A device with the scope `owner` can add a world, but it cannot give a [secret reference](/guides/secrets/) for the password. The server sends the secret to the game at the login, and the same call names the address of the game. So a stolen device could else read the secrets of the server. A device gives the password itself. For the same reason, a device cannot add a new game if the files of the server already give a world of that game a login. Such a login can be in the type of the game, in `global.toml` or in a character file.
 
 ### Cedar decides
 

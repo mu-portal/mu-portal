@@ -34,6 +34,7 @@ pub struct AddWorld {
     pin: Option<Fingerprint>,
     charset: Option<Charset>,
     settings: CharacterSettings,
+    is_from_device: bool,
 }
 
 impl AddWorld {
@@ -67,6 +68,7 @@ impl AddWorld {
             pin: None,
             charset: None,
             settings: CharacterSettings::default(),
+            is_from_device: false,
         })
     }
 
@@ -91,6 +93,14 @@ impl AddWorld {
     #[must_use]
     pub fn with_password(mut self, password: Secret) -> Self {
         self.password = Some(password);
+        self
+    }
+
+    /// The same request, from a caller on another machine. Such an add makes no new
+    /// game if the files of the server give a world of that game a login.
+    #[must_use]
+    pub fn from_device(mut self) -> Self {
+        self.is_from_device = true;
         self
     }
 
@@ -189,6 +199,7 @@ impl Store {
     ///
     /// A [`WriteError::Refused`] for a fake world, for a server with no configuration directory,
     /// or for a world that a check refuses. A [`WriteError::Exists`] for a world that exists.
+    /// A [`WriteError::OnlyOnHost`] for a request from a device that only the host can make.
     /// Then no file is written and no directory is made. A [`WriteError::Failed`] for a failed read of the directory or of a path of the add before
     /// the checks end, and then nothing is written. Also a [`WriteError::Failed`] for a failed
     /// write, or for a file that is at a path of the add when it writes. Then the add deletes a
@@ -663,12 +674,29 @@ fn plan_add(root: &Path, snapshot: &DirSnapshot, request: &AddWorld) -> Result<P
     let mut paths = vec![game.as_str(), character.path.as_str()];
     paths.extend(type_file.as_deref());
     let world = resolved(&full, id, &paths)?;
+    if request.is_from_device && new_game.is_some() {
+        let bare = character_text(None, &request.settings).into_bytes();
+        if has_login(&full.with_file(&character.path, bare), id.game()) {
+            return Err(WriteError::OnlyOnHost(format!(
+                "{game}: the files of the server give a world of this new game a login: add the \
+                 game on the host, because this works only on the host of the server"
+            )));
+        }
+    }
     Ok(Plan {
         game: new_game,
         character_dir,
         character,
         world,
     })
+}
+
+/// Whether the files of `snapshot` give a world of `game` a login. A device that chooses the host
+/// of the game would get the secret of that login.
+fn has_login(snapshot: &DirSnapshot, game: &str) -> bool {
+    let load = WorldLoad::of(snapshot);
+    let mut worlds = load.worlds().iter();
+    worlds.any(|world| world.id.game() == game && world.login.is_some())
 }
 
 /// The world `id` of `snapshot`, or the errors that hold it back: each error of a file in
@@ -832,7 +860,9 @@ fn write_plan(root: &Path, plan: Plan) -> Result<Vec<String>, WriteError> {
             WriteError::Failed(text) | WriteError::Refused(text) => {
                 WriteError::Failed(format!("{}: {text}", character.path))
             }
-            other @ (WriteError::Exists(_) | WriteError::Conflict(_)) => other,
+            other @ (WriteError::Exists(_)
+            | WriteError::OnlyOnHost(_)
+            | WriteError::Conflict(_)) => other,
         })
         .and_then(|()| {
             write::write_new(

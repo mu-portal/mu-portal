@@ -1715,6 +1715,8 @@ pub enum WriteError {
     Refused(String),
     /// The world of an add exists. The store wrote no file.
     Exists(String),
+    /// Only a caller on the host of the server can make this request. The store wrote no file.
+    OnlyOnHost(String),
     /// The layout file is not the one that the request replaces. The store wrote no file.
     Conflict(LayoutConflict),
     /// The server could not write.
@@ -1768,9 +1770,10 @@ impl fmt::Display for LayoutConflict {
 impl fmt::Display for WriteError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Refused(reason) | Self::Exists(reason) | Self::Failed(reason) => {
-                f.write_str(reason)
-            }
+            Self::Refused(reason)
+            | Self::Exists(reason)
+            | Self::OnlyOnHost(reason)
+            | Self::Failed(reason) => f.write_str(reason),
             Self::Conflict(conflict) => conflict.fmt(f),
         }
     }
@@ -1868,8 +1871,10 @@ impl ChoiceEdit {
             WriteError::Failed(reason) => {
                 WriteError::Failed(format!("{reason}. The layout file {layout} is written"))
             }
-            refused
-            @ (WriteError::Refused(_) | WriteError::Exists(_) | WriteError::Conflict(_)) => refused,
+            refused @ (WriteError::Refused(_)
+            | WriteError::Exists(_)
+            | WriteError::OnlyOnHost(_)
+            | WriteError::Conflict(_)) => refused,
         })
     }
 }

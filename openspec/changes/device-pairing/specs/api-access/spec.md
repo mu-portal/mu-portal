@@ -37,10 +37,21 @@ IF a caller over another listener makes one of them, THEN the server SHALL refus
 ### Requirement: A secret reference comes only from the host
 IF a caller over another listener than the Unix socket calls `AddWorld` with a secret reference as the password, THEN the server SHALL refuse the call with the code `permission_denied` and write no file. The message SHALL say that a secret reference works only on the host of the server, and it SHALL NOT hold the reference. The server SHALL still take a typed password from a caller with the scope `owner`.
 
+IF such a caller adds a new game, and the files of the server give a world of that game a login, THEN the server SHALL refuse the call in the same way, also when the call has a typed password.
+
 #### Scenario: A device names a secret of the server
 - **GIVEN** a device that is paired with the scope `owner`
 - **WHEN** it calls `AddWorld` with the password `env:HOME`
 - **THEN** the answer has the code `permission_denied`, and the configuration directory holds no file of the world
+
+#### Scenario: A device gives a password
+- **WHEN** the device calls `AddWorld` with a typed password
+- **THEN** the server stores the password and adds the world
+
+#### Scenario: A new game of a device inherits a login
+- **GIVEN** a type file whose table `login` has a name and the secret `env:HOME`, and a character file with such a login in a game that has no file
+- **WHEN** the device adds a world on a new game of that type, one time with no login and one time with a typed password, and a world to the game that has no file
+- **THEN** each answer has the code `permission_denied`, and the configuration directory holds no game file
 
 #### Scenario: The host names a secret of the server
 - **WHEN** a caller on the Unix socket calls `AddWorld` with the password `env:HOME`

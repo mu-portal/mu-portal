@@ -691,6 +691,7 @@ fn write_status(error: &WriteError) -> ConnectError {
     match error {
         WriteError::Refused(reason) => ConnectError::invalid_argument(reason.clone()),
         WriteError::Exists(reason) => ConnectError::already_exists(reason.clone()),
+        WriteError::OnlyOnHost(reason) => ConnectError::permission_denied(reason.clone()),
         WriteError::Conflict(conflict) => {
             let text = conflict.to_string();
             let status = match conflict.kind {
@@ -1605,7 +1606,10 @@ impl proto::WorldService for PortalApi {
             if !is_on_host && has_reference(&request) {
                 return Err(ConnectError::permission_denied(REFERENCE_ON_HOST));
             }
-            let request = add_request(request)?;
+            let mut request = add_request(request)?;
+            if !is_on_host {
+                request = request.from_device();
+            }
             let world = request.id().clone();
             let recipe = Arc::clone(&self.recipe);
             let done = self

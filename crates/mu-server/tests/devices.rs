@@ -27,6 +27,8 @@ use mu_identity::tls::{self, DeviceStream, Protocol, client_config};
 use mu_proto as proto;
 use mu_server::devices::store::{Device, DeviceFile};
 use mu_server::devices::{Bind, Devices};
+use mu_server::secrets::keychain::{Keychain, MemoryKeychain};
+use mu_server::secrets::{OnePasswordSettings, SecretRouter, StoreKind};
 use mu_server::{Control, HostBuilder, Identity, Scope, UnixSocket};
 use proto::__buffa::oneof::new_login::Password as LoginPassword;
 use proto::__buffa::oneof::open_pairing_response::Message;
@@ -51,6 +53,7 @@ struct Setup {
     dir: TempDir,
     relays: Relays,
     journal: Arc<MemoryJournal>,
+    keychain: Arc<MemoryKeychain>,
     /// The states of the relay that the server sees in place of the real ones.
     relay_states: Option<mpsc::UnboundedReceiver<Option<RelayUrl>>>,
 }
@@ -63,6 +66,7 @@ impl Setup {
             dir: dir.unwrap(),
             relays: Relays::Named(Vec::new()),
             journal: Arc::new(MemoryJournal::new(16).unwrap()),
+            keychain: Arc::new(MemoryKeychain::new()),
             relay_states: None,
         }
     }
@@ -124,9 +128,14 @@ impl Setup {
                 .boxed()
             }));
         }
+        let keychain = Arc::clone(&self.keychain) as Arc<dyn Keychain>;
+        let router = SecretRouter::new(Some(keychain), OnePasswordSettings::default())
+            .unwrap()
+            .with_store(Some(StoreKind::Keychain));
         let host = HostBuilder::new(Some(&config), DirSnapshot::take(&config).unwrap())
             .journal(Arc::clone(&self.journal) as Arc<dyn Journal>)
             .devices(devices)
+            .secrets(Arc::new(router))
             .open()
             .unwrap();
         let socket = self.dir.path().join("s.sock");
@@ -463,6 +472,23 @@ async fn two_devices_have_two_scopes() {
     server.the_socket_answers().await;
 }
 
+/// An add of `world` on a new game of `extends`, with the login `Aria` if it has a `password`.
+fn add(world: &str, extends: &str, password: Option<LoginPassword>) -> proto::AddWorldRequest {
+    let login = password.map(|password| proto::NewLogin {
+        name: "Aria".to_owned(),
+        password: Some(password),
+        ..Default::default()
+    });
+    proto::AddWorldRequest {
+        world: world.to_owned(),
+        host: Some("mush.example.org".to_owned()),
+        port: Some(4201),
+        extends: Some(extends.to_owned()),
+        login: login.into(),
+        ..Default::default()
+    }
+}
+
 #[tokio::test]
 async fn a_secret_reference_comes_only_from_the_host() {
     let setup = Setup::new();
@@ -470,23 +496,10 @@ async fn a_secret_reference_comes_only_from_the_host() {
     let server = setup.start();
     let device = server.connect(&laptop).await;
     let view = device.client(proto::WorldServiceClient::new);
-    let add = |world: &str, secret: Option<&str>| proto::AddWorldRequest {
-        world: world.to_owned(),
-        host: Some("mush.example.org".to_owned()),
-        port: Some(4201),
-        extends: Some("tinymux".to_owned()),
-        login: secret
-            .map(|secret| proto::NewLogin {
-                name: "Aria".to_owned(),
-                password: Some(LoginPassword::Secret(secret.to_owned())),
-                ..Default::default()
-            })
-            .into(),
-        ..Default::default()
-    };
+    let reference = |text: &str| Some(LoginPassword::Secret(text.to_owned()));
     let files = server.setup.dir.path().join("config/characters");
     for secret in ["env:HOME", "keychain:a/b", "op://a/b/c", "no reference"] {
-        let call = view.add_world(add("alpha/aria", Some(secret)));
+        let call = view.add_world(add("alpha/aria", "tinymux", reference(secret)));
         let error = bounded("the refusal", call).await.unwrap_err();
         assert_eq!(error.code, ErrorCode::PermissionDenied, "{secret}");
         let text = error.message.unwrap();
@@ -494,12 +507,58 @@ async fn a_secret_reference_comes_only_from_the_host() {
         assert!(!text.contains(secret), "{text}");
         assert!(!files.exists());
     }
-    let call = view.add_world(add("alpha/aria", None));
-    bounded("a world with no login", call).await.unwrap();
+    let typed = Some(LoginPassword::Given("s3cret-pw".to_owned()));
+    let call = view.add_world(add("alpha/aria", "tinymux", typed));
+    bounded("the add with a password", call).await.unwrap();
+    let stored = server.setup.keychain.get("mu", "alpha/aria").unwrap();
+    assert_eq!(stored.expose(), "s3cret-pw");
     let host = server.host(proto::WorldServiceClient::new);
-    let call = host.add_world(add("alpha/bryn", Some("env:HOME")));
+    let call = host.add_world(add("alpha/bryn", "tinymux", reference("env:HOME")));
     bounded("the add on the host", call).await.unwrap();
     assert!(files.join("alpha/bryn.toml").exists());
+}
+
+#[tokio::test]
+async fn a_new_game_of_a_device_inherits_no_secret() {
+    let setup = Setup::new();
+    let laptop = setup.paired("laptop", Scope::Owner);
+    let server = setup.start();
+    let config = server.setup.dir.path().join("config");
+    std::fs::create_dir(config.join("types")).unwrap();
+    let login = "extends = \"tinymux\"\n[login]\nname = \"Aria\"\nsecret = \"env:HOME\"\n";
+    std::fs::write(config.join("types/shared.toml"), login).unwrap();
+    let device = server.connect(&laptop).await;
+    let view = device.client(proto::WorldServiceClient::new);
+    let left = config.join("characters/beta");
+    std::fs::create_dir_all(&left).unwrap();
+    let login = "[login]\nname = \"Bryn\"\nsecret = \"env:HOME\"\n";
+    std::fs::write(left.join("bryn.toml"), login).unwrap();
+    let typed = || Some(LoginPassword::Given("s3cret-pw".to_owned()));
+    // A typed password does not help: a later world of the game could have no login of its own.
+    let adds = [
+        add("alpha/aria", "shared", None),
+        add("alpha/aria", "shared", typed()),
+        // The game has no file, but the character file of another world.
+        add("beta/aria", "tinymux", None),
+    ];
+    for add in adds {
+        let call = view.add_world(add);
+        let error = bounded("the refusal", call).await.unwrap_err();
+        assert_eq!(error.code, ErrorCode::PermissionDenied);
+        let text = error.message.unwrap();
+        assert!(text.contains("only on the host"), "{text}");
+        assert!(!text.contains("env:HOME"), "{text}");
+        assert!(!config.join("games").exists());
+    }
+    assert_eq!(server.setup.keychain.names("mu").unwrap(), [""; 0]);
+    let host = server.host(proto::WorldServiceClient::new);
+    let call = host.add_world(add("alpha/aria", "shared", None));
+    bounded("the add on the host", call).await.unwrap();
+    // The game file of the host names the address now.
+    let call = view.add_world(add("alpha/bryn", "shared", None));
+    bounded("the add to a game of the host", call)
+        .await
+        .unwrap();
 }
 
 #[tokio::test]
