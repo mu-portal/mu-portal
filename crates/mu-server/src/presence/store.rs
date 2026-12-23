@@ -112,10 +112,10 @@ impl PresenceFile {
         let rows = statement
             .query_map([], |row| {
                 Ok((
-                    row.get::<_, String>(0)?,
-                    row.get::<_, String>(1)?,
-                    row.get(2)?,
-                    row.get::<_, Option<String>>(3)?,
+                    row.get::<_, String>("kind")?,
+                    row.get::<_, String>("key")?,
+                    row.get("last_used_ms")?,
+                    row.get::<_, Option<String>>("current_world")?,
                 ))
             })
             .map_err(self.at())?;
@@ -136,11 +136,11 @@ impl PresenceFile {
         let rows = statement
             .query_map([], |row| {
                 Ok((
-                    row.get::<_, String>(0)?,
-                    row.get::<_, String>(1)?,
-                    row.get::<_, String>(2)?,
-                    row.get::<_, String>(3)?,
-                    row.get::<_, i64>(4)?,
+                    row.get::<_, String>("kind")?,
+                    row.get::<_, String>("key")?,
+                    row.get::<_, String>("world")?,
+                    row.get::<_, String>("stream")?,
+                    row.get::<_, i64>("seq")?,
                 ))
             })
             .map_err(self.at())?;

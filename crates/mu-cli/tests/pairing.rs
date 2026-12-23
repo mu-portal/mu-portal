@@ -37,17 +37,44 @@ mod support;
 
 const NO_DEVICES: &str = "no devices\n";
 
-/// The line of `mu device list` for `name`, in its columns.
-async fn row(server: &ServerProcess, name: &str) -> Vec<String> {
+/// One line of `mu device list`.
+#[derive(Debug)]
+struct Row {
+    name: String,
+    scope: String,
+    paired: String,
+    presence: String,
+    world: String,
+    hash: String,
+}
+
+impl Row {
+    /// The columns of `line`, which must be exactly the columns of a row.
+    fn of(line: &str) -> Self {
+        let cells = line.split("  ").map(|cell| cell.trim().to_owned());
+        let cells: Vec<String> = cells.filter(|cell| !cell.is_empty()).collect();
+        let Ok([name, scope, paired, presence, world, hash]) = <[String; 6]>::try_from(cells)
+        else {
+            panic!("not the columns of a device: {line}");
+        };
+        Self {
+            name,
+            scope,
+            paired,
+            presence,
+            world,
+            hash,
+        }
+    }
+}
+
+/// The line of `mu device list` for `name`.
+async fn row(server: &ServerProcess, name: &str) -> Row {
     let text = devices(server).await;
-    let mut rows = text
-        .lines()
-        .map(|line| line.split("  ").map(|part| part.trim().to_owned()));
-    rows.find_map(|row| {
-        let row: Vec<String> = row.filter(|part| !part.is_empty()).collect();
-        (row[0] == name).then_some(row)
-    })
-    .unwrap_or_else(|| panic!("no {name}: {text}"))
+    text.lines()
+        .map(Row::of)
+        .find(|row| row.name == name)
+        .unwrap_or_else(|| panic!("no {name}: {text}"))
 }
 
 /// The name of the server in `link`.
@@ -72,8 +99,7 @@ async fn offer(verb: &Verb) -> String {
 #[tokio::test]
 async fn a_pairing_from_start_to_end() {
     let (server, device) = joined_host(&[]).await;
-    let row = row(&server, "laptop").await;
-    assert_eq!(row[1], "play");
+    assert_eq!(row(&server, "laptop").await.scope, "play");
     has_mode(&device_file(&server), 0o600);
     has_mode(&device.file(), 0o600);
     has_mode(&device.data.path().join("mu"), 0o700);
@@ -391,7 +417,7 @@ async fn the_same_device_gets_the_new_scope() {
     let (server, device) = joined_host(&[]).await;
     paired_with(&server, &device, "laptop", &["--scope", "read"]).await;
     assert_eq!(devices(&server).await.lines().count(), 1);
-    assert_eq!(row(&server, "laptop").await[1], "read");
+    assert_eq!(row(&server, "laptop").await.scope, "read");
     assert_eq!(device.server_names(), ["desk"]);
 }
 
@@ -457,11 +483,11 @@ async fn a_list_shows_a_connected_device() {
     paired_with(&server, &device, "laptop", &[]).await;
     let _attached = attach(device.client(), &server.client(), "laptop").await;
     let row = row(&server, "laptop").await;
-    assert_eq!(row[1], "play");
-    let days: Vec<&str> = row[2].split('-').collect();
+    assert_eq!(row.scope, "play");
+    let days: Vec<&str> = row.paired.split('-').collect();
     assert_eq!(days.len(), 3, "{row:?}");
-    assert_eq!(row[3..5], ["attached", "alpha/aria"]);
-    assert_eq!(row[5].len(), 16, "{row:?}");
+    assert_eq!([&*row.presence, &*row.world], ["attached", "alpha/aria"]);
+    assert_eq!(row.hash.len(), 16, "{row:?}");
 }
 
 #[tokio::test]
@@ -470,10 +496,10 @@ async fn a_list_shows_a_client_on_the_host() {
     let server = builder.start().await;
     left(&server.client(), "desk").await;
     let row = row(&server, "desk").await;
-    assert_eq!(row[1..3], ["host", "-"]);
-    let last = row[3].strip_prefix("last used ").expect("a last use");
+    assert_eq!([&*row.scope, &*row.paired], ["host", "-"]);
+    let last = row.presence.strip_prefix("last used ").expect("a last use");
     jiff::civil::DateTime::strptime("%Y-%m-%d %H:%M", last).expect("a date and a time");
-    assert_eq!(row[4..], ["alpha/aria", "-"]);
+    assert_eq!([&*row.world, &*row.hash], ["alpha/aria", "-"]);
 }
 
 #[tokio::test]
@@ -481,7 +507,8 @@ async fn a_device_that_never_attached() {
     let (server, device) = joined_host(&[]).await;
     let output = device.mu(&["world", "list"]).await;
     assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
-    assert_eq!(row(&server, "laptop").await[3..5], ["not attached", "-"]);
+    let row = row(&server, "laptop").await;
+    assert_eq!([&*row.presence, &*row.world], ["not attached", "-"]);
 }
 
 #[tokio::test]
@@ -667,10 +694,9 @@ async fn one_key_for_two_servers() {
     let (mut pair, link) = open_pairing(&attic, &["--device", "attic"]).await;
     let mut join = join(&device, &link, &["--device", "laptop"]).await;
     agree(&mut pair, &mut join).await;
-    assert_eq!(
-        row(&desk, "laptop").await[4],
-        row(&attic, "laptop").await[4]
-    );
+    let hash = row(&desk, "laptop").await.hash;
+    assert_eq!(hash.len(), 16, "{hash}");
+    assert_eq!(row(&attic, "laptop").await.hash, hash);
 }
 
 #[tokio::test]
