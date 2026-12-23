@@ -2849,6 +2849,8 @@ fn the_gate_runs_two_times() {
             "RELEASE_COMMIT": "${{ github.sha }}",
         })
     );
+    // The tag can move while the binaries run.
+    assert_eq!(workflow["jobs"]["gate"]["needs"], "run");
 }
 
 /// The variables of the step of the job `id` that runs `task`.

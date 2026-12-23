@@ -19,9 +19,11 @@ env:
   MISE_TASK_RUN_AUTO_INSTALL: "false"
 
 jobs:
-  # A release from the button did not pass the gate of release-start.yml.
+  # A release from the button did not pass the gate of release-start.yml. A tag can also move while
+  # the binaries run, so this job comes last.
   gate:
     name: gate
+    needs: run
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
