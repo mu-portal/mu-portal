@@ -2,7 +2,7 @@
 title: The site and its address
 description: One site at mu-portal.org holds the product pages and the documentation, and GitHub Pages hosts it.
 sidebar:
-  order: 39
+  order: 40
 ---
 
 ## Decision
@@ -10,17 +10,17 @@ sidebar:
 The site of the project has the address `https://mu-portal.org`. One site holds the product pages and the documentation, and Starlight builds it from the folder `docs/`.
 
 - GitHub Pages hosts the site. A workflow builds the site from `main` and publishes it after each merge.
-- The domain belongs to the project, and its DNS is at Cloudflare.
+- The address uses a domain of the project, and the DNS of the domain is at Cloudflare.
 - The site goes public before the project publishes a signed binary. Until then, the install page says how to build `mu` from the source, and the project announces nothing.
 - The owner of the project registers the domain, sets the DNS records and turns GitHub Pages on.
 
-The address is in the configuration of the site. The workflow is planned, and the site is not public yet.
+This page states the target. Today, the configuration of the site holds the address. The owner did not register the domain yet, and no workflow publishes the site yet. The install page and the landing page with the recording do not exist yet.
 
 ## Reason
 
 A new player goes from the landing page to the install page and then to the guides. With one site, that path has no step to another site, and one search covers each page.
 
-With no domain, the address of the site is `mu-portal.github.io/mu-portal/`. Each page is then under the path `/mu-portal/`, but the site names its icons and its social picture by a path from the root. A domain of the project keeps the root. If the site moves to another host later, the domain also keeps each address.
+With no domain, the address of the site is `mu-portal.github.io/mu-portal/`. Each page is then under the path `/mu-portal/`, but the site names its icons by a path from the root. A domain of the project keeps the root. If the site moves to another host later, the domain also keeps each address.
 
 The ending `.org` fits an open source project that sells nothing.
 
@@ -43,9 +43,12 @@ A visitor who can build a Rust program can use `mu` today, so the site does not 
 
 - GitHub Pages gives no preview for a pull request. A reviewer builds the site on a local machine.
 - GitHub Pages sets no headers of the project, and it does not count the visitors.
+- GitHub Pages limits the size of a site and its traffic in a month. The documentation of GitHub gives the numbers. The recordings of the site are short, so the files are small.
 - The domain has a yearly fee, and a lapsed domain can go to another person. So its renewal stays automatic.
 - The address is in each link from outside, in the sitemap and in the social picture. A change of the address breaks those links.
 
 ## Source
 
 The documentation of each host states its limits: [the limits of GitHub Pages](https://docs.github.com/en/pages/getting-started-with-github-pages/github-pages-limits) and [the limits of static assets on Cloudflare Workers](https://developers.cloudflare.com/workers/static-assets/billing-and-limitations/).
+
+The documentation of GitHub does not say how GitHub Pages answers a request for a part of a file. The project sent such a request to a site on GitHub Pages, and the answer held only that part.

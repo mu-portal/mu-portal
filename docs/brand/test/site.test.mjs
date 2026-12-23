@@ -56,7 +56,7 @@ describe('the built site', () => {
 	});
 
 	test('a page names the social image', async () => {
-		for (const rel of PAGES) assert.match(head(await page(rel)), /<meta property="og:image" content="[^"]*social\.png"\/?>/, rel);
+		for (const rel of PAGES) assert.match(head(await page(rel)), /<meta property="og:image" content="https:\/\/[^"\/]+\/social\.png"\/?>/, rel);
 	});
 
 	test('the header shows the logo', async () => {
