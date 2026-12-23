@@ -263,9 +263,13 @@ impl Devices {
         Ok(devices?.into_iter().map(|(device, _)| device).collect())
     }
 
-    /// The name of each paired device by the hash of its key, or none if the file fails.
+    /// The name of each paired device by the hash of its key, or none if the file fails. The task
+    /// of the endpoint then looks at the file and warns.
     pub(crate) fn names(&self) -> HashMap<KeyHash, DeviceName> {
-        let devices = self.registry.devices().unwrap_or_default();
+        let devices = self.registry.devices().unwrap_or_else(|_| {
+            self.changed.notify_one();
+            Vec::new()
+        });
         devices
             .into_iter()
             .map(|(device, _)| (device.key.hash(), device.name))

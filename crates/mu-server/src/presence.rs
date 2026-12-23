@@ -377,12 +377,18 @@ impl Presence {
             changed.mark_unchanged();
             let unsaved = self.lock().unsaved(file.is_some());
             if let Some(changes) = unsaved {
-                let path = path.clone();
+                let target = path.clone();
                 let write = tokio::task::spawn_blocking(move || {
-                    let result = store::write(&path, &mut file, &changes);
+                    let result = store::write(&target, &mut file, &changes);
                     (file, changes, result)
                 });
                 let Ok((back, rows, result)) = write.await else {
+                    // The text of a panic can hold a position, so the warning has only the path.
+                    tracing::warn!(
+                        "a write into {} stopped, so the server keeps the presence only in \
+                         memory until its next start",
+                        path.display()
+                    );
                     return;
                 };
                 file = back;
