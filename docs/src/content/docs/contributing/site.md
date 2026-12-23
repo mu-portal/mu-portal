@@ -1,0 +1,123 @@
+---
+title: The site
+description: What goes where on the site of mu-portal, who reads each part, and the rules for its text and its pictures.
+sidebar:
+  order: 11
+---
+
+The site holds the product pages and the documentation of mu-portal. This page says what goes where, and why. If a pull request changes the structure of the site, it changes this page too.
+
+Some parts of the site are planned. The table of the parts marks them, and the pull request that adds a part changes its state there.
+
+## The readers
+
+The site has three readers.
+
+| Reader | Knows | Wants |
+|---|---|---|
+| A new player | MU* games and another client, but not `mu` | To see what `mu` does, and to get into a first game |
+| A player who uses `mu` | The start path | To do one task, or to look up one fact |
+| A contributor | The code or the plan | The rules of the project, and the reasons for its design |
+
+Each page is for one reader. A new player does not need the reasons for the design, and a contributor does not need the install steps. A page for both makes each of them read text for the other.
+
+## The parts
+
+| Part | Address | Reader | State |
+|---|---|---|---|
+| Landing page | `/` | A new player | Planned. Today, the page is an overview of the project |
+| Start here | `/start/` | A new player | Planned. Today, the first-run guide is in `/guides/` |
+| Tour | `/tour/` | A new player | Planned |
+| Other clients | `/other-clients/` | A new player | Planned |
+| Guides | `/guides/` | A player who uses `mu` | Exists |
+| Games | `/games/` | A player who uses `mu` | Planned |
+| Glossary | `/glossary/` | A player who uses `mu` | Exists |
+| Changelog | `/changelog/` | A player who uses `mu` | Planned |
+| Decisions | `/decisions/` | A contributor | Exists |
+| Architecture | `/architecture/` | A contributor | Exists |
+| Contributing | `/contributing/` | A contributor | Exists |
+
+This table says what each part holds:
+
+| Part | Holds | Does not hold |
+|---|---|---|
+| Landing page | One claim, a recording of the client, one picture for each further claim, what comes next, what `mu` does not do yet, and the install commands | The state of the project, the reasons for the design, or a statement about another client |
+| Start here | The path from the install to the first game, in order, with one page for each step | Each option of a command. A guide holds those |
+| Tour | The large features. Each one has a recording, a few sentences and a link to its guide | Steps to follow |
+| Other clients | A comparison, and one page for each client that a player comes from. The page says what you keep, what you gain and what you lose today | A statement with no source |
+| Guides | One page for one task or one subject, with each option and each key | The reason for a design. A decision page holds that |
+| Games | One page for each kind of game. The page says how to add a world of that kind, what `mu` does for it, and what a test showed on a live game | A kind of game that no live test connects to |
+| Glossary | One meaning for each term of the commands | A term that no command uses |
+| Changelog | The changes of each version, from the file `CHANGELOG.md` | Text that is not in a change note |
+| Decisions | One decision on each page, with its reason and its alternatives | Steps for a player |
+| Architecture | The model of the system and its views | A decision or a rule |
+| Contributing | The rules of the project | Steps for a player |
+
+## Where a new page goes
+
+Answer these questions in order, and stop at the first yes.
+
+1. Is the page a step between the install and the first game? It goes into `start/`. Keep that path short, because each page there is one more page before the first game.
+2. Does the page show a new player what `mu` does? It is a part of the landing page or of the tour, and no page of its own.
+3. Is the page about one other client? It goes into `other-clients/`.
+4. Is the page about one kind of game? It goes into `games/`.
+5. Does the page tell a player how to do one task? It goes into `guides/`.
+6. Does the page record a choice of the project and its reason? It goes into `decisions/`.
+7. Does the page state a rule for contributors? It goes into `contributing/`.
+
+If no question fits, do not add a folder at the top of the site. Change this page first, in a pull request of its own.
+
+## The landing page
+
+The landing page has these parts, in this order:
+
+1. The headline with one claim, and a recording of the client in the first screen.
+2. What the server does.
+3. One picture for each further claim.
+4. What comes next. Each item there has the word "planned" and no date.
+5. What `mu` does not do yet.
+6. The install commands.
+7. The links for contributors.
+
+These rules hold for the landing page:
+
+- One claim leads the page. A visitor reads the headline and the first picture, and often no more.
+- A claim with no picture of the real client stays off the page.
+- The page says nothing about another client. The part "Other clients" holds each comparison, with its sources.
+- The list of what `mu` does not do yet stays on the page. A player who needs one of those things learns it here, and not after the install.
+- The links for contributors come last, because the page is for a new player.
+
+## The rules of the text
+
+The page [The brand](/contributing/brand/) holds the rules for the voice and for the name. These rules are about the facts.
+
+- A page says what `mu` does today. If a thing is not built, the text has the word "planned" beside it, and it gives no date. A visitor tries what a page says, so a wrong statement costs that visitor.
+- If no live test connects to a kind of game, no page names that kind. The part [Test against real games](/contributing/build/#test-against-real-games) names those kinds. The project knows nothing about `mu` on a kind of game that it does not test.
+- Each statement about another client links to a source that somebody opened. Other clients change, and a statement from memory can be old or wrong.
+- A page names no GitHub issue, discussion, project or commit. It links to other documentation only. A player cannot use such a link. When the work ends, the link loses its meaning.
+- A page gives no version number and no count in its text. It names the command that shows the value. The changelog is the exception.
+
+## The rules of the pictures
+
+The tapes and their task are planned.
+
+- A tape makes each picture. A tape is a script that drives the real client against a test game, and one task of the repository runs each tape. Nobody takes a picture by hand. So a picture shows what `mu` does, and each contributor can make it again.
+- Each name in a picture is made up: the game, the players and the text. The players of a real game did not agree to be on the site.
+- One picture shows one claim. A reader then knows what to look at.
+- If the look of the client changes, run the task and commit the new pictures. An old picture is a wrong statement.
+- A recording is a video with a still picture in its place before it plays. The site holds no GIF, because a GIF is large and has no controls. If a visitor asked the system for less motion, no recording starts by itself.
+- The terminal of a tape uses the colors of the brand. The theme of the client stays its default, so that a picture shows the client as a new player gets it.
+
+## The sidebar
+
+This order is planned.
+
+- The group "Start here" is first. Then come the guides, the pages on games and on other clients, the glossary and the changelog.
+- The decisions, the architecture and the Contributing pages come last, and they are closed by default. A new player then sees the pages for players first.
+- Each group fills from its folder. A new page then needs no change to the configuration of the site.
+
+## The addresses
+
+The page [The site and its address](/decisions/site/) gives the address of the site and its host.
+
+Before the site is public, a page can move. After that, the address of a page stays, because other sites and search engines link to it. The host cannot redirect an address. So if a page must move, a page stays at the old address and sends the reader to the new one.
