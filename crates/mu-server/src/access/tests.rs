@@ -9,6 +9,7 @@ use connectrpc::client::CallOptions;
 use connectrpc::{ErrorCode, StreamType};
 use futures::FutureExt as _;
 use mu_core::ImagesMode;
+use mu_identity::key::KeyHash;
 use mu_proto as proto;
 use proto::__buffa::oneof::subscribe_response::Message;
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
@@ -22,7 +23,7 @@ use crate::test_api::{Logs, Parts, TestApi, line};
 const BOUND: Duration = Duration::from_secs(15);
 
 /// Each call of the API with the scope that it needs, by the tables of the spec `api-access`.
-const CALLS: [(&str, Scope); 36] = [
+const CALLS: [(&str, Scope); 39] = [
     ("/mu.v1.ViewService/GetServerStatus", Scope::Read),
     ("/mu.v1.ViewService/Subscribe", Scope::Read),
     ("/mu.v1.ViewService/ListWorlds", Scope::Read),
@@ -32,12 +33,14 @@ const CALLS: [(&str, Scope); 36] = [
     ("/mu.v1.ViewService/WatchConfig", Scope::Read),
     ("/mu.v1.ViewService/ListLayouts", Scope::Read),
     ("/mu.v1.ViewService/DescribeLayout", Scope::Read),
+    ("/mu.v1.ViewService/WatchPresence", Scope::Read),
     ("/mu.v1.PlayService/Send", Scope::Play),
     ("/mu.v1.PlayService/RecordTyped", Scope::Play),
     ("/mu.v1.PlayService/Connect", Scope::Play),
     ("/mu.v1.PlayService/Disconnect", Scope::Play),
     ("/mu.v1.PlayService/RefreshPlayerNames", Scope::Play),
     ("/mu.v1.PlayService/ReloadConfig", Scope::Play),
+    ("/mu.v1.PlayService/ReportPresence", Scope::Play),
     ("/mu.v1.LayoutService/SaveLayout", Scope::Play),
     ("/mu.v1.LayoutService/EditLayout", Scope::Play),
     ("/mu.v1.LayoutService/UseLayout", Scope::Play),
@@ -59,6 +62,7 @@ const CALLS: [(&str, Scope); 36] = [
     ("/mu.v1.DeviceService/AnswerPairing", Scope::Owner),
     ("/mu.v1.DeviceService/ListDevices", Scope::Owner),
     ("/mu.v1.DeviceService/RevokeDevice", Scope::Owner),
+    ("/mu.v1.DeviceService/ForgetDevices", Scope::Owner),
 ];
 
 /// The place of `scope` in the order of the scopes.
@@ -91,7 +95,8 @@ async fn checked_by(
 
 /// The paired device `laptop` with `scope`.
 fn laptop(scope: Scope) -> Caller {
-    Caller::device_over_iroh(DeviceName::new("laptop").unwrap(), scope)
+    let name = DeviceName::new("laptop").unwrap();
+    Caller::device_over_iroh(name, KeyHash::new([7; 32]), scope)
 }
 
 /// A served API whose callers have `scope`, or whose listener gives no caller.

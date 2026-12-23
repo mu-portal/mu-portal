@@ -11,12 +11,14 @@ use mu_core::journal::DEFAULT_CAPACITY;
 use mu_core::{Handler, Journal, MemoryJournal, Portal, WorldSetup};
 use thiserror::Error;
 use tokio::sync::watch;
+use tokio_util::sync::CancellationToken;
 
 use crate::control::{Control, Ending, Kind, records};
 use crate::devices::Devices;
 use crate::host::WorldRecipe;
 use crate::images::Images;
 use crate::listener::{UnixSocket, at, serve_on};
+use crate::presence::Presence;
 use crate::service::{PortalApi, Shown};
 use crate::store::Store;
 
@@ -76,6 +78,8 @@ pub(crate) struct Parts {
     pub wait_for_restore: bool,
     /// The file of the pictures, or none to keep them in memory alone.
     pub picture_file: Option<PathBuf>,
+    /// The file of the presence, or none to keep it in memory alone.
+    pub presence_file: Option<PathBuf>,
     /// The devices on other machines.
     pub devices: Arc<Devices>,
 }
@@ -125,8 +129,14 @@ pub(crate) async fn serve(
         secrets,
         wait_for_restore,
         picture_file,
+        presence_file,
         devices,
     } = parts;
+    // A session can record an event at its start. So the check of the positions against the last
+    // event of the journal comes first.
+    let paired = devices.keys().ok();
+    let (presence, saver) = Presence::open(presence_file, journal.as_ref(), paired.as_ref());
+    let presence = Arc::new(presence);
     let portal = if wait_for_restore {
         // The release after a restore connects the worlds of the start.
         Portal::start_held(journal, worlds, handlers)
@@ -156,7 +166,8 @@ pub(crate) async fn serve(
     )
     .with_secrets(secrets)
     .with_images(Images::new(picture_file))
-    .with_devices(Arc::clone(&devices));
+    .with_devices(Arc::clone(&devices))
+    .with_presence(Arc::clone(&presence));
     let stop = async {
         let accepted = tokio::select! {
             biased;
@@ -185,7 +196,19 @@ pub(crate) async fn serve(
     let router = api.router();
     let served_devices = devices.serve(router.clone(), stop_receiver.clone());
     let served = serve_on(listener, router, stopped(stop_receiver));
-    let result = tokio::try_join!(served, served_devices, stop);
+    let done = CancellationToken::new();
+    let serving = async {
+        let result = tokio::try_join!(served, served_devices, stop);
+        // The last call of a client ended, so the last write has its report.
+        done.cancel();
+        result
+    };
+    let saving = async {
+        if let Some(saver) = saver {
+            presence.save(saver, done.clone()).await;
+        }
+    };
+    let (result, ()) = tokio::join!(serving, saving);
 
     let ended = result.map_err(at(file.path()));
     let removed = file.remove();

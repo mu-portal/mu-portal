@@ -1,5 +1,8 @@
 //! The calls about the devices.
 
+use std::collections::HashMap;
+use std::sync::Arc;
+
 use connectrpc::{
     ConnectError, RequestContext, Response, ServiceRequest, ServiceResult, ServiceStream,
 };
@@ -10,11 +13,14 @@ use mu_proto as proto;
 use proto::__buffa::oneof::open_pairing_response::Message;
 use proto::PairingOutcome as Outcome;
 use secrecy::ExposeSecret as _;
+use tracing::Instrument as _;
 
 use super::pairing::{Ending, Event, Opened};
 use super::store::Device;
 use super::{NewPairing, NoEndpoint, PairingError, ServerName, Status};
 use crate::access::Scope;
+use crate::presence::api::forget;
+use crate::presence::{Key, Seen};
 use crate::serve::stopped;
 use crate::service::{PortalApi, traced};
 
@@ -91,9 +97,9 @@ impl proto::DeviceService for PortalApi {
         _request: ServiceRequest<'_, proto::ListDevicesRequest>,
     ) -> ServiceResult<proto::ListDevicesResponse> {
         traced(&ctx, async {
-            let devices = self.devices().list().map_err(|error| file_status(&error))?;
+            let paired = self.devices().list().map_err(|error| file_status(&error))?;
             Response::ok(proto::ListDevicesResponse {
-                devices: devices.into_iter().map(device_message).collect(),
+                devices: device_messages(paired, self.presence().records()),
                 ..Default::default()
             })
         })
@@ -107,10 +113,23 @@ impl proto::DeviceService for PortalApi {
     ) -> ServiceResult<proto::RevokeDeviceResponse> {
         traced(&ctx, async {
             let name = request.name;
-            let is_revoked = self
-                .devices()
-                .revoke(name)
+            let (devices, presence) = (Arc::clone(self.devices()), Arc::clone(self.presence()));
+            let revoked = name.to_owned();
+            // The caller can go away before the connections of the device ended. The record goes
+            // after them, so no report comes later.
+            let revoke = tokio::spawn(
+                async move {
+                    let hash = devices.revoke(&revoked).await?;
+                    if let Some(hash) = &hash {
+                        presence.remove_device(hash);
+                    }
+                    Ok(hash.is_some())
+                }
+                .in_current_span(),
+            );
+            let is_revoked = revoke
                 .await
+                .map_err(|error| ConnectError::internal(format!("the revoke failed: {error}")))?
                 .map_err(|error| file_status(&error))?;
             if !is_revoked {
                 return Err(ConnectError::not_found(format!(
@@ -118,6 +137,17 @@ impl proto::DeviceService for PortalApi {
                 )));
             }
             Response::ok(proto::RevokeDeviceResponse::default())
+        })
+        .await
+    }
+
+    async fn forget_devices(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, proto::ForgetDevicesRequest>,
+    ) -> ServiceResult<proto::ForgetDevicesResponse> {
+        traced(&ctx, async {
+            Response::ok(forget(self.presence(), &request.names))
         })
         .await
     }
@@ -161,7 +191,51 @@ fn event_message(event: Event) -> Message {
     })
 }
 
-fn device_message((device, is_connected): (Device, bool)) -> proto::Device {
+/// Each device of `paired` and each record of a client on the host in `records`, in the order of
+/// the names. For equal names, the paired device comes first.
+fn device_messages(paired: Vec<Device>, records: Vec<(Key, Seen)>) -> Vec<proto::Device> {
+    let mut hosts = Vec::new();
+    let mut seen = HashMap::new();
+    for (key, record) in records {
+        match key {
+            Key::Host(name) => hosts.push(proto::Device {
+                name: name.to_string(),
+                scope: proto::DeviceScope::Owner.into(),
+                on_host: true,
+                ..with_presence(proto::Device::default(), record)
+            }),
+            Key::Paired(hash) => {
+                seen.insert(hash, record);
+            }
+        }
+    }
+    let mut devices: Vec<_> = paired
+        .into_iter()
+        .map(|device| {
+            let record = seen.remove(&device.key.hash());
+            let message = device_message(&device);
+            match record {
+                Some(record) => with_presence(message, record),
+                None => message,
+            }
+        })
+        .chain(hosts)
+        .collect();
+    // The sort is stable, so a paired device stays before a client on the host.
+    devices.sort_by(|a, b| a.name.cmp(&b.name));
+    devices
+}
+
+fn with_presence(device: proto::Device, record: Seen) -> proto::Device {
+    proto::Device {
+        attached: record.is_attached,
+        last_used_ms: Some(record.last_used_ms),
+        current_world: record.current_world.map(|world| world.to_string()),
+        ..device
+    }
+}
+
+fn device_message(device: &Device) -> proto::Device {
     proto::Device {
         name: device.name.to_string(),
         scope: match device.scope {
@@ -171,7 +245,6 @@ fn device_message((device, is_connected): (Device, bool)) -> proto::Device {
         }
         .into(),
         paired_ms: device.paired_ms,
-        connected: is_connected,
         key_hash: device.key.hash().to_string(),
         ..Default::default()
     }

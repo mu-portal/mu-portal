@@ -91,10 +91,10 @@ fn table(devices: &[proto::Device], zone: &TimeZone) -> String {
             |_| "?".to_owned(),
             |time| zone.to_datetime(time).date().to_string(),
         );
-        let state = if device.connected {
-            "connected"
+        let state = if device.attached {
+            "attached"
         } else {
-            "not connected"
+            "not attached"
         };
         let hash: String = device.key_hash.chars().take(HASH_SHOWN).collect();
         let name = &device.name;

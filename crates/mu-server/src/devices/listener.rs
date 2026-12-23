@@ -299,7 +299,7 @@ impl<S: AsyncRead + AsyncWrite + Unpin + Send + 'static> Door<S> {
             .await
             .map_err(|_| Outcome::Failed)?;
         let device = &registered.device;
-        let caller = Caller::device_over_iroh(device.name.clone(), device.scope);
+        let caller = Caller::device_over_iroh(device.name.clone(), device.key.hash(), device.scope);
         Ok(Admitted::Api(
             DeviceStream::new(accepted.stream, registered),
             caller,
@@ -461,7 +461,7 @@ mod tests {
         let (mut stream, caller) = test.ready.recv().await.unwrap();
         assert_eq!((caller.device(), caller.scope()), (Some("laptop"), "play"));
         let read = tokio::spawn(async move { stream.read_u8().await });
-        assert!(test.registry.revoke("laptop").await.unwrap());
+        assert!(test.registry.revoke("laptop").await.unwrap().is_some());
         let error = read.await.unwrap().unwrap_err();
         assert_eq!(error.kind(), io::ErrorKind::ConnectionAborted);
     }

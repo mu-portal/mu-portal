@@ -9,6 +9,7 @@ pub mod host;
 pub mod images;
 pub mod listener;
 pub mod migrate;
+mod presence;
 pub mod secrets;
 pub mod serve;
 pub mod service;

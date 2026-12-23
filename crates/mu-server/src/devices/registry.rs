@@ -191,22 +191,22 @@ impl Registry {
         Ok(true)
     }
 
-    /// Removes the device with the name `name`, and ends each of its connections. It gives false
-    /// if no device has the name.
-    pub(crate) async fn revoke(&self, name: &str) -> Result<bool, PrivateFileError> {
+    /// Removes the device with the name `name`, and ends each of its connections. It gives the key
+    /// hash of the device, or none if no device has the name.
+    pub(crate) async fn revoke(&self, name: &str) -> Result<Option<KeyHash>, PrivateFileError> {
         let (ending, device) = {
             let mut inner = self.lock();
             let Some(file) = inner.file()? else {
-                return Ok(false);
+                return Ok(None);
             };
             let Some(device) = file.device_named(name)? else {
-                return Ok(false);
+                return Ok(None);
             };
             file.remove(&device.key.hash())?;
             (inner.end(&device.key.hash(), Close::NotAccepted), device)
         };
         ended(ending, &device).await;
-        Ok(true)
+        Ok(Some(device.key.hash()))
     }
 }
 
@@ -300,7 +300,7 @@ mod tests {
         connected.unwrap();
         let hash = accepted.unwrap().peer.hash();
 
-        assert!(test.registry.revoke("laptop").await.unwrap());
+        assert!(test.registry.revoke("laptop").await.unwrap().is_some());
         let closes = Closes::default();
         let refused = test.registry.register(&hash, closes.closer()).err();
         assert!(refused.unwrap().error.is_none());
@@ -318,7 +318,7 @@ mod tests {
         let stop = first.stop.clone();
         tokio::spawn(async move { first.stop.clone().cancelled_owned().await });
 
-        assert!(test.registry.revoke("laptop").await.unwrap());
+        assert!(test.registry.revoke("laptop").await.unwrap().is_some());
         assert!(stop.is_cancelled());
         assert_eq!(of_laptop.seen(), [Close::NotAccepted]);
         assert!(!second.stop.is_cancelled());
@@ -338,7 +338,7 @@ mod tests {
         drop(first);
         assert!(poll!(&mut revoke).is_pending());
         drop(second);
-        assert!(revoke.await.unwrap());
+        assert!(revoke.await.unwrap().is_some());
     }
 
     #[tokio::test(start_paused = true)]
@@ -349,7 +349,8 @@ mod tests {
         let endless = test.registry.register(&key.public().hash(), closer);
         let (logs, start) = (Logs::default(), Instant::now());
         let revoke = test.registry.revoke("laptop");
-        assert!(revoke.with_subscriber(logs.dispatch()).await.unwrap());
+        let revoked = revoke.with_subscriber(logs.dispatch()).await;
+        assert!(revoked.unwrap().is_some());
         assert_eq!(start.elapsed(), Duration::from_secs(5));
         assert_eq!(logs.with("laptop").len(), 1);
         drop(endless);

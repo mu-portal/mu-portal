@@ -9,6 +9,7 @@ pub mod store;
 #[cfg(test)]
 mod test_door;
 
+use std::collections::{HashMap, HashSet};
 use std::future::Future;
 use std::io;
 use std::path::PathBuf;
@@ -24,6 +25,7 @@ use iroh::endpoint::{Incoming, RecvStream, SendStream};
 use iroh::{Endpoint, RelayUrl, SecretKey, Watcher as _};
 use mu_config::DeviceName;
 use mu_identity::endpoint::{self, StartError};
+use mu_identity::key::KeyHash;
 use mu_identity::link::{Link, LinkError};
 use mu_identity::message::Hello;
 use mu_identity::private_file::PrivateFileError;
@@ -248,25 +250,53 @@ impl Devices {
         }
     }
 
-    /// Each paired device in the order of the names, with whether it is connected.
+    /// Each paired device in the order of the names.
     ///
     /// # Errors
     ///
     /// A [`PrivateFileError`] that names the file.
-    pub(crate) fn list(&self) -> Result<Vec<(Device, bool)>, PrivateFileError> {
+    pub(crate) fn list(&self) -> Result<Vec<Device>, PrivateFileError> {
         let devices = self.registry.devices();
         // A file that the user repaired can hold a device.
         self.changed.notify_one();
-        devices
+        Ok(devices?.into_iter().map(|(device, _)| device).collect())
     }
 
-    /// Removes the device with the name `name`, and ends its connections. It gives false if no
-    /// device has the name.
+    /// The name of each paired device by the hash of its key, or none if the file fails.
+    pub(crate) fn names(&self) -> HashMap<KeyHash, DeviceName> {
+        let devices = self.registry.devices().unwrap_or_default();
+        devices
+            .into_iter()
+            .map(|(device, _)| (device.key.hash(), device.name))
+            .collect()
+    }
+
+    /// The key hash of each paired device.
     ///
     /// # Errors
     ///
     /// A [`PrivateFileError`] that names the file.
-    pub(crate) async fn revoke(&self, name: &str) -> Result<bool, PrivateFileError> {
+    pub(crate) fn keys(&self) -> Result<HashSet<KeyHash>, PrivateFileError> {
+        let devices = self.registry.devices()?;
+        Ok(devices
+            .iter()
+            .map(|(device, _)| device.key.hash())
+            .collect())
+    }
+
+    /// Whether a device with the key hash `hash` is paired. A file that fails names no device that
+    /// is gone.
+    pub(crate) fn is_paired(&self, hash: &KeyHash) -> bool {
+        self.registry.knows(hash).unwrap_or(true)
+    }
+
+    /// Removes the device with the name `name`, and ends its connections. It gives the key hash of
+    /// the device, or none if no device has the name.
+    ///
+    /// # Errors
+    ///
+    /// A [`PrivateFileError`] that names the file.
+    pub(crate) async fn revoke(&self, name: &str) -> Result<Option<KeyHash>, PrivateFileError> {
         let mut revoke = std::pin::pin!(self.registry.revoke(name));
         // The first poll removes the device. The caller can go away during the rest, which waits
         // for the end of the connections.

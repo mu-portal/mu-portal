@@ -438,7 +438,8 @@ fn load_worlds(
             }
             builder = builder
                 .journal(journal)
-                .devices(Devices::new(Some(device_file(&path)), relays));
+                .presence_file(Some(beside(&path, ".presence")))
+                .devices(Devices::new(Some(beside(&path, ".devices")), relays));
         }
         None => {}
     }
@@ -491,10 +492,10 @@ fn load_worlds(
     })
 }
 
-/// The file with the keys and the devices of the server with the journal at `journal`.
-fn device_file(journal: &Path) -> PathBuf {
+/// The file of the server beside its journal at `journal`, whose name goes on with `suffix`.
+fn beside(journal: &Path, suffix: &str) -> PathBuf {
     let mut path = journal.as_os_str().to_owned();
-    path.push(".devices");
+    path.push(suffix);
     path.into()
 }
 

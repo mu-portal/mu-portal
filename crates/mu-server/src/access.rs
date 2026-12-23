@@ -13,6 +13,7 @@ use cedar_policy::{
 };
 use connectrpc::{ConnectError, Interceptor, RequestHead, Spec};
 use mu_config::DeviceName;
+use mu_identity::key::KeyHash;
 use tokio::net::UnixListener;
 
 use crate::service::{call_span, failed};
@@ -69,8 +70,8 @@ enum ListenerKind {
 pub(crate) struct Caller {
     listener: ListenerKind,
     scope: Scope,
-    /// The name of a paired device.
-    device: Option<DeviceName>,
+    /// The name and the key hash of a paired device.
+    device: Option<(DeviceName, KeyHash)>,
 }
 
 impl Caller {
@@ -81,12 +82,12 @@ impl Caller {
             .map(|ConnectInfo(caller)| caller)
     }
 
-    /// The paired device `name` with the scope `scope`, over iroh.
-    pub(crate) const fn device_over_iroh(name: DeviceName, scope: Scope) -> Self {
+    /// The paired device `name` with the key hash `key` and the scope `scope`, over iroh.
+    pub(crate) const fn device_over_iroh(name: DeviceName, key: KeyHash, scope: Scope) -> Self {
         Self {
             listener: ListenerKind::Iroh,
             scope,
-            device: Some(name),
+            device: Some((name, key)),
         }
     }
 
@@ -120,7 +121,12 @@ impl Caller {
 
     /// The name of the paired device, or none on the Unix socket.
     pub(crate) fn device(&self) -> Option<&str> {
-        self.device.as_ref().map(DeviceName::as_str)
+        self.device.as_ref().map(|(name, _)| name.as_str())
+    }
+
+    /// The key hash of the paired device, or none on the Unix socket.
+    pub(crate) fn key(&self) -> Option<&KeyHash> {
+        self.device.as_ref().map(|(_, key)| key)
     }
 }
 

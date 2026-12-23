@@ -28,6 +28,7 @@ use crate::devices::api::iroh_state;
 use crate::host::WorldRecipe;
 use crate::images::Images;
 use crate::migrate::Outcome;
+use crate::presence::{self, Presence};
 use mu_config::{DeviceName, Kind, NameError, Os};
 
 use crate::secrets::{
@@ -69,6 +70,7 @@ pub struct PortalApi {
     secrets: Arc<SecretRouter>,
     images: Arc<Images>,
     devices: Arc<Devices>,
+    presence: Arc<Presence>,
 }
 
 /// The texts that the API reports about the server.
@@ -97,6 +99,7 @@ impl PortalApi {
         control: Arc<Control>,
     ) -> Self {
         Self {
+            presence: Arc::new(Presence::in_memory(portal.journal().as_ref())),
             portal,
             instance_id,
             stopping,
@@ -119,8 +122,25 @@ impl PortalApi {
     }
 
     /// The devices on other machines.
-    pub(crate) fn devices(&self) -> &Devices {
+    pub(crate) const fn devices(&self) -> &Arc<Devices> {
         &self.devices
+    }
+
+    /// The same API, with `presence`. Without this, the server keeps the presence in memory alone.
+    #[must_use]
+    pub(crate) fn with_presence(mut self, presence: Arc<Presence>) -> Self {
+        self.presence = presence;
+        self
+    }
+
+    /// What the server knows about the use of each device.
+    pub(crate) const fn presence(&self) -> &Arc<Presence> {
+        &self.presence
+    }
+
+    /// The engine.
+    pub(crate) const fn portal(&self) -> &Portal {
+        &self.portal
     }
 
     /// Holds true after the server began to stop.
@@ -176,9 +196,14 @@ impl PortalApi {
     /// The axum router of the API. It checks the scope of the caller before each call, so a
     /// request from a listener that gives no caller is refused.
     pub fn router(self) -> axum::Router {
+        let stopping = self.stopping();
         let service =
             ConnectRpcService::new(Arc::new(self).calls()).with_interceptor(Access::new());
-        axum::Router::new().fallback_service(service)
+        axum::Router::new()
+            .fallback_service(service)
+            .layer(axum::middleware::map_request(move |request| {
+                ready(presence::api::ends_at_stop(request, stopping.clone()))
+            }))
     }
 
     /// The calls of the services.
@@ -1317,6 +1342,21 @@ impl proto::ViewService for PortalApi {
         )))
     }
 
+    fn watch_presence(
+        &self,
+        ctx: RequestContext,
+        _request: ServiceRequest<'_, proto::WatchPresenceRequest>,
+    ) -> Ready<ServiceResult<ServiceStream<proto::WatchPresenceResponse>>> {
+        // The span ends when this method returns, not with the stream.
+        let span = span_of(&ctx);
+        let _entered = span.enter();
+        ready(Response::stream_ok(presence::api::watch_stream(
+            Arc::clone(&self.presence),
+            Arc::clone(&self.devices),
+            self.stopping.clone(),
+        )))
+    }
+
     async fn list_layouts(
         &self,
         ctx: RequestContext,
@@ -1496,6 +1536,14 @@ impl proto::PlayService for PortalApi {
             Response::ok(reloaded(&done))
         })
         .await
+    }
+
+    async fn report_presence(
+        &self,
+        ctx: RequestContext,
+        requests: connectrpc::InboundStream<proto::ReportPresenceRequest>,
+    ) -> ServiceResult<proto::ReportPresenceResponse> {
+        presence::api::report(self, &ctx, requests).await
     }
 }
 
@@ -1682,16 +1730,23 @@ impl proto::WorldService for PortalApi {
             }
             let recipe = Arc::clone(&self.recipe);
             let secrets = Arc::clone(&self.secrets);
-            let done = self
-                .store
-                .rename_world(
-                    self.portal.clone(),
-                    recipe,
-                    secrets,
-                    (old, new.clone()),
-                    is_from_device(&ctx),
-                )
+            let (store, portal) = (Arc::clone(&self.store), self.portal.clone());
+            let presence = Arc::clone(&self.presence);
+            let (is_from_device, names) = (is_from_device(&ctx), (old, new.clone()));
+            // The caller can go away before the rename ends, and the positions move with the world.
+            let rename = tokio::spawn(
+                async move {
+                    let done = store
+                        .rename_world(portal, recipe, secrets, names.clone(), is_from_device)
+                        .await?;
+                    presence.rename(&names.0, &names.1);
+                    Ok(done)
+                }
+                .in_current_span(),
+            );
+            let done = rename
                 .await
+                .map_err(|error| ConnectError::internal(format!("the rename failed: {error}")))?
                 .map_err(|error| write_status(&error))?;
             Response::ok(proto::RenameWorldResponse {
                 written: done.written,
@@ -1958,6 +2013,7 @@ impl proto::ServerService for PortalApi {
             let (restored, events) = backup::restore(self.portal.journal(), requests)
                 .await
                 .inspect_err(|error| tracing::warn!("a restore of the journal failed: {error}"))?;
+            self.presence.follow(self.portal.journal().as_ref());
             if restored.dropped_prompts > 0 {
                 tracing::warn!(
                     "a restore left out {}, so the journal has the new id {}",

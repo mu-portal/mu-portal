@@ -1,0 +1,229 @@
+//! The parts that more than one test file of the server needs.
+
+#![allow(dead_code, reason = "each test binary uses a part of this module")]
+
+use std::io;
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use connectrpc::ErrorCode;
+use connectrpc::client::SharedHttp2Connection;
+use mu_core::{EventKind, FileJournal, Journal as _, NewEvent, Seq, Source};
+use mu_proto as proto;
+use tokio::sync::mpsc;
+use tokio::task::JoinHandle;
+
+/// How long a test waits for a step of the server.
+const BOUND: Duration = Duration::from_secs(30);
+
+/// Runs `step`, and fails the test with `what` if it takes too long.
+pub async fn bounded<T>(what: &str, step: impl Future<Output = T>) -> T {
+    let answer = tokio::time::timeout(BOUND, step).await;
+    answer.unwrap_or_else(|_| panic!("waited too long: {what}"))
+}
+
+/// The log of the server on the thread of the test.
+#[derive(Clone, Default)]
+pub struct Log(Arc<Mutex<Vec<u8>>>);
+
+impl io::Write for Log {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        io::Write::write(&mut *self.0.lock().unwrap(), bytes)
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+impl Log {
+    /// Takes each line of this thread until the drop of the guard.
+    pub fn capture(&self) -> tracing::subscriber::DefaultGuard {
+        let writer = self.clone();
+        let subscriber = tracing_subscriber::fmt()
+            .with_writer(move || writer.clone())
+            .with_ansi(false)
+            .finish();
+        tracing::subscriber::set_default(subscriber)
+    }
+
+    pub fn text(&self) -> String {
+        String::from_utf8(self.0.lock().unwrap().clone()).unwrap()
+    }
+
+    /// Waits for a line that holds `part`.
+    pub async fn wait(&self, part: &str) {
+        self.wait_for(1, part).await;
+    }
+
+    /// Waits for `count` lines that hold `part`.
+    pub async fn wait_for(&self, count: usize, part: &str) {
+        let line = async {
+            while self.count(part) < count {
+                tokio::task::yield_now().await;
+            }
+        };
+        bounded(part, line).await;
+    }
+
+    /// The number of the lines that hold `part`.
+    pub fn count(&self, part: &str) -> usize {
+        self.text()
+            .lines()
+            .filter(|line| line.contains(part))
+            .count()
+    }
+
+    /// The word after the last `part`.
+    pub fn last(&self, part: &str) -> String {
+        let text = self.text();
+        let (_, end) = text.rsplit_once(part).unwrap();
+        end.split_whitespace().next().unwrap().to_owned()
+    }
+}
+
+/// The messages of a restore of a backup of a new journal file with `count` events, and the
+/// journal id of the backup.
+pub fn backup_of(count: u64) -> (Vec<proto::RestoreJournalRequest>, String) {
+    use proto::__buffa::oneof::restore_journal_request::Part;
+    let dir = tempfile::tempdir().unwrap();
+    let journal = FileJournal::open(&dir.path().join("j.db")).unwrap();
+    for n in 1..=count {
+        journal
+            .append(&NewEvent {
+                world: "alpha/aria".parse().unwrap(),
+                kind: EventKind::Line,
+                source: Source::Game,
+                text: n.to_string(),
+                depth: 0,
+                streams: mu_config::stream::Streams::main(),
+            })
+            .unwrap();
+    }
+    let head = journal.head().unwrap();
+    let header = proto::JournalHeader {
+        journal_id: head.journal_id.to_string(),
+        created_ms: head.created_ms,
+        anchor_seq: head.anchor_seq.0,
+        anchor_hash: head.anchor_hash.to_vec(),
+        last_seq: head.last_seq.0,
+        last_hash: head.last_hash.to_vec(),
+        version: 2,
+        ..Default::default()
+    };
+    let mut requests = vec![proto::RestoreJournalRequest {
+        part: Some(Part::from(header)),
+        line: 1,
+        ..Default::default()
+    }];
+    for (line, row) in (2..).zip(journal.stored(Seq(1), 1000).unwrap()) {
+        let event = proto::StoredEvent {
+            seq: row.event.seq.0,
+            id: row.event.id.to_string(),
+            origin_journal: row.origin_journal.to_string(),
+            origin_seq: row.origin_seq.0,
+            world: row.event.world.to_string(),
+            kind: row.event.kind.name().to_owned(),
+            source: row.event.source.name().to_owned(),
+            text: row.event.text.clone(),
+            time_ns: mu_core::journal::file::time_ns(row.event.time),
+            depth: u32::from(row.event.depth),
+            streams: row.event.streams.to_wire(),
+            hash: row.hash.to_vec(),
+            world_key: row.world_key.unwrap().to_bytes().to_vec(),
+            ..Default::default()
+        };
+        requests.push(proto::RestoreJournalRequest {
+            part: Some(Part::Event(Box::new(event))),
+            line,
+            ..Default::default()
+        });
+    }
+    (requests, head.journal_id.to_string())
+}
+
+/// One open call of `ReportPresence`.
+pub struct Reporter {
+    pub reports: mpsc::UnboundedSender<proto::ReportPresenceRequest>,
+    pub call: JoinHandle<Result<(), (ErrorCode, String)>>,
+}
+
+impl Reporter {
+    /// Opens the call on the connection of `play`, and sends `first`.
+    pub fn open(
+        play: proto::PlayServiceClient<SharedHttp2Connection>,
+        first: proto::ReportPresenceRequest,
+    ) -> Self {
+        let (reports, requests) = mpsc::unbounded_channel();
+        reports.send(first).unwrap();
+        let requests = futures::stream::unfold(requests, |mut requests| async {
+            requests.recv().await.map(|request| (request, requests))
+        });
+        let call = tokio::spawn(async move {
+            let answer = play.report_presence(requests).await;
+            answer
+                .map(drop)
+                .map_err(|error| (error.code, error.message.unwrap_or_default()))
+        });
+        Reporter { reports, call }
+    }
+
+    pub fn send(&self, report: proto::ReportPresenceRequest) {
+        self.reports.send(report).unwrap();
+    }
+
+    /// Ends the stream of the reports, and gives the end of the call.
+    pub async fn leave(self) -> Result<(), (ErrorCode, String)> {
+        drop(self.reports);
+        bounded("the end of the call", self.call).await.unwrap()
+    }
+}
+
+type Body = <SharedHttp2Connection as connectrpc::client::ClientTransport>::ResponseBody;
+
+/// An open stream of `WatchPresence`.
+pub struct Reader(
+    connectrpc::client::ServerStream<Body, proto::WatchPresenceResponseView<'static>>,
+);
+
+impl Reader {
+    /// Opens the stream on the connection of `view`.
+    pub async fn open(view: &proto::ViewServiceClient<SharedHttp2Connection>) -> Self {
+        let stream = view.watch_presence(proto::WatchPresenceRequest::default());
+        Self(bounded("the watch", stream).await.unwrap())
+    }
+
+    pub async fn next(&mut self) -> proto::WatchPresenceResponse {
+        let message = bounded("a message of the watch", self.0.message()).await;
+        message.unwrap().unwrap().to_owned_message()
+    }
+
+    /// Reads up to the first message that `is_there` takes, and gives how many it read.
+    pub async fn until(
+        &mut self,
+        is_there: impl Fn(&proto::WatchPresenceResponse) -> bool,
+    ) -> usize {
+        for count in 1.. {
+            if is_there(&self.next().await) {
+                return count;
+            }
+        }
+        unreachable!("the loop has no end")
+    }
+}
+
+/// The position `seq` of `stream` of `world`.
+pub fn position(world: &str, stream: &str, seq: u64) -> proto::ReadPosition {
+    proto::ReadPosition {
+        world: world.to_owned(),
+        stream: stream.to_owned(),
+        seq,
+        ..Default::default()
+    }
+}
+
+/// Whether `message` holds a record of `name` that is attached or not, as `is_attached` says.
+pub fn holds(message: &proto::WatchPresenceResponse, name: &str, is_attached: bool) -> bool {
+    let mut records = message.records.iter();
+    records.any(|record| record.name == name && record.attached == is_attached)
+}
