@@ -4,9 +4,12 @@ mod support;
 
 use mu_client::ClientEvent;
 use mu_model::{Input, Owner, PaneId, PaneKey};
-use mu_proto::{Event, EventKind, GetClientConfigResponse, SeenRules, Source};
+use mu_proto::{
+    Event, EventKind, GetClientConfigResponse, ReadPosition, SeenRules, Source,
+    WatchPresenceResponse,
+};
 use proptest::prelude::*;
-use support::{ARIA, BRYN, Rig, block, game_line, grouped, plan, reply, typed_event};
+use support::{ARIA, BRYN, JOURNAL, Rig, block, game_line, grouped, plan, reply, typed_event};
 
 const MINUTE: i64 = 60_000;
 
@@ -198,6 +201,28 @@ fn a_position_stops_before_an_unseen_line() {
     line(&rig, 1, ARIA, &["combat", "main"]);
     line(&rig, 2, ARIA, &["main"]);
     assert_eq!(position(&rig, ARIA, "main"), None);
+}
+
+#[test]
+fn a_position_of_the_person_between_two_unseen_lines() {
+    let rig = with_a_hidden_log();
+    rig.reset(0);
+    line(&rig, 10, ARIA, &["combat", "main"]);
+    line(&rig, 20, ARIA, &["combat", "main"]);
+    let read = ReadPosition {
+        world: ARIA.to_owned(),
+        stream: "main".to_owned(),
+        seq: 10,
+        ..Default::default()
+    };
+    rig.port
+        .feed(Input::Presence(Box::new(WatchPresenceResponse {
+            journal_id: JOURNAL.to_owned(),
+            positions: vec![read],
+            ..Default::default()
+        })));
+    line(&rig, 21, ARIA, &["main"]);
+    assert_eq!(position(&rig, ARIA, "main"), Some(19));
 }
 
 #[test]

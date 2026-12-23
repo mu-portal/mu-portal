@@ -2,7 +2,7 @@
 //! this gives, and which world has the unseen mark. It does no I/O and knows no layout, so its
 //! caller says which pane shows a line.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::sync::Arc;
 
 use mu_client::{JournalId, PresenceState, ReadPositions};
@@ -54,8 +54,8 @@ impl<'a> Counted<'a> {
 struct Entry {
     kind: Kind,
     streams: Vec<StreamName>,
-    /// The number of the first event that nobody saw, or of an event before it.
-    first_unseen: Option<u64>,
+    /// The numbers of the events that nobody saw, in their order.
+    unseen: VecDeque<u64>,
     last: u64,
     /// The number of the last event that gives the unseen mark, or 0 for none.
     last_news: u64,
@@ -64,19 +64,17 @@ struct Entry {
 impl Entry {
     /// Takes the position `read` of the person in one of the streams.
     fn cover(&mut self, read: u64) {
-        if read >= self.last {
-            self.first_unseen = None;
-        } else if let Some(first) = self.first_unseen.as_mut() {
-            *first = (*first).max(read + 1);
-        }
+        let seen = self.unseen.partition_point(|seq| *seq <= read);
+        self.unseen.drain(..seen);
     }
 
     /// Whether the entry holds unseen news after the event `visited`.
     fn has_news(&self, visited: u64) -> bool {
         self.last_news > visited
             && self
-                .first_unseen
-                .is_some_and(|first| first <= self.last_news)
+                .unseen
+                .front()
+                .is_some_and(|first| *first <= self.last_news)
     }
 }
 
@@ -107,7 +105,7 @@ impl WorldSight {
         if event.news {
             entry.last_news = event.seq;
         }
-        entry.first_unseen.get_or_insert(event.seq);
+        entry.unseen.push_back(event.seq);
         entry.cover(read);
     }
 
@@ -117,7 +115,7 @@ impl WorldSight {
         let entry = Entry {
             kind: event.kind,
             streams: event.streams.to_vec(),
-            first_unseen: None,
+            unseen: VecDeque::new(),
             last: 0,
             last_news: 0,
         };
@@ -138,7 +136,7 @@ impl WorldSight {
             let entries = self.entries.iter();
             entries.filter(|entry| entry.streams.contains(stream))
         };
-        let unseen = of_stream().filter_map(|entry| entry.first_unseen).min();
+        let unseen = of_stream().filter_map(|entry| entry.unseen.front()).min();
         unseen.map_or_else(
             || of_stream().map(|entry| entry.last).max().unwrap_or(0),
             |first| first - 1,
@@ -258,7 +256,7 @@ impl Sight {
             let mut streams: Vec<StreamName> = Vec::new();
             for entry in &mut world.entries {
                 if shows(id, entry.kind, &entry.streams) {
-                    entry.first_unseen = None;
+                    entry.unseen.clear();
                     for stream in &entry.streams {
                         if !streams.contains(stream) {
                             streams.push(stream.clone());
