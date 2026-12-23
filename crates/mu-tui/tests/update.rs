@@ -6022,6 +6022,34 @@ fn the_drawn_panes_at_their_newest_row() {
 }
 
 #[test]
+fn a_pane_under_the_search_view() {
+    let mut client = Watched::new(&["output", "editor below main"]);
+    client.line(&["main"]);
+    client.run("/search-open a");
+    client.line(&["main"]);
+    assert_eq!(client.position("main"), Some(1));
+    client.press(KeyCode::Escape, Modifiers::NONE);
+    assert_eq!(client.position("main"), Some(2));
+}
+
+#[test]
+fn a_pane_beside_the_search_view() {
+    let mut client = Watched::new(&[
+        "output",
+        "editor below main",
+        "output as chat below editor, 50%",
+        "[outputs.chat]",
+        r#"show = ["chat"]"#,
+    ]);
+    client.run("/search-open a");
+    client.line(&["main"]);
+    client.line(&["chat"]);
+    let positions = (client.position("main"), client.position("chat"));
+    // The search view has no room above the editor, so it covers the pane of chat.
+    assert_eq!(positions, (Some(1), None));
+}
+
+#[test]
 fn a_pane_that_no_frame_draws() {
     let mut client = Watched::new(&[
         "output",

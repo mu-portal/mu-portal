@@ -158,7 +158,28 @@ pub fn view(model: &mut Model, frame: &mut Frame) {
     {
         model.modal = None;
     }
+    drop_covered(model, &solved, area);
     draw_modal(model, frame);
+}
+
+/// Takes each pane that the search view covers, also in part, out of the panes that show their
+/// newest row. A dialog over a part of the screen changes nothing.
+fn drop_covered(model: &mut Model, solved: &Solved, screen: Rect) {
+    let Some(open) = model
+        .modal
+        .as_ref()
+        .filter(|open| open.search_view().is_some())
+    else {
+        return;
+    };
+    let cover = open.area(screen);
+    let covered: Vec<_> = solved
+        .panes
+        .iter()
+        .filter(|pane| rect(pane.area).intersects(cover))
+        .filter_map(|pane| model.pane_of_block(&front(model, pane)?.id))
+        .collect();
+    model.at_newest.retain(|pane| !covered.contains(pane));
 }
 
 /// The one row of a screen under the minimum: the short hint of a quit that a key armed, a

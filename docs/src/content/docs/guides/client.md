@@ -195,7 +195,7 @@ Your clients share what you saw. If you read a world on one client, its `*` goes
 
 A line counts as seen when all of these are true:
 
-- A pane holds the line and shows its newest row. A pane that you scrolled back does not count, and neither does a pane behind another one of its stack.
+- A pane holds the line and shows its newest row. A pane that you scrolled back does not count. A pane behind another one of its stack does not count, and neither does a pane that the search view covers.
 - The terminal window has the focus, so your keys go to it.
 - You used the client in the last 10 minutes. A key, a mouse action, a paste and the return to the window are a use.
 
