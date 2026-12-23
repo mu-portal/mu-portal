@@ -90,6 +90,10 @@ pub struct Model {
     pub(crate) theme: Arc<Theme>,
     /// The pictures of the image lines.
     pub(crate) album: Album,
+    /// The panes that the last frame drew with their newest row.
+    pub(crate) at_newest: Vec<PaneId>,
+    /// The panes that the core has as the ones with their newest row on the screen.
+    told: Vec<PaneId>,
     /// The editors, the input focus and the completion.
     pub(crate) editors: Editors,
     /// The keymaps, the key sequence that waits, and the armed quit.
@@ -129,6 +133,8 @@ impl Model {
             core,
             panes: Panes::default(),
             album: Album::default(),
+            at_newest: Vec::new(),
+            told: Vec::new(),
             editors: Editors::new(&caps),
             caps,
             theme: Arc::new(Theme::builtin()),
@@ -695,6 +701,14 @@ impl Model {
     #[must_use]
     pub fn wants_pictures(&self) -> bool {
         self.caps.graphics && self.album.wants(self.now_ms)
+    }
+
+    /// Tells the core which panes the last frame drew with their newest row, if they changed.
+    pub(crate) fn tell_shown(&mut self) {
+        if self.at_newest != self.told {
+            self.told.clone_from(&self.at_newest);
+            self.core.shows(self.told.clone());
+        }
     }
 
     /// Asks the core for the pictures of the last frame that need a request.

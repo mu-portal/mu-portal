@@ -150,6 +150,23 @@ pub fn push_keyboard_flag(out: &mut impl Write, restore: &Restore) -> io::Result
     out.flush()
 }
 
+/// Turns on the reports of the focus of the window (mode 1004), which [`leave`] turns off. A terminal
+/// can report its state at once, so this comes after the probe read its answers.
+///
+/// # Errors
+///
+/// The error of the panic after the hook recorded one, and nothing is written. Else an I/O
+/// error of the terminal.
+pub fn report_focus(out: &mut impl Write, restore: &Restore) -> io::Result<()> {
+    restore.check()?;
+    write!(
+        out,
+        "{}",
+        private_mode(DecPrivateModeCode::FocusTracking, true)
+    )?;
+    out.flush()
+}
+
 /// Sends the PNG `png` to the terminal as `image`, and records it in `restore` so the exit deletes
 /// it. The query of the device attributes follows. Each terminal answers it in order, so an error
 /// for `image` can come only before that answer.
@@ -202,8 +219,8 @@ pub fn synchronize(out: &mut impl Write, on: bool) -> io::Result<()> {
     out.flush()
 }
 
-/// Ends any synchronized update and deletes each image of `restore`, then turns off mouse capture
-/// and bracketed paste, and each mode of `restore`, then leaves the alternate screen and shows the
+/// Ends any synchronized update and deletes each image of `restore`, then turns off mouse
+/// capture, the reports of the focus and bracketed paste, and each mode of `restore`, then leaves the alternate screen and shows the
 /// cursor. After one leave wrote each sequence, a later leave with `restore` writes nothing: after
 /// the panic hook left the screen, the leave of the loop writes nothing to the main screen. A leave
 /// that failed counts as no leave.
@@ -229,11 +246,12 @@ pub fn leave(out: &mut impl Write, restore: &Restore) -> io::Result<()> {
     for mode in MOUSE.into_iter().rev() {
         write!(out, "{}", private_mode(mode, false))?;
     }
-    write!(
-        out,
-        "{}",
-        private_mode(DecPrivateModeCode::BracketedPaste, false)
-    )?;
+    for mode in [
+        DecPrivateModeCode::FocusTracking,
+        DecPrivateModeCode::BracketedPaste,
+    ] {
+        write!(out, "{}", private_mode(mode, false))?;
+    }
     if restore.grapheme_mode.load(Ordering::Relaxed) {
         write!(
             out,

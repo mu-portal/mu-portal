@@ -279,6 +279,8 @@ pub struct Client {
     config: Option<GetClientConfigResponse>,
     /// The events that the core took.
     events: Vec<ClientEvent>,
+    /// The number of the last event that the core took.
+    last_seq: u64,
     /// The texts of the effects `RecordTyped` of the core, as pairs of a world and a text. They
     /// are not among the effects of a step, so a test of another effect does not see them.
     recorded: Vec<(String, String)>,
@@ -339,6 +341,7 @@ impl Client {
             released: Released::default(),
             config: configuration,
             events: Vec::new(),
+            last_seq: 0,
             recorded: Vec::new(),
         }
     }
@@ -400,12 +403,19 @@ impl Client {
     }
 
     /// Gives `input` to the core.
-    fn feed(&mut self, input: Input) {
+    fn feed(&mut self, mut input: Input) {
         let reply = match &input {
             Input::Config(Ok(reply)) => Some((**reply).clone()),
             _ => None,
         };
-        if let Input::Event(event) = &input {
+        if let Input::Event(event) = &mut input {
+            // The server gives each event a number, so an event of a test with none gets the next.
+            if let ClientEvent::Event(event) = event {
+                if event.seq == 0 {
+                    event.seq = self.last_seq + 1;
+                }
+                self.last_seq = event.seq;
+            }
             self.events.push(event.clone());
         }
         self.port.feed(input);

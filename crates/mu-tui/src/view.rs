@@ -118,6 +118,7 @@ pub fn view(model: &mut Model, frame: &mut Frame) {
     let area = frame.area();
     model.resize(area.width, area.height);
     model.album.start_frame();
+    model.at_newest.clear();
     if model.too_small() {
         draw_too_small(model, frame);
         return;
@@ -1052,12 +1053,16 @@ fn draw_output(model: &mut Model, pane: &Placed, frame: &mut Frame) {
             ..area
         };
     }
-    if let Some(state) = model
-        .pane_of_block(&id)
-        .and_then(|pane| model.panes.get_mut(pane))
+    if let Some(pane) = model.pane_of_block(&id)
+        && let Some(state) = model.panes.get_mut(pane)
     {
-        frame.render_stateful_widget(OutputPane, rect(area), state);
+        let area = rect(area);
+        frame.render_stateful_widget(OutputPane, area, state);
         model.album.saw(state.images_on_screen());
+        // The render drops the anchor of a pane that shows its newest row again.
+        if state.anchor().is_none() && !area.is_empty() {
+            model.at_newest.push(pane);
+        }
     }
 }
 
