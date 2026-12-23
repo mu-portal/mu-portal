@@ -4415,9 +4415,20 @@ dependencies = [
 name = "mu-remote"
 version = "0.2.0"
 dependencies = [
+ "futures",
+ "iroh",
  "mu-client",
  "mu-config",
  "mu-identity",
+ "rusqlite",
+ "rusqlite_migration",
+ "rustls",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
 ]
 
 [[package]]

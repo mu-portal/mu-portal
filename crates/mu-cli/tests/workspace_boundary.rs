@@ -133,7 +133,22 @@ const ALLOWED_CRATES: &[(&str, &[&str])] = &[
             "tokio-rustls",
         ],
     ),
-    ("mu-remote", &[]),
+    (
+        "mu-remote",
+        &[
+            "futures",
+            "iroh",
+            "rusqlite",
+            "rusqlite_migration",
+            "rustls",
+            "serde",
+            "serde_json",
+            "tempfile",
+            "thiserror",
+            "tokio",
+            "tracing",
+        ],
+    ),
     (
         "mu-fake-server",
         &["futures", "rcgen", "rustls", "tokio", "tokio-rustls"],

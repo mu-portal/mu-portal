@@ -12,6 +12,21 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+futures = { workspace = true }
+iroh = { workspace = true }
 mu-client = { path = "../mu-client" }
 mu-config = { path = "../mu-config" }
 mu-identity = { path = "../mu-identity" }
+rusqlite = { workspace = true }
+rusqlite_migration = { workspace = true }
+rustls = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+tokio = { workspace = true }
+tracing = { workspace = true }
+
+[dev-dependencies]
+mu-client = { path = "../mu-client", features = ["contract"] }
+tempfile = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
