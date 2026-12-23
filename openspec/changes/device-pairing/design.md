@@ -100,6 +100,10 @@ Two client processes can use the file at once. SQLite locks it, and each open wa
 
 A start that fails gives one warning. While a device is paired, `Devices` tries again with `backon`, from 1 second to at most 60 seconds. The function that binds is an argument, so a test can make the first try fail.
 
+A device file that cannot be read gives one warning until it can be read again. `Devices` then looks at the file again with the same delays. It keeps an endpoint that runs, because the error says nothing about a device.
+
+A stop waits at most 2 seconds for the open calls and the open handshakes together, and then at most 1 second for the last packets of iroh. So a device with no network does not hold up `mu server stop` past its default wait of 5 seconds. A stop also ends a call of `mu pair` that waits for a relay.
+
 `Devices` also watches `home_relay_status` of the endpoint. The change from connected to not connected gives one warning, and only a new connection arms the next one. The watch takes a stream of states, so a test sends them.
 
 ### D6: One task for each connection
@@ -123,6 +127,8 @@ A start that fails gives one warning. While a device is paired, `Devices` tries 
 - Revoke: take the lock, delete the row, and cancel each token of the device. Close each iroh connection, which ends its bytes at once. Then wait for the end of the tasks, for at most 5 seconds. At that limit the revoke still succeeds, because no byte can pass, and it logs one warning.
 
 So a connection is either in the registry before the delete, or it does not find its row. The stream type returns an I/O error after the cancel, and that ends the open streams. The server closes the iroh connection with the code `not-accepted`. So a client that runs learns the reason, also before a stop of iroh.
+
+If the store cannot be read, the server does not know whether the device is paired. It closes the connection with the code `unsure`, and the client tries again. The log names the file.
 
 A pairing with a known key uses the same steps: it replaces the row and ends the old connections. Its close code is `paired-again`. A client treats that code as a lost stream, so it connects again with the new scope.
 
@@ -161,6 +167,8 @@ A server that does not answer is another case: the client tries again as before.
 ### D11: The relays
 
 `mu-identity/src/relays.rs` has one function for the default relays of the build. Today it returns `iroh::defaults::prod::default_relay_map`, so no host name of n0 is in this repository. A relay of the owner later replaces this one function.
+
+The link of `mu pair` holds only a relay that is connected. If none is, it holds the addresses of the machine and the relays that `server.toml` names, so a device can use a relay that comes back later.
 
 `[iroh]` in `server.toml` has `enabled` and `relays`. The type `ServerFile` in `crates/mu-cli/src/server_config.rs` reads it with its other tables.
 
@@ -211,7 +219,7 @@ The design uses the spike as the page Spikes asks. Each item under "Not tested" 
 | Item | Answer |
 |---|---|
 | Linux with no container, x86-64 with no emulation | CI runs the new tests on its Linux and macOS runners |
-| A real network | Task 0.2, by a person |
+| A real network | Task 0.2, by a person. The owner accepted a Linux server at a hosting company as the second network, with a container behind address translation in place of a second home or mobile network |
 | A second TLS library | Not a goal |
 | The clauses of the standards | Not claimed, D14 |
 | The text of a refused device | D10 |
