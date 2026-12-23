@@ -57,7 +57,7 @@ A game session gives the bytes of each read to a framer. The telnet framer passe
 
 ## The configuration store
 
-The configuration store is the part of the server that owns the configuration directory. The guide [The configuration files](/guides/configuration/) tells where that directory is. At the start, the store reads the directory once into a snapshot. A snapshot is a copy of the path and the bytes of each file. The store resolves the worlds, checks `server.toml` and checks each client layer from that snapshot. A client layer is one file under `clients/` that sets the keys, the echo line, the layout, the tab label and the statusline of a client. The guide [The client configuration](/guides/client/) describes the layers.
+The configuration store is the part of the server that owns the configuration directory. The guide [The configuration files](/guides/configuration/) tells where that directory is. At the start, the store reads the directory once into a snapshot. A snapshot is a copy of the path and the bytes of each file. The store resolves the worlds, checks `server.toml` and checks each client layer from that snapshot. A client layer is one file under `clients/` that sets the keys, the echo line, the layout, the tab label, the statusline and the rules for a seen line of a client. The guide [The client configuration](/guides/client/) describes the layers.
 
 A bad world or a bad `server.toml` stops the start. A bad client layer does not stop the start. The store skips the whole layer and writes one line to stderr that names the file and the reason.
 
@@ -65,7 +65,7 @@ The API has these calls for the configuration:
 
 | Call | What it does |
 |---|---|
-| `GetClientConfig` | Takes a kind, an OS and a device name. It returns the merged keys and echo, the layout in use, the layout of each world entry, the tab label and the statusline, the revision, the layer that set each field, and a notice for each bad layer of that client |
+| `GetClientConfig` | Takes a kind, an OS and a device name. It returns the merged keys and echo, the layout in use, the layout of each world entry, the tab label, the statusline and the rules for a seen line, the revision, the layer that set each field, and a notice for each bad layer of that client |
 | `WatchConfig` | A stream. It sends the store hash and the number of changes of the list of the worlds first. It sends a new message after each change of either |
 | `ReloadConfig` | Reads the directory again. It applies the client layers and the worlds. It lists the bad files, the changed worlds and a changed `server.toml`, which applies only at the restart |
 | `ListLayouts` | Returns each layout with its lines: the built-in ones and the good layout files. A layout file also has its version |
@@ -82,7 +82,7 @@ The revision is a hash of the layer files of one client and of the notices of th
 
 ## The start of a client
 
-Before the screen opens, `mu client` lists the worlds, opens `WatchConfig`, waits for the first store hash and calls `GetClientConfig`. The three steps share one wait, the `connect_wait` option of the server URL. The client builds its keymaps, its echo setting, its layouts, its tab label and its statusline from the reply, and shows a notice for each bad layer.
+Before the screen opens, `mu client` lists the worlds, opens `WatchConfig`, waits for the first store hash and calls `GetClientConfig`. The three steps share one wait, the `connect_wait` option of the server URL. The client builds its keymaps, its echo setting, its layouts, its tab label and its statusline from the reply. It also takes its rules for a seen line from there, and shows a notice for each bad layer.
 
 `ListWorlds` gives each world with its state, its line break, its name commands and its quote values. The quote values are the prefix, the escape table, the size limit, the wait, the header and the footer of the [table `quote`](/guides/configuration/#quotes-of-the-log). The call does not give the exclude patterns of that table, because only the server reads them.
 
@@ -90,7 +90,7 @@ Before the screen opens, `mu client` lists the worlds, opens `WatchConfig`, wait
 
 ## A reload
 
-`mu config reload` asks the server to read its directory again. The store applies the new client layers and sends a new store hash on `WatchConfig`. Each attached client then calls `GetClientConfig`. If the revision is new, the client replaces its keymaps, its echo setting, its layouts, its tab label and its statusline without a restart.
+`mu config reload` asks the server to read its directory again. The store applies the new client layers and sends a new store hash on `WatchConfig`. Each attached client then calls `GetClientConfig`. If the revision is new, the client replaces its keymaps, its echo setting, its layouts, its tab label, its statusline and its rules for a seen line without a restart.
 
 The store also holds the worlds that the engine has from the directory. It compares them with the worlds of the files, and the engine adds, changes or retires each world that differs. A session with a connection takes each new setting at once, except the address, the TLS and the login, which its next connect takes. If the list of the worlds changed, the number on `WatchConfig` is new, and each client calls `ListWorlds` again. A change to `server.toml` applies only at the restart of the server.
 

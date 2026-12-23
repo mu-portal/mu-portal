@@ -6014,7 +6014,7 @@ fn the_drawn_panes_at_their_newest_row() {
     client.press(KeyCode::PageUp, Modifiers::NONE);
     client.line(&["main"]);
     assert_eq!(client.position("main"), Some(30));
-    // The new line makes the pane more than one page longer.
+    // With the new line, the newest row is more than one page down.
     for _ in 0..2 {
         client.press(KeyCode::PageDown, Modifiers::NONE);
     }

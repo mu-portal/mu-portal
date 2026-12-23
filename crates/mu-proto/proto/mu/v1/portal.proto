@@ -921,7 +921,8 @@ message WatchPresenceResponse {
   // The positions of this message are all positions of the person, so the reader drops each one
   // that it had.
   bool whole = 2;
-  // Each record that exists, in the order of the names. A record that is missing here is gone.
+  // Each record with a name, in the order of the names. A reader drops a record that is missing
+  // here. The records of the paired devices are missing while the server cannot read their file.
   repeated PresenceRecord records = 3;
   // The read positions of the person that changed since the message before.
   repeated ReadPosition positions = 4;

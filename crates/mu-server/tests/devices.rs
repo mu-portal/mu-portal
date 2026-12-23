@@ -918,7 +918,7 @@ async fn the_metric_of_a_refused_pairing() {
     assert_eq!(log.count("monotonic_counter.mu.pairings"), 1);
 }
 
-/// Adds the world `alpha/aria` to `setup`, whose journal gets 50 events.
+/// Adds the world `alpha/aria` to the configuration of `setup`.
 fn with_world(setup: &Setup) {
     let config = setup.dir.path().join("config");
     std::fs::create_dir_all(config.join("games")).unwrap();

@@ -7,7 +7,7 @@ sidebar:
 
 This guide shows how `mu client` finds its server and how long it waits for it. It also shows how to change the keys, the echo line and the tab label of the client, and when the client shows pictures. The guide [Layouts](/guides/layouts/) shows how to change the screen. The echo line is the row that shows each text that you send, after `> `.
 
-The server owns the configuration. The client reads no configuration file. It gets its keys, its echo line, its layout, its tab label and its statusline from the server that it attaches to.
+The server owns the configuration. The client reads no configuration file. It gets its keys, its echo line, its layout, its tab label, its statusline and its rules for a seen line from the server that it attaches to.
 
 ## The server URL
 
@@ -1047,7 +1047,7 @@ To make the server read its configuration directory again, run:
 mu config reload
 ```
 
-`mu config reload` takes the flag `--server` with the same rules as `mu client`. It never starts a server. The server applies the new client layers, and each attached client gets its new keys, echo line, layout, tab label and statusline.
+`mu config reload` takes the flag `--server` with the same rules as `mu client`. It never starts a server. The server applies the new client layers, and each attached client gets its new keys, echo line, layout, tab label, statusline and rules for a seen line.
 
 The server also applies the worlds, and each attached client follows its list. A new world gets a tab. A removed world loses its tab, and the next world becomes the current world. A notice names the world that left and the new current world. The client keeps the lines, the editor text and the history of that world, and shows them if the world comes back. The page [Configuration](/guides/configuration/) tells what a reload does with each world, and the lines that the command prints.
 

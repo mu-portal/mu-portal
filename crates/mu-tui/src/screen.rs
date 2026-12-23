@@ -1,6 +1,6 @@
-//! The terminal of the client: raw mode, the alternate screen, mouse capture and bracketed paste,
-//! the sequences that undo them, the synchronized update of each frame, and [`finish`], which
-//! keeps the first error when a restore also fails.
+//! The terminal of the client: raw mode, the alternate screen, mouse capture, bracketed paste and
+//! the reports of the focus, the sequences that undo them, the synchronized update of each frame,
+//! and [`finish`], which keeps the first error when a restore also fails.
 
 use std::collections::BTreeSet;
 use std::io::{self, Write};

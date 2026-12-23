@@ -73,7 +73,7 @@ The file stands beside the journal, and not inside it. The journal has a chain o
 
 ## What a person tried by hand
 
-The tests run on one machine and send the bytes of a focus report. So the finished program also ran on two Macs in Rex 1.0.2, with a server, a journal and two small games of its own. One Mac ran the server and the client `desk`. The other one was paired as `laptop` over iroh.
+The tests run on one machine and send the bytes of a focus report. So the finished program also ran on two Macs in Rex, with a server, a journal and two small games of its own. One Mac ran the server and the client `desk`. The other one was paired as `laptop` over iroh.
 
 | Step | Result |
 |---|---|
@@ -83,8 +83,9 @@ The tests run on one machine and send the bytes of a focus report. So the finish
 | The owner left the tab of `desk` two times | New lines stayed unseen each time, and the return cleared the mark |
 | Nobody used `desk` for ten minutes, and its tab kept the focus | A new line stayed unseen, and the next key cleared its mark |
 | `idle-minutes` of one device changed to 30 and back to 1, each time with `mu config reload` | The client that ran took each new value |
+| `mu device list` while each client ran, and after one had left | It showed `attached` for each running client, and the time of the last use for the one that had left |
 | `mu device forget` with a pattern | It named both devices, asked, and removed them |
-| `mu device revoke laptop` | The laptop left the list, and its client told that the server does not accept it |
+| `mu device revoke laptop` | The laptop left the list, and its client told that the server does not accept it. No mark came back on `desk` |
 
 The trial also found the gap of Rex on macOS that [Cost](#cost) names. Nobody tried tmux or another terminal.
 

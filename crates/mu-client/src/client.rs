@@ -906,7 +906,8 @@ impl PortalClient {
         Ok(())
     }
 
-    /// The paired devices, in the order of their names.
+    /// The paired devices and the records of the clients on the host, in the order of their names.
+    /// Of two equal names, the paired device comes first.
     ///
     /// # Errors
     ///
