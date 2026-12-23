@@ -78,20 +78,23 @@ Never turn on paid reviews to get past the limit.
 
 ## The settings
 
-The settings are in the web settings of CodeRabbit, for the whole organization. The repository has no `.coderabbit.yaml`. The rules of this page need these values:
+The settings are in the web settings of CodeRabbit, at two levels. The organization holds the settings that fit each repository. The repository holds the settings that name its own files or describe its own risks, and it inherits the rest. The repository has no `.coderabbit.yaml`. The rules of this page need these values:
 
-| Setting | Value | Reason |
-|---|---|---|
-| Automatic review | Off, with the label `review-ready` | Only the label starts a review |
-| Incremental review | On | A push with fixes gets a review |
-| Automatic approvals | On, blocked from the severity Major | A serious finding must get an answer |
-| Approval of a skipped review | Off | An approval always means that a review ran |
-| Maximum security risk | Not set | It needs an assessment of the latest commit, and without one CodeRabbit never approves |
-| Path filters | See below | A review reads only files that need it |
-| Code guidelines | See below | A review knows the rules of the project |
-| Review details | On | Each review names the guidelines that it used |
+| Setting | Level | Value | Reason |
+|---|---|---|---|
+| Automatic review | Organization | Off, with the label `review-ready` | Only the label starts a review |
+| Incremental review | Default | On | A push with fixes gets a review |
+| Automatic approvals | Organization | On, blocked from the severity Major | A serious finding must get an answer |
+| Approval of a skipped review | Organization | Off | An approval always means that a review ran |
+| Risk instructions | Repository | See below | A risk rating knows what can do harm in this project |
+| Maximum merge risk and maximum security risk | None | Not set | Each one needs an assessment of the latest commit, and without one CodeRabbit never approves |
+| Path filters | Repository | See below | A review reads only files that need it |
+| Code guidelines | Repository | See below | A review knows the rules of the project |
+| Review details | Organization | On | Each review names the guidelines that it used |
 
 If you change a setting, change this page too. The CodeRabbit MCP server prints the settings that are in effect for the repository.
+
+In the web settings of the repository, edit the YAML view and not the form. When you save the form, it stores a value for every setting, and the repository then ignores most later changes of the organization.
 
 ### Path filters
 
@@ -112,8 +115,19 @@ CodeRabbit finds `AGENTS.md`, `CLAUDE.md` and the project skills by itself. The 
 
 | Pages | Files |
 |---|---|
-| [Workspace layout](/contributing/workspace/), [Stored data and safety](/contributing/stored-data/), [Build and test](/contributing/build/) and the decision [Telemetry](/decisions/telemetry/) | `crates/**` |
+| [Workspace layout](/contributing/workspace/), [Stored data and safety](/contributing/stored-data/), [Build and test](/contributing/build/) and the decisions [Telemetry](/decisions/telemetry/), [Device pairing](/decisions/pairing/), [ML-DSA handshake](/decisions/mldsa-handshake/) and [API access](/decisions/api-access/) | `crates/**` |
 | [The style of the client](/contributing/tui-style/) | `crates/mu-tui/**` |
 | [The brand](/contributing/brand/) and [Diagram policy](/contributing/diagrams/) | `docs/**` |
 
 If you move one of these pages, update the setting. CodeRabbit does not report a missing page. If you add a page with rules for code or documentation, add it to the setting and to this table.
+
+### Risk instructions
+
+CodeRabbit gives a pull request a rating for the merge risk and one for the security risk. Two texts in the settings tell it what counts as a risk in this project. They change the ratings, but not the findings, and no rating blocks a merge.
+
+| Text | What it calls a high risk |
+|---|---|
+| Merge risk | A change to the format, the migration, the backup or the restore of stored data |
+| Security risk | A change that weakens a rule about callers, scopes, paired devices, keys or secrets, or that touches the code behind such a rule |
+
+The security text repeats rules from the decisions [Device pairing](/decisions/pairing/), [ML-DSA handshake](/decisions/mldsa-handshake/) and [API access](/decisions/api-access/). If one of these decisions changes, update the text.
