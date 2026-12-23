@@ -242,13 +242,13 @@ fn ending(end: proto::PairingEnd) -> Result<String, String> {
             format!("{device} is refused, so the server stored no device")
         }
         Some(proto::PairingOutcome::NoAnswer) => {
-            format!("no answer came in time, so {device} is not paired")
+            format!("no answer came in time, so {device} is not paired: run mu pair again")
         }
         Some(proto::PairingOutcome::Gone) => {
-            format!("{device} went away before the answer, so it is not paired")
+            format!("{device} went away before the answer, so it is not paired: run mu pair again")
         }
         Some(proto::PairingOutcome::Expired) => {
-            "no device came in time, so the link works no more".to_owned()
+            "no device came in time, so the link works no more: run mu pair again".to_owned()
         }
         Some(proto::PairingOutcome::Failed) => end.reason,
         Some(proto::PairingOutcome::Unspecified) | None => {
