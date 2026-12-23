@@ -55,7 +55,7 @@ Each task names the test for each new scenario of its requirements. A scenario o
 
 ## 8. Reviews and checks
 
-- [ ] 8.1 Run /sb-agent-skills:openspec-review presence implementation. Make sure that its verdict is approve. Verify with `openspec validate presence --strict`. Covers: none
+- [x] 8.1 Run /sb-agent-skills:openspec-review presence implementation. Make sure that its verdict is approve. Verify with `openspec validate presence --strict`. Covers: none
 - [x] 8.2 Run /sb-agent-skills:suite-review on the branch, and fix or triage each blocker and major finding. Make sure that every check of the workspace passes. Verify with `mise run check`. Covers: none
 
 ## Workflow follow-up
