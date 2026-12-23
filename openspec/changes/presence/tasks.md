@@ -40,7 +40,7 @@ Each task names the test for each new scenario of its requirements. A scenario o
 
 ## 6. Telemetry
 
-- [ ] 6.1 Add the span and the two metrics by D13. Add `the_metrics_of_the_presence` to `crates/mu-server/tests/presence.rs`. Add `the_span_of_a_report_ends_early`, `three_reports_make_one_span`, `a_bad_first_report_marks_its_span` and `a_report_leaves_no_trace_in_the_export` to `crates/mu-cli/tests/telemetry.rs`, with the fake collector and the log at the level `debug`. The last test uses a journal with 4711 events, so the server keeps the position. Make sure that it fails when the server logs a report. Verify with `cargo nextest run -p mu-cli -p mu-server --test telemetry --test presence --locked`. Covers: Metrics of the presence; The span of a report ends early; The telemetry holds no presence
+- [x] 6.1 Add the span and the two metrics by D13. Add `the_metrics_of_the_presence` to `crates/mu-server/tests/presence.rs`. Add `the_span_of_a_report_ends_early`, `three_reports_make_one_span`, `a_bad_first_report_marks_its_span` and `a_report_leaves_no_trace_in_the_export` to `crates/mu-cli/tests/telemetry.rs`, with the fake collector and the log at the level `debug`. The last test uses a journal with 4711 events, so the server keeps the position. Make sure that it fails when the server logs a report. Verify with `cargo nextest run -p mu-cli -p mu-server --test telemetry --test presence --locked`. Covers: Metrics of the presence; The span of a report ends early; The telemetry holds no presence
 
 ## 7. Documentation
 

@@ -37,11 +37,17 @@ impl io::Write for Log {
 }
 
 impl Log {
-    /// Takes each line of this thread until the drop of the guard.
+    /// Takes each line of this thread from the level `info` until the drop of the guard.
     pub fn capture(&self) -> tracing::subscriber::DefaultGuard {
+        self.capture_from(tracing::Level::INFO)
+    }
+
+    /// Takes each line of this thread from `level` until the drop of the guard.
+    pub fn capture_from(&self, level: tracing::Level) -> tracing::subscriber::DefaultGuard {
         let writer = self.clone();
         let subscriber = tracing_subscriber::fmt()
             .with_writer(move || writer.clone())
+            .with_max_level(level)
             .with_ansi(false)
             .finish();
         tracing::subscriber::set_default(subscriber)

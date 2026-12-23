@@ -1,7 +1,9 @@
 //! The marks on the screens of a person, and what the server has as seen.
 
+use std::sync::Arc;
+
 use futures::StreamExt as _;
-use mu_client::{PortalClient, PresenceState};
+use mu_client::{PortalClient, PresenceState, ReadPositions};
 use tokio::sync::watch;
 use tokio::task::JoinHandle;
 
@@ -50,11 +52,27 @@ pub async fn wait_position(client: &PortalClient, world: &str, stream: &str, seq
     .await;
 }
 
+impl Attached {
+    /// Reports that the person saw the event `seq` of the stream `main` of `alpha/aria`, and waits
+    /// until the server has it.
+    pub async fn sees(&self, list: &PortalClient, seq: u64) {
+        let mut answers = Box::pin(list.presence());
+        let answer = wait_until(BOUND, "the presence", answers.next()).await;
+        let journal = answer.expect("a first answer").journal_id;
+        let key = ("alpha/aria".to_owned(), "main".to_owned());
+        self.states.send_modify(|state| {
+            state.journal_id = journal.into();
+            state.positions = Arc::new(ReadPositions::from([(key, seq)]));
+        });
+        wait_position(list, "alpha/aria", "main", seq).await;
+    }
+}
+
 /// A client that reports its presence until its drop.
 pub struct Attached {
     task: JoinHandle<()>,
-    /// The end of this side ends the reports.
-    _states: watch::Sender<PresenceState>,
+    /// What the client reports.
+    pub states: watch::Sender<PresenceState>,
 }
 
 impl Drop for Attached {
@@ -73,10 +91,7 @@ pub async fn attach(client: PortalClient, list: &PortalClient, device: &str) -> 
     let name = device.to_owned();
     let task = tokio::spawn(async move { client.report_presence(name, || 0, watched).await });
     wait_attached(list, device, true).await;
-    Attached {
-        task,
-        _states: states,
-    }
+    Attached { task, states }
 }
 
 /// Makes the record of a client on the host with the device name `device`, which left.

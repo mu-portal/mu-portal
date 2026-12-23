@@ -323,7 +323,7 @@ async fn a_yes_forgets_the_matches() {
     let (code, text) = verb.exit().await;
     assert_eq!(code, Some(0), "{text}");
     assert!(text.contains("Forget these 2 devices? [y/N]"), "{text}");
-    assert!(names(&client).await.is_empty());
+    assert_eq!(names(&client).await, Vec::<String>::new());
 }
 
 #[tokio::test]

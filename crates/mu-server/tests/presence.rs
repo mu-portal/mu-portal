@@ -771,3 +771,25 @@ async fn the_metrics_of_the_presence() {
     assert_eq!(log.last("gauge.mu.presence.attached="), "1");
     assert_eq!(log.count(reports), 4);
 }
+
+#[tokio::test]
+async fn a_report_leaves_no_trace_in_the_log() {
+    let log = Log::default();
+    let guard = log.capture_from(tracing::Level::DEBUG);
+    let (home, journal) = (Home::new(), memory(4711));
+    let server = home.start(journal.clone());
+    let otter = server.report(a_report(journal.as_ref(), "quiet-otter", &[]));
+    otter.send(a_report(journal.as_ref(), "quiet-otter", &[("main", 4711)]));
+    let is_there = |message: &WatchPresenceResponse| !message.positions.is_empty();
+    let state = server.until(is_there).await;
+    assert_eq!(state.positions(), ["alpha/aria main 4711"]);
+    otter.leave().await.unwrap();
+    server.stop().await;
+    drop(guard);
+    assert_ne!(log.count("mu.presence.reports"), 0);
+    let text = log.text();
+    assert!(!text.contains("quiet-otter"), "{text}");
+    // The time of a line can hold these digits as a part of a longer number.
+    let mut words = text.split(|c: char| !c.is_ascii_alphanumeric());
+    assert!(!words.any(|word| word == "4711"), "{text}");
+}
