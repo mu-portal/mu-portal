@@ -125,7 +125,7 @@ IF a call gets no answer within its time limit, THEN `mu-client` SHALL end the c
 - **THEN** the answer of the send is a refusal, and its cause is the error of the limit with 200 ms
 
 ### Requirement: An error names its kind
-The error of a call SHALL be a refusal of what the user asked, a failed call, or no answer in time. The codes `not_found`, `failed_precondition`, `invalid_argument`, `out_of_range`, `already_exists` and `permission_denied` SHALL be refusals, and each other code a failed call. The text of both SHALL be `<code>: <message>`. IF the answer to a save of a layout holds a conflict, THEN the error SHALL instead be that conflict, with the version of a file that exists and only the message as text.
+The error of a call SHALL be a refusal of what the user asked, a failed call, no answer in time, or a client that is not accepted. The codes `not_found`, `failed_precondition`, `invalid_argument`, `out_of_range`, `already_exists` and `permission_denied` SHALL be refusals, and each other code a failed call. Their text SHALL be `<code>: <message>`. IF the answer to a save of a layout holds a conflict, THEN the error SHALL be that conflict, with the version of an existing file and only the message.
 
 #### Scenario: A code of a refusal
 - **WHEN** the server answers a call with the code `not_found`, `failed_precondition`, `invalid_argument`, `out_of_range`, `already_exists` or `permission_denied`, and the answer holds no conflict of a layout
@@ -149,6 +149,10 @@ The error of a call SHALL be a refusal of what the user asked, a failed call, or
 - **WHEN** the answer to a save holds a conflict with no version
 - **THEN** the error is a conflict that says that no file exists
 
+#### Scenario: A client that is not accepted
+- **WHEN** the open of the transport says that the server does not accept the client, with the text `run mu pair`
+- **THEN** the error of the call is a client that is not accepted, and its text is `run mu pair`
+
 ### Requirement: A refusal shows the message of the server
 The reason that a person reads SHALL be the message of the server alone for a refusal with a message. For each other error, the reason SHALL be the whole text of the error. The other errors are a failed call, a refusal with no message and a call with no answer in time.
 
@@ -165,7 +169,7 @@ The reason that a person reads SHALL be the message of the server alone for a re
 - **THEN** the reason is `unavailable: connection refused`
 
 ### Requirement: The configuration fetch tries again
-The configuration is stale WHILE the newest store hash differs from the hash of the applied configuration. IF a fetch fails WHILE the configuration is stale, THEN `mu-client` SHALL ask for one fetch after a wait. WHILE the configuration stays stale, it SHALL report only the first failure. The first wait SHALL be 100 milliseconds, and each next wait SHALL be twice the wait before it, to at most 5 seconds. A failure WHILE a wait runs SHALL NOT change the next wait.
+The configuration is stale WHILE the newest store hash differs from the hash of the applied configuration. IF a fetch fails WHILE the configuration is stale, THEN `mu-client` SHALL ask for one fetch after a wait, unless the client is not accepted. WHILE it stays stale, `mu-client` SHALL report only the first failure. The first wait SHALL be 100 milliseconds, and each next wait SHALL be twice the wait before it, to at most 5 seconds. A failure WHILE a wait runs SHALL NOT change the next wait.
 
 #### Scenario: A new hash asks for a fetch
 - **GIVEN** the applied configuration has the store hash `h1`
@@ -215,6 +219,11 @@ The configuration is stale WHILE the newest store hash differs from the hash of 
 - **WHEN** the store hash `h4` comes, its fetch fails before the wait ends, the wait ends, and the next fetch fails
 - **THEN** `mu-client` reports one failure since the apply
 
+#### Scenario: A client that is not accepted asks for no fetch
+- **GIVEN** the applied configuration has the store hash `h1`, and the store hash `h2` came
+- **WHEN** the fetch fails because the server does not accept the client
+- **THEN** `mu-client` reports the failure, and it asks for no wait and no fetch
+
 ### Requirement: The event stream starts from a position
 A position is the journal and the number of the last event that a client read. WHERE a client gives a position, the event stream SHALL give the events after that number. IF the server has another journal, THEN the stream SHALL start again from the first event, and it SHALL say so. A journal that holds fewer events than that number SHALL do the same. With no position, the stream SHALL start from the first event.
 
@@ -245,7 +254,7 @@ A position is the journal and the number of the last event that a client read. W
 - **THEN** the stream says that it starts again, and its first event has the number 1
 
 ### Requirement: A lost stream names its cause
-WHEN the event stream ends, `mu-client` SHALL report the loss one time, with its cause. The cause SHALL be an end by the server with no error, or the error of the stream. `mu-client` SHALL then open the stream again by itself. An open that fails, or that the server refuses, SHALL give no second report.
+WHEN the event stream ends, `mu-client` SHALL report the loss one time, with its cause. The cause SHALL be an end by the server with no error, or the error of the stream. `mu-client` SHALL then open the stream again by itself, unless the server does not accept the client. An open that fails, or that the server refuses, SHALL give no second report.
 
 #### Scenario: The connection is cut
 - **GIVEN** a client that reads the event stream through a relay
@@ -432,3 +441,17 @@ The source of `mu-cli` SHALL name only one part of `mu-tui`: the run of the term
 - **GIVEN** a test that reads the metrics of a client with a limit of 200 ms, and a relay that forwards no byte
 - **WHEN** the client lists the worlds
 - **THEN** the sum `mu.client.calls.no_answer` is 1, with `rpc.method` equal to `ListWorlds`
+
+### Requirement: A device that the server does not accept stops its tries
+IF an open of a transport says that the server does not accept this client, or that the server is another one, THEN `mu-client` SHALL open no further stream to that server for any call. Each open call, each later call and the event stream SHALL end with that error. The event stream SHALL report it one time and then end.
+
+#### Scenario: A refused open
+- **GIVEN** a transport of a test that says at each open that the server does not accept the client, and that counts its opens
+- **WHEN** the client lists the worlds two times
+- **THEN** both calls end with the error of a client that is not accepted, and the count of the opens is 1
+
+#### Scenario: A stream that is refused after a loss
+- **GIVEN** a client that reads the event stream over a transport of a test
+- **WHEN** the stream is cut, and the next open says that the server does not accept the client
+- **THEN** the stream reports the loss, then reports one time that the client is not accepted, and then ends
+- **AND** the transport counts no further open
