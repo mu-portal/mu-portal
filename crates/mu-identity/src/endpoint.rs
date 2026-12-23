@@ -1,0 +1,190 @@
+//! The start of an iroh endpoint, for a server and for a device. No endpoint publishes its
+//! address or reads a directory.
+
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
+use std::time::Duration;
+
+use iroh::endpoint::{BindOpts, Builder, QuicTransportConfig, presets};
+use iroh::{Endpoint, RelayUrl, SecretKey, Watcher as _};
+use thiserror::Error;
+
+use crate::relays::{ADDRESSES_MAX, Reach, RelayChoice, Relays};
+
+/// The protocol name of the iroh connections of `mu`. The TLS inside the stream names what a
+/// connection is for.
+pub const ALPN: &[u8] = b"mu/1";
+
+/// How long a connection lives with no packet of the other side. iroh sends one more often. So a
+/// side learns after this time that the other one was killed or has no network.
+const SILENCE_MAX: Duration = Duration::from_secs(15);
+
+/// iroh opened no socket. The error does not say more, because the text of iroh can hold an
+/// address.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Error)]
+#[error("no UDP socket for iroh could be opened")]
+pub struct StartError;
+
+fn builder() -> Builder {
+    let silence = SILENCE_MAX.try_into().ok();
+    let transport = QuicTransportConfig::builder()
+        .max_idle_timeout(silence)
+        .build();
+    Endpoint::builder(presets::Minimal).transport_config(transport)
+}
+
+/// Starts the endpoint of a server with the stored `key`. If `port` is taken, the endpoint gets
+/// another port. [`port`] tells which one.
+///
+/// # Errors
+///
+/// [`StartError`] if no socket opens.
+pub async fn serve(
+    key: &SecretKey,
+    relays: &Relays,
+    port: Option<u16>,
+) -> Result<Endpoint, StartError> {
+    let start = |port| {
+        let builder = builder()
+            .secret_key(key.clone())
+            .alpns(vec![ALPN.to_vec()])
+            .relay_mode(relays.mode());
+        async move {
+            // A machine with no IPv6 has the IPv4 socket alone.
+            let optional = BindOpts::default().set_is_required(false);
+            builder
+                .bind_addr((Ipv4Addr::UNSPECIFIED, port))
+                .and_then(|builder| {
+                    builder.bind_addr_with_opts((Ipv6Addr::UNSPECIFIED, port), optional)
+                })
+                .map_err(|_| StartError)?
+                .bind()
+                .await
+                .map_err(|_| StartError)
+        }
+    };
+    match port {
+        Some(port) => match start(port).await {
+            Ok(endpoint) => Ok(endpoint),
+            Err(_) => start(0).await,
+        },
+        None => start(0).await,
+    }
+}
+
+/// Starts the endpoint of a device for the server of `reach`, with a new key and only the relays
+/// that `reach` allows.
+///
+/// # Errors
+///
+/// [`StartError`] if no socket opens.
+pub async fn dial(reach: &Reach) -> Result<Endpoint, StartError> {
+    let builder = builder().relay_mode(reach.mode());
+    builder.bind().await.map_err(|_| StartError)
+}
+
+/// The UDP port of `endpoint` for IPv4.
+#[must_use]
+pub fn port(endpoint: &Endpoint) -> Option<u16> {
+    let sockets = endpoint.bound_sockets();
+    let socket = sockets.iter().find(|socket| socket.is_ipv4())?;
+    Some(socket.port())
+}
+
+/// Waits until a device can reach `endpoint`: over its first relay, or with no relay at an
+/// address of the machine. It can wait without an end, so the caller sets a limit.
+pub async fn reachable(endpoint: &Endpoint, relays: &Relays) {
+    if relays.choice() != RelayChoice::Off {
+        return endpoint.online().await;
+    }
+    let mut address = endpoint.watch_addr();
+    while address.get().ip_addrs().next().is_none() {
+        if address.updated().await.is_err() {
+            return;
+        }
+    }
+}
+
+/// Every way to reach `endpoint`, for a paired device.
+#[must_use]
+pub fn reach(endpoint: &Endpoint, relays: &Relays) -> Reach {
+    Reach {
+        endpoint: endpoint.id(),
+        choice: relays.choice(),
+        relays: relays.urls(),
+        addresses: addresses(endpoint),
+    }
+}
+
+/// The shortest way to reach `endpoint`, for a link: its relay, or its addresses if no relay
+/// answered.
+#[must_use]
+pub fn reach_of_link(endpoint: &Endpoint, relays: &Relays) -> Reach {
+    let home: Vec<RelayUrl> = endpoint.addr().relay_urls().cloned().collect();
+    let addresses = if home.is_empty() {
+        addresses(endpoint)
+    } else {
+        Vec::new()
+    };
+    Reach {
+        endpoint: endpoint.id(),
+        choice: relays.choice(),
+        relays: home,
+        addresses,
+    }
+}
+
+/// Up to [`ADDRESSES_MAX`] addresses of `endpoint`, and the loopback address for a device on the
+/// same machine.
+fn addresses(endpoint: &Endpoint) -> Vec<SocketAddr> {
+    let loopback =
+        port(endpoint).map(|port| SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), port));
+    let address = endpoint.addr();
+    address
+        .ip_addrs()
+        .copied()
+        .filter(|address| !address.ip().is_loopback())
+        .take(ADDRESSES_MAX)
+        .chain(loopback)
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use std::net::UdpSocket;
+
+    use super::*;
+
+    #[tokio::test]
+    async fn a_taken_port_gives_another_port() {
+        let relays = Relays::Named(Vec::new());
+        let key = SecretKey::generate();
+        let taken = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0)).unwrap();
+        let wanted = taken.local_addr().unwrap().port();
+
+        let other = serve(&key, &relays, Some(wanted)).await.unwrap();
+        assert!(port(&other).is_some_and(|port| port != wanted));
+        other.close().await;
+
+        drop(taken);
+        let same = serve(&key, &relays, Some(wanted)).await.unwrap();
+        assert_eq!(port(&same), Some(wanted));
+        same.close().await;
+    }
+
+    #[tokio::test]
+    async fn a_device_reaches_a_server_with_no_relay() {
+        let relays = Relays::Named(Vec::new());
+        let server = serve(&SecretKey::generate(), &relays, None).await.unwrap();
+        reachable(&server, &relays).await;
+        let reach = reach_of_link(&server, &relays);
+        assert!((2..=ADDRESSES_MAX + 1).contains(&reach.addresses.len()));
+
+        let device = dial(&reach).await.unwrap();
+        let accept = async { server.accept().await.unwrap().await.unwrap() };
+        let connect = device.connect(reach.address(), ALPN);
+        let (accepted, connected) = tokio::join!(accept, connect);
+        assert_eq!(connected.unwrap().remote_id(), server.id());
+        assert_eq!(accepted.remote_id(), device.id());
+        tokio::join!(device.close(), server.close());
+    }
+}

@@ -4372,6 +4372,7 @@ dependencies = [
  "hex",
  "iroh",
  "mu-config",
+ "postcard",
  "rusqlite",
  "rusqlite_migration",
  "rustix",

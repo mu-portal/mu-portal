@@ -118,6 +118,7 @@ const ALLOWED_CRATES: &[(&str, &[&str])] = &[
             "base64",
             "hex",
             "iroh",
+            "postcard",
             "rusqlite",
             "rusqlite_migration",
             "rustix",

@@ -17,6 +17,7 @@ base64 = { workspace = true }
 hex = { workspace = true }
 iroh = { workspace = true }
 mu-config = { path = "../mu-config" }
+postcard = { workspace = true }
 rusqlite = { workspace = true }
 rusqlite_migration = { workspace = true }
 rustix = { workspace = true }

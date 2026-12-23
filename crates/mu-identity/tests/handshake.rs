@@ -5,6 +5,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use aws_lc_rs::signature::Ed25519KeyPair;
+use mu_identity::code::Code;
 use mu_identity::key::PrivateKey;
 use mu_identity::tls::{self, Accepted, Protocol, api_config, client_config, pairing_config};
 use rustls::client::{AlwaysResolvesClientRawPublicKeys, Resumption};
@@ -269,4 +270,21 @@ async fn a_paired_device_connects_during_a_pairing() {
     let (client, accepted) = handshake(&client, &api, Some(&pairing)).await;
     client.unwrap();
     assert_eq!(accepted.unwrap().protocol, Protocol::Api);
+}
+
+#[tokio::test]
+async fn each_connection_has_its_own_code() {
+    let (device, server) = (key(), key());
+    let (client, api) = pair(&device, &server);
+    let mut codes = Vec::new();
+    for _ in 0..2 {
+        let (client, accepted) = handshake(&client, &api, None).await;
+        let of_client = Code::of(client.unwrap().get_ref().1).unwrap();
+        let of_server = Code::of(accepted.unwrap().stream.get_ref().1).unwrap();
+        assert_eq!(of_client, of_server);
+        let shown = of_client.to_string();
+        assert!(shown.len() == 6 && shown.bytes().all(|byte| byte.is_ascii_digit()));
+        codes.push(of_client);
+    }
+    assert_ne!(codes[0], codes[1]);
 }

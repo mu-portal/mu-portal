@@ -120,6 +120,8 @@ opentelemetry_sdk = { version = "0.33.1", default-features = false, features = [
   "trace",
 ] }
 portable-pty = "0.9.0"
+# The bytes of a pairing link. iroh brings the same crate.
+postcard = { version = "1.2.0", default-features = false, features = ["use-std"] }
 proc-macro2 = "1.0.107"
 process-wrap = { version = "11.1.0", default-features = false, features = [
   "kill-on-drop",
