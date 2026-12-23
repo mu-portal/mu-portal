@@ -1,0 +1,5 @@
+schema: spec-driven-reviewed
+created: 2026-12-22
+goal: |
+  1. In the review step of a quote, a key removes the selected line from the quote. The issue suggests `search-mark` (Ctrl+T).
+  2. A world can put one text before the lines of a quote and one text after them, as a start and an end marker. The issue suggests two fields in the table `[quote]`.
