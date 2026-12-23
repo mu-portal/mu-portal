@@ -4234,6 +4234,7 @@ dependencies = [
  "mu-config",
  "mu-core",
  "mu-fake-server",
+ "mu-identity",
  "mu-model",
  "mu-proto",
  "mu-server",

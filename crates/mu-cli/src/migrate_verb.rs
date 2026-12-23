@@ -14,6 +14,7 @@ use mu_client::PortalClient;
 use mu_core::journal::migrate::{self as journal_migrate, State as JournalState};
 use mu_core::lock::{LockError, lock_file};
 use mu_core::world::DirSnapshot;
+use mu_identity::private_file::{checked_dir, current_uid};
 use mu_proto as proto;
 use mu_server::migrate::{self, Outcome, STEPS};
 
@@ -22,7 +23,7 @@ use crate::client::{Found as Listening, answered, listener};
 use crate::config::ConfigArgs;
 use crate::journal::{JournalArgs, journal_path};
 use crate::server_config;
-use crate::socket::{checked_dir, current_uid, socket_dir};
+use crate::socket::socket_dir;
 
 const VERB: &str = "migrate";
 

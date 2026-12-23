@@ -11,6 +11,7 @@ use std::io::{self, Read as _};
 use std::os::unix::fs::OpenOptionsExt as _;
 use std::path::Path;
 
+use mu_config::sqlite::sqlite_header;
 use rusqlite::config::DbConfig;
 use rusqlite::{Connection, OptionalExtension as _, Transaction, params};
 use rusqlite_migration::{HookError, HookResult, M, MigrationHook, Migrations};
@@ -24,7 +25,6 @@ use super::file::{
 use crate::event::{Event, Seq};
 use crate::id::WorldId;
 use crate::lock::FileLock;
-use crate::sqlite::sqlite_header;
 
 /// The schema of the format 1.
 const FORMAT_1: &str = "

@@ -13,6 +13,7 @@ use clap::parser::ArgMatches;
 use mu_core::journal::file::FORMAT;
 use mu_core::journal::migrate::{self as journal_migrate, State as JournalState};
 use mu_core::world::{DirSnapshot, SnapEntry};
+use mu_identity::private_file::{PrivatePathError, checked_dir, current_uid};
 use mu_server::images::store::{self as pictures, FileState};
 use mu_server::migrate::{self, STEPS, Step, old_form_text};
 use mu_server::store::load_notices;
@@ -24,7 +25,7 @@ use crate::journal::{JournalArgs, default_pictures};
 use crate::migrate_verb::{Found, LookError, Looked, Run, look, pending, probe, target};
 use crate::server_config;
 use crate::server_control::{Build, build_of};
-use crate::socket::{PrivateDirError, checked_dir, current_uid, socket_dir};
+use crate::socket::socket_dir;
 
 const VERB: &str = "doctor";
 
@@ -362,7 +363,7 @@ fn socket(target: &Server) -> Finding {
     };
     match checked_dir(dir, current_uid()) {
         Ok(()) => Finding::ok(CHECK, format!("{shown}: private, mode {}", mode())),
-        Err(PrivateDirError::Io { source, .. })
+        Err(PrivatePathError::Io { source, .. })
             if source.kind() == std::io::ErrorKind::NotFound =>
         {
             Finding::ok(
@@ -370,17 +371,17 @@ fn socket(target: &Server) -> Finding {
                 format!("{shown}: no directory yet, the server makes it private"),
             )
         }
-        Err(PrivateDirError::Io { source, .. }) => Finding::problem(
+        Err(PrivatePathError::Io { source, .. }) => Finding::problem(
             CHECK,
             format!("{shown}: {source}; no command fixes it"),
             None,
         ),
-        Err(PrivateDirError::NotADirectory(_)) => Finding::problem(
+        Err(PrivatePathError::NotADirectory(_)) => Finding::problem(
             CHECK,
             format!("{shown}: not a directory; no command fixes it"),
             None,
         ),
-        Err(PrivateDirError::Owner { owner, .. }) => Finding::problem(
+        Err(PrivatePathError::Owner { owner, .. }) => Finding::problem(
             CHECK,
             format!(
                 "{shown}: user {owner} owns it, with the mode {}; no command fixes it: choose a \
@@ -389,7 +390,7 @@ fn socket(target: &Server) -> Finding {
             ),
             None,
         ),
-        Err(PrivateDirError::Open { mode, .. }) => Finding::problem(
+        Err(PrivatePathError::Open { mode, .. }) => Finding::problem(
             CHECK,
             format!(
                 "{shown}: the mode {mode:04o} gives access to other users: run mu doctor --fix"

@@ -10,9 +10,9 @@ use std::sync::Arc;
 
 use clap::{Args, ValueEnum};
 use mu_core::{FileJournal, Journal};
+use mu_identity::private_file::{PrivatePathError, checked_dir, current_uid, private_dir};
 
 use crate::env_path::{PathValue, parse_path, xdg_base};
-use crate::socket::{PrivateDirError, checked_dir, current_uid, private_dir};
 
 /// The variable that chooses the kind of journal.
 pub const JOURNAL_KIND_ENV: &str = "MU_JOURNAL_KIND";
@@ -179,7 +179,7 @@ pub fn check_journal(path: &Path) -> Result<(), String> {
     let dir = journal_dir(path);
     safe_parents(dir, current_uid())?;
     match checked_dir(dir, current_uid()) {
-        Err(PrivateDirError::Io { source, .. }) if source.kind() == io::ErrorKind::NotFound => {
+        Err(PrivatePathError::Io { source, .. }) if source.kind() == io::ErrorKind::NotFound => {
             return Ok(());
         }
         checked => checked.map_err(|error| error.to_string())?,

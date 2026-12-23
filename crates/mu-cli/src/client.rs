@@ -11,11 +11,12 @@ use std::time::Duration;
 use clap::Args;
 use mu_client::{ClientError, PortalClient};
 use mu_config::{Kind, Os};
+use mu_identity::private_file::{current_uid, private_dir};
 use mu_model::Setup;
 use tokio::net::UnixStream;
 
 use crate::bootstrap::{BootstrapArgs, Server};
-use crate::socket::{current_uid, private_dir, socket_dir};
+use crate::socket::socket_dir;
 
 /// The log of a server that a client started, in the socket directory.
 pub const SERVER_LOG: &str = "server.log";

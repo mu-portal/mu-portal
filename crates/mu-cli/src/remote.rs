@@ -4,10 +4,11 @@
 use std::fs;
 
 use mu_client::PortalClient;
+use mu_identity::private_file::{checked_dir, current_uid};
 
 use crate::bootstrap::Server;
 use crate::client::answered;
-use crate::socket::{checked_dir, current_uid, socket_dir};
+use crate::socket::socket_dir;
 
 /// Runs `call` with the client of `server` on a new runtime. The directory of the socket must
 /// be private to this user.

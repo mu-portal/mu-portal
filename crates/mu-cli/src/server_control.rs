@@ -9,6 +9,7 @@ use std::time::Duration;
 use clap::Subcommand;
 use mu_client::PortalClient;
 use mu_config::{STORE, filter};
+use mu_identity::private_file::{current_uid, private_dir};
 use mu_proto as proto;
 use mu_server::{ServeError, listener::lock};
 
@@ -17,7 +18,7 @@ use crate::build_info::{binary_mark, version_line};
 use crate::client::{Found, SERVER_LOG, answered, listener, no_answer, shown, start_server};
 use crate::env_path::{PathValue, parse_path};
 use crate::remote;
-use crate::socket::{current_uid, private_dir, socket_dir};
+use crate::socket::socket_dir;
 
 const VERB: &str = "server";
 
