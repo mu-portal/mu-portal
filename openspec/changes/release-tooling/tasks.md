@@ -37,7 +37,7 @@ Load the skill `rust-best-practices` before a task changes Rust code. Name each 
 
 ## Post-merge
 
-- [ ] 6.1 The owner turns immutable releases off, makes the branch and the tag of the first test version by the page, and pushes them. Make sure that the release has three archives, their checksums and the mark "Pre-release". Verify with `gh release view v0.2.0-rc.1 --json isPrerelease,assets --jq '.isPrerelease and ([.assets[].name | select(endswith(".tar.gz"))] | length == 3)' | grep -qx true`. Covers: A pushed tag starts a release; A release holds one archive for each platform; Each binary runs before a release is published
+- [x] 6.1 The owner turns immutable releases off, makes the branch and the tag of the first test version by the page, and pushes them. Make sure that the release has three archives, their checksums and the mark "Pre-release". Verify with `gh release view v0.2.0-rc.1 --json isPrerelease,assets --jq '.isPrerelease and ([.assets[].name | select(endswith(".tar.gz"))] | length == 3)' | grep -qx true`. Covers: A pushed tag starts a release; A release holds one archive for each platform; Each binary runs before a release is published
 
 ## Workflow follow-up
 

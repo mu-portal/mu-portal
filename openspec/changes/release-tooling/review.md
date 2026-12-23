@@ -62,7 +62,7 @@ judge: 0 questions, 0.000 USD
 
 | task | requirements | reviewed | ran | exit | commit |
 |---|---|---|---|---|---|
-| 6.1 | A pushed tag starts a release; A release holds one archive for each platform; Each binary runs before a release is published | gh release view v0.2.0-rc.1 --json isPrerelease,assets --jq '.isPrerelease and ([.assets[].name \| select(endswith(".tar.gz"))] \| length == 3)' \| grep -qx true |  |  |  |
+| 6.1 | A pushed tag starts a release; A release holds one archive for each platform; Each binary runs before a release is published | gh release view v0.2.0-rc.1 --json isPrerelease,assets --jq '.isPrerelease and ([.assets[].name \| select(endswith(".tar.gz"))] \| length == 3)' \| grep -qx true | gh release view v0.2.0-rc.1 --json isPrerelease,assets --jq '.isPrerelease and ([.assets[].name \| select(endswith(".tar.gz"))] \| length == 3)' \| grep -qx true | 0 | 1eac7a8ed726328a50d8c184c6a81b83d6c2885d |
 
 ## Coverage matrix
 
