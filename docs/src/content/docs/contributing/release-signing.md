@@ -2,7 +2,7 @@
 title: The signature of a release
 description: The steps of the owner for the certificates and the secrets of a release, for the first setup, for an expired certificate and for a leak.
 sidebar:
-  order: 11
+  order: 12
 ---
 
 This page is for the owner of the repository. It gives the steps for the certificates of the macOS files: the first setup, the renewal and the answer to a leak. A contributor needs none of this, because a dry run signs with no certificate.

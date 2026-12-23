@@ -27,6 +27,8 @@ Beside each of these files, a release holds files for the checks below:
 | `<file>.sigstore.json` | The proof of origin of one file |
 | `mu-portal-<platform>.cdx.json` | The list of the crates in one program |
 
+An early test version can lack the package and some of these files, because it is older than the signatures. Take a newer release then.
+
 ## Install the package on macOS
 
 Open the package, and follow the installer. It asks for the password of an administrator. It puts these files in place:
