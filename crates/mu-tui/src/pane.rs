@@ -824,9 +824,10 @@ fn draw_placeholders(image: Image, row: usize, at: (u16, u16), width: u16, buf: 
 
 /// Draws the graphemes of `text` from `at`, in at most `width` cells, with the widths of
 /// `profile`. `style_at` gives the style of the grapheme at a byte offset of `text`. A grapheme
-/// wider than `width` shows as U+FFFD. A grapheme of a risky class, or one whose learned width
-/// differs from its `unicode-width` value, gets its width as a forced width. The cells after the
-/// first cell of a wide grapheme are reset. A grapheme of no cell is not drawn.
+/// wider than `width` or with a control character shows as U+FFFD, so no text can give the
+/// terminal an escape code. A grapheme of a risky class, or one whose learned width differs from its
+/// `unicode-width` value, gets its width as a forced width. The cells after the first cell of a
+/// wide grapheme are reset. A grapheme of no cell is not drawn.
 pub(crate) fn draw_text(
     text: &str,
     style_at: impl Fn(usize) -> Style,
@@ -845,7 +846,8 @@ pub(crate) fn draw_text(
         if cells + grapheme_cells > usize::from(width) {
             break;
         }
-        let (symbol, forced) = if profile.width(grapheme) > usize::from(width) {
+        let control = grapheme.contains(char::is_control);
+        let (symbol, forced) = if control || profile.width(grapheme) > usize::from(width) {
             ("\u{fffd}", None)
         } else if Class::of(grapheme).risky() || grapheme_cells != grapheme.width() {
             let forced = u16::try_from(grapheme_cells).ok().and_then(NonZeroU16::new);

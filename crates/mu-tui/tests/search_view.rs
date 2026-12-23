@@ -18,7 +18,7 @@ use mu_tui::search_view::SearchView;
 use mu_tui::view;
 use ratatui::Terminal;
 use ratatui::backend::TestBackend;
-use ratatui::buffer::Buffer;
+use ratatui::buffer::{Buffer, Cell};
 use ratatui::layout::Rect;
 use ratatui::style::Modifier;
 use termina::Event as TermEvent;
@@ -2353,6 +2353,28 @@ fn a_header_and_a_footer() {
     assert_eq!(selected_rows(&mut app), ["one"]);
     key(&mut app, &journal, KeyCode::Up);
     assert_eq!(selected_rows(&mut app), ["replay starts"]);
+}
+
+/// A server that is not honest can give any text. The terminal must not get its control characters.
+#[test]
+fn a_control_character_from_the_server_shows_as_a_sign() {
+    let quote = QuoteValues {
+        prefix: "p\u{1b}q".to_owned(),
+        ..ends("a\u{1b}]0;x\u{7}b", "c\u{9b}d")
+    };
+    let (mut app, _) = reviewed_with(&["one"], quote);
+    let buffer = draw(&mut app);
+    let raw: Vec<&str> = buffer
+        .content()
+        .iter()
+        .map(Cell::symbol)
+        .filter(|symbol| symbol.contains(char::is_control))
+        .collect();
+    assert_eq!(raw, Vec::<&str>::new());
+    assert_eq!(
+        list_rows(&mut app),
+        ["a\u{fffd}]0;x\u{fffd}b", "one", "c\u{fffd}d"]
+    );
 }
 
 #[test]
