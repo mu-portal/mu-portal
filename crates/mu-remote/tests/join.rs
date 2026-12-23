@@ -52,7 +52,11 @@ async fn a_pairing_that_ends_during_the_question_for_a_name() {
     assert_eq!(named, Named::InUse);
 
     drop(dropped);
-    let error = joining.rename(&name).await.unwrap_err();
-    assert!(matches!(error, JoinError::OldLink), "{error}");
+    // The first failure can come from the read. After it, the device knows of the end, so the
+    // write of the second call fails.
+    for call in ["first", "second"] {
+        let error = joining.rename(&name).await.unwrap_err();
+        assert!(matches!(error, JoinError::OldLink), "{call}: {error}");
+    }
     joining.close().await;
 }
