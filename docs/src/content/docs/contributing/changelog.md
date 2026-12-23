@@ -73,15 +73,76 @@ A version follows [Semantic Versioning](https://semver.org), and its tag is `v<v
 - A release between two phases raises the patch number.
 - Before the first major release, a minor release can change any behavior.
 
-The project publishes no binaries yet. You build `mu` from the source.
+- A test version has a part after a hyphen, such as `v<version>-rc.1`. It tests the release itself, and GitHub marks it as a pre-release.
 
-## Make a release
+The project publishes test versions only. No final version goes out until its builds are signed.
+
+## Try a release without publishing
+
+A dry run builds the archive of each platform, runs each binary on its own platform and publishes nothing. If a pull request changes a file that shapes a release, a dry run starts by itself. The file `.github/workflows/release-start.yml` lists these files. A pull request from a fork starts none.
+
+To start a dry run by hand, name a branch:
+
+```sh
+gh workflow run release.yml --ref <branch>
+```
+
+## Make a test version
+
+A test version comes from a branch that never merges. So `main` keeps its version, its unreleased notes and its changelog. Only the owner of the repository makes a test version.
+
+1. Turn off immutable releases in the settings of the repository. They stay off as long as the project makes test versions. While they are off, the owner can delete a release and use its tag again.
+2. Make a branch from `main`. Give it another name than the tag, because the start of a workflow takes a branch or a tag by its name: `git switch -c test-<version>-rc.1 origin/main`
+3. Collect the notes and keep them as unreleased notes: `changie batch v<version>-rc.1 --keep`
+4. Write `CHANGELOG.md` and the version in `Cargo.toml`: `changie merge`
+5. Write the version in `Cargo.lock`: `cargo update --workspace`
+6. Commit the files, and push the branch.
+7. Tag the commit and push the tag: `git tag -a v<version>-rc.1 -m "v<version>-rc.1"`, then `git push origin v<version>-rc.1`
+
+The pushed tag starts the release. No check of the project runs on the branch, unless you open a pull request for it. Do not merge that pull request.
+
+If a test version is wrong, correct the cause on `main` first. Then make the next test version, such as `-rc.2`, on a new branch. To use the same tag again, delete the release and its tag first:
+
+```sh
+gh release delete v<version>-rc.1 --cleanup-tag
+git tag -d v<version>-rc.1
+```
+
+## Make a final version
+
+Make no final version until the builds are signed. Before the first one, the owner turns on immutable releases. From then on, nobody can change a published release or use its tag again.
 
 1. Collect the notes into one version file: `changie batch v<version>`
 2. Write `CHANGELOG.md` and the version in `Cargo.toml`: `changie merge`
 3. Write the version in `Cargo.lock`: `cargo update --workspace`
 4. Open a pull request with the title `chore(release): v<version>`, and merge it.
-5. Tag the merge commit `v<version>`.
-6. In a new pull request, set the version of the next release in `Cargo.toml`, and run `cargo update --workspace`.
+5. Wait until the check `ci-ok` of the merge commit passes.
+6. Tag the merge commit `v<version>`, and push the tag. The pushed tag starts the release.
+7. In a new pull request, set the version of the next release in `Cargo.toml`, and run `cargo update --workspace`.
 
 `changie merge` always writes the newest released version to `Cargo.toml`. If you run it between two releases, for example after a fix in a version file, set the version in `Cargo.toml` back before you commit.
+
+## What stops a release
+
+Before a release starts, the task `release:gate` checks its tag. It checks again before the release goes out. It refuses each of these:
+
+- a tag that does not have the form `v<version>`
+- a tag that exists on another commit than the one of the release
+- a final version from a commit that is not on `main`
+- a final version from a commit whose check `ci-ok` did not pass
+
+If a later merge cancelled the check of the commit, run that check again, and then the release.
+
+`dist`, the tool that builds the release, also refuses a tag that differs from the version in `Cargo.toml`. After the builds, the task `release:verify` checks each archive on its own platform. It compares the checksum, the files and what `mu version --verbose` reports. Then it starts a server, asks for its status and stops it. If one of these checks fails, nothing goes out.
+
+## Change the release workflow
+
+`dist` writes the file `.github/workflows/release.yml`. Do not edit it by hand. Its settings are in `dist-workspace.toml`, `crates/mu-cli/dist.toml` and `.github/build-setup.yml`. After you change one of them, write the workflow again, and commit all the files together:
+
+```sh
+mise run release:generate
+```
+
+The task `lint:release` compares the workflow with the settings. The hook before a commit runs it, and so does CI.
+
+Renovate updates `dist` and the actions of the workflow in the settings, but it cannot write the workflow. So its pull request with the name "release tooling" fails in CI. Run the command above on its branch, then commit and push the result.
