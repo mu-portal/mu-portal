@@ -22,8 +22,8 @@ Load the skill `rust-best-practices` before a task changes Rust code. Name each 
 
 ## 4. Reviews and checks
 
-- [ ] 4.1 Run the server and the terminal client of the branch with a fake world, on a socket, a journal and a configuration in a temporary directory, and never on the live server. Set a prefix, a header and a footer, mark three lines, drop one, and send. Make sure that the fake world gets the header, the two lines and the footer in this order. Verify with `cargo nextest run -p mu-cli --locked`. Covers: none
-- [ ] 4.2 Make sure that every check of the workspace passes. Verify with `mise run check`. Covers: none
+- [x] 4.1 Run the server and the terminal client of the branch with a fake world, on a socket, a journal and a configuration in a temporary directory, and never on the live server. Set a prefix, a header and a footer, mark three lines, drop one, and send. Make sure that the fake world gets the header, the two lines and the footer in this order. Verify with `cargo nextest run -p mu-cli --locked`. Covers: none
+- [x] 4.2 Make sure that every check of the workspace passes. Verify with `mise run check`. Covers: none
 
 ## Workflow follow-up
 

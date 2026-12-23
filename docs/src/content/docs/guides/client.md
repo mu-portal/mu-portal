@@ -459,7 +459,7 @@ The last row inside the frame holds the prefix, the text that stands before each
 A prefix such as `@emit ` makes the game evaluate the text after it. Other players wrote the lines of the log. The escape table of the world keeps the game from running code in a quoted line. If you type a prefix that evaluates its text on a world with no escape table, the game runs that code as your character.
 :::
 
-Enter sends the quote, and the view closes. If the client does not take the quote, the review step stays open with its lines and its prefix, and the client gives a warning that says why. For example, a world takes one send at a time. Esc goes back to the lines of the view, with the same marks, the same search text and the same selected line. In the review step, the keys of the range, of the kinds and of the finds do nothing.
+Enter sends the quote, and the view closes. If the client does not take the quote, the review step stays open with its lines and its prefix, and the client gives a warning that says why. For example, a world takes one send at a time. Esc goes back to the lines of the view, with the same search text and the same selected line. The lines that the quote still has keep their marks. In the review step, the keys of the range, of the kinds and of the finds do nothing.
 
 ### During a send
 
