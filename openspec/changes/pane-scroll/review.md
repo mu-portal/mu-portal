@@ -1,9 +1,9 @@
 ---
 verdict: approve
 phase: implementation
-reviewed_at: 2026-12-24T19:40:38+00:00
-head: 2201b6edd36dbc5f8d39675e6e88efd234a8582c
-round: 5
+reviewed_at: 2026-12-24T20:42:10+00:00
+head: 64ecf1adc045a32cbd7f92e693c861bb47134bb2
+round: 6
 next_id: 17
 lenses:
   spec-lint: not-applicable
@@ -37,6 +37,7 @@ None.
 | 3 | implementation | pass | 6c9850378396de9832a648db3e9cabb5688231a5 | 1c0fc7de1fa87fa07a0970f089362d2fa42a1cab52f341dc65b956e748d8059d | 4c36b4bbc18e | changes-requested | 3 | 0 | 0 | 12 |  |
 | 4 | implementation | pass | 69b828cb50f200afbc534d79b1dfe54e3b1bad8e | 01bd6da43c227b91fabeed33fc0de37244465fe17d81fd88c31d330f486cc85f | 765b6b27f5f1 | approve | 0 | 0 | 0 | 3 |  |
 | 5 | implementation | pass | 2201b6edd36dbc5f8d39675e6e88efd234a8582c | 9f3a45242d17f3587058f7f431734b1a1de5c2a723ee729a4e672d636b2837e7 | 2aadc3e3c8b2 | approve | 0 | 0 | 0 | 0 |  |
+| 6 | implementation | pass | 64ecf1adc045a32cbd7f92e693c861bb47134bb2 | 9f3a45242d17f3587058f7f431734b1a1de5c2a723ee729a4e672d636b2837e7 | 2aadc3e3c8b2 | approve | 0 | 0 | 0 | 0 |  |
 
 ## Judge
 
@@ -46,94 +47,94 @@ judge: 0 questions, 0.000 USD
 
 | requirement | grade | evidence | reason | round |
 |---|---|---|---|---|
-| The scroll parts have a style | MET | crates/mu-config/src/theme.rs:181 — "Self::TitleScroll => "title-scroll","; crates/mu-config/src/theme.rs:182 — "Self::ScrollUnseen => "scroll-unseen","; crates/mu-tui/src/view.rs:787 — "Paragraph::new(cell.name).style(model.part(Part::TitleScroll)),"; crates/mu-tui/src/pane.rs:965 — ".end_style(state.window.look().part(Part::ScrollUnseen))"; crates/mu-cli/tests/config_store.rs:1788 — ""theme.title-scroll.fg = \\"green\\" # clients/global.toml","; crates/mu-cli/tests/config_store.rs:1789 — ""theme.scroll-unseen.fg = \\"red\\" # clients/global.toml"," |  | 5 |
-| The built-in styles of the scroll parts | MET | crates/mu-config/src/theme.rs:542 — "..style("#61afef", true, false)"; crates/mu-config/src/theme.rs:545 — "(Part::ScrollUnseen, style("#e5c07b", true, false)),"; crates/mu-config/tests/theme.rs:211 — "assert_eq!(theme.style(part), &style, "{}", part.name());"; crates/mu-cli/tests/config_store.rs:1773 — ""theme.title-scroll.reverse = true # default","; crates/mu-cli/tests/config_store.rs:1774 — ""theme.scroll-unseen.fg = \\"#e5c07b\\" # default"," |  | 5 |
-| The default sequences of the panes | MET | crates/mu-config/src/default-keys.toml:67 — ""leader s n" = "scroll-next""; crates/mu-tui/src/keymap.rs:422 — "for (sequence, entry) in default_keys().of(context) {"; crates/mu-tui/src/update.rs:1433 — "Action::ScrollNext => {"; crates/mu-tui/src/view.rs:787 — "Paragraph::new(cell.name).style(model.part(Part::TitleScroll)),"; crates/mu-tui/tests/app.rs:9442 — "assert_eq!(reversed_titles(&mut app), ["[chat]"]);"; crates/mu-tui/tests/app.rs:7948 — "assert!(help_has(&app, "leader"));"; crates/mu-tui/tests/app.rs:7783 — "assert_eq!(top(&mut app), "alpha/aria [beta/bryn]");"; crates/mu-tui/tests/app.rs:7791 — "assert!(top.starts_with("[alpha/aria] "), "{top}");"; crates/mu-tui/tests/app.rs:7965 — "assert!(top.contains("IC lines"), "{top}");"; crates/mu-tui/tests/app.rs:7973 — "assert!(rows(&mut app).contains(&warning), "{:?}", rows(&mut app));"; crates/mu-tui/tests/app.rs:7980 — "let moved = top(&mut app) == "alpha/aria [beta/bryn]";"; crates/mu-tui/tests/update.rs:5859 — ""[comms] \| all [chan-public] chan-weather""; crates/mu-tui/tests/arrange.rs:1023 — "assert!(app.arranges());"; crates/mu-tui/tests/arrange.rs:1990 — "assert_eq!(last_row_at(&mut app, 74), NO_PICK);" |  | 5 |
-| A scrolled pane marks the newer lines below | MET | crates/mu-tui/src/pane.rs:341 — "self.left_at = self.end().0;"; crates/mu-tui/src/pane.rs:348 — "self.anchor.is_some() && self.end().0 > self.left_at"; crates/mu-tui/src/pane.rs:961 — "let unseen = state.has_unseen() && full.height > 1;"; crates/mu-tui/src/pane.rs:964 — ".end_symbol(unseen.then_some(UNSEEN))"; crates/mu-tui/tests/pane.rs:1038 — "assert_eq!(last_column(&buf)[2], MARK);"; crates/mu-tui/tests/pane.rs:1052 — "assert!(has_bar(&buf) && !last_column(&buf).contains(&MARK));"; crates/mu-tui/tests/pane.rs:1063 — "assert_eq!(last_column(&buf)[2], MARK);"; crates/mu-tui/tests/pane.rs:1076 — "assert!(!last_column(&buf).contains(&MARK));"; crates/mu-tui/tests/pane.rs:1085 — "assert!(!last_column(&buf).contains(&MARK));"; crates/mu-tui/tests/pane.rs:1095 — "assert_eq!(last_column(&buf)[2..], [MARK, " "]);"; crates/mu-tui/tests/pane.rs:1103 — "assert_eq!(last_column(&buf), [BAR[0]]);"; crates/mu-tui/tests/pane.rs:1126 — "assert_eq!(below_title(&mut pane, 1, true), ["title", "Name:"]);"; crates/mu-tui/tests/pane.rs:1197 — "proptest::prop_assert_eq!(last_column(&buf).contains(&MARK), waits);" |  | 5 |
-| The wheel scrolls the pane under the pointer | MET | crates/mu-tui/src/update.rs:1140 — ".or_else(\|\| geometry::default_place(model, &solved))"; crates/mu-tui/src/update.rs:1550 — "let pane = block.and_then(\|block\| model.pane_of_block(&block));"; crates/mu-tui/tests/app.rs:8903 — "["40", "40", "37"]"; crates/mu-tui/tests/app.rs:9004 — "assert!(after.contains("[beta/bryn]"), "{after}");"; crates/mu-cli/tests/client.rs:4781 — "shows(&main) && !shows(&chat)" |  | 5 |
-| One output pane has the scroll keys | MET | crates/mu-tui/src/update.rs:1547 — "let place = geometry::scroll_place(model, &solved)?;"; crates/mu-tui/tests/app.rs:9022 — "assert_ne!(newest(&mut app, "chat"), "40");"; crates/mu-tui/tests/app.rs:9044 — "assert_eq!(reversed_titles(&mut app), ["[dm]"]);" |  | 5 |
-| The default pane of the scroll keys | MET | crates/mu-tui/src/geometry.rs:91 — ".pane_of(&model.seen.world_block)"; crates/mu-tui/src/geometry.rs:92 — ".or_else(\|\| output_places(solved).next())"; crates/mu-tui/tests/app.rs:9062 — "!chat.starts_with("40") && main.starts_with("40"),"; crates/mu-tui/tests/app.rs:9093 — "assert!(!rows.iter().any(\|row\| row.starts_with("40")), "{rows:#?}");" |  | 5 |
-| The entry scroll-next gives the scroll keys to the next output pane | MET | crates/mu-tui/src/update.rs:1561 — "if places.len() < 2 {"; crates/mu-tui/src/update.rs:1568 — "let next = places[(at + 1) % places.len()];"; crates/mu-config/src/default-keys.toml:51 — ""alt+s" = "scroll-next""; crates/mu-tui/tests/app.rs:9100 — "assert_eq!(reversed_titles(&mut app), ["[chat]"]);"; crates/mu-tui/tests/app.rs:9134 — "assert_eq!(reversed_titles(&mut app), ["[dm]"]);"; crates/mu-tui/tests/app.rs:9171 — "assert_eq!(reversed_titles(&mut app), ["[dm]"]);" |  | 5 |
-| The scroll keys stay with their block | MET | crates/mu-tui/src/model.rs:262 — "let on_screen = swap.from.owner == Owner::of(before);"; crates/mu-tui/src/geometry.rs:104 — ".or_else(\|\| default_place(model, solved))"; crates/mu-tui/tests/app.rs:9232 — "assert_eq!(reversed_titles(&mut app), ["[pages]"]);"; crates/mu-tui/tests/app.rs:9287 — "assert_eq!(reversed_titles(&mut app), ["[dm]"]);"; crates/mu-tui/tests/app.rs:9328 — "assert_eq!(reversed_titles(&mut app), ["[dm]"]);" |  | 5 |
-| The choice of a pane for the scroll keys ends | MET | crates/mu-tui/src/update.rs:1569 — "model.scroll_block = if Some(next) == geometry::default_place(model, &solved) {"; crates/mu-tui/src/model.rs:267 — "self.scroll_block = None;"; crates/mu-tui/tests/app.rs:9211 — "assert_eq!(newest(&mut app, "chat"), "40");"; crates/mu-tui/tests/app.rs:9246 — "assert_eq!(reversed_titles(&mut app), [""; 0]);" |  | 5 |
-| The title row shows the pane with the scroll keys | MET | crates/mu-tui/src/view.rs:758 — "if Some(pane) == default_place(model, solved) {"; crates/mu-tui/src/view.rs:775 — "cell.columns.end.min(edge)"; crates/mu-tui/tests/app.rs:9345 — "assert_eq!(looks(&cells[..6]), vec![look; 6]);"; crates/mu-tui/tests/app.rs:9364 — "assert!(title.ends_with("[dm]"), "{title}");"; crates/mu-tui/tests/app.rs:9389 — "assert_eq!(title(true), plain);" |  | 5 |
-| A typed scroll command keeps the scroll position | MET | crates/mu-tui/src/update.rs:1407 — "if !scrolled {"; crates/mu-tui/src/update.rs:1656 — "let scrolled = entry.entry().group == Group::Scroll;"; crates/mu-tui/tests/app.rs:9473 — "assert_eq!(rows, pane_rows(&mut pressed));"; crates/mu-tui/tests/app.rs:9485 — "assert_eq!(pane_texts(&mut app, "main"), rows);"; crates/mu-tui/tests/app.rs:9506 — "assert!(refused[17].contains(warning), "{refused:?}");" |  | 5 |
-| Keys and the mouse scroll the pane | MET | crates/mu-tui/src/update.rs:1429 — "Action::ScrollPage(pages) => scroll(model, over, \|state\| state.scroll_pages(pages)),"; crates/mu-tui/src/update.rs:1547 — "let place = geometry::scroll_place(model, &solved)?;"; crates/mu-tui/src/update.rs:1407 — "if !scrolled {"; crates/mu-tui/src/pane.rs:975 — "if rows > 1 { rows - 1 } else { 1 }"; crates/mu-tui/src/registry.rs:395 — "Action::ScrollRows(-3),"; crates/mu-tui/tests/app.rs:817 — "assert_eq!(pane_rows(&mut app).last().unwrap(), "35");"; crates/mu-tui/tests/app.rs:826 — "assert_eq!(pane_rows(&mut app), before);"; crates/mu-tui/tests/app.rs:840 — "assert_eq!(pane_rows(&mut app).last().unwrap(), "You say, \\"hi\\"");"; crates/mu-tui/tests/app.rs:854 — "assert_eq!((rows[0].as_str(), rows[17].as_str()), ("20", "37"));"; crates/mu-tui/tests/app.rs:886 — "assert!(rows[19].starts_with("30 "), "{rows:#?}");"; crates/mu-tui/tests/app.rs:901 — "assert_eq!(rows, ["need 40x8, have 80x2", ""]);"; crates/mu-tui/tests/app.rs:8778 — "assert_eq!(pane_texts(&mut app, "chat").last().unwrap(), "40");"; crates/mu-tui/tests/app.rs:8792 — "pane_texts(&mut app, "side").last().unwrap(),"; crates/mu-tui/tests/app.rs:9528 — "assert_eq!(["main", "dm"].map(\|id\| newest(&mut app, id)), ["40", "37"]);" |  | 5 |
-| Keys scroll the pane to its ends | MET | crates/mu-config/src/default-keys.toml:49 — ""alt+home" = "scroll-top""; crates/mu-tui/src/update.rs:1431 — "Action::ScrollTop => scroll(model, over, PaneState::to_top),"; crates/mu-tui/src/update.rs:1432 — "Action::ScrollBottom => scroll(model, over, PaneState::to_bottom),"; crates/mu-tui/tests/app.rs:1988 — "("1", "40")"; crates/mu-tui/tests/app.rs:8801 — "assert_eq!(pane_texts(&mut app, "side")[0], "1");" |  | 5 |
+| The scroll parts have a style | MET | crates/mu-config/src/theme.rs:181 — "Self::TitleScroll => "title-scroll","; crates/mu-config/src/theme.rs:182 — "Self::ScrollUnseen => "scroll-unseen","; crates/mu-tui/src/view.rs:787 — "Paragraph::new(cell.name).style(model.part(Part::TitleScroll)),"; crates/mu-tui/src/pane.rs:965 — ".end_style(state.window.look().part(Part::ScrollUnseen))"; crates/mu-cli/tests/config_store.rs:1788 — ""theme.title-scroll.fg = \\"green\\" # clients/global.toml","; crates/mu-cli/tests/config_store.rs:1789 — ""theme.scroll-unseen.fg = \\"red\\" # clients/global.toml","; crates/mu-tui/tests/app.rs:9345 — "assert_eq!(looks(&cells[..6]), vec![look; 6]);"; crates/mu-tui/tests/pane.rs:1044 — "(Color::Indexed(gold), ratatui::style::Modifier::BOLD)" |  | 6 |
+| The built-in styles of the scroll parts | MET | crates/mu-config/src/theme.rs:539 — "Part::TitleScroll,"; crates/mu-config/src/theme.rs:542 — "..style("#61afef", true, false)"; crates/mu-config/src/theme.rs:545 — "(Part::ScrollUnseen, style("#e5c07b", true, false)),"; crates/mu-config/tests/theme.rs:159 — "..style(rgb(0x61, 0xaf, 0xef), true, false)"; crates/mu-config/tests/theme.rs:164 — "style(rgb(0xe5, 0xc0, 0x7b), true, false),"; crates/mu-cli/tests/config_store.rs:1773 — ""theme.title-scroll.reverse = true # default","; crates/mu-cli/tests/config_store.rs:1774 — ""theme.scroll-unseen.fg = \\"#e5c07b\\" # default"," |  | 6 |
+| The default sequences of the panes | MET | crates/mu-config/src/default-keys.toml:67 — ""leader s n" = "scroll-next""; crates/mu-tui/src/keymap.rs:422 — "for (sequence, entry) in default_keys().of(context) {"; crates/mu-tui/src/update.rs:1433 — "Action::ScrollNext => {"; crates/mu-tui/tests/app.rs:9449 — "assert_eq!(reversed_titles(&mut app), ["[chat]"]);"; crates/mu-tui/tests/app.rs:7783 — "assert_eq!(top(&mut app), "alpha/aria [beta/bryn]");"; crates/mu-tui/tests/app.rs:7948 — "assert!(help_has(&app, "leader"));"; crates/mu-tui/tests/app.rs:7965 — "assert!(top.contains("IC lines"), "{top}");"; crates/mu-tui/tests/arrange.rs:1023 — "assert!(app.arranges());"; crates/mu-tui/tests/update.rs:5859 — ""[comms] \| all [chan-public] chan-weather"" |  | 6 |
+| A scrolled pane marks the newer lines below | MET | crates/mu-tui/src/pane.rs:341 — "self.left_at = self.end().0;"; crates/mu-tui/src/pane.rs:348 — "self.anchor.is_some() && self.end().0 > self.left_at"; crates/mu-tui/src/pane.rs:961 — "let unseen = state.has_unseen() && full.height > 1;"; crates/mu-tui/src/pane.rs:964 — ".end_symbol(unseen.then_some(UNSEEN))"; crates/mu-tui/tests/pane.rs:1038 — "assert_eq!(last_column(&buf)[2], MARK);"; crates/mu-tui/tests/pane.rs:1052 — "assert!(has_bar(&buf) && !last_column(&buf).contains(&MARK));"; crates/mu-tui/tests/pane.rs:1063 — "assert_eq!(last_column(&buf)[2], MARK);"; crates/mu-tui/tests/pane.rs:1076 — "assert!(!last_column(&buf).contains(&MARK));"; crates/mu-tui/tests/pane.rs:1085 — "assert!(!last_column(&buf).contains(&MARK));"; crates/mu-tui/tests/pane.rs:1095 — "assert_eq!(last_column(&buf)[2..], [MARK, " "]);"; crates/mu-tui/tests/pane.rs:1103 — "assert_eq!(last_column(&buf), [BAR[0]]);"; crates/mu-tui/tests/pane.rs:1126 — "assert_eq!(below_title(&mut pane, 1, true), ["title", "Name:"]);"; crates/mu-tui/tests/pane.rs:1197 — "proptest::prop_assert_eq!(last_column(&buf).contains(&MARK), waits);" |  | 6 |
+| The wheel scrolls the pane under the pointer | MET | crates/mu-tui/src/update.rs:1140 — ".or_else(\|\| geometry::default_place(model, &solved))"; crates/mu-tui/src/update.rs:1147 — "let mut effects = run_entry_in(model, entry, None, over);"; crates/mu-tui/tests/app.rs:8903 — "["40", "40", "37"]"; crates/mu-tui/tests/app.rs:9004 — "assert!(after.contains("[beta/bryn]"), "{after}");"; crates/mu-tui/tests/update.rs:6264 — "prop_assert!(moved.len() <= 1, "{:?}", moved);" |  | 6 |
+| One output pane has the scroll keys | MET | crates/mu-tui/src/update.rs:1547 — "let place = geometry::scroll_place(model, &solved)?;"; crates/mu-tui/src/update.rs:1550 — "let pane = block.and_then(\|block\| model.pane_of_block(&block));"; crates/mu-tui/tests/app.rs:9022 — "assert_ne!(newest(&mut app, "chat"), "40");"; crates/mu-tui/tests/app.rs:9044 — "assert_eq!(reversed_titles(&mut app), ["[dm]"]);" |  | 6 |
+| The default pane of the scroll keys | MET | crates/mu-tui/src/geometry.rs:91 — ".pane_of(&model.seen.world_block)"; crates/mu-tui/src/geometry.rs:92 — ".or_else(\|\| output_places(solved).next())"; crates/mu-tui/tests/app.rs:9062 — "!chat.starts_with("40") && main.starts_with("40"),"; crates/mu-tui/tests/app.rs:9093 — "assert!(!rows.iter().any(\|row\| row.starts_with("40")), "{rows:#?}");" |  | 6 |
+| The entry scroll-next gives the scroll keys to the next output pane | MET | crates/mu-tui/src/update.rs:1568 — "let next = places[(at + 1) % places.len()];"; crates/mu-tui/src/update.rs:1561 — "if places.len() < 2 {"; crates/mu-config/src/default-keys.toml:51 — ""alt+s" = "scroll-next""; crates/mu-tui/tests/app.rs:9100 — "assert_eq!(reversed_titles(&mut app), ["[chat]"]);"; crates/mu-tui/tests/app.rs:9134 — "assert_eq!(reversed_titles(&mut app), ["[dm]"]);"; crates/mu-tui/tests/app.rs:9171 — "assert_eq!(reversed_titles(&mut app), ["[dm]"]);" |  | 6 |
+| The scroll keys stay with their block | MET | crates/mu-tui/src/geometry.rs:104 — ".or_else(\|\| default_place(model, solved))"; crates/mu-tui/src/model.rs:262 — "let on_screen = swap.from.owner == Owner::of(before);"; crates/mu-tui/src/model.rs:264 — "self.scroll_block = Some(swap.to.id.clone());"; crates/mu-tui/tests/app.rs:9232 — "assert_eq!(reversed_titles(&mut app), ["[pages]"]);"; crates/mu-tui/tests/app.rs:9287 — "assert_eq!(reversed_titles(&mut app), ["[dm]"]);"; crates/mu-tui/tests/app.rs:9328 — "assert_eq!(reversed_titles(&mut app), ["[dm]"]);" |  | 6 |
+| The choice of a pane for the scroll keys ends | MET | crates/mu-tui/src/update.rs:1569 — "model.scroll_block = if Some(next) == geometry::default_place(model, &solved) {"; crates/mu-tui/src/model.rs:267 — "self.scroll_block = None;"; crates/mu-tui/tests/app.rs:9246 — "assert_eq!(reversed_titles(&mut app), [""; 0]);"; crates/mu-tui/tests/app.rs:9212 — "assert_ne!(newest(&mut app, "main"), "40");" |  | 6 |
+| The title row shows the pane with the scroll keys | MET | crates/mu-tui/src/view.rs:758 — "if Some(pane) == default_place(model, solved) {"; crates/mu-tui/src/view.rs:771 — "let end = if model.arranges() {"; crates/mu-tui/src/view.rs:787 — "Paragraph::new(cell.name).style(model.part(Part::TitleScroll)),"; crates/mu-tui/tests/app.rs:9345 — "assert_eq!(looks(&cells[..6]), vec![look; 6]);"; crates/mu-tui/tests/app.rs:9364 — "assert!(title.ends_with("[dm]"), "{title}");"; crates/mu-tui/tests/app.rs:9389 — "assert_eq!(title(true), plain);" |  | 6 |
+| A typed scroll command keeps the scroll position | MET | crates/mu-tui/src/update.rs:1407 — "if !scrolled {"; crates/mu-tui/src/update.rs:1656 — "let scrolled = entry.entry().group == Group::Scroll;"; crates/mu-tui/tests/app.rs:9480 — "assert_eq!(rows, pane_rows(&mut pressed));"; crates/mu-tui/tests/app.rs:9492 — "assert_eq!(pane_texts(&mut app, "main"), rows);"; crates/mu-tui/tests/app.rs:9513 — "assert!(refused[17].contains(warning), "{refused:?}");" |  | 6 |
+| Keys and the mouse scroll the pane | MET | crates/mu-tui/src/update.rs:1429 — "Action::ScrollPage(pages) => scroll(model, over, \|state\| state.scroll_pages(pages)),"; crates/mu-tui/src/update.rs:1547 — "let place = geometry::scroll_place(model, &solved)?;"; crates/mu-tui/src/update.rs:1408 — "in_pane(model, model.focused_pane(), PaneState::to_bottom);"; crates/mu-tui/src/pane.rs:975 — "if rows > 1 { rows - 1 } else { 1 }"; crates/mu-tui/src/registry.rs:395 — "Action::ScrollRows(-3),"; crates/mu-tui/tests/app.rs:817 — "assert_eq!(pane_rows(&mut app).last().unwrap(), "35");"; crates/mu-tui/tests/app.rs:826 — "assert_eq!(pane_rows(&mut app), before);"; crates/mu-tui/tests/app.rs:840 — "assert_eq!(pane_rows(&mut app).last().unwrap(), "You say, \\"hi\\"");"; crates/mu-tui/tests/app.rs:854 — "assert_eq!((rows[0].as_str(), rows[17].as_str()), ("20", "37"));"; crates/mu-tui/tests/app.rs:886 — "assert!(rows[19].starts_with("30 "), "{rows:#?}");"; crates/mu-tui/tests/app.rs:901 — "assert_eq!(rows, ["need 40x8, have 80x2", ""]);"; crates/mu-tui/tests/app.rs:8778 — "assert_eq!(pane_texts(&mut app, "chat").last().unwrap(), "40");"; crates/mu-tui/tests/app.rs:8792 — "pane_texts(&mut app, "side").last().unwrap(),"; crates/mu-tui/tests/app.rs:9535 — "assert_eq!(["main", "dm"].map(\|id\| newest(&mut app, id)), ["40", "37"]);" |  | 6 |
+| Keys scroll the pane to its ends | MET | crates/mu-tui/src/update.rs:1431 — "Action::ScrollTop => scroll(model, over, PaneState::to_top),"; crates/mu-tui/src/update.rs:1432 — "Action::ScrollBottom => scroll(model, over, PaneState::to_bottom),"; crates/mu-config/src/default-keys.toml:49 — ""alt+home" = "scroll-top""; crates/mu-tui/tests/app.rs:1988 — "("1", "40")"; crates/mu-tui/tests/app.rs:8801 — "assert_eq!(pane_texts(&mut app, "side")[0], "1");" |  | 6 |
 
 ## Coverage matrix
 
 | scenario | covered by | status | verified | added |
 |---|---|---|---|---|
-| The theme sets the scroll parts | crates/mu-cli/tests/config_store.rs: the_theme_sets_the_scroll_parts | covered | pass | 5 |
-| The defaults of the scroll parts | crates/mu-cli/tests/config_store.rs: the_defaults_of_the_scroll_parts | covered | pass | 5 |
-| The leader opens the help | crates/mu-tui/tests/app.rs: the_leader_opens_the_help | covered | pass | 5 |
-| The leader starts arrange mode | crates/mu-tui/tests/arrange.rs: the_leader_starts_arrange_mode | partial | pass | 5 |
-| Each default key of an entry still works | crates/mu-tui/tests/app.rs: each_default_chord_still_works | covered | pass | 5 |
-| The leader opens a quote | crates/mu-tui/tests/app.rs: the_leader_opens_a_quote | covered | pass | 5 |
-| The leader stops a send | crates/mu-tui/tests/app.rs: the_leader_stops_a_send | covered | pass | 5 |
-| The leader changes the world | crates/mu-tui/tests/app.rs: the_leader_changes_the_world | covered | pass | 5 |
-| The old focus letter does nothing | crates/mu-tui/tests/app.rs: the_old_focus_letter_does_nothing | covered | pass | 5 |
-| The leader steps a tab | crates/mu-tui/tests/update.rs: the_leader_steps_a_tab | covered | pass | 5 |
-| The leader gives the scroll keys to the next pane | crates/mu-tui/tests/app.rs: the_leader_gives_the_scroll_keys_to_the_next_pane | covered | pass | 5 |
-| A new line below a scrolled pane | crates/mu-tui/tests/pane.rs: a_new_line_below_a_scrolled_pane | covered | pass | 5 |
-| A scroll with no new line | crates/mu-tui/tests/pane.rs: a_scroll_with_no_new_line | covered | pass | 5 |
-| Forward, but not to the bottom | crates/mu-tui/tests/pane.rs: forward_but_not_to_the_bottom | covered | pass | 5 |
-| The mark goes at the bottom | crates/mu-tui/tests/pane.rs: the_mark_goes_at_the_bottom | covered | pass | 5 |
-| An unfinished line gives no mark | crates/mu-tui/tests/pane.rs: an_unfinished_line_gives_no_mark | covered | pass | 5 |
-| The mark above an unfinished line | crates/mu-tui/tests/pane.rs: the_mark_above_an_unfinished_line | covered | pass | 5 |
-| A scroll bar of one row | crates/mu-tui/tests/pane.rs: a_scroll_bar_of_one_row | covered | pass | 5 |
-| A pane with room for the unfinished line only | crates/mu-tui/tests/pane.rs: a_pane_with_room_for_the_unfinished_line_only | covered | pass | 5 |
-| The wheel over another pane | crates/mu-tui/tests/app.rs: the_wheel_over_another_pane | covered | pass | 5 |
-| The wheel over a title row | crates/mu-tui/tests/app.rs: the_wheel_over_a_title_row | covered | pass | 5 |
-| The wheel over a stack | crates/mu-tui/tests/app.rs: the_wheel_over_a_stack | covered | pass | 5 |
-| The wheel over a pane with tabs | crates/mu-tui/tests/app.rs: the_wheel_over_a_pane_with_tabs | covered | pass | 5 |
-| The wheel over the editor | crates/mu-tui/tests/app.rs: the_wheel_over_the_editor | covered | pass | 5 |
-| The wheel over an output with no line | crates/mu-tui/tests/app.rs: the_wheel_over_an_output_with_no_line | covered | pass | 5 |
-| Another scroll entry on the wheel | crates/mu-tui/tests/app.rs: another_scroll_entry_on_the_wheel | covered | pass | 5 |
-| Another entry on the wheel | crates/mu-tui/tests/app.rs: another_entry_on_the_wheel | covered | pass | 5 |
-| The wheel keeps the pane of the scroll keys | crates/mu-tui/tests/app.rs: the_wheel_keeps_the_pane_of_the_scroll_keys | covered | pass | 5 |
-| The scroll keys move the chosen pane | crates/mu-tui/tests/app.rs: the_scroll_keys_move_the_chosen_pane | covered | pass | 5 |
-| A typed scroll command moves the chosen pane | crates/mu-tui/tests/app.rs: a_typed_scroll_command_moves_the_chosen_pane | covered | pass | 5 |
-| The chosen pane has no line | crates/mu-tui/tests/app.rs: the_chosen_pane_has_no_line | covered | pass | 5 |
-| Another output in front of main | crates/mu-tui/tests/app.rs: another_output_in_front_of_main | covered | pass | 5 |
-| The screen has no room for main | crates/mu-tui/tests/app.rs: the_screen_has_no_room_for_main | covered | pass | 5 |
-| The next output pane | crates/mu-tui/tests/app.rs: the_next_output_pane | covered | pass | 5 |
-| Around the end | crates/mu-tui/tests/app.rs: around_the_end | covered | pass | 5 |
-| A stack is one pane | crates/mu-tui/tests/app.rs: a_stack_is_one_pane | covered | pass | 5 |
-| The order of the screen | crates/mu-tui/tests/app.rs: the_order_of_the_screen | covered | pass | 5 |
-| One stack on the screen | crates/mu-tui/tests/app.rs: one_stack_on_the_screen | covered | pass | 5 |
-| One output pane | crates/mu-tui/tests/app.rs: one_output_pane | covered | pass | 5 |
-| One output pane keeps the choice | crates/mu-tui/tests/app.rs: one_output_pane_keeps_the_choice | covered | pass | 5 |
-| A hidden block gives the scroll keys back | crates/mu-tui/tests/app.rs: a_hidden_block_gives_the_scroll_keys_back | covered | pass | 5 |
-| A renamed block keeps the scroll keys | crates/mu-tui/tests/app.rs: a_renamed_block_keeps_the_scroll_keys | covered | pass | 5 |
-| A rename that goes back with its world | crates/mu-tui/tests/app.rs: a_rename_that_goes_back_with_its_world | covered | pass | 5 |
-| A rename that goes back in a shared layout | crates/mu-tui/tests/app.rs: a_rename_that_goes_back_in_a_shared_layout | covered | pass | 5 |
-| Another block in front of the stack | crates/mu-tui/tests/app.rs: another_block_in_front_of_the_stack | covered | pass | 5 |
-| A world whose layout has no such block | crates/mu-tui/tests/app.rs: a_world_whose_layout_has_no_such_block | covered | pass | 5 |
-| Another block takes the name | crates/mu-tui/tests/app.rs: another_block_takes_the_name | covered | pass | 5 |
-| The choice of the default pane | crates/mu-tui/tests/app.rs: the_choice_of_the_default_pane | covered | pass | 5 |
-| The chosen pane | crates/mu-tui/tests/app.rs: the_chosen_pane | covered | pass | 5 |
-| A narrow stack | crates/mu-tui/tests/app.rs: a_narrow_stack | covered | pass | 5 |
-| A narrow stack in arrange mode | crates/mu-tui/tests/app.rs: a_narrow_stack_in_arrange_mode | covered | pass | 5 |
-| Back at the pane of the world | crates/mu-tui/tests/app.rs: back_at_the_pane_of_the_world | covered | pass | 5 |
-| A typed page up | crates/mu-tui/tests/app.rs: a_typed_page_up | covered | pass | 5 |
-| Two typed pages | crates/mu-tui/tests/app.rs: two_typed_pages | covered | pass | 5 |
-| A typed scroll-next | crates/mu-tui/tests/app.rs: a_typed_scroll_next | covered | pass | 5 |
-| A page up that the send-lines key runs | crates/mu-tui/tests/app.rs: a_page_up_that_the_send_lines_key_runs | covered | pass | 5 |
-| A refused scroll command | crates/mu-tui/tests/app.rs: a_refused_scroll_command | covered | pass | 5 |
-| Another command returns the pane | crates/mu-tui/tests/app.rs: another_command_returns_the_pane | covered | pass | 5 |
-| Back and forward | crates/mu-tui/tests/app.rs: back_and_forward | covered | pass | 5 |
-| A new line while scrolled back | crates/mu-tui/tests/app.rs: new_line_while_scrolled_back | covered | pass | 5 |
-| Enter returns to the bottom | crates/mu-tui/tests/app.rs: enter_returns_to_the_bottom | covered | pass | 5 |
-| The mouse wheel | crates/mu-tui/tests/app.rs: mouse_wheel_scrolls_three_rows | covered | pass | 5 |
-| A pane of one row | crates/mu-tui/tests/app.rs: page_up_does_nothing_below_the_minimum | covered | pass | 5 |
-| A pane of no rows | crates/mu-tui/tests/app.rs: page_keys_do_nothing_below_the_minimum | covered | pass | 5 |
-| PageUp in a layout with no main | crates/mu-tui/tests/app.rs: page_up_in_a_layout_with_no_main | covered | pass | 5 |
-| Enter returns the pane of the world to the bottom in a layout with no main | crates/mu-tui/tests/app.rs: enter_returns_the_pane_of_the_world_to_the_bottom_in_a_layout_with_no_main | covered | pass | 5 |
-| Enter keeps the place of another pane | crates/mu-tui/tests/app.rs: enter_keeps_the_place_of_another_pane | covered | pass | 5 |
-| Top and bottom | crates/mu-tui/tests/app.rs: top_and_bottom | covered | pass | 5 |
-| Top in a layout with no main | crates/mu-tui/tests/app.rs: top_in_a_layout_with_no_main | covered | pass | 5 |
+| The theme sets the scroll parts | crates/mu-cli/tests/config_store.rs: the_theme_sets_the_scroll_parts | covered | pass | 6 |
+| The defaults of the scroll parts | crates/mu-cli/tests/config_store.rs: the_defaults_of_the_scroll_parts | covered | pass | 6 |
+| The leader opens the help | crates/mu-tui/tests/app.rs: the_leader_opens_the_help | covered | pass | 6 |
+| The leader starts arrange mode | crates/mu-tui/tests/arrange.rs: the_leader_starts_arrange_mode | partial | pass | 6 |
+| Each default key of an entry still works | crates/mu-tui/tests/app.rs: each_default_chord_still_works | covered | pass | 6 |
+| The leader opens a quote | crates/mu-tui/tests/app.rs: the_leader_opens_a_quote | covered | pass | 6 |
+| The leader stops a send | crates/mu-tui/tests/app.rs: the_leader_stops_a_send | covered | pass | 6 |
+| The leader changes the world | crates/mu-tui/tests/app.rs: the_leader_changes_the_world | covered | pass | 6 |
+| The old focus letter does nothing | crates/mu-tui/tests/app.rs: the_old_focus_letter_does_nothing | covered | pass | 6 |
+| The leader steps a tab | crates/mu-tui/tests/update.rs: the_leader_steps_a_tab | covered | pass | 6 |
+| The leader gives the scroll keys to the next pane | crates/mu-tui/tests/app.rs: the_leader_gives_the_scroll_keys_to_the_next_pane | covered | pass | 6 |
+| A new line below a scrolled pane | crates/mu-tui/tests/pane.rs: a_new_line_below_a_scrolled_pane | covered | pass | 6 |
+| A scroll with no new line | crates/mu-tui/tests/pane.rs: a_scroll_with_no_new_line | covered | pass | 6 |
+| Forward, but not to the bottom | crates/mu-tui/tests/pane.rs: forward_but_not_to_the_bottom | covered | pass | 6 |
+| The mark goes at the bottom | crates/mu-tui/tests/pane.rs: the_mark_goes_at_the_bottom | covered | pass | 6 |
+| An unfinished line gives no mark | crates/mu-tui/tests/pane.rs: an_unfinished_line_gives_no_mark | covered | pass | 6 |
+| The mark above an unfinished line | crates/mu-tui/tests/pane.rs: the_mark_above_an_unfinished_line | covered | pass | 6 |
+| A scroll bar of one row | crates/mu-tui/tests/pane.rs: a_scroll_bar_of_one_row | covered | pass | 6 |
+| A pane with room for the unfinished line only | crates/mu-tui/tests/pane.rs: a_pane_with_room_for_the_unfinished_line_only | covered | pass | 6 |
+| The wheel over another pane | crates/mu-tui/tests/app.rs: the_wheel_over_another_pane | covered | pass | 6 |
+| The wheel over a title row | crates/mu-tui/tests/app.rs: the_wheel_over_a_title_row | covered | pass | 6 |
+| The wheel over a stack | crates/mu-tui/tests/app.rs: the_wheel_over_a_stack | covered | pass | 6 |
+| The wheel over a pane with tabs | crates/mu-tui/tests/app.rs: the_wheel_over_a_pane_with_tabs | covered | pass | 6 |
+| The wheel over the editor | crates/mu-tui/tests/app.rs: the_wheel_over_the_editor | covered | pass | 6 |
+| The wheel over an output with no line | crates/mu-tui/tests/app.rs: the_wheel_over_an_output_with_no_line | covered | pass | 6 |
+| Another scroll entry on the wheel | crates/mu-tui/tests/app.rs: another_scroll_entry_on_the_wheel | covered | pass | 6 |
+| Another entry on the wheel | crates/mu-tui/tests/app.rs: another_entry_on_the_wheel | covered | pass | 6 |
+| The wheel keeps the pane of the scroll keys | crates/mu-tui/tests/app.rs: the_wheel_keeps_the_pane_of_the_scroll_keys | covered | pass | 6 |
+| The scroll keys move the chosen pane | crates/mu-tui/tests/app.rs: the_scroll_keys_move_the_chosen_pane | covered | pass | 6 |
+| A typed scroll command moves the chosen pane | crates/mu-tui/tests/app.rs: a_typed_scroll_command_moves_the_chosen_pane | covered | pass | 6 |
+| The chosen pane has no line | crates/mu-tui/tests/app.rs: the_chosen_pane_has_no_line | covered | pass | 6 |
+| Another output in front of main | crates/mu-tui/tests/app.rs: another_output_in_front_of_main | covered | pass | 6 |
+| The screen has no room for main | crates/mu-tui/tests/app.rs: the_screen_has_no_room_for_main | covered | pass | 6 |
+| The next output pane | crates/mu-tui/tests/app.rs: the_next_output_pane | covered | pass | 6 |
+| Around the end | crates/mu-tui/tests/app.rs: around_the_end | covered | pass | 6 |
+| A stack is one pane | crates/mu-tui/tests/app.rs: a_stack_is_one_pane | covered | pass | 6 |
+| The order of the screen | crates/mu-tui/tests/app.rs: the_order_of_the_screen | covered | pass | 6 |
+| One stack on the screen | crates/mu-tui/tests/app.rs: one_stack_on_the_screen | covered | pass | 6 |
+| One output pane | crates/mu-tui/tests/app.rs: one_output_pane | covered | pass | 6 |
+| One output pane keeps the choice | crates/mu-tui/tests/app.rs: one_output_pane_keeps_the_choice | covered | pass | 6 |
+| A hidden block gives the scroll keys back | crates/mu-tui/tests/app.rs: a_hidden_block_gives_the_scroll_keys_back | covered | pass | 6 |
+| A renamed block keeps the scroll keys | crates/mu-tui/tests/app.rs: a_renamed_block_keeps_the_scroll_keys | covered | pass | 6 |
+| A rename that goes back with its world | crates/mu-tui/tests/app.rs: a_rename_that_goes_back_with_its_world | covered | pass | 6 |
+| A rename that goes back in a shared layout | crates/mu-tui/tests/app.rs: a_rename_that_goes_back_in_a_shared_layout | covered | pass | 6 |
+| Another block in front of the stack | crates/mu-tui/tests/app.rs: another_block_in_front_of_the_stack | covered | pass | 6 |
+| A world whose layout has no such block | crates/mu-tui/tests/app.rs: a_world_whose_layout_has_no_such_block | covered | pass | 6 |
+| Another block takes the name | crates/mu-tui/tests/app.rs: another_block_takes_the_name | covered | pass | 6 |
+| The choice of the default pane | crates/mu-tui/tests/app.rs: the_choice_of_the_default_pane | covered | pass | 6 |
+| The chosen pane | crates/mu-tui/tests/app.rs: the_chosen_pane | covered | pass | 6 |
+| A narrow stack | crates/mu-tui/tests/app.rs: a_narrow_stack | covered | pass | 6 |
+| A narrow stack in arrange mode | crates/mu-tui/tests/app.rs: a_narrow_stack_in_arrange_mode | covered | pass | 6 |
+| Back at the pane of the world | crates/mu-tui/tests/app.rs: back_at_the_pane_of_the_world | covered | pass | 6 |
+| A typed page up | crates/mu-tui/tests/app.rs: a_typed_page_up | covered | pass | 6 |
+| Two typed pages | crates/mu-tui/tests/app.rs: two_typed_pages | covered | pass | 6 |
+| A typed scroll-next | crates/mu-tui/tests/app.rs: a_typed_scroll_next | covered | pass | 6 |
+| A page up that the send-lines key runs | crates/mu-tui/tests/app.rs: a_page_up_that_the_send_lines_key_runs | covered | pass | 6 |
+| A refused scroll command | crates/mu-tui/tests/app.rs: a_refused_scroll_command | covered | pass | 6 |
+| Another command returns the pane | crates/mu-tui/tests/app.rs: another_command_returns_the_pane | covered | pass | 6 |
+| Back and forward | crates/mu-tui/tests/app.rs: back_and_forward | covered | pass | 6 |
+| A new line while scrolled back | crates/mu-tui/tests/app.rs: new_line_while_scrolled_back | covered | pass | 6 |
+| Enter returns to the bottom | crates/mu-tui/tests/app.rs: enter_returns_to_the_bottom | covered | pass | 6 |
+| The mouse wheel | crates/mu-tui/tests/app.rs: mouse_wheel_scrolls_three_rows | covered | pass | 6 |
+| A pane of one row | crates/mu-tui/tests/app.rs: page_up_does_nothing_below_the_minimum | covered | pass | 6 |
+| A pane of no rows | crates/mu-tui/tests/app.rs: page_keys_do_nothing_below_the_minimum | covered | pass | 6 |
+| PageUp in a layout with no main | crates/mu-tui/tests/app.rs: page_up_in_a_layout_with_no_main | covered | pass | 6 |
+| Enter returns the pane of the world to the bottom in a layout with no main | crates/mu-tui/tests/app.rs: enter_returns_the_pane_of_the_world_to_the_bottom_in_a_layout_with_no_main | covered | pass | 6 |
+| Enter keeps the place of another pane | crates/mu-tui/tests/app.rs: enter_keeps_the_place_of_another_pane | covered | pass | 6 |
+| Top and bottom | crates/mu-tui/tests/app.rs: top_and_bottom | covered | pass | 6 |
+| Top in a layout with no main | crates/mu-tui/tests/app.rs: top_in_a_layout_with_no_main | covered | pass | 6 |
 
 ### Not run
 
@@ -141,81 +142,81 @@ None.
 
 ## Verification runs
 
-- exit 0: `cargo nextest run -p mu-tui --locked` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked` (round 5)
-- exit 0: `cargo nextest run -p mu-config -p mu-cli --locked` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test pane --locked` (round 5)
-- exit 0: `mise run lint:changes` (round 5)
-- exit 0: `mise run check && mise run docs:check` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=the_defaults_of_the_scroll_parts)'` (round 5)
-- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=the_theme_sets_the_scroll_parts)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_hidden_block_gives_the_scroll_keys_back)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_narrow_stack)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_narrow_stack_in_arrange_mode)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_page_up_that_the_send_lines_key_runs)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_refused_scroll_command)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_rename_that_goes_back_in_a_shared_layout)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_rename_that_goes_back_with_its_world)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_renamed_block_keeps_the_scroll_keys)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_stack_is_one_pane)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_typed_page_up)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_typed_scroll_command_moves_the_chosen_pane)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_typed_scroll_next)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_world_whose_layout_has_no_such_block)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=another_block_in_front_of_the_stack)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=another_block_takes_the_name)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=another_command_returns_the_pane)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=another_entry_on_the_wheel)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=another_output_in_front_of_main)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=another_scroll_entry_on_the_wheel)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=around_the_end)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=back_and_forward)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=back_at_the_pane_of_the_world)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=each_default_chord_still_works)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=enter_keeps_the_place_of_another_pane)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=enter_returns_the_pane_of_the_world_to_the_bottom_in_a_layout_with_no_main)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=enter_returns_to_the_bottom)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=mouse_wheel_scrolls_three_rows)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=new_line_while_scrolled_back)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=one_output_pane)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=one_output_pane_keeps_the_choice)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=one_stack_on_the_screen)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=page_keys_do_nothing_below_the_minimum)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=page_up_does_nothing_below_the_minimum)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=page_up_in_a_layout_with_no_main)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_choice_of_the_default_pane)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_chosen_pane)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_chosen_pane_has_no_line)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_leader_changes_the_world)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_leader_gives_the_scroll_keys_to_the_next_pane)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_leader_opens_a_quote)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_leader_opens_the_help)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_leader_stops_a_send)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_next_output_pane)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_old_focus_letter_does_nothing)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_order_of_the_screen)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_screen_has_no_room_for_main)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_scroll_keys_move_the_chosen_pane)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_wheel_keeps_the_pane_of_the_scroll_keys)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_wheel_over_a_pane_with_tabs)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_wheel_over_a_stack)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_wheel_over_a_title_row)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_wheel_over_an_output_with_no_line)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_wheel_over_another_pane)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_wheel_over_the_editor)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=top_and_bottom)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=top_in_a_layout_with_no_main)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=two_typed_pages)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=the_leader_starts_arrange_mode)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test pane --locked -E 'test(=a_new_line_below_a_scrolled_pane)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test pane --locked -E 'test(=a_pane_with_room_for_the_unfinished_line_only)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test pane --locked -E 'test(=a_scroll_bar_of_one_row)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test pane --locked -E 'test(=a_scroll_with_no_new_line)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test pane --locked -E 'test(=an_unfinished_line_gives_no_mark)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test pane --locked -E 'test(=forward_but_not_to_the_bottom)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test pane --locked -E 'test(=the_mark_above_an_unfinished_line)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test pane --locked -E 'test(=the_mark_goes_at_the_bottom)'` (round 5)
-- exit 0: `cargo nextest run -p mu-tui --test update --locked -E 'test(=the_leader_steps_a_tab)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --locked` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked` (round 6)
+- exit 0: `cargo nextest run -p mu-config -p mu-cli --locked` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test pane --locked` (round 6)
+- exit 0: `mise run lint:changes` (round 6)
+- exit 0: `mise run check && mise run docs:check` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=the_defaults_of_the_scroll_parts)'` (round 6)
+- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=the_theme_sets_the_scroll_parts)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_hidden_block_gives_the_scroll_keys_back)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_narrow_stack)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_narrow_stack_in_arrange_mode)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_page_up_that_the_send_lines_key_runs)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_refused_scroll_command)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_rename_that_goes_back_in_a_shared_layout)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_rename_that_goes_back_with_its_world)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_renamed_block_keeps_the_scroll_keys)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_stack_is_one_pane)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_typed_page_up)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_typed_scroll_command_moves_the_chosen_pane)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_typed_scroll_next)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_world_whose_layout_has_no_such_block)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=another_block_in_front_of_the_stack)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=another_block_takes_the_name)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=another_command_returns_the_pane)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=another_entry_on_the_wheel)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=another_output_in_front_of_main)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=another_scroll_entry_on_the_wheel)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=around_the_end)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=back_and_forward)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=back_at_the_pane_of_the_world)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=each_default_chord_still_works)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=enter_keeps_the_place_of_another_pane)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=enter_returns_the_pane_of_the_world_to_the_bottom_in_a_layout_with_no_main)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=enter_returns_to_the_bottom)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=mouse_wheel_scrolls_three_rows)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=new_line_while_scrolled_back)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=one_output_pane)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=one_output_pane_keeps_the_choice)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=one_stack_on_the_screen)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=page_keys_do_nothing_below_the_minimum)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=page_up_does_nothing_below_the_minimum)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=page_up_in_a_layout_with_no_main)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_choice_of_the_default_pane)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_chosen_pane)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_chosen_pane_has_no_line)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_leader_changes_the_world)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_leader_gives_the_scroll_keys_to_the_next_pane)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_leader_opens_a_quote)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_leader_opens_the_help)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_leader_stops_a_send)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_next_output_pane)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_old_focus_letter_does_nothing)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_order_of_the_screen)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_screen_has_no_room_for_main)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_scroll_keys_move_the_chosen_pane)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_wheel_keeps_the_pane_of_the_scroll_keys)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_wheel_over_a_pane_with_tabs)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_wheel_over_a_stack)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_wheel_over_a_title_row)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_wheel_over_an_output_with_no_line)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_wheel_over_another_pane)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_wheel_over_the_editor)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=top_and_bottom)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=top_in_a_layout_with_no_main)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=two_typed_pages)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=the_leader_starts_arrange_mode)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test pane --locked -E 'test(=a_new_line_below_a_scrolled_pane)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test pane --locked -E 'test(=a_pane_with_room_for_the_unfinished_line_only)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test pane --locked -E 'test(=a_scroll_bar_of_one_row)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test pane --locked -E 'test(=a_scroll_with_no_new_line)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test pane --locked -E 'test(=an_unfinished_line_gives_no_mark)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test pane --locked -E 'test(=forward_but_not_to_the_bottom)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test pane --locked -E 'test(=the_mark_above_an_unfinished_line)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test pane --locked -E 'test(=the_mark_goes_at_the_bottom)'` (round 6)
+- exit 0: `cargo nextest run -p mu-tui --test update --locked -E 'test(=the_leader_steps_a_tab)'` (round 6)
 
 ## Dropped
 
@@ -223,17 +224,18 @@ None.
 
 ## Lens notes
 
-- verify: The read checks of tasks 4.1 to 4.4 hold: each of the six named pages makes its statement at head. The reason that R-13 missed is now under the heading Reason of decisions/layout-model.md.
-- verify: This batch read the new tests of the theme parts and of the mark in full. It did not read the bodies of the new tests of app.rs, update.rs and client.rs, which belong to the requirements of the other batches.
-- verify: The 18 leader sequences of the panes in default-keys.toml are the ones that the requirement lists, each with the stated entry, and the file holds no other sequence.
-- verify: The scenario 'The leader starts arrange mode' has a partial row and does not lower the grade: one test fails if the sequence no longer starts the mode, and another fails if the last row loses `ctrl+s save`. Both keys run the same entry, arrange-start.
-- verify: This batch read the code of D3, D4, D6 and D9 as far as the sequence `leader s n` uses it, and found no departure from the design. The other batches grade the rest.
-- verify: Batch 3 read decision D7 and the invariants I3 and I4 against the code. The other batches cover the other decisions and the read checks of tasks.md.
-- verify: D7 says that each writer of the anchor calls set_anchor. PaneState::set_pictures still changes the byte of an existing anchor in place. It never changes None to Some, so left_at stays correct, and the comment of set_anchor names this limit.
-- verify: The color in a_new_line_below_a_scrolled_pane goes through anstyle_lossy, as the production code does. The input is the literal color of the spec, so a wrong part or a missing end style still fails the test.
-- verify: Batch 4 read the code and the tests of its eight requirements, the decisions D1 to D6 and D8, the keys of D9, and the invariants I1 and I2. It did not review D7, the theme parts of D9, I3 and I4 beyond the names of the two tests, because they belong to requirements of other batches.
-- verify: The new wait in the_wheel_scrolls_the_pane_under_the_pointer reads the rows that the client under test drew, so the client holds the state that the next step needs.
-- verify: The test page_up_does_nothing_below_the_minimum, which this change does not touch, draws no frame of a big enough screen before PageUp. The pane then has no geometry, so the test holds the outcome of its scenario, but not the check of the minimum in on_key alone.
+- verify: All six read checks of tasks 4.1 to 4.4 hold at head: guides/client.md, start/client.md, guides/layouts.md, decisions/layout-model.md, guides/commands.md and glossary.md make their statements. The Reason of layout-model.md now gives the reason of the rule.
+- verify: guides/layouts.md line 405 does not itself say that the output in front of main takes the scroll keys. It links to the part The scroll of a pane, which says it, so the read check holds.
+- verify: This batch read D9 against the code. The behavior of D1 to D8 and the tests of those requirements belong to the other batches.
+- verify: The 18 leader rows of default-keys.toml are the same set, with the same entries, as the list of the requirement.
+- verify: The test the_leader_starts_arrange_mode is older than this change and is not in the diff. It asserts the mode and not the last row, so its matrix row is partial. The test still fails if the sequence stops starting the mode, so the grade stays MET.
+- verify: This batch graded one requirement. It read the code of D1 to D9 for drift and found none. The read checks of tasks.md and the tests outside this requirement belong to the other batches.
+- verify: D7 says that each writer of the anchor calls `set_anchor`. `set_pictures` in crates/mu-tui/src/pane.rs still sets the byte of an anchor that exists. It never turns `None` into `Some`, so `left_at` stays right, and the doc comment of `set_anchor` limits its rule to a change to another line.
+- verify: This batch read no page of docs/ and no test of the mark or of the theme parts: they belong to the read checks of batch 1 and to the requirements of the other batches.
+- verify: scroll_place also skips a pane that holds no output, so an editor of another layout with the chosen id does not take the scroll keys. D3 does not name this filter, but its result agrees with the spec.
+- verify: The one new test with a wait, the_wheel_scrolls_the_pane_under_the_pointer in crates/mu-cli/tests/client.rs, waits for the last reply in both panes on the screen of the client itself, so the wheel step acts on a drawn layout.
+- verify: Batch 5 graded two requirements. The read checks of tasks.md belong to batch 1, and the theme parts of D9 belong to the batch of the client-theme requirements.
+- verify: The new wait in the_wheel_scrolls_the_pane_under_the_pointer reads the reply on the screen of the client under test, which is the component that the wheel step needs.
 
 ## Ledger
 
@@ -277,7 +279,7 @@ None.
 | crates/mu-tui/src/update.rs | 25a9f2ffba440d3d31a353c7d2e117db6ca6c065 | sha256:a52e4370021a07f3732bcc8101e3bdf425db0818ce2db821b5c3c5d6ba235161 |
 | crates/mu-tui/src/view.rs | 4665039166d2de111b11dff5685085887252bf05 | sha256:fce4e05a5ae438f8aef2165d1a481a3be8b3cd2b9a8e84dadfd7a7e40aea8679 |
 | crates/mu-tui/src/window.rs | 04541bfa726e21ee95fc9672e6045f803b4c9923 | sha256:b1401e1c926a46f83e101db0a1e8a410d27bdfed07f3fd37f3e0fd2d01df611c |
-| crates/mu-tui/tests/app.rs | 6d064fa72573d3d7e185f213bcabb658e6eadcd9 | sha256:880f08e2bbd492c0d6175d416a1161bed8a9c4a6867cd87d6b8018ed1ddfbae4 |
+| crates/mu-tui/tests/app.rs | e4f92e1ade3d2ce7613c29443bafa38bd56b48e9 | sha256:21d7f21f6831a8510ec8118f915ee9ffeb79edf9cfd90b95ea8d9ff2f11b4472 |
 | crates/mu-tui/tests/pane.rs | 0ade4e5138e5d1482b731bc2e863280b39018e17 | sha256:f71b1f98b41f1e2b9856f9d55fbfb3110a9a2cbc57a11c3f79e06ebdae6fdf5c |
 | crates/mu-tui/tests/snapshots/app__the_look_of_a_small_help_modal.snap | 6dda40f19d68e06d97ec474303af40d02f03418f | sha256:e89ee342dcfd99d307d1d94cfc789f8c3f79f90e131ffabf07c6add7f0455ea2 |
 | crates/mu-tui/tests/snapshots/app__the_look_of_the_help_modal.snap | d8b1cb5c4a92747b68afdade98c4b3cb3d5a0ecf | sha256:0d9813be0f28eca9e5e79b947c62dc2397bfa74f6022be55bd63b64ccb9502fe |
@@ -286,7 +288,7 @@ None.
 | docs/src/content/docs/decisions/command-names.md | 7224444e12733d135424d2b72c84e9498c9d4ddf | sha256:e8bf62772af26dc74ac4f447cbb268d9a8e78b40f2041996b3293fa10c5af762 |
 | docs/src/content/docs/decisions/layout-model.md | 97af3358fa07314fefc89096e4562867beaeb766 | sha256:fff979c924c4b9c007d984d816d8cf5a309438459b24d2556b5d312a87caecf8 |
 | docs/src/content/docs/glossary.md | 1f8f265e15748aecbf3ee14087527d09364b7635 | sha256:2a569c29d843c398680bfe17cfc3863c19bacc6c915b6d47727ca19d93596fe0 |
-| docs/src/content/docs/guides/client.md | 40b959bb714491b0d4b14c7829807e75aac771cf | sha256:9b6161f96a601548ec62d970c127272d655c9f448ffb3d1a0504e20b98292b94 |
+| docs/src/content/docs/guides/client.md | 6d841748e5d2909fd01cef3798cb92356d54e347 | sha256:027795656fb050ae609228212a3c2aeece9e4164af290d42c223de13c2ac9508 |
 | docs/src/content/docs/guides/commands.md | 04dae4043aa4da24e38843d7ddd742015eaf388c | sha256:a2d0fd0c648382e8ffa14dc688ce91b88e267947f4f7f7e9d25cc25ab89d18e7 |
 | docs/src/content/docs/guides/layouts.md | b639945276d6ce0bdbfe49958dbaf6af348d8efa | sha256:d350ac79d473898cc2b88eccb8965b1266bbe77c29342df51697922d6ea82541 |
 | docs/src/content/docs/start/client.md | 8f70e0cc31b12ceef336746c5c456f16bb6a4854 | sha256:ecedad8450dd2956a83d5b67cb7506f9a5eb5883fbd663558ad2d990290649ad |
