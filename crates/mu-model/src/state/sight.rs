@@ -2,7 +2,7 @@
 //! this gives, and which world has the unseen mark. It does no I/O and knows no layout, so its
 //! caller says which pane shows a line.
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::{BTreeSet, HashMap, VecDeque};
 use std::sync::Arc;
 
 use mu_client::{JournalId, PresenceState, ReadPositions};
@@ -59,6 +59,8 @@ struct Entry {
     last: u64,
     /// The number of the last event that gives the unseen mark, or 0 for none.
     last_news: u64,
+    /// Whether a pane of this client showed one of the events.
+    shown: bool,
 }
 
 impl Entry {
@@ -125,6 +127,7 @@ impl WorldSight {
             unseen: VecDeque::new(),
             last: 0,
             last_news: 0,
+            shown: false,
         };
         let oldest = (0..self.entries.len()).min_by_key(|index| self.entries[*index].last);
         if let Some(index) = oldest.filter(|_| self.entries.len() >= ENTRIES_MAX) {
@@ -249,8 +252,7 @@ impl Sight {
         self.of(world).record(event, read);
     }
 
-    /// Counts each entry that `shows` takes as seen, of `only` or of each world, and moves the
-    /// positions of its streams.
+    /// Counts each entry that `shows` takes as seen, of `only` or of each world.
     pub(crate) fn look(
         &mut self,
         only: Option<&str>,
@@ -260,19 +262,27 @@ impl Sight {
             if only.is_some_and(|only| only != id) {
                 continue;
             }
-            let mut streams: Vec<StreamName> = Vec::new();
             for entry in &mut world.entries {
                 if shows(id, entry.kind, &entry.streams) {
                     entry.unseen.clear();
-                    for stream in &entry.streams {
-                        if !streams.contains(stream) {
-                            streams.push(stream.clone());
-                        }
-                    }
+                    entry.shown = true;
                 }
             }
+        }
+    }
+
+    /// Raises the positions of `only` or of each world. A stream has a position after a pane of
+    /// this client showed one of its events. A line that another client showed can be the one that
+    /// held a position back, so this does not depend on what the panes show now.
+    pub(crate) fn raise(&mut self, only: Option<&str>) {
+        for (id, world) in &self.worlds {
+            if only.is_some_and(|only| only != id) {
+                continue;
+            }
+            let shown = world.entries.iter().filter(|entry| entry.shown);
+            let streams: BTreeSet<&StreamName> = shown.flat_map(|entry| &entry.streams).collect();
             for stream in streams {
-                let read = world.position(&stream);
+                let read = world.position(stream);
                 let key = (id.clone(), stream.as_str().to_owned());
                 if read > self.positions.get(&key).copied().unwrap_or(0) {
                     Arc::make_mut(&mut self.positions).insert(key, read);

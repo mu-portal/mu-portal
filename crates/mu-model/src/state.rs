@@ -433,12 +433,21 @@ impl State {
         self.focused() != Some(world) && self.sight.has_news(world)
     }
 
-    /// Counts each event that the person can see now as seen, of `only` or of each world. While a
-    /// journal loads, the client draws no pane, so nothing counts.
+    /// Counts each event that the person can see now as seen, of `only` or of each world, and
+    /// raises the read positions. While a journal loads, the client draws no pane and its events
+    /// are not complete, so nothing changes.
     pub(crate) fn look(&mut self, only: Option<&str>) {
-        if self.load.is_some() || !self.sight.counts(self.now) {
+        if self.load.is_some() {
             return;
         }
+        if self.sight.counts(self.now) {
+            self.look_at_panes(only);
+        }
+        self.sight.raise(only);
+    }
+
+    /// Counts each event that a visible pane shows as seen, of `only` or of each world.
+    fn look_at_panes(&mut self, only: Option<&str>) {
         let Self {
             sight,
             panes,

@@ -216,16 +216,12 @@ fn a_position_stops_before_an_unseen_line() {
     assert_eq!(position(&rig, ARIA, "main"), None);
 }
 
-#[test]
-fn a_position_of_the_person_between_two_unseen_lines() {
-    let rig = with_a_hidden_log();
-    rig.reset(0);
-    line(&rig, 10, ARIA, &["combat", "main"]);
-    line(&rig, 20, ARIA, &["combat", "main"]);
+/// The person read the stream `stream` of `world` up to the event `seq`.
+fn read(rig: &Rig, world: &str, stream: &str, seq: u64) {
     let read = ReadPosition {
-        world: ARIA.to_owned(),
-        stream: "main".to_owned(),
-        seq: 10,
+        world: world.to_owned(),
+        stream: stream.to_owned(),
+        seq,
         ..Default::default()
     };
     rig.port
@@ -234,8 +230,34 @@ fn a_position_of_the_person_between_two_unseen_lines() {
             positions: vec![read],
             ..Default::default()
         })));
+}
+
+#[test]
+fn a_position_of_the_person_between_two_unseen_lines() {
+    let rig = with_a_hidden_log();
+    rig.reset(0);
+    line(&rig, 10, ARIA, &["combat", "main"]);
+    line(&rig, 20, ARIA, &["combat", "main"]);
+    read(&rig, ARIA, "main", 10);
     line(&rig, 21, ARIA, &["main"]);
     assert_eq!(position(&rig, ARIA, "main"), Some(19));
+}
+
+#[test]
+fn a_line_that_held_a_position_back_was_read_elsewhere() {
+    for first in [1, 10] {
+        let rig = with_a_hidden_log();
+        rig.reset(0);
+        line(&rig, first, ARIA, &["combat", "main"]);
+        line(&rig, first + 1, ARIA, &["main"]);
+        // No pane counts from here on.
+        rig.core.window_focus(false);
+        read(&rig, ARIA, "combat", first);
+        assert_eq!(
+            ["main", "combat"].map(|stream| position(&rig, ARIA, stream)),
+            [Some(first + 1), None]
+        );
+    }
 }
 
 #[test]
@@ -322,6 +344,7 @@ const LINES: [(&[&str], &[&str]); 5] = [
     (&["chat", "main"], &["main", "comms"]),
 ];
 const OUTPUTS: [&str; 3] = ["main", "log", "comms"];
+const STREAMS: [&str; 3] = ["main", "combat", "chat"];
 
 /// What can happen to a client.
 #[derive(Clone, Debug)]
@@ -336,6 +359,9 @@ enum Step {
     Wait(i64),
     /// A world becomes the current world.
     Visit(usize),
+    /// Another client showed a stream of a world, by its index in [`STREAMS`], up to a part of the
+    /// lines.
+    Read(usize, usize, prop::sample::Index),
 }
 
 fn step() -> impl Strategy<Value = Step> {
@@ -347,6 +373,8 @@ fn step() -> impl Strategy<Value = Step> {
         1 => Just(Step::Used),
         1 => (1..15i64).prop_map(Step::Wait),
         1 => (0..2usize).prop_map(Step::Visit),
+        1 => (0..2usize, 0..STREAMS.len(), any::<prop::sample::Index>())
+            .prop_map(|(world, stream, last)| Step::Read(world, stream, last)),
     ]
 }
 
@@ -362,7 +390,7 @@ struct Got {
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(256))]
 
-    /// No order of lines, looks and visits gives a position at or past a line that an output shows
+    /// No order of lines, looks, visits and positions of the person gives a position at or past a line that an output shows
     /// and that nobody saw.
     #[test]
     fn no_position_passes_an_unseen_line(steps in prop::collection::vec(step(), 1..40)) {
@@ -376,6 +404,7 @@ proptest! {
         );
         layout.outputs.get_mut("main").expect("the table").omit = vec!["combat".to_owned()];
         let rig = Rig::with_plan(layout);
+        rig.reset(0);
         let mut got: Vec<Got> = Vec::new();
         let (mut shown, mut focus, mut used, mut now) = ((ARIA, Vec::new()), true, 0, 0);
         for step in steps {
@@ -412,6 +441,16 @@ proptest! {
                     rig.tick(now);
                 }
                 Step::Visit(world) => rig.focus(WORLDS[world]),
+                Step::Read(world, stream, last) => {
+                    let (world, stream) = (WORLDS[world], STREAMS[stream]);
+                    let last = u64::try_from(last.index(got.len() + 1)).expect("a small number");
+                    read(&rig, world, stream, last);
+                    for each in &mut got {
+                        each.seen |= each.world == world
+                            && each.seq <= last
+                            && each.streams.contains(&stream);
+                    }
+                }
             }
             if focus && now - used <= 10 * MINUTE {
                 for each in &mut got {
