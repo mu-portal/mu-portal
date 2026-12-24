@@ -1,9 +1,9 @@
 ---
-verdict: changes-requested
+verdict: approve
 phase: implementation
-reviewed_at: 2026-12-24T03:15:46+00:00
-head: c7651439cf4ece1e2f6b87b353f4f66f04008255
-round: 3
+reviewed_at: 2026-12-24T03:26:22+00:00
+head: 646443ce5381dcad4990a8e2c702ea79bf17ad14
+round: 4
 next_id: 17
 lenses:
   spec-lint: not-applicable
@@ -19,9 +19,6 @@ lenses:
 
 | id | lens | severity | scope | claim | evidence | action | mark | judge | consequence |
 |---|---|---|---|---|---|---|---|---|---|
-| R-13 | verify | blocker | in-change | ver-2.1: test_no_answer still passes if the check of the exit status of gh is removed. With status 1, the text "" is refused by the JSON error and the text "[]" by the refusal for no checked commit, and the test accepts any reason.; ver-3.1: test_no_answer still passes when the check of the exit status of gh is removed. With status 1, the empty text is refused by the JSON error branch, and the text [] is refused by the final 'None of the last' branch. The expected reason is an empty pattern, which matches each refusal. | scripts/test_rust_check.py:79 — "for status, text in [(1, ""), (1, "[]"), (0, ""), (0, "[]")]:" | ver-2.1: Give each case its own reason in test_no_answer: "GitHub did not answer" for status 1, "GitHub gave no JSON" for an empty text with status 0, and "None of the last" for "[]" with status 0. Then the test fails without the check of the exit status.; ver-3.1: Give each case of test_no_answer its own expected reason: 'did not answer' for status 1, 'no JSON' for status 0 with an empty text, and 'None of the last' for status 0 with []. |  | severity? should-fix 0.69 | false-test |
-| R-16 | verify | blocker | in-change | the requirement 'A final version needs a passed Rust check' is PARTIAL: The code holds for the whole requirement, and only the tests fall short. The one test of the scenario 'No answer about the Rust check' passes with the check of the exit status of gh removed (ver-1). No test fails if main() returns 0 after a refusal, which would let the release through in the three scenarios where the gate must fail (ver-2). | review > requirement — "A final version needs a passed Rust check" | change the code or the test so that the requirement is met, or change the delta spec |  |  | unmet-requirement |
-| R-14 | verify | should-fix | in-change | The tests of a refusal assert only that checked_commit raises Refused. No test runs main() on a refusal, so the script can end with status 0 or print no commit, and every test still passes. The gate then lets the release through. The Rust test of the gate uses a stand-in for uv, so it does not see this either. | scripts/test_rust_check.py:53 — "with self.assertRaisesRegex(Refused, reason):" | Let the helper refuses call rust_check.main() with GITHUB_REPOSITORY and RELEASE_COMMIT set, and assert that it returns 1 and that stderr holds the reason. |  | severity? blocker 0.83 | false-test |
 
 ## Repeats
 
@@ -38,10 +35,11 @@ None.
 | 1 | plan | pass | 2afc135d8029e10aa7f259c2d25f69565fff8fb1 | 06b0afc635fad84dd7c6c1bbd12e6339144deffdf615a4c7145759c487025339 | 4e8e7bc57b5d | changes-requested | 12 | 0 | 0 | 0 |  |
 | 2 | plan | check | 10428d0d16b49dee9bee5f5a5a1b8a60e37d1de4 | 2164f70a7b45327f960e0e7f434f6225a314e16b105bfcded04c5399aab866c8 | 7d86036f39f0 | approve | 0 | 0 | 0 | 0 |  |
 | 3 | implementation | pass | c7651439cf4ece1e2f6b87b353f4f66f04008255 | 7f751ea109332892f81512474664baa2c148172909be2e1ef59bf14ea98f86b2 | 7d86036f39f0 | changes-requested | 3 | 0 | 0 | 12 |  |
+| 4 | implementation | retry | 646443ce5381dcad4990a8e2c702ea79bf17ad14 | 7f751ea109332892f81512474664baa2c148172909be2e1ef59bf14ea98f86b2 | 7d86036f39f0 | approve | 0 | 0 | 0 | 3 |  |
 
 ## Judge
 
-judge: 4 questions, 0.000 USD
+judge: 0 questions, 0.000 USD
 
 ## Requirements
 
@@ -56,7 +54,7 @@ judge: 4 questions, 0.000 USD
 | The push hook skips the Rust check for a push of only skipped paths | MET | hk.pkl:15 — "? from_ref + '..' : 'refs/remotes/origin/main...') + to_ref + ' --""; hk.pkl:87 — "not exec_ok('\\(pushDiff) . \\(pathspecs("exclude,glob", skippedPaths))')""; crates/mu-cli/tests/repo_config.rs:648 — "} else if check != step"; crates/mu-cli/tests/repo_config.rs:1205 — "assert_eq!(hook_gaps(&repo_file("hk.pkl")), none);" |  | 3 |
 | Change notes are checked | MET | mise.toml:16 — "changie = "1.27.0""; mise.toml:146 — "*) echo "$note: the name of a change note ends in .yaml" >&2; exit 1 ;;"; mise.toml:161 — "changie merge --dry-run \| diff - CHANGELOG.md"; crates/mu-cli/tests/changelog.rs:65 — "assert!(output.status.success(), "{}", stderr(&output));"; crates/mu-cli/tests/changelog.rs:94 — "assert!(message.contains(reason), "{file}: {text:?}: {message}");"; crates/mu-cli/tests/changelog.rs:105 — "stdout(&output).contains("Added by hand.")," |  | 3 |
 | The Rust job has no skipped file | MET | .github/workflows/ci.yml:71 — "sparse-checkout-cone-mode: false"; .github/workflows/ci.yml:79 — "!**/*.md"; crates/mu-cli/tests/repo_config.rs:540 — "if sparse != patterns {"; crates/mu-cli/tests/repo_config.rs:543 — "if checkout.is_none_or(\|step\| step["with"]["sparse-checkout-cone-mode"] != false) {" |  | 3 |
-| A final version needs a passed Rust check | PARTIAL | mise.toml:295 — "uv run --script scripts/rust_check.py"; scripts/rust_check.py:65 — "if rust == {"success"}:"; scripts/rust_check.py:67 — "if rust == {"skipped"} and affected == {"success"}:"; scripts/test_rust_check.py:62 — "self.assertEqual(checked_commit(REPO, "c0"), checked)"; crates/mu-cli/tests/release_tasks.rs:112 — "assert_eq!(tools.calls("uv").len(), 1);" | The code holds for the whole requirement, and only the tests fall short. The one test of the scenario 'No answer about the Rust check' passes with the check of the exit status of gh removed (ver-1). No test fails if main() returns 0 after a refusal, which would let the release through in the three scenarios where the gate must fail (ver-2). | 3 |
+| A final version needs a passed Rust check | MET | mise.toml:295 — "uv run --script scripts/rust_check.py"; scripts/rust_check.py:33 — "if answer.returncode != 0:"; scripts/rust_check.py:67 — "if rust == {"skipped"} and affected == {"success"}:"; scripts/rust_check.py:92 — "return 1"; scripts/test_rust_check.py:60 — "self.assertEqual(rust_check.main(), 1)"; scripts/test_rust_check.py:69 — "self.assertEqual(checked_commit(REPO, "c0"), checked)"; scripts/test_rust_check.py:74 — "self.refuses("commit c1 did not pass")"; scripts/test_rust_check.py:79 — "self.refuses("commit c1 did not pass")"; scripts/test_rust_check.py:87 — "(1, "[]", "GitHub did not answer"),"; crates/mu-cli/tests/release_tasks.rs:111 — "assert_eq!(output.status.code(), Some(1), "{output:?}");" |  | 4 |
 
 ## Post-merge proofs
 
@@ -96,10 +94,10 @@ judge: 4 questions, 0.000 USD
 | A note that Changie does not read | crates/mu-cli/tests/changelog.rs: the_notes_check_refuses_a_bad_tree | covered | pass | 3 |
 | A changelog edited by hand | crates/mu-cli/tests/changelog.rs: the_notes_check_refuses_a_bad_tree | covered | pass | 3 |
 | The checkout leaves the skipped paths out | crates/mu-cli/tests/repo_config.rs: one_path_list_decides_the_skip | covered | pass | 3 |
-| Only text changed after a checked commit | scripts/test_rust_check.py: test_only_text_after_a_checked_commit | covered | pass | 3 |
-| The last commit with a Rust check did not pass | scripts/test_rust_check.py: test_the_last_rust_check_did_not_pass | partial | pass | 3 |
-| A commit with no decision | scripts/test_rust_check.py: test_a_commit_with_no_decision | partial | pass | 3 |
-| No answer about the Rust check | scripts/test_rust_check.py: test_no_answer | partial | pass | 3 |
+| Only text changed after a checked commit | scripts/test_rust_check.py: test_only_text_after_a_checked_commit | covered | pass | 4 |
+| The last commit with a Rust check did not pass | scripts/test_rust_check.py: test_the_last_rust_check_did_not_pass | covered | pass | 4 |
+| A commit with no decision | scripts/test_rust_check.py: test_a_commit_with_no_decision | covered | pass | 4 |
+| No answer about the Rust check | scripts/test_rust_check.py: test_no_answer | covered | pass | 4 |
 
 ### Not run
 
@@ -107,41 +105,41 @@ None.
 
 ## Verification runs
 
-- exit 0: `cargo nextest run -p mu-config --test keys --locked` (round 3)
-- exit 0: `cargo nextest run -p mu-tui --locked` (round 3)
-- exit 0: `mise run docs:check` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test repo_config --locked -E 'test(=hooks_call_the_tasks)'` (round 3)
-- exit 0: `cargo clippy -p mu-cli --tests --locked && ! rg -n 'spike_records|spike_crates_have|spike_pages_have|spike_sources_name|h2_headings' crates docs/src openspec/config.yaml .agents` (round 3)
-- exit 0: `mise exec -- cargo nextest run -p mu-cli --test changelog --locked` (round 3)
-- exit 0: `mise run lint:actions && cargo nextest run -p mu-cli --test repo_config --locked` (round 3)
-- exit 0: `mise run lint:actions && cargo nextest run -p mu-cli --test repo_config --locked` (round 3)
-- exit 0: `git worktree add --no-checkout --detach "$TMPDIR/no-text" HEAD && (cd "$TMPDIR/no-text" && yq '.jobs.rust.steps[0].with.sparse-checkout' "$OLDPWD/.github/workflows/ci.yml" | git sparse-checkout set --no-cone --stdin && git checkout --quiet && test -z "$(find . -name '*.md' -not -path './target/*')" && mise trust --quiet && mise run check); status=$?; git worktree remove --force "$TMPDIR/no-text"; test $status -eq 0` (round 3)
-- exit 0: `mise run test:scripts && RELEASE_COMMIT="$(git rev-parse origin/main)" GITHUB_REPOSITORY=mu-portal/mu-portal uv run --script scripts/rust_check.py` (round 3)
-- exit 0: `mise run lint:actions && cargo nextest run -p mu-cli --test release_tasks --test repo_config --locked` (round 3)
-- exit 0: `mise run docs:check` (round 3)
-- exit 0: `mise run lint:specs && cargo nextest run -p mu-cli --test repo_config --locked -E 'test(=design_rules_cover_spikes)'` (round 3)
-- exit 0: `mise run check && mise run hooks:check && mise run docs:check` (round 3)
-- exit 0: `mise exec -- cargo nextest run -p mu-cli --test changelog --locked -E 'test(=the_notes_check_refuses_a_bad_tree)'` (round 3)
-- exit 0: `mise exec -- cargo nextest run -p mu-cli --test changelog --locked -E 'test(=the_notes_check_takes_a_good_tree)'` (round 3)
-- exit 0: `mise exec -- cargo nextest run -p mu-cli --test repo_config --locked -E 'test(=ci_skips_rust_by_the_decision_only)'` (round 3)
-- exit 0: `mise exec -- cargo nextest run -p mu-cli --test repo_config --locked -E 'test(=each_commit_on_main_keeps_its_run)'` (round 3)
-- exit 0: `mise exec -- cargo nextest run -p mu-cli --test repo_config --locked -E 'test(=hooks_call_the_tasks)'` (round 3)
-- exit 0: `mise exec -- cargo nextest run -p mu-cli --test repo_config --locked -E 'test(=one_path_list_decides_the_skip)'` (round 3)
-- exit 0: `mise exec -- cargo nextest run -p mu-config --test keys --locked -E 'test(=the_default_keys_follow_the_rules_of_a_layer)'` (round 3)
-- exit 0: `mise exec -- cargo nextest run -p mu-config --test keys --locked -E 'test(=the_reader_refuses_a_bad_file)'` (round 3)
-- exit 0: `mise exec -- cargo nextest run -p mu-tui --test keymap --locked -E 'test(=keys_of_lists_each_chord_of_an_entry)'` (round 3)
-- exit 0: `mise exec -- cargo nextest run -p mu-tui --test keymap --locked -E 'test(=the_default_keymaps_hold_the_keys_of_the_file)'` (round 3)
-- exit 0: `node --test --test-reporter=tap --test-name-pattern='^a current guide passes, and a second build changes nothing$' docs/keys/test/tables.test.mjs` (round 3)
-- exit 0: `node --test --test-reporter=tap --test-name-pattern='^a guide with no place for a table fails and stays as it is$' docs/keys/test/tables.test.mjs` (round 3)
-- exit 0: `node --test --test-reporter=tap --test-name-pattern='^a key that the guide does not have names the table and the command$' docs/keys/test/tables.test.mjs` (round 3)
-- exit 0: `node --test --test-reporter=tap --test-name-pattern='^a key with a vertical bar stays in its cell$' docs/keys/test/tables.test.mjs` (round 3)
-- exit 0: `node --test --test-reporter=tap --test-name-pattern='^a row that somebody wrote by hand names the table$' docs/keys/test/tables.test.mjs` (round 3)
-- exit 0: `node --test --test-reporter=tap --test-name-pattern='^a table that is no key context fails$' docs/keys/test/tables.test.mjs` (round 3)
-- exit 0: `node --test --test-reporter=tap --test-name-pattern='^the text around a table stays$' docs/keys/test/tables.test.mjs` (round 3)
-- exit 0: `python -m unittest discover -s scripts -k test_only_text_after_a_checked_commit` (round 3)
-- exit 0: `python -m unittest discover -s scripts -k test_the_last_rust_check_did_not_pass` (round 3)
-- exit 0: `python -m unittest discover -s scripts -k test_a_commit_with_no_decision` (round 3)
-- exit 0: `python -m unittest discover -s scripts -k test_no_answer` (round 3)
+- exit 0: `cargo nextest run -p mu-config --test keys --locked` (round 4)
+- exit 0: `cargo nextest run -p mu-tui --locked` (round 4)
+- exit 0: `mise run docs:check` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test repo_config --locked -E 'test(=hooks_call_the_tasks)'` (round 4)
+- exit 0: `cargo clippy -p mu-cli --tests --locked && ! rg -n 'spike_records|spike_crates_have|spike_pages_have|spike_sources_name|h2_headings' crates docs/src openspec/config.yaml .agents` (round 4)
+- exit 0: `mise exec -- cargo nextest run -p mu-cli --test changelog --locked` (round 4)
+- exit 0: `mise run lint:actions && cargo nextest run -p mu-cli --test repo_config --locked` (round 4)
+- exit 0: `mise run lint:actions && cargo nextest run -p mu-cli --test repo_config --locked` (round 4)
+- exit 0: `git worktree add --no-checkout --detach "$TMPDIR/no-text" HEAD && (cd "$TMPDIR/no-text" && yq '.jobs.rust.steps[0].with.sparse-checkout' "$OLDPWD/.github/workflows/ci.yml" | git sparse-checkout set --no-cone --stdin && git checkout --quiet && test -z "$(find . -name '*.md' -not -path './target/*')" && mise trust --quiet && mise run check); status=$?; git worktree remove --force "$TMPDIR/no-text"; test $status -eq 0` (round 4)
+- exit 0: `mise run test:scripts && RELEASE_COMMIT="$(git rev-parse origin/main)" GITHUB_REPOSITORY=mu-portal/mu-portal uv run --script scripts/rust_check.py` (round 4)
+- exit 0: `mise run lint:actions && cargo nextest run -p mu-cli --test release_tasks --test repo_config --locked` (round 4)
+- exit 0: `mise run docs:check` (round 4)
+- exit 0: `mise run lint:specs && cargo nextest run -p mu-cli --test repo_config --locked -E 'test(=design_rules_cover_spikes)'` (round 4)
+- exit 0: `mise run check && mise run hooks:check && mise run docs:check` (round 4)
+- exit 0: `mise exec -- cargo nextest run -p mu-cli --test changelog --locked -E 'test(=the_notes_check_refuses_a_bad_tree)'` (round 4)
+- exit 0: `mise exec -- cargo nextest run -p mu-cli --test changelog --locked -E 'test(=the_notes_check_takes_a_good_tree)'` (round 4)
+- exit 0: `mise exec -- cargo nextest run -p mu-cli --test repo_config --locked -E 'test(=ci_skips_rust_by_the_decision_only)'` (round 4)
+- exit 0: `mise exec -- cargo nextest run -p mu-cli --test repo_config --locked -E 'test(=each_commit_on_main_keeps_its_run)'` (round 4)
+- exit 0: `mise exec -- cargo nextest run -p mu-cli --test repo_config --locked -E 'test(=hooks_call_the_tasks)'` (round 4)
+- exit 0: `mise exec -- cargo nextest run -p mu-cli --test repo_config --locked -E 'test(=one_path_list_decides_the_skip)'` (round 4)
+- exit 0: `mise exec -- cargo nextest run -p mu-config --test keys --locked -E 'test(=the_default_keys_follow_the_rules_of_a_layer)'` (round 4)
+- exit 0: `mise exec -- cargo nextest run -p mu-config --test keys --locked -E 'test(=the_reader_refuses_a_bad_file)'` (round 4)
+- exit 0: `mise exec -- cargo nextest run -p mu-tui --test keymap --locked -E 'test(=keys_of_lists_each_chord_of_an_entry)'` (round 4)
+- exit 0: `mise exec -- cargo nextest run -p mu-tui --test keymap --locked -E 'test(=the_default_keymaps_hold_the_keys_of_the_file)'` (round 4)
+- exit 0: `node --test --test-reporter=tap --test-name-pattern='^a current guide passes, and a second build changes nothing$' docs/keys/test/tables.test.mjs` (round 4)
+- exit 0: `node --test --test-reporter=tap --test-name-pattern='^a guide with no place for a table fails and stays as it is$' docs/keys/test/tables.test.mjs` (round 4)
+- exit 0: `node --test --test-reporter=tap --test-name-pattern='^a key that the guide does not have names the table and the command$' docs/keys/test/tables.test.mjs` (round 4)
+- exit 0: `node --test --test-reporter=tap --test-name-pattern='^a key with a vertical bar stays in its cell$' docs/keys/test/tables.test.mjs` (round 4)
+- exit 0: `node --test --test-reporter=tap --test-name-pattern='^a row that somebody wrote by hand names the table$' docs/keys/test/tables.test.mjs` (round 4)
+- exit 0: `node --test --test-reporter=tap --test-name-pattern='^a table that is no key context fails$' docs/keys/test/tables.test.mjs` (round 4)
+- exit 0: `node --test --test-reporter=tap --test-name-pattern='^the text around a table stays$' docs/keys/test/tables.test.mjs` (round 4)
+- exit 0: `python -m unittest discover -s scripts -k test_a_commit_with_no_decision` (round 4)
+- exit 0: `python -m unittest discover -s scripts -k test_no_answer` (round 4)
+- exit 0: `python -m unittest discover -s scripts -k test_only_text_after_a_checked_commit` (round 4)
+- exit 0: `python -m unittest discover -s scripts -k test_the_last_rust_check_did_not_pass` (round 4)
 
 ## Dropped
 
@@ -149,17 +147,10 @@ None.
 
 ## Lens notes
 
-- verify: The six read checks of tasks.md hold: spikes.md, build.md, changelog.md, openspec/config.yaml, .claude/rules/crate-tests.md and review.md each make their statement.
-- verify: The only open tasks are 6.1 and 6.2. Both are proof tasks under Post-merge.
-- verify: The rows of default-keys.toml agree in key, entry and order with the four keymaps that the keymap.rs of the main checkout still builds in code. That was a comparison by reading, not by a run.
-- verify: The tests of docs/keys/tables.mjs call build() and check() directly. No test runs main(), which turns the list of problems into exit status 1. By reading, main() throws a KeysError for each problem and the process exits with 1.
-- verify: For batch 3, which grades the release gate: test_no_answer in scripts/test_rust_check.py line 78 accepts any Refused, because refuses("") matches each reason. By reading, its two cases with status 1 still raise Refused if the check of the return code in gh() goes away, from the JSON error or from the empty list of commits.
-- verify: ver-1 is about a test of the requirement "A final version needs a passed Rust check", which another batch grades. If that batch has the same finding, the two are one defect.
-- verify: The proof tasks 6.1 and 6.2 stay open until after the merge. Tests at head cover each scenario of their requirement, so no row has the status post-merge.
-- verify: The read checks of tasks.md belong to batch 1, so this batch did not judge them.
-- verify: No test covers the refusal of a list of check runs that is shorter than total_count (scripts/rust_check.py:58). No scenario names it.
-- verify: hook_gaps in crates/mu-cli/tests/repo_config.rs asks for the step of test:audit but not for the new step of test:scripts, so nothing fails if hk.pkl loses that step. No requirement of this batch asks for it.
-- verify: The code of D9 and of I6 agrees with the design: the table of check runs, the limit of 100 commits, the first parents, the pin of uv, and install_args with no cache in both jobs of the gate.
+- verify: R-13 is gone: each case of test_no_answer now names its own reason. With the check of the exit status of gh removed, the case (1, "[]") gives 'None of the last' and not 'GitHub did not answer', so the test fails.
+- verify: R-14 is gone: each refusal test runs main(), asserts the return value 1 and looks for the reason on stderr. For the two scenarios that name a commit, the reason holds 'commit c1'.
+- verify: No committed test runs rust_check.py as a process, so the one line 'sys.exit(main())' has no test of its own for a refusal. The tests check the value that it passes on.
+- verify: No committed test asserts that main() returns 0 for a passed check. The run of the script against GitHub in verification-runs.txt line 10 is the proof of that status. A mistake there would stop a release and let none through.
 
 ## Ledger
 
@@ -177,9 +168,9 @@ None.
 | R-10 | 1 | 3 | should-fix | deviates-design | drift | ["artifact",["design.md","D7: Two instructions for CodeRabbit"],"A change of only text content must start no Rust build. So no Rust test depends on a text that people write."] | resolved | resolved in round 3 from fixed 10428d0d16b49dee9bee5f5a5a1b8a60e37d1de4 | 1 |  | scope? in-change 0.87 | The two CodeRabbit texts restate the rule that D6 gives to the build page, in settings that no check compares. CodeRabbit already reads that page as a guideline for crates/**. |
 | R-11 | 1 | 3 | suggestion | in-change |  | ["artifact",["design.md","Migration Plan"],"To take the change back, revert the pull request. No stored data and no setting of GitHub changes."] | resolved | resolved in round 3 from fixed 10428d0d16b49dee9bee5f5a5a1b8a60e37d1de4 | 1 |  | severity? should-fix 0.65 | The rollback is only a revert of the pull request, but the two CodeRabbit instructions live in the web settings. After a revert they stay active and flag the restored read paths and page tests. |
 | R-12 | 1 | 3 | suggestion | in-change |  | ["artifact",["design.md","D4: A Node script writes the tables of the guide"],"The script replaces what stands between the two comments, and nothing else."] | resolved | resolved in round 3 from fixed 10428d0d16b49dee9bee5f5a5a1b8a60e37d1de4 | 1 |  |  | No scenario and no entry of Not covered says what the script does with a place whose end comment is missing. A search for the next end comment then takes in the text and the start comment of the next table. |
-| R-13 | 3 | 3 | blocker | in-change | false-test | ["path","scripts/test_rust_check.py",79] | fixed | 9b7aed66ffa5eb2847359e357f03e0b67bfcea1a | 3 |  | severity? should-fix 0.69 | ver-2.1: test_no_answer still passes if the check of the exit status of gh is removed. With status 1, the text "" is refused by the JSON error and the text "[]" by the refusal for no checked commit, and the test accepts any reason.; ver-3.1: test_no_answer still passes when the check of the exit status of gh is removed. With status 1, the empty text is refused by the JSON error branch, and the text [] is refused by the final 'None of the last' branch. The expected reason is an empty pattern, which matches each refusal. |
-| R-14 | 3 | 3 | should-fix | in-change | false-test | ["path","scripts/test_rust_check.py",53] | fixed | 9b7aed66ffa5eb2847359e357f03e0b67bfcea1a | 3 |  | severity? blocker 0.83 | The tests of a refusal assert only that checked_commit raises Refused. No test runs main() on a refusal, so the script can end with status 0 or print no commit, and every test still passes. The gate then lets the release through. The Rust test of the gate uses a stand-in for uv, so it does not see this either. |
-| R-16 | 3 | 3 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"A final version needs a passed Rust check"] | fixed | 9b7aed66ffa5eb2847359e357f03e0b67bfcea1a | 3 |  |  | the requirement 'A final version needs a passed Rust check' is PARTIAL: The code holds for the whole requirement, and only the tests fall short. The one test of the scenario 'No answer about the Rust check' passes with the check of the exit status of gh removed (ver-1). No test fails if main() returns 0 after a refusal, which would let the release through in the three scenarios where the gate must fail (ver-2). |
+| R-13 | 3 | 4 | blocker | in-change | false-test | ["path","scripts/test_rust_check.py",79] | resolved | resolved in round 4 from fixed 9b7aed66ffa5eb2847359e357f03e0b67bfcea1a | 3 |  | severity? should-fix 0.69 | ver-2.1: test_no_answer still passes if the check of the exit status of gh is removed. With status 1, the text "" is refused by the JSON error and the text "[]" by the refusal for no checked commit, and the test accepts any reason.; ver-3.1: test_no_answer still passes when the check of the exit status of gh is removed. With status 1, the empty text is refused by the JSON error branch, and the text [] is refused by the final 'None of the last' branch. The expected reason is an empty pattern, which matches each refusal. |
+| R-14 | 3 | 4 | should-fix | in-change | false-test | ["path","scripts/test_rust_check.py",53] | resolved | resolved in round 4 from fixed 9b7aed66ffa5eb2847359e357f03e0b67bfcea1a | 3 |  | severity? blocker 0.83 | The tests of a refusal assert only that checked_commit raises Refused. No test runs main() on a refusal, so the script can end with status 0 or print no commit, and every test still passes. The gate then lets the release through. The Rust test of the gate uses a stand-in for uv, so it does not see this either. |
+| R-16 | 3 | 4 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"A final version needs a passed Rust check"] | resolved | resolved in round 4 from fixed 9b7aed66ffa5eb2847359e357f03e0b67bfcea1a | 3 |  |  | the requirement 'A final version needs a passed Rust check' is PARTIAL: The code holds for the whole requirement, and only the tests fall short. The one test of the scenario 'No answer about the Rust check' passes with the check of the exit status of gh removed (ver-1). No test fails if main() returns 0 after a refusal, which would let the release through in the three scenarios where the gate must fail (ver-2). |
 
 ## Reviewed files
 
@@ -228,7 +219,7 @@ None.
 | openspec/config.yaml | 5807e0cb9f2f02d74e9aa62e232bcbce36c7f7bc | sha256:5ad1d682cf9e0367f1c1fc351f5f2eb28d349f5508422e8193c4295b5947ddd4 |
 | openspec/review.json | absent |  |
 | scripts/rust_check.py | cc83a42d177120f5ec1f41713cbef4d1bcd63eab | sha256:5cc3160e4c4114bfaf5a33a8fbabc9a6af5995e3e4ffbdf5edb92f9964a9d6fb |
-| scripts/test_rust_check.py | f2e5c830e3ba92320ef1e101aead879889b03dfd | sha256:9d3c4cc99da975bf3e7700c0eb1a315057b0f72deaa97cdf957cbc89281a9473 |
+| scripts/test_rust_check.py | a0e94f91c671414e9f637faee10319fd1fc89819 | sha256:64399eb2abb719c5a63323ad23ed69de751ecf44e773a6a286d07044ce615fc5 |
 
 ## Plan review (2026-12-24)
 
