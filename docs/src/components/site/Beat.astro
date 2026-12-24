@@ -1,6 +1,10 @@
 ---
 // One claim: the text on one side and the picture of the slot `pic` on the other. On a narrow
 // screen, the picture is below the text. `flip` puts the picture on the left.
+interface Props {
+	flip?: boolean;
+}
+
 const { flip = false } = Astro.props;
 ---
 <section class:list={['site-beat', { flip }]}>

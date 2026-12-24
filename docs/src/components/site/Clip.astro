@@ -1,5 +1,15 @@
 ---
 // A recording of the client: a video with a still in its place before it plays.
+interface Props {
+	webm: string;
+	mp4: string;
+	poster: string;
+	label: string;
+	caption?: string;
+	width?: number;
+	height?: number;
+}
+
 const { webm, mp4, poster, label, caption, width = 1400, height = 760 } = Astro.props;
 ---
 <figure class="site-clip">
@@ -13,7 +23,10 @@ const { webm, mp4, poster, label, caption, width = 1400, height = 760 } = Astro.
 	// The recording starts by itself only for a visitor who did not ask the system for less motion.
 	if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
 		for (const video of document.querySelectorAll<HTMLVideoElement>('.site-clip video')) {
-			video.play().catch(() => {});
+			// A browser that does not let a video start by itself rejects with NotAllowedError.
+			video.play().catch((error: DOMException) => {
+				if (error.name !== 'NotAllowedError' && error.name !== 'AbortError') console.error(error);
+			});
 		}
 	}
 </script>

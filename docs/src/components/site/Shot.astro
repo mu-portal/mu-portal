@@ -1,6 +1,12 @@
 ---
 // A still of the client, with an optional caption.
 import { Image } from 'astro:assets';
+interface Props {
+	src: ImageMetadata;
+	alt: string;
+	caption?: string;
+}
+
 const { src, alt, caption } = Astro.props;
 ---
 <figure class="site-shot">
