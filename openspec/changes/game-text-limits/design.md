@@ -25,7 +25,7 @@ See proposal.md, Why. `explore.md` holds the facts F1 to F13 and the choices C1 
 
 ### D1: One function in the core leaves the hidden characters out
 
-A new module `crates/mu-model/src/hidden.rs` holds the rule on a whole text. It needs the whole text, because a tag character stays only inside one of three sequences after U+1F3F4. The rule is two ranges of direction characters, one range of tag characters and three sequences. `convert` applies it to its result, after it removed the escape sequences. `clean` and `clean_styled` apply it too, so a notice, a label of a tab and an echo follow the same rule. One helper in `crates/mu-model/src/text.rs` moves the ends of the runs. It takes the new length of each character, which is 0 for a character that goes. It comes out of `clean_styled`, which moves the ends in its own body today. The rule for hidden characters and the map of the control characters both use it, so no second copy exists. A run that then holds no character goes.
+A new module `crates/mu-model/src/hidden.rs` holds the rule on a whole text. It needs the whole text, because a tag character stays only inside one of three sequences after U+1F3F4. The rule is two ranges of direction characters (U+202A to U+202E, U+2066 to U+2069), one range of tag characters (U+E0000 to U+E007F) and three sequences (the flags of England, Scotland and Wales). `convert` applies it to its result, after it removed the escape sequences. `clean` and `clean_styled` apply it too, so a notice, a label of a tab and an echo follow the same rule. One helper in `crates/mu-model/src/text.rs` moves the ends of the runs. It takes the new length of each character, which is 0 for a character that goes. It comes out of `clean_styled`, which moves the ends in its own body today. The rule for hidden characters and the map of the control characters both use it, so no second copy exists. A run that then holds no character goes.
 
 The rule gives the same text when it runs a second time, because a kept flag stays whole and nothing else of the two sets stays. A text with none of the characters takes no copy.
 
@@ -109,8 +109,8 @@ The change takes two lists from Unicode, and each has a test for its members.
 
 | Source | What the change takes | Test |
 |---|---|---|
-| UAX #9, the explicit directional embeddings, overrides and isolates and their two ends | the nine characters | `each_direction_character_goes` |
-| UTS #51, the emoji tag sequences for general interchange | the three flags | `the_three_flags_stay` |
+| UAX #9, the explicit directional embeddings, overrides and isolates and their two ends | the nine characters U+202A LRE, U+202B RLE, U+202C PDF, U+202D LRO, U+202E RLO, U+2066 LRI, U+2067 RLI, U+2068 FSI and U+2069 PDI | `each_direction_character_goes` |
+| UTS #51, the emoji tag sequences for general interchange | the three flags, each U+1F3F4, then the tag characters of `gbeng` (England), `gbsct` (Scotland) or `gbwls` (Wales), then U+E007F | `the_three_flags_stay` |
 
 It does not claim the bidirectional algorithm, the advice of UTS #55 on source code, the check for characters that look alike of UTS #39, or the blink rates of ECMA-48.
 
