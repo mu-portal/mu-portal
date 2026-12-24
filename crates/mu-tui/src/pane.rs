@@ -732,7 +732,7 @@ const UNSEEN: &str = "↓";
 
 /// Draws a [`PaneState`]: its rows from the anchor, or the newest rows at the bottom, a scroll
 /// bar in the last column when the rows do not fit, and the unfinished line on the last row. The
-/// bar ends in [`UNSEEN`] when newer lines wait below.
+/// bar ends in `↓` when newer lines wait below.
 #[derive(Debug, Default, Clone, Copy)]
 pub struct OutputPane;
 
