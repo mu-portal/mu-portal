@@ -40,7 +40,6 @@ steps {
         glob = List(
             "dist-workspace.toml",
             "crates/mu-cli/dist.toml",
-            ".github/build-setup.yml",
             ".github/workflows/release.yml"
         )
         check = "mise run lint:release"

@@ -1,7 +1,0 @@
-# The steps that dist puts before each build of a release. Run `mise run release:generate` after a
-# change here. This file is no workflow, so it is not in the directory of the workflows.
-- name: Install the build tools
-  uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
-  with:
-    # The macOS machine has no Rust of its own.
-    install_args: rust protoc zig cargo-zigbuild

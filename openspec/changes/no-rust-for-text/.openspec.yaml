@@ -1,0 +1,4 @@
+schema: spec-driven-reviewed
+created: 2026-12-23
+goal: A change of only text content starts no Rust build of any sort, in a pull
+  request, after a merge to main or before a push (#811).

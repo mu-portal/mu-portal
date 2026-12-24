@@ -5,3 +5,5 @@ name = "mu-portal"
 # dist skips a crate with `publish = false`, unless this value is true.
 [dist]
 dist = true
+# The task release:licenses writes this file before the build.
+include = ["../../target/licenses/THIRD-PARTY-LICENSES.txt"]
