@@ -115,6 +115,7 @@ A layer holds only these fields:
 | Field | Meaning |
 |---|---|
 | `echo` | `show`, `dim` or `hide`. The default is `dim` |
+| `game-blink` | `true` or `false`. With `true`, text blinks when the game asks for it. With `false`, it keeps its color and its other attributes and does not blink. The default is `false`. A change acts on the lines that come after it |
 | `layout` | The name of the layout of the screen. The default is `default` |
 | `[tabs]` | The table of the tab label, with the field `label` |
 | `[statusline]` | The table of the statusline, with the lists `left` and `right` |

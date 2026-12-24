@@ -70,7 +70,7 @@ impl Panes {
     /// Adds `new`, the lines that directly follow the last known line of their pane.
     pub(crate) fn append(&mut self, new: NewLines) {
         if let Some(pane) = self.panes.get_mut(&new.pane) {
-            pane.state.append(new.oldest, new.lines);
+            pane.state.append(new);
         }
     }
 

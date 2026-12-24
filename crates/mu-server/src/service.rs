@@ -348,6 +348,7 @@ pub fn client_config(
         store_hash: config.store_hash,
         revision: config.revision,
         echo: config.echo.name().to_owned(),
+        game_blink: config.game_blink,
         bindings: config.bindings.into_iter().map(binding).collect(),
         modal_bindings: config.modal_bindings.into_iter().map(binding).collect(),
         completion_bindings: config

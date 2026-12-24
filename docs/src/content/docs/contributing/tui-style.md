@@ -23,6 +23,8 @@ The client adds lines of its own to the outputs: notices and system lines. A lea
 
 By default, the cursor is the only thing on the screen that blinks. No other element blinks or flashes. Only the box of the loading changes on a timer. A notice shows steadily and goes away one time. A theme part has no blink attribute.
 
+Text of a game is the one exception. It blinks only if the user sets the field `game-blink` of a client layer to `true`. The default is `false`, and the core then leaves the blink out of the style of the text.
+
 ## Glyphs
 
 A leader glyph is a Unicode character with a wide default presentation. Such a character shows in two columns without a variation selector. The startup probe measures how wide the terminal draws it, and the client cuts each row by that measure.

@@ -92,6 +92,7 @@ fn colored(text: &str, colors: &[(u32, TextColor)]) -> StyledText {
                 },
             })
             .collect(),
+        left_out: false,
     }
 }
 
@@ -431,6 +432,7 @@ fn push_url_of(pane: &mut PaneState, url: &str, owner: Option<&str>) {
         kind: LineKind::Image { event: 1 },
         text: url.to_owned(),
         runs: Vec::new(),
+        left_out: false,
     });
 }
 

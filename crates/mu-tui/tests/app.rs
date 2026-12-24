@@ -723,6 +723,77 @@ fn prompt_does_not_carry_its_style() {
     assert_eq!(looks(&cells_of(&mut app, "plain")), plain(5));
 }
 
+/// A client whose pane of `main` shows the prompt `HP: 10>` on its last row.
+fn with_a_prompt() -> Client {
+    let mut app = app(&["alpha/aria"]);
+    on_event(&mut app, prompt("alpha/aria", "HP: 10>"));
+    assert_eq!(rows(&mut app), ["HP: 10>"]);
+    app
+}
+
+#[test]
+fn a_login_while_a_prompt_shows() {
+    let mut app = with_a_prompt();
+    let login = event("alpha/aria", Source::SOURCE_CREDENTIAL, "connect aria ****");
+    on_event(&mut app, login);
+    let rows = rows(&mut app);
+    assert!(rows[0].ends_with("connect aria ****"), "{rows:?}");
+    assert_eq!(rows[1..], ["HP: 10>"]);
+}
+
+#[test]
+fn an_anti_idle_line_while_a_prompt_shows() {
+    let mut app = app(&["alpha/aria"]);
+    let mut config = config_with(REWRITE, &[], "{world}", &["world"], &[]);
+    let main = mu_proto::OutputTable {
+        show: lines_of(&["main", "sent"]),
+        ..Default::default()
+    };
+    let layout = config.layout.get_or_insert_default();
+    layout.outputs.insert("main".to_owned(), main);
+    app.apply_config(config);
+    on_event(&mut app, prompt("alpha/aria", "HP: 10>"));
+    assert_eq!(rows(&mut app).last().unwrap(), "HP: 10>");
+    let anti_idle = ClientEvent::Event(Event {
+        world: "alpha/aria".to_owned(),
+        kind: EventKind::EVENT_KIND_INPUT.into(),
+        source: Source::SOURCE_SYSTEM.into(),
+        text: "@@".to_owned(),
+        ..Default::default()
+    });
+    on_event(&mut app, anti_idle);
+    let rows = rows(&mut app);
+    assert_eq!(rows[rows.len() - 2..], ["> @@", "HP: 10>"]);
+}
+
+#[test]
+fn a_notice_while_a_prompt_shows() {
+    let mut app = with_a_prompt();
+    run_command(&mut app, "/nosuch");
+    let rows = rows(&mut app);
+    assert!(
+        rows[rows.len() - 2].ends_with("unknown command /nosuch"),
+        "{rows:?}"
+    );
+    assert_eq!(rows.last().unwrap(), "HP: 10>");
+}
+
+#[test]
+fn a_disconnect_while_a_prompt_shows() {
+    let mut app = with_a_prompt();
+    let disconnect = ClientEvent::Event(Event {
+        world: "alpha/aria".to_owned(),
+        kind: EventKind::EVENT_KIND_DISCONNECTED.into(),
+        source: Source::SOURCE_SYSTEM.into(),
+        text: "disconnected".to_owned(),
+        ..Default::default()
+    });
+    on_event(&mut app, disconnect);
+    let rows = rows(&mut app);
+    assert!(rows.last().unwrap().ends_with("disconnected"), "{rows:?}");
+    assert!(!rows.iter().any(|row| row == "HP: 10>"), "{rows:?}");
+}
+
 #[test]
 fn open_osc() {
     let mut app = app(&["alpha/aria"]);
@@ -4965,6 +5036,58 @@ fn no_chrome_cell_blinks() {
         })
         .count();
     assert_eq!(blinking, 0);
+}
+
+/// Applies a configuration whose field `game-blink` is `game_blink`.
+fn set_game_blink(app: &mut Client, game_blink: bool) {
+    let mut config = config_with(REWRITE, &[], "{world}", &["world"], &[]);
+    config.game_blink = game_blink;
+    config.revision = format!("game-blink = {game_blink}");
+    app.apply_config(config);
+}
+
+/// The color and the blink of the first cell of the row of `main` that starts with `text`.
+fn color_and_blink(app: &mut Client, text: &str) -> (Color, bool) {
+    let buffer = draw(app);
+    let (left, right, top, bottom) = support::rect_of(app, "main");
+    let y = (top - 1..bottom)
+        .find(|&y| support::row_of(&buffer, y, left - 1..right).contains(text))
+        .unwrap_or_else(|| panic!("no row of main holds {text:?}"));
+    let cell = (left - 1..right)
+        .map(|x| &buffer[(x, y)])
+        .find(|cell| text.starts_with(cell.symbol()))
+        .expect("the first letter of the text");
+    (cell.fg, cell.modifier.contains(Modifier::SLOW_BLINK))
+}
+
+#[test]
+fn game_text_does_not_blink() {
+    let mut app = app(&["alpha/aria"]);
+    set_game_blink(&mut app, false);
+    update(&mut app, Msg::Client(game("alpha/aria", "\x1b[5;31malarm")));
+    assert_eq!(color_and_blink(&mut app, "alarm"), (Color::Red, false));
+}
+
+#[test]
+fn game_text_blinks_with_the_setting() {
+    let mut app = app(&["alpha/aria"]);
+    set_game_blink(&mut app, true);
+    update(&mut app, Msg::Client(game("alpha/aria", "\x1b[5;31malarm")));
+    assert_eq!(color_and_blink(&mut app, "alarm"), (Color::Red, true));
+}
+
+#[test]
+fn a_reload_of_game_blink_acts_on_new_lines() {
+    let mut app = app(&["alpha/aria"]);
+    set_game_blink(&mut app, false);
+    update(
+        &mut app,
+        Msg::Client(game("alpha/aria", "\x1b[5mone\x1b[0m")),
+    );
+    set_game_blink(&mut app, true);
+    update(&mut app, Msg::Client(game("alpha/aria", "\x1b[5mtwo")));
+    let blink = ["one", "two"].map(|text| color_and_blink(&mut app, text).1);
+    assert_eq!(blink, [false, true]);
 }
 
 #[test]

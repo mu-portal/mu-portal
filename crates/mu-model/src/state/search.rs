@@ -8,8 +8,11 @@ use mu_config::matching::Query;
 use mu_proto::{Event, EventKind, SearchLinesResponse};
 
 use crate::convert::convert;
-use crate::edge::{AroundInfo, FindResult, FoundLine, SearchInfo, SearchKinds, TextStyle, Toward};
+use crate::edge::{
+    AroundInfo, FindResult, FoundLine, SearchInfo, SearchKinds, StyledText, TextStyle, Toward,
+};
 use crate::input::{Effect, SearchFrom};
+use crate::text::clean;
 
 /// The lines that one step of a read asks for.
 const STEP: usize = 100;
@@ -330,14 +333,14 @@ impl Searches {
         self.end(Target::Fill);
     }
 
-    /// Takes the answer of the call that runs, and gives the next call. `line_breaks` gives the
-    /// line break of a world. The answer of a step of the fill goes to the fill, and a failed
+    /// Takes the answer of the call that runs, and gives the next call. The lines of the answer
+    /// follow `rules`. The answer of a step of the fill goes to the fill, and a failed
     /// call of another state keeps the step of the fill that waits.
     #[must_use]
     pub(crate) fn answered(
         &mut self,
         result: Result<Box<SearchLinesResponse>, String>,
-        line_breaks: LineBreaks<'_>,
+        rules: LineRules<'_>,
     ) -> Answered {
         let Some(out) = self.out.take() else {
             return Answered::Next(None);
@@ -374,11 +377,11 @@ impl Searches {
             goes_on = match out.target {
                 Target::Search => {
                     let search = self.search.as_mut();
-                    search.map(|search| search.take(&answer, line_breaks))
+                    search.map(|search| search.take(&answer, rules))
                 }
                 Target::Around => {
                     let around = self.around.as_mut();
-                    around.map(|around| around.take(&answer, line_breaks))
+                    around.map(|around| around.take(&answer, rules))
                 }
                 Target::Find => {
                     let around = self.around.as_mut();
@@ -595,7 +598,7 @@ impl Search {
     }
 
     /// Takes `answer`, whose lines are the newest first. `true` if the step goes on.
-    fn take(&mut self, answer: &SearchLinesResponse, line_breaks: LineBreaks<'_>) -> bool {
+    fn take(&mut self, answer: &SearchLinesResponse, rules: LineRules<'_>) -> bool {
         if !self.answered {
             self.reached_ms = None;
             self.answered = true;
@@ -616,7 +619,7 @@ impl Search {
         let found = answer.events.iter().rev();
         self.lines.splice(
             0..0,
-            found.map(|event| line(event, Some(&self.query), line_breaks)),
+            found.map(|event| line(event, Some(&self.query), rules)),
         );
         self.call().is_some()
     }
@@ -713,16 +716,13 @@ impl Around {
 
     /// Takes `answer` for the first side of the step. Its lines are the newest first for the older
     /// side, and the oldest first for the newer side. `true` if the step goes on.
-    fn take(&mut self, answer: &SearchLinesResponse, line_breaks: LineBreaks<'_>) -> bool {
+    fn take(&mut self, answer: &SearchLinesResponse, rules: LineRules<'_>) -> bool {
         self.answers += 1;
         let Some((toward, need)) = self.sides.pop_front() else {
             return false;
         };
         let next = (answer.next != 0).then_some(answer.next);
-        let found = answer
-            .events
-            .iter()
-            .map(|event| line(event, None, line_breaks));
+        let found = answer.events.iter().map(|event| line(event, None, rules));
         match toward {
             Toward::Older => {
                 self.lines.splice(0..0, found.rev());
@@ -767,22 +767,50 @@ impl Around {
 }
 
 /// The line break of a world by its id, if the core knows one.
-pub(super) type LineBreaks<'a> = &'a dyn Fn(&str) -> Option<&'a str>;
+pub(crate) type LineBreaks<'a> = &'a dyn Fn(&str) -> Option<&'a str>;
 
-/// The line of `event`, with the characters that `query` matches. The text is the one that
-/// [`plain`] gives, which the server matches on. A sent line gets a line feed for each line break
-/// of its world, and no run. Its match runs on the text with the line feeds, so a word of the
-/// search text that holds the line break of the world marks no character of a sent line.
-pub(super) fn line(event: &Event, query: Option<&Query>, line_breaks: LineBreaks<'_>) -> FoundLine {
+/// What the state says about the lines of an answer.
+#[derive(Clone, Copy)]
+pub(crate) struct LineRules<'a> {
+    line_breaks: LineBreaks<'a>,
+    /// Whether text of a game can blink.
+    blink: bool,
+}
+
+impl<'a> LineRules<'a> {
+    pub(super) const fn new(line_breaks: LineBreaks<'a>, blink: bool) -> Self {
+        Self { line_breaks, blink }
+    }
+}
+
+/// `text`, the text of `event`, with a line feed for each line break of its world.
+fn broken(text: &str, event: &Event, line_breaks: LineBreaks<'_>) -> String {
+    let line_break = line_breaks(&event.world).filter(|text| !text.is_empty());
+    line_break.map_or_else(|| text.to_owned(), |it| text.replace(it, "\n"))
+}
+
+/// The text of the sent line `event` for the input history: the text as the player gave it, so it
+/// keeps a hidden character.
+pub(super) fn sent_text(event: &Event, line_breaks: LineBreaks<'_>) -> String {
+    broken(&plain(&event.text), event, line_breaks)
+}
+
+/// The line of `event`, with the characters that `query` matches. The text is the one that the
+/// screen shows. The server matches on the text of [`plain`], which also holds the hidden
+/// characters. A sent line gets a line feed for each line break of its world, and no run. Its match
+/// runs on the text with the line feeds, so a word of the search text that holds the line break of
+/// the world marks no character of a sent line.
+fn line(event: &Event, query: Option<&Query>, rules: LineRules<'_>) -> FoundLine {
     let sent = event.kind.as_known() == Some(EventKind::EVENT_KIND_INPUT);
-    let text = plain(&event.text);
-    let (text, runs) = if sent {
-        let line_break = line_breaks(&event.world).filter(|text| !text.is_empty());
-        let text = line_break.map_or_else(|| text.to_string(), |it| text.replace(it, "\n"));
-        (text, Vec::new())
+    let StyledText {
+        text,
+        runs,
+        left_out,
+    } = if sent {
+        let text = clean(&plain(&event.text));
+        broken(&text, event, rules.line_breaks).as_str().into()
     } else {
-        let runs = convert(&event.text, &mut TextStyle::default()).runs;
-        (text.into_owned(), runs)
+        convert(&event.text, &mut TextStyle::default(), rules.blink)
     };
     let places = query.and_then(|query| query.find(&text));
     FoundLine {
@@ -792,6 +820,7 @@ pub(super) fn line(event: &Event, query: Option<&Query>, line_breaks: LineBreaks
         sent,
         text,
         runs,
+        left_out,
         matched: places.map_or_default(|places| places.marked),
     }
 }

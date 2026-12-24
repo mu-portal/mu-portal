@@ -10,7 +10,7 @@ use std::num::NonZeroU16;
 use std::sync::Arc;
 
 use mu_config::ansi::PLACEHOLDER;
-use mu_model::{Line, StyledText, clean_styled};
+use mu_model::{Line, NewLines, StyledText, clean_styled};
 use ratatui::buffer::{Buffer, CellDiffOption};
 use ratatui::layout::Rect;
 use ratatui::style::{Color, Modifier, Style};
@@ -190,11 +190,12 @@ impl PaneState {
         self.window.line(line.0).map(|shown| shown.text.as_str())
     }
 
-    /// Removes the unfinished line, and takes the new lines `lines` of a pane whose oldest line is
-    /// `oldest`.
-    pub(crate) fn append(&mut self, oldest: u64, lines: Vec<Line>) {
-        self.unfinished = None;
-        self.window.append(oldest, lines);
+    /// Takes the new lines `new` of the pane. The unfinished line goes if one of them ends it.
+    pub(crate) fn append(&mut self, new: NewLines) {
+        if new.ends_unfinished {
+            self.unfinished = None;
+        }
+        self.window.append(new.oldest, new.lines);
         self.keep_live();
     }
 
@@ -211,10 +212,12 @@ impl PaneState {
         self.window.push(shown(text));
     }
 
-    /// Removes the unfinished line, then adds `line` with the look of the pane at the bottom of a
-    /// pane with no source. The line gets the next number of the pane.
+    /// Adds `line` with the look of the pane at the bottom of a pane with no source. The unfinished
+    /// line goes if the kind of `line` ends it. The line gets the next number of the pane.
     pub fn push_line(&mut self, line: Line) {
-        self.unfinished = None;
+        if line.kind.ends_unfinished() {
+            self.unfinished = None;
+        }
         self.window.push_line(line);
     }
 

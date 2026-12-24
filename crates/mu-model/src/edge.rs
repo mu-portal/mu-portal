@@ -182,10 +182,12 @@ pub struct StyleRun {
 /// A text with its styles.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct StyledText {
-    /// The text, with no control character.
+    /// The text, with no control character and no hidden character.
     pub text: String,
     /// The runs of the text with a style, in order.
     pub runs: Vec<StyleRun>,
+    /// Whether the core left a hidden character out of the text.
+    pub left_out: bool,
 }
 
 /// One line of a pane.
@@ -198,10 +200,14 @@ pub struct Line {
     pub owner: Option<String>,
     /// What the line is.
     pub kind: LineKind,
-    /// The text, with no control character.
+    /// The text, with no control character and no hidden character. The URL of an image line can
+    /// hold a hidden character, because the server knows the picture by that URL.
     pub text: String,
     /// The runs of the text with a style, in order.
     pub runs: Vec<StyleRun>,
+    /// Whether the core left a hidden character out of the text. Only a line of the kind
+    /// [`LineKind::Game`] says so.
+    pub left_out: bool,
 }
 
 /// Some lines of a pane, oldest first.
@@ -300,10 +306,12 @@ pub struct FoundLine {
     /// Whether the player sent the line. If not, the game sent it.
     pub sent: bool,
     /// The text, with no code of a color. A sent line holds a line feed for each line break of
-    /// its world, and the text holds no other control character.
+    /// its world, and the text holds no other control character and no hidden character.
     pub text: String,
     /// The runs of the text with a style, in order. A sent line has none.
     pub runs: Vec<StyleRun>,
+    /// Whether the core left a hidden character out of the text. A sent line never says so.
+    pub left_out: bool,
     /// The places of the characters that match the search text, in order. A place counts the
     /// graphemes of the text. For one of the lines around a line, the search text is the one of
     /// those lines.
@@ -656,7 +664,7 @@ pub enum Changed {
     Parts(Vec<StatePart>),
 }
 
-/// The new lines of a pane. The pane then has no unfinished line.
+/// The new lines of a pane.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct NewLines {
     /// The pane.
@@ -665,6 +673,9 @@ pub struct NewLines {
     pub oldest: u64,
     /// The new lines, oldest first.
     pub lines: Vec<Line>,
+    /// Whether one of the lines ends the unfinished line of the pane, so that it goes. With `false`,
+    /// the unfinished line stays after the new lines.
+    pub ends_unfinished: bool,
 }
 
 /// A part of the state.

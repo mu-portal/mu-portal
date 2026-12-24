@@ -327,6 +327,12 @@ fn a_prompt_of_only_a_color_code_does_not_mark() {
 }
 
 #[test]
+fn a_prompt_of_only_hidden_characters_does_not_mark() {
+    let rig = Rig::new();
+    assert!(!marks(&rig, |rig| rig.prompt(BRYN, "\u{202E} ")));
+}
+
+#[test]
 fn a_line_with_a_bad_stream_name_marks() {
     let rig = Rig::new();
     assert!(marks(&rig, |rig| rig.line_in(BRYN, "news", &["Bad Name!"])));

@@ -1,13 +1,16 @@
 //! The conversion of game text: SGR sequences become runs of a style, and every other escape
-//! sequence goes.
+//! sequence and each hidden character goes.
 //!
 //! Each call starts a new walk in its ground state. Only the SGR style carries from one call to
 //! the next, through the style that the caller keeps for each world.
+
+use std::borrow::Cow;
 
 use mu_config::ansi::{SCREEN, Sink, walk};
 use mu_config::theme::Color;
 
 use crate::edge::{StyleRun, StyledText, TextStyle};
+use crate::text::clean_styled;
 
 /// `length` as the offset of a run. A text of 4 GiB cannot come in one message, so the largest
 /// offset is never used.
@@ -17,24 +20,34 @@ pub(crate) fn offset(length: usize) -> u32 {
 
 struct Converter<'a> {
     style: &'a mut TextStyle,
+    blink: bool,
     out: StyledText,
+}
+
+impl Converter<'_> {
+    /// The style of the next character. The carried style keeps its blink, so that a change of the
+    /// setting acts on the next line.
+    fn shown(&self) -> TextStyle {
+        TextStyle {
+            slow_blink: self.blink && self.style.slow_blink,
+            rapid_blink: self.blink && self.style.rapid_blink,
+            ..*self.style
+        }
+    }
 }
 
 impl Sink for Converter<'_> {
     fn char(&mut self, c: char) {
         let start = offset(self.out.text.len());
         self.out.text.push(c);
-        if *self.style == TextStyle::default() {
+        let style = self.shown();
+        if style == TextStyle::default() {
             return;
         }
         let end = offset(self.out.text.len());
         match self.out.runs.last_mut() {
-            Some(last) if last.end == start && last.style == *self.style => last.end = end,
-            _ => self.out.runs.push(StyleRun {
-                start,
-                end,
-                style: *self.style,
-            }),
+            Some(last) if last.end == start && last.style == style => last.end = end,
+            _ => self.out.runs.push(StyleRun { start, end, style }),
         }
     }
 
@@ -43,14 +56,22 @@ impl Sink for Converter<'_> {
     }
 }
 
-/// Converts `input` from the style `style`, and leaves in `style` the style at its end.
-pub fn convert(input: &str, style: &mut TextStyle) -> StyledText {
+/// Converts `input` from the style `style`, and leaves in `style` the style at its end. A run has
+/// blink only with `blink`, and `style` follows the blink of the game in both cases.
+pub fn convert(input: &str, style: &mut TextStyle, blink: bool) -> StyledText {
     let mut converter = Converter {
         style,
+        blink,
         out: StyledText::default(),
     };
     walk(input, &SCREEN, &mut converter);
-    converter.out
+    // The rule needs the whole text without the escape sequences.
+    let out = converter.out;
+    let clean = match clean_styled(&out) {
+        Cow::Borrowed(_) => None,
+        Cow::Owned(clean) => Some(clean),
+    };
+    clean.unwrap_or(out)
 }
 
 /// The color of the SGR code `code`, the `base` code of the first of eight colors.

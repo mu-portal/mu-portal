@@ -14,8 +14,8 @@ The pane keeps its scroll position as an anchor: a line and a byte in that line.
 The line store has this shape:
 
 - The store keeps lines in chunks of a fixed number of lines. A line id is absolute and never used again, so a position stays valid after the store drops its oldest chunks.
-- A chunk holds the text of its lines in one string, the style spans in one list, and one small record for each line. The record holds the end of the text, the end of the spans, the display width and flags.
-- A style span is a byte offset and an id in a table of styles. At the arrival of a line, the client converts its game colors to spans. The text holds no control characters.
+- A chunk holds the text of its lines in one string, the style spans in one list, one small record for each line, and a table of styles. The record holds the end of the text, the end of the spans, the kind of the line, its owner and whether a hidden character was left out.
+- A style span is two byte offsets and an id in the table of styles of its chunk. A dropped chunk frees its styles with its lines, so a pane has no limit of styles, and its memory follows the lines that it holds. A style that many chunks use is there one time for each chunk. At the arrival of a line, the client converts its game colors to spans. The text holds no control characters and no hidden characters.
 - An image is one line of its own. Until the terminal holds the picture, and after a failure, it is one row with the URL. With the picture, it takes a fixed number of rows at every width. It is never wrapped.
 - A selection is a pair of logical positions, a line and a byte. A copy gives the lines of the game, not the wrapped rows. The copy goes to the clipboard through OSC 52.
 

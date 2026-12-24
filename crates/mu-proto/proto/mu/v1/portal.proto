@@ -405,6 +405,8 @@ message GetClientConfigResponse {
   repeated LayoutStep layout_steps = 19;
   // When a line on the screen of the client counts as seen.
   SeenRules seen = 20;
+  // Whether text of a game can blink.
+  bool game_blink = 21;
 }
 
 // The table `[seen]` of a client: when a line on its screen counts as seen.

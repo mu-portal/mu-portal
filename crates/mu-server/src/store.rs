@@ -10,7 +10,7 @@ use std::sync::{Arc, PoisonError};
 use mu_config::layout::{
     BUILT_IN, BlockId, BuiltIn, Change, DEFAULT_LAYOUT, Layout, LayoutFile, Leftover,
 };
-use mu_config::theme::{THEME_TABLE, Theme};
+use mu_config::theme::{THEME_TABLE, Theme, ThemeTable};
 use mu_config::{
     Choice, ClientLayer, DeviceName, Echo, FIELD_PATHS, KeyContext, KeyError, KeyTables, KeyValue,
     Kind, LABEL_DEFAULT, LayoutName, NameError, Os, STORE, SaveTarget, SeenRules, Segment,
@@ -156,6 +156,8 @@ pub struct ClientConfig {
     pub revision: String,
     /// How the client shows the echo line of a send.
     pub echo: Echo,
+    /// Whether text of a game can blink.
+    pub game_blink: bool,
     /// Each key, by its canonical name, and the entry that it runs, or `none`.
     pub bindings: Vec<(String, String)>,
     /// Each key of the modal context, by its canonical name, and the entry that it runs, or
@@ -856,21 +858,10 @@ impl ClientPart {
                 // The world notices count in the revision.
                 .chain(self.noticed()),
         ));
-        let theme = Theme::from_table(&merged.theme.take().unwrap_or_default()).unwrap_or_else(
-            |(path, error)| {
-                notices.push(Notice::new(
-                    CLIENTS_DIR,
-                    &format!("{path}: {error}, so the built-in theme applies"),
-                ));
-                let prefix = format!("{THEME_TABLE}.");
-                for (_, source) in sources
-                    .iter_mut()
-                    .filter(|(path, _)| path.starts_with(&prefix))
-                {
-                    "default".clone_into(source);
-                }
-                Theme::builtin()
-            },
+        let theme = theme_of(
+            &merged.theme.take().unwrap_or_default(),
+            &mut sources,
+            &mut notices,
         );
         // Each good layer passed `key_tables`, so the merge of their `[keys]` passes it too.
         let mut keys = key_tables(&merged.keys.take().unwrap_or_default()).unwrap_or_default();
@@ -884,6 +875,7 @@ impl ClientPart {
             store_hash: self.store_hash.clone(),
             revision,
             echo: merged.echo.unwrap_or_default(),
+            game_blink: merged.game_blink.unwrap_or_default(),
             bindings: keys.panes.into_iter().collect(),
             modal_bindings: keys.modal.into_iter().collect(),
             completion_bindings: keys.completion.into_iter().collect(),
@@ -903,6 +895,29 @@ impl ClientPart {
             notices,
         }
     }
+}
+
+/// The theme of `table`. A bad table gives the built-in theme and a notice, and each of its fields
+/// then has the source `default`.
+fn theme_of(
+    table: &ThemeTable,
+    sources: &mut BTreeMap<String, String>,
+    notices: &mut Vec<Notice>,
+) -> Theme {
+    Theme::from_table(table).unwrap_or_else(|(path, error)| {
+        notices.push(Notice::new(
+            CLIENTS_DIR,
+            &format!("{path}: {error}, so the built-in theme applies"),
+        ));
+        let prefix = format!("{THEME_TABLE}.");
+        for (_, source) in sources
+            .iter_mut()
+            .filter(|(path, _)| path.starts_with(&prefix))
+        {
+            "default".clone_into(source);
+        }
+        Theme::builtin()
+    })
 }
 
 /// The path of each field that a merge of `layers` gives a source: the paths of

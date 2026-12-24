@@ -208,6 +208,7 @@ fn the_fields_of_a_line() {
             sent: false,
             text: "a dragon".to_owned(),
             runs: Vec::new(),
+            left_out: false,
             // The characters 3 to 8, counted from 1.
             matched: vec![2, 3, 4, 5, 6, 7],
         }

@@ -165,6 +165,7 @@ pub fn field_value(reply: &proto::GetClientConfigResponse, path: &str) -> Option
     };
     match path {
         "echo" => Some(toml::Value::String(reply.echo.clone())),
+        "game-blink" => Some(toml::Value::Boolean(reply.game_blink)),
         "layout" => Some(toml::Value::String(reply.layout_name.clone())),
         "tabs.label" => Some(toml::Value::String(reply.tab_label.clone())),
         "statusline.left" => Some(list(&reply.statusline_left)),

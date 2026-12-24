@@ -13,7 +13,7 @@ fn transcript_lines_convert() {
     let mut style = TextStyle::default();
     let mut runs = 0;
     for line in lines.lines() {
-        let converted = convert(line, &mut style);
+        let converted = convert(line, &mut style, true);
         assert!(
             !converted.text.chars().any(char::is_control),
             "{:?}",
