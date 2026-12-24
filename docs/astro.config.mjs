@@ -33,6 +33,7 @@ export default defineConfig({
 				{ label: 'Start here', items: [{ autogenerate: { directory: 'start' } }] },
 				{ label: 'Tour', slug: 'tour' },
 				{ label: 'Guides', items: [{ autogenerate: { directory: 'guides' } }] },
+				{ label: 'Games', items: [{ autogenerate: { directory: 'games' } }] },
 				{ label: 'Glossary', slug: 'glossary' },
 				{ label: 'Decisions', collapsed: true, items: [{ autogenerate: { directory: 'decisions' } }] },
 				{ label: 'Architecture', collapsed: true, items: [{ autogenerate: { directory: 'architecture' } }] },
