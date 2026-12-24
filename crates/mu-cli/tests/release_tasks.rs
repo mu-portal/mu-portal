@@ -1,5 +1,5 @@
 //! The scripts of the tasks `release:gate`, `release:start` and `release:verify` in `mise.toml`,
-//! with stand-ins for `gh`, `git`, `readelf` and `mu`. No test reaches GitHub or a server of `mu`.
+//! with stand-ins for `gh`, `git`, `uv`, `readelf` and `mu`. No test reaches GitHub or a server of `mu`.
 
 use std::fs;
 use std::os::unix::fs::PermissionsExt as _;
@@ -18,12 +18,13 @@ const FINAL: &str = "v0.2.0";
 const TEST_VERSION: &str = "v0.2.0-rc.1";
 
 /// The scripts that answer the questions of the gate: the commit of the tag, the place of the
-/// commit relative to `main`, and the results of `ci-ok`.
+/// commit relative to `main`, the results of `ci-ok`, and the script of the Rust check.
 #[derive(Clone, Copy)]
 struct Answers<'a> {
     refs: &'a str,
     place: &'a str,
     checks: &'a str,
+    rust: &'a str,
 }
 
 /// A commit of `main` with a passed check, and no tag yet.
@@ -31,6 +32,7 @@ const GOOD: Answers = Answers {
     refs: "true",
     place: "echo identical",
     checks: "echo success",
+    rust: "true",
 };
 
 fn gate(tag: &str, answers: Answers) -> (StandIns, Output) {
@@ -38,6 +40,7 @@ fn gate(tag: &str, answers: Answers) -> (StandIns, Output) {
         refs,
         place,
         checks,
+        rust,
     } = answers;
     let tools = StandIns::new();
     // Another question gets no answer, so a test sees a wrong one.
@@ -52,6 +55,10 @@ fn gate(tag: &str, answers: Answers) -> (StandIns, Output) {
         &format!(
             "case \"$*\" in\n  'api repos/owner/name/compare/main...{COMMIT} --jq .status') {place} ;;\n  'api repos/owner/name/commits/{COMMIT}/check-runs?check_name=ci-ok&filter=latest --jq .check_runs[] | .conclusion // .status') {checks} ;;\n  *) exit 98 ;;\nesac"
         ),
+    );
+    tools.file(
+        "bin/uv",
+        &format!("[ \"$*\" = 'run --script scripts/rust_check.py' ] || exit 98\n{rust}"),
     );
     let output = tools.run(
         &task_script("release:gate"),
@@ -92,6 +99,21 @@ fn a_check_that_did_not_pass() {
         let (_, output) = gate(FINAL, Answers { checks, ..GOOD });
         fails_naming(&output, &["ci-ok"]);
     }
+}
+
+#[test]
+fn the_gate_needs_the_rust_check() {
+    let refused = Answers {
+        rust: "exit 1",
+        ..GOOD
+    };
+    let (tools, output) = gate(FINAL, refused);
+    assert_eq!(output.status.code(), Some(1), "{output:?}");
+    assert_eq!(tools.calls("uv").len(), 1);
+
+    let (tools, output) = gate(TEST_VERSION, refused);
+    assert!(output.status.success(), "{output:?}");
+    assert!(tools.calls("uv").is_empty());
 }
 
 /// A question can fail after it gave a good answer, so the answer alone proves nothing. For the

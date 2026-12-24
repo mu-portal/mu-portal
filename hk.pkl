@@ -57,6 +57,10 @@ steps {
         glob = ".agents/skills/tracking-audit/**"
         check = "mise run test:audit"
     }
+    ["scripts"] {
+        glob = "scripts/**"
+        check = "mise run test:scripts"
+    }
 }
 
 hooks {
