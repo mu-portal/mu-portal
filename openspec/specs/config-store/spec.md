@@ -246,7 +246,7 @@ If the configuration directory does not exist at a reload, the server SHALL keep
 - **THEN** neither output holds ESC, and the restart output is one line
 
 ### Requirement: An attached client gets a new configuration
-After a reload that changes `clients/`, the server SHALL send a new store hash to each watching client. The server SHALL keep no state about a client. A client SHALL fetch its configuration when the hash differs, and SHALL apply a new revision without a restart. After a gap in its watch stream, the client SHALL compare the hash again. If a layer that applies to the client is bad after the reload, the client SHALL show one notice for it.
+After a reload that changes `clients/`, the server SHALL send a new store hash to each watching client. A client SHALL fetch its configuration when the hash differs, and SHALL apply a new revision without a restart. After a gap in its watch stream, the client SHALL compare the hash again. If a layer that applies to the client is bad after the reload, the client SHALL show one notice for it.
 
 #### Scenario: A new binding works without a restart
 - **GIVEN** `mu client` runs with the device `laptop` on a server with the fake worlds `alpha/aria` and `beta/bryn`, and the top row shows `[alpha/aria]`

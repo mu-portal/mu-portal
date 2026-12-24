@@ -1553,6 +1553,16 @@ WHILE a world is not the current world and has news that the user did not see, t
 - **WHEN** the server sends a player event of `beta/bryn` with the text `hello`
 - **THEN** the top row shows `beta/bryn` with no `*`
 
+#### Scenario: A second screen
+- **GIVEN** two clients with the device names `desk` and `laptop`, both with the current world `alpha/aria`, and both show `beta/bryn*`
+- **WHEN** the user presses Alt+Right in `laptop`, and its pane shows the lines of `beta/bryn`
+- **THEN** the top row of `desk` shows `beta/bryn` with no `*`
+
+#### Scenario: A client that starts again
+- **GIVEN** the user read each line of `beta/bryn` in a client, made `alpha/aria` the current world and left the client
+- **WHEN** the user starts a client with the current world `alpha/aria`
+- **THEN** the top row shows `beta/bryn` with no `*` after the load
+
 ### Requirement: A prompt with no visible text changes nothing in the pane
 IF a game sends a prompt with no visible text, THEN the pane of its world SHALL show the same rows as before that prompt. A visible unfinished line SHALL stay the last row.
 
@@ -1565,3 +1575,35 @@ IF a game sends a prompt with no visible text, THEN the pane of its world SHALL 
 - **GIVEN** the client shows `alpha/aria`, and the last row of the pane is the prompt `HP 10> `, which GA ended
 - **WHEN** the game sends ESC `[0m` and GA
 - **THEN** the last row of the pane is still `HP 10> `
+
+### Requirement: The client reads the focus of its window
+The client SHALL ask the terminal to report the focus of its window, and SHALL end the request when it leaves the terminal. A window that reported nothing SHALL count as a window with the focus. The start of the focus SHALL count as a use, as a key, a mouse action and a paste do.
+
+#### Scenario: The mode of the terminal
+- **WHEN** the client starts in a terminal, and the user then quits it
+- **THEN** the terminal got `ESC [ ? 1004 h` at the start and `ESC [ ? 1004 l` at the end
+
+#### Scenario: A window with no focus
+- **GIVEN** two clients, `desk` with the current world `alpha/aria` and `laptop` with `beta/bryn`, and the terminal of `desk` sent `ESC [ O`
+- **WHEN** the game of `alpha/aria` sends a line
+- **THEN** the top row of `laptop` shows `alpha/aria*`
+- **AND** after the terminal of `desk` sent `ESC [ I`, the top row of `laptop` shows `alpha/aria` with no `*`
+
+#### Scenario: A terminal that reports nothing
+- **GIVEN** two clients, `desk` with the current world `alpha/aria` and `laptop` with `beta/bryn`, and no terminal reported its focus
+- **WHEN** the user presses a key in `desk`, and the game of `alpha/aria` sends a line
+- **THEN** the top row of `laptop` shows `alpha/aria` with no `*`
+
+### Requirement: Only a drawn pane at its newest row counts
+The client SHALL count a pane as visible for the read positions only if the last frame drew the pane, and the pane was not scrolled back.
+
+#### Scenario: A pane that is scrolled back
+- **GIVEN** two clients, `desk` with the current world `alpha/aria` and `laptop` with `beta/bryn`, and the user scrolled back the pane of `desk`
+- **WHEN** the game of `alpha/aria` sends a line
+- **THEN** the top row of `laptop` shows `alpha/aria*`
+- **AND** after the user scrolled `desk` to the newest line, the top row of `laptop` shows `alpha/aria` with no `*`
+
+#### Scenario: A pane behind another one of its stack
+- **GIVEN** two clients, `desk` with the current world `alpha/aria` and `laptop` with `beta/bryn`, and the pane of the output `chat` is behind another pane of its stack in `desk`
+- **WHEN** the game of `alpha/aria` sends a line that only the output `chat` shows
+- **THEN** the top row of `laptop` shows `alpha/aria*`

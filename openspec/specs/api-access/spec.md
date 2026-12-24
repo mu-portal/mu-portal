@@ -31,7 +31,7 @@ The scope `read` SHALL allow the calls of this table.
 
 | Service | Calls |
 |---|---|
-| `mu.v1.ViewService` | `GetServerStatus`, `Subscribe`, `ListWorlds`, `GetImage`, `SearchLines`, `GetClientConfig`, `WatchConfig`, `ListLayouts`, `DescribeLayout` |
+| `mu.v1.ViewService` | `GetServerStatus`, `Subscribe`, `ListWorlds`, `GetImage`, `SearchLines`, `GetClientConfig`, `WatchConfig`, `ListLayouts`, `DescribeLayout`, `WatchPresence` |
 
 #### Scenario: A caller with the scope read
 - **WHEN** a caller with the scope `read` makes each call of the table
@@ -42,7 +42,7 @@ The calls of this table SHALL need the scope `play` or a higher scope.
 
 | Service | Calls |
 |---|---|
-| `mu.v1.PlayService` | `Send`, `RecordTyped`, `Connect`, `Disconnect`, `RefreshPlayerNames`, `ReloadConfig` |
+| `mu.v1.PlayService` | `Send`, `RecordTyped`, `Connect`, `Disconnect`, `RefreshPlayerNames`, `ReloadConfig`, `ReportPresence` |
 | `mu.v1.LayoutService` | `SaveLayout`, `EditLayout`, `UseLayout` |
 
 #### Scenario: A caller with the scope play
@@ -135,7 +135,7 @@ The calls of this table SHALL work only for a caller on the Unix socket.
 
 | Service | Calls |
 |---|---|
-| `mu.v1.DeviceService` | `OpenPairing`, `AnswerPairing`, `ListDevices`, `RevokeDevice` |
+| `mu.v1.DeviceService` | `OpenPairing`, `AnswerPairing`, `ListDevices`, `RevokeDevice`, `ForgetDevices` |
 
 IF a caller over another listener makes one of them, THEN the server SHALL refuse it with the code `permission_denied` and the message `this works only on the host of the server`.
 
