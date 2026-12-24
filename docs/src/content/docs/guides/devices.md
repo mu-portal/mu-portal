@@ -81,7 +81,7 @@ The columns are:
 1. The device name.
 2. The [scope](#choose-what-a-device-can-do), or `host` for a client on the host.
 3. The day of the pairing.
-4. `attached` while `mu client` runs on the device, or else the time of the last use. A device that never ran it shows `not attached`, and so does a device with the scope `read`, because it reports nothing.
+4. `attached` while `mu client` runs on the device, or else the time of the last use. A device that never ran it shows `not attached`. A device with the scope `read` reports nothing, so it shows `not attached`, or its last use from before you paired it again with `read`.
 5. The current world.
 6. The start of the hash of the key.
 
@@ -146,7 +146,7 @@ Only you can read these files. The files `.devices` and `pairing.db` hold a priv
 
 - If the file of the host is lost, the server gets a new key at the next pairing. Then each device must pair again.
 - If the file of the device is lost, the device gets a new key at the next `mu join`. Revoke the old entry on the host, and pair again.
-- If you move the journal to another machine, move the files `.devices` and `.presence` with it. The devices then find the server again, and your read positions stay.
+- If you move the journal to another machine, first stop the server with `mu server stop`. Then move the files `.devices` and `.presence` with the journal. The devices then find the server again, and your read positions stay.
 - Do not run two servers with a copy of the same data directory. They have the same key, so a device can reach either one. `mu` does not support this.
 
 If the server cannot read the file `.devices`, it leaves the file as it is and takes no new connection of a device. The error of `mu pair` and of `mu device list` names the file. After you repair the file, the server uses it again with no restart.

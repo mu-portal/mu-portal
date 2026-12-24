@@ -228,7 +228,7 @@ worlds = ["alpha/aria", "beta/bryn"]
 
 To show every character of the game `alpha` and the character `beta/bryn`, write `worlds = ["alpha/*", "beta/bryn"]`.
 
-While the pane shows its newest line, its lines [count as seen](/guides/client/#when-a-line-counts-as-seen), also those of a world that is not the current world. So such a line gives no `*` to the tab of its world, and none on your other clients.
+While the pane shows its newest line, its lines can count as seen, also those of a world that is not the current world. The page [The client configuration](/guides/client/#when-a-line-counts-as-seen) gives the rules. A line that counts as seen gives no `*` to the tab of its world. It also gives none on your other clients, unless this device has the scope `read`.
 
 Each line in such an output starts with its owner and `: `, in dim text, also if the list matches one world. The owner of a line of a world is the id of the world, such as `alpha/aria: `. The owner of a notice is the world that the notice is about.
 

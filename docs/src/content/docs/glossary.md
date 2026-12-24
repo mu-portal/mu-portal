@@ -67,7 +67,7 @@ A [device](#device) is attached while `mu client` runs on it and has a connectio
 
 ## read position
 
-A read position is the number of the last event that you saw in one [stream](#stream) of one world. The server keeps the read positions of each [device](#device), and the highest of them as yours. A world shows `*` for news after your read position. The guide [The client configuration](/guides/client/#when-a-line-counts-as-seen) tells when a line counts as seen.
+A read position is the number of the last event that you saw in one [stream](#stream) of one world. The server keeps the read positions of each [device](#device), and the highest of them as yours. A world shows `*` for news after your read position, until you visit the world on that client. The guide [The client configuration](/guides/client/#when-a-line-counts-as-seen) tells when a line counts as seen.
 
 ## scope
 
