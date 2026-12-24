@@ -413,6 +413,26 @@ async fn a_locked_file_does_not_hold_up_the_stop() {
 }
 
 #[tokio::test]
+async fn a_locked_new_file_does_not_hold_up_the_stop() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut rig = Rig::new(50);
+    let (late, late_saver) = opened(dir.path(), &rig.journal);
+    let (early, early_saver) = opened(dir.path(), &rig.journal);
+    for presence in [&late, &early] {
+        rig.presence = Arc::clone(presence);
+        drop(rig.attach(host("desk"), rig.report(&[("main", 10)])));
+    }
+    saved(&early, early_saver).await;
+
+    // The late one found no file at its start, so its first write opens the file.
+    let other = rusqlite::Connection::open(dir.path().join("j.presence")).unwrap();
+    other.execute_batch("BEGIN EXCLUSIVE").unwrap();
+    let limit = Duration::from_millis(2_500);
+    let last = tokio::time::timeout(limit, saved(&late, late_saver)).await;
+    last.expect("the last write ends");
+}
+
+#[tokio::test]
 async fn only_changed_rows_are_written() {
     let dir = tempfile::tempdir().unwrap();
     let mut rig = Rig::new(50);

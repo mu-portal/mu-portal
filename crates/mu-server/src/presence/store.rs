@@ -37,7 +37,8 @@ CREATE TABLE IF NOT EXISTS positions (
 ) STRICT, WITHOUT ROWID;
 ";
 
-/// How long a write waits for another process that locks the file. The stop of the server can wait
+/// How long a write waits for another process that locks the file, also a write that opens it. The
+/// open at the start waits longer, because the presence stays in memory if it fails. The stop of the server can wait
 /// for two writes, and `mu server stop` waits 5 seconds for the whole stop.
 const BUSY_TIME: Duration = Duration::from_millis(500);
 
@@ -45,6 +46,7 @@ const BUSY_TIME: Duration = Duration::from_millis(500);
 const KIND: Kind = Kind {
     application_id: 0x6d75_7073,
     migrations: &[M::up(FORMAT_1)],
+    busy_time: private_file::BUSY_TIME,
 };
 
 /// The time of the last use and the current world of a device.
@@ -82,10 +84,16 @@ pub(super) fn write(
 ) -> Result<(), PrivateFileError> {
     let open = match file {
         Some(open) => open,
-        None => file.insert(PresenceFile::new(
-            path,
-            private_file::open_or_create(path, &KIND)?,
-        )?),
+        None => {
+            let kind = Kind {
+                busy_time: BUSY_TIME,
+                ..KIND
+            };
+            file.insert(PresenceFile::new(
+                path,
+                private_file::open_or_create(path, &kind)?,
+            )?)
+        }
     };
     open.write(changes)
 }
