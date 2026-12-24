@@ -101,14 +101,42 @@ The page [The brand](/contributing/brand/) holds the rules for the voice and for
 
 ## The rules of the pictures
 
-The repository has no tape and no task yet.
-
 - A tape makes each picture of the client. A tape is a script that drives the real client against a test game, and one task of the repository runs each tape. Nobody takes a picture by hand. So a picture shows what `mu` does, and each contributor can make it again.
 - Each name in a picture is made up: the game, the players and the text. The players of a real game did not agree to be on the site.
 - One picture shows one claim. A reader then knows what to look at.
 - If the look of the client changes, run the task and commit the new pictures. An old picture is a wrong statement.
 - A recording is a video with a still picture in its place before it plays. The site holds no GIF, because a GIF is large and has no controls. If a visitor asked the system for less motion, no recording starts by itself.
 - The terminal of a tape uses the colors of the brand. The theme of the client stays its default, so that a picture shows the client as a new player gets it.
+
+### Make the pictures again
+
+The task `docs:pictures` makes each recording and each still again:
+
+```sh
+mise run docs:pictures
+```
+
+The task builds `mu`, and mise installs VHS for it. The machine must have `ffmpeg`. Nobody tested the task on Linux, so run it on macOS.
+
+For each tape, the task starts a made-up game and a `mu server` of its own. No program of a run gets your environment. The server, the client, VHS and the shell of the tape get a temporary home directory. The server also gets its own socket, configuration and journal, and it keeps its secrets in memory. So a run does not reach your server, your configuration or your Keychain.
+
+After a tape, the task makes sure that the client of the run started, that no client ended with an error and that each game got a connection. If one of these is not true, the task copies no file and prints the folder that holds the logs. To keep the files of a good run too, add `--keep`:
+
+```sh
+mise run docs:pictures -- --keep
+```
+
+| Folder | Holds |
+|---|---|
+| `docs/pictures/` | The sources: the game `game.py`, the text of its scenes in `scenes.json`, the layout of the client, the tapes and the runner `make.py` |
+| `docs/public/recordings/` | Each recording as WebM and as MP4, and its still picture |
+| `docs/src/assets/pictures/` | The stills |
+
+If the look of the client or the text of a scene changes, run the task and commit the files. Do not run it for another reason. The timing of each run differs, so each run changes each file a little.
+
+The runner holds a size limit for a recording. If a file is larger, the task stops and names the file.
+
+To add a picture, put its tape into `docs/pictures/tapes/`. Then add the name of the tape and its stills to the list `RECORDINGS` in `make.py`. In a tape, type `mu` as a plain command. A child shell, such as `bash -c`, does not find `mu`.
 
 ## The sidebar
 

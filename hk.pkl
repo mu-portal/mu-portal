@@ -8,7 +8,9 @@ local skippedPaths = List("openspec/changes/**", "openspec/specs/**", "architect
 local readPaths = List(
     "docs/src/content/docs/decisions/**",
     "docs/src/content/docs/guides/client.md",
-    "docs/src/content/docs/contributing/spikes.md"
+    "docs/src/content/docs/contributing/spikes.md",
+    "docs/pictures/**",
+    "docs/brand/src/palette.json"
 )
 local function pathspecs(magic: String, paths: List<String>): String =
     paths.map((path) -> "\":(\(magic))\(path)\"").join(" ")

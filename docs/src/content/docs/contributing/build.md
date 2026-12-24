@@ -161,11 +161,13 @@ The Rust check takes minutes, and a change of only documentation cannot break it
 - `architecture/`
 - `docs/`
 
-Some Rust tests read a page of the documentation. A change of one of these read paths runs the check, although the path is under `docs/`:
+Some Rust tests read a file under `docs/`. A change of one of these read paths runs the check, although the path is under `docs/`:
 
 - `docs/src/content/docs/decisions/`
 - `docs/src/content/docs/guides/client.md`
 - `docs/src/content/docs/contributing/spikes.md`
+- `docs/pictures/`
+- `docs/brand/src/palette.json`
 
 A change of any other file runs the check. The check also runs if the decision is not certain, for example if Git cannot compare the commits of a push. A push to `main` always runs the job `rust`, because pull requests use the caches of those runs.
 
