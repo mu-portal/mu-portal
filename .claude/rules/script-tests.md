@@ -2,6 +2,7 @@
 paths:
   - "**/test_*.py"
   - "scripts/**"
+  - "docs/**/*.py"
 ---
 
 # Scripts and their tests

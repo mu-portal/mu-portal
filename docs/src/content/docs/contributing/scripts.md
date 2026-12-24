@@ -40,9 +40,9 @@ Start a new script with these lines. The block between the two marks is the [inl
 
 CI runs the first two on each pull request.
 
-`mise.toml` pins Python, `uv` and pytest, and `mise` installs pytest with `uv`. So you install nothing by hand, and Renovate updates each pin. The file `pytest.toml` holds the settings of pytest. If you put tests into a new directory, add it to `testpaths` there. Then add it to a task that CI runs.
+`mise.toml` pins Python, `uv` and pytest, and `mise` installs pytest with `uv`. So you install nothing by hand, and Renovate updates each pin. The file `pytest.toml` holds the settings of pytest. If you put tests into a new directory, add it to `testpaths` there. If a test imports a script of that directory, add the directory to `pythonpath` too. Then add it to a task that CI runs.
 
-The skill `tracking-audit` is an exception. Its tests use `unittest`, and `mise run test:audit` runs them. Do not copy that form into a new test.
+The scripts of the project skills in `.agents/skills/` are an exception, because their tests still use `unittest`. If you change such a test, keep its form. Do not copy that form into a test of another script. The task `mise run test:audit` runs the tests of the skill `tracking-audit`.
 
 ## Write a test
 
@@ -59,7 +59,7 @@ These rules hold for both:
 - Use the fixtures of pytest and no code of your own: `tmp_path` for files, `monkeypatch` for variables and functions, and `capsys` for the output.
 - A test uses no network, no login and no file of the person who runs it.
 - A test does not sleep. It waits for the event that it needs, such as the end of a program.
-- If other programs use the exit status of the script, one test runs the script as a program and checks the status.
+- If other programs use the exit status of the script, one test runs the script as a program and checks the status. A script that stops with a Python error also ends with the status 1, so check the message too.
 
 ### Stand-ins for programs
 
@@ -71,11 +71,16 @@ gh.write_text("#!/bin/sh\necho '[]'\n")
 gh.chmod(0o755)
 script = subprocess.run(
     [sys.executable, rust_check.__file__],
-    env={"PATH": f"{tmp_path}:/usr/bin:/bin"},
+    env={
+        "PATH": f"{tmp_path}:/usr/bin:/bin",
+        "GITHUB_REPOSITORY": "owner/name",
+        "RELEASE_COMMIT": "c0",
+    },
     capture_output=True,
     text=True,
 )
-assert script.returncode == 1, script.stderr
+assert script.returncode == 1
+assert "None of the last" in script.stderr
 ```
 
 To check how the script called a program, let the stand-in write its arguments and its environment to a file as JSON. Then the test reads each value by its name.

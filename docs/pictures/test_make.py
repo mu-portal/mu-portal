@@ -57,8 +57,8 @@ else:
         print("{LINK}")
 """
 
-# A `mu` whose `join` ends with an error before it reads the link.
-MU_WITH_A_FAILED_JOIN = 'if args[:1] == ["join"]:\n    sys.exit(3)\n' + MU
+# A `mu` whose `join` asks for the link and then ends with an error.
+MU_WITH_A_FAILED_JOIN = MU.replace("record(link=input())", "sys.exit(3)")
 
 # It writes each file that the tape names. Then a bash runs each line that the tape types to load
 # a file or to start `mu`, as the shell of a tape does.
@@ -76,8 +76,12 @@ record()
 Path(args[-1]).write_text("joined")
 """
 
-# The Python of a stand-in, or the system under it, can add these variables.
+# The Python of a stand-in, or the system under it, can add these variables or change them. So no
+# test can tell if the runner passed one of them.
 ADDED = {"LC_CTYPE", "__CF_USER_TEXT_ENCODING"}
+
+# The seconds that the task gets. It needs a few.
+LIMIT = 60
 
 
 @dataclass(frozen=True)
@@ -106,7 +110,7 @@ class Run:
 
     @property
     def names(self) -> set[str]:
-        """The names of the variables that the run got."""
+        """The names of the variables that the run got from the runner."""
         return self.env.keys() - ADDED
 
     def flag(self, name: str) -> str:
@@ -156,6 +160,7 @@ class Task:
             },
             capture_output=True,
             text=True,
+            timeout=LIMIT,
         )
 
     def runs_file(self, program: str) -> Path:
@@ -177,8 +182,11 @@ def task(tmp_path_factory: pytest.TempPathFactory) -> Task:
 
 @pytest.fixture(scope="module")
 def servers(task: Task) -> dict[Path, Run]:
-    """The `mu server` of each recording."""
-    return {run.recording: run for run in task.runs("mu") if run.verb == "server"}
+    """The one `mu server` of each recording."""
+    runs = [run for run in task.runs("mu") if run.verb == "server"]
+    servers = {run.recording: run for run in runs}
+    assert len(servers) == len(runs)
+    return servers
 
 
 def test_each_mu_gets_only_the_variables_of_the_runner(task: Task) -> None:
@@ -266,6 +274,7 @@ def test_the_docs_get_the_files(task: Task, file: str) -> None:
 
 
 def test_no_file_is_copied_after_a_mu_of_the_device_failed(tmp_path: Path) -> None:
+    assert MU_WITH_A_FAILED_JOIN != MU
     task = Task(tmp_path, mu=MU_WITH_A_FAILED_JOIN)
     errors = task.result.stderr
     assert task.result.returncode == 1, errors

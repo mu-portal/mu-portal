@@ -239,7 +239,7 @@ The program that makes the pictures of the site came to `main` while this change
 - `mise.toml` pins pytest as `pypi:pytest`. mise installs it with `uv` and the pinned Python, and Renovate reads the pin. `pytest.toml` holds the settings.
 - The page `contributing/scripts.md` says how to write a script and its test. `.claude/rules/script-tests.md`, the context in `openspec/config.yaml` and the page on the build point to it.
 
-The tests of the skill `tracking-audit` keep `unittest`, because a requirement of this repository names that command, and this change does not touch the skill.
+The tests of the project skills `tracking-audit` and `brand-compliance` keep `unittest` in this change. A requirement of this repository names the command for the first one. Issue #821 moves both to pytest.
 
 The alternatives were an exception to the list, which the requirement "One list of paths has no exceptions" forbids, and `unittest`, which has no fixtures and no parameters for a test.
 

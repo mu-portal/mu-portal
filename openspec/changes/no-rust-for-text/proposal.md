@@ -32,7 +32,7 @@ Choices that the owner notices in use:
 | The page of a new spike | Source names the crate and the commands, and no issue and no pull request. The nine old pages stay as they are |
 | The settings of Changie | Only a review checks them |
 | The instructions for CodeRabbit | The owner adds them in the web editor of the settings. The YAML of the settings does not take them. Then the agent makes sure that the save changed nothing else |
-| A new test of a Python script | It uses pytest, which `mise.toml` pins and `mise` installs. The tests of the skill `tracking-audit` keep `unittest` |
+| A new test of a Python script | It uses pytest, which `mise.toml` pins and `mise` installs. The tests of the project skills keep `unittest` until issue #821 |
 | Text files that still run Rust | `LICENSE`, `openspec/config.yaml` and each other file outside the list |
 | Untested | The new filter on a push to `main`, until the first merges after this change |
 

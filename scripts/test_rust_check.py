@@ -122,8 +122,13 @@ def test_an_incomplete_list_of_checks(monkeypatch: pytest.MonkeyPatch, refuses: 
     refuses("did not list each check of the commit c0")
 
 
-@pytest.mark.parametrize(("result", "status"), [("success", 0), ("failure", 1)])
-def test_the_exit_status_of_the_script(tmp_path: Path, result: str, status: int) -> None:
+@pytest.mark.parametrize(
+    ("result", "status", "message"),
+    [("success", 0, "passed for the commit c0"), ("failure", 1, "commit c0 did not pass")],
+)
+def test_the_exit_status_of_the_script(
+    tmp_path: Path, result: str, status: int, message: str
+) -> None:
     gh = tmp_path / "gh"
     gh.write_text(GH.replace("RESULT", result))
     gh.chmod(0o755)
@@ -138,6 +143,7 @@ def test_the_exit_status_of_the_script(tmp_path: Path, result: str, status: int)
         text=True,
     )
     assert script.returncode == status, script.stderr
+    assert message in script.stderr
 
 
 def test_no_checked_commit(github: GitHub, refuses: Refuses) -> None:
