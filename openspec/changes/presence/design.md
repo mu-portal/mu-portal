@@ -133,13 +133,13 @@ For each world, the core keeps one entry for each set of streams that a counted 
 
 Looking happens when a line comes, when the visible panes change, when the window gets the focus, when a use comes, and when the rules change. If the rules allow it, the core takes each visible pane and each entry whose streams that pane shows. `route` of `crates/mu-model/src/state.rs` decides which pane shows a set of streams. For a tab of a stream, the stream must be in the set. A tab of persons shows no entry. Each of these entries then has no unseen event.
 
-The position of a stream of a seen entry is the lowest first unseen number of all entries with this stream, minus 1. With no unseen event, it is the highest last number of these entries. The core does not report the number 0. So a position never passes an unseen line that another output of this client shows. The core reports a position only if it went up.
+The position of a stream of a seen entry is the lowest first unseen number of all entries with this stream, minus 1. With no unseen event, it is the highest last number of these entries. The core does not report the number 0. The core computes these positions again when the positions of the person come, also when no pane counts at that moment. The line that held a position back can be one that another client showed. So a position never passes an unseen line that another output of this client shows. The core reports a position only if it went up.
 
 The core keeps the last positions of the person with the id of their journal. The stream of the presence and the stream of the events do not wait for each other. So the positions can come before the journal, or between two lines of the load. The core uses them for the journal with the same id only, at three times: when they come, when the event stream gives the id of a journal, and when a line comes. A line that a position covers never counts as unseen. A position that is lower than the last event of an entry removes only the numbers up to it. So the first unseen event is always a real one, and the reported position is as high as it can be.
 
 When the event stream gives another journal id, the core drops each entry, each position that it reported and each visit. So the next report starts from nothing, and lower numbers count again. A Reset with the same id keeps them. If the journal is an old copy, the core drops each entry, each reported position and each position of the person past its end. The new positions of the person come on another stream, so without this an old one could cover a new line.
 
-When a world leaves the list of the worlds, the core drops its entries and the positions that it reported for it. Another world can get the id through a rename, and an old position would then hide unread lines of that world on each device. If the world had news, it keeps the mark until the next visit.
+When a world leaves the list of the worlds, the core drops its entries and the positions that it reported for it. Another world can get the id through a rename, and an old position would then hide unread lines of that world on each device. If the world had news, it keeps the mark until the next visit, because the core no longer knows which lines gave it.
 
 If the clock of the client goes back, the core sets a last use that is in the future to the new time. So the idle time still ends.
 
@@ -314,6 +314,9 @@ The server and each client must have the same build, as with each change of the 
 - A client on the host that attaches and leaves again while `mu device forget` waits for the answer. Its record goes, and the next use makes a new one. The positions of the person stay.
 - A line that comes between a scroll key and the end of the next frame. It counts as seen, because the core learns of the visible panes after each frame.
 - A pane of two rows with a title and a prompt. It has no row for a line, and its lines count as seen, because the prompt is its newest row.
+- A world that leaves the list with the mark and comes back. It keeps the mark until the next visit, also after the person read its lines on another client, and after another journal.
+- A device file that the server cannot read while it runs. `WatchPresence` then leaves out the records of the paired devices, because the file holds their names.
+- A client that reports its current world while a rename of that world runs. Its record has no current world until its next report.
 - A new configuration that adds a stream to a visible output. The older lines of that stream count as seen, although the pane does not hold them.
 - Two running servers with copies of one data directory. Each one writes its own file.
 - A copy of the journal without the file `.presence`. The marks start again.
