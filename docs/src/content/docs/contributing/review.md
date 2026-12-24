@@ -133,7 +133,7 @@ Two texts tell CodeRabbit what to report, and what not to report, in some files.
 
 The texts are in the folder `.coderabbit/instructions/`. The YAML view of the web settings and the CodeRabbit MCP server do not take path instructions. Each file starts with its `id`, its `name` and its `paths`. If one file has a wrong or unknown field, CodeRabbit stops the review and reports the error in a check of the pull request.
 
-For a pull request from a branch of the repository, CodeRabbit reads the files of that branch. For a pull request from a fork, it reads the files of `main`.
+The configuration source of CodeRabbit is Auto, the default. So CodeRabbit reads the files of the pull request branch if that branch is in this repository and its author has write access. For any other pull request, such as one from a fork, it reads the files of the target branch.
 
 ### Risk instructions
 

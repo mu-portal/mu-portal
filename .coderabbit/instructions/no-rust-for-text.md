@@ -9,9 +9,9 @@ paths:
 Apply the part "Changes that skip the Rust check" of `docs/src/content/docs/contributing/build.md`. Flag a change that does one of these things:
 
 - It adds an exception to `skippedPaths`, or changes one of the three copies of the list and not the others.
-- It adds a job, a step or a workflow that compiles Rust for a change of only `skippedPaths`.
+- It adds a job, a step, a workflow or a trigger path that starts a Rust build for a change of only `skippedPaths`.
 - It lets the job `affected` skip the job `rust` for an answer that is missing or uncertain.
 - It gives the filter step an input `base` or `ref`, or a condition that leaves out a push to `main`.
 - It lets a later push to `main` cancel or replace the run of an earlier commit.
 
-Do not ask to run the Rust check for a change of text to be safe. Do not flag the workflows of a release, which build for a tag or for a change of the release files.
+Do not ask to run the Rust check for a change of text to be safe. Do not flag a trigger that starts a release workflow for a tag or for a change of the release files.
