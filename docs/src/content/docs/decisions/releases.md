@@ -1,6 +1,6 @@
 ---
 title: Releases
-description: dist publishes each release of mu for three platforms, with a signature for macOS and a proof of origin for each file.
+description: dist publishes each release of mu for three platforms, with a signature for macOS, a proof of origin for each file and an update of the Homebrew cask.
 sidebar:
   order: 38
 ---
@@ -43,6 +43,14 @@ The proofs of origin have two forms. A second job signs each archive, package an
 
 Each binary runs on its own platform before the release goes out. On macOS, the check first makes sure that the signature, the answer of Apple and the package are right. A check refuses a final version from a commit that is not on `main` or that did not pass its checks. The page [Changelog and versions](/contributing/changelog/) gives the steps.
 
+After the release is out, the workflow updates the cask in the Homebrew tap of the project. A cask is a file that tells Homebrew which archive to load and which program to link. Three jobs do this:
+
+1. The first job writes the new version and the new checksums into the cask.
+2. The second job installs that cask on macOS and on Linux, and runs the installed `mu`.
+3. The third job pushes the cask to the tap. It uses a GitHub App that can write to the tap only.
+
+A final version changes the branch `main` of the tap, which the users get. A test version changes only the branch `test`. For mise, a release needs no extra step, because mise finds the right archive by its name.
+
 ## Reason
 
 `dist` is made for Rust programs. It reads the packages and the version from Cargo, and it builds the archives, the checksums and the release. A workflow of our own would repeat that work.
@@ -71,6 +79,16 @@ A single program cannot hold the answer of Apple, so macOS asks Apple online at 
 
 The two proofs of origin serve different users. The attestation needs the GitHub CLI and asks GitHub. The Sigstore file works with an open tool and with a copy of the release in another place. A dry run makes no attestation, because the check of an attestation can pass for each workflow of the repository.
 
+Homebrew has two forms for a program: a formula, which builds it, and a cask, which installs a finished one. A release has finished programs with a signature, so the cask is the form that fits. `dist` can write a formula only. The cask lives in the tap and nowhere else, so there is no second copy that can differ.
+
+The update of the cask uses the tool of Homebrew. The job compares its checksums with the files that the run checked. So a file that somebody replaced on the release page does not reach the users of Homebrew.
+
+A cask can be right in its text and still not install. So a person gets it only after it worked on two systems. The macOS run uses a machine of GitHub, because those machines have Homebrew. If none is free, only the tap waits, because the release is out already.
+
+The push needs a right to another repository. A token of a person can do more than that, and it ends with the account or on a fixed day. The token of the app is good for one repository and for one hour at most. The job with the key of the app starts no `mu`, no Homebrew and no package, so code from there cannot read the key.
+
+A test version takes the same way as a final one, but to another branch. So each step has a proof before the first user depends on it.
+
 The licenses of the bundled code ask for their texts beside the program. Some crates also bring a notice about code that they took from another project. The tool that collects the texts leaves such a notice out. So the file holds the text for each license, and then each license file and notice that a crate brings. The SBOM lets a user see whether a release holds a crate with a known security problem.
 
 ## Limits
@@ -83,6 +101,9 @@ The licenses of the bundled code ask for their texts beside the program. Some cr
 - A signature and a proof name the origin of a file. They do not say that the code is good.
 - A proof does not show that a file was published, because the workflow makes it before the last checks. It also stays good for a test version that another one with the same tag replaced.
 - The Linux programs have a proof of origin, but no signature that the system checks by itself.
+- A person who can push a version tag can also read the key of the app for the tap. The same rule for the tags protects it.
+- The workflow installs the cask on macOS and on Linux with x86-64. For Linux on arm64, it compares the checksum only.
+- Homebrew also has a mail tool with the command `mu`. With both, the user chooses which one the command starts.
 - The signing needs Apple, and the proofs need Sigstore and GitHub. If one of them does not answer, the release stops and publishes nothing.
 - The records of Sigstore are public and stay forever. They name the repository, the workflow and the branch or tag, also for a dry run.
 - The SBOM lists crates only. It does not name the standard library of Rust or the C library of the Linux programs. The file with the license texts names them.
@@ -91,6 +112,8 @@ The licenses of the bundled code ask for their texts beside the program. Some cr
 ## Consequences
 
 - The names of the archives are fixed. Links and install tools depend on them.
+- The cask depends on the names of the archives and of the directory in them. If a name changes, the cask in the tap needs the same change.
+- If the update of the tap fails, the release stays, and the users of Homebrew keep the version before until the jobs pass.
 - The generated workflow does not follow the rule that each step runs a task of `mise.toml`. A check compares it with its settings instead.
 - A crate with a license that the project does not accept stops a release. The check of a pull request finds it first.
 - A crate with no license in its SBOM entry, or with no license text, stops a release too. A pull request that updates only the crates starts no dry run, so the next dry run or release finds it.

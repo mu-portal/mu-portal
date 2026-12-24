@@ -103,7 +103,7 @@ A test version comes from a branch that never merges. So `main` keeps its versio
 6. Commit the files, and push the branch.
 7. Tag the commit and push the tag: `git tag -a v<version>-rc.1 -m "v<version>-rc.1"`, then `git push origin v<version>-rc.1`
 
-The pushed tag starts the release. The hook before a push runs `mise run check` on the branch. CI does not run there, unless you open a pull request for it. Do not merge that pull request.
+The pushed tag starts the release. After it is out, the version also goes to the branch `test` of the Homebrew tap, which no user gets. The hook before a push runs `mise run check` on the branch. CI does not run there, unless you open a pull request for it. Do not merge that pull request.
 
 If a test version is wrong, correct the cause on `main` first. Then make the next test version, such as `-rc.2`, on a new branch. To use the same tag again, first make sure that no run of the workflow `release.yml` for this tag still runs. Cancel one that does, because it can publish its archives under the new tag. Then delete the release and its tag:
 
@@ -114,7 +114,7 @@ git tag -d v<version>-rc.1
 
 ## Make a final version
 
-Before the first final version, make a test version with a signature, and install its package on a Mac. The page [The signature of a release](/contributing/release-signing/) tells how to set up the certificates. Then the owner turns on immutable releases. From then on, nobody can change a published release or use its tag again.
+Before the first final version, make a test version with a signature, and install its package on a Mac. The page [The signature of a release](/contributing/release-signing/) tells how to set up the certificates, and the page [The Homebrew tap](/contributing/release-tap/) how to set up the tap. Then the owner turns on immutable releases. From then on, nobody can change a published release or use its tag again.
 
 1. Collect the notes into one version file: `changie batch v<version>`
 2. Write `CHANGELOG.md` and the version in `Cargo.toml`: `changie merge`
@@ -123,6 +123,7 @@ Before the first final version, make a test version with a signature, and instal
 5. Wait until the check `ci-ok` of the merge commit passes. The job `rust` must also pass on the newest commit of `main` that ran it, as the part [What stops a release](#what-stops-a-release) tells.
 6. Tag the merge commit `v<version>`, and push the tag. The pushed tag starts the release.
 7. In a new pull request, set the version of the next release in `Cargo.toml`, and run `cargo update --workspace`.
+8. After the first final version only: install `mu` with Homebrew and with mise by the page [Install](/start/install/). If both work, remove the note about the test versions from that page.
 
 `changie merge` always writes the newest released version to `Cargo.toml`. If you run it between two releases, for example after a fix in a version file, set the version in `Cargo.toml` back before you commit.
 
@@ -158,6 +159,26 @@ These things also stop a release:
 
 If one of these checks fails, nothing goes out. If Apple, Sigstore or GitHub did not answer, start the failed jobs of the run again.
 
+## The update of the Homebrew tap
+
+After a release is on GitHub, three more jobs run, one after the other:
+
+| Job | What it does |
+|---|---|
+| `cask` | Writes the version and the checksums into the cask of the tap, and compares them with the files of the run |
+| `install` | Installs the cask with Homebrew on macOS and on Linux, and compares the version of the installed `mu` |
+| `push` | Pushes the cask to the tap: a final version to `main`, a test version to `test` |
+
+If one of them fails, the release stays as it is, and the users of Homebrew keep the version before. Correct the cause, then start the failed jobs again:
+
+```sh
+gh run rerun <run id> --failed
+```
+
+The jobs can run again as often as you need. If the tap has the cask already, `push` changes nothing. It refuses a final version that is older than the one on `main`.
+
+If the cause is in a file of this repository, a new run of the same tag still uses the old file. Then correct the file on `main`, and the next release updates the tap. If the users cannot wait, commit the version and the checksums to `main` of the tap by hand.
+
 ## Change the release workflow
 
 `dist` writes the file `.github/workflows/release.yml`. Do not edit it by hand. Its settings are in `dist-workspace.toml` and `crates/mu-cli/dist.toml`. After you change one of them, write the workflow again, and commit all the files together:
@@ -166,7 +187,7 @@ If one of these checks fails, nothing goes out. If Apple, Sigstore or GitHub did
 mise run release:generate
 ```
 
-That workflow calls `.github/workflows/release-build.yml`, which builds, signs and proves the files. The project wrote this one, so you edit it by hand. Each command in it is a task of `mise.toml`, and the other steps are actions of GitHub. The directory `packaging/` holds the settings of the license texts, of the SBOM and of the package.
+That workflow calls `.github/workflows/release-build.yml`, which builds, signs and proves the files. It also calls `.github/workflows/release-tap.yml`, which updates the tap. The project wrote these two, so you edit them by hand. Each command in them is a task of `mise.toml`, and the other steps are actions of GitHub. The directory `packaging/` holds the settings of the license texts, of the SBOM and of the package.
 
 The task `lint:release` compares the generated workflow with the settings. The hook before a commit runs it, and so does CI.
 
