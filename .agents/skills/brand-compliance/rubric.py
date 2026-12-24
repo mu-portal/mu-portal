@@ -83,6 +83,9 @@ def prose_lines(text: str, mdx: bool) -> list[tuple[int, str]]:
     if mdx:
         lines = ["" if MDX_SKIP.search(ln) else ln for ln in lines]
     md = MarkdownIt("commonmark").enable("table")
+    if mdx:
+        # MDX has no indented code block: indented text inside a component is prose.
+        md.disable("code")
     out = []
     for tok in md.parse("\n".join(lines)):
         if tok.type != "inline" or not tok.map:

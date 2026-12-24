@@ -46,7 +46,7 @@ Alternative: `target/local/mu` on each page, as the first-run guide does now. It
 - `Shot.astro`: a still, through the image service of Astro, with a caption.
 - `Beat.astro`: one claim. The text is on one side and the picture on the other, and on a narrow screen the picture is below the text.
 
-The cards, the tabs and the badges are components of Starlight. One style file in `docs/src/styles/` makes the hero short, because the hero has no picture. The configuration names it in `customCss` beside `brand.css`.
+The cards, the tabs and the badges are components of Starlight. One style file in `docs/src/styles/` makes the hero short, because the hero has no picture. The home page imports it. So the style does not reach the hero of another page, such as the page for an address that does not exist.
 
 Alternative: plain Markdown with images. It cannot hold a video with two sources and the rule for less motion.
 
@@ -71,6 +71,7 @@ The page [Build and test](../../../docs/src/content/docs/contributing/build.md) 
 | Rule | Enforced by |
 |---|---|
 | The home page holds the picture of the hero, with alt text, below the hero | The test "the home page shows the picture of the hero" in `docs/brand/test/site.test.mjs` |
+| The files of the recording on the home page are in the built site | The test "the recording of the home page is built" in `docs/brand/test/site.test.mjs`. The link plugin does not read the address of a video |
 | The hero holds a headline and a tagline | Review alone. Only a test of the text of a page could decide it |
 | The link `#get-mu` of the hero leads to a part of the page | The build of the site, because the link plugin also checks the part of a page that a link names |
 | A link inside the site leads to a page | The build of the site, in `mise run docs:check` and in the job `docs` of CI |

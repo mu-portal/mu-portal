@@ -204,6 +204,10 @@ class Name(unittest.TestCase):
     def test_prose_in_an_mdx_page_counts(self) -> None:
         self.assertEqual(self.name_row("architecture/a.mdx", "import X from './x.astro'\n\nThe Mu Portal server.\n")[0], "fail")
 
+    def test_indented_prose_in_an_mdx_page_counts(self) -> None:
+        text = "import X from './x.astro'\n\n<X>\n\tThe Mu Portal server.\n</X>\n"
+        self.assertEqual(self.name_row("architecture/a.mdx", text)[0], "fail")
+
 
 class RealTree(unittest.TestCase):
     def test_the_real_check_passes_and_changes_nothing(self) -> None:
