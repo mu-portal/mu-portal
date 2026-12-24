@@ -227,6 +227,13 @@
         "rusqlite"
       ],
       "allowedVersions": "<0.44.0"
+    },
+    {
+      "description": "No job of CI runs VHS, so no check tests a new release of it. A person looks at the update before it merges",
+      "matchPackageNames": [
+        "charmbracelet/vhs"
+      ],
+      "automerge": false
     }
   ]
 }

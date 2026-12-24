@@ -118,7 +118,13 @@ mise run docs:pictures
 
 The task builds `mu`, and mise installs VHS for it. The machine must have `ffmpeg`. Nobody tested the task on Linux, so run it on macOS.
 
-For each tape, the task starts a made-up game and a `mu server` of its own. Each `mu` of a run gets a temporary home directory, and its own socket, configuration and journal. So a run never reaches your server or your configuration.
+For each tape, the task starts a made-up game and a `mu server` of its own. No program of a run gets your environment. The server, the client, VHS and the shell of the tape get a temporary home directory. The server also gets its own socket, configuration and journal, and it keeps its secrets in memory. So a run does not reach your server, your configuration or your Keychain.
+
+After a tape, the task makes sure that the client of the run started, that no client ended with an error and that each game got a connection. If one of these is not true, the task copies no file and prints the folder that holds the logs. To keep the files of a good run too, add `--keep`:
+
+```sh
+mise run docs:pictures -- --keep
+```
 
 | Folder | Holds |
 |---|---|
@@ -130,7 +136,7 @@ If the look of the client or the text of a scene changes, run the task and commi
 
 The runner holds a size limit for a recording. If a file is larger, the task stops and names the file.
 
-To add a picture, put its tape into `docs/pictures/tapes/`. Then add the name of the tape and its stills to the list `RECORDINGS` in `make.py`.
+To add a picture, put its tape into `docs/pictures/tapes/`. Then add the name of the tape and its stills to the list `RECORDINGS` in `make.py`. In a tape, type `mu` as a plain command. A child shell, such as `bash -c`, does not find `mu`.
 
 ## The sidebar
 

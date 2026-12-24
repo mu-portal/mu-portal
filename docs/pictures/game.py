@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
 """A made-up game for the pictures of the site.
 
-It serves each game of `scenes.json` on a free port of 127.0.0.1. On each connection, it
-sends the banner. When the go file exists, it sends the room and then the timed lines.
-It answers a typed pose, a say, a page and `look`, so that a tape can type as a player does.
+It serves each game that the arguments name, each on a free port of 127.0.0.1. The scenes
+come from `scenes.json`. On each connection, it sends the banner. When the go file exists, it
+sends the room and then the timed lines. It answers a typed pose, a say, a page and `look`, so
+that a tape can type as a player does. It removes each telnet command from the input.
 
-In a line of `scenes.json`, `<1;36>` starts the terminal colors 1 and 36, and `</>` ends them.
+In `scenes.json`, a timed line is a pair: the seconds to wait after the line before it, and
+the text. In a text, `<1;36>` starts the terminal styles 1 and 36, and `</>` ends them.
 
 Usage: game.py <scenes.json> <go file> <game>...
 
@@ -20,6 +22,9 @@ import re
 import sys
 
 ESCAPE = "\x1b["
+
+# A telnet command: a subnegotiation, an option with its code, or one command byte.
+TELNET = re.compile(rb"\xff\xfa.*?\xff\xf0|\xff[\xfb-\xfe].|\xff[\xf0-\xf9]", re.S)
 
 
 def colored(line):
@@ -70,9 +75,8 @@ async def serve(name, scene, player, go_file, reader, writer):
             data = await reader.readline()
             if not data:
                 break
-            text = data.decode("utf-8", "replace").strip()
-            # A line that starts with the byte 255 is a telnet command, and the game has no answer.
-            if not text or text.startswith("\xff"):
+            text = TELNET.sub(b"", data).decode("utf-8", "replace").strip()
+            if not text:
                 continue
             for line in answer(scene, player, text):
                 await out(line)
@@ -83,12 +87,25 @@ async def serve(name, scene, player, go_file, reader, writer):
         writer.close()
 
 
+def check(name, scene):
+    """Ends the program if a part of the scene has a wrong type."""
+    texts = scene["banner"] + scene["room"] + [text for _, text in scene["timed"]]
+    delays = [delay for delay, _ in scene["timed"]]
+    if not all(isinstance(text, str) for text in texts) or not all(
+        isinstance(delay, (int, float)) for delay in delays
+    ):
+        sys.exit(
+            "game.py: the scene of " + name + " needs a text for each line and a number for each wait"
+        )
+
+
 async def main(scenes_file, go_file, names):
     with open(scenes_file, encoding="utf-8") as file:
         scenes = json.load(file)
     servers = []
     for name in names:
         scene = scenes["games"][name]
+        check(name, scene)
 
         def handler(reader, writer, name=name, scene=scene):
             return serve(name, scene, scenes["player"], go_file, reader, writer)
