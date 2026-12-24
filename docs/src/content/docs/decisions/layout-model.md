@@ -55,6 +55,8 @@ Clients that players like, such as BeipMU and Mudlet, let the player arrange the
 
 The plan is the source of truth, and not the tree, for one reason: the lines of the player stay as the player wrote them. A model that stores the tree and writes sentences from it writes the whole file again after each drag.
 
+The scroll keys have a pane of their own, because the keys that you type always go to an editor. An output pane never has the focus, so the focus cannot tell which pane PageUp scrolls. The pane of the world has the scroll keys by default, because most players read that pane. In a stack, the scroll keys move the output in front, because a scroll of a hidden output changes nothing that you see. The mouse wheel needs no such choice, because the pointer already names a pane.
+
 ## Consequences
 
 - The order of the lines decides the shape. The same lines in another order can give another screen. Each listing shows the number of each line, and `mu layout plan-show` prints a picture beside the lines.
