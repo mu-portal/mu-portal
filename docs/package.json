@@ -10,7 +10,10 @@
     "brand:build": "node brand/build.mjs",
     "brand:check": "node brand/check.mjs",
     "brand:test": "node --test brand/test/",
-    "diagrams:test": "node --test diagrams/test/"
+    "diagrams:test": "node --test diagrams/test/",
+    "keys:build": "node keys/tables.mjs build",
+    "keys:check": "node keys/tables.mjs check",
+    "keys:test": "node --test keys/test/"
   },
   "dependencies": {
     "@astrojs/react": "^7.1.9",
@@ -26,6 +29,7 @@
     "color-name": "2.1.1",
     "opentype.js": "2.0.2",
     "sharp-ico": "0.1.5",
+    "smol-toml": "1.9.1",
     "starlight-links-validator": "0.27.2"
   }
 }

@@ -37,9 +37,14 @@ context: |
   assumptions and its requirements. No test proves the behavior of Rust, Cargo or
   another tool. No test checks the tests themselves: that a test exists, that it
   is ignored or marked, that its fixtures exist, or that it fails in some setup,
-  such as a host with no Docker engine. No test reads the prose of a
-  documentation page. Review alone covers these. A scenario states what a file
-  of the repository holds, or what the `mu` binary does.
+  such as a host with no Docker engine. No Rust test reads a file under a
+  skipped path, such as a page, a note or a spec, as the part "What the tests
+  cover" of the page contributing/build states. Review alone covers these. A
+  script of the project is Python, and pytest runs its tests, as the page
+  contributing/scripts states. One of them runs with
+  `mise exec -- pytest <file>::<test>`. A
+  scenario states what a file of the configuration or the code holds, or what
+  the `mu` binary does.
 
   Rust code: the `rust-best-practices` skill is the standard for writing and
   reviewing Rust. Load it before a task changes Rust code.
@@ -74,9 +79,10 @@ rules:
   specs:
     - Write each scenario so that a test on the built binary or on another
       observable output can decide it
-    - If only a test of a test, of a documentation page or of a tool that the
-      project does not own could decide a scenario, state in the design that
-      review alone enforces it
+    - Write no requirement and no scenario about the text of a document, such as
+      a page, a note or a spec. Its review covers the text
+    - If only a test of a test or of a tool that the project does not own could
+      decide a scenario, state in the design that review alone enforces it
   design:
     - For each rule, state what enforces it - a test, a CI step or review alone
     - For each fact about a third-party tool that is not checked against its
@@ -98,8 +104,9 @@ rules:
   tasks:
     - End each task with a check that starts with "Make sure that"
     - Name the test for each spec scenario, or say that review alone covers it
-    - Add no task that writes a test of a test, a test fixture, a documentation
-      page or a tool that the project does not own
+    - Add no task that writes a test whose subject is another test, a test
+      fixture, the text of a document, or a tool that the project does not own.
+      The skipped paths in `hk.pkl` name the files that no Rust test opens
     - If the change adds, renames or removes a client command or a `mu` verb,
       or adds a noun, a verb or a concept that a player meets, add a task that
       updates the dictionary of the commands in code, the command reference,

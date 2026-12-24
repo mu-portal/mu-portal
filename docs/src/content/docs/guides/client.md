@@ -783,6 +783,8 @@ A table also lists each step of the mouse wheel that its context binds, as `whee
 
 The keys of the panes, which `[keys]` changes:
 
+<!-- default keys: keys -->
+
 | Key | Entry |
 |---|---|
 | `ctrl+c` | `client-quit` |
@@ -790,6 +792,8 @@ The keys of the panes, which `[keys]` changes:
 | `f1` | `help-toggle` |
 | `ctrl+shift+p` | `commands-toggle` |
 | `esc` | `alert-dismiss` |
+| `alt+e` | `editor-next` |
+| `alt+l` | `arrange-start` |
 | `enter` | `editor-send` |
 | `ctrl+m` | `editor-send` |
 | `alt+enter` | `editor-send-lines` |
@@ -811,8 +815,6 @@ The keys of the panes, which `[keys]` changes:
 | `ctrl+f` | `search-open` |
 | `pageup` | `scroll-page-up` |
 | `pagedown` | `scroll-page-down` |
-| `alt+home` | `scroll-top` |
-| `alt+end` | `scroll-bottom` |
 | `alt+right` | `world-next` |
 | `alt+down` | `world-next` |
 | `alt+left` | `world-prev` |
@@ -826,8 +828,10 @@ The keys of the panes, which `[keys]` changes:
 | `alt+7` | `world-switch-7` |
 | `alt+8` | `world-switch-8` |
 | `alt+9` | `world-switch-9` |
-| `alt+e` | `editor-next` |
-| `alt+l` | `arrange-start` |
+| `alt+home` | `scroll-top` |
+| `alt+end` | `scroll-bottom` |
+| `wheel-up` | `scroll-up` |
+| `wheel-down` | `scroll-down` |
 | `ctrl+g` | `leader-start` |
 | `leader w n` | `world-next` |
 | `leader w p` | `world-prev` |
@@ -846,14 +850,17 @@ The keys of the panes, which `[keys]` changes:
 | `leader s q` | `search-quote-open` |
 | `leader h` | `help-toggle` |
 | `leader c` | `commands-toggle` |
-| `wheel-up` | `scroll-up` |
-| `wheel-down` | `scroll-down` |
+
+<!-- end of default keys -->
 
 The keys of a modal, which `[keys.modal]` changes:
+
+<!-- default keys: keys.modal -->
 
 | Key | Entry |
 |---|---|
 | `esc` | `modal-close` |
+| `f1` | `help-toggle` |
 | `up` | `modal-up` |
 | `down` | `modal-down` |
 | `pageup` | `modal-page-up` |
@@ -862,6 +869,9 @@ The keys of a modal, which `[keys.modal]` changes:
 | `end` | `modal-bottom` |
 | `enter` | `modal-run` |
 | `backspace` | `modal-erase` |
+| `ctrl+c` | `client-quit` |
+| `ctrl+d` | `client-quit` |
+| `ctrl+shift+p` | `commands-toggle` |
 | `tab` | `search-kind-next` |
 | `ctrl+p` | `search-older` |
 | `ctrl+n` | `search-newer` |
@@ -869,14 +879,14 @@ The keys of a modal, which `[keys.modal]` changes:
 | `ctrl+r` | `search-range` |
 | `alt+enter` | `search-quote-preview` |
 | `ctrl+enter` | `search-quote-preview` |
-| `f1` | `help-toggle` |
-| `ctrl+shift+p` | `commands-toggle` |
-| `ctrl+c` | `client-quit` |
-| `ctrl+d` | `client-quit` |
 | `wheel-up` | `modal-up` |
 | `wheel-down` | `modal-down` |
 
+<!-- end of default keys -->
+
 The keys of the completion menu, which `[keys.completion]` changes:
+
+<!-- default keys: keys.completion -->
 
 | Key | Entry |
 |---|---|
@@ -891,7 +901,11 @@ The keys of the completion menu, which `[keys.completion]` changes:
 | `wheel-up` | `modal-up` |
 | `wheel-down` | `modal-down` |
 
+<!-- end of default keys -->
+
 The keys of arrange mode, which `[keys.arrange]` changes. No step of the mouse wheel has a binding:
+
+<!-- default keys: keys.arrange -->
 
 | Key | Entry |
 |---|---|
@@ -905,6 +919,14 @@ The keys of arrange mode, which `[keys.arrange]` changes. No step of the mouse w
 | `down` | `arrange-below` |
 | `up` | `arrange-above` |
 | `right` | `arrange-right` |
+| `=` | `arrange-stack` |
+| `>` | `arrange-grow` |
+| `<` | `arrange-shrink` |
+| `-` | `arrange-hide` |
+| `plus` | `arrange-add` |
+| `,` | `arrange-rename` |
+| `period` | `arrange-show` |
+| `w` | `arrange-save-as` |
 | `a` | `arrange-pick-1` |
 | `b` | `arrange-pick-2` |
 | `c` | `arrange-pick-3` |
@@ -926,17 +948,11 @@ The keys of arrange mode, which `[keys.arrange]` changes. No step of the mouse w
 | `x` | `arrange-pick-19` |
 | `y` | `arrange-pick-20` |
 | `z` | `arrange-pick-21` |
-| `=` | `arrange-stack` |
-| `>` | `arrange-grow` |
-| `<` | `arrange-shrink` |
-| `-` | `arrange-hide` |
-| `,` | `arrange-rename` |
-| `period` | `arrange-show` |
-| `w` | `arrange-save-as` |
-| `plus` | `arrange-add` |
 | `ctrl+z` | `editor-undo` |
 | `ctrl+c` | `client-quit` |
 | `ctrl+d` | `client-quit` |
+
+<!-- end of default keys -->
 
 ### Key names
 

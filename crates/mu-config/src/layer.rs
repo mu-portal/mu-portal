@@ -260,22 +260,31 @@ pub fn key_tables(keys: &BTreeMap<String, KeyValue>) -> Result<KeyTables, KeyErr
             KeyValue::Binding(entry) => {
                 tables.panes.insert(key.clone(), entry.clone());
             }
-            KeyValue::Table(table) if key == MODAL_TABLE => table.clone_into(&mut tables.modal),
-            KeyValue::Table(table) if key == COMPLETION_TABLE => {
-                table.clone_into(&mut tables.completion);
-            }
-            KeyValue::Table(table) if key == ARRANGE_TABLE => table.clone_into(&mut tables.arrange),
-            KeyValue::Table(_) => {
-                return Err(KeyError {
-                    key: key.clone(),
-                    reason: format!(
-                        "{key} is no key context: the only tables in keys are modal, completion and arrange"
-                    ),
-                });
+            KeyValue::Table(table) => {
+                table.clone_into(tables.of_mut(context_of_table(key)?));
             }
         }
     }
     Ok(tables)
+}
+
+/// The key context whose keys the table `name` in `[keys]` binds.
+///
+/// # Errors
+///
+/// A [`KeyError`] for a name other than `modal`, `completion` and `arrange`.
+pub(crate) fn context_of_table(name: &str) -> Result<KeyContext, KeyError> {
+    match name {
+        MODAL_TABLE => Ok(KeyContext::Modal),
+        COMPLETION_TABLE => Ok(KeyContext::Completion),
+        ARRANGE_TABLE => Ok(KeyContext::Arrange),
+        _ => Err(KeyError {
+            key: name.to_owned(),
+            reason: format!(
+                "{name} is no key context: the only tables in keys are modal, completion and arrange"
+            ),
+        }),
+    }
 }
 
 /// The table `[tabs]` of a client layer.
@@ -462,16 +471,17 @@ impl fmt::Display for KeyError {
 
 impl std::error::Error for KeyError {}
 
-/// Checks each binding of the table of `context`, and gives each key with what it runs.
+/// Checks each binding of the table of `context`, and gives each key with what it runs, in the
+/// order of `keys`.
 ///
 /// # Errors
 ///
 /// A [`KeyError`] for the first bad key, unknown entry, entry that needs an argument, entry
 /// that does not run in `context`, two names of one key, key sequence outside `[keys]`, key
 /// sequence that runs `leader-start`, or key that both runs an entry and starts a sequence.
-pub fn check_keys(
+pub fn check_keys<'a>(
     context: KeyContext,
-    keys: &BTreeMap<String, String>,
+    keys: impl IntoIterator<Item = (&'a String, &'a String)>,
 ) -> Result<Vec<(KeySequence, Binding)>, KeyError> {
     let mut bindings: Vec<(KeySequence, Binding)> = Vec::new();
     let mut names: Vec<&str> = Vec::new();

@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use mu_config::{Binding, KeyContext, KeySequence, Step, check_keys};
+use mu_config::{Binding, KeyContext, KeySequence, Step, check_keys, default_keys};
 use mu_model::Command;
 use mu_tui::arrange::Slot;
 use mu_tui::{Action, ENTRIES, EntryId, Group, Hint, Keymap, Next, Wheel, dictionary};
@@ -414,112 +414,42 @@ proptest! {
     }
 }
 
-// The guide lists each default key of each key context.
-
-/// A key of a row of the guide: a chord, a step of the mouse wheel, or a key sequence.
-#[derive(Clone, Debug, PartialEq, Eq)]
-enum Bound {
-    Chord(Chord),
-    Wheel(Wheel),
-    Sequence(KeySequence),
-}
-
-/// The rows of the tables after the heading `### Default keys` of the client guide, one list
-/// for each table, as pairs of the key of a key name and an entry.
-fn guide_tables() -> Vec<Vec<(Bound, EntryId)>> {
-    let path = concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../docs/src/content/docs/guides/client.md"
-    );
-    let text = std::fs::read_to_string(path).expect("the client guide");
-    let part = text
-        .split_once("### Default keys\n")
-        .expect("the part Default keys")
-        .1;
-    let part = part.split("\n#").next().unwrap_or(part);
-    let mut tables: Vec<Vec<(Bound, EntryId)>> = Vec::new();
-    let mut in_table = false;
-    for line in part.lines() {
-        let Some(row) = line.strip_prefix('|') else {
-            in_table = false;
-            continue;
-        };
-        if !in_table {
-            tables.push(Vec::new());
-            in_table = true;
-        }
-        let cells: Vec<&str> = row
-            .split('|')
-            .map(|cell| cell.trim().trim_matches('`'))
-            .collect();
-        if cells[0] == "Key" || cells[0].starts_with("---") {
-            continue;
-        }
-        let sequence = KeySequence::parse(cells[0]).unwrap_or_else(|error| panic!("{error}"));
-        let bound = match sequence.single() {
-            None => Bound::Sequence(sequence),
-            Some(key) => match Wheel::of_key(key.key) {
-                Some(step) => Bound::Wheel(step),
-                None => Bound::Chord(Chord::of_name(key).expect("a chord")),
-            },
-        };
-        tables.last_mut().unwrap().push((bound, named(cells[1])));
-    }
-    tables
-}
-
-/// Whether `a` and `b` hold the same pairs.
-fn same_pairs(a: &[(Bound, EntryId)], b: &[(Bound, EntryId)]) -> bool {
-    a.len() == b.len()
-        && a.iter().all(|pair| b.contains(pair))
-        && b.iter().all(|pair| a.contains(pair))
-}
-
-/// Each chord and each wheel step of `keymap`, with its entry.
-fn pairs_of(keymap: &Keymap) -> Vec<(Bound, EntryId)> {
-    keymap
-        .chords()
-        .map(|(chord, entry)| (Bound::Chord(chord), entry))
-        .chain(
-            keymap
-                .wheels()
-                .map(|(step, entry)| (Bound::Wheel(step), entry)),
-        )
-        .chain(
-            keymap
-                .sequences()
-                .map(|(sequence, entry)| (Bound::Sequence(sequence.clone()), entry)),
-        )
-        .collect()
-}
+// The default keymaps.
 
 #[test]
-fn the_guide_lists_every_default_key() {
-    let tables = guide_tables();
-    let keymaps = [
-        Keymap::default(),
-        Keymap::modal(),
-        Keymap::completion(),
-        Keymap::arrange(),
-    ];
-    assert_eq!(tables.len(), keymaps.len());
-    for (table, keymap) in tables.iter().zip(&keymaps) {
-        assert!(same_pairs(table, &pairs_of(keymap)), "{table:?}");
+fn the_default_keymaps_hold_the_keys_of_the_file() {
+    for context in KeyContext::ALL {
+        let mut chords = Vec::new();
+        let mut wheels = Vec::new();
+        let mut sequences = Vec::new();
+        for (sequence, entry) in default_keys().of(context) {
+            let entry = named(entry);
+            match sequence.single() {
+                None => sequences.push((sequence, entry)),
+                Some(key) => match Wheel::of_key(key.key) {
+                    Some(step) => wheels.push((step, entry)),
+                    None => chords.push((Chord::of_name(key).expect("a chord"), entry)),
+                },
+            }
+        }
+        let keymap = Keymap::default_of(context);
+        assert_eq!(keymap.chords().collect::<Vec<_>>(), chords, "{context:?}");
+        assert_eq!(keymap.wheels().collect::<Vec<_>>(), wheels, "{context:?}");
+        assert_eq!(
+            keymap.sequences().collect::<Vec<_>>(),
+            sequences,
+            "{context:?}"
+        );
     }
 }
 
 #[test]
-fn a_chord_names_each_key_of_the_guide() {
-    let chords = guide_tables()
-        .into_iter()
-        .flatten()
-        .filter_map(|(bound, _)| match bound {
-            Bound::Chord(chord) => Some(chord),
-            Bound::Wheel(_) | Bound::Sequence(_) => None,
-        });
-    for chord in chords {
-        let name = chord.name().expect("a key name");
-        assert_eq!(Chord::of_name(name), Some(chord), "{name}");
+fn a_chord_names_each_default_key() {
+    for context in KeyContext::ALL {
+        for (chord, _) in Keymap::default_of(context).chords() {
+            let name = chord.name().expect("a key name");
+            assert_eq!(Chord::of_name(name), Some(chord), "{name}");
+        }
     }
 }
 
@@ -605,17 +535,14 @@ fn the_default_keymap_has_no_clash() {
 #[test]
 fn the_default_sequences_follow_the_leader() {
     let keymap = Keymap::default();
-    let texts: Vec<(String, &str)> = keymap
+    let others: Vec<String> = keymap
         .sequences()
-        .map(|(sequence, entry)| (sequence.to_string(), entry.entry().name))
-        .collect();
-    let expected: Vec<(String, &str)> = Keymap::DEFAULT_SEQUENCES
-        .iter()
-        .map(|(text, entry)| ((*text).to_owned(), *entry))
+        .map(|(sequence, _)| sequence.to_string())
+        .filter(|text| !text.starts_with("leader "))
         .collect();
     assert_eq!(
-        (texts, keymap.keys_of(named("leader-start"))),
-        (expected, vec![Chord::ctrl('g')])
+        (others, keymap.keys_of(named("leader-start"))),
+        (Vec::new(), vec![Chord::ctrl('g')])
     );
 }
 

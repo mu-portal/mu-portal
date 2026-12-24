@@ -1,0 +1,106 @@
+#!/usr/bin/env -S uv run --script
+# /// script
+# requires-python = ">=3.12"
+# dependencies = []
+# ///
+"""Refuse a release whose code has no passed Rust check.
+
+CI skips the job `rust` for a commit that changes only text. So the check `ci-ok` of such a commit
+says nothing about the code. This script starts at the commit of the release and follows the first
+parent of each commit of `main` to the newest one that ran the job. It changes nothing.
+CI compares a push with the commit that `main` had before it. That commit is the first parent only
+while the rules of `main` allow no forced push.
+
+The task `release:gate` runs it, with the commit in RELEASE_COMMIT and the repository in
+GITHUB_REPOSITORY. Exit status 1 means that the release must not go out.
+"""
+
+import json
+import os
+import subprocess
+import sys
+from collections.abc import Iterator
+
+# The most items that one page of GitHub holds.
+LIMIT = 100
+
+
+class Refused(Exception):
+    """The reason why the release must not go out."""
+
+
+def gh(path: str) -> object:
+    """The answer of the GitHub API to a read of `path`."""
+    answer = subprocess.run(["gh", "api", path], capture_output=True, text=True)
+    if answer.returncode != 0:
+        raise Refused(f"GitHub did not answer {path}: {answer.stderr.strip()}")
+    try:
+        return json.loads(answer.stdout)
+    except json.JSONDecodeError as error:
+        raise Refused(f"GitHub gave no JSON for {path}: {error}") from error
+
+
+def first_parents(repo: str, commit: str) -> Iterator[str]:
+    """`commit`, its first parent, the first parent of that one, and so on.
+
+    It ends after the one page of LIMIT commits that it reads.
+    """
+    page = gh(f"repos/{repo}/commits?sha={commit}&per_page={LIMIT}")
+    parents = {each["sha"]: [one["sha"] for one in each["parents"]] for each in page}
+    while commit in parents:
+        yield commit
+        if not parents[commit]:
+            return
+        commit = parents[commit][0]
+
+
+def ran_rust(repo: str, commit: str) -> bool:
+    """True if the job `rust` passed for `commit`, and False if CI decided to skip it.
+
+    Any other result raises Refused, so the search never goes past a commit whose check failed.
+    """
+    answer = gh(
+        f"repos/{repo}/commits/{commit}/check-runs?filter=latest&per_page={LIMIT}"
+    )
+    runs = answer["check_runs"]
+    if len(runs) != answer["total_count"]:
+        raise Refused(f"GitHub did not list each check of the commit {commit}")
+    # A check that still runs has no conclusion, so its status stands in. A skipped job has one
+    # run, whose name holds the text of the matrix.
+    results = [(run["name"], run["conclusion"] or run["status"]) for run in runs]
+    rust = {result for name, result in results if name.startswith("rust (")}
+    affected = {result for name, result in results if name == "affected"}
+    if rust == {"success"}:
+        return True
+    if rust == {"skipped"} and affected == {"success"}:
+        return False
+    raise Refused(
+        f"The Rust check of the commit {commit} did not pass. "
+        f"The job rust: {', '.join(sorted(rust)) or 'no run'}. "
+        f"The job affected: {', '.join(sorted(affected)) or 'no run'}"
+    )
+
+
+def checked_commit(repo: str, commit: str) -> str:
+    """The newest commit up to `commit` that ran the job `rust`, which passed."""
+    for each in first_parents(repo, commit):
+        if ran_rust(repo, each):
+            return each
+    raise Refused(
+        f"None of the last {LIMIT} commits up to {commit} ran the Rust check"
+    )
+
+
+def main() -> int:
+    repo, commit = os.environ["GITHUB_REPOSITORY"], os.environ["RELEASE_COMMIT"]
+    try:
+        checked = checked_commit(repo, commit)
+    except Refused as reason:
+        print(reason, file=sys.stderr)
+        return 1
+    print(f"The Rust check passed for the commit {checked}", file=sys.stderr)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

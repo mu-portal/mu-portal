@@ -71,7 +71,6 @@ portable-pty = { workspace = true }
 proc-macro2 = { workspace = true, features = ["span-locations"] }
 proptest = { workspace = true }
 prost = { workspace = true }
-pulldown-cmark = { workspace = true }
 rcgen = { workspace = true }
 rqrr = { workspace = true }
 rusqlite = { workspace = true }
