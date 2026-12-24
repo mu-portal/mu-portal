@@ -228,9 +228,9 @@ description = "Run every check of the Rust workspace"
 depends = ["fmt", "lint", "test", "doc", "deny"]
 
 [tasks."docs:check"]
-description = "Check the architecture model, the brand exports and the diagram files, build the documentation site and test the brand"
+description = "Check the architecture model, the brand exports, the diagram files and the tables of the default keys, build the documentation site and test the brand"
 dir = "docs"
-run = ["pnpm install --frozen-lockfile", "pnpm model:check", "pnpm brand:check", "pnpm diagrams:test", "pnpm build", "pnpm brand:test"]
+run = ["pnpm install --frozen-lockfile", "pnpm model:check", "pnpm brand:check", "pnpm diagrams:test", "pnpm keys:check", "pnpm keys:test", "pnpm build", "pnpm brand:test"]
 
 [tasks."release:generate"]
 description = "Write the release workflow from the settings of dist"
