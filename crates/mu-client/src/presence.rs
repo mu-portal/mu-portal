@@ -261,13 +261,16 @@ mod tests {
     #[tokio::test(start_paused = true)]
     async fn only_keys_wait_ten_seconds() {
         let (states, mut reports) = reporting().await;
-        for used_ms in 1_001..=1_500 {
-            states.send_modify(|state| state.used_ms = used_ms);
+        for second in 1..=9 {
+            tokio::time::advance(Duration::from_secs(1)).await;
+            states.send_modify(|state| state.used_ms = 1_000 + second);
+            assert!(reports.next().now_or_never().is_none(), "{second}");
         }
+        // The report comes 10 seconds after the one before, and 1 second after the last key.
         let (report, seconds) = next(&mut reports).await;
         assert_eq!(
             (seqs(&report), report.used_ago_ms, seconds),
-            (vec![], 3_500, 10)
+            (vec![], 3_991, 1)
         );
     }
 
