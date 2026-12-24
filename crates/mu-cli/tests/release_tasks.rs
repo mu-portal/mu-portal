@@ -2,6 +2,7 @@
 //! call and for `mu`. No test reaches GitHub, Apple or a server of `mu`, and none signs a file.
 
 use std::fs;
+use std::ops::Deref;
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::PathBuf;
 use std::process::Output;
@@ -320,9 +321,13 @@ const FACTS_CALL: [[&str; 2]; 1] = [["version", "--verbose"]];
 
 const LICENSES_FILE: &str = "THIRD-PARTY-LICENSES.txt";
 
-/// The lines of the license texts that name the code with no Rust crate.
-const NAMED_PARTS: &str =
-    "- luau0-src 0.24.1\n== The standard library of Rust\n== musl\n== The C++ library of LLVM\n";
+/// The lines of the license texts that `release:verify` asks for.
+const NAMED_PARTS: &str = "- luau0-src 0.24.1
+== The license files of the crates
+== The standard library of Rust
+== musl
+== The C++ library of LLVM
+";
 
 /// The files that the package installs.
 const PACKED: [&str; 5] = [
@@ -343,13 +348,16 @@ const MACOS_CHECKS: [(&str, &str); 4] = [
     ("codesign", "[ \"$1\" != --display ] || cat signature >&2"),
     (
         "pkgutil",
-        "[ \"$1\" != --expand-full ] || cp -R package \"$3\"",
+        r#"case "$1" in
+  --expand-full) cp -R package "$3" ;;
+  *) echo "1. Developer ID Installer: Example Person (ABCDE12345)" ;;
+esac"#,
     ),
     ("xcrun", "true"),
     ("spctl", "true"),
 ];
 
-/// An archive of a release, whose `mu` is a stand-in.
+/// The content of an archive of a release, whose `mu` is a stand-in.
 struct Archive {
     tools: StandIns,
     target: &'static str,
@@ -401,7 +409,7 @@ impl Archive {
     }
 
     /// Packs the archive, with each file beside its directory, and writes its checksum.
-    fn pack(self) -> Self {
+    fn pack(self) -> Packed {
         let script = format!(
             "tar -czf {0}.tar.gz * && shasum -a 256 -b {0}.tar.gz > {0}.tar.gz.sha256",
             self.name()
@@ -413,7 +421,7 @@ impl Archive {
         if self.target == MACOS {
             self.pack_package();
         }
-        self
+        Packed(self)
     }
 
     /// Writes a package with its checksum, and the files that the stand-in for `pkgutil` unpacks.
@@ -441,8 +449,21 @@ impl Archive {
     fn packed(&self, file: &str) -> PathBuf {
         self.tools.path().join("package/mu.pkg/Payload").join(file)
     }
+}
 
-    /// Runs the script of the task on the packed archive.
+/// An archive with its checksum, which the script of the task can check.
+struct Packed(Archive);
+
+impl Deref for Packed {
+    type Target = Archive;
+
+    fn deref(&self) -> &Archive {
+        &self.0
+    }
+}
+
+impl Packed {
+    /// Runs the script of the task on the archive.
     fn verify(&self, env: &[(&str, &str)]) -> Output {
         let mut all = vec![
             ("RELEASE_TAG", FINAL),
@@ -478,6 +499,15 @@ impl Archive {
     }
 }
 
+/// Asserts that no output holds the name of a certificate. The log of a release is public.
+#[track_caller]
+fn names_nobody(output: &Output) {
+    let words = support::stdout(output) + &stderr(output);
+    for name in ["Example Person", "ABCDE12345"] {
+        assert!(!words.contains(name), "{output:?}");
+    }
+}
+
 #[test]
 fn a_good_archive() {
     for target in TARGETS {
@@ -485,6 +515,7 @@ fn a_good_archive() {
         let output = archive.verify(&[]);
         assert!(output.status.success(), "{target}: {output:?}");
         assert_eq!(archive.server_verbs(), ["start", "status", "stop"]);
+        names_nobody(&output);
     }
 }
 
@@ -497,14 +528,15 @@ fn a_bad_archive() {
     fs::write(&path, bytes).expect("the archive");
     fails_naming(&changed.verify(&[]), &["checksum"]);
 
-    let missing = Archive::good(MACOS);
-    fs::remove_file(missing.content().join("LICENSE")).expect("a file");
-    fails_naming(&missing.pack().verify(&[]), &["exactly its five files"]);
+    for file in ["README.md", "CHANGELOG.md", "LICENSE", LICENSES_FILE, "mu"] {
+        let reason = format!("The file {file} of the archive is missing");
+        let missing = Archive::good(MACOS);
+        fs::remove_file(missing.content().join(file)).expect("a file");
+        fails_naming(&missing.pack().verify(&[]), &[&reason]);
 
-    for file in ["LICENSE", LICENSES_FILE] {
         let empty = Archive::good(MACOS);
         fs::write(empty.content().join(file), "").expect("a file");
-        fails_naming(&empty.pack().verify(&[]), &[file, "is empty"]);
+        fails_naming(&empty.pack().verify(&[]), &[&reason, "is empty"]);
     }
 
     let other = Archive::good(MACOS).pack();
@@ -646,7 +678,7 @@ fn write(tools: &StandIns, relative: &str, text: &str) {
     fs::write(path, text).expect("a file");
 }
 
-/// A list of `cargo tree` with a macro of the compiler, a repeated crate and an empty line.
+/// The lists of `cargo tree` hold a tool of the build, a repeated crate and an empty line.
 #[test]
 fn the_crates_of_the_program() {
     let tools = StandIns::new();
@@ -691,6 +723,19 @@ const PARTS: [(&str, &str); 6] = [
     ("The runtime of zig", "zig/LICENSE"),
 ];
 
+/// The files that the crates of `CRATES` bring. Only the first ones hold a license or a notice.
+const CRATE_FILES: [(&str, &str); 9] = [
+    ("luau0-src/LICENSE", "Copyright of luau"),
+    ("luau0-src/luau/lua_LICENSE.txt", "Copyright of Lua"),
+    ("serde/LICENSE-MIT", "Copyright of luau"),
+    ("serde/NOTICE", "A notice of serde"),
+    ("serde/src/THIRD_PARTY", "Other code in serde"),
+    ("serde/src/license.rs", "code"),
+    ("serde/README.md", "a readme"),
+    ("serde/.github/LICENSE", "a hidden file"),
+    ("cc/LICENSE", "a tool of the build"),
+];
+
 /// Runs `release:licenses` with `script` after the tool wrote `texts`, and with no text for the
 /// parts in `without`. Gives the output and the file.
 fn licenses(target: &str, texts: &str, script: &str, without: &[&str]) -> (Output, Option<String>) {
@@ -707,10 +752,30 @@ fn licenses(target: &str, texts: &str, script: &str, without: &[&str]) -> (Outpu
             );
         }
     }
+    for (file, text) in CRATE_FILES {
+        write(&tools, &format!("crates/{file}"), &format!("{text}\n"));
+    }
+    let place = |name: &str, version: &str| {
+        json!({
+            "name": name,
+            "version": version,
+            "manifest_path": format!("{root}/crates/{name}/Cargo.toml"),
+        })
+    };
+    let mut packages = vec![
+        place("luau0-src", "0.24.1+luau748"),
+        place("mu-cli", "0.2.0"),
+        place("serde", "1.0.2"),
+        place("cc", "1.2.0"),
+    ];
+    packages.retain(|package| !without.iter().any(|name| package["name"] == *name));
+    fs::create_dir_all(tools.path().join("crates/mu-cli")).expect("a directory");
+    let metadata = json!({ "packages": packages });
+    write(&tools, "metadata", &metadata.to_string());
     tools.file(
         "bin/cargo",
         &format!(
-            "[ \"$1\" != fetch ] || exit 0\nwhile [ \"$1\" != --output-file ]; do shift; done\ncp '{root}/texts' \"$2\"\n{script}"
+            "case \"$1\" in\n  fetch) exit 0 ;;\n  metadata) cat metadata; exit 0 ;;\nesac\nwhile [ \"$1\" != --output-file ]; do shift; done\ncp '{root}/texts' \"$2\"\n{script}"
         ),
     );
     tools.file("bin/rustc", &format!("echo '{root}/rust'"));
@@ -722,8 +787,12 @@ fn licenses(target: &str, texts: &str, script: &str, without: &[&str]) -> (Outpu
         &task_script("release:licenses"),
         &[("RELEASE_TARGET", target)],
     );
-    if let Some(call) = tools.calls("cargo").get(1) {
-        assert!(call.iter().any(|word| word == "--fail"), "{call:?}");
+    let calls = tools.calls("cargo");
+    let call = calls.get(1).expect("the call of cargo about").join(" ");
+    let target = format!("--target {target}");
+    // Without `--offline`, a service gives some of the texts.
+    for word in ["--offline", "--fail", &target] {
+        assert!(call.contains(word), "{call}");
     }
     let file = fs::read_to_string(
         tools
@@ -747,6 +816,103 @@ fn the_license_texts_hold_each_part() {
         }
         // The text of Rust is a page, and the file is plain text.
         assert!(file.contains("\nThe text of The standard library of Rust & more\n"));
+    }
+}
+
+/// The tool for the texts knows no notice, and it replaces a file that it does not know.
+#[test]
+fn the_license_texts_hold_the_files_of_the_crates() {
+    let (output, file) = licenses(MACOS, LICENSE_TEXTS, "true", &[]);
+    assert!(output.status.success(), "{output:?}");
+    let file = file.expect("the file");
+    let (_, part) = file
+        .split_once("== The license files of the crates\n\n")
+        .expect("the part");
+    let (part, _) = part.split_once("== ").expect("the next part");
+    assert_eq!(
+        part,
+        "- luau0-src 0.24.1+luau748: LICENSE
+- serde 1.0.2: LICENSE-MIT
+
+Copyright of luau
+
+
+- luau0-src 0.24.1+luau748: luau/lua_LICENSE.txt
+
+Copyright of Lua
+
+
+- serde 1.0.2: NOTICE
+
+A notice of serde
+
+
+- serde 1.0.2: src/THIRD_PARTY
+
+Other code in serde
+
+
+"
+    );
+
+    let (output, file) = licenses(MACOS, LICENSE_TEXTS, "true", &["serde"]);
+    fails_naming(&output, &["no directory of serde 1.0.2"]);
+    assert!(file.is_none(), "no file");
+}
+
+/// Runs `release:build` with stand-ins for `dist` and `mise`. `dist` makes one of the two files
+/// that it lists, and runs `script` first.
+fn build(script: &str) -> (StandIns, Output) {
+    let tools = StandIns::new();
+    write(&tools, "target/upload/old", "");
+    tools.file(
+        "bin/dist",
+        &format!(
+            r#"{script}
+case "$1" in
+  build) mkdir -p target/distrib; echo archive > target/distrib/a.tar.gz; echo '{{"made":1}}' ;;
+  *) [ "$(cat "$3")" = '{{"made":1}}' ] && printf 'target/distrib/a.tar.gz\ntarget/distrib/b\n' ;;
+esac"#
+        ),
+    );
+    tools.file(
+        "bin/mise",
+        &format!("mkdir -p target/distrib; echo SBOM > target/distrib/mu-portal-{LINUX}.cdx.json"),
+    );
+    let env = [("RELEASE_TARGET", LINUX), ("RELEASE_VERSION", FINAL)];
+    let output = tools.run(&task_script("release:build"), &env);
+    (tools, output)
+}
+
+#[test]
+fn the_build_uploads_its_files() {
+    let (tools, output) = build("mkdir -p target/distrib; echo checksum > target/distrib/b");
+    assert!(output.status.success(), "{output:?}");
+    let list = "cd target/upload && for file in *; do echo \"$file: $(cat \"$file\")\"; done";
+    let list = run_script(list, tools.path(), &[("PATH", "/usr/bin:/bin")]);
+    assert_eq!(
+        support::stdout(&list),
+        format!(
+            "a.tar.gz: archive\nb: checksum\nmu-portal-{LINUX}.cdx.json: SBOM\n{LINUX}-dist-manifest.json: {{\"made\":1}}\n"
+        )
+    );
+    let target = format!("--target={LINUX}");
+    assert_eq!(
+        tools.calls("dist")[0],
+        [
+            "build",
+            "--artifacts=local",
+            &target,
+            "--tag=v0.2.0",
+            "--output-format=json"
+        ]
+    );
+    assert_eq!(tools.calls("mise"), [["run", "release:sbom"]]);
+
+    // `dist` lists a file that is not there, or fails.
+    for script in ["true", "[ \"$1\" != build ] || exit 1"] {
+        let (_, output) = build(script);
+        assert!(!output.status.success(), "{script}: {output:?}");
     }
 }
 
@@ -778,7 +944,7 @@ fn a_crate_with_no_license_text() {
     }
 }
 
-/// An entry of the SBOM tool for a crate, with the address of a crate of the checkout in `root`.
+/// An entry of the SBOM tool for a crate from the registry.
 fn component(name: &str, version: &str) -> Json {
     json!({
         "bom-ref": format!("registry+https://example.com#{name}@{version}"),
@@ -929,12 +1095,19 @@ fn the_check_refuses_a_wrong_signature() {
     }
 
     for tag in [FINAL, "dry-run"] {
-        let broken = Archive::good(MACOS).pack();
-        broken.tools.file("bin/codesign", "exit 1");
-        fails_naming(
-            &broken.verify(&[("RELEASE_TAG", tag)]),
-            &["signature of mu"],
-        );
+        for (call, reason) in [
+            ("'--verify --strict /'*", "The signature of mu is wrong"),
+            ("'--display '*", "The signature of mu cannot be read"),
+        ] {
+            let broken = Archive::good(MACOS).pack();
+            let script = format!(
+                "case \"$*\" in {call}) exit 1 ;; esac\n{}",
+                MACOS_CHECKS[0].1
+            );
+            broken.tools.file("bin/codesign", &script);
+            fails_naming(&broken.verify(&[("RELEASE_TAG", tag)]), &[reason]);
+            assert!(!broken.started(), "{call}: mu does not start");
+        }
         for (good, wrong, reason) in [
             (SIGNING_IDENTIFIER, "mu-1234", "The identifier of mu"),
             ("(runtime)", "(adhoc)", "hardened runtime"),
@@ -1081,6 +1254,11 @@ fn the_texts_name_the_bundled_code() {
             "== The standard library of Rust\n",
             "The standard library of Rust",
         ),
+        (
+            MACOS,
+            "== The license files of the crates\n",
+            "The license files of the crates",
+        ),
         (LINUX, "== musl\n", "musl"),
         (
             LINUX,
@@ -1095,7 +1273,7 @@ fn the_texts_name_the_bundled_code() {
     }
     // The program for macOS holds neither musl nor this C++ library.
     let macos = Archive::good(MACOS);
-    let texts = "- luau0-src 0.24.1\n== The standard library of Rust\n";
+    let (texts, _) = NAMED_PARTS.split_once("== musl").expect("the parts");
     fs::write(macos.content().join(LICENSES_FILE), texts).expect("a file");
     let output = macos.pack().verify(&[]);
     assert!(output.status.success(), "{output:?}");
@@ -1105,14 +1283,18 @@ fn the_texts_name_the_bundled_code() {
 const APPLICATION: &str = "Developer ID Application: Example Person (ABCDE12345)";
 const INSTALLER: &str = "Developer ID Installer: Example Person (ABCDE12345)";
 
-/// The variables of a release. The two files are `the certificates` and `the key` in base64.
+/// The variables of a release. The two files are `the certificates` and the start
+/// of a private key in base64.
 const RELEASE_ENV: [(&str, &str); 8] = [
     ("RELEASE_TAG", "v0.2.0-rc.2"),
     ("RELEASE_VERSION", "v0.2.0-rc.2"),
     ("GITHUB_REF", "refs/tags/v0.2.0-rc.2"),
     ("MACOS_CERTIFICATES", "dGhlIGNlcnRpZmljYXRlcw=="),
     ("MACOS_CERTIFICATES_PASSWORD", "the password"),
-    ("MACOS_NOTARY_KEY", "dGhlIGtleQ=="),
+    (
+        "MACOS_NOTARY_KEY",
+        "LS0tLS1CRUdJTiBQUklWQVRFIEtFWS0tLS0tCnRoZSBrZXkK",
+    ),
     ("MACOS_NOTARY_KEY_ID", "the key id"),
     ("MACOS_NOTARY_ISSUER_ID", "the issuer"),
 ];
@@ -1140,7 +1322,7 @@ esac"#,
     ),
     (
         "codesign",
-        r#"for file; do :; done; printf ' signed' >> "$file""#,
+        r#"echo "a signature by $*" >&2; for file; do :; done; printf ' signed' >> "$file""#,
     ),
     (
         "pkgbuild",
@@ -1148,7 +1330,7 @@ esac"#,
     ),
     (
         "productbuild",
-        r#"for file; do :; done; printf package > "$file""#,
+        r#"echo "a signature by $*"; for file; do :; done; printf package > "$file""#,
     ),
     (
         "xcrun",
@@ -1319,9 +1501,14 @@ fn a_release_signs_the_program() {
         "{lists:?}"
     );
 
-    // The name of a certificate goes nowhere, and the repository is public.
-    for name in ["Example Person", "ABCDE12345"] {
-        assert!(!stderr(&output).contains(name), "{output:?}");
+    // The other words of the tools stay in the log.
+    names_nobody(&output);
+    let log = stderr(&output);
+    for kind in ["Application", "Installer"] {
+        let held = log
+            .lines()
+            .any(|line| line.ends_with(&format!("Developer ID {kind}")));
+        assert!(held, "{log}");
     }
     let mise = repo_file("mise.toml");
     for kind in ["Developer ID Application: ", "Developer ID Installer: "] {
@@ -1419,6 +1606,35 @@ fn a_secret_is_missing() {
             assert!(signing.0.calls("codesign").is_empty(), "{name}");
             signing.uploads_nothing();
         }
+    }
+}
+
+/// The base64 of macOS leaves out a wrong character with no error.
+#[test]
+fn a_secret_in_the_wrong_form() {
+    for (name, value, reason) in [
+        ("MACOS_CERTIFICATES", "not base64!", "is not in base64"),
+        (
+            "MACOS_NOTARY_KEY",
+            "-----BEGIN PRIVATE KEY-----\nthe key\n",
+            "is not in base64",
+        ),
+        (
+            "MACOS_NOTARY_KEY",
+            "just a password",
+            "does not hold a private key",
+        ),
+    ] {
+        let signing = Signing::new();
+        let env = [&RELEASE_ENV[..], &[(name, value)]].concat();
+        let output = signing.sign(&env);
+        assert!(!output.status.success(), "{value}: {output:?}");
+        let error = stderr(&output);
+        assert!(error.contains(&format!("{name} {reason}")), "{error}");
+        assert!(!error.contains(value), "{error}");
+        assert!(signing.0.calls("codesign").is_empty(), "{value}");
+        signing.left_nothing();
+        signing.uploads_nothing();
     }
 }
 
@@ -1592,7 +1808,11 @@ fn no_answer_from_apple() {
         "echo '{\"id\":\"0123\",\"status\":\"Accepted\"}'; exit 1",
     ] {
         let signing = answering(submit);
-        fails_naming(&signing.sign(&RELEASE_ENV), &["Apple did not accept"]);
+        let output = signing.sign(&RELEASE_ENV);
+        fails_naming(&output, &["Apple did not accept"]);
+        // The owner can ask Apple for a request later with its number.
+        let numbered = submit.contains("0123");
+        assert_eq!(stderr(&output).contains(r#"{"id":"0123""#), numbered);
         signing.uploads_nothing();
     }
 }
@@ -1636,6 +1856,14 @@ fn the_signing_leaves_nothing_behind() {
         signing.left_nothing();
         signing.uploads_nothing();
     }
+
+    // GitHub stops the script while it waits for Apple. Its request ends only by a signal.
+    let request = "mkfifo no-end; kill -TERM $PPID; exec cat no-end";
+    let cancelled = answering(request);
+    let output = cancelled.sign(&RELEASE_ENV);
+    assert!(!output.status.success(), "{output:?}");
+    cancelled.left_nothing();
+    cancelled.uploads_nothing();
 
     // The files go away, even if macOS does not delete the keychain.
     let stuck = Signing::new().failing("security", "delete-keychain*");
@@ -1733,19 +1961,26 @@ fn builds(script: &str) -> StandIns {
 }
 
 fn prove(tools: &StandIns) -> Output {
+    prove_with(tools, &[], &[])
+}
+
+/// Runs `release:prove` with the files `more` in the plan and the variables `env`.
+fn prove_with(tools: &StandIns, more: &[&str], env: &[(&str, &str)]) -> Output {
     let mut artifacts = vec!["sha256.sum".to_owned()];
+    artifacts.extend(more.iter().map(|file| (*file).to_owned()));
     for file in PROVED.iter().filter(|file| !file.ends_with(".cdx.json")) {
         artifacts.extend([(*file).to_owned(), format!("{file}.sha256")]);
     }
     let plan = json!({ "releases": [{ "app_name": "mu-portal", "artifacts": artifacts }] });
-    tools.run(
-        &task_script("release:prove"),
-        &[
-            ("RELEASE_PLAN", &plan.to_string()),
-            ("GITHUB_REPOSITORY", "mu-portal/mu-portal"),
-            ("GITHUB_REF", "refs/tags/v0.2.0-rc.2"),
-        ],
-    )
+    let plan = plan.to_string();
+    let mut all = vec![
+        ("RELEASE_TAG", "v0.2.0-rc.2"),
+        ("RELEASE_PLAN", plan.as_str()),
+        ("GITHUB_REPOSITORY", "mu-portal/mu-portal"),
+        ("GITHUB_REF", "refs/tags/v0.2.0-rc.2"),
+    ];
+    all.extend_from_slice(env);
+    tools.run(&task_script("release:prove"), &all)
 }
 
 #[test]
@@ -1784,6 +2019,22 @@ fn each_file_gets_a_signature() {
     assert_eq!(proofs, PROVED.map(|file| format!("{file}.sigstore.json")));
 }
 
+/// A user trusts a signature that names a version tag.
+#[test]
+fn no_proof_for_a_dry_run_on_a_tag() {
+    let tools = builds("");
+    let output = prove_with(&tools, &[], &[("RELEASE_TAG", "dry-run")]);
+    fails_naming(&output, &["dry run", "refs/tags/v0.2.0-rc.2"]);
+    assert!(tools.calls("cosign").is_empty(), "no proof");
+
+    let branch = [
+        ("RELEASE_TAG", "dry-run"),
+        ("GITHUB_REF", "refs/heads/main"),
+    ];
+    let output = prove_with(&builds(""), &[], &branch);
+    assert!(output.status.success(), "{output:?}");
+}
+
 #[test]
 fn a_proof_that_fails() {
     for verb in ["sign-blob", "verify-blob"] {
@@ -1805,6 +2056,13 @@ fn a_file_is_missing() {
         fails_naming(&prove(&tools), &[file]);
         assert!(tools.calls("cosign").is_empty(), "{file}: no proof");
     }
+    // The plan holds a file that the task cannot place in an upload.
+    let tools = builds("");
+    fails_naming(
+        &prove_with(&tools, &["source.tar.gz"], &[]),
+        &["source.tar.gz"],
+    );
+    assert!(tools.calls("cosign").is_empty(), "no proof");
 }
 
 /// The publishing merges the uploads by the names of the files.

@@ -351,7 +351,7 @@ rm -f "$file"
 mkdir -p target/licenses
 new="$(mktemp -d)"
 trap 'rm -rf "$new"' EXIT
-# With each crate on the disk, the texts come from the crates alone, and not from a service.
+# With each crate on the disk, no text comes from a service.
 cargo fetch --locked
 cargo about generate --locked --offline --fail --target "$RELEASE_TARGET" --config packaging/licenses/about.toml --manifest-path crates/mu-cli/Cargo.toml --output-file "$new/licenses" packaging/licenses/about.hbs
 
@@ -361,6 +361,33 @@ fi
 sed -n 's/^- //p' "$new/licenses" | LC_ALL=C sort -u > "$new/named"
 missing="$(LC_ALL=C comm -23 "target/crates/$RELEASE_TARGET.txt" "$new/named")"
 [ -z "$missing" ] || refuse "The license texts leave out these crates: $missing"
+
+# For a file that cargo-about does not know, it writes the standard text of the license, with no
+# name of an owner. It also leaves out a notice about other code in a crate. So each such file of a
+# crate follows here, and each text comes one time.
+cargo metadata --format-version 1 --locked --offline > "$new/metadata"
+jq -r '.packages[] | "\(.name) \(.version)\t\(.manifest_path | rtrimstr("/Cargo.toml"))"' "$new/metadata" > "$new/places"
+: > "$new/files"
+while IFS= read -r crate; do
+  place="$(awk -F '\t' -v crate="$crate" '$1 == crate { print $2; exit }' "$new/places")"
+  [ -n "$place" ] || refuse "cargo names no directory of $crate"
+  (cd "$place" && find . -name '.?*' -prune -o -type f \( -iname '*licen[cs]e*' -o -iname 'copying*' -o -iname 'copyright*' -o -iname 'notice*' -o -iname '*third[-_]party*' \) ! -name '*.rs' ! -name '*.toml' ! -name '*.y*ml' -print) > "$new/found"
+  LC_ALL=C sort -o "$new/found" "$new/found"
+  while IFS= read -r found; do
+    sum="$(shasum -a 256 "$place/$found")"
+    sum="${sum%% *}"
+    printf '%s - %s: %s\n' "$sum" "$crate" "${found#./}" >> "$new/files"
+    cp -f "$place/$found" "$new/text-$sum"
+  done < "$new/found"
+done < "target/crates/$RELEASE_TARGET.txt"
+awk '!seen[$1]++ { print $1 }' "$new/files" > "$new/sums"
+printf '== The license files of the crates\n\n' >> "$new/licenses"
+while IFS= read -r sum; do
+  sed -n "s/^$sum //p" "$new/files"
+  echo
+  cat "$new/text-$sum"
+  printf '\n\n'
+done < "$new/sums" >> "$new/licenses"
 
 # The other parts of the program. Their texts come from the tools that build it, so each text fits
 # the pinned release of the tool.
@@ -372,7 +399,9 @@ part() {
 }
 rust="$(rustc --print sysroot)/share/doc/rust/COPYRIGHT-library.html"
 [ -s "$rust" ] || refuse "There is no license text of The standard library of Rust in $rust"
-sed -e 's/<[^>]*>//g' -e 's/&#34;/"/g' -e "s/&#39;/'/g" -e 's/&#60;/</g' -e 's/&#62;/>/g' -e 's/&#38;/\&/g' -e 's/[[:space:]]*$//' "$rust" | cat -s > "$new/rust"
+# The first command must not stand in a pipe, because a pipe hides its failure.
+LC_ALL=C sed -e 's/<[^>]*>//g' -e 's/&#34;/"/g' -e "s/&#39;/'/g" -e 's/&#60;/</g' -e 's/&#62;/>/g' -e 's/&#38;/\&/g' -e 's/[[:space:]]*$//' "$rust" > "$new/page"
+cat -s "$new/page" > "$new/rust"
 part "The standard library of Rust" "$new/rust"
 case "$RELEASE_TARGET" in
   *-linux-*)
@@ -390,8 +419,7 @@ mv -f "$new/licenses" "$file"
 [tasks."release:sbom"]
 description = "Write the list of the crates in the program for one target. For the task release:build"
 depends = ["release:crates"]
-# cargo-cyclonedx writes its file beside Cargo.toml, so this task removes it there. A new file in
-# the tree gives a build the mark of a changed one, so this task runs after the build.
+# cargo-cyclonedx writes its file beside Cargo.toml, so this task removes it there.
 run = '''
 set -eu
 : "${RELEASE_TARGET:?}"
@@ -474,7 +502,9 @@ done
 umask 022
 work="$(mktemp -d "${TMPDIR:-/tmp}/mu-sign.XXXXXX")"
 keychain=
+request=
 clean_up() {
+  [ -z "$request" ] || kill "$request" || true
   if [ -n "$keychain" ]; then
     # This also takes the keychain from the search list.
     security delete-keychain "$keychain" >&2 || true
@@ -490,6 +520,14 @@ content="$work/archive/$name"
 odd="$(find "$built" "$work/archive" ! -type d ! -type f)"
 [ -z "$odd" ] || refuse "The files of the build hold a link or a special file: $odd"
 
+# Runs a command. Its output can name the certificate, and the log of a release is public.
+masked() {
+  good=yes
+  "$@" > "$work/output" 2>&1 || good=
+  sed 's/\(Developer ID [A-Za-z]*\):.*/\1/' "$work/output" >&2
+  [ -n "$good" ]
+}
+
 # The full name of the one certificate of the kind $1.
 certificate() {
   names="$(printf '%s\n' "$identities" | sed -n "s/^ *[0-9]*) [0-9A-F]* \"\($1: .*\)\"\$/\1/p")"
@@ -499,10 +537,15 @@ certificate() {
 }
 if [ -n "$release" ]; then
   secret() {
+    # The base64 of macOS leaves out each wrong character with no error.
+    case "$1" in
+      *[!A-Za-z0-9+/=[:space:]]*) refuse "$3 is not in base64" ;;
+    esac
     (umask 077 && printf '%s' "$1" | base64 -d > "$work/$2") || refuse "$3 is not in base64"
   }
   secret "$MACOS_CERTIFICATES" certificates.p12 MACOS_CERTIFICATES
   secret "$MACOS_NOTARY_KEY" notary.p8 MACOS_NOTARY_KEY
+  grep -q '^-----BEGIN PRIVATE KEY-----' "$work/notary.p8" || refuse "MACOS_NOTARY_KEY does not hold a private key"
   password="$(openssl rand -hex 24)"
   keychain="$work/release.keychain-db"
   security create-keychain -p "$password" "$keychain"
@@ -529,7 +572,7 @@ fi
 
 set -- --force --identifier io.github.mu-portal.mu-portal --options runtime
 if [ -n "$release" ]; then
-  codesign "$@" --sign "$application" --keychain "$keychain" --timestamp "$content/mu"
+  masked codesign "$@" --sign "$application" --keychain "$keychain" --timestamp "$content/mu" || refuse "codesign cannot sign the program"
 else
   codesign "$@" --sign - "$content/mu"
 fi
@@ -545,25 +588,29 @@ package="$work/finished/$name.pkg"
 pkgbuild --root "$root" --install-location / --identifier io.github.mu-portal.mu-portal.pkg --version "${RELEASE_VERSION#v}" "$work/packages/mu.pkg"
 set -- --distribution packaging/macos/distribution.xml --package-path "$work/packages"
 if [ -n "$release" ]; then
-  productbuild "$@" --sign "$installer" --keychain "$keychain" --timestamp "$package"
+  masked productbuild "$@" --sign "$installer" --keychain "$keychain" --timestamp "$package" || refuse "productbuild cannot sign $name.pkg"
 else
   productbuild "$@" "$package"
 fi
 
 if [ -n "$release" ]; then
-  notary() {
-    xcrun notarytool "$@" --key "$work/notary.p8" --key-id "$MACOS_NOTARY_KEY_ID" --issuer "$MACOS_NOTARY_ISSUER_ID"
-  }
+  set -- --key "$work/notary.p8" --key-id "$MACOS_NOTARY_KEY_ID" --issuer "$MACOS_NOTARY_ISSUER_ID"
   # The answer names the program in the package too. A refused file can come with exit status 0.
+  # A signal ends a wait at once, but not a command in the foreground. So a cancelled run removes
+  # the secrets before Apple answers.
+  xcrun notarytool submit "$package" --wait --timeout 30m --output-format json "$@" > "$work/answer" &
+  request=$!
   sent=yes
-  answer="$(notary submit "$package" --wait --timeout 30m --output-format json)" || sent=
+  wait "$request" || sent=
+  request=
   field() {
-    printf '%s\n' "$answer" | jq -r ".$1 // empty" || true
+    jq -r ".$1 // empty" "$work/answer" || true
   }
   status="$(field status)"
   if [ -z "$sent" ] || [ "$status" != Accepted ]; then
+    cat "$work/answer" >&2
     id="$(field id)"
-    [ -z "$id" ] || notary log "$id" >&2 || true
+    [ -z "$id" ] || xcrun notarytool log "$id" "$@" >&2 || true
     refuse "Apple did not accept $name.pkg. The status is '$status'"
   fi
   xcrun stapler staple "$package"
@@ -586,15 +633,20 @@ mv "$work/finished" "$upload"
 '''
 
 [tasks."release:prove"]
-description = "Sign each file of a release with cosign, and check the signatures. For the workflow release-build.yml"
-# Each upload of the run so far is a directory in target/uploads. The job uploads target/proofs.
+description = "Sign each archive, package and SBOM with cosign, and check the signatures. For the workflow release-build.yml"
+# Each upload with a name `artifacts-*` is a directory in target/uploads. The job uploads
+# target/proofs.
 run = '''
 set -eu
-: "${RELEASE_PLAN:?}" "${GITHUB_REPOSITORY:?}" "${GITHUB_REF:?}"
+: "${RELEASE_TAG:?}" "${RELEASE_PLAN:?}" "${GITHUB_REPOSITORY:?}" "${GITHUB_REF:?}"
 refuse() {
   echo "$1" >&2
   exit 1
 }
+# A signature names the ref of the run. So on a tag, the files of a dry run would look published.
+case "$RELEASE_TAG $GITHUB_REF" in
+  "dry-run refs/tags/"*) refuse "A dry run on the tag $GITHUB_REF gets no proofs. Start it on a branch" ;;
+esac
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 rm -rf target/proofs target/distrib
@@ -603,9 +655,9 @@ rm -rf target/proofs target/distrib
 # The plan names no SBOM and no manifest, and each archive has one of each.
 printf '%s\n' "$RELEASE_PLAN" | jq -er '
   .releases[].artifacts[] | select(. != "sha256.sum") | . as $file
-  | capture("^mu-portal-(?<target>[^.]+)[.]").target as $target
+  | (capture("^mu-portal-(?<target>[^.]+)[.]") // error("There is no rule for \($file)")).target as $target
   | "artifacts-build-local-\($target)/" + ($file, (select($file | endswith(".tar.gz")) | "mu-portal-\($target).cdx.json", "\($target)-dist-manifest.json"))
-' > "$work/names" || refuse "The plan of dist names no file"
+' > "$work/names" || refuse "The plan of dist names no file, or a file with no rule"
 echo artifacts-plan-dist-manifest/plan-dist-manifest.json >> "$work/names"
 LC_ALL=C sort "$work/names" > "$work/planned"
 (cd target/uploads && find . ! -type d) > "$work/found"
@@ -673,6 +725,10 @@ trap clean_up EXIT
 mkdir "$work/home" "$work/config" "$work/archive"
 
 tar -xzf "target/distrib/$name.tar.gz" -C "$work/archive"
+for file in CHANGELOG.md LICENSE README.md THIRD-PARTY-LICENSES.txt mu; do
+  path="$work/archive/$name/$file"
+  { [ -f "$path" ] && [ ! -L "$path" ] && [ -s "$path" ]; } || refuse "The file $file of the archive is missing, is a link or is empty"
+done
 files="$(cd "$work/archive" && find . ! -type d)"
 files="$(printf '%s\n' "$files" | LC_ALL=C sort)"
 [ "$files" = "./$name/CHANGELOG.md
@@ -680,17 +736,15 @@ files="$(printf '%s\n' "$files" | LC_ALL=C sort)"
 ./$name/README.md
 ./$name/THIRD-PARTY-LICENSES.txt
 ./$name/mu" ] || refuse "The archive does not hold exactly its five files: $files"
-for file in CHANGELOG.md LICENSE README.md THIRD-PARTY-LICENSES.txt mu; do
-  path="$work/archive/$name/$file"
-  { [ -f "$path" ] && [ ! -L "$path" ] && [ -s "$path" ]; } || refuse "The file $file of the archive is a link or is empty"
-done
 
-# The parts of the program that are easy to forget, because no Rust crate holds them.
+# The parts of the program that are easy to forget: C++ code from a build dependency, and code that
+# is no crate.
 licenses="$work/archive/$name/THIRD-PARTY-LICENSES.txt"
 grep -q '^- luau0-src ' "$licenses" || refuse "The license texts leave out luau0-src"
 part() {
   grep -Fxq "== $1" "$licenses" || refuse "The license texts leave out this part: $1"
 }
+part "The license files of the crates"
 part "The standard library of Rust"
 case "$RELEASE_TARGET" in
   *-linux-*)
@@ -737,7 +791,8 @@ $payload/share/doc/mu-portal/THIRD-PARTY-LICENSES.txt" ] || refuse "$package doe
   cmp "$program" "$packed" || refuse "The program in $package is not the one in the archive"
   [ -x "$packed" ] || refuse "The program in $package cannot be started"
   if [ -n "$release" ]; then
-    pkgutil --check-signature "target/distrib/$package" || refuse "$package has no signature"
+    # The output names the certificate, and the log of a release is public.
+    pkgutil --check-signature "target/distrib/$package" > /dev/null || refuse "$package has no signature"
     xcrun stapler validate "target/distrib/$package" || refuse "$package has no ticket of Apple"
     spctl --assess --type install "target/distrib/$package" || refuse "macOS does not accept $package"
   fi

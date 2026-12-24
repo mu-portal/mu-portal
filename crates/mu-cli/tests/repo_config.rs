@@ -2788,7 +2788,7 @@ fn the_permissions_of_a_release() {
         build["permissions"],
         serde_json::json!({ "contents": "read" })
     );
-    // Only this job makes proofs, and it starts no program of a build.
+    // Of these workflows, only this job makes proofs, and it starts no program of a build.
     let prove = serde_json::json!({
         "contents": "read", "id-token": "write", "attestations": "write",
     });
@@ -3126,11 +3126,28 @@ fn one_job_names_the_secrets() {
     );
 }
 
+/// Each job of the repository can write the cache, and mise puts its programs first on `PATH`.
+#[test]
+fn no_job_of_a_release_reads_the_cache() {
+    for path in [START_WORKFLOW, BUILD_WORKFLOW, VERIFY_WORKFLOW] {
+        let workflow = yaml(&repo_file(path));
+        for (id, _) in jobs(&workflow) {
+            let tools = step_with(&workflow, id, "jdx/mise-action");
+            assert_eq!(tools["cache"], false, "{path}: {id}");
+            let text = workflow["jobs"][id].to_string();
+            assert!(!text.contains("actions/cache"), "{path}: {id}");
+        }
+    }
+}
+
 #[test]
 fn the_signing_job_builds_nothing() {
     let workflow = yaml(&repo_file(BUILD_WORKFLOW));
     let tools = step_with(&workflow, "sign", "jdx/mise-action");
-    assert_eq!(*tools, serde_json::json!({ "install": false }));
+    assert_eq!(
+        *tools,
+        serde_json::json!({ "cache": false, "install": false })
+    );
     let steps = workflow["jobs"]["sign"]["steps"].as_array().expect("steps");
     let runs: Vec<&str> = steps
         .iter()
@@ -3274,7 +3291,10 @@ fn the_other_jobs_get_the_facts_of_the_release() {
     let workflow = yaml(&repo_file(BUILD_WORKFLOW));
     let target = serde_json::json!({ "RELEASE_TARGET": "${{ matrix.target }}" });
     assert_eq!(env_of(&workflow, "build", "release:build"), target);
-    let plan = serde_json::json!({ "RELEASE_PLAN": "${{ inputs.plan }}" });
+    let plan = serde_json::json!({
+        "RELEASE_TAG": "${{ github.event.inputs.tag }}",
+        "RELEASE_PLAN": "${{ inputs.plan }}",
+    });
     assert_eq!(env_of(&workflow, "prove", "release:prove"), plan);
 }
 
