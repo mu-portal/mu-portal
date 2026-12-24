@@ -43,7 +43,7 @@ WHEN a step of the mouse wheel runs a scroll entry over a cell of an output pane
 - **THEN** the pane of `dm` shows its oldest line on its first row, and the pane of `main` shows the newest line on its last row
 
 #### Scenario: Another entry on the wheel
-- **GIVEN** `clients/global.toml` holds `[keys]` with `"wheel-down" = "world-next"`, the layout of the scenario "The wheel over another pane", and the fake worlds `alpha/aria` and `beta/bryn`
+- **GIVEN** `clients/global.toml` holds `[keys]` with `"wheel-down" = "world-next"`, the layout of the scenario "The wheel over another pane" and the line `tabs above main`, and the fake worlds `alpha/aria` and `beta/bryn`
 - **WHEN** the user turns the wheel down one step over the pane of `dm`
 - **THEN** the top row shows `[beta/bryn]`
 

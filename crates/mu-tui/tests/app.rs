@@ -8993,10 +8993,15 @@ fn another_scroll_entry_on_the_wheel() {
 #[test]
 fn another_entry_on_the_wheel() {
     let mut app = two_worlds();
-    with_layout_and_key(&mut app, THREE_OUTPUTS, "wheel-down", "world-next");
-    draw(&mut app);
+    let mut lines = THREE_OUTPUTS.to_vec();
+    // The sentences of a layout come before its tables.
+    lines.insert(4, "tabs above main");
+    with_layout_and_key(&mut app, &lines, "wheel-down", "world-next");
+    let before = top(&mut app);
+    assert!(before.contains("[alpha/aria]"), "{before}");
     wheel_over(&mut app, MouseEventKind::ScrollDown, "dm", 3);
-    assert_eq!(app.focused(), Some("beta/bryn"));
+    let after = top(&mut app);
+    assert!(after.contains("[beta/bryn]"), "{after}");
 }
 
 #[test]
