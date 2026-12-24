@@ -25,14 +25,14 @@ Each page is for one reader. A new player does not need the reasons for the desi
 
 | Part | Address | Reader | State |
 |---|---|---|---|
-| Landing page | `/` | A new player | Exists. The part with the latest changes is planned |
+| Landing page | `/` | A new player | Exists |
 | Start here | `/start/` | A new player | Exists |
 | Tour | `/tour/` | A new player | Exists |
 | Other clients | `/other-clients/` | A new player | Planned |
 | Guides | `/guides/` | A player who uses `mu` | Exists |
 | Games | `/games/` | A player who uses `mu` | Planned |
 | Glossary | `/glossary/` | A player who uses `mu` | Exists |
-| Changelog | `/changelog/` | A player who uses `mu` | Planned |
+| Changelog | `/changelog/` | A player who uses `mu` | Exists |
 | Decisions | `/decisions/` | A contributor | Exists |
 | Architecture | `/architecture/` | A contributor | Exists |
 | Contributing | `/contributing/` | A contributor | Exists |
@@ -98,7 +98,8 @@ The page [The brand](/contributing/brand/) holds the rules for the voice and for
 - Each statement about another client links to a source that somebody opened. Other clients change, and a statement from memory can be old or wrong.
 - A link to another page of the site starts with `/`, such as `/guides/client/`. The build of the site fails for a relative link, such as `../client/`, and for a link that leads to no page or to no heading.
 - A page names no GitHub issue, discussion, project or commit. A player cannot use such a link. When the work ends, the link loses its meaning.
-- A page gives no version number in its text. It names the command that shows the value. A number in the text is wrong after the next release. The changelog is the exception.
+- A page gives no version number in its text. It names the command that shows the value. A number in the text is wrong after the next release. The changelog is the exception, and so is the part of the landing page that shows its newest version. The build reads both from the file `CHANGELOG.md`, so nobody types a number.
+- The site shows each version of the file `CHANGELOG.md` with the text of its change notes, and nobody edits that text for the site. The link check does not read it. A change note records what a version did when it came out, so the other rules of this part do not apply to its text. The page [Changelog and versions](/contributing/changelog/) holds the rules for a change note.
 
 ## The rules of the pictures
 
