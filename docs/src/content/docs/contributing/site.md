@@ -25,7 +25,7 @@ Each page is for one reader. A new player does not need the reasons for the desi
 
 | Part | Address | Reader | State |
 |---|---|---|---|
-| Landing page | `/` | A new player | Exists. The part with the latest changes is planned |
+| Landing page | `/` | A new player | Exists |
 | Start here | `/start/` | A new player | Exists |
 | Tour | `/tour/` | A new player | Exists |
 | Other clients | `/other-clients/` | A new player | Planned |
