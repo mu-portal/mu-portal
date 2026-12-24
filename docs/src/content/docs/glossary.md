@@ -29,6 +29,10 @@ A stack is two or more blocks that share one pane, as the sentence `output as ch
 
 A tab is one name in a row of names, where square brackets mark the name that is in use. Tabs show in three places. The [block](#block) `tabs` on the top row has one tab for each world, and the current world is in square brackets. On the title row of a pane, a [stack](#stack) has one tab for each of its blocks. The block that shows is in square brackets. A click on a tab of a stack shows that block. An [output](#output) with a group has its tabs after the sign ` | `. The tab `all` comes first, then one tab for each [stream](#stream) or each set of other persons of its lines. Such a tab shows only its part of the lines of the output. `tab-next` and a click on a tab of a group change the tab that shows. `tab-send` sends a page to the persons of the tab that shows. The guide [Layouts](/guides/layouts/#tabs-of-a-group) describes the tabs of a group.
 
+## scroll keys
+
+The scroll keys are the keys that scroll an output [pane](#pane), such as PageUp and Alt+Home. By default, they move the pane of the [current world](#current-world). `scroll-next` gives them to the next output pane, and the title row of that pane then shows its name in reverse. The scroll keys are not the [focus](#focus): the text that you type still goes to the editor. The guide [The client configuration](/guides/client/#the-scroll-of-a-pane) gives the rules.
+
 ## mark
 
 A mark is the key that picks a block in arrange mode, in uppercase, such as `A` or `F2`. Each pane shows the mark of its block in its center while the mode is on. A [stack](#stack) shows the mark of each of its blocks in its title row. The marks follow the keys of the entries `arrange-pick-1` to `arrange-pick-26`, so a new key in `[keys.arrange]` gives a new mark. The guide [Layouts](/guides/layouts/#arrange-mode) shows the marks.
