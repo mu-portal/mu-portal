@@ -28,7 +28,7 @@ Starlight builds the site from `docs/`. The sidebar of `docs/astro.config.mjs` f
 
 `start/` holds `install.md`, `first-run.md`, `first-world.md` and `client.md`. Each page sets `sidebar.order`, so the group shows the steps in order. The group is `{ label: 'Start here', items: [{ autogenerate: { directory: 'start' } }] }`, as the other groups are. A later page of the path needs no change of the configuration.
 
-`git mv` moves the first-run guide, so the history of the file stays. The page loses two parts. The build steps go to `install.md`. The part "Use the client" becomes `client.md`. No text is on two pages.
+`git mv` moves the first-run guide. The page changes much in the same commit, so git shows the old file as removed and the new file as added. The page loses two parts. The build steps go to `install.md`. The part "Use the client" becomes `client.md`. No text is on two pages.
 
 Alternative: a list of links in the configuration. It needs an edit for each new page, and it can name a page that is gone.
 
@@ -58,7 +58,7 @@ The picture of the hero is a source of the brand. The hero has no room for it be
 
 The plugin runs in the build of Starlight and fails the build for a link to a page or a heading that the site does not have. `mise run docs:check` and the job `docs` of CI run that build, so no new step is needed.
 
-Checked on 2026-12-24 in the npm registry: the newest version is 0.27.2, with the MIT license. It needs Astro 7.2.10 or later and Starlight 0.42.0 or later. The lockfile of `docs/` holds Astro 7.5.2 and Starlight 0.43.3. The documentation of the plugin was not read yet, so a task reads it before the plugin goes in.
+Checked on 2026-12-24 in the npm registry: the newest version is 0.27.2, with the MIT license. It needs Astro 7.2.10 or later and Starlight 0.42.0 or later. The lockfile of `docs/` holds Astro 7.5.2 and Starlight 0.43.3. The documentation of the plugin says the rest. The plugin goes into the list `plugins` of the Starlight configuration. It checks each link inside the site in a Markdown or MDX page, with the part of the page that the link names, and the links of the components `LinkButton` and `LinkCard`. A relative link, such as `../configuration/`, is an error, so each link starts with `/`. The option `exclude` leaves out a link. One build with a broken link in the hero showed that the plugin checks that link too. By default, the plugin does not look at a link that holds the address of the site. The configuration sets `sameSitePolicy: 'error'`, so the build refuses such a link and asks for the short form.
 
 Alternative: a script of the project that reads the built pages. The rule of the project is to reuse open source first.
 
@@ -87,7 +87,7 @@ The old scenario "The home page shows the hero" had one test for the picture, th
 - [A claim of the mockup is not true today] → A task checks each sentence of the home page against a guide, a spec or the built `mu`. A claim with no proof goes, or it gets the word "planned".
 - [Between the pull request of the start path and the pull request of the home page, the hero links to `/start/first-run/`, which neither the old scenario nor the new one names] → The test follows the page in each pull request. The spec changes one time, at the archive.
 - [The change `no-rust-for-text` writes the key tables of the client guide from a file] → The page The client holds the short table of the old first-run guide, with the keys that a new player needs first. That change names only the four tables of the client guide, so the two changes edit different files.
-- [The link plugin stops the build for a link that is right] → Its options can leave out a link. A task reads its documentation first.
+- [The link plugin stops the build for a link that is right] → Its option `exclude` leaves out a link.
 
 ## Migration Plan
 

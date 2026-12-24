@@ -29,6 +29,7 @@
     "color-name": "2.1.1",
     "opentype.js": "2.0.2",
     "sharp-ico": "0.1.5",
-    "smol-toml": "1.9.1"
+    "smol-toml": "1.9.1",
+    "starlight-links-validator": "0.27.2"
   }
 }

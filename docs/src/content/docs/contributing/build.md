@@ -127,7 +127,7 @@ If `mu server status` fails for a reason other than no server, the task prints t
 mise run docs:check
 ```
 
-This task installs the packages of the site and reports errors in the architecture model. It builds the site into `docs/dist/`. It also reports brand exports that differ from their sources, and it runs the brand tests. It reports an Archify diagram that has no candidate file or no picture, and a table of the default keys that is not current. It also runs the tests of the program that makes the [pictures of the client](/contributing/site/#make-the-pictures-again). To read the site while you edit, run `pnpm dev` in `docs/`.
+This task installs the packages of the site and reports errors in the architecture model. It builds the site into `docs/dist/`. The build fails for a link inside the site that leads to no page or to no heading, and for a relative link. It also reports brand exports that differ from their sources, and it runs the brand tests. It reports an Archify diagram that has no candidate file or no picture, and a table of the default keys that is not current. It also runs the tests of the program that makes the [pictures of the client](/contributing/site/#make-the-pictures-again). To read the site while you edit, run `pnpm dev` in `docs/`.
 
 ### The tables of the default keys
 
