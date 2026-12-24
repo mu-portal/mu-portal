@@ -1,0 +1,186 @@
+"""Tests of the shell task `release:tap`, with a local repository in the place of the tap.
+
+Run: mise run test:scripts. git runs for real.
+"""
+
+import subprocess
+import tomllib
+from pathlib import Path
+
+import pytest
+
+REPO = Path(__file__).resolve().parents[1]
+CASK = "Casks/mu-portal.rb"
+
+
+def cask(version: str, more: str = "") -> str:
+    return f'cask "mu-portal" do\n  version "{version}"\n{more}end\n'
+
+
+class Tap:
+    """The tap on GitHub, and a job that has its checkout."""
+
+    def __init__(self, directory: Path) -> None:
+        self.directory = directory
+        self.remote = directory / "tap.git"
+        self.env = {
+            "PATH": "/usr/bin:/bin",
+            "HOME": str(directory),
+            "GIT_CONFIG_NOSYSTEM": "1",
+        }
+        self.git("init", "--quiet", "--bare", "--initial-branch=main", str(self.remote))
+        self.commit("main", "README.md", "The tap")
+
+    def git(self, *args: str) -> str:
+        command = ["git", "-c", "user.name=A Test", "-c", "user.email=test@example.invalid", *args]
+        answer = subprocess.run(
+            command, cwd=self.directory, env=self.env, stdout=subprocess.PIPE, text=True, check=True
+        )
+        return answer.stdout
+
+    def commit(self, branch: str, file: str, text: str) -> None:
+        """Adds a commit to a branch, which starts at main if it is new."""
+        work = self.directory / "owner"
+        if not work.exists():
+            self.git("clone", "--quiet", str(self.remote), str(work))
+        self.git("-C", str(work), "switch", "--quiet", "--force-create", branch)
+        path = work / file
+        path.parent.mkdir(exist_ok=True)
+        path.write_text(text)
+        self.git("-C", str(work), "add", "--all")
+        self.git("-C", str(work), "commit", "--quiet", "--message=change")
+        self.git("-C", str(work), "push", "--quiet", "--force", "origin", branch)
+        self.git("-C", str(work), "switch", "--quiet", "--force-create", "main", "origin/main")
+
+    def commits(self, branch: str) -> list[str]:
+        """The titles of the commits of a branch, the newest one first."""
+        log = self.git("-C", str(self.remote), "log", "--format=%s", branch)
+        return log.splitlines()
+
+    def branches(self) -> dict[str, str]:
+        """The commit of each branch."""
+        lines = self.git(
+            "-C", str(self.remote), "for-each-ref", "--format=%(refname:short) %(objectname)"
+        ).splitlines()
+        return dict(line.split() for line in lines)
+
+    def cask_of(self, branch: str) -> str:
+        return self.git("-C", str(self.remote), "show", f"{branch}:{CASK}")
+
+    def push(self, version: str, text: str | None = None) -> subprocess.CompletedProcess[str]:
+        """Runs the task for a release whose jobs before made the cask `text`."""
+        job = self.directory / "job"
+        subprocess.run(["rm", "-rf", job], check=True)
+        updated = job / "target/tap/mu-portal.rb"
+        updated.parent.mkdir(parents=True)
+        updated.write_text(text or cask(version))
+        self.git("clone", "--quiet", str(self.remote), str(job / "target/homebrew-tap"))
+        mise = tomllib.loads((REPO / "mise.toml").read_text())
+        return subprocess.run(
+            ["sh", "-c", mise["tasks"]["release:tap"]["run"]],
+            cwd=job,
+            env=self.env | {"RELEASE_VERSION": f"v{version}", "TAP_APP_SLUG": "the-app"},
+            capture_output=True,
+            text=True,
+        )
+
+
+@pytest.fixture
+def tap(tmp_path: Path) -> Tap:
+    """A tap with a final version on main and a test version on the branch `test`."""
+    tap = Tap(tmp_path)
+    tap.commit("main", CASK, cask("0.9.0"))
+    tap.commit("test", CASK, cask("0.10.0-rc.1"))
+    return tap
+
+
+@pytest.fixture
+def new_tap(tmp_path: Path) -> Tap:
+    """A tap with no cask and no branch `test`."""
+    return Tap(tmp_path)
+
+
+def test_a_final_version(tap: Tap) -> None:
+    before = tap.branches()
+    answer = tap.push("0.10.0")
+    assert answer.returncode == 0, answer.stderr
+    assert tap.cask_of("main") == cask("0.10.0")
+    assert tap.commits("main") == ["mu-portal 0.10.0", "change", "change"]
+    assert tap.branches()["test"] == before["test"]
+    author = tap.git("-C", str(tap.remote), "log", "-1", "--format=%an <%ae> %cn", "main")
+    assert author == "the-app[bot] <the-app[bot]@users.noreply.github.com> the-app[bot]\n"
+
+
+def test_the_first_final_version(new_tap: Tap) -> None:
+    answer = new_tap.push("0.2.0")
+    assert answer.returncode == 0, answer.stderr
+    assert new_tap.cask_of("main") == cask("0.2.0")
+    assert new_tap.commits("main") == ["mu-portal 0.2.0", "change"]
+    assert list(new_tap.branches()) == ["main"]
+
+
+def test_a_test_version_goes_to_the_test_branch(tap: Tap) -> None:
+    before = tap.branches()
+    answer = tap.push("0.10.0-rc.2")
+    assert answer.returncode == 0, answer.stderr
+    assert tap.cask_of("test") == cask("0.10.0-rc.2")
+    # The branch is main with one more commit, so the cask of the last test version is gone.
+    assert tap.commits("test") == ["mu-portal 0.10.0-rc.2", *tap.commits("main")]
+    assert tap.branches()["main"] == before["main"]
+
+
+def test_a_test_version_makes_the_test_branch(new_tap: Tap) -> None:
+    before = new_tap.branches()
+    answer = new_tap.push("0.2.0-rc.3")
+    assert answer.returncode == 0, answer.stderr
+    assert new_tap.cask_of("test") == cask("0.2.0-rc.3")
+    assert new_tap.branches()["main"] == before["main"]
+
+
+def test_an_older_version_is_refused(tap: Tap) -> None:
+    # A comparison of the texts would put 0.9.0 after 0.10.0.
+    tap.commit("main", CASK, cask("0.10.0"))
+    before = tap.branches()
+    answer = tap.push("0.9.0")
+    assert answer.returncode == 1
+    assert "0.9.0" in answer.stderr and "0.10.0" in answer.stderr
+    assert tap.branches() == before
+
+
+def test_the_version_on_main_cannot_be_read(tap: Tap) -> None:
+    tap.commit("main", CASK, "a cask with no version")
+    before = tap.branches()
+    answer = tap.push("0.10.0")
+    assert answer.returncode == 1
+    assert "no version" in answer.stderr
+    assert tap.branches() == before
+
+
+@pytest.mark.parametrize("version", ["0.9.0", "0.10.0-rc.1"])
+def test_nothing_to_push(tap: Tap, version: str) -> None:
+    before = tap.branches()
+    answer = tap.push(version)
+    assert answer.returncode == 0, answer.stderr
+    assert tap.branches() == before
+
+
+def test_the_same_version_with_another_cask(tap: Tap) -> None:
+    changed = cask("0.9.0", more="  # A new checksum\n")
+    answer = tap.push("0.9.0", changed)
+    assert answer.returncode == 0, answer.stderr
+    assert tap.cask_of("main") == changed
+
+
+def test_the_cask_of_another_version(tap: Tap) -> None:
+    before = tap.branches()
+    answer = tap.push("0.10.0", cask("0.10.0-rc.1"))
+    assert answer.returncode == 1
+    assert "The updated cask has the version '0.10.0-rc.1', not '0.10.0'" in answer.stderr
+    assert tap.branches() == before
+
+
+def test_a_push_that_fails(tap: Tap) -> None:
+    hook = tap.remote / "hooks/pre-receive"
+    hook.write_text("#!/bin/sh\nexit 1\n")
+    hook.chmod(0o755)
+    assert tap.push("0.10.0").returncode != 0

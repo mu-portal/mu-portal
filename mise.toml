@@ -702,6 +702,70 @@ done < "$work/files"
 mv "$work/proofs" target/proofs
 '''
 
+[tasks."release:cask"]
+description = "Update the cask of Homebrew for a release. For the workflow release-tap.yml"
+run = "uv run --script scripts/homebrew_cask.py update"
+
+[tasks."release:cask-install"]
+description = "Install the updated cask with Homebrew, and try it. For the workflow release-tap.yml"
+run = "uv run --script scripts/homebrew_cask.py install"
+
+[tasks."release:tap"]
+description = "Push the updated cask to the tap. For the workflow release-tap.yml"
+# This task runs beside the token of the tap, so it starts only git and tools of the system.
+run = '''
+set -eu
+: "${RELEASE_VERSION:?}" "${TAP_APP_SLUG:?}"
+refuse() {
+  echo "$1" >&2
+  exit 1
+}
+version="${RELEASE_VERSION#v}"
+updated="$PWD/target/tap/mu-portal.rb"
+file=Casks/mu-portal.rb
+version_of() {
+  sed -n 's/^  version "\(.*\)"$/\1/p' "$1"
+}
+found="$(version_of "$updated")"
+[ "$found" = "$version" ] || refuse "The updated cask has the version '$found', not '$version'"
+cd target/homebrew-tap
+
+# Only a test version has a hyphen, and the users of Homebrew get the branch main.
+case "$version" in
+  *-*) branch=test ;;
+  *) branch=main ;;
+esac
+start="$(git rev-parse origin/main)"
+git checkout --quiet --detach "$start"
+if [ "$branch" = main ] && [ -e "$file" ]; then
+  old="$(version_of "$file")"
+  [ -n "$old" ] || refuse "The cask on the branch main has no version that this task can read"
+  newest="$(printf '%s\n' "$old" "$version" | sort -V | tail -n 1)"
+  [ "$newest" = "$version" ] || refuse "The tap has the version $old, and $version is older"
+fi
+
+# With no branch `test`, the list is empty.
+refs="$(git for-each-ref "refs/remotes/origin/$branch")"
+if [ -n "$refs" ]; then
+  git checkout --quiet --detach "origin/$branch"
+  if cmp -s "$updated" "$file"; then
+    echo "The branch $branch has this cask already" >&2
+    exit 0
+  fi
+  git checkout --quiet --detach "$start"
+fi
+mkdir -p Casks
+cp -f "$updated" "$file"
+git add "$file"
+git -c user.name="$TAP_APP_SLUG[bot]" -c user.email="$TAP_APP_SLUG[bot]@users.noreply.github.com" commit --quiet --message="mu-portal $version"
+# The branch `test` is main with one more commit, so each test version replaces the last one.
+if [ "$branch" = test ]; then
+  git push --force origin HEAD:refs/heads/test
+else
+  git push origin HEAD:refs/heads/main
+fi
+'''
+
 [tasks."release:verify"]
 description = "Check and run the files of a release for one target. For the workflow release-verify.yml"
 run = '''
