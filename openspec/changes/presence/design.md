@@ -69,7 +69,7 @@ A record of a paired device has the hash of its key as the key. A host record ha
 
 A record of a paired device stores no name. The name comes from the device file at each read. So a pairing with a new name keeps the record.
 
-`revoke_device` removes the record directly after `Registry::revoke` removed the device from its file, and before the wait for the end of the connections. Both steps are in the first poll of the call, so the record also goes if the caller of the revoke leaves. The record takes its clients with it, so a later report on an open call changes nothing, and a new call finds no paired device. The guard of a call that ends later finds no record and makes none. If the same key pairs again while the revoke waits, its new record stays. At the start, the server removes each record whose hash the device file does not hold. This repairs a crash between the two steps. If the device file does not open, the server removes nothing.
+`revoke_device` removes the record directly after `Registry::revoke` removed the device from its file, and before the wait for the end of the connections. Both steps are in the first poll of the call, so the record also goes if the caller of the revoke leaves. The record takes its clients with it, so a later report on an open call changes nothing, and a new call finds no paired device. The guard of a call that ends later finds no record and makes none. If the same key pairs again before the removal or while the revoke waits, its record stays. The removal asks for the pairing under the lock of the presence, as the first report does. At the start, the server removes each record whose hash the device file does not hold. This repairs a crash between the two steps. If the device file does not open, the server removes nothing.
 
 ### D4: The life of a report call
 
@@ -109,7 +109,7 @@ CREATE TABLE IF NOT EXISTS positions (
 
 `kind` is `host` with the device name, `paired` with the key hash in hex, or `person` with an empty key. Only `positions` holds `person`.
 
-One task writes. It wakes at a change, waits up to one second, takes the changed rows under the lock, and writes them in one transaction on a blocking thread. It writes one more time at the stop of the server, after the last report call ended. After a failed write it warns one time, keeps the rows, and tries again at the next change. The next good write ends the state of the warning. If another process locks the file, a write waits 500 milliseconds for it. The stop can wait for two writes, and `mu server stop` waits 5 seconds for the whole stop.
+One task writes. It wakes at a change, waits up to one second, takes the changed rows under the lock, and writes them in one transaction on a blocking thread. It writes one more time at the stop of the server, after the last report call ended. After a failed write it warns one time, keeps the rows, and tries again at the next change. The next good write ends the state of the warning. If another process locks the file, a write waits 500 milliseconds for it, also a write that must open the file first. The open at the start waits 5 seconds, because the presence stays in memory if that open fails. The stop can wait for two writes, and `mu server stop` waits 5 seconds for the whole stop.
 
 The server opens the file at the start if it exists, and makes it at the first report. An error of the open gives one warning with the path and a run in memory. The server never replaces the file, as with the device file. A journal in memory gives a presence in memory.
 
@@ -294,7 +294,7 @@ The server and each client must have the same build, as with each change of the 
 - I3: A paired device writes only its own record. Enforced: `crates/mu-server/src/presence/api.rs`. Test: `a_paired_device_cannot_name_another_one`.
 - I4: A position never passes a line that an output of the reporting client shows and that is unseen there. Enforced: `crates/mu-model/src/state/sight.rs`. Test: `a_position_stops_before_an_unseen_line` and the property `no_position_passes_an_unseen_line`.
 - I5: A `typed` event changes no position. Enforced: `crates/mu-model/src/server.rs`. Test: `a_typed_text_moves_no_position`.
-- I6: After a revoke, no record of the device exists, unless its key paired again. Enforced: `crates/mu-server/src/devices/api.rs`. Test: `a_revoke_removes_the_record`, `a_revoke_whose_caller_leaves` and `a_pairing_during_a_revoke_keeps_its_record`.
+- I6: After a revoke, no record of the device exists, unless its key paired again. Enforced: `crates/mu-server/src/devices/api.rs`. Test: `a_revoke_removes_the_record`, `a_revoke_whose_caller_leaves`, `a_pairing_during_a_revoke_keeps_its_record` and `a_pairing_before_the_record_goes_keeps_its_record`.
 - I7: The server never replaces a presence file that it cannot open. Enforced: `crates/mu-identity/src/private_file.rs`. Test: `a_damaged_presence_file_keeps_its_bytes`.
 - I8: No position is past the last event of the journal. Enforced: `crates/mu-server/src/presence.rs` and `crates/mu-model/src/state/sight.rs`. Test: `the_last_event_and_the_one_after_it`, `an_old_copy_of_the_journal` and `a_line_after_an_old_copy_of_the_journal`.
 - I9: `mu device forget` removes no attached client and no paired device. Enforced: `crates/mu-server/src/presence.rs`. Test: `a_client_attaches_during_the_question` and `forget_names_a_paired_device`.
@@ -320,6 +320,7 @@ The server and each client must have the same build, as with each change of the 
 - A new configuration that adds a stream to a visible output. The older lines of that stream count as seen, although the pane does not hold them.
 - Two running servers with copies of one data directory. Each one writes its own file.
 - A copy of the journal without the file `.presence`. The marks start again.
+- A presence file that the server cannot write until it stops. A record that `mu device forget` removed comes back at the next start, and so does the one of a revoked device whose key paired again. A renamed world has its positions under the old id, so its marks come back. The warning of the server names the file.
 - A crash can lose the last second. The clients report each position again when they reconnect.
 - A client that connects a moment after another one read a line can show the mark for up to two seconds.
 - `mu doctor` does not name the file. The warning of the server does.
