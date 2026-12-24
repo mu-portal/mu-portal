@@ -29,6 +29,11 @@ pub enum Part {
     Title,
     /// The name of the block in front of a stack.
     TitleFront,
+    /// The name of the block in front of a pane that has the scroll keys and is not the pane that has
+    /// them by default.
+    TitleScroll,
+    /// The mark of newer lines below, at the end of the scroll bar of an output.
+    ScrollUnseen,
     /// The statusline.
     Statusline,
     /// The hint with no world.
@@ -105,7 +110,7 @@ pub enum Part {
 
 impl Part {
     /// Every part, in the order of `mu config show`.
-    pub const ALL: [Self; 41] = [
+    pub const ALL: [Self; 43] = [
         Self::Tab,
         Self::TabFocus,
         Self::TabUnseen,
@@ -113,6 +118,8 @@ impl Part {
         Self::RuleActive,
         Self::Title,
         Self::TitleFront,
+        Self::TitleScroll,
+        Self::ScrollUnseen,
         Self::Statusline,
         Self::Hint,
         Self::NoticeInfo,
@@ -170,6 +177,8 @@ impl Part {
             Self::RuleActive => "rule-active",
             Self::Title => "title",
             Self::TitleFront => "title-front",
+            Self::TitleScroll => "title-scroll",
+            Self::ScrollUnseen => "scroll-unseen",
             Self::Statusline => "statusline",
             Self::Hint => "hint",
             Self::NoticeInfo => "notice-info",
@@ -525,6 +534,14 @@ impl Theme {
             (Part::RuleActive, style("#61afef", true, false)),
             (Part::Title, style("#7f848e", false, false)),
             (Part::TitleFront, style("#61afef", true, false)),
+            (
+                Part::TitleScroll,
+                Style {
+                    reverse: Some(true),
+                    ..style("#61afef", true, false)
+                },
+            ),
+            (Part::ScrollUnseen, style("#e5c07b", true, false)),
             (Part::Statusline, style("#9da5b4", false, false)),
             (Part::Hint, style("#7f848e", false, true)),
             (Part::NoticeInfo, led("#61afef", false, "💬")),

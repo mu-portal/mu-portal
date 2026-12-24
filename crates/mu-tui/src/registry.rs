@@ -414,6 +414,13 @@ pub static ENTRIES: &[Entry] = &[
         false,
         Action::ScrollBottom,
     ),
+    plain(
+        Group::Scroll,
+        "scroll-next",
+        "give the scroll keys to the next output pane",
+        false,
+        Action::ScrollNext,
+    ),
     Entry {
         group: Group::Search,
         name: "search-open",

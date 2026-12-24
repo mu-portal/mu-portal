@@ -4747,6 +4747,43 @@ async fn the_wheel_focuses_the_next_world() {
 }
 
 #[tokio::test]
+async fn the_wheel_scrolls_the_pane_under_the_pointer() {
+    let (_session, mut client, _config) = with_layout(
+        &["alpha/aria"],
+        &[
+            "output",
+            "editor below main",
+            "output as chat right of main",
+            "[outputs.chat]",
+            r#"show = ["main"]"#,
+        ],
+    )
+    .await;
+    // Each line gives one row to each pane, so the greeting leaves both of them.
+    for n in 1..=30 {
+        client.send(format!("n{n}\r").as_bytes());
+        client
+            .wait_rows("the reply in both panes", |rows| {
+                let reply = format!("You say, \"n{n}\"");
+                let (main, chat) = sides(rows);
+                [main, chat]
+                    .iter()
+                    .all(|side| side.iter().any(|row| row.starts_with(&reply)))
+            })
+            .await;
+    }
+    let newest = "You say, \"n30\"";
+    client.send(&mouse("wheel-up", 60, 10));
+    client
+        .wait_rows("older lines in the pane of chat only", |rows| {
+            let (main, chat) = sides(rows);
+            let shows = |side: &[String]| side.iter().any(|row| row.starts_with(newest));
+            shows(&main) && !shows(&chat)
+        })
+        .await;
+}
+
+#[tokio::test]
 async fn a_removed_wheel_step_in_a_modal() {
     let (_session, mut client, _config) =
         with_layer(&["alpha/aria"], "[keys.modal]\n\"wheel-down\" = \"none\"\n").await;
