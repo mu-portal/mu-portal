@@ -4,7 +4,10 @@ import react from '@astrojs/react';
 import starlight from '@astrojs/starlight';
 import { LikeC4VitePlugin } from 'likec4/vite-plugin';
 
+const site = 'https://mu-portal.org';
+
 export default defineConfig({
+	site,
 	integrations: [
 		starlight({
 			title: 'mu-portal',
@@ -18,7 +21,7 @@ export default defineConfig({
 				{ tag: 'link', attrs: { rel: 'icon', href: '/favicon.ico', sizes: '32x32' } },
 				{ tag: 'link', attrs: { rel: 'apple-touch-icon', href: '/apple-touch-icon.png' } },
 				{ tag: 'link', attrs: { rel: 'manifest', href: '/site.webmanifest' } },
-				{ tag: 'meta', attrs: { property: 'og:image', content: '/social.png' } },
+				{ tag: 'meta', attrs: { property: 'og:image', content: `${site}/social.png` } },
 			],
 			customCss: ['./src/styles/brand.css'],
 			social: [{ icon: 'github', label: 'GitHub', href: 'https://github.com/mu-portal/mu-portal' }],
