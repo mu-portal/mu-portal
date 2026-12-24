@@ -317,7 +317,7 @@ depends = ["release:gate"]
 run = '''
 set -eu
 : "${RELEASE_TAG:?}" "${RELEASE_REF:?}" "${RELEASE_COMMIT:?}"
-still="The release can still go out. Look at the runs of release.yml before you start this job again"
+still="The release can still go out, or it is out and only the Homebrew tap failed. Look at the runs of release.yml before you start this job again"
 # A start that fails can still have reached GitHub, so it counts as one with no address.
 address="$(gh workflow run release.yml --ref="$RELEASE_REF" -f tag="$RELEASE_TAG")" || address=""
 run="$(printf '%s\n' "$address" | sed -n 's|^https://.*/actions/runs/\([0-9][0-9]*\)$|\1|p')"
@@ -722,6 +722,7 @@ refuse() {
 }
 version="${RELEASE_VERSION#v}"
 updated="$PWD/target/tap/mu-portal.rb"
+commits="$(cat target/tap/commits)"
 file=Casks/mu-portal.rb
 version_of() {
   sed -n 's/^  version "\(.*\)"$/\1/p' "$1"
@@ -754,6 +755,10 @@ if [ -n "$refs" ]; then
   fi
   git checkout --quiet --detach "$start"
 fi
+# In a second run of the failed jobs, the cask can be older than the tap. It then lacks a change of
+# the owner or a newer version.
+now="$(git for-each-ref --format='%(refname) %(objectname)' refs/remotes/origin/main refs/remotes/origin/test)"
+[ "$now" = "$commits" ] || refuse "The tap changed after the job cask read it. Start the job cask again"
 mkdir -p Casks
 cp -f "$updated" "$file"
 git add "$file"

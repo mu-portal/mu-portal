@@ -23,10 +23,12 @@ SUMS = {"arm": "a" * 64, "arm64_linux": "b" * 64, "x86_64_linux": "c" * 64}
 OLD_SUMS = {"arm": "1" * 64, "arm64_linux": "2" * 64, "x86_64_linux": "3" * 64}
 
 # A stand-in for `brew`. The file brew.json gives the address and the directory of the tap, the
-# prefix, the checksums that an update finds, and the commands that fail. As the real one, it
-# refuses an update to the version that the cask has already.
+# prefix, the version and the checksums that an update writes, and the commands that fail. As the
+# real one, it refuses an update to the version that the cask has already, a cask of a tap that
+# nobody trusts, and a test version in an audit. Without HOMEBREW_NO_AUTO_UPDATE, it can take back
+# an edit of the tap, so it refuses that too.
 BREW = """#!{python}
-import json, re, subprocess, sys
+import json, os, re, subprocess, sys
 from pathlib import Path
 
 here = Path({here!r})
@@ -35,10 +37,18 @@ args = sys.argv[1:]
 with open(here / "brew-calls.jsonl", "a") as file:
     file.write(json.dumps(args) + "\\n")
 cask = Path(settings["tap"], "Casks/mu-portal.rb")
+trusted = here / "trusted"
 if args[0] in settings["fails"]:
     sys.exit(1)
+elif args[0] in ["bump-cask-pr", "install"] and not trusted.exists():
+    sys.exit("nobody trusts the tap")
+elif args[0] in ["bump-cask-pr", "install"] and "HOMEBREW_NO_AUTO_UPDATE" not in os.environ:
+    sys.exit("an update of Homebrew takes back the cask")
 elif args[0] == "tap":
-    subprocess.run(["git", "clone", "--quiet", settings["remote"], settings["tap"]], check=True)
+    if not Path(settings["tap"]).exists():
+        subprocess.run(["git", "clone", "--quiet", settings["remote"], settings["tap"]], check=True)
+elif args == ["trust", "mu-portal/tap"]:
+    trusted.touch()
 elif args[0] == "--repository":
     print(settings["tap"])
 elif args[0] == "--prefix":
@@ -49,12 +59,15 @@ elif args[0] == "bump-cask-pr":
     version = args[args.index("--version") + 1]
     if f'"{{version}}"' in text:
         sys.exit("the cask has this version already")
-    text = re.sub(r'version ".*"', f'version "{{version}}"', text)
+    if "-" in version and "--no-audit" not in args:
+        sys.exit("the audit refuses a test version")
+    text = re.sub(r'version ".*"', f'version "{{settings["writes"] or version}}"', text)
     for name, checksum in settings["sums"].items():
         text = re.sub(rf'\\b({{name}}: +)"\\w{{{{64}}}}"', rf'\\1"{{checksum}}"', text)
     cask.write_text(text)
 elif args[0] == "install":
     (here / "installed.rb").write_text(cask.read_text())
+    Path(settings["prefix"], "bin/mu").symlink_to(here / "program/mu")
 """
 
 
@@ -82,11 +95,13 @@ class Machine:
         self.updated = directory / "target/tap/mu-portal.rb"
         (self.prefix / "bin").mkdir(parents=True)
         (directory / "bin").mkdir()
+        (directory / "program").mkdir()
         self.settings: dict[str, object] = {
             "remote": str(self.remote),
             "tap": str(directory / "tap"),
             "prefix": str(self.prefix),
             "sums": SUMS,
+            "writes": None,
             "fails": [],
         }
         self.brew()
@@ -107,9 +122,11 @@ class Machine:
         path.write_text(text)
         path.chmod(0o755)
 
-    def mu(self, version: str) -> None:
+    def mu(self, version: str, status: int = 0) -> None:
+        """Puts the program into the archive. Homebrew links it."""
         self.program(
-            self.prefix / "bin/mu", f'#!/bin/sh\n[ "$*" = version ] && echo "mu {version} (0c0ffee 2026-01-02)"\n'
+            self.directory / "program/mu",
+            f'#!/bin/sh\n[ "$*" = version ] && echo "mu {version} (0c0ffee 2026-01-02)"\nexit {status}\n',
         )
 
     def git(self, *args: str) -> None:
@@ -176,9 +193,46 @@ def test_a_new_version(updates: Machine, monkeypatch: pytest.MonkeyPatch) -> Non
     before = (updates.directory / "before.rb").read_text()
     assert before == cask("0.0.0", OLD_SUMS, more="  # A line of the owner")
     [call] = updates.calls("bump-cask-pr")
-    assert "--write-only" in call
-    assert call[call.index("--version") :] == ["--version", VERSION, "mu-portal/tap/mu-portal"]
+    options = ["--write-only", "--no-audit", "--no-style", "--version", VERSION]
+    assert call == ["bump-cask-pr", *options, "mu-portal/tap/mu-portal"]
     assert updates.updated.read_text() == cask(VERSION, SUMS, more="  # A line of the owner")
+
+
+def test_the_commits_of_the_tap(updates: Machine, monkeypatch: pytest.MonkeyPatch) -> None:
+    updates.cask_on("test", cask("0.2.0-rc.2", OLD_SUMS))
+    updates.cask_on("another", cask("0.2.0-rc.2", OLD_SUMS))
+    assert run(monkeypatch, "update") == 0
+    expected = ""
+    for branch in ["main", "test"]:
+        command = ["git", "-C", str(updates.remote), "rev-parse", branch]
+        commit = subprocess.run(command, check=True, capture_output=True, text=True).stdout
+        expected += f"refs/remotes/origin/{branch} {commit}"
+    assert (updates.directory / "target/tap/commits").read_text() == expected
+
+
+def test_the_machine_has_an_older_copy_of_the_tap(
+    machine: Machine, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    machine.git("clone", "--quiet", str(machine.remote), str(machine.directory / "tap"))
+    machine.cask_on("main", cask("0.1.0", OLD_SUMS))
+    assert run(monkeypatch, "update") == 0
+    assert machine.updated.read_text() == cask(VERSION, SUMS)
+
+
+def test_homebrew_is_not_on_the_path(updates: Machine, monkeypatch: pytest.MonkeyPatch) -> None:
+    brew = updates.directory / "linux-brew"
+    (updates.directory / "bin/brew").rename(brew)
+    monkeypatch.setattr(homebrew_cask, "LINUX_BREW", str(brew))
+    assert run(monkeypatch, "update") == 0
+
+
+def test_a_machine_with_no_homebrew(
+    updates: Machine, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (updates.directory / "bin/brew").unlink()
+    monkeypatch.setattr(homebrew_cask, "LINUX_BREW", str(updates.directory / "linux-brew"))
+    assert run(monkeypatch, "update") == 1
+    assert "This machine has no Homebrew" in capsys.readouterr().err
 
 
 def test_the_cask_of_main_comes_first(updates: Machine, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -214,6 +268,19 @@ def test_another_checksum_in_the_cask(
     assert not updates.updated.exists()
 
 
+def test_a_checksum_for_another_system(
+    updates: Machine, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    updates.cask_on("main", cask("0.1.0", OLD_SUMS, more=f'  sha256 x86_64: "{"4" * 64}"'))
+    assert run(monkeypatch, "update") == 1
+    assert "The cask has 4 checksums for 3 archives" in capsys.readouterr().err
+
+
+def test_the_targets_are_the_ones_of_a_release() -> None:
+    settings = tomllib.loads((REPO / "dist-workspace.toml").read_text())
+    assert set(homebrew_cask.TARGETS.values()) == set(settings["dist"]["targets"])
+
+
 @pytest.mark.parametrize("target", homebrew_cask.TARGETS.values())
 def test_no_checksum_file(
     updates: Machine,
@@ -244,10 +311,35 @@ def test_the_same_version_again(
     assert machine.updated.read_text() == cask(VERSION, SUMS)
 
 
-def test_the_update_fails(updates: Machine, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_the_update_fails(
+    updates: Machine, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
     updates.brew(fails=["bump-cask-pr"])
     assert run(monkeypatch, "update") == 1
+    assert "mu-portal/tap/mu-portal ended with the status 1" in capsys.readouterr().err
     assert not updates.updated.exists()
+
+
+def test_the_update_writes_another_version(
+    updates: Machine, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    updates.brew(writes="0.2.0")
+    assert run(monkeypatch, "update") == 1
+    assert f"The cask has the version 0.2.0, not {VERSION}" in capsys.readouterr().err
+    assert not updates.updated.exists()
+
+
+@pytest.mark.parametrize("lines", [0, 2])
+def test_a_cask_with_no_clear_version(
+    machine: Machine,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    lines: int,
+) -> None:
+    line = '  version "0.1.0"\n'
+    machine.cask_on("main", cask("0.1.0", OLD_SUMS).replace(line, line * lines))
+    assert run(monkeypatch, "update") == 1
+    assert f"The cask has {lines} lines with a version" in capsys.readouterr().err
 
 
 @pytest.fixture
@@ -280,6 +372,11 @@ def test_the_installed_program_has_another_version(
     assert f"says 'mu {other} (" in capsys.readouterr().err
 
 
+def test_the_installed_program_fails(installs: Machine, monkeypatch: pytest.MonkeyPatch) -> None:
+    installs.mu(VERSION, status=1)
+    assert run(monkeypatch, "install") == 1
+
+
 def test_a_failed_install(installs: Machine, monkeypatch: pytest.MonkeyPatch) -> None:
     installs.brew(fails=["install"])
     assert run(monkeypatch, "install") == 1
@@ -291,12 +388,16 @@ def test_the_signature_after_the_install(
 ) -> None:
     calls = installs.directory / "codesign-calls"
     installs.program(
-        installs.directory / "bin/codesign", f'#!/bin/sh\necho "$@" >> "{calls}"\nexit {status}\n'
+        installs.directory / "bin/codesign",
+        f"#!/bin/sh\nprintf '%s\\n' \"$@\" >> '{calls}'\nexit {status}\n",
     )
     monkeypatch.setattr(sys, "platform", "darwin")
     assert run(monkeypatch, "install") == status
-    program = (installs.prefix / "bin/mu").resolve()
-    assert calls.read_text() == f"--verify --strict {program}\n"
+    # Apple's mark is not in an ad-hoc signature.
+    requirement = '=identifier "io.github.mu-portal.mu-portal" and anchor apple generic'
+    program = (installs.directory / "program/mu").resolve()
+    options = ["--verify", "--strict", "--test-requirement", requirement]
+    assert calls.read_text().splitlines() == [*options, str(program)]
 
 
 @pytest.mark.parametrize(

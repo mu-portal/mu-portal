@@ -5,6 +5,7 @@ Run: mise run test:scripts. git runs for real.
 
 import subprocess
 import tomllib
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
@@ -39,7 +40,7 @@ class Tap:
         return answer.stdout
 
     def commit(self, branch: str, file: str, text: str) -> None:
-        """Adds a commit to a branch, which starts at main if it is new."""
+        """Commits a file to main, or replaces another branch with main and one more commit."""
         work = self.directory / "owner"
         if not work.exists():
             self.git("clone", "--quiet", str(self.remote), str(work))
@@ -67,14 +68,31 @@ class Tap:
     def cask_of(self, branch: str) -> str:
         return self.git("-C", str(self.remote), "show", f"{branch}:{CASK}")
 
-    def push(self, version: str, text: str | None = None) -> subprocess.CompletedProcess[str]:
-        """Runs the task for a release whose jobs before made the cask `text`."""
+    def read(self) -> str:
+        """What the job `cask` writes about the tap that it read."""
+        refs = ["refs/heads/main", "refs/heads/test"]
+        form = "--format=refs/remotes/origin/%(refname:lstrip=2) %(objectname)"
+        return self.git("-C", str(self.remote), "for-each-ref", form, *refs)
+
+    def push(
+        self,
+        version: str,
+        text: str | None = None,
+        read: str | None = None,
+        meanwhile: Callable[[], None] = lambda: None,
+    ) -> subprocess.CompletedProcess[str]:
+        """Runs the task for a release whose job `cask` made the cask `text` from the tap `read`.
+
+        `meanwhile` runs between the checkout of the tap and the task.
+        """
         job = self.directory / "job"
         subprocess.run(["rm", "-rf", job], check=True)
         updated = job / "target/tap/mu-portal.rb"
         updated.parent.mkdir(parents=True)
         updated.write_text(text or cask(version))
+        (updated.parent / "commits").write_text(read or self.read())
         self.git("clone", "--quiet", str(self.remote), str(job / "target/homebrew-tap"))
+        meanwhile()
         mise = tomllib.loads((REPO / "mise.toml").read_text())
         return subprocess.run(
             ["sh", "-c", mise["tasks"]["release:tap"]["run"]],
@@ -179,8 +197,40 @@ def test_the_cask_of_another_version(tap: Tap) -> None:
     assert tap.branches() == before
 
 
-def test_a_push_that_fails(tap: Tap) -> None:
+@pytest.mark.parametrize("version", ["0.10.0", "0.10.0-rc.2"])
+@pytest.mark.parametrize("branch", ["main", "test"])
+def test_the_tap_changed_after_the_update(tap: Tap, version: str, branch: str) -> None:
+    read = tap.read()
+    tap.commit(branch, CASK, cask("0.9.0", more="  # A change of the owner\n"))
+    before = tap.branches()
+    answer = tap.push(version, read=read)
+    assert answer.returncode == 1
+    assert "Start the job cask again" in answer.stderr
+    assert tap.branches() == before
+
+
+def test_a_second_run_after_the_push(tap: Tap) -> None:
+    read = tap.read()
+    assert tap.push("0.10.0", read=read).returncode == 0
+    before = tap.branches()
+    answer = tap.push("0.10.0", read=read)
+    assert answer.returncode == 0, answer.stderr
+    assert tap.branches() == before
+
+
+def test_main_changes_during_the_push(tap: Tap) -> None:
+    changed = cask("0.11.0")
+    answer = tap.push("0.10.0", meanwhile=lambda: tap.commit("main", CASK, changed))
+    assert answer.returncode != 0
+    assert "[rejected]" in answer.stderr
+    assert tap.cask_of("main") == changed
+
+
+@pytest.mark.parametrize("version", ["0.10.0", "0.10.0-rc.2"])
+def test_a_push_that_fails(tap: Tap, version: str) -> None:
     hook = tap.remote / "hooks/pre-receive"
     hook.write_text("#!/bin/sh\nexit 1\n")
     hook.chmod(0o755)
-    assert tap.push("0.10.0").returncode != 0
+    answer = tap.push(version)
+    assert answer.returncode != 0
+    assert "pre-receive hook declined" in answer.stderr

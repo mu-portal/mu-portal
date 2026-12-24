@@ -6,9 +6,10 @@
 """Update the cask of Homebrew for a release, and try it.
 
 The command `update` takes the cask of the tap, lets Homebrew write the version of the release and
-the checksums into it, and compares them with the files of the release run. It writes the result to
-target/tap/mu-portal.rb. The command `install` installs that cask with Homebrew and runs the
-program. Neither command changes the tap on GitHub.
+the checksums into it, and compares them with the files of the release run. It writes the result
+to target/tap/mu-portal.rb, and the commits of the tap that it read to target/tap/commits. The task
+`release:tap` compares them before it pushes. The command `install` installs that cask with
+Homebrew and runs the program. Neither command changes the tap on GitHub.
 
 The tasks `release:cask` and `release:cask-install` run it, with the tag of the release in
 RELEASE_VERSION. Run them on a machine for one job only, because they change the Homebrew there.
@@ -37,6 +38,7 @@ BREW_ENV = {"HOMEBREW_NO_AUTO_UPDATE": "1", "HOMEBREW_NO_ENV_HINTS": "1"}
 
 UPLOADS = Path("target/uploads")
 UPDATED = Path("target/tap/mu-portal.rb")
+COMMITS = Path("target/tap/commits")
 
 # The name of each checksum in the cask, with the target of its archive.
 TARGETS = {
@@ -44,6 +46,9 @@ TARGETS = {
     "arm64_linux": "aarch64-unknown-linux-musl",
     "x86_64_linux": "x86_64-unknown-linux-musl",
 }
+
+# An ad-hoc signature does not have it. The task `release:verify` looks at the whole signature.
+SIGNED = '=identifier "io.github.mu-portal.mu-portal" and anchor apple generic'
 
 VERSION_LINE = re.compile(r'^  version "([^"]*)"$', re.MULTILINE)
 
@@ -82,16 +87,17 @@ def tapped() -> tuple[str, Path]:
     return brew, Path(output_of(brew, "--repository", TAP).strip())
 
 
-def cask_of_the_tap(tap: Path) -> str:
-    """The cask of the first branch that has one."""
+def cask_of_the_tap(tap: Path) -> tuple[str, str]:
+    """The cask of the first branch that has one, and one line for each branch with its commit."""
     run("git", "-C", tap, "fetch", "--quiet", "origin", "+refs/heads/*:refs/remotes/origin/*")
-    refs = output_of("git", "-C", tap, "for-each-ref", "--format=%(refname)", "refs/remotes/origin")
-    for branch in BRANCHES:
-        ref = f"refs/remotes/origin/{branch}"
-        if ref not in refs.splitlines():
-            continue
-        if output_of("git", "-C", tap, "ls-tree", "--name-only", ref, CASK_FILE):
-            return output_of("git", "-C", tap, "show", f"{ref}:{CASK_FILE}")
+    refs = [f"refs/remotes/origin/{branch}" for branch in BRANCHES]
+    form = "--format=%(refname) %(objectname)"
+    commits = output_of("git", "-C", tap, "for-each-ref", form, *refs)
+    for line in commits.splitlines():
+        ref, commit = line.split()
+        if output_of("git", "-C", tap, "ls-tree", "--name-only", commit, CASK_FILE):
+            print(f"The cask comes from {ref}, commit {commit}", flush=True)
+            return output_of("git", "-C", tap, "show", f"{commit}:{CASK_FILE}"), commits
     raise Refused(f"The tap {TAP} has no {CASK_FILE} on the branches {' and '.join(BRANCHES)}")
 
 
@@ -118,11 +124,15 @@ def compare_checksums(cask: str) -> None:
                 f"The checksum of {archive} is {checksum} in the release run, "
                 f"and {' '.join(found) or 'missing'} in the cask"
             )
+    # Nothing compares a checksum for another system.
+    count = len(re.findall(r'"[0-9a-f]{64}"', cask))
+    if count != len(TARGETS):
+        raise Refused(f"The cask has {count} checksums for {len(TARGETS)} archives")
 
 
 def update(version: str) -> None:
     brew, tap = tapped()
-    cask = cask_of_the_tap(tap)
+    cask, commits = cask_of_the_tap(tap)
     version_of(cask)
     file = tap / CASK_FILE
     file.parent.mkdir(exist_ok=True)
@@ -136,6 +146,7 @@ def update(version: str) -> None:
     compare_checksums(updated)
     UPDATED.parent.mkdir(parents=True, exist_ok=True)
     UPDATED.write_text(updated)
+    COMMITS.write_text(commits)
 
 
 def install(version: str) -> None:
@@ -147,7 +158,7 @@ def install(version: str) -> None:
     # The link that Homebrew made, and not another `mu` on PATH.
     program = Path(output_of(brew, "--prefix").strip()) / "bin/mu"
     if sys.platform == "darwin":
-        run("codesign", "--verify", "--strict", program.resolve())
+        run("codesign", "--verify", "--strict", "--test-requirement", SIGNED, program.resolve())
     answer = output_of(program, "version").strip()
     # The commit of the build stands after the version.
     if not answer.startswith(f"mu {version} "):
