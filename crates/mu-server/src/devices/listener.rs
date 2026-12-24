@@ -461,7 +461,7 @@ mod tests {
         let (mut stream, caller) = test.ready.recv().await.unwrap();
         assert_eq!((caller.device(), caller.scope()), (Some("laptop"), "play"));
         let read = tokio::spawn(async move { stream.read_u8().await });
-        assert!(test.registry.revoke("laptop").await.unwrap().is_some());
+        assert!(test.registry.revoke("laptop", |_| ()).await.unwrap());
         let error = read.await.unwrap().unwrap_err();
         assert_eq!(error.kind(), io::ErrorKind::ConnectionAborted);
     }

@@ -295,14 +295,18 @@ impl Devices {
         self.registry.knows(hash).unwrap_or(true)
     }
 
-    /// Removes the device with the name `name`, and ends its connections. It gives the key hash of
-    /// the device, or none if no device has the name.
+    /// Removes the device with the name `name`, runs `removed` with its key hash, and ends its
+    /// connections. It gives false if no device has the name.
     ///
     /// # Errors
     ///
     /// A [`PrivateFileError`] that names the file.
-    pub(crate) async fn revoke(&self, name: &str) -> Result<Option<KeyHash>, PrivateFileError> {
-        let mut revoke = std::pin::pin!(self.registry.revoke(name));
+    pub(crate) async fn revoke(
+        &self,
+        name: &str,
+        removed: impl FnOnce(&KeyHash),
+    ) -> Result<bool, PrivateFileError> {
+        let mut revoke = std::pin::pin!(self.registry.revoke(name, removed));
         // The first poll removes the device. The caller can go away during the rest, which waits
         // for the end of the connections.
         let first = futures::poll!(&mut revoke);

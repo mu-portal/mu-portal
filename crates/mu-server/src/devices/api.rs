@@ -1,7 +1,6 @@
 //! The calls about the devices.
 
 use std::collections::HashMap;
-use std::sync::Arc;
 
 use connectrpc::{
     ConnectError, RequestContext, Response, ServiceRequest, ServiceResult, ServiceStream,
@@ -13,7 +12,6 @@ use mu_proto as proto;
 use proto::__buffa::oneof::open_pairing_response::Message;
 use proto::PairingOutcome as Outcome;
 use secrecy::ExposeSecret as _;
-use tracing::Instrument as _;
 
 use super::pairing::{Ending, Event, Opened};
 use super::store::Device;
@@ -113,7 +111,10 @@ impl proto::DeviceService for PortalApi {
     ) -> ServiceResult<proto::RevokeDeviceResponse> {
         traced(&ctx, async {
             let name = request.name;
-            if !revoke(self.devices(), self.presence(), name).await? {
+            let is_revoked = revoke(self.devices(), self.presence(), name)
+                .await
+                .map_err(|error| file_status(&error))?;
+            if !is_revoked {
                 return Err(ConnectError::not_found(format!(
                     "no paired device has the name {name:?}"
                 )));
@@ -135,27 +136,17 @@ impl proto::DeviceService for PortalApi {
     }
 }
 
-/// Removes the device `name`, and its record after its connections ended, so no report comes later.
-/// It gives false if no device has the name. The caller can go away before the end, so both run in
-/// a task of their own.
+/// Removes the device `name` and its record. It gives false if no device has the name. The record
+/// goes before the wait for the end of the connections, so a caller that leaves cannot stop it, and
+/// a new pairing of the key in that wait keeps its own record.
 async fn revoke(
-    devices: &Arc<Devices>,
-    presence: &Arc<Presence>,
+    devices: &Devices,
+    presence: &Presence,
     name: &str,
-) -> Result<bool, ConnectError> {
-    let (devices, presence) = (Arc::clone(devices), Arc::clone(presence));
-    let name = name.to_owned();
-    let revoke = async move {
-        let hash = devices.revoke(&name).await?;
-        if let Some(hash) = &hash {
-            presence.remove_device(hash);
-        }
-        Ok(hash.is_some())
-    };
-    tokio::spawn(revoke.in_current_span())
+) -> Result<bool, PrivateFileError> {
+    devices
+        .revoke(name, |hash| presence.remove_device(hash))
         .await
-        .map_err(|error| ConnectError::internal(format!("the revoke failed: {error}")))?
-        .map_err(|error| file_status(&error))
 }
 
 /// The events of `opened` up to the end of the pairing. A drop of the stream closes the pairing.
@@ -300,7 +291,7 @@ fn pairing_status(error: &PairingError) -> ConnectError {
 
 #[cfg(test)]
 mod tests {
-    use std::time::Duration;
+    use std::sync::Arc;
 
     use futures::poll;
     use mu_core::MemoryJournal;
@@ -308,48 +299,91 @@ mod tests {
     use mu_identity::key::PrivateKey;
 
     use super::*;
-    use crate::presence::{Known, Report};
+    use crate::presence::{Attached, Known, Report};
+
+    /// The paired device `laptop` with an open connection and an attached client.
+    struct Rig {
+        _dir: tempfile::TempDir,
+        devices: Devices,
+        device: Device,
+        presence: Arc<Presence>,
+        journal: MemoryJournal,
+    }
+
+    impl Rig {
+        fn new() -> Self {
+            let dir = tempfile::tempdir().unwrap();
+            let path = dir.path().join("j.devices");
+            let journal = MemoryJournal::new(4).unwrap();
+            let device = Device {
+                name: DeviceName::new("laptop").unwrap(),
+                key: PrivateKey::generate().unwrap().public().clone(),
+                scope: Scope::Play,
+                paired_ms: 1,
+            };
+            let rig = Self {
+                _dir: dir,
+                devices: Devices::new(Some(path), None, Sockets::Loopback),
+                device,
+                presence: Arc::new(Presence::in_memory(&journal)),
+                journal,
+            };
+            rig.pair();
+            rig
+        }
+
+        fn pair(&self) {
+            let put = self.devices.registry.write(|file| file.put(&self.device));
+            put.unwrap();
+        }
+
+        fn attach(&self) -> Attached {
+            let hash = self.device.key.hash();
+            let known = Known {
+                now_ms: 0,
+                journal: &self.journal,
+                has_world: &|_| true,
+            };
+            let is_paired = || self.devices.is_paired(&hash);
+            let key = Key::Paired(hash);
+            let attached = self
+                .presence
+                .attach(key, Report::default(), &known, is_paired);
+            attached.expect("a paired device")
+        }
+
+        /// Whether each record has an attached client.
+        fn records(&self) -> Vec<bool> {
+            let records = self.presence.records().into_iter();
+            records.map(|(_, seen)| seen.is_attached).collect()
+        }
+    }
 
     #[tokio::test]
     async fn a_revoke_whose_caller_leaves() {
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("j.devices");
-        let devices = Arc::new(Devices::new(Some(path), None, Sockets::Loopback));
-        let device = Device {
-            name: DeviceName::new("laptop").unwrap(),
-            key: PrivateKey::generate().unwrap().public().clone(),
-            scope: Scope::Play,
-            paired_ms: 1,
-        };
-        let hash = device.key.hash();
-        devices.registry.write(|file| file.put(&device)).unwrap();
-        let connection = devices.registry.register(&hash, Box::new(|_| ()));
-        let connection = connection.ok().unwrap();
-        let journal = MemoryJournal::new(4).unwrap();
-        let presence = Arc::new(Presence::in_memory(&journal));
-        let known = Known {
-            now_ms: 0,
-            journal: &journal,
-            has_world: &|_| true,
-        };
-        let _client = presence.attach(Key::Paired(hash), Report::default(), &known, || true);
-
-        let mut call = Box::pin(revoke(&devices, &presence, "laptop"));
+        let rig = Rig::new();
+        let register = |hash| rig.devices.registry.register(&hash, Box::new(|_| ()));
+        let _connection = register(rig.device.key.hash()).ok().unwrap();
+        let _client = rig.attach();
+        let mut call = Box::pin(revoke(&rig.devices, &rig.presence, "laptop"));
         assert!(poll!(&mut call).is_pending());
         drop(call);
-        let ends = async {
-            while devices.is_paired(&hash) {
-                tokio::task::yield_now().await;
-            }
-            // The connection did not end yet, so its record is still there.
-            assert_eq!(presence.records().len(), 1);
-            drop(connection);
-            while !presence.records().is_empty() {
-                tokio::task::yield_now().await;
-            }
-        };
-        tokio::time::timeout(Duration::from_secs(10), ends)
-            .await
-            .expect("the record goes");
+        assert!(!rig.devices.is_paired(&rig.device.key.hash()));
+        assert_eq!(rig.records(), [] as [bool; 0]);
+    }
+
+    #[tokio::test]
+    async fn a_pairing_during_a_revoke_keeps_its_record() {
+        let rig = Rig::new();
+        let register = |hash| rig.devices.registry.register(&hash, Box::new(|_| ()));
+        let connection = register(rig.device.key.hash()).ok().unwrap();
+        let old = rig.attach();
+        let mut call = Box::pin(revoke(&rig.devices, &rig.presence, "laptop"));
+        assert!(poll!(&mut call).is_pending());
+        rig.pair();
+        let _new = rig.attach();
+        drop((old, connection));
+        assert!(call.await.unwrap());
+        assert_eq!(rig.records(), [true]);
     }
 }
