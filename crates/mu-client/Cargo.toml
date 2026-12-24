@@ -14,6 +14,12 @@ workspace = true
 [features]
 # The contract tests of `ApiTransport`, for a crate that implements the trait.
 contract = []
+# A server in the process of a test, for the tests of a crate that uses the client.
+fake = [
+  "hyper-util/http2",
+  "hyper-util/server-auto",
+  "hyper-util/service",
+]
 
 [dependencies]
 backon = { workspace = true }

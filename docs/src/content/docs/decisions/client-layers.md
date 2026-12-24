@@ -78,7 +78,7 @@ A command can change the state itself. So a client takes a new snapshot after it
 
 The terminal client uses this interface too. It does not read the state of `mu-model` directly, so a gap in the interface shows in the client that the player uses each day. Each argument and each result is an owned value, so a generated binding for Swift can carry it.
 
-The state is behind one lock. No call of a client waits for the server, and no lock is held while the listener runs. The function `drive` talks to the server: it performs the calls, reads the event stream and gives each change to the listener.
+The state is behind one lock. No call of a client waits for the server, and no lock is held while the listener runs. The function `drive` talks to the server: it performs the calls, reads the event stream and the presence, reports the presence of the client, and gives each change to the listener.
 
 Each client keeps what only its own screen knows: the scroll position, the selection and the typed text.
 

@@ -12,8 +12,8 @@ use rusqlite::{Connection, OpenFlags};
 use rusqlite_migration::{M, Migrations};
 use thiserror::Error;
 
-/// How long a read or a write waits for another process that uses the file.
-const BUSY_TIME: Duration = Duration::from_secs(5);
+/// The usual [`Kind::busy_time`].
+pub const BUSY_TIME: Duration = Duration::from_secs(5);
 
 /// The user id of the process.
 #[must_use]
@@ -126,6 +126,9 @@ pub struct Kind {
     /// Two processes can make the file at the same time, so the first migration accepts a table
     /// that exists.
     pub migrations: &'static [M<'static>],
+    /// How long each statement waits for another process that locks the file. The open runs more
+    /// than one statement.
+    pub busy_time: Duration,
 }
 
 /// A private file that `mu` does not open. `mu` leaves its bytes as they are.
@@ -259,7 +262,7 @@ fn connect(path: &Path, kind: &Kind) -> Result<Connection, PrivateFileError> {
     }
     let flags = OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX;
     let mut conn = Connection::open_with_flags(path, flags).map_err(sqlite)?;
-    conn.busy_timeout(BUSY_TIME).map_err(sqlite)?;
+    conn.busy_timeout(kind.busy_time).map_err(sqlite)?;
     if is_empty {
         conn.pragma_update(None, "application_id", kind.application_id)
             .map_err(sqlite)?;
@@ -289,6 +292,7 @@ mod tests {
     const KIND: Kind = Kind {
         application_id: 0x6d75_7473,
         migrations: &[M::up("CREATE TABLE IF NOT EXISTS t (x INTEGER) STRICT;")],
+        busy_time: BUSY_TIME,
     };
 
     fn mode(path: &Path) -> u32 {

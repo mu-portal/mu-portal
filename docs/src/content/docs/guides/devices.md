@@ -1,6 +1,6 @@
 ---
 title: Devices on other machines
-description: Pair a device with the server, list and revoke the paired devices, leave a server, and choose the relays.
+description: Pair a device with the server, list, revoke and forget devices, leave a server, and choose the relays.
 sidebar:
   order: 8
 ---
@@ -69,13 +69,47 @@ The name of the device on the server is only for the list of the devices. A clie
 
 ## List and revoke the devices
 
-On the host, `mu device list` shows each paired device with its scope, the day of its pairing, its connection and the start of the hash of its key.
+On the host, `mu device list` shows each paired device, and each device name of a client on the host itself:
+
+```text
+desk    host  -           attached                    alpha/aria  -
+laptop  play  2026-12-20  last used 2026-12-22 21:40  beta/bryn   3f9a1c0b7d2e4856
+```
+
+The columns are:
+
+1. The device name.
+2. The [scope](#choose-what-a-device-can-do), or `host` for a client on the host.
+3. The day of the pairing.
+4. `attached` while `mu client` runs on the device, or else the time of the last use. A device that never ran it shows `not attached`. A device with the scope `read` reports nothing, so it shows `not attached`, or its last use from before you paired it again with `read`.
+5. The current world.
+6. The start of the hash of the key.
+
+A `-` shows that the device has no such value. A machine can have two lines, one as a paired device and one as a client on the host. If the network of a device fails, the device shows `attached` for about 15 seconds more. If there is nothing to list, the verb prints `no devices`.
 
 If you lose a device, run `mu device revoke <name>` on the host. The server closes the open connections of the device before the verb ends, and the device cannot connect again. A client that runs on the device shows this warning:
 
 ```text
 the server desk does not accept this device: run mu pair on its host, and then mu join here
 ```
+
+The revoke also removes what the server keeps about the last use of the device. Your read positions stay, so no world gets its `*` back.
+
+## Forget old clients on the host
+
+The server keeps a line for each device name that a client on the host used, until you remove it. `mu device forget` removes lines that you do not need:
+
+```sh
+mu device forget old-desk
+mu device forget 'test-*'
+mu device forget --all
+```
+
+In a pattern, `*` stands for any text and `?` for one character. Put quotes around such a pattern, because your shell reads these characters first. `--all` takes each client on the host that is not attached.
+
+The verb shows what it found and asks before it removes anything. `--yes` skips the question. It never removes an attached client or a paired device. If a pattern names one of them, or names nothing, the verb says so, removes the other matches, and exits with status 1.
+
+A forgotten client can come back. It gets a new line the next time that it runs.
 
 ## Leave a server
 
@@ -105,16 +139,19 @@ The server reads the table at its start, so run `mu server restart` after a chan
 | Machine | File | What it holds |
 |---|---|---|
 | Host | The path of the journal with `.devices` after it, such as `mu/journal.db.devices` | The keys of the server and the paired devices |
+| Host | The path of the journal with `.presence` after it, such as `mu/journal.db.presence` | The last use, the current world and the read positions of each device |
 | Device | `mu/pairing.db` under `XDG_DATA_HOME`, or under `.local/share` in your home directory | The key of the device and the servers that it joined |
 
-Both files hold a private key, and only you can read them. Do not send them to anybody. A person with a copy of `pairing.db` can use the server as your device until you revoke it.
+Only you can read these files. The files `.devices` and `pairing.db` hold a private key, so do not send them to anybody. A person with a copy of `pairing.db` can use the server as your device until you revoke it.
 
 - If the file of the host is lost, the server gets a new key at the next pairing. Then each device must pair again.
 - If the file of the device is lost, the device gets a new key at the next `mu join`. Revoke the old entry on the host, and pair again.
-- If you move the journal to another machine, move the file `.devices` with it. The devices then find the server again.
+- If you move the journal to another machine, first stop the server with `mu server stop`. Then move the files `.devices` and `.presence` with the journal. The devices then find the server again, and your read positions stay.
 - Do not run two servers with a copy of the same data directory. They have the same key, so a device can reach either one. `mu` does not support this.
 
-If the server cannot read its file, it leaves the file as it is and takes no new connection of a device. The error of `mu pair` and of `mu device list` names the file. After you repair the file, the server uses it again with no restart.
+If the server cannot read the file `.devices`, it leaves the file as it is and takes no new connection of a device. The error of `mu pair` and of `mu device list` names the file. After you repair the file, the server uses it again with no restart.
+
+If the server cannot read the file `.presence`, it writes one warning to its log and leaves the file as it is. It then keeps the presence only until it stops.
 
 A server with `--journal-kind memory` keeps nothing, so it cannot pair a device.
 

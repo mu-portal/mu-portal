@@ -1095,7 +1095,14 @@ fn sub_models_of_mu_tui_keep_their_fields_private() {
 
 #[test]
 fn sub_models_of_mu_model_keep_their_fields_private() {
-    let sub_models = ["session", "layout_set", "notices", "lines", "pictures"];
+    let sub_models = [
+        "session",
+        "layout_set",
+        "notices",
+        "lines",
+        "pictures",
+        "sight",
+    ];
     assert_eq!(open_fields_of("mu-model", "src/state/", &sub_models), []);
 }
 

@@ -1078,6 +1078,67 @@ async fn an_unknown_field() {
     one_line_with(&show_dir(&dir).await, &["clients/global.toml", "colour"]);
 }
 
+/// What `mu config show` prints for `device` on a server over `dir`.
+async fn seen(dir: &ConfigDir, device: &str) -> Output {
+    show(&start(dir.path()).await, device).await
+}
+
+#[tokio::test]
+async fn the_defaults_of_seen() {
+    let output = seen(&ConfigDir::empty(), "laptop").await;
+    assert!(has_line(&output, "seen.idle-minutes = 10 # default"));
+    assert!(has_line(&output, "seen.terminal-focus = true # default"));
+}
+
+#[tokio::test]
+async fn one_field_of_seen_for_one_device() {
+    let all = "[seen]\nidle-minutes = 5\nterminal-focus = false\n";
+    let dir = ConfigDir::empty()
+        .file("clients/global.toml", all)
+        .file("clients/devices/tablet.toml", "[seen]\nidle-minutes = 30\n");
+    let output = seen(&dir, "tablet").await;
+    let of_the_device = "seen.idle-minutes = 30 # clients/devices/tablet.toml";
+    assert!(has_line(&output, of_the_device), "{}", stdout(&output));
+    let of_all = "seen.terminal-focus = false # clients/global.toml";
+    assert!(has_line(&output, of_all), "{}", stdout(&output));
+}
+
+#[tokio::test]
+async fn the_lowest_and_the_highest_number_of_seen() {
+    let dir = ConfigDir::empty()
+        .file("clients/global.toml", "[seen]\nidle-minutes = 1440\n")
+        .file("clients/devices/tablet.toml", "[seen]\nidle-minutes = 0\n");
+    let server = start(dir.path()).await;
+    let highest = "seen.idle-minutes = 1440 # clients/global.toml";
+    let lowest = "seen.idle-minutes = 0 # clients/devices/tablet.toml";
+    for (device, line) in [("laptop", highest), ("tablet", lowest)] {
+        let output = show(&server, device).await;
+        assert!(has_line(&output, line), "{}", stdout(&output));
+        assert_eq!(stderr(&output), "", "{device}");
+    }
+}
+
+/// Asserts that `[seen]` with `line` gives one notice that holds `name`.
+async fn bad_seen(line: &str, name: &str) {
+    let dir = ConfigDir::empty().file("clients/global.toml", &format!("[seen]\n{line}\n"));
+    one_line_with(&show_dir(&dir).await, &["clients/global.toml", name]);
+}
+
+#[tokio::test]
+async fn a_number_of_seen_below_0() {
+    bad_seen("idle-minutes = -1", "idle-minutes").await;
+}
+
+#[tokio::test]
+async fn a_number_of_seen_that_is_too_high() {
+    bad_seen("idle-minutes = 1441", "idle-minutes").await;
+}
+
+#[tokio::test]
+async fn an_unknown_field_of_seen() {
+    bad_seen("colour = \"red\"", "colour").await;
+}
+
 #[tokio::test]
 async fn not_toml() {
     let dir = ConfigDir::empty().file("clients/global.toml", "echo = ");

@@ -2,7 +2,7 @@
 
 use std::process::{Command, ExitStatus, Output};
 
-use mu_client::{ClientError, Refusal};
+use mu_client::{ClientError, PresenceState, Refusal};
 use mu_fake_server::{Script, ScriptedGame};
 use mu_proto::{EventKind, LineKind, SearchLinesRequest};
 use opentelemetry_proto::tonic::common::v1::KeyValue;
@@ -17,7 +17,8 @@ use rustix::process::Signal;
 
 use collector::{Collector, METRICS_EXPORT, Mode, TRACE_EXPORT};
 use support::pairing::{Device, NO_RELAYS, host_with, paired_with};
-use support::process::{PW, SERVING, ServerBuilder, Session};
+use support::presence::attach;
+use support::process::{BOUND, PW, SERVING, ServerBuilder, Session, wait_until};
 use support::{ConfigDir, fails_naming, stderr};
 
 mod support;
@@ -1523,4 +1524,101 @@ async fn the_span_of_a_paired_device() {
         .map(|span| attribute(span, "mu.handshake.outcome").unwrap())
         .collect();
     assert_eq!(outcomes, ["accepted", "accepted"]);
+}
+
+const REPORT: &str = "mu.v1.PlayService/ReportPresence";
+
+/// Waits until `collector` has a span with the name `name`.
+async fn wait_span(collector: &Collector, name: &str) {
+    wait_until(BOUND, name, async {
+        while spans_named(collector, name).is_empty() {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn the_span_of_a_report_ends_early() {
+    let collector = Collector::start(Mode::Http).await;
+    let setup = Setup::endpoint(&collector.url()).env("OTEL_BSP_SCHEDULE_DELAY", "100");
+    let session = setup.start().await;
+    let client = &session.client;
+    let _desk = attach(client.clone(), client, "desk").await;
+    // Only a span that ended goes to the collector, and the call of the client is still open.
+    wait_span(&collector, REPORT).await;
+    client.send_text("alpha/aria", "hello").await.unwrap();
+    stop(session.server).await;
+    let report = one_span(&collector, REPORT);
+    let send = one_span(&collector, "mu.v1.PlayService/Send");
+    assert!(report.end_time_unix_nano <= send.start_time_unix_nano);
+}
+
+#[tokio::test]
+async fn three_reports_make_one_span() {
+    let collector = Collector::start(Mode::Http).await;
+    let session = Setup::endpoint(&collector.url()).start().await;
+    let client = &session.client;
+    let desk = attach(client.clone(), client, "desk").await;
+    for seq in 1..=2 {
+        desk.sees(client, seq).await;
+    }
+    stop(session.server).await;
+    assert!(!is_error(&one_span(&collector, REPORT)));
+}
+
+#[tokio::test]
+async fn a_bad_first_report_marks_its_span() {
+    let collector = Collector::start(Mode::Http).await;
+    let setup = Setup::endpoint(&collector.url()).env("OTEL_BSP_SCHEDULE_DELAY", "100");
+    let session = setup.start().await;
+    let (_states, watched) = tokio::sync::watch::channel(PresenceState::default());
+    let reports = session
+        .client
+        .report_presence("My Laptop".to_owned(), || 0, watched);
+    // The client tries again after each refusal, so its call does not end.
+    tokio::select! {
+        () = reports => panic!("the reports ended"),
+        () = wait_span(&collector, REPORT) => {}
+    }
+    stop(session.server).await;
+    for span in spans_named(&collector, REPORT) {
+        assert!(is_error(&span));
+        let code = attribute(&span, "rpc.connect_rpc.error_code");
+        assert_eq!(code.as_deref(), Some("invalid_argument"));
+    }
+}
+
+/// Whether `text` holds `word` with no letter, digit or `-` beside it.
+fn has_word(text: &str, word: &str) -> bool {
+    text.split(|c: char| !c.is_ascii_alphanumeric() && c != '-')
+        .any(|part| part == word)
+}
+
+#[tokio::test]
+async fn a_report_leaves_no_trace_in_the_export() {
+    // More lines than 4711, because a metric counts the lines of a world.
+    let lines = "a line\r\n".repeat(4800);
+    let game = ScriptedGame::new(Script::new().send(lines.as_bytes()).silent());
+    let listening = game.listen().await.unwrap();
+    let collector = Collector::start(Mode::Http).await;
+    let table = format!("[telemetry]\nendpoint = \"{}\"\n", collector.url());
+    let config = ConfigDir::tcp_world(listening.addr().port(), "autoconnect = true\n")
+        .file("server.toml", &table);
+    let builder = ServerBuilder::new().env("MU_CONFIG", Some(config.path()));
+    let mut session = Session::start(builder).await;
+    session.until("event 4711", |event| event.seq >= 4711).await;
+    let client = &session.client;
+    let otter = attach(client.clone(), client, "quiet-otter").await;
+    otter.sees(client, 4711).await;
+    let run = stop(session.server).await;
+
+    let report = one_span(&collector, REPORT);
+    assert_eq!(attribute(&report, "mu.world"), None);
+    let export = format!("{:?}{:?}", collector.traces(), collector.metrics());
+    assert!(has_word(&export, "ReportPresence"));
+    for word in ["quiet-otter", "4711"] {
+        assert!(!has_word(&export, word), "the export holds {word}");
+        assert!(!has_word(&run.stderr.join("\n"), word), "{:?}", run.stderr);
+    }
 }

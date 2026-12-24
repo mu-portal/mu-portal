@@ -7,7 +7,9 @@ use mu_client::{
 use mu_config::Echo;
 use mu_config::ansi::has_visible_text;
 use mu_config::stream::{StreamName, Streams};
-use mu_proto::{Event, EventKind, GetClientConfigResponse, Source, World as ProtoWorld};
+use mu_proto::{
+    Event, EventKind, GetClientConfigResponse, Source, WatchPresenceResponse, World as ProtoWorld,
+};
 
 use crate::convert::{convert, offset};
 use crate::edge::{
@@ -21,6 +23,7 @@ use crate::state::layout_writes::{Save, Start, Write};
 use crate::state::paced::Step;
 use crate::state::renames::Move;
 use crate::state::session::{Inserted, Returns};
+use crate::state::sight::{Counted, Kind};
 use crate::text::echo_rows;
 
 /// Why the texts that waited came back after a Reset.
@@ -48,6 +51,7 @@ impl State {
                 result: Err(error),
             } => self.on_control_error(&world, error),
             Input::Config(reply) => self.on_config(reply),
+            Input::Presence(presence) => self.on_presence(*presence),
             Input::Picture(answer) => self.pictures.answered(answer),
             Input::Searched(result) => self.on_searched(result),
             Input::Typed {
@@ -82,6 +86,7 @@ impl State {
                 last_seq,
             } => {
                 self.searches.journal(journal_id.as_str());
+                self.sight.follow_journal(journal_id, last_seq);
                 // The new journal fills each history again, and the texts that waited come back
                 // after it drops the entries.
                 self.fill_reset(last_seq);
@@ -147,6 +152,20 @@ impl State {
         }
     }
 
+    /// Takes the read positions of the person, which each client reports.
+    fn on_presence(&mut self, presence: WatchPresenceResponse) {
+        let positions = presence.positions.into_iter();
+        self.sight.learn(
+            presence.journal_id.into(),
+            presence.whole,
+            positions
+                .map(|each| ((each.world, each.stream), each.seq))
+                .collect(),
+        );
+        // A line that another client showed can be the one that held a position of this client back.
+        self.look(None);
+    }
+
     /// Starts the load of a journal with the events `first` to `last`, and ends the edit that
     /// runs. A load that replaces another one keeps the edit that the other one ended, unless it
     /// ends one itself. A journal with no event starts none, and ends a load that runs.
@@ -165,6 +184,8 @@ impl State {
     fn end_load(&mut self) {
         if let Some(load) = self.load.take() {
             self.say_ended("the journal loaded again", load.ended);
+            self.look(None);
+            self.outbox.mark(StatePart::Worlds);
         }
     }
 
@@ -218,10 +239,7 @@ impl State {
         // before the line arrives, and never after it.
         self.layout_id();
         let (keys, missing) = self.route(Some(&id), streams.names());
-        if (lost || self.is_news(index, event, &streams, &keys)) && self.session.mark_unseen(index)
-        {
-            self.outbox.mark(StatePart::Worlds);
-        }
+        self.see(index, event, &streams, &keys, lost);
         let owner = Owner::World(id.clone());
         if event.kind.as_known() == Some(EventKind::EVENT_KIND_PROMPT) && is_game(event) {
             // A prompt is the unfinished line of each pane of its world that shows one of its
@@ -278,6 +296,35 @@ impl State {
         }
     }
 
+    /// Takes `event` of the world at `index`, which goes to the panes `keys`, for the read positions
+    /// and the unseen mark, if it counts. `lost` says that the world lost its connection.
+    fn see(
+        &mut self,
+        index: usize,
+        event: &Event,
+        streams: &Streams,
+        keys: &[PaneKey],
+        lost: bool,
+    ) {
+        let prompt = event.kind.as_known() == Some(EventKind::EVENT_KIND_PROMPT);
+        let shown = keys.iter().any(|key| !(prompt && key.owner.is_shared()));
+        let kind = match (lost, prompt) {
+            (true, _) => Kind::Lost,
+            _ if !shown || !can_be_news(event) => return,
+            (_, true) => Kind::Prompt,
+            _ => Kind::Line,
+        };
+        let news = lost || self.is_news(index, event, streams, keys);
+        let id = self.session.at(index).id().to_owned();
+        let before = self.has_mark(&id);
+        self.sight
+            .record(&id, Counted::new(kind, streams.names(), event.seq, news));
+        self.look(Some(&id));
+        if self.has_mark(&id) != before {
+            self.outbox.mark(StatePart::Worlds);
+        }
+    }
+
     /// Whether `event` of the world at `index` is news that gives the unseen mark: a line of the
     /// game, a prompt with visible text, or a line that a script records for the player, which an
     /// output of the layout of the world shows in one of its `streams` that is neither quiet nor a
@@ -287,16 +334,7 @@ impl State {
     fn is_news(&self, index: usize, event: &Event, streams: &Streams, keys: &[PaneKey]) -> bool {
         let world = self.session.at(index);
         let prompt = event.kind.as_known() == Some(EventKind::EVENT_KIND_PROMPT);
-        let counts = match event.kind.as_known() {
-            Some(EventKind::EVENT_KIND_LINE) => is_game(event),
-            Some(EventKind::EVENT_KIND_PROMPT) => is_game(event) && has_visible_text(&event.text),
-            Some(EventKind::EVENT_KIND_CUSTOM) => true,
-            Some(EventKind::EVENT_KIND_ECHO) => {
-                event.source.as_known() == Some(Source::SOURCE_SCRIPT)
-            }
-            _ => false,
-        };
-        if !counts || keys.is_empty() {
+        if !can_be_news(event) || keys.is_empty() {
             return false;
         }
         let layout = self.layouts.of(Some(world.id()));
@@ -391,6 +429,7 @@ impl State {
             .map(|world| world.id().to_owned())
             .collect();
         for world in gone {
+            self.sight.forget(&world);
             self.fill_unlisted(&world);
         }
         for listed in worlds {
@@ -678,6 +717,18 @@ fn is_echo(event: &Event) -> bool {
 fn is_anti_idle(event: &Event) -> bool {
     event.source.as_known() == Some(Source::SOURCE_SYSTEM)
         && event.kind.as_known() == Some(EventKind::EVENT_KIND_INPUT)
+}
+
+/// Whether the kind of `event` counts for the read positions and can give the unseen mark: a line of
+/// the game, a prompt with visible text, or a line that a script records for the player.
+fn can_be_news(event: &Event) -> bool {
+    match event.kind.as_known() {
+        Some(EventKind::EVENT_KIND_LINE) => is_game(event),
+        Some(EventKind::EVENT_KIND_PROMPT) => is_game(event) && has_visible_text(&event.text),
+        Some(EventKind::EVENT_KIND_CUSTOM) => true,
+        Some(EventKind::EVENT_KIND_ECHO) => event.source.as_known() == Some(Source::SOURCE_SCRIPT),
+        _ => false,
+    }
 }
 
 /// Whether the text of `event` is from the game, and not from a player or from `mu`.

@@ -118,6 +118,7 @@ pub fn view(model: &mut Model, frame: &mut Frame) {
     let area = frame.area();
     model.resize(area.width, area.height);
     model.album.start_frame();
+    model.at_newest.clear();
     if model.too_small() {
         draw_too_small(model, frame);
         return;
@@ -157,7 +158,28 @@ pub fn view(model: &mut Model, frame: &mut Frame) {
     {
         model.modal = None;
     }
+    drop_covered(model, &solved, area);
     draw_modal(model, frame);
+}
+
+/// Takes each pane that the search view covers, also in part, out of the panes that show their
+/// newest row. A dialog over a part of the screen changes nothing.
+fn drop_covered(model: &mut Model, solved: &Solved, screen: Rect) {
+    let Some(open) = model
+        .modal
+        .as_ref()
+        .filter(|open| open.search_view().is_some())
+    else {
+        return;
+    };
+    let cover = open.area(screen);
+    let covered: Vec<_> = solved
+        .panes
+        .iter()
+        .filter(|pane| rect(pane.area).intersects(cover))
+        .filter_map(|pane| model.pane_of_block(&front(model, pane)?.id))
+        .collect();
+    model.at_newest.retain(|pane| !covered.contains(pane));
 }
 
 /// The one row of a screen under the minimum: the short hint of a quit that a key armed, a
@@ -1052,12 +1074,16 @@ fn draw_output(model: &mut Model, pane: &Placed, frame: &mut Frame) {
             ..area
         };
     }
-    if let Some(state) = model
-        .pane_of_block(&id)
-        .and_then(|pane| model.panes.get_mut(pane))
+    if let Some(pane) = model.pane_of_block(&id)
+        && let Some(state) = model.panes.get_mut(pane)
     {
-        frame.render_stateful_widget(OutputPane, rect(area), state);
+        let area = rect(area);
+        frame.render_stateful_widget(OutputPane, area, state);
         model.album.saw(state.images_on_screen());
+        // The render drops the anchor of a pane that shows its newest row again.
+        if state.anchor().is_none() && !area.is_empty() {
+            model.at_newest.push(pane);
+        }
     }
 }
 

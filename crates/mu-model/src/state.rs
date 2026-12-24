@@ -7,7 +7,7 @@
 
 use std::collections::HashSet;
 
-use mu_client::{ClientEvent, ConfigFollow};
+use mu_client::{ClientEvent, ConfigFollow, PresenceState};
 use mu_config::Echo;
 use mu_config::layout::{BlockId, BlockKind, Group, Layout};
 use mu_config::stream::StreamName;
@@ -34,6 +34,7 @@ pub(crate) mod pictures;
 pub(crate) mod renames;
 pub(crate) mod search;
 pub(crate) mod session;
+pub(crate) mod sight;
 mod streams;
 pub(crate) mod tabs;
 #[cfg(test)]
@@ -48,6 +49,7 @@ use paced::PacedSends;
 use pictures::Pictures;
 use search::Searches;
 use session::{Inserted, Session, World};
+use sight::{Sight, is_visible};
 use tabs::Tabs;
 
 /// The text `1 line` or `<count> lines`.
@@ -64,6 +66,8 @@ pub(crate) fn line_count(count: usize) -> String {
 pub(crate) struct State {
     /// The worlds, the focus, the sends and the list of the worlds.
     pub(crate) session: Session,
+    /// What the person saw of each world.
+    pub(crate) sight: Sight,
     /// The paced sends of the worlds.
     pub(crate) paced: PacedSends,
     /// The output panes and their lines.
@@ -153,6 +157,7 @@ impl State {
         };
         let mut state = Self {
             session,
+            sight: Sight::new(now),
             paced: PacedSends::default(),
             panes: Panes::new(),
             streams: streams::SeenStreams::default(),
@@ -247,6 +252,7 @@ impl State {
         // A clock that goes back can bring a notice back.
         let due = now < self.now || self.next_end().is_some_and(|end| end <= now);
         self.now = now;
+        self.sight.follow_clock(now);
         if due {
             self.outbox.mark(StatePart::Notices);
             if self.load.is_some() {
@@ -405,7 +411,7 @@ impl State {
     fn world_info(&self, world: &World) -> WorldInfo {
         WorldInfo {
             id: world.id().to_owned(),
-            unseen: world.unseen(),
+            unseen: self.has_mark(world.id()),
             state: world.state(),
             connected_ms: world.connected_ms(),
             sent_ms: world.sent_ms(),
@@ -415,6 +421,51 @@ impl State {
             line_break: world.line_break().map(str::to_owned),
             editors: self.editors_of(world.id()),
         }
+    }
+
+    /// What the client tells the server about its use.
+    pub(crate) fn presence(&self) -> PresenceState {
+        self.sight.state(self.focused())
+    }
+
+    /// Whether `world` has the unseen mark, which the current world never has.
+    pub(crate) fn has_mark(&self, world: &str) -> bool {
+        self.focused() != Some(world) && self.sight.has_news(world)
+    }
+
+    /// Counts each event that the person can see now as seen, of `only` or of each world, and
+    /// raises the read positions. While a journal loads, the client draws no pane and its events
+    /// are not complete, so nothing changes.
+    pub(crate) fn look(&mut self, only: Option<&str>) {
+        if self.load.is_some() {
+            return;
+        }
+        if self.sight.counts(self.now) {
+            self.look_at_panes(only);
+        }
+        self.sight.raise(only);
+    }
+
+    /// Counts each event that a visible pane shows as seen, of `only` or of each world.
+    fn look_at_panes(&mut self, only: Option<&str>) {
+        let Self {
+            sight,
+            panes,
+            layouts,
+            ..
+        } = self;
+        let keys: Vec<PaneKey> = sight
+            .panes()
+            .iter()
+            .filter_map(|id| panes.key(*id).cloned())
+            .collect();
+        if keys.is_empty() {
+            return;
+        }
+        sight.look(only, |world, kind, streams| {
+            let (routed, _) = route(layouts, Some(world), streams);
+            is_visible(&keys, &routed, world, kind, streams)
+        });
     }
 
     /// The editors of the layout of `world`, in the order of the plan.
@@ -486,6 +537,13 @@ impl State {
         inserted
     }
 
+    /// Counts the start or the end of a visit of the current world.
+    fn visit_focused(&mut self) {
+        if let Some(world) = self.session.focused().map(World::id) {
+            self.sight.visit(world);
+        }
+    }
+
     /// Gives the focus to the world at `index` and clears its unseen mark. If no world had the
     /// focus, each kept notice of no world becomes a notice of that world and goes into its panes.
     /// Until the first list ends, and for a world that is gone, it does nothing.
@@ -502,7 +560,9 @@ impl State {
         } else {
             self.drop_edit()
         };
+        self.visit_focused();
         self.session.focus_on(index);
+        self.visit_focused();
         self.mark_focus();
         if focus.is_none() {
             let id = self.session.at(index).id().to_owned();
@@ -541,6 +601,7 @@ impl State {
             }
             None if focus.is_some() => {
                 let ended = self.drop_edit();
+                self.visit_focused();
                 self.session.leave_focus();
                 self.mark_focus();
                 self.say_ended("the world left the list", ended);

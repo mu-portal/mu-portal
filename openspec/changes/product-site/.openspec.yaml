@@ -1,0 +1,5 @@
+schema: spec-driven
+created: 2026-12-24
+goal: Give a new player one path from the install to the first game, and make
+  the home page a product page (#797). This change is the first of three stages
+  of the site of the project.

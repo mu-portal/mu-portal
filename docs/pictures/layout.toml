@@ -1,0 +1,19 @@
+place = [
+  "output",
+  "tabs above main",
+  "editor below main",
+  "statusline below editor",
+  "output as channels right of main, 38%",
+  "output as pages below channels, 35%",
+]
+quiet = ["sent"]
+
+[outputs.main]
+show = ["main", "notices"]
+omit = ["chan-*", "pages"]
+
+[outputs.channels]
+show = ["chan-*"]
+
+[outputs.pages]
+worlds = ["*"]

@@ -37,6 +37,8 @@ At the stop, each provider shuts down on a helper thread of its own, so a slow t
 | `mu.pairings` | sum | `mu.pairing.outcome` |
 | `mu.device.handshakes` | sum | `mu.handshake.outcome` |
 | `mu.devices.connected` | gauge | none |
+| `mu.presence.attached` | gauge | none |
+| `mu.presence.reports` | sum | none |
 | `image.fetch` | span | `mu.world`, `mu.image.result` |
 | `mu.image.fetches` | sum | `mu.world`, `mu.image.result` |
 | `mu.journal.events` | sum | `mu.world`, `mu.event.kind` |
@@ -67,6 +69,8 @@ For each pairing that `mu pair` opens, the server makes one `mu.pairing` span an
 
 For each handshake of a device, the server makes one `mu.device.handshake` span. `mu.handshake.outcome` is `accepted`, `refused` or `timeout`, and the server adds 1 to `mu.device.handshakes`. If the connection broke before a decision, the span has the outcome `failed`, and the sum does not change. `mu.devices.connected` is the number of the paired devices with an open connection.
 
+`mu.presence.attached` is the number of the attached clients, and `mu.presence.reports` counts the reports that the server took. A client keeps the call `ReportPresence` open as long as it runs. So the span of this call ends after the first report, and a later report makes no span. An error of the first report marks the span.
+
 For each fetch of a picture from a host, the server makes one `image.fetch` span and adds 1 to `mu.image.fetches`. `mu.image.result` is `ok`, `blocked` for an address that is not public, `redirects`, `status`, `too-large`, `too-slow`, `not-a-picture`, `too-many-pixels` or `failed`. Each result but `ok` sets the status `ERROR`. A picture that the server keeps makes no span, and neither does a fetch that a limit of the server stops before it starts. The span and the metric hold no URL and no host, because another player can write them.
 
 `mu-client` makes the two spans of a client, `mu.client.stream.losses` and `mu.client.calls.no_answer`. The span of a call of a client has the name and the attributes of the span of the server for the same call. It has no `mu.listener`, no `mu.scope` and no `mu.device`, because only the server knows them. A call with no answer in time sets `rpc.connect_rpc.error_code` to `deadline_exceeded`. The span of a call that gives a stream ends at the first message, because the server sends a refusal as that message. `mu.transport` is the name of the transport, `unix` or `iroh`. `mu.stream.end` is `ended` for an event stream that the server ended with no error, and else `failed`.
@@ -90,6 +94,8 @@ Only the span of the call `SearchLines` has the three `mu.search` fields. `mu.se
 A field of a span or a metric event holds only ids, names, numbers and states. It never holds the text of a line, a template or a password. `mu.command` is the name of the variant of the command, not its text.
 
 For the devices, the telemetry and the log hold only the name of a device. They never hold a private key, an iroh key, the link of a pairing, its token, its code or the network address of a device. The server drops each line of iroh and of its network crates from stderr, because such a line can hold a key or an address. So a warning of `mu` about iroh gives no text of iroh.
+
+For the [presence](/decisions/presence/), the telemetry and the log never hold a read position, a current world, a time of the last use or the device name of a client on the host. These values show when and where a person plays. For a paired device, `mu.device` of the span is the only trace.
 
 ### New code
 

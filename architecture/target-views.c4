@@ -18,10 +18,10 @@ views {
 
   view targetServer {
     title 'Target server'
-    description 'The parts of the server and the callers of the API. A request enters at a listener and gets a caller and a scope. The Unix socket listener, the iroh listener, the pairing and the check of the scope are built. The view shows three of the mu verbs. Each mu verb calls the API, except mu join, which only pairs. Blue and gray mean built. Green means planned. Amber means proposed.'
+    description 'The parts of the server and the callers of the API. A request enters at a listener and gets a caller and a scope. The Unix socket listener, the iroh listener, the pairing, the presence and the check of the scope are built. The view shows four of the mu verbs. Each mu verb calls the API, except mu join, which only pairs. Blue and gray mean built. Green means planned. Amber means proposed.'
     include mu.server, mu.server.*, mu.server.listeners.*
     include games, apns
-    include mu.terminal, mu.macApp, mu.ipadApp, mu.iphoneApp, mu.mcp, mu.configVerb, mu.pairVerb, mu.joinVerb
+    include mu.terminal, mu.macApp, mu.ipadApp, mu.iphoneApp, mu.mcp, mu.configVerb, mu.deviceVerb, mu.pairVerb, mu.joinVerb
     exclude mu, apns -> mu.iphoneApp
   }
 
@@ -49,7 +49,7 @@ views {
 
   dynamic view targetOnePage {
     title 'Target: one page on three surfaces'
-    description 'A page from a game reaches the Mac app and the iPad app. The read cursor of the Mac app clears the unread mark on every surface. If no surface is attached and in focus, the alert sender pushes an alert to the phone. Blue and gray mean built. Green means planned. Amber means proposed.'
+    description 'A page from a game reaches the Mac app and the iPad app. The read position of the Mac app clears the unseen mark on every surface. If no surface is attached and in use, the alert sender pushes an alert to the phone. Blue and gray mean built. Green means planned. Amber means proposed.'
     games -> mu.server.sessions 'sends a page'
     mu.server.sessions -> mu.server.journal 'records the event'
     mu.server.journal -> mu.server.api 'feeds the event stream'
@@ -57,17 +57,17 @@ views {
       mu.macApp <- mu.server.api 'the page, for the pages thread'
       mu.ipadApp <- mu.server.api 'the page, for the second screen'
     }
-    mu.macApp -> mu.server.api 'reports its read cursor'
-    mu.server.api -> mu.server.presence 'stores the read cursor'
-    mu.server.presence -> mu.server.api 'the unread mark is clear'
+    mu.macApp -> mu.server.api 'reports its read position'
+    mu.server.api -> mu.server.presence 'stores the read position'
+    mu.server.presence -> mu.server.api 'the new read position of the person'
     parallel {
-      mu.macApp <- mu.server.api 'clears the unread mark'
-      mu.ipadApp <- mu.server.api 'clears the unread mark'
-      mu.iphoneApp <- mu.server.api 'clears the unread mark'
+      mu.macApp <- mu.server.api 'clears the unseen mark'
+      mu.ipadApp <- mu.server.api 'clears the unseen mark'
+      mu.iphoneApp <- mu.server.api 'clears the unseen mark'
     }
-    opt 'If no surface is attached and in focus' {
-      mu.server.journal -> mu.server.alerts 'the page, if no surface is attached and in focus'
-      mu.server.alerts -> mu.server.presence 'reads which surfaces are attached and in focus'
+    opt 'If no surface is attached and in use' {
+      mu.server.journal -> mu.server.alerts 'the page, if no surface is attached and in use'
+      mu.server.alerts -> mu.server.presence 'reads which surfaces are attached and in use'
       mu.server.alerts -> apns 'sends an alert'
       apns -> mu.iphoneApp 'pushes the alert to the phone'
     }

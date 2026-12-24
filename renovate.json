@@ -26,6 +26,19 @@
   "customManagers": [
     {
       "customType": "regex",
+      "description": "The VHS release of the task docs:pictures. It is in the tools of the task and not in the [tools] table of mise.toml",
+      "managerFilePatterns": [
+        "/^mise\\.toml$/"
+      ],
+      "matchStrings": [
+        "tools = \\{ vhs = \"(?<currentValue>[0-9.]+)\" \\}"
+      ],
+      "depNameTemplate": "charmbracelet/vhs",
+      "datasourceTemplate": "github-releases",
+      "extractVersionTemplate": "^v(?<version>.*)$"
+    },
+    {
+      "customType": "regex",
       "description": "The hk package pins in hk.pkl",
       "managerFilePatterns": [
         "/^hk\\.pkl$/"
@@ -207,6 +220,13 @@
         "rusqlite"
       ],
       "allowedVersions": "<0.44.0"
+    },
+    {
+      "description": "No job of CI runs VHS, so no check tests a new release of it. A person looks at the update before it merges",
+      "matchPackageNames": [
+        "charmbracelet/vhs"
+      ],
+      "automerge": false
     }
   ]
 }

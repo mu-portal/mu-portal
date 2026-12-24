@@ -14,13 +14,12 @@ use mu_server::devices::RELAY_MAX;
 use proto::__buffa::oneof::open_pairing_response::Message;
 use qrcode::render::unicode::Dense1x2;
 use qrcode::{EcLevel, QrCode};
-use rustix::termios::{QueueSelector, tcflush, tcgetwinsize};
-use tokio::sync::oneshot;
+use rustix::termios::tcgetwinsize;
 
 use crate::bootstrap::{SERVER_ENV, given_device, host_name, host_server_of};
 use crate::client::timed;
 use crate::name_offer::host_or_offer;
-use crate::password::{first_line, is_yes};
+use crate::question::yes_from_stdin;
 use crate::reached::Reached;
 
 const VERB: &str = "pair";
@@ -204,7 +203,7 @@ async fn answered(
         let mut ended = pin!(next(&mut messages));
         message = tokio::select! {
             ended = &mut ended => ended?,
-            yes = ask() => {
+            yes = yes_from_stdin(VERB) => {
                 client
                     .answer_pairing(&question.id, yes)
                     .await
@@ -231,33 +230,6 @@ async fn next(messages: &mut PairingStream) -> Result<Message, String> {
         .await
         .map_err(|error| error.reason())?
         .ok_or_else(|| "the server stopped, so the pairing ended".to_owned())
-}
-
-/// Whether the next line of stdin is a yes. What the user typed before the question does not
-/// count on a terminal.
-async fn ask() -> bool {
-    let (send, answer) = oneshot::channel();
-    if io::stdin().is_terminal() {
-        // Without the flush, an early yes would answer a question that nobody read.
-        if let Err(error) = tcflush(io::stdin(), QueueSelector::IFlush) {
-            return no(&error);
-        }
-    }
-    // A thread of its own, because the end of a runtime waits for its blocking tasks, and a
-    // pairing can end with no answer.
-    std::thread::spawn(move || {
-        let line = first_line(&mut io::stdin().lock(), "answer");
-        let _ = send.send(line.map_or_else(|error| no(&error), |line| is_yes(&line)));
-    });
-    answer.await.unwrap_or(false)
-}
-
-/// The no of a stdin that gives no answer, with its reason on stderr.
-fn no(error: &dyn std::fmt::Display) -> bool {
-    say(&format!(
-        "no answer came from stdin, which counts as a no: {error}"
-    ));
-    false
 }
 
 /// The name of the paired device, or the reason that the pairing gave none.

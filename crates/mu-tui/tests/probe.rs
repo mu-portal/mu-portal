@@ -101,6 +101,22 @@ fn keys_during_the_probe_are_early_events() {
 }
 
 #[test]
+fn a_focus_event_between_two_replies() {
+    let framing = framed(&[b"\x1b[?2027;2$y\x1b[I\x1b[1;3R\x1b[O\x1b[?62;22c"]);
+    assert_eq!(
+        (framing.answers, framing.events),
+        (
+            vec![
+                mode(DecModeSetting::Reset),
+                Answer::Cursor { row: 1, col: 3 },
+                Answer::Da1,
+            ],
+            vec![Event::FocusIn, Event::FocusOut]
+        )
+    );
+}
+
+#[test]
 fn alt_bracket_before_a_reply() {
     let framing = framed(&[b"\x1b[\x1b[12;5R"]);
     assert_eq!(

@@ -3,7 +3,8 @@
 use std::collections::BTreeMap;
 
 use mu_config::{
-    Choice, DeviceName, GameName, Kind, LayoutName, Os, WorldId, WorldKey, layout_for,
+    Choice, DeviceName, DevicePattern, GameName, Kind, LayoutName, Os, WorldId, WorldKey,
+    layout_for,
 };
 
 #[test]
@@ -182,4 +183,23 @@ fn a_part_has_at_most_64_characters() {
 fn a_game_name_follows_the_rule_of_a_part() {
     assert!(GameName::new("alpha").is_some());
     assert!(GameName::new("Not A Game/..").is_none());
+}
+
+#[test]
+fn a_device_pattern_matches_the_whole_name() {
+    let matches = |pattern: &str, name: &str| {
+        let pattern = DevicePattern::new(pattern).expect("a pattern");
+        pattern.matches(name)
+    };
+    assert!(matches("test-?", "test-1"));
+    assert!(!matches("test-?", "test-10"));
+    assert!(matches("test-*", "test-10"));
+    assert!(!matches("test", "test-1"));
+}
+
+#[test]
+fn a_device_pattern_holds_only_what_a_name_can_hold() {
+    for text in ["", "Test", "a b", "[a]", "a/b"] {
+        assert!(DevicePattern::new(text).is_err(), "{text:?}");
+    }
 }

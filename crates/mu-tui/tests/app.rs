@@ -1776,9 +1776,11 @@ fn alpha_with_line_break() -> Vec<World> {
 #[test]
 fn list_takes_the_line_break_of_a_new_world() {
     let mut app = unlisted_world();
-    assert_eq!(
-        update(&mut app, Msg::Listed(Ok(alpha_with_line_break()))),
-        []
+    let effects = update(&mut app, Msg::Listed(Ok(alpha_with_line_break())));
+    // The world has a line, so its history starts to load.
+    assert!(
+        matches!(effects[..], [Effect::FillStep { .. }]),
+        "{effects:?}"
     );
     type_lines(&mut app, &["one", "two"]);
     press(&mut app, alt_r());

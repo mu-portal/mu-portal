@@ -3,9 +3,12 @@
 mod support;
 
 use mu_config::layout::{LayoutFile, TableFile};
-use mu_model::Effect;
-use mu_proto::{Event, EventKind, GetClientConfigResponse, Source, WorldState};
-use support::{ARIA, BRYN, Rig, reply, sent_event};
+use mu_model::{Effect, Input};
+use mu_proto::{
+    Event, EventKind, GetClientConfigResponse, ReadPosition, Source, WatchPresenceResponse,
+    WorldState,
+};
+use support::{ARIA, BRYN, JOURNAL, Rig, game_line, reply, sent_event};
 
 /// Whether `world` has the unseen mark.
 fn unseen(rig: &Rig, world: &str) -> bool {
@@ -392,4 +395,223 @@ fn a_lost_connection_after_a_list_older_than_a_connect_marks() {
         (BRYN, WorldState::WORLD_STATE_CONNECTED),
     ]);
     assert!(marks(&rig, |rig| rig.next_event(disconnected())));
+}
+
+/// The line `seq` of the game of `beta/bryn` in `streams`.
+fn line(rig: &Rig, seq: u64, streams: &[&str]) {
+    rig.give_event(Event {
+        streams: streams.iter().map(ToString::to_string).collect(),
+        ..game_line(BRYN, seq, "news")
+    });
+}
+
+/// The person read the stream `main` of `beta/bryn` in `journal` up to `seq`.
+fn read(rig: &Rig, journal: &str, seq: u64) {
+    rig.port
+        .feed(Input::Presence(Box::new(WatchPresenceResponse {
+            journal_id: journal.to_owned(),
+            positions: vec![ReadPosition {
+                world: BRYN.to_owned(),
+                stream: "main".to_owned(),
+                seq,
+                ..Default::default()
+            }],
+            ..Default::default()
+        })));
+}
+
+/// A core at the live point of the journal [`JOURNAL`].
+fn live(rig: Rig) -> Rig {
+    rig.reset(0);
+    rig
+}
+
+/// The positions that the core reports for `beta/bryn`, by their stream.
+fn reported(rig: &Rig) -> Vec<(String, u64)> {
+    let presence = rig.port.presence();
+    let positions = presence.positions.iter();
+    positions
+        .filter(|((world, _), _)| world == BRYN)
+        .map(|((_, stream), seq)| (stream.clone(), *seq))
+        .collect()
+}
+
+#[test]
+fn a_line_that_a_visible_output_of_all_worlds_shows() {
+    let rig = with_layout(&["main"], &[], &[], &["chat"]);
+    // The pane of an output exists after its first line.
+    rig.line_in(ARIA, "news", &["chat"]);
+    rig.core.shows(vec![rig.pane("all")]);
+    assert!(!marks(&rig, |rig| rig.line_in(BRYN, "news", &["chat"])));
+    rig.core.shows(vec![]);
+    assert!(marks(&rig, |rig| rig.line_in(BRYN, "news", &["chat"])));
+}
+
+#[test]
+fn a_disconnect_that_the_person_saw_elsewhere() {
+    let rig = live(Rig::new());
+    rig.next_event(connected());
+    rig.give_event(Event {
+        seq: 20,
+        ..disconnected()
+    });
+    assert!(unseen(&rig, BRYN));
+    read(&rig, JOURNAL, 20);
+    assert!(!unseen(&rig, BRYN));
+}
+
+#[test]
+fn the_person_read_the_line_elsewhere() {
+    let rig = live(Rig::new());
+    line(&rig, 10, &["main"]);
+    assert!(unseen(&rig, BRYN));
+    read(&rig, JOURNAL, 10);
+    assert!(!unseen(&rig, BRYN));
+}
+
+#[test]
+fn one_of_two_lines() {
+    let rig = live(Rig::new());
+    line(&rig, 10, &["main"]);
+    line(&rig, 12, &["main"]);
+    read(&rig, JOURNAL, 10);
+    assert!(unseen(&rig, BRYN));
+    read(&rig, JOURNAL, 12);
+    assert!(!unseen(&rig, BRYN));
+}
+
+#[test]
+fn a_core_that_starts_with_positions() {
+    let rig = Rig::new();
+    rig.reset(10);
+    line(&rig, 10, &["main"]);
+    assert!(unseen(&rig, BRYN));
+    read(&rig, JOURNAL, 10);
+    assert!(!unseen(&rig, BRYN));
+}
+
+#[test]
+fn positions_that_come_before_the_journal() {
+    let rig = Rig::new();
+    read(&rig, JOURNAL, 10);
+    rig.reset(10);
+    line(&rig, 10, &["main"]);
+    assert!(!unseen(&rig, BRYN));
+}
+
+#[test]
+fn positions_between_two_lines_of_the_load() {
+    let rig = Rig::new();
+    rig.reset(10);
+    line(&rig, 9, &["main"]);
+    read(&rig, JOURNAL, 10);
+    line(&rig, 10, &["main"]);
+    assert!(!unseen(&rig, BRYN));
+}
+
+#[test]
+fn a_text_that_came_back_keeps_its_mark() {
+    let rig = live(Rig::new());
+    line(&rig, 10, &["main"]);
+    rig.focus(BRYN);
+    let send = rig.sent("look");
+    rig.focus(ARIA);
+    assert!(!unseen(&rig, BRYN));
+    rig.refuse(&send, "down");
+    read(&rig, JOURNAL, 10);
+    assert!(unseen(&rig, BRYN));
+    rig.focus(BRYN);
+    rig.focus(ARIA);
+    assert!(!unseen(&rig, BRYN));
+}
+
+#[test]
+fn a_visit_reports_no_hidden_line() {
+    let rig = live(with_layout(&["main"], &[], &[], &["chat"]));
+    line(&rig, 10, &["chat"]);
+    assert!(unseen(&rig, BRYN));
+    rig.focus(BRYN);
+    rig.core.shows(vec![rig.main(BRYN)]);
+    rig.core.shows(vec![]);
+    rig.focus(ARIA);
+    assert_eq!((unseen(&rig, BRYN), reported(&rig)), (false, vec![]));
+}
+
+#[test]
+fn a_line_during_a_visit_that_nobody_saw() {
+    let rig = live(Rig::new());
+    rig.core.window_focus(false);
+    rig.focus(BRYN);
+    rig.core.shows(vec![rig.main(BRYN)]);
+    line(&rig, 10, &["main"]);
+    rig.core.shows(vec![]);
+    rig.focus(ARIA);
+    assert_eq!((unseen(&rig, BRYN), reported(&rig)), (false, vec![]));
+}
+
+#[test]
+fn another_journal_clears_the_positions() {
+    let rig = live(Rig::new());
+    rig.focus(BRYN);
+    rig.core.shows(vec![rig.main(BRYN)]);
+    line(&rig, 100, &["main"]);
+    assert_eq!(reported(&rig), [("main".to_owned(), 100)]);
+    read(&rig, JOURNAL, 100);
+    rig.reset_to("another", 0);
+    assert_eq!(reported(&rig), []);
+    line(&rig, 5, &["main"]);
+    let journal = rig.port.presence().journal_id;
+    assert_eq!(
+        (journal.as_str(), reported(&rig)),
+        ("another", vec![("main".to_owned(), 5)])
+    );
+    // The position 100 of the person belongs to the old journal, so it covers no line of this one.
+    rig.focus(ARIA);
+    rig.core.shows(vec![]);
+    line(&rig, 6, &["main"]);
+    assert!(unseen(&rig, BRYN));
+    read(&rig, JOURNAL, 101);
+    assert!(unseen(&rig, BRYN));
+}
+
+#[test]
+fn a_line_after_an_old_copy_of_the_journal() {
+    let rig = Rig::new();
+    rig.reset(100);
+    line(&rig, 100, &["main"]);
+    read(&rig, JOURNAL, 100);
+    // The server started again with an old copy, and its positions did not come yet.
+    rig.reset(80);
+    rig.give_event(game_line(ARIA, 80, "news"));
+    assert!(!unseen(&rig, BRYN));
+    line(&rig, 85, &["main"]);
+    assert!(unseen(&rig, BRYN));
+}
+
+#[test]
+fn a_world_that_left_the_list() {
+    let rig = live(Rig::new());
+    rig.focus(BRYN);
+    rig.core.shows(vec![rig.main(BRYN)]);
+    line(&rig, 100, &["main"]);
+    assert_eq!(reported(&rig), [("main".to_owned(), 100)]);
+    rig.list(&[ARIA]);
+    assert_eq!(reported(&rig), []);
+    // Another world can have the id now, so the old position says nothing about its lines.
+    rig.list(&[ARIA, BRYN]);
+    rig.focus(BRYN);
+    rig.core.shows(vec![rig.main(BRYN)]);
+    assert_eq!(reported(&rig), []);
+}
+
+#[test]
+fn a_world_that_comes_back_to_the_list_keeps_its_mark() {
+    let rig = live(Rig::new());
+    line(&rig, 10, &["main"]);
+    rig.list(&[ARIA]);
+    rig.list(&[ARIA, BRYN]);
+    assert!(unseen(&rig, BRYN));
+    rig.focus(BRYN);
+    rig.focus(ARIA);
+    assert!(!unseen(&rig, BRYN));
 }

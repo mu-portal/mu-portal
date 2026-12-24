@@ -20,6 +20,7 @@ pub mod migrate_verb;
 pub mod name_offer;
 pub mod pair_verb;
 pub mod password;
+mod question;
 pub mod reached;
 pub mod remote;
 pub mod restart;
@@ -112,7 +113,7 @@ pub enum Verb {
     Client(ClientArgs),
     /// Show the configuration of one client, or reload the directory, on a running server
     Config(config_verb::ConfigVerbArgs),
-    /// List the devices that are paired with the server of this machine, or revoke one
+    /// List, revoke or forget the devices of the server of this machine
     Device(device_verb::DeviceArgs),
     /// Pair this device with a server on another machine, with the link of mu pair
     Join(join_verb::JoinArgs),

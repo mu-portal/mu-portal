@@ -4,7 +4,10 @@ mod client;
 mod config;
 mod error;
 mod events;
+#[cfg(feature = "fake")]
+pub mod fake;
 mod limit;
+mod presence;
 mod sends;
 mod telemetry;
 pub mod transport;
@@ -14,6 +17,7 @@ pub use config::{ConfigFollow, Failure, LayoutVersion, StoreHash};
 pub use error::{ClientError, Code, Refusal, SaveError};
 pub use events::{ClientEvent, InstanceId, JournalId, LostCause, Position, backoff};
 pub use limit::{CALL_LIMIT, within};
+pub use presence::{PresenceState, ReadPositions};
 pub use sends::{Answered, Send, SendAnswer, SendId, Sends};
 pub use telemetry::METRICS_TARGET;
 pub use transport::{ApiStream, ApiTransport, NotAccepted, OpenError, UnixTransport};

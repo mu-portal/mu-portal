@@ -1,0 +1,55 @@
+{
+  "player": "Aria",
+  "games": {
+    "harbor": {
+      "banner": [
+        "<1;33>==============================================================</>",
+        "<1;33>   L A N T E R N   H A R B O R</>   -  a MUX of tides and trade",
+        "<1;33>==============================================================</>",
+        "Type 'connect <name> <password>' to step ashore.",
+        ""
+      ],
+      "room": [
+        "<1;36>The Gull & Anchor - Common Room</>",
+        "Lamplight falls across a long oak table. Rain taps at the leaded",
+        "windows, and a driftwood fire burns low in the hearth. A chalkboard",
+        "by the bar lists the tides for the week.",
+        "<1;37>Players:</> Marrow, Tamsin, Old Ferrin",
+        "<1;37>Exits:</>   <36><O></>ut to the Quay   <36><U></>p to the Rooms",
+        ""
+      ],
+      "timed": [
+        [1.5, "Tamsin shakes the rain from her coat and takes the seat by the fire."],
+        [1.5, "<32>[Public]</> Wick: anyone up for a scene on the quay tonight?"],
+        [2.0, "Marrow says, \"The <3>Heron</> came in at dusk. No cargo, and no captain.\""],
+        [2.0, "<35>From afar, Sable pages:</> Are you free? I have news from the lighthouse."],
+        [2.5, "Old Ferrin sets down his cup. \"No captain? Then who brought her in?\""],
+        [3.0, "<32>[Public]</> Juniper: give me ten minutes and I am there"],
+        [3.0, "Marrow unrolls a chart across the table and pins it with two cups."],
+        [3.0, "Tamsin says, \"Ask the harbormaster. He logs every hull that passes the light.\""],
+        [3.0, "<32>[Public]</> Wick: quay scene starts at the bell. all welcome"],
+        [3.0, "Old Ferrin traces the coast on the chart with one finger, and stops."],
+        [3.0, "<35>Sable pages:</> The lamp went dark at midnight. Somebody put it out."],
+        [3.0, "Marrow looks up. \"Then the Heron did not come in by the light at all.\""],
+        [3.0, "The fire pops. Outside, a bell begins to ring on the quay."]
+      ]
+    },
+    "ridge": {
+      "banner": [
+        "<1;31>EMBER RIDGE</> - a game of ash and iron",
+        ""
+      ],
+      "room": [
+        "<1;36>Ashmarket - The Bell Stair</>",
+        "Stalls crowd the stair under strings of paper lamps.",
+        "<1;37>Players:</> Corvin, Hale",
+        ""
+      ],
+      "timed": [
+        [4.0, "Corvin says, \"The bell rang twice. That is the signal.\""],
+        [6.0, "<32><Newbie></> Pell: how do I set my description?"],
+        [6.0, "Hale nods toward the upper landing and starts to climb."]
+      ]
+    }
+  }
+}

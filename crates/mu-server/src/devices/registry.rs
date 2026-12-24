@@ -9,6 +9,7 @@ use futures::future::join_all;
 use mu_identity::endpoint::Close;
 use mu_identity::key::KeyHash;
 use mu_identity::private_file::PrivateFileError;
+use tokio::sync::watch;
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
 use tokio_util::task::task_tracker::TaskTrackerToken;
@@ -24,6 +25,8 @@ pub(crate) type Closer = Box<dyn Fn(Close) + Send>;
 /// The file of the devices and each open connection of a device.
 pub(crate) struct Registry {
     inner: Mutex<Inner>,
+    /// Changes after each pairing, which can give a device another name.
+    paired: watch::Sender<()>,
 }
 
 struct Inner {
@@ -85,7 +88,13 @@ impl Registry {
                 open: HashMap::new(),
                 last_id: 0,
             }),
+            paired: watch::Sender::new(()),
         }
+    }
+
+    /// Changes after each pairing that comes from now on.
+    pub(crate) fn pairings(&self) -> watch::Receiver<()> {
+        self.paired.subscribe()
     }
 
     fn lock(&self) -> MutexGuard<'_, Inner> {
@@ -187,13 +196,19 @@ impl Registry {
             file.put(device)?;
             inner.end(&device.key.hash(), Close::PairedAgain)
         };
+        self.paired.send_replace(());
         ended(ending, device).await;
         Ok(true)
     }
 
-    /// Removes the device with the name `name`, and ends each of its connections. It gives false
-    /// if no device has the name.
-    pub(crate) async fn revoke(&self, name: &str) -> Result<bool, PrivateFileError> {
+    /// Removes the device with the name `name`, runs `removed` with its key hash, and ends each of
+    /// its connections. It gives false if no device has the name. The first poll does all but the
+    /// wait for the end of the connections, and in that wait the device can pair again.
+    pub(crate) async fn revoke(
+        &self,
+        name: &str,
+        removed: impl FnOnce(&KeyHash),
+    ) -> Result<bool, PrivateFileError> {
         let (ending, device) = {
             let mut inner = self.lock();
             let Some(file) = inner.file()? else {
@@ -205,6 +220,7 @@ impl Registry {
             file.remove(&device.key.hash())?;
             (inner.end(&device.key.hash(), Close::NotAccepted), device)
         };
+        removed(&device.key.hash());
         ended(ending, &device).await;
         Ok(true)
     }
@@ -300,7 +316,7 @@ mod tests {
         connected.unwrap();
         let hash = accepted.unwrap().peer.hash();
 
-        assert!(test.registry.revoke("laptop").await.unwrap());
+        assert!(test.registry.revoke("laptop", |_| ()).await.unwrap());
         let closes = Closes::default();
         let refused = test.registry.register(&hash, closes.closer()).err();
         assert!(refused.unwrap().error.is_none());
@@ -318,7 +334,7 @@ mod tests {
         let stop = first.stop.clone();
         tokio::spawn(async move { first.stop.clone().cancelled_owned().await });
 
-        assert!(test.registry.revoke("laptop").await.unwrap());
+        assert!(test.registry.revoke("laptop", |_| ()).await.unwrap());
         assert!(stop.is_cancelled());
         assert_eq!(of_laptop.seen(), [Close::NotAccepted]);
         assert!(!second.stop.is_cancelled());
@@ -333,7 +349,7 @@ mod tests {
         let hash = key.public().hash();
         let register = || test.registry.register(&hash, Closes::default().closer());
         let (first, second) = (register().ok().unwrap(), register().ok().unwrap());
-        let mut revoke = Box::pin(test.registry.revoke("laptop"));
+        let mut revoke = Box::pin(test.registry.revoke("laptop", |_| ()));
         assert!(poll!(&mut revoke).is_pending());
         drop(first);
         assert!(poll!(&mut revoke).is_pending());
@@ -348,8 +364,9 @@ mod tests {
         let closer = Closes::default().closer();
         let endless = test.registry.register(&key.public().hash(), closer);
         let (logs, start) = (Logs::default(), Instant::now());
-        let revoke = test.registry.revoke("laptop");
-        assert!(revoke.with_subscriber(logs.dispatch()).await.unwrap());
+        let revoke = test.registry.revoke("laptop", |_| ());
+        let revoked = revoke.with_subscriber(logs.dispatch()).await;
+        assert!(revoked.unwrap());
         assert_eq!(start.elapsed(), Duration::from_secs(5));
         assert_eq!(logs.with("laptop").len(), 1);
         drop(endless);

@@ -6,9 +6,10 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use futures::{FutureExt as _, Stream, StreamExt as _};
-use mu_client::{ClientEvent, PortalClient};
+use mu_client::{ClientEvent, PortalClient, PresenceState};
 use mu_config::Kind;
-use mu_proto::GetClientConfigResponse;
+use mu_proto::{GetClientConfigResponse, WatchPresenceResponse};
+use tokio::sync::watch;
 
 use crate::calls::{Answers, Calls, Panic, next_reply, reply_channel};
 use crate::core::{Core, Listener, Shared};
@@ -104,6 +105,12 @@ impl Port {
         self.shared.state().next_end()
     }
 
+    /// What the client tells the server about its use.
+    #[must_use]
+    pub fn presence(&self) -> PresenceState {
+        self.shared.state().presence()
+    }
+
     /// The notices whose lines come back after a Reset of the journal, oldest first. [`drive`] does
     /// not need them: a test reads them.
     #[must_use]
@@ -127,8 +134,30 @@ const INPUTS_MAX: usize = 256;
 ///
 /// It holds no lock while `listener` runs. A listener that is slow slows the read of the events.
 pub async fn drive(port: Port, client: PortalClient, listener: Arc<dyn Listener>) -> Panic {
+    let (states, reported) = watch::channel(port.presence());
+    let caller = client.clone();
+    let (device, clock) = (port.device.clone(), port.shared.clock);
+    let reports = async move {
+        caller.report_presence(device, clock, reported).await;
+        // A server that takes no report does not end the core.
+        pending().await
+    };
+    tokio::select! {
+        panic = run(port, client, listener, states) => panic,
+        never = reports => never,
+    }
+}
+
+/// [`drive`] with no report. It gives each new state of the presence to `states`.
+async fn run(
+    port: Port,
+    client: PortalClient,
+    listener: Arc<dyn Listener>,
+    states: watch::Sender<PresenceState>,
+) -> Panic {
     let events = Box::pin(client.events(None).fuse());
     let hashes = Box::pin(client.config_hashes().fuse());
+    let presence = Box::pin(client.presence().fuse());
     let (replies, answers) = reply_channel();
     let calls = Calls {
         client,
@@ -139,6 +168,7 @@ pub async fn drive(port: Port, client: PortalClient, listener: Arc<dyn Listener>
     let mut sources = Sources {
         events,
         hashes,
+        presence,
         answers,
     };
     loop {
@@ -154,6 +184,14 @@ pub async fn drive(port: Port, client: PortalClient, listener: Arc<dyn Listener>
             listener.changed(change);
             telemetry::heard(what, start.elapsed());
         }
+        let presence = port.presence();
+        states.send_if_modified(|last| {
+            let is_new = *last != presence;
+            if is_new {
+                *last = presence;
+            }
+            is_new
+        });
         let first = tokio::select! {
             // A call of the client made changes or effects. A call before this wait left a permit.
             () = port.shared.wake.notified() => continue,
@@ -178,22 +216,25 @@ pub async fn drive(port: Port, client: PortalClient, listener: Arc<dyn Listener>
 }
 
 /// Where the inputs of the core come from.
-struct Sources<E, H> {
+struct Sources<E, H, P> {
     events: E,
     hashes: H,
+    presence: P,
     answers: Answers,
 }
 
-impl<E, H> Sources<E, H>
+impl<E, H, P> Sources<E, H, P>
 where
     E: Stream<Item = ClientEvent> + Unpin,
     H: Stream<Item = ClientEvent> + Unpin,
+    P: Stream<Item = WatchPresenceResponse> + Unpin,
 {
     /// The next input, or the panic of a call.
     async fn next(&mut self) -> Result<Input, Panic> {
         tokio::select! {
             Some(item) = self.events.next() => Ok(Input::Event(item)),
             Some(item) = self.hashes.next() => Ok(Input::Event(item)),
+            Some(message) = self.presence.next() => Ok(Input::Presence(Box::new(message))),
             input = next_reply(&mut self.answers) => input,
         }
     }

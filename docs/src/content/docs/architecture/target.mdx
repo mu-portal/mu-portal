@@ -30,19 +30,19 @@ The views below come from the architecture model. They use other colors, and eac
 
 ## The context
 
-The server stays one process for one person, and it holds every game connection and all state. Read from this view which surfaces and which outside systems are new. The new surfaces are the Mac app, the iPad app, the iPhone app and the MCP server. The view leaves out the `mu` verbs. `mu pair` and `mu join` are built, and `mu presence` is planned. An AI agent that the owner runs uses mu through the MCP server.
+The server stays one process for one person, and it holds every game connection and all state. Read from this view which surfaces and which outside systems are new. The new surfaces are the Mac app, the iPad app, the iPhone app and the MCP server. The view leaves out the `mu` verbs. `mu pair`, `mu join` and `mu device` are built. An AI agent that the owner runs uses mu through the MCP server.
 
 <LikeC4View viewId="targetContext" />
 
 ## The server
 
-The API stays the only way into the server. Read the path of a request from this view. A request enters at a listener, and the caller and scope layer checks the scope of its caller before the handler runs. The Unix socket listener, the iroh listener and this check exist today. The listener for direct TLS and the tailnet node are planned. The decision [API access](/decisions/api-access/) states which call needs which scope. The view also shows the parts behind the API. The pairing and device registry is built. Presence is planned, and the alert sender is proposed.
+The API stays the only way into the server. Read the path of a request from this view. A request enters at a listener, and the caller and scope layer checks the scope of its caller before the handler runs. The Unix socket listener, the iroh listener and this check exist today. The listener for direct TLS and the tailnet node are planned. The decision [API access](/decisions/api-access/) states which call needs which scope. The view also shows the parts behind the API. The pairing and device registry is built, and so is the presence. The presence holds which devices are attached, when they were used, and what the person saw. No verb of its own shows it, because `mu device list` does. The decision [Presence](/decisions/presence/) states its rules. The alert sender is proposed.
 
 The image cache exists today. When a client asks for a picture that a line names, the server fetches it from its host and keeps it. The next client then gets the same picture with no new fetch.
 
 <LikeC4View viewId="targetServer" />
 
-The view shows three of the `mu` verbs. Each `mu` verb calls the API in the same way, except `mu join`. That verb only pairs, before the device can call the API.
+The view shows four of the `mu` verbs. Each `mu` verb calls the API in the same way, except `mu join`. That verb only pairs, before the device can call the API.
 
 ## The client core
 
@@ -70,7 +70,7 @@ A surface reaches the server in one of four ways: a Unix socket on the same mach
 
 ## One page on three surfaces
 
-A game sends a page, and the Mac app and the iPad app show it. Read how the read cursor of one surface clears the unread mark on every surface. If no surface is attached and in focus, the alert sender pushes an alert to the phone.
+A game sends a page, and the Mac app and the iPad app show it. Read how the read position of one surface clears the unseen mark on every surface. The terminal client does this today. If no surface is attached and in use, the alert sender pushes an alert to the phone.
 
 <LikeC4View viewId="targetOnePage" />
 

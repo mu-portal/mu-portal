@@ -1,10 +1,13 @@
 //! The calls about the devices.
 
+use std::collections::HashMap;
+
 use connectrpc::{
     ConnectError, RequestContext, Response, ServiceRequest, ServiceResult, ServiceStream,
 };
 use futures::{StreamExt as _, stream};
 use mu_config::DeviceName;
+use mu_identity::key::KeyHash;
 use mu_identity::private_file::PrivateFileError;
 use mu_proto as proto;
 use proto::__buffa::oneof::open_pairing_response::Message;
@@ -13,8 +16,10 @@ use secrecy::ExposeSecret as _;
 
 use super::pairing::{Ending, Event, Opened};
 use super::store::Device;
-use super::{NewPairing, NoEndpoint, PairingError, ServerName, Status};
+use super::{Devices, NewPairing, NoEndpoint, PairingError, ServerName, Status};
 use crate::access::Scope;
+use crate::presence::api::forget;
+use crate::presence::{Key, Presence, Seen};
 use crate::serve::stopped;
 use crate::service::{PortalApi, traced};
 
@@ -91,9 +96,9 @@ impl proto::DeviceService for PortalApi {
         _request: ServiceRequest<'_, proto::ListDevicesRequest>,
     ) -> ServiceResult<proto::ListDevicesResponse> {
         traced(&ctx, async {
-            let devices = self.devices().list().map_err(|error| file_status(&error))?;
+            let paired = self.devices().list().map_err(|error| file_status(&error))?;
             Response::ok(proto::ListDevicesResponse {
-                devices: devices.into_iter().map(device_message).collect(),
+                devices: device_messages(paired, self.presence().records()),
                 ..Default::default()
             })
         })
@@ -107,9 +112,7 @@ impl proto::DeviceService for PortalApi {
     ) -> ServiceResult<proto::RevokeDeviceResponse> {
         traced(&ctx, async {
             let name = request.name;
-            let is_revoked = self
-                .devices()
-                .revoke(name)
+            let is_revoked = revoke(self.devices(), self.presence(), name)
                 .await
                 .map_err(|error| file_status(&error))?;
             if !is_revoked {
@@ -121,6 +124,35 @@ impl proto::DeviceService for PortalApi {
         })
         .await
     }
+
+    async fn forget_devices(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, proto::ForgetDevicesRequest>,
+    ) -> ServiceResult<proto::ForgetDevicesResponse> {
+        traced(&ctx, async {
+            Response::ok(forget(self.presence(), &request.names))
+        })
+        .await
+    }
+}
+
+/// Removes the device `name` and its record. It gives false if no device has the name. The record
+/// goes before the wait for the end of the connections, so a caller that leaves cannot stop it, and
+/// a new pairing of the key in that wait keeps its own record.
+async fn revoke(
+    devices: &Devices,
+    presence: &Presence,
+    name: &str,
+) -> Result<bool, PrivateFileError> {
+    let removed = |hash: &KeyHash| remove_record(devices, presence, hash);
+    devices.revoke(name, removed).await
+}
+
+/// Removes the record of the revoked device `hash`, unless its key paired again. A device file that
+/// fails names no new pairing, so the record goes.
+fn remove_record(devices: &Devices, presence: &Presence, hash: &KeyHash) {
+    presence.remove_device(hash, || devices.registry.knows(hash).unwrap_or(false));
 }
 
 /// The events of `opened` up to the end of the pairing. A drop of the stream closes the pairing.
@@ -161,7 +193,51 @@ fn event_message(event: Event) -> Message {
     })
 }
 
-fn device_message((device, is_connected): (Device, bool)) -> proto::Device {
+/// Each device of `paired` and each record of a client on the host in `records`, in the order of
+/// the names. For equal names, the paired device comes first.
+fn device_messages(paired: Vec<Device>, records: Vec<(Key, Seen)>) -> Vec<proto::Device> {
+    let mut hosts = Vec::new();
+    let mut seen = HashMap::new();
+    for (key, record) in records {
+        match key {
+            Key::Host(name) => hosts.push(proto::Device {
+                name: name.to_string(),
+                scope: proto::DeviceScope::Owner.into(),
+                on_host: true,
+                ..with_presence(proto::Device::default(), record)
+            }),
+            Key::Paired(hash) => {
+                seen.insert(hash, record);
+            }
+        }
+    }
+    let mut devices: Vec<_> = paired
+        .into_iter()
+        .map(|device| {
+            let record = seen.remove(&device.key.hash());
+            let message = device_message(&device);
+            match record {
+                Some(record) => with_presence(message, record),
+                None => message,
+            }
+        })
+        .chain(hosts)
+        .collect();
+    // The sort is stable, so a paired device stays before a client on the host.
+    devices.sort_by(|a, b| a.name.cmp(&b.name));
+    devices
+}
+
+fn with_presence(device: proto::Device, record: Seen) -> proto::Device {
+    proto::Device {
+        attached: record.is_attached,
+        last_used_ms: Some(record.last_used_ms),
+        current_world: record.current_world.map(|world| world.to_string()),
+        ..device
+    }
+}
+
+fn device_message(device: &Device) -> proto::Device {
     proto::Device {
         name: device.name.to_string(),
         scope: match device.scope {
@@ -171,7 +247,6 @@ fn device_message((device, is_connected): (Device, bool)) -> proto::Device {
         }
         .into(),
         paired_ms: device.paired_ms,
-        connected: is_connected,
         key_hash: device.key.hash().to_string(),
         ..Default::default()
     }
@@ -217,5 +292,134 @@ fn pairing_status(error: &PairingError) -> ConnectError {
         }
         PairingError::Start(_) => ConnectError::unavailable(text),
         PairingError::Link => ConnectError::internal(text),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+
+    use futures::poll;
+    use mu_core::MemoryJournal;
+    use mu_identity::endpoint::Sockets;
+    use mu_identity::key::PrivateKey;
+
+    use super::*;
+    use crate::presence::{Attached, Known, Report};
+
+    /// The paired device `laptop` with an open connection and an attached client.
+    struct Rig {
+        dir: tempfile::TempDir,
+        devices: Devices,
+        device: Device,
+        presence: Arc<Presence>,
+        journal: MemoryJournal,
+    }
+
+    impl Rig {
+        fn new() -> Self {
+            let dir = tempfile::tempdir().unwrap();
+            let path = dir.path().join("j.devices");
+            let journal = MemoryJournal::new(4).unwrap();
+            let device = Device {
+                name: DeviceName::new("laptop").unwrap(),
+                key: PrivateKey::generate().unwrap().public().clone(),
+                scope: Scope::Play,
+                paired_ms: 1,
+            };
+            let rig = Self {
+                dir,
+                devices: Devices::new(Some(path), None, Sockets::Loopback),
+                device,
+                presence: Arc::new(Presence::in_memory(&journal)),
+                journal,
+            };
+            rig.pair();
+            rig
+        }
+
+        fn pair(&self) {
+            let put = self.devices.registry.write(|file| file.put(&self.device));
+            put.unwrap();
+        }
+
+        fn attach(&self) -> Attached {
+            let hash = self.device.key.hash();
+            let known = Known {
+                now_ms: 0,
+                journal: &self.journal,
+                has_world: &|_| true,
+            };
+            let is_paired = || self.devices.is_paired(&hash);
+            let key = Key::Paired(hash);
+            let attached = self
+                .presence
+                .attach(key, Report::default(), &known, is_paired);
+            attached.expect("a paired device")
+        }
+
+        /// Whether each record has an attached client.
+        fn records(&self) -> Vec<bool> {
+            let records = self.presence.records().into_iter();
+            records.map(|(_, seen)| seen.is_attached).collect()
+        }
+    }
+
+    #[tokio::test]
+    async fn a_revoke_whose_caller_leaves() {
+        let rig = Rig::new();
+        let register = |hash| rig.devices.registry.register(&hash, Box::new(|_| ()));
+        let _connection = register(rig.device.key.hash()).ok().unwrap();
+        let _client = rig.attach();
+        let mut call = Box::pin(revoke(&rig.devices, &rig.presence, "laptop"));
+        assert!(poll!(&mut call).is_pending());
+        drop(call);
+        assert!(!rig.devices.is_paired(&rig.device.key.hash()));
+        assert_eq!(rig.records(), [] as [bool; 0]);
+    }
+
+    #[tokio::test]
+    async fn a_pairing_during_a_revoke_keeps_its_record() {
+        let rig = Rig::new();
+        let register = |hash| rig.devices.registry.register(&hash, Box::new(|_| ()));
+        let connection = register(rig.device.key.hash()).ok().unwrap();
+        let old = rig.attach();
+        let mut call = Box::pin(revoke(&rig.devices, &rig.presence, "laptop"));
+        assert!(poll!(&mut call).is_pending());
+        rig.pair();
+        let _new = rig.attach();
+        drop((old, connection));
+        assert!(call.await.unwrap());
+        assert_eq!(rig.records(), [true]);
+    }
+
+    #[tokio::test]
+    async fn a_pairing_before_the_record_goes_keeps_its_record() {
+        let rig = Rig::new();
+        let _old = rig.attach();
+        let mut new = None;
+        // The registry is free at this moment, so the key can pair again.
+        let revoked = rig.devices.revoke("laptop", |hash| {
+            rig.pair();
+            new = Some(rig.attach());
+            remove_record(&rig.devices, &rig.presence, hash);
+        });
+        assert!(revoked.await.unwrap());
+        assert_eq!(rig.records(), [true]);
+    }
+
+    #[tokio::test]
+    async fn a_device_file_that_fails_after_the_revoke_keeps_no_record() {
+        let rig = Rig::new();
+        let _old = rig.attach();
+        let path = rig.dir.path().join("j.devices");
+        let revoked = rig.devices.revoke("laptop", |hash| {
+            let other = rusqlite::Connection::open(&path).unwrap();
+            other.execute_batch("DROP TABLE devices").unwrap();
+            remove_record(&rig.devices, &rig.presence, hash);
+        });
+        assert!(revoked.await.unwrap());
+        assert!(rig.devices.registry.knows(&rig.device.key.hash()).is_err());
+        assert_eq!(rig.records(), [] as [bool; 0]);
     }
 }

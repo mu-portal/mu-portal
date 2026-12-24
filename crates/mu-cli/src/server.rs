@@ -439,11 +439,14 @@ fn load_worlds(
             if std::env::var_os(RESTART_ENV).is_some() && journal.last() > mu_core::Seq(0) {
                 wait_for_restore = false;
             }
-            builder = builder.journal(journal).devices(Devices::new(
-                Some(device_file(&path)),
-                relays,
-                sockets,
-            ));
+            builder = builder
+                .journal(journal)
+                .presence_file(Some(beside(&path, ".presence")))
+                .devices(Devices::new(
+                    Some(beside(&path, ".devices")),
+                    relays,
+                    sockets,
+                ));
         }
         None => {}
     }
@@ -496,10 +499,10 @@ fn load_worlds(
     })
 }
 
-/// The file with the keys and the devices of the server with the journal at `journal`.
-fn device_file(journal: &Path) -> PathBuf {
+/// The file of the server beside its journal at `journal`, whose name goes on with `suffix`.
+fn beside(journal: &Path, suffix: &str) -> PathBuf {
     let mut path = journal.as_os_str().to_owned();
-    path.push(".devices");
+    path.push(suffix);
     path.into()
 }
 

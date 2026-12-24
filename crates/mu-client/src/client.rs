@@ -17,7 +17,7 @@ use tracing::Instrument as _;
 
 use crate::SendAnswer;
 use crate::config::LayoutVersion;
-use crate::events::HashItems;
+use crate::events::Items;
 use crate::limit::{CALL_LIMIT, within};
 use crate::telemetry::{Opened, call_span, ended, no_answer, open_span, opened};
 use crate::transport::{ApiStream, ApiTransport, NotAccepted, OpenError, UnixTransport};
@@ -54,7 +54,7 @@ pub struct PortalClient {
 /// One client for each service of the API, over one connection.
 pub(crate) struct Services {
     pub(crate) view: proto::ViewServiceClient<Transport>,
-    play: proto::PlayServiceClient<Transport>,
+    pub(crate) play: proto::PlayServiceClient<Transport>,
     layout: proto::LayoutServiceClient<Transport>,
     world: proto::WorldServiceClient<Transport>,
     secret: proto::SecretServiceClient<Transport>,
@@ -906,7 +906,8 @@ impl PortalClient {
         Ok(())
     }
 
-    /// The paired devices, in the order of their names.
+    /// The paired devices and the records of the clients on the host, in the order of their names.
+    /// Of two equal names, the paired device comes first.
     ///
     /// # Errors
     ///
@@ -941,6 +942,31 @@ impl PortalClient {
         )
         .await?;
         Ok(())
+    }
+
+    /// Removes the presence records of the clients on the host with the exact device names `names`.
+    /// Gives the names whose records are gone, and the names whose records stay because a client
+    /// is attached.
+    ///
+    /// # Errors
+    ///
+    /// A [`ClientError`] if the call fails.
+    pub async fn forget_devices(
+        &self,
+        names: Vec<String>,
+    ) -> Result<proto::ForgetDevicesResponse, ClientError> {
+        let request = proto::ForgetDevicesRequest {
+            names,
+            ..Default::default()
+        };
+        Ok(self
+            .call(
+                proto::DEVICE_SERVICE_FORGET_DEVICES_SPEC,
+                None,
+                self.services.device.forget_devices(request),
+            )
+            .await?
+            .into_owned())
     }
 
     /// One stream from `from_seq`, with no resume: the `Hello`, then each event.
@@ -1033,7 +1059,7 @@ impl HashStream {
     }
 
     /// The messages as a stream that ends after a clean end or an error.
-    pub(crate) fn into_stream(self) -> HashItems {
+    pub(crate) fn into_stream(self) -> Items<proto::WatchConfigResponse> {
         Box::pin(futures::stream::unfold(Some(self), |hashes| async move {
             let mut hashes = hashes?;
             match hashes.next().await {

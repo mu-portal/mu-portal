@@ -3,6 +3,7 @@
 use std::time::Duration;
 
 use backon::{BackoffBuilder as _, ExponentialBackoff, ExponentialBuilder};
+use futures::stream::BoxStream;
 use futures::{Stream, StreamExt as _};
 use mu_proto as proto;
 use proto::__buffa::oneof::subscribe_response::Message;
@@ -202,18 +203,18 @@ fn watch_events(message: proto::WatchConfigResponse) -> [ClientEvent; 2] {
     ]
 }
 
-/// The stream of one open of a watch.
-pub(crate) type HashItems =
-    std::pin::Pin<Box<dyn Stream<Item = Result<proto::WatchConfigResponse, ClientError>> + Send>>;
+/// The stream of one open of a watch with messages of `T`.
+pub(crate) type Items<T> = BoxStream<'static, Result<T, ClientError>>;
 
 /// Each message of the streams that `open` gives. A failed open, an error and a clean end each open
 /// again after a wait by [`backoff`]. Only a client that is not accepted ends it.
-fn watch<O, F>(open: O) -> impl Stream<Item = proto::WatchConfigResponse> + Send
+pub(crate) fn watch<T, O, F>(open: O) -> impl Stream<Item = T> + Send
 where
+    T: Send + 'static,
     O: FnMut() -> F + Send,
-    F: Future<Output = Result<HashItems, ClientError>> + Send,
+    F: Future<Output = Result<Items<T>, ClientError>> + Send,
 {
-    let state = (open, None::<HashItems>, Reopen::new());
+    let state = (open, None::<Items<T>>, Reopen::new());
     futures::stream::unfold(state, |(mut open, mut stream, mut reopen)| async move {
         loop {
             let Some(items) = stream.as_mut() else {
@@ -236,14 +237,14 @@ where
 }
 
 /// The wait before a stream opens again.
-struct Reopen {
+pub(crate) struct Reopen {
     backoff: ExponentialBackoff,
     /// The next open waits first.
     wait: bool,
 }
 
 impl Reopen {
-    fn new() -> Self {
+    pub(crate) fn new() -> Self {
         Self {
             backoff: backoff(),
             wait: false,
@@ -251,20 +252,20 @@ impl Reopen {
     }
 
     /// Waits by the backoff, if the last open failed or the last stream ended.
-    async fn pause(&mut self) {
+    pub(crate) async fn pause(&mut self) {
         if self.wait {
             tokio::time::sleep(self.backoff.next().unwrap_or(LONGEST_WAIT)).await;
         }
     }
 
     /// The open failed or the stream ended, so the next open waits.
-    const fn failed(&mut self) {
+    pub(crate) const fn failed(&mut self) {
         self.wait = true;
     }
 
     /// A message of the open stream came: the next open does not wait, and the backoff starts
     /// again.
-    fn reached(&mut self) {
+    pub(crate) fn reached(&mut self) {
         self.backoff = backoff();
         self.wait = false;
     }
@@ -678,16 +679,18 @@ mod tests {
                                 ..Default::default()
                             })
                         }),
-                    )) as HashItems),
+                    )) as Items<_>),
                     Some(None) => Err(ClientError::Failed {
                         code: crate::Code::Unavailable,
                         message: String::new(),
                     }),
-                    None => Ok(Box::pin(futures::stream::pending()) as HashItems),
+                    None => Ok(Box::pin(futures::stream::pending()) as Items<_>),
                 }
             }
         });
-        messages.map(|message| ClientEvent::StoreHash(message.store_hash.into()))
+        messages.map(|message: proto::WatchConfigResponse| {
+            ClientEvent::StoreHash(message.store_hash.into())
+        })
     }
 
     fn hash(text: &str) -> ClientEvent {
