@@ -1,0 +1,162 @@
+---
+title: mu-portal
+description: A client and a server for MU* text games. The server holds your connections, so you can close the client and stay in the room.
+template: splash
+hero:
+  title: Close the client. Stay in the room.
+  tagline: <code>mu</code> is a client for TinyMUX, AresMUSH and Evennia games. A server of your own holds the connections. Open the client again, and each line that you missed is there.
+  actions:
+    - text: Get mu
+      link: '#get-mu'
+      icon: down-arrow
+    - text: Source
+      link: https://github.com/mu-portal/mu-portal
+      icon: github
+      variant: minimal
+---
+
+import { Image } from 'astro:assets';
+import { Badge, Card, CardGrid, LinkCard } from '@astrojs/starlight/components';
+import Beat from '../../components/site/Beat.astro';
+import Clip from '../../components/site/Clip.astro';
+import Shot from '../../components/site/Shot.astro';
+import door from '../../assets/brand/hero.png';
+import pairing from '../../assets/pictures/pairing-code.png';
+import panes from '../../assets/pictures/panes.png';
+import quit from '../../assets/pictures/quit-hint.png';
+import search from '../../assets/pictures/search.png';
+
+<Clip
+	webm="/recordings/stay-connected.webm"
+	mp4="/recordings/stay-connected.mp4"
+	poster="/recordings/stay-connected.png"
+	label="A recording of the terminal client of mu on a made-up game"
+	caption="A recording of mu on a made-up game. The player poses, quits the client, and starts it again. One page and two lines of the channel came in while the client was closed, and the client shows them."
+/>
+
+## What the server does
+
+`mu` is one program. `mu server` connects to your games and stays connected. `mu client` is the screen, and you start and stop it as you like.
+
+<CardGrid>
+	<Card title="It holds the connections" icon="rocket">
+		Quit the client. Your characters stay logged in, and the game sees no disconnect.
+	</Card>
+	<Card title="It keeps every line" icon="document">
+		Each line of each world goes into a journal on your disk. The journal has no limit of lines, and you switch on no log first.
+	</Card>
+	<Card title="It serves more than one screen" icon="laptop">
+		Two terminals show the same worlds at the same time. A second machine joins with a link and six digits.
+	</Card>
+	<Card title="It keeps your passwords out of files" icon="approve-check-circle">
+		A world names the place of its password: the Keychain of macOS, 1Password or an environment variable. The journal masks the login password of a world.
+	</Card>
+</CardGrid>
+
+<Beat>
+	## Pages and channels get their own panes
+
+	A page that comes in during a long scene is easy to miss. `mu` knows the page and channel lines of TinyMUX, AresMUSH and Evennia, so you write no rule for them.
+
+	You write a layout as sentences:
+
+	```text
+	output as channels right of main, 38%
+	output as pages below channels, 35%
+	```
+
+	[The layout of the client](/guides/layouts/)
+
+	<Shot slot="pic" src={panes} alt="The client with three panes: the scene on the left, the channel Public at the top right, and one page at the bottom right" />
+</Beat>
+
+<Beat flip>
+	## Ctrl+F finds the line
+
+	Who spoke of the lighthouse, and when? Press Ctrl+F and type the word. The search view reads the journal of the server, so it also finds a line of an earlier day. It shows the line among the lines around it.
+
+	[The search view](/guides/client/#the-search-view)
+
+	<Shot slot="pic" src={search} alt="The search view of the client. The page that holds the word lighthouse is selected among the lines of the scene" />
+</Beat>
+
+<Beat>
+	## Many worlds, one row of tabs
+
+	Each world is one character on one game. The top row lists them. A world with news gets a `*`, and the mark goes when you look at that world. Alt and an arrow key go to the next world.
+
+	Ctrl+C asks one time before it quits. If lines are not sent yet, the hint counts them.
+
+	[The keys of the client](/start/client/)
+
+	<Shot slot="pic" src={quit} alt="The client after one press of Ctrl+C. An amber bar says: press ctrl+c again to quit. The tab of the second world has a star" />
+</Beat>
+
+<Beat flip>
+	## A second machine, with no open port
+
+	Run `mu pair` on the machine of the server, and `mu join` on the other one. Compare six digits. The two machines find each other through home routers, so you open no port and need no VPN.
+
+	[Devices on other machines](/guides/devices/)
+
+	<Shot slot="pic" src={pairing} alt="Two terminals side by side. On the left, mu pair shows a QR code, a link and a code of six digits. On the right, mu join shows the same code" />
+</Beat>
+
+## What comes next
+
+The terminal client is the only client today. These apps are planned, and none of them has a date:
+
+- A Mac app <Badge text="Planned" variant="caution" />
+- An iPad app <Badge text="Planned" variant="caution" />
+- An iPhone app <Badge text="Planned" variant="caution" />
+
+## What mu does not do yet
+
+`mu` is young. Read this list before you move your evening to it.
+
+| You may need | State |
+|---|---|
+| Highlights, gags, aliases, and triggers that send a command | Not yet. A line rule can put a line into a pane of its own, and a Lua script can change, drop or refuse a line that you send. |
+| Windows | No build. The test versions are for macOS on Apple silicon and for Linux. |
+| A form in the client that adds a world | Not yet. You add a world with `mu world add`. |
+| A native app for the Mac, the iPad or the iPhone | Not yet. <Badge text="Planned" variant="caution" /> |
+| A laptop that sleeps and stays in the game | Only if the server runs on another machine. |
+
+<section id="get-mu">
+
+<h2>Get mu</h2>
+
+The project publishes test versions only. To get `mu` today, build it from the source. You need `git`, a C compiler and [`mise`](https://mise.jdx.dev).
+
+```sh
+git clone https://github.com/mu-portal/mu-portal.git
+cd mu-portal
+mise trust
+mise install
+mise run build
+```
+
+The build writes the program to `target/local/mu`. The page [Install](/start/install/) tells how to put it on your `PATH`, and where the test versions are.
+
+</section>
+
+Then follow the start path:
+
+<CardGrid>
+	<LinkCard title="Install" description="Build mu, or take a test version." href="/start/install/" />
+	<LinkCard title="First run" description="Start the server with two fake worlds, and attach the client." href="/start/first-run/" />
+	<LinkCard title="Your first world" description="Add one character on one game, and log in." href="/start/first-world/" />
+	<LinkCard title="The client" description="The keys that you need first." href="/start/client/" />
+</CardGrid>
+
+<Image src={door} alt="A lit doorway in a stone arch, drawn as pixel art" class="site-door" />
+
+## The state of the project
+
+mu-portal is young, and it publishes test versions only. `mu version` shows the version that you run. The project is open source under the Apache License 2.0.
+
+<CardGrid>
+	<LinkCard title="Decisions" description="Each project-wide decision and its reason." href="/decisions/server-centered/" />
+	<LinkCard title="Architecture" description="The system as diagrams." href="/architecture/system-context/" />
+	<LinkCard title="Contributing" description="How to build, test and change the project." href="/contributing/build/" />
+</CardGrid>

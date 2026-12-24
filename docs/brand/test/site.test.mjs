@@ -72,14 +72,14 @@ describe('the built site', () => {
 		}
 	});
 
-	test('the home page shows the hero', async () => {
+	test('the home page shows the picture of the hero', async () => {
 		const html = await page('index.html');
-		const start = html.indexOf('class="hero"');
-		assert.ok(start >= 0, 'no hero on the home page');
-		const hero = html.slice(start, html.indexOf('class="sl-markdown-content"', start));
-		assert.match(hero, /<img [^>]*src="\/_astro\/hero\.[^"]+"[^>]*alt="[^"]+"/);
-		assert.match(hero, /A client and server for MU\* text games/);
-		assert.match(hero, /href="\/start\/first-run\/"/);
+		const hero = html.indexOf('class="hero"');
+		assert.ok(hero >= 0, 'no hero on the home page');
+		const below = html.slice(html.indexOf('class="sl-markdown-content"', hero));
+		const picture = below.match(/<img [^>]*src="\/_astro\/hero\.[^"]+"[^>]*>/);
+		assert.ok(picture, 'no picture of the hero below the hero');
+		assert.match(picture[0], / alt="[^"]+"/);
 	});
 
 	test('the decision page is built', async () => {

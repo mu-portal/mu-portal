@@ -24,7 +24,7 @@ export default defineConfig({
 				{ tag: 'link', attrs: { rel: 'manifest', href: '/site.webmanifest' } },
 				{ tag: 'meta', attrs: { property: 'og:image', content: `${site}/social.png` } },
 			],
-			customCss: ['./src/styles/brand.css'],
+			customCss: ['./src/styles/brand.css', './src/styles/home.css'],
 			// The build fails for a relative link, for a link with the address of the site, and for a link
 			// from `/` or `#` that leads to no page or to no heading.
 			plugins: [starlightLinksValidator({ sameSitePolicy: 'error' })],
