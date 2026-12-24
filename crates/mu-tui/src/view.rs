@@ -766,9 +766,14 @@ fn draw_scroll_title(model: &Model, solved: &Solved, frame: &mut Frame) {
         return;
     };
     let width = u16::try_from(cell.name.width()).unwrap_or(u16::MAX);
-    // A name past the edge of a narrow pane moves left to the edge, over the names before it.
-    let edge = pane.area.x.saturating_add(pane.area.width);
-    let end = cell.columns.end.min(edge);
+    // A name past the edge of a narrow pane moves left to the edge, over the names before it. In
+    // arrange mode it keeps its place, because the badges of the blocks show between the names.
+    let end = if model.arranges() {
+        cell.columns.end
+    } else {
+        let edge = pane.area.x.saturating_add(pane.area.width);
+        cell.columns.end.min(edge)
+    };
     let row = Rect {
         x: end.saturating_sub(width).max(pane.area.x),
         y: pane.area.y,

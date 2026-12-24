@@ -9246,6 +9246,53 @@ fn another_block_takes_the_name() {
     assert_eq!(reversed_titles(&mut app), [""; 0]);
 }
 
+/// Chooses `dm` in the layout of `alpha/aria`, renames it to `pages` in arrange mode, and then takes
+/// `alpha/aria` off the list before a save. `beta` is the layout entry of `beta/bryn`, if it has one.
+fn a_dropped_rename(beta: Option<&[&str]>) -> Client {
+    let mut app = two_worlds();
+    let worlds: Vec<_> = beta.map(|lines| ("beta/bryn", lines)).into_iter().collect();
+    app.apply_config(config_with(
+        THREE_OUTPUTS,
+        &worlds,
+        "{world}",
+        &["world", "state"],
+        &["idle"],
+    ));
+    draw(&mut app);
+    press(&mut app, alt(KeyCode::Char('s')));
+    press(&mut app, alt(KeyCode::Char('s')));
+    assert_eq!(reversed_titles(&mut app), ["[dm]"]);
+    press(&mut app, alt(KeyCode::Char('l')));
+    for typed in "c,pages".chars() {
+        press(&mut app, key(KeyCode::Char(typed)));
+    }
+    press(&mut app, key(KeyCode::Enter));
+    let solved = mu_tui::solved(&app, 80, 24);
+    let shown = ["dm", "pages"].map(|id| solved.pane_of(&block(id)).is_some());
+    assert_eq!((app.arranges(), shown), (true, [false, true]));
+    let bryn = World {
+        id: "beta/bryn".to_owned(),
+        ..Default::default()
+    };
+    update(&mut app, Msg::Listed(Ok(vec![bryn])));
+    assert_eq!((app.focused(), app.arranges()), (Some("beta/bryn"), false));
+    app
+}
+
+#[test]
+fn a_rename_that_goes_back_with_its_world() {
+    let mut lines = THREE_OUTPUTS.to_vec();
+    lines.insert(4, "tabs above main");
+    let mut app = a_dropped_rename(Some(&lines));
+    assert_eq!(reversed_titles(&mut app), ["[dm]"]);
+}
+
+#[test]
+fn a_rename_that_goes_back_in_a_shared_layout() {
+    let mut app = a_dropped_rename(None);
+    assert_eq!(reversed_titles(&mut app), ["[dm]"]);
+}
+
 #[test]
 fn another_block_in_front_of_the_stack() {
     let mut app = numbered_in(STACKED_OUTPUTS, 40);
@@ -9316,6 +9363,30 @@ fn a_narrow_stack() {
     let title = block_rows(&mut app, "dm").remove(0);
     assert!(title.ends_with("[dm]"), "{title}");
     assert_eq!(reversed_titles(&mut app), ["[dm]"]);
+}
+
+#[test]
+fn a_narrow_stack_in_arrange_mode() {
+    let lines = &[
+        "output",
+        "editor below main",
+        "output as abc right of main, 14%",
+        "output as dm with abc",
+    ];
+    let title = |choose: bool| {
+        let mut app = numbered_in(lines, 40);
+        run_command(&mut app, "/pane-next");
+        if choose {
+            press(&mut app, alt(KeyCode::Char('s')));
+            assert_eq!(reversed_titles(&mut app), ["[dm]"]);
+        }
+        press(&mut app, alt(KeyCode::Char('l')));
+        assert!(app.arranges());
+        block_rows(&mut app, "dm").remove(0)
+    };
+    let plain = title(false);
+    assert!(plain.contains("abc") && !plain.contains("[dm]"), "{plain}");
+    assert_eq!(title(true), plain);
 }
 
 #[test]

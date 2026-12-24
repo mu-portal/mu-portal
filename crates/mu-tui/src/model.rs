@@ -224,7 +224,7 @@ impl Model {
         let shown: std::collections::HashSet<PaneId> =
             self.seen.panes.iter().map(|info| info.id).collect();
         self.panes.retain(|id| shown.contains(&id));
-        self.follow_swaps();
+        self.follow_swaps(last.focus.as_deref());
         let loads = last.loads != self.seen.loads;
         if loads {
             self.leave_edits();
@@ -250,16 +250,19 @@ impl Model {
     }
 
     /// Moves the text of each editor, the input focus and the scroll keys with each rename of a block
-    /// that the client did not see yet.
-    fn follow_swaps(&mut self) {
+    /// that the client did not see yet. The scroll keys follow the world `before`, which was the
+    /// current one until this snapshot: a change of the current world takes back an unsaved rename in
+    /// the layout of the world that it leaves.
+    fn follow_swaps(&mut self, before: Option<&str>) {
         for swap in &self.seen.layout.swaps {
             if swap.number > self.swapped {
                 self.swapped = swap.number;
                 let focused = swap.from.owner == Owner::of(self.seen.focus.as_deref());
                 self.editors.swap(&swap.from, &swap.to, focused);
-                if focused && self.scroll_block.as_ref() == Some(&swap.from.id) {
+                let on_screen = swap.from.owner == Owner::of(before);
+                if on_screen && self.scroll_block.as_ref() == Some(&swap.from.id) {
                     self.scroll_block = Some(swap.to.id.clone());
-                } else if focused && self.scroll_block.as_ref() == Some(&swap.to.id) {
+                } else if on_screen && self.scroll_block.as_ref() == Some(&swap.to.id) {
                     // The id now names another block, which nobody chose.
                     self.scroll_block = None;
                 }
