@@ -502,9 +502,14 @@ done
 umask 022
 work="$(mktemp -d "${TMPDIR:-/tmp}/mu-sign.XXXXXX")"
 keychain=
-request=
+waits=
 clean_up() {
-  [ -z "$request" ] || kill "$request" || true
+  # The shell sets $! when it starts the request, so no signal comes between the two. Before that,
+  # $! has no value.
+  set +u
+  if [ -n "$waits" ] && [ -n "$!" ]; then
+    kill "$!" || true
+  fi
   if [ -n "$keychain" ]; then
     # This also takes the keychain from the search list.
     security delete-keychain "$keychain" >&2 || true
@@ -598,11 +603,11 @@ if [ -n "$release" ]; then
   # The answer names the program in the package too. A refused file can come with exit status 0.
   # A signal ends a wait at once, but not a command in the foreground. So a cancelled run removes
   # the secrets before Apple answers.
+  waits=yes
   xcrun notarytool submit "$package" --wait --timeout 30m --output-format json "$@" > "$work/answer" &
-  request=$!
   sent=yes
-  wait "$request" || sent=
-  request=
+  wait "$!" || sent=
+  waits=
   field() {
     jq -r ".$1 // empty" "$work/answer" || true
   }
