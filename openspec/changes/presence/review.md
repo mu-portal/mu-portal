@@ -1,10 +1,10 @@
 ---
 verdict: approve
 phase: implementation
-reviewed_at: 2026-12-24T01:38:20+00:00
-head: 6a0b1fbd7363da2bb203909ba8746a6b3bad0b2a
-round: 8
-next_id: 39
+reviewed_at: 2026-12-24T02:52:19+00:00
+head: 064db879d6f20b63a3bf5e0833368868f68ba598
+round: 9
+next_id: 40
 lenses:
   spec-lint: not-applicable
   plan-approach: not-applicable
@@ -19,6 +19,7 @@ lenses:
 
 | id | lens | severity | scope | claim | evidence | action | mark | judge | consequence |
 |---|---|---|---|---|---|---|---|---|---|
+| R-39 | verify | blocker | in-change | a verification run failed and matches no matrix row: exit 100 | review > unmatched-failure — "mise run check" | map the run to a scenario or fix it |  |  | unmet-requirement |
 
 ## Repeats
 
@@ -26,7 +27,9 @@ None.
 
 ## Accepted
 
-None.
+| id | severity | disposition | reason | ticket |
+|---|---|---|---|---|
+| R-39 | blocker | accepted | The owner accepted this on 2026-12-23. The run failed only because the test a_title_and_a_body_are_never_code reached its limit of 60 seconds on a busy machine. The change does not touch that test, and mise run check passed at the same commit before and after. Issue #815 tracks the test. |  |
 
 ## Rounds
 
@@ -40,6 +43,7 @@ None.
 | 6 | implementation | retry | 0684c9f8a89b2c10cd851a653ac5dcb4062cdf5b | fab545f2546e0bf110f826e0e37443b1f37b3ccc715183f2e9f2d0f7ad942451 | 9192f7efaded | changes-requested | 0 | 0 | 2 | 6 |  |
 | 7 | implementation | retry | 1776ea63711cdf214503f5b5db331b5dbc152a7d | fab545f2546e0bf110f826e0e37443b1f37b3ccc715183f2e9f2d0f7ad942451 | 9192f7efaded | approve | 0 | 0 | 0 | 2 |  |
 | 8 | implementation | pass | 6a0b1fbd7363da2bb203909ba8746a6b3bad0b2a | fc58bd1f7bd1ac565aad31e2c0630b09a448e3d3d7e5fca767d3c31ba025a37d | 9192f7efaded | approve | 0 | 0 | 0 | 0 |  |
+| 9 | implementation | narrow | 064db879d6f20b63a3bf5e0833368868f68ba598 | fc58bd1f7bd1ac565aad31e2c0630b09a448e3d3d7e5fca767d3c31ba025a37d | 9192f7efaded | changes-requested | 1 | 0 | 0 | 0 |  |
 
 ## Judge
 
@@ -67,20 +71,20 @@ judge: 0 questions, 0.000 USD
 | A lost connection gives the unseen mark | MET | crates/mu-model/src/server.rs:217 — "&& self.session.at(index).state() == WorldStatus::Connected;"; crates/mu-model/src/server.rs:312 — "(true, _) => Kind::Lost,"; crates/mu-model/src/server.rs:228 — "let goes = self.session.ask_again();"; crates/mu-model/src/state/sight.rs:371 — "entry.cover(self.person.read(id, &entry.streams));"; crates/mu-model/tests/unseen.rs:175 — "assert!(marks(&rig, \|rig\| rig.next_event(disconnected())));"; crates/mu-model/tests/unseen.rs:185 — "assert!(!marks(&rig, \|rig\| rig.next_event(disconnected())));"; crates/mu-model/tests/unseen.rs:397 — "assert!(marks(&rig, \|rig\| rig.next_event(disconnected())));"; crates/mu-model/tests/unseen.rs:460 — "assert!(!unseen(&rig, BRYN));" |  | 8 |
 | An attached client gets a new configuration | MET | crates/mu-server/src/store.rs:1686 — "let changed = current.store_hash != part.store_hash;"; crates/mu-server/src/service.rs:641 — "store_hash: parts.borrow_and_update().store_hash().to_owned(),"; crates/mu-client/src/config.rs:144 — "self.newest.is_some() && self.newest != self.applied"; crates/mu-client/src/events.rs:189 — "async move { Ok(client.watch_config().await?.into_stream()) }"; crates/mu-model/src/server.rs:588 — "if self.follow.fetched(&reply.store_hash.clone().into()) {"; crates/mu-model/src/configure.rs:50 — "for text in notices.iter().filter(\|text\| !last.contains(text)) {"; crates/mu-cli/tests/client.rs:1725 — ".wait_top("the focus", \|top\| top.contains("[beta/bryn]"))"; crates/mu-cli/tests/client.rs:1802 — "wait_notice(&client, &["clients/devices/laptop.toml", "echo"]).await;"; crates/mu-cli/tests/client.rs:1804 — "assert_eq!(client.dims_right_of_the_divider("> hello"), [true; 7]);"; crates/mu-cli/tests/client.rs:1824 — ".any(\|row\| support::is_warning(row) && row.contains("clients"))" |  | 8 |
 | A line of mu device list shows the presence | MET | crates/mu-cli/src/device_verb.rs:239 — "_ if device.attached => "attached".to_owned(),"; crates/mu-cli/src/device_verb.rs:240 — "None => "not attached".to_owned(),"; crates/mu-cli/src/device_verb.rs:277 — "_ if device.on_host => "host","; crates/mu-cli/src/device_verb.rs:297 — "device.current_world.clone().unwrap_or_else(none),"; crates/mu-cli/tests/pairing.rs:499 — "assert_eq!([&*row.scope, &*row.paired], ["host", "-"]);"; crates/mu-cli/tests/pairing.rs:502 — "assert_eq!([&*row.world, &*row.hash], ["alpha/aria", "-"]);"; crates/mu-cli/tests/pairing.rs:511 — "assert_eq!([&*row.presence, &*row.world], ["not attached", "-"]);" |  | 8 |
-| mu device list shows the paired devices | MET | crates/mu-server/src/devices/api.rs:226 — "devices.sort_by(\|a, b\| a.name.cmp(&b.name));"; crates/mu-server/src/devices/api.rs:99 — "let paired = self.devices().list().map_err(\|error\| file_status(&error))?;"; crates/mu-cli/src/device_verb.rs:256 — "return "no devices\\n".to_owned();"; crates/mu-cli/src/device_verb.rs:291 — "let hash: String = device.key_hash.chars().take(HASH_SHOWN).collect();"; crates/mu-cli/tests/pairing.rs:489 — "assert_eq!([&*row.presence, &*row.world], ["attached", "alpha/aria"]);"; crates/mu-cli/tests/pairing.rs:521 — "assert_eq!(starts, [["laptop", "play"], ["laptop", "host"]]);"; crates/mu-cli/tests/pairing.rs:527 — "assert_eq!(devices(&server).await, NO_DEVICES);"; crates/mu-cli/tests/pairing.rs:668 — "fails_naming(&output, &["j.db.devices", "0644"]);" |  | 8 |
+| mu device list shows the paired devices | MET | crates/mu-server/src/devices/api.rs:99 — "let paired = self.devices().list().map_err(\|error\| file_status(&error))?;"; crates/mu-server/src/devices/api.rs:227 — "devices.sort_by(\|a, b\| a.name.cmp(&b.name));"; crates/mu-cli/src/device_verb.rs:256 — "return "no devices\\n".to_owned();"; crates/mu-cli/src/device_verb.rs:291 — "let hash: String = device.key_hash.chars().take(HASH_SHOWN).collect();"; crates/mu-cli/tests/pairing.rs:489 — "assert_eq!([&*row.presence, &*row.world], ["attached", "alpha/aria"]);"; crates/mu-cli/tests/pairing.rs:521 — "assert_eq!(starts, [["laptop", "play"], ["laptop", "host"]]);"; crates/mu-cli/tests/pairing.rs:527 — "assert_eq!(devices(&server).await, NO_DEVICES);"; crates/mu-cli/tests/pairing.rs:668 — "fails_naming(&output, &["j.db.devices", "0644"]);" |  | 9 |
 | A device is attached while a client reports | MET | crates/mu-server/src/presence.rs:158 — "self.presence.detach(self.client);"; crates/mu-server/src/presence.rs:664 — "is_attached: attached.contains(key),"; crates/mu-server/tests/presence.rs:288 — "reader.until(\|message\| holds(message, "desk", false)).await;"; crates/mu-server/src/presence/tests.rs:140 — "assert!(rig.record(&desk).unwrap().is_attached);"; crates/mu-server/tests/presence.rs:311 — "assert_eq!(server.state().await.records, []);" |  | 8 |
 | The record holds the last use and the current world | MET | crates/mu-server/src/presence.rs:548 — ".max_by_key(\|(id, client)\| (client.last_used_ms, **id));"; crates/mu-server/src/presence.rs:554 — "let last_used_ms = record.last_used_ms.max(client.last_used_ms);"; crates/mu-server/src/presence/tests.rs:150 — "assert_eq!(rig.current_world(&desk).as_deref(), Some(ARIA));"; crates/mu-server/src/presence/tests.rs:160 — "assert_eq!(rig.current_world(&desk).as_deref(), Some(BRYN));"; crates/mu-server/src/presence/tests.rs:173 — "assert_eq!(rig.record(&desk), Some(left));" |  | 8 |
 | The clock of the server gives the time of the last use | MET | crates/mu-server/src/presence.rs:497 — ".saturating_sub_unsigned(report.used_ago_ms)"; crates/mu-server/src/presence/tests.rs:181 — "assert_eq!(rig.record(&desk).unwrap().last_used_ms, NOW - 10_000);"; crates/mu-server/src/presence/tests.rs:188 — "assert_eq!(rig.record(&desk).unwrap().last_used_ms, 0);"; crates/mu-server/src/presence/tests.rs:190 — "assert_eq!(rig.record(&desk).unwrap().last_used_ms, NOW);" |  | 8 |
-| The connection identifies a paired device | MET | crates/mu-server/src/presence/api.rs:94 — "Some(hash) => Key::Paired(hash),"; crates/mu-server/src/presence/api.rs:97 — ".map_err(\|error\| ConnectError::invalid_argument(error.to_string()))?,"; crates/mu-server/tests/devices.rs:985 — "assert_eq!(message.records.len(), 1);"; crates/mu-server/tests/devices.rs:1002 — "assert_eq!(shown, [("laptop", true, true), ("laptop", false, true)]);"; crates/mu-server/tests/devices.rs:1020 — "assert_eq!(shown, [("tablet", Some("alpha/aria"))]);"; crates/mu-server/tests/presence.rs:376 — "assert!(message.contains("My Laptop"), "{message}");" |  | 8 |
+| The connection identifies a paired device | MET | crates/mu-server/src/presence/api.rs:92 — "let paired = caller.and_then(Caller::key).copied();"; crates/mu-server/src/presence/api.rs:97 — ".map_err(\|error\| ConnectError::invalid_argument(error.to_string()))?,"; crates/mu-server/src/presence/api.rs:210 — "Key::Paired(hash) => Some((paired.get(&hash)?.clone(), true, seen)),"; crates/mu-server/tests/devices.rs:985 — "assert_eq!(message.records.len(), 1);"; crates/mu-server/tests/devices.rs:1002 — "assert_eq!(shown, [("laptop", true, true), ("laptop", false, true)]);"; crates/mu-server/tests/devices.rs:1020 — "assert_eq!(shown, [("tablet", Some("alpha/aria"))]);"; crates/mu-server/tests/presence.rs:376 — "assert!(message.contains("My Laptop"), "{message}");" |  | 9 |
 | A read position only goes forward | MET | crates/mu-server/src/presence.rs:533 — ".map_or(has_room, \|position\| position.seq < to.seq);"; crates/mu-server/src/presence/tests.rs:221 — "assert_eq!(rig.position(&laptop, ARIA, "main"), Some(80));"; crates/mu-server/src/presence/tests.rs:230 — "assert_eq!(rig.position(&Owner::Device(desk), ARIA, "main"), Some(100));" |  | 8 |
 | The server ignores a position that it cannot use | MET | crates/mu-server/src/presence.rs:514 — "if seq == 0 \|\| seq > last \|\| !(known.has_world)(&world) {"; crates/mu-server/src/presence.rs:508 — "if report.journal != Some(self.journal) {"; crates/mu-server/src/presence/tests.rs:240 — "assert_eq!(rig.position(&Owner::Person, BRYN, "main"), None);"; crates/mu-server/src/presence/tests.rs:210 — "assert_eq!(rig.current_world(&desk), None);"; crates/mu-server/src/presence/tests.rs:249 — "assert_eq!(rig.person("chat"), None);"; crates/mu-server/src/presence/tests.rs:261 — "assert_eq!(rig.person("main"), None);" |  | 8 |
 | A world has the positions of at most 256 streams | MET | crates/mu-server/src/presence.rs:530 — "let has_room = streams.len() < STREAMS_MAX;"; crates/mu-server/src/presence/api.rs:129 — "let stream = StreamName::new(&position.stream).ok()?;"; crates/mu-server/src/presence/tests.rs:276 — "assert_eq!(rig.position(&owner, ARIA, "s256"), None, "{owner:?}");"; crates/mu-server/src/presence/tests.rs:277 — "assert_eq!(rig.position(&owner, ARIA, "s0"), Some(20), "{owner:?}");" |  | 8 |
 | WatchPresence gives the records and the positions | MET | crates/mu-server/src/presence.rs:351 — ".filter(\|(.., position)\| after.is_none_or(\|after\| position.revision > after))"; crates/mu-server/src/presence/api.rs:166 — "let snapshot = presence.snapshot(last.map(\|(seen, _)\| seen));"; crates/mu-server/tests/presence.rs:326 — "assert_eq!(message.positions, [position(ARIA, "main", 10)]);"; crates/mu-server/tests/presence.rs:363 — "assert_eq!(reader.next().await.records, []);"; crates/mu-server/tests/presence.rs:345 — "assert!(read < 100, "{read} messages for 1000 reports");"; crates/mu-server/tests/devices.rs:1051 — "assert_eq!(first.positions, [position("alpha/aria", "main", 10)]);" |  | 8 |
 | The presence survives a restart | MET | crates/mu-server/src/presence.rs:375 — "() = tokio::time::sleep(WRITE_WAIT) => {}"; crates/mu-cli/src/server.rs:444 — ".presence_file(Some(beside(&path, ".presence")))"; crates/mu-server/tests/presence.rs:412 — "assert_eq!(state.positions(), ["alpha/aria main 10"]);"; crates/mu-server/tests/presence.rs:472 — "assert_eq!(server.state().await.positions(), ["alpha/aria main 10"]);"; crates/mu-server/tests/presence.rs:488 — "assert!(!home.file().exists());"; crates/mu-cli/tests/presence.rs:278 — "assert_eq!(fs::read_dir(&files).unwrap().count(), 0);"; crates/mu-cli/tests/presence.rs:260 — "assert!(dir.path().join("j.db.presence").is_file());" |  | 8 |
-| A presence file that the server cannot use | MET | crates/mu-server/src/presence.rs:213 — "tracing::warn!("the presence of the devices stays in memory: {error}");"; crates/mu-identity/src/private_file.rs:254 — "if usize::try_from(header.user_version).is_ok_and(\|found\| found > supported) {"; crates/mu-server/tests/presence.rs:518 — "assert_eq!(fs::read(home.file()).unwrap(), bytes);"; crates/mu-server/tests/presence.rs:525 — "assert_eq!(warnings, 1, "{}", log.text());" |  | 8 |
+| A presence file that the server cannot use | MET | crates/mu-server/src/presence.rs:213 — "tracing::warn!("the presence of the devices stays in memory: {error}");"; crates/mu-identity/src/private_file.rs:231 — "only_for(path, &metadata, current_uid())?;"; crates/mu-identity/src/private_file.rs:252 — ".filter(\|header\| header.application_id == i64::from(kind.application_id))"; crates/mu-identity/src/private_file.rs:255 — "if usize::try_from(header.user_version).is_ok_and(\|found\| found > supported) {"; crates/mu-server/tests/presence.rs:518 — "assert_eq!(fs::read(home.file()).unwrap(), bytes);"; crates/mu-server/tests/presence.rs:525 — "assert_eq!(warnings, 1, "{}", log.text());" |  | 9 |
 | The positions belong to one journal | MET | crates/mu-server/src/presence.rs:578 — ".filter(\|(.., position)\| is_other \|\| position.seq > last)"; crates/mu-server/src/serve.rs:138 — "let (presence, saver) = Presence::open(presence_file, journal.as_ref(), paired.as_ref());"; crates/mu-server/src/service.rs:2015 — "self.presence.follow(self.portal.journal().as_ref());"; crates/mu-server/tests/presence.rs:650 — "assert_eq!(message.positions, []);"; crates/mu-server/tests/presence.rs:599 — "assert_eq!(state.positions(), [""; 0]);"; crates/mu-server/tests/presence.rs:630 — "assert_eq!(server.state().await.positions(), ["alpha/aria main 60"]);" |  | 8 |
 | A renamed world keeps its positions | MET | crates/mu-server/src/presence.rs:611 — "let moved = positions.remove(old).unwrap_or_default();"; crates/mu-server/src/service.rs:1746 — "presence.rename(&moved.0, &moved.1);"; crates/mu-server/src/store/rename.rs:197 — "renamed();"; crates/mu-server/tests/presence.rs:714 — "assert_eq!(message.positions, [position(ANN, "main", 10)]);"; crates/mu-server/tests/presence.rs:733 — "assert_eq!(worlds, [("attic", Some(ANN)), ("desk", Some(ANN))]);" |  | 8 |
-| A revoke removes the record of the device | MET | crates/mu-server/src/devices/registry.rs:223 — "removed(&device.key.hash());"; crates/mu-server/src/presence.rs:316 — "self.change(\|inner, _\| !is_paired() && inner.remove(&Key::Paired(*hash)));"; crates/mu-server/src/presence.rs:226 — ".filter(\|key\| matches!(key, Key::Paired(hash) if !paired.contains(hash)))"; crates/mu-server/src/serve.rs:137 — "let paired = devices.keys().ok();"; crates/mu-server/tests/devices.rs:1108 — "assert_eq!(message.records, []);"; crates/mu-server/tests/devices.rs:1109 — "assert_eq!(message.positions, [position("alpha/aria", "main", 10)]);"; crates/mu-server/src/devices/api.rs:377 — "assert_eq!(rig.records(), [] as [bool; 0]);"; crates/mu-server/tests/presence.rs:684 — "assert_eq!(stored(&home, RECORDS), Some(1));"; crates/mu-server/tests/presence.rs:692 — "assert_eq!(stored(&home, RECORDS), Some(0));" |  | 8 |
+| A revoke removes the record of the device | MET | crates/mu-server/src/devices/api.rs:155 — "presence.remove_device(hash, \|\| devices.registry.knows(hash).unwrap_or(false));"; crates/mu-server/src/devices/registry.rs:223 — "removed(&device.key.hash());"; crates/mu-server/src/presence.rs:226 — ".filter(\|key\| matches!(key, Key::Paired(hash) if !paired.contains(hash)))"; crates/mu-server/src/serve.rs:137 — "let paired = devices.keys().ok();"; crates/mu-server/tests/devices.rs:1108 — "assert_eq!(message.records, []);"; crates/mu-server/tests/devices.rs:1109 — "assert_eq!(message.positions, [position("alpha/aria", "main", 10)]);"; crates/mu-server/src/devices/api.rs:378 — "assert_eq!(rig.records(), [] as [bool; 0]);"; crates/mu-server/src/devices/api.rs:423 — "assert_eq!(rig.records(), [] as [bool; 0]);"; crates/mu-server/tests/presence.rs:684 — "assert_eq!(stored(&home, RECORDS), Some(1));"; crates/mu-server/tests/presence.rs:692 — "assert_eq!(stored(&home, RECORDS), Some(0));" |  | 9 |
 | mu device forget removes records of the host | MET | crates/mu-cli/src/device_verb.rs:176 — "device.on_host && !device.attached"; crates/mu-cli/src/device_verb.rs:123 — "let _ = writeln!(text, "{name}: forgotten");"; crates/mu-cli/src/device_verb.rs:55 — "required_unless_present = "all","; crates/mu-cli/src/device_verb.rs:61 — "#[arg(long, conflicts_with = "patterns")]"; crates/mu-server/src/presence.rs:330 — "!is_attached && inner.remove(&key)"; crates/mu-cli/tests/presence.rs:301 — "assert_eq!(out, "test-1: forgotten\\ntest-2: forgotten\\n");"; crates/mu-cli/tests/presence.rs:310 — "assert_eq!(out, "test-1: forgotten\\n");"; crates/mu-cli/tests/presence.rs:329 — "assert_eq!((&*out, &*err), ("test-1: forgotten\\n", ""));"; crates/mu-cli/tests/presence.rs:336 — "forget(&server, &["--yes"], 2).await;"; crates/mu-cli/tests/presence.rs:343 — "forget(&server, &["test-*", "--all", "--yes"], 2).await;" |  | 8 |
 | mu device forget asks first | MET | crates/mu-cli/src/device_verb.rs:159 — "if !args.yes && !is_wanted(&found).await {"; crates/mu-cli/src/device_verb.rs:221 — "count => format!("Forget these {count} devices?"),"; crates/mu-cli/src/password.rs:105 — "matches!(answer, "y" \| "yes")"; crates/mu-cli/tests/presence.rs:354 — "assert!(text.contains("Forget this device? [y/N]"), "{text}");"; crates/mu-cli/tests/presence.rs:364 — "assert_eq!(names(&client).await, ["test-1"]);"; crates/mu-cli/tests/presence.rs:374 — "assert!(text.contains("Forget these 2 devices? [y/N]"), "{text}");"; crates/mu-cli/tests/presence.rs:375 — "assert_eq!(names(&client).await, Vec::<String>::new());" |  | 8 |
 | mu device forget names what it cannot remove | MET | crates/mu-cli/src/device_verb.rs:196 — "format!("{name}: a paired device stays, and mu device revoke {name} removes it")"; crates/mu-cli/src/device_verb.rs:202 — ".map(\|pattern\| format!("{}: no client on the host has this name", pattern.as_str()));"; crates/mu-cli/src/device_verb.rs:126 — "if stays { ExitCode::from(1) } else { printed }"; crates/mu-server/src/presence.rs:328 — "let is_attached = inner.clients.values().any(\|client\| client.key == key);"; crates/mu-cli/tests/presence.rs:384 — "assert!(err.contains("desk") && err.contains("attached"), "{err}");"; crates/mu-cli/tests/presence.rs:393 — "assert!(err.contains("mu device revoke laptop"), "{err}");"; crates/mu-cli/tests/presence.rs:401 — "assert!(err.contains("attic"), "{err}");"; crates/mu-cli/tests/presence.rs:409 — "assert_eq!(out, "test-1: forgotten\\n");"; crates/mu-cli/tests/presence.rs:422 — "assert!(text.contains("test-1: a client is attached"), "{text}");" |  | 8 |
@@ -170,9 +174,6 @@ judge: 0 questions, 0.000 USD
 | A clients directory that turns unlistable | crates/mu-cli/tests/client.rs: a_clients_directory_that_turns_unlistable | covered | pass | 8 |
 | A client on the host | crates/mu-cli/tests/pairing.rs: a_list_shows_a_client_on_the_host | covered | pass | 8 |
 | A paired device that never attached | crates/mu-cli/tests/pairing.rs: a_device_that_never_attached | covered | pass | 8 |
-| A connected device | crates/mu-cli/tests/pairing.rs: a_list_shows_a_connected_device | covered | pass | 8 |
-| No device | crates/mu-cli/tests/pairing.rs: a_list_with_no_device | covered | pass | 8 |
-| One name on the host and on a paired device | crates/mu-cli/tests/pairing.rs: one_name_gives_two_lines | covered | pass | 8 |
 | A client attaches and leaves | crates/mu-server/tests/presence.rs: a_client_attaches_and_leaves | covered | pass | 8 |
 | Two clients of one device | crates/mu-server/src/presence/tests.rs: two_clients_of_one_device | covered | pass | 8 |
 | A client that only reads | crates/mu-server/tests/presence.rs: a_client_that_only_reads | covered | pass | 8 |
@@ -181,10 +182,6 @@ judge: 0 questions, 0.000 USD
 | A device that left | crates/mu-server/src/presence/tests.rs: a_device_that_left | covered | pass | 8 |
 | A client with a wrong clock | crates/mu-server/src/presence/tests.rs: a_client_with_a_wrong_clock | covered | pass | 8 |
 | The highest age | crates/mu-server/src/presence/tests.rs: the_highest_age | covered | pass | 8 |
-| A paired device that names another one | crates/mu-server/tests/devices.rs: a_paired_device_cannot_name_another_one | covered | pass | 8 |
-| One name on the host and on a paired device | crates/mu-server/tests/devices.rs: one_name_on_the_host_and_on_a_device | covered | pass | 8 |
-| A pairing with a new name | crates/mu-server/tests/devices.rs: a_pairing_with_a_new_name_keeps_the_record | covered | pass | 8 |
-| A bad device name | crates/mu-server/tests/presence.rs: a_bad_device_name_ends_the_call | covered | pass | 8 |
 | Two devices | crates/mu-server/src/presence/tests.rs: a_position_only_goes_forward | covered | pass | 8 |
 | A lower report of one device | crates/mu-server/src/presence/tests.rs: a_lower_report_of_one_device | covered | pass | 8 |
 | A world that another client removed | crates/mu-server/src/presence/tests.rs: a_world_that_another_client_removed | covered | pass | 8 |
@@ -201,16 +198,11 @@ judge: 0 questions, 0.000 USD
 | A server that is killed | crates/mu-server/tests/presence.rs: the_presence_after_a_kill | covered | pass | 8 |
 | No client yet | crates/mu-server/tests/presence.rs: no_client_makes_no_file | covered | pass | 8 |
 | A journal in memory | crates/mu-cli/tests/presence.rs: a_program_with_a_memory_journal_writes_no_presence | covered | pass | 8 |
-| A damaged file | crates/mu-server/tests/presence.rs: a_damaged_presence_file_keeps_its_bytes | covered | pass | 8 |
-| A file of a later format | crates/mu-server/tests/presence.rs: a_presence_file_of_a_later_format | covered | pass | 8 |
 | A restore of a backup | crates/mu-server/tests/presence.rs: a_restore_clears_the_positions | covered | pass | 8 |
 | Another journal at the same path | crates/mu-server/tests/presence.rs: another_journal_at_the_same_path | covered | pass | 8 |
 | An old copy of the journal file | crates/mu-server/tests/presence.rs: an_old_copy_of_the_journal | covered | pass | 8 |
 | A rename | crates/mu-server/tests/presence.rs: a_renamed_world_keeps_its_positions | covered | pass | 8 |
 | The current world of two devices | crates/mu-server/tests/presence.rs: a_renamed_world_is_still_the_current_one | covered | pass | 8 |
-| A revoke of an attached device | crates/mu-server/tests/devices.rs: a_revoke_removes_the_record | covered | pass | 8 |
-| A caller that leaves during the revoke | crates/mu-server/src/devices/api.rs: a_revoke_whose_caller_leaves | covered | pass | 8 |
-| A device file that the server cannot read | crates/mu-server/tests/presence.rs: a_device_file_that_does_not_open_keeps_the_records | covered | pass | 8 |
 | A pattern | crates/mu-cli/tests/presence.rs: forget_with_a_pattern | covered | pass | 8 |
 | One character | crates/mu-cli/tests/presence.rs: forget_with_a_question_mark | covered | pass | 8 |
 | Each record of the host | crates/mu-cli/tests/presence.rs: forget_each_client_of_the_host | covered | pass | 8 |
@@ -242,6 +234,18 @@ judge: 0 questions, 0.000 USD
 | A hidden echo gives no mark | crates/mu-tui/tests/app.rs: a_hidden_echo_gives_no_mark | covered | pass | 8 |
 | A second screen | crates/mu-cli/tests/presence.rs: a_second_screen_loses_the_mark | covered | pass | 8 |
 | A client that starts again | crates/mu-cli/tests/presence.rs: a_client_that_starts_again | covered | pass | 8 |
+| A connected device | crates/mu-cli/tests/pairing.rs: a_list_shows_a_connected_device | covered | pass | 9 |
+| No device | crates/mu-cli/tests/pairing.rs: a_list_with_no_device | covered | pass | 9 |
+| One name on the host and on a paired device | crates/mu-cli/tests/pairing.rs: one_name_gives_two_lines | covered | pass | 9 |
+| A paired device that names another one | crates/mu-server/tests/devices.rs: a_paired_device_cannot_name_another_one | covered | pass | 9 |
+| One name on the host and on a paired device | crates/mu-server/tests/devices.rs: one_name_on_the_host_and_on_a_device | covered | pass | 9 |
+| A pairing with a new name | crates/mu-server/tests/devices.rs: a_pairing_with_a_new_name_keeps_the_record | covered | pass | 9 |
+| A bad device name | crates/mu-server/tests/presence.rs: a_bad_device_name_ends_the_call | covered | pass | 9 |
+| A damaged file | crates/mu-server/tests/presence.rs: a_damaged_presence_file_keeps_its_bytes | covered | pass | 9 |
+| A file of a later format | crates/mu-server/tests/presence.rs: a_presence_file_of_a_later_format | covered | pass | 9 |
+| A revoke of an attached device | crates/mu-server/tests/devices.rs: a_revoke_removes_the_record | covered | pass | 9 |
+| A caller that leaves during the revoke | crates/mu-server/src/devices/api.rs: a_revoke_whose_caller_leaves | covered | pass | 9 |
+| A device file that the server cannot read | crates/mu-server/tests/presence.rs: a_device_file_that_does_not_open_keeps_the_records | covered | pass | 9 |
 
 ### Not run
 
@@ -249,189 +253,191 @@ None.
 
 ## Verification runs
 
-- exit 0: `cargo nextest run -p mu-cli --test config_store --locked` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test pairing --locked` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test presence --test client --locked -E 'binary(presence) or test(the_focus_report_at_the_start_and_at_exit)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test presence --test pairing --locked` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test remote --test client --locked` (round 8)
-- exit 0: `cargo nextest run -p mu-cli -p mu-server --test telemetry --test presence --locked` (round 8)
-- exit 0: `cargo nextest run -p mu-client -p mu-model --locked -E 'test(/presence/) or binary(drive)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test presence --locked` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test unseen --locked` (round 8)
-- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(/access/)'` (round 8)
-- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(/presence/)'` (round 8)
-- exit 0: `cargo nextest run -p mu-server --lib --test devices --locked` (round 8)
-- exit 0: `cargo nextest run -p mu-server --locked -E 'test(/presence/) or binary(presence)'` (round 8)
-- exit 0: `cargo nextest run -p mu-server --test presence --locked` (round 8)
-- exit 0: `cargo nextest run -p mu-server --test presence --test store --locked` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --locked` (round 8)
-- exit 0: `mise run check` (round 8)
-- exit 0: `mise run docs:check` (round 8)
-- exit 0: `openspec validate presence --strict` (round 8)
-- exit 0: `pnpm --dir docs model:check` (round 8)
-- exit 0: `PR_TITLE="feat: share what you saw between your clients" mise run lint:change-note` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_reload_across_a_server_restart)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_new_binding_works_without_a_restart)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_clients_directory_that_turns_unlistable)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_bad_layer_after_a_reload)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=the_focus_report_at_the_start_and_at_exit)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=a_file_that_cannot_be_read)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=a_layout_table)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_reload_while_the_stream_is_down)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=a_world_layouts_table)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=a_number_of_seen_that_is_too_high)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=a_number_of_seen_below_0)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=a_server_table)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=an_unknown_field_of_tabs)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=an_unknown_field)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=an_unknown_field_of_seen)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=not_toml)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=the_defaults_of_seen)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=one_field_of_seen_for_one_device)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=the_three_new_fields)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=the_lowest_and_the_highest_number_of_seen)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test pairing --locked -E 'test(=a_list_with_no_device)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test pairing --locked -E 'test(=a_list_shows_a_client_on_the_host)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test pairing --locked -E 'test(=a_device_that_never_attached)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test pairing --locked -E 'test(=a_list_shows_a_connected_device)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test presence --locked -E 'test(=a_client_attaches_during_the_question)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test presence --locked -E 'test(=a_no_forgets_nothing)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test pairing --locked -E 'test(=one_name_gives_two_lines)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test presence --locked -E 'test(=a_client_that_starts_again)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test presence --locked -E 'test(=a_record_outlives_a_restart_of_the_program)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test presence --locked -E 'test(=a_program_with_a_memory_journal_writes_no_presence)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test presence --locked -E 'test(=a_pane_behind_another_one)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test presence --locked -E 'test(=a_terminal_that_reports_nothing)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test presence --locked -E 'test(=a_second_screen_loses_the_mark)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test presence --locked -E 'test(=a_scrolled_pane_leaves_the_mark)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test presence --locked -E 'test(=a_window_with_no_focus_leaves_the_mark)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test presence --locked -E 'test(=a_yes_forgets_the_matches)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test presence --locked -E 'test(=forget_needs_a_pattern_or_all)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test presence --locked -E 'test(=forget_names_a_paired_device)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test presence --locked -E 'test(=forget_each_client_of_the_host)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test presence --locked -E 'test(=forget_with_a_pattern)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test presence --locked -E 'test(=forget_of_an_unknown_name)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test presence --locked -E 'test(=forget_takes_no_pattern_with_all)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test presence --locked -E 'test(=forget_of_an_attached_client)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test presence --locked -E 'test(=one_match_goes_and_one_stays)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test presence --locked -E 'test(=the_end_of_stdin_forgets_nothing)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test presence --locked -E 'test(=forget_with_a_question_mark)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test remote --locked -E 'test(=a_client_with_the_scope_read_clears_nothing)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test telemetry --locked -E 'test(=the_span_of_a_report_ends_early)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test telemetry --locked -E 'test(=a_bad_first_report_marks_its_span)'` (round 8)
-- exit 0: `cargo nextest run -p mu-client --lib --locked -E 'test(/(^|::)a_new_world_goes_out_at_once$/)'` (round 8)
-- exit 0: `cargo nextest run -p mu-client --lib --locked -E 'test(/(^|::)many_lines_make_one_report$/)'` (round 8)
-- exit 0: `cargo nextest run -p mu-client --lib --locked -E 'test(/(^|::)only_keys_wait_ten_seconds$/)'` (round 8)
-- exit 0: `cargo nextest run -p mu-client --lib --locked -E 'test(/(^|::)nothing_goes_out_while_nothing_changes$/)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test telemetry --locked -E 'test(=a_report_leaves_no_trace_in_the_export)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test telemetry --locked -E 'test(=three_reports_make_one_span)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test drive --locked -E 'test(=a_core_reports_again_after_a_loss)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test presence --locked -E 'test(=a_client_that_nobody_uses)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test presence --locked -E 'test(=a_clock_that_goes_back)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test presence --locked -E 'test(=a_layout_with_no_line_of_the_disconnect)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test presence --locked -E 'test(=a_line_that_held_a_position_back_was_read_elsewhere)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test presence --locked -E 'test(=a_line_that_no_output_shows)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test presence --locked -E 'test(=a_pane_that_is_scrolled_back)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test presence --locked -E 'test(=a_position_of_the_person_between_two_unseen_lines)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test presence --locked -E 'test(=a_position_stops_before_an_unseen_line)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test presence --locked -E 'test(=a_prompt_and_an_output_of_all_worlds)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test presence --locked -E 'test(=a_reload_that_turns_a_rule_off)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test presence --locked -E 'test(=a_tab_of_a_stream)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test presence --locked -E 'test(=a_tab_of_persons)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test presence --locked -E 'test(=a_typed_text_moves_no_position)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test presence --locked -E 'test(=a_visible_pane)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test presence --locked -E 'test(=a_window_with_no_focus)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test presence --locked -E 'test(=each_line_is_seen)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test presence --locked -E 'test(=both_rules_are_off)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test unseen --locked -E 'test(=a_core_that_starts_with_positions)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test unseen --locked -E 'test(=a_custom_event_that_an_output_shows_marks)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test unseen --locked -E 'test(=a_custom_event_that_no_output_shows_does_not_mark)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test unseen --locked -E 'test(=a_disconnect_of_a_world_that_was_not_connected_does_not_mark)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test unseen --locked -E 'test(=a_disconnect_that_the_person_saw_elsewhere)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test unseen --locked -E 'test(=a_failed_attempt_to_reconnect_does_not_mark)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test unseen --locked -E 'test(=a_line_after_an_old_copy_of_the_journal)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test unseen --locked -E 'test(=a_line_during_a_visit_that_nobody_saw)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test unseen --locked -E 'test(=a_line_of_a_quiet_and_a_loud_stream_marks)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test unseen --locked -E 'test(=a_line_that_a_visible_output_of_all_worlds_shows)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test unseen --locked -E 'test(=a_line_that_no_output_shows_does_not_mark)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test unseen --locked -E 'test(=a_line_that_only_an_output_of_all_worlds_shows_marks)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test unseen --locked -E 'test(=a_lost_connection_after_a_list_older_than_a_connect_marks)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test unseen --locked -E 'test(=a_lost_connection_marks)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test unseen --locked -E 'test(=a_lost_connection_that_no_output_shows_marks)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test unseen --locked -E 'test(=a_prompt_that_only_an_output_of_all_worlds_shows_does_not_mark)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test unseen --locked -E 'test(=a_prompt_that_no_output_shows_does_not_mark)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test unseen --locked -E 'test(=a_prompt_with_text_marks)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test unseen --locked -E 'test(=a_shown_line_marks)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test unseen --locked -E 'test(=a_shown_line_of_a_quiet_stream_does_not_mark)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test unseen --locked -E 'test(=a_shown_line_of_another_stream_marks)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test unseen --locked -E 'test(=a_text_that_came_back_keeps_its_mark)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test unseen --locked -E 'test(=a_visit_reports_no_hidden_line)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test unseen --locked -E 'test(=a_world_that_comes_back_to_the_list_keeps_its_mark)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test unseen --locked -E 'test(=a_world_that_left_the_list)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test unseen --locked -E 'test(=another_journal_clears_the_positions)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test unseen --locked -E 'test(=one_of_two_lines)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test unseen --locked -E 'test(=positions_between_two_lines_of_the_load)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test unseen --locked -E 'test(=positions_that_come_before_the_journal)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test unseen --locked -E 'test(=the_echo_of_a_script_marks)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test unseen --locked -E 'test(=the_person_read_the_line_elsewhere)'` (round 8)
-- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(/(^|::)a_client_with_a_wrong_clock$/)'` (round 8)
-- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(/(^|::)a_device_that_left$/)'` (round 8)
-- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(/(^|::)a_lower_report_of_one_device$/)'` (round 8)
-- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(/(^|::)a_locked_file_does_not_hold_up_the_stop$/)'` (round 8)
-- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(/(^|::)a_pairing_during_a_revoke_keeps_its_record$/)'` (round 8)
-- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(/(^|::)a_position_only_goes_forward$/)'` (round 8)
-- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(/(^|::)a_report_about_another_journal$/)'` (round 8)
-- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(/(^|::)a_revoke_whose_caller_leaves$/)'` (round 8)
-- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(/(^|::)a_world_that_another_client_removed$/)'` (round 8)
-- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(/(^|::)an_unknown_current_world$/)'` (round 8)
-- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(/(^|::)each_call_has_the_scope_of_the_spec$/)'` (round 8)
-- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(/(^|::)no_device_can_manage_devices$/)'` (round 8)
-- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(/(^|::)the_257th_stream$/)'` (round 8)
-- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(/(^|::)the_client_that_was_used_last_leaves$/)'` (round 8)
-- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(/(^|::)the_client_that_was_used_last$/)'` (round 8)
-- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(/(^|::)the_highest_age$/)'` (round 8)
-- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(/(^|::)the_last_event_and_the_one_after_it$/)'` (round 8)
-- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(/(^|::)the_unix_socket_can_list_devices$/)'` (round 8)
-- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(/(^|::)two_clients_of_one_device$/)'` (round 8)
-- exit 0: `cargo nextest run -p mu-server --test devices --locked -E 'test(=a_device_with_the_scope_read_reports_nothing)'` (round 8)
-- exit 0: `cargo nextest run -p mu-server --test devices --locked -E 'test(=a_paired_device_cannot_name_another_one)'` (round 8)
-- exit 0: `cargo nextest run -p mu-server --test devices --locked -E 'test(=a_pairing_with_a_new_name_keeps_the_record)'` (round 8)
-- exit 0: `cargo nextest run -p mu-server --test devices --locked -E 'test(=a_revoke_removes_the_record)'` (round 8)
-- exit 0: `cargo nextest run -p mu-server --test devices --locked -E 'test(=one_name_on_the_host_and_on_a_device)'` (round 8)
-- exit 0: `cargo nextest run -p mu-server --test presence --locked -E 'test(=a_bad_device_name_ends_the_call)'` (round 8)
-- exit 0: `cargo nextest run -p mu-server --test devices --locked -E 'test(=a_new_name_reaches_an_open_reader)'` (round 8)
-- exit 0: `cargo nextest run -p mu-server --test presence --locked -E 'test(=a_client_that_only_reads)'` (round 8)
-- exit 0: `cargo nextest run -p mu-server --test presence --locked -E 'test(=a_change_reaches_a_reader)'` (round 8)
-- exit 0: `cargo nextest run -p mu-server --test presence --locked -E 'test(=a_damaged_presence_file_keeps_its_bytes)'` (round 8)
-- exit 0: `cargo nextest run -p mu-server --test presence --locked -E 'test(=a_device_file_that_does_not_open_keeps_the_records)'` (round 8)
-- exit 0: `cargo nextest run -p mu-server --test presence --locked -E 'test(=a_memory_journal_makes_no_file)'` (round 8)
-- exit 0: `cargo nextest run -p mu-server --test presence --locked -E 'test(=a_presence_file_of_a_later_format)'` (round 8)
-- exit 0: `cargo nextest run -p mu-server --test presence --locked -E 'test(=a_client_attaches_and_leaves)'` (round 8)
-- exit 0: `cargo nextest run -p mu-server --test presence --locked -E 'test(=a_renamed_world_is_still_the_current_one)'` (round 8)
-- exit 0: `cargo nextest run -p mu-server --test presence --locked -E 'test(=a_renamed_world_keeps_its_positions)'` (round 8)
-- exit 0: `cargo nextest run -p mu-server --test presence --locked -E 'test(=a_report_leaves_no_trace_in_the_log)'` (round 8)
-- exit 0: `cargo nextest run -p mu-server --test presence --locked -E 'test(=a_reader_learns_that_a_record_went)'` (round 8)
-- exit 0: `cargo nextest run -p mu-server --test presence --locked -E 'test(=an_old_copy_of_the_journal)'` (round 8)
-- exit 0: `cargo nextest run -p mu-server --test presence --locked -E 'test(=another_journal_at_the_same_path)'` (round 8)
-- exit 0: `cargo nextest run -p mu-server --test presence --locked -E 'test(=a_restore_clears_the_positions)'` (round 8)
-- exit 0: `cargo nextest run -p mu-server --test presence --locked -E 'test(=a_slow_reader_gets_the_last_state)'` (round 8)
-- exit 0: `cargo nextest run -p mu-server --test presence --locked -E 'test(=no_client_makes_no_file)'` (round 8)
-- exit 0: `cargo nextest run -p mu-server --test presence --locked -E 'test(=the_metrics_of_the_presence)'` (round 8)
-- exit 0: `cargo nextest run -p mu-server --test presence --locked -E 'test(=the_presence_after_a_restart)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_hidden_echo_gives_no_mark)'` (round 8)
-- exit 0: `cargo nextest run -p mu-server --test store --locked -E 'test(=a_rename_calls_back_before_the_new_world_is_there)'` (round 8)
-- exit 0: `cargo nextest run -p mu-server --test presence --locked -E 'test(=the_presence_after_a_kill)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=activity_mark)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=an_anti_idle_line_gives_no_mark)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=an_anti_idle_line_in_a_pane_of_all_the_worlds_gives_no_mark)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=an_anti_idle_line_keeps_a_mark)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_reply_to_an_anti_idle_line_gives_a_mark)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test screen --locked -E 'test(=the_focus_report_goes_on_and_off)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test update --locked -E 'test(=a_pane_beside_the_search_view)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test update --locked -E 'test(=a_pane_under_the_search_view)'` (round 8)
-- exit 0: `cargo nextest run -p mu-tui --test update --locked -E 'test(=an_answer_of_the_terminal_is_no_use)'` (round 8)
-- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(/(^|::)a_pairing_before_the_record_goes_keeps_its_record$/)'` (round 8)
-- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(/(^|::)a_locked_new_file_does_not_hold_up_the_stop$/)'` (round 8)
+- exit 0: `cargo nextest run -p mu-cli --test config_store --locked` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test pairing --locked` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test presence --test client --locked -E 'binary(presence) or test(the_focus_report_at_the_start_and_at_exit)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test presence --test pairing --locked` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test remote --test client --locked` (round 9)
+- exit 0: `cargo nextest run -p mu-cli -p mu-server --test telemetry --test presence --locked` (round 9)
+- exit 0: `cargo nextest run -p mu-client -p mu-model --locked -E 'test(/presence/) or binary(drive)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test presence --locked` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test unseen --locked` (round 9)
+- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(/access/)'` (round 9)
+- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(/presence/)'` (round 9)
+- exit 0: `cargo nextest run -p mu-server --lib --test devices --locked` (round 9)
+- exit 0: `cargo nextest run -p mu-server --locked -E 'test(/presence/) or binary(presence)'` (round 9)
+- exit 0: `cargo nextest run -p mu-server --test presence --locked` (round 9)
+- exit 0: `cargo nextest run -p mu-server --test presence --test store --locked` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --locked` (round 9)
+- exit 100: `mise run check` (round 9)
+- exit 0: `mise run docs:check` (round 9)
+- exit 0: `openspec validate presence --strict` (round 9)
+- exit 0: `pnpm --dir docs model:check` (round 9)
+- exit 0: `PR_TITLE="feat: share what you saw between your clients" mise run lint:change-note` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_new_binding_works_without_a_restart)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_clients_directory_that_turns_unlistable)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_bad_layer_after_a_reload)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_reload_across_a_server_restart)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=the_focus_report_at_the_start_and_at_exit)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=a_file_that_cannot_be_read)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_reload_while_the_stream_is_down)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=a_layout_table)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=a_world_layouts_table)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=a_number_of_seen_below_0)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=a_number_of_seen_that_is_too_high)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=a_server_table)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=not_toml)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=an_unknown_field)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=an_unknown_field_of_seen)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=an_unknown_field_of_tabs)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=the_lowest_and_the_highest_number_of_seen)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=the_three_new_fields)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=one_field_of_seen_for_one_device)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=the_defaults_of_seen)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test pairing --locked -E 'test(=a_list_shows_a_client_on_the_host)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test pairing --locked -E 'test(=a_list_with_no_device)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test pairing --locked -E 'test(=a_device_that_never_attached)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test pairing --locked -E 'test(=a_list_shows_a_connected_device)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test presence --locked -E 'test(=a_client_attaches_during_the_question)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test presence --locked -E 'test(=a_no_forgets_nothing)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test pairing --locked -E 'test(=one_name_gives_two_lines)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test presence --locked -E 'test(=a_client_that_starts_again)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test presence --locked -E 'test(=a_program_with_a_memory_journal_writes_no_presence)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test presence --locked -E 'test(=a_record_outlives_a_restart_of_the_program)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test presence --locked -E 'test(=a_pane_behind_another_one)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test presence --locked -E 'test(=a_scrolled_pane_leaves_the_mark)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test presence --locked -E 'test(=a_yes_forgets_the_matches)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test presence --locked -E 'test(=a_terminal_that_reports_nothing)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test presence --locked -E 'test(=a_second_screen_loses_the_mark)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test presence --locked -E 'test(=a_window_with_no_focus_leaves_the_mark)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test presence --locked -E 'test(=forget_of_an_attached_client)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test presence --locked -E 'test(=forget_names_a_paired_device)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test presence --locked -E 'test(=forget_each_client_of_the_host)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test presence --locked -E 'test(=forget_needs_a_pattern_or_all)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test presence --locked -E 'test(=forget_with_a_question_mark)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test presence --locked -E 'test(=forget_with_a_pattern)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test presence --locked -E 'test(=forget_of_an_unknown_name)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test presence --locked -E 'test(=forget_takes_no_pattern_with_all)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test presence --locked -E 'test(=the_end_of_stdin_forgets_nothing)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test presence --locked -E 'test(=one_match_goes_and_one_stays)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test remote --locked -E 'test(=a_client_with_the_scope_read_clears_nothing)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test telemetry --locked -E 'test(=a_bad_first_report_marks_its_span)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test telemetry --locked -E 'test(=the_span_of_a_report_ends_early)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test telemetry --locked -E 'test(=a_report_leaves_no_trace_in_the_export)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test telemetry --locked -E 'test(=three_reports_make_one_span)'` (round 9)
+- exit 0: `cargo nextest run -p mu-client --lib --locked -E 'test(/(^|::)a_new_world_goes_out_at_once$/)'` (round 9)
+- exit 0: `cargo nextest run -p mu-client --lib --locked -E 'test(/(^|::)many_lines_make_one_report$/)'` (round 9)
+- exit 0: `cargo nextest run -p mu-client --lib --locked -E 'test(/(^|::)nothing_goes_out_while_nothing_changes$/)'` (round 9)
+- exit 0: `cargo nextest run -p mu-client --lib --locked -E 'test(/(^|::)only_keys_wait_ten_seconds$/)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test presence --locked -E 'test(=a_clock_that_goes_back)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test presence --locked -E 'test(=a_client_that_nobody_uses)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test drive --locked -E 'test(=a_core_reports_again_after_a_loss)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test presence --locked -E 'test(=a_layout_with_no_line_of_the_disconnect)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test presence --locked -E 'test(=a_line_that_no_output_shows)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test presence --locked -E 'test(=a_position_of_the_person_between_two_unseen_lines)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test presence --locked -E 'test(=a_line_that_held_a_position_back_was_read_elsewhere)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test presence --locked -E 'test(=a_pane_that_is_scrolled_back)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test presence --locked -E 'test(=a_position_stops_before_an_unseen_line)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test presence --locked -E 'test(=a_reload_that_turns_a_rule_off)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test presence --locked -E 'test(=a_prompt_and_an_output_of_all_worlds)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test presence --locked -E 'test(=a_tab_of_a_stream)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test presence --locked -E 'test(=a_tab_of_persons)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test presence --locked -E 'test(=a_visible_pane)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test presence --locked -E 'test(=a_typed_text_moves_no_position)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test presence --locked -E 'test(=a_window_with_no_focus)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test presence --locked -E 'test(=both_rules_are_off)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test presence --locked -E 'test(=each_line_is_seen)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test unseen --locked -E 'test(=a_custom_event_that_an_output_shows_marks)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test unseen --locked -E 'test(=a_core_that_starts_with_positions)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test unseen --locked -E 'test(=a_custom_event_that_no_output_shows_does_not_mark)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test unseen --locked -E 'test(=a_disconnect_of_a_world_that_was_not_connected_does_not_mark)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test unseen --locked -E 'test(=a_disconnect_that_the_person_saw_elsewhere)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test unseen --locked -E 'test(=a_failed_attempt_to_reconnect_does_not_mark)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test unseen --locked -E 'test(=a_line_after_an_old_copy_of_the_journal)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test unseen --locked -E 'test(=a_line_during_a_visit_that_nobody_saw)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test unseen --locked -E 'test(=a_line_of_a_quiet_and_a_loud_stream_marks)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test unseen --locked -E 'test(=a_line_that_a_visible_output_of_all_worlds_shows)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test unseen --locked -E 'test(=a_line_that_no_output_shows_does_not_mark)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test unseen --locked -E 'test(=a_line_that_only_an_output_of_all_worlds_shows_marks)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test unseen --locked -E 'test(=a_lost_connection_after_a_list_older_than_a_connect_marks)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test unseen --locked -E 'test(=a_lost_connection_marks)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test unseen --locked -E 'test(=a_lost_connection_that_no_output_shows_marks)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test unseen --locked -E 'test(=a_prompt_that_only_an_output_of_all_worlds_shows_does_not_mark)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test unseen --locked -E 'test(=a_prompt_that_no_output_shows_does_not_mark)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test unseen --locked -E 'test(=a_prompt_with_text_marks)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test unseen --locked -E 'test(=a_shown_line_marks)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test unseen --locked -E 'test(=a_shown_line_of_a_quiet_stream_does_not_mark)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test unseen --locked -E 'test(=a_shown_line_of_another_stream_marks)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test unseen --locked -E 'test(=a_text_that_came_back_keeps_its_mark)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test unseen --locked -E 'test(=a_visit_reports_no_hidden_line)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test unseen --locked -E 'test(=a_world_that_comes_back_to_the_list_keeps_its_mark)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test unseen --locked -E 'test(=a_world_that_left_the_list)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test unseen --locked -E 'test(=another_journal_clears_the_positions)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test unseen --locked -E 'test(=one_of_two_lines)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test unseen --locked -E 'test(=positions_between_two_lines_of_the_load)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test unseen --locked -E 'test(=positions_that_come_before_the_journal)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test unseen --locked -E 'test(=the_echo_of_a_script_marks)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test unseen --locked -E 'test(=the_person_read_the_line_elsewhere)'` (round 9)
+- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(/(^|::)a_device_that_left$/)'` (round 9)
+- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(/(^|::)a_client_with_a_wrong_clock$/)'` (round 9)
+- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(/(^|::)a_lower_report_of_one_device$/)'` (round 9)
+- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(/(^|::)a_locked_file_does_not_hold_up_the_stop$/)'` (round 9)
+- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(/(^|::)a_report_about_another_journal$/)'` (round 9)
+- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(/(^|::)a_position_only_goes_forward$/)'` (round 9)
+- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(/(^|::)a_pairing_during_a_revoke_keeps_its_record$/)'` (round 9)
+- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(/(^|::)a_revoke_whose_caller_leaves$/)'` (round 9)
+- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(/(^|::)a_world_that_another_client_removed$/)'` (round 9)
+- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(/(^|::)an_unknown_current_world$/)'` (round 9)
+- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(/(^|::)each_call_has_the_scope_of_the_spec$/)'` (round 9)
+- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(/(^|::)no_device_can_manage_devices$/)'` (round 9)
+- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(/(^|::)the_257th_stream$/)'` (round 9)
+- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(/(^|::)the_client_that_was_used_last_leaves$/)'` (round 9)
+- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(/(^|::)the_client_that_was_used_last$/)'` (round 9)
+- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(/(^|::)the_highest_age$/)'` (round 9)
+- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(/(^|::)the_last_event_and_the_one_after_it$/)'` (round 9)
+- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(/(^|::)the_unix_socket_can_list_devices$/)'` (round 9)
+- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(/(^|::)two_clients_of_one_device$/)'` (round 9)
+- exit 0: `cargo nextest run -p mu-server --test devices --locked -E 'test(=a_device_with_the_scope_read_reports_nothing)'` (round 9)
+- exit 0: `cargo nextest run -p mu-server --test devices --locked -E 'test(=a_paired_device_cannot_name_another_one)'` (round 9)
+- exit 0: `cargo nextest run -p mu-server --test devices --locked -E 'test(=a_pairing_with_a_new_name_keeps_the_record)'` (round 9)
+- exit 0: `cargo nextest run -p mu-server --test devices --locked -E 'test(=a_revoke_removes_the_record)'` (round 9)
+- exit 0: `cargo nextest run -p mu-server --test devices --locked -E 'test(=a_new_name_reaches_an_open_reader)'` (round 9)
+- exit 0: `cargo nextest run -p mu-server --test devices --locked -E 'test(=one_name_on_the_host_and_on_a_device)'` (round 9)
+- exit 0: `cargo nextest run -p mu-server --test presence --locked -E 'test(=a_bad_device_name_ends_the_call)'` (round 9)
+- exit 0: `cargo nextest run -p mu-server --test presence --locked -E 'test(=a_client_that_only_reads)'` (round 9)
+- exit 0: `cargo nextest run -p mu-server --test presence --locked -E 'test(=a_damaged_presence_file_keeps_its_bytes)'` (round 9)
+- exit 0: `cargo nextest run -p mu-server --test presence --locked -E 'test(=a_change_reaches_a_reader)'` (round 9)
+- exit 0: `cargo nextest run -p mu-server --test presence --locked -E 'test(=a_memory_journal_makes_no_file)'` (round 9)
+- exit 0: `cargo nextest run -p mu-server --test presence --locked -E 'test(=a_client_attaches_and_leaves)'` (round 9)
+- exit 0: `cargo nextest run -p mu-server --test presence --locked -E 'test(=a_presence_file_of_a_later_format)'` (round 9)
+- exit 0: `cargo nextest run -p mu-server --test presence --locked -E 'test(=a_device_file_that_does_not_open_keeps_the_records)'` (round 9)
+- exit 0: `cargo nextest run -p mu-server --test presence --locked -E 'test(=a_renamed_world_is_still_the_current_one)'` (round 9)
+- exit 0: `cargo nextest run -p mu-server --test presence --locked -E 'test(=a_renamed_world_keeps_its_positions)'` (round 9)
+- exit 0: `cargo nextest run -p mu-server --test presence --locked -E 'test(=a_report_leaves_no_trace_in_the_log)'` (round 9)
+- exit 0: `cargo nextest run -p mu-server --test presence --locked -E 'test(=a_reader_learns_that_a_record_went)'` (round 9)
+- exit 0: `cargo nextest run -p mu-server --test presence --locked -E 'test(=another_journal_at_the_same_path)'` (round 9)
+- exit 0: `cargo nextest run -p mu-server --test presence --locked -E 'test(=a_slow_reader_gets_the_last_state)'` (round 9)
+- exit 0: `cargo nextest run -p mu-server --test presence --locked -E 'test(=no_client_makes_no_file)'` (round 9)
+- exit 0: `cargo nextest run -p mu-server --test presence --locked -E 'test(=the_metrics_of_the_presence)'` (round 9)
+- exit 0: `cargo nextest run -p mu-server --test presence --locked -E 'test(=a_restore_clears_the_positions)'` (round 9)
+- exit 0: `cargo nextest run -p mu-server --test presence --locked -E 'test(=the_presence_after_a_restart)'` (round 9)
+- exit 0: `cargo nextest run -p mu-server --test presence --locked -E 'test(=an_old_copy_of_the_journal)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_hidden_echo_gives_no_mark)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=activity_mark)'` (round 9)
+- exit 0: `cargo nextest run -p mu-server --test store --locked -E 'test(=a_rename_calls_back_before_the_new_world_is_there)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=an_anti_idle_line_in_a_pane_of_all_the_worlds_gives_no_mark)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=an_anti_idle_line_gives_no_mark)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=an_anti_idle_line_keeps_a_mark)'` (round 9)
+- exit 0: `cargo nextest run -p mu-server --test presence --locked -E 'test(=the_presence_after_a_kill)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test screen --locked -E 'test(=the_focus_report_goes_on_and_off)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_reply_to_an_anti_idle_line_gives_a_mark)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test update --locked -E 'test(=a_pane_beside_the_search_view)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test update --locked -E 'test(=a_pane_under_the_search_view)'` (round 9)
+- exit 0: `cargo nextest run -p mu-tui --test update --locked -E 'test(=an_answer_of_the_terminal_is_no_use)'` (round 9)
+- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(/(^|::)a_pairing_before_the_record_goes_keeps_its_record$/)'` (round 9)
+- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(/(^|::)a_device_file_that_fails_after_the_revoke_keeps_no_record$/)'` (round 9)
+- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(/(^|::)a_locked_new_file_does_not_hold_up_the_stop$/)'` (round 9)
+- exit 0: `mise run check` (round 9)
 
 ## Dropped
 
@@ -439,32 +445,11 @@ None.
 
 ## Lens notes
 
-- verify: Each read check of the tasks 7.1 to 7.7 holds: the named document makes the statement at head.
-- verify: apply.json lists no open task, and tasks.md has no Post-merge group.
-- verify: This batch read the tests of access/tests.rs, of devices/api.rs and the presence tests of tests/devices.rs. The tests of the other requirements belong to the other batches.
-- verify: unlisted-edge: a line of two streams that only a hidden output shows, such as line 10 in combat and main, stays unseen if a new layout then removes that output. No pane can show it any more, so it holds the position of main at 9 until another client covers it or this client starts again. The line counted when it came, so no requirement gives a wrong result.
-- verify: The limit of one report each second holds inside one call. After a call that ends at once, the first report of the next call goes out after 100 milliseconds. The requirement 'The core goes on with no presence' and D9 ask for these waits, so this is read as intended.
-- verify: The reports also end when the server does not accept the client. The spec client-connection asks for this in 'A device that the server does not accept stops its tries'.
-- verify: Batch 1 reads the read checks of tasks.md, so this batch did not.
-- verify: unlisted-edge: a world that the person visited leaves the list and comes back, and then the same journal starts again as an old copy (a Reset with the same id). Sight::forget dropped the last visit, so the replay can mark the world again for a line in a hidden pane from before that visit. This touches the requirement 'A visit clears the mark on one client' of batch 3, not a requirement of this batch.
-- verify: This batch compared D7 and D8 with the code of the mark. The other decisions and the read checks belong to the other batches.
-- verify: The delta removes only the sentence that the server keeps no state about a client. The five scenarios and their tests did not change in this branch, and the verification runs of the five tests passed.
-- verify: The change adds the rules of the table seen to the reply and to State::apply. The new rules apply before the look, as D11 states, and they do not change when a client fetches or applies a configuration.
-- verify: No row of prior.json belongs to this requirement.
-- verify: a_list_shows_a_client_on_the_host checks the form of the last use and not its value, so no test shows that the time is in the local zone. The code takes TimeZone::system() at crates/mu-cli/src/device_verb.rs:98, and the scenario asks only for the words `last used`.
-- verify: a_list_shows_a_connected_device attaches through the client library over iroh and does not start the program `mu client`. The server and the verb run the same code for both, and the tests of crates/mu-cli/tests/presence.rs read the current world of the built client from ListDevices.
-- verify: The order of the names over both kinds of device is asserted in forget_each_client_of_the_host of crates/mu-cli/tests/presence.rs: the host record `desk` comes before the paired device `laptop`.
-- verify: The part 'the call is still open' of the scenario 'A world that another client removed' has no assertion of its own on a real server. Presence::take drops the value, and Attached::report returns nothing, so the handler cannot end the call for it. The test proves the drop, and its unwrap proves that the first report attached the client.
-- verify: The rule for a stream with a bad name has no scenario. report_of in crates/mu-server/src/presence/api.rs drops such a position with StreamName::new.
-- verify: The rule that a removed world keeps its positions has no scenario. No code of the removal touches the presence, so the sentence holds.
-- verify: unlisted-edge: a second `mu device forget` removes a match while the first one waits for its answer. The server gives that name in neither list, so the first verb prints no line for it and exits with status 0. The record is gone.
-- verify: No test reads the positions of the person after `mu device forget`. The code keeps them, because `Inner::remove` changes only the record of the device, and no scenario asks for the check.
-- verify: `a_pairing_during_a_revoke_keeps_its_record` has two protections: the removal before the wait, and the question whether the key paired again. It fails only without both. `a_revoke_whose_caller_leaves` and `a_pairing_before_the_record_goes_keeps_its_record` prove each one alone, so this is no finding.
-- verify: a_bad_first_report_marks_its_span checks each span of ReportPresence, also one of a retry that the test drops. A retry whose report never reached the server would have no invalid_argument. I found no realistic order for that: the client tasks share one thread, and the report follows the headers in the same run of the scheduler. One raw call and one_span would remove the question.
-- verify: a_report_leaves_no_trace_in_the_export refuses 4711 in each number of the metrics. The sum of the histogram mu.subscriber.lag depends on the timing, so it could be 4711 by pure chance.
-- verify: No test asserts that the two metrics have no attribute. The code gives them none, and no scenario asks for it.
-- verify: unlisted-edge: a report on an open call whose record a revoke already removed changes nothing, but mu.presence.reports still counts it.
-- verify: The `Activity mark` scenario sends `ping` through the API. `activity_mark` gives the answer line of the game to the core directly, and asserts both top rows of the THEN steps. The tests of the built client also wait for `beta/bryn*` after a line of the fake world.
+- verify: The first `mise run check` of verification-runs.txt ended with 100, and the second one ended with 0. The file does not name the test that failed. Each single run in the file passed, also the runs of the tests of this batch.
+- verify: This narrow round did not read the documents of the read checks of tasks.md again, because no document is in the changed files.
+- verify: No test of mu device list compares the order of two different names. The sentence states the order and device_messages sorts by name, but no scenario of the requirement asks for it.
+- verify: The first `mise run check` of verification-runs.txt (line 17) ended with the exit code 100, and the same command passed on line 185. The file names no failed test, so its cause is not known here. Each run that covers a requirement of this batch passed.
+- verify: unlisted-edge: the device file fails directly after a revoke, and a first report of the same device that the server read already attaches after the removal. `Devices::is_paired` gives true for a file that fails, so `attach` can make a new record. This follows from a read of the code, and no test or run shows it. No list shows that record while its key is not paired, and the next start removes it when the device file opens.
 
 ## Ledger
 
@@ -508,6 +493,7 @@ None.
 | R-36 | 5 | 6 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"The position of the person clears the mark"] | resolved | resolved in round 6 from fixed b519caafc26ab472092733e716bcf579cb04cd00 | 5 |  |  | the requirement 'The position of the person clears the mark' is PARTIAL: Each of the six scenarios holds and has a test. The sentence breaks on one input: "WHEN the read position of the person covers each line and each lost connection that gave a world its mark, the core SHALL remove the mark." Line 10 of beta/bryn gives the mark, the world leaves the list and comes back, and the position 10 of the person comes. The snapshot still marks beta/bryn until a visit. D7 states this, but neither the requirement nor Not covered does, so the spec or the code must change. See ver-2. |
 | R-37 | 5 | 6 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"The core reports its presence"] | resolved | resolved in round 6 from fixed d1bd9bdb814fd5283b8de1c5c79430f9fe33525f | 5 |  |  | the requirement 'The core reports its presence' is PARTIAL: The code holds for the whole sentence and each scenario. The scenario `Only keys` has no test that fails when the wait counts from the last key and not from the report before: `only_keys_wait_ten_seconds` makes each change at the moment of the first report, so both give 10 seconds. Only the test must change. See ver-3. |
 | R-38 | 5 | 7 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"The presence survives a restart"] | resolved | resolved in round 7 from fixed f7a59f21a2c067d90af95566cd344d9a54663143 | 6 |  |  | the requirement 'The presence survives a restart' is PARTIAL: The code does what the requirement states. The tests do not prove the scenario `A journal in memory`: its test gives `presence_file(None)` itself, so it passes also if a server with a journal in memory gets a path for the file. That choice, and the name `<journal>.presence`, are in crates/mu-cli/src/server.rs lines 442 to 451, and no test covers those lines. The other three scenarios have a full test on a server that gets its path from the test. A test of the built `mu server` with each kind of journal closes the gap, see ver-1. |
+| R-39 | 9 | 9 | blocker | in-change | unmet-requirement | ["artifact",["review","unmatched-failure"],"mise run check"] | accepted | ticket: none; reason: The owner accepted this on 2026-12-23. The run failed only because the test a_title_and_a_body_are_never_code reached its limit of 60 seconds on a busy machine. The change does not touch that test, and mise run check passed at the same commit before and after. Issue #815 tracks the test. |  | operator override |  | a verification run failed and matches no matrix row: exit 100 |
 
 ## Reviewed files
 
@@ -546,7 +532,7 @@ None.
 | crates/mu-config/src/lib.rs | 8cb069f2810174d81b60e9400a1fe6a786e4ebf8 | sha256:7139295be3f195f042d62528890b7d6630307e62291885a3d50bd6ecd52b7232 |
 | crates/mu-config/src/names.rs | 6a91873bfbf9d0ab65744815f0d9469a6c77664b | sha256:2e7a252a1534a7943cd4fa594683cc9a7afff834c9ba8dae46d31a14a5a717a4 |
 | crates/mu-config/tests/names.rs | 8c19c80fe540d5fdb49c4d67c60bd69cc5812972 | sha256:e0df75a78b09d059fc3129d9ee7a296c54d5bad2719d3c292f18f987d3f6c303 |
-| crates/mu-identity/src/private_file.rs | 1996737bc4586d537c6f16d931446e3efb2c01d0 | sha256:b4a2e946b8fc44da04a6e61d12f6dbf360f2c14b0dc3166800ad0d478297fdf6 |
+| crates/mu-identity/src/private_file.rs | f3a381a4e3b8e26f95de36f84a9cd50b8b6f3220 | sha256:553947a1e42d0e8e8fd8d4dbf3a1e58ac4240c9f3ab22a0223f07720932f0bbe |
 | crates/mu-model/Cargo.toml | a7651e4996913f83dc459fbb75b3a12e85805a21 | sha256:5c357a6e1748675399bf152c40617a0d31ee6e532c85ccf37d78fc43ea1b2c75 |
 | crates/mu-model/src/configure.rs | 32d542f0e5b324c4dec822f2f502567a4ccbde60 | sha256:08ae5904a06dcb4db5d3746e45f532ca5332fcd728b756b75af8b7f8cff11dbc |
 | crates/mu-model/src/core.rs | 1206a7259622b36722eff57dab38495a74cbc8b3 | sha256:ddb9e2d83d177ba8d27b9dade4316d301b36647092a71945e6c001946bf2f80a |
@@ -567,7 +553,7 @@ None.
 | crates/mu-server/src/access.rs | 6edc0e243f473e85796873e77476dbba4f2007fd | sha256:d078f297cb05dfe56897e2db56b2b5be77b5efb4216698aebbd2be90c5891dc9 |
 | crates/mu-server/src/access/tests.rs | dbf4fc8a399c2e48a2ed3d54b6f309082f9a3351 | sha256:40abcdf71765f9931becbad7289c141bee0205603a380e19972aab47b951fa85 |
 | crates/mu-server/src/devices.rs | 1e8e57e459dcdb24133532751b8bece5b4923e84 | sha256:8cd57d9a44effc33bf711ab1038feff484bfc11b5c67b8c3c0e4bbe0637af818 |
-| crates/mu-server/src/devices/api.rs | f35f7a6803857da5d4a408b397020f0108671b73 | sha256:c88d07a41cff02ba840a90a88b2bccfa5d639dc2e22ffded6620215f3596739d |
+| crates/mu-server/src/devices/api.rs | c323d7bf9849aecd46f5cd7849f75f31afbd2f1b | sha256:9934721b77f112466d64ea8aab5ba340af66707f21a55f01ebdd8cab31866174 |
 | crates/mu-server/src/devices/listener.rs | 2b8b615aaa2c43515daf860d8a7bd02b2a506fd1 | sha256:1afb8b3fafe50119857b11898bc1620a31e4c8d29bdeef4f834d8057b971e1e7 |
 | crates/mu-server/src/devices/registry.rs | 790c9b05d67a6a03c223410d4e85de3ac48ee221 | sha256:2ca48ef14a325fc9ceae69844973e96ca09a5df860c32489a27e671ab59510ec |
 | crates/mu-server/src/devices/store.rs | f606d91479cbc44f75fd20755ca81e6c167d3491 | sha256:b312ce01d9db8a8784ce95f0355e1a9312f2ceda1f4df760d36f177db12dc253 |
