@@ -1610,6 +1610,7 @@ fn a_secret_is_missing() {
 }
 
 /// The base64 of macOS leaves out a wrong character with no error.
+/// The last value is right base64, because the base64 of Linux refuses each other text.
 #[test]
 fn a_secret_in_the_wrong_form() {
     for (name, value, reason) in [
@@ -1621,7 +1622,7 @@ fn a_secret_in_the_wrong_form() {
         ),
         (
             "MACOS_NOTARY_KEY",
-            "just a password",
+            "anVzdCBhIHBhc3N3b3Jk",
             "does not hold a private key",
         ),
     ] {
