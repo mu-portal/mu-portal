@@ -25,9 +25,9 @@ Each page is for one reader. A new player does not need the reasons for the desi
 
 | Part | Address | Reader | State |
 |---|---|---|---|
-| Landing page | `/` | A new player | Exists. The link to the tour and the part with the latest changes are planned |
+| Landing page | `/` | A new player | Exists. The part with the latest changes is planned |
 | Start here | `/start/` | A new player | Exists |
-| Tour | `/tour/` | A new player | Planned |
+| Tour | `/tour/` | A new player | Exists |
 | Other clients | `/other-clients/` | A new player | Planned |
 | Guides | `/guides/` | A player who uses `mu` | Exists |
 | Games | `/games/` | A player who uses `mu` | Planned |
@@ -107,7 +107,7 @@ The page [The brand](/contributing/brand/) holds the rules for the voice and for
 - Each name in a picture is made up: the game, the players and the text. The players of a real game did not agree to be on the site.
 - One picture shows one claim. A reader then knows what to look at.
 - If the look of the client changes, run the task and commit the new pictures. An old picture is a wrong statement.
-- A recording is a video with a still picture in its place before it plays. The site holds no GIF, because a GIF is large and has no controls. If a visitor asked the system for less motion, no recording starts by itself.
+- A recording is a video with a still picture in its place before it plays. The site holds no GIF, because a GIF is large and has no controls. When a recording comes onto the screen, it starts. When it leaves the screen, it stops. So the recordings of one page do not all play at the same time. A recording that the visitor stopped stays stopped. If a visitor asked the system for less motion, no recording starts or stops by itself.
 - The terminal of a tape uses the colors of the brand. The theme of the client stays its default, so that a picture shows the client as a new player gets it.
 
 ### Make the pictures again
