@@ -170,4 +170,4 @@ That workflow calls `.github/workflows/release-build.yml`, which builds, signs a
 
 The task `lint:release` compares the generated workflow with the settings. The hook before a commit runs it, and so does CI.
 
-Renovate updates `dist` and the actions of the workflow in the settings, but it cannot write the workflow. So its pull request with the name "release tooling" fails in CI. Run the command above on its branch, then commit and push the result.
+Renovate updates `dist` and the actions of the workflow in the settings, but it cannot write the workflow. So its pull request with the name "release tooling" fails in CI. Run the command above on its branch, then commit and push the result. After that push the pull request no longer merges by itself: turn its auto-merge off, and the owner merges it.

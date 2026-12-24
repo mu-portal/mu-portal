@@ -201,7 +201,7 @@ gh api repos/mu-portal/mu-portal/rulesets
 gh api --method PUT repos/mu-portal/mu-portal/rulesets/<id> --input .github/rulesets/main.json
 ```
 
-The file `.github/rulesets/merge-gate.json` holds a second set of rules for the `main` branch: the status `merge-gate` must pass too. An app of the owner posts it on each pull request from a branch of this repository. It passes a pull request of the owner, and a dependency update that Renovate merges by itself. Any other pull request waits until the owner approves its last commit. The text of the status says what it waits for. A pull request from a fork gets no such status, so the owner merges it by hand.
+The file `.github/rulesets/merge-gate.json` holds a second set of rules for the `main` branch: the status `merge-gate` must pass too. An app of the owner posts it on each pull request from a branch of this repository. It passes a pull request of the owner, and a dependency update that Renovate merges by itself. After a person pushed to the branch of such an update, the owner merges it. Any other pull request waits until the owner approves its last commit. The text of the status says what it waits for. A pull request from a fork gets no such status, so the owner merges it by hand.
 
 The file `.github/merge-gate.json` holds the settings of that app for this repository, and an empty object takes the default settings.
 
