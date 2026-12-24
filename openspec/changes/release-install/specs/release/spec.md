@@ -3,7 +3,7 @@
 ## ADDED Requirements
 
 ### Requirement: Each release updates the cask of Homebrew
-After a release is on GitHub, the workflow SHALL make a cask for the tap of the project with the version of the release and the SHA-256 checksums of its three archives. It SHALL change the cask that the tap holds already, and SHALL keep its other text.
+After a release is on GitHub, the workflow SHALL make a cask for the tap of the project with the version of the release and the SHA-256 checksums of its three archives. It SHALL change the cask that the tap holds already, and SHALL keep its other text. IF the tap changed after the workflow read its cask, THEN the push SHALL be refused.
 
 #### Scenario: A new version
 - **GIVEN** the script of the task `release:cask`, with stand-ins for its tools, and a tap with a cask of an older version
@@ -21,6 +21,7 @@ After a release is on GitHub, the workflow SHALL make a cask for the tap of the 
 - **GIVEN** the same script and stand-ins
 - **WHEN** a checksum in the updated cask differs from the checksum file of that archive, or a checksum file is missing
 - **THEN** the script fails and names the archive
+- **AND** it also fails if the cask has a checksum for another system
 
 #### Scenario: The same version again
 - **GIVEN** the same script and stand-ins, and a cask that has the version of the release already, with the same or with other checksums
@@ -31,6 +32,11 @@ After a release is on GitHub, the workflow SHALL make a cask for the tap of the 
 - **GIVEN** the same script and stand-ins
 - **WHEN** the update tool fails
 - **THEN** the script fails, and it writes no cask
+
+#### Scenario: The tap changed
+- **GIVEN** the script of the task `release:tap`, with a local repository as the tap, and a cask that the workflow made before the last commit of the tap
+- **WHEN** it runs, also in a second run of the failed jobs
+- **THEN** it fails, says to start the job `cask` again and pushes nothing
 
 ### Requirement: The cask is installed before the push
 The workflow SHALL install the updated cask on macOS with Apple silicon and on Linux with x86-64 before it pushes the cask. IF an install or a check of the installed program fails, THEN nothing SHALL reach the tap.
@@ -45,6 +51,7 @@ The workflow SHALL install the updated cask on macOS with Apple silicon and on L
 - **GIVEN** the same script and stand-ins, on macOS
 - **WHEN** the check of the signature of the installed program fails
 - **THEN** the script fails
+- **AND** the check asks for the identifier of `mu` and a certificate of Apple, so an ad-hoc signature fails
 
 #### Scenario: The push waits
 - **WHEN** a reader reads the workflow for the tap
@@ -100,7 +107,8 @@ The key of the GitHub App SHALL reach one step of one job only. That job SHALL i
 
 #### Scenario: The push job starts nothing of the release
 - **WHEN** a reader reads that job and the task `release:tap`
-- **THEN** the job installs no tool of `mise.toml`, and the task does not run `brew` or `mu`
+- **THEN** the job has only the actions for the checkouts, for `mise`, for the cask and for the token, and installs no tool of `mise.toml`
+- **AND** the task does not run `brew` or `mu`
 
 ## MODIFIED Requirements
 

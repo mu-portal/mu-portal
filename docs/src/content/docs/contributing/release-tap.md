@@ -84,9 +84,23 @@ You must be an owner of the organization `mu-portal`. Run the commands of this p
 
 Do not put the cask on `main`. Until the first final version, a user who tries Homebrew then gets the clear answer that there is no such cask.
 
-Give the tap no rule that protects `main` or `test`, because the app pushes to both. For `test`, it also needs a push with force.
+Then protect the history of `main`. This rule stops a push with force and the deletion of the branch, also for the app. After a leak of the key, the history then still shows each change:
 
-To change another part of the cask later, commit the change to `main` of the tap. Before the first final version, commit it to `test`. The next release keeps it, and installs the changed cask before it goes to the users.
+```bash
+gh api -X POST repos/mu-portal/homebrew-tap/rulesets --input - --jq .name <<'EOF'
+{
+  "name": "main-history",
+  "target": "branch",
+  "enforcement": "active",
+  "conditions": { "ref_name": { "include": ["refs/heads/main"], "exclude": [] } },
+  "rules": [{ "type": "non_fast_forward" }, { "type": "deletion" }]
+}
+EOF
+```
+
+Give the tap no other rule. The app pushes to `main` with no pull request, and it replaces the branch `test` with force.
+
+To change another part of the cask later, commit the change to `main` of the tap. Before the first final version, commit it to `test`. The next release keeps it, and installs the changed cask before it goes to the users. If the jobs of a release wait or failed at that time, [start the job `cask` again](/contributing/changelog/#the-update-of-the-homebrew-tap).
 
 ## Make the app
 
@@ -151,13 +165,14 @@ The key does not expire. To replace it, for example because you lost track of a 
 
 ## If the key leaks
 
-Start at once. A suspicion is enough. With the key, another person can change the tap, and then Homebrew installs a program of that person. The key gives no right to this repository, to its releases or to the certificates.
+Start at once. A suspicion is enough. With the key, another person can change the tap. A cask is code that Homebrew runs with the rights of the user, so a changed cask can do anything on the machine of a user. The key gives no right to this repository, to its releases or to the certificates.
 
 1. Open the [installed apps of the organization](https://github.com/organizations/mu-portal/settings/installations), configure the app, and suspend it. Then no key and no token of the app works.
-2. Look at the cask on `main` of the tap, and at its history. The app makes one commit for each release. Find each commit that no release made. Compare the checksums with the file `sha256.sum` of the release, and read the other lines too.
-3. If the cask is wrong, take the bad commits back with `git revert`, and push `main`.
-4. Replace the key, as the last part tells.
-5. End the suspension on the page of step 1.
-6. If a wrong cask was on `main`, tell the users since when, and how to remove the program.
+2. Look at the history of `main` in the tap. The app makes one commit for each release, and that commit changes only the version and the checksums. Find each commit that no release or owner made. Compare the checksums with the file `sha256.sum` of the release.
+3. Look at the rest of the tap: each other file, the branch `test`, each other branch, the tags and the releases. The key can change all of them. Before the first final version, a release takes the text of the cask from `test`. So a changed line there can reach the users later.
+4. Take the bad commits on `main` back with `git revert`, and push. If `test` is wrong, replace it with the first cask of this page. Delete what does not belong to the tap.
+5. Replace the key, as the last part tells.
+6. End the suspension on the page of step 1.
+7. If a wrong cask was on `main`, tell the users since when. The removal of `mu` is not enough then, because the code ran already. Tell what the code did, and what a user must do against it.
 
 A key can leak through a run of a workflow. If you do not know how it leaked, also follow the part [If a secret leaks](/contributing/release-signing/#if-a-secret-leaks) for the certificates.

@@ -83,6 +83,8 @@ Homebrew has two forms for a program: a formula, which builds it, and a cask, wh
 
 The update of the cask uses the tool of Homebrew. The job compares its checksums with the files that the run checked. So a file that somebody replaced on the release page does not reach the users of Homebrew.
 
+The owner can change the cask in the tap, and a second run of a job can be much later than the first one. So the push compares the commits of the tap with the ones that the first job read. If they differ, it refuses the cask, because it lacks a change.
+
 A cask can be right in its text and still not install. So a person gets it only after it worked on two systems. The macOS run uses a machine of GitHub, because those machines have Homebrew. If none is free, only the tap waits, because the release is out already.
 
 The push needs a right to another repository. A token of a person can do more than that, and it ends with the account or on a fixed day. The token of the app is good for one repository and for one hour at most. The job with the key of the app starts no `mu`, no Homebrew and no package, so code from there cannot read the key.
@@ -97,7 +99,7 @@ The licenses of the bundled code ask for their texts beside the program. Some cr
 - If the macOS machine of the project is off, a release waits for it.
 - The static binary finds a host name with the DNS and the file `/etc/hosts` only. A name that needs a plug-in of the system, such as a `.local` name, can fail on Linux.
 - Each person who can push a version tag can read the certificates, because the tag brings its own copy of the workflow. A rule of the repository lets only an administrator make such a tag.
-- The jobs of a release install the newest `mise` that is at least one day old. The download has a checked signature, but nobody reviews the new release first.
+- The jobs of a release install the newest `mise` that is at least one day old, also the two jobs with a secret. The download has a checked signature, but nobody reviews the new release first.
 - A signature and a proof name the origin of a file. They do not say that the code is good.
 - A proof does not show that a file was published, because the workflow makes it before the last checks. It also stays good for a test version that another one with the same tag replaced.
 - The Linux programs have a proof of origin, but no signature that the system checks by itself.

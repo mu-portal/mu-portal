@@ -51,12 +51,12 @@ The job runs on `ubuntu-24.04`, where Homebrew is installed but not on the `PATH
 1. It takes the version from the plan of `dist`, without the `v`.
 2. It adds the tap and trusts it. Then it takes the cask of the branch `main`. If `main` has none, it takes the one of the branch `test`. With no cask on both, it fails.
 3. It sets the version of this copy to `0.0.0` and runs `brew bump-cask-pr --write-only --no-audit --no-style --version <version>`. So a second run and a tag that is used again take the same way as a new version. The audit refuses each test version, so the script leaves it out.
-4. It compares each of the three checksums in the cask with the checksum file of that archive from the run. Homebrew loads the archives from the release page, so this shows that the page holds the files that the run checked.
-5. It writes the cask to `target/tap/mu-portal.rb`. The job uploads it with the name `tap-cask`.
+4. It compares each of the three checksums in the cask with the checksum file of that archive from the run. Homebrew loads the archives from the release page, so this shows that the page holds the files that the run checked. A checksum for another system is refused, because nothing compares it.
+5. It writes the cask to `target/tap/mu-portal.rb`, and the commits of the branches `main` and `test` that it read to `target/tap/commits`. The job uploads both with the name `tap-cask`. A second run of the job replaces the upload.
 
 ### D3: The job `install` tries the cask on two systems
 
-The job has two runs, on `macos-15` and on `ubuntu-24.04`. Both machines are from GitHub and have Homebrew (F34). The macOS machine of the project is not used, because nobody checked that it has Homebrew. The task `release:cask-install` adds the tap and trusts it, puts the updated cask into the tap on that machine and runs `brew install --cask mu-portal/tap/mu-portal`. Then it runs `mu version` through the link that Homebrew made, and compares the version. On macOS it also runs `codesign --verify --strict` on the installed program. The task `release:verify` already checked who signed it, before the release went out.
+The job has two runs, on `macos-15` and on `ubuntu-24.04`. Both machines are from GitHub and have Homebrew (F34). The macOS machine of the project is not used, because nobody checked that it has Homebrew. The task `release:cask-install` adds the tap and trusts it, puts the updated cask into the tap on that machine and runs `brew install --cask mu-portal/tap/mu-portal`. Then it runs `mu version` through the link that Homebrew made, and compares the version. On macOS it also runs `codesign --verify --strict` on the installed program, and asks for the identifier of `mu` and a certificate of Apple. So a new ad-hoc signature by Homebrew fails. The task `release:verify` already checked the kind of the certificate, before the release went out.
 
 ### D4: The job `push` writes to one branch
 
@@ -66,11 +66,11 @@ The job runs on `ubuntu-24.04` and names the environment `tap`, which allows onl
 
 1. A version with a hyphen is a test version and goes to `test`. Each other version goes to `main`.
 2. For `main`, the script reads the version of the cask there. If that version is newer, the script fails and names both. If `main` has no cask, it takes each final version.
-3. It puts the cask into `Casks/mu-portal.rb`. With no difference to the branch, it ends with status 0. If the tap has no branch `test`, a test version makes it.
+3. It puts the cask into `Casks/mu-portal.rb`. With no difference to the branch, it ends with status 0. If the tap has no branch `test`, a test version makes it. If the commits of `main` and `test` are not the ones that the job `cask` read, the script fails. Without this step, a second run of the failed jobs takes back a change that the owner made to the cask.
 4. It makes one commit with the version in its title, in the name of the app.
 5. It pushes. For `test`, it starts from `main` and replaces the branch, so `test` is always `main` with one more commit. For `main`, it pushes without force.
 
-A failed push stops the last job of `dist` only, which does nothing after the release is out. The owner starts the failed jobs again.
+A failed push stops the last job of `dist` only, which does nothing after the release is out. The owner starts the job `cask` again, and the other two follow.
 
 ### D5: The cask
 
@@ -123,13 +123,14 @@ Nothing in the release changes for mise. `mise use -g github:mu-portal/mu-portal
 - I3: No job but `push` gets the key of the app. Enforced: `.github/workflows/release-tap.yml`. Test: `one_step_names_the_key_of_the_app`.
 - I4: A cask whose checksums differ from the files of the run never leaves the job `cask`. Enforced: `scripts/homebrew_cask.py`. Test: `test_another_checksum_in_the_cask`.
 - I5: A cask with a failed install never reaches the tap. Enforced: `.github/workflows/release-tap.yml`. Test: `the_push_waits_for_the_install`.
+- I6: The push never takes back a change of the tap. Enforced: `mise.toml`. Test: `test_the_tap_changed_after_the_update`.
 
 These things have no test in this repository, and review alone covers them: the text of the first cask, the pages, the behavior of Homebrew and mise, and the settings of the app and the environment. The proof after the merge shows that they work together.
 
 ## Not covered
 
 - An install by Homebrew on Linux with arm64 in the workflow. A trial by hand passed, and the workflow compares the checksum of that archive.
-- Two final versions at the same time. The second push fails because it uses no force, and the owner starts it again.
+- Two final versions at the same time. The second push fails, because the tap changed or because it uses no force. The owner starts the job `cask` again.
 - A person who changes the tap by hand. The next release keeps the change, and tests the cask with it.
 - A user with both the cask and another `mu`, such as the package or an own build. The order of the `PATH` decides, and the page tells it.
 - The restart of the server after an update with mise. The page gives the way that works.

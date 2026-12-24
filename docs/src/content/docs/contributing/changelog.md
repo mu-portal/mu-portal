@@ -169,13 +169,19 @@ After a release is on GitHub, three more jobs run, one after the other:
 | `install` | Installs the cask with Homebrew on macOS and on Linux, and compares the version of the installed `mu` |
 | `push` | Pushes the cask to the tap: a final version to `main`, a test version to `test` |
 
-If one of them fails, the release stays as it is, and the users of Homebrew keep the version before. Correct the cause, then start the failed jobs again:
+If one of them fails, the release stays as it is, and the users of Homebrew keep the version before. The workflow that waits for the release also fails, and you can leave it so. Correct the cause, then start the job `cask` of the run again. The other two jobs follow it:
 
 ```sh
-gh run rerun <run id> --failed
+gh run view <run id> --json jobs --jq '.jobs[] | select(.name == "custom-release-tap / cask") | .databaseId'
+gh run rerun --job <id of the job>
 ```
 
-The jobs can run again as often as you need. If the tap has the cask already, `push` changes nothing. It refuses a final version that is older than the one on `main`.
+The jobs can run again as often as you need. If the tap has the cask already, `push` changes nothing. It refuses these casks:
+
+- a final version that is older than the one on `main`
+- a cask that `cask` made before the last change of the tap, because it lacks that change
+
+So do not start only the failed jobs after a change of the tap.
 
 If the cause is in a file of this repository, a new run of the same tag still uses the old file. Then correct the file on `main`, and the next release updates the tap. If the users cannot wait, commit the version and the checksums to `main` of the tap by hand.
 
