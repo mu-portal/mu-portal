@@ -149,9 +149,10 @@ async fn revoke(
     devices.revoke(name, removed).await
 }
 
-/// Removes the record of the device `hash`, unless its key paired again.
+/// Removes the record of the revoked device `hash`, unless its key paired again. A device file that
+/// fails names no new pairing, so the record goes.
 fn remove_record(devices: &Devices, presence: &Presence, hash: &KeyHash) {
-    presence.remove_device(hash, || devices.is_paired(hash));
+    presence.remove_device(hash, || devices.registry.knows(hash).unwrap_or(false));
 }
 
 /// The events of `opened` up to the end of the pairing. A drop of the stream closes the pairing.
@@ -308,7 +309,7 @@ mod tests {
 
     /// The paired device `laptop` with an open connection and an attached client.
     struct Rig {
-        _dir: tempfile::TempDir,
+        dir: tempfile::TempDir,
         devices: Devices,
         device: Device,
         presence: Arc<Presence>,
@@ -327,7 +328,7 @@ mod tests {
                 paired_ms: 1,
             };
             let rig = Self {
-                _dir: dir,
+                dir,
                 devices: Devices::new(Some(path), None, Sockets::Loopback),
                 device,
                 presence: Arc::new(Presence::in_memory(&journal)),
@@ -405,5 +406,20 @@ mod tests {
         });
         assert!(revoked.await.unwrap());
         assert_eq!(rig.records(), [true]);
+    }
+
+    #[tokio::test]
+    async fn a_device_file_that_fails_after_the_revoke_keeps_no_record() {
+        let rig = Rig::new();
+        let _old = rig.attach();
+        let path = rig.dir.path().join("j.devices");
+        let revoked = rig.devices.revoke("laptop", |hash| {
+            let other = rusqlite::Connection::open(&path).unwrap();
+            other.execute_batch("DROP TABLE devices").unwrap();
+            remove_record(&rig.devices, &rig.presence, hash);
+        });
+        assert!(revoked.await.unwrap());
+        assert!(rig.devices.registry.knows(&rig.device.key.hash()).is_err());
+        assert_eq!(rig.records(), [] as [bool; 0]);
     }
 }
