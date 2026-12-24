@@ -276,6 +276,7 @@ pub fn update(model: &mut Model, msg: Msg) -> Vec<Effect> {
 }
 
 /// Tells `core` about the focus of the window and about each use of the client in `event`.
+/// [`on_key`] tells it about a key, because an answer of the terminal can come as keys.
 fn note_use(core: &Core, event: &TermEvent) {
     match event {
         TermEvent::FocusOut => core.window_focus(false),
@@ -283,7 +284,7 @@ fn note_use(core: &Core, event: &TermEvent) {
             core.window_focus(true);
             core.used();
         }
-        TermEvent::Key(_) | TermEvent::Mouse(_) | TermEvent::Paste(_) => core.used(),
+        TermEvent::Mouse(_) | TermEvent::Paste(_) => core.used(),
         _ => {}
     }
 }
@@ -372,10 +373,12 @@ fn on_key(model: &mut Model, key: KeyEvent) -> Vec<Effect> {
     }
     match model.late.take(key) {
         Taken::Part => Vec::new(),
-        Taken::Keys(keys) => keys
-            .into_iter()
-            .flat_map(|key| on_input_key(model, key))
-            .collect(),
+        Taken::Keys(keys) => {
+            model.core().used();
+            keys.into_iter()
+                .flat_map(|key| on_input_key(model, key))
+                .collect()
+        }
         Taken::Graphics(text) => {
             if let Some((id, message)) = probe::graphics_answer(&text)
                 && message != probe::GRAPHICS_OK

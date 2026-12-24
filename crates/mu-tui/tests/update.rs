@@ -5941,6 +5941,21 @@ fn a_focus_event_is_a_use() {
     assert_eq!(used_at(5_000, TermEvent::FocusOut), 4_000);
 }
 
+#[test]
+fn an_answer_of_the_terminal_is_no_use() {
+    let mut model = model();
+    probe(&mut model, &incomplete());
+    update_at(&mut model, 1_000, ctrl_c());
+    update_at(&mut model, 2_000, Msg::Clock(2_000));
+    feed(&mut model, b"\x1b_Gi=256;ENOMEM:no space\x1b\\");
+    let after_answer = model.port.presence().used_ms;
+    type_text(&mut model, "a");
+    assert_eq!(
+        (after_answer, model.port.presence().used_ms),
+        (1_000, 2_000)
+    );
+}
+
 /// A client on a terminal of 40 by 12, and the number of the last event that it got.
 struct Watched {
     model: Client,
