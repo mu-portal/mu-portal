@@ -148,7 +148,7 @@ model {
       description 'Server engine. It does not know the wire format.'
     }
     muConfig = crate 'mu-config' {
-      description 'Shared configuration: the fields of a client layer, the key names, the entry names, the stream names and the walk of game text.'
+      description 'Shared configuration: the fields of a client layer, the key names, the entry names, the default keys, the stream names and the walk of game text.'
     }
     muIdentity = crate 'mu-identity' {
       description 'What the server and a device share: the keys, the TLS between them, the pairing link and the start of an iroh endpoint.'

@@ -15,7 +15,7 @@ permissions:
   checks: read
 
 env:
-  # The tasks need only the shell and tools of the runner.
+  # The tasks need only the shell, uv for the gate, and tools of the runner.
   MISE_TASK_RUN_AUTO_INSTALL: "false"
 
 jobs:
@@ -30,7 +30,8 @@ jobs:
       - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         with:
           cache: false
-          install: false
+          # The gate runs a script with uv.
+          install_args: uv
       - run: mise run release:gate
         env:
           GH_TOKEN: ${{ github.token }}

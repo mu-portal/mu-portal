@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 
 use mu_config::{
     Binding, Key, KeyContext, KeyName, KeySequence, KeyValue, Modifiers, Step, check_keys,
-    drop_shadowed, key_tables,
+    default_keys, drop_shadowed, key_tables, parse_default_keys,
 };
 use proptest::prelude::*;
 
@@ -676,5 +676,84 @@ proptest! {
                 prop_assert!(!one.clashes_with(other), "{one} and {other}");
             }
         }
+    }
+}
+
+// The file of the default keys.
+
+/// The file as the crate `toml` reads it, with no check of a key or an entry.
+fn default_keys_file() -> toml::Table {
+    include_str!("../src/default-keys.toml")
+        .parse()
+        .expect("a TOML file")
+}
+
+#[test]
+fn the_default_keys_follow_the_rules_of_a_layer() {
+    let mut file = default_keys_file();
+    let keys: BTreeMap<String, KeyValue> = file
+        .remove("keys")
+        .expect("the table keys")
+        .try_into()
+        .expect("the table keys of a layer");
+    assert!(file.is_empty(), "{file:?}");
+    let tables = key_tables(&keys).expect("only key contexts");
+    for context in KeyContext::ALL {
+        let bindings = check_keys(context, tables.of(context)).expect("good");
+        let silent = bindings
+            .iter()
+            .find(|(_, binding)| *binding == Binding::None);
+        assert_eq!(silent, None, "{context:?}");
+    }
+}
+
+#[test]
+fn the_reader_refuses_a_bad_file() {
+    let cases = [
+        (
+            "[keys]\nesc = \"none\"",
+            "keys.esc: a default key runs an entry",
+        ),
+        (
+            "[keys]\n[keys.modal]\nesc = \"none\"",
+            "keys.modal.esc: a default key runs an entry",
+        ),
+        (
+            "[keys]\n[keys.other]\nesc = \"modal-close\"",
+            "keys.other: other is no key context",
+        ),
+        ("echo = \"dim\"\n[keys]", "echo: the only table is [keys]"),
+        ("", "no table [keys]"),
+        ("[keys]\nesc = 1", "keys.esc: 1 is no name of an entry"),
+        ("[keys]\nesc = \"no-entry\"", "keys.esc: no entry is named"),
+    ];
+    for (text, reason) in cases {
+        let error = parse_default_keys(text).expect_err(text);
+        assert!(error.starts_with(reason), "{text}: {error}");
+    }
+}
+
+#[test]
+fn the_reader_keeps_each_row_of_the_file() {
+    let file = default_keys_file();
+    let panes = file["keys"].as_table().expect("the table keys");
+    for context in KeyContext::ALL {
+        let table = match context {
+            KeyContext::Panes => panes,
+            KeyContext::Modal => panes["modal"].as_table().expect("a table"),
+            KeyContext::Completion => panes["completion"].as_table().expect("a table"),
+            KeyContext::Arrange => panes["arrange"].as_table().expect("a table"),
+        };
+        let rows: Vec<(KeySequence, &str)> = table
+            .iter()
+            .filter_map(|(key, value)| Some((key, value.as_str()?)))
+            .map(|(key, entry)| (KeySequence::parse(key).expect("a key"), entry))
+            .collect();
+        let read: Vec<(KeySequence, &str)> = default_keys()
+            .of(context)
+            .map(|(sequence, entry)| (sequence.clone(), entry))
+            .collect();
+        assert!(!rows.is_empty(), "{context:?}");
+        assert_eq!(read, rows, "{context:?}");
     }
 }

@@ -1,0 +1,20 @@
+/* The short hero of the home page. Only the home page imports this file. */
+.hero {
+	grid-template-columns: 1fr;
+	padding-block: 2.5rem 1.5rem;
+}
+.hero h1 {
+	font-size: clamp(2.2rem, 4.2vw, 3.6rem);
+}
+.hero .tagline {
+	max-width: 52rem;
+}
+
+/* The picture of the hero, as a band below the install commands. */
+img.site-door {
+	width: 100%;
+	height: 14rem;
+	object-fit: cover;
+	border-radius: 0.5rem;
+	margin-top: 3rem;
+}

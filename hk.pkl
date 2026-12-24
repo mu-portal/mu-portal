@@ -1,17 +1,10 @@
 amends "package://github.com/jdx/hk/releases/download/v2.18.0/hk@2.18.0#/Config.pkl"
 import "package://github.com/jdx/hk/releases/download/v2.18.0/hk@2.18.0#/Builtins.pkl"
 
-// A push that changes only files under the skipped paths, and none under the read paths, cannot
-// break the Rust check. A Rust test reads each of the read paths. The workflow ci.yml holds the
-// same paths.
-local skippedPaths = List("openspec/changes/**", "openspec/specs/**", "architecture/**", "docs/**")
-local readPaths = List(
-    "docs/src/content/docs/decisions/**",
-    "docs/src/content/docs/guides/client.md",
-    "docs/src/content/docs/contributing/spikes.md",
-    "docs/pictures/**",
-    "docs/brand/src/palette.json"
-)
+// A push that changes only files under the skipped paths cannot break the Rust check, and no Rust
+// test opens one of these files. The list has no exceptions. The workflow ci.yml holds the same
+// paths.
+local skippedPaths = List("openspec/changes/**", "openspec/specs/**", "architecture/**", "docs/**", ".changes/**", "**/*.md")
 local function pathspecs(magic: String, paths: List<String>): String =
     paths.map((path) -> "\":(\(magic))\(path)\"").join(" ")
 // The ref line of git ends with the commit that the remote branch has now. If from_ref is that
@@ -63,6 +56,10 @@ steps {
         glob = ".agents/skills/tracking-audit/**"
         check = "mise run test:audit"
     }
+    ["scripts"] {
+        glob = "scripts/**"
+        check = "mise run test:scripts"
+    }
 }
 
 hooks {
@@ -81,18 +78,19 @@ hooks {
     }
     ["pre-push"] {
         steps {
-            // The step runs for two refs or more, for a change outside the skipped paths or under
-            // the read paths, and for an error of git. A glob or an exclude here misses a deleted
-            // file, a file that moves to a skipped path, and a binary file.
+            // The step runs for two refs or more, for a change outside the skipped paths, and for
+            // an error of git. A glob or an exclude here misses a deleted file, a file that moves
+            // to a skipped path, and a binary file.
             ["check"] {
                 step_condition =
-                    "hook_stdin matches '\\n.' or not exec_ok('\(pushDiff) . \(pathspecs("exclude,glob", skippedPaths))') or not exec_ok('\(pushDiff) \(pathspecs("glob", readPaths))')"
+                    "hook_stdin matches '\\n.' or not exec_ok('\(pushDiff) . \(pathspecs("exclude,glob", skippedPaths))')"
                 check = "mise run check"
             }
             // hk matches the glob against the files of the pushed commits, so this step runs
-            // only for a push that changes the docs or the model.
+            // only for a push that changes the docs, the model or the default keys, whose tables
+            // the client guide holds.
             ["docs"] {
-                glob = List("docs/**", "architecture/**")
+                glob = List("docs/**", "architecture/**", "crates/mu-config/src/default-keys.toml")
                 check = "mise run docs:check"
             }
         }

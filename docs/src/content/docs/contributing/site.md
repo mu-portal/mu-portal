@@ -25,7 +25,7 @@ Each page is for one reader. A new player does not need the reasons for the desi
 
 | Part | Address | Reader | State |
 |---|---|---|---|
-| Landing page | `/` | A new player | Planned. Today, the page is an overview of the project |
+| Landing page | `/` | A new player | Exists. The link to the tour and the part with the latest changes are planned |
 | Start here | `/start/` | A new player | Exists |
 | Tour | `/tour/` | A new player | Planned |
 | Other clients | `/other-clients/` | A new player | Planned |
@@ -129,11 +129,13 @@ mise run docs:pictures -- --keep
 
 | Folder | Holds |
 |---|---|
-| `docs/pictures/` | The sources: the game `game.py`, the text of its scenes in `scenes.json`, the layout of the client, the tapes, the runner `make.py` and its helper `relay.py` |
+| `docs/pictures/` | The sources: the game `game.py`, the text of its scenes in `scenes.json`, the layout of the client, the tapes, the runner `make.py`, its helper `relay.py` and its tests `test_make.py` |
 | `docs/public/recordings/` | Each recording as WebM and as MP4, and its still picture |
 | `docs/src/assets/pictures/` | The stills |
 
 If the look of the client or the text of a scene changes, run the task and commit the files. Do not run it for another reason. The timing of each run differs, so each run changes each file a little.
+
+The tests of the runner need no VHS, no `ffmpeg` and no build of `mu`. `mise run docs:check` runs them, and the page [Scripts and their tests](/contributing/scripts/) shows their form.
 
 The runner holds a size limit for a recording. If a file is larger, the task stops and names the file.
 

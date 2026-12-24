@@ -24,9 +24,9 @@ Each spike crate has one page in the Decisions section. The page has these secti
 - Decision: what the project will do.
 - Reason: the measurements and the results that support the decision. Results go here, not in a section of their own.
 - Not tested: what the question asked for, or implied, and the spike did not measure.
-- Source: the issue, the pull request and the crate of the spike, and the commands that make the evidence again.
+- Source: the crate of the spike, and the commands that make the evidence again.
 
-The tests in `crates/mu-cli/tests/spike_records.rs` enforce the page. `spike_crates_have_decision_pages` makes sure that the Source section of exactly one page names each crate. `spike_pages_have_sections_in_order` checks the sections. `spike_sources_name_issue_and_pull_request` makes sure that Source names the issue and the pull request, each with its number.
+No test reads the page. The review of the pull request of the spike checks that the page exists, that it has these sections, and that Source names the crate.
 
 ## Using a spike
 
@@ -46,4 +46,4 @@ No file in `crates/` can include a file from `spikes/`. The [boundary test](/con
 
 ## Deleting a spike
 
-Spike code is evidence for its decision. It stays on the main branch while a change depends on that evidence. After you archive the last OpenSpec change that cites the decision page, delete the crate. If the change deletes the last spike crate, it also removes the check in `spike_crates_have_decision_pages` that the spikes workspace has crates. The decision page and the pull request stay as the record. Review checks this at the archive of that change.
+Spike code is evidence for its decision. It stays on the main branch while a change depends on that evidence. After you archive the last OpenSpec change that cites the decision page, delete the crate. The decision page and the pull request stay as the record. Review checks this at the archive of that change.

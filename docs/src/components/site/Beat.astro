@@ -1,0 +1,22 @@
+---
+// One claim: the text on one side and the picture of the slot `pic` on the other. On a narrow
+// screen, the picture is below the text. `flip` puts the picture on the left.
+interface Props {
+	flip?: boolean;
+}
+
+const { flip = false } = Astro.props;
+---
+<section class:list={['site-beat', { flip }]}>
+	<div class="text"><slot /></div>
+	<div class="pic"><slot name="pic" /></div>
+</section>
+<style>
+	.site-beat { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.5rem; align-items: center; margin: 3rem 0; }
+	@media (min-width: 60rem) {
+		.site-beat { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 3rem; }
+		.site-beat.flip .text { order: 2; }
+	}
+	.pic :global(figure) { margin: 0; }
+	.text :global(h2) { margin-top: 0; }
+</style>

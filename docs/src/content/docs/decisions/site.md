@@ -15,7 +15,7 @@ The site of the project has the address `https://mu-portal.org`. One site holds 
 - The site goes public before the project publishes a signed binary. Until then, the install page says how to build `mu` from the source, and the project announces nothing.
 - The owner of the project registers the domains, sets the DNS records and turns GitHub Pages on.
 
-This page states the target. Today, the configuration of the site holds the address, and the owner registered both domains. No DNS record points to the site yet, no rule sends `muportal.org` to it yet, and no workflow publishes the site yet. The landing page with the recording does not exist yet.
+This page states the target. Today, the configuration of the site holds the address, and the owner registered both domains. No DNS record points to the site yet, no rule sends `muportal.org` to it yet, and no workflow publishes the site yet. The landing page shows the recording. The tour page and the changelog page do not exist yet, so the link to the tour and the part with the latest changes are planned.
 
 ## Reason
 

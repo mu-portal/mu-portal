@@ -41,6 +41,8 @@ A note is for a user of `mu`. This work needs none:
 
 A note is bad if it has no body or an unknown kind. A file holds one note. A file in `.changes/unreleased/` that does not end in `.yaml` is bad too, because Changie does not read it.
 
+No check reads the settings of Changie in `.changie.yaml`. If a pull request changes them, its review makes sure that `changie merge` still writes the version in `Cargo.toml`, and that no kind raises the major number before the first major release.
+
 The hook before a push has no check for a note, because the title of a pull request is not known at a push.
 
 The task `lint:change-note` reads the title of the pull request:
@@ -118,7 +120,7 @@ Before the first final version, make a test version with a signature, and instal
 2. Write `CHANGELOG.md` and the version in `Cargo.toml`: `changie merge`
 3. Write the version in `Cargo.lock`: `cargo update --workspace`
 4. Open a pull request with the title `chore(release): v<version>`, and merge it.
-5. Wait until the check `ci-ok` of the merge commit passes.
+5. Wait until the check `ci-ok` of the merge commit passes. The job `rust` must also pass on the newest commit of `main` that ran it, as the part [What stops a release](#what-stops-a-release) tells.
 6. Tag the merge commit `v<version>`, and push the tag. The pushed tag starts the release.
 7. In a new pull request, set the version of the next release in `Cargo.toml`, and run `cargo update --workspace`.
 
@@ -132,8 +134,15 @@ The task `release:gate` checks the tag of each release after the binaries ran, j
 - a tag that exists on another commit than the one of the release
 - a final version from a commit that is not on `main`
 - a final version from a commit whose check `ci-ok` did not pass
+- a final version while the newest Rust check on `main` did not pass
 
-If a later merge cancelled the check of the commit, run that check again, and then the release.
+CI skips the job `rust` for a commit that changes only text, and `ci-ok` passes there. The commit of a release is usually such a commit. So the task goes back on `main` to the newest commit that ran the job. If the job failed there, was cancelled or still runs, the task names that commit and refuses the release. It also refuses if a commit on the way has no run, or if GitHub does not answer.
+
+What to do then depends on the cause:
+
+- If the job still runs, wait until it passes. Then run the release again.
+- If the job was cancelled, or failed for a reason outside the code, run it again. Then run the release again.
+- If the code is wrong, correct it on `main` first. Then delete the tag, and tag a newer commit.
 
 `dist`, the tool that builds the release, also refuses a tag that differs from the version in `Cargo.toml`. After the builds, the task `release:verify` checks each archive on its own platform. It compares the checksum, the files and what `mu version --verbose` reports. Then it starts a server, asks for its status and stops it.
 

@@ -274,7 +274,6 @@ const ALLOWED_CRATES: &[(&str, &[&str])] = &[
             "proc-macro2",
             "proptest",
             "prost",
-            "pulldown-cmark",
             "qrcode",
             "rcgen",
             "reqwest",
