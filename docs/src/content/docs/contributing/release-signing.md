@@ -82,11 +82,14 @@ Run the commands of this page on a Mac, in one terminal, in the shell `bash`. Th
 6. Look at the result, and delete the keychain:
 
    ```bash
-   security find-identity -v "$PWD/export.keychain-db"
+   security find-identity "$PWD/export.keychain-db"
+   for kind in application installer; do
+     security verify-cert -c "$kind.pem" -c DeveloperIDG2CA.cer -p basic
+   done
    security delete-keychain "$PWD/export.keychain-db"
    ```
 
-   The first command must show two valid identities, one of each kind. If it does not, stop here. The signing task refuses a file with no valid certificate of a kind, or with more than one.
+   The first command must show two matching identities, one of each kind. It can also say that they are not trusted, and that no identity is valid. That is no error, because this command looks for the certificate of Apple in your normal keychains only. The command `verify-cert` gets the certificate of Apple as a file. It must say two times that the verification is successful. If one of these results is different, stop here. The signing task refuses a file with no valid certificate of a kind, or with more than one.
 
 ## Make the API key
 
