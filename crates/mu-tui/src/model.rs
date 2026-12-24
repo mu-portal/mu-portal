@@ -114,7 +114,8 @@ pub struct Model {
     /// The columns and the rows of the last frame, or `None` before the first frame.
     pub(crate) screen: Option<(u16, u16)>,
     /// The block that `scroll-next` gave the scroll keys, or `None` for the pane that has them by
-    /// default. The layout on the screen can lack the block.
+    /// default. The layout on the screen can lack the block. In a stack, the block in front
+    /// scrolls, which can be another one.
     pub(crate) scroll_block: Option<BlockId>,
     /// The edits of the layout, and the state of the mouse.
     pub(crate) edits: Edits,
@@ -258,6 +259,9 @@ impl Model {
                 self.editors.swap(&swap.from, &swap.to, focused);
                 if focused && self.scroll_block.as_ref() == Some(&swap.from.id) {
                     self.scroll_block = Some(swap.to.id.clone());
+                } else if focused && self.scroll_block.as_ref() == Some(&swap.to.id) {
+                    // The id now names another block, which nobody chose.
+                    self.scroll_block = None;
                 }
             }
         }

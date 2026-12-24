@@ -766,13 +766,16 @@ fn draw_scroll_title(model: &Model, solved: &Solved, frame: &mut Frame) {
         return;
     };
     let width = u16::try_from(cell.name.width()).unwrap_or(u16::MAX);
+    // A name past the edge of a narrow pane moves left to the edge, over the names before it.
+    let edge = pane.area.x.saturating_add(pane.area.width);
+    let end = cell.columns.end.min(edge);
     let row = Rect {
-        x: cell.columns.end.saturating_sub(width),
+        x: end.saturating_sub(width).max(pane.area.x),
         y: pane.area.y,
         width,
         height: 1,
     };
-    // The name of a block past the edge of a narrow pane is not on the screen.
+    // A name can be wider than the pane.
     let row = row.intersection(rect(pane.area));
     frame.render_widget(Clear, row);
     frame.render_widget(

@@ -130,10 +130,10 @@ pub enum Action {
     /// Open or close the palette, which the entry `commands-toggle` runs.
     Palette,
     /// Send the text of the pose editor to the current world as one command, and return its
-    /// pane to the bottom.
+    /// pane to the bottom, unless the text ran an entry of the group Scroll.
     Submit,
     /// Send each line of the pose editor to the current world as its own command, in order,
-    /// and return its pane to the bottom.
+    /// and return its pane to the bottom, unless the text ran an entry of the group Scroll.
     SubmitLines,
     /// Insert a line break in the pose editor.
     Newline,
@@ -156,7 +156,8 @@ pub enum Action {
     /// In a command or a list of names, open the menu of the matches of the word under the cursor.
     CompleteMenu,
     /// Scroll a pane by this many pages: back for a negative count, forward for a
-    /// positive one. A page is the height of the text area less one row, and at least one row. The text
+    /// positive one. Each scroll action moves the pane under a wheel step, or else the pane that
+    /// has the scroll keys. A page is the height of the text area less one row, and at least one row. The text
     /// area has no row of the unfinished line.
     ScrollPage(i32),
     /// Scroll a pane by this many rows: back for a negative count, forward for a
@@ -921,7 +922,7 @@ fn fit_modal(model: &mut Model) {
     }
 }
 
-/// Each report records the cell of the mouse in `hover`. The wheel scrolls the pane under it. A
+/// Each report records the cell of the mouse in `hover`. A wheel step acts as [`wheel`] says. A
 /// press of the left button on a rule or on a title row starts a drag of the border or a click on a name, and a press on an editor gives it the
 /// input focus. Any other drag of the left button selects in the pane of the press, and its
 /// release copies the selection. A press on no position clears the selection.
@@ -1552,10 +1553,14 @@ fn scroll(
 }
 
 /// Gives the scroll keys to the next output pane in the order of the screen, after the last one the
-/// first. The default pane needs no block, so that the keys then follow a change of the world.
+/// first. For the default pane it stores `None`, so that the keys then follow a change of the world.
+/// With no other output pane on the screen, the stored block stays, because another layout can show it.
 fn scroll_next(model: &mut Model) {
     let solved = geometry::solved_now(model);
     let places: Vec<&Placed> = geometry::output_places(&solved).collect();
+    if places.len() < 2 {
+        return;
+    }
     let now = geometry::scroll_place(model, &solved);
     let Some(at) = places.iter().position(|place| Some(*place) == now) else {
         return;

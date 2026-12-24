@@ -9151,6 +9151,68 @@ fn one_output_pane() {
 }
 
 #[test]
+fn one_output_pane_keeps_the_choice() {
+    let mut app = two_worlds();
+    app.apply_config(config_with(
+        THREE_OUTPUTS,
+        &[("beta/bryn", &["output", "editor below main"])],
+        "{world}",
+        &["world", "state"],
+        &["idle"],
+    ));
+    draw(&mut app);
+    press(&mut app, alt(KeyCode::Char('s')));
+    press(&mut app, alt(KeyCode::Char('s')));
+    assert_eq!(reversed_titles(&mut app), ["[dm]"]);
+    press(&mut app, alt(KeyCode::Right));
+    draw(&mut app);
+    press(&mut app, alt(KeyCode::Char('s')));
+    press(&mut app, alt(KeyCode::Left));
+    assert_eq!(reversed_titles(&mut app), ["[dm]"]);
+}
+
+/// The layout of the scenario "The choice of the default pane". The smallest screen has no room for
+/// `main`.
+const LATE_MAIN: &[&str] = &[
+    "output as chat",
+    "editor right of chat",
+    "output as dm right of editor",
+    "editor as e2 below editor",
+    "editor as e3 below e2",
+    "editor as e4 below e3",
+    "tabs below e4",
+    "output below tabs",
+    "[outputs.chat]",
+    r#"show = ["main"]"#,
+    "[outputs.dm]",
+    r#"show = ["main"]"#,
+];
+
+#[test]
+fn the_choice_of_the_default_pane() {
+    let mut app = numbered_in(LATE_MAIN, 40);
+    draw_sized(&mut app, MIN_ROWS);
+    let shown = |app: &Client, height: u16, id: &str| {
+        mu_tui::solved(app, 80, height)
+            .pane_of(&block(id))
+            .is_some()
+    };
+    assert_eq!(
+        ["chat", "dm", "main"].map(|id| shown(&app, MIN_ROWS, id)),
+        [true, true, false]
+    );
+    // The first step gives the scroll keys to `dm`, and the second one gives them back to `chat`.
+    press(&mut app, alt(KeyCode::Char('s')));
+    press(&mut app, alt(KeyCode::Char('s')));
+    draw(&mut app);
+    assert!(shown(&app, 24, "main"));
+    assert_eq!(reversed_titles(&mut app), [""; 0]);
+    press(&mut app, alt(KeyCode::Home));
+    assert_eq!(newest(&mut app, "chat"), "40");
+    assert_ne!(newest(&mut app, "main"), "40");
+}
+
+#[test]
 fn a_hidden_block_gives_the_scroll_keys_back() {
     let mut app = numbered_in(THREE_OUTPUTS, 40);
     press(&mut app, alt(KeyCode::Char('s')));
@@ -9171,6 +9233,17 @@ fn a_renamed_block_keeps_the_scroll_keys() {
     press(&mut app, key(KeyCode::PageUp));
     assert_eq!(newest(&mut app, "main"), "40");
     assert_ne!(newest(&mut app, "pages"), "40");
+}
+
+#[test]
+fn another_block_takes_the_name() {
+    let mut app = numbered_in(THREE_OUTPUTS, 40);
+    press(&mut app, alt(KeyCode::Char('s')));
+    assert_eq!(reversed_titles(&mut app), ["[chat]"]);
+    run_command(&mut app, "/block-hide chat");
+    run_command(&mut app, "/block-rename dm chat");
+    assert_eq!(block_rows(&mut app, "chat")[0], "[chat]");
+    assert_eq!(reversed_titles(&mut app), [""; 0]);
 }
 
 #[test]
@@ -9228,6 +9301,58 @@ fn the_chosen_pane() {
 }
 
 #[test]
+fn a_narrow_stack() {
+    let mut app = numbered_in(
+        &[
+            "output",
+            "editor below main",
+            "output as a-long-name right of main, 15%",
+            "output as dm with a-long-name",
+        ],
+        40,
+    );
+    run_command(&mut app, "/pane-next");
+    press(&mut app, alt(KeyCode::Char('s')));
+    let title = block_rows(&mut app, "dm").remove(0);
+    assert!(title.ends_with("[dm]"), "{title}");
+    assert_eq!(reversed_titles(&mut app), ["[dm]"]);
+}
+
+#[test]
+fn a_name_wider_than_its_pane() {
+    let mut app = numbered_in(
+        &[
+            "output",
+            "editor below main",
+            "output as a-long-name-of-an-output left of main, 15%",
+        ],
+        40,
+    );
+    let before = text_rows(&draw(&mut app));
+    press(&mut app, alt(KeyCode::Char('s')));
+    let titles = reversed_titles(&mut app);
+    assert!(
+        titles.len() == 1 && titles[0].starts_with("[a-long"),
+        "{titles:?}"
+    );
+    assert_eq!(text_rows(&draw(&mut app)), before);
+}
+
+#[test]
+fn the_chosen_stack_in_arrange_mode() {
+    let mut plain = numbered_in(STACKED_OUTPUTS, 40);
+    let mut chosen = numbered_in(STACKED_OUTPUTS, 40);
+    press(&mut chosen, alt(KeyCode::Char('s')));
+    for app in [&mut plain, &mut chosen] {
+        press(app, alt(KeyCode::Char('l')));
+        assert!(app.arranges());
+    }
+    let rows = text_rows(&draw(&mut plain));
+    assert!(rows.iter().any(|row| row.contains("[chat]")), "{rows:#?}");
+    assert_eq!(text_rows(&draw(&mut chosen)), rows);
+}
+
+#[test]
 fn back_at_the_pane_of_the_world() {
     let mut app = numbered_in(THREE_OUTPUTS, 40);
     press(&mut app, alt(KeyCode::Char('s')));
@@ -9276,6 +9401,26 @@ fn two_typed_pages() {
     let rows = pane_rows(&mut typed);
     assert_eq!(rows, pane_rows(&mut pressed));
     assert_ne!(rows.last().unwrap(), "80");
+}
+
+#[test]
+fn a_typed_scroll_next() {
+    let mut app = numbered_in(THREE_OUTPUTS, 40);
+    press(&mut app, key(KeyCode::PageUp));
+    let rows = pane_texts(&mut app, "main");
+    assert_ne!(rows.last().unwrap(), "40");
+    run_command(&mut app, "/scroll-next");
+    assert_eq!(reversed_titles(&mut app), ["[chat]"]);
+    assert_eq!(pane_texts(&mut app, "main"), rows);
+}
+
+#[test]
+fn a_page_up_that_the_send_lines_key_runs() {
+    let mut app = numbered(40);
+    type_text(&mut app, "/scroll-page-up");
+    press(&mut app, alt(KeyCode::Enter));
+    let rows = pane_rows(&mut app);
+    assert!(!rows.contains(&"40".to_owned()), "{rows:?}");
 }
 
 #[test]

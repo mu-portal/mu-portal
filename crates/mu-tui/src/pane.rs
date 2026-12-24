@@ -727,12 +727,13 @@ fn touches(selection: Option<(Position, Position)>, line: LineId) -> bool {
     selection.is_some_and(|(a, b)| a != b && (a.min(b).line..=a.max(b).line).contains(&line))
 }
 
-/// The mark at the end of the scroll bar of a scrolled pane that has newer lines below.
+/// The mark at the end of the scroll bar of a scrolled pane, after a line came that the pane did not
+/// show at its bottom.
 const UNSEEN: &str = "↓";
 
 /// Draws a [`PaneState`]: its rows from the anchor, or the newest rows at the bottom, a scroll
 /// bar in the last column when the rows do not fit, and the unfinished line on the last row. The
-/// bar ends in `↓` when newer lines wait below.
+/// bar ends in `↓` if a line came after the pane left its bottom, and the bar has two rows or more.
 #[derive(Debug, Default, Clone, Copy)]
 pub struct OutputPane;
 

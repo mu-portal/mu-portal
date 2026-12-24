@@ -6176,7 +6176,7 @@ fn moved(model: &Client, before: &[(String, Option<Position>)]) -> Vec<String> {
         .collect()
 }
 
-/// Gives each of the two worlds `count` lines, which each output of the layout in use shows.
+/// Gives each of the two worlds `count` lines of the game.
 fn long_worlds(model: &mut Client, count: u32) {
     for n in 1..=count {
         for world in ["alpha/aria", "beta/bryn"] {

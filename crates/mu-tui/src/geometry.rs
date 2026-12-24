@@ -93,7 +93,8 @@ pub(crate) fn default_place<'a>(model: &Model, solved: &'a Solved) -> Option<&'a
 }
 
 /// The pane that has the scroll keys: the pane whose stack holds the block that `scroll-next`
-/// chose, or [`default_place`] if no pane on the screen holds it.
+/// chose, or [`default_place`] if no output pane on the screen holds it. Another layout can give the
+/// id to an editor.
 pub(crate) fn scroll_place<'a>(model: &Model, solved: &'a Solved) -> Option<&'a Placed> {
     model
         .scroll_block

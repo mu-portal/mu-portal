@@ -1025,7 +1025,7 @@ fn scrolled(width: u16, height: u16, rows: i32) -> PaneState {
     pane
 }
 
-/// The mark of newer lines below a scrolled pane.
+/// The mark of a line that came after the pane left its bottom.
 const MARK: &str = "↓";
 
 #[test]

@@ -32,7 +32,8 @@ pub enum Part {
     /// The name of the block in front of a pane that has the scroll keys and is not the pane that has
     /// them by default.
     TitleScroll,
-    /// The mark of newer lines below, at the end of the scroll bar of an output.
+    /// The mark at the end of the scroll bar of an output, after a line came while it was scrolled
+    /// back.
     ScrollUnseen,
     /// The statusline.
     Statusline,
