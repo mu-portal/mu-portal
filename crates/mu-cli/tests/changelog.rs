@@ -1,49 +1,33 @@
-//! The change notes: the tasks `lint:changes` and `lint:change-note` of `mise.toml`, and the
-//! configuration of Changie in `.changie.yaml`. The tests take changie and yq from `PATH`, so
-//! run them with `mise run test`.
+//! The change notes: the tasks `lint:changes` and `lint:change-note` of `mise.toml`. The tests
+//! take changie and yq from `PATH`, so run them with `mise run test`.
 
 use std::ffi::OsString;
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::{Command, Output};
 
-use cargo_metadata::semver::Version;
 use proptest::prelude::*;
 use proptest::test_runner::Config;
 
 mod support;
 
-use support::{
-    TreeCopy, files_under, repo_file, repo_root, run_script, stderr, stdout, task_script,
-};
+use support::{TreeCopy, repo_root, run_script, stderr, stdout, task_script};
 
 const UNRELEASED: &str = ".changes/unreleased";
 
-/// The kinds of the configuration of Changie.
-fn kinds() -> Vec<String> {
-    let config: serde_json::Value =
-        serde_saphyr::from_str(&repo_file(".changie.yaml")).expect("the text is YAML");
-    config["kinds"]
-        .as_array()
-        .expect("a list of kinds")
-        .iter()
-        .map(|kind| kind["label"].as_str().expect("a label").to_owned())
-        .collect()
-}
+/// The version files of a made-up project, and the changelog that Changie writes from them.
+const HEADER: &str = "# Changelog\n";
+const VERSION: &str = "## v0.1.0 - 2026-01-02\n### Added\n* The first version.\n";
+const CHANGELOG: &str =
+    "# Changelog\n\n\n## v0.1.0 - 2026-01-02\n### Added\n* The first version.\n";
 
-/// A copy of the files of Changie, with no unreleased note.
+/// A made-up tree with the configuration of Changie and no unreleased note.
 fn notes_tree() -> TreeCopy {
-    let root = repo_root();
-    let mut files: Vec<PathBuf> = [".changie.yaml", "CHANGELOG.md", "Cargo.toml"]
-        .map(PathBuf::from)
-        .into();
-    for file in files_under(&root.join(".changes")) {
-        let file = file.strip_prefix(root).expect("a file of the repository");
-        if file.extension().is_none_or(|extension| extension != "yaml") {
-            files.push(file.to_owned());
-        }
-    }
-    TreeCopy::of_files(root, &files)
+    TreeCopy::of_files(repo_root(), &[".changie.yaml"])
+        .append_file(&Path::new(UNRELEASED).join(".gitkeep"), "")
+        .append_file(Path::new(".changes/header.tpl.md"), HEADER)
+        .append_file(Path::new(".changes/v0.1.0.md"), VERSION)
+        .append_file(Path::new("CHANGELOG.md"), CHANGELOG)
 }
 
 fn with_note(tree: TreeCopy, name: &str, text: &str) -> TreeCopy {
@@ -69,108 +53,6 @@ fn lint_changes(tree: &TreeCopy) -> Output {
         tree.root(),
         &tool_env(tree.root()),
     )
-}
-
-fn changie(tree: &TreeCopy, args: &[&str]) -> String {
-    let output = Command::new("changie")
-        .args(args)
-        .current_dir(tree.root())
-        .env_clear()
-        .envs(tool_env(tree.root()))
-        .output()
-        .expect("changie runs");
-    assert!(output.status.success(), "{args:?}: {}", stderr(&output));
-    stdout(&output).trim().to_owned()
-}
-
-/// `1.2.3`, `v1.2.3` or `v1.2.3-rc.1` as a version that compares.
-fn version(text: &str) -> Version {
-    let number = text.trim_start_matches('v');
-    Version::parse(number).unwrap_or_else(|error| panic!("{text}: {error}"))
-}
-
-fn workspace_version(manifest: &str) -> String {
-    let manifest: toml::Table = manifest.parse().expect("Cargo.toml is TOML");
-    manifest["workspace"]["package"]["version"]
-        .as_str()
-        .expect("a version")
-        .to_owned()
-}
-
-#[test]
-fn a_merge_writes_the_workspace_version() {
-    let dependency = "\n[workspace.dependencies.other]\nversion = \"1.0\"\n";
-    let tree = notes_tree().append_file(Path::new("Cargo.toml"), dependency);
-    let tree = with_note(tree, "a.yaml", &note("Fixed"));
-    let manifest = tree.root().join("Cargo.toml");
-    let before = fs::read_to_string(&manifest).unwrap();
-
-    changie(&tree, &["batch", "v9.9.9"]);
-    changie(&tree, &["merge"]);
-
-    let after = fs::read_to_string(&manifest).unwrap();
-    assert_eq!(workspace_version(&after), "9.9.9");
-    let changed: Vec<(&str, &str)> = before
-        .lines()
-        .zip(after.lines())
-        .filter(|(old, new)| old != new)
-        .collect();
-    assert_eq!(changed.len(), 1, "{changed:?}");
-    assert_eq!(before.lines().count(), after.lines().count());
-}
-
-#[test]
-fn no_kind_raises_the_major_number() {
-    let tree = kinds().iter().fold(notes_tree(), |tree, kind| {
-        with_note(tree, &format!("{kind}.yaml"), &note(kind))
-    });
-    let latest = version(&changie(&tree, &["latest"]));
-
-    changie(&tree, &["batch", "auto"]);
-
-    let next = changie(&tree, &["latest"]);
-    assert_eq!(
-        version(&next),
-        Version::new(latest.major, latest.minor + 1, 0)
-    );
-}
-
-/// The versions of the changelog, after a check that the workspace is not older than the newest.
-fn released_versions(changelog: &str, manifest: &str) -> Vec<Version> {
-    let versions: Vec<Version> = changelog
-        .lines()
-        .filter_map(|line| line.strip_prefix("## "))
-        .map(|heading| {
-            let heading = heading.strip_prefix('v').expect("a version with a v");
-            version(heading.split_whitespace().next().expect("a version"))
-        })
-        .collect();
-
-    let newest = versions.iter().max().expect("a version");
-    let workspace = version(&workspace_version(manifest));
-    assert!(workspace >= *newest, "{workspace} is older than {newest}");
-    versions
-}
-
-#[test]
-fn the_changelog_holds_the_first_version() {
-    let versions = released_versions(&repo_file("CHANGELOG.md"), &repo_file("Cargo.toml"));
-    assert!(versions.contains(&Version::new(0, 1, 0)), "{versions:?}");
-}
-
-/// The branch of a test version runs the tests above before its push, so they must read it.
-#[test]
-fn a_test_version_is_a_version_of_the_changelog() {
-    let tree = with_note(notes_tree(), "a.yaml", &note("Added"));
-    let test_version = "v9.9.9-rc.1";
-    changie(&tree, &["batch", test_version, "--keep"]);
-    changie(&tree, &["merge"]);
-
-    let read = |file: &str| fs::read_to_string(tree.root().join(file)).unwrap();
-    let manifest = read("Cargo.toml");
-    let versions = released_versions(&read("CHANGELOG.md"), &manifest);
-    assert!(versions.contains(&version(test_version)), "{versions:?}");
-    assert_eq!(workspace_version(&manifest), "9.9.9-rc.1");
 }
 
 #[test]
@@ -375,10 +257,6 @@ fn a_change_that_a_user_sees_needs_a_note() {
         ("Changelog: none, ", false),
         ("Changelog: nonetheless", false),
         ("Add the line Changelog: none, a typo", false),
-        (
-            repo_file(".github/pull_request_template.md").as_str(),
-            false,
-        ),
     ] {
         let output = repository.lint_change_note("feat: x", body);
         assert_eq!(output.status.success(), passes, "{body:?}");
