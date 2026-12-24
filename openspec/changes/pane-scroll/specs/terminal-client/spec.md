@@ -3,7 +3,7 @@
 ## ADDED Requirements
 
 ### Requirement: The wheel scrolls the pane under the pointer
-WHEN a step of the mouse wheel runs a scroll entry over a cell of an output pane, its title row included, the client SHALL scroll that pane. In a stack, that is the block in front, and in a block with tabs, the tab in front. Over each other cell, the client SHALL scroll the pane of the current world. The scroll entries are `scroll-up`, `scroll-down`, `scroll-page-up`, `scroll-page-down`, `scroll-top` and `scroll-bottom`. The step SHALL NOT change which pane has the scroll keys.
+WHEN a step of the mouse wheel runs a scroll entry over a cell of an output pane, its title row included, the client SHALL scroll that pane. In a stack, that is the block in front, and in a block with tabs, the tab in front. Over each other cell, the client SHALL scroll the default pane of the scroll keys. The scroll entries are `scroll-up`, `scroll-down`, `scroll-page-up`, `scroll-page-down`, `scroll-top` and `scroll-bottom`. The step SHALL NOT change which pane has the scroll keys.
 
 #### Scenario: The wheel over another pane
 - **GIVEN** the layout in use holds the lines `output`, `editor below main`, `output as chat right of main` and `output as dm below chat`, with `[outputs.chat]` `show = ["main"]` and `[outputs.dm]` `show = ["main"]`
@@ -32,6 +32,11 @@ WHEN a step of the mouse wheel runs a scroll entry over a cell of an output pane
 - **WHEN** the user turns the wheel up one step over the editor
 - **THEN** the pane of `main` shows the rows 3 rows older, and the pane of `dm` shows the newest line on its last row
 
+#### Scenario: The wheel over an output with no line
+- **GIVEN** the layout of the scenario "The wheel over another pane", with `[outputs.dm]` `show = ["pages"]`, and the world sent no page
+- **WHEN** the user turns the wheel up one step over the pane of `dm`
+- **THEN** the panes of `main` and `chat` show the newest line on their last row
+
 #### Scenario: Another scroll entry on the wheel
 - **GIVEN** `clients/global.toml` holds `[keys]` with `"wheel-up" = "scroll-top"`, and the layout of the scenario "The wheel over another pane"
 - **WHEN** the user turns the wheel up one step over the pane of `dm`
@@ -48,7 +53,7 @@ WHEN a step of the mouse wheel runs a scroll entry over a cell of an output pane
 - **THEN** the pane of `main` shows older lines, and the pane of `dm` does not move again
 
 ### Requirement: One output pane has the scroll keys
-Each scroll entry that a key, a key sequence, a typed command or the list of commands runs SHALL scroll the pane that has the scroll keys. By default, that SHALL be the pane of the current world, which the requirement "The pane of a world" of the capability client-layout gives.
+Each scroll entry that a key, a key sequence, a typed command or the list of commands runs SHALL scroll the pane that has the scroll keys. IF that pane has no line yet, THEN the entry SHALL scroll no pane.
 
 #### Scenario: The scroll keys move the chosen pane
 - **GIVEN** the layout of the scenario "The wheel over another pane", and the pane of `chat` has the scroll keys
@@ -60,8 +65,26 @@ Each scroll entry that a key, a key sequence, a typed command or the list of com
 - **WHEN** the user types `/scroll-top` and presses Enter
 - **THEN** the pane of `chat` shows its oldest line on its first row
 
+#### Scenario: The chosen pane has no line
+- **GIVEN** the layout of the scenario "The wheel over an output with no line", and the pane of `dm` has the scroll keys
+- **WHEN** the user presses PageUp
+- **THEN** the panes of `main` and `chat` show the newest line on their last row
+
+### Requirement: The default pane of the scroll keys
+The default pane of the scroll keys SHALL be the pane on the screen that holds the output of the pane of the current world, which the requirement "The pane of a world" of the capability client-layout gives. That SHALL also hold when another output is in front of its stack, and the output in front then scrolls. IF the screen has no room for that pane, THEN the default pane SHALL be the first output pane on the screen.
+
+#### Scenario: Another output in front of main
+- **GIVEN** the layout in use holds the lines `output`, `editor below main` and `output as chat with main`, each output shows the stream `main`, the world has more lines than the pane shows, and `chat` is in front of the stack
+- **WHEN** the user presses PageUp, and then brings `main` to the front
+- **THEN** the pane of `chat` showed older lines, and the pane of `main` shows the newest line on its last row
+
+#### Scenario: The screen has no room for main
+- **GIVEN** the layout in use has the output `chat` and, after it, the output `main`, each output shows the stream `main`, the world has more lines than the pane of `chat` shows, and the screen has room for the pane of `chat` only
+- **WHEN** the user presses PageUp
+- **THEN** the pane of `chat` shows older lines
+
 ### Requirement: The entry scroll-next gives the scroll keys to the next output pane
-WHEN the user runs `scroll-next`, with the default key Alt+S, the client SHALL give the scroll keys to the output pane after the one that has them, in the order of the panes in the plan on the screen, and after the last one to the first. A stack SHALL count as one pane. IF the layout has one output pane, THEN the entry SHALL change nothing.
+WHEN the user runs `scroll-next`, with the default key Alt+S, the client SHALL give the scroll keys to the output pane after the one that has them, in the order of the screen, and after the last one to the first. The order of the screen takes the parts of each split from left to right or from top to bottom. A stack SHALL count as one pane. IF the screen has one output pane, THEN the entry SHALL change nothing.
 
 #### Scenario: The next output pane
 - **GIVEN** the layout of the scenario "The wheel over another pane", and the pane of the world has the scroll keys
@@ -78,13 +101,23 @@ WHEN the user runs `scroll-next`, with the default key Alt+S, the client SHALL g
 - **WHEN** the user presses Alt+S two times
 - **THEN** the pane of the world has the scroll keys
 
+#### Scenario: The order of the screen
+- **GIVEN** the layout in use holds the lines `output`, `editor below main`, `output as chat right of main` and `output as dm right of main`, so the screen shows `main`, `dm` and `chat` from left to right
+- **WHEN** the user presses Alt+S
+- **THEN** the pane of `dm` has the scroll keys
+
+#### Scenario: One stack on the screen
+- **GIVEN** the layout of the scenario "Another output in front of main"
+- **WHEN** the user presses Alt+S
+- **THEN** no cell of the title row is in reverse
+
 #### Scenario: One output pane
 - **GIVEN** the layout `default` is in use
 - **WHEN** the user presses Alt+S, and presses PageUp
 - **THEN** the pane of `main` shows older lines
 
 ### Requirement: The scroll keys stay with their block
-The scroll keys SHALL stay with the block that `scroll-next` chose, also after a switch of the world, a new layout or a rename of the block. In a stack, they SHALL move the block in front. WHILE the layout on the screen has no such block, the pane of the current world SHALL have the scroll keys.
+The scroll keys SHALL stay with the block that `scroll-next` chose, also after a switch of the world, a new layout or a rename of the block. In a stack, they SHALL move the block in front. WHILE no pane on the screen holds that block, the default pane SHALL have the scroll keys.
 
 #### Scenario: A hidden block gives the scroll keys back
 - **GIVEN** the layout of the scenario "The wheel over another pane", and the pane of `dm` has the scroll keys
@@ -108,7 +141,7 @@ The scroll keys SHALL stay with the block that `scroll-next` chose, also after a
 - **AND** the pane of `dm` of `alpha/aria` has the scroll keys
 
 ### Requirement: The title row shows the pane with the scroll keys
-WHILE a pane other than the pane of the current world has the scroll keys, the name of its block in front SHALL show in the title row in the style of the part `title-scroll`. WHILE the pane of the current world has the scroll keys, no title row SHALL show that style.
+WHILE a pane other than the default pane has the scroll keys, the name of its block in front SHALL show in the title row in the style of the part `title-scroll`. WHILE the default pane has the scroll keys, no title row SHALL show that style.
 
 #### Scenario: The chosen pane
 - **GIVEN** the layout of the scenario "The wheel over another pane", and the pane of the world has the scroll keys
@@ -121,7 +154,7 @@ WHILE a pane other than the pane of the current world has the scroll keys, the n
 - **THEN** no cell of a title row is in reverse
 
 ### Requirement: A typed scroll command keeps the scroll position
-WHEN the user presses Enter on a scroll command, only that command SHALL move a pane. `/scroll-next` counts as a scroll command.
+WHEN the user presses Enter on a text that runs a scroll entry, only that entry SHALL move a pane. `scroll-next` counts as a scroll entry here. A command that the client refuses runs no entry.
 
 #### Scenario: A typed page up
 - **GIVEN** the client shows `alpha/aria`, and the world has more lines than the pane shows
@@ -133,6 +166,11 @@ WHEN the user presses Enter on a scroll command, only that command SHALL move a 
 - **WHEN** the user types `/scroll-page-up` and presses Enter, two times
 - **THEN** the pane shows the same rows as after two presses of PageUp
 
+#### Scenario: A refused scroll command
+- **GIVEN** the pane of `alpha/aria` is scrolled back
+- **WHEN** the user types `/scroll-top 3` and presses Enter
+- **THEN** the alert bar shows `/scroll-top takes no argument`, and the pane shows the newest line on its last row
+
 #### Scenario: Another command returns the pane
 - **GIVEN** the pane of `alpha/aria` is scrolled back
 - **WHEN** the user types `/plan-show` and presses Enter
@@ -141,7 +179,7 @@ WHEN the user presses Enter on a scroll command, only that command SHALL move a 
 ## MODIFIED Requirements
 
 ### Requirement: Keys and the mouse scroll the pane
-PageUp SHALL scroll the pane that has the scroll keys back by its height less one row, and PageDown SHALL scroll it forward by the same amount. The requirement "One output pane has the scroll keys" gives that pane. The step SHALL be at least one row. Each step of the mouse wheel SHALL scroll a pane by 3 rows. If the user presses Enter, the pane of the current world SHALL return to the bottom, unless the text is a scroll command.
+PageUp SHALL scroll the pane that has the scroll keys back by its height less one row, and PageDown SHALL scroll it forward by the same amount. The requirement "One output pane has the scroll keys" gives that pane. The step SHALL be at least one row. Each step of the mouse wheel SHALL scroll a pane by 3 rows. If the user presses Enter, the pane of the current world SHALL return to the bottom, unless the text runs a scroll entry.
 
 #### Scenario: Back and forward
 - **GIVEN** the client shows `alpha/aria`, and the world has more lines than the pane shows

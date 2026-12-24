@@ -23,22 +23,26 @@ The wheel:
 - Over a stack, the wheel scrolls the block in front. If that block has tabs, it scrolls the tab in front.
 - The title row of a pane belongs to that pane. The issue does not name the title row.
 - Over an editor, a rule, the tabs of the worlds or the statusline, a scroll step moves the pane of the world, also when another pane has the scroll keys.
+- Over an output with no line yet, a scroll step moves nothing.
 - With an open modal, in arrange mode, on a screen under the minimum and while the journal loads, the wheel acts as before.
 
 The scroll keys:
 
 - `scroll-next` has the default keys Alt+S and `leader s n`. Both were free.
-- It goes through the output panes in the order of the plan on the screen, and then back to the first. With one output pane, it does nothing. There is no entry for the way back.
+- It goes through the output panes in the order of the screen, and then back to the first. With one output pane, it does nothing. There is no entry for the way back.
 - The name in the title row is in reverse, by the new theme part `title-scroll`. When the pane of the world has the scroll keys, no title changes, so the screen looks as before.
-- The choice holds the id of the block. It stays after a switch of the world and follows a rename. While the layout on the screen has no such block, the scroll keys move the pane of the world.
+- The choice holds the id of the block. It stays after a switch of the world and follows a rename. While no pane on the screen holds that block, the scroll keys move the pane of the world.
+- If another output is in front of `main` in its stack, the scroll keys and the wheel move the output in front. Today, they move the hidden `main`.
+- If the screen has no room for the pane of the world, the scroll keys move the first output pane on the screen.
+- If the chosen output has no line yet, the scroll keys move nothing.
 - The client does not store the choice. After a start, the pane of the world has the scroll keys.
 
 Lines that wait:
 
 - The mark is `↓` in the last cell of the scroll bar, by the new theme part `scroll-unseen`, in the colors of `tab-unseen`. It shows in each output pane, also in `main`.
-- It shows only after a line came that the pane did not show at its bottom. It goes when the pane is at the bottom again. It gives no count.
+- It shows only after a line came that the pane did not show at its bottom. It goes when the pane is at the bottom again. It gives no count. A scroll bar of one row shows no mark.
 - A sent line returns only the pane of the world to the bottom, as before.
-- A typed scroll command returns no pane to the bottom, except `/scroll-bottom`. Each other command returns the pane of the world, as before.
+- A typed scroll command returns no pane to the bottom, except `/scroll-bottom`. Each other command returns the pane of the world, as before, and so does a scroll command that the client refuses, such as `/scroll-top 3`.
 
 Untested: how the two marks look in a real terminal. Tests read the cells.
 

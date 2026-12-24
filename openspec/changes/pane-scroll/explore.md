@@ -49,6 +49,10 @@ If nothing is done: Only the search view shows these lines.
 | C12 | Does Enter return the pane of the world to the bottom for a typed scroll command? | No. The command alone moves a pane, so it has an effect. Each other Enter returns the pane, as before | agent | no | yes | yes |
 | C13 | Does a world switch keep the chosen pane? | Yes, by the id of the block. In a layout without that block, C3 applies until the block is on the screen again | agent | no | yes | yes |
 | C14 | What does `scroll-next` do with one output pane? | Nothing, as `editor-next` with one editor | agent | no | yes | yes |
+| C15 | Which output do the scroll keys move when another output is in front of `main`? | The output in front. Today, the hidden `main` moves | operator | no | yes | yes |
+| C16 | What moves when the output has no line yet? | Nothing, for the wheel and for the scroll keys | operator | no | yes | yes |
+| C17 | Which pane has the scroll keys when the screen has no room for the pane of the world? | The first output pane on the screen | operator | no | yes | yes |
+| C18 | Does a scroll bar of one row show the mark? | No. The thumb takes its only cell | agent | no | yes | yes |
 
 ## Triggers
 
@@ -102,7 +106,7 @@ You say, "hi"                   │───────────────
 | premise | A1 to A6, N3, and `sync` with `follow_swaps` in `crates/mu-tui/src/model.rs` | O1 |
 | old-data | Client layers of today: no name changes, and Alt+S has no default. A layer that binds Alt+S keeps its binding | none |
 | evidence | Each operator row against the answer of the operator, who accepted all six recommendations after a check of the conventions | O2 |
-| cells | C1 to C14 | none |
+| cells | C1 to C18 | none |
 | undecided | Each step of the walkthrough, a pane with no rows, and a pane behind the search view | O3 |
 | unasked | C12 | O4 |
 | prior-art | P1 to P4 and the downloaded sources | none |
