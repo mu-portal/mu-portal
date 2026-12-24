@@ -1,0 +1,5 @@
+schema: spec-driven-reviewed
+created: 2026-12-24
+goal: A user installs mu with Homebrew or with mise, and gets a later version
+  with the same tool (#801). This change is the last of three stages of the
+  release process.
