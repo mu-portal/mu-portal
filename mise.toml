@@ -25,6 +25,8 @@ node = "26.15.1"
 "npm:@fission-ai/openspec" = "2.4.1"
 pnpm = "12.30.1"
 protoc = "37.1"
+# uv installs it, with the Python of this table.
+"pypi:pytest" = "9.2.0"
 python = "3.15.3"
 taplo = "0.10.0"
 uv = "0.14.0"
@@ -207,7 +209,7 @@ run = "openspec validate --specs --strict --no-interactive"
 
 [tasks."test:scripts"]
 description = "Run the tests of the scripts in scripts/"
-run = "python -m unittest discover -s scripts"
+run = "pytest scripts"
 
 [tasks."test:audit"]
 description = "Run the tests of the tracking audit skill"
@@ -238,9 +240,9 @@ description = "Run every check of the Rust workspace"
 depends = ["fmt", "lint", "test", "doc", "deny"]
 
 [tasks."docs:check"]
-description = "Check the architecture model, the brand exports, the diagram files and the tables of the default keys, build the documentation site and test the brand"
+description = "Check the architecture model, the brand exports, the diagram files and the tables of the default keys, test the runner of the pictures, build the documentation site and test the brand"
 dir = "docs"
-run = ["pnpm install --frozen-lockfile", "pnpm model:check", "pnpm brand:check", "pnpm diagrams:test", "pnpm keys:check", "pnpm keys:test", "pnpm build", "pnpm brand:test"]
+run = ["pnpm install --frozen-lockfile", "pnpm model:check", "pnpm brand:check", "pnpm diagrams:test", "pnpm keys:check", "pnpm keys:test", "pytest pictures", "pnpm build", "pnpm brand:test"]
 
 [tasks."docs:pictures"]
 description = "Make the recordings and the stills of the site again, with VHS and a made-up game. It needs ffmpeg on the machine"

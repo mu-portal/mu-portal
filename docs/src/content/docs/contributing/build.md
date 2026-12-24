@@ -31,7 +31,7 @@ hk install --mise
 | The commit message | The Conventional Commits format |
 | Before a push | `mise run check`, if the push can break it. The part [Changes that skip the Rust check](#changes-that-skip-the-rust-check) gives the rule. Also `mise run docs:check`, if a pushed commit adds or edits a text file under `docs/` or `architecture/`, or the file of the default keys |
 
-The task `lint:specs` validates the specs in `openspec/specs/` in strict mode. It does not read the changes, because a draft change is not valid until its work starts. The task `test:audit` runs the tests of the tracking audit skill, and `test:scripts` runs the tests of the scripts in `scripts/`. CI runs all three through the hook checks.
+The task `lint:specs` validates the specs in `openspec/specs/` in strict mode. It does not read the changes, because a draft change is not valid until its work starts. The task `test:audit` runs the tests of the tracking audit skill, and `test:scripts` runs the tests of the scripts in `scripts/`. CI runs all three through the hook checks. The page [Scripts and their tests](/contributing/scripts/) says how to write a script and its test.
 
 If the secret scan finds a secret in the staged content, the commit stops. Remove the secret from the file and stage the file again. The file `.gitleaks.toml` lists the paths that the scan does not report: the test fixtures, whose keys are made for the tests, and the lockfiles. A key for a test goes under `tests/fixtures/` of its crate.
 
@@ -127,7 +127,7 @@ If `mu server status` fails for a reason other than no server, the task prints t
 mise run docs:check
 ```
 
-This task installs the packages of the site and reports errors in the architecture model. It builds the site into `docs/dist/`. It also reports brand exports that differ from their sources, and it runs the brand tests. It reports an Archify diagram that has no candidate file or no picture, and a table of the default keys that is not current. To read the site while you edit, run `pnpm dev` in `docs/`.
+This task installs the packages of the site and reports errors in the architecture model. It builds the site into `docs/dist/`. It also reports brand exports that differ from their sources, and it runs the brand tests. It reports an Archify diagram that has no candidate file or no picture, and a table of the default keys that is not current. It also runs the tests of the program that makes the [pictures of the client](/contributing/site/#make-the-pictures-again). To read the site while you edit, run `pnpm dev` in `docs/`.
 
 ### The tables of the default keys
 
@@ -186,7 +186,7 @@ A push to `main` uses the same list. Each commit on `main` keeps its own run, so
 
 In CI, the job `affected` makes the decision. The check `ci-ok` accepts a skipped `rust` job only if `affected` decided it. If `affected` fails, `ci-ok` fails.
 
-The job `rust` checks out the repository without the skipped files. A test that opens one of them passes on your machine, and it fails in CI because the file is missing. Remove such a test, because a review covers the text. A test that only lists a directory under a skipped path can pass in CI, so a review must find it.
+The job `rust` checks out the repository without the skipped files. A test that opens one of them passes on your machine, and it fails in CI because the file is missing. If the test is about a text, remove it, because a review covers the text. If it is about a script, write it in Python beside the script, as the page [Scripts and their tests](/contributing/scripts/) says. A test that only lists a directory under a skipped path can pass in CI, so a review must find it.
 
 Three places hold the list: `skippedPaths` in `hk.pkl`, and the job `affected` and the job `rust` in `.github/workflows/ci.yml`. A test makes sure that they are the same.
 

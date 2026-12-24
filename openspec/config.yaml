@@ -40,6 +40,9 @@ context: |
   such as a host with no Docker engine. No Rust test reads a file under a
   skipped path, such as a page, a note or a spec, as the part "What the tests
   cover" of the page contributing/build states. Review alone covers these. A
+  script of the project is Python, and pytest runs its tests, as the page
+  contributing/scripts states. One of them runs with
+  `mise exec -- pytest <file>::<test>`. A
   scenario states what a file of the configuration or the code holds, or what
   the `mu` binary does.
 

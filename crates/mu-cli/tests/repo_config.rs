@@ -1604,9 +1604,8 @@ fn specs_task_validates_the_specs() {
 #[test]
 fn scripts_task_runs_the_tests() {
     let mise = repo_file("mise.toml");
-    assert!(pins_tool(&mise, "python"));
-    let start = "python -m unittest discover ";
-    assert!(task_runs(&mise, "test:scripts", start, &["-s", "scripts"]));
+    assert!(pins_tool(&mise, "pypi:pytest"));
+    assert!(task_runs(&mise, "test:scripts", "pytest ", &["scripts"]));
 }
 
 #[test]

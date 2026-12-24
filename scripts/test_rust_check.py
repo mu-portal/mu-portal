@@ -1,19 +1,18 @@
 """Tests of rust_check.py. Run: mise run test:scripts"""
 
-import contextlib
-import io
-import os
 import subprocess
 import sys
-import tempfile
-import unittest
+from collections.abc import Callable
 from pathlib import Path
-from unittest import mock
+
+import pytest
 
 import rust_check
 from rust_check import checked_commit
 
 type Checks = list[tuple[str, str | None]]
+type GitHub = Callable[..., None]
+type Refuses = Callable[[str], None]
 
 REPO = "owner/name"
 DECIDED = ("affected", "success")
@@ -37,105 +36,126 @@ esac
 """
 
 
-def github(*commits: Checks) -> mock.Mock:
-    """A stand-in for GitHub. The commit c0 has the first checks, its first parent c1 has the
-    second ones, and so on. A check with no result still runs."""
-    answers: dict[str, object] = {
-        f"repos/{REPO}/commits?sha=c0&per_page=100": [
-            {"sha": f"c{n}", "parents": [{"sha": f"c{n + 1}"}, {"sha": "side"}]}
-            for n in range(len(commits))
-        ]
-    }
-    for n, checks in enumerate(commits):
-        path = f"repos/{REPO}/commits/c{n}/check-runs?filter=latest&per_page=100"
-        answers[path] = {
-            "total_count": len(checks),
-            "check_runs": [
-                {
-                    "name": name,
-                    "conclusion": result,
-                    "status": "completed" if result else "in_progress",
-                }
-                for name, result in checks
-            ],
+@pytest.fixture
+def github(monkeypatch: pytest.MonkeyPatch) -> GitHub:
+    """Puts a stand-in in the place of GitHub. The commit c0 has the first checks, its first
+    parent c1 has the second ones, and so on. A check with no result still runs."""
+
+    def answer(*commits: Checks) -> None:
+        answers: dict[str, object] = {
+            f"repos/{REPO}/commits?sha=c0&per_page=100": [
+                {"sha": f"c{n}", "parents": [{"sha": f"c{n + 1}"}, {"sha": "side"}]}
+                for n in range(len(commits))
+            ]
         }
-    return mock.patch.object(rust_check, "gh", side_effect=answers.__getitem__)
+        for n, checks in enumerate(commits):
+            path = f"repos/{REPO}/commits/c{n}/check-runs?filter=latest&per_page=100"
+            answers[path] = {
+                "total_count": len(checks),
+                "check_runs": [
+                    {
+                        "name": name,
+                        "conclusion": result,
+                        "status": "completed" if result else "in_progress",
+                    }
+                    for name, result in checks
+                ],
+            }
+        monkeypatch.setattr(rust_check, "gh", answers.__getitem__)
+
+    return answer
 
 
-class RustCheck(unittest.TestCase):
-    def refuses(self, reason: str) -> None:
-        """The script refuses a release of c0, and it prints the reason."""
-        env = {"GITHUB_REPOSITORY": REPO, "RELEASE_COMMIT": "c0"}
-        errors = io.StringIO()
-        with mock.patch.dict(os.environ, env), contextlib.redirect_stderr(errors):
-            self.assertEqual(rust_check.main(), 1)
-        self.assertIn(reason, errors.getvalue())
+@pytest.fixture
+def refuses(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> Refuses:
+    """Makes sure that the script refuses a release of c0, and that it prints the reason."""
+    monkeypatch.setenv("GITHUB_REPOSITORY", REPO)
+    monkeypatch.setenv("RELEASE_COMMIT", "c0")
 
-    def test_only_text_after_a_checked_commit(self) -> None:
-        for commits, checked in [
-            ([PASSED], "c0"),
-            ([SKIPPED, SKIPPED, PASSED, rust("failure")], "c2"),
-        ]:
-            with self.subTest(checked), github(*commits):
-                self.assertEqual(checked_commit(REPO, "c0"), checked)
+    def check(reason: str) -> None:
+        assert rust_check.main() == 1
+        assert reason in capsys.readouterr().err
 
-    def test_the_last_rust_check_did_not_pass(self) -> None:
-        for result in ["failure", "cancelled", "skipped", None]:
-            with self.subTest(result), github(SKIPPED, rust(result), PASSED):
-                self.refuses("commit c1 did not pass")
-
-    def test_a_commit_with_no_decision(self) -> None:
-        for checks in [[], [SKIP], [("affected", "failure"), SKIP], [DECIDED]]:
-            with self.subTest(checks), github(SKIPPED, checks, PASSED):
-                self.refuses("commit c1 did not pass")
-
-    def test_an_incomplete_list_of_checks(self) -> None:
-        answers = [
-            [{"sha": "c0", "parents": []}],
-            {
-                "total_count": 2,
-                "check_runs": [{"name": "rust (linux)", "conclusion": "success"}],
-            },
-        ]
-        with mock.patch.object(rust_check, "gh", side_effect=answers):
-            self.refuses("did not list each check of the commit c0")
-
-    def test_the_exit_status_of_the_script(self) -> None:
-        for result, status in [("success", 0), ("failure", 1)]:
-            with self.subTest(result), tempfile.TemporaryDirectory() as tools:
-                gh = Path(tools, "gh")
-                gh.write_text(GH.replace("RESULT", result))
-                gh.chmod(0o755)
-                env = {
-                    "PATH": f"{tools}:/usr/bin:/bin",
-                    "GITHUB_REPOSITORY": REPO,
-                    "RELEASE_COMMIT": "c0",
-                }
-                script = subprocess.run(
-                    [sys.executable, rust_check.__file__],
-                    env=env,
-                    capture_output=True,
-                    text=True,
-                )
-                self.assertEqual(script.returncode, status, script.stderr)
-
-    def test_no_checked_commit(self) -> None:
-        with github(SKIPPED, SKIPPED):
-            self.refuses("None of the last")
-
-    def test_no_answer(self) -> None:
-        for status, text, reason in [
-            (1, "[]", "GitHub did not answer"),
-            (0, "", "GitHub gave no JSON"),
-            (0, "[]", "None of the last"),
-        ]:
-            answer = subprocess.CompletedProcess([], status, text, "no route")
-            with (
-                self.subTest(status=status, text=text),
-                mock.patch.object(subprocess, "run", return_value=answer),
-            ):
-                self.refuses(reason)
+    return check
 
 
-if __name__ == "__main__":
-    unittest.main()
+@pytest.mark.parametrize(
+    ("commits", "checked"),
+    [
+        pytest.param([PASSED], "c0", id="the commit itself"),
+        pytest.param([SKIPPED, SKIPPED, PASSED, rust("failure")], "c2", id="two text commits"),
+    ],
+)
+def test_only_text_after_a_checked_commit(
+    github: GitHub, commits: list[Checks], checked: str
+) -> None:
+    github(*commits)
+    assert checked_commit(REPO, "c0") == checked
+
+
+@pytest.mark.parametrize("result", ["failure", "cancelled", "skipped", None])
+def test_the_last_rust_check_did_not_pass(
+    github: GitHub, refuses: Refuses, result: str | None
+) -> None:
+    github(SKIPPED, rust(result), PASSED)
+    refuses("commit c1 did not pass")
+
+
+@pytest.mark.parametrize(
+    "checks",
+    [
+        pytest.param([], id="no checks"),
+        pytest.param([SKIP], id="no job affected"),
+        pytest.param([("affected", "failure"), SKIP], id="affected failed"),
+        pytest.param([DECIDED], id="no job rust"),
+    ],
+)
+def test_a_commit_with_no_decision(github: GitHub, refuses: Refuses, checks: Checks) -> None:
+    github(SKIPPED, checks, PASSED)
+    refuses("commit c1 did not pass")
+
+
+def test_an_incomplete_list_of_checks(monkeypatch: pytest.MonkeyPatch, refuses: Refuses) -> None:
+    check = {"name": "rust (linux)", "conclusion": "success"}
+    answers = iter([[{"sha": "c0", "parents": []}], {"total_count": 2, "check_runs": [check]}])
+    monkeypatch.setattr(rust_check, "gh", lambda path: next(answers))
+    refuses("did not list each check of the commit c0")
+
+
+@pytest.mark.parametrize(("result", "status"), [("success", 0), ("failure", 1)])
+def test_the_exit_status_of_the_script(tmp_path: Path, result: str, status: int) -> None:
+    gh = tmp_path / "gh"
+    gh.write_text(GH.replace("RESULT", result))
+    gh.chmod(0o755)
+    script = subprocess.run(
+        [sys.executable, rust_check.__file__],
+        env={
+            "PATH": f"{tmp_path}:/usr/bin:/bin",
+            "GITHUB_REPOSITORY": REPO,
+            "RELEASE_COMMIT": "c0",
+        },
+        capture_output=True,
+        text=True,
+    )
+    assert script.returncode == status, script.stderr
+
+
+def test_no_checked_commit(github: GitHub, refuses: Refuses) -> None:
+    github(SKIPPED, SKIPPED)
+    refuses("None of the last")
+
+
+@pytest.mark.parametrize(
+    ("status", "text", "reason"),
+    [
+        pytest.param(1, "[]", "GitHub did not answer", id="a failure"),
+        pytest.param(0, "", "GitHub gave no JSON", id="no text"),
+        pytest.param(0, "[]", "None of the last", id="no commits"),
+    ],
+)
+def test_no_answer(
+    monkeypatch: pytest.MonkeyPatch, refuses: Refuses, status: int, text: str, reason: str
+) -> None:
+    answer = subprocess.CompletedProcess([], status, text, "no route")
+    monkeypatch.setattr(subprocess, "run", lambda *args, **kwargs: answer)
+    refuses(reason)

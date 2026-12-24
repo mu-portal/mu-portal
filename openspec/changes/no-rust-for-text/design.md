@@ -131,6 +131,7 @@ The alternative was a component that reads the TOML file while the site builds, 
 | `the_notes_check_takes_a_good_tree`, `the_notes_check_refuses_a_bad_tree` | Stay, because `lint:changes` is a script of the project. Their tree has the real `.changie.yaml` and a made-up header, version file and changelog |
 | `a_change_that_a_user_sees_needs_a_note` | Stays, without the row that reads the pull request template. Another row covers its text |
 | `the_guide_lists_every_default_key`, `a_chord_names_each_key_of_the_guide` | Go away. The second one becomes a test over the keys of the default keymaps |
+| `crates/mu-cli/tests/pictures_task.rs` | Becomes `docs/pictures/test_make.py` by D10. It tests a Python program under `docs/`, so its Rust form needs an exception to the list |
 
 The boundary test of the spikes stays, because it reads code and manifests.
 
@@ -204,6 +205,7 @@ The alternative was a Markdown file for each text in `.coderabbit/instructions/`
 | The tables of the guide are current | `keys:check` in `docs:check`, in CI and before a push |
 | The keys file follows the rules of a layer | A test in `mu-config` |
 | A final release has a passed Rust check | The task `release:gate`, two times for each release |
+| The runner of the pictures keeps its programs away from the caller | `docs/pictures/test_make.py` in `docs:check` |
 | The pages and the OpenSpec rules state the rule | Review |
 | The settings of Changie and the texts in CodeRabbit | Review |
 
@@ -221,11 +223,25 @@ The task `release:gate` keeps its questions. For a final version it then runs `u
 
 So a mistake or a missing answer always stops the release. The script reads up to 100 commits, and fails if none of them ran the job. It knows the jobs by the names `affected` and `rust`, because a skipped matrix job has one check run with the name `rust (${{ matrix.os }})` (F29). If somebody renames a job, the script finds no run and fails.
 
-The script is Python with inline metadata and no dependencies, as `audit.py` of the skill `tracking-audit` is. It calls `gh`. Its tests replace the function that calls `gh`, and need no network. A task `test:scripts` runs them, and a step of `hk.pkl` calls the task for `scripts/**`, as for the audit skill. So CI runs them in the job `hooks`.
+The script is Python with inline metadata and no dependencies, as `audit.py` of the skill `tracking-audit` is. It calls `gh`. Its tests replace the function that calls `gh`, and need no network. They use pytest, by D10. A task `test:scripts` runs them, and a step of `hk.pkl` calls the task for `scripts/**`, as for the audit skill. So CI runs them in the job `hooks`.
 
 `mise.toml` pins `uv`, where Renovate sees it. The two jobs that run the gate install no tool now. They get `install_args: uv` in place of `install: false`, and `cache: false`, so that a job of a release reads no cache. The Python of the runner is new enough for the script.
 
 The rest of the gate stays in the shell task, because this change needs only the new question. The alternatives were a step on the page, which nothing enforces, and a run of the job `rust` for a change of `CHANGELOG.md`, which would be an exception to the skipped paths.
+
+### D10: pytest runs the tests of the Python scripts
+
+The program that makes the pictures of the site came to `main` while this change was in work, with a Rust test that opens files under `docs/`. The owner chose to write that test in Python beside the program, and asked for a page that says how to write such a test.
+
+- `docs/pictures/test_make.py` covers what the Rust test covers: no program of a run gets a variable or a file of the caller, each `mu` uses the files of its own machine, and no file is copied after a `mu` failed. It runs the command of the task `docs:pictures` with stand-ins for `mu`, `vhs` and `ffmpeg`.
+- `docs:check` runs it, so the job `docs` and the hook before a push do too.
+- `scripts/test_rust_check.py` has the same form, so the project has one form for new Python tests.
+- `mise.toml` pins pytest as `pypi:pytest`. mise installs it with `uv` and the pinned Python, and Renovate reads the pin. `pytest.toml` holds the settings.
+- The page `contributing/scripts.md` says how to write a script and its test. `.claude/rules/script-tests.md`, the context in `openspec/config.yaml` and the page on the build point to it.
+
+The tests of the skill `tracking-audit` keep `unittest`, because a requirement of this repository names that command, and this change does not touch the skill.
+
+The alternatives were an exception to the list, which the requirement "One list of paths has no exceptions" forbids, and `unittest`, which has no fixtures and no parameters for a test.
 
 ## Risks / Trade-offs
 
@@ -259,12 +275,13 @@ One pull request holds the change. The tests of the pages go away in the same pu
 
 - The keys file and its reader `crates/mu-config/src/default_keys.rs` (new) follow `crates/mu-core/src/world/builtin.rs`: TOML in the crate, `include_str!` and a `LazyLock`. The data is `crates/mu-config/src/default-keys.toml` (new).
 - The check of the keys file is `check_keys` in `crates/mu-config/src/layer.rs`. The mapping of a table to its key context comes out of `key_tables` in the same file, and both callers use it.
-- The script `scripts/rust_check.py` (new) and its tests `scripts/test_rust_check.py` (new) follow `.agents/skills/tracking-audit/audit.py` and `.agents/skills/tracking-audit/test_audit.py`.
+- The script `scripts/rust_check.py` (new) and its tests `scripts/test_rust_check.py` (new) follow `.agents/skills/tracking-audit/audit.py`. The tests use pytest, by D10.
+- The test `docs/pictures/test_make.py` (new) takes the cases and the stand-ins of `crates/mu-cli/tests/pictures_task.rs` (removed).
 - The keymaps stay in `crates/mu-tui/src/keymap.rs`. They bind each key with its method `bind_sequence`, which takes chords, wheel steps and sequences already.
 - The script `docs/keys/tables.mjs` (new) follows `docs/brand/build.mjs` and `docs/brand/check.mjs`: a build, a comparison with the committed file, and an error that names the command.
 - Its tests `docs/keys/test/tables.test.mjs` (new) follow `docs/diagrams/test/pairs.test.mjs`.
 - The tests of the lists, the decision and the hook stay in `crates/mu-cli/tests/repo_config.rs`.
-- The pointer `.claude/rules/crate-tests.md` (new) stands beside the rules file that pull request #808 adds.
+- The pointer `.claude/rules/crate-tests.md` (new) stands beside the rules file that pull request #808 adds. So does `.claude/rules/script-tests.md` (new).
 - The file `crates/mu-cli/tests/spike_records.rs` (removed) has no successor.
 
 ## Invariants

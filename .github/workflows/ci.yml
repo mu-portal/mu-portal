@@ -65,9 +65,9 @@ jobs:
       matrix:
         os: [ubuntu-latest, macos-latest]
     steps:
-      # The skipped files are not here, so a test that opens one of them fails. Remove such a test:
-      # the list has no exceptions. A test that lists a directory under a skipped path can pass
-      # without the missing files.
+      # The skipped files are not here, so a test that opens one of them fails. Remove such a test,
+      # or write a test of a script in Python: the list has no exceptions. A test that lists a
+      # directory under a skipped path can pass without the missing files.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           sparse-checkout-cone-mode: false

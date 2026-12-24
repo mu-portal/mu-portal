@@ -1,0 +1,8 @@
+# The settings of the Python tests. mise.toml pins pytest, and the page contributing/scripts tells
+# how to write a test.
+[pytest]
+testpaths = ["scripts", "docs/pictures"]
+# A test imports the script that it tests by its name.
+pythonpath = ["scripts"]
+addopts = ["--import-mode=importlib"]
+strict = true
