@@ -59,11 +59,11 @@ Alternative: the `PaneId`. It changes with the world and with a tab, and then th
 
 ### D5: A rename moves the id
 
-`Model::follow_swaps` already sees each rename. If the owner of the swap is the current world and `scroll_block` is `swap.from.id`, it becomes `swap.to.id`, as the input focus does in `Editors::swap`. If `scroll_block` is `swap.to.id`, it becomes `None`, because the id then names a block that the user did not choose.
+`Model::follow_swaps` already sees each rename. If the owner of the swap is the world that was the current one in the last snapshot, and `scroll_block` is `swap.from.id`, it becomes `swap.to.id`, much as the input focus does in `Editors::swap`. The last snapshot counts, because a change of the current world ends arrange mode and takes back an unsaved rename in the layout of the world that it leaves. The core does both in one step. If `scroll_block` is `swap.to.id`, it becomes `None`, because the id then names a block that the user did not choose.
 
 ### D6: The title row uses a new part
 
-A new `draw_scroll_title` in `view.rs` runs after the panes and before arrange mode, as `draw_alert_bar` does. If `scroll_place` is not `default_place`, it finds the name of the block in front with `title_cells` and draws that name again with `Part::TitleScroll`, inside the area of the pane. The function gets the `Solved` of the frame, so the type of the draw functions does not change. The names of the tabs and the other blocks keep their parts. If the name is past the edge of a narrow pane, it moves left to the edge, over the names before it. Otherwise the text of the row does not change. The cells of a click stay the same in both cases.
+A new `draw_scroll_title` in `view.rs` runs after the panes and before arrange mode, as `draw_alert_bar` does. If `scroll_place` is not `default_place`, it finds the name of the block in front with `title_cells` and draws that name again with `Part::TitleScroll`, inside the area of the pane. The function gets the `Solved` of the frame, so the type of the draw functions does not change. The names of the tabs and the other blocks keep their parts. If the name is past the edge of a narrow pane, it moves left to the edge, over the names before it. In arrange mode it keeps its place, because the badges show between the names. Otherwise the text of the row does not change. The cells of a click stay the same in both cases.
 
 The element follows lazygit and Zellij, which mark the active pane in its title or frame. It differs because the mark shows only when the choice is not the default. `reverse` works on each terminal, as contributing/tui-style asks.
 
@@ -151,7 +151,7 @@ None. A return to the older build needs a layer with no `scroll-next`, no `title
 - A scroll bar of one row shows no mark, because the thumb takes its only cell.
 - After Enter, the pane of the world returns to its bottom also when another output is in front of it, as before. The output in front does not move.
 - A pane with no row for a line can have the scroll keys. Then the keys show no effect. Its title row shows the choice, and the next Alt+S goes on.
-- A rename in the layout of a world that is not the current world does not move the choice, because the choice names a block of the layout on the screen.
+- A rename in the layout of a world that is not the current world, or that becomes the current world in the same step, does not move the choice, because the choice names a block of the layout on the screen.
 - The choice is one id for the layouts of all worlds. So a rename of that block in the layout of one world ends the choice in the layout of another world that has its own block of the same id.
 - In a narrow stack, a click on the name that moved to the edge acts on the name that it covers.
 - A terminal that sends no mouse events gives no wheel step. The scroll keys work there.

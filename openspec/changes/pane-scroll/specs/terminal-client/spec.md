@@ -134,6 +134,16 @@ The scroll keys SHALL stay with the block that `scroll-next` chose, also after a
 - **WHEN** the user runs `/block-rename dm pages`, and presses PageUp
 - **THEN** the pane of `pages` shows older lines, and the pane of `main` shows the newest line on its last row
 
+#### Scenario: A rename that goes back with its world
+- **GIVEN** the pane of `dm` has the scroll keys in the layout of `alpha/aria`, and `beta/bryn` has a layout of its own with a block `dm`
+- **WHEN** the user renames `dm` to `pages` in arrange mode, and `alpha/aria` leaves the list before a save, so `beta/bryn` is the current world
+- **THEN** the pane of `dm` has the scroll keys
+
+#### Scenario: A rename that goes back in a shared layout
+- **GIVEN** the pane of `dm` has the scroll keys, and `alpha/aria` and `beta/bryn` use the same layout
+- **WHEN** the user renames `dm` to `pages` in arrange mode, and `alpha/aria` leaves the list before a save, so `beta/bryn` is the current world
+- **THEN** the pane of `dm` has the scroll keys
+
 #### Scenario: Another block in front of the stack
 - **GIVEN** the layout of the scenario "The wheel over a stack", `chat` is in front, and the stack has the scroll keys
 - **WHEN** the user brings `dm` to the front, and presses PageUp
@@ -159,7 +169,7 @@ WHEN `scroll-next` comes to the default pane, the client SHALL end the choice, s
 - **THEN** the pane of `main` shows older lines, and the pane of `chat` shows the newest line on its last row
 
 ### Requirement: The title row shows the pane with the scroll keys
-WHILE a pane other than the default pane has the scroll keys, the name of its block in front SHALL show in the title row in the style of the part `title-scroll`. IF the name is past the edge of the pane, THEN it SHALL show at the end of the title row, over the names before it. WHILE the default pane has the scroll keys, no title row SHALL show that style.
+WHILE a pane other than the default pane has the scroll keys, the name of its block in front SHALL show in the title row in the style of the part `title-scroll`. IF the name is past the edge of the pane, THEN it SHALL show at the end of the title row, over the names before it. In arrange mode, the name SHALL keep its place in the title row, and the edge of the pane cuts it. WHILE the default pane has the scroll keys, no title row SHALL show that style.
 
 #### Scenario: The chosen pane
 - **GIVEN** the layout of the scenario "The wheel over another pane", and the pane of the world has the scroll keys
@@ -170,6 +180,11 @@ WHILE a pane other than the default pane has the scroll keys, the name of its bl
 - **GIVEN** a narrow stack holds `a-long-name` and `dm`, `dm` is in front, and the title row has no room for `[dm]` after `a-long-name`
 - **WHEN** the user presses Alt+S
 - **THEN** the title row ends with `[dm]`, and its cells are in reverse
+
+#### Scenario: A narrow stack in arrange mode
+- **GIVEN** a narrow stack holds `abc` and `dm`, `dm` is in front and has the scroll keys, and the title row has no room for the whole `[dm]` with the badges of arrange mode
+- **WHEN** the user starts arrange mode
+- **THEN** the title row shows the same text as with the scroll keys at the default pane
 
 #### Scenario: Back at the pane of the world
 - **GIVEN** the layout of the scenario "The wheel over another pane", and the pane of `dm` has the scroll keys

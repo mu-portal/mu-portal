@@ -79,4 +79,4 @@ None.
 
 ## Impact
 
-`mu-config` (the entry, the default keys and the theme parts), `mu-tui` (the update, the title row and the pane), the tests of `mu-cli`, the docs and a change note. The API, `mu-model`, the server and the stored data do not change. No new dependency. An older client refuses a layer that names the new entry or a new theme part.
+`mu-config` (the entry, the default keys and the theme parts), `mu-tui` (the update, the title row and the pane), the tests of `mu-cli`, the docs and a change note. The API, `mu-model`, the server and the stored data do not change. No new dependency. An older server refuses a layer that names the new entry or a new theme part. An older client refuses the theme of a newer server and keeps its last theme. The project does not support a client and a server of two versions.
