@@ -26,7 +26,7 @@ Each page is for one reader. A new player does not need the reasons for the desi
 | Part | Address | Reader | State |
 |---|---|---|---|
 | Landing page | `/` | A new player | Planned. Today, the page is an overview of the project |
-| Start here | `/start/` | A new player | Planned. Today, the first-run guide is in `/guides/` |
+| Start here | `/start/` | A new player | Exists |
 | Tour | `/tour/` | A new player | Planned |
 | Other clients | `/other-clients/` | A new player | Planned |
 | Guides | `/guides/` | A player who uses `mu` | Exists |
@@ -96,6 +96,7 @@ The page [The brand](/contributing/brand/) holds the rules for the voice and for
 - A page says what `mu` does today. If a thing is not built, the text has the word "planned" beside it, and it gives no date. A visitor tries what a page says, so a wrong statement costs that visitor.
 - If no live test connects to a kind of game, the pages for a new player and the pages in `games/` do not name that kind. The part [Test against real games](/contributing/build/#test-against-real-games) names those kinds. If another page names a kind that no live test connects to, it says so. Without a live test, the project does not know how `mu` works with that kind of game today.
 - Each statement about another client links to a source that somebody opened. Other clients change, and a statement from memory can be old or wrong.
+- A link to another page of the site starts with `/`, such as `/guides/client/`. The build of the site fails for a relative link, such as `../client/`, and for a link that leads to no page or to no heading.
 - A page names no GitHub issue, discussion, project or commit. A player cannot use such a link. When the work ends, the link loses its meaning.
 - A page gives no version number in its text. It names the command that shows the value. A number in the text is wrong after the next release. The changelog is the exception.
 
@@ -154,7 +155,7 @@ Both machines are your machine. The server of a run uses no relay, and the devic
 
 ## The sidebar
 
-The sidebar does not have this order yet.
+The sidebar has this order for the parts that exist. When the first page of a planned part lands, the part gets its place.
 
 - The group "Start here" is first, and the tour follows it. Then come the guides, the pages on games and on other clients, the glossary and the changelog.
 - The decisions, the architecture and the Contributing pages come last, and the sidebar closes them by default. A new player then sees the pages for players first.
