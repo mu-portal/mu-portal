@@ -295,6 +295,11 @@ impl Devices {
         self.registry.knows(hash).unwrap_or(true)
     }
 
+    /// Changes after each pairing that comes from now on.
+    pub(crate) fn pairings(&self) -> watch::Receiver<()> {
+        self.registry.pairings()
+    }
+
     /// Removes the device with the name `name`, runs `removed` with its key hash, and ends its
     /// connections. It gives false if no device has the name.
     ///

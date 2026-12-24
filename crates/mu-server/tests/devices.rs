@@ -1021,6 +1021,24 @@ async fn a_pairing_with_a_new_name_keeps_the_record() {
 }
 
 #[tokio::test]
+async fn a_new_name_reaches_an_open_reader() {
+    let (server, laptop) = with_laptop(Scope::Play);
+    let device = server.connect(&laptop).await;
+    let client = device.report(&server, "laptop");
+    let mut reader = server.watch().await;
+    reader.until(|message| holds(message, "laptop", true)).await;
+    client.leave().await.unwrap();
+    reader
+        .until(|message| holds(message, "laptop", false))
+        .await;
+    let (link, mut pairing) = server.pair().await;
+    pair_as(&server, link, &mut pairing, &laptop, "tablet").await;
+    reader
+        .until(|message| holds(message, "tablet", false))
+        .await;
+}
+
+#[tokio::test]
 async fn a_device_with_the_scope_read_reports_nothing() {
     let (server, laptop) = with_laptop(Scope::Read);
     let _desk = server.report("desk");

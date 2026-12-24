@@ -9,6 +9,7 @@ use futures::future::join_all;
 use mu_identity::endpoint::Close;
 use mu_identity::key::KeyHash;
 use mu_identity::private_file::PrivateFileError;
+use tokio::sync::watch;
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
 use tokio_util::task::task_tracker::TaskTrackerToken;
@@ -24,6 +25,8 @@ pub(crate) type Closer = Box<dyn Fn(Close) + Send>;
 /// The file of the devices and each open connection of a device.
 pub(crate) struct Registry {
     inner: Mutex<Inner>,
+    /// Changes after each pairing, which can give a device another name.
+    paired: watch::Sender<()>,
 }
 
 struct Inner {
@@ -85,7 +88,13 @@ impl Registry {
                 open: HashMap::new(),
                 last_id: 0,
             }),
+            paired: watch::Sender::new(()),
         }
+    }
+
+    /// Changes after each pairing that comes from now on.
+    pub(crate) fn pairings(&self) -> watch::Receiver<()> {
+        self.paired.subscribe()
     }
 
     fn lock(&self) -> MutexGuard<'_, Inner> {
@@ -187,6 +196,7 @@ impl Registry {
             file.put(device)?;
             inner.end(&device.key.hash(), Close::PairedAgain)
         };
+        self.paired.send_replace(());
         ended(ending, device).await;
         Ok(true)
     }

@@ -134,21 +134,27 @@ fn report_of(request: proto::ReportPresenceRequest) -> Report {
 }
 
 /// The stream of one reader. It waits on the revision of the state and not on each change, so a
-/// slow reader gets the last state.
+/// slow reader gets the last state. A pairing also starts a message, because it can give a record
+/// another name.
 pub(crate) fn watch_stream(
     presence: Arc<Presence>,
     devices: Arc<Devices>,
     stopping: watch::Receiver<bool>,
 ) -> ServiceStream<proto::WatchPresenceResponse> {
-    let changed = presence.changed.subscribe();
+    let changed = (presence.changed.subscribe(), devices.pairings());
     let messages = futures::stream::unfold(
         (changed, None::<(u64, Instant)>),
-        move |(mut changed, last)| {
+        move |((mut changed, mut paired), last)| {
             let (presence, devices) = (Arc::clone(&presence), Arc::clone(&devices));
             async move {
                 if let Some((seen, sent)) = last {
                     let is_new = |change: &Change| change.revision > seen;
-                    changed.wait_for(is_new).await.ok()?;
+                    tokio::select! {
+                        change = changed.wait_for(is_new) => {
+                            change.ok()?;
+                        }
+                        pairing = paired.changed() => pairing.ok()?,
+                    }
                     tokio::select! {
                         () = tokio::time::sleep_until(sent + MESSAGE_WAIT) => {}
                         whole = changed.wait_for(|change| change.whole > seen) => {
@@ -156,6 +162,7 @@ pub(crate) fn watch_stream(
                         }
                     }
                 }
+                paired.mark_unchanged();
                 let snapshot = presence.snapshot(last.map(|(seen, _)| seen));
                 let next = (snapshot.revision, Instant::now());
                 let message = proto::WatchPresenceResponse {
@@ -184,7 +191,7 @@ pub(crate) fn watch_stream(
                         .collect(),
                     ..Default::default()
                 };
-                Some((Ok(message), (changed, Some(next))))
+                Some((Ok(message), ((changed, paired), Some(next))))
             }
         },
     );
