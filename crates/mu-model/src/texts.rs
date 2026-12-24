@@ -258,8 +258,8 @@ impl State {
     /// the focus gets its unseen mark.
     pub(crate) fn give_back(&mut self, returns: Returns) {
         for world in returns.worlds() {
-            if let Some(index) = self.session.find(world) {
-                self.session.mark_unseen(index);
+            if self.session.find(world).is_some() && self.focused() != Some(world) {
+                self.sight.give_back(world);
             }
         }
         self.session.give_back(returns);

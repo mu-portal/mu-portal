@@ -13,7 +13,7 @@ use mu_config::layout::{
 use mu_config::theme::{THEME_TABLE, Theme};
 use mu_config::{
     Choice, ClientLayer, DeviceName, Echo, FIELD_PATHS, KeyContext, KeyError, KeyTables, KeyValue,
-    Kind, LABEL_DEFAULT, LayoutName, NameError, Os, STORE, SaveTarget, Segment,
+    Kind, LABEL_DEFAULT, LayoutName, NameError, Os, STORE, SaveTarget, SeenRules, Segment,
     WORLD_LAYOUTS_TABLE, WorldId, WorldKey, check_fields, check_keys, drop_shadowed, filter,
     key_tables, keyed_path, layout_for, save_target,
 };
@@ -187,6 +187,8 @@ pub struct ClientConfig {
     pub statusline_left: Vec<String>,
     /// The names of the segments of the statusline to the right edge.
     pub statusline_right: Vec<String>,
+    /// When a line on the screen of the client counts as seen.
+    pub seen: SeenRules,
     /// The theme, as [`Theme::to_reply`] writes it.
     pub theme: BTreeMap<String, String>,
     /// The path of each field, such as `echo` or `keys.alt+n`, and the layer that set it, or
@@ -895,6 +897,7 @@ impl ClientPart {
             tab_label: tabs.label.unwrap_or_else(|| LABEL_DEFAULT.to_owned()),
             statusline_left: segments(statusline.left, &Segment::LEFT_DEFAULT),
             statusline_right: segments(statusline.right, &Segment::RIGHT_DEFAULT),
+            seen: merged.seen.unwrap_or_default().rules(),
             theme: theme.to_reply(),
             sources,
             notices,

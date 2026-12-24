@@ -1,6 +1,8 @@
 //! The server host uses the parts that its caller gives: the journal, the handlers, the secret
 //! store and one recipe for the start, a reload and an add.
 
+mod support;
+
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -20,6 +22,8 @@ use tokio::io::AsyncReadExt as _;
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::oneshot;
 use tokio::task::JoinHandle;
+
+use support::backup_of;
 
 /// How long a test waits for a step of the server.
 const BOUND: Duration = Duration::from_secs(15);
@@ -583,67 +587,6 @@ async fn a_check_of_a_secret_holds_no_value() {
         .unwrap_err();
     assert_eq!(bad.code, connectrpc::ErrorCode::InvalidArgument);
     assert!(!bad.message.unwrap_or_default().contains("hunter2"));
-}
-
-/// The messages of a restore of a backup of a new journal file with `count` events, and the
-/// journal id of the backup.
-fn backup_of(count: u64) -> (Vec<proto::RestoreJournalRequest>, String) {
-    use mu_core::{FileJournal, NewEvent, Source};
-    use proto::__buffa::oneof::restore_journal_request::Part;
-    let dir = tempfile::tempdir().unwrap();
-    let journal = FileJournal::open(&dir.path().join("j.db")).unwrap();
-    for n in 1..=count {
-        journal
-            .append(&NewEvent {
-                world: "alpha/aria".parse().unwrap(),
-                kind: EventKind::Line,
-                source: Source::Game,
-                text: n.to_string(),
-                depth: 0,
-                streams: mu_config::stream::Streams::main(),
-            })
-            .unwrap();
-    }
-    let head = journal.head().unwrap();
-    let header = proto::JournalHeader {
-        journal_id: head.journal_id.to_string(),
-        created_ms: head.created_ms,
-        anchor_seq: head.anchor_seq.0,
-        anchor_hash: head.anchor_hash.to_vec(),
-        last_seq: head.last_seq.0,
-        last_hash: head.last_hash.to_vec(),
-        version: 2,
-        ..Default::default()
-    };
-    let mut requests = vec![proto::RestoreJournalRequest {
-        part: Some(Part::from(header)),
-        line: 1,
-        ..Default::default()
-    }];
-    for (line, row) in (2..).zip(journal.stored(Seq(1), 1000).unwrap()) {
-        let event = proto::StoredEvent {
-            seq: row.event.seq.0,
-            id: row.event.id.to_string(),
-            origin_journal: row.origin_journal.to_string(),
-            origin_seq: row.origin_seq.0,
-            world: row.event.world.to_string(),
-            kind: row.event.kind.name().to_owned(),
-            source: row.event.source.name().to_owned(),
-            text: row.event.text.clone(),
-            time_ns: mu_core::journal::file::time_ns(row.event.time),
-            depth: u32::from(row.event.depth),
-            streams: row.event.streams.to_wire(),
-            hash: row.hash.to_vec(),
-            world_key: row.world_key.unwrap().to_bytes().to_vec(),
-            ..Default::default()
-        };
-        requests.push(proto::RestoreJournalRequest {
-            part: Some(Part::Event(Box::new(event))),
-            line,
-            ..Default::default()
-        });
-    }
-    (requests, head.journal_id.to_string())
 }
 
 /// A builder over `dir` with an empty journal file in `journal_dir`, which waits for a restore.

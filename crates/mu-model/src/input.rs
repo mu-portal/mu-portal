@@ -5,7 +5,7 @@ use std::time::Duration;
 use mu_client::{ClientError, ClientEvent, LayoutVersion, Send, SendAnswer, SendId};
 use mu_config::layout::BlockId;
 use mu_config::{Choice, layout::LayoutFile};
-use mu_proto::{GetClientConfigResponse, SearchLinesResponse, World};
+use mu_proto::{GetClientConfigResponse, SearchLinesResponse, WatchPresenceResponse, World};
 
 use crate::edge::{PictureAnswer, SearchKinds};
 
@@ -34,6 +34,8 @@ pub enum Input {
     /// The client configuration after an [`Effect::FetchConfig`], or the error of the
     /// call.
     Config(Result<Box<GetClientConfigResponse>, ClientError>),
+    /// A message of the watch of the presence.
+    Presence(Box<WatchPresenceResponse>),
     /// The wait of an [`Effect::RetryConfig`] ended.
     RetryConfig,
     /// The wait of an [`Effect::PacedWait`] ended.

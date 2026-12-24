@@ -127,6 +127,7 @@ where
         if probed.0.keyboard == probe::KeyboardProtocol::Kitty {
             screen::push_keyboard_flag(terminal.backend_mut(), &restore)?;
         }
+        screen::report_focus(terminal.backend_mut(), &restore)?;
         Ok(probed)
     });
     let result = match probed {
@@ -278,7 +279,8 @@ pub struct Pending {
 
 impl Pending {
     /// Gives each message to `model` at the time of `clock`, and writes each effect for `terminal`
-    /// before the next frame. Then it draws the frame, so no frame is drawn while a message waits.
+    /// before the next frame. Then it draws the frame, so no frame is drawn while a message waits,
+    /// and tells the core which panes show their newest row.
     /// Gives the waits to start, in order, or `None` if the client quits.
     ///
     /// # Errors
@@ -302,6 +304,7 @@ impl Pending {
                     return Ok(Some(waits));
                 }
                 draw_frame(terminal, model, restore)?;
+                model.tell_shown();
                 if model.wants_pictures() {
                     self.msgs.push_back(Msg::Drawn);
                 }

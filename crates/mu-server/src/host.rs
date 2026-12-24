@@ -132,6 +132,7 @@ pub struct HostBuilder {
     script_watch: bool,
     wait_for_restore: bool,
     picture_file: Option<PathBuf>,
+    presence_file: Option<PathBuf>,
     devices: Devices,
     steps: &'static [Step],
 }
@@ -153,6 +154,7 @@ impl HostBuilder {
             script_watch: false,
             wait_for_restore: false,
             picture_file: None,
+            presence_file: None,
             devices: Devices::new(None, None, Sockets::default()),
             steps: &[],
         }
@@ -236,6 +238,15 @@ impl HostBuilder {
         self
     }
 
+    /// The file where the server keeps the presence of the devices and what the person saw. The
+    /// server makes it at the first report of a client. The default is none, and the server then
+    /// keeps the presence in memory alone.
+    #[must_use]
+    pub fn presence_file(mut self, file: Option<PathBuf>) -> Self {
+        self.presence_file = file;
+        self
+    }
+
     /// The devices on other machines. The default takes none.
     #[must_use]
     pub fn devices(mut self, devices: Devices) -> Self {
@@ -301,6 +312,7 @@ impl HostBuilder {
             script_watch: self.script_watch,
             wait_for_restore: self.wait_for_restore,
             picture_file: self.picture_file,
+            presence_file: self.presence_file,
             devices: self.devices,
         })
     }
@@ -349,6 +361,7 @@ pub struct Host {
     script_watch: bool,
     wait_for_restore: bool,
     picture_file: Option<PathBuf>,
+    presence_file: Option<PathBuf>,
     devices: Devices,
 }
 
@@ -464,6 +477,7 @@ impl Host {
             secrets: self.secrets,
             wait_for_restore: self.wait_for_restore,
             picture_file: self.picture_file,
+            presence_file: self.presence_file,
             devices: Arc::new(self.devices),
         };
         serve::serve(socket, parts, Arc::new(control), shutdown).await

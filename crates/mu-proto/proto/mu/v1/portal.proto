@@ -38,6 +38,11 @@ service ViewService {
 
   // Returns each block of one layout with its rectangle on a screen of one size.
   rpc DescribeLayout(DescribeLayoutRequest) returns (DescribeLayoutResponse);
+
+  // Streams the presence record of each device and what the person saw, then each change. A
+  // reader gets at most one message each second, except the first one and a whole one, so a slow
+  // reader gets the last state and not each state. The call attaches no device.
+  rpc WatchPresence(WatchPresenceRequest) returns (stream WatchPresenceResponse);
 }
 
 // The calls that play in a world, and the reload of the configuration. They need the scope
@@ -61,6 +66,12 @@ service PlayService {
 
   // Reads the configuration directory again, and applies the new client layers and the worlds.
   rpc ReloadConfig(ReloadConfigRequest) returns (ReloadConfigResponse);
+
+  // Reports the use of one client. The device of the client is attached from the first report to
+  // the end of the call. The server ends the call when it stops. For a caller on the host with a
+  // bad device name, the code is `invalid_argument`. The server ignores each other value that it
+  // cannot use, and takes the rest of the report.
+  rpc ReportPresence(stream ReportPresenceRequest) returns (ReportPresenceResponse);
 }
 
 // The calls that write a layout or choose one. They need the scope `play`.
@@ -156,12 +167,17 @@ service DeviceService {
   // nothing.
   rpc AnswerPairing(AnswerPairingRequest) returns (AnswerPairingResponse);
 
-  // Names each paired device, in the order of the names.
+  // Names each paired device and each record of a client on the host, in the order of the names.
+  // For equal names, the paired device comes first.
   rpc ListDevices(ListDevicesRequest) returns (ListDevicesResponse);
 
   // Removes a paired device and ends its connections. If no device has the name, the answer is
   // `not_found`.
   rpc RevokeDevice(RevokeDeviceRequest) returns (RevokeDeviceResponse);
+
+  // Removes the presence records of clients on the host. The server keeps the record of an
+  // attached client, and it changes no paired device. What the person saw stays.
+  rpc ForgetDevices(ForgetDevicesRequest) returns (ForgetDevicesResponse);
 }
 
 // `from_seq` is the first sequence number that the client wants. 0 and 1
@@ -387,6 +403,17 @@ message GetClientConfigResponse {
   string layout_version = 18;
   // The saves of the layout `layout_name` that the server keeps, the oldest first.
   repeated LayoutStep layout_steps = 19;
+  // When a line on the screen of the client counts as seen.
+  SeenRules seen = 20;
+}
+
+// The table `[seen]` of a client: when a line on its screen counts as seen.
+message SeenRules {
+  // How many minutes after its last use the client still counts a line, from 0 to 1440. With 0,
+  // the time does not count.
+  uint32 idle_minutes = 1;
+  // Whether a line counts only while the window of the client has the focus.
+  bool terminal_focus = 2;
 }
 
 // A block id that a save changed to another one.
@@ -846,14 +873,26 @@ message ListDevicesResponse {
   repeated Device devices = 1;
 }
 
+// A paired device, or the record of a client on the host.
 message Device {
+  reserved 4;
+  reserved "connected";
   string name = 1;
+  // `DEVICE_SCOPE_OWNER` for a client on the host.
   DeviceScope scope = 2;
-  // The time of the pairing, in milliseconds since the Unix epoch.
+  // The time of the pairing, in milliseconds since the Unix epoch. 0 for a client on the host.
   int64 paired_ms = 3;
-  bool connected = 4;
-  // The SHA-256 of the public key of the device, in hex.
+  // The SHA-256 of the public key of the device, in hex. Empty for a client on the host.
   string key_hash = 5;
+  // Whether this is a client on the host, which is no paired device.
+  bool on_host = 6;
+  // Whether a client of the device reports now.
+  bool attached = 7;
+  // The time of the last use, in milliseconds since the Unix epoch. None for a paired device that
+  // never attached.
+  optional int64 last_used_ms = 8;
+  // The current world of the client that was used last.
+  optional string current_world = 9;
 }
 
 message RevokeDeviceRequest {
@@ -861,6 +900,70 @@ message RevokeDeviceRequest {
 }
 
 message RevokeDeviceResponse {}
+
+message ForgetDevicesRequest {
+  // The exact device names of the records. The server ignores a name with no record.
+  repeated string names = 1;
+}
+
+message ForgetDevicesResponse {
+  // The names whose records are gone, in the order of the request.
+  repeated string forgotten = 1;
+  // The names whose records stay, because a client is attached.
+  repeated string attached = 2;
+}
+
+message WatchPresenceRequest {}
+
+message WatchPresenceResponse {
+  // The id of the journal that the numbers of the positions belong to.
+  string journal_id = 1;
+  // The positions of this message are all positions of the person, so the reader drops each one
+  // that it had.
+  bool whole = 2;
+  // Each record with a name, in the order of the names. A reader drops a record that is missing
+  // here. The records of the paired devices are missing while the server cannot read their file.
+  repeated PresenceRecord records = 3;
+  // The read positions of the person that changed since the message before.
+  repeated ReadPosition positions = 4;
+}
+
+// What the server keeps about the use of one device.
+message PresenceRecord {
+  string name = 1;
+  // Whether this is a paired device. A client on the host is none.
+  bool paired = 2;
+  // Whether a client of the device reports now.
+  bool attached = 3;
+  // The time of the last use, in milliseconds since the Unix epoch.
+  int64 last_used_ms = 4;
+  // The current world of the client that was used last.
+  optional string current_world = 5;
+}
+
+// The person saw each event of one stream of one world up to the event `seq`.
+message ReadPosition {
+  string world = 1;
+  string stream = 2;
+  uint64 seq = 3;
+}
+
+message ReportPresenceRequest {
+  // The device name of a client on the host. The server reads it in the first report only. It
+  // ignores the name for a paired device, which its connection identifies.
+  string device = 1;
+  // The id of the journal that the numbers of `positions` belong to.
+  string journal_id = 2;
+  // How long ago a person used the client, in milliseconds.
+  uint64 used_ago_ms = 3;
+  // The current world of the client.
+  optional string current_world = 4;
+  // The read positions that changed since the report before. The first report of a call, and the
+  // first one with another journal id, holds each position that the client knows.
+  repeated ReadPosition positions = 5;
+}
+
+message ReportPresenceResponse {}
 
 // Without `force`, a server with a world that is not disconnected refuses the request.
 message StopServerRequest {

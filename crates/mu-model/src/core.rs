@@ -32,7 +32,7 @@ pub struct Core {
 pub(crate) struct Shared {
     state: Mutex<State>,
     /// The time, in milliseconds since the Unix epoch.
-    clock: fn() -> i64,
+    pub(crate) clock: fn() -> i64,
     /// Wakes the driver after each call that can give it work.
     pub(crate) wake: Notify,
 }
@@ -221,6 +221,33 @@ impl Core {
     #[must_use]
     pub fn take_returned(&self, held: Vec<Held>) -> Vec<Returned> {
         self.act(|state| state.take_returned(held))
+    }
+
+    /// Takes the panes that the client drew last and that show their newest row. A pane that is
+    /// scrolled back, or that is behind another one, is not one of them. While the rules of the
+    /// configuration allow it, each line of these panes counts as seen, except in a tab of persons.
+    /// The client calls this after each change of the list.
+    pub fn shows(&self, panes: Vec<PaneId>) {
+        self.act(|state| {
+            state.sight.show(panes);
+            state.look(None);
+        });
+    }
+
+    /// Takes whether the window of the client has the focus. Until the first call, it has it.
+    pub fn window_focus(&self, has: bool) {
+        self.act(|state| {
+            state.sight.focus_window(has);
+            state.look(None);
+        });
+    }
+
+    /// Says that the person uses the client now, such as with a key.
+    pub fn used(&self) {
+        self.act(|state| {
+            state.sight.note_use(state.now);
+            state.look(None);
+        });
     }
 
     /// Says that this client draws pictures. From then on, each picture that a line names gets a

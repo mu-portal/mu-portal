@@ -357,10 +357,10 @@
     },
     {
       "id": "presence",
-      "type": "database",
+      "type": "backend",
       "icon": "backend",
       "label": "Presence",
-      "sublabel": "focus, read cursors",
+      "sublabel": "last use, positions",
       "pos": [
         1408,
         476
@@ -664,7 +664,7 @@
       "id": "presence-alerts",
       "from": "presence",
       "to": "alerts",
-      "label": "no surface in focus",
+      "label": "no surface in use",
       "variant": "dashed"
     },
     {
@@ -719,7 +719,7 @@
         "Tailnet: built as a spike, planned in the server.",
         "Pairing: built, with one post-quantum key per device.",
         "iroh is built. Direct TLS comes next, and then the tailnet.",
-        "The verb mu pair is built, and mu presence is planned."
+        "Presence: built. The verb mu device list shows it."
       ]
     }
   ]

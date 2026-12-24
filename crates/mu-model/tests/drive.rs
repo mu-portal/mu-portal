@@ -1,15 +1,21 @@
-//! The driver of a core, with a server that never answers.
+//! The driver of a core, with a server that never answers or a server of the test.
 
 use std::cell::OnceCell;
 use std::future::pending;
 use std::sync::{Arc, Mutex, OnceLock, mpsc as blocking};
+use std::time::Duration;
 
 use futures::future::BoxFuture;
+use mu_client::fake::{FakeServer, Talk};
 use mu_client::{ApiStream, ApiTransport, OpenError, PortalClient};
 use mu_config::Kind;
 use mu_model::{
-    Call, Change, Changed, Command, Core, Level, Listener, Panic, SendMode, Sent, Setup, StatePart,
-    core, drive,
+    Call, Change, Changed, Command, Core, Level, Listener, PaneKey, Panic, SendMode, Sent, Setup,
+    StatePart, core, drive,
+};
+use mu_proto::__buffa::oneof::subscribe_response::Message;
+use mu_proto::{
+    Hello, ReadPosition, ReportPresenceRequest, SubscribeResponse, WatchPresenceResponse,
 };
 use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
@@ -17,7 +23,7 @@ use tokio::time::Instant;
 use tracing::span::{Attributes, Id};
 use tracing_subscriber::layer::{Context, Layer, SubscriberExt as _};
 
-use support::{ARIA, BRYN, notice, reply};
+use support::{ARIA, BRYN, JOURNAL, game_line, notice, reply};
 
 mod support;
 
@@ -57,8 +63,17 @@ fn started(
     setup: Setup,
     listener: impl Fn(Change) + Send + Sync + 'static,
 ) -> (Core, JoinHandle<Panic>) {
+    started_with(Silent, setup, listener)
+}
+
+/// Starts the driver of the core of `setup` with `listener` against the server of `transport`.
+fn started_with(
+    transport: impl ApiTransport,
+    setup: Setup,
+    listener: impl Fn(Change) + Send + Sync + 'static,
+) -> (Core, JoinHandle<Panic>) {
     let (core, port) = core(setup);
-    let client = PortalClient::over(Silent);
+    let client = PortalClient::over(transport);
     let driver = tokio::spawn(drive(port, client, Arc::new(Run(listener))));
     (core, driver)
 }
@@ -185,4 +200,113 @@ async fn a_panic_of_a_call_ends_the_drive() {
     run(&core, Command::ListWorlds);
     let panic = driver.await.expect("the end of the driver");
     assert_eq!(panic.to_string(), "the list call panicked");
+}
+
+/// A core against a [`FakeServer`], and the side of the test of its talk.
+struct Talking {
+    core: Core,
+    presence: mpsc::UnboundedSender<WatchPresenceResponse>,
+    reports: mpsc::UnboundedReceiver<ReportPresenceRequest>,
+    /// The stream of the events stays open while this lives.
+    _events: mpsc::UnboundedSender<SubscribeResponse>,
+}
+
+/// A core whose server has one line of each world, where the main pane of `alpha/aria` is visible,
+/// and ends each call of the reports as `report_ends` says. It waits until both lines came.
+async fn talking(report_ends: Vec<&'static str>) -> Talking {
+    let (events, heard_events) = mpsc::unbounded_channel();
+    let (presence, heard_presence) = mpsc::unbounded_channel();
+    let (sent_reports, reports) = mpsc::unbounded_channel();
+    let hello = Message::Hello(Box::new(Hello {
+        journal_id: JOURNAL.to_owned(),
+        first_seq: 1,
+        last_seq: 0,
+        ..Default::default()
+    }));
+    let lines = [game_line(ARIA, 1, "a"), game_line(BRYN, 2, "b")];
+    let lines = lines.map(|line| Message::Event(Box::new(line)));
+    for message in std::iter::once(hello).chain(lines) {
+        let message = SubscribeResponse {
+            message: Some(message),
+            ..Default::default()
+        };
+        events.send(message).expect("the server");
+    }
+    let server = FakeServer::new(Talk {
+        events: heard_events,
+        presence: heard_presence,
+        report_ends,
+        reports: sent_reports,
+    });
+    let (woke, mut wakes) = mpsc::unbounded_channel();
+    let setup = Setup {
+        clock: tokio_ms,
+        ..setup()
+    };
+    let (core, _) = started_with(server, setup, move |_| {
+        let _ = woke.send(());
+    });
+    while !has_mark(&core, BRYN) {
+        wakes.recv().await.expect("a change");
+    }
+    let main = core.snapshot().pane(&PaneKey::main(Some(ARIA)));
+    core.shows(vec![main.expect("the main pane")]);
+    Talking {
+        core,
+        presence,
+        reports,
+        _events: events,
+    }
+}
+
+fn has_mark(core: &Core, world: &str) -> bool {
+    let worlds = core.snapshot().worlds;
+    worlds.iter().any(|each| each.id == world && each.unseen)
+}
+
+/// The positions of `report`: the world and the number.
+fn positions(report: &ReportPresenceRequest) -> Vec<(&str, u64)> {
+    let each = report.positions.iter();
+    each.map(|position| (position.world.as_str(), position.seq))
+        .collect()
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_core_goes_on_after_a_refusal() {
+    let mut server = talking(vec!["permission_denied"]).await;
+    server.reports.recv().await.expect("the first report");
+    tokio::time::sleep(Duration::from_secs(60)).await;
+    assert!(server.reports.is_empty());
+    assert_eq!(server.core.snapshot().alert, None);
+    assert!(has_mark(&server.core, BRYN));
+    server
+        .presence
+        .send(WatchPresenceResponse {
+            journal_id: JOURNAL.to_owned(),
+            whole: true,
+            positions: vec![ReadPosition {
+                world: BRYN.to_owned(),
+                stream: "main".to_owned(),
+                seq: 2,
+                ..Default::default()
+            }],
+            ..Default::default()
+        })
+        .expect("the server");
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    assert!(!has_mark(&server.core, BRYN));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_core_reports_again_after_a_loss() {
+    let mut server = talking(vec!["unavailable", "unavailable"]).await;
+    let mut last = None;
+    for _ in 0..3 {
+        last = server.reports.recv().await;
+    }
+    let last = last.expect("the third call");
+    assert_eq!(
+        (last.device.as_str(), positions(&last)),
+        ("laptop", vec![(ARIA, 1)])
+    );
 }

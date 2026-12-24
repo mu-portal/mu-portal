@@ -7,8 +7,9 @@ use std::time::Duration;
 
 use mu_model::CAPACITY;
 use mu_tui::probe::{Outcome, PENDING_MAX};
+use mu_tui::screen::Restore;
 use mu_tui::width::Profile;
-use mu_tui::{LOADING_FRAME, Level, Position, needs_frame, view};
+use mu_tui::{LOADING_FRAME, Level, Pending, Position, needs_frame, view};
 use ratatui::Terminal;
 use ratatui::backend::TestBackend;
 use ratatui::buffer::CellDiffOption;
@@ -32,8 +33,8 @@ fn timeless() -> Client {
 }
 
 use support::{
-    Client, ControlError, Effect, LayoutError, Msg, Timer, block, block_rows, game_line, numbered,
-    press, reset_to, run_command, start, type_text, update, update_at, world_of,
+    Client, ControlError, Effect, LayoutError, Msg, Recorder, Timer, block, block_rows, game_line,
+    numbered, press, reset_to, run_command, start, type_text, update, update_at, world_of,
 };
 
 mod support;
@@ -5917,4 +5918,167 @@ fn a_click_on_a_tab_after_a_wide_name() {
         mouse(&mut model, kind, column, top - 1);
     }
     assert_eq!(title_row(&mut model, "pages"), "[pages] | all José [Bob]");
+}
+
+#[test]
+fn a_focus_event_is_a_use() {
+    let mut model = model();
+    let mut used_at = |now, event| {
+        update_at(&mut model, now, Msg::Terminal(event));
+        model.port.presence().used_ms
+    };
+    let press = MouseEvent {
+        kind: MouseEventKind::Down(MouseButton::Left),
+        column: 0,
+        row: 0,
+        modifiers: Modifiers::NONE,
+    };
+    assert_eq!(used_at(1_000, TermEvent::FocusIn), 1_000);
+    assert_eq!(used_at(2_000, TermEvent::Key(KeyCode::Up.into())), 2_000);
+    assert_eq!(used_at(3_000, TermEvent::Mouse(press)), 3_000);
+    assert_eq!(used_at(4_000, TermEvent::Paste("a".to_owned())), 4_000);
+    // A person who leaves the window does not use it.
+    assert_eq!(used_at(5_000, TermEvent::FocusOut), 4_000);
+}
+
+#[test]
+fn an_answer_of_the_terminal_is_no_use() {
+    let mut model = model();
+    probe(&mut model, &incomplete());
+    update_at(&mut model, 1_000, ctrl_c());
+    update_at(&mut model, 2_000, Msg::Clock(2_000));
+    feed(&mut model, b"\x1b_Gi=256;ENOMEM:no space\x1b\\");
+    let after_answer = model.port.presence().used_ms;
+    type_text(&mut model, "a");
+    assert_eq!(
+        (after_answer, model.port.presence().used_ms),
+        (1_000, 2_000)
+    );
+}
+
+/// A client on a terminal of 40 by 12, and the number of the last event that it got.
+struct Watched {
+    model: Client,
+    terminal: Terminal<Recorder>,
+    seq: u64,
+}
+
+impl Watched {
+    /// A client with the layout of `lines`, after the load of an empty journal.
+    fn new(lines: &[&str]) -> Self {
+        let mut model = model();
+        with_layouts(&mut model, lines, &[]);
+        update(&mut model, Msg::Client(reset_to(0, 0)));
+        let terminal = Terminal::new(Recorder::new(40, 12)).expect("a terminal");
+        let mut watched = Self {
+            model,
+            terminal,
+            seq: 0,
+        };
+        watched.frame();
+        watched
+    }
+
+    /// Draws a frame as the loop does.
+    fn frame(&mut self) {
+        let mut pending = Pending {
+            frame: true,
+            ..Pending::default()
+        };
+        let restore = Restore::default();
+        let settled = pending.settle(&mut self.terminal, &mut self.model, &|| 0, &restore);
+        assert!(settled.expect("a frame").is_some());
+    }
+
+    /// A line of `alpha/aria` in `streams`, and the frame after it.
+    fn line(&mut self, streams: &[&str]) {
+        self.seq += 1;
+        let ClientEvent::Event(event) = support::game_event("alpha/aria", "a", streams) else {
+            unreachable!("a game event is an event");
+        };
+        let seq = self.seq;
+        let event = ClientEvent::Event(Event { seq, ..event });
+        update(&mut self.model, Msg::Client(event));
+        self.frame();
+    }
+
+    fn press(&mut self, code: KeyCode, modifiers: Modifiers) {
+        press(&mut self.model, code, modifiers);
+        self.frame();
+    }
+
+    fn run(&mut self, command: &str) {
+        run_command(&mut self.model, command);
+        self.frame();
+    }
+
+    /// The position of `stream` of `alpha/aria`.
+    fn position(&self, stream: &str) -> Option<u64> {
+        let key = ("alpha/aria".to_owned(), stream.to_owned());
+        self.model.port.presence().positions.get(&key).copied()
+    }
+}
+
+#[test]
+fn the_drawn_panes_at_their_newest_row() {
+    let mut client = Watched::new(&["output", "editor below main"]);
+    for _ in 0..30 {
+        client.line(&["main"]);
+    }
+    assert_eq!(client.position("main"), Some(30));
+    client.press(KeyCode::PageUp, Modifiers::NONE);
+    client.line(&["main"]);
+    assert_eq!(client.position("main"), Some(30));
+    // With the new line, the newest row is more than one page down.
+    for _ in 0..2 {
+        client.press(KeyCode::PageDown, Modifiers::NONE);
+    }
+    assert_eq!(client.position("main"), Some(31));
+}
+
+#[test]
+fn a_pane_under_the_search_view() {
+    let mut client = Watched::new(&["output", "editor below main"]);
+    client.line(&["main"]);
+    client.run("/search-open a");
+    client.line(&["main"]);
+    assert_eq!(client.position("main"), Some(1));
+    client.press(KeyCode::Escape, Modifiers::NONE);
+    assert_eq!(client.position("main"), Some(2));
+}
+
+#[test]
+fn a_pane_beside_the_search_view() {
+    let mut client = Watched::new(&[
+        "output",
+        "editor below main",
+        "output as chat below editor, 50%",
+        "[outputs.chat]",
+        r#"show = ["chat"]"#,
+    ]);
+    client.run("/search-open a");
+    client.line(&["main"]);
+    client.line(&["chat"]);
+    let positions = (client.position("main"), client.position("chat"));
+    // The search view has no room above the editor, so it covers the pane of chat.
+    assert_eq!(positions, (Some(1), None));
+}
+
+#[test]
+fn a_pane_that_no_frame_draws() {
+    let mut client = Watched::new(&[
+        "output",
+        "output as chat with main",
+        "editor below main",
+        "[outputs.chat]",
+        r#"show = ["chat"]"#,
+    ]);
+    client.line(&["main"]);
+    client.line(&["chat"]);
+    let positions = |client: &Watched| (client.position("main"), client.position("chat"));
+    assert_eq!(positions(&client), (Some(1), None));
+    client.run("/pane-next");
+    client.line(&["main"]);
+    // Nobody saw the line 3 of main, so the position is the number before it.
+    assert_eq!(positions(&client), (Some(2), Some(2)));
 }

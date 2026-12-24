@@ -146,6 +146,9 @@ impl Store {
     /// old game. The world then enters `portal` as an added world does. `is_from_device` says that
     /// the caller is on another machine.
     ///
+    /// `renamed` runs after the journal took the new id and before the world enters `portal`. So
+    /// what it moves is there before the first event of the world with the new id.
+    ///
     /// The lock, the writes and the apply run in a task of their own, as [`Store::apply`] does.
     ///
     /// # Errors
@@ -164,6 +167,7 @@ impl Store {
         secrets: Arc<SecretRouter>,
         (old, new): (WorldId, WorldId),
         is_from_device: bool,
+        renamed: impl FnOnce() + Send + 'static,
     ) -> Result<WorldRenamed, WriteError> {
         let store = Arc::clone(self);
         let shown = old.clone();
@@ -190,6 +194,7 @@ impl Store {
                     return Err(stopped(&old, step, &reason, &left));
                 }
             };
+            renamed();
             applied.remove(&old);
             store
                 .leaving

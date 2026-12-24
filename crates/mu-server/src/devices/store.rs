@@ -35,6 +35,7 @@ CREATE TABLE IF NOT EXISTS devices (
 const KIND: Kind = Kind {
     application_id: 0x6d75_6476,
     migrations: &[M::up(FORMAT_1)],
+    busy_time: private_file::BUSY_TIME,
 };
 
 /// The columns of a device, in the order of [`DeviceFile::device_of`].

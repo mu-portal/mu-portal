@@ -1,11 +1,12 @@
 //! The devices on other machines, over real iroh endpoints on this machine and with no relay.
 
+mod support;
+
 use std::io;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::task::{Context, Poll};
-use std::time::Duration;
 
 use connectrpc::ErrorCode;
 use connectrpc::client::{ClientConfig, Http2Connection, SharedHttp2Connection};
@@ -38,15 +39,9 @@ use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _, Join};
 use tokio::sync::{Notify, mpsc, oneshot, watch};
 use tokio::task::JoinHandle;
 
-/// How long a test waits for a step of the server.
-const BOUND: Duration = Duration::from_secs(30);
+use support::{Log, Reader, Reporter, bounded, holds, position};
 
 type IrohStream = DeviceStream<Join<RecvStream, SendStream>>;
-
-async fn bounded<T>(what: &str, step: impl Future<Output = T>) -> T {
-    let answer = tokio::time::timeout(BOUND, step).await;
-    answer.unwrap_or_else(|_| panic!("waited too long: {what}"))
-}
 
 /// A server before its start, in directories of the test.
 struct Setup {
@@ -115,7 +110,7 @@ impl Setup {
             })
         });
         let config = self.dir.path().join("config");
-        std::fs::create_dir(&config).unwrap();
+        std::fs::create_dir_all(&config).unwrap();
         let mut devices = Devices::new(
             Some(self.file()),
             Some(self.relays.clone()),
@@ -608,64 +603,6 @@ async fn a_silent_connection_delays_nobody() {
     server.the_socket_answers().await;
 }
 
-/// The log of the server on the thread of the test.
-#[derive(Clone, Default)]
-struct Log(Arc<Mutex<Vec<u8>>>);
-
-impl io::Write for Log {
-    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
-        io::Write::write(&mut *self.0.lock().unwrap(), bytes)
-    }
-
-    fn flush(&mut self) -> io::Result<()> {
-        Ok(())
-    }
-}
-
-impl Log {
-    fn capture(&self) -> tracing::subscriber::DefaultGuard {
-        let writer = self.clone();
-        let subscriber = tracing_subscriber::fmt()
-            .with_writer(move || writer.clone())
-            .with_ansi(false)
-            .finish();
-        tracing::subscriber::set_default(subscriber)
-    }
-
-    fn text(&self) -> String {
-        String::from_utf8(self.0.lock().unwrap().clone()).unwrap()
-    }
-
-    /// Waits for a line that holds `part`.
-    async fn wait(&self, part: &str) {
-        self.wait_for(1, part).await;
-    }
-
-    /// Waits for `count` lines that hold `part`.
-    async fn wait_for(&self, count: usize, part: &str) {
-        let line = async {
-            while self.count(part) < count {
-                tokio::task::yield_now().await;
-            }
-        };
-        bounded(part, line).await;
-    }
-
-    fn count(&self, part: &str) -> usize {
-        self.text()
-            .lines()
-            .filter(|line| line.contains(part))
-            .count()
-    }
-
-    /// The word after the last `part`.
-    fn last(&self, part: &str) -> String {
-        let text = self.text();
-        let (_, end) = text.rsplit_once(part).unwrap();
-        end.split_whitespace().next().unwrap().to_owned()
-    }
-}
-
 #[tokio::test]
 async fn a_failed_bind_is_tried_again() {
     let log = Log::default();
@@ -838,16 +775,19 @@ async fn an_accepted_server_name_is_in_each_later_link() {
     assert_eq!(link.name.as_str(), "brave-otter");
 }
 
-#[tokio::test]
-async fn a_call_after_the_yes() {
-    let server = Setup::new().start();
-    let (link, mut pairing) = server.pair().await;
-    let key = PrivateKey::generate().unwrap();
-    let mut stream = server.dial(&key, Protocol::Pairing).await;
+/// Pairs the device with `key` as `name` up to the end of `pairing`, and gives its connection.
+async fn pair_as(
+    server: &Server,
+    link: Link,
+    pairing: &mut PairingStream,
+    key: &PrivateKey,
+    name: &str,
+) -> Dialed {
+    let mut stream = server.dial(key, Protocol::Pairing).await;
     let device = stream.stream.as_mut().unwrap();
     let join = FromDevice::Join {
         token: link.token,
-        name: "laptop".to_owned(),
+        name: name.to_owned(),
     };
     message::write(device, &join).await.unwrap();
     let Ok(FromServer::Commit { hash }) = bounded("the hash", message::read(device)).await else {
@@ -871,6 +811,16 @@ async fn a_call_after_the_yes() {
         panic!("the pairing did not end");
     };
     assert_eq!(end.outcome.as_known(), Some(proto::PairingOutcome::Paired));
+    stream
+}
+
+#[tokio::test]
+async fn a_call_after_the_yes() {
+    let server = Setup::new().start();
+    let (link, mut pairing) = server.pair().await;
+    let key = PrivateKey::generate().unwrap();
+    let mut stream = pair_as(&server, link, &mut pairing, &key, "laptop").await;
+    let device = stream.stream.as_mut().unwrap();
 
     assert_eq!(http2_answer(device).await, b"");
     server.connect(&key).await;
@@ -966,4 +916,195 @@ async fn the_metric_of_a_refused_pairing() {
     let count = "mu.pairing.outcome=\"refused\" monotonic_counter.mu.pairings=1";
     assert_eq!(log.count(count), 1);
     assert_eq!(log.count("monotonic_counter.mu.pairings"), 1);
+}
+
+/// Adds the world `alpha/aria` to the configuration of `setup`.
+fn with_world(setup: &Setup) {
+    let config = setup.dir.path().join("config");
+    std::fs::create_dir_all(config.join("games")).unwrap();
+    std::fs::create_dir_all(config.join("characters/alpha")).unwrap();
+    let game = "extends = \"tinymux\"\nhost = \"127.0.0.1\"\nport = 9\n";
+    std::fs::write(config.join("games/alpha.toml"), game).unwrap();
+    let world = config.join("characters/alpha/aria.toml");
+    std::fs::write(world, "autoconnect = false\n").unwrap();
+}
+
+/// A report as `device`, with the position 10 of the stream `main` of `alpha/aria`.
+fn a_report(server: &Server, device: &str) -> proto::ReportPresenceRequest {
+    proto::ReportPresenceRequest {
+        device: device.to_owned(),
+        journal_id: server.setup.journal.journal_id().to_string(),
+        current_world: Some("alpha/aria".to_owned()),
+        positions: vec![position("alpha/aria", "main", 10)],
+        ..Default::default()
+    }
+}
+
+impl Server {
+    /// Reads the presence over the Unix socket.
+    async fn watch(&self) -> Reader {
+        Reader::open(&self.host(proto::ViewServiceClient::new)).await
+    }
+
+    /// Reports as the client `device` on the host.
+    fn report(&self, device: &str) -> Reporter {
+        let play = self.host(proto::PlayServiceClient::new);
+        Reporter::open(play, a_report(self, device))
+    }
+}
+
+impl Paired {
+    /// Reports over iroh with the device name `device`.
+    fn report(&self, server: &Server, device: &str) -> Reporter {
+        let play = self.client(proto::PlayServiceClient::new);
+        Reporter::open(play, a_report(server, device))
+    }
+}
+
+/// A server with the world `alpha/aria`, 50 events and the paired device `laptop`.
+fn with_laptop(scope: Scope) -> (Server, PrivateKey) {
+    let setup = Setup::new();
+    with_world(&setup);
+    let laptop = setup.paired("laptop", scope);
+    let server = setup.start();
+    for _ in 0..50 {
+        server.record("a line");
+    }
+    (server, laptop)
+}
+
+#[tokio::test]
+async fn a_paired_device_cannot_name_another_one() {
+    let (server, laptop) = with_laptop(Scope::Play);
+    let device = server.connect(&laptop).await;
+    let _client = device.report(&server, "desk");
+    let mut reader = server.watch().await;
+    let is_there = |message: &proto::WatchPresenceResponse| holds(message, "laptop", true);
+    reader.until(is_there).await;
+    let message = server.watch().await.next().await;
+    assert_eq!(message.records.len(), 1);
+    assert!(message.records[0].paired);
+}
+
+#[tokio::test]
+async fn one_name_on_the_host_and_on_a_device() {
+    let (server, laptop) = with_laptop(Scope::Play);
+    let device = server.connect(&laptop).await;
+    let _paired = device.report(&server, "laptop");
+    let _host = server.report("laptop");
+    let mut reader = server.watch().await;
+    reader.until(|message| message.records.len() == 2).await;
+    let records = server.watch().await.next().await.records;
+    let shown: Vec<_> = records
+        .iter()
+        .map(|record| (record.name.as_str(), record.paired, record.attached))
+        .collect();
+    assert_eq!(shown, [("laptop", true, true), ("laptop", false, true)]);
+}
+
+#[tokio::test]
+async fn a_pairing_with_a_new_name_keeps_the_record() {
+    let (server, laptop) = with_laptop(Scope::Play);
+    let device = server.connect(&laptop).await;
+    let client = device.report(&server, "laptop");
+    let mut reader = server.watch().await;
+    reader.until(|message| holds(message, "laptop", true)).await;
+    client.leave().await.unwrap();
+    let (link, mut pairing) = server.pair().await;
+    pair_as(&server, link, &mut pairing, &laptop, "tablet").await;
+    let records = server.watch().await.next().await.records;
+    let shown: Vec<_> = records
+        .iter()
+        .map(|record| (record.name.as_str(), record.current_world.as_deref()))
+        .collect();
+    assert_eq!(shown, [("tablet", Some("alpha/aria"))]);
+}
+
+#[tokio::test]
+async fn a_new_name_reaches_an_open_reader() {
+    let (server, laptop) = with_laptop(Scope::Play);
+    let device = server.connect(&laptop).await;
+    let client = device.report(&server, "laptop");
+    let mut reader = server.watch().await;
+    reader.until(|message| holds(message, "laptop", true)).await;
+    client.leave().await.unwrap();
+    reader
+        .until(|message| holds(message, "laptop", false))
+        .await;
+    let (link, mut pairing) = server.pair().await;
+    pair_as(&server, link, &mut pairing, &laptop, "tablet").await;
+    reader
+        .until(|message| holds(message, "tablet", false))
+        .await;
+}
+
+#[tokio::test]
+async fn a_device_with_the_scope_read_reports_nothing() {
+    let (server, laptop) = with_laptop(Scope::Read);
+    let _desk = server.report("desk");
+    let mut host = server.watch().await;
+    host.until(|message| holds(message, "desk", true)).await;
+    let device = server.connect(&laptop).await;
+    let mut reader = Reader::open(&device.client(proto::ViewServiceClient::new)).await;
+    let first = reader.next().await;
+    assert!(holds(&first, "desk", true));
+    assert_eq!(first.positions, [position("alpha/aria", "main", 10)]);
+    let refused = bounded("the refusal", device.report(&server, "laptop").call).await;
+    let (code, _) = refused.unwrap().unwrap_err();
+    assert_eq!(code, ErrorCode::PermissionDenied);
+    let message = server.watch().await.next().await;
+    assert_eq!(message.positions, [position("alpha/aria", "main", 10)]);
+    assert_eq!(message.records.len(), 1);
+}
+
+/// Stores the device `laptop` with `key` again, so a record that a revoke left has a name.
+fn pair_again(server: &Server, key: &PrivateKey) {
+    let device = Device {
+        name: DeviceName::new("laptop").unwrap(),
+        key: key.public().clone(),
+        scope: Scope::Play,
+        paired_ms: 2,
+    };
+    let file = DeviceFile::open(&server.setup.file()).unwrap().unwrap();
+    file.put(&device).unwrap();
+}
+
+fn a_revoke() -> proto::RevokeDeviceRequest {
+    proto::RevokeDeviceRequest {
+        name: "laptop".to_owned(),
+        ..Default::default()
+    }
+}
+
+#[tokio::test]
+async fn a_revoke_removes_the_record() {
+    let (server, laptop) = with_laptop(Scope::Play);
+    let device = server.connect(&laptop).await;
+    let client = device.report(&server, "laptop");
+    let mut reader = server.watch().await;
+    reader.until(|message| holds(message, "laptop", true)).await;
+    // The reports go on until the connection ends.
+    let report = a_report(&server, "laptop");
+    let first = proto::ReportPresenceRequest {
+        positions: Vec::new(),
+        ..report.clone()
+    };
+    let play = device.client(proto::PlayServiceClient::new);
+    let reports = tokio::spawn(async move {
+        while client.reports.send(report.clone()).is_ok() {
+            drop(Reporter::open(play.clone(), first.clone()));
+            tokio::task::yield_now().await;
+        }
+    });
+    let host = server.host(proto::DeviceServiceClient::new);
+    bounded("the revoke", host.revoke_device(a_revoke()))
+        .await
+        .unwrap();
+    assert_eq!(closed(&device.connection).await, Some(Close::NotAccepted));
+    bounded("the end of the reports", reports).await.unwrap();
+
+    pair_again(&server, &laptop);
+    let message = server.watch().await.next().await;
+    assert_eq!(message.records, []);
+    assert_eq!(message.positions, [position("alpha/aria", "main", 10)]);
 }

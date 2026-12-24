@@ -431,7 +431,8 @@ pub struct ReturnedFor {
 pub struct WorldInfo {
     /// The id, such as `alpha/aria`.
     pub id: String,
-    /// Whether the world has news that came while it was not the current world.
+    /// Whether the world has news since its last visit that the person saw on no client, or a text
+    /// that came back. The current world never has it.
     pub unseen: bool,
     /// Whether the world is connected.
     pub state: WorldStatus,

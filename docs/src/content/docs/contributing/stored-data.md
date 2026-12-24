@@ -5,11 +5,11 @@ sidebar:
   order: 9
 ---
 
-This page states the rules for the data that mu keeps between two runs. Stored data is the event journal, the configuration files, the secret items that the server makes, the file of the pictures, and the two files of the [pairing](/decisions/pairing/): the device file of the server and the pairing file of a device.
+This page states the rules for the data that mu keeps between two runs. Stored data is the event journal, the configuration files, the secret items that the server makes, the file of the pictures, the file of the [presence](/decisions/presence/), and the two files of the [pairing](/decisions/pairing/): the device file of the server and the pairing file of a device.
 
 ## Who writes stored data
 
-In mu, only the server writes the configuration files, the secret items, the file of the pictures and its device file. A client and a verb ask the server through the API, and the server writes. A person can still edit a configuration file by hand. The decision [Configuration ownership](/decisions/configuration-ownership/) gives the reason.
+In mu, only the server writes the configuration files, the secret items, the file of the pictures, the presence file and its device file. A client and a verb ask the server through the API, and the server writes. A person can still edit a configuration file by hand. The decision [Configuration ownership](/decisions/configuration-ownership/) gives the reason.
 
 The pairing file is the one exception, because it belongs to the device and not to the server. `mu join` and `mu leave` write it on the machine of the device. Each client also writes the current addresses of its server into it.
 
@@ -73,6 +73,16 @@ To change the schema, add one migration to the end of the list. The first format
 Both files hold private keys, so they have stricter rules than the other files. The module `private_file` of `mu-identity` opens them. It makes a new file with the mode 0600. It refuses a symbolic link, a file of another user and a file that the group or others can read.
 
 `mu` never replaces a file that it cannot read, because the keys in it cannot come back. The server then logs one warning that names the device file, takes no device and leaves the bytes as they are. It still serves its worlds and its Unix socket.
+
+### The presence file
+
+The presence file is `<journal>.presence`, beside the journal. It holds the presence record of each device, the read positions, and the id of the journal that the positions belong to. It is a SQLite file in format 1. The crate `rusqlite_migration` runs the list in `crates/mu-server/src/presence/store.rs`, and `user_version` holds the format. To change the schema, add one migration to the end of the list. A test opens a file of format 1.
+
+The module `private_file` opens this file too, with the same rules for its mode and its owner. The file holds no key, but it shows when and where a person plays.
+
+The server never replaces a presence file that it cannot read, because a read position does not come back. It logs one warning that names the file, leaves the bytes as they are, and keeps the presence of this run in memory.
+
+If the journal has another id than the file, the server drops the positions and keeps the records. It also drops each position after the last event of the journal, for the case of an older copy of the journal.
 
 ### The configuration files
 

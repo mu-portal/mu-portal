@@ -72,7 +72,7 @@ The server keeps no state about a client. So no client knows what the person saw
 - A client sends at most one report each second. If only the time of the last use changed, it waits 10 seconds.
 - The server keeps the positions of at most 256 streams for each world.
 - The segment `idle` of the statusline does not change. It is the time since the last send.
-- Untested: two real machines, the focus report of a real terminal, and tmux. The tests attach a paired client over iroh and a client on the Unix socket, both on one machine, and they send the bytes of a focus report.
+- Tried by hand only: two real machines and the focus report of Rex. Untested: tmux. The tests attach a paired client over iroh and a client on the Unix socket, both on one machine, and they send the bytes of a focus report.
 
 ## Not in this change
 

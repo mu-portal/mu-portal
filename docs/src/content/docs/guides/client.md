@@ -7,7 +7,7 @@ sidebar:
 
 This guide shows how `mu client` finds its server and how long it waits for it. It also shows how to change the keys, the echo line and the tab label of the client, and when the client shows pictures. The guide [Layouts](/guides/layouts/) shows how to change the screen. The echo line is the row that shows each text that you send, after `> `.
 
-The server owns the configuration. The client reads no configuration file. It gets its keys, its echo line, its layout, its tab label and its statusline from the server that it attaches to.
+The server owns the configuration. The client reads no configuration file. It gets its keys, its echo line, its layout, its tab label, its statusline and its rules for a seen line from the server that it attaches to.
 
 ## The server URL
 
@@ -118,6 +118,7 @@ A layer holds only these fields:
 | `layout` | The name of the layout of the screen. The default is `default` |
 | `[tabs]` | The table of the tab label, with the field `label` |
 | `[statusline]` | The table of the statusline, with the lists `left` and `right` |
+| `[seen]` | The table of the [rules for a seen line](#when-a-line-counts-as-seen), with the fields `idle-minutes` and `terminal-focus` |
 | `[world-layouts]` | A table from a world id or a game name to the name of a layout |
 | `[theme]` | A table of the style of each part of the chrome |
 | `[keys]` | A table from a key name to the name of an entry, or to `none` |
@@ -178,7 +179,7 @@ Write `{{` for the character `{`, and `}}` for the character `}`. The client kee
 
 ### The unseen mark
 
-A world that is not the current world gets `*` after its label for news that you did not see. The mark goes when the world becomes the current world. These events give the mark:
+A world that is not the current world gets `*` after its label for news that you did not see. The mark goes when the world becomes the current world, or when you see the news on another client. These events give the mark:
 
 - A line of the game that an output of the layout of the world shows, in a stream that is not quiet.
 - A prompt with visible text that an output of the world shows, in a stream that is not quiet. An [output of a set of worlds](/guides/layouts/#an-output-of-a-set-of-worlds) shows no prompt, so it does not count for a prompt.
@@ -186,7 +187,50 @@ A world that is not the current world gets `*` after its label for news that you
 - The drop of a live connection, whatever the layout shows.
 - A text that the server gives back, so that it waits in the editor of its world.
 
-Other events give no mark: a connect, a login, a failed attempt to reconnect, a message such as GMCP, a script error, a prompt with no visible text, the echo of a text that you send, and an anti-idle line. A line that only an output of a set of worlds shows still marks its world. A disconnect that you ask for also marks its world, because the event does not say who asked for it. The guide [Layouts](/guides/layouts/#quiet-streams) tells how a quiet stream stops the mark.
+Other events give no mark: a connect, a login, a failed attempt to reconnect, a message such as GMCP, a script error, a prompt with no visible text, the echo of a text that you send, and an anti-idle line. A line that you see in an output of a set of worlds gives no mark either, because it counts as seen. A disconnect that you ask for also marks its world, because the event does not say who asked for it. The guide [Layouts](/guides/layouts/#quiet-streams) tells how a quiet stream stops the mark.
+
+### When a line counts as seen
+
+Your clients share what you saw. If you read a world on one client, its `*` goes on each other client within about two seconds. A client that starts again does not mark what you read before.
+
+A line counts as seen when all of these are true:
+
+- A pane holds the line and shows its newest row. A pane that you scrolled back does not count. A pane behind another one of its stack does not count, and neither does a pane that the search view covers.
+- The terminal window has the focus, so your keys go to it.
+- You used the client in the last 10 minutes. A key, a mouse action, a paste and the return to the window are a use.
+
+So a line in the current world can give `*` on your other clients, because you were away from this one. When you come back and press a key, each line on the screen counts as seen, and the mark goes.
+
+The table `[seen]` changes the last two rules:
+
+```toml
+# clients/devices/tablet.toml
+[seen]
+idle-minutes = 30
+terminal-focus = true
+```
+
+| Field | Meaning |
+|---|---|
+| `idle-minutes` | How many minutes after your last use a line still counts as seen, from 0 to 1440. The default is 10. With 0, the time since your last use does not matter |
+| `terminal-focus` | With `true`, a line counts only while the terminal window has the focus. This is the default. With `false`, the focus of the window does not matter |
+
+A terminal that does not report its focus counts as a window with the focus. tmux reports it only with this line in `tmux.conf`:
+
+```text
+set -g focus-events on
+```
+
+Rex on macOS reports a change to another tab or app, but not a change to another session of Rex. After such a change, new lines count as seen until the idle time ends. A smaller `idle-minutes` makes that time shorter.
+
+Some cases can surprise you:
+
+- If you visit a world and no pane shows the unseen line, the `*` goes on this client only. Your other devices keep it, and so does this client after a restart.
+- A tab of persons counts no line as seen. The tab `all` of the same pane does.
+- A line that your layout hides counts as seen when you see a later line of the same stream.
+- A device with the scope `read` marks nothing as seen on your other clients.
+
+The decision [Presence](/decisions/presence/) gives the reasons.
 
 ## The statusline
 
@@ -1003,7 +1047,7 @@ To make the server read its configuration directory again, run:
 mu config reload
 ```
 
-`mu config reload` takes the flag `--server` with the same rules as `mu client`. It never starts a server. The server applies the new client layers, and each attached client gets its new keys, echo line, layout, tab label and statusline.
+`mu config reload` takes the flag `--server` with the same rules as `mu client`. It never starts a server. The server applies the new client layers, and each attached client gets its new keys, echo line, layout, tab label, statusline and rules for a seen line.
 
 The server also applies the worlds, and each attached client follows its list. A new world gets a tab. A removed world loses its tab, and the next world becomes the current world. A notice names the world that left and the new current world. The client keeps the lines, the editor text and the history of that world, and shows them if the world comes back. The page [Configuration](/guides/configuration/) tells what a reload does with each world, and the lines that the command prints.
 

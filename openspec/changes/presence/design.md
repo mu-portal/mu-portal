@@ -57,7 +57,7 @@ The policy decides by service, so `crates/mu-server/src/access/policy.cedar` doe
 - `Device` gets `on_host`, `attached`, `last_used_ms` and `current_world`. The field `connected` goes, and its number is reserved.
 - `ForgetDevicesRequest` holds exact names. The answer holds the names that went and the names that are attached now.
 
-The stream of `WatchPresence` waits on a `tokio::sync::watch` channel that holds the revision, as `watch_stream` of `crates/mu-server/src/service.rs` does. Each position keeps the revision of its last change. A message holds what is newer than the message before. So a slow reader gets the last state and no backlog. The server sends at most one message each second to one reader, except the first one and a whole one.
+The stream of `WatchPresence` waits on a `tokio::sync::watch` channel that holds the revision, as `watch_stream` of `crates/mu-server/src/service.rs` does. Each position keeps the revision of its last change. A message holds what is newer than the message before. So a slow reader gets the last state and no backlog. The stream also waits for the next pairing, because a pairing can give a record another name and changes no revision. The server sends at most one message each second to one reader, except the first one and a whole one.
 
 The alternative is a call for each report, with the open `WatchPresence` as the sign that a device is attached. A reading call would then change state, and an agent with the scope `read` would attach. A time limit in the place of an open call needs a clock on both sides and a report on a schedule, also from a phone that sleeps.
 
@@ -69,7 +69,7 @@ A record of a paired device has the hash of its key as the key. A host record ha
 
 A record of a paired device stores no name. The name comes from the device file at each read. So a pairing with a new name keeps the record.
 
-`revoke_device` removes the record after `Registry::revoke` ended the connections, so no report comes after it. Both steps run in one task of their own, and the handler waits for it. So the record also goes if the caller of the revoke leaves. The guard of a call that ends later finds no record and makes none. At the start, the server removes each record whose hash the device file does not hold. This repairs a crash between the two steps. If the device file does not open, the server removes nothing.
+`revoke_device` removes the record directly after `Registry::revoke` removed the device from its file, and before the wait for the end of the connections. Both steps are in the first poll of the call, so the record also goes if the caller of the revoke leaves. The record takes its clients with it, so a later report on an open call changes nothing, and a new call finds no paired device. The guard of a call that ends later finds no record and makes none. If the same key pairs again before the removal or while the revoke waits, its record stays. The removal asks for the pairing under the lock of the presence, as the first report does. At the start, the server removes each record whose hash the device file does not hold. This repairs a crash between the two steps. If the device file does not open, the server removes nothing.
 
 ### D4: The life of a report call
 
@@ -109,7 +109,7 @@ CREATE TABLE IF NOT EXISTS positions (
 
 `kind` is `host` with the device name, `paired` with the key hash in hex, or `person` with an empty key. Only `positions` holds `person`.
 
-One task writes. It wakes at a change, waits up to one second, takes the changed rows under the lock, and writes them in one transaction on a blocking thread. It writes one more time at the stop of the server, after the last report call ended. After a failed write it warns one time, keeps the rows, and tries again at the next change. The next good write ends the state of the warning.
+One task writes. It wakes at a change, waits up to one second, takes the changed rows under the lock, and writes them in one transaction on a blocking thread. It writes one more time at the stop of the server, after the last report call ended. After a failed write it warns one time, keeps the rows, and tries again at the next change. The next good write ends the state of the warning. If another process locks the file, a write waits 500 milliseconds for it, also a write that must open the file first. The open at the start waits 5 seconds, because the presence stays in memory if that open fails. The stop can wait for two writes, and `mu server stop` waits 5 seconds for the whole stop.
 
 The server opens the file at the start if it exists, and makes it at the first report. An error of the open gives one warning with the path and a run in memory. The server never replaces the file, as with the device file. A journal in memory gives a presence in memory.
 
@@ -120,7 +120,7 @@ The alternative is a table of the journal. The journal has a hash chain, and eac
 - A report raises the position of its device and that of the person, and lowers none.
 - The server drops a position for a world that `Portal` does not have, for a number past `Journal::last`, for another journal id than `Journal::journal_id`, for a bad stream name, and for a new stream past 256 streams of the world. The limit holds for the person and for each device.
 - A rename moves the rows of the old id to the new id. It also changes the current world of each record and of each open client. The store refuses a rename to an id whose events the journal holds, so the new id has no rows in almost each case. A journal in memory forgets old events, so rows of the new id can be left there. The rename deletes them first, because the higher number of the two would hide lines that nobody saw.
-- `rename_world` of `crates/mu-server/src/service.rs` runs the rename of the store and that of the presence in one task of its own. So both happen if the caller leaves. A refused rename changes no presence. A crash between the two leaves the old id, and only marks come back.
+- `rename_world` of `crates/mu-server/src/service.rs` gives the rename of the presence to the rename of the store, which runs in a task of its own. So both happen if the caller leaves. The store runs it after the journal took the new id and before the engine gets the world. Until then, the server drops a report about the new id, so the rename never lowers a position that a client just reported. A refused rename changes no presence. A crash between the two leaves the old id, and only marks come back.
 - An age is a number with no sign, and the client reports 0 if its clock went back. The server subtracts with a lower limit of 0, the start of 1970.
 - A removed world keeps its rows. The journal gives one number to each event of all worlds and never uses a number again, so an old row is lower than each new line. A later world with the same id is safe.
 - At the start, and after `restore_journal`, the server compares the journal id. Another id drops each position. The same id drops each position past the last event, for an old copy of the journal file. The check at the start runs before `Portal::start`, because a session can record an event at once.
@@ -129,15 +129,19 @@ The alternative is a table of the journal. The journal has a hash chain, and eac
 
 A new module `crates/mu-model/src/state/sight.rs` holds this state. It gets four inputs from the client: the panes that show their newest row, the focus of the window, a use, and the rules of D11. The functions of `Core` are `shows(panes)`, `window_focus(has)` and `used()`. The scroll position stays in the client.
 
-For each world, the core keeps one entry for each set of streams that a counted event had. A counted event is a line of the game, a prompt with visible text, a custom event, an echo of a script, or a lost connection, if an output of the client shows it. Prompts have entries of their own, because an output of several worlds shows none. An entry holds four numbers: the first unseen event, the last event, the last event that is news, and the last event that the person visited.
+For each world, the core keeps one entry for each set of streams that a counted event had. A counted event is a line of the game, a prompt with visible text, a custom event, an echo of a script, or a lost connection, if an output of the client shows it. Prompts have entries of their own, because an output of several worlds shows none. An entry holds the numbers of its unseen events, the last event and the last event that is news. The world holds the last event that the person visited.
 
 Looking happens when a line comes, when the visible panes change, when the window gets the focus, when a use comes, and when the rules change. If the rules allow it, the core takes each visible pane and each entry whose streams that pane shows. `route` of `crates/mu-model/src/state.rs` decides which pane shows a set of streams. For a tab of a stream, the stream must be in the set. A tab of persons shows no entry. Each of these entries then has no unseen event.
 
-The position of a stream of a seen entry is the lowest first unseen number of all entries with this stream, minus 1. With no unseen event, it is the highest last number of these entries. The core does not report the number 0. So a position never passes an unseen line that another output of this client shows. The core reports a position only if it went up.
+The position of a stream of a seen entry is the lowest first unseen number of all entries with this stream, minus 1. With no unseen event, it is the highest last number of these entries. The core does not report the number 0. The core computes these positions again when the positions of the person come, also when no pane counts at that moment. The line that held a position back can be one that another client showed. So a position never passes an unseen line that another output of this client shows. The core reports a position only if it went up.
 
-The core keeps the last positions of the person with the id of their journal. The stream of the presence and the stream of the events do not wait for each other. So the positions can come before the journal, or between two lines of the load. The core uses them for the journal with the same id only, at three times: when they come, when the event stream gives the id of a journal, and when a line comes. A line that a position covers never counts as unseen. A position that is lower than the last event of an entry moves the first unseen event to the next number.
+The core keeps the last positions of the person with the id of their journal. The stream of the presence and the stream of the events do not wait for each other. So the positions can come before the journal, or between two lines of the load. The core uses them for the journal with the same id only, at three times: when they come, when the event stream gives the id of a journal, and when a line comes. A line that a position covers never counts as unseen. A position that is lower than the last event of an entry removes only the numbers up to it. So the first unseen event is always a real one, and the reported position is as high as it can be.
 
-When the event stream gives another journal id, the core drops each entry, each position that it reported and each visit. So the next report starts from nothing, and lower numbers count again. A Reset with the same id keeps them.
+When the event stream gives another journal id, the core drops each entry, each position that it reported and each visit. So the next report starts from nothing, and lower numbers count again. A Reset with the same id keeps them. If the journal is an old copy, the core drops each entry, each reported position and each position of the person past its end. The new positions of the person come on another stream, so without this an old one could cover a new line.
+
+When a world leaves the list of the worlds, the core drops its entries and the positions that it reported for it. Another world can get the id through a rename, and an old position would then hide unread lines of that world on each device. If the world had news, it keeps the mark until the next visit, because the core no longer knows which lines gave it.
+
+If the clock of the client goes back, the core sets a last use that is in the future to the new time. So the idle time still ends.
 
 A lost connection that no output shows has an entry that each visible pane of its world covers.
 
@@ -147,7 +151,7 @@ While the journal loads, the client draws no pane, so nothing counts as seen bef
 
 ### D8: The mark
 
-A world has the mark if one entry has an unseen event, its last news is not before that event, and its last news is after the last visit. A returned text keeps a flag of its own. A visit sets the last visit to the last event of the world, at its start and at its end, and clears the flag. The current world never has the mark. `is_news` of `crates/mu-model/src/server.rs` stays as it is and decides which event is news, with the quiet streams.
+A world has the mark if one entry has an unseen event, its last news is not before that event, and its last news is after the last visit. A returned text, and news of a world that left the list, set a flag of their own. A visit sets the last visit to the last event of the world, at its start and at its end, and clears the flag. The current world never has the mark. `is_news` of `crates/mu-model/src/server.rs` stays as it is and decides which event is news, with the quiet streams.
 
 A visit changes no position. So the mark goes on this client, and each other device keeps it.
 
@@ -163,7 +167,7 @@ After `permission_denied`, the reports stop for the life of the core, with no no
 
 `crates/mu-tui/src/screen.rs` turns on `DecPrivateModeCode::FocusTracking` after the probe of the terminal read its answers, because a terminal can send its state at once. It turns the mode off where it ends the bracketed paste, also in the restore of the panic hook.
 
-`crates/mu-tui/src/update.rs` handles `FocusIn` and `FocusOut`. A key, a mouse event, a paste and `FocusIn` call `used`. After each frame, `crates/mu-tui/src/run.rs` compares the list of the drawn panes with no scroll anchor with the last list, and calls `shows` if it changed. A pane behind another one of its stack, and a pane under the search view, is not drawn. A dialog over a part of the screen changes nothing.
+`crates/mu-tui/src/update.rs` handles `FocusIn` and `FocusOut`. A key, a mouse event, a paste and `FocusIn` call `used`. An answer of the terminal can come as keys, so a key counts only after `on_key` found that it is no part of an answer. After each frame, `crates/mu-tui/src/run.rs` compares the list of the drawn panes with no scroll anchor with the last list, and calls `shows` if it changed. A pane behind another one of its stack is not drawn. A pane that the search view covers, also in part, does not count as drawn. A dialog over a part of the screen changes nothing.
 
 Only `mu client` runs a core with a driver, so no other verb attaches.
 
@@ -290,24 +294,34 @@ The server and each client must have the same build, as with each change of the 
 - I3: A paired device writes only its own record. Enforced: `crates/mu-server/src/presence/api.rs`. Test: `a_paired_device_cannot_name_another_one`.
 - I4: A position never passes a line that an output of the reporting client shows and that is unseen there. Enforced: `crates/mu-model/src/state/sight.rs`. Test: `a_position_stops_before_an_unseen_line` and the property `no_position_passes_an_unseen_line`.
 - I5: A `typed` event changes no position. Enforced: `crates/mu-model/src/server.rs`. Test: `a_typed_text_moves_no_position`.
-- I6: After a revoke, no record of the device exists. Enforced: `crates/mu-server/src/devices/api.rs`. Test: `a_revoke_removes_the_record` and `a_revoke_whose_caller_leaves`.
+- I6: After a revoke, no record of the device exists, unless its key paired again. Enforced: `crates/mu-server/src/devices/api.rs`. Test: `a_revoke_removes_the_record`, `a_revoke_whose_caller_leaves`, `a_pairing_during_a_revoke_keeps_its_record` and `a_pairing_before_the_record_goes_keeps_its_record`.
 - I7: The server never replaces a presence file that it cannot open. Enforced: `crates/mu-identity/src/private_file.rs`. Test: `a_damaged_presence_file_keeps_its_bytes`.
-- I8: No position is past the last event of the journal. Enforced: `crates/mu-server/src/presence.rs`. Test: `the_last_event_and_the_one_after_it` and `an_old_copy_of_the_journal`.
+- I8: No position is past the last event of the journal. Enforced: `crates/mu-server/src/presence.rs` and `crates/mu-model/src/state/sight.rs`. Test: `the_last_event_and_the_one_after_it`, `an_old_copy_of_the_journal` and `a_line_after_an_old_copy_of_the_journal`.
 - I9: `mu device forget` removes no attached client and no paired device. Enforced: `crates/mu-server/src/presence.rs`. Test: `a_client_attaches_during_the_question` and `forget_names_a_paired_device`.
-- I10: The export and the log hold no position and no name of a client on the host. Enforced: `crates/mu-server/src/presence/api.rs`. Test: `a_report_leaves_no_trace_in_the_export`.
+- I10: The export and the log hold no position and no name of a client on the host. Enforced: `crates/mu-server/src/presence/api.rs`. Test: `a_report_leaves_no_trace_in_the_export`, and `a_report_leaves_no_trace_in_the_log` for the log at the level `debug`.
 
 ## Not covered
 
 - A line that the layout of the client hides counts as seen when the person sees a later line of the same stream. The core cannot tell a line that a person hid from one that they did not notice.
 - A pane that comes back to its newest row counts each line above it as seen, also those that scrolled past. Each marker of a chat works in this way.
 - A person who sits in front of the window and touches nothing for the idle time. The next key counts the lines.
-- A terminal that reports its focus wrongly, and tmux without `focus-events`.
+- A terminal that reports its focus wrongly, and tmux without `focus-events`. Rex on macOS reports nothing when the person changes to another session of Rex, so only the idle rule ends the counting there.
 - A tab of persons counts nothing. A tab of `all` or a visit clears the mark.
 - More than 256 sets of streams in one world on one client. The oldest set goes, and its mark goes with it.
-- More than 256 streams in one world. The later streams have no position, so each client keeps its own mark for them.
+- More than 256 streams in one world. The later streams have no position, so each client keeps its own mark for them. A paired device with the scope `play` can fill them with names that no world uses, and a revoke keeps the positions of the person. Such a device can mark each line as read in any case.
+- Two renames, `a` to `b` and `c` to `a`, while a client has no connection. It never sees that `a` left the list, so its first report can hide unread lines of the new `a`.
+- A position that the server drops while its world or its journal is away for a moment. The client sends it again when it goes up, or when the call opens again.
+- A client on the host that attaches and leaves again while `mu device forget` waits for the answer. Its record goes, and the next use makes a new one. The positions of the person stay.
+- A line that comes between a scroll key and the end of the next frame. It counts as seen, because the core learns of the visible panes after each frame.
+- A pane of two rows with a title and a prompt. It has no row for a line, and its lines count as seen, because the prompt is its newest row.
+- A world that leaves the list with the mark and comes back. It keeps the mark until the next visit, also after the person read its lines on another client, and after another journal.
+- A device file that the server cannot read while it runs. `WatchPresence` then leaves out the records of the paired devices, because the file holds their names.
+- A client that reports its current world while a rename of that world runs. Its record has no current world until its next report.
+- A new configuration that adds a stream to a visible output. The older lines of that stream count as seen, although the pane does not hold them.
 - Two running servers with copies of one data directory. Each one writes its own file.
 - A copy of the journal without the file `.presence`. The marks start again.
+- A presence file that the server cannot write until it stops. A record that `mu device forget` removed comes back at the next start, and so does the one of a revoked device whose key paired again. A renamed world has its positions under the old id, so its marks come back. The warning of the server names the file.
 - A crash can lose the last second. The clients report each position again when they reconnect.
 - A client that connects a moment after another one read a line can show the mark for up to two seconds.
 - `mu doctor` does not name the file. The warning of the server does.
-- Two real machines, a real terminal that reports its focus, and tmux have no test. The task 7.1 tries them by hand.
+- Two real machines and a real terminal that reports its focus have no test. The task 7.1 tries them by hand, with Rex. Nobody tries tmux.

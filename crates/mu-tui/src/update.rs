@@ -8,7 +8,7 @@ use mu_config::KeyContext;
 use mu_config::layout::{BlockId, BlockKind};
 use mu_model::command;
 use mu_model::{
-    Change, Command, Front, Level, Owner, PaneKey, QuoteEnds, SearchKinds, SendMode, Sent,
+    Change, Command, Core, Front, Level, Owner, PaneKey, QuoteEnds, SearchKinds, SendMode, Sent,
     TabFront, Toward,
 };
 use ratatui::layout::Size;
@@ -275,7 +275,24 @@ pub fn update(model: &mut Model, msg: Msg) -> Vec<Effect> {
     effects
 }
 
+/// Tells `core` about the focus of the window and about each use of the client in `event`.
+/// [`on_key`] tells it about a key, because an answer of the terminal can come as keys.
+fn note_use(core: &Core, event: &TermEvent) {
+    match event {
+        TermEvent::FocusOut => core.window_focus(false),
+        TermEvent::FocusIn => {
+            core.window_focus(true);
+            core.used();
+        }
+        TermEvent::Mouse(_) | TermEvent::Paste(_) => core.used(),
+        _ => {}
+    }
+}
+
 fn step(model: &mut Model, msg: Msg) -> Vec<Effect> {
+    if let Msg::Terminal(event) = &msg {
+        note_use(model.core(), event);
+    }
     match msg {
         Msg::Clock(now_ms) => {
             model.now_ms = now_ms;
@@ -356,10 +373,12 @@ fn on_key(model: &mut Model, key: KeyEvent) -> Vec<Effect> {
     }
     match model.late.take(key) {
         Taken::Part => Vec::new(),
-        Taken::Keys(keys) => keys
-            .into_iter()
-            .flat_map(|key| on_input_key(model, key))
-            .collect(),
+        Taken::Keys(keys) => {
+            model.core().used();
+            keys.into_iter()
+                .flat_map(|key| on_input_key(model, key))
+                .collect()
+        }
         Taken::Graphics(text) => {
             if let Some((id, message)) = probe::graphics_answer(&text)
                 && message != probe::GRAPHICS_OK

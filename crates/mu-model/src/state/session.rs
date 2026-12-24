@@ -17,7 +17,6 @@ use crate::quote::QuoteValues;
 #[derive(Debug)]
 pub(crate) struct World {
     id: String,
-    unseen: bool,
     /// The SGR style at the end of the last game line, which the next game line starts with.
     style: TextStyle,
     /// The text that the game reads as a line break inside one command, from the list of the
@@ -54,7 +53,6 @@ impl World {
     fn new(id: &str) -> Self {
         Self {
             id: id.to_owned(),
-            unseen: false,
             style: TextStyle::default(),
             line_break: None,
             quote: QuoteValues::default(),
@@ -73,12 +71,6 @@ impl World {
     /// The id of the world, such as `alpha/aria`.
     pub(crate) fn id(&self) -> &str {
         &self.id
-    }
-
-    /// Whether the world has news that the player did not see: an event that counts as activity, or
-    /// a send that came back, while the world did not have the focus.
-    pub(crate) const fn unseen(&self) -> bool {
-        self.unseen
     }
 
     /// Whether the last list of the worlds did not hold this world.
@@ -229,7 +221,6 @@ impl World {
     /// line break, the name commands and whether the world is gone stay. The next list gives the
     /// state again.
     fn reset(&mut self) {
-        self.unseen = false;
         self.style = TextStyle::default();
         self.state = WorldStatus::Unknown;
         self.connected_ms = None;
@@ -436,11 +427,10 @@ impl Session {
         !self.first_list && self.worlds.get(index).is_some_and(|world| !world.gone)
     }
 
-    /// Gives the focus to the world at `index` and clears its unseen mark. For a world that cannot
-    /// take the focus, as [`Self::takes_focus`] says, it does nothing.
+    /// Gives the focus to the world at `index`. For a world that cannot take the focus, as
+    /// [`Self::takes_focus`] says, it does nothing.
     pub(crate) fn focus_on(&mut self, index: usize) {
         if self.takes_focus(index) {
-            self.worlds[index].unseen = false;
             self.focus = Some(index);
         }
     }
@@ -460,12 +450,6 @@ impl Session {
         after
             .or_else(|| self.shown().next())
             .map(|(index, _)| index)
-    }
-
-    /// Marks the world at `index` as unseen, unless it is the current world. `true` if the mark is
-    /// new.
-    pub(crate) fn mark_unseen(&mut self, index: usize) -> bool {
-        self.focus != Some(index) && !std::mem::replace(&mut self.worlds[index].unseen, true)
     }
 
     /// Takes the ids of a new list of the worlds: a world that `list` does not hold is gone until

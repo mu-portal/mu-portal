@@ -108,6 +108,22 @@ fn leave_turns_off_bracketed_paste() {
 }
 
 #[test]
+fn the_focus_report_goes_on_and_off() {
+    let restore = Restore::default();
+    let mut out = Vec::new();
+    mu_tui::screen::report_focus(&mut out, &restore).unwrap();
+    assert_eq!(out, b"\x1b[?1004h");
+    assert!(left(&restore).contains("\x1b[?1004l"));
+    // The panic hook leaves the screen after the record of its panic, and no mode comes later.
+    let restore = Restore::default();
+    restore.note_panic();
+    assert!(left(&restore).contains("\x1b[?1004l"));
+    let mut out = Vec::new();
+    assert!(mu_tui::screen::report_focus(&mut out, &restore).is_err());
+    assert_eq!(out, b"");
+}
+
+#[test]
 fn leave_pops_the_keyboard_flag_only_after_a_push() {
     assert!(!left(&mu_tui::screen::Restore::default()).contains("\x1b[<1u"));
     let restore = mu_tui::screen::Restore::default();
