@@ -89,6 +89,7 @@ The settings are in the web settings of CodeRabbit, at two levels. The organizat
 | Risk instructions | Repository | See below | A risk rating knows what can do harm in this project |
 | Maximum merge risk and maximum security risk | None | Not set | Each one needs an assessment of the latest commit, and without one CodeRabbit never approves |
 | Path filters | Repository | See below | A review reads only files that need it |
+| Path instructions | Repository | See below | A review finds what no test can find |
 | Code guidelines | Repository | See below | A review knows the rules of the project |
 | Review details | Organization | On | Each review names the guidelines that it used |
 
@@ -120,6 +121,17 @@ CodeRabbit finds `AGENTS.md`, `CLAUDE.md` and the project skills by itself. The 
 | [The brand](/contributing/brand/) and [Diagram policy](/contributing/diagrams/) | `docs/**` |
 
 If you move one of these pages, update the setting. CodeRabbit does not report a missing page. If you add a page with rules for code or documentation, add it to the setting and to this table.
+
+### Path instructions
+
+Two texts tell CodeRabbit what to report, and what not to report, in some files. No test enforces these rules, or only a part of them. The rules are on the page [Build and test](/contributing/build/), and the texts point to it.
+
+| Text | Files | What it reports |
+|---|---|---|
+| No Rust test of a text | `crates/**/*.rs` | A test that opens a text of the project, checks what a text says, or proves a tool |
+| No Rust build for a change of text | `.github/workflows/**` and `hk.pkl` | A change that starts a Rust build for a change of only text, or that lets a change of code skip the check |
+
+The texts are in the web settings of the repository, under "Path instructions". The YAML view does not take them, so change them in the web editor. Before and after the change, read the settings with the CodeRabbit MCP server. If more than the text changed, take the change back.
 
 ### Risk instructions
 
