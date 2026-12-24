@@ -128,7 +128,7 @@ mise run docs:pictures -- --keep
 
 | Folder | Holds |
 |---|---|
-| `docs/pictures/` | The sources: the game `game.py`, the text of its scenes in `scenes.json`, the layout of the client, the tapes and the runner `make.py` |
+| `docs/pictures/` | The sources: the game `game.py`, the text of its scenes in `scenes.json`, the layout of the client, the tapes, the runner `make.py` and its helper `relay.py` |
 | `docs/public/recordings/` | Each recording as WebM and as MP4, and its still picture |
 | `docs/src/assets/pictures/` | The stills |
 
@@ -137,6 +137,17 @@ If the look of the client or the text of a scene changes, run the task and commi
 The runner holds a size limit for a recording. If a file is larger, the task stops and names the file.
 
 To add a picture, put its tape into `docs/pictures/tapes/`. Then add the name of the tape and its stills to the list `RECORDINGS` in `make.py`. In a tape, type `mu` as a plain command. A child shell, such as `bash -c`, does not find `mu`.
+
+#### A recording of two machines
+
+A recording can show a host and a device. Such a recording has two tapes, `<name>-host.tape` and `<name>-device.tape`, and its entry in `RECORDINGS` has `machines`. The task gives each machine a home directory and a terminal of its own, and it starts the two tapes at the same time. Then `ffmpeg` joins the two videos, and each pair of stills, side by side. The host is on the left.
+
+Both machines are your machine. The device reaches the server through a socket of `127.0.0.1`, so the task needs no network.
+
+- The two tapes do not see each other. If a tape must wait for the other machine, use the VHS command `Wait` with a text that the other machine causes on this screen. Use a text at the start of a line, because a long line wraps in the narrow terminal.
+- In a tape of the device, `mu join` gets the link of `mu pair` from the tape of the host. The helper `relay.py` pastes it.
+- If the entry has `paired`, the task pairs the device before the tapes start.
+- Both tapes take each still, with the same name.
 
 ## The sidebar
 

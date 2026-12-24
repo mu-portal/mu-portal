@@ -94,9 +94,8 @@ def check(name, scene):
     if not all(isinstance(text, str) for text in texts) or not all(
         isinstance(delay, (int, float)) for delay in delays
     ):
-        sys.exit(
-            "game.py: the scene of " + name + " needs a text for each line and a number for each wait"
-        )
+        needed = " needs a text for each line and a number for each wait"
+        sys.exit("game.py: the scene of " + name + needed)
 
 
 async def main(scenes_file, go_file, names):
