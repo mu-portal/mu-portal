@@ -29,37 +29,7 @@ Beside each of these files, a release holds files for the checks below:
 
 An early test version can lack the package and some of these files, because it is older than the signatures. Take a newer release then.
 
-## Install the package on macOS
-
-Open the package, and follow the installer. It asks for the password of an administrator. It puts these files in place:
-
-- the program at `/usr/local/bin/mu`
-- the readme, the changelog, the license and the license texts in `/usr/local/share/doc/mu-portal`
-
-To install it from a terminal instead:
-
-```bash
-sudo installer -pkg mu-portal-aarch64-apple-darwin.pkg -target /
-```
-
-To remove `mu` again, delete these files. The last command takes the package from the list of installed packages:
-
-```bash
-sudo rm -rf /usr/local/bin/mu /usr/local/share/doc/mu-portal
-sudo pkgutil --forget io.github.mu-portal.mu-portal.pkg
-```
-
-These commands do not delete your worlds, your journal or your passwords.
-
-## Install an archive
-
-Unpack the archive, and copy the program to a directory of your `PATH`. For Linux on x86-64:
-
-```bash
-tar -xzf mu-portal-x86_64-unknown-linux-musl.tar.gz
-sudo install mu-portal-x86_64-unknown-linux-musl/mu /usr/local/bin/mu
-mu version
-```
+Compare the checksum and check the origin before you install the file. The commands of these two parts name the package for macOS. For another file, write its name in each place, also in front of `.sha256` and `.sigstore.json`.
 
 ## Compare the checksum
 
@@ -96,7 +66,45 @@ cosign verify-blob \
 
 If a command fails, do not use the file. Download it again from the release page. If it fails again, [report it in private](https://github.com/mu-portal/mu-portal/security).
 
-The proof names the repository, the workflow and the tag. It does not say that the code has no error.
+The proof names the repository, the workflow and the tag. It does not say these things:
+
+- that the code has no error
+- that the project published the file, because the workflow makes the proof before its last checks
+- that the file is the newest one for its tag, because the owner can replace a test version under the same tag
+
+So take the file from the release page only.
+
+## Install the package on macOS
+
+Open the package, and follow the installer. It asks for the password of an administrator. It puts these files in place:
+
+- the program at `/usr/local/bin/mu`
+- the readme, the changelog, the license and the license texts in `/usr/local/share/doc/mu-portal`
+
+To install it from a terminal instead:
+
+```bash
+sudo installer -pkg mu-portal-aarch64-apple-darwin.pkg -target /
+```
+
+To remove `mu` again, delete these files. The last command takes the package from the list of installed packages:
+
+```bash
+sudo rm -rf /usr/local/bin/mu /usr/local/share/doc/mu-portal
+sudo pkgutil --forget io.github.mu-portal.mu-portal.pkg
+```
+
+These commands do not delete your worlds, your journal or your passwords.
+
+## Install an archive
+
+Unpack the archive, and copy the program to a directory of your `PATH`. For Linux on x86-64:
+
+```bash
+tar -xzf mu-portal-x86_64-unknown-linux-musl.tar.gz
+sudo install mu-portal-x86_64-unknown-linux-musl/mu /usr/local/bin/mu
+mu version
+```
 
 ## Check the signature on macOS
 
@@ -124,4 +132,4 @@ The file `mu-portal-<platform>.cdx.json` is an SBOM (a list of the software in a
 jq -r '.components[] | "\(.name) \(.version)"' mu-portal-aarch64-apple-darwin.cdx.json
 ```
 
-The SBOM lists crates only. The file `THIRD-PARTY-LICENSES.txt` is in each archive and in the package. It holds the license text of each crate, and of each part of the program that is no crate, such as the standard library of Rust. It also names some tools that only the build uses.
+The SBOM lists crates only. The file `THIRD-PARTY-LICENSES.txt` is in each archive and in the package. It holds the license text of each crate, each license file and notice that a crate brings, and the license of each part of the program that is no crate, such as the standard library of Rust. It also names some tools that only the build uses.

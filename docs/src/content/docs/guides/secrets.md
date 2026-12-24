@@ -146,7 +146,7 @@ If a program made a Keychain item, macOS lets that program read the item with no
 
 `mise run build` signs `mu` if your Keychain has a signing identity (a certificate with its private key). macOS then sees each signed build of the same identity as the same program, so a new build reads the items of an older one. The page [Build and test](/contributing/build/#sign-your-builds-on-macos) tells how to set up the identity.
 
-A `mu` from the [release page](/guides/check-a-download/) has a signature too, except in the first test version. It reads the items of an older release that has a signature. It reads the items of your signed local build only if both signatures have the same team, the Apple account of the certificate. That is so for the owner of the project. Each other contributor signs with another team, so make the items again when you change from a local build to a release.
+A `mu` from the [release page](/guides/check-a-download/) has a signature too, except in the first test version. It reads the items of an older release that has a signature. It reads the items of your signed local build only if both signatures have the same team (the Apple account of the certificate) and a certificate of the kind Developer ID Application. That is so for the owner of the project, if the local build has a certificate of that kind. Each other contributor signs with another team, so make the items again when you change from a local build to a release.
 
 A `mu` with no such signature has no lasting identity. `cargo build` gives such a build, and so does `mise run build` with no signing identity. macOS sees each of these builds as a new program.
 

@@ -9,7 +9,7 @@ The project uses [`mise`](https://mise.jdx.dev) for its tools and its tasks. The
 
 Rust is one exception. The file `rust-toolchain.toml` states the Rust release, and `mise` reads it.
 
-`jq` is the other one. The tests run the scripts of a release, and these scripts call the `jq` of the system in `/usr/bin`. macOS has it. On Linux, install it with the package manager of your system.
+`jq` is the other one. The tests run the scripts of a release, and these scripts call the `jq` of the system in `/usr/bin`. A recent macOS has it, and `ls /usr/bin/jq` shows if yours does. On Linux, install it with the package manager of your system. The tests do not find a `jq` in another directory, such as the one of Homebrew.
 
 ## Set up
 

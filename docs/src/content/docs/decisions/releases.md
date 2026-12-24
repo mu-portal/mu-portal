@@ -81,6 +81,7 @@ The licenses of the bundled code ask for their texts beside the program. Some cr
 - Each person who can push a version tag can read the certificates, because the tag brings its own copy of the workflow. A rule of the repository lets only an administrator make such a tag.
 - The jobs of a release install the newest `mise` that is at least one day old. The download has a checked signature, but nobody reviews the new release first.
 - A signature and a proof name the origin of a file. They do not say that the code is good.
+- A proof does not show that a file was published, because the workflow makes it before the last checks. It also stays good for a test version that another one with the same tag replaced.
 - The Linux programs have a proof of origin, but no signature that the system checks by itself.
 - The signing needs Apple, and the proofs need Sigstore and GitHub. If one of them does not answer, the release stops and publishes nothing.
 - The records of Sigstore are public and stay forever. They name the repository, the workflow and the branch or tag, also for a dry run.

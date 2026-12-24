@@ -25,7 +25,7 @@ You need a paid membership of the Apple Developer Program, and you must be its A
 
 Make new certificates for the releases only. If one of them leaks, Apple revokes it, and each program with that certificate stops. With certificates of their own, only the releases of `mu` stop.
 
-Take the same team as for your signed local builds. Then a release can read the Keychain items of a local build.
+Take the same team as for your signed local builds. Then a release can read the Keychain items of a local build that has a certificate of the kind Developer ID Application.
 
 ## Make the certificates
 
@@ -167,7 +167,8 @@ If the API key does not work, make a new key, and replace the last three secrets
 Start at once. A suspicion is enough. With the certificates, another person can sign any program in your name.
 
 1. Delete each secret, so that no workflow uses it: `gh secret delete <name> --env release --repo mu-portal/mu-portal`
-2. Revoke the API key in App Store Connect. The published releases do not change.
-3. Ask Apple to revoke the certificates, with a mail to `product-security@apple.com`. The page of your certificates cannot do this. Then macOS refuses each program and each package with these certificates, also one that is installed already.
-4. Look at the [runs of the workflows](https://github.com/mu-portal/mu-portal/actions) and at the releases, and find each release that you did not make.
-5. Make new certificates and a new API key as this page tells. Then make a new release, and tell the users to install it.
+2. Cancel each [run of a workflow](https://github.com/mu-portal/mu-portal/actions) on a version tag that is not finished, and wait until it stops. Such a run can hold the secrets already, and it can still publish a release.
+3. Revoke the API key in App Store Connect. The published releases do not change.
+4. Ask Apple to revoke the certificates, with a mail to `product-security@apple.com`. The page of your certificates cannot do this. Then macOS refuses each program and each package with these certificates, also one that is installed already.
+5. Look at the runs of the workflows and at the releases, and find each release that you did not make.
+6. Make new certificates and a new API key as this page tells. Then make a new release, and tell the users to install it.
