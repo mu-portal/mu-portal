@@ -6079,5 +6079,6 @@ fn a_pane_that_no_frame_draws() {
     assert_eq!(positions(&client), (Some(1), None));
     client.run("/pane-next");
     client.line(&["main"]);
-    assert_eq!(positions(&client), (Some(1), Some(2)));
+    // Nobody saw the line 3 of main, so the position is the number before it.
+    assert_eq!(positions(&client), (Some(2), Some(2)));
 }
