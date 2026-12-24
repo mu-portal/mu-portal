@@ -25,8 +25,9 @@ export default defineConfig({
 				{ tag: 'meta', attrs: { property: 'og:image', content: `${site}/social.png` } },
 			],
 			customCss: ['./src/styles/brand.css'],
-			// The build fails for a link inside the site that leads to no page or to no heading.
-			plugins: [starlightLinksValidator()],
+			// The build fails for a relative link, for a link with the address of the site, and for a link
+			// from `/` or `#` that leads to no page or to no heading.
+			plugins: [starlightLinksValidator({ sameSitePolicy: 'error' })],
 			social: [{ icon: 'github', label: 'GitHub', href: 'https://github.com/mu-portal/mu-portal' }],
 			sidebar: [
 				{ label: 'Start here', items: [{ autogenerate: { directory: 'start' } }] },

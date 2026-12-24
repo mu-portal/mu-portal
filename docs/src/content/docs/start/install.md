@@ -11,7 +11,7 @@ The project publishes test versions only. For daily use, build `mu` from the sou
 
 ## Build from the source
 
-You need `git` and [`mise`](https://mise.jdx.dev). `mise` installs Rust and each other tool of the project. Run these commands:
+You need `git`, a C compiler and [`mise`](https://mise.jdx.dev). On macOS, the Command Line Tools of Xcode hold `git` and the compiler. `mise` installs Rust and each other tool of the project. Run these commands:
 
 ```bash
 git clone https://github.com/mu-portal/mu-portal.git
@@ -35,11 +35,11 @@ ln -sf "$PWD/target/local/mu" ~/.local/bin/mu
 mu version
 ```
 
-`mu version` prints the version and the build. If the shell does not find `mu`, add `~/.local/bin` to your `PATH`. The link names the built file, so a later `mise run build` also changes the `mu` that you run.
+`mu version` prints the version and the build. If the shell does not find `mu`, add `~/.local/bin` to your `PATH`. The link names the built file, so a later `mise run build` also changes the `mu` that you run. If a `mu` is already at `~/.local/bin/mu`, the link replaces it.
 
 ## Take a test version
 
-A test version has files for macOS on Apple silicon, and for Linux on x86-64 and on arm64. The guide [Check a download](/guides/check-a-download/) tells which file is for your system, how to install `mu` from it, and how to check that the file comes from the project.
+A test version has files for macOS on Apple silicon, and for Linux on x86-64 and on arm64. The files are on the [release page](https://github.com/mu-portal/mu-portal/releases) of the project. The guide [Check a download](/guides/check-a-download/) tells which file is for your system and how to install `mu` from it. It also tells how to check that the file comes from the project.
 
 A test version can be older than these pages. If a command of a page fails with a test version, build `mu` from the source.
 

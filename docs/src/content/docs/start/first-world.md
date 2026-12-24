@@ -17,6 +17,8 @@ Run `mu world add` with the id, the host, the port and the type of the game. Wit
 mu world add alpha/aria --host mux.example.org --port 4201 --type tinymux --login-name Aria
 ```
 
+If the game has a port for TLS, give that port and add `--tls`. Without TLS, the login line goes to the game with no encryption, so a host on the network path can read the password.
+
 The type tells `mu` what kind of server the game runs:
 
 | The game runs | Type |
@@ -24,8 +26,6 @@ The type tells `mu` what kind of server the game runs:
 | TinyMUX | `tinymux` |
 | AresMUSH | `aresmush` |
 | Evennia | `evennia` |
-
-If the game has a port for TLS, give that port and add `--tls`. Without TLS, the login line goes to the game with no encryption, so a host on the network path can read the password.
 
 If no server runs, the command starts one in the background, as the client does.
 
@@ -40,9 +40,9 @@ password again:
 
 The server stores the password. It never writes the password to a file of `mu`. On macOS, the password goes to the Keychain.
 
-On Linux, the server has no place for a password by default, so the command asks nothing and stops. You have two choices there. The first is to leave `--login-name` out. The world then logs in by hand: you type the login line of the game in the client. The second is to add `--secret` with a reference, such as `--secret env:ARIA_PW`. The server then reads the password from that environment variable.
+On Linux, the server has no place for a password by default, so the command asks nothing and stops. The guide [Secrets and passwords](/guides/secrets/) tells how to give the server a place for passwords, and how to name a password that you keep in another place with `--secret`.
 
-The guide [Secrets and passwords](/guides/secrets/) describes each kind of reference, and how to store passwords in 1Password.
+To try a game before that, leave `--login-name` out. The world then logs in by hand: you type the login line of the game in the client. The server keeps each line that you type in its journal, so the journal then holds that line with your password.
 
 Then the command prints each file that it wrote, and one line for the world:
 
