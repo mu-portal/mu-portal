@@ -44,7 +44,7 @@ Lines that wait:
 - A sent line returns only the pane of the world to the bottom, as before.
 - A typed scroll command returns no pane to the bottom, except `/scroll-bottom`. Each other command returns the pane of the world, as before, and so does a scroll command that the client refuses, such as `/scroll-top 3`.
 
-Untested: how the two marks look in a real terminal. Tests read the cells.
+The tests read the cells of the two marks. A look at both in a real terminal showed that they are easy to see.
 
 ## Differences from the convention of the field
 

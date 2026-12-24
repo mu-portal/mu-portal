@@ -84,7 +84,7 @@ The default pane of the scroll keys SHALL be the pane on the screen that holds t
 - **THEN** the pane of `chat` shows older lines
 
 ### Requirement: The entry scroll-next gives the scroll keys to the next output pane
-WHEN the user runs `scroll-next`, with the default key Alt+S, the client SHALL give the scroll keys to the output pane after the one that has them, in the order of the screen, and after the last one to the first. The order of the screen takes the parts of each split from left to right or from top to bottom. A stack SHALL count as one pane. IF the screen has one output pane, THEN the entry SHALL change nothing.
+WHEN the user runs `scroll-next`, with the default key Alt+S, the client SHALL give the scroll keys to the output pane after the one that has them, in the order of the screen, and after the last one to the first. The order of the screen takes the parts of each split from left to right or from top to bottom. A stack SHALL count as one pane. IF the screen has one output pane, THEN the entry SHALL change nothing, and the choice of a block that the screen does not show SHALL stay.
 
 #### Scenario: The next output pane
 - **GIVEN** the layout of the scenario "The wheel over another pane", and the pane of the world has the scroll keys
@@ -116,6 +116,11 @@ WHEN the user runs `scroll-next`, with the default key Alt+S, the client SHALL g
 - **WHEN** the user presses Alt+S, and presses PageUp
 - **THEN** the pane of `main` shows older lines
 
+#### Scenario: One output pane keeps the choice
+- **GIVEN** the pane of `dm` has the scroll keys in the layout of `alpha/aria`, and the layout of `beta/bryn` has one output
+- **WHEN** the user switches to `beta/bryn`, presses Alt+S, and switches to `alpha/aria`
+- **THEN** the pane of `dm` has the scroll keys
+
 ### Requirement: The scroll keys stay with their block
 The scroll keys SHALL stay with the block that `scroll-next` chose, also after a switch of the world, a new layout or a rename of the block. In a stack, they SHALL move the block in front. WHILE no pane on the screen holds that block, the default pane SHALL have the scroll keys.
 
@@ -140,13 +145,31 @@ The scroll keys SHALL stay with the block that `scroll-next` chose, also after a
 - **THEN** the pane of `main` of `beta/bryn` showed older lines
 - **AND** the pane of `dm` of `alpha/aria` has the scroll keys
 
+### Requirement: The choice of a pane for the scroll keys ends
+WHEN `scroll-next` comes to the default pane, the client SHALL end the choice, so the scroll keys then follow the default pane when it changes. WHEN a rename gives the id of the chosen block to another block, the client SHALL end the choice too.
+
+#### Scenario: Another block takes the name
+- **GIVEN** the layout of the scenario "The wheel over another pane", and the pane of `chat` has the scroll keys
+- **WHEN** the user runs `/block-hide chat`, and then `/block-rename dm chat`
+- **THEN** no cell of a title row is in reverse
+
+#### Scenario: The choice of the default pane
+- **GIVEN** the screen shows the output panes `chat` and `dm` and has no room for `main`, and `chat` has the scroll keys by default
+- **WHEN** the user presses Alt+S two times, the screen grows so that it shows `main`, and the user scrolls to the top
+- **THEN** the pane of `main` shows older lines, and the pane of `chat` shows the newest line on its last row
+
 ### Requirement: The title row shows the pane with the scroll keys
-WHILE a pane other than the default pane has the scroll keys, the name of its block in front SHALL show in the title row in the style of the part `title-scroll`. WHILE the default pane has the scroll keys, no title row SHALL show that style.
+WHILE a pane other than the default pane has the scroll keys, the name of its block in front SHALL show in the title row in the style of the part `title-scroll`. IF the name is past the edge of the pane, THEN it SHALL show at the end of the title row, over the names before it. WHILE the default pane has the scroll keys, no title row SHALL show that style.
 
 #### Scenario: The chosen pane
 - **GIVEN** the layout of the scenario "The wheel over another pane", and the pane of the world has the scroll keys
 - **WHEN** the user presses Alt+S
 - **THEN** the cells of `[chat]` are in reverse, and the cells of `[main]` and `[dm]` are not
+
+#### Scenario: A narrow stack
+- **GIVEN** a narrow stack holds `a-long-name` and `dm`, `dm` is in front, and the title row has no room for `[dm]` after `a-long-name`
+- **WHEN** the user presses Alt+S
+- **THEN** the title row ends with `[dm]`, and its cells are in reverse
 
 #### Scenario: Back at the pane of the world
 - **GIVEN** the layout of the scenario "The wheel over another pane", and the pane of `dm` has the scroll keys
@@ -165,6 +188,16 @@ WHEN the user presses Enter on a text that runs a scroll entry, only that entry 
 - **GIVEN** the client shows `alpha/aria`, and the world has more lines than three pages
 - **WHEN** the user types `/scroll-page-up` and presses Enter, two times
 - **THEN** the pane shows the same rows as after two presses of PageUp
+
+#### Scenario: A typed scroll-next
+- **GIVEN** the layout of the scenario "The wheel over another pane", and the pane of `main` is scrolled back
+- **WHEN** the user types `/scroll-next` and presses Enter
+- **THEN** the pane of `chat` has the scroll keys, and the pane of `main` shows the same rows as before
+
+#### Scenario: A page up that the send-lines key runs
+- **GIVEN** the client shows `alpha/aria`, and the world has more lines than the pane shows
+- **WHEN** the user types `/scroll-page-up` and presses Alt+Enter
+- **THEN** the pane shows older lines, and the newest line is not on the screen
 
 #### Scenario: A refused scroll command
 - **GIVEN** the pane of `alpha/aria` is scrolled back
