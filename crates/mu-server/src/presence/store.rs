@@ -84,16 +84,7 @@ pub(super) fn write(
 ) -> Result<(), PrivateFileError> {
     let open = match file {
         Some(open) => open,
-        None => {
-            let kind = Kind {
-                busy_time: BUSY_TIME,
-                ..KIND
-            };
-            file.insert(PresenceFile::new(
-                path,
-                private_file::open_or_create(path, &kind)?,
-            )?)
-        }
+        None => file.insert(PresenceFile::open_or_create(path)?),
     };
     open.write(changes)
 }
@@ -103,6 +94,15 @@ impl PresenceFile {
     pub(super) fn open(path: &Path) -> Result<Option<Self>, PrivateFileError> {
         let conn = private_file::open(path, &KIND)?;
         conn.map(|conn| Self::new(path, conn)).transpose()
+    }
+
+    /// Opens the file at `path` for a write, and makes it if it is missing.
+    fn open_or_create(path: &Path) -> Result<Self, PrivateFileError> {
+        let kind = Kind {
+            busy_time: BUSY_TIME,
+            ..KIND
+        };
+        Self::new(path, private_file::open_or_create(path, &kind)?)
     }
 
     fn new(path: &Path, conn: Connection) -> Result<Self, PrivateFileError> {
