@@ -1,0 +1,84 @@
+---
+title: Tour
+description: Four recordings follow one evening with mu, from the first pose to a second machine.
+tableOfContents: false
+---
+
+import Clip from '../../components/site/Clip.astro';
+import '../../styles/tour.css';
+
+This page follows one evening with `mu` in four recordings. Each recording shows the real client on a made-up game.
+
+## Stay connected
+
+You pose, and then you close the client. The server holds the connection, so your character stays in the room, and the game sees no disconnect. When you start the client again, it shows the lines that came in while it was closed.
+
+The server keeps each line in a journal on your disk. So Ctrl+F also finds a line that came in while no client was open.
+
+[The server process](/guides/server/)
+
+<Clip
+	webm="/recordings/stay-connected.webm"
+	mp4="/recordings/stay-connected.mp4"
+	poster="/recordings/stay-connected.png"
+	label="A recording of the client: the player quits it and starts it again"
+	caption="The player poses, quits the client and starts it again. Two lines of the scene and one line of the channel came in while the client was closed, and the client shows them."
+/>
+
+## Arrange the panes
+
+A layout can give the channel and the pages panes of their own, and the layout of this recording does. You move a pane without a file to edit. Alt+L starts arrange mode, and each pane then shows a letter.
+
+The letter of a pane, the letter of a second pane and a direction key put the first pane on that side of the second one. The keys `<` and `>` change the size of a pane. The client saves nothing before you press Ctrl+S.
+
+[Arrange mode](/guides/layouts/#arrange-mode)
+
+<Clip
+	webm="/recordings/panes.webm"
+	mp4="/recordings/panes.mp4"
+	poster="/recordings/panes.png"
+	label="A recording of the client in arrange mode"
+	caption="The command /arrange-start starts arrange mode. The pane of the pages goes below the scene and gets smaller, and Ctrl+S saves the layout."
+/>
+
+## Pair a second machine
+
+The server runs on one machine, the host. Another machine of yours, a device, can use the same server. `mu pair` on the host shows a link, and `mu join` on the device takes it. Both sides then show six digits. If the digits are the same, a `y` on the host ends the pairing.
+
+A device pairs one time. After that, it proves its own key on each connection. The two machines find each other through home routers, so you open no port and need no VPN. By default, a public relay helps them to find a direct path. The relay cannot read the content.
+
+[Devices on other machines](/guides/devices/)
+
+<Clip
+	webm="/recordings/pairing.webm"
+	mp4="/recordings/pairing.mp4"
+	poster="/recordings/pairing.png"
+	label="A recording of two terminals: mu pair on the host and mu join on the device"
+	caption="The host is on the left, and the device is on the right. The host shows a QR code and a link. Both sides show the same six digits, the host answers y, and the device opens the client. In the recording, both are terminals on one computer."
+	width={1920}
+	height={840}
+/>
+
+## Play on both machines
+
+The host and the device show the same worlds at the same time. A line that you send on one machine shows on the other one. The server also keeps the texts that you typed in each world, so each client has the same history.
+
+A world with news gets a `*`. When you see the news on one machine, the mark goes on the other one too.
+
+A scope says what a device can do. With the scope `read`, a device only shows the worlds and their lines. With `play`, the default, it also sends lines.
+
+[What a device can do](/guides/devices/#choose-what-a-device-can-do)
+
+<Clip
+	webm="/recordings/devices.webm"
+	mp4="/recordings/devices.mp4"
+	poster="/recordings/devices.png"
+	label="A recording of two terminals that show the same world"
+	caption="The host is on the left, and the device is on the right. A pose that the player types on the device shows on both screens. Then a line that the player types on the host shows on both screens. In the recording, both are terminals on one computer."
+	width={1920}
+	height={840}
+/>
+
+## Try it
+
+The page [Install](/start/install/) starts the path from the install to your first game. The home page lists [what `mu` does not do yet](/#what-mu-does-not-do-yet).
