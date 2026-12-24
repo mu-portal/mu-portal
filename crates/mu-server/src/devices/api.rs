@@ -7,6 +7,7 @@ use connectrpc::{
 };
 use futures::{StreamExt as _, stream};
 use mu_config::DeviceName;
+use mu_identity::key::KeyHash;
 use mu_identity::private_file::PrivateFileError;
 use mu_proto as proto;
 use proto::__buffa::oneof::open_pairing_response::Message;
@@ -144,9 +145,13 @@ async fn revoke(
     presence: &Presence,
     name: &str,
 ) -> Result<bool, PrivateFileError> {
-    devices
-        .revoke(name, |hash| presence.remove_device(hash))
-        .await
+    let removed = |hash: &KeyHash| remove_record(devices, presence, hash);
+    devices.revoke(name, removed).await
+}
+
+/// Removes the record of the device `hash`, unless its key paired again.
+fn remove_record(devices: &Devices, presence: &Presence, hash: &KeyHash) {
+    presence.remove_device(hash, || devices.is_paired(hash));
 }
 
 /// The events of `opened` up to the end of the pairing. A drop of the stream closes the pairing.
@@ -384,6 +389,21 @@ mod tests {
         let _new = rig.attach();
         drop((old, connection));
         assert!(call.await.unwrap());
+        assert_eq!(rig.records(), [true]);
+    }
+
+    #[tokio::test]
+    async fn a_pairing_before_the_record_goes_keeps_its_record() {
+        let rig = Rig::new();
+        let _old = rig.attach();
+        let mut new = None;
+        // The registry is free at this moment, so the key can pair again.
+        let revoked = rig.devices.revoke("laptop", |hash| {
+            rig.pair();
+            new = Some(rig.attach());
+            remove_record(&rig.devices, &rig.presence, hash);
+        });
+        assert!(revoked.await.unwrap());
         assert_eq!(rig.records(), [true]);
     }
 }

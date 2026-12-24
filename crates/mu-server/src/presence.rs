@@ -310,9 +310,10 @@ impl Presence {
         });
     }
 
-    /// Removes the record of the paired device `hash`, also with an attached client.
-    pub(crate) fn remove_device(&self, hash: &KeyHash) {
-        self.change(|inner, _| inner.remove(&Key::Paired(*hash)));
+    /// Removes the record of the device `hash`, also with an attached client. `is_paired` runs under
+    /// the lock of the state, as in [`Self::attach`]. If it gives true, the record stays.
+    pub(crate) fn remove_device(&self, hash: &KeyHash, is_paired: impl FnOnce() -> bool) {
+        self.change(|inner, _| !is_paired() && inner.remove(&Key::Paired(*hash)));
     }
 
     /// Removes the record of the clients on the host with the name `name`. It gives false for an
