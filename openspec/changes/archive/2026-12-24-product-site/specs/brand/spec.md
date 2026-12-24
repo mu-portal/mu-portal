@@ -3,7 +3,7 @@
 ## MODIFIED Requirements
 
 ### Requirement: The site uses the brand
-The built docs site SHALL link the SVG favicon, `favicon.ico` and the touch icon in the head of each page. Each page SHALL name the social image in its `og:image` meta. The header SHALL show the logo file of the mode, which holds the mark and the wordmark. The home page SHALL show a hero with a headline, a tagline and a link to the part of the page that holds the install commands. The home page SHALL show the picture of the hero below the hero. The site colors SHALL come from the CSS of the site colors, in light and dark mode.
+The built docs site SHALL link the SVG favicon, `favicon.ico` and the touch icon in the head of each page. Each page SHALL name the social image in its `og:image` meta. The header SHALL show the logo file of the mode, which holds the mark and the wordmark. The home page SHALL show a hero with a headline, a tagline and a link to its install commands, and it SHALL show the picture of the hero below the hero. The site colors SHALL come from the CSS of the site colors, in light and dark mode.
 
 #### Scenario: The head of a page links the icons
 - **WHEN** a test reads a page of the built site
