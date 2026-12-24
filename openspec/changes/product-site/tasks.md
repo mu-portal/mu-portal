@@ -23,7 +23,7 @@ Each group is one pull request. The pull request of group 1 is a part of issue #
 - [x] 2.4 Change the test of the hero in `docs/brand/test/site.test.mjs` to the scenario "The home page shows the picture of the hero": the page holds an image made from `hero.png`, with alt text, below the hero. Review alone covers the scenario "The home page shows the hero", and the link plugin covers its link. Take the image out of the page one time, to see the test fail. Make sure that the test passes with the image back on the page.
 - [x] 2.5 Look at the built home page in a browser at 1280 by 800 and at the width of a phone, in light and in dark mode. Make sure that the recording is in the first screen at 1280 by 800, and that no part is cut at the width of a phone.
 - [x] 2.6 Change the paragraph on the state in `decisions/site.md`, and the state of the landing page in the table of the parts on `contributing/site.md`. Make sure that both pages say that the tour link and the latest changes are still planned.
-- [ ] 2.7 Run the skill `brand-compliance` on the branch, and read each voice row. Make sure that the home page follows the part "The voice" of the brand page.
+- [x] 2.7 Run the skill `brand-compliance` on the branch, and read each voice row. Make sure that the home page follows the part "The voice" of the brand page.
 
 ## Workflow follow-up
 
