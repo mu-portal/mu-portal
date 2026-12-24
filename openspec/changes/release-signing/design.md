@@ -22,7 +22,7 @@ The page `docs/src/content/docs/decisions/code-signature.md` decides the identif
 
 **Non-Goals:**
 
-- A defense against a person who can push a tag. The owner knows this risk and keeps it (explore.md, R2).
+- A defense against an administrator who can push a tag. The owner knows this risk and keeps it (explore.md, R2). For each other person, the rule in `.github/rulesets/version-tags.json` refuses the tag. The owner applies it with the secrets.
 - A second way to sign on another machine.
 
 ## Decisions
@@ -86,17 +86,17 @@ environment:
 
 The environment `release` holds the secrets and allows the tags `v*` only. A pull request runs on a branch, so it could not use that environment. Its dry run names the environment `dry-run`, which holds nothing. GitHub makes that one by itself. `deployment: false` keeps the list of deployments of the repository empty (F29).
 
-One step gets the five secrets, and runs `mise run release:sign` with them, `RELEASE_TAG`, `RELEASE_VERSION` (the `announcement_tag` of the plan, as in `release-verify.yml`) and `GITHUB_REF`. The job gets mise with `install: false`, so it installs no tool of `mise.toml`. The script uses the tools of macOS and of the runner.
+One step gets the five secrets, and runs `mise run release:sign` with them, `RELEASE_TAG`, `RELEASE_VERSION` (the `announcement_tag` of the plan, as in `release-verify.yml`) and `GITHUB_REF`. The job gets mise with `install: false`, so it installs no tool of `mise.toml`. Each job of the three hand-written workflows sets `cache: false`. By default, the action of mise restores a cache of tools and puts its programs first on `PATH`, also with `install: false`. Each other job of the repository can write that cache. The script uses the tools of macOS and of the runner.
 
 The task does this:
 
 1. The tag `dry-run` in `RELEASE_TAG` means a dry run. For another tag, `GITHUB_REF` must be `refs/tags/<tag>`, and each secret must have a value. A missing secret never turns a release into a dry run.
 2. It makes sure that `xcrun` finds `notarytool` and `stapler`.
 3. It unpacks the archive of the build into a new directory. If a file of the build is a link or a special file, the task fails. A link could bring a secret of the later steps into the package.
-4. For a release, it makes a keychain with a random password in that directory, imports the certificates, and lets the tools of Apple use the keys with no dialog. The last part needs `security set-key-partition-list`, because `codesign` else waits for a person. The keychain is not the default one. A trap deletes it and each file with a secret at each exit.
-5. It signs `mu` with `codesign --force --sign <identity> --identifier io.github.mu-portal.mu-portal --options runtime --timestamp`. The identity is the full name of the one certificate of the kind Developer ID Application, which `security find-identity` gives for the new keychain. If there is none or more than one, the task fails. The script does not print the name. For a dry run, the identity is `-`, and there is no timestamp.
+4. For a release, it makes a keychain with a random password in that directory, imports the certificates, and lets the tools of Apple use the keys with no dialog. The last part needs `security set-key-partition-list`, because `codesign` else waits for a person. The keychain is not the default one. A trap deletes it and each file with a secret at each exit. The `base64` of macOS accepts a wrong text, so the task checks the characters of both files and the first line of the API key.
+5. It signs `mu` with `codesign --force --sign <identity> --identifier io.github.mu-portal.mu-portal --options runtime --timestamp`. The identity is the full name of the one certificate of the kind Developer ID Application, which `security find-identity` gives for the new keychain. If there is none or more than one, the task fails. The script does not print the name. `codesign`, `productbuild` and `pkgutil` can print it, so the scripts take it out of their output. For a dry run, the identity is `-`, and there is no timestamp.
 6. It makes the package (D4).
-7. For a release, it sends the package to Apple with `notarytool submit --wait --timeout 30m --output-format json`. The status must be `Accepted`. `notarytool` can end with status 0 for a refused file, so the script reads the answer. For another status, it prints the log of the service. Then it attaches the ticket with `stapler staple`.
+7. For a release, it sends the package to Apple with `notarytool submit --wait --timeout 30m --output-format json`. The status must be `Accepted`. `notarytool` can end with status 0 for a refused file, so the script reads the answer. For another status, it prints the answer and the log of the service. The request runs in the background, because a signal ends a wait of the shell at once. So a cancelled run deletes the secrets before Apple answers. Then it attaches the ticket with `stapler staple`.
 8. It packs the archive again with the signed program and `COPYFILE_DISABLE=1`, so that `tar` adds no file for the attributes. It writes the two checksum files, and it corrects the two checksums in the manifest with `jq`. If the manifest has no entry for a file, it fails.
 9. It moves the finished files, the manifest and the SBOM of the build to the place of the upload. So a failure leaves nothing there.
 
@@ -130,7 +130,7 @@ A disk image was the alternative. It can hold a ticket too, but the user must th
 
 ### D5: The check of the signature and of the package
 
-`release:verify` gets the variable `RELEASE_TAG`. Only the exact text `dry-run` leaves out the checks of a release. An empty or missing variable fails the task. The list of files in an archive grows by `THIRD-PARTY-LICENSES.txt`. The task makes sure that this file names `luau0-src`, the standard library of Rust and, for a Linux target, musl and the C++ library. For the macOS target, the task does this too, before it starts `mu`:
+`release:verify` gets the variable `RELEASE_TAG`. Only the exact text `dry-run` leaves out the checks of a release. An empty or missing variable fails the task. The list of files in an archive grows by `THIRD-PARTY-LICENSES.txt`. The task makes sure that this file names `luau0-src`, the license files of the crates, the standard library of Rust and, for a Linux target, musl and the C++ library. For the macOS target, the task does this too, before it starts `mu`:
 
 1. `codesign --verify --strict` passes for the program. The identifier is the one of D3, and the flags hold `runtime`.
 2. For a release, the program also passes the requirement of a Developer ID Application certificate and the check for the ticket of Apple. The requirement names the identifier and the kind of the certificate, and no team.
@@ -141,7 +141,7 @@ A disk image was the alternative. It can hold a ticket too, but the user must th
 
 ### D6: The proofs of origin
 
-`mise run release:prove` gets the files of the three builds. It takes the names of the archives and the package from the plan of `dist`, which the workflow gets as its input, and the name of each SBOM from the name of its archive. So the script holds no list of targets. The publishing puts the files of all uploads with a name `artifacts-*` into one directory. A build runs foreign code, so it could upload a second file with the name of a checked one. For that reason the job downloads each of these uploads into a directory of its own. The task compares them with the plan: each file must be in the upload of its own target, and there must be no other file and no other upload. The builds are over then, so nothing of this can change later. Then the task runs for each of the seven files:
+`mise run release:prove` gets the files of the three builds. It takes the names of the archives and the package from the plan of `dist`, which the workflow gets as its input, and the name of each SBOM from the name of its archive. A name that it cannot place fails the task. So the script holds no list of targets. The publishing puts the files of all uploads with a name `artifacts-*` into one directory. A build runs foreign code, so it could upload a second file with the name of a checked one. For that reason the job downloads each of these uploads into a directory of its own. The task compares them with the plan: each file must be in the upload of its own target, and there must be no other file and no other upload. The builds are over then, so nothing of this can change later. Then the task runs for each of the seven files:
 
 ```sh
 cosign sign-blob --yes --bundle "$file.sigstore.json" "$file"
@@ -152,7 +152,7 @@ cosign verify-blob --bundle "$file.sigstore.json" \
 
 The identity names `release-build.yml`, because Sigstore uses the workflow file that holds the job (F31). The second command is the one that the guide gives to a user, so each run tests it. For a release, `GITHUB_REF` is the tag.
 
-A dry run makes these signatures too, and publishes none of them. Its identity names the branch, so the check of a user, which names a tag, refuses it.
+A dry run makes these signatures too, and publishes none of them. Its identity names the branch, so the check of a user, which names a tag, refuses it. For that reason the task refuses a dry run that starts on a tag.
 
 An attestation of GitHub is different. `gh attestation verify <file> --repo mu-portal/mu-portal` passes for each workflow and each branch of the repository. So a user cannot tell a file of a dry run with an attestation from a file of a release. For that reason:
 
@@ -170,7 +170,7 @@ If the attestation of an SBOM passes and a later check fails, an attestation sta
 3. The filter `packaging/sbom/filter.jq` removes each entry and each dependency that is not in the list, by name and version. It also removes the path of the checkout from each reference and each address.
 4. It compares the names and versions of the SBOM with the list. If they differ, or an entry has no license, the task fails and names the crate. It also fails if the finished file still holds the path of the checkout.
 
-This filter gave the exact list for macOS and for Linux on x86-64 (F39). `cargo cyclonedx` writes its file beside each `Cargo.toml`. The task runs after `dist build`, so these files cannot give the program the mark of a changed build. The task removes them.
+This filter gave the exact list for macOS and for Linux on x86-64 (F39). `cargo cyclonedx` writes its file beside each `Cargo.toml`. The task removes these files.
 
 `cargo-auditable` puts the list into the program and was an alternative. Its list has 77 crates too many (F13), and it needs another way to build the program.
 
@@ -180,13 +180,18 @@ This filter gave the exact list for macOS and for Linux on x86-64 (F39). `cargo 
 
 With `--fail`, the tool stops for a crate with a license that it cannot read or that is not accepted (F14). Then the task compares the crates that the file names with the list of `release:crates`. It fails if one is missing or a text is empty. Some crates bring no license file. For these, the file holds the standard text of their license.
 
-The template holds a fixed part for the code that is no crate (F36):
+`cargo-about` has two gaps, which the review of the implementation found. If it does not know the text of a license file, it writes the standard text with no name of an owner, and it does not say so. It also leaves out a file about other code in a crate, such as `NOTICE` or `LICENSE-THIRD-PARTY`. So the task adds a part with each license file and each notice that a crate of the program brings, and each text comes one time. The alternative was a table for each such crate in `about.toml`. That table needs a checksum of the file, and nothing finds a new crate that needs one.
+
+The task takes the texts for the code that is no crate from the pinned tools, so each text fits its tool (F36):
 
 | Part | Platform | License |
 |---|---|---|
 | The standard library of Rust | all | MIT or Apache-2.0 |
 | musl | Linux | MIT, with the notice of musl |
 | The C++ library of LLVM, which zig brings | Linux | Apache-2.0 with the LLVM exception |
+| The C++ runtime of LLVM, which zig brings | Linux | Apache-2.0 with the LLVM exception |
+| The unwinder of LLVM, which zig brings | Linux | Apache-2.0 with the LLVM exception |
+| The runtime of zig | Linux | MIT |
 
 `about.toml` holds the list of accepted licenses, and `deny.toml` holds the policy. An exception of `deny.toml` counts for one named crate, so `about.toml` holds it in the table of that crate and not in its global list. A test compares both parts, so the policy has one owner. `cargo deny` checks each pull request. So a new license fails there first, and not in a release.
 
