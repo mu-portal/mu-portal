@@ -1,11 +1,14 @@
 """Tests of rust_check.py. Run: mise run test:scripts"""
 
+import contextlib
+import io
+import os
 import subprocess
 import unittest
 from unittest import mock
 
 import rust_check
-from rust_check import Refused, checked_commit
+from rust_check import checked_commit
 
 type Checks = list[tuple[str, str | None]]
 
@@ -50,8 +53,12 @@ def github(*commits: Checks) -> mock.Mock:
 
 class RustCheck(unittest.TestCase):
     def refuses(self, reason: str) -> None:
-        with self.assertRaisesRegex(Refused, reason):
-            checked_commit(REPO, "c0")
+        """The script refuses a release of c0, and it prints the reason."""
+        env = {"GITHUB_REPOSITORY": REPO, "RELEASE_COMMIT": "c0"}
+        errors = io.StringIO()
+        with mock.patch.dict(os.environ, env), contextlib.redirect_stderr(errors):
+            self.assertEqual(rust_check.main(), 1)
+        self.assertIn(reason, errors.getvalue())
 
     def test_only_text_after_a_checked_commit(self) -> None:
         for commits, checked in [
@@ -76,13 +83,17 @@ class RustCheck(unittest.TestCase):
             self.refuses("None of the last")
 
     def test_no_answer(self) -> None:
-        for status, text in [(1, ""), (1, "[]"), (0, ""), (0, "[]")]:
+        for status, text, reason in [
+            (1, "[]", "GitHub did not answer"),
+            (0, "", "GitHub gave no JSON"),
+            (0, "[]", "None of the last"),
+        ]:
             answer = subprocess.CompletedProcess([], status, text, "no route")
             with (
                 self.subTest(status=status, text=text),
                 mock.patch.object(subprocess, "run", return_value=answer),
             ):
-                self.refuses("")
+                self.refuses(reason)
 
 
 if __name__ == "__main__":
