@@ -1,9 +1,9 @@
 ---
-verdict: changes-requested
+verdict: approve
 phase: implementation
-reviewed_at: 2026-12-24T00:33:05+00:00
-head: 759bcc11553dba1456882aa50159a8a4e13acbe1
-round: 3
+reviewed_at: 2026-12-24T01:18:28+00:00
+head: 8933e4d1158c21c6af1cb72cc5179563894334c1
+round: 4
 next_id: 22
 lenses:
   spec-lint: not-applicable
@@ -19,13 +19,6 @@ lenses:
 
 | id | lens | severity | scope | claim | evidence | action | mark | judge | consequence |
 |---|---|---|---|---|---|---|---|---|---|
-| R-8 | verify | blocker | in-change | The case for a wrong signature of mu lets every call of codesign fail. If the check `codesign --verify --strict` of release:verify is removed, the next call, `codesign --display`, fails too, and its message `The signature of mu cannot be read` also holds the expected words `signature of mu`. So the test passes without the check. No other test sees the loss. For a dry run, this call is the only check that the signature is valid. | crates/mu-cli/tests/release_tasks.rs:933 — "broken.tools.file("bin/codesign", "exit 1");" | Let only the call `--verify --strict <program>` with no requirement fail, keep the good answer of `--display`, and expect `The signature of mu is wrong` for a version and for `dry-run`. Give the failure of `--display` a case of its own with `cannot be read`. | regression |  | false-test |
-| R-16 | verify | blocker | in-change | ver-1.2: Task 4.2 is not done. It is no post-merge task: it proves the workflow on GitHub with a dry run before the merge, and design.md leaves four unchecked facts about the runner, the environment and the tag to it.; ver-2.3: Task 4.2 is not done. It is no proof task under Post-merge and not the review: it asks for the dry run on GitHub before the merge, and for a check of its files. | tasks.md > 4. The documentation and the proof on GitHub — "- [ ] 4.2 Prove the workflow on GitHub before the merge." | ver-1.2: Open the pull request, let its dry run finish, do each check of task 4.2 with its files, and then tick the box.; ver-2.3: Open the pull request, let the dry run pass, do each check of task 4.2 on its files, and tick the box. |  | severity? should-fix 0.66 | unmet-requirement |
-| R-17 | verify | blocker | in-change | For an archive with no THIRD-PARTY-LICENSES.txt, release:verify fails but does not name that file. The message prints the files that are there, so the missing one is the one name it leaves out. No test removes this file: a_bad_archive removes LICENSE only, and asserts only the words 'exactly its five files'. | mise.toml:682 — "./$name/mu" ] \|\| refuse "The archive does not hold exactly its five files: $files"" | Let release:verify name each missing file, for example with a diff of the expected and the found list in the message. In a_bad_archive, remove THIRD-PARTY-LICENSES.txt too, and assert that stderr holds its name. |  | severity? should-fix 0.78 | unmet-requirement |
-| R-20 | verify | blocker | in-change | the requirement 'The macOS program of a release has a signature' is PARTIAL: The code holds. The scenario `The check refuses a wrong signature` asks that each check fails alone. Its only test lets each call of codesign fail, so it still passes if `codesign --verify --strict` of mise.toml line 705 is removed (ver-1). | review > requirement — "The macOS program of a release has a signature" | change the code or the test so that the requirement is met, or change the delta spec |  |  | unmet-requirement |
-| R-21 | verify | blocker | in-change | the requirement 'Each archive holds the license texts of its crates' is PARTIAL: The scenario The file is missing or empty says: 'THEN the script fails and names the file'. For an archive with no THIRD-PARTY-LICENSES.txt, release:verify prints only the four files that are there, so its message does not name the missing file. No test removes this file. The other scenarios hold and have tests. | review > requirement — "Each archive holds the license texts of its crates" | change the code or the test so that the requirement is met, or change the delta spec |  |  | unmet-requirement |
-| R-18 | verify | should-fix | in-change | D8 says that the template holds a fixed part for the code that is no crate, with three parts. The template holds none. The task release:licenses appends the texts from the files of the Rust toolchain and of zig, and for Linux it adds three more parts (the C++ runtime, the unwinder and the runtime of zig). design.md records no deviation. | design.md > D8: The license texts — "The template holds a fixed part for the code that is no crate (F36):" | Correct D8 in design.md: the task appends the text of each part from the files of the pinned tools, and the table names the six parts. |  |  | drift |
-| R-19 | verify | should-fix | in-change | delta scenario 'A signature that fails' has 1 matrix rows for 2 requirements | review > absent-row — "A signature that fails" | add the row with its covering task or test |  |  | unmet-requirement |
 
 ## Repeats
 
@@ -44,10 +37,11 @@ None.
 | 1 | plan | pass | af03fef2b64482868ea1cb31b49fd49e0e5f695b | 6d76103c27673ef7764c61d5b7079829647046851b8409164fb3c3e49809a869 | c777293e12ea | changes-requested | 15 | 0 | 0 | 0 |  |
 | 2 | plan | check | 147ce900fdbfcfcac533ce5587e467833b6ecc8f | e591fab360d9086c9f7547287bb0fe3b9be2f2c1e7decba0be3f5bb72cc6ea56 | c5bebf2907aa | approve | 0 | 0 | 0 | 0 |  |
 | 3 | implementation | pass | 759bcc11553dba1456882aa50159a8a4e13acbe1 | 06fd4ba7fa7682152ad9a9dc10e89c4bae4382b7cae748776504915279f38a0f | c5bebf2907aa | changes-requested | 6 | 0 | 1 | 14 |  |
+| 4 | implementation | retry | 8933e4d1158c21c6af1cb72cc5179563894334c1 | 62c2ee09a9acbd1e584434ef25cb9b4375594a70c8b748b92e0f1641cc1ce30d | c5bebf2907aa | approve | 0 | 0 | 0 | 6 |  |
 
 ## Judge
 
-judge: 8 questions, 0.000 USD
+judge: 0 questions, 0.000 USD
 
 ## Requirements
 
@@ -59,7 +53,7 @@ judge: 8 questions, 0.000 USD
 | Each action of a release has a fixed commit | MET | dist-workspace.toml:55 — "[dist.github-action-commits]"; .github/workflows/release-build.yml:121 — "- uses: actions/attest@"; crates/mu-cli/tests/repo_config.rs:2841 — "None => used.split_once('@').is_some_and(\|(_, at)\| is_commit(at)),"; crates/mu-cli/tests/repo_config.rs:2843 — "assert!(holds, "{path}: {used}");" |  | 3 |
 | A change of a release file starts a dry run | MET | .github/workflows/release-start.yml:21 — "- packaging/**"; .github/workflows/release-start.yml:46 — "RELEASE_TAG: ${{ github.event_name == 'push' && github.ref_name \|\| 'dry-run' }}"; crates/mu-cli/tests/repo_config.rs:3317 — "assert_eq!(paths, expected);" |  | 3 |
 | Each binary runs before a release is published | MET | mise.toml:780 — "alone server start --server "$socket" --config "$work/config""; crates/mu-cli/tests/release_tasks.rs:487 — "assert_eq!(archive.server_verbs(), ["start", "status", "stop"]);"; crates/mu-cli/tests/release_tasks.rs:542 — "fails_naming(&archive.verify(&[]), &[&format!("The {field} of mu")]);" |  | 3 |
-| The macOS program of a release has a signature | PARTIAL | mise.toml:532 — "codesign "$@" --sign "$application" --keychain "$keychain" --timestamp "$content/mu""; mise.toml:705 — "codesign --verify --strict "$program" \|\| refuse "The signature of mu is wrong""; crates/mu-cli/tests/release_tasks.rs:933 — "broken.tools.file("bin/codesign", "exit 1");" | The code holds. The scenario `The check refuses a wrong signature` asks that each check fails alone. Its only test lets each call of codesign fail, so it still passes if `codesign --verify --strict` of mise.toml line 705 is removed (ver-1). | 3 |
+| The macOS program of a release has a signature | MET | mise.toml:573 — "set -- --force --identifier io.github.mu-portal.mu-portal --options runtime"; mise.toml:575 — "masked codesign "$@" --sign "$application" --keychain "$keychain" --timestamp "$content/mu" \|\| refuse "codesign cannot s"; mise.toml:759 — "codesign --verify --strict "$program" \|\| refuse "The signature of mu is wrong""; mise.toml:694 — "*) refuse "The tag '$RELEASE_TAG' is no version and not dry-run" ;;"; crates/mu-cli/tests/release_tasks.rs:1099 — "("'--verify --strict /'*", "The signature of mu is wrong"),"; crates/mu-cli/tests/release_tasks.rs:1078 — "("codesign", "*'certificate leaf['*", "mu has no signature"),"; crates/mu-cli/tests/release_tasks.rs:1471 — "calls_in_work(&signing, "codesign"),"; crates/mu-cli/tests/release_tasks.rs:1667 — "signing.uploads_nothing();" |  | 4 |
 | A release has an installer package for macOS | MET | mise.toml:545 — "--identifier io.github.mu-portal.mu-portal.pkg --version "${RELEASE_VERSION#v}""; mise.toml:737 — "cmp "$program" "$packed" \|\| refuse "The program in $package is not the one in the archive""; crates/mu-cli/tests/release_tasks.rs:1501 — "PACKED.map(\|file\| format!("./{file}"))"; crates/mu-cli/tests/release_tasks.rs:1053 — "fails_naming(&output, &["mu-portal-aarch64-apple-darwin.pkg", reason]);" |  | 3 |
 | Apple accepts the macOS files before a release | MET | mise.toml:559 — "answer="$(notary submit "$package" --wait --timeout 30m --output-format json)" \|\| sent="; mise.toml:569 — "xcrun stapler staple "$package""; crates/mu-cli/tests/release_tasks.rs:1551 — "assert_eq!(calls[2..], [&submit[..], &["stapler", "staple", package]]);"; crates/mu-cli/tests/release_tasks.rs:1578 — "fails_naming(&output, &["the log of 0123", status]);" |  | 3 |
 | Only the signing job gets the certificate | MET | .github/workflows/release-build.yml:83 — "MACOS_CERTIFICATES: ${{ secrets.MACOS_CERTIFICATES }}"; mise.toml:484 — "trap clean_up EXIT"; crates/mu-cli/tests/repo_config.rs:3098 — "[("sign".to_owned(), Json::from("mise run release:sign"))]"; crates/mu-cli/tests/release_tasks.rs:1261 — "assert_eq!(of("create-keychain"), of("delete-keychain"));" |  | 3 |
@@ -67,7 +61,7 @@ judge: 8 questions, 0.000 USD
 | Each file for a user has a proof of its origin | MET | mise.toml:622 — "cosign sign-blob --yes --bundle "$bundle" "target/distrib/$file" < /dev/null \|\| refuse "cosign cannot sign $file""; mise.toml:619 — "identity="https://github.com/$GITHUB_REPOSITORY/.github/workflows/release-build.yml@$GITHUB_REF""; crates/mu-cli/tests/release_tasks.rs:1757 — "assert_eq!(calls.len(), 2 * PROVED.len());"; crates/mu-cli/tests/release_tasks.rs:1794 — "fails_naming(&prove(&tools), &[file]);" |  | 3 |
 | GitHub attests a release only | MET | .github/workflows/release.yml:228 — "artifacts/*"; .github/workflows/release.yml:172 — "needs.plan.outputs.publishing == 'true'"; .github/workflows/release-build.yml:122 — "if: github.event.inputs.tag != 'dry-run'"; crates/mu-cli/tests/repo_config.rs:3237 — "assert!(at < publish, "the attestation comes first");"; crates/mu-cli/tests/repo_config.rs:3269 — "assert_eq!(attested, expected);"; crates/mu-cli/tests/repo_config.rs:3023 — "assert_eq!(conditions(BUILD_WORKFLOW), vec![attest; 3]);" |  | 3 |
 | Each binary has a list of its crates | MET | mise.toml:335 — "printf '%s\\n' "$all" \| awk '$1 ~ /-src$/'"; mise.toml:415 — "refuse "The SBOM does not list exactly the crates of the program: $wrong""; mise.toml:418 — "if grep -Fq -e "$PWD" -e file:// "$new/sbom"; then"; packaging/sbom/filter.jq:4 — "\| .components \|= map(select($inside["\\(.name) \\(.version)"]))"; crates/mu-cli/tests/release_tasks.rs:664 — "assert_eq!(fs::read_to_string(list).expect("the list"), CRATES);"; crates/mu-cli/tests/release_tasks.rs:858 — "["mu-core 0.2.0", "serde 1.0.2", "luau0-src 0.24.1+luau748"]"; crates/mu-cli/tests/release_tasks.rs:873 — "fails_naming(&output, &["luau0-src 0.24.1+luau748"]);"; crates/mu-cli/tests/release_tasks.rs:904 — "fails_naming(&output, &["a path of this machine"]);" |  | 3 |
-| Each archive holds the license texts of its crates | PARTIAL | crates/mu-cli/dist.toml:9 — "include = ["../../target/licenses/THIRD-PARTY-LICENSES.txt"]"; mise.toml:363 — "refuse "The license texts leave out these crates: $missing""; mise.toml:682 — "./$name/mu" ] \|\| refuse "The archive does not hold exactly its five files: $files""; crates/mu-cli/tests/repo_config.rs:2773 — "assert_eq!(texts, policy);"; crates/mu-cli/tests/release_tasks.rs:502 — "fails_naming(&missing.pack().verify(&[]), &["exactly its five files"]);"; crates/mu-cli/tests/release_tasks.rs:1094 — "fails_naming(&archive.pack().verify(&[]), &["leave out", name]);" | The scenario The file is missing or empty says: 'THEN the script fails and names the file'. For an archive with no THIRD-PARTY-LICENSES.txt, release:verify prints only the four files that are there, so its message does not name the missing file. No test removes this file. The other scenarios hold and have tests. | 3 |
+| Each archive holds the license texts of its crates | MET | mise.toml:363 — "[ -z "$missing" ] \|\| refuse "The license texts leave out these crates: $missing""; mise.toml:405 — "part "The standard library of Rust" "$new/rust""; mise.toml:730 — "\|\| refuse "The file $file of the archive is missing, is a link or is empty""; crates/mu-cli/dist.toml:9 — "include = ["../../target/licenses/THIRD-PARTY-LICENSES.txt"]"; crates/mu-cli/tests/release_tasks.rs:535 — "fails_naming(&missing.pack().verify(&[]), &[&reason]);"; crates/mu-cli/tests/release_tasks.rs:931 — "fails_naming(&output, &[name]);"; crates/mu-cli/tests/release_tasks.rs:1272 — "fails_naming(&archive.pack().verify(&[]), &["leave out", name]);"; crates/mu-cli/tests/repo_config.rs:2773 — "assert_eq!(texts, policy);" |  | 4 |
 
 ## Post-merge proofs
 
@@ -97,13 +91,7 @@ judge: 8 questions, 0.000 USD
 | A Linux binary that is not static | crates/mu-cli/tests/release_tasks.rs: a_linux_binary_that_is_not_static | covered | pass | 3 |
 | A server that does not work | crates/mu-cli/tests/release_tasks.rs: a_server_that_does_not_work | covered | pass | 3 |
 | No other server is touched | crates/mu-cli/tests/release_tasks.rs: verify_names_its_own_server | covered | pass | 3 |
-| A release signs the program | crates/mu-cli/tests/release_tasks.rs: a_release_signs_the_program | covered | pass | 3 |
-| A dry run signs with no certificate | crates/mu-cli/tests/release_tasks.rs: a_dry_run_signs_with_no_certificate | covered | pass | 3 |
-| A secret is missing | crates/mu-cli/tests/release_tasks.rs: a_secret_is_missing | covered | pass | 3 |
-| A release from a branch | crates/mu-cli/tests/release_tasks.rs: a_release_from_a_branch | covered | pass | 3 |
 | A signature that fails | crates/mu-cli/tests/release_tasks.rs: a_signature_that_fails (the signing), a_proof_that_fails (cosign) | covered | pass | 3 |
-| The check refuses a wrong signature | crates/mu-cli/tests/release_tasks.rs: the_check_refuses_a_wrong_signature | partial | pass | 3 |
-| The check gets no tag | crates/mu-cli/tests/release_tasks.rs: the_check_gets_no_tag | covered | pass | 3 |
 | The content of the package | crates/mu-cli/tests/release_tasks.rs: the_content_of_the_package | covered | pass | 3 |
 | The layout of the package | crates/mu-cli/tests/repo_config.rs: the_layout_of_the_package | covered | pass | 3 |
 | The package holds another program | crates/mu-cli/tests/release_tasks.rs: the_package_holds_another_program | covered | pass | 3 |
@@ -125,11 +113,18 @@ judge: 8 questions, 0.000 USD
 | A crate with C or C++ sources | crates/mu-cli/tests/release_tasks.rs: the_crates_of_the_program, only_the_crates_of_the_binary | covered | pass | 3 |
 | A crate is missing | crates/mu-cli/tests/release_tasks.rs: a_crate_is_missing_from_the_sbom | covered | pass | 3 |
 | No path of the machine | crates/mu-cli/tests/release_tasks.rs: no_path_of_the_machine | covered | pass | 3 |
-| The settings of the archive | crates/mu-cli/tests/repo_config.rs: settings_name_the_archives | covered | pass | 3 |
-| One policy for the licenses | crates/mu-cli/tests/repo_config.rs: one_policy_for_the_licenses | covered | pass | 3 |
-| A crate with no license text | crates/mu-cli/tests/release_tasks.rs: a_crate_with_no_license_text | covered | pass | 3 |
-| The file is missing or empty | crates/mu-cli/tests/release_tasks.rs: a_bad_archive | partial | pass | 3 |
-| The texts name the bundled code | crates/mu-cli/tests/release_tasks.rs: the_texts_name_the_bundled_code | covered | pass | 3 |
+| A release signs the program | crates/mu-cli/tests/release_tasks.rs: a_release_signs_the_program | covered | pass | 4 |
+| A dry run signs with no certificate | crates/mu-cli/tests/release_tasks.rs: a_dry_run_signs_with_no_certificate | covered | pass | 4 |
+| A secret is missing | crates/mu-cli/tests/release_tasks.rs: a_secret_is_missing | covered | pass | 4 |
+| A release from a branch | crates/mu-cli/tests/release_tasks.rs: a_release_from_a_branch | covered | pass | 4 |
+| A signature that fails | crates/mu-cli/tests/release_tasks.rs: a_signature_that_fails | covered | pass | 4 |
+| The check refuses a wrong signature | crates/mu-cli/tests/release_tasks.rs: the_check_refuses_a_wrong_signature | covered | pass | 4 |
+| The check gets no tag | crates/mu-cli/tests/release_tasks.rs: the_check_gets_no_tag | covered | pass | 4 |
+| The settings of the archive | crates/mu-cli/tests/repo_config.rs: settings_name_the_archives | covered | pass | 4 |
+| One policy for the licenses | crates/mu-cli/tests/repo_config.rs: one_policy_for_the_licenses | covered | pass | 4 |
+| A crate with no license text | crates/mu-cli/tests/release_tasks.rs: a_crate_with_no_license_text | covered | pass | 4 |
+| The file is missing or empty | crates/mu-cli/tests/release_tasks.rs: a_bad_archive | covered | pass | 4 |
+| The texts name the bundled code | crates/mu-cli/tests/release_tasks.rs: the_texts_name_the_bundled_code | covered | pass | 4 |
 
 ### Not run
 
@@ -137,70 +132,75 @@ None.
 
 ## Verification runs
 
-- exit 0: `cargo nextest run -p mu-cli --test release_tasks --locked` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test release_tasks --locked && RELEASE_TARGET=aarch64-apple-darwin mise run release:sbom` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test release_tasks --test repo_config --locked` (round 3)
-- exit 0: `mise install && mise exec -- cargo-about --version && mise exec -- cosign version` (round 3)
-- exit 0: `mise run docs:check` (round 3)
-- exit 0: `mise run lint:actions && cargo nextest run -p mu-cli --test repo_config --locked` (round 3)
-- exit 0: `mise run lint:release` (round 3)
-- exit 0: `mise run lint:release && mise run lint:actions && cargo nextest run -p mu-cli --test release_tasks --test repo_config --locked` (round 3)
-- exit 0: `mise run lint:release && mise run lint:actions && cargo nextest run -p mu-cli --test repo_config --locked` (round 3)
-- exit 0: `PR_TITLE="feat: sign the builds of a release" mise run lint:change-note` (round 3)
-- exit 0: `RELEASE_TARGET=aarch64-apple-darwin mise run release:licenses && RELEASE_TARGET=x86_64-unknown-linux-musl mise run release:licenses && cargo nextest run -p mu-cli --test repo_config --test release_tasks --locked` (round 3)
-- exit 0: `mise run check && mise run hooks:check` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test release_tasks --test repo_config --locked -E 'test(=a_bad_archive)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test release_tasks --test repo_config --locked -E 'test(=a_crate_is_missing_from_the_sbom)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test release_tasks --test repo_config --locked -E 'test(=a_crate_with_no_license_text)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test release_tasks --test repo_config --locked -E 'test(=a_dry_run_asks_for_the_tools_only)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test release_tasks --test repo_config --locked -E 'test(=a_dry_run_signs_with_no_certificate)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test release_tasks --test repo_config --locked -E 'test(=a_file_in_the_wrong_upload)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test release_tasks --test repo_config --locked -E 'test(=a_file_is_missing)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test release_tasks --test repo_config --locked -E 'test(=a_good_archive)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test release_tasks --test repo_config --locked -E 'test(=a_hook_step_checks_the_release_workflow)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test release_tasks --test repo_config --locked -E 'test(=a_linux_binary_that_is_not_static)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test release_tasks --test repo_config --locked -E 'test(=a_proof_that_fails)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test release_tasks --test repo_config --locked -E 'test(=a_pull_request_is_a_dry_run)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test release_tasks --test repo_config --locked -E 'test(=a_release_file_starts_a_dry_run)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test release_tasks --test repo_config --locked -E 'test(=a_release_from_a_branch)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test release_tasks --test repo_config --locked -E 'test(=a_release_signs_the_program)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test release_tasks --test repo_config --locked -E 'test(=a_secret_is_missing)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test release_tasks --test repo_config --locked -E 'test(=a_server_that_does_not_work)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test release_tasks --test repo_config --locked -E 'test(=a_signature_that_fails)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test release_tasks --test repo_config --locked -E 'test(=a_version_tag_starts_a_release)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test release_tasks --test repo_config --locked -E 'test(=a_wrong_build)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test release_tasks --test repo_config --locked -E 'test(=apple_accepts)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test release_tasks --test repo_config --locked -E 'test(=apple_refuses)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test release_tasks --test repo_config --locked -E 'test(=each_action_of_a_release_has_a_commit)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test release_tasks --test repo_config --locked -E 'test(=each_file_gets_a_signature)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test release_tasks --test repo_config --locked -E 'test(=each_target_has_one_run)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test release_tasks --test repo_config --locked -E 'test(=lint_release_compares_the_workflow_with_the_settings)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test release_tasks --test repo_config --locked -E 'test(=new_checksums)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test release_tasks --test repo_config --locked -E 'test(=no_answer_from_apple)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test release_tasks --test repo_config --locked -E 'test(=no_path_of_the_machine)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test release_tasks --test repo_config --locked -E 'test(=one_build_for_each_target)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test release_tasks --test repo_config --locked -E 'test(=one_job_names_the_secrets)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test release_tasks --test repo_config --locked -E 'test(=one_policy_for_the_licenses)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test release_tasks --test repo_config --locked -E 'test(=one_release_of_dist)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test release_tasks --test repo_config --locked -E 'test(=only_the_crates_of_the_binary)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test release_tasks --test repo_config --locked -E 'test(=renovate_reads_the_release_settings)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test release_tasks --test repo_config --locked -E 'test(=settings_name_the_archives)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test release_tasks --test repo_config --locked -E 'test(=the_attestation_of_the_files)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test release_tasks --test repo_config --locked -E 'test(=the_attestation_of_the_sboms)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test release_tasks --test repo_config --locked -E 'test(=the_check_gets_no_tag)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test release_tasks --test repo_config --locked -E 'test(=the_check_refuses_a_wrong_signature)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test release_tasks --test repo_config --locked -E 'test(=the_checksum_of_the_package_is_wrong)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test release_tasks --test repo_config --locked -E 'test(=the_content_of_the_package)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test release_tasks --test repo_config --locked -E 'test(=the_crates_of_the_program)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test release_tasks --test repo_config --locked -E 'test(=the_layout_of_the_package)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test release_tasks --test repo_config --locked -E 'test(=the_package_holds_another_program)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test release_tasks --test repo_config --locked -E 'test(=the_publishing_waits_for_the_builds)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test release_tasks --test repo_config --locked -E 'test(=the_runners_of_a_release)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test release_tasks --test repo_config --locked -E 'test(=the_signing_job_builds_nothing)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test release_tasks --test repo_config --locked -E 'test(=the_signing_leaves_nothing_behind)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test release_tasks --test repo_config --locked -E 'test(=the_texts_name_the_bundled_code)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test release_tasks --test repo_config --locked -E 'test(=the_unsigned_files_are_not_published)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test release_tasks --test repo_config --locked -E 'test(=verify_names_its_own_server)'` (round 3)
+- exit 0: `cargo nextest run -p mu-cli --test release_tasks --locked` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test release_tasks --locked && RELEASE_TARGET=aarch64-apple-darwin mise run release:sbom` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test release_tasks --test repo_config --locked` (round 4)
+- exit 0: `mise install && mise exec -- cargo-about --version && mise exec -- cosign version` (round 4)
+- exit 0: `mise run docs:check` (round 4)
+- exit 0: `mise run lint:actions && cargo nextest run -p mu-cli --test repo_config --locked` (round 4)
+- exit 0: `mise run lint:release` (round 4)
+- exit 0: `mise run lint:release && mise run lint:actions && cargo nextest run -p mu-cli --test release_tasks --test repo_config --locked` (round 4)
+- exit 0: `mise run lint:release && mise run lint:actions && cargo nextest run -p mu-cli --test repo_config --locked` (round 4)
+- exit 0: `PR_TITLE="feat: sign the builds of a release" mise run lint:change-note` (round 4)
+- exit 0: `RELEASE_TARGET=aarch64-apple-darwin mise run release:licenses && RELEASE_TARGET=x86_64-unknown-linux-musl mise run release:licenses && cargo nextest run -p mu-cli --test repo_config --test release_tasks --locked` (round 4)
+- exit 0: `mise run check && mise run hooks:check` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test release_tasks --test repo_config --locked -E 'test(=a_bad_archive)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test release_tasks --test repo_config --locked -E 'test(=a_crate_is_missing_from_the_sbom)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test release_tasks --test repo_config --locked -E 'test(=a_crate_with_no_license_text)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test release_tasks --test repo_config --locked -E 'test(=a_dry_run_asks_for_the_tools_only)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test release_tasks --test repo_config --locked -E 'test(=a_dry_run_signs_with_no_certificate)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test release_tasks --test repo_config --locked -E 'test(=a_file_in_the_wrong_upload)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test release_tasks --test repo_config --locked -E 'test(=a_file_is_missing)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test release_tasks --test repo_config --locked -E 'test(=a_good_archive)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test release_tasks --test repo_config --locked -E 'test(=a_hook_step_checks_the_release_workflow)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test release_tasks --test repo_config --locked -E 'test(=a_linux_binary_that_is_not_static)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test release_tasks --test repo_config --locked -E 'test(=a_proof_that_fails)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test release_tasks --test repo_config --locked -E 'test(=a_pull_request_is_a_dry_run)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test release_tasks --test repo_config --locked -E 'test(=a_release_file_starts_a_dry_run)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test release_tasks --test repo_config --locked -E 'test(=a_release_from_a_branch)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test release_tasks --test repo_config --locked -E 'test(=a_release_signs_the_program)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test release_tasks --test repo_config --locked -E 'test(=a_secret_is_missing)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test release_tasks --test repo_config --locked -E 'test(=a_server_that_does_not_work)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test release_tasks --test repo_config --locked -E 'test(=a_signature_that_fails)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test release_tasks --test repo_config --locked -E 'test(=a_version_tag_starts_a_release)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test release_tasks --test repo_config --locked -E 'test(=a_wrong_build)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test release_tasks --test repo_config --locked -E 'test(=apple_accepts)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test release_tasks --test repo_config --locked -E 'test(=apple_refuses)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test release_tasks --test repo_config --locked -E 'test(=each_action_of_a_release_has_a_commit)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test release_tasks --test repo_config --locked -E 'test(=each_file_gets_a_signature)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test release_tasks --test repo_config --locked -E 'test(=each_target_has_one_run)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test release_tasks --test repo_config --locked -E 'test(=lint_release_compares_the_workflow_with_the_settings)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test release_tasks --test repo_config --locked -E 'test(=new_checksums)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test release_tasks --test repo_config --locked -E 'test(=no_answer_from_apple)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test release_tasks --test repo_config --locked -E 'test(=no_path_of_the_machine)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test release_tasks --test repo_config --locked -E 'test(=one_build_for_each_target)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test release_tasks --test repo_config --locked -E 'test(=one_job_names_the_secrets)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test release_tasks --test repo_config --locked -E 'test(=one_policy_for_the_licenses)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test release_tasks --test repo_config --locked -E 'test(=one_release_of_dist)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test release_tasks --test repo_config --locked -E 'test(=only_the_crates_of_the_binary)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test release_tasks --test repo_config --locked -E 'test(=renovate_reads_the_release_settings)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test release_tasks --test repo_config --locked -E 'test(=settings_name_the_archives)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test release_tasks --test repo_config --locked -E 'test(=the_attestation_of_the_files)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test release_tasks --test repo_config --locked -E 'test(=the_attestation_of_the_sboms)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test release_tasks --test repo_config --locked -E 'test(=the_check_gets_no_tag)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test release_tasks --test repo_config --locked -E 'test(=the_check_refuses_a_wrong_signature)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test release_tasks --test repo_config --locked -E 'test(=the_checksum_of_the_package_is_wrong)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test release_tasks --test repo_config --locked -E 'test(=the_content_of_the_package)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test release_tasks --test repo_config --locked -E 'test(=the_crates_of_the_program)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test release_tasks --test repo_config --locked -E 'test(=the_layout_of_the_package)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test release_tasks --test repo_config --locked -E 'test(=the_package_holds_another_program)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test release_tasks --test repo_config --locked -E 'test(=the_publishing_waits_for_the_builds)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test release_tasks --test repo_config --locked -E 'test(=the_runners_of_a_release)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test release_tasks --test repo_config --locked -E 'test(=the_signing_job_builds_nothing)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test release_tasks --test repo_config --locked -E 'test(=the_signing_leaves_nothing_behind)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test release_tasks --test repo_config --locked -E 'test(=the_texts_name_the_bundled_code)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test release_tasks --test repo_config --locked -E 'test(=the_unsigned_files_are_not_published)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test release_tasks --test repo_config --locked -E 'test(=verify_names_its_own_server)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test release_tasks --test repo_config --locked -E 'test(=the_license_texts_hold_the_files_of_the_crates)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test release_tasks --test repo_config --locked -E 'test(=the_build_uploads_its_files)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test release_tasks --test repo_config --locked -E 'test(=a_secret_in_the_wrong_form)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test release_tasks --test repo_config --locked -E 'test(=no_proof_for_a_dry_run_on_a_tag)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test release_tasks --test repo_config --locked -E 'test(=no_job_of_a_release_reads_the_cache)'` (round 4)
 
 ## Dropped
 
@@ -208,13 +208,12 @@ None.
 
 ## Lens notes
 
-- verify: The scenario heading `A signature that fails` stands under two requirements of this batch. One matrix row names the test of each: a_signature_that_fails for release:sign and a_proof_that_fails for release:prove.
-- verify: The seven read checks of task 4.1 hold: each document makes its statement.
-- verify: The test a_release_signs_the_program looks for a team id and a certificate hash in the script of release:sign only, while the scenario names the whole mise.toml. No such value is in mise.toml at head.
-- verify: docs/src/content/docs/decisions/releases.md says that GitHub attests each archive and the package. The generated workflow attests each file of the release.
-- verify: The tests of repo_config.rs read the settings and the workflows of the project, which are the code of its release. So they do not count as not-our-code.
-- verify: The local result of release:sbom for macOS holds a serialNumber, and a search found no path of the machine in it.
-- verify: This batch did not judge the read checks of tasks.md, which batch 1 owns. Batch 1 can report the open task 4.2 too.
+- verify: R-8 and R-20 are gone: the_check_refuses_a_wrong_signature now lets the plain codesign --verify --strict call fail alone, for a version and for dry-run, and each other check of D5 has a case of its own.
+- verify: R-17 and R-21 are gone: release:verify names each missing or empty file of the archive, and a_bad_archive removes and empties each of the five files, THIRD-PARTY-LICENSES.txt included.
+- verify: R-18 is gone: D8 now says that the task takes the texts from the pinned tools, and its table lists the six parts that release:licenses writes.
+- verify: R-16 is gone as an open task: apply.json lists task 4.2 as done. This review read no record of the dry run on GitHub, so it does not confirm the result of that run.
+- verify: The cancel case of the_signing_leaves_nothing_behind (release_tasks.rs line 1861) belongs to a requirement outside this retry. Its stand-in sends TERM to the script and then waits with no end. If the signal arrives before the script runs request=$!, clean_up has no process to stop and the test can hang. The stand-in must start a shell and run mkfifo first, so this order is improbable.
+- verify: unlisted-edge: a crate that keeps its license text in a directory such as LICENSES, in a file named MIT.txt, is not found by the name patterns of release:licenses. The file then holds only the text that cargo-about writes for that crate.
 
 ## Ledger
 
@@ -227,7 +226,7 @@ None.
 | R-5 | 1 | 3 | should-fix | in-change | unmet-requirement | ["artifact",["specs/release/spec.md","Requirement: Each archive holds the license texts of its crates"],"and of each part of the binary that is no crate"] | resolved | resolved in round 3 from fixed ce518245157bc9d4fe8e791f854c610626e55f4b | 1 |  |  | No check in a release proves the texts of the parts that are no crate. `release:verify` looks for `luau0-src` only. Task 1.2 checks the three parts one time by hand, and its command builds the macOS file only, while musl and the C++ library are parts of the Linux binaries. |
 | R-6 | 1 | 3 | should-fix | in-change | false-test | ["artifact",["design.md","Invariants"],"I1: A release never goes out with a macOS program that has no Developer ID signature."] | resolved | resolved in round 3 from fixed ce518245157bc9d4fe8e791f854c610626e55f4b | 1 |  |  | I1 has no test for a `RELEASE_TAG` that is empty or not set in `release:verify`. D5 only says that the task gets the variable, and the planned tests run `dry-run` and a version. A script that takes no tag for a dry run passes them, and then skips each check of the certificate. |
 | R-7 | 1 | 3 | should-fix | in-change | false-test | ["artifact",["design.md","Invariants"],"I3: A dry run never uses a certificate and never sends a file to Apple."] | resolved | resolved in round 3 from fixed ce518245157bc9d4fe8e791f854c610626e55f4b | 1 |  |  | The test of I3 runs a dry run with no secret in the environment only. A script that uses the certificate whenever the variables have a value passes it. Then a dry run that gets the secrets signs with the certificate and calls Apple, which I3 forbids. |
-| R-8 | 1 | 3 | blocker | in-change | false-test | ["artifact",["specs/release/spec.md","Scenario: The check refuses a wrong signature"],"the program or the package does not pass the check of its signature"] | fixed | 9bcb194a4905d2ef426f3eb11c7d28a9b06d3667 | 3 |  |  | D5 adds about ten separate checks for macOS, and the plan asks for one failure of the program or the package. The wrong checksum of the package has no scenario at all. If the script loses the check of the runtime flag, of the identifier, of the ticket or of the package checksum, the planned tests can still pass. |
+| R-8 | 1 | 4 | blocker | in-change | false-test | ["artifact",["specs/release/spec.md","Scenario: The check refuses a wrong signature"],"the program or the package does not pass the check of its signature"] | resolved | resolved in round 4 from fixed 9bcb194a4905d2ef426f3eb11c7d28a9b06d3667 | 3 |  |  | D5 adds about ten separate checks for macOS, and the plan asks for one failure of the program or the package. The wrong checksum of the package has no scenario at all. If the script loses the check of the runtime flag, of the identifier, of the ticket or of the package checksum, the planned tests can still pass. |
 | R-9 | 1 | 3 | should-fix | in-change | false-test | ["artifact",["specs/release/spec.md","Scenario: No path of the machine"],"the SBOM tool writes the path of the checkout into a name or an address"] | resolved | resolved in round 3 from fixed ce518245157bc9d4fe8e791f854c610626e55f4b | 1 |  |  | The scenario puts the path of the checkout into a name or an address, but cargo-cyclonedx writes it elsewhere. In the author's scratch output, the path stands in the `bom-ref` of the root in `metadata`, in the `bom-ref` of ten workspace crates and in the entries of `dependencies`. The final comparison of D7 reads names, versions and licenses only, so a path that stays passes. |
 | R-10 | 1 | 3 | should-fix | in-change | wrong-behaviour | ["artifact",["specs/release/spec.md","Requirement: The checksums belong to the signed files"],"The checksum files and the manifest SHALL then hold the checksums of the new archive and of the finished package."] | resolved | resolved in round 3 from fixed ce518245157bc9d4fe8e791f854c610626e55f4b | 1 |  | severity? blocker 0.65 | No step compares `sha256.sum` with the signed files. `dist` writes it from the manifest that `release:sign` corrects, and the planned test uses a manifest that the test itself writes. `release:verify` reads the single checksum files only, and task 4.2 does not name `sha256.sum`. So a wrong field in the manifest publishes the checksum of an unsigned file. |
 | R-11 | 1 | 3 | should-fix | in-change | false-test | ["artifact",["design.md","Invariants"],"Test: `verify_refuses_an_unsigned_release`."] | resolved | resolved in round 3 from fixed ce518245157bc9d4fe8e791f854c610626e55f4b | 1 |  |  | Only stand-ins prove that a program with no Developer ID certificate is refused. A stand-in for `codesign` fails because the test tells it to, whatever requirement text the script gives. If that text is too weak, `verify_refuses_an_unsigned_release` passes, and the first signed release passes too. The real refusal is never seen. |
@@ -235,12 +234,12 @@ None.
 | R-13 | 1 | 3 | should-fix | in-change | drift | ["artifact",["design.md","D1: The project builds the archives, and dist does the rest"],"identifier = \\"io.github.mu-portal.mu-portal.pkg\\""] | resolved | resolved in round 3 from fixed ce518245157bc9d4fe8e791f854c610626e55f4b | 1 |  |  | The package identifier is written in the dist settings, the layout file and the pkgbuild call of release:sign. The planned comparison covers the first two only, not the one that builds the package. |
 | R-14 | 1 | 3 | should-fix | in-change | wrong-behaviour | ["path",".github/workflows/release.yml",152] | resolved | resolved in round 3 from fixed ce518245157bc9d4fe8e791f854c610626e55f4b | 1 |  |  | The build job and release:build replace the generated build job of dist, but Reuse does not name it. D2 drops its tag flag and its upload list from the manifest, with no reason. |
 | R-15 | 1 | 3 | suggestion | in-change |  | ["artifact",["design.md","D4: The package"],"with the identifier `io.github.mu-portal.mu-portal.pkg` and the version of the release"] | resolved | resolved in round 3 from fixed ce518245157bc9d4fe8e791f854c610626e55f4b | 1 |  |  | The package version in a dry run is not defined. D4 gives `pkgbuild` the version of the release, but the signing step gets only the secrets, `RELEASE_TAG` and `GITHUB_REF`, and `RELEASE_TAG` is `dry-run` there. No scenario names the package version for a release either. |
-| R-16 | 3 | 3 | blocker | in-change | unmet-requirement | ["artifact",["tasks.md","4. The documentation and the proof on GitHub"],"- [ ] 4.2 Prove the workflow on GitHub before the merge."] | fixed | 4bb17036de3cf928c74f6bc64a6041156d768ccf | 3 |  | severity? should-fix 0.66 | ver-1.2: Task 4.2 is not done. It is no post-merge task: it proves the workflow on GitHub with a dry run before the merge, and design.md leaves four unchecked facts about the runner, the environment and the tag to it.; ver-2.3: Task 4.2 is not done. It is no proof task under Post-merge and not the review: it asks for the dry run on GitHub before the merge, and for a check of its files. |
-| R-17 | 3 | 3 | blocker | in-change | unmet-requirement | ["path","mise.toml",682] | fixed | 9bcb194a4905d2ef426f3eb11c7d28a9b06d3667 | 3 |  | severity? should-fix 0.78 | For an archive with no THIRD-PARTY-LICENSES.txt, release:verify fails but does not name that file. The message prints the files that are there, so the missing one is the one name it leaves out. No test removes this file: a_bad_archive removes LICENSE only, and asserts only the words 'exactly its five files'. |
-| R-18 | 3 | 3 | should-fix | in-change | drift | ["artifact",["design.md","D8: The license texts"],"The template holds a fixed part for the code that is no crate (F36):"] | fixed | 6254ef293373fbae3fe5cc9566b93201be5ac5a6 | 3 |  |  | D8 says that the template holds a fixed part for the code that is no crate, with three parts. The template holds none. The task release:licenses appends the texts from the files of the Rust toolchain and of zig, and for Linux it adds three more parts (the C++ runtime, the unwinder and the runtime of zig). design.md records no deviation. |
+| R-16 | 3 | 4 | blocker | in-change | unmet-requirement | ["artifact",["tasks.md","4. The documentation and the proof on GitHub"],"- [ ] 4.2 Prove the workflow on GitHub before the merge."] | resolved | resolved in round 4 from fixed 4bb17036de3cf928c74f6bc64a6041156d768ccf | 3 |  | severity? should-fix 0.66 | ver-1.2: Task 4.2 is not done. It is no post-merge task: it proves the workflow on GitHub with a dry run before the merge, and design.md leaves four unchecked facts about the runner, the environment and the tag to it.; ver-2.3: Task 4.2 is not done. It is no proof task under Post-merge and not the review: it asks for the dry run on GitHub before the merge, and for a check of its files. |
+| R-17 | 3 | 4 | blocker | in-change | unmet-requirement | ["path","mise.toml",682] | resolved | resolved in round 4 from fixed 9bcb194a4905d2ef426f3eb11c7d28a9b06d3667 | 3 |  | severity? should-fix 0.78 | For an archive with no THIRD-PARTY-LICENSES.txt, release:verify fails but does not name that file. The message prints the files that are there, so the missing one is the one name it leaves out. No test removes this file: a_bad_archive removes LICENSE only, and asserts only the words 'exactly its five files'. |
+| R-18 | 3 | 4 | should-fix | in-change | drift | ["artifact",["design.md","D8: The license texts"],"The template holds a fixed part for the code that is no crate (F36):"] | resolved | resolved in round 4 from fixed 6254ef293373fbae3fe5cc9566b93201be5ac5a6 | 3 |  |  | D8 says that the template holds a fixed part for the code that is no crate, with three parts. The template holds none. The task release:licenses appends the texts from the files of the Rust toolchain and of zig, and for Linux it adds three more parts (the C++ runtime, the unwinder and the runtime of zig). design.md records no deviation. |
 | R-19 | 3 | 3 | should-fix | in-change | unmet-requirement | ["artifact",["review","absent-row"],"A signature that fails"] | accepted | ticket: none; reason: Two requirements use the same scenario title. The test a_signature_that_fails covers the one of the signing, and the test a_proof_that_fails covers the one of the proofs. |  |  |  | delta scenario 'A signature that fails' has 1 matrix rows for 2 requirements |
-| R-20 | 3 | 3 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"The macOS program of a release has a signature"] | fixed | 9bcb194a4905d2ef426f3eb11c7d28a9b06d3667 | 3 |  |  | the requirement 'The macOS program of a release has a signature' is PARTIAL: The code holds. The scenario `The check refuses a wrong signature` asks that each check fails alone. Its only test lets each call of codesign fail, so it still passes if `codesign --verify --strict` of mise.toml line 705 is removed (ver-1). |
-| R-21 | 3 | 3 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"Each archive holds the license texts of its crates"] | fixed | 9bcb194a4905d2ef426f3eb11c7d28a9b06d3667 | 3 |  |  | the requirement 'Each archive holds the license texts of its crates' is PARTIAL: The scenario The file is missing or empty says: 'THEN the script fails and names the file'. For an archive with no THIRD-PARTY-LICENSES.txt, release:verify prints only the four files that are there, so its message does not name the missing file. No test removes this file. The other scenarios hold and have tests. |
+| R-20 | 3 | 4 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"The macOS program of a release has a signature"] | resolved | resolved in round 4 from fixed 9bcb194a4905d2ef426f3eb11c7d28a9b06d3667 | 3 |  |  | the requirement 'The macOS program of a release has a signature' is PARTIAL: The code holds. The scenario `The check refuses a wrong signature` asks that each check fails alone. Its only test lets each call of codesign fail, so it still passes if `codesign --verify --strict` of mise.toml line 705 is removed (ver-1). |
+| R-21 | 3 | 4 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"Each archive holds the license texts of its crates"] | resolved | resolved in round 4 from fixed 9bcb194a4905d2ef426f3eb11c7d28a9b06d3667 | 3 |  |  | the requirement 'Each archive holds the license texts of its crates' is PARTIAL: The scenario The file is missing or empty says: 'THEN the script fails and names the file'. For an archive with no THIRD-PARTY-LICENSES.txt, release:verify prints only the four files that are there, so its message does not name the missing file. No test removes this file. The other scenarios hold and have tests. |
 
 ## Reviewed files
 
@@ -248,35 +247,37 @@ None.
 |---|---|---|
 | .changes/unreleased/Added-20261223-185203.435.yaml | b619ca6b1465f9c16b39a943ee968f9f1d401cce | sha256:157fb310eac712f12b92ef5d1e47d2c20647caa469f66da513217f6a33c0666f |
 | .github/build-setup.yml | absent | sha256:bd7bb482fcdea905440541f68607cccb130df6a3afecc48af5e404089ed1211d |
-| .github/workflows/release-build.yml | 9f507bc87317b0015b65ec7afd9b78375c44371a | sha256:905e4a7e5c3092ebc45aebfb9dafff78256b83b1152582ec7fd8388c89ba7321 |
-| .github/workflows/release-start.yml | 1e67e02d2a6dc16a3e62f3abdf5f34375388229a | sha256:f0c5adf3b0de974c4fce5dddcaec72796b48c00963e9878dae0756fc104dc933 |
-| .github/workflows/release-verify.yml | ad1419b0260eb027ed602a42a41dce44358600a9 | sha256:8c03ef938932d1f3024532266f11ffb0d65741f4124887d96731dca0ceaa8202 |
+| .github/rulesets/version-tags.json | 80a329c1d18272d03dc0ccbf630db355a3ce6407 | sha256:7b9ae4253b0c92a1ce6d9e6acb8ce1e3082c7367e3cc8a2a5771ea908ff53912 |
+| .github/workflows/release-build.yml | 91a6175673a7917396eb01442d5cf6fd68a59f71 | sha256:4cbb3a1add928229db1a9a415782358f7be12ac42adaf6721254e1b88c025752 |
+| .github/workflows/release-start.yml | 72636f05ec835387f88c3319d527690c6d50062c | sha256:7b8937ec52e856d91f38c7beedfe39dfec29df5f99dc13e4244f1f1a48a8c2ea |
+| .github/workflows/release-verify.yml | 11ed10a0d3a0568c4e6b89d0b04b74b59e6d0a96 | sha256:fc8860d8882e3b259f698ab58027816171437197c14a57efca033c81034e8d67 |
 | .github/workflows/release.yml | 20f55987fa819b623aac232f1c18c3395ad4f347 | sha256:6e94f269ad7c0c0368a95e9329729127b8dcc2ad22b0e1e5785c58cbc0788ea2 |
 | CONTRIBUTING.md | 7b8cd8423aae716da47a6ed85b6b4a31881c61ee | sha256:4261eba71b1010b86d2b9c3f30569a5571884a97f20efff00160d25b8287bb33 |
-| SECURITY.md | cc828f7c72a7f2137df4ae4cd117ff0a8a2bc1ed | sha256:523d22912aca1ab7e7c25ebf11ed6e1b843222aa1e0a35f3d2020a432f76e897 |
+| SECURITY.md | 7b8a1191d1c97b6baf23e439dbcf922364135f27 | sha256:babf844125822fc810c76c505c7cbb1a202b4966aa7da9272bb04186a19e24fe |
 | crates/mu-cli/dist.toml | 681903ce827e7ac5c12b1aefe85f78e74f5ec9ad | sha256:173192d18ec967b8ff18140fe82ee737391ed26231a3a06185f46ad74d56f692 |
 | crates/mu-cli/tests/build_task.rs | c97810beab2bac6ce60cc3bb86005626509135e8 | sha256:70565710e560955d801aa3b0418e52c227463b398ca6e696c0d37862fd66ef39 |
-| crates/mu-cli/tests/release_tasks.rs | 5278549a0c487bbed82f45c31d01060cdbfe4d85 | sha256:c8bb373a7938b8a259e6fd1b45f6cdf76e07e621002742d095fa527a583d4963 |
-| crates/mu-cli/tests/repo_config.rs | 7e033a3df83a2967138b74e08e3bd728ff26f455 | sha256:2554d3a7e61296263c7f4f7f62368eafd29186166ccec4a7e46c0f361e7f7518 |
+| crates/mu-cli/tests/release_tasks.rs | ea06ff821dc08a392034326783aaa2aab10e8bde | sha256:e9c8393911ab2987f8a484579283ce43814d12c2ffed704117a75955068da120 |
+| crates/mu-cli/tests/repo_config.rs | d976224ae7ebb583ff4fd6f9859c866eccd7d270 | sha256:b5e6df75af65c01720cb450c914268cb25b9b6a4b37b38a3f2d5abb212d71613 |
 | crates/mu-cli/tests/support/mod.rs | 8f4183555cc8c8bb3380ce67db2efd5f858b769c | sha256:2d5887b62f4c0f9bdb496c594762ac656832c845763841e784e86845aef7efea |
 | dist-workspace.toml | c541d578612319f06051911031721fa875bc4c31 | sha256:e2165617763db7b3e2cf2575d30ad420226193daaa8fb2b7b8a0e7db44b4f595 |
-| docs/src/content/docs/contributing/changelog.md | 0f92fc1ca4b11df20a0bc7fa28ccfa6db8daec2d | sha256:393db0acaa6da7806ab263cfa142fe4c9abbc479d6dde7a212b98fd15df6e6d9 |
-| docs/src/content/docs/contributing/release-signing.md | 91fd5652d4b9fa6761240e49204b071955f40d01 | sha256:8a288c70955af5e99e14c39a48bc7c7f70a312c5a92a7d44c343cb63b697060f |
+| docs/src/content/docs/contributing/build.md | ee840439ce98b8377752dce25b232010044bf01c | sha256:437bc57e91f61a58c920072e65f980ef9d8224b105908abdf1112fdfc242976e |
+| docs/src/content/docs/contributing/changelog.md | abbff5727c0fbdc7eaa463399cf8245b1272acf9 | sha256:6c847e1c9f4e57a56791015db4cd9478c0983512c3e89786b7c6b1c9131e5447 |
+| docs/src/content/docs/contributing/release-signing.md | e91ceb1bd45437f90f4e483b27ea8e4b019cb101 | sha256:c41c3ec7513ad820e3bac13d17ea3123b09690897aaf33225a1104b07531af6a |
 | docs/src/content/docs/decisions/code-signature.md | 7342068447713c0fefbee40b03f6ef8e10c712f2 | sha256:f78c67da390a7f269458418d97431fcaa7d907a23d2048556bc060599cfa956b |
-| docs/src/content/docs/decisions/releases.md | 61bbf7200877df554be86a11a5ecd2511a77c708 | sha256:0bd65f60c52668aa95ec936e2f16f4a81f5f5e2d8bcab2321f099d77cee26ea7 |
+| docs/src/content/docs/decisions/releases.md | 7be0af9349568ddf4b48914bbe4b472f1cc0e096 | sha256:8d171aaa6bcc7cdc8c9e60d2150cf189c7438fb7b03196262a14b56527957d10 |
 | docs/src/content/docs/guides/check-a-download.md | 166ad9541857ed359feb6fb9fc47b8f0d811f096 | sha256:9001790de3aa4e3034420c959a1ad65ad72c7bc2203f841dffdc8126e5b3cc34 |
-| docs/src/content/docs/guides/secrets.md | 07c3ecb6ecd4a8303eac8a08bd48b75ffbb88bcd | sha256:809300f1c68cdfd300dce33de2abae516658829c13e095e89cc8bbaec99cf424 |
+| docs/src/content/docs/guides/secrets.md | a88695e18f835b4f693bb32ae773e2e487c1ff1c | sha256:ec9f0d43977ce1e7f4d23fd3ece58be6ce80e513830605464363e4fe6a6be5d0 |
 | hk.pkl | 65d5499fcca94ec0af0fffa7c96890c0d9cf837a | sha256:d4ec84f878840715c56d901668488309efc842c26ea4831f8887b26ef9ae0e7a |
-| mise.toml | 9fc32e1e72419a6faaec5e6b95f0811a38c2571b | sha256:914364feac535ae0e887f12e217afdff6fd796052e8f8b5600dfdb6b035b639e |
+| mise.toml | d63bb44a2d2f37ba6605fbb8104e588ce8d4f1ae | sha256:93552af6230d15d9aad90326bbf01104816288d44d8d1efafec96d5e789f5c38 |
 | openspec/changes/release-signing/.openspec.yaml | 1391c805bb905833100723951a4e75dd228b01d1 |  |
 | openspec/changes/release-signing/clarify.md | 505e552bcebd8650749b69cc3d51ee22b9b46650 |  |
-| openspec/changes/release-signing/design.md | fa1e1fc65ab5f0ec61054a3c5849dcf46407586a |  |
+| openspec/changes/release-signing/design.md | dbbbc2adba53f8cebc5e7fadc03848253c2c5f84 |  |
 | openspec/changes/release-signing/explore.md | c6a9e07cebe219206b7c1f8c4282b7bd5fa88dd0 |  |
-| openspec/changes/release-signing/proposal.md | 08583dcbac9b4187c22793e0cc5c44ad7e6f6305 |  |
+| openspec/changes/release-signing/proposal.md | 9ef421559dd9daaac8065539656ea167ee1ee795 |  |
 | openspec/changes/release-signing/specs/release/spec.md | abcc29f7580c477bd4671d82111bbefabe8c7abb |  |
 | openspec/changes/release-signing/tasks.md | sha256:9b72e54e6b3c2a7c06cdce429c1182f364610e09889c621b376064a8a336af5e |  |
 | openspec/review.json | absent |  |
-| packaging/licenses/about.hbs | 09bd060da9a7f4f4a642bab20e5aac9dc864fcd3 | sha256:4890ae9b8bc541202407c4745259a72851c6cbc36b1a8470cda95f7c7da1226e |
+| packaging/licenses/about.hbs | d411120b0c6870f6cc57d15017a8cff093be7a38 | sha256:50e9eb3dd119d269aaf335eb9b0c0bbeeeb821baa93bb8db20acc141105d41cf |
 | packaging/licenses/about.toml | d8f9eab9f7113a30f63255f23ecffd891e6e047c | sha256:b2dc3f6c2003b28d7dd20279da105ff3b48455527e03c26d255e670f3270b749 |
 | packaging/macos/distribution.xml | 7bbf0d091e89905e60f2a6566f0dc383d65650e6 | sha256:7f716309d48353ccd157ca8dc400a517da8e7adb31b71538342b398bd9a8ebc5 |
 | packaging/sbom/filter.jq | 4e5b25d7aa912a0893a11e32be58ed79baafeea1 | sha256:1bf32a0307ee78bbde5c2a07da144b6764dddf1a609c305a2cccbd39cd536e84 |
