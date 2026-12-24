@@ -6,12 +6,14 @@
 
 # The client attaches. The channel and the pages each go to a pane of their own.
 Type "mu client" Sleep 400ms Enter
-Sleep 10s
+Wait+Screen@30s /Common Room/
+Sleep 9s
 
 # Arrange mode starts, and the key of its mark picks the pane of the pages.
 Type "/arrange-start" Sleep 500ms Enter
 Sleep 2s
 Type "d"
+Wait+Screen@10s /mark onto/
 Sleep 2s
 Screenshot arrange.png
 

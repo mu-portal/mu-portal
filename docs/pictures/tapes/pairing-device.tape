@@ -2,9 +2,9 @@
 # The runner docs/pictures/make.py puts the output, the settings and the colors before these
 # lines. It starts this tape and the tape of the host at the same time.
 # In the shell of the tape, `mu` is the built mu with the home directory of the device. The
-# runner pastes the link of the host into `mu join`.
+# helper relay.py pastes the link of the host into `mu join`.
 
-# The host shows its link first.
+# The host gets time to show its link. The relay waits for the link in each case.
 Sleep 3s
 Type "mu join" Sleep 400ms Enter
 
@@ -17,6 +17,7 @@ Wait+Screen@30s /joined/
 # The client of the device opens on the server of the host.
 Sleep 2s
 Type "mu" Sleep 400ms Enter
-Sleep 9s
+Wait+Screen@30s /Common Room/
+Sleep 8s
 Screenshot paired.png
 Sleep 1500ms

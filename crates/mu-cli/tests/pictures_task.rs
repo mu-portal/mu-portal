@@ -1,7 +1,8 @@
 //! The task `docs:pictures` in `mise.toml`, with stand-ins for `mu`, `vhs` and `ffmpeg`. The
 //! test runs the command of the task, so the runner `docs/pictures/make.py`, its made-up game
 //! and its relay run for real. It proves that `vhs`, `ffmpeg` and each `mu` of a run get only
-//! the variables of the runner and files of the run, and nothing of the caller. No test builds
+//! the variables of the runner and files of the run, and nothing of the caller. It also proves
+//! that a `mu` that ends with an error stops the task before it copies a file. No test builds
 //! `mu` or records a picture.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -16,11 +17,13 @@ use support::{StandIns, repo_root, run_script, shell_quoted, stderr, task_run_li
 /// The link that the stand-in `mu pair` shows.
 const LINK: &str = "mu://pair/1/made-up";
 
-/// One run of a stand-in: its arguments, its environment, and the link that a `mu join` read.
+/// One run of a stand-in: its arguments, its environment, the link that a `mu join` read, and
+/// the lines of the `server.toml` that a `mu server` got.
 struct Run {
     args: Vec<String>,
     env: BTreeMap<String, String>,
     link: Option<String>,
+    toml: Vec<String>,
 }
 
 impl Run {
@@ -66,8 +69,9 @@ fn stand_in(path: &Path, record: &Path, body: &str) {
 
 /// As `mu server`, the stand-in connects to each of the two games of its configuration and reads
 /// the first line that the game sends. Then it makes the file of its socket, and waits until the
-/// runner stops it. As `mu pair`, it shows a link. As `mu join`, it asks for the link and writes
-/// the line that it reads to the record.
+/// runner stops it. Before that, it writes each line of its `server.toml` to the record. As
+/// `mu pair`, it shows the link [`LINK`]. As `mu join`, it asks for the link and writes the line
+/// that it reads to the record.
 const MU: &str = r#"case "$1" in
   server)
     while [ $# -gt 1 ]; do
@@ -77,6 +81,7 @@ const MU: &str = r#"case "$1" in
       esac
       shift
     done
+    sed "s/^/$$ toml /" "$config/server.toml" >> "$record"
     exec bash -c 'exec 3<>"/dev/tcp/127.0.0.1/$1" 4<>"/dev/tcp/127.0.0.1/$2"
 read -r _ <&3
 read -r _ <&4
@@ -114,6 +119,7 @@ fn runs_of(record: &Path) -> Vec<Run> {
                 args: Vec::new(),
                 env: BTreeMap::new(),
                 link: None,
+                toml: Vec::new(),
             });
             continue;
         }
@@ -122,6 +128,8 @@ fn runs_of(record: &Path) -> Vec<Run> {
             run.args.push(arg.to_owned());
         } else if let Some(link) = line.strip_prefix("link ") {
             run.link = Some(link.to_owned());
+        } else if let Some(toml) = line.strip_prefix("toml ") {
+            run.toml.push(toml.to_owned());
         } else if let Some((name, value)) = line.split_once('=') {
             run.env.insert(name.to_owned(), value.to_owned());
         }
@@ -130,7 +138,7 @@ fn runs_of(record: &Path) -> Vec<Run> {
 }
 
 /// The names of the variables that each `mu` of a run gets.
-const MU_NAMES: [&str; 8] = [
+const MU_NAMES: [&str; 9] = [
     "COLORTERM",
     "HOME",
     "MU_DEVICE",
@@ -139,6 +147,7 @@ const MU_NAMES: [&str; 8] = [
     "MU_STOP_WITH_PID",
     "PATH",
     "TERM",
+    "XDG_RUNTIME_DIR",
 ];
 
 /// The directory of the recording of `run`, which holds the home directory of the run.
@@ -155,9 +164,10 @@ fn assert_mu_runs(runs: &[Run], caller: &Path) {
         assert_eq!(run.env["PATH"], "/usr/bin:/bin");
         assert_eq!(run.env["MU_KEYCHAIN"], "memory");
         assert_eq!(run.env["MU_IROH_SOCKETS"], "loopback");
+        assert!(Path::new(&run.env["XDG_RUNTIME_DIR"]).starts_with(run.home()));
     }
 
-    // Each server has its files in the directory of its recording.
+    // Each server has its files in the directory of its recording, and it uses no relay.
     let servers: Vec<&Run> = runs.iter().filter(|run| run.verb() == "server").collect();
     assert!(!servers.is_empty(), "the runner started a server");
     for server in &servers {
@@ -167,6 +177,7 @@ fn assert_mu_runs(runs: &[Run], caller: &Path) {
         assert!(config.starts_with(server.home()));
         assert!(socket.starts_with(of_recording(server)));
         assert!(journal.starts_with(of_recording(server)));
+        assert_eq!(server.toml, ["[iroh]", "relays = []"]);
     }
 
     // A `mu` of the host names the socket of the server of its recording. A `mu` of the device
@@ -212,13 +223,27 @@ fn assert_tool_runs(runs: &[Run], caller: &Path) {
     }
 }
 
-#[test]
-fn pictures_task_keeps_each_program_away_from_the_caller() {
-    let stand_ins = StandIns::new();
+/// The names of the directories that hold the files that a run of `ffmpeg` joins, in the order of
+/// its arguments.
+fn joined_sides(run: &Run) -> Vec<&str> {
+    run.args
+        .windows(2)
+        .filter(|pair| pair[0] == "-i")
+        .map(|pair| {
+            let side = Path::new(&pair[1]).parent().and_then(Path::file_name);
+            side.and_then(|name| name.to_str()).expect("a directory")
+        })
+        .collect()
+}
+
+/// Runs the command of the task with the stand-ins `vhs` and `ffmpeg`, and with a stand-in `mu`
+/// that has the body `mu`. The caller of the task has a home directory and variables that name
+/// places in it. Returns the output of the task and the docs directory that it wrote to.
+fn run_task(stand_ins: &StandIns, mu: &str) -> (std::process::Output, std::path::PathBuf) {
     let record = |name: &str| stand_ins.path().join(name);
     // The stand-in `mu` is not on the path, as the built `mu` is not.
-    let mu = stand_ins.path().join("mu");
-    stand_in(&mu, &record("mu-runs"), MU);
+    let program = stand_ins.path().join("mu");
+    stand_in(&program, &record("mu-runs"), mu);
     stand_in(&record("bin/vhs"), &record("vhs-runs"), VHS);
     stand_in(&record("bin/ffmpeg"), &record("ffmpeg-runs"), FFMPEG);
     let caller_home = stand_ins.path().join("caller-home");
@@ -230,7 +255,7 @@ fn pictures_task_keeps_each_program_away_from_the_caller() {
     assert!(commands.is_empty(), "the task is one command: {commands:?}");
     let command = format!(
         "{last} --mu {} --out {}",
-        shell_quoted(&mu.display().to_string()),
+        shell_quoted(&program.display().to_string()),
         shell_quoted(&out.display().to_string())
     );
     let path = format!("{}:/usr/bin:/bin", stand_ins.path().join("bin").display());
@@ -247,21 +272,37 @@ fn pictures_task_keeps_each_program_away_from_the_caller() {
             ("MU_JOURNAL_FILE", of_caller("journal.db")),
             ("XDG_CONFIG_HOME", of_caller("xdg-config")),
             ("XDG_DATA_HOME", of_caller("xdg-data")),
+            ("XDG_RUNTIME_DIR", of_caller("xdg-runtime")),
         ],
     );
+    (output, out)
+}
+
+#[test]
+fn pictures_task_keeps_each_program_away_from_the_caller() {
+    let stand_ins = StandIns::new();
+    let (output, out) = run_task(&stand_ins, MU);
     assert!(output.status.success(), "{}", stderr(&output));
 
+    let record = |name: &str| stand_ins.path().join(name);
     assert_mu_runs(&runs_of(&record("mu-runs")), stand_ins.path());
     assert_tool_runs(&runs_of(&record("vhs-runs")), stand_ins.path());
-    assert_tool_runs(&runs_of(&record("ffmpeg-runs")), stand_ins.path());
+    let joins = runs_of(&record("ffmpeg-runs"));
+    assert_tool_runs(&joins, stand_ins.path());
+    // Each join has the file of the host on the left and the file of the device on the right.
+    for join in &joins {
+        assert_eq!(joined_sides(join), ["host", "device"], "{:?}", join.args);
+    }
 
     // Nothing wrote to a place that a variable of the caller names.
+    let caller_home = stand_ins.path().join("caller-home");
     for name in [
         "server.sock",
         "config",
         "journal.db",
         "xdg-config",
         "xdg-data",
+        "xdg-runtime",
         ".config",
         ".local",
     ] {
@@ -271,4 +312,27 @@ fn pictures_task_keeps_each_program_away_from_the_caller() {
     assert!(out.join("public/recordings/pairing.mp4").is_file());
     assert!(out.join("src/assets/pictures/panes.png").is_file());
     assert!(out.join("src/assets/pictures/devices.png").is_file());
+}
+
+#[test]
+fn pictures_task_copies_no_file_after_a_mu_of_the_device_failed() {
+    let stand_ins = StandIns::new();
+    // This `mu join` ends with an error before it reads the link.
+    let join_fails = MU.replace("    read -r link\n", "    exit 3\n");
+    assert_ne!(join_fails, MU);
+    let (output, out) = run_task(&stand_ins, &join_fails);
+
+    assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
+    let message = "pairing: a mu of the device ended with the status 3";
+    assert!(stderr(&output).contains(message), "{}", stderr(&output));
+    // The two recordings before this one passed their checks, and the task copied none of them.
+    assert!(!out.exists(), "{}", out.display());
+    // After an error, the task keeps the files of the run and names their directory.
+    let text = stderr(&output);
+    let kept = text
+        .lines()
+        .find_map(|line| line.strip_prefix("docs:pictures: the files of the run are in "))
+        .expect("the directory of the run");
+    assert!(Path::new(kept).join("pairing/run/mu-runs-device").is_file());
+    fs::remove_dir_all(kept).expect("the directory of the run");
 }

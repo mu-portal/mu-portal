@@ -6,14 +6,17 @@
 
 # The client of the host attaches, and the scene plays on both machines.
 Type "mu client" Sleep 400ms Enter
+Wait+Screen@30s /Common Room/
 
 # The device poses, and the pose shows here too.
-Sleep 16s
+Wait+Screen@60s /Aria leans/
+Sleep 4s
 
 # The host says a line, and the device shows it.
 Type `"Then somebody on the quay knows who put out the lamp.`
 Sleep 600ms
 Enter
+Wait+Screen@15s /You say/
 Sleep 3s
 Screenshot devices.png
 Sleep 2s

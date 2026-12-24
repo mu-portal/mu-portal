@@ -5,13 +5,15 @@ A recording of two machines has two tapes, and the device needs the link that `m
 on the host. This program carries it:
 
 - `relay.py save <file> <command>...` also writes what the command shows to the file.
-- `relay.py paste <file> <command>...` waits until the command showed something and until the
-  file holds a link. Then it types the link and Enter into the command, as a person pastes it.
+- `relay.py paste <file> <command>...` waits until the command showed something, then for a
+  short time, and then until the file holds a whole link. Then it types the link and Enter
+  into the command, as a person pastes it. It waits for the link as long as the command runs.
 
 The command gets the size of the terminal of the tape, and each key of the tape. The exit
-status is the status of the command. If no link comes, the status is 1.
+status is the status of the command, or 128 plus the number of the signal that ended it.
 """
 
+import errno
 import fcntl
 import os
 import pty
@@ -23,12 +25,12 @@ import termios
 import time
 import tty
 
-LINK = re.compile(rb"mu://pair/[^\s\x1b]+")
+# A link of `mu pair`, and the white space or the escape after it. A link that is only partly
+# in the file has nothing after it, so it does not match.
+LINK = re.compile(rb"(mu://pair/[^\s\x1b]+)[\s\x1b]")
 
 # The seconds between the first text of the command and the paste, so that a viewer can read.
 READ_TIME = 1.5
-# The longest wait for a link, in seconds.
-LINK_WAIT = 60
 
 
 def size_of(descriptor):
@@ -40,23 +42,24 @@ def size_of(descriptor):
 
 
 def link_in(path):
-    """The link in the file, or none."""
+    """The whole link in the file, or none."""
     try:
         with open(path, "rb") as file:
             found = LINK.search(file.read())
     except FileNotFoundError:
         return None
-    return found.group(0) if found else None
+    return found.group(1) if found else None
 
 
 def status_of(child):
-    """The exit status of an ended child."""
+    """Waits for the child, and gives its exit status, or 128 plus the number of its signal."""
     _, status = os.waitpid(child, 0)
     code = os.waitstatus_to_exitcode(status)
     return code if code >= 0 else 128 - code
 
 
 def run(mode, path, command):
+    record = open(path, "ab") if mode == "save" else None
     size = size_of(sys.stdout.fileno())
     child, terminal = pty.fork()
     if child == 0:
@@ -66,20 +69,22 @@ def run(mode, path, command):
 
     keyboard = sys.stdin.fileno()
     saved = None
-    if os.isatty(keyboard):
-        saved = termios.tcgetattr(keyboard)
-        tty.setraw(keyboard)
-    record = open(path, "ab") if mode == "save" else None
     watched = [terminal, keyboard]
     first_text = None
     pasted = mode != "paste"
     try:
+        if os.isatty(keyboard):
+            saved = termios.tcgetattr(keyboard)
+            tty.setraw(keyboard)
         while True:
             ready, _, _ = select.select(watched, [], [], 0.05)
             if terminal in ready:
                 try:
                     data = os.read(terminal, 65536)
-                except OSError:
+                except OSError as error:
+                    # Linux gives this error when the command ended.
+                    if error.errno != errno.EIO:
+                        raise
                     data = b""
                 if not data:
                     break
@@ -96,24 +101,16 @@ def run(mode, path, command):
                 else:
                     watched.remove(keyboard)
             if not pasted and first_text is not None:
-                waited = time.monotonic() - first_text
-                link = link_in(path) if waited >= READ_TIME else None
+                link = link_in(path) if time.monotonic() - first_text >= READ_TIME else None
                 if link is not None:
                     os.write(terminal, link + b"\n")
                     pasted = True
-                elif waited > LINK_WAIT:
-                    os.kill(child, 15)
-                    break
     finally:
         if saved is not None:
             termios.tcsetattr(keyboard, termios.TCSADRAIN, saved)
         if record is not None:
             record.close()
-    status = status_of(child)
-    if not pasted:
-        sys.stderr.write("relay.py: no link came to " + path + "\n")
-        return 1
-    return status
+    return status_of(child)
 
 
 if __name__ == "__main__":

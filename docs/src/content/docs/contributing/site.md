@@ -118,9 +118,9 @@ mise run docs:pictures
 
 The task builds `mu`, and mise installs VHS for it. The machine must have `ffmpeg`. Nobody tested the task on Linux, so run it on macOS.
 
-For each tape, the task starts a made-up game and a `mu server` of its own. No program of a run gets your environment. The server, the client, VHS and the shell of the tape get a temporary home directory. The server also gets its own socket, configuration and journal, and it keeps its secrets in memory. So a run does not reach your server, your configuration or your Keychain.
+For each recording, the task starts a made-up game and a `mu server` of its own. No program of a run gets your environment. The server, the client, VHS and the shell of the tape get a temporary home directory. The server also gets its own socket, configuration and journal, and it keeps its secrets in memory. So a run does not reach your server, your configuration or your Keychain.
 
-After a tape, the task makes sure that the client of the run started, that no client ended with an error and that each game got a connection. If one of these is not true, the task copies no file and prints the folder that holds the logs. To keep the files of a good run too, add `--keep`:
+After each recording, the task makes sure that the client of the run started, that no client ended with an error and that each game got a connection. If one of these is not true, the task copies no file and prints the folder that holds the logs. To keep the files of a good run too, add `--keep`:
 
 ```sh
 mise run docs:pictures -- --keep
@@ -138,14 +138,17 @@ The runner holds a size limit for a recording. If a file is larger, the task sto
 
 To add a picture, put its tape into `docs/pictures/tapes/`. Then add the name of the tape and its stills to the list `RECORDINGS` in `make.py`. In a tape, type `mu` as a plain command. A child shell, such as `bash -c`, does not find `mu`.
 
+If a text is missing on the screen, the VHS command `Sleep` does not fail. So before a tape takes a still, let it wait with the VHS command `Wait` for a text that the still must show. Then the task stops for a client that did not start.
+
 #### A recording of two machines
 
 A recording can show a host and a device. Such a recording has two tapes, `<name>-host.tape` and `<name>-device.tape`, and its entry in `RECORDINGS` has `machines`. The task gives each machine a home directory and a terminal of its own, and it starts the two tapes at the same time. Then `ffmpeg` joins the two videos, and each pair of stills, side by side. The host is on the left.
 
-Both machines are your machine. The device reaches the server through a socket of `127.0.0.1`, so the task needs no network.
+Both machines are your machine. The server of a run uses no relay, and the device reaches it through a socket of `127.0.0.1`. So a recording needs no network.
 
-- The two tapes do not see each other. If a tape must wait for the other machine, use the VHS command `Wait` with a text that the other machine causes on this screen. Use a text at the start of a line, because a long line wraps in the narrow terminal.
-- In a tape of the device, `mu join` gets the link of `mu pair` from the tape of the host. The helper `relay.py` pastes it.
+- The two tapes do not see each other. If a tape must wait for the other machine, use the VHS command `Wait` with a text that the other machine causes on this screen. Use a short text that a line break cannot split, because a long line wraps in the narrow terminal.
+- The terminal of one machine is narrow, so its client has the default layout with one pane.
+- In a tape of the device, `mu join` gets the link of `mu pair` from the tape of the host. The helper `relay.py` pastes it. Type the verb `pair` or `join` as the first word after `mu`. If another word comes first, the helper does not run.
 - If the entry has `paired`, the task pairs the device before the tapes start.
 - Both tapes take each still, with the same name.
 

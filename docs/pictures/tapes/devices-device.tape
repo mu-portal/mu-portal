@@ -6,7 +6,8 @@
 
 # The client of the device opens on the server of the host.
 Type "mu" Sleep 400ms Enter
-Sleep 8s
+Wait+Screen@30s /Common Room/
+Sleep 7s
 
 # The device poses, and the host shows the pose too.
 Type `:leans over the chart. "That is not our coast."`
@@ -14,6 +15,7 @@ Sleep 600ms
 Enter
 
 # The host says a line, and it shows here.
-Sleep 12s
+Wait+Screen@60s /You say/
+Sleep 3s
 Screenshot devices.png
 Sleep 2s
