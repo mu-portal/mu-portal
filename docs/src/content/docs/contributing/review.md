@@ -78,7 +78,7 @@ Never turn on paid reviews to get past the limit.
 
 ## The settings
 
-The settings are in the web settings of CodeRabbit, at two levels. The organization holds the settings that fit each repository. The repository holds the settings that name its own files or describe its own risks, and it inherits the rest. The repository has no `.coderabbit.yaml`. The rules of this page need these values:
+The settings are in the web settings of CodeRabbit, at two levels. Only the path instructions are files of the repository. The organization holds the settings that fit each repository. The repository holds the settings that name its own files or describe its own risks, and it inherits the rest. The repository has no `.coderabbit.yaml`. The rules of this page need these values:
 
 | Setting | Level | Value | Reason |
 |---|---|---|---|
@@ -89,7 +89,7 @@ The settings are in the web settings of CodeRabbit, at two levels. The organizat
 | Risk instructions | Repository | See below | A risk rating knows what can do harm in this project |
 | Maximum merge risk and maximum security risk | None | Not set | Each one needs an assessment of the latest commit, and without one CodeRabbit never approves |
 | Path filters | Repository | See below | A review reads only files that need it |
-| Path instructions | Repository | See below | A review finds what no test can find |
+| Path instructions | Files of the repository | See below | A review finds what no test can find |
 | Code guidelines | Repository | See below | A review knows the rules of the project |
 | Review details | Organization | On | Each review names the guidelines that it used |
 
@@ -128,10 +128,12 @@ Two texts tell CodeRabbit what to report, and what not to report, in some files.
 
 | Text | Files | What it reports |
 |---|---|---|
-| No Rust test of a text | `crates/**/*.rs` | A test that opens a text of the project, checks what a text says, or proves a tool |
-| No Rust build for a change of text | `.github/workflows/**` and `hk.pkl` | A change that starts a Rust build for a change of only text, or that lets a change of code skip the check |
+| `no-test-of-text.md` | `crates/**/*.rs` | A test that opens a text of the project, checks what a text says, or proves a tool |
+| `no-rust-for-text.md` | `.github/workflows/**` and `hk.pkl` | A change that starts a Rust build for a change of only text, or that lets a change of code skip the check |
 
-The texts are in the web settings of the repository, under "Path instructions". The YAML view does not take them, so change them in the web editor. Before and after the change, read the settings with the CodeRabbit MCP server. If more than the text changed, take the change back.
+The texts are in the folder `.coderabbit/instructions/`. The YAML view of the web settings and the CodeRabbit MCP server do not take path instructions. Each file starts with its `id`, its `name` and its `paths`. If one file has a wrong or unknown field, CodeRabbit stops the review and reports the error in a check of the pull request.
+
+The configuration source of CodeRabbit is Auto, the default. So CodeRabbit reads the files of the pull request branch if that branch is in this repository and its author has write access. For any other pull request, such as one from a fork, it reads the files of the target branch.
 
 ### Risk instructions
 
