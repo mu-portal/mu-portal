@@ -33,12 +33,12 @@ None.
 
 ### Modified Capabilities
 
-- `release`: each release updates and tests the cask of Homebrew, and the rule for the environments of GitHub allows the one of the tap.
+- `release`: each release updates and tests the cask of Homebrew. The rule for the environments of GitHub allows the one of the tap. The rule for the machines allows a macOS machine of GitHub for the install of the cask.
 
 ## Impact
 
 - New files: the workflow `release-tap.yml` and the page `contributing/release-tap.md`.
-- Edited files: `dist-workspace.toml`, `release.yml` (generated), `mise.toml`, `crates/mu-cli/tests/repo_config.rs`, `crates/mu-cli/tests/release_tasks.rs`, and the pages `start/install.md`, `guides/check-a-download.md`, `guides/server.md`, `decisions/releases.md` and `contributing/changelog.md`.
+- Edited files: `dist-workspace.toml`, `release.yml` (generated), `mise.toml`, `crates/mu-cli/tests/repo_config.rs`, `crates/mu-cli/tests/release_tasks.rs`, `crates/mu-cli/tests/support/mod.rs`, `crates/mu-cli/tests/build_stamp.rs`, `crates/mu-cli/tests/changelog.rs`, and the pages `start/install.md`, `guides/check-a-download.md`, `guides/server.md`, `decisions/releases.md` and `contributing/changelog.md`.
 - No Rust code of `mu` changes. No crate and no tool of `mise.toml` is added. One new action of GitHub makes the token of the app.
 - The owner makes the public repository `mu-portal/homebrew-tap`, the GitHub App, and the environment `tap` with one secret and one variable. The pull request needs none of them, but the next test version does.
 
@@ -49,7 +49,7 @@ None.
 - After an update, the running server keeps the old version. With Homebrew, `mu server restart` starts the new one. With mise, the restart can fail, because mise removes the old directory. There the user runs `mu server stop` and `mu server start`.
 - The cask reaches the tap some minutes after the release is on GitHub. If a job for the tap fails, the release stays, and the users of Homebrew keep the old version until the owner starts the job again.
 - An older version than the one in the tap is refused. So a second run of an old release cannot move the users back.
-- Until the first final version, the main branch of the tap has no cask, and the command for Homebrew fails. The install page says so, and the steps of the first final version remove that text.
+- Until the first final version, the main branch of the tap has no cask, and the command for Homebrew fails. The command for mise with no version finds nothing either, but mise can install a named test version. The install page says so, and the steps of the first final version remove that text.
 - The app can write to the tap only. Its key has no last day.
 - Untested until the next test version: the app, its environment, the push, and the install by Homebrew on macOS.
 

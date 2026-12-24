@@ -64,6 +64,7 @@ If nothing is done: The releases stay usable by hand only, and a user keeps an o
 | F32 | An own publish job starts after the job `host`. In a dry run, `host` does not run, so the publish job does not run either. | https://github.com/axodotdev/cargo-dist/blob/v0.34.0/cargo-dist/templates/ci/github/release.yml.j2 |
 | F33 | `brew bump-cask-pr` ends with status 1 if the cask already has the version, or if a file of the release is missing. | Trial in the container `ghcr.io/homebrew/brew`, Homebrew 7.0.22 |
 | F34 | The machines `ubuntu-24.04` and `macos-15` of GitHub have Homebrew. On Ubuntu it is not on the `PATH`. | https://github.com/actions/runner-images/blob/main/images/ubuntu/Ubuntu2404-Readme.md, https://github.com/actions/runner-images/blob/main/images/macos/macos-15-arm64-Readme.md |
+| F35 | If the version of the cask is set to `0.0.0` first, the update tool also works for the version that the cask had already, with right and with wrong checksums. The result is the same each time. | Trial in the container `ghcr.io/homebrew/brew`, Homebrew 7.0.22 |
 
 ## Assumptions
 

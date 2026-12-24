@@ -2,10 +2,10 @@
 
 ## Context
 
-See `proposal.md` for the reason, and `explore.md` for the choices of the owner and the facts, which this file names as F1 to F34. These facts shape the design:
+See `proposal.md` for the reason, and `explore.md` for the choices of the owner and the facts, which this file names as F1 to F35. These facts shape the design:
 
 - `dist` calls a workflow of the project after the release is on GitHub, and skips it in a dry run (F4, F32).
-- Homebrew has a tool that writes the version and the three checksums into a cask (F21). If the cask has that version already, the tool fails (F33).
+- Homebrew has a tool that writes the version and the three checksums into a cask (F21). If the cask has that version already, the tool fails (F33). From the version `0.0.0`, it always works (F35).
 - A release runs on its version tag (F31). A GitHub App can trust a workflow without a key only on one named branch (F30), so the app needs a key.
 - The tap has no cask on its main branch before the first final version.
 
@@ -47,14 +47,14 @@ Alternatives: the formula of `dist` with its own push job was refused, because t
 The job runs on `ubuntu-24.04`, where Homebrew is installed but not on the `PATH` (F34). It names no environment. It downloads the uploads `artifacts-build-local-*` of the same run, which hold a checksum file for each archive, and runs `release:cask`:
 
 1. It takes the version from the plan of `dist`, without the `v`.
-2. It adds the tap `mu-portal/tap`. It takes the cask of the branch `main`. If `main` has none, it takes the one of the branch `test`. With no cask on both, it fails.
-3. If the cask has another version, it trusts this one cask and runs `brew bump-cask-pr --write-only --no-audit --no-style --version <version>`. The audit refuses each test version, so the script leaves it out.
+2. It calls the task `release:homebrew`, which finds `brew`, adds the tap `mu-portal/tap` and trusts it. So the path of `brew` and the name of the tap stand in one place. Then it takes the cask of the branch `main`. If `main` has none, it takes the one of the branch `test`. With no cask on both, it fails.
+3. It sets the version of this copy to `0.0.0` and runs `brew bump-cask-pr --write-only --no-audit --no-style --version <version>`. So a second run and a tag that is used again take the same way as a new version. The audit refuses each test version, so the script leaves it out.
 4. It compares each of the three checksums in the cask with the checksum file of that archive from the run. Homebrew loads the archives from the release page, so this shows that the page holds the files that the run checked.
 5. It writes the cask to `target/tap/mu-portal.rb`. The job uploads it with the name `tap-cask`.
 
 ### D3: The job `install` tries the cask on two systems
 
-The job has two runs, on `macos-15` and on `ubuntu-24.04`. Both machines are from GitHub and have Homebrew (F34). The macOS machine of the project is not used, because nobody checked that it has Homebrew. The script `release:cask-install` puts the updated cask into the tap on that machine, trusts it and runs `brew install --cask mu-portal/tap/mu-portal`. Then it runs `mu version` through the link that Homebrew made, and compares the version. On macOS it also runs `codesign --verify --strict` on the installed program. The task `release:verify` already checked who signed it, before the release went out.
+The job has two runs, on `macos-15` and on `ubuntu-24.04`. Both machines are from GitHub and have Homebrew (F34). The macOS machine of the project is not used, because nobody checked that it has Homebrew. The script `release:cask-install` calls `release:homebrew`, puts the updated cask into the tap on that machine and runs `brew install --cask mu-portal/tap/mu-portal`. Then it runs `mu version` through the link that Homebrew made, and compares the version. On macOS it also runs `codesign --verify --strict` on the installed program. The task `release:verify` already checked who signed it, before the release went out.
 
 ### D4: The job `push` writes to one branch
 
@@ -63,8 +63,8 @@ The job runs on `ubuntu-24.04` and names the environment `tap`, which allows onl
 `actions/checkout` gets the tap with this token. Then `release:tap` runs with `git` only:
 
 1. A version with a hyphen is a test version and goes to `test`. Each other version goes to `main`.
-2. For `main`, the script reads the version of the cask there. If that version is newer, the script fails and names both.
-3. It puts the cask into `Casks/mu-portal.rb`. With no difference to the branch, it ends with status 0.
+2. For `main`, the script reads the version of the cask there. If that version is newer, the script fails and names both. If `main` has no cask, it takes each final version.
+3. It puts the cask into `Casks/mu-portal.rb`. With no difference to the branch, it ends with status 0. If the tap has no branch `test`, a test version makes it.
 4. It makes one commit with the version in its title, in the name of the app.
 5. It pushes. For `test`, it starts from `main` and replaces the branch, so `test` is always `main` with one more commit. For `main`, it pushes without force.
 
@@ -82,16 +82,16 @@ A change of the cask is a commit in the tap. The next release keeps it.
 
 ### D6: The install with mise
 
-Nothing in the release changes for mise. `mise use -g github:mu-portal/mu-portal` finds the right archive with no option (F12). A user of a test version names the version, because mise hides test versions (F13). The page tells to run `mu server stop` and `mu server start` after an update (F26).
+Nothing in the release changes for mise. `mise use -g github:mu-portal/mu-portal@<version>` finds the right archive with no option (F12). The command with no version takes the newest final version, so it works from the first one on. Before that, the user names a test version, because mise hides them (F13). The page tells to run `mu server stop` and `mu server start` after an update (F26).
 
 ### D7: The pages
 
-- `start/install.md`: Homebrew, then mise, then the package and the archives, then the build from the source. Each of the first two parts tells how to install, update and remove `mu`. A note says that the commands for Homebrew work from the first final version on.
+- `start/install.md`: Homebrew, then mise, then the package and the archives, then the build from the source. Each of the first two parts tells how to install, update and remove `mu`. A note says that the commands for Homebrew, and the one for mise with no version, work from the first final version on. It gives the command for a test version with mise.
 - `contributing/release-tap.md`: the steps of the owner for the tap, the app and the environment, a new key, and the answer to a leak.
 - `contributing/changelog.md`: the job for the tap, how to start it again, and the step of the first final version that removes the note.
 - `guides/server.md`: the restart after an update with mise.
 - `guides/check-a-download.md`: a link to the install page.
-- `decisions/releases.md`: the reasons for the cask, the app and the three jobs.
+- `decisions/releases.md`: the reasons for the cask, the app and the three jobs, and why one job uses a macOS machine of GitHub.
 
 ## Requirement map
 
@@ -102,6 +102,7 @@ Nothing in the release changes for mise. `mise use -g github:mu-portal/mu-portal
 | A test version stays away from the users of Homebrew | D1, D4 |
 | Only the push to the tap gets the key of the app | D4 |
 | Only the signing job gets the certificate | D4 |
+| Each job of a release has a fixed machine | D3 |
 
 ## Reuse
 
@@ -109,7 +110,8 @@ Nothing in the release changes for mise. `mise use -g github:mu-portal/mu-portal
 - The scripts are tasks in `mise.toml`, as `release:sign` and `release:prove` are.
 - The update of the cask is the tool of Homebrew, and the token is the action of GitHub.
 - The tests of the scripts go into `crates/mu-cli/tests/release_tasks.rs`, with the `StandIns` of `crates/mu-cli/tests/support/mod.rs`.
-- The tests of the settings and the workflow go into `crates/mu-cli/tests/repo_config.rs`, with its readers `env_of`, `step_with` and `release_settings`.
+- The tests of `release:tap` need a `git` with no settings of the developer. The helper of `crates/mu-cli/tests/build_stamp.rs` moves to `crates/mu-cli/tests/support/mod.rs`, and `crates/mu-cli/tests/changelog.rs` uses it too.
+- The tests of the settings and the workflow go into `crates/mu-cli/tests/repo_config.rs`, with its readers `env_of`, `step_with`, `conditions` and `release_settings`. One constant there lists the workflows of a release. Each rule for all of them reads this list: the runners, the commits of the actions, the secrets and the cache. A rule with an exception names the exception.
 - The page `docs/src/content/docs/contributing/release-tap.md` (new) follows `docs/src/content/docs/contributing/release-signing.md`.
 
 ## Invariants
@@ -134,7 +136,7 @@ These things have no test in this repository, and review alone covers them: the 
 ## Risks / Trade-offs
 
 - [The key of the app leaks] → It can write to the tap only, so a wrong cask is the worst result. The page tells how to replace the key and how to restore the tap.
-- [The macOS machines of GitHub are busy] → Only the cask comes later. The release is out already.
+- [The macOS machines of GitHub are busy] → The release is out already. The job waits, or it fails and the owner starts it again.
 - [The release is out, and the tap fails] → The users of Homebrew keep the old version, and the owner starts the jobs again.
 - [Homebrew changes its update tool] → The job fails before the push.
 
