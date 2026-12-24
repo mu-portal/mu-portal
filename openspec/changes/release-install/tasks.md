@@ -1,0 +1,33 @@
+# Tasks
+
+Load the skill `rust-best-practices` before a task changes Rust code. Name each test after its scenario. The tests of the settings and the workflows read the real files only. To see that a test can fail, break the real file for a moment. No task pushes to the tap, and no task runs `brew` or a verb of `mu server` outside a container or a runner.
+
+## 1. The scripts
+
+- [ ] 1.1 Read the manual page of Homebrew for `bump-cask-pr`, `tap` and `trust`. Then add the task `release:cask` by D2, and one test for each scenario of its requirement to `crates/mu-cli/tests/release_tasks.rs`. Add `another_checksum_in_the_cask` for I4, and let each of the three checksums differ alone. Make sure that the task also passes in the container of Homebrew with a local tap and the files of the last test version. Verify with `cargo nextest run -p mu-cli --test release_tasks --locked`. Covers: Each release updates the cask of Homebrew
+- [ ] 1.2 Add the task `release:cask-install` by D3, and the tests of these scenarios to `crates/mu-cli/tests/release_tasks.rs`: The installed program is the one of the release, The signature after the install. Make sure that the task also passes in the container of Homebrew. Verify with `cargo nextest run -p mu-cli --test release_tasks --locked`. Covers: The cask is installed before the push
+- [ ] 1.3 Add the task `release:tap` by D4, and the tests of these scenarios to `crates/mu-cli/tests/release_tasks.rs`, with a local repository as the tap: A final version, A test version, An older version, Nothing to push. The tests for I1 and I2 are `a_test_version_goes_to_the_test_branch` and `an_older_version_is_refused`. Make sure that a version with two digits in one part counts as newer than one with one digit. Verify with `cargo nextest run -p mu-cli --test release_tasks --locked`. Covers: A test version stays away from the users of Homebrew
+
+## 2. The workflow
+
+- [ ] 2.1 Read the documentation of the pinned release of `dist` for the two settings of D1, and the one of `actions/create-github-app-token` for its inputs. Then change the settings, add `.github/workflows/release-tap.yml` with its three jobs by D1 to D4, and generate `release.yml`. Add the tests of these scenarios to `crates/mu-cli/tests/repo_config.rs`: The push waits, The versions of a release, One step names the key, The limits of the token, The push job starts nothing of the release. The tests for I3 and I5 are `one_step_names_the_key_of_the_app` and `the_push_waits_for_the_install`. Change `one_job_names_the_secrets` by the modified requirement, so that it reads the new workflow too. Make sure that the key in the job `cask` fails a test. Verify with `mise run lint:actions && mise run lint:release && cargo nextest run -p mu-cli --test repo_config --locked`. Covers: Each release updates the cask of Homebrew; The cask is installed before the push; A test version stays away from the users of Homebrew; Only the push to the tap gets the key of the app; Only the signing job gets the certificate
+
+## 3. The documentation
+
+- [ ] 3.1 Write and update the pages of D7. The pages name no version of a tool, no issue and no commit. Try each command for mise in a container, also the update and the removal. Try the first cask of the page in the container of Homebrew. Make sure that each command works or that the page says what it needs. Verify with `mise run docs:check`. Verify by a read of `docs/src/content/docs/start/install.md`: the reader learns how to install, update and remove `mu` with Homebrew and with mise, what to do with the mail tool `mu`, how the running server gets the new version, and since which version the commands for Homebrew work. Verify by a read of `docs/src/content/docs/contributing/release-tap.md`: the owner learns how to make the tap, the app and the environment, how to replace the key, and what to do after a leak. Covers: none
+- [ ] 3.2 Add a change note of the kind `Added` with `changie new`, which says that `mu` can be installed and updated with Homebrew and with mise. Make sure that the note passes the check. Verify with `PR_TITLE="feat: install mu with Homebrew and mise" mise run lint:change-note`. Covers: none
+
+## 4. Checks
+
+- [ ] 4.1 Make sure that every check of the workspace and every hook step passes, and that a dry run of the branch ends with success and runs no job for the tap. Verify with `mise run check && mise run hooks:check`. Covers: none
+
+## Post-merge
+
+- [ ] 5.1 The owner makes the tap, the app and the environment `tap` by the new page. Then the owner makes the test version `v0.2.0-rc.3`. Make sure that the three jobs for the tap passed, and that the main branch of the tap has no cask. Verify with `gh api -H 'Accept: application/vnd.github.raw' 'repos/mu-portal/homebrew-tap/contents/Casks/mu-portal.rb?ref=test' | grep -qx '  version "0.2.0-rc.3"' && gh api 'repos/mu-portal/homebrew-tap/contents/Casks/mu-portal.rb?ref=main' 2>&1 | grep -q 'HTTP 404'`. Covers: Each release updates the cask of Homebrew; The cask is installed before the push; A test version stays away from the users of Homebrew; Only the push to the tap gets the key of the app
+
+## Workflow follow-up
+
+- Run /sb-agent-skills:openspec-review release-install implementation, then /sb-agent-skills:suite-review with the security lane, and handle the findings.
+- The pull request writes `Closes #801`.
+- After `ci-ok` passes, follow the page contributing/review for the label `review-ready`.
+- After the test version, archive the change, and run the `tracking-audit` skill.
