@@ -1,5 +1,6 @@
 //! The scenarios of the presence on the built binary: several screens of one person.
 
+use std::fs;
 use std::sync::Arc;
 
 use mu_client::PortalClient;
@@ -265,13 +266,16 @@ async fn a_record_outlives_a_restart_of_the_program() {
 async fn a_program_with_a_memory_journal_writes_no_presence() {
     let dir = Arc::new(private_tempdir());
     let data = dir.path().join("data");
+    // The server makes no directory for this file, so without this one a wrong path makes no file.
+    let files = data.join("mu");
+    fs::create_dir_all(&files).unwrap();
     let builder = ServerBuilder::new().in_dir(&dir);
     let builder = builder
         .arg("--journal-kind")
         .arg("memory")
         .env("XDG_DATA_HOME", Some(&data));
     run_with_a_report(builder).await;
-    assert!(!data.join("mu/journal.db.presence").exists());
+    assert_eq!(fs::read_dir(&files).unwrap().count(), 0);
 }
 
 /// Runs `mu device forget <args>` on `server`, asserts the exit status `code`, and gives stdout
