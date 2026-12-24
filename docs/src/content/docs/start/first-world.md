@@ -40,10 +40,7 @@ password again:
 
 The server stores the password. It never writes the password to a file of `mu`. On macOS, the password goes to the Keychain.
 
-On Linux, the server has no place for a password by default, so the command asks nothing and stops. You have two choices there:
-
-- Leave `--login-name` out. The world then logs in by hand: you type the login line of the game in the client.
-- Add `--secret` with a reference, such as `--secret env:ARIA_PW`. The server then reads the password from that environment variable.
+On Linux, the server has no place for a password by default, so the command asks nothing and stops. You have two choices there. The first is to leave `--login-name` out. The world then logs in by hand: you type the login line of the game in the client. The second is to add `--secret` with a reference, such as `--secret env:ARIA_PW`. The server then reads the password from that environment variable.
 
 The guide [Secrets and passwords](/guides/secrets/) describes each kind of reference, and how to store passwords in 1Password.
 
@@ -88,7 +85,8 @@ To see the state of the server, run `mu server status`. To end the session, type
 
 ## More
 
-- To make the world connect each time the server starts, set `autoconnect = true` in its file. The guide [The configuration files](/guides/configuration/) describes each field of a world, and how to remove or rename one.
-- To add a second character on the same game, run `mu world add` with the new id and no host, port or type.
+To make the world connect each time the server starts, set `autoconnect = true` in its file. The guide [The configuration files](/guides/configuration/) describes each field of a world, and how to remove or rename one.
+
+To add a second character on the same game, run `mu world add` with the new id and no host, port or type.
 
 The next page is [The client](/start/client/).

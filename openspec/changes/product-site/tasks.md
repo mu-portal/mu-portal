@@ -13,7 +13,7 @@ Each group is one pull request. The pull request of group 1 is a part of issue #
 - [x] 1.7 Give each page of `start/` its `sidebar.order`. In `docs/astro.config.mjs`, add the group "Start here" on top, take the entry "Overview" out, and close the groups Decisions, Architecture and Contributing. Make sure that the built sidebar shows the four pages in the order Install, First run, Your first world, The client.
 - [x] 1.8 Change each link to the old address of the first-run guide: the home page, `decisions/input-editor.md`, `glossary.md` and the test of the hero in `docs/brand/test/site.test.mjs`. Make sure that a search of the repository for `guides/first-run` finds only the main spec of `brand`, which the archive changes, and the files of this change.
 - [x] 1.9 Change the state of "Start here" in the table of the parts on `contributing/site.md`. Make sure that the table agrees with the built site.
-- [ ] 1.10 Run the skill `brand-compliance` on the branch, and read each voice row. Make sure that each new and changed page follows the part "The voice" of the brand page.
+- [x] 1.10 Run the skill `brand-compliance` on the branch, and read each voice row. Make sure that each new and changed page follows the part "The voice" of the brand page.
 
 ## 2. The home page
 
