@@ -9421,6 +9421,13 @@ fn the_chosen_stack_in_arrange_mode() {
     let rows = text_rows(&draw(&mut plain));
     assert!(rows.iter().any(|row| row.contains("[chat]")), "{rows:#?}");
     assert_eq!(text_rows(&draw(&mut chosen)), rows);
+    // The badges are in reverse too, so the name is a part of the reversed text.
+    let marked = [&mut plain, &mut chosen].map(|app| {
+        reversed_titles(app)
+            .iter()
+            .any(|text| text.contains("[chat]"))
+    });
+    assert_eq!(marked, [false, true]);
 }
 
 #[test]
