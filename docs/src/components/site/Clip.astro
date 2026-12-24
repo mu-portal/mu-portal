@@ -20,18 +20,28 @@ const { webm, mp4, poster, label, caption, width = 1400, height = 760 } = Astro.
 	{caption && <figcaption>{caption}</figcaption>}
 </figure>
 <script>
-	// A recording plays only while a part of it is on the screen. It does not start by itself for a
-	// visitor who asked the system for less motion.
+	// A recording starts when 30 percent of it is on the screen, and it stops when less is. A recording
+	// that the visitor stopped stays stopped. For a visitor who asked the system for less motion, the
+	// script does nothing.
 	if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+		// The recordings that the script stopped. Only these start again.
+		const stopped = new WeakSet<HTMLVideoElement>();
 		const onScreen = new IntersectionObserver(
 			(entries) => {
 				for (const entry of entries) {
 					const video = entry.target as HTMLVideoElement;
 					if (!entry.isIntersecting) {
-						video.pause();
+						if (!video.paused) {
+							stopped.add(video);
+							video.pause();
+						}
 						continue;
 					}
-					// A browser that does not let a video start by itself rejects with NotAllowedError.
+					// A recording that played and that the script did not stop was stopped by the visitor.
+					if (video.played.length > 0 && !stopped.has(video)) continue;
+					stopped.delete(video);
+					// A browser that does not let a video start by itself rejects with NotAllowedError. A stop
+					// before the start rejects with AbortError.
 					video.play().catch((error: DOMException) => {
 						if (error.name !== 'NotAllowedError' && error.name !== 'AbortError') console.error(error);
 					});

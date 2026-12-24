@@ -22,14 +22,14 @@ The server keeps each line in a journal on your disk. So Ctrl+F also finds a lin
 	mp4="/recordings/stay-connected.mp4"
 	poster="/recordings/stay-connected.png"
 	label="A recording of the client: the player quits it and starts it again"
-	caption="The player poses, quits the client and starts it again. Two lines of the scene and one line of the channel came in while the client was closed, and the client shows them. Then the search view finds the word lighthouse."
+	caption="The player poses, quits the client and starts it again. Two lines of the scene and one line of the channel came in while the client was closed, and the client shows them."
 />
 
 ## Arrange the panes
 
-The channel and the pages have panes of their own, and you move a pane without a file to edit. Alt+L starts arrange mode. Each pane then shows a letter.
+A layout can give the channel and the pages panes of their own, and the layout of this recording does. You move a pane without a file to edit. Alt+L starts arrange mode, and each pane then shows a letter.
 
-Press the letter of a pane, the letter of a second pane and a direction key. The first pane goes to that side of the second one. The keys `<` and `>` change the size of a pane. The client saves nothing before you press Ctrl+S.
+The letter of a pane, the letter of a second pane and a direction key put the first pane on that side of the second one. The keys `<` and `>` change the size of a pane. The client saves nothing before you press Ctrl+S.
 
 [Arrange mode](/guides/layouts/#arrange-mode)
 
@@ -38,12 +38,12 @@ Press the letter of a pane, the letter of a second pane and a direction key. The
 	mp4="/recordings/panes.mp4"
 	poster="/recordings/panes.png"
 	label="A recording of the client in arrange mode"
-	caption="The command /arrange-start starts arrange mode. The pane of the pages goes below the scene, the pane of the channel gets smaller, and Ctrl+S saves the layout."
+	caption="The command /arrange-start starts arrange mode. The pane of the pages goes below the scene and gets smaller, and Ctrl+S saves the layout."
 />
 
 ## Pair a second machine
 
-The server runs on one machine, the host. Another machine of yours, a device, can use the same server. Run `mu pair` on the host and `mu join` on the device, and give the device the link. Both sides then show six digits. If the digits are the same, type `y` on the host.
+The server runs on one machine, the host. Another machine of yours, a device, can use the same server. `mu pair` on the host shows a link, and `mu join` on the device takes it. Both sides then show six digits. If the digits are the same, a `y` on the host ends the pairing.
 
 A device pairs one time. After that, it proves its own key on each connection. The two machines find each other through home routers, so you open no port and need no VPN. By default, a public relay helps them to find a direct path. The relay cannot read the content.
 
