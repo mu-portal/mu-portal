@@ -10,41 +10,42 @@ on:
 permissions:
   contents: read
 
+# Each commit on main has a group of its own, so a later push does not cancel or replace its run.
+# A new commit of a pull request cancels the older run.
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.event_name == 'push' && github.sha || github.ref }}
   cancel-in-progress: true
 
 jobs:
-  # Decides if the change can break the Rust check. A missing answer counts as yes, so a push to
-  # main always runs the check.
+  # Decides if the change can break the Rust check. A missing answer counts as yes.
   affected:
     name: affected
     runs-on: ubuntu-latest
     outputs:
-      rust: ${{ steps.filter.outputs.other != 'false' || steps.filter.outputs.read != 'false' }}
+      rust: ${{ steps.filter.outputs.rust != 'false' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
         id: filter
-        if: github.event_name == 'pull_request'
         with:
           # With no token, the action compares the checked-out commit with the base of the pull
           # request. With a token, it reads the live list of files, which can be of a later commit.
+          # For a push, it compares the commit before the push with the pushed commit. Give it no
+          # `base` and no `ref`: `github.event.before` has another meaning in a pull request, so a
+          # change of code could skip the check.
           token: ''
           predicate-quantifier: some-with-excludes
-          # `other` is each file outside the skipped paths. `read` is each file under them that
-          # a Rust test reads. The checkout of the job rust and hk.pkl hold the same paths.
+          # `rust` is each file outside the skipped paths. The checkout of the job rust and hk.pkl
+          # hold the same paths.
           filters: |
-            other:
+            rust:
               - '**'
               - '!openspec/changes/**'
               - '!openspec/specs/**'
               - '!architecture/**'
               - '!docs/**'
-            read:
-              - docs/src/content/docs/decisions/**
-              - docs/src/content/docs/guides/client.md
-              - docs/src/content/docs/contributing/spikes.md
+              - '!.changes/**'
+              - '!**/*.md'
 
   rust:
     name: rust (${{ matrix.os }})
@@ -62,9 +63,9 @@ jobs:
       matrix:
         os: [ubuntu-latest, macos-latest]
     steps:
-      # The skipped files are not here, so a test that opens one of them fails. Add the file of
-      # such a test to the read paths, here, in the job affected and in hk.pkl. A test that lists
-      # a directory under a skipped path can pass without the missing files: add the directory.
+      # The skipped files are not here, so a test that opens one of them fails. Remove such a test:
+      # the list has no exceptions. A test that lists a directory under a skipped path can pass
+      # without the missing files.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           sparse-checkout-cone-mode: false
@@ -74,9 +75,8 @@ jobs:
             !openspec/specs/**
             !architecture/**
             !docs/**
-            docs/src/content/docs/decisions/**
-            docs/src/content/docs/guides/client.md
-            docs/src/content/docs/contributing/spikes.md
+            !.changes/**
+            !**/*.md
       - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - run: mise run check

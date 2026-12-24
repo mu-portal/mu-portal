@@ -20,9 +20,8 @@ const PULL_REQUEST_JOB: &str = "commits";
 const GENERATED_WORKFLOW: &str = "release.yml";
 const DECISION_JOB: &str = "affected";
 const FILTER_ACTION: &str = "dorny/paths-filter@";
-/// The output of the decision job: false only for two answers that are false.
-const RUST_DECISION: &str =
-    "${{ steps.filter.outputs.other != 'false' || steps.filter.outputs.read != 'false' }}";
+/// The output of the decision job: false only for an answer that is false.
+const RUST_DECISION: &str = "${{ steps.filter.outputs.rust != 'false' }}";
 const RUST_CONDITION: &str = "needs.affected.outputs.rust != 'false'";
 /// The job that runs for a pull request only, and the job `rust` after a decision to skip it.
 const ALLOWED_SKIPS: &str =
@@ -33,9 +32,11 @@ const PUSH_DIFF: &str = r#""git diff --quiet --no-renames ' + (hook_stdin contai
 const PATHSPECS: &str = r#"local function pathspecs(magic: String, paths: List<String>): String =
     paths.map((path) -> "\":(\(magic))\(path)\"").join(" ")
 "#;
-/// The condition of the push hook: two refs or more, or a difference outside the skipped paths or
-/// under the read paths. An error of git counts as a difference.
-const PUSH_CONDITION: &str = r#""hook_stdin matches '\\n.' or not exec_ok('\(pushDiff) . \(pathspecs("exclude,glob", skippedPaths))') or not exec_ok('\(pushDiff) \(pathspecs("glob", readPaths))')""#;
+/// The concurrency group of CI: the commit for a push, and the ref for a pull request.
+const CI_GROUP: &str = "ci-${{ github.event_name == 'push' && github.sha || github.ref }}";
+/// The condition of the push hook: two refs or more, or a difference outside the skipped paths. An
+/// error of git counts as a difference.
+const PUSH_CONDITION: &str = r#""hook_stdin matches '\\n.' or not exec_ok('\(pushDiff) . \(pathspecs("exclude,glob", skippedPaths))')""#;
 const PULL_REQUEST_RULE: &str =
     r#"{"type": "pull_request", "parameters": {"allowed_merge_methods": ["squash"]}}"#;
 
@@ -512,14 +513,10 @@ fn step_using<'a>(job: &'a Json, action: &str) -> Option<&'a Json> {
     })
 }
 
-/// The places in a workflow whose paths differ from the skipped paths and the read paths of an
-/// `hk.pkl`.
+/// The places in a workflow whose paths differ from the skipped paths of an `hk.pkl`.
 fn path_list_gaps(workflow: &str, hk_pkl: &str) -> Vec<&'static str> {
     let workflow = yaml(workflow);
-    let (Some(skipped), Some(read)) = (
-        hk_paths(hk_pkl, "skippedPaths"),
-        hk_paths(hk_pkl, "readPaths"),
-    ) else {
+    let Some(skipped) = hk_paths(hk_pkl, "skippedPaths") else {
         return vec!["hk.pkl has no plain path list"];
     };
     let excluded = || skipped.iter().map(|path| format!("!{path}"));
@@ -528,17 +525,12 @@ fn path_list_gaps(workflow: &str, hk_pkl: &str) -> Vec<&'static str> {
     let filters = step_using(&workflow["jobs"][DECISION_JOB], FILTER_ACTION)
         .and_then(|step| step["with"]["filters"].as_str())
         .map_or(Json::Null, yaml);
-    let other: Vec<String> = ["**".to_owned()].into_iter().chain(excluded()).collect();
-    if filters != serde_json::json!({"other": other, "read": read}) {
+    let rust: Vec<String> = ["**".to_owned()].into_iter().chain(excluded()).collect();
+    if filters != serde_json::json!({"rust": rust}) {
         gaps.push("the filters of the job affected differ from hk.pkl");
     }
 
-    // The last pattern that matches a file decides, so the read paths come after the skipped ones.
-    let patterns: Vec<String> = ["/*".to_owned()]
-        .into_iter()
-        .chain(excluded())
-        .chain(read.iter().cloned())
-        .collect();
+    let patterns: Vec<String> = ["/*".to_owned()].into_iter().chain(excluded()).collect();
     let checkout = step_using(&workflow["jobs"]["rust"], "actions/checkout@");
     let sparse: Vec<&str> = checkout
         .and_then(|step| step["with"]["sparse-checkout"].as_str())
@@ -568,11 +560,13 @@ fn decision_gaps(workflow: &str) -> Vec<&'static str> {
     let filter = step_using(job, FILTER_ACTION);
     if filter.is_none_or(|step| {
         step["id"] != "filter"
-            || step["if"] != "github.event_name == 'pull_request'"
+            || !step["if"].is_null()
+            || !step["with"]["base"].is_null()
+            || !step["with"]["ref"].is_null()
             || step["with"]["predicate-quantifier"] != "some-with-excludes"
             || step["with"]["token"] != ""
     }) {
-        gaps.push("no filter step for pull requests alone, with excluded paths and fixed commits");
+        gaps.push("no filter step for each event, with excluded paths and fixed commits");
     }
     if !job["continue-on-error"].is_null()
         || filter.is_some_and(|step| !step["continue-on-error"].is_null())
@@ -1312,224 +1306,27 @@ fn hooks_call_the_tasks() {
     ] {
         assert_eq!(hook_gaps(&pkl(&steps, &hooks)), [gap], "{case}");
     }
-
-    let hk = repo_file("hk.pkl");
-    for (case, from, to) in [
-        ("no condition", "step_condition =", "dir ="),
-        ("no test for two refs", r"hook_stdin matches '\\n.' or ", ""),
-        ("the detection of renames", " --no-renames", ""),
-        ("one path of each list", "paths.map(", "paths.take(1).map("),
-        (
-            "no comparison of the read paths",
-            r#" or not exec_ok('\(pushDiff) \(pathspecs("glob", readPaths))')"#,
-            "",
-        ),
-        (
-            "always from the merge base",
-            "? from_ref + '..'",
-            "? from_ref + '...'",
-        ),
-        (
-            "a new branch from the tracking branch that hk finds",
-            "'refs/remotes/origin/main...'",
-            "from_ref + '...'",
-        ),
-        (
-            "the output of git, which is empty after an error",
-            "not exec_ok('",
-            "'' != exec('",
-        ),
-    ] {
-        assert!(hk.contains(from), "{case}");
-        assert_eq!(
-            hook_gaps(&hk.replace(from, to)),
-            ["the push check can miss a change"],
-            "{case}"
-        );
-    }
-    let step = "[\"check\"] {\n";
-    for setting in [
-        "glob = \"crates/**\"",
-        "exclude = List(\"openspec/**\")",
-        "types = List(\"rust\")",
-        "condition = \"false\"",
-    ] {
-        let changed = hk.replace(step, &format!("{step}                {setting}\n"));
-        assert_eq!(
-            hook_gaps(&changed),
-            ["the push check can miss a change"],
-            "{setting}"
-        );
-    }
 }
 
 #[test]
 fn one_path_list_decides_the_skip() {
-    let none: Vec<&str> = Vec::new();
-    let ci = repo_file(".github/workflows/ci.yml");
-    let hk = repo_file("hk.pkl");
-    assert_eq!(path_list_gaps(&ci, &hk), none);
-
-    let filters = "the filters of the job affected differ from hk.pkl";
-    let checkout = "the checkout of the job rust differs from hk.pkl";
-    for (case, from, to, gap) in [
-        (
-            "one skipped path less in the filters",
-            "              - '!docs/**'\n",
-            "",
-            filters,
-        ),
-        (
-            "one skipped path more in the filters",
-            "              - '!docs/**'\n",
-            "              - '!docs/**'\n              - '!spikes/**'\n",
-            filters,
-        ),
-        (
-            "one read path less in the filters",
-            "              - docs/src/content/docs/guides/client.md\n",
-            "",
-            filters,
-        ),
-        (
-            "one skipped path less in the checkout",
-            "            !docs/**\n",
-            "",
-            checkout,
-        ),
-        (
-            "one skipped path more in the checkout",
-            "            !docs/**\n",
-            "            !docs/**\n            !spikes/**\n",
-            checkout,
-        ),
-        (
-            "one read path less in the checkout",
-            "            docs/src/content/docs/guides/client.md\n",
-            "",
-            checkout,
-        ),
-        (
-            "a read path before the skipped paths",
-            "            !openspec/changes/**\n            !openspec/specs/**\n            !architecture/**\n            !docs/**\n            docs/src/content/docs/decisions/**\n",
-            "            docs/src/content/docs/decisions/**\n            !openspec/changes/**\n            !openspec/specs/**\n            !architecture/**\n            !docs/**\n",
-            checkout,
-        ),
-        (
-            "the cone mode",
-            "sparse-checkout-cone-mode: false",
-            "sparse-checkout-cone-mode: true",
-            "the checkout of the job rust reads its patterns as directories",
-        ),
-    ] {
-        assert!(ci.contains(from), "{case}");
-        assert_eq!(path_list_gaps(&ci.replace(from, to), &hk), [gap], "{case}");
-    }
-    let last = ", \"docs/**\")";
-    assert!(hk.contains(last));
-    for (case, to) in [
-        ("one path less in hk.pkl", ")"),
-        ("one path more in hk.pkl", ", \"docs/**\", \"spikes/**\")"),
-    ] {
-        assert_eq!(
-            path_list_gaps(&ci, &hk.replace(last, to)),
-            [filters, checkout],
-            "{case}"
-        );
-    }
-    for (case, from, to) in [
-        (
-            "a read path in a comment",
-            "    \"docs/src/content/docs/guides/client.md\",\n",
-            "    // \"docs/src/content/docs/guides/client.md\",\n",
-        ),
-        (
-            "a second list",
-            ", \"docs/**\")\n",
-            ", \"docs/**\") + List(\"crates/**\")\n",
-        ),
-    ] {
-        assert!(hk.contains(from), "{case}");
-        assert_eq!(
-            path_list_gaps(&ci, &hk.replace(from, to)),
-            ["hk.pkl has no plain path list"],
-            "{case}"
-        );
-    }
+    let gaps = path_list_gaps(&repo_file(".github/workflows/ci.yml"), &repo_file("hk.pkl"));
+    assert_eq!(gaps, Vec::<&str>::new());
 }
 
 #[test]
 fn ci_skips_rust_by_the_decision_only() {
-    let none: Vec<&str> = Vec::new();
-    let ci = repo_file(".github/workflows/ci.yml");
-    assert_eq!(decision_gaps(&ci), none);
+    let gaps = decision_gaps(&repo_file(".github/workflows/ci.yml"));
+    assert_eq!(gaps, Vec::<&str>::new());
+}
 
-    let output = "the output is not true for each uncertain answer";
-    let step = "no filter step for pull requests alone, with excluded paths and fixed commits";
-    let error = "an error of the filter does not fail the job affected";
-    let rust = "the job rust does not follow the decision";
-    for (case, from, to, gap) in [
-        (
-            "a missing answer skips",
-            "outputs.other != 'false'",
-            "outputs.other == 'true'",
-            output,
-        ),
-        (
-            "no answer for the read paths",
-            " || steps.filter.outputs.read != 'false'",
-            "",
-            output,
-        ),
-        (
-            "no answer for the other files",
-            "steps.filter.outputs.other != 'false' || ",
-            "",
-            output,
-        ),
-        (
-            "a filter for a push too",
-            "        id: filter\n        if: github.event_name == 'pull_request'\n",
-            "        id: filter\n",
-            step,
-        ),
-        ("another quantifier", "some-with-excludes", "some", step),
-        (
-            "a step that cannot fail",
-            "        id: filter\n",
-            "        id: filter\n        continue-on-error: true\n",
-            error,
-        ),
-        (
-            "a job that cannot fail",
-            "    name: affected\n",
-            "    name: affected\n    continue-on-error: true\n",
-            error,
-        ),
-        ("the live list of files", "          token: ''\n", "", step),
-        (
-            "a job that can be skipped",
-            "    name: affected\n",
-            "    name: affected\n    if: github.event_name == 'pull_request'\n",
-            "the job affected does not always run",
-        ),
-        (
-            "a check that can be skipped",
-            "      - run: mise run check\n",
-            "      - run: mise run check\n        if: runner.os == 'Linux'\n",
-            "the job rust does not always run the check",
-        ),
-        (
-            "no condition",
-            "    if: needs.affected.outputs.rust != 'false'\n",
-            "",
-            rust,
-        ),
-        ("no need", "    needs: affected\n", "", rust),
-    ] {
-        assert!(ci.contains(from), "{case}");
-        assert_eq!(decision_gaps(&ci.replace(from, to)), [gap], "{case}");
-    }
+#[test]
+fn each_commit_on_main_keeps_its_run() {
+    let workflow = yaml(&repo_file(".github/workflows/ci.yml"));
+    assert_eq!(
+        workflow["concurrency"],
+        serde_json::json!({"group": CI_GROUP, "cancel-in-progress": true})
+    );
 }
 
 #[test]

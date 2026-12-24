@@ -25,11 +25,11 @@ hk install --mise
 
 | Hook | Checks |
 |---|---|
-| Before a commit | The formatting, the workflows, the change notes, the TOML and YAML files and merge marks. The specs of OpenSpec, if a file under `openspec/` changed. The release workflow against its settings, if the workflow or a file of its settings changed. The part [Change the release workflow](/contributing/changelog/#change-the-release-workflow) names these files. The tests of the tracking audit, if a file of that skill changed. A scan of the staged content for secrets, with `gitleaks` |
+| Before a commit | The formatting, the workflows, the change notes, the TOML and YAML files and merge marks. The specs of OpenSpec, if a file under `openspec/` changed. The release workflow against its settings, if the workflow or a file of its settings changed. The part [Change the release workflow](/contributing/changelog/#change-the-release-workflow) names these files. The tests of the tracking audit, if a file of that skill changed. The tests of the scripts, if a file under `scripts/` changed. A scan of the staged content for secrets, with `gitleaks` |
 | The commit message | The Conventional Commits format |
-| Before a push | `mise run check`, if the push can break it. The part [Changes that skip the Rust check](#changes-that-skip-the-rust-check) gives the rule. Also `mise run docs:check`, if a pushed commit adds or edits a text file under `docs/` or `architecture/` |
+| Before a push | `mise run check`, if the push can break it. The part [Changes that skip the Rust check](#changes-that-skip-the-rust-check) gives the rule. Also `mise run docs:check`, if a pushed commit adds or edits a text file under `docs/` or `architecture/`, or the file of the default keys |
 
-The task `lint:specs` validates the specs in `openspec/specs/` in strict mode. It does not read the changes, because a draft change is not valid until its work starts. The task `test:audit` runs the tests of the tracking audit skill. CI runs both through the hook checks.
+The task `lint:specs` validates the specs in `openspec/specs/` in strict mode. It does not read the changes, because a draft change is not valid until its work starts. The task `test:audit` runs the tests of the tracking audit skill, and `test:scripts` runs the tests of the scripts in `scripts/`. CI runs all three through the hook checks.
 
 If the secret scan finds a secret in the staged content, the commit stops. Remove the secret from the file and stage the file again. The file `.gitleaks.toml` lists the paths that the scan does not report: the test fixtures, whose keys are made for the tests, and the lockfiles. A key for a test goes under `tests/fixtures/` of its crate.
 
@@ -125,7 +125,17 @@ If `mu server status` fails for a reason other than no server, the task prints t
 mise run docs:check
 ```
 
-This task installs the packages of the site and reports errors in the architecture model. It builds the site into `docs/dist/`. It also reports brand exports that differ from their sources, and it runs the brand tests. It reports an Archify diagram that has no candidate file or no picture. To read the site while you edit, run `pnpm dev` in `docs/`.
+This task installs the packages of the site and reports errors in the architecture model. It builds the site into `docs/dist/`. It also reports brand exports that differ from their sources, and it runs the brand tests. It reports an Archify diagram that has no candidate file or no picture, and a table of the default keys that is not current. To read the site while you edit, run `pnpm dev` in `docs/`.
+
+### The tables of the default keys
+
+The file `crates/mu-config/src/default-keys.toml` holds each default key of the client. The [client guide](/guides/client/#default-keys) shows the same keys in one table for each key context. After you change the file, write the tables again in `docs/`, and commit the file and the guide together:
+
+```sh
+pnpm keys:build
+```
+
+The command writes only what stands between the two comments around each table. Do not edit a table by hand.
 
 ## Test against real games
 
@@ -145,6 +155,11 @@ Renovate reads the `tests/` directories, so it updates the pins in the game imag
 
 The project tests what it owns: its code, its configuration and its requirements. A test does not prove that a tool works. For example, a test makes sure that the `lint` task turns each warning into an error. No test proves that Clippy finds a defect.
 
+A Rust test opens no file under a skipped path. The part [Changes that skip the Rust check](#changes-that-skip-the-rust-check) lists these paths. So these rules hold for a text that people write, such as a page, a note or a spec:
+
+- No test proves that the text holds a word, a heading, a link or a table. A review checks it.
+- No Rust test compares the text with the code. If a text must follow the code, a script writes that part of the text, and `mise run docs:check` compares it.
+
 ## Continuous integration
 
 The workflow `.github/workflows/ci.yml` runs the same tasks on each pull request. One part of them does not run for some changes, as [Changes that skip the Rust check](#changes-that-skip-the-rust-check) says. Each step of the workflow is one `mise` task, and the workflow states no command and no tool release itself.
@@ -153,33 +168,23 @@ For a pull request, CI also checks the title, and asks for a change note where t
 
 ### Changes that skip the Rust check
 
-The Rust check takes minutes, and a change of only documentation cannot break it. So CI skips the job `rust` for a pull request that changes only files under these paths, and the hook before a push skips `mise run check`:
+The Rust check takes minutes, and a change of only text cannot break it. So CI skips the job `rust` for a change of only files under these skipped paths, and the hook before a push skips `mise run check`:
 
 - `openspec/changes/` and `openspec/specs/`
 - `architecture/`
 - `docs/`
+- `.changes/`
+- each file whose name ends in `.md`
 
-Some Rust tests read a page of the documentation. A change of one of these read paths runs the check, although the path is under `docs/`:
+The list has no exceptions. A change of any other file runs the check. The check also runs if the decision is not certain, for example if Git cannot compare the commits of a push.
 
-- `docs/src/content/docs/decisions/`
-- `docs/src/content/docs/guides/client.md`
-- `docs/src/content/docs/contributing/spikes.md`
-
-A change of any other file runs the check. The check also runs if the decision is not certain, for example if Git cannot compare the commits of a push. A push to `main` always runs the job `rust`, because pull requests use the caches of those runs.
+A push to `main` uses the same list. Each commit on `main` keeps its own run, so a later push does not cancel the check of an earlier commit. In a pull request, a new commit cancels the older run.
 
 In CI, the job `affected` makes the decision. The check `ci-ok` accepts a skipped `rust` job only if `affected` decided it. If `affected` fails, `ci-ok` fails.
 
-### A test that reads a new file
+The job `rust` checks out the repository without the skipped files. A test that opens one of them passes on your machine, and it fails in CI because the file is missing. Remove such a test, because a review covers the text. A test that only lists a directory under a skipped path can pass in CI, so a review must find it.
 
-The job `rust` checks out the repository without the skipped files. If your new test opens one of them, it passes on your machine, and it fails in CI because the file is missing. Add the file to the read paths in three places:
-
-1. The filter `read` of the job `affected` in `.github/workflows/ci.yml`
-2. The end of the list `sparse-checkout` of the job `rust` in the same file
-3. The list `readPaths` in `hk.pkl`
-
-A test makes sure that the three places hold the same paths.
-
-If your test lists a directory under a skipped path, add the whole directory to the read paths. Such a test can pass in CI, because it sees only the files that are there.
+Three places hold the list: `skippedPaths` in `hk.pkl`, and the job `affected` and the job `rust` in `.github/workflows/ci.yml`. A test makes sure that they are the same.
 
 ## Rules for the main branch
 
