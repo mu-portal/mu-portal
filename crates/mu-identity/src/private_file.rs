@@ -126,7 +126,8 @@ pub struct Kind {
     /// Two processes can make the file at the same time, so the first migration accepts a table
     /// that exists.
     pub migrations: &'static [M<'static>],
-    /// How long the open and each later read or write wait for another process that locks the file.
+    /// How long each statement waits for another process that locks the file. The open runs more
+    /// than one statement.
     pub busy_time: Duration,
 }
 
