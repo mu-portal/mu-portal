@@ -1,12 +1,15 @@
 //! The scenarios of the presence on the built binary: several screens of one person.
 
+use std::sync::Arc;
+
 use mu_client::PortalClient;
+use rustix::process::Signal;
 
 use support::pairing::{Verb, joined_host, on};
 use support::presence::{attach, game_says, left, position, wait_position, wait_tabs, wait_text};
 use support::process::{
     Answers, BOUND, PtyClient, ServerBuilder, ServerProcess, Session, TWO_WORLDS, greeting,
-    server_url, wait_until,
+    private_tempdir, server_url, wait_until,
 };
 use support::{BARE, ConfigDir, layout_file, rule, stderr, stdout};
 
@@ -232,6 +235,43 @@ async fn server_with(devices: &[&str]) -> (ServerProcess, PortalClient) {
 async fn names(client: &PortalClient) -> Vec<String> {
     let devices = client.list_devices().await.unwrap();
     devices.into_iter().map(|device| device.name).collect()
+}
+
+/// Starts the server of `builder`, lets the client `desk` report and leave, and stops the server.
+async fn run_with_a_report(builder: ServerBuilder) {
+    let mut server = builder.start().await;
+    left(&server.client(), "desk").await;
+    server.signal(Signal::TERM);
+    server.wait_exit().await;
+}
+
+#[tokio::test]
+async fn a_record_outlives_a_restart_of_the_program() {
+    let dir = Arc::new(private_tempdir());
+    let journal = dir.path().join("j.db");
+    let builder = || {
+        let builder = ServerBuilder::new().in_dir(&dir);
+        builder
+            .env("MU_JOURNAL_KIND", None::<&str>)
+            .journal_file(&journal)
+    };
+    run_with_a_report(builder()).await;
+    assert!(dir.path().join("j.db.presence").is_file());
+    let server = builder().start().await;
+    assert_eq!(names(&server.client()).await, ["desk"]);
+}
+
+#[tokio::test]
+async fn a_program_with_a_memory_journal_writes_no_presence() {
+    let dir = Arc::new(private_tempdir());
+    let data = dir.path().join("data");
+    let builder = ServerBuilder::new().in_dir(&dir);
+    let builder = builder
+        .arg("--journal-kind")
+        .arg("memory")
+        .env("XDG_DATA_HOME", Some(&data));
+    run_with_a_report(builder).await;
+    assert!(!data.join("mu/journal.db.presence").exists());
 }
 
 /// Runs `mu device forget <args>` on `server`, asserts the exit status `code`, and gives stdout
