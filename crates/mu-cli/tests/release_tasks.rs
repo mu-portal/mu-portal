@@ -113,7 +113,7 @@ fn the_gate_needs_the_rust_check() {
 
     let (tools, output) = gate(TEST_VERSION, refused);
     assert!(output.status.success(), "{output:?}");
-    assert!(tools.calls("uv").is_empty());
+    assert_eq!(tools.calls("uv").len(), 0, "no question");
 }
 
 /// A question can fail after it gave a good answer, so the answer alone proves nothing. For the
