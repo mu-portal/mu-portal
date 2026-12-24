@@ -278,7 +278,7 @@ Without `--yes`, `mu device forget` SHALL print each match with its last use, an
 - **THEN** the output holds `Forget these 2 devices? [y/N]`, and both records are gone
 
 ### Requirement: mu device forget names what it cannot remove
-IF a pattern matches nothing, an attached client or a paired device, THEN `mu device forget` SHALL still remove each other match, SHALL exit with status 1, and SHALL name on stderr what stays and why. For a paired device, stderr SHALL name `mu device revoke`. IF a client attaches after the question, THEN the server SHALL keep its record. `--all` SHALL leave out attached clients and paired devices with no message.
+IF a pattern matches nothing, an attached client or a paired device, THEN `mu device forget` SHALL still remove each other match, SHALL exit with status 1, and SHALL name on stderr what stays and why. For a paired device, stderr SHALL name `mu device revoke`. IF a client attaches after the question and is still attached at the answer, THEN the server SHALL keep its record. `--all` SHALL leave out attached clients and paired devices with no message.
 
 #### Scenario: An attached client
 - **GIVEN** `desk` is attached
