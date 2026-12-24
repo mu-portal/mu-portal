@@ -32,6 +32,19 @@
   "customManagers": [
     {
       "customType": "regex",
+      "description": "The VHS release of the task docs:pictures. It is in the tools of the task and not in the [tools] table of mise.toml",
+      "managerFilePatterns": [
+        "/^mise\\.toml$/"
+      ],
+      "matchStrings": [
+        "tools = \\{ vhs = \"(?<currentValue>[0-9.]+)\" \\}"
+      ],
+      "depNameTemplate": "charmbracelet/vhs",
+      "datasourceTemplate": "github-releases",
+      "extractVersionTemplate": "^v(?<version>.*)$"
+    },
+    {
+      "customType": "regex",
       "description": "The hk package pins in hk.pkl",
       "managerFilePatterns": [
         "/^hk\\.pkl$/"

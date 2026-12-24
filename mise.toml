@@ -232,6 +232,13 @@ description = "Check the architecture model, the brand exports and the diagram f
 dir = "docs"
 run = ["pnpm install --frozen-lockfile", "pnpm model:check", "pnpm brand:check", "pnpm diagrams:test", "pnpm build", "pnpm brand:test"]
 
+[tasks."docs:pictures"]
+description = "Make the recordings and the stills of the site again, with VHS and a made-up game. It needs ffmpeg on the machine"
+depends = ["build"]
+# mise installs VHS for this task only, so no other task and no job of CI gets it.
+tools = { vhs = "2.0.1" }
+run = "python3 docs/pictures/make.py"
+
 [tasks."release:generate"]
 description = "Write the release workflow from the settings of dist"
 run = "dist generate"
