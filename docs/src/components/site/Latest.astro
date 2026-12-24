@@ -7,11 +7,15 @@ const latest = versions.find((entry) => entry.data.index === 0);
 if (!latest) throw new Error('CHANGELOG.md holds no version, so the home page cannot show the latest changes');
 
 const { Content } = await render(latest);
-const date = latest.data.date?.toLocaleDateString('en', { dateStyle: 'medium', timeZone: 'UTC' });
+// The plugin sets the date at midnight of the local time, so the local parts give the day of the file.
+const day = latest.data.date;
+const date = day?.toLocaleDateString('en', { dateStyle: 'medium' });
+const pad = (part: number) => String(part).padStart(2, '0');
+const isoDay = day && `${day.getFullYear()}-${pad(day.getMonth() + 1)}-${pad(day.getDate())}`;
 ---
 <div class="site-latest">
 	<p class="version">
-		<strong>{latest.data.title}</strong>{date && <span> · <time datetime={latest.data.date?.toISOString().slice(0, 10)}>{date}</time></span>}
+		<strong>{latest.data.title}</strong>{date && <span> · <time datetime={isoDay}>{date}</time></span>}
 	</p>
 	<Content />
 </div>
