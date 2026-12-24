@@ -30,6 +30,7 @@
     "opentype.js": "2.0.2",
     "sharp-ico": "0.1.5",
     "smol-toml": "1.9.1",
+    "starlight-changelogs": "0.7.2",
     "starlight-links-validator": "0.27.2"
   }
 }
