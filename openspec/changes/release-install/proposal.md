@@ -37,8 +37,8 @@ None.
 
 ## Impact
 
-- New files: the workflow `release-tap.yml` and the page `contributing/release-tap.md`.
-- Edited files: `dist-workspace.toml`, `release.yml` (generated), `mise.toml`, `crates/mu-cli/tests/repo_config.rs`, `crates/mu-cli/tests/release_tasks.rs`, `crates/mu-cli/tests/support/mod.rs`, `crates/mu-cli/tests/build_stamp.rs`, `crates/mu-cli/tests/changelog.rs`, and the pages `start/install.md`, `guides/check-a-download.md`, `guides/server.md`, `decisions/releases.md` and `contributing/changelog.md`.
+- New files: the workflow `release-tap.yml`, the script `scripts/homebrew_cask.py`, two files with Python tests beside it, and the page `contributing/release-tap.md`.
+- Edited files: `dist-workspace.toml`, `release.yml` (generated), `mise.toml`, `crates/mu-cli/tests/repo_config.rs`, and the pages `start/install.md`, `guides/check-a-download.md`, `guides/server.md`, `decisions/releases.md` and `contributing/changelog.md`.
 - No Rust code of `mu` changes. No crate and no tool of `mise.toml` is added. One new action of GitHub makes the token of the app.
 - The owner makes the public repository `mu-portal/homebrew-tap`, the GitHub App, and the environment `tap` with one secret and one variable. The pull request needs none of them, but the next test version does.
 
