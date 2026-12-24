@@ -3,7 +3,7 @@
 ## ADDED Requirements
 
 ### Requirement: Each output pane has a status column
-The leftmost column of each output pane SHALL be its status column. The pane SHALL draw no character of the text of a line there. The text area of the pane is the columns to the right of the status column. The width, the rows and the columns of a pane in each other requirement are those of the text area.
+The leftmost column of each output pane SHALL be its status column. The pane SHALL draw no character of the text of a line there. The text area of the pane is the columns to the right of the status column. The width and the columns of a pane in the other requirements of this specification are those of the text area. A row of a pane starts with the first character of its text area.
 
 #### Scenario: One column less
 - **GIVEN** the layout `default` is in use in a terminal of 80 columns, and the client shows `alpha/aria`
@@ -15,6 +15,11 @@ The leftmost column of each output pane SHALL be its status column. The pane SHA
 - **GIVEN** a layout with an output `side` to the right of `main`
 - **WHEN** the game sends a line to each of the two panes
 - **THEN** the first letter of each line is in the second column of its pane
+
+#### Scenario: A terminal with wide glyphs
+- **GIVEN** a terminal whose answer to the startup probe gives two cells to a character of ambiguous width
+- **WHEN** a notice comes
+- **THEN** the status column of its row holds `▎`, and not `�`, and the text starts in the second column
 
 #### Scenario: A picture
 - **GIVEN** a terminal with the kitty graphics protocol, and a pane with an image line whose picture came
@@ -130,5 +135,5 @@ The pane SHALL show an unfinished line as its last row, after the newest line. A
 
 #### Scenario: A line that does not end it
 - **GIVEN** a pane that shows the line `one` and the unfinished line `Name: `
-- **WHEN** a notice arrives
-- **THEN** the last row shows `Name: `, and the row above it shows the notice
+- **WHEN** a line of the system arrives that no other change comes with
+- **THEN** the last row shows `Name: `, and the row above it shows the line of the system

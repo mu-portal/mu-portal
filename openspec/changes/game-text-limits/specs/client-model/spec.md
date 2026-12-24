@@ -70,6 +70,16 @@ Each line, each unfinished line and each line of a search SHALL say whether the 
 - **WHEN** the player sends `g`, U+202E, `old`, and an output shows the stream `sent`
 - **THEN** the echo has the text `> gold`, and it does not say that a hidden character was left out
 
+#### Scenario: A notice and a line of the system
+- **WHEN** the user runs the command `/no`, U+202E, `such`, and the event of a login comes whose text holds U+202E
+- **THEN** neither the text of the notice nor the text of the line of the system holds U+202E
+- **AND** neither line says that a hidden character was left out
+
+#### Scenario: A line of a picture
+- **GIVEN** the client draws pictures
+- **WHEN** an event of a game line names a picture whose URL holds U+202E
+- **THEN** the line of the picture does not say that a hidden character was left out
+
 ### Requirement: A picture keeps the URL that the event names
 The core SHALL ask the server for a picture with the URL as the event names it, also if that URL holds a hidden character.
 
@@ -176,6 +186,19 @@ Each line of a pane SHALL have the styles that it came with, whatever the number
 #### Scenario: More than 65536 styles
 - **WHEN** the game sends 70000 lines, each with another 24-bit color
 - **THEN** the last line has its own color
+
+#### Scenario: More than 65536 styles in a few lines
+- **WHEN** the game sends 4000 lines of 20 letters, each letter with another 24-bit color
+- **THEN** each letter of the last line has its own color
+
+#### Scenario: The same style in lines that follow each other
+- **WHEN** the game sends 5000 lines, each with the color red
+- **THEN** each of the 5000 lines has the color red
+
+#### Scenario: The first line after a reset
+- **GIVEN** a pane with a line in red
+- **WHEN** the journal of the server resets, and the game then sends a line in red
+- **THEN** the new line has the color red
 
 #### Scenario: The same style in many lines
 - **GIVEN** a pane that dropped its oldest lines

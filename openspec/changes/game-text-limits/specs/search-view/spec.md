@@ -10,6 +10,11 @@ The column between the left side of the frame and the lines of the search view S
 - **WHEN** the user presses Ctrl+F
 - **THEN** the view shows two rows `> look`, and only the row of the sent line has `▎` in the status column
 
+#### Scenario: A sent line with a color code
+- **GIVEN** the journal holds the sent line `a`, the code for red, U+202E, `b` for `alpha/aria`
+- **WHEN** the user presses Ctrl+F
+- **THEN** the view shows the row `> ab`, with `▎` in the status column
+
 #### Scenario: A sent line of two rows
 - **GIVEN** the journal holds a sent line for `alpha/aria` that takes two rows in the view
 - **WHEN** the user presses Ctrl+F

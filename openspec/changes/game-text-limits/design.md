@@ -25,21 +25,21 @@ See proposal.md, Why. `explore.md` holds the facts F1 to F13 and the choices C1 
 
 ### D1: One function in the core leaves the hidden characters out
 
-A new module `crates/mu-model/src/hidden.rs` holds the rule on a whole text. It needs the whole text, because a tag character stays only inside one of three sequences after U+1F3F4. The rule is two ranges of direction characters, one range of tag characters and three sequences. `convert` applies it to its result, after it removed the escape sequences. `clean` and `clean_styled` apply it too, so a notice, a label of a tab and an echo follow the same rule. The end of each run moves as `clean_styled` moves it today for a replaced character. A run that then holds no character goes.
+A new module `crates/mu-model/src/hidden.rs` holds the rule on a whole text. It needs the whole text, because a tag character stays only inside one of three sequences after U+1F3F4. The rule is two ranges of direction characters, one range of tag characters and three sequences. `convert` applies it to its result, after it removed the escape sequences. `clean` and `clean_styled` apply it too, so a notice, a label of a tab and an echo follow the same rule. One helper in `crates/mu-model/src/text.rs` moves the ends of the runs. It takes the new length of each character, which is 0 for a character that goes. It comes out of `clean_styled`, which moves the ends in its own body today. The rule for hidden characters and the map of the control characters both use it, so no second copy exists. A run that then holds no character goes.
 
 The rule gives the same text when it runs a second time, because a kept flag stays whole and nothing else of the two sets stays. A text with none of the characters takes no copy.
 
 Alternatives:
 
 - Change `SCREEN` or `plain`. The stored search index holds the text of `plain`, so that needs a new format of the journal (explore.md, F3). A rule of a player would also no longer match the text that the game sent.
-- Take the set from `icu_properties`. The crate fits, but the set is two short ranges, and Unicode has no property for the three sequences (explore.md, P3).
+- Take the set from `icu_properties`. The crate fits, and Unicode has a property for the tag sequences, `RGI_Emoji_Tag_Sequence`. But the set is three short ranges and three sequences, so a dependency of the core is not worth it. The prior art P3 of explore.md says that no property exists, which is wrong. The decision stays the same.
 - Show U+FFFD in the text. The owner refused it (explore.md, C4).
 
 ### D2: A flag on the text says that a character was left out
 
 `StyledText`, `Line` and `FoundLine` in `crates/mu-model/src/edge.rs` get the field `left_out`. D1 sets it. `Panes::push` keeps it only for the kind `Game`, so a line of the system, a notice, an echo and an image line always say no. The store keeps it in the record of the line.
 
-An image line is the exception to D1. The server gives a picture only for a URL that the event names, so the core must send that URL as it came. `Panes::push` replaces only the control characters of an image line, as today. The client then shows and copies `clean` of the URL, as `Look::line` does today.
+An image line is the exception to D1. The server gives a picture only for a URL that the event names, so the core must send that URL as it came. `Panes::push` replaces only the control characters of an image line, as today, with the helper of D1 and the control map alone. The client then shows and copies `clean` of the URL, as `Look::line` does today.
 
 ### D3: The core drops blink when it writes a run
 
@@ -61,15 +61,15 @@ A method of `LineKind` says whether a line of that kind ends the unfinished line
 
 A connect and a disconnect are lines of the system. So `on_event` in `crates/mu-model/src/server.rs` removes the unfinished line of each pane of that world, and marks each pane that had one. `flush` in `crates/mu-model/src/outbox.rs` already puts a marked pane after the lines of the same step, so a client reads the pane as it is.
 
-`NewLines` gets the field `ends_unfinished`. When a line joins a change that waits, the change says yes if one of its lines does. The terminal client removes its copy of the unfinished line only then. So the rule is in one place, and a client needs no list of kinds. A prompt always comes as a marked pane after the lines, so no change holds lines from before and after a prompt.
+`NewLines` gets the field `ends_unfinished`. When a line joins a change that waits, the change says yes if one of its lines does. `PaneState::append` in `crates/mu-tui/src/pane.rs` removes its copy of the unfinished line only then. `PaneState::push_line`, which adds one line to a pane with no source, asks the method of `LineKind`. So the rule is in one place, and a client needs no list of kinds. A prompt always comes as a marked pane after the lines, so no change holds lines from before and after a prompt.
 
-The prompt branch of `on_event` converts the text first. If the text then has no visible character, it changes no pane. `can_be_news` asks the same question of the same converted text, so such a prompt gives no unseen mark.
+The prompt branch of `on_event` converts the text first. It calls `has_visible_text` of `crates/mu-config/src/ansi.rs` on the converted text. If that text has no visible character, the prompt changes no pane. `can_be_news` calls the same function on the same converted text, so such a prompt gives no unseen mark.
 
 Alternative: each client reads the kinds of the new lines. The rule would then exist two times, and the Mac app would need a third copy.
 
 ### D6: Each chunk of lines holds its own styles
 
-The table of styles moves from the store of a pane into the chunk of 4096 lines, in `crates/mu-model/src/state/lines.rs`. The id of a style becomes 32 bits wide, and a run stays at 12 bytes (explore.md, F10). The store keeps one map from a style to its id, for the newest chunk only, and clears it when a new chunk starts. A chunk that goes away takes its styles with it. So the memory for styles follows the lines that the pane holds.
+The table of styles moves from the store of a pane into the chunk of 4096 lines, in `crates/mu-model/src/state/lines.rs`. The id of a style becomes 32 bits wide, and a run stays at 12 bytes (explore.md, F10). The store keeps one map from a style to its id, for the newest chunk only, and clears it when a new chunk starts. `push` starts the new chunk before it asks for the ids of the styles of its line. Today it asks first, and the first line of a chunk would then hold ids of the chunk before it. A chunk that goes away takes its styles with it. So the memory for styles follows the lines that the pane holds.
 
 A style that many chunks use is there once for each chunk. A pane has at most 26 chunks, so this costs little.
 
@@ -86,7 +86,7 @@ Alternatives:
 
 `PaneState::position` takes the column directly left of the text area as the first cell of the text area. So a press and a drag need no change in `crates/mu-tui/src/update.rs`. The row of an unfinished line gives no position, as today. The glyphs are never in the text of a line, so a copy cannot hold them.
 
-U+258E and U+FFFD are East Asian Ambiguous. The client draws them as one cell, as it draws the rules between the panes.
+U+258E and U+FFFD are East Asian Ambiguous, so the startup probe can give them two cells. The view sets the glyph on its one cell with `set_char`, as `draw_rules` sets the rules between the panes. It does not use `draw_text`, which puts U+FFFD in place of a character that is wider than its room. The source bar would then look like the sign.
 
 Alternatives:
 
@@ -97,7 +97,7 @@ Alternatives:
 
 `draw_found` in `crates/mu-tui/src/view.rs` leaves one empty column at the left of the lines. It draws the status there with the same function as D7. The status comes from `sent` and `left_out` of `FoundLine`. The styles of a marked and of a selected row cover the whole row today, so they also add to this cell.
 
-`line` in `crates/mu-model/src/state/search.rs` takes the text and the runs of a game line from one call of `convert`. Today it takes the text from `plain`. The search for the matched characters runs on that text, because `matched` counts its graphemes. A sent line goes through `clean` before the line breaks go in. A quote takes the text of `FoundLine`, so it needs no change.
+`line` in `crates/mu-model/src/state/search.rs` takes the text and the runs of a game line from one call of `convert`. Today it takes the text from `plain`. The search for the matched characters runs on that text, because `matched` counts its graphemes. A sent line still goes through `plain`, which removes its escape codes. Then the rule for hidden characters runs on it, before the line breaks go in. A quote takes the text of `FoundLine`, so it needs no change.
 
 ### D9: No telemetry
 
@@ -126,7 +126,7 @@ It does not claim the bidirectional algorithm, the advice of UTS #55 on source c
 
 ## Migration Plan
 
-The change alters no stored data. The journal holds each line as the game sent it, and the stored search index stays as it is. The new field of a client layer is optional, so an old layer stays valid. An older `mu` refuses a layer with `game-blink`, as it refuses each unknown field. A rollback thus needs the removal of that field.
+The change alters no stored data. The journal holds each line as the game sent it, and the stored search index stays as it is. The new field of a client layer is optional, so an old layer stays valid. An older `mu` refuses a layer with `game-blink`, as it refuses each unknown field. It also refuses a layer with the table `[theme.source-bar]`, as it refuses each unknown part. A rollback thus needs the removal of both from each client layer.
 
 ## Requirement map
 
@@ -157,11 +157,11 @@ The change alters no stored data. The journal holds each line as the game sent i
 
 ## Reuse
 
-- `crates/mu-model/src/hidden.rs` (new) follows `clean_styled` of `crates/mu-model/src/text.rs` for the move of the runs.
+- `crates/mu-model/src/hidden.rs` (new) uses the helper for the ends of the runs that comes out of `clean_styled` in `crates/mu-model/src/text.rs`.
 - The field `game-blink` follows the field `echo` in `crates/mu-config/src/layer.rs`, `crates/mu-server/src/store.rs`, `crates/mu-server/src/service.rs`, `crates/mu-cli/src/config_verb.rs` and `crates/mu-model/src/configure.rs`. As a boolean it follows `seen.terminal-focus` in the same files.
 - The removal of the unfinished lines of a world follows `clear_where` of `crates/mu-model/src/state/lines.rs`, which gives the ids of the panes that changed.
 - The part `source-bar` follows `modal-marked` in `crates/mu-config/src/theme.rs`.
-- The glyphs of the status column use `draw_text` of `crates/mu-tui/src/pane.rs`.
+- The glyphs of the status column follow `draw_rules` of `crates/mu-tui/src/view.rs`, which sets one character on one cell.
 - `crates/mu-model/tests/hidden.rs` (new) and `crates/mu-model/tests/unfinished.rs` (new) use the rig of `crates/mu-model/tests/support/mod.rs`.
 - `crates/mu-tui/tests/status_column.rs` (new) uses the helpers of `crates/mu-tui/tests/support/mod.rs`.
 
@@ -171,9 +171,9 @@ The change alters no stored data. The journal holds each line as the game sent i
 - I2: The rule for hidden characters gives the same text and the same runs when it runs again. Enforced: `crates/mu-model/src/hidden.rs`. Test: the property test `the_rule_runs_two_times` in `crates/mu-model/src/hidden.rs`.
 - I3: Each run starts and ends at a character of its text, and holds at least one. Enforced: `crates/mu-model/src/hidden.rs`. Test: the property test `the_runs_stay_on_their_characters` in `crates/mu-model/src/hidden.rs`.
 - I4: No text of a game reaches the status column of an output pane. Enforced: `crates/mu-tui/src/view.rs`. Test: the property test `a_game_line_leaves_the_status_column_alone` in `crates/mu-tui/tests/status_column.rs`.
-- I5: A client that follows the changes holds the same unfinished line as the core. Enforced: `crates/mu-model/src/outbox.rs`. Test: the property test `a_snapshot_and_the_later_changes_give_the_state` in `crates/mu-model/tests/changes.rs`, whose client then follows `ends_unfinished`.
+- I5: A client that follows the changes holds the same unfinished line as the core. Enforced: `crates/mu-model/src/outbox.rs`. Test: the property test `a_snapshot_and_the_later_changes_give_the_state` in `crates/mu-model/tests/changes.rs`, whose client then follows `ends_unfinished`, and `a_login_while_a_prompt_shows` in `crates/mu-tui/tests/app.rs` for the terminal client.
 - I6: With `game-blink` off, no style of a line holds blink. Enforced: `crates/mu-model/src/convert.rs`. Test: `blink_is_off` in `crates/mu-model/tests/lines.rs`.
-- I7: A line keeps its styles for as long as the pane holds it. Enforced: `crates/mu-model/src/state/lines.rs`. Test: `the_styles_of_a_line_stay_after_a_freed_chunk` in `crates/mu-model/src/state/lines/tests.rs`.
+- I7: A line keeps its styles for as long as the pane holds it. Enforced: `crates/mu-model/src/state/lines.rs`. Test: `the_styles_of_a_line_stay_after_a_freed_chunk`, `the_first_line_of_a_chunk_has_its_styles` and `more_than_65536_styles_in_one_chunk` in `crates/mu-model/src/state/lines/tests.rs`.
 - I8: The journal, the rules, the search on the server and its stored index read the text as the game sent it. Enforced: `crates/mu-config/src/ansi.rs`, which this change does not edit. Test: none: no code changes there, and the tests of `plain` and of the index stay as they are.
 
 ## Not covered
