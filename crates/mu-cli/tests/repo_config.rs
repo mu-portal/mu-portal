@@ -616,9 +616,10 @@ fn hook_gaps(hk_pkl: &str) -> Vec<&'static str> {
     }
     let scripts = hook_block(steps, "scripts");
     if !(scripts.contains("check = \"mise run test:scripts\"")
-        && scripts.contains("\"scripts/**\""))
+        && scripts.contains("\"scripts/**\"")
+        && scripts.contains("\"mise.toml\""))
     {
-        gaps.push("no step on scripts/ that calls the test:scripts task");
+        gaps.push("no step on scripts/ and mise.toml that calls the test:scripts task");
     }
     // Nothing is staged in `hk check`, so a scan of the staged content there scans nothing.
     let commit = hook_block(hk_pkl, "pre-commit");
@@ -1217,7 +1218,7 @@ fn hooks_call_the_tasks() {
         "    [\"changes\"] {\n        check = \"mise run lint:changes\"\n    }\n",
         "    [\"specs\"] {\n        glob = \"openspec/**\"\n        check = \"mise run lint:specs\"\n    }\n",
         "    [\"audit\"] {\n        glob = \".agents/skills/tracking-audit/**\"\n        check = \"mise run test:audit\"\n    }\n",
-        "    [\"scripts\"] {\n        glob = \"scripts/**\"\n        check = \"mise run test:scripts\"\n    }\n",
+        "    [\"scripts\"] {\n        glob = List(\"scripts/**\", \"mise.toml\")\n        check = \"mise run test:scripts\"\n    }\n",
         "}\n",
     );
     let steps = &format!("{PATHSPECS}local pushDiff =\n    {PUSH_DIFF}\n{steps}");
@@ -2871,8 +2872,8 @@ fn reads_a_secret(text: &str) -> bool {
 /// A part of a release workflow, with the path of the workflow and the id of the job.
 type InJob = (&'static str, String, Json);
 
-/// Each step of a release that names a secret, and each environment. A secret stands in no other
-/// place of a workflow.
+/// Each step of a release that names a secret, and each environment. The token of the run does not
+/// count. Panics if a secret stands in another place of a workflow.
 fn secrets_of_a_release() -> (Vec<InJob>, Vec<InJob>) {
     let mut named = Vec::new();
     let mut environments = Vec::new();
@@ -3029,12 +3030,51 @@ fn the_push_job_starts_nothing_of_the_release() {
         serde_json::json!({ "cache": false, "install": false })
     );
     let steps = workflow["jobs"]["push"]["steps"].as_array().expect("steps");
-    let runs: Vec<&str> = steps
+    let does: Vec<&str> = steps
         .iter()
-        .filter_map(|step| step["run"].as_str())
+        .filter_map(|step| step["run"].as_str().or(step["uses"].as_str()))
+        .map(|what| what.split('@').next().unwrap_or(what))
         .collect();
-    assert_eq!(runs, ["mise run release:tap"]);
+    assert_eq!(
+        does,
+        [
+            "actions/checkout",
+            "jdx/mise-action",
+            "actions/download-artifact",
+            "actions/create-github-app-token",
+            "actions/checkout",
+            "mise run release:tap",
+        ]
+    );
     starts_none_of("release:tap", &["brew", "mise", "mu", "uv"]);
+    let script = task_script("release:tap");
+    assert!(!script.contains("bin/"), "a program by its path: {script}");
+}
+
+#[test]
+fn the_push_gets_the_whole_tap() {
+    let workflow = yaml(&repo_file(TAP_WORKFLOW));
+    let steps = workflow["jobs"]["push"]["steps"].as_array().expect("steps");
+    let tap = steps
+        .iter()
+        .map(|step| &step["with"])
+        .find(|with| !with["repository"].is_null())
+        .expect("the checkout of the tap");
+    // Without each commit, the task does not see the branch `test`.
+    assert_eq!(
+        *tap,
+        serde_json::json!({
+            "repository": "mu-portal/homebrew-tap",
+            "ref": "main",
+            "fetch-depth": 0,
+            "token": "${{ steps.app.outputs.token }}",
+            "path": "target/homebrew-tap",
+        })
+    );
+    assert_eq!(
+        env_of(&workflow, "push", "release:tap"),
+        serde_json::json!({ "TAP_APP_SLUG": "${{ steps.app.outputs.app-slug }}" })
+    );
 }
 
 #[test]
@@ -3060,6 +3100,7 @@ fn the_push_waits_for_the_install() {
     // The three jobs pass one cask on.
     let upload = step_with(&workflow, "cask", "actions/upload-artifact");
     assert_eq!(upload["if-no-files-found"], "error");
+    assert_eq!(upload["overwrite"], true);
     let cask = serde_json::json!({ "name": upload["name"], "path": upload["path"] });
     for id in ["install", "push"] {
         let download = step_with(&workflow, id, "actions/download-artifact");
@@ -3070,6 +3111,16 @@ fn the_push_waits_for_the_install() {
         ("install", "release:cask-install"),
     ] {
         assert_eq!(env_of(&workflow, id, task), Json::Null);
+        assert_eq!(
+            *step_with(&workflow, id, "jdx/mise-action"),
+            serde_json::json!({ "cache": false, "install_args": "uv" }),
+            "{id}"
+        );
+        assert_eq!(
+            *step_with(&workflow, id, "actions/checkout"),
+            serde_json::json!({ "persist-credentials": false }),
+            "{id}"
+        );
     }
     assert_eq!(
         workflow["env"]["RELEASE_VERSION"],

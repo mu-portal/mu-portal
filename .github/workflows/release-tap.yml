@@ -41,6 +41,8 @@ jobs:
           name: tap-cask
           path: target/tap
           if-no-files-found: error
+          # A second run of this job replaces the cask of the first one.
+          overwrite: true
 
   install:
     name: install (${{ matrix.target }})
