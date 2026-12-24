@@ -4,6 +4,7 @@
 //! it. It also reads the header of a SQLite file, for each crate that keeps one.
 
 pub mod ansi;
+mod default_keys;
 mod entries;
 mod filter;
 mod key;
@@ -20,6 +21,7 @@ pub mod stream;
 pub mod theme;
 mod world_id;
 
+pub use default_keys::{DefaultKeys, default_keys, parse_default_keys};
 pub use entries::{
     ARRANGE_TABLE, COMPLETION_TABLE, Contexts, ENTRY_NAMES, EntryName, KeyContext, MODAL_TABLE,
     PICK_PREFIX, PICK_SLOTS, RENAMED_ENTRIES,

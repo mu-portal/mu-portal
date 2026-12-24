@@ -1,10 +1,11 @@
 //! The keymap: a table from a key with its modifiers, a step of the mouse wheel or a key sequence,
 //! to an entry of the [registry](crate::registry).
 
-use mu_config::{Binding, Key, KeyContext, KeyName, KeySequence, Modifiers as Held, Step};
+use mu_config::{
+    Binding, Key, KeyContext, KeyName, KeySequence, Modifiers as Held, Step, default_keys,
+};
 use termina::event::{KeyCode, KeyEvent, Modifiers};
 
-use crate::arrange::Slot;
 use crate::registry::EntryId;
 
 /// A key with its modifiers.
@@ -413,145 +414,34 @@ impl Keymap {
         }
     }
 
-    /// The default keymap of `context`: [`Keymap::default`] for the panes, [`Keymap::modal`]
-    /// for a modal, [`Keymap::completion`] for the completion menu and [`Keymap::arrange`] for
-    /// arrange mode.
+    /// The default keymap of `context`: each key that the file of the default keys binds in it, in
+    /// the order of the file.
     #[must_use]
     pub fn default_of(context: KeyContext) -> Self {
-        match context {
-            KeyContext::Panes => Self::default(),
-            KeyContext::Modal => Self::modal(),
-            KeyContext::Completion => Self::completion(),
-            KeyContext::Arrange => Self::arrange(),
+        let mut keymap = Self::empty();
+        for (sequence, entry) in default_keys().of(context) {
+            keymap.bind_sequence(sequence.clone(), EntryId::of(entry));
         }
+        keymap
     }
 
-    /// The default keymap of arrange mode. Ctrl+S saves and Esc cancels. The letters `h`, `j`, `k`
-    /// and `l` move the pick left, down, up and right, and the arrow keys do the same. `,` renames
-    /// the pick, `.` sets what it shows and `w` saves under another name. The other letters, in the
-    /// order of the alphabet, pick the blocks of the first slots, so the last slots have no key.
-    /// `=` stacks, `>` and `<` resize, `-` hides and `+` adds. Ctrl+Z undoes
-    /// the last change of the mode, and Ctrl+C and Ctrl+D quit. No wheel step has a binding.
+    /// The default keymap of arrange mode.
     #[must_use]
     pub fn arrange() -> Self {
-        // The letters come before the arrow keys, so the mode shows the letters.
-        const MOVES: [(char, KeyCode, &str); 4] = [
-            ('h', KeyCode::Left, "arrange-left"),
-            ('j', KeyCode::Down, "arrange-below"),
-            ('k', KeyCode::Up, "arrange-above"),
-            ('l', KeyCode::Right, "arrange-right"),
-        ];
-        let mut keymap = Self::empty();
-        keymap.bind(Chord::ctrl('s'), EntryId::of("arrange-save"));
-        keymap.bind(Chord::plain(KeyCode::Escape), EntryId::of("arrange-cancel"));
-        for (letter, _, entry) in MOVES {
-            keymap.bind(Chord::plain(KeyCode::Char(letter)), EntryId::of(entry));
-        }
-        for (_, arrow, entry) in MOVES {
-            keymap.bind(Chord::plain(arrow), EntryId::of(entry));
-        }
-        for (code, entry) in [
-            (KeyCode::Char('='), "arrange-stack"),
-            (KeyCode::Char('>'), "arrange-grow"),
-            (KeyCode::Char('<'), "arrange-shrink"),
-            (KeyCode::Char('-'), "arrange-hide"),
-            (KeyCode::Char('+'), "arrange-add"),
-            (KeyCode::Char(','), "arrange-rename"),
-            (KeyCode::Char('.'), "arrange-show"),
-            (KeyCode::Char('w'), "arrange-save-as"),
-        ] {
-            keymap.bind(Chord::plain(code), EntryId::of(entry));
-        }
-        let marks = ('a'..='z')
-            .filter(|letter| *letter != 'w' && MOVES.iter().all(|(each, _, _)| each != letter));
-        for (slot, letter) in Slot::all().zip(marks) {
-            keymap.bind(
-                Chord::plain(KeyCode::Char(letter)),
-                EntryId::of(&slot.entry()),
-            );
-        }
-        keymap.bind(Chord::ctrl('z'), EntryId::of("editor-undo"));
-        keymap.bind(Chord::ctrl('c'), EntryId::of("client-quit"));
-        keymap.bind(Chord::ctrl('d'), EntryId::of("client-quit"));
-        keymap
+        Self::default_of(KeyContext::Arrange)
     }
 
-    /// The default keymap of the completion menu. Tab and Shift+Tab move the selection, Enter
-    /// puts the selected match in the editor, Esc and Ctrl+Space close the menu, Backspace
-    /// deletes the character before the cursor of the editor, and Ctrl+C and Ctrl+D quit. Each
-    /// step of the mouse wheel moves the selection one row. A printable character goes to the
-    /// editor, and the menu ranks again. Each other key closes the menu.
+    /// The default keymap of the completion menu. A printable character goes to the editor, and
+    /// the menu ranks again. Each other key with no entry closes the menu.
     #[must_use]
     pub fn completion() -> Self {
-        let mut keymap = Self::empty();
-        for (chord, entry) in [
-            (Chord::plain(KeyCode::Tab), "modal-down"),
-            (Self::back_tab(), "modal-up"),
-            (Chord::plain(KeyCode::Enter), "modal-run"),
-            (Chord::plain(KeyCode::Escape), "modal-close"),
-            (Self::ctrl_space(), "modal-close"),
-            (Chord::plain(KeyCode::Backspace), "modal-erase"),
-            (Chord::ctrl('c'), "client-quit"),
-            (Chord::ctrl('d'), "client-quit"),
-        ] {
-            keymap.bind(chord, EntryId::of(entry));
-        }
-        keymap.bind_wheel(Wheel::Up, EntryId::of("modal-up"));
-        keymap.bind_wheel(Wheel::Down, EntryId::of("modal-down"));
-        keymap
+        Self::default_of(KeyContext::Completion)
     }
 
-    /// Shift+Tab, as the terminal reports it.
-    const fn back_tab() -> Chord {
-        Chord::with(KeyCode::BackTab, Modifiers::SHIFT)
-    }
-
-    /// Ctrl+Space. A terminal with no kitty keyboard protocol sends it as NUL, which termina
-    /// reports as the same chord.
-    const fn ctrl_space() -> Chord {
-        Chord::ctrl(' ')
-    }
-
-    /// The default keymap of the modal context. Esc leaves the argument step or closes the modal,
-    /// F1 runs `help-toggle`, Ctrl+Shift+P runs `commands-toggle`, and Ctrl+C and Ctrl+D quit.
-    /// Enter runs `modal-run`, and Backspace removes the last character of the filter. Up and Down
-    /// move the selection one row, `PageUp` and `PageDown` one page, and Home and End to the first
-    /// and the last row. Each step of the mouse wheel moves it one row. Tab runs
-    /// `search-kind-next`, Ctrl+P runs `search-older`, and Ctrl+N runs `search-newer`. Ctrl+T runs
-    /// `search-mark`, and Ctrl+R runs `search-range`. Alt+Enter and Ctrl+Enter run
-    /// `search-quote-preview`.
+    /// The default keymap of the modal context.
     #[must_use]
     pub fn modal() -> Self {
-        let mut keymap = Self::empty();
-        for (code, entry) in [
-            (KeyCode::Escape, "modal-close"),
-            (KeyCode::Function(1), "help-toggle"),
-            (KeyCode::Up, "modal-up"),
-            (KeyCode::Down, "modal-down"),
-            (KeyCode::PageUp, "modal-page-up"),
-            (KeyCode::PageDown, "modal-page-down"),
-            (KeyCode::Home, "modal-top"),
-            (KeyCode::End, "modal-bottom"),
-            (KeyCode::Enter, "modal-run"),
-            (KeyCode::Backspace, "modal-erase"),
-        ] {
-            keymap.bind(Chord::plain(code), EntryId::of(entry));
-        }
-        keymap.bind(Chord::ctrl('c'), EntryId::of("client-quit"));
-        keymap.bind(Chord::ctrl('d'), EntryId::of("client-quit"));
-        keymap.bind(Self::palette_chord(), EntryId::of("commands-toggle"));
-        keymap.bind(Chord::plain(KeyCode::Tab), EntryId::of("search-kind-next"));
-        keymap.bind(Chord::ctrl('p'), EntryId::of("search-older"));
-        keymap.bind(Chord::ctrl('n'), EntryId::of("search-newer"));
-        keymap.bind(Chord::ctrl('t'), EntryId::of("search-mark"));
-        keymap.bind(Chord::ctrl('r'), EntryId::of("search-range"));
-        for held in [Modifiers::ALT, Modifiers::CONTROL] {
-            let chord = Chord::with(KeyCode::Enter, held);
-            keymap.bind(chord, EntryId::of("search-quote-preview"));
-        }
-        keymap.bind_wheel(Wheel::Up, EntryId::of("modal-up"));
-        keymap.bind_wheel(Wheel::Down, EntryId::of("modal-down"));
-        keymap
+        Self::default_of(KeyContext::Modal)
     }
 
     /// The default keymap of `context` with each binding in place of the default of its key. Each
@@ -646,43 +536,6 @@ impl Keymap {
         self.find(Chord::of_key(key))
     }
 
-    /// Ctrl+G, the default key of `leader-start`.
-    #[must_use]
-    pub const fn leader_chord() -> Chord {
-        Chord::ctrl('g')
-    }
-
-    /// The default key sequences of the panes, after the leader: a letter of the noun, then a
-    /// letter of the verb. `l a` starts arrange mode and `s q` opens the quote search, as before
-    /// the names changed. `h` and `c` open the help and the list of commands.
-    pub const DEFAULT_SEQUENCES: [(&'static str, &'static str); 17] = [
-        ("leader w n", "world-next"),
-        ("leader w p", "world-prev"),
-        ("leader w c", "world-connect"),
-        ("leader w d", "world-disconnect"),
-        ("leader e n", "editor-next"),
-        ("leader e s", "editor-send-stop"),
-        ("leader p n", "pane-next"),
-        ("leader t n", "tab-next"),
-        ("leader l n", "layout-next"),
-        ("leader l l", "layout-list"),
-        ("leader l p", "plan-show"),
-        ("leader l a", "arrange-start"),
-        ("leader s t", "scroll-top"),
-        ("leader s b", "scroll-bottom"),
-        ("leader s q", "search-quote-open"),
-        ("leader h", "help-toggle"),
-        ("leader c", "commands-toggle"),
-    ];
-
-    /// Ctrl+Shift+P, the default key of `commands-toggle` in both contexts.
-    const fn palette_chord() -> Chord {
-        Chord::with(
-            KeyCode::Char('p'),
-            Modifiers::CONTROL.union(Modifiers::SHIFT),
-        )
-    }
-
     fn find(&self, chord: Chord) -> Option<EntryId> {
         self.entries
             .iter()
@@ -692,119 +545,8 @@ impl Keymap {
 }
 
 impl Default for Keymap {
-    /// Ctrl+C and Ctrl+D quit. Alt+Right and Alt+Down make the next world current, Alt+Left and
-    /// Alt+Up the world before, and Alt+1 to Alt+9 the world at that place. F1
-    /// opens the help, and Ctrl+Shift+P the list of commands. Alt+E gives the input focus to the
-    /// next editor, and Alt+L starts arrange mode. Ctrl+G starts a
-    /// leader sequence, and [`Keymap::DEFAULT_SEQUENCES`] lists the sequences after it. Alt+Home
-    /// and Alt+End scroll the pane to its ends. The page keys scroll one page, and each step of
-    /// the mouse wheel scrolls three rows.
-    ///
-    /// Enter and Ctrl+M send the text of the pose editor as one command. Alt+Enter and Ctrl+Enter
-    /// send each line as its own command. Shift+Enter and Ctrl+J insert a line break. Alt+R joins
-    /// the lines with the line break of the world.
-    ///
-    /// Ctrl+F opens the search view of the lines of the journal.
-    ///
-    /// Up on the first line and Down on the last line walk the input history, and Ctrl+R opens
-    /// the search of it. Ctrl+P runs what Up runs, and Ctrl+N what Down runs, as in readline.
-    ///
-    /// In a command or a list of names, Tab completes the word under the cursor, Shift+Tab shows the
-    /// next match, and Ctrl+Space opens the completion menu.
-    ///
-    /// The editing keys follow readline: Ctrl+U deletes to the start of the line. Ctrl+Z
-    /// is undo, and Ctrl+Shift+Z is redo.
+    /// The default keymap of the panes.
     fn default() -> Self {
-        let mut keymap = Self::empty();
-        keymap.bind(Chord::ctrl('c'), EntryId::of("client-quit"));
-        keymap.bind(Chord::ctrl('d'), EntryId::of("client-quit"));
-        keymap.bind(
-            Chord::plain(KeyCode::Function(1)),
-            EntryId::of("help-toggle"),
-        );
-        keymap.bind(Self::palette_chord(), EntryId::of("commands-toggle"));
-        keymap.bind(Chord::plain(KeyCode::Escape), EntryId::of("alert-dismiss"));
-        keymap.bind(
-            Chord::with(KeyCode::Char('e'), Modifiers::ALT),
-            EntryId::of("editor-next"),
-        );
-        keymap.bind(
-            Chord::with(KeyCode::Char('l'), Modifiers::ALT),
-            EntryId::of("arrange-start"),
-        );
-        keymap.bind(Chord::plain(KeyCode::Enter), EntryId::of("editor-send"));
-        keymap.bind(Chord::ctrl('m'), EntryId::of("editor-send"));
-        keymap.bind(
-            Chord::with(KeyCode::Enter, Modifiers::ALT),
-            EntryId::of("editor-send-lines"),
-        );
-        keymap.bind(
-            Chord::with(KeyCode::Enter, Modifiers::CONTROL),
-            EntryId::of("editor-send-lines"),
-        );
-        keymap.bind(
-            Chord::with(KeyCode::Enter, Modifiers::SHIFT),
-            EntryId::of("editor-newline"),
-        );
-        keymap.bind(Chord::ctrl('j'), EntryId::of("editor-newline"));
-        keymap.bind(
-            Chord::with(KeyCode::Char('r'), Modifiers::ALT),
-            EntryId::of("editor-join-lines"),
-        );
-        keymap.bind(Chord::ctrl('u'), EntryId::of("editor-delete-to-start"));
-        keymap.bind(Chord::ctrl('z'), EntryId::of("editor-undo"));
-        keymap.bind(
-            Chord::with(
-                KeyCode::Char('z'),
-                Modifiers::CONTROL.union(Modifiers::SHIFT),
-            ),
-            EntryId::of("editor-redo"),
-        );
-        keymap.bind(Chord::plain(KeyCode::Tab), EntryId::of("completion-accept"));
-        keymap.bind(Self::back_tab(), EntryId::of("completion-next"));
-        keymap.bind(Self::ctrl_space(), EntryId::of("completion-menu"));
-        keymap.bind(Chord::plain(KeyCode::Up), EntryId::of("history-prev"));
-        keymap.bind(Chord::plain(KeyCode::Down), EntryId::of("history-next"));
-        keymap.bind(Chord::ctrl('p'), EntryId::of("history-prev"));
-        keymap.bind(Chord::ctrl('n'), EntryId::of("history-next"));
-        keymap.bind(Chord::ctrl('r'), EntryId::of("history-search"));
-        keymap.bind(Chord::ctrl('f'), EntryId::of("search-open"));
-        keymap.bind(Chord::plain(KeyCode::PageUp), EntryId::of("scroll-page-up"));
-        keymap.bind(
-            Chord::plain(KeyCode::PageDown),
-            EntryId::of("scroll-page-down"),
-        );
-        for (code, entry) in [
-            (KeyCode::Right, "world-next"),
-            (KeyCode::Down, "world-next"),
-            (KeyCode::Left, "world-prev"),
-            (KeyCode::Up, "world-prev"),
-        ] {
-            keymap.bind(Chord::with(code, Modifiers::ALT), EntryId::of(entry));
-        }
-        for digit in '1'..='9' {
-            keymap.bind(
-                Chord::with(KeyCode::Char(digit), Modifiers::ALT),
-                EntryId::of(&format!("world-switch-{digit}")),
-            );
-        }
-        keymap.bind(
-            Chord::with(KeyCode::Home, Modifiers::ALT),
-            EntryId::of("scroll-top"),
-        );
-        keymap.bind(
-            Chord::with(KeyCode::End, Modifiers::ALT),
-            EntryId::of("scroll-bottom"),
-        );
-        keymap.bind_wheel(Wheel::Up, EntryId::of("scroll-up"));
-        keymap.bind_wheel(Wheel::Down, EntryId::of("scroll-down"));
-        keymap.bind(Self::leader_chord(), EntryId::of("leader-start"));
-        for (text, entry) in Self::DEFAULT_SEQUENCES {
-            // Each default sequence is a good key sequence, as the tests of the keymap check.
-            if let Ok(sequence) = KeySequence::parse(text) {
-                keymap.bind_sequence(sequence, EntryId::of(entry));
-            }
-        }
-        keymap
+        Self::default_of(KeyContext::Panes)
     }
 }
