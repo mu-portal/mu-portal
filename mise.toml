@@ -765,7 +765,10 @@ git add "$file"
 git -c user.name="$TAP_APP_SLUG[bot]" -c user.email="$TAP_APP_SLUG[bot]@users.noreply.github.com" commit --quiet --message="mu-portal $version"
 # The branch `test` is main with one more commit, so each test version replaces the last one.
 if [ "$branch" = test ]; then
-  git push --force origin HEAD:refs/heads/test
+  # GitHub refuses the push if the branch changed after the checkout. Without a commit here, the
+  # branch must not exist.
+  old="$(git for-each-ref --format='%(objectname)' refs/remotes/origin/test)"
+  git push --force-with-lease="refs/heads/test:$old" origin HEAD:refs/heads/test
 else
   git push origin HEAD:refs/heads/main
 fi

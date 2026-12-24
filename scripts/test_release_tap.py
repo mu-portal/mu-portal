@@ -218,12 +218,23 @@ def test_a_second_run_after_the_push(tap: Tap) -> None:
     assert tap.branches() == before
 
 
-def test_main_changes_during_the_push(tap: Tap) -> None:
+@pytest.mark.parametrize(
+    ("branch", "version"), [("main", "0.10.0"), ("test", "0.10.0-rc.2")], ids=["main", "test"]
+)
+def test_the_branch_changes_during_the_push(tap: Tap, branch: str, version: str) -> None:
     changed = cask("0.11.0")
-    answer = tap.push("0.10.0", meanwhile=lambda: tap.commit("main", CASK, changed))
+    answer = tap.push(version, meanwhile=lambda: tap.commit(branch, CASK, changed))
     assert answer.returncode != 0
     assert "[rejected]" in answer.stderr
-    assert tap.cask_of("main") == changed
+    assert tap.cask_of(branch) == changed
+
+
+def test_the_test_branch_appears_during_the_push(new_tap: Tap) -> None:
+    changed = cask("0.11.0-rc.1")
+    answer = new_tap.push("0.10.0-rc.2", meanwhile=lambda: new_tap.commit("test", CASK, changed))
+    assert answer.returncode != 0
+    assert "[rejected]" in answer.stderr
+    assert new_tap.cask_of("test") == changed
 
 
 @pytest.mark.parametrize("version", ["0.10.0", "0.10.0-rc.2"])

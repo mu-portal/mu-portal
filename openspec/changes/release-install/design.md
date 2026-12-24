@@ -68,7 +68,7 @@ The job runs on `ubuntu-24.04` and names the environment `tap`, which allows onl
 2. For `main`, the script reads the version of the cask there. If that version is newer, the script fails and names both. If `main` has no cask, it takes each final version.
 3. It puts the cask into `Casks/mu-portal.rb`. With no difference to the branch, it ends with status 0. If the tap has no branch `test`, a test version makes it. If the commits of `main` and `test` are not the ones that the job `cask` read, the script fails. Without this step, a second run of the failed jobs takes back a change that the owner made to the cask.
 4. It makes one commit with the version in its title, in the name of the app.
-5. It pushes. For `test`, it starts from `main` and replaces the branch, so `test` is always `main` with one more commit. For `main`, it pushes without force.
+5. It pushes. For `test`, it starts from `main` and replaces the branch, so `test` is always `main` with one more commit. GitHub refuses this push if `test` is not at the commit of the checkout. For `main`, it pushes without force.
 
 A failed push stops the last job of `dist` only, which does nothing after the release is out. The owner starts the job `cask` again, and the other two follow.
 

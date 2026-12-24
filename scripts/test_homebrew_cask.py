@@ -320,6 +320,27 @@ def test_the_update_fails(
     assert not updates.updated.exists()
 
 
+@pytest.mark.parametrize("command", ["tap", "trust"])
+def test_homebrew_does_not_take_the_tap(
+    updates: Machine,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    command: str,
+) -> None:
+    updates.brew(fails=[command])
+    assert run(monkeypatch, "update") == 1
+    assert f"{command} mu-portal/tap ended with the status 1" in capsys.readouterr().err
+
+
+def test_github_does_not_give_the_tap(
+    updates: Machine, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    updates.git("clone", "--quiet", str(updates.remote), str(updates.directory / "tap"))
+    updates.remote.rename(updates.directory / "gone")
+    assert run(monkeypatch, "update") == 1
+    assert "+refs/heads/*:refs/remotes/origin/* ended with the status" in capsys.readouterr().err
+
+
 def test_the_update_writes_another_version(
     updates: Machine, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -377,9 +398,14 @@ def test_the_installed_program_fails(installs: Machine, monkeypatch: pytest.Monk
     assert run(monkeypatch, "install") == 1
 
 
-def test_a_failed_install(installs: Machine, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_a_failed_install(
+    installs: Machine, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # The right program is there, so only the status of Homebrew tells the failure.
+    (installs.prefix / "bin/mu").symlink_to(installs.directory / "program/mu")
     installs.brew(fails=["install"])
     assert run(monkeypatch, "install") == 1
+    assert "mu-portal/tap/mu-portal ended with the status 1" in capsys.readouterr().err
 
 
 @pytest.mark.parametrize("status", [0, 1])
