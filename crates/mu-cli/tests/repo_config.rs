@@ -631,9 +631,12 @@ fn hook_gaps(hk_pkl: &str) -> Vec<&'static str> {
     if steps.contains("mise run docs:check")
         || !(push.contains("check = \"mise run docs:check\"")
             && push.contains("\"docs/**\"")
-            && push.contains("\"architecture/**\""))
+            && push.contains("\"architecture/**\"")
+            && push.contains("\"crates/mu-config/src/default-keys.toml\""))
     {
-        gaps.push("no docs check on docs/ and architecture/ in the pre-push hook alone");
+        gaps.push(
+            "no docs check on docs/, architecture/ and the default keys in the pre-push hook alone",
+        );
     }
     if !hook_block(hk_pkl, "commit-msg").contains("Builtins.check_conventional_commit") {
         gaps.push("no commit-msg hook with the conventional commit check");
@@ -1222,7 +1225,7 @@ fn hooks_call_the_tasks() {
     let push = concat!(
         "    [\"pre-push\"] {\n        steps {\n",
         "            [\"check\"] {\n                step_condition =\n                    CONDITION\n                check = \"mise run check\"\n            }\n",
-        "            [\"docs\"] {\n                glob = List(\"docs/**\", \"architecture/**\")\n                check = \"mise run docs:check\"\n            }\n",
+        "            [\"docs\"] {\n                glob = List(\"docs/**\", \"architecture/**\", \"crates/mu-config/src/default-keys.toml\")\n                check = \"mise run docs:check\"\n            }\n",
         "        }\n    }\n",
     );
     let push = &push.replace("CONDITION", PUSH_CONDITION);
@@ -1298,13 +1301,13 @@ fn hooks_call_the_tasks() {
                 "steps {\n    [\"docs\"] {\n        check = \"mise run docs:check\"\n    }\n",
             ),
             vec![scan, commit, push],
-            "no docs check on docs/ and architecture/ in the pre-push hook alone",
+            "no docs check on docs/, architecture/ and the default keys in the pre-push hook alone",
         ),
         (
             "the docs check with no architecture",
             steps.to_owned(),
             vec![scan, commit, &push.replace(", \"architecture/**\"", "")],
-            "no docs check on docs/ and architecture/ in the pre-push hook alone",
+            "no docs check on docs/, architecture/ and the default keys in the pre-push hook alone",
         ),
     ] {
         assert_eq!(hook_gaps(&pkl(&steps, &hooks)), [gap], "{case}");

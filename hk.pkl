@@ -89,9 +89,10 @@ hooks {
                 check = "mise run check"
             }
             // hk matches the glob against the files of the pushed commits, so this step runs
-            // only for a push that changes the docs or the model.
+            // only for a push that changes the docs, the model or the default keys, whose tables
+            // the client guide holds.
             ["docs"] {
-                glob = List("docs/**", "architecture/**")
+                glob = List("docs/**", "architecture/**", "crates/mu-config/src/default-keys.toml")
                 check = "mise run docs:check"
             }
         }
