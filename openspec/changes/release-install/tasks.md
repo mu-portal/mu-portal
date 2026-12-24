@@ -14,12 +14,12 @@ Load the skill `rust-best-practices` before a task changes Rust code. Name each 
 
 ## 3. The documentation
 
-- [ ] 3.1 Write and update the pages of D7. The pages name no version of a tool, no issue and no commit. Try each command for mise in a container, also the update and the removal. Try the first cask of the page in the container of Homebrew. Make sure that each command works or that the page says what it needs. Verify with `mise run docs:check`. Verify by a read of `docs/src/content/docs/start/install.md`: the reader learns how to install, update and remove `mu` with Homebrew and with mise, what to do with the mail tool `mu`, how the running server gets the new version, and since which version the commands for Homebrew and the one for mise with no version work. Verify by a read of `docs/src/content/docs/contributing/release-tap.md`: the owner learns how to make the tap, the app and the environment, how to replace the key, and what to do after a leak. Covers: none
+- [x] 3.1 Write and update the pages of D7. The pages name no version of a tool, no issue and no commit. Try each command for mise in a container, also the update and the removal. Try the first cask of the page in the container of Homebrew. Make sure that each command works or that the page says what it needs. Verify with `mise run docs:check`. Verify by a read of `docs/src/content/docs/start/install.md`: the reader learns how to install, update and remove `mu` with Homebrew and with mise, what to do with the mail tool `mu`, how the running server gets the new version, and since which version the commands for Homebrew and the one for mise with no version work. Verify by a read of `docs/src/content/docs/contributing/release-tap.md`: the owner learns how to make the tap, the app and the environment, how to replace the key, and what to do after a leak. Covers: none
 - [x] 3.2 Add a change note of the kind `Added` with `changie new`, which says that `mu` can be installed and updated with Homebrew and with mise. Make sure that the note passes the check. Verify with `PR_TITLE="feat: install mu with Homebrew and mise" mise run lint:change-note`. Covers: none
 
 ## 4. Checks
 
-- [ ] 4.1 Make sure that every check of the workspace and every hook step passes, and that a dry run of the branch ends with success and runs no job for the tap. Verify with `mise run check && mise run hooks:check`. Covers: none
+- [x] 4.1 Make sure that every check of the workspace and every hook step passes, and that a dry run of the branch ends with success and runs no job for the tap. Verify with `mise run check && mise run hooks:check`. Covers: none
 
 ## Post-merge
 
