@@ -516,10 +516,8 @@ async fn one_name_gives_two_lines() {
     let (server, _device) = joined_host(&[]).await;
     left(&server.client(), "laptop").await;
     let text = devices(&server).await;
-    let starts: Vec<Vec<&str>> = text
-        .lines()
-        .map(|line| line.split_whitespace().take(2).collect())
-        .collect();
+    let rows: Vec<Row> = text.lines().map(Row::of).collect();
+    let starts: Vec<[&str; 2]> = rows.iter().map(|row| [&*row.name, &*row.scope]).collect();
     assert_eq!(starts, [["laptop", "play"], ["laptop", "host"]]);
 }
 

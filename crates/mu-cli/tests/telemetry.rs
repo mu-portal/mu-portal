@@ -1578,7 +1578,7 @@ async fn a_bad_first_report_marks_its_span() {
         .report_presence("My Laptop".to_owned(), || 0, watched);
     // The client tries again after each refusal, so its call does not end.
     tokio::select! {
-        () = reports => {}
+        () = reports => panic!("the reports ended"),
         () = wait_span(&collector, REPORT) => {}
     }
     stop(session.server).await;
