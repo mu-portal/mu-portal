@@ -10,11 +10,6 @@ WHILE the CI workflow checks a commit of `main`, a later push SHALL NOT cancel t
 - **THEN** for a push the group holds the commit of the push, so no two commits share a group
 - **AND** for a pull request the group holds its ref, and a new run cancels the run in progress
 
-#### Scenario: One group for all pushes fails
-- **GIVEN** a workflow whose concurrency group holds the branch for a push
-- **WHEN** the test of the repository configuration reads it
-- **THEN** the test reports the gap
-
 ### Requirement: CI skips the Rust job for a change of only skipped paths
 WHEN each file that a pull request or a push to `main` changes is under a skipped path, the CI workflow SHALL skip the job `rust`. For each other pull request and push, and for each decision that is uncertain, the workflow SHALL run the job.
 
@@ -40,10 +35,30 @@ WHEN a push adds or edits the file of the default keys, the hook before a push S
 - **WHEN** a reader reads the step of the `pre-push` hook in `hk.pkl` that calls `mise run docs:check`
 - **THEN** its globs hold the path of the file of the default keys, beside `docs/` and `architecture/`
 
-#### Scenario: A docs step without the file fails
-- **GIVEN** a `hk.pkl` whose step for `docs:check` does not hold that path
-- **WHEN** the test of the repository configuration reads it
-- **THEN** the test reports the gap
+### Requirement: One list of paths has no exceptions
+The repository SHALL hold one list of the paths that cannot break the Rust check, the skipped paths: `openspec/changes/`, `openspec/specs/`, `architecture/`, `docs/`, `.changes/` and each file whose name ends in `.md`. The list SHALL have no exceptions. The CI workflow and the hook before a push SHALL each hold the same list.
+
+#### Scenario: The copies of the list are equal
+- **WHEN** a reader compares the list of the job `affected`, the checkout of the job `rust` and the list in `hk.pkl`
+- **THEN** all three hold the same skipped paths
+
+### Requirement: The push hook skips the Rust check for a push of only skipped paths
+WHEN each file that a push adds, changes, moves or deletes is under a skipped path, the hook before a push SHALL NOT call the `check` task. For each other push, the hook SHALL call the task. IF git cannot compare the pushed commits, or the push updates more than one ref, THEN the hook SHALL call the task.
+
+#### Scenario: The condition asks git for the pushed changes
+- **WHEN** a reader reads the step `check` of the `pre-push` hook in `hk.pkl`
+- **THEN** its condition compares the old commit and the new commit of the remote branch with git, with no detection of renames
+- **AND** for a branch that the remote does not have, it compares the new commit with the point where the branch left `main`
+- **AND** the step runs unless git reports with its exit code that no file outside the skipped paths changed
+- **AND** the step has no glob and no exclude
+
+#### Scenario: A push of two refs
+- **WHEN** a reader reads the condition of the step `check`
+- **THEN** the step runs if the hook gets more than one line of refs from git
+
+#### Scenario: A forced push that drops a commit
+- **WHEN** a reader reads the condition of the step `check`
+- **THEN** a push to a branch that the remote has compares the two commits directly, and not from their merge base, so a dropped Rust commit counts as a change
 
 ## MODIFIED Requirements
 
@@ -74,18 +89,6 @@ The repository SHALL provide a task, `lint:changes`, over the change notes of Ch
 - **WHEN** the script runs with a line added to `CHANGELOG.md`
 - **THEN** it fails
 
-### Requirement: One list of paths decides the skip of the Rust check
-The repository SHALL hold one list of the paths that cannot break the Rust check, the skipped paths: `openspec/changes/`, `openspec/specs/`, `architecture/`, `docs/`, `.changes/` and each file whose name ends in `.md`. The list SHALL have no exceptions. The CI workflow and the hook before a push SHALL each hold the same list.
-
-#### Scenario: The copies of the list are equal
-- **WHEN** a reader compares the list of the job `affected`, the checkout of the job `rust` and the list in `hk.pkl`
-- **THEN** all three hold the same skipped paths
-
-#### Scenario: A copy with another path fails
-- **GIVEN** a workflow or a `hk.pkl` whose list has one path more or one path less than the others
-- **WHEN** the test of the repository configuration reads it
-- **THEN** the test reports the place that differs
-
 ### Requirement: The Rust job has no skipped file
 The job `rust` SHALL check out the repository without the files under the skipped paths. So a Rust test that opens a skipped file by its path fails in that job.
 
@@ -94,38 +97,19 @@ The job `rust` SHALL check out the repository without the files under the skippe
 - **THEN** its sparse checkout takes each file and then leaves out each skipped path, and it holds no other pattern
 - **AND** the cone mode is off
 
-### Requirement: The push hook skips the Rust check for a push that cannot break it
-WHEN each file that a push adds, changes, moves or deletes is under a skipped path, the hook before a push SHALL NOT call the `check` task. For each other push, the hook SHALL call the task. IF git cannot compare the pushed commits, or the push updates more than one ref, THEN the hook SHALL call the task.
-
-#### Scenario: The condition asks git for the pushed changes
-- **WHEN** a reader reads the step `check` of the `pre-push` hook in `hk.pkl`
-- **THEN** its condition compares the old commit and the new commit of the remote branch with git, with no detection of renames
-- **AND** for a branch that the remote does not have, it compares the new commit with the point where the branch left `main`
-- **AND** the step runs unless git reports that no file outside the skipped paths changed
-
-#### Scenario: A push of two refs
-- **WHEN** a reader reads the condition of the step `check`
-- **THEN** the step runs if the hook gets more than one line of refs from git
-
-#### Scenario: A forced push that drops a commit
-- **WHEN** a reader reads the condition of the step `check`
-- **THEN** a push to a branch that the remote has compares the two commits directly, and not from their merge base, so a dropped Rust commit counts as a change
-
-#### Scenario: A weaker condition fails
-- **GIVEN** a `hk.pkl` whose condition leaves out the detection of a second ref, always compares from the merge base, or reads the output of git in place of its exit code
-- **WHEN** the test of the repository configuration reads it
-- **THEN** the test reports the gap
-
-#### Scenario: A file filter in place of the condition fails
-- **GIVEN** a `hk.pkl` whose step `check` has a `glob` or an `exclude`, or has no condition
-- **WHEN** the test of the repository configuration reads it
-- **THEN** the test reports the gap
-
 ## REMOVED Requirements
 
 ### Requirement: CI skips the Rust job for a change that cannot break it
 **Reason**: It asks for the job `rust` on each push to `main`, and for exceptions under the skipped paths.
 **Migration**: The requirement "CI skips the Rust job for a change of only skipped paths" takes its place.
+
+### Requirement: One list of paths decides the skip of the Rust check
+**Reason**: It allows read paths, which are exceptions. One of its scenarios is about a test and not about the project.
+**Migration**: The requirement "One list of paths has no exceptions" takes its place.
+
+### Requirement: The push hook skips the Rust check for a push that cannot break it
+**Reason**: Its condition holds the read paths. Two of its scenarios are about a test and not about the project.
+**Migration**: The requirement "The push hook skips the Rust check for a push of only skipped paths" takes its place.
 
 ### Requirement: Each spike has a decision record
 **Reason**: The requirement is about the text of a page. Its tests read `docs/`, so each change of a decision page started a Rust build. It also asked for the numbers of an issue and a pull request, and a page names neither.

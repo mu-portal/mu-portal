@@ -19,6 +19,11 @@ The client SHALL take each default key, key sequence and wheel step of each key 
 - **THEN** it accepts each key and each entry
 - **AND** the file binds no key to `none`, and it holds no other table
 
+#### Scenario: A file that breaks a rule
+- **GIVEN** a text that binds a key to `none`, holds a table `[keys.other]`, holds a key beside `[keys]` or has no table `[keys]`
+- **WHEN** the reader of the default keys reads it
+- **THEN** it refuses the text and names what is wrong
+
 ### Requirement: The documentation check compares the tables of the default keys
 The repository SHALL provide a command that writes one table of default keys for each key context into the client guide, from the file of the default keys. IF a table of the guide differs from the file, THEN `docs:check` SHALL fail, and SHALL name the table and the command. The check SHALL need no Rust.
 
@@ -42,7 +47,7 @@ The repository SHALL provide a command that writes one table of default keys for
 - **THEN** each other line of the guide is unchanged
 
 #### Scenario: A guide with no place for a table
-- **GIVEN** a guide that has no place, or two places, for the table of a key context
+- **GIVEN** a guide that has no place, or two places, for the table of a key context, or a place that does not end before the next one starts
 - **WHEN** the command or the check runs
 - **THEN** it fails, names the key context and changes no file
 

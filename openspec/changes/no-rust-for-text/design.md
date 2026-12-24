@@ -76,7 +76,7 @@ Each commit on `main` has a group of its own, so nothing cancels or replaces its
 
 The alternative was `cancel-in-progress: false` for `main` with one group. Rejected, because GitHub keeps only one waiting run in a group and drops the older one.
 
-The gate of a release asks for `ci-ok` of the release commit. That commit changes `Cargo.toml`, so its run has the job `rust`. The page on releases says to tag this commit and no later one.
+The commit of a release usually changes only `CHANGELOG.md` and `.changes/`, because `Cargo.toml` holds its version already (F28). So its run skips the job `rust`, and its green `ci-ok` says nothing about the code. D9 closes this gap.
 
 ### D3: The default keys are a TOML file in mu-config
 
@@ -84,7 +84,9 @@ The gate of a release asks for `ci-ok` of the release commit. That commit change
 
 `mu-config` gets a module that reads the file one time with `include_str!` and a `LazyLock`. Its function gives the bindings of a key context as a list in the order of the file. It uses `check_keys`, so the file follows the rules of a layer. `check_keys` takes each iterator of key and entry instead of only a sorted map. The callers with a map stay as they are.
 
-The function refuses the value `none`, a table that is no key context, and each other key at the top level. The file is a part of the binary, so a bad file is a mistake of a contributor and not of a user. The reader panics with the reason, and the tests of `mu-config` read the whole file, so such a build does not pass the check.
+`key_tables` in `layer.rs` maps the name of a table to its key context now, and refuses each other table. It takes a sorted map, so the reader cannot call it. The mapping and its error move into a function of their own, and both `key_tables` and the reader call it.
+
+As in `builtin.rs`, one function takes the text and returns a `Result`, and the `LazyLock` calls it with the file. The function refuses the value `none`, a table that is no key context, each other key at the top level, and a text with no `[keys]`. The file is a part of the binary, so a bad file is a mistake of a contributor and not of a user. The `LazyLock` panics with the reason, and the tests of `mu-config` read the whole file, so such a build does not pass the check.
 
 In `mu-tui`, `Keymap::default_of` builds each keymap from this list. `Keymap::default`, `modal`, `completion` and `arrange` stay as names for it, because the tests and the model use them. The code that binds each key, `DEFAULT_SEQUENCES` and the helpers that only this code uses go away. `mu-tui` gets no new dependency.
 
@@ -106,7 +108,7 @@ The alternative was a Rust program that writes a second committed file, which th
 <!-- end of default keys -->
 ```
 
-The script replaces what stands between the two comments, and nothing else. The name in the comment is the path of the table in the TOML file. People still write the sentences around the tables.
+The script replaces what stands between the two comments, and nothing else. A place that does not end before the next one starts is an error, so the script never takes in the text between two tables. The name in the comment is the path of the table in the TOML file. People still write the sentences around the tables.
 
 - `pnpm keys:build` writes the guide.
 - `pnpm keys:check` compares the guide with a fresh build, and ends with an error such as `guides/client.md: the table of keys.modal is not current, run pnpm keys:build`.
@@ -141,11 +143,11 @@ The other requirements on the content of a page stay in the specs, and review al
 - "What the tests cover" gets the rule: a Rust test opens no file under a skipped path, no test proves that a document holds some text, and no Rust test compares a text with the code. If a text must follow the code, a script generates it, and `docs:check` compares it. A review covers the rest.
 - "Changes that skip the Rust check" lists the skipped paths, and says that a push to `main` uses the list and keeps its run. The read paths go away.
 - "A test that reads a new file" goes away. One sentence says why a test that opens a skipped file fails in CI, and that the answer is to remove the test.
-- The table of the hooks and "Check the documentation site" name the keys file and the tables.
+- The table of the hooks and "Check the documentation site" name the keys file and the tables. The hook table also gets the task `test:scripts`.
 
 The other places point to it or change with it:
 
-- `contributing/changelog.md`: tag the merge commit of the release and no later one. The sentence about a merge that cancelled the check goes away. A review checks the settings of Changie.
+- `contributing/changelog.md`: "What stops a release" gets the new refusal of D9 and what to do about it. The sentence about a merge that cancelled the check goes away. A review checks the settings of Changie.
 - `contributing/spikes.md`: a review checks the decision page. Source holds the crate and the commands. The names of the removed tests go away.
 - `contributing/review.md`: the table of the settings gets a row for the instructions, and a part that says what the two texts are for.
 - `openspec/config.yaml`: the paragraph "Tests" of the context says that no Rust test reads a file under a skipped path, and names the part of the page. The rule for specs says that a requirement on the content of a document is not written. The rule for tasks names the skipped paths.
@@ -155,44 +157,37 @@ The pages name no issue, no pull request and no version of a tool.
 
 ### D7: Two instructions for CodeRabbit
 
-The settings of the repository have version 3, whose YAML takes no path instructions. The owner adds the two texts in the web editor of the repository settings. The agent changes no setting. It reads the effective settings after that, and compares them with these texts.
+The settings of the repository have version 3, whose YAML takes no path instructions. The owner adds the two texts in the web editor of the repository settings, under "Path instructions". The build page is already a guideline for `crates/**`, so the texts do not repeat its rule. They say what to flag and what not to flag.
+
+A save of the settings form stores a value for every setting in version 2, and the documentation does not say what the editor of version 3 does (F30). So the agent reads the stored settings of the repository before and after the save, through the CodeRabbit MCP server, which only reads here. If the save changed more than the two instructions, the owner takes the save back, and the texts go into `.coderabbit/instructions/` in place of the web editor. A file there changes no setting.
 
 First instruction. Id: `no-test-of-text`. Name: `No Rust test of a text`. Paths: `crates/**/*.rs`.
 
 ```text
-A change of only text content must start no Rust build. So no Rust test depends on a text that people write.
+Apply the part "What the tests cover" of `docs/src/content/docs/contributing/build.md`. Flag a test, a test helper or an include that does one of these things:
 
-Flag a test, a test helper or an include that does one of these things:
-
-- It opens or lists a file under a skipped path. The skipped paths are the list `skippedPaths` in `hk.pkl`. They hold the documentation, the architecture model, the OpenSpec changes and specs, the change notes and each Markdown file.
-- It checks that a page, a Markdown file, a change note or a spec holds some text, a heading, a link or a table.
-- It compares a text that people write with the code, for example a table of a guide with a list in Rust.
+- It opens or lists a file under one of the `skippedPaths` of `hk.pkl`.
+- It checks that a page, a note or a spec holds some text, a heading, a link or a table.
+- It compares a text that people write with the code.
 - It runs a tool that the project does not own, to prove a setting or the behavior of that tool.
 
-Say which file the test reads. Propose to remove the test, because a review covers the text. If the text must follow the code, propose to generate it and to compare it in `mise run docs:check`, which needs no Rust.
+Name the file that the test reads. Propose to remove the test, because a review covers the text. If the text must follow the code, propose to generate it and to compare it in `mise run docs:check`.
 
-Do not flag a test that reads a configuration file outside the skipped paths, such as `mise.toml` or a workflow. Do not flag a test that writes its own made-up Markdown file into a temporary directory. Do not ask for a new test of a document.
-
-The rule is in the part "What the tests cover" of `docs/src/content/docs/contributing/build.md`.
+Do not flag a test that reads a configuration file outside `skippedPaths`, such as `mise.toml` or a workflow. Do not flag a test that writes its own made-up file into a temporary directory. Do not ask for a new test of a document.
 ```
 
 Second instruction. Id: `no-rust-for-text`. Name: `No Rust build for a change of text`. Paths: `.github/workflows/**` and `hk.pkl`.
 
 ```text
-A change of only files under the skipped paths must start no Rust build, in a pull request, after a merge to `main` or in the hook before a push. The skipped paths are the list `skippedPaths` in `hk.pkl`.
+Apply the part "Changes that skip the Rust check" of `docs/src/content/docs/contributing/build.md`. Flag a change that does one of these things:
 
-Flag a change that does one of these things:
-
-- It adds an exception to the skipped paths, for example a file under `docs/` that starts the job `rust` again.
-- It changes the list in one of its three places and not in the others: the filter of the job `affected` and the sparse checkout of the job `rust` in `.github/workflows/ci.yml`, and `skippedPaths` in `hk.pkl`.
-- It adds a job or a step that compiles or tests Rust and does not follow the output of the job `affected`, or a workflow that compiles Rust and starts for a file under the skipped paths.
-- It lets the job `affected` skip the job `rust` for an answer that is missing or uncertain, or for a file outside the skipped paths.
+- It adds an exception to `skippedPaths`, or changes one of the three copies of the list and not the others.
+- It adds a job, a step or a workflow that compiles Rust for a change of only `skippedPaths`.
+- It lets the job `affected` skip the job `rust` for an answer that is missing or uncertain.
 - It gives the filter step an input `base` or `ref`, or a condition that leaves out a push to `main`.
 - It lets a later push to `main` cancel or replace the run of an earlier commit.
 
 Do not ask to run the Rust check for a change of text to be safe. Do not flag the workflows of a release, which build for a tag or for a change of the release files.
-
-The rule is in the part "Changes that skip the Rust check" of `docs/src/content/docs/contributing/build.md`.
 ```
 
 The alternative was a Markdown file for each text in `.coderabbit/instructions/`. It works with version 3 too. Rejected, because the settings of the project are in the web interface, and an earlier change decided against files there.
@@ -208,22 +203,42 @@ The alternative was a Markdown file for each text in `.coderabbit/instructions/`
 | No test proves the text of a document or the behavior of a tool | Review, with the instruction of D7 |
 | The tables of the guide are current | `keys:check` in `docs:check`, in CI and before a push |
 | The keys file follows the rules of a layer | A test in `mu-config` |
+| A final release has a passed Rust check | The task `release:gate`, two times for each release |
 | The pages and the OpenSpec rules state the rule | Review |
 | The settings of Changie and the texts in CodeRabbit | Review |
 
 The change adds no entry point, no exit point and no seam, so it needs no spans and no metrics.
 
+### D9: The gate of a release looks for the Rust check
+
+The task `release:gate` keeps its questions. For a final version it then runs `uv run --script scripts/rust_check.py`, with the commit and the repository in the same variables as now. The script asks GitHub for the commits of `main` up to the release commit, and follows the first parent of each one. For each commit it reads the check runs:
+
+| The check runs of the commit | What the script does |
+|---|---|
+| Each run of `rust` passed | It ends, and the release goes on |
+| `rust` is skipped, and `affected` passed | It goes to the parent |
+| Anything else: a run of `rust` that failed, was cancelled or still runs, no check runs, or an `affected` that did not pass | It fails and names the commit |
+
+So a mistake or a missing answer always stops the release. The script reads up to 100 commits, and fails if none of them ran the job. It knows the jobs by the names `affected` and `rust`, because a skipped matrix job has one check run with the name `rust (${{ matrix.os }})` (F29). If somebody renames a job, the script finds no run and fails.
+
+The script is Python with inline metadata and no dependencies, as `audit.py` of the skill `tracking-audit` is. It calls `gh`. Its tests replace the function that calls `gh`, and need no network. A task `test:scripts` runs them, and a step of `hk.pkl` calls the task for `scripts/**`, as for the audit skill. So CI runs them in the job `hooks`.
+
+`mise.toml` pins `uv`, where Renovate sees it. The two jobs that run the gate install no tool now. They get `install_args: uv` in place of `install: false`, and `cache: false`, so that a job of a release reads no cache. The Python of the runner is new enough for the script.
+
+The rest of the gate stays in the shell task, because this change needs only the new question. The alternatives were a step on the page, which nothing enforces, and a run of the job `rust` for a change of `CHANGELOG.md`, which would be an exception to the skipped paths.
+
 ## Risks / Trade-offs
 
-- [A text commit on `main` has a green `ci-ok`, although an older code commit failed] → The red result stays on the code commit, and nothing cancels it. The gate of a release reads the release commit, whose run has the job `rust`.
+- [A text commit on `main` has a green `ci-ok`, although an older code commit failed] → The red result stays on the code commit, and nothing cancels it. The gate of a release goes back to that commit (D9).
 - [Two quick code merges wait for the one macOS runner] → Accepted by the owner. Text merges no longer use the runner.
 - [A mistake in the move of more than 100 default keys] → The comparison of the keymaps before and after, and the tests on default keys that stay.
 - [A wrong setting of Changie shows only at a release] → Accepted by the owner. `dist` refuses a tag that differs from the version in `Cargo.toml`, before anything goes out.
+- [GitHub does not answer the script] → The gate fails, and the owner starts the failed job again.
 - [Someone edits a table by hand] → `docs:check` fails, and names the command.
 
 ## Migration Plan
 
-One pull request holds the change. The tests of the pages go away in the same pull request as the read paths, because the checkout of the job `rust` no longer has those files. To take the change back, revert the pull request. No stored data and no setting of GitHub changes.
+One pull request holds the change. The tests of the pages go away in the same pull request as the read paths, because the checkout of the job `rust` no longer has those files. To take the change back, revert the pull request. Then the owner removes the two instructions from the settings of CodeRabbit, because they would flag the tests that come back. No stored data and no setting of GitHub changes.
 
 ## Requirement map
 
@@ -232,18 +247,20 @@ One pull request holds the change. The tests of the pages go away in the same pu
 | Each commit on main keeps its own check | D2 |
 | A push of the default keys checks the documentation | D4 |
 | Change notes are checked | D5 |
-| One list of paths decides the skip of the Rust check | D1 |
+| One list of paths has no exceptions | D1 |
 | CI skips the Rust job for a change of only skipped paths | D1, D2 |
 | The Rust job has no skipped file | D1 |
-| The push hook skips the Rust check for a push that cannot break it | D1 |
+| The push hook skips the Rust check for a push of only skipped paths | D1 |
 | One file holds the default keys | D3 |
 | The documentation check compares the tables of the default keys | D4 |
+| A final version needs a passed Rust check | D9 |
 
 ## Reuse
 
 - The keys file and its reader `crates/mu-config/src/default_keys.rs` (new) follow `crates/mu-core/src/world/builtin.rs`: TOML in the crate, `include_str!` and a `LazyLock`. The data is `crates/mu-config/src/default-keys.toml` (new).
-- The check of the keys file is `check_keys` in `crates/mu-config/src/layer.rs`.
-- The keymaps stay in `crates/mu-tui/src/keymap.rs`.
+- The check of the keys file is `check_keys` in `crates/mu-config/src/layer.rs`. The mapping of a table to its key context comes out of `key_tables` in the same file, and both callers use it.
+- The script `scripts/rust_check.py` (new) and its tests `scripts/test_rust_check.py` (new) follow `.agents/skills/tracking-audit/audit.py` and `.agents/skills/tracking-audit/test_audit.py`.
+- The keymaps stay in `crates/mu-tui/src/keymap.rs`. They bind each key with its method `bind_sequence`, which takes chords, wheel steps and sequences already.
 - The script `docs/keys/tables.mjs` (new) follows `docs/brand/build.mjs` and `docs/brand/check.mjs`: a build, a comparison with the committed file, and an error that names the command.
 - Its tests `docs/keys/test/tables.test.mjs` (new) follow `docs/diagrams/test/pairs.test.mjs`.
 - The tests of the lists, the decision and the hook stay in `crates/mu-cli/tests/repo_config.rs`.
@@ -253,10 +270,11 @@ One pull request holds the change. The tests of the pages go away in the same pu
 ## Invariants
 
 - I1: A file outside the skipped paths starts the job `rust`, in a pull request and on `main`. Enforced: `.github/workflows/ci.yml`. Test: `one_path_list_decides_the_skip` and `ci_skips_rust_by_the_decision_only`.
-- I2: A missing or failed decision never gives a green `ci-ok` with a skipped job `rust`. Enforced: `.github/workflows/ci.yml`. Test: `ci_skips_rust_by_the_decision_only`.
+- I2: A missing or failed decision never gives a green `ci-ok` with a skipped job `rust`. Enforced: `.github/workflows/ci.yml`. Test: `ci_skips_rust_by_the_decision_only` and `ci_ok_covers_every_job`.
 - I3: No two commits on `main` share a concurrency group. Enforced: `.github/workflows/ci.yml`. Test: `each_commit_on_main_keeps_its_run`.
-- I4: The client binds exactly the keys of the file, in its order. Enforced: `crates/mu-config/src/default_keys.rs`. Test: `the_default_keymaps_hold_the_keys_of_the_file`.
+- I4: The client binds exactly the keys of the file, in its order. Enforced: `crates/mu-config/src/default_keys.rs`. Test: `the_reader_keeps_each_row_of_the_file`, which parses the file a second time with the crate `toml`, and `the_default_keymaps_hold_the_keys_of_the_file`.
 - I5: The script changes no line of the guide outside its places. Enforced: `docs/keys/tables.mjs`. Test: `the text around a table stays`.
+- I6: A final release never goes out while the newest commit that needed the Rust check has not passed it. Enforced: `scripts/rust_check.py`. Test: `test_the_last_rust_check_did_not_pass` and `test_a_commit_with_no_decision`.
 
 ## Not covered
 

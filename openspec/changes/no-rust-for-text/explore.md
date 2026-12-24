@@ -61,6 +61,9 @@ If nothing is done: Each text change outside the four skipped directories, and e
 | F25 | The built-in types of worlds are TOML files in the crate, which `include_str!` puts into the binary and a `LazyLock` reads one time | `crates/mu-core/src/world/builtin.rs` |
 | F26 | `check_keys` gives the bindings in the order in which it gets the keys, and its argument is a sorted map now | `crates/mu-config/src/layer.rs` |
 | F27 | `smol-toml` is already in the lock file of the docs, because the site framework uses it | `docs/pnpm-lock.yaml` |
+| F28 | `Cargo.toml` holds the version of the next release, so the commit of a release changes only `CHANGELOG.md` and `.changes/` | `docs/src/content/docs/contributing/changelog.md`, `Cargo.toml` and `CHANGELOG.md` |
+| F29 | GitHub gives a skipped matrix job one check run, with the name `rust (${{ matrix.os }})` and the conclusion `skipped`. A job that ran has one check run for each system | The check runs of merged pull requests, 2026-12-23 |
+| F30 | A save of the settings form of CodeRabbit stores a value for every setting. The documentation does not say if a save in the editor of version 3 does the same | https://docs.coderabbit.ai/configuration/web-app |
 
 ## Assumptions
 
@@ -92,6 +95,7 @@ If nothing is done: Each text change outside the four skipped directories, and e
 | C14 | When does the implementation start? | After the merges of pull requests 808 and 809, because each of them edits files of this change | agent | no | yes | yes |
 | C15 | What happens to the other requirements on the content of a page? | They stay, and review alone covers them, as now. No test reads those pages | agent | no | no | yes |
 | C16 | Does the script also write the key column of the page on the commands? | No. A review covers it, as now | agent | no | yes | yes |
+| C17 | How does a final release make sure that the Rust check passed? | The gate goes back from the release commit to the newest commit of `main` that ran the job `rust`, and refuses the release unless it passed. A Python script under `uv` does it. The plan review found the gap | operator | no | yes | yes |
 
 ## Options
 
@@ -131,7 +135,7 @@ None.
 | id | risk | outcome | evidence |
 |---|---|---|---|
 | R1 | A text push to `main` hides a code commit whose check did not end | designed-out | C2: each commit has its own run, so the result stays on the code commit |
-| R2 | A text commit after a red release commit has a green `ci-ok`, and somebody tags that one | designed-out | The page on releases says to tag the merge commit of the release and no later one. That commit changes `Cargo.toml`, so its check has the job `rust` |
+| R2 | A release commit changes only the changelog and the notes, so its `ci-ok` is green with no Rust check, although the last code commit failed | designed-out | C17: the gate of a release goes back to the newest commit that ran the job `rust` |
 | R3 | The move of the default keys changes a key or the order of the keys that the client shows | designed-out | The builder prints each keymap before and after the move and compares the two. The tests on default keys that exist stay |
 | R4 | Two quick code merges wait for the one macOS runner of the project | accepted | The operator chose C2 with this effect. Before, the second merge cancelled the first |
 | R5 | Nothing finds a wrong setting of Changie before a release | accepted | C5. `dist` refuses a tag that differs from the version in `Cargo.toml`, F24 |

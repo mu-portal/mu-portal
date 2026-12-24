@@ -23,3 +23,7 @@ The ask is the `goal` of `.openspec.yaml`. The words of the owner in the issue a
 ### Q5: Does the change cover an edit of the title or the description of a pull request, which also starts the Rust job?
 
 **Answer:** No. Issue #812 holds it.
+
+### Q6: A release commit usually changes only the changelog and the notes, so CI skips the Rust check for it. How does a final release make sure that the check passed?
+
+**Answer:** The task `release:gate` goes back to the newest commit of `main` that ran the job `rust`, and refuses the release unless that commit passed. The new part is a Python script that `uv` runs.
