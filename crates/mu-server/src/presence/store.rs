@@ -2,6 +2,7 @@
 //! it stands beside the journal and not in it.
 
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use mu_config::DeviceName;
 use mu_config::stream::StreamName;
@@ -35,6 +36,10 @@ CREATE TABLE IF NOT EXISTS positions (
     PRIMARY KEY (kind, key, world, stream)
 ) STRICT, WITHOUT ROWID;
 ";
+
+/// How long a write waits for another process that locks the file. The stop of the server can wait
+/// for two writes, and `mu server stop` waits 5 seconds for the whole stop.
+const BUSY_TIME: Duration = Duration::from_millis(500);
 
 /// The kind of the file. The id is the bytes `mups`.
 const KIND: Kind = Kind {
@@ -77,10 +82,10 @@ pub(super) fn write(
 ) -> Result<(), PrivateFileError> {
     let open = match file {
         Some(open) => open,
-        None => file.insert(PresenceFile {
-            path: path.to_owned(),
-            conn: private_file::open_or_create(path, &KIND)?,
-        }),
+        None => file.insert(PresenceFile::new(
+            path,
+            private_file::open_or_create(path, &KIND)?,
+        )?),
     };
     open.write(changes)
 }
@@ -89,10 +94,14 @@ impl PresenceFile {
     /// Opens the file at `path`, or gives none if it is missing.
     pub(super) fn open(path: &Path) -> Result<Option<Self>, PrivateFileError> {
         let conn = private_file::open(path, &KIND)?;
-        Ok(conn.map(|conn| Self {
-            path: path.to_owned(),
-            conn,
-        }))
+        conn.map(|conn| Self::new(path, conn)).transpose()
+    }
+
+    fn new(path: &Path, conn: Connection) -> Result<Self, PrivateFileError> {
+        let path = path.to_owned();
+        let file = Self { path, conn };
+        file.conn.busy_timeout(BUSY_TIME).map_err(file.at())?;
+        Ok(file)
     }
 
     /// Reads each row. A value that this build does not write is damage.

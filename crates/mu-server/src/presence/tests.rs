@@ -393,6 +393,26 @@ async fn a_failed_write_is_tried_again() {
 }
 
 #[tokio::test]
+async fn a_locked_file_does_not_hold_up_the_stop() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut rig = Rig::new(50);
+    let (presence, saver) = opened(dir.path(), &rig.journal);
+    rig.presence = presence;
+    drop(rig.attach(host("desk"), rig.report(&[("main", 10)])));
+    saved(&rig.presence, saver).await;
+
+    let (presence, saver) = opened(dir.path(), &rig.journal);
+    rig.presence = presence;
+    drop(rig.attach(host("desk"), rig.report(&[("main", 20)])));
+    let other = rusqlite::Connection::open(dir.path().join("j.presence")).unwrap();
+    other.execute_batch("BEGIN IMMEDIATE").unwrap();
+    // The stop has 5 seconds, and it can wait for a second write.
+    let limit = Duration::from_millis(2_500);
+    let last = tokio::time::timeout(limit, saved(&rig.presence, saver)).await;
+    last.expect("the last write ends");
+}
+
+#[tokio::test]
 async fn only_changed_rows_are_written() {
     let dir = tempfile::tempdir().unwrap();
     let mut rig = Rig::new(50);
