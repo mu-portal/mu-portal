@@ -82,13 +82,16 @@ describe('the built site', () => {
 		assert.match(picture[0], / alt="[^"]+"/);
 	});
 
-	test('the recording of the home page is built', async () => {
-		const html = await page('index.html');
-		const video = html.match(/<video [^>]*>.*?<\/video>/s);
-		assert.ok(video, 'no recording on the home page');
-		const files = [...video[0].matchAll(/ (?:src|poster)="\/([^"]+)"/g)].map((m) => m[1]);
-		assert.equal(files.length, 3, 'the recording names a poster and two sources');
-		for (const file of files) await read(file);
+	test('each recording of the home page and of the tour is built', async () => {
+		for (const name of ['index.html', 'tour/index.html']) {
+			const videos = (await page(name)).match(/<video [^>]*>.*?<\/video>/gs);
+			assert.ok(videos, `no recording on ${name}`);
+			for (const video of videos) {
+				const files = [...video.matchAll(/ (?:src|poster)="\/([^"]+)"/g)].map((m) => m[1]);
+				assert.equal(files.length, 3, `a recording on ${name} names a poster and two sources`);
+				for (const file of files) await read(file);
+			}
+		}
 	});
 
 	test('the decision page is built', async () => {

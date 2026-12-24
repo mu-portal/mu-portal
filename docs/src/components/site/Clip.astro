@@ -20,14 +20,26 @@ const { webm, mp4, poster, label, caption, width = 1400, height = 760 } = Astro.
 	{caption && <figcaption>{caption}</figcaption>}
 </figure>
 <script>
-	// The recording starts by itself only for a visitor who did not ask the system for less motion.
+	// A recording plays only while a part of it is on the screen. It does not start by itself for a
+	// visitor who asked the system for less motion.
 	if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-		for (const video of document.querySelectorAll<HTMLVideoElement>('.site-clip video')) {
-			// A browser that does not let a video start by itself rejects with NotAllowedError.
-			video.play().catch((error: DOMException) => {
-				if (error.name !== 'NotAllowedError' && error.name !== 'AbortError') console.error(error);
-			});
-		}
+		const onScreen = new IntersectionObserver(
+			(entries) => {
+				for (const entry of entries) {
+					const video = entry.target as HTMLVideoElement;
+					if (!entry.isIntersecting) {
+						video.pause();
+						continue;
+					}
+					// A browser that does not let a video start by itself rejects with NotAllowedError.
+					video.play().catch((error: DOMException) => {
+						if (error.name !== 'NotAllowedError' && error.name !== 'AbortError') console.error(error);
+					});
+				}
+			},
+			{ threshold: 0.3 },
+		);
+		for (const video of document.querySelectorAll<HTMLVideoElement>('.site-clip video')) onScreen.observe(video);
 	}
 </script>
 <style>
