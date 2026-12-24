@@ -19,6 +19,7 @@ import { Image } from 'astro:assets';
 import { Badge, Card, CardGrid, LinkCard } from '@astrojs/starlight/components';
 import Beat from '../../components/site/Beat.astro';
 import Clip from '../../components/site/Clip.astro';
+import Latest from '../../components/site/Latest.astro';
 import Shot from '../../components/site/Shot.astro';
 import door from '../../assets/brand/hero.png';
 import pairing from '../../assets/pictures/pairing-code.png';
@@ -153,6 +154,12 @@ Then follow the start path:
 </CardGrid>
 
 <Image src={door} alt="A lit doorway in a stone arch, drawn as pixel art" class="site-door" />
+
+## The latest changes
+
+<Latest />
+
+[The changelog](/changelog/) lists each version.
 
 ## The state of the project
 

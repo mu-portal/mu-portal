@@ -7,6 +7,8 @@ sidebar:
 
 The file `CHANGELOG.md` in the root lists what changed in each version. [Changie](https://changie.dev) builds it from the files in `.changes/`. Do not edit `CHANGELOG.md` by hand. `mise install` gets Changie.
 
+The site shows the file on the page [Changelog](/changelog/), and the landing page shows its newest version. The build of the site reads the file, so a new version needs no change to a page.
+
 ## Add a change note
 
 A change note is a small file that tells a user of `mu` about one change. If your pull request has a change that a user can see, add a note:

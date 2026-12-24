@@ -1,0 +1,23 @@
+---
+// The newest version of the changelog: its number, its date and its entries.
+import { getCollection, render } from 'astro:content';
+
+const versions = await getCollection('changelogs');
+const latest = versions.find((entry) => entry.data.index === 0);
+if (!latest) throw new Error('CHANGELOG.md holds no version, so the home page cannot show the latest changes');
+
+const { Content } = await render(latest);
+const date = latest.data.date?.toLocaleDateString('en', { dateStyle: 'medium', timeZone: 'UTC' });
+---
+<div class="site-latest">
+	<p class="version">
+		<strong>{latest.data.title}</strong>{date && <span> · <time datetime={latest.data.date?.toISOString().slice(0, 10)}>{date}</time></span>}
+	</p>
+	<Content />
+</div>
+<style>
+	.site-latest {
+		border: 1px solid var(--sl-color-gray-5); border-radius: 0.5rem; padding: 1rem 1.5rem;
+	}
+	.version { font-size: var(--sl-text-lg); }
+</style>

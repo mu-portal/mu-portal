@@ -91,6 +91,13 @@ describe('the built site', () => {
 		for (const file of files) await read(file);
 	});
 
+	test('the changelog page and the home page show the newest version of CHANGELOG.md', async () => {
+		const newest = (await readFile(path.join(DOCS, '..', 'CHANGELOG.md'), 'utf8')).match(/^## (\S+)/m);
+		assert.ok(newest, 'CHANGELOG.md holds no version');
+		for (const rel of ['changelog/index.html', 'index.html'])
+			assert.ok((await page(rel)).includes(`>${newest[1]}<`), `${rel} does not show ${newest[1]}`);
+	});
+
 	test('the decision page is built', async () => {
 		const html = await page('decisions/brand/index.html');
 		const headings = [...html.matchAll(/<h2[^>]*id="([^"]+)"/g)].map((m) => m[1]);
