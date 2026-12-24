@@ -21,7 +21,7 @@ sidebar:
 | Crate | Holds |
 |---|---|
 | `mu-proto` | API schema and generated code |
-| `mu-config` | Shared configuration: the fields of a client layer, the key names, the entry names, the stream names and the walk of game text |
+| `mu-config` | Shared configuration: the fields of a client layer, the key names, the entry names, the default keys, the stream names and the walk of game text |
 | `mu-core` | Server engine, with no knowledge of the wire format |
 | `mu-server` | API server: the adapter between the engine and the schema |
 | `mu-identity` | What the server and a device share: the keys, the TLS between them, the pairing link and the start of an iroh endpoint |

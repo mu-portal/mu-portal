@@ -8,6 +8,8 @@
 CI skips the job `rust` for a commit that changes only text. So the check `ci-ok` of such a commit
 says nothing about the code. This script starts at the commit of the release and follows the first
 parent of each commit of `main` to the newest one that ran the job. It changes nothing.
+CI compares a push with the commit that `main` had before it. That commit is the first parent only
+while the rules of `main` allow no forced push.
 
 The task `release:gate` runs it, with the commit in RELEASE_COMMIT and the repository in
 GITHUB_REPOSITORY. Exit status 1 means that the release must not go out.
@@ -39,7 +41,10 @@ def gh(path: str) -> object:
 
 
 def first_parents(repo: str, commit: str) -> Iterator[str]:
-    """`commit`, its first parent, the first parent of that one, and so on."""
+    """`commit`, its first parent, the first parent of that one, and so on.
+
+    It ends after the one page of LIMIT commits that it reads.
+    """
     page = gh(f"repos/{repo}/commits?sha={commit}&per_page={LIMIT}")
     parents = {each["sha"]: [one["sha"] for one in each["parents"]] for each in page}
     while commit in parents:
@@ -50,7 +55,10 @@ def first_parents(repo: str, commit: str) -> Iterator[str]:
 
 
 def ran_rust(repo: str, commit: str) -> bool:
-    """True if the job `rust` passed for `commit`, and False if CI decided to skip it."""
+    """True if the job `rust` passed for `commit`, and False if CI decided to skip it.
+
+    Any other result raises Refused, so the search never goes past a commit whose check failed.
+    """
     answer = gh(
         f"repos/{repo}/commits/{commit}/check-runs?filter=latest&per_page={LIMIT}"
     )

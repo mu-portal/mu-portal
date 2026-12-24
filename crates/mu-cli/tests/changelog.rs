@@ -15,7 +15,8 @@ use support::{TreeCopy, repo_root, run_script, stderr, stdout, task_script};
 
 const UNRELEASED: &str = ".changes/unreleased";
 
-/// The version files of a made-up project, and the changelog that Changie writes from them.
+// The header and the one version file of a made-up project. `CHANGELOG` is exactly what
+// `changie merge` writes from them, with each blank line.
 const HEADER: &str = "# Changelog\n";
 const VERSION: &str = "## v0.1.0 - 2026-01-02\n### Added\n* The first version.\n";
 const CHANGELOG: &str =

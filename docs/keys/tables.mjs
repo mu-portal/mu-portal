@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Writes the tables of the default keys into the client guide, or compares them with the file of the default keys.
-// Usage: node tables.mjs build|check
+// Usage: node tables.mjs build|check [<guide> <file of default keys>]
 import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -98,13 +98,15 @@ export async function check(guideFile = GUIDE, keysFile = KEYS) {
 }
 
 async function main() {
-	const [command, ...rest] = process.argv.slice(2);
-	if (rest.length > 0 || !['build', 'check'].includes(command)) throw new KeysError('the usage is: node tables.mjs build|check');
+	const [command, ...files] = process.argv.slice(2);
+	if (![0, 2].includes(files.length) || !['build', 'check'].includes(command)) {
+		throw new KeysError('the usage is: node tables.mjs build|check [<guide> <file of default keys>]');
+	}
 	if (command === 'build') {
-		await build();
+		await build(...files);
 		return;
 	}
-	const problems = await check();
+	const problems = await check(...files);
 	if (problems.length > 0) throw new KeysError(problems.join('\n'));
 	console.log('keys check passed');
 }

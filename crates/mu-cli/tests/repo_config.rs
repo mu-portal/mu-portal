@@ -614,6 +614,12 @@ fn hook_gaps(hk_pkl: &str) -> Vec<&'static str> {
     {
         gaps.push("no step on the audit skill that calls the test:audit task");
     }
+    let scripts = hook_block(steps, "scripts");
+    if !(scripts.contains("check = \"mise run test:scripts\"")
+        && scripts.contains("\"scripts/**\""))
+    {
+        gaps.push("no step on scripts/ that calls the test:scripts task");
+    }
     // Nothing is staged in `hk check`, so a scan of the staged content there scans nothing.
     let commit = hook_block(hk_pkl, "pre-commit");
     if steps.contains("Builtins.gitleaks")
@@ -1211,6 +1217,7 @@ fn hooks_call_the_tasks() {
         "    [\"changes\"] {\n        check = \"mise run lint:changes\"\n    }\n",
         "    [\"specs\"] {\n        glob = \"openspec/**\"\n        check = \"mise run lint:specs\"\n    }\n",
         "    [\"audit\"] {\n        glob = \".agents/skills/tracking-audit/**\"\n        check = \"mise run test:audit\"\n    }\n",
+        "    [\"scripts\"] {\n        glob = \"scripts/**\"\n        check = \"mise run test:scripts\"\n    }\n",
         "}\n",
     );
     let steps = &format!("{PATHSPECS}local pushDiff =\n    {PUSH_DIFF}\n{steps}");
@@ -1592,6 +1599,14 @@ fn specs_task_validates_the_specs() {
     ] {
         assert!(!specs_task_holds(&broken), "{case} breaks the rule");
     }
+}
+
+#[test]
+fn scripts_task_runs_the_tests() {
+    let mise = repo_file("mise.toml");
+    assert!(pins_tool(&mise, "python"));
+    let start = "python -m unittest discover ";
+    assert!(task_runs(&mise, "test:scripts", start, &["-s", "scripts"]));
 }
 
 #[test]

@@ -139,6 +139,8 @@ pnpm keys:build
 
 The command writes only what stands between the two comments around each table. Do not edit a table by hand.
 
+The page [The client commands](/guides/commands/) also names the default keys of each entry, and no command writes them. Correct its column "Default keys" by hand.
+
 ## Test against real games
 
 The live tests connect the telnet engine to real TinyMUX, AresMUSH and Evennia games in containers. They need a running Docker engine, so `mise run check` does not run them. To run them, start Docker and run this command:

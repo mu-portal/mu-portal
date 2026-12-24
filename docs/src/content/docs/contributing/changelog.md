@@ -120,7 +120,7 @@ Before the first final version, make a test version with a signature, and instal
 2. Write `CHANGELOG.md` and the version in `Cargo.toml`: `changie merge`
 3. Write the version in `Cargo.lock`: `cargo update --workspace`
 4. Open a pull request with the title `chore(release): v<version>`, and merge it.
-5. Wait until the check `ci-ok` of the merge commit passes.
+5. Wait until the check `ci-ok` of the merge commit passes. The job `rust` must also pass on the newest commit of `main` that ran it, as the part [What stops a release](#what-stops-a-release) tells.
 6. Tag the merge commit `v<version>`, and push the tag. The pushed tag starts the release.
 7. In a new pull request, set the version of the next release in `Cargo.toml`, and run `cargo update --workspace`.
 

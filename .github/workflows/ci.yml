@@ -19,6 +19,7 @@ concurrency:
 jobs:
   # Decides if the change can break the Rust check. A missing answer counts as yes.
   affected:
+    # scripts/rust_check.py finds this job by its name.
     name: affected
     runs-on: ubuntu-latest
     outputs:
@@ -48,6 +49,7 @@ jobs:
               - '!**/*.md'
 
   rust:
+    # scripts/rust_check.py finds this job by its name.
     name: rust (${{ matrix.os }})
     needs: affected
     if: needs.affected.outputs.rust != 'false'

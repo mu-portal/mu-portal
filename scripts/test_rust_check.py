@@ -4,7 +4,10 @@ import contextlib
 import io
 import os
 import subprocess
+import sys
+import tempfile
 import unittest
+from pathlib import Path
 from unittest import mock
 
 import rust_check
@@ -24,6 +27,14 @@ def rust(macos: str | None) -> Checks:
 
 
 PASSED = rust("success")
+
+# A stand-in for the program `gh`, for one commit with one check.
+GH = """#!/bin/sh
+case "$2" in
+  */check-runs*) echo '{"total_count": 1, "check_runs": [{"name": "rust (linux)", "conclusion": "RESULT"}]}' ;;
+  *) echo '[{"sha": "c0", "parents": []}]' ;;
+esac
+"""
 
 
 def github(*commits: Checks) -> mock.Mock:
@@ -77,6 +88,36 @@ class RustCheck(unittest.TestCase):
         for checks in [[], [SKIP], [("affected", "failure"), SKIP], [DECIDED]]:
             with self.subTest(checks), github(SKIPPED, checks, PASSED):
                 self.refuses("commit c1 did not pass")
+
+    def test_an_incomplete_list_of_checks(self) -> None:
+        answers = [
+            [{"sha": "c0", "parents": []}],
+            {
+                "total_count": 2,
+                "check_runs": [{"name": "rust (linux)", "conclusion": "success"}],
+            },
+        ]
+        with mock.patch.object(rust_check, "gh", side_effect=answers):
+            self.refuses("did not list each check of the commit c0")
+
+    def test_the_exit_status_of_the_script(self) -> None:
+        for result, status in [("success", 0), ("failure", 1)]:
+            with self.subTest(result), tempfile.TemporaryDirectory() as tools:
+                gh = Path(tools, "gh")
+                gh.write_text(GH.replace("RESULT", result))
+                gh.chmod(0o755)
+                env = {
+                    "PATH": f"{tools}:/usr/bin:/bin",
+                    "GITHUB_REPOSITORY": REPO,
+                    "RELEASE_COMMIT": "c0",
+                }
+                script = subprocess.run(
+                    [sys.executable, rust_check.__file__],
+                    env=env,
+                    capture_output=True,
+                    text=True,
+                )
+                self.assertEqual(script.returncode, status, script.stderr)
 
     def test_no_checked_commit(self) -> None:
         with github(SKIPPED, SKIPPED):

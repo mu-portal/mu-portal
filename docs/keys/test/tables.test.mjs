@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
 import { KeysError, build, check } from '../tables.mjs';
 
 const KEYS = `[keys]
@@ -59,6 +61,17 @@ test('a row that somebody wrote by hand names the table', async (t) => {
 	const problems = await check(guideFile, keysFile);
 	assert.equal(problems.length, 1);
 	assert.match(problems[0], /the table of keys\.arrange is not current/);
+});
+
+test('the command fails for a table that is not current', async (t) => {
+	const { guideFile, keysFile } = await files(t);
+	const script = fileURLToPath(new URL('../tables.mjs', import.meta.url));
+	const run = (command) => spawnSync(process.execPath, [script, command, guideFile, keysFile], { encoding: 'utf8' });
+	const stale = run('check');
+	assert.equal(stale.status, 1);
+	assert.match(stale.stderr, /the table of keys\.arrange is not current, run pnpm keys:build/);
+	assert.equal(run('build').status, 0);
+	assert.equal(run('check').status, 0);
 });
 
 test('the text around a table stays', async (t) => {

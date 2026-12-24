@@ -29,7 +29,8 @@ impl DefaultKeys {
 /// # Errors
 ///
 /// What is wrong with the text: a TOML syntax error, no table `[keys]`, a key beside it, a table
-/// that is no key context, a key bound to `none`, or a binding that [`check_keys`] refuses.
+/// that is no key context, a value that is no text, a key bound to `none`, or a binding that
+/// [`check_keys`] refuses.
 pub fn parse_default_keys(text: &str) -> Result<DefaultKeys, String> {
     let mut file: Table = text.parse().map_err(|error| format!("{error}"))?;
     let Some(Value::Table(keys)) = file.remove(KEYS_TABLE) else {
@@ -88,8 +89,8 @@ fn rows_of(
         .collect()
 }
 
-/// The default keys of the client. The file is a part of the binary, so the process reads it one
-/// time.
+/// The default keys of the client. The file is a part of the binary. The first call reads it, and
+/// each later call returns the same value.
 ///
 /// # Panics
 ///
