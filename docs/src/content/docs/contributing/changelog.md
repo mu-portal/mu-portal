@@ -75,17 +75,19 @@ A version follows [Semantic Versioning](https://semver.org), and its tag is `v<v
 
 - A test version has a part after a hyphen, such as `v<version>-rc.1`. It tests the release itself, and GitHub marks it as a pre-release.
 
-The project publishes test versions only. No final version goes out until its builds are signed.
+The project publishes test versions only. No final version goes out before a test version with a signature passed on a Mac.
 
 ## Try a release without publishing
 
-A dry run builds the archive of each platform, runs each binary on its own platform and publishes nothing. If a pull request changes a file that shapes a release, a dry run starts by itself. The file `.github/workflows/release-start.yml` lists these files. A pull request from a fork starts none.
+A dry run builds the files of each platform, runs each binary on its own platform and publishes nothing. It signs the macOS files with no certificate, so macOS refuses a file of a dry run from a browser. It also signs each archive, package and SBOM with Sigstore, which keeps a public record of the branch name. Start it on a branch: on a tag, a dry run stops, because its signatures would look like those of a release. If a pull request changes a file that shapes a release, a dry run starts by itself. The file `.github/workflows/release-start.yml` lists these files. A pull request from a fork starts none.
 
 To start a dry run by hand, name a branch:
 
 ```sh
 gh workflow run release.yml --ref <branch>
 ```
+
+The button can also make a release: give it a version tag, and start it on that same tag and not on a branch. On a branch, the job that signs gets no certificate, and the release fails.
 
 ## Make a test version
 
@@ -110,7 +112,7 @@ git tag -d v<version>-rc.1
 
 ## Make a final version
 
-Make no final version until the builds are signed. Before the first one, the owner turns on immutable releases. From then on, nobody can change a published release or use its tag again.
+Before the first final version, make a test version with a signature, and install its package on a Mac. The page [The signature of a release](/contributing/release-signing/) tells how to set up the certificates. Then the owner turns on immutable releases. From then on, nobody can change a published release or use its tag again.
 
 1. Collect the notes into one version file: `changie batch v<version>`
 2. Write `CHANGELOG.md` and the version in `Cargo.toml`: `changie merge`
@@ -133,16 +135,30 @@ The task `release:gate` checks the tag of each release after the binaries ran, j
 
 If a later merge cancelled the check of the commit, run that check again, and then the release.
 
-`dist`, the tool that builds the release, also refuses a tag that differs from the version in `Cargo.toml`. After the builds, the task `release:verify` checks each archive on its own platform. It compares the checksum, the files and what `mu version --verbose` reports. Then it starts a server, asks for its status and stops it. If one of these checks fails, nothing goes out.
+`dist`, the tool that builds the release, also refuses a tag that differs from the version in `Cargo.toml`. After the builds, the task `release:verify` checks each archive on its own platform. It compares the checksum, the files and what `mu version --verbose` reports. Then it starts a server, asks for its status and stops it.
+
+These things also stop a release:
+
+- One of the five secrets for the signature is missing, or a certificate is not valid.
+- Apple refuses the package, or does not answer within 30 minutes.
+- The macOS program or the package has no signature with a certificate of the right kind, or not the answer of Apple.
+- The package holds another program than the archive.
+- A file gets no proof of origin.
+- A crate has no license text, or it is missing in the SBOM.
+- An upload of a build holds a file that the plan of `dist` does not name, or one is missing.
+
+If one of these checks fails, nothing goes out. If Apple, Sigstore or GitHub did not answer, start the failed jobs of the run again.
 
 ## Change the release workflow
 
-`dist` writes the file `.github/workflows/release.yml`. Do not edit it by hand. Its settings are in `dist-workspace.toml`, `crates/mu-cli/dist.toml` and `.github/build-setup.yml`. After you change one of them, write the workflow again, and commit all the files together:
+`dist` writes the file `.github/workflows/release.yml`. Do not edit it by hand. Its settings are in `dist-workspace.toml` and `crates/mu-cli/dist.toml`. After you change one of them, write the workflow again, and commit all the files together:
 
 ```sh
 mise run release:generate
 ```
 
-The task `lint:release` compares the workflow with the settings. The hook before a commit runs it, and so does CI.
+That workflow calls `.github/workflows/release-build.yml`, which builds, signs and proves the files. The project wrote this one, so you edit it by hand. Each command in it is a task of `mise.toml`, and the other steps are actions of GitHub. The directory `packaging/` holds the settings of the license texts, of the SBOM and of the package.
+
+The task `lint:release` compares the generated workflow with the settings. The hook before a commit runs it, and so does CI.
 
 Renovate updates `dist` and the actions of the workflow in the settings, but it cannot write the workflow. So its pull request with the name "release tooling" fails in CI. Run the command above on its branch, then commit and push the result.

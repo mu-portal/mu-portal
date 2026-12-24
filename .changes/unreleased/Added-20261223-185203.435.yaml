@@ -1,0 +1,3 @@
+kind: Added
+body: Each release now has an installer package for macOS on Apple silicon. The macOS program and the package have a signature, and Apple checks both, so macOS opens them with no warning. Each file has a proof of its origin, each program has an SBOM, and each archive holds the license texts of the bundled code.
+time: 2026-12-23T18:52:03.435295-05:00

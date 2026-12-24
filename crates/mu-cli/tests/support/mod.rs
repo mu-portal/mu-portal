@@ -366,6 +366,13 @@ pub fn fails_naming(output: &Output, names: &[&str]) {
     }
 }
 
+/// The code identity of `mu`, in a local build and in a released build. Another value takes the
+/// access from each Keychain item that a signed build made.
+pub const SIGNING_IDENTIFIER: &str = "io.github.mu-portal.mu-portal";
+
+/// The identity of the installer package in the list of installed packages of macOS.
+pub const PACKAGE_IDENTIFIER: &str = "io.github.mu-portal.mu-portal.pkg";
+
 /// The script of a task of `mise.toml` whose `run` is one string.
 pub fn task_script(task: &str) -> String {
     let mise: toml::Table = repo_file("mise.toml").parse().expect("mise.toml is TOML");

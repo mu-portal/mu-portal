@@ -8,11 +8,7 @@ use std::time::SystemTime;
 
 mod support;
 
-use support::{StandIns, stderr, task_script};
-
-/// The code identity of `mu`, in a local build and in a released build. Another value takes the
-/// access from each Keychain item that a signed build made.
-const SIGNING_IDENTIFIER: &str = "io.github.mu-portal.mu-portal";
+use support::{SIGNING_IDENTIFIER, StandIns, stderr, task_script};
 
 /// What `security find-identity` prints for one certificate of an invented person.
 const ONE_IDENTITY: &str =

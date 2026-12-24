@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The layout of the installer package for macOS, which the task release:sign gives to productbuild. -->
+<installer-gui-script minSpecVersion="2">
+  <title>mu</title>
+  <!-- mu has a program for Apple silicon only. -->
+  <options customize="never" require-scripts="false" hostArchitectures="arm64"/>
+  <domains enable_localSystem="true"/>
+  <choices-outline>
+    <line choice="mu"/>
+  </choices-outline>
+  <choice id="mu">
+    <pkg-ref id="io.github.mu-portal.mu-portal.pkg"/>
+  </choice>
+  <pkg-ref id="io.github.mu-portal.mu-portal.pkg">mu.pkg</pkg-ref>
+</installer-gui-script>

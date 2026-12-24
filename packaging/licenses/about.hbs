@@ -1,0 +1,22 @@
+The licenses of the software in mu
+
+mu contains the crates below, and some tools of its build are in the list too. The first part gives
+the license that mu uses for each crate. If the tool that writes this list finds no text in a crate,
+the list holds the standard text of the license. The second part holds the license files and the
+notices that the crates bring. A crate can offer more than one license there. After the crates come
+the parts of mu that are no crate, such as the standard library of Rust.
+
+{{#each licenses}}
+== {{{name}}} ({{{id}}})
+
+{{#each used_by}}
+- {{{crate.name}}} {{{crate.version}}}
+{{/each}}
+
+{{#if text}}
+{{{text}}}
+{{else}}
+This license has no text.
+{{/if}}
+
+{{/each}}
