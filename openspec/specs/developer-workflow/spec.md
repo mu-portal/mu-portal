@@ -105,22 +105,6 @@ The repository SHALL hold a ruleset file for the `main` branch. The ruleset SHAL
 - **WHEN** the test of the repository configuration reads it
 - **THEN** the test reports the gap
 
-### Requirement: Each spike has a decision record
-Each crate of the `spikes/` workspace SHALL have one decision page in `docs/src/content/docs/decisions/`. Its Source section SHALL name the crate. The page SHALL have the sections Decision, Reason, Not tested and Source, in that order. The Source section SHALL name the issue and the pull request of the spike.
-
-#### Scenario: Each spike crate has a decision page
-- **WHEN** a reader lists the member crates of the `spikes/` workspace and reads the Source section of each decision page
-- **THEN** each crate is named as the path `spikes/<crate>`, or as a path under it, in the Source section of exactly one decision page
-- **AND** a path whose last part only starts with the crate name, such as `spikes/<crate>-v2`, does not count as a name of that crate
-
-#### Scenario: The decision page of a spike has the sections in order
-- **WHEN** a reader lists the second-level headings of the decision page of a spike crate
-- **THEN** the headings are Decision, Reason, Not tested and Source, in that order
-
-#### Scenario: The Source section names the issue and the pull request
-- **WHEN** a reader reads the Source section of the decision page of a spike crate
-- **THEN** the section holds the text `issue <n>` and the text `pull request <n>`, each with a number
-
 ### Requirement: Production code includes no spike file
 No Rust file in `crates/` SHALL include a file from `spikes/` at build time.
 
@@ -265,7 +249,7 @@ The documentation SHALL tell how to make a signed build and where it is, how to 
 The repository SHALL provide a task, `lint:changes`, over the change notes of Changie. IF a note cannot be read, has no body or shares its file with another note, THEN the task SHALL fail. It SHALL also fail for another file in `.changes/unreleased/` than `.gitkeep` or `*.yaml`, also a hidden one. It SHALL fail for a `CHANGELOG.md` that differs from the version files. `mise.toml` SHALL pin Changie.
 
 #### Scenario: A good tree passes
-- **WHEN** the script of `lint:changes` runs on the files of the repository, with a well formed note added
+- **WHEN** the script of `lint:changes` runs with the `.changie.yaml` of the repository on made-up version files and their changelog, with a well formed note added
 - **THEN** it succeeds
 
 #### Scenario: A note with no body
@@ -332,32 +316,12 @@ IF a title has the type `feat`, `fix` or `perf`, or a `!` before its colon, and 
 - **THEN** one step of the job `commits` runs `mise run lint:change-note` with the title in `PR_TITLE`, the body in `PR_BODY` and the base commit in `CHANGE_NOTE_BASE`
 - **AND** the checkout of that job has the head of the branch with the full history
 
-### Requirement: The notes follow the version policy
-The kinds SHALL be those of Keep a Changelog. WHILE the version is below 1.0.0, no kind SHALL raise the major number. `CHANGELOG.md` SHALL hold the entry of v0.1.0. The workspace version SHALL NOT be older than the newest entry.
-
-#### Scenario: No kind raises the major number
-- **WHEN** `changie batch auto` runs on a copy with one note of each kind
-- **THEN** the new version raises the minor number
-
-#### Scenario: The first entry
-- **WHEN** a reader reads `CHANGELOG.md` and `Cargo.toml`
-- **THEN** `CHANGELOG.md` holds a heading of `v0.1.0`
-- **AND** the workspace version is not older than the newest heading
-
 ### Requirement: The documentation states the rules of the notes
 The Contributing pages, `AGENTS.md` and the pull request template SHALL state when a pull request needs a note. A Contributing page SHALL state the version policy and the release steps.
 
 #### Scenario: A contributor finds the rules
 - **WHEN** a reader opens the Contributing page of the changelog
 - **THEN** it states the notes, the checks, the versions and the release steps
-
-### Requirement: A merge writes the workspace version
-WHEN `changie merge` runs, it SHALL write the newest version, with no `v`, to `[workspace.package]` in `Cargo.toml`. It SHALL change no other line of that file.
-
-#### Scenario: A merge of a new version
-- **WHEN** a new version is batched and merged in a copy of the repository files
-- **THEN** the version of `[workspace.package]` is that version
-- **AND** every other line of `Cargo.toml` is unchanged
 
 ### Requirement: The specs are validated
 The repository SHALL provide a task, `lint:specs`, that validates every spec in `openspec/specs/` in strict mode, and not the changes. `mise.toml` SHALL pin the OpenSpec CLI. CI SHALL run the task.
@@ -539,51 +503,63 @@ The released code of `mu-tui` SHALL depend on no crate of the workspace but `mu-
 - **WHEN** the boundary check reads the copy
 - **THEN** it reports a violation that names `mu-model` and `mu-tui`
 
-### Requirement: One list of paths decides the skip of the Rust check
-The repository SHALL hold one list of the paths that cannot break the Rust check. The list SHALL have the skipped paths, and the read paths under them that a Rust test reads. The CI workflow and the hook before a push SHALL each hold the same list.
+### Requirement: The Rust job has no skipped file
+The job `rust` SHALL check out the repository without the files under the skipped paths. So a Rust test that opens a skipped file by its path fails in that job.
 
-#### Scenario: The copies of the list are equal
-- **WHEN** a reader compares the list of the job `affected`, the checkout of the job `rust` and the list in `hk.pkl`
-- **THEN** all three hold the same skipped paths and the same read paths
+#### Scenario: The checkout leaves the skipped paths out
+- **WHEN** a reader reads the checkout step of the job `rust`
+- **THEN** its sparse checkout takes each file and then leaves out each skipped path, and it holds no other pattern
+- **AND** the cone mode is off
 
-#### Scenario: A copy with another path fails
-- **GIVEN** a workflow or a `hk.pkl` whose list has one path more or one path less than the others
-- **WHEN** the test of the repository configuration reads it
-- **THEN** the test reports the place that differs
+### Requirement: Each commit on main keeps its own check
+WHILE the CI workflow checks a commit of `main`, a later push SHALL NOT cancel that run and SHALL NOT take its place. WHEN a pull request gets a new commit, the workflow SHALL cancel the older run of that pull request.
 
-### Requirement: CI skips the Rust job for a change that cannot break it
-WHEN each file that a pull request changes is under a skipped path and under no read path, the CI workflow SHALL skip the job `rust`. For each other pull request, for each push to `main` and for each decision that is uncertain, the workflow SHALL run the job.
+#### Scenario: The run of a push has a group of its own
+- **WHEN** a reader reads the concurrency group in `.github/workflows/ci.yml`
+- **THEN** for a push the group holds the commit of the push, so no two commits share a group
+- **AND** for a pull request the group holds its ref, and a new run cancels the run in progress
+
+### Requirement: CI skips the Rust job for a change of only skipped paths
+WHEN each file that a pull request or a push to `main` changes is under a skipped path, the CI workflow SHALL skip the job `rust`. For each other pull request and push, and for each decision that is uncertain, the workflow SHALL run the job.
 
 #### Scenario: The decision is to run unless the answer is no
 - **WHEN** a reader reads the output of the job `affected` in `.github/workflows/ci.yml`
-- **THEN** the output is false only if the filter answered false for a file outside the skipped paths and false for a file under the read paths
+- **THEN** the output is false only if the filter answered false for a file outside the skipped paths
 - **AND** a missing answer gives true
 - **AND** the filter compares the commit that the run checks with the base of the pull request, and not the live list of files
 
-#### Scenario: A push to main runs the job
-- **WHEN** a reader reads the job `affected`
-- **THEN** its filter step runs for a pull request only, so a push has no answer and the output is true
+#### Scenario: A push to main gets the same decision
+- **WHEN** a reader reads the filter step of the job `affected`
+- **THEN** the step has no condition, so it runs for a push too
+- **AND** it names no base and no head, so for a push the filter compares the commit before the push with the pushed commit
 
 #### Scenario: The job rust follows the decision
 - **WHEN** a reader reads the job `rust`
 - **THEN** it needs the job `affected`, and its condition is that the output is not false
 
-### Requirement: The Rust job has no skipped file
-The job `rust` SHALL check out the repository without the files under the skipped paths, and with the files under the read paths. So a Rust test that opens a skipped file by its path fails in that job.
+### Requirement: A push of the default keys checks the documentation
+WHEN a push adds or edits the file of the default keys, the hook before a push SHALL call the `docs:check` task.
 
-#### Scenario: The checkout leaves the skipped paths out
-- **WHEN** a reader reads the checkout step of the job `rust`
-- **THEN** its sparse checkout takes each file, leaves out each skipped path and takes each read path again, in this order
-- **AND** the cone mode is off
+#### Scenario: The docs step of the push hook names the file
+- **WHEN** a reader reads the step of the `pre-push` hook in `hk.pkl` that calls `mise run docs:check`
+- **THEN** its globs hold the path of the file of the default keys, beside `docs/` and `architecture/`
 
-### Requirement: The push hook skips the Rust check for a push that cannot break it
-WHEN each file that a push adds, changes, moves or deletes is under a skipped path and under no read path, the hook before a push SHALL NOT call the `check` task. For each other push, the hook SHALL call the task. IF git cannot compare the pushed commits, or the push updates more than one ref, THEN the hook SHALL call the task.
+### Requirement: One list of paths has no exceptions
+The repository SHALL hold one list of the paths that cannot break the Rust check, the skipped paths: `openspec/changes/`, `openspec/specs/`, `architecture/`, `docs/`, `.changes/` and each file whose name ends in `.md`. The list SHALL have no exceptions. The CI workflow and the hook before a push SHALL each hold the same list.
+
+#### Scenario: The copies of the list are equal
+- **WHEN** a reader compares the list of the job `affected`, the checkout of the job `rust` and the list in `hk.pkl`
+- **THEN** all three hold the same skipped paths
+
+### Requirement: The push hook skips the Rust check for a push of only skipped paths
+WHEN each file that a push adds, changes, moves or deletes is under a skipped path, the hook before a push SHALL NOT call the `check` task. For each other push, the hook SHALL call the task. IF git cannot compare the pushed commits, or the push updates more than one ref, THEN the hook SHALL call the task.
 
 #### Scenario: The condition asks git for the pushed changes
 - **WHEN** a reader reads the step `check` of the `pre-push` hook in `hk.pkl`
 - **THEN** its condition compares the old commit and the new commit of the remote branch with git, with no detection of renames
 - **AND** for a branch that the remote does not have, it compares the new commit with the point where the branch left `main`
-- **AND** the step runs unless git reports that no file outside the skipped paths changed and that no file under the read paths changed
+- **AND** the step runs unless git reports with its exit code that no file outside the skipped paths changed
+- **AND** the step has no glob and no exclude
 
 #### Scenario: A push of two refs
 - **WHEN** a reader reads the condition of the step `check`
@@ -592,13 +568,3 @@ WHEN each file that a push adds, changes, moves or deletes is under a skipped pa
 #### Scenario: A forced push that drops a commit
 - **WHEN** a reader reads the condition of the step `check`
 - **THEN** a push to a branch that the remote has compares the two commits directly, and not from their merge base, so a dropped Rust commit counts as a change
-
-#### Scenario: A weaker condition fails
-- **GIVEN** a `hk.pkl` whose condition leaves out the comparison of the read paths, always compares from the merge base, or reads the output of git in place of its exit code
-- **WHEN** the test of the repository configuration reads it
-- **THEN** the test reports the gap
-
-#### Scenario: A file filter in place of the condition fails
-- **GIVEN** a `hk.pkl` whose step `check` has a `glob` or an `exclude`, or has no condition
-- **WHEN** the test of the repository configuration reads it
-- **THEN** the test reports the gap
