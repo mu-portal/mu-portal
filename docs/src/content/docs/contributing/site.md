@@ -26,7 +26,7 @@ Each page is for one reader. A new player does not need the reasons for the desi
 | Part | Address | Reader | State |
 |---|---|---|---|
 | Landing page | `/` | A new player | Planned. Today, the page is an overview of the project |
-| Start here | `/start/` | A new player | Planned. Today, the first-run guide is in `/guides/` |
+| Start here | `/start/` | A new player | Exists |
 | Tour | `/tour/` | A new player | Planned |
 | Other clients | `/other-clients/` | A new player | Planned |
 | Guides | `/guides/` | A player who uses `mu` | Exists |
@@ -154,7 +154,7 @@ Both machines are your machine. The server of a run uses no relay, and the devic
 
 ## The sidebar
 
-The sidebar does not have this order yet.
+The sidebar has this order for the parts that exist. When the first page of a planned part lands, the part gets its place.
 
 - The group "Start here" is first, and the tour follows it. Then come the guides, the pages on games and on other clients, the glossary and the changelog.
 - The decisions, the architecture and the Contributing pages come last, and the sidebar closes them by default. A new player then sees the pages for players first.

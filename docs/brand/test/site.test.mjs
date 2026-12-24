@@ -79,7 +79,7 @@ describe('the built site', () => {
 		const hero = html.slice(start, html.indexOf('class="sl-markdown-content"', start));
 		assert.match(hero, /<img [^>]*src="\/_astro\/hero\.[^"]+"[^>]*alt="[^"]+"/);
 		assert.match(hero, /A client and server for MU\* text games/);
-		assert.match(hero, /href="\/guides\/first-run\/"/);
+		assert.match(hero, /href="\/start\/first-run\/"/);
 	});
 
 	test('the decision page is built', async () => {

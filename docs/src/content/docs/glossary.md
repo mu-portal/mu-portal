@@ -7,7 +7,7 @@ Each term on this page has one meaning, and the commands, the help and the guide
 
 ## current world
 
-The current world is the world in play: the world whose name is in square brackets on the top row. The outputs of the layout show its lines, unless an output shows a set of worlds. A text that you send goes to the current world. If you name no world in a command that takes one, such as `world-connect`, the command acts on the current world. `world-next`, `world-prev` and `world-switch` change the current world. The guide [First run](/guides/first-run/) shows the screen.
+The current world is the world in play: the world whose name is in square brackets on the top row. The outputs of the layout show its lines, unless an output shows a set of worlds. A text that you send goes to the current world. If you name no world in a command that takes one, such as `world-connect`, the command acts on the current world. `world-next`, `world-prev` and `world-switch` change the current world. The page [First run](/start/first-run/) shows the screen.
 
 ## focus
 

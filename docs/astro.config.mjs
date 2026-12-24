@@ -3,6 +3,7 @@ import { defineConfig } from 'astro/config';
 import react from '@astrojs/react';
 import starlight from '@astrojs/starlight';
 import { LikeC4VitePlugin } from 'likec4/vite-plugin';
+import starlightLinksValidator from 'starlight-links-validator';
 
 const site = 'https://mu-portal.org';
 
@@ -24,14 +25,16 @@ export default defineConfig({
 				{ tag: 'meta', attrs: { property: 'og:image', content: `${site}/social.png` } },
 			],
 			customCss: ['./src/styles/brand.css'],
+			// The build fails for a link inside the site that leads to no page or to no heading.
+			plugins: [starlightLinksValidator()],
 			social: [{ icon: 'github', label: 'GitHub', href: 'https://github.com/mu-portal/mu-portal' }],
 			sidebar: [
-				{ label: 'Overview', slug: '' },
-				{ label: 'Glossary', slug: 'glossary' },
+				{ label: 'Start here', items: [{ autogenerate: { directory: 'start' } }] },
 				{ label: 'Guides', items: [{ autogenerate: { directory: 'guides' } }] },
-				{ label: 'Decisions', items: [{ autogenerate: { directory: 'decisions' } }] },
-				{ label: 'Architecture', items: [{ autogenerate: { directory: 'architecture' } }] },
-				{ label: 'Contributing', items: [{ autogenerate: { directory: 'contributing' } }] },
+				{ label: 'Glossary', slug: 'glossary' },
+				{ label: 'Decisions', collapsed: true, items: [{ autogenerate: { directory: 'decisions' } }] },
+				{ label: 'Architecture', collapsed: true, items: [{ autogenerate: { directory: 'architecture' } }] },
+				{ label: 'Contributing', collapsed: true, items: [{ autogenerate: { directory: 'contributing' } }] },
 			],
 		}),
 		react(),
