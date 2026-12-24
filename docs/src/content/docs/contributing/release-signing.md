@@ -29,15 +29,18 @@ Take the same team as for your signed local builds. Then a release can read the 
 
 ## Make the certificates
 
-Run the commands of this page on a Mac, in one terminal, in the shell `bash`. They show no secret, and the history of the shell holds none.
+Run the commands of this page on a Mac, in one terminal, in the shell `bash`. They show no secret, and the history of the shell holds none. While some of the commands run, another program on the same Mac can read the password of the file. So take a Mac that only you use.
 
 1. Make a private directory for the files:
 
    ```bash
    umask 077
    mkdir ~/mu-release-signing
+   tmutil addexclusion ~/mu-release-signing
    cd ~/mu-release-signing
    ```
+
+   The third command keeps the directory out of the backups of Time Machine.
 
 2. Make a private key and a request for each certificate:
 
@@ -103,9 +106,18 @@ Run the commands of this page on a Mac, in one terminal, in the shell `bash`. Th
    xcrun notarytool history --key notary.p8 --key-id "$(cat key-id)" --issuer "$(cat issuer-id)"
    ```
 
-## Make the environment and the secrets
+## Make the rules and the secrets
 
-1. Make the environment `release`, with a rule that allows only tags that start with `v`:
+A version tag brings its own copy of the workflow. So a person who can push such a tag can read the secrets. The first step lets only an administrator of the repository push one.
+
+1. Apply the rule for the version tags. The command must print `version-tags always`. The second word says that the rule does not stop you:
+
+   ```bash
+   gh api repos/mu-portal/mu-portal/contents/.github/rulesets/version-tags.json --jq .content | base64 -d |
+     gh api -X POST repos/mu-portal/mu-portal/rulesets --input - --jq '"\(.name) \(.current_user_can_bypass)"'
+   ```
+
+2. Make the environment `release`, with a rule that allows only tags that start with `v`:
 
    ```bash
    gh api -X PUT repos/mu-portal/mu-portal/environments/release \
@@ -115,13 +127,13 @@ Run the commands of this page on a Mac, in one terminal, in the shell `bash`. Th
      -f "name=v*" -f type=tag
    ```
 
-2. Look at the rule before you add a secret. This command must print the name `v*` and the type `tag`, and no other rule:
+3. Look at the rule before you add a secret. This command must print the name `v*` and the type `tag`, and no other rule:
 
    ```bash
    gh api repos/mu-portal/mu-portal/environments/release/deployment-branch-policies --jq '.branch_policies[] | {name, type}'
    ```
 
-3. Send the five secrets from the files:
+4. Send the five secrets from the files:
 
    ```bash
    base64 -i certificates.p12 | gh secret set MACOS_CERTIFICATES --env release --repo mu-portal/mu-portal
@@ -134,7 +146,7 @@ Run the commands of this page on a Mac, in one terminal, in the shell `bash`. Th
 
    The last command shows the five names and no value. Do not add these secrets to the whole repository, because then each workflow can read them.
 
-4. Put `certificates.p12`, `password`, `notary.p8` and the two ids into a safe place, such as a password manager. Then delete the directory:
+5. Put `certificates.p12`, `password`, `notary.p8` and the two ids into a safe place, such as a password manager. Then delete the directory:
 
    ```bash
    cd ~ && rm -rf ~/mu-release-signing

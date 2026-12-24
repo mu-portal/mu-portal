@@ -79,7 +79,7 @@ The project publishes test versions only. No final version goes out before a tes
 
 ## Try a release without publishing
 
-A dry run builds the files of each platform, runs each binary on its own platform and publishes nothing. It signs the macOS files with no certificate, so macOS refuses a file of a dry run from a browser. It also signs each file with Sigstore, which keeps a public record of the branch name. If a pull request changes a file that shapes a release, a dry run starts by itself. The file `.github/workflows/release-start.yml` lists these files. A pull request from a fork starts none.
+A dry run builds the files of each platform, runs each binary on its own platform and publishes nothing. It signs the macOS files with no certificate, so macOS refuses a file of a dry run from a browser. It also signs each archive, package and SBOM with Sigstore, which keeps a public record of the branch name. Start it on a branch: on a tag, a dry run stops, because its signatures would look like those of a release. If a pull request changes a file that shapes a release, a dry run starts by itself. The file `.github/workflows/release-start.yml` lists these files. A pull request from a fork starts none.
 
 To start a dry run by hand, name a branch:
 
@@ -145,6 +145,7 @@ These things also stop a release:
 - The package holds another program than the archive.
 - A file gets no proof of origin.
 - A crate has no license text, or it is missing in the SBOM.
+- An upload of a build holds a file that the plan of `dist` does not name, or one is missing.
 
 If one of these checks fails, nothing goes out. If Apple, Sigstore or GitHub did not answer, start the failed jobs of the run again.
 
@@ -156,7 +157,7 @@ If one of these checks fails, nothing goes out. If Apple, Sigstore or GitHub did
 mise run release:generate
 ```
 
-That workflow calls `.github/workflows/release-build.yml`, which builds, signs and proves the files. The project wrote this one, so you edit it by hand. Each of its steps runs a task of `mise.toml`. The directory `packaging/` holds the settings of the license texts, of the SBOM and of the package.
+That workflow calls `.github/workflows/release-build.yml`, which builds, signs and proves the files. The project wrote this one, so you edit it by hand. Each command in it is a task of `mise.toml`, and the other steps are actions of GitHub. The directory `packaging/` holds the settings of the license texts, of the SBOM and of the package.
 
 The task `lint:release` compares the generated workflow with the settings. The hook before a commit runs it, and so does CI.
 

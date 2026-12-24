@@ -37,7 +37,9 @@ The macOS archive is built on the macOS machine of the project, and the Linux ar
 
 Two things start a release: a pushed tag `v<version>`, and a button in GitHub that asks for a tag. The button makes a dry run by default, which publishes nothing. A dry run signs with no certificate.
 
-One job signs the macOS files, and only this job gets the certificates. Nobody must approve it. Another job makes the proofs of origin, in two forms. The workflow signs each file with Sigstore, a public service for signatures with no key of the project. GitHub also records an attestation (a signed statement about the origin) for each archive and for the package.
+One job signs the macOS files, and only this job gets the certificates. Nobody must approve it.
+
+The proofs of origin have two forms. A second job signs each archive, package and SBOM with Sigstore, a public service for signatures with no key of the project. The other form is an attestation, which is a signed statement that GitHub records. The job that publishes makes one about the origin of each file. The second job also links each archive and the package to its SBOM.
 
 Each binary runs on its own platform before the release goes out. On macOS, the check first makes sure that the signature, the answer of Apple and the package are right. A check refuses a final version from a commit that is not on `main` or that did not pass its checks. The page [Changelog and versions](/contributing/changelog/) gives the steps.
 
@@ -59,7 +61,7 @@ Apple sells no more Macs with an Intel processor, and Homebrew does not support 
 
 macOS warns about a downloaded program with no signature, or refuses to open it. Without the signature, a user must turn off a protection of the system.
 
-A build runs code of many crates. So the job with the certificates builds nothing, installs no tool and does not start `mu`. It also refuses a link in the files of the build. So a crate with bad code cannot read a certificate there.
+A build runs code of many crates. So the job with the certificates builds nothing, installs no tool except `mise`, and does not start `mu`. It also refuses a link in the files of the build. No job of a release reads the cache of tools that the other workflows share, because a program in that cache could come from bad code. So a crate with bad code cannot read a certificate there.
 
 The releases have certificates of their own, of the same team as the signed local builds. If a certificate leaks, Apple revokes it, and each program with it stops. Then only the releases of `mu` stop, and no other program of the owner.
 
@@ -69,14 +71,15 @@ A single program cannot hold the answer of Apple, so macOS asks Apple online at 
 
 The two proofs of origin serve different users. The attestation needs the GitHub CLI and asks GitHub. The Sigstore file works with an open tool and with a copy of the release in another place. A dry run makes no attestation, because the check of an attestation can pass for each workflow of the repository.
 
-The licenses of the bundled code ask for their texts beside the program. The SBOM lets a user see whether a release holds a crate with a known security problem.
+The licenses of the bundled code ask for their texts beside the program. Some crates also bring a notice about code that they took from another project. The tool that collects the texts leaves such a notice out. So the file holds the text for each license, and then each license file and notice that a crate brings. The SBOM lets a user see whether a release holds a crate with a known security problem.
 
 ## Limits
 
 - The checks of a release stop mistakes. They do not stop a person who can write to the repository, because that person can change them on a branch.
 - If the macOS machine of the project is off, a release waits for it.
 - The static binary finds a host name with the DNS and the file `/etc/hosts` only. A name that needs a plug-in of the system, such as a `.local` name, can fail on Linux.
-- Each person who can push a version tag gets a signature of the project.
+- Each person who can push a version tag can read the certificates, because the tag brings its own copy of the workflow. A rule of the repository lets only an administrator make such a tag.
+- The jobs of a release install the newest `mise` that is at least one day old. The download has a checked signature, but nobody reviews the new release first.
 - A signature and a proof name the origin of a file. They do not say that the code is good.
 - The Linux programs have a proof of origin, but no signature that the system checks by itself.
 - The signing needs Apple, and the proofs need Sigstore and GitHub. If one of them does not answer, the release stops and publishes nothing.
@@ -89,4 +92,5 @@ The licenses of the bundled code ask for their texts beside the program. The SBO
 - The names of the archives are fixed. Links and install tools depend on them.
 - The generated workflow does not follow the rule that each step runs a task of `mise.toml`. A check compares it with its settings instead.
 - A crate with a license that the project does not accept stops a release. The check of a pull request finds it first.
+- A crate with no license in its SBOM entry, or with no license text, stops a release too. A pull request that updates only the crates starts no dry run, so the next dry run or release finds it.
 - `dist` and the actions of the workflow have fixed versions. An update needs a new workflow from the same pull request.

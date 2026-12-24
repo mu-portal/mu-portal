@@ -16,7 +16,7 @@ The maintainer reads each report and answers in the same private thread. After a
 
 ## Check a download
 
-Each release has a proof of origin for its files, and the macOS files have a signature. The guide [Check a download](docs/src/content/docs/guides/check-a-download.md) gives the steps. If a file from the release page fails such a check, report it as a vulnerability.
+Each release has a proof of origin for its files, and the macOS files have a signature. The guide [Check a download](docs/src/content/docs/guides/check-a-download.md) gives the steps. The first test version is older than these checks, so it has no proofs and no signature. If a file from a newer release fails such a check, report it as a vulnerability.
 
 ## Supported versions
 
