@@ -47,7 +47,7 @@ None.
 
 ## Choices the owner will notice
 
-- Nobody approves a signature. A pushed tag `v*` signs and publishes by itself, so each person or agent that can push a tag can get code signed.
+- Nobody approves a signature. A pushed tag `v*` signs and publishes by itself, so each person or agent that can push a tag can get code signed. Such a tag brings its own copy of the workflow, so that person can also read the secrets. A rule for the tags `v*` lets only an administrator push one.
 - The button makes a dry run on each branch. To publish, it must run on the version tag.
 - If Apple refuses the program or gives no answer in 30 minutes, nothing is published. If the service for the cosign signatures is down, nothing is published either.
 - A dry run signs with no certificate and sends nothing to Apple. So only a test version proves the real signature.

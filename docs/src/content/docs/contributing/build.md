@@ -7,7 +7,9 @@ sidebar:
 
 The project uses [`mise`](https://mise.jdx.dev) for its tools and its tasks. The file `mise.toml` in the root is the only list of both. `mise` is the supported way to get Node, `pnpm` and the other tools.
 
-Rust is the one exception. The file `rust-toolchain.toml` states the Rust release, and `mise` reads it.
+Rust is one exception. The file `rust-toolchain.toml` states the Rust release, and `mise` reads it.
+
+`jq` is the other one. The tests run the scripts of a release, and these scripts call the `jq` of the system in `/usr/bin`. A recent macOS has it, and `ls /usr/bin/jq` shows if yours does. On Linux, install it with the package manager of your system. The tests do not find a `jq` in another directory, such as the one of Homebrew.
 
 ## Set up
 
@@ -196,3 +198,5 @@ To change the rules, change the file first. Then apply it to the repository. The
 gh api repos/mu-portal/mu-portal/rulesets
 gh api --method PUT repos/mu-portal/mu-portal/rulesets/<id> --input .github/rulesets/main.json
 ```
+
+The file `.github/rulesets/version-tags.json` holds the rule for the version tags: only an administrator makes, moves or deletes one. The page [The signature of a release](/contributing/release-signing/) tells when to apply it.

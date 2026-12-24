@@ -29,9 +29,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         with:
-          # The gate runs a script with uv. A job of a release reads no cache.
-          install_args: uv
           cache: false
+          # The gate runs a script with uv.
+          install_args: uv
       - run: mise run release:gate
         env:
           GH_TOKEN: ${{ github.token }}
@@ -58,6 +58,7 @@ jobs:
           persist-credentials: false
       - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         with:
+          cache: false
           install: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -65,6 +66,7 @@ jobs:
           path: target/distrib
       - run: mise run release:verify
         env:
+          RELEASE_TAG: ${{ github.event.inputs.tag }}
           RELEASE_TARGET: ${{ matrix.target }}
           RELEASE_COMMIT: ${{ github.sha }}
           RELEASE_VERSION: ${{ fromJson(inputs.plan).announcement_tag }}
