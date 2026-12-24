@@ -28,7 +28,7 @@ Each page is for one reader. A new player does not need the reasons for the desi
 | Landing page | `/` | A new player | Exists. The part with the latest changes is planned |
 | Start here | `/start/` | A new player | Exists |
 | Tour | `/tour/` | A new player | Exists |
-| Other clients | `/other-clients/` | A new player | Planned |
+| Other clients | `/other-clients/` | A new player | Exists |
 | Guides | `/guides/` | A player who uses `mu` | Exists |
 | Games | `/games/` | A player who uses `mu` | Exists |
 | Glossary | `/glossary/` | A player who uses `mu` | Exists |

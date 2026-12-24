@@ -34,6 +34,7 @@ export default defineConfig({
 				{ label: 'Tour', slug: 'tour' },
 				{ label: 'Guides', items: [{ autogenerate: { directory: 'guides' } }] },
 				{ label: 'Games', items: [{ autogenerate: { directory: 'games' } }] },
+				{ label: 'Other clients', items: [{ autogenerate: { directory: 'other-clients' } }] },
 				{ label: 'Glossary', slug: 'glossary' },
 				{ label: 'Decisions', collapsed: true, items: [{ autogenerate: { directory: 'decisions' } }] },
 				{ label: 'Architecture', collapsed: true, items: [{ autogenerate: { directory: 'architecture' } }] },
