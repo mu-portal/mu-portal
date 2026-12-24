@@ -25,6 +25,10 @@ changie new --interactive=false --kind Fixed --body "The client keeps the input 
 
 The kinds are `Added`, `Changed`, `Deprecated`, `Removed`, `Fixed` and `Security`. In the body, say what the user sees, not how the code does it.
 
+The body is Markdown, and the site shows it on the page [Changelog](/changelog/). So put each flag, each placeholder and each pattern in backticks, such as `--apply`, `<file>` and `alpha/*`. Without the backticks, Markdown changes `--` to a dash, reads `<file>` as an HTML tag that no browser shows, and reads `*` as a mark of emphasis. Write no HTML in a body.
+
+No task checks the body for these forms, and the link check of the site does not read a note. So the reviewer reads the body as Markdown and opens each link in it.
+
 ## Work that needs no note
 
 A note is for a user of `mu`. This work needs none:
