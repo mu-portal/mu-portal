@@ -24,10 +24,11 @@ The type `aresmush` holds the values that an AresMUSH server needs, so you set n
 | Value | What the type sets |
 |---|---|
 | Login line | `connect`, your login name and your password |
-| Encoding | UTF-8 |
 | Line break in a pose of several lines | `%r` |
 | Anti-idle command | `keepalive` |
 | Quit command | `quit` in any case |
+
+The type sets no encoding. The world uses UTF-8, the default of `mu`, unless another file of your configuration sets one, as the part [The layers](/guides/configuration/#the-layers) says.
 
 The type sets the anti-idle command only. The server sends no anti-idle line until you set `anti_idle.mode` to `"idle"`, as the part [Connect, keepalive, anti-idle and reconnect](/guides/configuration/#connect-keepalive-anti-idle-and-reconnect) says.
 
@@ -51,7 +52,7 @@ To give the pages and each channel a pane of their own, read [An output for each
 
 ## The commands that you type
 
-You can type a page with commas between the names, as on TinyMUX. The type holds one script that joins the names with spaces before the game gets the line. `mu world input` shows what the game gets:
+You can type a page with commas between the names, as on TinyMUX. The type holds one script that joins the names with spaces before the game gets the line. The script reads `p` and `page` only. After `pm` or `tell`, put spaces between the names yourself. `mu world input` shows what the game gets:
 
 ```text
 $ printf '%s\n' 'p Bob,Ann=hi' | mu world input alpha/aria
@@ -65,7 +66,7 @@ $ printf '%s\n' 'p Ann Lee,Bob=hi' | mu world input alpha/aria
 mu world: warning: AresMUSH has no name with a space.: p Ann Lee,Bob=hi
 ```
 
-Each other line goes to the game as you typed it. The part [The commands of the built-in types](/guides/configuration/#the-commands-of-the-built-in-types) tells how to turn the script off and how to replace it.
+A line that is no page with `p` or `page` goes to the game as you typed it. The part [The commands of the built-in types](/guides/configuration/#the-commands-of-the-built-in-types) tells how to turn the script off and how to replace it.
 
 ## Names and quotes
 
@@ -80,11 +81,11 @@ The project has a test that starts a real AresMUSH server in a container and con
 - The login line logs the character in. The game of the test then shows its terms of service. After the line `tos/agree`, `look` shows the start room.
 - A line with accents, symbols, Japanese characters and an emoji comes back from the game with each character.
 - The game answers `emit`, `@emit` and a pose that starts with `:`.
-- For a page to a list of names with a comma, the answer of the game shows that it got the names with spaces between them.
-- The game sends no line in answer to the anti-idle line.
+- The test pages a list of names with a comma. The answer of the game shows that it got the names with spaces between them.
+- The game sends no line with text in answer to the anti-idle line.
 - After `quit`, the game closes the connection.
 - The telnet engine reports no protocol error.
 
-The game of the test has one character, and AresMUSH refuses a page to yourself alone. So the test does not check a page that arrives. It also does not check the lines of a channel, the answer to `who` or a quote. If your game writes a page or a channel line in another form, set a rule or a pattern of your own in its game file.
+The test logs in one character, and AresMUSH refuses a page to yourself alone. So the test does not check a page that arrives, its stream or its sender. It also does not check the lines of a channel, the answer to `who`, a quote, a pose of several lines or the refusal of a name with a space. If your game writes a page, a channel line or the answer to `who` in another form, set a rule or a pattern of your own in its game file.
 
 The part [Test against real games](/contributing/build/#test-against-real-games) tells how to run the test.

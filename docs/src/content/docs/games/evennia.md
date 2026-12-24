@@ -24,10 +24,11 @@ The type `evennia` holds the values that an Evennia server needs, so you set non
 | Value | What the type sets |
 |---|---|
 | Login line | `connect`, your login name and your password |
-| Encoding | UTF-8 |
 | Line break in a pose of several lines | `\|/` |
 | Anti-idle command | `idle` |
 | Quit command | `quit` in any case |
+
+The type sets no encoding. The world uses UTF-8, the default of `mu`, unless another file of your configuration sets one, as the part [The layers](/guides/configuration/#the-layers) says.
 
 The type sets the anti-idle command only. The server sends no anti-idle line until you set `anti_idle.mode` to `"idle"`, as the part [Connect, keepalive, anti-idle and reconnect](/guides/configuration/#connect-keepalive-anti-idle-and-reconnect) says. On Evennia, `idle` keeps the connection active, but other players still see your idle time grow.
 
@@ -56,7 +57,7 @@ You can type a page, a whisper and a pose in the form of TinyMUX. The type holds
 
 - A page becomes `page`, the names with commas, ` = ` and the text.
 - A whisper becomes `whisper`, the names with commas, ` = ` and the text.
-- A pose that starts with `;` before `'`, `,` or `:` starts with `:` for the game. In a page, the mark `;` of a pose becomes `:` too.
+- A pose that starts with `;` before `'`, `,` or `:` starts with `:` for the game. In a page, the mark `;` of a pose becomes `:` too. A pose with `;` before another character goes to the game as you typed it, and Evennia has no command `;`.
 
 `mu world input` shows what the game gets for a line:
 
@@ -94,10 +95,10 @@ The project has a test that starts a real Evennia server in a container and conn
 - A page with a pose arrives as a pose, with `:` and with `;` as its mark. A page with no name goes to the account of the last page.
 - A page and a whisper come back from the game, and `mu` finds the sender of each one. The page gets the streams `pages` and `main`, and the whisper gets `main` alone.
 - `mu` refuses a whisper with a pose, and the game does not get the line. The pose after it arrives.
-- The game sends no line in answer to the anti-idle line.
+- The game sends no line with text in answer to the anti-idle line.
 - After `quit`, the game closes the connection.
 - The telnet engine reports no protocol error.
 
-The test does not check the lines of a channel, the answer to `who` or a quote. If your game writes one of them in another form, set a rule or a pattern of your own in its game file.
+The test does not check the lines of a channel, the answer to `who`, a quote, a list of names with commas or a pose of several lines. If your game writes a page, a channel line or the answer to `who` in another form, set a rule or a pattern of your own in its game file.
 
 The part [Test against real games](/contributing/build/#test-against-real-games) tells how to run the test.

@@ -72,21 +72,21 @@ The part [The commands of the built-in types](/guides/configuration/#the-command
 
 The client completes the name of a player in a page or a whisper. The type tells `mu` how a TinyMUX game writes a page and a whisper, and how it answers `WHO`. The part [The names of players](/guides/configuration/#the-names-of-players) describes these values.
 
-A quote sends lines of the log back to the game. On a world of this type, `mu` sends the lines with `@emit`, in texts of at most 3000 bytes. It puts a `\` before each character that makes the game evaluate text. So the game shows each quoted line as text, and it runs no code that another player wrote. The part [Quotes of the log](/guides/configuration/#quotes-of-the-log) describes each value.
+A quote sends lines of the log back to the game. On a world of this type, `mu` sends the lines with `@emit`. It joins the lines into texts of at most 3000 bytes. A line that is longer than the limit goes alone, and the game can cut it with no error. `mu` puts a `\` before each character that makes the game evaluate text. So the game shows each quoted line as text, and it runs no code that another player wrote. The part [Quotes of the log](/guides/configuration/#quotes-of-the-log) describes each value.
 
 ## What the live test checks
 
-The project has a test that starts a real TinyMUX server in a container and connects a world of the type `tinymux` to it. The folder `crates/mu-server/tests/games/tinymux` of the source holds the image of the server, and its `Dockerfile` names the version that the test builds. The test checks these things:
+The project has a test that starts a real TinyMUX server in a container and connects a world of the type `tinymux` to it. The folder `crates/mu-server/tests/games/tinymux` of the source holds the image of the server, and its `Dockerfile` names the commit of TinyMUX that the test builds. The test checks these things:
 
 - The login line logs the character in, and `look` shows the start room.
 - A line with accents, symbols, Japanese characters and an emoji comes back from the game with each character.
 - The game answers `emit`, `@emit` and a pose that starts with `:`.
 - A page, a pose in a page, a page to a name in double quotes and a whisper come back from the game. `mu` finds the sender of each one. Each page gets the streams `pages` and `main`, and the whisper gets `main` alone.
-- Each line of a quote comes back as it was in the log. One line of the quote holds each character that the type escapes and a function call, and the game does not run the call. A second quote has the size of the limit.
-- The game sends no line in answer to the anti-idle line.
+- The test builds a quote with the values of the type, and each line comes back as it was before the escape. One line of the quote holds each character that the type escapes and a function call, and the game does not run the call. A second quote has the size of the limit.
+- The game sends no line with text in answer to the anti-idle line.
 - After `QUIT`, the game closes the connection.
 - The telnet engine reports no protocol error.
 
-The test does not check the lines of a channel or the answer to `WHO`. If your game writes one of them in another form, set a rule or a pattern of your own in its game file.
+The test does not check the lines of a channel, the answer to `WHO` or a list of names with commas. It builds the text of the quote itself, so it does not check the code that makes a quote from the log. If your game writes a page, a channel line or the answer to `WHO` in another form, set a rule or a pattern of your own in its game file.
 
 The part [Test against real games](/contributing/build/#test-against-real-games) tells how to run the test.
