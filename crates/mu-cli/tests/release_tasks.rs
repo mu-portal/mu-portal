@@ -238,13 +238,14 @@ fn a_tag_that_is_no_version() {
 const RUN_ADDRESS: &str = "echo https://github.com/owner/name/actions/runs/4217";
 
 /// Runs `release:start` for a test version. `start` answers `gh workflow run`, `watch` answers
-/// `gh run watch`, and `view` answers `gh run view`.
-fn start(start: &str, watch: &str, view: &str) -> (StandIns, Output) {
+/// `gh run watch`, `result` gives the result of the run, and `commit` gives its commit.
+fn start(start: &str, watch: &str, result: &str, commit: &str) -> (StandIns, Output) {
     let tools = StandIns::new();
+    tools.file("bin/sleep", "true");
     tools.file(
         "bin/gh",
         &format!(
-            "case \"$1 $2\" in\n  'workflow run') {start} ;;\n  'run watch') {watch} ;;\n  'run view') {view} ;;\n  *) exit 98 ;;\nesac"
+            "case \"$1 $2 $5\" in\n  'workflow run '*) {start} ;;\n  'run watch '*) {watch} ;;\n  'run view conclusion') {result} ;;\n  'run view headSha') {commit} ;;\n  *) exit 98 ;;\nesac"
         ),
     );
     let output = tools.run(
@@ -260,7 +261,7 @@ fn start(start: &str, watch: &str, view: &str) -> (StandIns, Output) {
 
 #[test]
 fn a_tag_starts_the_workflow() {
-    let (tools, output) = start(RUN_ADDRESS, "true", &format!("echo {COMMIT}"));
+    let (tools, output) = start(RUN_ADDRESS, "true", "exit 98", &format!("echo {COMMIT}"));
     assert!(output.status.success(), "{output:?}");
     let calls = tools.calls("gh");
     assert_eq!(calls.len(), 3, "a start, a wait and a question: {calls:?}");
@@ -287,19 +288,57 @@ fn a_tag_starts_the_workflow() {
 #[test]
 fn a_run_of_another_commit() {
     let other = "b".repeat(40);
-    let (_tools, output) = start(RUN_ADDRESS, "true", &format!("echo {other}"));
+    let (_tools, output) = start(RUN_ADDRESS, "true", "exit 98", &format!("echo {other}"));
     fails_naming(&output, &[&other, COMMIT]);
     for answer in ["true", "exit 1", &format!("echo {COMMIT}; exit 1")] {
-        let (_tools, output) = start(RUN_ADDRESS, "true", answer);
+        let (_tools, output) = start(RUN_ADDRESS, "true", "exit 98", answer);
         assert!(!output.status.success(), "{answer}: {output:?}");
     }
 }
 
 #[test]
 fn the_release_workflow_fails() {
-    let (tools, output) = start(RUN_ADDRESS, "exit 1", &format!("echo {COMMIT}"));
-    fails_naming(&output, &["can still go out"]);
-    assert_eq!(tools.calls("gh").len(), 2, "one start and one wait");
+    for result in ["failure", "cancelled"] {
+        let (tools, output) = start(
+            RUN_ADDRESS,
+            "exit 1",
+            &format!("echo {result}"),
+            &format!("echo {COMMIT}"),
+        );
+        fails_naming(&output, &["can still go out"]);
+        assert_eq!(
+            tools.calls("gh").len(),
+            3,
+            "{result}: a start, a wait and a question"
+        );
+    }
+}
+
+/// `gh run watch` stops at the first request that fails.
+#[test]
+fn a_wait_that_breaks_off() {
+    let first_fails = "[ -e waited ] || { touch waited; exit 1; }";
+    for (watch, result, waits) in [
+        (first_fails, "echo", 2),
+        (first_fails, "exit 1", 2),
+        ("exit 1", "echo success", 1),
+    ] {
+        let (tools, output) = start(RUN_ADDRESS, watch, result, &format!("echo {COMMIT}"));
+        assert!(output.status.success(), "{watch}, {result}: {output:?}");
+        let calls = tools.calls("gh");
+        let count = |verb: &str| calls.iter().filter(|call| call[1] == verb).count();
+        assert_eq!(count("watch"), waits, "{watch}, {result}: {calls:?}");
+        assert_eq!(calls[0][0], "workflow");
+        assert_eq!(count("run"), 1, "{watch}, {result}: one start");
+    }
+}
+
+#[test]
+fn github_does_not_answer() {
+    for result in ["echo", "exit 1"] {
+        let (_tools, output) = start(RUN_ADDRESS, "exit 1", result, &format!("echo {COMMIT}"));
+        fails_naming(&output, &["can still go out"]);
+    }
 }
 
 #[test]
@@ -310,7 +349,7 @@ fn no_run_to_wait_for() {
         "echo started",
         "echo https://github.com/owner/name/actions/runs/4217; exit 1",
     ] {
-        let (tools, output) = start(answer, "true", &format!("echo {COMMIT}"));
+        let (tools, output) = start(answer, "true", "exit 98", &format!("echo {COMMIT}"));
         fails_naming(&output, &["can still go out"]);
         assert_eq!(tools.calls("gh").len(), 1, "{answer}: no wait");
     }

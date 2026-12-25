@@ -317,7 +317,7 @@ depends = ["release:gate"]
 run = '''
 set -eu
 : "${RELEASE_TAG:?}" "${RELEASE_REF:?}" "${RELEASE_COMMIT:?}"
-still="The release can still go out. Look at the runs of release.yml before you start this job again"
+still="The release can still go out, or it is out and only the Homebrew tap failed. Look at the runs of release.yml before you start this job again"
 # A start that fails can still have reached GitHub, so it counts as one with no address.
 address="$(gh workflow run release.yml --ref="$RELEASE_REF" -f tag="$RELEASE_TAG")" || address=""
 run="$(printf '%s\n' "$address" | sed -n 's|^https://.*/actions/runs/\([0-9][0-9]*\)$|\1|p')"
@@ -326,10 +326,19 @@ if [ -z "$run" ]; then
   exit 1
 fi
 echo "Waiting for $address" >&2
-gh run watch "$run" --exit-status --compact --interval 30 || {
-  echo "The run failed, or GitHub did not answer. $still" >&2
-  exit 1
-}
+tries=0
+until gh run watch "$run" --exit-status --compact --interval 30; do
+  # One request that fails ends the wait too, and GitHub can answer 404 for a run that is new. So the
+  # result of the run decides. A run that still works has none.
+  result="$(gh run view "$run" --json conclusion --jq .conclusion)" || result=""
+  [ "$result" != success ] || break
+  tries=$((tries + 1))
+  if [ -n "$result" ] || [ "$tries" -ge 5 ]; then
+    echo "The run failed, or GitHub did not answer. $still" >&2
+    exit 1
+  fi
+  sleep 15
+done
 
 # GitHub starts a run on a name only, and the name can move to a new commit before that.
 built="$(gh run view "$run" --json headSha --jq .headSha)"
@@ -700,6 +709,78 @@ while IFS= read -r file; do
   cosign verify-blob --bundle "$bundle" --certificate-identity "$identity" --certificate-oidc-issuer https://token.actions.githubusercontent.com "target/distrib/$file" < /dev/null || refuse "The signature of $file is wrong"
 done < "$work/files"
 mv "$work/proofs" target/proofs
+'''
+
+[tasks."release:cask"]
+description = "Update the cask of Homebrew for a release. For the workflow release-tap.yml"
+run = "uv run --script scripts/homebrew_cask.py update"
+
+[tasks."release:cask-install"]
+description = "Install the updated cask with Homebrew, and try it. For the workflow release-tap.yml"
+run = "uv run --script scripts/homebrew_cask.py install"
+
+[tasks."release:tap"]
+description = "Push the updated cask to the tap. For the workflow release-tap.yml"
+# This task runs beside the token of the tap, so it starts only git and tools of the system.
+run = '''
+set -eu
+: "${RELEASE_VERSION:?}" "${TAP_APP_SLUG:?}"
+refuse() {
+  echo "$1" >&2
+  exit 1
+}
+version="${RELEASE_VERSION#v}"
+updated="$PWD/target/tap/mu-portal.rb"
+commits="$(cat target/tap/commits)"
+file=Casks/mu-portal.rb
+version_of() {
+  sed -n 's/^  version "\(.*\)"$/\1/p' "$1"
+}
+found="$(version_of "$updated")"
+[ "$found" = "$version" ] || refuse "The updated cask has the version '$found', not '$version'"
+cd target/homebrew-tap
+
+# Only a test version has a hyphen, and the users of Homebrew get the branch main.
+case "$version" in
+  *-*) branch=test ;;
+  *) branch=main ;;
+esac
+start="$(git rev-parse origin/main)"
+git checkout --quiet --detach "$start"
+if [ "$branch" = main ] && [ -e "$file" ]; then
+  old="$(version_of "$file")"
+  [ -n "$old" ] || refuse "The cask on the branch main has no version that this task can read"
+  newest="$(printf '%s\n' "$old" "$version" | sort -V | tail -n 1)"
+  [ "$newest" = "$version" ] || refuse "The tap has the version $old, and $version is older"
+fi
+
+# With no branch `test`, the list is empty.
+refs="$(git for-each-ref "refs/remotes/origin/$branch")"
+if [ -n "$refs" ]; then
+  git checkout --quiet --detach "origin/$branch"
+  if cmp -s "$updated" "$file"; then
+    echo "The branch $branch has this cask already" >&2
+    exit 0
+  fi
+  git checkout --quiet --detach "$start"
+fi
+# In a second run of the failed jobs, the cask can be older than the tap. It then lacks a change of
+# the owner or a newer version.
+now="$(git for-each-ref --format='%(refname) %(objectname)' refs/remotes/origin/main refs/remotes/origin/test)"
+[ "$now" = "$commits" ] || refuse "The tap changed after the job cask read it. Start the job cask again"
+mkdir -p Casks
+cp -f "$updated" "$file"
+git add "$file"
+git -c user.name="$TAP_APP_SLUG[bot]" -c user.email="$TAP_APP_SLUG[bot]@users.noreply.github.com" commit --quiet --message="mu-portal $version"
+# The branch `test` is main with one more commit, so each test version replaces the last one.
+if [ "$branch" = test ]; then
+  # GitHub refuses the push if the branch changed after the checkout. Without a commit here, the
+  # branch must not exist.
+  old="$(git for-each-ref --format='%(objectname)' refs/remotes/origin/test)"
+  git push --force-with-lease="refs/heads/test:$old" origin HEAD:refs/heads/test
+else
+  git push origin HEAD:refs/heads/main
+fi
 '''
 
 [tasks."release:verify"]

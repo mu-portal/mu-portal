@@ -57,7 +57,8 @@ steps {
         check = "mise run test:audit"
     }
     ["scripts"] {
-        glob = "scripts/**"
+        // One of the tests runs a task of mise.toml.
+        glob = List("scripts/**", "mise.toml")
         check = "mise run test:scripts"
     }
 }

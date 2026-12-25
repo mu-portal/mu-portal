@@ -616,9 +616,10 @@ fn hook_gaps(hk_pkl: &str) -> Vec<&'static str> {
     }
     let scripts = hook_block(steps, "scripts");
     if !(scripts.contains("check = \"mise run test:scripts\"")
-        && scripts.contains("\"scripts/**\""))
+        && scripts.contains("\"scripts/**\"")
+        && scripts.contains("\"mise.toml\""))
     {
-        gaps.push("no step on scripts/ that calls the test:scripts task");
+        gaps.push("no step on scripts/ and mise.toml that calls the test:scripts task");
     }
     // Nothing is staged in `hk check`, so a scan of the staged content there scans nothing.
     let commit = hook_block(hk_pkl, "pre-commit");
@@ -1217,7 +1218,7 @@ fn hooks_call_the_tasks() {
         "    [\"changes\"] {\n        check = \"mise run lint:changes\"\n    }\n",
         "    [\"specs\"] {\n        glob = \"openspec/**\"\n        check = \"mise run lint:specs\"\n    }\n",
         "    [\"audit\"] {\n        glob = \".agents/skills/tracking-audit/**\"\n        check = \"mise run test:audit\"\n    }\n",
-        "    [\"scripts\"] {\n        glob = \"scripts/**\"\n        check = \"mise run test:scripts\"\n    }\n",
+        "    [\"scripts\"] {\n        glob = List(\"scripts/**\", \"mise.toml\")\n        check = \"mise run test:scripts\"\n    }\n",
         "}\n",
     );
     let steps = &format!("{PATHSPECS}local pushDiff =\n    {PUSH_DIFF}\n{steps}");
@@ -2385,6 +2386,16 @@ const BUILD_WORKFLOW: &str = ".github/workflows/release-build.yml";
 const RELEASE_WORKFLOW: &str = ".github/workflows/release.yml";
 const START_WORKFLOW: &str = ".github/workflows/release-start.yml";
 const VERIFY_WORKFLOW: &str = ".github/workflows/release-verify.yml";
+const TAP_WORKFLOW: &str = ".github/workflows/release-tap.yml";
+
+/// Each workflow of a release. dist writes the first one.
+const RELEASE_WORKFLOWS: [&str; 5] = [
+    RELEASE_WORKFLOW,
+    START_WORKFLOW,
+    BUILD_WORKFLOW,
+    VERIFY_WORKFLOW,
+    TAP_WORKFLOW,
+];
 
 fn release_settings() -> toml::Table {
     let settings = toml(&repo_file(RELEASE_SETTINGS));
@@ -2456,6 +2467,8 @@ fn the_button_starts_a_dry_run_by_default() {
 
 /// The macOS machine of the project.
 const MACOS_MACHINE: &str = "seattle-macos";
+/// The macOS machine of GitHub, which has Homebrew. Only the install of the cask uses it.
+const MACOS_WITH_HOMEBREW: &str = "macos-15";
 
 #[test]
 fn the_runners_of_a_release() {
@@ -2467,37 +2480,38 @@ fn the_runners_of_a_release() {
     for target in strings(&settings["targets"]).into_iter().chain(["global"]) {
         let runner = &custom[target];
         let runner = runner.get("runner").unwrap_or(runner);
-        runners.push((target.to_owned(), runner.as_str().expect("a runner")));
+        let runner = runner.as_str().expect("a runner");
+        runners.push((RELEASE_SETTINGS, target.to_owned(), runner));
     }
 
-    let workflows = [
-        RELEASE_WORKFLOW,
-        START_WORKFLOW,
-        BUILD_WORKFLOW,
-        VERIFY_WORKFLOW,
-    ]
-    .map(|path| (path, yaml(&repo_file(path))));
+    let workflows = RELEASE_WORKFLOWS.map(|path| (path, yaml(&repo_file(path))));
     for (path, workflow) in &workflows {
+        let path = *path;
         for (id, job) in jobs(workflow) {
             match job["runs-on"].as_str() {
                 Some("${{ matrix.runner }}") => {
                     for entry in matrix_of(workflow, id) {
                         let field = |name: &str| entry[name].as_str().expect("a text");
-                        runners.push((field("target").to_owned(), field("runner")));
+                        runners.push((path, field("target").to_owned(), field("runner")));
                     }
                 }
-                Some(runner) => runners.push((id.to_owned(), runner)),
+                Some(runner) => runners.push((path, id.to_owned(), runner)),
                 None => assert!(job["uses"].is_string(), "{path}: {id} has no runner"),
             }
         }
     }
 
-    for (name, runner) in runners {
+    for (path, name, runner) in runners {
         if ["aarch64-apple-darwin", "sign"].contains(&name.as_str()) {
-            assert_eq!(runner, MACOS_MACHINE);
+            let machine = if path == TAP_WORKFLOW {
+                MACOS_WITH_HOMEBREW
+            } else {
+                MACOS_MACHINE
+            };
+            assert_eq!(runner, machine, "{path}: {name}");
         } else {
             let hosted = runner.starts_with("ubuntu-") && !runner.contains("${{");
-            assert!(hosted, "{name}: {runner}");
+            assert!(hosted, "{path}: {name}: {runner}");
         }
     }
 }
@@ -2580,11 +2594,13 @@ fn the_permissions_of_a_release() {
         build["permissions"],
         serde_json::json!({ "contents": "read" })
     );
+    let tap = yaml(&repo_file(TAP_WORKFLOW));
+    assert_eq!(tap["permissions"], build["permissions"]);
     // Of these workflows, only this job makes proofs, and it starts no program of a build.
     let prove = serde_json::json!({
         "contents": "read", "id-token": "write", "attestations": "write",
     });
-    for workflow in [&verify, &start, &build] {
+    for workflow in [&verify, &start, &build, &tap] {
         for (id, job) in jobs(workflow) {
             if id == "prove" {
                 assert_eq!(job["permissions"], prove);
@@ -2597,7 +2613,11 @@ fn the_permissions_of_a_release() {
     let given = serde_json::to_value(&settings["github-custom-job-permissions"]).expect("JSON");
     assert_eq!(
         given,
-        serde_json::json!({ "release-build": prove, "release-verify": read })
+        serde_json::json!({
+            "release-build": prove,
+            "release-verify": read,
+            "release-tap": tap["permissions"],
+        })
     );
 }
 
@@ -2617,12 +2637,7 @@ fn uses_in(value: &Json) -> Vec<&str> {
 
 #[test]
 fn each_action_of_a_release_has_a_commit() {
-    for path in [
-        RELEASE_WORKFLOW,
-        START_WORKFLOW,
-        BUILD_WORKFLOW,
-        VERIFY_WORKFLOW,
-    ] {
+    for path in RELEASE_WORKFLOWS {
         let text = yaml(&repo_file(path));
         let uses = uses_in(&text);
         assert!(!uses.is_empty(), "{path} uses an action");
@@ -2854,24 +2869,23 @@ fn reads_a_secret(text: &str) -> bool {
         .contains("secrets")
 }
 
-#[test]
-fn one_job_names_the_secrets() {
+/// A part of a release workflow, with the path of the workflow and the id of the job.
+type InJob = (&'static str, String, Json);
+
+/// Each step of a release that names a secret, and each environment. The token of the run does not
+/// count. Panics if a secret stands in another place of a workflow.
+fn secrets_of_a_release() -> (Vec<InJob>, Vec<InJob>) {
     let mut named = Vec::new();
     let mut environments = Vec::new();
-    for path in [
-        RELEASE_WORKFLOW,
-        START_WORKFLOW,
-        BUILD_WORKFLOW,
-        VERIFY_WORKFLOW,
-    ] {
+    for path in RELEASE_WORKFLOWS {
         let workflow = yaml(&repo_file(path));
         for (id, job) in jobs(&workflow) {
             if !job["environment"].is_null() {
-                environments.push((id.clone(), job["environment"].clone()));
+                environments.push((path, id.clone(), job["environment"].clone()));
             }
             for step in job["steps"].as_array().into_iter().flatten() {
                 if texts_in(step).into_iter().any(reads_a_secret) {
-                    named.push((id.clone(), step["run"].clone()));
+                    named.push((path, id.clone(), step.clone()));
                 }
             }
             let mut rest = job.clone();
@@ -2885,19 +2899,27 @@ fn one_job_names_the_secrets() {
         top["jobs"] = Json::Null;
         assert!(!texts_in(&top).into_iter().any(reads_a_secret), "{path}");
     }
-    assert_eq!(
-        named,
-        [("sign".to_owned(), Json::from("mise run release:sign"))]
-    );
+    (named, environments)
+}
+
+/// The steps with a secret and the environments, without the ones of the push to the tap.
+#[test]
+fn one_job_names_the_secrets() {
+    let (mut named, mut environments) = secrets_of_a_release();
+    named.retain(|(path, _, _)| *path != TAP_WORKFLOW);
+    environments.retain(|(path, _, _)| *path != TAP_WORKFLOW);
+    let [(BUILD_WORKFLOW, id, step)] = &named[..] else {
+        panic!("{named:?}");
+    };
+    assert_eq!(id, "sign");
+    assert_eq!(step["run"], "mise run release:sign");
+    let environment = serde_json::json!({
+        "name": "${{ github.event.inputs.tag == 'dry-run' && 'dry-run' || 'release' }}",
+        "deployment": false,
+    });
     assert_eq!(
         environments,
-        [(
-            "sign".to_owned(),
-            serde_json::json!({
-                "name": "${{ github.event.inputs.tag == 'dry-run' && 'dry-run' || 'release' }}",
-                "deployment": false,
-            })
-        )]
+        [(BUILD_WORKFLOW, "sign".to_owned(), environment)]
     );
     let workflow = yaml(&repo_file(BUILD_WORKFLOW));
     let secret = |name: &str| format!("${{{{ secrets.{name} }}}}");
@@ -2921,7 +2943,9 @@ fn one_job_names_the_secrets() {
 /// Each job of the repository can write the cache, and mise puts its programs first on `PATH`.
 #[test]
 fn no_job_of_a_release_reads_the_cache() {
-    for path in [START_WORKFLOW, BUILD_WORKFLOW, VERIFY_WORKFLOW] {
+    // The jobs of dist install no tool with mise.
+    let own = RELEASE_WORKFLOWS.into_iter();
+    for path in own.filter(|path| *path != RELEASE_WORKFLOW) {
         let workflow = yaml(&repo_file(path));
         for (id, _) in jobs(&workflow) {
             let tools = step_with(&workflow, id, "jdx/mise-action");
@@ -2947,16 +2971,172 @@ fn the_signing_job_builds_nothing() {
         .collect();
     assert_eq!(runs, ["mise run release:sign"]);
 
-    // The task runs alone, and no command of its script starts a build or `mu`.
-    let task = task_of(&repo_file("mise.toml"), "release:sign").expect("the task");
+    starts_none_of("release:sign", &["cargo", "dist", "mise", "mu"]);
+}
+
+/// Asserts that the task `name` runs alone, and that no command of its script is in `programs`.
+#[track_caller]
+fn starts_none_of(name: &str, programs: &[&str]) {
+    let task = task_of(&repo_file("mise.toml"), name).expect("the task");
     assert!(task.get("depends").is_none(), "{task}");
-    let script = task_script("release:sign");
-    for line in script.lines() {
+    for line in task_script(name).lines() {
         let words = line.split(|c: char| c.is_whitespace() || "();&|\"".contains(c));
         for word in words {
-            assert!(!["cargo", "dist", "mise", "mu"].contains(&word), "{line}");
+            assert!(!programs.contains(&word), "{line}");
         }
     }
+}
+
+#[test]
+fn one_step_names_the_key_of_the_app() {
+    let (mut named, mut environments) = secrets_of_a_release();
+    named.retain(|(path, _, _)| *path == TAP_WORKFLOW);
+    environments.retain(|(path, _, _)| *path == TAP_WORKFLOW);
+    let [(_, id, step)] = &named[..] else {
+        panic!("{named:?}");
+    };
+    assert_eq!(id, "push");
+    let used = step["uses"].as_str().unwrap_or_default();
+    assert!(
+        used.starts_with("actions/create-github-app-token@"),
+        "{used}"
+    );
+    let environment = serde_json::json!({ "name": "tap", "deployment": false });
+    assert_eq!(
+        environments,
+        [(TAP_WORKFLOW, "push".to_owned(), environment)]
+    );
+}
+
+#[test]
+fn the_limits_of_the_token() {
+    let workflow = yaml(&repo_file(TAP_WORKFLOW));
+    assert_eq!(
+        *step_with(&workflow, "push", "actions/create-github-app-token"),
+        serde_json::json!({
+            "client-id": "${{ vars.TAP_APP_CLIENT_ID }}",
+            "private-key": "${{ secrets.TAP_APP_PRIVATE_KEY }}",
+            "repositories": "homebrew-tap",
+            "permission-contents": "write",
+        })
+    );
+}
+
+#[test]
+fn the_push_job_starts_nothing_of_the_release() {
+    let workflow = yaml(&repo_file(TAP_WORKFLOW));
+    assert_eq!(
+        *step_with(&workflow, "push", "jdx/mise-action"),
+        serde_json::json!({ "cache": false, "install": false })
+    );
+    let steps = workflow["jobs"]["push"]["steps"].as_array().expect("steps");
+    let does: Vec<&str> = steps
+        .iter()
+        .filter_map(|step| step["run"].as_str().or(step["uses"].as_str()))
+        .map(|what| what.split('@').next().unwrap_or(what))
+        .collect();
+    assert_eq!(
+        does,
+        [
+            "actions/checkout",
+            "jdx/mise-action",
+            "actions/download-artifact",
+            "actions/create-github-app-token",
+            "actions/checkout",
+            "mise run release:tap",
+        ]
+    );
+    starts_none_of("release:tap", &["brew", "mise", "mu", "uv"]);
+    let script = task_script("release:tap");
+    assert!(!script.contains("bin/"), "a program by its path: {script}");
+}
+
+#[test]
+fn the_push_gets_the_whole_tap() {
+    let workflow = yaml(&repo_file(TAP_WORKFLOW));
+    let steps = workflow["jobs"]["push"]["steps"].as_array().expect("steps");
+    let tap = steps
+        .iter()
+        .map(|step| &step["with"])
+        .find(|with| !with["repository"].is_null())
+        .expect("the checkout of the tap");
+    // Without each commit, the task does not see the branch `test`.
+    assert_eq!(
+        *tap,
+        serde_json::json!({
+            "repository": "mu-portal/homebrew-tap",
+            "ref": "main",
+            "fetch-depth": 0,
+            "token": "${{ steps.app.outputs.token }}",
+            "path": "target/homebrew-tap",
+        })
+    );
+    assert_eq!(
+        env_of(&workflow, "push", "release:tap"),
+        serde_json::json!({ "TAP_APP_SLUG": "${{ steps.app.outputs.app-slug }}" })
+    );
+}
+
+#[test]
+fn the_push_waits_for_the_install() {
+    let workflow = yaml(&repo_file(TAP_WORKFLOW));
+    assert_eq!(workflow["jobs"]["install"]["needs"], "cask");
+    assert_eq!(workflow["jobs"]["push"]["needs"], "install");
+    assert_eq!(conditions(TAP_WORKFLOW), NO_CONDITIONS);
+    let installed: Vec<&str> = matrix_of(&workflow, "install")
+        .iter()
+        .filter_map(|entry| entry["target"].as_str())
+        .collect();
+    assert_eq!(
+        installed,
+        ["aarch64-apple-darwin", "x86_64-unknown-linux-musl"]
+    );
+
+    // The script reads the checksum files at these places.
+    assert_eq!(
+        *step_with(&workflow, "cask", "actions/download-artifact"),
+        serde_json::json!({ "pattern": "artifacts-build-local-*", "path": "target/uploads" })
+    );
+    // The three jobs pass one cask on.
+    let upload = step_with(&workflow, "cask", "actions/upload-artifact");
+    assert_eq!(upload["if-no-files-found"], "error");
+    assert_eq!(upload["overwrite"], true);
+    let cask = serde_json::json!({ "name": upload["name"], "path": upload["path"] });
+    for id in ["install", "push"] {
+        let download = step_with(&workflow, id, "actions/download-artifact");
+        assert_eq!(*download, cask, "{id}");
+    }
+    for (id, task) in [
+        ("cask", "release:cask"),
+        ("install", "release:cask-install"),
+    ] {
+        assert_eq!(env_of(&workflow, id, task), Json::Null);
+        assert_eq!(
+            *step_with(&workflow, id, "jdx/mise-action"),
+            serde_json::json!({ "cache": false, "install_args": "uv" }),
+            "{id}"
+        );
+        assert_eq!(
+            *step_with(&workflow, id, "actions/checkout"),
+            serde_json::json!({ "persist-credentials": false }),
+            "{id}"
+        );
+    }
+    assert_eq!(
+        workflow["env"]["RELEASE_VERSION"],
+        "${{ fromJson(inputs.plan).announcement_tag }}"
+    );
+}
+
+#[test]
+fn the_tap_gets_each_version_of_a_release() {
+    let settings = release_settings();
+    assert_eq!(strings(&settings["publish-jobs"]), ["./release-tap"]);
+    assert_eq!(settings["publish-prereleases"].as_bool(), Some(true));
+    let generated = yaml(&repo_file(RELEASE_WORKFLOW));
+    let needs = &generated["jobs"]["custom-release-tap"]["needs"];
+    let needs = needs.as_array().expect("the jobs before it");
+    assert!(needs.iter().any(|job| job == "host"), "{needs:?}");
 }
 
 #[test]

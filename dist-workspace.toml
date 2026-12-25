@@ -26,10 +26,15 @@ github-attestations = true
 github-attestations-phase = "host"
 # A failed job of this kind stops the publishing. A failed job of the kind `plan-jobs` does not.
 global-artifacts-jobs = ["./release-verify"]
+# After the release is on GitHub, this job updates the cask of Homebrew. For a test version, it
+# pushes to a branch that no user gets.
+publish-jobs = ["./release-tap"]
+publish-prereleases = true
 
 [dist.github-custom-job-permissions]
 "release-build" = { contents = "read", id-token = "write", attestations = "write" }
 "release-verify" = { contents = "read", checks = "read" }
+"release-tap" = { contents = "read" }
 
 [dist.mac-pkg-config]
 identifier = "io.github.mu-portal.mu-portal.pkg"
