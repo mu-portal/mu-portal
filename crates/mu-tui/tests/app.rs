@@ -775,12 +775,11 @@ fn an_anti_idle_line_while_a_prompt_shows() {
 fn a_notice_while_a_prompt_shows() {
     let mut app = with_a_prompt();
     run_command(&mut app, "/nosuch");
+    // The alert bar shows the same text, so the check reads the line after a dismiss.
+    support::dismiss(&mut app);
     let rows = rows(&mut app);
-    assert!(
-        rows[rows.len() - 2].ends_with("unknown command /nosuch"),
-        "{rows:?}"
-    );
-    assert_eq!(rows.last().unwrap(), "HP: 10>");
+    let notice = support::warning("unknown command /nosuch");
+    assert_eq!(rows[rows.len() - 2..], [notice.as_str(), "HP: 10>"]);
 }
 
 #[test]
