@@ -3,7 +3,7 @@
 ## ADDED Requirements
 
 ### Requirement: Each output pane has a status column
-The leftmost column of each output pane SHALL be its status column. The pane SHALL draw no character of the text of a line there. The text area of the pane is the columns to the right of the status column. The width and the columns of a pane in the other requirements of this specification are those of the text area. A row of a pane starts with the first character of its text area. The client SHALL count each glyph of the status column as one cell on each terminal. A terminal that draws the glyph two cells wide shows the text of that row one cell further right, as it does with the rules between the panes.
+The leftmost column of each output pane SHALL be its status column. The pane SHALL draw no character of the text of a line there. The text area of the pane is the columns to the right of the status column. The width and the columns of a pane in the other requirements of this specification are those of the text area. A row of a pane starts with the first character of its text area.
 
 #### Scenario: One column less
 - **GIVEN** the layout `default` is in use in a terminal of 80 columns, and the client shows `alpha/aria`
@@ -20,6 +20,7 @@ The leftmost column of each output pane SHALL be its status column. The pane SHA
 - **GIVEN** a terminal whose answer to the startup probe gives two cells to a character of ambiguous width
 - **WHEN** a notice comes
 - **THEN** the client puts `▎`, and not `�`, in the status column of its row, and the text of the row in the cells from the second one on
+- **AND** the client counts the glyph as one cell, so this terminal shows the text of the row one cell further right, as it does with the rules between the panes
 
 #### Scenario: A picture
 - **GIVEN** a terminal with the kitty graphics protocol, and a pane with an image line whose picture came
