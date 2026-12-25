@@ -227,6 +227,14 @@
         "charmbracelet/vhs"
       ],
       "automerge": false
+    },
+    {
+      "description": "No job of CI runs the two actions that publish the site, so no check tests a new release of them. A person looks at the update before it merges",
+      "matchPackageNames": [
+        "actions/upload-pages-artifact",
+        "actions/deploy-pages"
+      ],
+      "automerge": false
     }
   ]
 }
