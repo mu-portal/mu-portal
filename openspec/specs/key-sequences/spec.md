@@ -104,7 +104,7 @@ The panes SHALL bind by default only these sequences after `leader`, each with i
 - `w n` `world-next`, `w p` `world-prev`, `w c` `world-connect`, `w d` `world-disconnect`
 - `e n` `editor-next`, `e s` `editor-send-stop`, `p n` `pane-next`, `t n` `tab-next`
 - `l n` `layout-next`, `l l` `layout-list`, `l p` `plan-show`, `l a` `arrange-start`
-- `s t` `scroll-top`, `s b` `scroll-bottom`, `s q` `search-quote-open`, `h` `help-toggle`, `c` `commands-toggle`
+- `s n` `scroll-next`, `s t` `scroll-top`, `s b` `scroll-bottom`, `s q` `search-quote-open`, `h` `help-toggle`, `c` `commands-toggle`
 
 #### Scenario: The leader opens the help
 - **GIVEN** the client runs with the built-in keys
@@ -145,3 +145,8 @@ The panes SHALL bind by default only these sequences after `leader`, each with i
 - **GIVEN** the client runs with the built-in keys, the current world is the fake world `alpha/aria`, its layout has the output `comms` with `show = ["chan-*"]` and `group = "stream"`, and the game sent `[Public] Bob: hi`
 - **WHEN** the user presses Ctrl+G, T and N
 - **THEN** the title row of `comms` shows `[comms] | all [chan-public]`
+
+#### Scenario: The leader gives the scroll keys to the next pane
+- **GIVEN** the client runs with the built-in keys and the layout of the scenario "The next output pane" of the capability terminal-client
+- **WHEN** the user presses Ctrl+G, S and N
+- **THEN** the cells of `[chat]` in the title row are in reverse
