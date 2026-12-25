@@ -39,6 +39,8 @@ export default defineConfig({
 				{ label: 'Start here', items: [{ autogenerate: { directory: 'start' } }] },
 				{ label: 'Tour', slug: 'tour' },
 				{ label: 'Guides', items: [{ autogenerate: { directory: 'guides' } }] },
+				{ label: 'Games', items: [{ autogenerate: { directory: 'games' } }] },
+				{ label: 'Other clients', items: [{ autogenerate: { directory: 'other-clients' } }] },
 				{ label: 'Glossary', slug: 'glossary' },
 				...makeChangelogsSidebarLinks([{ type: 'all', base: 'changelog', label: 'Changelog' }]),
 				{ label: 'Decisions', collapsed: true, items: [{ autogenerate: { directory: 'decisions' } }] },

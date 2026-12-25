@@ -10,6 +10,7 @@ use std::num::NonZeroU16;
 use std::sync::Arc;
 
 use mu_config::ansi::PLACEHOLDER;
+use mu_config::theme::Part;
 use mu_model::{Line, NewLines, StyledText, clean_styled};
 use ratatui::buffer::{Buffer, CellDiffOption};
 use ratatui::layout::Rect;
@@ -144,6 +145,8 @@ pub struct PaneState {
     pictures: Arc<Pictures>,
     /// The top row holds this byte. None at the bottom.
     anchor: Option<Position>,
+    /// One past the number of the newest line when the pane last left its bottom.
+    left_at: u64,
     /// The two ends of the selection, in the order of the drag.
     selection: Option<(Position, Position)>,
     /// The cell of the press of a drag that has not ended.
@@ -248,7 +251,7 @@ impl PaneState {
                 position
             }
         };
-        self.anchor = self.anchor.map(keep);
+        self.set_anchor(self.anchor.map(keep));
         self.pressed = self.pressed.map(keep);
         self.selection = match self.selection {
             Some((from, to)) if from.line < first && to.line < first => None,
@@ -262,7 +265,7 @@ impl PaneState {
     pub(crate) fn clear(&mut self, end: u64) {
         self.window.set_bounds(end, end);
         self.unfinished = None;
-        self.anchor = None;
+        self.set_anchor(None);
         self.drawn.clear();
         self.geometry = None;
         self.clear_selection();
@@ -274,7 +277,8 @@ impl PaneState {
         if !self.window.set_look(look) {
             return;
         }
-        self.anchor = self.anchor.and_then(|position| self.live(position));
+        let anchor = self.anchor.and_then(|position| self.live(position));
+        self.set_anchor(anchor);
         self.pressed = self.pressed.and_then(|position| self.live(position));
         self.selection = self
             .selection
@@ -330,6 +334,21 @@ impl PaneState {
     #[must_use]
     pub const fn anchor(&self) -> Option<Position> {
         self.anchor
+    }
+
+    /// Moves the top row to `anchor`, or to the bottom with `None`. Each change of the anchor to
+    /// another line goes through here, so that `left_at` holds the end of the pane at the moment
+    /// when it left its bottom.
+    const fn set_anchor(&mut self, anchor: Option<Position>) {
+        if self.anchor.is_none() && anchor.is_some() {
+            self.left_at = self.end().0;
+        }
+        self.anchor = anchor;
+    }
+
+    /// Whether a finished line came after the pane left its bottom.
+    const fn has_unseen(&self) -> bool {
+        self.anchor.is_some() && self.end().0 > self.left_at
     }
 
     /// The two ends of the selection, in the order of the drag.
@@ -460,7 +479,7 @@ impl PaneState {
 
     /// Returns to the bottom, so the pane follows new lines again.
     pub fn to_bottom(&mut self) {
-        self.anchor = None;
+        self.set_anchor(None);
     }
 
     /// Scrolls to the oldest line, at the size of the last render. If every line fits on the
@@ -476,7 +495,7 @@ impl PaneState {
         let fits = self
             .geometry
             .is_some_and(|geometry| self.bottom_shows((top.line, 0), geometry));
-        self.anchor = (!fits).then_some(top);
+        self.set_anchor((!fits).then_some(top));
     }
 
     /// The rows of `line` at `width`. The rows of a line that shows its picture are its row
@@ -573,7 +592,7 @@ impl PaneState {
                 break;
             }
         }
-        self.anchor = if self.bottom_shows((line, index), geometry) {
+        let anchor = if self.bottom_shows((line, index), geometry) {
             None
         } else {
             Some(Position {
@@ -581,6 +600,7 @@ impl PaneState {
                 byte: rows.get(index).map_or(0, |row| row.start),
             })
         };
+        self.set_anchor(anchor);
     }
 
     /// Scrolls by `pages` pages at the size of the last render, as [`Self::scroll_rows`] does. A
@@ -710,8 +730,13 @@ fn touches(selection: Option<(Position, Position)>, line: LineId) -> bool {
     selection.is_some_and(|(a, b)| a != b && (a.min(b).line..=a.max(b).line).contains(&line))
 }
 
+/// The mark at the end of the scroll bar of a scrolled pane, after a line came that the pane did not
+/// show at its bottom.
+const UNSEEN: &str = "↓";
+
 /// Draws a [`PaneState`]: its rows from the anchor, or the newest rows at the bottom, a scroll
-/// bar in the last column when the rows do not fit, and the unfinished line on the last row.
+/// bar in the last column when the rows do not fit, and the unfinished line on the last row. The
+/// bar ends in `↓` if a line came after the pane left its bottom, and the bar has two rows or more.
 #[derive(Debug, Default, Clone, Copy)]
 pub struct OutputPane;
 
@@ -894,7 +919,7 @@ impl StatefulWidget for OutputPane {
                 .top_row(beside_bar)
                 .is_some_and(|top| state.bottom_shows(top, beside_bar));
             if bottom || Self::all_fit(state, full) {
-                state.anchor = None;
+                state.set_anchor(None);
             }
         }
         let bar = area.width > 0 && !Self::fits(state, full);
@@ -935,9 +960,12 @@ impl StatefulWidget for OutputPane {
                 height: full.height,
                 ..area
             };
+            // The bar draws nothing if its symbols leave no row for the track.
+            let unseen = state.has_unseen() && full.height > 1;
             Scrollbar::new(ScrollbarOrientation::VerticalRight)
                 .begin_symbol(None)
-                .end_symbol(None)
+                .end_symbol(unseen.then_some(UNSEEN))
+                .end_style(state.window.look().part(Part::ScrollUnseen))
                 .render(bar_area, buf, &mut bar_state);
         }
     }

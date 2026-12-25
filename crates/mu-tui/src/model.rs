@@ -113,6 +113,10 @@ pub struct Model {
     pub(crate) dropped: bool,
     /// The columns and the rows of the last frame, or `None` before the first frame.
     pub(crate) screen: Option<(u16, u16)>,
+    /// The block that `scroll-next` gave the scroll keys, or `None` for the pane that has them by
+    /// default. The layout on the screen can lack the block. In a stack, the block in front
+    /// scrolls, which can be another one.
+    pub(crate) scroll_block: Option<BlockId>,
     /// The edits of the layout, and the state of the mouse.
     pub(crate) edits: Edits,
     /// The edit of the core that arrange mode or a drag runs.
@@ -147,6 +151,7 @@ impl Model {
             loading: TickWait::Idle,
             dropped: false,
             screen: None,
+            scroll_block: None,
             edits: Edits::default(),
             edit: None,
             swapped: 0,
@@ -219,7 +224,7 @@ impl Model {
         let shown: std::collections::HashSet<PaneId> =
             self.seen.panes.iter().map(|info| info.id).collect();
         self.panes.retain(|id| shown.contains(&id));
-        self.follow_swaps();
+        self.follow_swaps(last.focus.as_deref());
         let loads = last.loads != self.seen.loads;
         if loads {
             self.leave_edits();
@@ -244,14 +249,23 @@ impl Model {
         self.take_returned();
     }
 
-    /// Moves the text of each editor and the input focus with each rename of a block that the
-    /// client did not see yet.
-    fn follow_swaps(&mut self) {
+    /// Moves the text of each editor, the input focus and the scroll keys with each rename of a block
+    /// that the client did not see yet. The scroll keys follow the world `before`, which was the
+    /// current one until this snapshot: a change of the current world takes back an unsaved rename in
+    /// the layout of the world that it leaves.
+    fn follow_swaps(&mut self, before: Option<&str>) {
         for swap in &self.seen.layout.swaps {
             if swap.number > self.swapped {
                 self.swapped = swap.number;
                 let focused = swap.from.owner == Owner::of(self.seen.focus.as_deref());
                 self.editors.swap(&swap.from, &swap.to, focused);
+                let on_screen = swap.from.owner == Owner::of(before);
+                if on_screen && self.scroll_block.as_ref() == Some(&swap.from.id) {
+                    self.scroll_block = Some(swap.to.id.clone());
+                } else if on_screen && self.scroll_block.as_ref() == Some(&swap.to.id) {
+                    // The id now names another block, which nobody chose.
+                    self.scroll_block = None;
+                }
             }
         }
     }

@@ -23,9 +23,11 @@ The type tells `mu` what kind of server the game runs:
 
 | The game runs | Type |
 |---|---|
-| TinyMUX | `tinymux` |
-| AresMUSH | `aresmush` |
-| Evennia | `evennia` |
+| [TinyMUX](/games/tinymux/) | `tinymux` |
+| [AresMUSH](/games/aresmush/) | `aresmush` |
+| [Evennia](/games/evennia/) | `evennia` |
+
+The page of each kind tells what `mu` does for such a game.
 
 If no server runs, the command starts one in the background, as the client does.
 

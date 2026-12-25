@@ -2,7 +2,7 @@
 //! of its title row and the anchor of a modal next to the editor. No function keeps an answer or
 //! draws.
 
-use mu_config::layout::{Area, Block, BlockId, Border, Dir, Placed, Solved, solve};
+use mu_config::layout::{Area, Block, BlockId, BlockKind, Border, Dir, Placed, Solved, solve};
 use mu_model::TabId;
 use ratatui::layout::Rect;
 use unicode_width::UnicodeWidthStr;
@@ -68,6 +68,40 @@ pub(crate) fn border_at(solved: &Solved, column: u16, row: u16, on_title: bool) 
 /// The block of `pane` that shows: the one in front of its stack.
 pub(crate) fn front<'a>(model: &Model, pane: &'a Placed) -> Option<&'a Block> {
     model.seen.layout.front_of(&pane.blocks)
+}
+
+/// Whether `pane` shows an output. Only outputs share a stack, so its first block tells.
+pub(crate) fn holds_output(pane: &Placed) -> bool {
+    pane.blocks
+        .first()
+        .is_some_and(|block| block.kind == BlockKind::Output)
+}
+
+/// The panes of `solved` that show an output, in the order of the screen: the parts of each split
+/// from left to right, or from top to bottom.
+pub(crate) fn output_places(solved: &Solved) -> impl Iterator<Item = &Placed> {
+    solved.panes.iter().filter(|pane| holds_output(pane))
+}
+
+/// The pane that has the scroll keys by default: the pane whose stack holds the block of the pane
+/// of the world, also behind another output. If the screen has no room for it, the first output
+/// pane.
+pub(crate) fn default_place<'a>(model: &Model, solved: &'a Solved) -> Option<&'a Placed> {
+    solved
+        .pane_of(&model.seen.world_block)
+        .or_else(|| output_places(solved).next())
+}
+
+/// The pane that has the scroll keys: the pane whose stack holds the block that `scroll-next`
+/// chose, or [`default_place`] if no output pane on the screen holds it. Another layout can give the
+/// id to an editor.
+pub(crate) fn scroll_place<'a>(model: &Model, solved: &'a Solved) -> Option<&'a Placed> {
+    model
+        .scroll_block
+        .as_ref()
+        .and_then(|id| solved.pane_of(id))
+        .filter(|pane| holds_output(pane))
+        .or_else(|| default_place(model, solved))
 }
 
 /// The text between two names of a title row.

@@ -51,7 +51,7 @@ The verbs are `send`, `newline`, `join`, `delete`, `undo`, `redo`, `next`, `prev
 4. Add a detail only if another entry has the same noun and verb.
 5. Add each new noun or verb to the dictionary in code and to this page in the same change.
 
-For example, a command that clears the lines of a pane acts on the lines of the current world, so its group is Scroll. Its noun is `scroll`, and `clear` is not in the list of verbs, so the change adds it. The name is `scroll-clear`.
+For example, a command that clears the lines of a pane acts on the lines of one output pane, so its group is Scroll. Its noun is `scroll`, and `clear` is not in the list of verbs, so the change adds it. The name is `scroll-clear`.
 
 ## The key contexts
 
@@ -108,7 +108,7 @@ The input history of the current world.
 
 ### Scroll
 
-The lines of the pane of the current world.
+The lines of one output pane. By default, it is the pane of the current world, and `scroll-next` chooses another one. A step of the mouse wheel scrolls the pane under the pointer. The part [The scroll of a pane](/guides/client/#the-scroll-of-a-pane) gives the rules.
 
 | Command | Argument | Contexts | Default keys | Command line | What it does |
 |---|---|---|---|---|---|
@@ -118,6 +118,7 @@ The lines of the pane of the current world.
 | `scroll-down` |  | panes | `wheel-down` | yes | Scroll the pane forward three rows |
 | `scroll-top` |  | panes | `alt+home`, `leader s t` | yes | Scroll the pane to its oldest line |
 | `scroll-bottom` |  | panes | `alt+end`, `leader s b` | yes | Return the pane to the bottom |
+| `scroll-next` |  | panes | `alt+s`, `leader s n` | yes | Give the scroll keys to the next output pane |
 
 ### Search
 

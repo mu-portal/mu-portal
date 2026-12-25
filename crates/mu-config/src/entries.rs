@@ -184,6 +184,7 @@ pub const ENTRY_NAMES: &[EntryName] = &[
     plain("scroll-down"),
     plain("scroll-top"),
     plain("scroll-bottom"),
+    plain("scroll-next"),
     plain("search-open"),
     plain("search-quote-open"),
     modal("search-kind-next"),

@@ -6082,3 +6082,252 @@ fn a_pane_that_no_frame_draws() {
     // Nobody saw the line 3 of main, so the position is the number before it.
     assert_eq!(positions(&client), (Some(2), Some(2)));
 }
+
+// The pane that the wheel and the scroll keys move.
+
+/// The entries that scroll a pane.
+const SCROLL_ENTRIES: [&str; 6] = [
+    "scroll-up",
+    "scroll-down",
+    "scroll-page-up",
+    "scroll-page-down",
+    "scroll-top",
+    "scroll-bottom",
+];
+
+/// Layouts whose outputs show each line of the game.
+const SCROLL_LAYOUTS: &[&[&str]] = &[
+    &["output", "editor below main"],
+    &[
+        "output",
+        "editor below main",
+        "output as chat right of main",
+        "output as dm below chat",
+        "[outputs.chat]",
+        r#"show = ["main"]"#,
+        "[outputs.dm]",
+        r#"show = ["main"]"#,
+    ],
+    &[
+        "output",
+        "editor below main",
+        "output as dm with main",
+        "output as chat right of main",
+        "[outputs.dm]",
+        r#"show = ["main"]"#,
+        "[outputs.chat]",
+        r#"show = ["main"]"#,
+    ],
+];
+
+/// The layout of the property test of the wheel: a stack, and an output with no line.
+const WHEEL_LAYOUT: &[&str] = &[
+    "tabs",
+    "output below tabs",
+    "editor below main",
+    "output as chat right of main",
+    "output as dm with chat",
+    "output as empty below chat",
+    "[outputs.chat]",
+    r#"show = ["main"]"#,
+    "[outputs.dm]",
+    r#"show = ["main"]"#,
+    "[outputs.empty]",
+    r#"show = ["pages"]"#,
+];
+
+/// The screen of `model` on `columns` by `rows`.
+fn drawn(model: &mut Client, columns: u16, rows: u16) -> ratatui::buffer::Buffer {
+    let mut terminal = Terminal::new(TestBackend::new(columns, rows)).unwrap();
+    terminal.draw(|frame| view(model, frame)).unwrap();
+    terminal.backend().buffer().clone()
+}
+
+/// The cells of `buffer` in reverse. With no alert and no selection, only a title row has one.
+fn reversed(buffer: &ratatui::buffer::Buffer) -> String {
+    buffer
+        .content()
+        .iter()
+        .filter(|cell| cell.modifier.contains(ratatui::style::Modifier::REVERSED))
+        .map(ratatui::buffer::Cell::symbol)
+        .collect()
+}
+
+/// The top row of the pane of each output of the layout, also of one behind another, or none for
+/// a pane at its bottom or with no line.
+fn anchors(model: &Client) -> Vec<(String, Option<Position>)> {
+    model
+        .layout()
+        .ids_of(mu_config::layout::BlockKind::Output)
+        .map(|id| {
+            let pane = model.pane_of_block(id).and_then(|pane| model.pane(pane));
+            (id.to_string(), pane.and_then(mu_tui::PaneState::anchor))
+        })
+        .collect()
+}
+
+/// The outputs whose top row differs between `before` and now.
+fn moved(model: &Client, before: &[(String, Option<Position>)]) -> Vec<String> {
+    anchors(model)
+        .into_iter()
+        .zip(before)
+        .filter(|(now, then)| now != *then)
+        .map(|((id, _), _)| id)
+        .collect()
+}
+
+/// Gives each of the two worlds `count` lines of the game.
+fn long_worlds(model: &mut Client, count: u32) {
+    for n in 1..=count {
+        for world in ["alpha/aria", "beta/bryn"] {
+            update(model, game_line(world, &format!("line {n}"), &[]));
+        }
+    }
+}
+
+/// One step of the property test of the pane that has the scroll keys.
+#[derive(Clone, Debug)]
+enum ScrollStep {
+    Layout(usize),
+    Next,
+    Front,
+    Hide,
+    Rename,
+    World,
+    Resize(u16, u16),
+}
+
+fn scroll_step() -> impl Strategy<Value = ScrollStep> {
+    prop_oneof![
+        (0..SCROLL_LAYOUTS.len()).prop_map(ScrollStep::Layout),
+        Just(ScrollStep::Next),
+        Just(ScrollStep::Next),
+        Just(ScrollStep::Front),
+        Just(ScrollStep::Hide),
+        Just(ScrollStep::Rename),
+        Just(ScrollStep::World),
+        (mu_tui::MIN_COLUMNS..90, mu_tui::MIN_ROWS..30)
+            .prop_map(|(columns, rows)| ScrollStep::Resize(columns, rows)),
+    ]
+}
+
+proptest! {
+    #[test]
+    fn a_wheel_step_moves_one_pane(
+        column in 0u16..80,
+        row in 0u16..24,
+        up in any::<bool>(),
+        entry in prop::sample::select(SCROLL_ENTRIES.to_vec()),
+        nexts in 0usize..4,
+        back in any::<bool>(),
+    ) {
+        let kind = if up { MouseEventKind::ScrollUp } else { MouseEventKind::ScrollDown };
+        let mut model = model();
+        let mut config = layout_config(WHEEL_LAYOUT, &[], &["world"], &[]);
+        let bound = |key: &str, entry: &str| mu_proto::Binding {
+            key: key.to_owned(),
+            entry: entry.to_owned(),
+            ..Default::default()
+        };
+        config.bindings = vec![
+            bound(if up { "wheel-up" } else { "wheel-down" }, entry),
+            bound("f2", "scroll-next"),
+            bound("f3", "scroll-page-up"),
+        ];
+        configure(&mut model, config);
+        long_worlds(&mut model, 100);
+        drawn(&mut model, 80, 24);
+        for _ in 0..nexts {
+            press(&mut model, KeyCode::Function(2), Modifiers::NONE);
+            if back {
+                press(&mut model, KeyCode::Function(3), Modifiers::NONE);
+            }
+        }
+        let titles = reversed(&drawn(&mut model, 80, 24));
+        let before = anchors(&model);
+        update(&mut model, Msg::Terminal(TermEvent::Mouse(MouseEvent {
+            kind,
+            column,
+            row,
+            modifiers: Modifiers::NONE,
+        })));
+        let moved = moved(&model, &before);
+        let solved = mu_tui::solved_now(&model);
+        let is_output = |pane: &&mu_config::layout::Placed| {
+            pane.blocks[0].kind == mu_config::layout::BlockKind::Output
+        };
+        let wanted = solved
+            .pane_at(column, row)
+            .filter(is_output)
+            .or_else(|| solved.pane_of(&block("main")))
+            .expect("a pane");
+        prop_assert!(moved.len() <= 1, "{:?}", moved);
+        // Each pane is above its newest line or at it, and never at its oldest one.
+        let has_lines = wanted.blocks[0].id.as_str() != "empty";
+        let is_back = ["scroll-up", "scroll-page-up", "scroll-top"].contains(&entry);
+        if is_back {
+            prop_assert_eq!(moved.len() == 1, has_lines, "{:?}", moved);
+        }
+        for id in &moved {
+            prop_assert!(wanted.blocks.iter().any(|block| block.id.as_str() == id), "{}", id);
+        }
+        prop_assert_eq!(reversed(&drawn(&mut model, 80, 24)), titles);
+    }
+
+    #[test]
+    fn the_scroll_keys_have_a_pane(steps in prop::collection::vec(scroll_step(), 1..8)) {
+        let mut model = model();
+        long_worlds(&mut model, 40);
+        let (mut columns, mut rows) = (80, 24);
+        for step in steps {
+            drawn(&mut model, columns, rows);
+            match step {
+                ScrollStep::Layout(index) => {
+                    let other = SCROLL_LAYOUTS[(index + 1) % SCROLL_LAYOUTS.len()];
+                    let worlds = [("beta/bryn", other)];
+                    configure(
+                        &mut model,
+                        layout_config(SCROLL_LAYOUTS[index], &worlds, &["world"], &[]),
+                    );
+                    long_worlds(&mut model, 40);
+                }
+                ScrollStep::Next => {
+                    press(&mut model, KeyCode::Char('s'), Modifiers::ALT);
+                }
+                ScrollStep::Front => {
+                    run_command(&mut model, "/pane-next");
+                }
+                ScrollStep::Hide => {
+                    run_command(&mut model, "/block-hide dm");
+                }
+                ScrollStep::Rename => {
+                    run_command(&mut model, "/block-rename dm pages");
+                }
+                ScrollStep::World => {
+                    press(&mut model, KeyCode::Right, Modifiers::ALT);
+                }
+                ScrollStep::Resize(width, height) => (columns, rows) = (width, height),
+            }
+            // Esc removes a warning of a command, which the alert bar shows.
+            press(&mut model, KeyCode::Escape, Modifiers::NONE);
+            drawn(&mut model, columns, rows);
+            press(&mut model, KeyCode::End, Modifiers::ALT);
+            let bottom = drawn(&mut model, columns, rows);
+            let before = anchors(&model);
+            press(&mut model, KeyCode::Home, Modifiers::ALT);
+            let moved = moved(&model, &before);
+            let solved = mu_tui::solved_now(&model);
+            // A pane with no row below its title can have the scroll keys, and then nothing moves.
+            let is_bare = |pane: &mu_config::layout::Placed| {
+                pane.blocks[0].kind == mu_config::layout::BlockKind::Output
+                    && pane.area.height <= u16::from(pane.title)
+            };
+            if solved.panes.iter().any(is_bare) {
+                continue;
+            }
+            prop_assert_eq!(moved.len(), 1, "{:?}", solved);
+            prop_assert!(drawn(&mut model, columns, rows) != bottom, "{:?}", moved);
+            press(&mut model, KeyCode::End, Modifiers::ALT);
+        }
+    }
+}

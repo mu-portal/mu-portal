@@ -48,6 +48,8 @@ The subcommands of `mu layout` changed too: `show`, `place`, `hide`, `size`, `in
 
 The entries `block-rename`, `arrange-rename`, `arrange-show` and `arrange-save-as` came after this decision. They follow its rules, and `rename` is a verb of the dictionary. `mu layout block-rename` does the act of `/block-rename`.
 
+The entry `scroll-next` came after this decision too. It gives the scroll keys to the next output pane. Its noun is `scroll` and not `pane`, because it changes which pane the entries of the group Scroll move, and `pane-next` already steps the blocks of a stack. It does not change the focus, because the keys that you type still go to the editor.
+
 The default key sequences follow the nouns. `leader w n` and `leader w p` change the current world, `leader e n` gives the input focus to the next editor, and `leader e s` stops a send of several lines. `leader f n`, `leader f p`, `leader f e` and `leader w s` are gone.
 
 ## Questions and answers
