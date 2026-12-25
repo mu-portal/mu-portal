@@ -7,7 +7,7 @@ publish = false
 [dependencies]
 axum = { version = "0.8.9", default-features = false, features = ["http1", "http2", "tokio"] }
 connectrpc-api = { path = "../connectrpc-api" }
-tailscale = { version = "0.7.1", features = ["axum"] }
+tailscale = { version = "0.8.0", features = ["axum"] }
 tokio = { version = "1.54.1", features = ["macros", "rt-multi-thread", "signal"] }
 tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
 
