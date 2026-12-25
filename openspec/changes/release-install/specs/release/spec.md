@@ -3,7 +3,7 @@
 ## ADDED Requirements
 
 ### Requirement: Each release updates the cask of Homebrew
-After a release is on GitHub, the workflow SHALL make a cask for the tap of the project with the version of the release and the SHA-256 checksums of its three archives. It SHALL change the cask that the tap holds already, and SHALL keep its other text. IF the tap changed after the workflow read its cask, THEN the push SHALL be refused.
+After a release is on GitHub, the workflow SHALL make a cask for the tap of the project with the version of the release and the SHA-256 checksums of its three archives. It SHALL change the cask that the tap holds already, and SHALL keep its other text. IF the branch `main` or `test` of the tap changed between the read of the cask and the checkout for the push, or the branch that gets the cask changed after this checkout, THEN the push SHALL be refused.
 
 #### Scenario: A new version
 - **GIVEN** the script of the task `release:cask`, with stand-ins for its tools, and a tap with a cask of an older version

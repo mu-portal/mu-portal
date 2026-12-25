@@ -131,6 +131,7 @@ These things have no test in this repository, and review alone covers them: the 
 
 - An install by Homebrew on Linux with arm64 in the workflow. A trial by hand passed, and the workflow compares the checksum of that archive.
 - Two final versions at the same time. The second push fails, because the tap changed or because it uses no force. The owner starts the job `cask` again.
+- A change of one branch of the tap in the few seconds between the checkout of the tap and a push to the other branch. The push goes through and takes nothing back, but its cask lacks that change. If the change is on `main`, the next test version has it. If it is on `test`, the owner makes it on `main` too.
 - A person who changes the tap by hand. The next release keeps the change, and tests the cask with it.
 - A user with both the cask and another `mu`, such as the package or an own build. The order of the `PATH` decides, and the page tells it.
 - The restart of the server after an update with mise. The page gives the way that works.
