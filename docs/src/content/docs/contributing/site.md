@@ -169,4 +169,19 @@ The sidebar has this order for the parts that exist. When the first page of a pl
 
 The page [The site and its address](/decisions/site/) gives the address of the site and its host.
 
-Before the site is public, a page can move. After that, the address of a page stays, because other sites and search engines link to it. The host cannot redirect an address. So if a page must move, a page stays at the old address and sends the reader to the new one.
+The site is public, so the address of a page stays, because other sites and search engines link to it. The host cannot redirect an address. So if a page must move, a page stays at the old address and sends the reader to the new one.
+
+## How the site goes out
+
+The workflow `.github/workflows/site.yml` publishes the site to GitHub Pages. It runs after each push to `main`, so the text of a merged pull request is on the site some minutes later.
+
+- The job `build` runs `mise run docs:check`, which is also the task of the job `docs` in CI. If a check fails, the workflow publishes nothing, and the site keeps its last version.
+- The job `deploy` sends the built pages to GitHub Pages. Only this job has the right to publish, and it runs only for `main`.
+- The rules for `main` do not require this workflow. If the site does not show your change after a merge, look at the run of this workflow.
+- To publish again with no new commit, start the workflow by hand:
+
+  ```sh
+  gh workflow run site.yml --ref main
+  ```
+
+A pull request gets no preview of the site. To read your change before the merge, run `pnpm dev` in `docs/`, as the part [Check the documentation site](/contributing/build/#check-the-documentation-site) says.

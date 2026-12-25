@@ -1,0 +1,46 @@
+name: Site
+
+# Builds the site from main and publishes it to GitHub Pages.
+# The ruleset of main does not require this workflow.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One run publishes at a time. A newer run waits, and no run is cancelled while it publishes.
+concurrency:
+  group: site
+  cancel-in-progress: false
+
+jobs:
+  # Runs every check of the site and keeps the built pages for the job deploy.
+  build:
+    name: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+      - run: mise run docs:check
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: docs/dist
+
+  # Publishes the pages of the job build. It checks out no code, so only this job holds the
+  # rights to publish. A run that somebody starts by hand on another branch stops after the build.
+  deploy:
+    name: deploy
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+        id: deployment
