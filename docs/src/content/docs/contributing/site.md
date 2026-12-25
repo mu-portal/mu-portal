@@ -30,7 +30,7 @@ Each page is for one reader. A new player does not need the reasons for the desi
 | Tour | `/tour/` | A new player | Exists |
 | Other clients | `/other-clients/` | A new player | Planned |
 | Guides | `/guides/` | A player who uses `mu` | Exists |
-| Games | `/games/` | A player who uses `mu` | Planned |
+| Games | `/games/` | A player who uses `mu` | Exists |
 | Glossary | `/glossary/` | A player who uses `mu` | Exists |
 | Changelog | `/changelog/` | A player who uses `mu` | Exists |
 | Decisions | `/decisions/` | A contributor | Exists |
