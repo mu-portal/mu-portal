@@ -42,8 +42,8 @@ The work starts after the change `pane-scroll` is on `main`. Load the skill `rus
 
 ## 7. Checks
 
-- [ ] 7.1 Add the change notes with `changie new`, one for each thing that a player notices. Make sure that they name the narrower text, `game-blink`, `source-bar` and the longer life of a prompt. Verify with `ls .changes/unreleased`. Covers: none
-- [ ] 7.2 Make sure that each check of the workspace and of the documentation passes. Verify with `mise run check`. Verify with `mise run docs:check`. Covers: none
+- [x] 7.1 Add the change notes with `changie new`, one for each thing that a player notices. Make sure that they name the narrower text, `game-blink`, `source-bar` and the longer life of a prompt. Verify with `ls .changes/unreleased`. Covers: none
+- [x] 7.2 Make sure that each check of the workspace and of the documentation passes. Verify with `mise run check`. Verify with `mise run docs:check`. Covers: none
 
 ## Workflow follow-up
 
