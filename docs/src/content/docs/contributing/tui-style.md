@@ -42,7 +42,7 @@ A leader glyph is a Unicode character with a wide default presentation. Such a c
 
 A glyph never needs a Nerd Font, because a Nerd Font is not on every machine. The theme sets each leader glyph. The theme can set an empty glyph, and the line then shows its text alone.
 
-The two glyphs of the status column are different. They have an ambiguous width, so a terminal can draw them wider than one column. The client writes each of them into one cell and leaves the text where it is.
+The two glyphs of the status column are different. They have an ambiguous width, so a terminal can draw them wider than one column. The client counts each of them as one column on every terminal. On a terminal that draws them two columns wide, the text of the row then shows one column further right. The rules between the panes have the same limit there.
 
 ## Background
 

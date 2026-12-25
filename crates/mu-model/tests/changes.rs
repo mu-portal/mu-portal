@@ -87,7 +87,7 @@ fn a_prompt_after_a_notice_of_one_step() {
     let main = rig.main(ARIA);
     let changed = rig.changed();
     let got: Vec<_> = changed.iter().skip(1).collect();
-    // New lines remove the unfinished line, so the prompt comes after them.
+    // The prompt is the last row of the pane, so its change comes after the one of the new line.
     assert_eq!(texts(got[0]), Some((main, vec!["kept"])));
     assert_eq!(got[1..], [&parts(&[StatePart::Pane(main)])]);
 }

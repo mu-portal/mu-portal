@@ -186,10 +186,10 @@ fn the_bar_with_wide_ambiguous_characters() {
             ..Outcome::default()
         },
     );
-    connects(&mut app);
+    notice(&mut app, "/nosuch");
     assert_eq!(
         rows(&mut app, "main"),
-        [row(BAR, support::system("connected"))]
+        [row(BAR, support::warning("unknown command /nosuch"))]
     );
 }
 
@@ -406,7 +406,10 @@ fn a_press_on_the_column_of_a_prompt() {
     let mut app = client();
     game(&mut app, "hello");
     prompt(&mut app, "HP: 10>");
-    let effects = drag(&mut app, (0, FIRST + 1), (3, FIRST));
+    // The prompt is on the last row of the pane.
+    let row = rect_of(&app, "main").3 - 1;
+    assert_eq!(row_of(&draw(&mut app), row, 1..80), "HP: 10>");
+    let effects = drag(&mut app, (0, row), (3, FIRST));
     let reversed = |cell: &Cell| cell.modifier.contains(Modifier::REVERSED);
     assert_eq!(effects, []);
     assert!(!draw(&mut app).content().iter().any(reversed));

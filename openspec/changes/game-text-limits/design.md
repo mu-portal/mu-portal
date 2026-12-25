@@ -86,7 +86,7 @@ Alternatives:
 
 `PaneState::position` takes the column directly left of the text area as the first cell of the text area. So a press and a drag need no change in `crates/mu-tui/src/update.rs`. The row of an unfinished line gives no position, as today. The glyphs are never in the text of a line, so a copy cannot hold them.
 
-U+258E and U+FFFD are East Asian Ambiguous, so the startup probe can give them two cells. The view sets the glyph on its one cell with `set_char`, as `draw_rules` sets the rules between the panes. It does not use `draw_text`, which puts U+FFFD in place of a character that is wider than its room. The source bar would then look like the sign.
+U+258E and U+FFFD are East Asian Ambiguous, so the startup probe can give them two cells. The view sets the glyph on its one cell with `set_char`, as `draw_rules` sets the rules between the panes. It does not use `draw_text`, which puts U+FFFD in place of a character that is wider than its room. The source bar would then look like the sign. A terminal that draws the glyph two cells wide shows the text of that row one cell further right, because the backend writes neighbouring cells with no cursor move. The owner accepted this shift (explore.md, A4).
 
 Alternatives:
 
@@ -118,6 +118,7 @@ It does not claim the bidirectional algorithm, the advice of UTS #55 on source c
 
 - [A game draws `▎` in its first column of text] → Accepted (explore.md, R1). It is one column to the right of the real one, and the guide says so.
 - [A game writes a false `world: ` on a wrapped row of a shared pane] → Accepted (explore.md, R2). The guide says so.
+- [A terminal draws `▎` two cells wide, so the last letter of a full row can reach the next pane] → Accepted (explore.md, A4). The rules between the panes have the same limit there.
 - [A search for `gold` does not find a line with a hidden character inside that word] → Accepted (explore.md, R4). The server matches the text that the game sent. A search for another word of the line finds it.
 - [Unicode adds a fourth flag] → The client then shows the black flag alone, and the sign. The fix is one more sequence in D1.
 - [A new kind of line has no rule in D5 or D7] → Both use a `match` with no default arm, so the compiler asks for the answer.

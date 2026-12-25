@@ -149,7 +149,7 @@ A hidden character changes how a line reads and does not show. An example is a c
 
 The status column does not say that a line of a game is true. A game can still send any words, pretend to be another player, and copy the line of another game. In an output of several worlds, a long line of a game can hold a false `beta/bryn: ` where one of its rows starts. A line that a script of the server adds has no source bar, because it shows like a line of the game. The alert bar has no source bar, because only mu draws it. It covers the whole top row of the lines of its pane, also the status column.
 
-If you drag over the text to copy it, the copy never holds a sign of the status column. A drag that starts in the status column starts at the first character of the row. The part `source-bar` of [the theme](#the-theme) sets the style of both signs. No setting changes the signs or hides them. The [search view](#the-search-view) has a status column too.
+If you drag over the text to copy it, the copy never holds a sign of the status column. A drag that starts in the status column starts at the first character of the row. The part `source-bar` of [the theme](#the-theme) sets the style of both signs. No setting changes the signs or hides them. A few terminals are set to draw such signs two columns wide. There, the text of a row with a sign shows one column further right. The [search view](#the-search-view) has a status column too.
 
 ## The echo line
 
