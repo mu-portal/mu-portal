@@ -5585,6 +5585,45 @@ fn a_backdrop_that_dims() {
     assert_eq!((plain, dim), (0, 0));
 }
 
+/// The cell left of the first text row of the help, for a game line that puts `grapheme` there
+/// on a terminal that draws it `width` cells wide.
+fn left_of_the_help(grapheme: &str, width: u16) -> (String, String) {
+    let mut app = two_worlds();
+    let outcome = mu_tui::probe::Outcome {
+        complete: true,
+        measured: true,
+        profile: mu_tui::width::Profile::learn(&[(grapheme, width)]),
+        ..Default::default()
+    };
+    assert_eq!(update(&mut app, Msg::Probe(outcome)), []);
+    let buffer = help_on(&mut app, 80, 24);
+    let area = modal_area(&app, &buffer);
+    assert_eq!(press(&mut app, key(KeyCode::Escape)), []);
+    // The status column is the first cell of the row.
+    let line = format!("{}{grapheme}", "a".repeat(usize::from(area.x) - 2));
+    for _ in 0..24 {
+        on_event(&mut app, game("alpha/aria", &line));
+    }
+    let x = area.x - 1;
+    let y = area.y + 1;
+    assert_eq!(draw(&mut app)[(x, y)].symbol(), grapheme);
+    let buffer = help_on(&mut app, 80, 24);
+    (
+        buffer[(x, y)].symbol().to_owned(),
+        buffer[(area.x, y)].symbol().to_owned(),
+    )
+}
+
+#[test]
+fn a_flag_of_one_cell_stays_next_to_a_modal() {
+    assert_eq!(left_of_the_help("🇺🇸", 1), ("🇺🇸".to_owned(), "│".to_owned()));
+}
+
+#[test]
+fn a_sign_of_two_cells_does_not_cover_the_frame_of_a_modal() {
+    assert_eq!(left_of_the_help("①", 2), (" ".to_owned(), "│".to_owned()));
+}
+
 #[test]
 fn a_move_over_a_rule() {
     // A narrow sidebar puts its rule to the right of the help on a wide screen.

@@ -5,7 +5,7 @@ use mu_config::WorldId;
 use mu_config::layout::{Area, BLOCKS, BlockKind, Border, Dir, Placed, Solved};
 use mu_config::theme::Part;
 use ratatui::Frame;
-use ratatui::buffer::{Buffer, CellDiffOption};
+use ratatui::buffer::{Buffer, CellDiffOption, CellWidth};
 use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::style::{Modifier, Style};
 use ratatui::text::{Line, Span};
@@ -802,7 +802,7 @@ fn clear(buffer: &mut Buffer, area: Rect) {
     for y in area.y..area.y.saturating_add(area.height) {
         if let Some(before) = area.x.checked_sub(1)
             && let Some(cell) = buffer.cell_mut((before, y))
-            && cell.symbol().width() > 1
+            && cell.cell_width() > 1
         {
             cell.set_char(' ').set_diff_option(CellDiffOption::None);
         }
