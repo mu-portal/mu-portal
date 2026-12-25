@@ -111,6 +111,8 @@ To end the sessions of those worlds, add `--force`.
 
 A restart keeps the process id, the flags, the environment, the working directory and the log. It runs the same command name, so an upgrade at that path or link takes effect.
 
+An update with Homebrew is such an upgrade, because the link stays the same. An update with mise is not: each version has its own path, and a restart runs the old path again. So run `stop` before that update and `start` after it, as [Install](/start/install/#mise) tells.
+
 After a restart, each world that was live connects again. A world that was disconnected stays disconnected, even with `autoconnect`. A new world follows its `autoconnect`.
 
 So a restart does not apply a changed `autoconnect` to a world that the server already has. For that change, run `stop` and then `start`.

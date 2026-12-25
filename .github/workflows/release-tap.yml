@@ -1,0 +1,115 @@
+name: Update the Homebrew tap
+
+# The workflow release.yml calls this one after the release is on GitHub, and not in a dry run. The
+# cask reaches the tap only after two systems installed it, so no job and no step here has a
+# condition. If a job fails, the release stays, and the failed jobs can be started again.
+on:
+  workflow_call:
+    inputs:
+      plan:
+        description: The plan of dist, in JSON
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+env:
+  # The tasks need only the shell, uv, and tools of the runner.
+  MISE_TASK_RUN_AUTO_INSTALL: "false"
+  RELEASE_VERSION: ${{ fromJson(inputs.plan).announcement_tag }}
+
+jobs:
+  cask:
+    name: cask
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+        with:
+          cache: false
+          install_args: uv
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: artifacts-build-local-*
+          path: target/uploads
+      - run: mise run release:cask
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: tap-cask
+          path: target/tap
+          if-no-files-found: error
+          # A second run of this job replaces the cask of the first one.
+          overwrite: true
+
+  install:
+    name: install (${{ matrix.target }})
+    needs: cask
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # The machines of GitHub have Homebrew.
+        include:
+          - target: aarch64-apple-darwin
+            runner: macos-15
+          - target: x86_64-unknown-linux-musl
+            runner: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # This job runs the installed binary, which needs no token.
+          persist-credentials: false
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+        with:
+          cache: false
+          install_args: uv
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: tap-cask
+          path: target/tap
+      - run: mise run release:cask-install
+
+  # The only job with the key of the GitHub App. It installs no tool but mise itself, and it starts
+  # neither Homebrew nor a program of the release.
+  push:
+    name: push
+    needs: install
+    runs-on: ubuntu-24.04
+    # The environment holds the key and allows version tags only.
+    environment:
+      name: tap
+      deployment: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+        with:
+          cache: false
+          install: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: tap-cask
+          path: target/tap
+      # The action takes the token back at the end of the job.
+      - uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        id: app
+        with:
+          client-id: ${{ vars.TAP_APP_CLIENT_ID }}
+          private-key: ${{ secrets.TAP_APP_PRIVATE_KEY }}
+          repositories: homebrew-tap
+          permission-contents: write
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: mu-portal/homebrew-tap
+          ref: main
+          # The task reads the branches main and test.
+          fetch-depth: 0
+          token: ${{ steps.app.outputs.token }}
+          path: target/homebrew-tap
+      - run: mise run release:tap
+        env:
+          TAP_APP_SLUG: ${{ steps.app.outputs.app-slug }}

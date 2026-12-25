@@ -5,7 +5,7 @@ sidebar:
   order: 12
 ---
 
-This guide tells which file of a release is for your system, how to install `mu` from it, and how to check that the file comes from the project. The files are on the [release page](https://github.com/mu-portal/mu-portal/releases) of the project.
+This guide tells which file of a release is for your system, how to install `mu` from it, and how to check that the file comes from the project. The files are on the [release page](https://github.com/mu-portal/mu-portal/releases) of the project. Homebrew and mise take the right file by themselves, and the page [Install](/start/install/) tells how to use them.
 
 ## Choose a file
 
