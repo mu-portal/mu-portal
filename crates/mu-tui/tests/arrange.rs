@@ -1088,7 +1088,7 @@ fn a_border_that_cannot_move_says_why() {
     assert_eq!(app.layout().lines(), NESTED);
     // The panes are narrow, so the hint wraps: the test reads its words.
     let shown = rows_sized(&mut app, 40).join(" ");
-    let plain = shown.replace(['│', '─', '┴', '┬', '├'], " ");
+    let plain = shown.replace(['│', '─', '┴', '┬', '├', '▎'], " ");
     let words: Vec<&str> = plain.split_whitespace().collect();
     assert!(words.join(" ").contains("has no room"), "{shown}");
 }
@@ -1162,10 +1162,9 @@ fn a_reset_during_a_drag() {
     catch_up(&mut app);
     mouse(&mut app, MouseEventKind::Drag(left), border - 20, 8);
     assert_eq!(app.layout().lines(), support::sidebar_place());
-    let shown = rows(&mut app);
-    for words in ["the journal loaded", "again, so the drag ended"] {
-        assert!(shown.iter().any(|row| row.contains(words)), "{shown:#?}");
-    }
+    let notices = support::block_rows(&mut app, "notices").join(" ");
+    let words = "the journal loaded again, so the drag ended";
+    assert!(notices.contains(words), "{notices}");
 }
 
 #[test]

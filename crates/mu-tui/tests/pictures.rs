@@ -193,11 +193,11 @@ impl Rig {
         self.rows().iter().any(|row| row.contains(text))
     }
 
-    /// The id of the picture in each row that starts with a placeholder.
+    /// The id of the picture in each row whose text area starts with a placeholder.
     fn ids(&self) -> Vec<u32> {
         let buffer = self.terminal.backend().screen.buffer();
         (0..buffer.area.height)
-            .map(|y| &buffer[(0, y)])
+            .map(|y| &buffer[(1, y)])
             .filter(|cell| cell.symbol().starts_with('\u{10EEEE}'))
             .map(|cell| match cell.fg {
                 Color::Rgb(red, green, blue) => u32::from_be_bytes([0, red, green, blue]),
@@ -393,9 +393,9 @@ fn a_passing_failure_is_asked_after_a_minute() {
 #[test]
 fn an_error_of_the_terminal_shows_the_url() {
     let mut rig = with_picture();
-    rig.types(&error(256, "ENOMEM:no space"));
+    rig.types(&error(256, "ENOMEM:no room"));
     rig.types(DA1);
-    let row = format!("no picture, the terminal refused it (ENOMEM:no space): {A}");
+    let row = format!("no picture, the terminal refused it (ENOMEM:no room): {A}");
     assert_eq!(
         (rig.shows(&row), rig.ids(), rig.client.input()),
         (true, vec![], String::new())
@@ -468,12 +468,12 @@ fn fail_others(rig: &mut Rig, count: usize) {
 #[test]
 fn a_refused_picture_is_not_sent_again() {
     let mut rig = with_picture();
-    rig.types(&error(256, "ENOMEM:no space"));
+    rig.types(&error(256, "ENOMEM:no room"));
     rig.types(DA1);
     rig.line(&[B.to_owned()]);
     rig.settle();
     rig.give(B, "a");
-    let reason = "no picture, the terminal refused it (ENOMEM:no space)";
+    let reason = "no picture, the terminal refused it (ENOMEM:no room)";
     let other_url = rig.shows(&format!("{reason}: {B}"));
     fail_others(&mut rig, 512);
     rig.run("scroll-top");
@@ -482,8 +482,8 @@ fn a_refused_picture_is_not_sent_again() {
         (
             other_url,
             rig.asked.iter().filter(|url| *url == A).count(),
-            // The scroll bar takes a column, so the reason loses its last character for the URL.
-            rig.shows(&format!("the terminal refused it (ENOMEM:no space: {A}")),
+            // The scroll bar takes a column, so the URL loses its last character.
+            rig.shows(&format!("{reason}: https://example.com/a.pn")),
             rig.written(b"\x1b_Ga=T"),
         ),
         (true, 2, true, 1)

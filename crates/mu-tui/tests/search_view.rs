@@ -2513,3 +2513,102 @@ fn the_server_is_gone() {
     key(&mut app, &journal, KeyCode::Escape);
     assert!(warnings(&mut app).contains(&support::warning(FAILED)));
 }
+
+// The status column.
+
+/// The rows of the lines of the view: the cell of the status column, and the text of the line.
+fn status_rows(app: &mut Client) -> Vec<(String, String)> {
+    let buffer = draw(app);
+    let area = box_of(app, &buffer);
+    (area.y + 1..area.bottom() - 2)
+        .map(|y| {
+            let status = buffer[(area.x + 1, y)].symbol().to_owned();
+            let text = support::row_of(&buffer, y, area.x + 2..area.right() - 2);
+            (status, text)
+        })
+        .filter(|(status, text)| status != " " || !text.is_empty())
+        .collect()
+}
+
+/// `status` and `text` as [`status_rows`] gives them.
+fn status_row(status: &str, text: impl Into<String>) -> (String, String) {
+    (status.to_owned(), text.into())
+}
+
+#[test]
+fn a_sent_line_and_a_copy_of_it() {
+    let journal = Journal::default().sent(ARIA, "look").game(ARIA, "> look");
+    let mut app = opened(&journal);
+    assert_eq!(
+        status_rows(&mut app),
+        [status_row("▎", "> look"), status_row(" ", "> look")]
+    );
+}
+
+#[test]
+fn a_sent_line_with_a_color_code() {
+    let journal = Journal::default().sent(ARIA, "a\x1b[31m\u{202e}b");
+    let mut app = opened(&journal);
+    assert_eq!(status_rows(&mut app), [status_row("▎", "> ab")]);
+}
+
+#[test]
+fn a_sent_line_of_two_rows_has_the_bar() {
+    // The lines are 76 columns wide.
+    let text = format!("{} lantern", "a".repeat(70));
+    let mut app = opened(&Journal::default().sent(ARIA, &text));
+    let rows = status_rows(&mut app);
+    let bars: Vec<&str> = rows.iter().map(|(status, _)| status.as_str()).collect();
+    assert_eq!(bars, ["▎", "▎"], "{rows:?}");
+    assert!(rows[1].1.ends_with("lantern"), "{rows:?}");
+}
+
+#[test]
+fn a_line_with_a_hidden_character_has_the_sign() {
+    let journal = Journal::default().game(ARIA, "g\u{202e}old");
+    let mut app = opened(&journal);
+    assert_eq!(status_rows(&mut app), [status_row("\u{fffd}", "gold")]);
+}
+
+#[test]
+fn the_matches_of_a_line_with_a_hidden_character() {
+    let journal = Journal::default().game(ARIA, "g\u{202e}old coin");
+    let mut app = searched(&journal, "coin");
+    let buffer = draw(&mut app);
+    assert_eq!(status_rows(&mut app), [status_row("\u{fffd}", "gold coin")]);
+    assert_eq!(matched(&buffer, "gold coin")[..5], [false; 5]);
+    assert_eq!(matched(&buffer, "gold coin")[5..], [true; 4]);
+}
+
+#[test]
+fn a_selected_sent_line_keeps_the_bar() {
+    let journal = Journal::default().game(ARIA, "one").sent(ARIA, "look");
+    let mut app = opened(&journal);
+    let buffer = draw(&mut app);
+    let x = box_of(&app, &buffer).x + 1;
+    let cell = &buffer[(x, row_with(&buffer, "> look"))];
+    assert_eq!(selected(&app), Some("look"));
+    assert_eq!(cell.symbol(), "▎");
+    assert!(cell.modifier.contains(Modifier::REVERSED), "{cell:?}");
+}
+
+#[test]
+fn a_line_of_76_letters_takes_one_row() {
+    let text = "a".repeat(76);
+    let mut app = opened(&Journal::default().game(ARIA, &text));
+    assert_eq!(status_rows(&mut app), [status_row(" ", text)]);
+}
+
+#[test]
+fn the_header_and_the_footer_have_no_bar() {
+    let quote = ends("replay starts", "replay ends");
+    let (mut app, _) = reviewed_with(&["g\u{202e}old"], quote);
+    assert_eq!(
+        status_rows(&mut app),
+        [
+            status_row(" ", "replay starts"),
+            status_row("\u{fffd}", "gold"),
+            status_row(" ", "replay ends"),
+        ]
+    );
+}

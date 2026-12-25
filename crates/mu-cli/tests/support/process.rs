@@ -1111,8 +1111,8 @@ impl PtyClient {
         self.cells_of(text, vt100::Cell::dim)
     }
 
-    /// The dim flag of each cell of `text`, in the first row whose part right of the divider
-    /// `│` starts with `text`. A blank cell reads as a space.
+    /// The dim flag of each cell of `text`, in the first row whose pane right of the divider `│`
+    /// starts with `text` after its status column. A blank cell reads as a space.
     pub fn dims_right_of_the_divider(&self, text: &str) -> Vec<bool> {
         let parser = self.screen.borrow();
         let screen = parser.screen();
@@ -1127,7 +1127,7 @@ impl PtyClient {
             }) else {
                 continue;
             };
-            let cells: Vec<&vt100::Cell> = (divider + 1..divider + 1 + width)
+            let cells: Vec<&vt100::Cell> = (divider + 2..divider + 2 + width)
                 .filter_map(|col| screen.cell(row, col))
                 .collect();
             let shown: String = cells
@@ -1176,17 +1176,17 @@ impl PtyClient {
             .collect()
     }
 
-    /// `read` of each cell of the first row that starts with `text`, one for each char of
-    /// `text`.
+    /// `read` of each cell of the first row of an output pane that starts with `text` after its
+    /// status column, one for each char of `text`.
     fn cells_of<T>(&self, text: &str, read: impl Fn(&vt100::Cell) -> T) -> Vec<T> {
         let parser = self.screen.borrow();
         let screen = parser.screen();
         let row = screen
             .rows(0, 80)
-            .position(|row| row.starts_with(text))
+            .position(|row| super::pane_text(&row).starts_with(text))
             .unwrap_or_else(|| panic!("no row starts with {text:?}"));
         let row = u16::try_from(row).unwrap();
-        (0..u16::try_from(text.chars().count()).unwrap())
+        (1..=u16::try_from(text.chars().count()).unwrap())
             .map(|col| read(screen.cell(row, col).unwrap()))
             .collect()
     }

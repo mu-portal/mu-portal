@@ -24,7 +24,7 @@ use crate::pictures::Pictures;
 use crate::probe::Outcome;
 use crate::theme::spans_of;
 use crate::width::{Class, Profile};
-use crate::window::{Look, Shown, Source, Window};
+use crate::window::{Look, Shown, Source, Status, Window};
 use crate::wrap::{Row, wrap};
 
 /// The number of a line in its pane. The first line of a pane has the number 0.
@@ -108,7 +108,7 @@ struct DrawnRow {
     drawn: Drawn,
 }
 
-/// A text area: its left column, its width and its height.
+/// The text area of a pane: its left column, its width and its height.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Geometry {
     x: u16,
@@ -320,6 +320,22 @@ impl PaneState {
             .filter_map(|line| {
                 let link = self.window.line(line.0)?.link.as_ref()?;
                 Some((link.event, link.url.clone()))
+            })
+            .collect()
+    }
+
+    /// The rows of the last render whose line has a status, from top to bottom.
+    pub(crate) fn statuses(&mut self) -> Vec<(u16, Status)> {
+        let window = &mut self.window;
+        let unfinished = self.unfinished.as_ref().and_then(|shown| shown.status);
+        self.drawn
+            .iter()
+            .filter_map(|row| {
+                let status = match row.drawn {
+                    Drawn::Text { line, .. } => window.line(line.0)?.status,
+                    Drawn::Unfinished => unfinished,
+                };
+                Some((row.y, status?))
             })
             .collect()
     }
@@ -615,11 +631,17 @@ impl PaneState {
 
     /// The position of the screen cell `x`, `y` at the last render. A cell of a wide grapheme
     /// gives the start of that grapheme, and a cell past the end of the text gives the end of
-    /// the row. Each cell of an image line gives its start. A cell of the scroll bar or of the
-    /// unfinished line gives none. A row of a line that the pane dropped after the render gives the
-    /// start of the oldest live line.
+    /// the row. The column directly left of the text area is the status column, and its cell gives
+    /// the start of the row. Each cell of an image line gives its start. A cell of the scroll bar
+    /// or of the unfinished line gives none. A row of a line that the pane dropped after the render
+    /// gives the start of the oldest live line.
     pub fn position(&mut self, x: u16, y: u16) -> Option<Position> {
         let geometry = self.geometry?;
+        let x = if x.checked_add(1) == Some(geometry.x) {
+            geometry.x
+        } else {
+            x
+        };
         if x < geometry.x || x - geometry.x >= geometry.width {
             return None;
         }
@@ -714,6 +736,7 @@ fn shown(text: &StyledText) -> Shown {
         text: text.text.clone(),
         spans: spans_of(&text.runs),
         link: None,
+        status: Status::of(false, text.left_out),
     }
 }
 

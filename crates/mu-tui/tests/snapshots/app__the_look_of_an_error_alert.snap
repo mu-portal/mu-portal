@@ -5,7 +5,7 @@ expression: look(&mut app)
  [alpha/aria] beta/bryn*
  ────────────────────────────────────────────────────────────
 ▐⛔ could not list the layouts: boom
- ⛔ could not list the layouts: boom
+ ▎⛔ could not list the layouts: boom
  
  
  

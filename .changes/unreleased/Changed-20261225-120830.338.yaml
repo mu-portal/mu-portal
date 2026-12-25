@@ -1,0 +1,3 @@
+kind: Changed
+body: A prompt now stays the last row of an output when a notice, a system line or an anti-idle line comes. The next line of the game, the echo of a line that you send, a new prompt, a connect or a disconnect removes it.
+time: 2026-12-25T12:08:30.338892-05:00

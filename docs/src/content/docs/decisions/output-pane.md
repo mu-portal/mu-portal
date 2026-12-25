@@ -21,6 +21,8 @@ The line store has this shape:
 
 The pane shows an image with kitty unicode placeholders and a virtual placement. Each placeholder cell carries its row mark and its column mark, and the image id is the foreground color. The decision [Inline images](/decisions/inline-images/) says where the pictures come from.
 
+The first column of the pane is the status column, and the lines take the columns to the right of it. The client alone writes in that column. The source bar `▎` marks each row of a line that the game did not send. The sign `�` marks each row of a line of a game that lost a hidden character. A line without either sign is a line of a game with no hidden character. The search view has the same column.
+
 An image line can change its number of rows when its picture comes or goes. A pane at the bottom stays there, and a scrolled pane keeps its top line. If the image line is the top line, its first row becomes the top row. For a selection, an image line is one unit, and its copy is the URL.
 
 ## Reason
@@ -28,6 +30,10 @@ An image line can change its number of rows when its picture comes or goes. A pa
 The spike measured each part with one million lines. The store held them in less memory than twice the text. A wrap of all lines took more than one frame, so a row index for the whole store must not be on the resize path. A wrap of only the lines on the screen took a small part of one frame.
 
 The ratatui widget used more processor time than direct writes, but both used a small part of one frame. If nothing on the screen changes, ratatui writes nothing. ratatui also lets the pane share the screen with the input line, the status line and other panes. Placeholder cells pass through the ratatui buffer without a change. A cell holds a string, and the diff writes each changed cell with both marks, so each cell finds its place in the image.
+
+A game can send every character that the client uses in a line of its own, with the same colors. So no leader and no style can prove who wrote a line. A place on the screen can, if the text of a game never reaches it. One column is the smallest such place, and it costs each pane one column of text. The column also has room for the sign of a hidden character, which would change the text of the line if it stood inside it.
+
+The status column does not prove that the words of a line are true, or which player of a game wrote them. It says only whether the line came from the game. The alert bar covers the column on its row, because only the client draws the alert bar.
 
 Mouse capture is on, so the pane does its own selection. The terminal selection is still available with the modifier key of the terminal.
 

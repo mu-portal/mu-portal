@@ -1,0 +1,3 @@
+kind: Changed
+body: The text of each output is one column narrower, because the client keeps the first column for the source bar.
+time: 2026-12-25T12:08:30.302775-05:00

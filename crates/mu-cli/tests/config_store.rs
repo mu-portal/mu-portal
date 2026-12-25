@@ -1821,6 +1821,13 @@ async fn the_defaults_of_the_scroll_parts() {
 }
 
 #[tokio::test]
+async fn the_source_bar_shows_with_its_source() {
+    let output = show_dir(&ConfigDir::empty()).await;
+    let line = "theme.source-bar.fg = \"#c678dd\" # default";
+    assert!(has_line(&output, line), "{}", stdout(&output));
+}
+
+#[tokio::test]
 async fn the_theme_sets_the_scroll_parts() {
     let dir = ConfigDir::empty().file(
         "clients/global.toml",

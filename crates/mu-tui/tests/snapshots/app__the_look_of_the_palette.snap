@@ -1,11 +1,10 @@
 ---
 source: crates/mu-tui/tests/app.rs
-assertion_line: 5954
 expression: "text_rows(&buffer).join(\"\\n\")"
 ---
 [alpha/aria] beta/bryn*
 ──╭Commands──────────────────────────────────────────────────────────────────╮──
-We│ > lay                                                                    │
+ W│ > lay                                                                    │
   │ layout-use <layout name>        set the layout of this device            │
   │ layout-save <text>              save the layout on the screen under a na │
   │ layout-list                     show the name of each layout             │

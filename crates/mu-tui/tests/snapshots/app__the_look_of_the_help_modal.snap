@@ -1,11 +1,10 @@
 ---
 source: crates/mu-tui/tests/app.rs
-assertion_line: 6026
 expression: "help_look(80, 24)"
 ---
 [alpha/aria] beta/bryn*
 ──╭Help──────────────────────────────────────────────────────────────────────╮──
-We│ > type to filter                                                         │
+ W│ > type to filter                                                         │
   │ ── Editor ────────────────────────────────────────────────────────────── │
   │ editor-send                     enter, ctrl+m                    send th │
   │ editor-send-lines               alt+enter, ctrl+enter            send ea │
