@@ -326,10 +326,19 @@ if [ -z "$run" ]; then
   exit 1
 fi
 echo "Waiting for $address" >&2
-gh run watch "$run" --exit-status --compact --interval 30 || {
-  echo "The run failed, or GitHub did not answer. $still" >&2
-  exit 1
-}
+tries=0
+until gh run watch "$run" --exit-status --compact --interval 30; do
+  # One request that fails ends the wait too, and GitHub can answer 404 for a run that is new. So the
+  # result of the run decides. A run that still works has none.
+  result="$(gh run view "$run" --json conclusion --jq .conclusion)" || result=""
+  [ "$result" != success ] || break
+  tries=$((tries + 1))
+  if [ -n "$result" ] || [ "$tries" -ge 5 ]; then
+    echo "The run failed, or GitHub did not answer. $still" >&2
+    exit 1
+  fi
+  sleep 15
+done
 
 # GitHub starts a run on a name only, and the name can move to a new commit before that.
 built="$(gh run view "$run" --json headSha --jq .headSha)"
