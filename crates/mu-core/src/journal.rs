@@ -145,8 +145,8 @@ pub enum SearchStart {
 pub struct SearchRequest {
     /// The world whose lines the search reads, or none for the lines of each world.
     pub world: Option<WorldId>,
-    /// The search text. A line matches if [`Query::find`] gives places for its text as the
-    /// screen shows it.
+    /// The search text. A line matches if [`Query::find`] gives places for its text as
+    /// [`plain`] gives it.
     pub query: Query,
     /// The kinds of line.
     pub kinds: LineKinds,

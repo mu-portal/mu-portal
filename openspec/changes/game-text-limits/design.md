@@ -88,6 +88,8 @@ Alternatives:
 
 U+258E and U+FFFD are East Asian Ambiguous, so the startup probe can give them two cells. The view sets the glyph on its one cell with `set_char`, as `draw_rules` sets the rules between the panes. It does not use `draw_text`, which puts U+FFFD in place of a character that is wider than its room. The source bar would then look like the sign. A terminal that draws the glyph two cells wide shows the text of that row one cell further right, because the backend writes neighbouring cells with no cursor move. The owner accepted this shift (explore.md, A4).
 
+The column moves the emoji of a system line to the second and the third column, where the frame of a modal can start. The terminal then draws no left border. So `clear` in `crates/mu-tui/src/view.rs` also removes a wide character that ends in the first column of a modal. The cell where it starts keeps its style, because it is outside the modal.
+
 Alternatives:
 
 - Put the source bar into the text, as a leader. A game can send the same text, and a wrapped row shows no leader.
@@ -175,7 +177,7 @@ The change alters no stored data. The journal holds each line as the game sent i
 - I5: A client that follows the changes holds the same unfinished line as the core. Enforced: `crates/mu-model/src/outbox.rs`. Test: the property test `a_snapshot_and_the_later_changes_give_the_state` in `crates/mu-model/tests/changes.rs`, whose client then follows `ends_unfinished`, and `a_login_while_a_prompt_shows` in `crates/mu-tui/tests/app.rs` for the terminal client.
 - I6: With `game-blink` off, no style of a line holds blink. Enforced: `crates/mu-model/src/convert.rs`. Test: `blink_is_off` in `crates/mu-model/tests/lines.rs`.
 - I7: A line keeps its styles for as long as the pane holds it. Enforced: `crates/mu-model/src/state/lines.rs`. Test: `the_styles_of_a_line_stay_after_a_freed_chunk`, `the_first_line_of_a_chunk_has_its_styles` and `more_than_65536_styles_in_one_chunk` in `crates/mu-model/src/state/lines/tests.rs`.
-- I8: The journal, the rules, the search on the server and its stored index read the text as the game sent it. Enforced: `crates/mu-config/src/ansi.rs`, which this change does not edit. Test: none: no code changes there, and the tests of `plain` and of the index stay as they are.
+- I8: The journal, the rules, the search on the server and its stored index read the text as the game sent it. Enforced: `crates/mu-config/src/ansi.rs`, where this change edits only comments. Test: none: no code changes there, and the tests of `plain` and of the index stay as they are.
 
 ## Not covered
 

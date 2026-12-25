@@ -67,8 +67,7 @@ pub(crate) struct Shown {
     pub(crate) status: Option<Status>,
 }
 
-/// What a status column shows next to a row. No text of a game reaches that column, so it proves
-/// what the text of the row cannot.
+/// What a status column shows next to a row. No text of a game may reach that column.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Status {
     /// The game did not send the line.
@@ -78,8 +77,8 @@ pub(crate) enum Status {
 }
 
 impl Status {
-    /// The status of a line that the client adds, if `added` says so, or else of a line whose text
-    /// lost a hidden character, if `left_out` says so.
+    /// The status of a line that the game did not send, if `added` says so, or else of a line whose
+    /// text lost a hidden character, if `left_out` says so.
     pub(crate) const fn of(added: bool, left_out: bool) -> Option<Self> {
         match (added, left_out) {
             (true, _) => Some(Self::Source),

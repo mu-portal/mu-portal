@@ -13,9 +13,10 @@ const FLAGS: [&str; 3] = [
 ];
 
 /// The byte of each hidden character of `text`, in order: each explicit direction character of the
-/// bidirectional algorithm, and each tag character that is not part of one of [`FLAGS`].
+/// bidirectional algorithm, and each tag character that is not part of one of [`FLAGS`] directly
+/// after [`BLACK_FLAG`].
 ///
-/// A text without these characters has no hidden character, because a flag stays whole.
+/// After these characters go, the text has no hidden character, because a flag stays whole.
 pub(crate) fn hidden_in(text: &str) -> Vec<usize> {
     let mut flag_end = 0;
     let mut hidden = Vec::new();

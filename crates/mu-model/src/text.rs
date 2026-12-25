@@ -9,7 +9,7 @@ use crate::edge::{StyleRun, StyledText};
 use crate::hidden::hidden_in;
 
 /// `text` with no control character and no hidden character, so remote text can neither send a
-/// sequence to a terminal nor change the order of a row.
+/// sequence to a terminal nor override the direction of the text after it.
 #[must_use]
 pub fn clean(text: &str) -> String {
     let hidden = hidden_in(text);
@@ -19,16 +19,17 @@ pub fn clean(text: &str) -> String {
         .collect()
 }
 
-/// `text` as [`clean`] gives it, with its runs in the order of their start. Each end of a run moves
-/// to the same char in the new text, and an end inside a char moves to the start of the next char.
-/// A run that then holds no char goes. The text says if a hidden character was left out, now or
+/// `text` as [`clean`] gives it, with its runs in the order of their start. If a char changes or
+/// goes, or the runs are not in order, each end of a run moves to the same char in the new text. An
+/// end inside a char moves to the start of the next char, and a run that then holds no char goes.
+/// Else the text comes back as it is. The text says if a hidden character was left out, now or
 /// before.
 #[must_use]
 pub fn clean_styled(text: &StyledText) -> Cow<'_, StyledText> {
     without(text, &hidden_in(&text.text))
 }
 
-/// `text` with no control character, and with each hidden character.
+/// `text` with no control character. Each hidden character stays.
 pub(crate) fn without_controls(text: &StyledText) -> Cow<'_, StyledText> {
     without(text, &[])
 }

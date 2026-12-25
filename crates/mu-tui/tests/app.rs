@@ -5057,7 +5057,7 @@ fn set_game_blink(app: &mut Client, game_blink: bool) {
     app.apply_config(config);
 }
 
-/// The color and the blink of the first cell of the row of `main` that starts with `text`.
+/// The color and the blink of the first letter of `text` in the row of `main` that holds it.
 fn color_and_blink(app: &mut Client, text: &str) -> (Color, bool) {
     let buffer = draw(app);
     let (left, right, top, bottom) = support::rect_of(app, "main");
@@ -5563,6 +5563,13 @@ fn a_backdrop_that_dims() {
         .theme
         .insert("modal-backdrop.dim".to_owned(), "true".to_owned());
     app.apply_config(config);
+    // The emoji of a system line ends in the first column of the help.
+    for _ in 0..4 {
+        on_event(
+            &mut app,
+            event("alpha/aria", Source::SOURCE_SYSTEM, "a system line"),
+        );
+    }
     let buffer = help_on(&mut app, 80, 24);
     let area = modal_area(&app, &buffer);
     let plain = (0..24)
@@ -9218,9 +9225,13 @@ fn the_screen_has_no_room_for_main() {
     let solved = mu_tui::solved(&app, 80, MIN_ROWS);
     let shown = |id: &str| solved.pane_of(&block(id)).is_some();
     assert_eq!((shown("chat"), shown("main")), (true, false), "{solved:#?}");
+    let newest = |app: &mut Client| {
+        let buffer = draw_sized(app, MIN_ROWS);
+        (0..MIN_ROWS).any(|y| support::text_row(app, &buffer, y, 0..80).starts_with("40"))
+    };
+    assert!(newest(&mut app));
     press(&mut app, key(KeyCode::PageUp));
-    let rows = text_rows(&draw_sized(&mut app, MIN_ROWS));
-    assert!(!rows.iter().any(|row| row.starts_with("40")), "{rows:#?}");
+    assert!(!newest(&mut app));
 }
 
 #[test]

@@ -12,7 +12,7 @@ use crate::ControlMap;
 pub const PLACEHOLDER: char = '\u{10EEEE}';
 
 /// The characters as the screen shows them: a space for a tab, and U+FFFD for each other control
-/// character and for [`PLACEHOLDER`].
+/// character and for [`PLACEHOLDER`]. A hidden character stays, and the client leaves it out later.
 pub const SCREEN: ControlMap = ControlMap {
     keep: &[('\t', ' ')],
     also: &[PLACEHOLDER],
@@ -66,8 +66,9 @@ impl Sink for Plain {
     fn sgr(&mut self, _groups: &[&[u16]]) {}
 }
 
-/// The text of `line` as the screen shows it, without its colors. A line that the screen shows
-/// as it is comes back borrowed. The rules of a world and each search match on this text.
+/// The text of `line` with the characters of [`SCREEN`] and without its colors. A line that this
+/// does not change comes back borrowed. The rules of a world and each search match on this text. It
+/// keeps each hidden character, which the client leaves out of the screen.
 #[must_use]
 pub fn plain(line: &str) -> Cow<'_, str> {
     if SCREEN.keeps(line) {
@@ -78,9 +79,9 @@ pub fn plain(line: &str) -> Cow<'_, str> {
     Cow::Owned(sink.0)
 }
 
-/// Whether the screen shows a character of `text` that is not white space, after the escape codes
-/// go. A control character counts, because the screen shows a sign for it. A tab does not,
-/// because the screen shows a space for it.
+/// Whether [`plain`] gives a character of `text` that is not white space. A control character
+/// counts, because the screen shows a sign for it. A tab does not, because the screen shows a space
+/// for it. A hidden character counts, so a caller that asks about the screen removes it first.
 ///
 /// The journal holds no prompt of a game for which this gives false. So a change of this rule
 /// needs a new format of the journal, whose move removes the prompts that the new rule drops.

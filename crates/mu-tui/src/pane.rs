@@ -341,7 +341,8 @@ impl PaneState {
     }
 
     /// Shows `text` with its styles as the unfinished line after the newest line, or no
-    /// unfinished line. Each control character of the text shows as U+FFFD.
+    /// unfinished line. Each control character of the text shows as U+FFFD, and each hidden
+    /// character goes.
     pub fn set_unfinished(&mut self, text: Option<&StyledText>) {
         self.unfinished = text.map(shown);
     }

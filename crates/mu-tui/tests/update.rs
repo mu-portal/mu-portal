@@ -389,7 +389,8 @@ fn complete_probe_does_not_wait_for_late_replies() {
     assert_ne!(model.input(), "");
 }
 
-/// True if the first cell of the first row that starts with `①` has its width forced to 2.
+/// True if the first row whose text starts with `①`, right of the status column, has the width
+/// of that cell forced to 2.
 fn forced_width_of_circled_one(model: &mut Client) -> bool {
     let mut terminal = Terminal::new(TestBackend::new(40, 8)).unwrap();
     terminal.draw(|frame| view(model, frame)).unwrap();

@@ -71,11 +71,11 @@ The top row shows `[alpha/aria]`, and the statusline shows `alpha/aria | disconn
 The screen shows the first lines of the game and two lines of the system. For a TinyMUX game, they are:
 
 ```text
-🔌 connected
-🔌 connect Aria ****
+▎🔌 connected
+▎🔌 connect Aria ****
 ```
 
-The server sent the login line of the game, and the screen shows `****` in place of the password. The statusline now shows `alpha/aria | connected`. Type a line and press Enter to send it to the game.
+The sign `▎` in the [status column](/guides/client/#the-status-column) marks a line that the game did not send. The server sent the login line of the game, and the screen shows `****` in place of the password. The statusline now shows `alpha/aria | connected`. Type a line and press Enter to send it to the game.
 
 ## Leave and come back
 

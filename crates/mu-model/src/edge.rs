@@ -182,7 +182,8 @@ pub struct StyleRun {
 /// A text with its styles.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct StyledText {
-    /// The text, with no control character and no hidden character.
+    /// The text. A text that the core gives has no control character and no hidden character.
+    /// [`clean_styled`](crate::text::clean_styled) makes any other text so.
     pub text: String,
     /// The runs of the text with a style, in order.
     pub runs: Vec<StyleRun>,

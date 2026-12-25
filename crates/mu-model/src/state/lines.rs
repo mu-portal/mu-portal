@@ -84,7 +84,8 @@ impl Chunk {
     /// style of the table.
     fn intern(&mut self, ids: &mut HashMap<TextStyle, StyleId>, style: TextStyle) -> StyleId {
         *ids.entry(style).or_insert_with(|| {
-            // Each run has text, so a chunk cannot hold the runs for more styles than an id counts.
+            // A chunk with more styles than an id counts does not fit into memory. Such a style
+            // shows as the default style.
             let Ok(index) = u32::try_from(self.styles.len()) else {
                 return StyleId::DEFAULT;
             };

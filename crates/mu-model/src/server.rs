@@ -249,7 +249,8 @@ impl State {
         if event.kind.as_known() == Some(EventKind::EVENT_KIND_PROMPT) && is_game(event) {
             // A prompt is the unfinished line of each pane of its world that shows one of its
             // streams. A pane of an output with `worlds` is shared, so it shows no prompt. A
-            // prompt ends no line, so its style does not stay.
+            // prompt ends no line, so its style does not stay. A prompt whose converted text shows
+            // nothing changes no pane.
             let text = convert(
                 &event.text,
                 &mut self.session.at(index).style(),

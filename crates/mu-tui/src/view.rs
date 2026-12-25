@@ -5,7 +5,7 @@ use mu_config::WorldId;
 use mu_config::layout::{Area, BLOCKS, BlockKind, Border, Dir, Placed, Solved};
 use mu_config::theme::Part;
 use ratatui::Frame;
-use ratatui::buffer::Buffer;
+use ratatui::buffer::{Buffer, CellDiffOption};
 use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::style::{Modifier, Style};
 use ratatui::text::{Line, Span};
@@ -307,7 +307,7 @@ fn draw_modal(model: &mut Model, frame: &mut Frame) {
     };
     let area = open.area(screen);
     if let Some(view) = open.search_view_mut() {
-        // The frame and one column of padding on each side.
+        // The frame, the status column on the left and one column of padding on the right.
         view.wrap_to(area.width.saturating_sub(4), &model.caps.profile);
     }
     let rows = open.rows_in_view(screen);
@@ -797,14 +797,14 @@ fn draw_scroll_title(model: &Model, solved: &Solved, frame: &mut Frame) {
 
 /// Makes the cells of `area` empty, so that nothing of the text under a modal or an element of
 /// arrange mode stays. A wide character that ends in the first cell goes too, because the terminal
-/// draws no cell after one.
+/// draws no cell after one. The cell where it starts is outside the area, so it keeps its style.
 fn clear(buffer: &mut Buffer, area: Rect) {
     for y in area.y..area.y.saturating_add(area.height) {
         if let Some(before) = area.x.checked_sub(1)
             && let Some(cell) = buffer.cell_mut((before, y))
             && cell.symbol().width() > 1
         {
-            cell.reset();
+            cell.set_char(' ').set_diff_option(CellDiffOption::None);
         }
         for x in area.x..area.x.saturating_add(area.width) {
             if let Some(cell) = buffer.cell_mut((x, y)) {

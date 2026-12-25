@@ -1,4 +1,4 @@
-//! The line store: its capacity, its trim and its style table.
+//! The line store: its capacity, its trim and the style tables of its chunks.
 
 use mu_config::theme::Color;
 use proptest::prelude::*;

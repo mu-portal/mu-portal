@@ -294,9 +294,8 @@ fn events_still_show_in_arrange_mode() {
     arrange(&mut app);
     update(&mut app, game("alpha/aria", "A bell rings."));
     let rows = rows(&mut app);
-    // The frame of the pane covers the first column of the line.
     assert!(
-        rows.iter().any(|row| row.contains(" bell rings.")),
+        rows.iter().any(|row| row.contains("A bell rings.")),
         "{rows:?}"
     );
 }
@@ -1344,8 +1343,7 @@ fn the_text_of_a_game_keeps_its_color() {
     let mut app = laptop_lines(&["\x1b[31mred text\x1b[0m", "three"]);
     arrange(&mut app);
     let buffer = draw(&mut app);
-    // The frame of the pane covers the first column of the line.
-    let line = cells_of(&buffer, "ed text");
+    let line = cells_of(&buffer, "red text");
     assert!(
         line.iter().all(|cell| dim(cell) && cell.fg == Color::Red),
         "{:?}",

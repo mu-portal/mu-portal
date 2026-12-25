@@ -399,8 +399,8 @@ const UTF8: &str = "charset = \"utf-8\"\n";
 /// The family emoji `👨‍👩‍👧`, a grapheme of the ZWJ class.
 const FAMILY: &str = "👨\u{200D}👩\u{200D}👧";
 
-/// Waits until the row that starts with the man of [`FAMILY`] has `x` at the 0-based column
-/// `col`.
+/// Waits until the row whose text starts with the man of [`FAMILY`], right of the status column,
+/// has `x` at the 0-based column `col`.
 async fn x_at(client: &PtyClient, col: u16) {
     let has = |screen: &vt100::Screen, row, col, text: &str| {
         screen
@@ -523,10 +523,11 @@ async fn line_in_two_reads() {
     let rows = client.rows();
     let shown: Vec<&str> = rows
         .iter()
-        .map(|row| support::pane_text(row).trim_end())
-        .filter(|row| row.starts_with("hel"))
+        .map(|row| row.trim_end())
+        .filter(|row| support::pane_text(row).starts_with("hel"))
         .collect();
-    assert_eq!(shown, ["hello"], "{}", client.contents());
+    // The status column of a line of the game is empty.
+    assert_eq!(shown, [" hello"], "{}", client.contents());
 }
 
 /// The bytes of an SGR mouse report at the cell `col`, `row`, counted from 0: a press, a drag or
@@ -2576,8 +2577,7 @@ async fn the_server_refuses() {
             // refusal names the bad layer, and the tabs are back on the screen.
             let shown = joined(rows);
             rows.iter().any(|row| {
-                support::is_warning(row.trim_start())
-                    && row.contains("the server did not take the change")
+                starts_a_warning(row) && row.contains("the server did not take the change")
             }) && shown.contains("the server did not take the change of the layout")
                 && shown.contains("clients/devices/laptop.toml")
                 && rows[0].starts_with("[alpha/aria]")
@@ -3022,8 +3022,7 @@ async fn a_use_behind_an_entry() {
     client
         .wait_rows("the notice that names /layout-forget", |rows| {
             rows.iter().any(|row| {
-                support::is_warning(row.trim_start())
-                    && row.contains("this world has a layout of its own")
+                starts_a_warning(row) && row.contains("this world has a layout of its own")
             }) && joined(rows).contains("/layout-forget")
                 && !rows[0].starts_with("[alpha/aria]")
         })
@@ -3160,9 +3159,12 @@ fn packed(rows: &[String]) -> String {
 
 /// The count of the rows of `rows` that are warning lines.
 fn warning_rows(rows: &[String]) -> usize {
-    rows.iter()
-        .filter(|row| support::is_warning(support::pane_text(row).trim_start()))
-        .count()
+    rows.iter().filter(|row| starts_a_warning(row)).count()
+}
+
+/// Whether `row` starts a warning line, in the alert bar or after the status column of a pane.
+fn starts_a_warning(row: &str) -> bool {
+    support::is_warning(support::pane_text(row.trim_start()))
 }
 
 /// The count of rows that start a notice of the client. The system lines of a connect and a
@@ -3621,7 +3623,7 @@ async fn hide_the_main_output() {
     client
         .wait_rows("the refusal", |rows| {
             rows.iter()
-                .any(|row| support::is_warning(row.trim_start()) && row.contains("main"))
+                .any(|row| starts_a_warning(row) && row.contains("main"))
         })
         .await;
     // The alert bar shows the same line, so the check reads the pane after a dismiss.
@@ -3650,7 +3652,7 @@ async fn hide_the_only_output_of_the_notices() {
                 .collect();
             notices
                 .iter()
-                .rposition(|row| support::is_warning(row.trim_start()))
+                .rposition(|row| starts_a_warning(row))
                 .is_some_and(|last| packed(&notices[last..]).contains("notices"))
         })
         .await;
@@ -4421,7 +4423,7 @@ async fn the_leader_and_the_style_of_a_warning() {
         client
             .rows()
             .iter()
-            .any(|row| support::pane_text(row).starts_with(support::WARNING)
+            .any(|row| row.starts_with(&format!("▎{}", support::WARNING))
                 && row.contains("unknown command")),
         "{}",
         client.contents()
@@ -5856,7 +5858,7 @@ async fn hide_main_while_no_other_output_shows_the_notices() {
                 .filter(|row| !row.trim().is_empty())
                 .collect();
             main.iter()
-                .rposition(|row| support::is_warning(row.trim_start()))
+                .rposition(|row| starts_a_warning(row))
                 .is_some_and(|last| packed(&main[last..]).contains("notices"))
         })
         .await;
@@ -6297,7 +6299,7 @@ async fn start_arrange(client: &mut PtyClient) {
 /// Whether a warning line of `rows` names `keys.arrange`.
 fn warns_of_the_arrange_keys(rows: &[String]) -> bool {
     rows.iter()
-        .any(|row| support::is_warning(row.trim_start()) && row.contains("keys.arrange"))
+        .any(|row| starts_a_warning(row) && row.contains("keys.arrange"))
 }
 
 /// The table and the entries that leave arrange mode, which the warning names.
@@ -6352,7 +6354,7 @@ async fn one_key_is_enough() {
     )
     .await;
     // The client applied the configuration before its first frame. The test reads the screen
-    // now, because the frame of arrange mode covers the first column of a warning line.
+    // now, because the frame of arrange mode covers the status column of a warning line.
     assert!(
         !warns_of_the_arrange_keys(&client.rows()),
         "{}",
