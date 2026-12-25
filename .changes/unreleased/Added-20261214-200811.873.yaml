@@ -1,3 +1,3 @@
 kind: Added
-body: mu journal backup writes the journal of the server to a JSON Lines file through the API. mu journal restore puts a backup in the place of an empty journal, on a server that runs with mu server --wait-for-restore. The restored journal keeps its journal id, its numbers and its hashes.
+body: mu journal backup writes the journal of the server to a JSON Lines file through the API. mu journal restore puts a backup in the place of an empty journal, on a server that runs with `mu server --wait-for-restore`. The restored journal keeps its journal id, its numbers and its hashes.
 time: 2026-12-14T20:08:11.873575-05:00

@@ -19,6 +19,7 @@ import { Image } from 'astro:assets';
 import { Badge, Card, CardGrid, LinkCard } from '@astrojs/starlight/components';
 import Beat from '../../components/site/Beat.astro';
 import Clip from '../../components/site/Clip.astro';
+import Latest from '../../components/site/Latest.astro';
 import Shot from '../../components/site/Shot.astro';
 import door from '../../assets/brand/hero.png';
 import pairing from '../../assets/pictures/pairing-code.png';
@@ -105,6 +106,12 @@ import '../../styles/home.css';
 	<Shot slot="pic" src={pairing} alt="Two terminals side by side. On the left, mu pair shows a QR code, a link and a code of six digits. On the right, mu join shows the same code" />
 </Beat>
 
+<LinkCard
+	title="Take the tour"
+	description="Four recordings follow one evening: the server keeps your place, you arrange the panes, and you pair a second machine."
+	href="/tour/"
+/>
+
 ## What comes next
 
 The terminal client is the only client today. These apps are planned, and none of them has a date:
@@ -153,6 +160,12 @@ Then follow the start path:
 </CardGrid>
 
 <Image src={door} alt="A lit doorway in a stone arch, drawn as pixel art" class="site-door" />
+
+## The latest changes
+
+<Latest />
+
+[The changelog](/changelog/) lists each version.
 
 ## The state of the project
 

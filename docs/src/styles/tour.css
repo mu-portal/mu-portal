@@ -1,0 +1,9 @@
+/* The tour is wider than a page of text, so that a recording of two terminals stays readable.
+   A paragraph keeps the width of a page of text. */
+:root {
+	--sl-content-width: 60rem;
+}
+
+.sl-markdown-content > p {
+	max-width: 45rem;
+}

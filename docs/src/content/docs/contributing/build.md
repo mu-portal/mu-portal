@@ -155,6 +155,8 @@ The workflow `.github/workflows/games.yml` runs the same task on Linux. It runs 
 
 Renovate reads the `tests/` directories, so it updates the pins in the game images. If a test fixture holds a package manifest, add its path to `ignorePaths` in `renovate.json`.
 
+The pages of the part "Games" and the tables of the built-in types in [The configuration files](/guides/configuration/) repeat values of the types, results of their scripts and the list of what the live tests check. No command writes these texts. After a change to a built-in type, to one of its scripts or to the live tests, correct them by hand.
+
 ## What the tests cover
 
 The project tests what it owns: its code, its configuration and its requirements. A test does not prove that a tool works. For example, a test makes sure that the `lint` task turns each warning into an error. No test proves that Clippy finds a defect.
