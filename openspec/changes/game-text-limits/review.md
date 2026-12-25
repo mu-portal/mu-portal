@@ -1,9 +1,9 @@
 ---
-verdict: changes-requested
+verdict: approve
 phase: implementation
-reviewed_at: 2026-12-25T18:03:46+00:00
-head: 9042f6decacdd295c9330bc2019940c1e87d5ec9
-round: 4
+reviewed_at: 2026-12-25T18:09:59+00:00
+head: f55fa115c8a8e4ad969a009cff62d8fcde98a0a0
+round: 5
 next_id: 18
 lenses:
   spec-lint: not-applicable
@@ -19,8 +19,6 @@ lenses:
 
 | id | lens | severity | scope | claim | evidence | action | mark | judge | consequence |
 |---|---|---|---|---|---|---|---|---|---|
-| R-16 | verify | blocker | in-change | `a_notice_while_a_prompt_shows` does not read the line of the notice. `/nosuch` gives a warning, so the alert bar shows the same text over the top row of the pane, which is the only row of the notice here. The test reads that row with no dismiss. `draw_alert_bar` thus gives the expected text, also if the pane gets no line for the notice. No other test checks on the screen that the notice shows above the prompt. | crates/mu-tui/tests/app.rs:780 — "rows[rows.len() - 2].ends_with("unknown command /nosuch")," | Call `support::dismiss(&mut app)` after `run_command` in `a_notice_while_a_prompt_shows`, then compare all rows with `support::warning("unknown command /nosuch")` and `HP: 10>`. |  |  | false-test |
-| R-17 | verify | blocker | in-change | the requirement 'An unfinished line shows once' is PARTIAL: The code holds for the sentence and for each scenario. The scenario `A notice while a prompt shows` has no screen test that fails if the row of the notice is missing. `a_notice_while_a_prompt_shows` reads the alert bar, which covers that row and shows the same text (ver-1). The other six scenarios have tests that hold. | review > requirement — "An unfinished line shows once" | change the code or the test so that the requirement is met, or change the delta spec |  |  | unmet-requirement |
 
 ## Repeats
 
@@ -38,10 +36,11 @@ None.
 | 2 | plan | check | aa9906e46e0efd58d0cccecc2911bbbd438f1929 | f9106d5a072e293041042d9e6ba39fece0bd54e308197c55ae7d36f9f265942e | c9877556a324 | approve | 0 | 0 | 0 | 0 |  |
 | 3 | implementation | pass | 455a9b32a5ca1549162db3af169dad519d10d94a | df2d61a984a663e08c5f82a9a1436642afb3535d7434aafe021c182b62212027 | 9a208bc13c03 | changes-requested | 4 | 0 | 0 | 10 |  |
 | 4 | implementation | pass | 9042f6decacdd295c9330bc2019940c1e87d5ec9 | 8a5671844a8fa3af08af11716245ec3b40df3d46a51e73bc43553131ab04b016 | 0da23d7f62a1 | changes-requested | 2 | 0 | 0 | 4 |  |
+| 5 | implementation | retry | f55fa115c8a8e4ad969a009cff62d8fcde98a0a0 | 8a5671844a8fa3af08af11716245ec3b40df3d46a51e73bc43553131ab04b016 | 0da23d7f62a1 | approve | 0 | 0 | 0 | 2 |  |
 
 ## Judge
 
-judge: 2 questions, 0.000 USD
+judge: 0 questions, 0.000 USD
 
 ## Requirements
 
@@ -67,7 +66,7 @@ judge: 2 questions, 0.000 USD
 | The pane shows one unfinished line | MET | crates/mu-tui/src/pane.rs:198 — "if new.ends_unfinished {"; crates/mu-model/src/state/lines.rs:381 — "if kind.ends_unfinished() {"; crates/mu-tui/tests/app.rs:715 — "assert_eq!(rows(&mut app), ["abred"]);"; crates/mu-tui/tests/pane.rs:362 — "assert_eq!(shown.iter().rfind(\|row\| !row.is_empty()).unwrap(), "hello");"; crates/mu-tui/tests/pane.rs:389 — "assert_eq!(shown[3], "Password:");"; crates/mu-tui/tests/app.rs:746 — "assert_eq!(rows[1..], ["HP: 10>"]);" |  | 4 |
 | The search view has a status column | MET | crates/mu-tui/src/search_view.rs:1016 — ".and_then(\|found\| Status::of(found.sent, found.left_out)),"; crates/mu-tui/src/view.rs:645 — "draw_status(frame, (list.x, y), status, source_bar);"; crates/mu-tui/src/view.rs:656 — "frame.buffer_mut().set_style(whole, selected);"; crates/mu-tui/src/view.rs:311 — "view.wrap_to(area.width.saturating_sub(4), &model.caps.profile);"; crates/mu-model/src/state/search.rs:810 — "let text = clean(&plain(&event.text));"; crates/mu-model/src/state/search.rs:815 — "let places = query.and_then(\|query\| query.find(&text));"; crates/mu-tui/tests/search_view.rs:2544 — "[status_row("▎", "> look"), status_row(" ", "> look")]"; crates/mu-tui/tests/search_view.rs:2552 — "assert_eq!(status_rows(&mut app), [status_row("▎", "> ab")]);"; crates/mu-tui/tests/search_view.rs:2562 — "assert_eq!(bars, ["▎", "▎"], "{rows:?}");"; crates/mu-tui/tests/search_view.rs:2570 — "assert_eq!(status_rows(&mut app), [status_row("\\u{fffd}", "gold")]);"; crates/mu-tui/tests/search_view.rs:2580 — "assert_eq!(matched(&buffer, "gold coin")[5..], [true; 4]);"; crates/mu-tui/tests/search_view.rs:2592 — "assert!(cell.modifier.contains(Modifier::REVERSED), "{cell:?}");"; crates/mu-tui/tests/search_view.rs:2599 — "assert_eq!(status_rows(&mut app), [status_row(" ", text)]);"; crates/mu-tui/tests/search_view.rs:2609 — "status_row(" ", "replay starts")," |  | 4 |
 | Lines show their source | MET | crates/mu-tui/src/window.rs:119 — "LineKind::System \| LineKind::Notice(_) \| LineKind::Echo(_) => true,"; crates/mu-config/src/ansi.rs:45 — "if action == 'm' && intermediates.is_empty() && !ignore {"; crates/mu-tui/tests/app.rs:328 — "["🔌 connect aria ****", "You say, \\"hello\\""]"; crates/mu-tui/tests/app.rs:345 — ""hi there\\u{fffd}\\u{fffd}\\u{fffd}~\\u{a0}.","; crates/mu-tui/tests/app.rs:669 — "assert_eq!(rows(&mut app), ["before", "abc"]);"; crates/mu-tui/tests/status_column.rs:298 — "assert_eq!(rows(&mut app, "main"), [row(EMPTY, "🔌 connect aria ****")]);"; crates/mu-tui/tests/status_column.rs:259 — "[row(BAR, support::system("connected"))]" |  | 4 |
-| An unfinished line shows once | PARTIAL | crates/mu-tui/src/pane.rs:198 — "if new.ends_unfinished {"; crates/mu-model/src/server.rs:232 — "for pane in self.panes.drop_unfinished(&owner) {"; crates/mu-tui/tests/app.rs:783 — "assert_eq!(rows.last().unwrap(), "HP: 10>");"; crates/mu-tui/tests/app.rs:799 — "assert!(!rows.iter().any(\|row\| row == "HP: 10>"), "{rows:?}");"; crates/mu-cli/tests/client.rs:530 — "assert_eq!(shown, [" hello"], "{}", client.contents());" | The code holds for the sentence and for each scenario. The scenario `A notice while a prompt shows` has no screen test that fails if the row of the notice is missing. `a_notice_while_a_prompt_shows` reads the alert bar, which covers that row and shows the same text (ver-1). The other six scenarios have tests that hold. | 4 |
+| An unfinished line shows once | MET | crates/mu-model/src/state/lines.rs:381 — "if kind.ends_unfinished() {"; crates/mu-model/src/key.rs:75 — "Self::System \| Self::Notice(_) \| Self::Echo(Sender::System) => false,"; crates/mu-model/src/server.rs:232 — "for pane in self.panes.drop_unfinished(&owner) {"; crates/mu-model/src/server.rs:256 — "&mut self.session.at(index).style(),"; crates/mu-tui/src/pane.rs:198 — "if new.ends_unfinished {"; crates/mu-tui/src/pane.rs:964 — "let y = area.y + full.height;"; crates/mu-tui/tests/app.rs:779 — "support::dismiss(&mut app);"; crates/mu-tui/tests/app.rs:782 — "assert_eq!(rows[rows.len() - 2..], [notice.as_str(), "HP: 10>"]);"; crates/mu-tui/tests/app.rs:798 — "assert!(!rows.iter().any(\|row\| row == "HP: 10>"), "{rows:?}");"; crates/mu-tui/tests/app.rs:707 — "assert_eq!(screen(&mut app)[19], "Name:");"; crates/mu-tui/tests/app.rs:715 — "assert_eq!(rows(&mut app), ["abred"]);"; crates/mu-tui/tests/app.rs:728 — "assert_eq!(looks(&cells_of(&mut app, "plain")), plain(5));"; crates/mu-tui/tests/app.rs:806 — "assert_eq!(rows(&mut app), ["a", "next"]);"; crates/mu-tui/tests/pane.rs:389 — "assert_eq!(shown[3], "Password:");"; crates/mu-cli/tests/client.rs:530 — "assert_eq!(shown, [" hello"], "{}", client.contents());" |  | 5 |
 | The client measures character widths at startup | MET | crates/mu-tui/src/probe.rs:61 — "let mut out = String::from("\\x1b[?2027$p\\x1b[?2027h\\x1b[H");"; crates/mu-tui/src/probe.rs:501 — "outcome.profile = Profile::learn(&measured);"; crates/mu-tui/src/view.rs:1132 — "x: area.x.saturating_add(1),"; crates/mu-cli/tests/client.rs:429 — "x_at(&client, 9).await;"; crates/mu-cli/tests/client.rs:439 — "x_at(&client, 3).await;"; crates/mu-cli/tests/client.rs:471 — "editor_rows(rows, 1) == ["z"]" |  | 4 |
 
 ## Coverage matrix
@@ -172,16 +171,16 @@ judge: 2 questions, 0.000 USD
 | Colors | crates/mu-tui/tests/app.rs: colors | covered | pass | 4 |
 | Other escape sequences | crates/mu-tui/tests/app.rs: other_escape_sequences | covered | pass | 4 |
 | A line of the game that copies a system line | crates/mu-tui/tests/status_column.rs: a_game_copies_a_system_line | covered | pass | 4 |
-| A line in two reads | crates/mu-cli/tests/client.rs: line_in_two_reads | covered | pass | 4 |
-| A prompt with no line end | crates/mu-tui/tests/app.rs: prompt_with_no_line_end | covered | pass | 4 |
-| A read that ends inside an escape sequence | crates/mu-tui/tests/app.rs: read_ends_inside_an_escape | covered | pass | 4 |
-| A prompt does not carry its style | crates/mu-tui/tests/app.rs: prompt_does_not_carry_its_style | covered | pass | 4 |
-| An open OSC | crates/mu-tui/tests/app.rs: open_osc | covered | pass | 4 |
-| A notice while a prompt shows | crates/mu-tui/tests/app.rs: a_notice_while_a_prompt_shows | partial | pass | 4 |
-| A disconnect while a prompt shows | crates/mu-tui/tests/app.rs: a_disconnect_while_a_prompt_shows | covered | pass | 4 |
 | A terminal that adds code point widths | crates/mu-cli/tests/client.rs: probe_adds_code_point_widths | covered | pass | 4 |
 | A terminal that does not answer | crates/mu-cli/tests/client.rs: probe_with_no_answer | covered | pass | 4 |
 | A late answer | crates/mu-cli/tests/client.rs: late_answer | covered | pass | 4 |
+| A line in two reads | crates/mu-cli/tests/client.rs: line_in_two_reads | covered | pass | 5 |
+| A prompt with no line end | crates/mu-tui/tests/app.rs: prompt_with_no_line_end | covered | pass | 5 |
+| A read that ends inside an escape sequence | crates/mu-tui/tests/app.rs: read_ends_inside_an_escape | covered | pass | 5 |
+| A prompt does not carry its style | crates/mu-tui/tests/app.rs: prompt_does_not_carry_its_style | covered | pass | 5 |
+| An open OSC | crates/mu-tui/tests/app.rs: open_osc | covered | pass | 5 |
+| A notice while a prompt shows | crates/mu-tui/tests/app.rs: a_notice_while_a_prompt_shows | covered | pass | 5 |
+| A disconnect while a prompt shows | crates/mu-tui/tests/app.rs: a_disconnect_while_a_prompt_shows | covered | pass | 5 |
 
 ### Not run
 
@@ -189,122 +188,122 @@ None.
 
 ## Verification runs
 
-- exit 0: `cargo nextest run -p mu-model --lib --locked` (round 4)
-- exit 0: `cargo nextest run -p mu-model --locked` (round 4)
-- exit 0: `cargo nextest run -p mu-config -p mu-server -p mu-cli --locked -E 'test(/game_blink|field_path|defaults|layer/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(/blink/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --locked` (round 4)
-- exit 0: `cargo nextest run -p mu-config -p mu-cli --locked -E 'test(/theme|source_bar|built/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked` (round 4)
-- exit 0: `ls .changes/unreleased` (round 4)
-- exit 0: `mise run check` (round 4)
-- exit 0: `mise run docs:check` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=late_answer)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=line_in_two_reads)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=probe_adds_code_point_widths)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=probe_with_no_answer)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=a_bad_game_blink_value)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=a_device_sets_game_blink)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=a_file_that_cannot_be_read)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=a_layout_table)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=a_server_table)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=a_world_layouts_table)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=an_unknown_field)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=an_unknown_field_of_tabs)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=not_toml)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=the_default_of_game_blink)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=the_source_bar_shows_with_its_source)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=the_three_new_fields)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --lib --locked -E 'test(/::more_than_65536_styles$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --lib --locked -E 'test(/::more_than_65536_styles_in_one_chunk$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --lib --locked -E 'test(/::the_first_line_of_a_chunk_has_its_styles$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --lib --locked -E 'test(/::the_styles_of_a_line_stay_after_a_freed_chunk$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --test hidden --locked -E 'test(=a_direction_character_goes)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --test hidden --locked -E 'test(=a_hidden_character_inside_a_flag)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --test hidden --locked -E 'test(=a_line_of_a_search)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --test hidden --locked -E 'test(=a_line_of_only_hidden_characters)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --test hidden --locked -E 'test(=a_line_with_none_says_no)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --test hidden --locked -E 'test(=a_notice_and_a_line_of_the_system_say_no)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --test hidden --locked -E 'test(=a_prompt_of_only_hidden_characters_keeps_the_unfinished_line)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --test hidden --locked -E 'test(=a_prompt_with_a_hidden_character)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --test hidden --locked -E 'test(=a_quote_of_the_line)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --test hidden --locked -E 'test(=a_sent_line_says_no)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --test hidden --locked -E 'test(=another_flag_loses_its_tags)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --test hidden --locked -E 'test(=each_direction_character_goes)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --test hidden --locked -E 'test(=hidden_tags_go)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --test hidden --locked -E 'test(=the_line_says_that_a_character_was_left_out)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --test hidden --locked -E 'test(=the_other_format_characters_stay)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --test hidden --locked -E 'test(=the_style_after_a_hidden_character)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --test hidden --locked -E 'test(=the_three_flags_stay)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --test lines --locked -E 'test(=a_change_of_blink_between_two_lines)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --test lines --locked -E 'test(=a_game_color_is_a_run)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --test lines --locked -E 'test(=a_line_names_its_owner)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --test lines --locked -E 'test(=a_notice_has_its_kind)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --test lines --locked -E 'test(=a_prompt_is_the_unfinished_line)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --test lines --locked -E 'test(=blink_is_off)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --test lines --locked -E 'test(=blink_is_on)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --test lines --locked -E 'test(=the_next_line_removes_the_prompt)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --test pictures --locked -E 'test(=a_url_with_a_hidden_character)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --test unfinished --locked -E 'test(=a_change_with_a_game_line_and_a_line_of_the_system)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --test unfinished --locked -E 'test(=a_change_with_only_a_notice)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --test unfinished --locked -E 'test(=a_connect_ends_it)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --test unfinished --locked -E 'test(=a_disconnect_ends_it_in_each_pane)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --test unfinished --locked -E 'test(=a_disconnect_of_another_world_keeps_it)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --test unfinished --locked -E 'test(=a_line_of_a_script_ends_it)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --test unfinished --locked -E 'test(=a_line_of_the_system_keeps_it)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --test unfinished --locked -E 'test(=a_notice_keeps_it)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --test unfinished --locked -E 'test(=an_anti_idle_line_keeps_it)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --test unfinished --locked -E 'test(=the_echo_in_another_pane_keeps_it)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --test unfinished --locked -E 'test(=the_echo_in_the_same_pane_ends_it)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --test unseen --locked -E 'test(=a_prompt_of_only_hidden_characters_does_not_mark)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_disconnect_while_a_prompt_shows)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_login_while_a_prompt_shows)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_notice_while_a_prompt_shows)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_reload_of_game_blink_acts_on_new_lines)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=colors)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=control_characters_are_replaced)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=game_text_blinks_with_the_setting)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=game_text_does_not_blink)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=line_prefixes)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=open_osc)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=other_escape_sequences)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=prompt_does_not_carry_its_style)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=prompt_with_no_line_end)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=read_ends_inside_an_escape)'` (round 4)
 - exit 0: `cargo nextest run -p mu-tui --test pane --locked -E 'test(=unfinished_line_replaced_by_line)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test pane --locked -E 'test(=unfinished_line_replaced_by_unfinished_line)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=a_line_of_76_letters_takes_one_row)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=a_line_with_a_hidden_character_has_the_sign)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=a_selected_sent_line_keeps_the_bar)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=a_sent_line_and_a_copy_of_it)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=a_sent_line_of_two_rows_has_the_bar)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=a_sent_line_with_a_color_code)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=the_header_and_the_footer_have_no_bar)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=the_matches_of_a_line_with_a_hidden_character)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test status_column --locked -E 'test(=a_control_character_gives_no_sign)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test status_column --locked -E 'test(=a_drag_from_the_column)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test status_column --locked -E 'test(=a_drag_from_the_column_of_the_second_row)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test status_column --locked -E 'test(=a_drag_to_the_column)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test status_column --locked -E 'test(=a_game_background_stays_out)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test status_column --locked -E 'test(=a_game_copies_a_system_line)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test status_column --locked -E 'test(=a_game_copies_an_echo)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test status_column --locked -E 'test(=a_game_draws_the_bar)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test status_column --locked -E 'test(=a_hidden_character_gives_the_sign)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test status_column --locked -E 'test(=a_layer_sets_the_source_bar)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test status_column --locked -E 'test(=a_line_of_80_letters_takes_two_rows)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test status_column --locked -E 'test(=a_pane_of_all_worlds)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test status_column --locked -E 'test(=a_picture_starts_in_the_second_column)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test status_column --locked -E 'test(=a_press_on_the_column_of_a_prompt)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test status_column --locked -E 'test(=a_prompt_has_no_bar)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test status_column --locked -E 'test(=a_prompt_with_a_hidden_character_has_the_sign)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test status_column --locked -E 'test(=a_system_line_has_the_bar)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test status_column --locked -E 'test(=an_echo_and_an_anti_idle_line_have_the_bar)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test status_column --locked -E 'test(=each_row_of_a_notice_has_the_bar)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test status_column --locked -E 'test(=each_row_of_the_line_has_the_sign)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test status_column --locked -E 'test(=the_bar_with_wide_ambiguous_characters)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test status_column --locked -E 'test(=the_built_in_color)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test status_column --locked -E 'test(=two_panes_next_to_each_other)'` (round 4)
+- exit 0: `cargo nextest run -p mu-model --lib --locked` (round 5)
+- exit 0: `cargo nextest run -p mu-model --locked` (round 5)
+- exit 0: `cargo nextest run -p mu-config -p mu-server -p mu-cli --locked -E 'test(/game_blink|field_path|defaults|layer/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(/blink/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --locked` (round 5)
+- exit 0: `cargo nextest run -p mu-config -p mu-cli --locked -E 'test(/theme|source_bar|built/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked` (round 5)
+- exit 0: `ls .changes/unreleased` (round 5)
+- exit 0: `mise run check` (round 5)
+- exit 0: `mise run docs:check` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=late_answer)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=line_in_two_reads)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=probe_adds_code_point_widths)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=probe_with_no_answer)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=a_bad_game_blink_value)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=a_device_sets_game_blink)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=a_file_that_cannot_be_read)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=a_layout_table)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=a_server_table)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=a_world_layouts_table)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=an_unknown_field)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=an_unknown_field_of_tabs)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=not_toml)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=the_default_of_game_blink)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=the_source_bar_shows_with_its_source)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=the_three_new_fields)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --lib --locked -E 'test(/::more_than_65536_styles$/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --lib --locked -E 'test(/::more_than_65536_styles_in_one_chunk$/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --lib --locked -E 'test(/::the_first_line_of_a_chunk_has_its_styles$/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --lib --locked -E 'test(/::the_styles_of_a_line_stay_after_a_freed_chunk$/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test hidden --locked -E 'test(=a_direction_character_goes)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test hidden --locked -E 'test(=a_hidden_character_inside_a_flag)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test hidden --locked -E 'test(=a_line_of_a_search)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test hidden --locked -E 'test(=a_line_of_only_hidden_characters)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test hidden --locked -E 'test(=a_line_with_none_says_no)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test hidden --locked -E 'test(=a_notice_and_a_line_of_the_system_say_no)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test hidden --locked -E 'test(=a_prompt_of_only_hidden_characters_keeps_the_unfinished_line)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test hidden --locked -E 'test(=a_prompt_with_a_hidden_character)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test hidden --locked -E 'test(=a_quote_of_the_line)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test hidden --locked -E 'test(=a_sent_line_says_no)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test hidden --locked -E 'test(=another_flag_loses_its_tags)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test hidden --locked -E 'test(=each_direction_character_goes)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test hidden --locked -E 'test(=hidden_tags_go)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test hidden --locked -E 'test(=the_line_says_that_a_character_was_left_out)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test hidden --locked -E 'test(=the_other_format_characters_stay)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test hidden --locked -E 'test(=the_style_after_a_hidden_character)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test hidden --locked -E 'test(=the_three_flags_stay)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test lines --locked -E 'test(=a_change_of_blink_between_two_lines)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test lines --locked -E 'test(=a_game_color_is_a_run)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test lines --locked -E 'test(=a_line_names_its_owner)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test lines --locked -E 'test(=a_notice_has_its_kind)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test lines --locked -E 'test(=a_prompt_is_the_unfinished_line)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test lines --locked -E 'test(=blink_is_off)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test lines --locked -E 'test(=blink_is_on)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test lines --locked -E 'test(=the_next_line_removes_the_prompt)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test pictures --locked -E 'test(=a_url_with_a_hidden_character)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test unfinished --locked -E 'test(=a_change_with_a_game_line_and_a_line_of_the_system)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test unfinished --locked -E 'test(=a_change_with_only_a_notice)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test unfinished --locked -E 'test(=a_connect_ends_it)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test unfinished --locked -E 'test(=a_disconnect_ends_it_in_each_pane)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test unfinished --locked -E 'test(=a_disconnect_of_another_world_keeps_it)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test unfinished --locked -E 'test(=a_line_of_a_script_ends_it)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test unfinished --locked -E 'test(=a_line_of_the_system_keeps_it)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test unfinished --locked -E 'test(=a_notice_keeps_it)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test unfinished --locked -E 'test(=an_anti_idle_line_keeps_it)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test unfinished --locked -E 'test(=the_echo_in_another_pane_keeps_it)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test unfinished --locked -E 'test(=the_echo_in_the_same_pane_ends_it)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test unseen --locked -E 'test(=a_prompt_of_only_hidden_characters_does_not_mark)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_disconnect_while_a_prompt_shows)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_login_while_a_prompt_shows)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_notice_while_a_prompt_shows)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_reload_of_game_blink_acts_on_new_lines)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=colors)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=control_characters_are_replaced)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=game_text_blinks_with_the_setting)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=game_text_does_not_blink)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=line_prefixes)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=open_osc)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=other_escape_sequences)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=prompt_does_not_carry_its_style)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=prompt_with_no_line_end)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=read_ends_inside_an_escape)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test pane --locked -E 'test(=unfinished_line_replaced_by_unfinished_line)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=a_line_of_76_letters_takes_one_row)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=a_line_with_a_hidden_character_has_the_sign)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=a_selected_sent_line_keeps_the_bar)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=a_sent_line_and_a_copy_of_it)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=a_sent_line_of_two_rows_has_the_bar)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=a_sent_line_with_a_color_code)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=the_header_and_the_footer_have_no_bar)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=the_matches_of_a_line_with_a_hidden_character)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test status_column --locked -E 'test(=a_control_character_gives_no_sign)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test status_column --locked -E 'test(=a_drag_from_the_column)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test status_column --locked -E 'test(=a_drag_from_the_column_of_the_second_row)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test status_column --locked -E 'test(=a_drag_to_the_column)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test status_column --locked -E 'test(=a_game_background_stays_out)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test status_column --locked -E 'test(=a_game_copies_a_system_line)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test status_column --locked -E 'test(=a_game_copies_an_echo)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test status_column --locked -E 'test(=a_game_draws_the_bar)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test status_column --locked -E 'test(=a_hidden_character_gives_the_sign)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test status_column --locked -E 'test(=a_layer_sets_the_source_bar)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test status_column --locked -E 'test(=a_line_of_80_letters_takes_two_rows)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test status_column --locked -E 'test(=a_pane_of_all_worlds)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test status_column --locked -E 'test(=a_picture_starts_in_the_second_column)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test status_column --locked -E 'test(=a_press_on_the_column_of_a_prompt)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test status_column --locked -E 'test(=a_prompt_has_no_bar)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test status_column --locked -E 'test(=a_prompt_with_a_hidden_character_has_the_sign)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test status_column --locked -E 'test(=a_system_line_has_the_bar)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test status_column --locked -E 'test(=an_echo_and_an_anti_idle_line_have_the_bar)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test status_column --locked -E 'test(=each_row_of_a_notice_has_the_bar)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test status_column --locked -E 'test(=each_row_of_the_line_has_the_sign)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test status_column --locked -E 'test(=the_bar_with_wide_ambiguous_characters)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test status_column --locked -E 'test(=the_built_in_color)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test status_column --locked -E 'test(=two_panes_next_to_each_other)'` (round 5)
 
 ## Dropped
 
@@ -312,25 +311,8 @@ None.
 
 ## Lens notes
 
-- verify: Each read check of tasks.md (tasks 1.1, 2.4, 3.4, 4.2, 5.4 and 6.2) holds at head. Task 1.1 was judged against the known content of the two Unicode sources, because this agent has no network access.
-- verify: a_bad_game_blink_value also passes on a mu with no field game-blink, because the check of unknown fields then names the same file and field. It fails if the present field accepts a string, so it proves its scenario.
-- verify: The scenario 'A reload' is proved in parts: the client tests apply the new configuration directly, and a_reload_applies_a_client_layer proves with the field echo that a reload serves a changed layer.
-- verify: This batch compared D3 and D4 with the code, and both hold. The other decisions belong to the requirements of the other batches.
-- verify: The text of an image line keeps a hidden character of its URL. The sentence of the first requirement has no exception for it, but the requirement about the picture URL, D2 and I1 state the exception, so this lowers no grade.
-- verify: A sent line of a search loses its hidden characters and says no in left_out. This reads a sent line as an echo, which the requirement says always says no, and the search view then shows the source bar.
-- verify: The tests of the styles run on LineStore with 65537 lines, 4096 lines of 17 letters and 4097 red lines, not with the counts of the scenarios. Each count passes the limit or the chunk border that its scenario is about.
-- verify: This batch read D1 to D6, D8 and D10 in the code of the core, and the parts of the terminal client that take ends_unfinished and the picture URL. The status column of D7 belongs to the requirements of other batches.
-- verify: The new and changed tests of mu-model that this batch read call the core directly, so they rely on no wait.
-- verify: Batch 3 graded only its two requirements. The read checks of tasks.md belong to batch 1.
-- verify: The clause on blink of the second requirement has no scenario of its own there. blink_is_off and blink_is_on in crates/mu-model/tests/lines.rs prove it, and both runs passed.
-- verify: No test asserts the color of the glyphs in the search view. No scenario of this requirement asks for it, and the code uses the same part and the same function there (crates/mu-tui/src/view.rs:645).
-- verify: a_layer_sets_the_source_bar gives the value through the reply of the server, not through a file. The layer and the reply both go through Theme::from_table, so the part is accepted or refused in both.
-- verify: R-11 and R-14: the scenario `A terminal with wide glyphs` now states the one-column shift that D7 accepts, and the code and the test agree with it.
-- verify: R-12 and R-15: `a_press_on_the_column_of_a_prompt` now presses the last row of the pane, and it checks that this row shows the prompt.
-- verify: Batch 5 read D5 and D7 for its five requirements only. The read checks of tasks.md belong to batch 1.
-- verify: The multi-row sign of a game line has no test of its own in the search view, and no scenario asks for one. shown_rows gives the status of the line to each of its rows, and the test of the sent line of two rows runs that code.
-- verify: In a pane with few lines, the lines start at the top and the prompt is on the last row, so empty rows are between them. The specs count only rows with text in `the row above it` and `the last row shows`, as the older scenarios of output-pane do. The grade follows that reading.
-- verify: The waits of the changed pseudo-terminal tests hold. The helper shows a synchronized update only at its end, so `line_in_two_reads` cannot read half a frame.
+- verify: R-16 is gone: the test dismisses the alert bar before it reads the rows, so without the line of the notice only the prompt row is left and the test fails.
+- verify: R-17 is gone with R-16: each of the seven scenarios of the requirement now has a test that fails without its behavior.
 
 ## Ledger
 
@@ -350,8 +332,8 @@ None.
 | R-12 | 3 | 4 | blocker | in-change | false-test | ["path","crates/mu-tui/tests/status_column.rs",409] | resolved | resolved in round 4 from fixed ca22ec20cddd97f036a6fd60d841460e7d1fbd8b | 3 |  |  | `a_press_on_the_column_of_a_prompt` does not press the row of the prompt. It presses row 3 of the screen, directly below the line `hello`. The pane draws a prompt on its last row, which is row 19 in this layout. Row 3 is empty, so `PaneState::position` gives none because no drawn row has that y. The test passes also if the status column of a prompt starts a selection. |
 | R-14 | 3 | 4 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"Each output pane has a status column"] | resolved | resolved in round 4 from fixed e3be520d38181ac267b6a62ef652656d2c8e999b | 3 |  |  | the requirement 'Each output pane has a status column' is PARTIAL: The scenario `A terminal with wide glyphs` says "the text starts in the second column". Input with the wrong result: a notice on a terminal that draws U+258E two cells wide. The client writes the glyph and then the text with no cursor move, so the text starts in the third column (ver-1). The test reads only the buffer. The other three scenarios hold and have tests. |
 | R-15 | 3 | 4 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"A cell of the status column maps to the start of its row"] | resolved | resolved in round 4 from fixed ca22ec20cddd97f036a6fd60d841460e7d1fbd8b | 3 |  |  | the requirement 'A cell of the status column maps to the start of its row' is PARTIAL: The code holds for each scenario. The scenario `The status column of a prompt` has no test that fails without its behavior: its test presses the empty row 3, and the prompt is on row 19 (ver-2). The other three scenarios have tests. |
-| R-16 | 4 | 4 | blocker | in-change | false-test | ["path","crates/mu-tui/tests/app.rs",780] | fixed | 48fcb74db99f59890676d39118a118782f9752ca | 4 |  |  | `a_notice_while_a_prompt_shows` does not read the line of the notice. `/nosuch` gives a warning, so the alert bar shows the same text over the top row of the pane, which is the only row of the notice here. The test reads that row with no dismiss. `draw_alert_bar` thus gives the expected text, also if the pane gets no line for the notice. No other test checks on the screen that the notice shows above the prompt. |
-| R-17 | 4 | 4 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"An unfinished line shows once"] | fixed | 48fcb74db99f59890676d39118a118782f9752ca | 4 |  |  | the requirement 'An unfinished line shows once' is PARTIAL: The code holds for the sentence and for each scenario. The scenario `A notice while a prompt shows` has no screen test that fails if the row of the notice is missing. `a_notice_while_a_prompt_shows` reads the alert bar, which covers that row and shows the same text (ver-1). The other six scenarios have tests that hold. |
+| R-16 | 4 | 5 | blocker | in-change | false-test | ["path","crates/mu-tui/tests/app.rs",780] | resolved | resolved in round 5 from fixed 48fcb74db99f59890676d39118a118782f9752ca | 4 |  |  | `a_notice_while_a_prompt_shows` does not read the line of the notice. `/nosuch` gives a warning, so the alert bar shows the same text over the top row of the pane, which is the only row of the notice here. The test reads that row with no dismiss. `draw_alert_bar` thus gives the expected text, also if the pane gets no line for the notice. No other test checks on the screen that the notice shows above the prompt. |
+| R-17 | 4 | 5 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"An unfinished line shows once"] | resolved | resolved in round 5 from fixed 48fcb74db99f59890676d39118a118782f9752ca | 4 |  |  | the requirement 'An unfinished line shows once' is PARTIAL: The code holds for the sentence and for each scenario. The scenario `A notice while a prompt shows` has no screen test that fails if the row of the notice is missing. `a_notice_while_a_prompt_shows` reads the alert bar, which covers that row and shows the same text (ver-1). The other six scenarios have tests that hold. |
 
 ## Reviewed files
 
@@ -409,7 +391,7 @@ None.
 | crates/mu-tui/src/search_view.rs | f268f270046625b1ddc068ef68cdd679cde3383c | sha256:6ff0914acc25238f1b442f834d50dd854b7b2cdf5bfc160c393d491e89fde808 |
 | crates/mu-tui/src/view.rs | 46d6646a36278623c887a319190c67605fa76a8a | sha256:4269059b614e2088f9304f1613f03068772ce4cd1d2d047457076347b8d99c3f |
 | crates/mu-tui/src/window.rs | b5446426e72f239fee1773abd3a4b3614479d638 | sha256:95a320ad256361488f0feb569c1283602f4c200f1a7645356508a527e95051f7 |
-| crates/mu-tui/tests/app.rs | 06dc92ef4ff4db7c1bbd0d613ab1e027963bf710 | sha256:64e25b44e9cdf0f69fd39e66919bb7a35296404478cbbd63c54ca9172520b2af |
+| crates/mu-tui/tests/app.rs | 5157ff8f02d6b963525f2706008d752192592f83 | sha256:d5ac0ff2a5a148dedbc7b39bf07d80b95a856d175806f1c4067d8b5ab3d51865 |
 | crates/mu-tui/tests/arrange.rs | 94a4c1f66226ef96ae8104bda7d8bf7bee1c2d03 | sha256:8170ca4dfdd44f0ff94c0d5315bc7648673e00757016db8a80ea85ae15542460 |
 | crates/mu-tui/tests/pane.rs | 0eedc47b5538122dce167861faf690f319dc1519 | sha256:2061cf70345bfa563475fb9697922fac6244ef019a0653fe208c28da7158ee58 |
 | crates/mu-tui/tests/pictures.rs | 9829f1213faec73b557164fb75222e09c85ed987 | sha256:bf224bf1e4c0dc9191c9756a0bd7e7c361b34da08c81bf366fb66ed3079d714a |
