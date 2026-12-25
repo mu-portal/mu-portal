@@ -64,7 +64,7 @@ A finding is in a review thread or in the text of the review, so read both. In C
 
 The owner agrees in advance to the push of a fix for a confirmed finding of CodeRabbit, on a pull request with the label. So an agent does not ask before that push, also when `pr-watch` started the triage. This covers only findings from the account of CodeRabbit. If a comment comes from anyone else, ask the owner before you push a fix for it. On a pull request from a fork, ask before each push.
 
-The rules of `main` need a resolved state for each thread. They do not need an approval, but a change request from CodeRabbit can still block the merge. CodeRabbit requests changes for a finding of the severity Major or Critical. It approves after it reviewed the fix and you resolved the threads, so expect a second review.
+The rules of `main` need a resolved state for each thread. A pull request of the owner needs no approval, but a change request from CodeRabbit can still block the merge. CodeRabbit requests changes for a finding of the severity Major or Critical. It approves after it reviewed the fix and you resolved the threads, so expect a second review.
 
 ## At the limit
 
