@@ -7,6 +7,8 @@ sidebar:
 
 The file `CHANGELOG.md` in the root lists what changed in each version. [Changie](https://changie.dev) builds it from the files in `.changes/`. Do not edit `CHANGELOG.md` by hand. `mise install` gets Changie.
 
+The site shows the file on the page [Changelog](/changelog/), and the landing page shows its newest version. The build of the site reads the file, so a new version needs no change to a page.
+
 ## Add a change note
 
 A change note is a small file that tells a user of `mu` about one change. If your pull request has a change that a user can see, add a note:
@@ -22,6 +24,10 @@ changie new --interactive=false --kind Fixed --body "The client keeps the input 
 ```
 
 The kinds are `Added`, `Changed`, `Deprecated`, `Removed`, `Fixed` and `Security`. In the body, say what the user sees, not how the code does it.
+
+The body is Markdown, and the site shows it on the page [Changelog](/changelog/). So put each flag, each placeholder and each pattern in backticks, such as `--apply`, `<file>` and `alpha/*`. Without the backticks, Markdown changes `--` to a dash, reads `<file>` as an HTML tag that no browser shows, and reads `*` as a mark of emphasis. Write no HTML in a body.
+
+No task checks the body for these forms, and the link check of the site does not read a note. So the reviewer reads the body as Markdown and opens each link in it.
 
 ## Work that needs no note
 

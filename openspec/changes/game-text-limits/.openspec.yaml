@@ -1,0 +1,3 @@
+schema: spec-driven-reviewed
+created: 2026-12-24
+goal: "Write and review the plan for issue #344 of mu-portal, \"Terminal client: what game text may do on the screen\". Today text from a game reaches the screen with few limits. A game can make a line look like a player line or a system line, change the order of a row with bidi characters, make text blink, or fill the style table of a pane. Issue #344 is the parent of six issues, and one change decides them together, because the decisions affect each other."
