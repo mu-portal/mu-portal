@@ -1016,3 +1016,185 @@ fn caps_come_from_the_outcome() {
     let caps = Caps::from(&outcome);
     assert_eq!((caps.profile, caps.graphics), (profile, true));
 }
+
+/// A pane of the lines `1` to `10`, drawn at `width` by `height`, then scrolled back by `rows`.
+fn scrolled(width: u16, height: u16, rows: i32) -> PaneState {
+    let mut pane = pane_with(numbers(1..=10));
+    render(&mut pane, width, height);
+    pane.scroll_rows(-rows);
+    pane
+}
+
+/// The mark of a line that came after the pane left its bottom.
+const MARK: &str = "↓";
+
+#[test]
+fn a_new_line_below_a_scrolled_pane() {
+    let mut pane = scrolled(20, 3, 4);
+    render(&mut pane, 20, 3);
+    pane.push("11");
+    let buf = render(&mut pane, 20, 3);
+    assert_eq!(rows(&buf), ["4", "5", "6"]);
+    assert_eq!(last_column(&buf)[2], MARK);
+    // The style of the part `scroll-unseen`, in the 256 colors of a terminal with no `COLORTERM`.
+    let gold = anstyle_lossy::rgb_to_xterm(anstyle::RgbColor(0xe5, 0xc0, 0x7b)).index();
+    let cell = &buf[(19, 2)];
+    assert_eq!(
+        (cell.fg, cell.modifier),
+        (Color::Indexed(gold), ratatui::style::Modifier::BOLD)
+    );
+}
+
+#[test]
+fn a_scroll_with_no_new_line() {
+    let mut pane = scrolled(20, 3, 1);
+    let buf = render(&mut pane, 20, 3);
+    assert!(has_bar(&buf) && !last_column(&buf).contains(&MARK));
+}
+
+#[test]
+fn forward_but_not_to_the_bottom() {
+    let mut pane = scrolled(20, 3, 4);
+    pane.push("11");
+    render(&mut pane, 20, 3);
+    pane.scroll_rows(1);
+    let buf = render(&mut pane, 20, 3);
+    assert_eq!(rows(&buf), ["5", "6", "7"]);
+    assert_eq!(last_column(&buf)[2], MARK);
+}
+
+#[test]
+fn the_mark_goes_at_the_bottom() {
+    let mut pane = scrolled(20, 3, 4);
+    pane.push("11");
+    assert_eq!(last_column(&render(&mut pane, 20, 3))[2], MARK);
+    pane.to_bottom();
+    render(&mut pane, 20, 3);
+    pane.scroll_rows(-1);
+    let buf = render(&mut pane, 20, 3);
+    assert_eq!(rows(&buf), ["8", "9", "10"]);
+    assert!(!last_column(&buf).contains(&MARK));
+}
+
+#[test]
+fn an_unfinished_line_gives_no_mark() {
+    let mut pane = scrolled(20, 3, 4);
+    pane.set_unfinished(Some(&"Name: ".into()));
+    let buf = render(&mut pane, 20, 3);
+    assert_eq!(rows(&buf)[2], "Name:");
+    assert!(!last_column(&buf).contains(&MARK));
+}
+
+#[test]
+fn the_mark_above_an_unfinished_line() {
+    let mut pane = scrolled(20, 4, 4);
+    pane.push("11");
+    pane.set_unfinished(Some(&"Name: ".into()));
+    let buf = render(&mut pane, 20, 4);
+    assert_eq!(rows(&buf)[3], "Name:");
+    assert_eq!(last_column(&buf)[2..], [MARK, " "]);
+}
+
+#[test]
+fn a_scroll_bar_of_one_row() {
+    let mut pane = scrolled(20, 1, 4);
+    pane.push("11");
+    let buf = render(&mut pane, 20, 1);
+    assert_eq!(last_column(&buf), [BAR[0]]);
+}
+
+/// Draws `pane` in `height` rows below a row of `title`, or at the row 0 with no such row, and
+/// gives the rows of the screen.
+fn below_title(pane: &mut PaneState, height: u16, title: bool) -> Vec<String> {
+    let top = u16::from(title);
+    let mut buf = Buffer::empty(Rect::new(0, 0, 20, height + top));
+    if title {
+        buf.set_string(0, 0, "title", Style::default());
+    }
+    OutputPane.render(Rect::new(0, top, 20, height), &mut buf, pane);
+    (0..buf.area.height)
+        .map(|y| (0..20).map(|x| buf[(x, y)].symbol()).collect::<String>())
+        .map(|row| row.trim_end().to_owned())
+        .collect()
+}
+
+#[test]
+fn a_pane_with_room_for_the_unfinished_line_only() {
+    let mut pane = scrolled(20, 1, 4);
+    pane.push("11");
+    pane.set_unfinished(Some(&"Name: ".into()));
+    assert_eq!(below_title(&mut pane, 1, true), ["title", "Name:"]);
+}
+
+#[test]
+fn the_mark_stays_in_the_scroll_bar() {
+    for height in 0..=2 {
+        for unfinished in [false, true] {
+            for title in [false, true] {
+                let mut pane = scrolled(20, 2, 4);
+                pane.push("11");
+                if unfinished {
+                    pane.set_unfinished(Some(&"Name: ".into()));
+                }
+                let screen = below_title(&mut pane, height, title);
+                let marks: Vec<usize> = (0..screen.len())
+                    .filter(|row| screen[*row].contains(MARK))
+                    .collect();
+                // Only the pane of two rows with no unfinished line has a bar of two rows.
+                let wanted = if height == 2 && !unfinished {
+                    vec![1 + usize::from(title)]
+                } else {
+                    Vec::new()
+                };
+                assert_eq!(marks, wanted, "{height} {unfinished} {title}: {screen:?}");
+                assert!(!title || screen[0] == "title", "{screen:?}");
+            }
+        }
+    }
+}
+
+/// One step of the property test of the mark.
+#[derive(Clone, Debug)]
+enum MarkStep {
+    Push,
+    Scroll(i32),
+    Top,
+    Bottom,
+}
+
+fn mark_step() -> impl proptest::strategy::Strategy<Value = MarkStep> {
+    use proptest::prelude::*;
+    prop_oneof![
+        Just(MarkStep::Push),
+        (-12..12).prop_map(MarkStep::Scroll),
+        Just(MarkStep::Top),
+        Just(MarkStep::Bottom),
+    ]
+}
+
+proptest::proptest! {
+    /// The mark shows if and only if a line came after the pane was last at its bottom.
+    #[test]
+    fn no_mark_at_the_bottom(
+        steps in proptest::collection::vec(mark_step(), 0..40),
+        height in 2u16..6,
+    ) {
+        let mut pane = pane_with(numbers(1..=10));
+        render(&mut pane, 20, height);
+        let mut waits = false;
+        for step in steps {
+            match step {
+                MarkStep::Push => {
+                    waits = pane.anchor().is_some();
+                    pane.push("new");
+                }
+                MarkStep::Scroll(rows) => pane.scroll_rows(rows),
+                MarkStep::Top => pane.to_top(),
+                MarkStep::Bottom => pane.to_bottom(),
+            }
+            let buf = render(&mut pane, 20, height);
+            waits &= pane.anchor().is_some();
+            proptest::prop_assert_eq!(last_column(&buf).contains(&MARK), waits);
+        }
+    }
+}

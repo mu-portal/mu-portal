@@ -5,11 +5,11 @@
 use std::time::Duration;
 
 use mu_config::KeyContext;
-use mu_config::layout::{BlockId, BlockKind};
+use mu_config::layout::{BlockId, BlockKind, Placed};
 use mu_model::command;
 use mu_model::{
-    Change, Command, Core, Front, Level, Owner, PaneKey, QuoteEnds, SearchKinds, SendMode, Sent,
-    TabFront, Toward,
+    Change, Command, Core, Front, Level, Owner, PaneId, PaneKey, QuoteEnds, SearchKinds, SendMode,
+    Sent, TabFront, Toward,
 };
 use ratatui::layout::Size;
 use ratatui_textarea::{CursorMove, Input, Key, TextArea};
@@ -21,13 +21,14 @@ use termina::event::{
 
 use crate::completion::Anchor;
 use crate::entry_view::{EntryView, Layout, Run};
+use crate::geometry;
 use crate::history_search::Search;
 use crate::keymap::{Chord, Wheel};
 use crate::modal::Modal;
 use crate::model::{HintForm, Model, Release, Stepped, Taken, TickWait, line_count};
 use crate::pane::{Caps, Image, PaneState};
 use crate::probe::{self, Outcome};
-use crate::registry::{EntryId, candidates};
+use crate::registry::{EntryId, Group, candidates};
 use crate::search_view::{Ask, SearchView};
 use crate::text::clean_paste;
 
@@ -129,10 +130,10 @@ pub enum Action {
     /// Open or close the palette, which the entry `commands-toggle` runs.
     Palette,
     /// Send the text of the pose editor to the current world as one command, and return its
-    /// pane to the bottom.
+    /// pane to the bottom, unless the text ran an entry of the group Scroll.
     Submit,
     /// Send each line of the pose editor to the current world as its own command, in order,
-    /// and return its pane to the bottom.
+    /// and return its pane to the bottom, unless the text ran an entry of the group Scroll.
     SubmitLines,
     /// Insert a line break in the pose editor.
     Newline,
@@ -154,17 +155,20 @@ pub enum Action {
     CompleteNext,
     /// In a command or a list of names, open the menu of the matches of the word under the cursor.
     CompleteMenu,
-    /// Scroll the pane in focus by this many pages: back for a negative count, forward for a
-    /// positive one. A page is the height of the text area less one row, and at least one row. The text
+    /// Scroll a pane by this many pages: back for a negative count, forward for a
+    /// positive one. Each scroll action moves the pane under a wheel step, or else the pane that
+    /// has the scroll keys. A page is the height of the text area less one row, and at least one row. The text
     /// area has no row of the unfinished line.
     ScrollPage(i32),
-    /// Scroll the pane in focus by this many rows: back for a negative count, forward for a
+    /// Scroll a pane by this many rows: back for a negative count, forward for a
     /// positive one.
     ScrollRows(i32),
-    /// Scroll the pane in focus to its oldest line.
+    /// Scroll a pane to its oldest line.
     ScrollTop,
-    /// Return the pane in focus to the bottom.
+    /// Return a pane to the bottom.
     ScrollBottom,
+    /// Give the scroll keys to the next output pane on the screen, after the last one the first.
+    ScrollNext,
     /// Wait for the next keys of a leader sequence.
     Leader,
     /// Show one line for each entry of the registry.
@@ -918,7 +922,7 @@ fn fit_modal(model: &mut Model) {
     }
 }
 
-/// Each report records the cell of the mouse in `hover`. The wheel scrolls the pane in focus. A
+/// Each report records the cell of the mouse in `hover`. A wheel step acts as [`wheel`] says. A
 /// press of the left button on a rule or on a title row starts a drag of the border or a click on a name, and a press on an editor gives it the
 /// input focus. Any other drag of the left button selects in the pane of the press, and its
 /// release copies the selection. A press on no position clears the selection.
@@ -978,8 +982,8 @@ fn mouse_event(model: &mut Model, mouse: MouseEvent) -> Vec<Effect> {
     }
     model.edits.hover_at(mouse.column, mouse.row);
     match mouse.kind {
-        MouseEventKind::ScrollUp => wheel(model, Wheel::Up),
-        MouseEventKind::ScrollDown => wheel(model, Wheel::Down),
+        MouseEventKind::ScrollUp => wheel(model, Wheel::Up, mouse.column, mouse.row),
+        MouseEventKind::ScrollDown => wheel(model, Wheel::Down, mouse.column, mouse.row),
         MouseEventKind::Down(MouseButton::Left) => {
             press_left(model, mouse.column, mouse.row);
             Vec::new()
@@ -1123,15 +1127,24 @@ fn click_title(model: &mut Model, column: u16, row: u16) {
     }
 }
 
-fn wheel(model: &mut Model, step: Wheel) -> Vec<Effect> {
+/// Runs the entry of the wheel step `step` at this cell. An entry that scrolls acts on the output
+/// under the cell. Over any other cell, it acts on the pane that has the scroll keys by default.
+fn wheel(model: &mut Model, step: Wheel, column: u16, row: u16) -> Vec<Effect> {
     let Some(entry) = model.keymap().wheel(step) else {
         return Vec::new();
     };
+    let solved = geometry::solved_now(model);
+    let over = solved
+        .pane_at(column, row)
+        .filter(|pane| geometry::holds_output(pane))
+        .or_else(|| geometry::default_place(model, &solved))
+        .and_then(|pane| geometry::front(model, pane))
+        .map(|block| block.id.clone());
     if UNTRACKED.contains(&entry.entry().name) {
-        return run_entry(model, entry, None);
+        return run_entry_in(model, entry, None, over);
     }
     let before = snapshot(model);
-    let mut effects = run_entry(model, entry, None);
+    let mut effects = run_entry_in(model, entry, None, over);
     effects.extend(edited_since(model, &before));
     effects
 }
@@ -1142,6 +1155,17 @@ fn wheel(model: &mut Model, step: Wheel) -> Vec<Effect> {
 /// [`quit_command`]. Every action but a quit and `leader-start` cancels a quit that a key armed,
 /// and so does an entry that runs nothing. While the hint shows, `alert-dismiss` only cancels it.
 pub(crate) fn run_entry(model: &mut Model, entry: EntryId, arg: Option<String>) -> Vec<Effect> {
+    run_entry_in(model, entry, arg, None)
+}
+
+/// Runs `entry` as [`run_entry`] does. An entry that scrolls acts on the output `over`, or with
+/// `None` on the pane that has the scroll keys.
+fn run_entry_in(
+    model: &mut Model,
+    entry: EntryId,
+    arg: Option<String>,
+    over: Option<BlockId>,
+) -> Vec<Effect> {
     let press = model.keys.take_press();
     let name = entry.entry().name;
     let arg = match mu_model::arity(entry.entry().arg, arg, name) {
@@ -1167,7 +1191,7 @@ pub(crate) fn run_entry(model: &mut Model, entry: EntryId, arg: Option<String>) 
         }
         _ => model.keys.disarm_key(),
     }
-    act(model, action, press.as_deref())
+    act(model, action, press.as_deref(), over)
 }
 
 /// A press of a key of `client-quit`, by the name `key` of the key, the key sequence or the wheel
@@ -1358,7 +1382,12 @@ fn act_other(model: &mut Model, action: &Action) -> Vec<Effect> {
     }
 }
 
-fn act(model: &mut Model, action: Action, press: Option<&str>) -> Vec<Effect> {
+fn act(
+    model: &mut Model,
+    action: Action,
+    press: Option<&str>,
+    over: Option<BlockId>,
+) -> Vec<Effect> {
     match action {
         Action::Quit => quit_command(model),
         Action::Shared(command) => {
@@ -1374,8 +1403,10 @@ fn act(model: &mut Model, action: Action, press: Option<&str>) -> Vec<Effect> {
             Vec::new()
         }
         Action::Submit | Action::SubmitLines => {
-            let effects = submit(model, action == Action::SubmitLines, press);
-            in_pane(model, PaneState::to_bottom);
+            let (effects, scrolled) = submit(model, action == Action::SubmitLines, press);
+            if !scrolled {
+                in_pane(model, model.focused_pane(), PaneState::to_bottom);
+            }
             effects
         }
         Action::Newline => {
@@ -1395,10 +1426,14 @@ fn act(model: &mut Model, action: Action, press: Option<&str>) -> Vec<Effect> {
         | Action::Complete
         | Action::CompleteNext
         | Action::CompleteMenu => act_completion(model, &action),
-        Action::ScrollPage(pages) => in_pane(model, |state| state.scroll_pages(pages)),
-        Action::ScrollRows(rows) => in_pane(model, |state| state.scroll_rows(rows)),
-        Action::ScrollTop => in_pane(model, PaneState::to_top),
-        Action::ScrollBottom => in_pane(model, PaneState::to_bottom),
+        Action::ScrollPage(pages) => scroll(model, over, |state| state.scroll_pages(pages)),
+        Action::ScrollRows(rows) => scroll(model, over, |state| state.scroll_rows(rows)),
+        Action::ScrollTop => scroll(model, over, PaneState::to_top),
+        Action::ScrollBottom => scroll(model, over, PaneState::to_bottom),
+        Action::ScrollNext => {
+            scroll_next(model);
+            Vec::new()
+        }
         Action::HistoryPrev => {
             history_prev(model);
             Vec::new()
@@ -1493,14 +1528,49 @@ fn history_next(model: &mut Model) {
     model.pose().set_text(&text);
 }
 
-/// Runs `change` on the state of the pane in focus.
-fn in_pane(model: &mut Model, change: impl FnOnce(&mut PaneState)) -> Vec<Effect> {
-    if let Some(pane) = model.focused_pane()
-        && let Some(state) = model.panes.get_mut(pane)
-    {
+/// Runs `change` on the state of `pane`.
+fn in_pane(model: &mut Model, pane: Option<PaneId>, change: impl FnOnce(&mut PaneState)) {
+    if let Some(state) = pane.and_then(|pane| model.panes.get_mut(pane)) {
         change(state);
     }
+}
+
+/// Runs `change` on the pane of the output `over`, or with `None` on the pane that has the scroll
+/// keys. An output with no line has no pane yet, so nothing changes.
+fn scroll(
+    model: &mut Model,
+    over: Option<BlockId>,
+    change: impl FnOnce(&mut PaneState),
+) -> Vec<Effect> {
+    let block = over.or_else(|| {
+        let solved = geometry::solved_now(model);
+        let place = geometry::scroll_place(model, &solved)?;
+        geometry::front(model, place).map(|block| block.id.clone())
+    });
+    let pane = block.and_then(|block| model.pane_of_block(&block));
+    in_pane(model, pane, change);
     Vec::new()
+}
+
+/// Gives the scroll keys to the next output pane in the order of the screen, after the last one the
+/// first. For the default pane it stores `None`, so that the keys then follow a change of the world.
+/// With no other output pane on the screen, the stored block stays, because another layout can show it.
+fn scroll_next(model: &mut Model) {
+    let solved = geometry::solved_now(model);
+    let places: Vec<&Placed> = geometry::output_places(&solved).collect();
+    if places.len() < 2 {
+        return;
+    }
+    let now = geometry::scroll_place(model, &solved);
+    let Some(at) = places.iter().position(|place| Some(*place) == now) else {
+        return;
+    };
+    let next = places[(at + 1) % places.len()];
+    model.scroll_block = if Some(next) == geometry::default_place(model, &solved) {
+        None
+    } else {
+        geometry::front(model, next).map(|block| block.id.clone())
+    };
 }
 
 /// Opens the entry view in `layout`, the entry of `help-toggle` or `commands-toggle`. If the view
@@ -1545,8 +1615,9 @@ fn open_view(model: &mut Model, layout: Layout) {
 /// current world: as one line, or for `lines` as one line for each line of the text. The editor
 /// keeps a text that the core refuses. After a load that dropped text, the first send of the editor
 /// that had the focus does not go, and a warning names `press`, the key that sent it, if there is
-/// one. Any text but a quit cancels an armed quit.
-fn submit(model: &mut Model, lines: bool, press: Option<&str>) -> Vec<Effect> {
+/// one. Any text but a quit cancels an armed quit. The second value tells whether the text ran an
+/// entry of the group Scroll.
+fn submit(model: &mut Model, lines: bool, press: Option<&str>) -> (Vec<Effect>, bool) {
     let text = model.input();
     let sends = command::parse(&text, text.len()).is_none();
     if sends && let Some(world) = model.focused() {
@@ -1559,7 +1630,7 @@ fn submit(model: &mut Model, lines: bool, press: Option<&str>) -> Vec<Effect> {
                 &format!("not sent: typed text was dropped, {again} again to send"),
                 false,
             );
-            return Vec::new();
+            return (Vec::new(), false);
         }
     }
     let mode = if lines {
@@ -1581,8 +1652,11 @@ fn submit(model: &mut Model, lines: bool, press: Option<&str>) -> Vec<Effect> {
         model.keys.disarm();
     }
     match (entry, sent) {
-        (Some(entry), Sent::Entry(call)) => run_entry(model, entry, call.arg),
-        _ => Vec::new(),
+        (Some(entry), Sent::Entry(call)) => {
+            let scrolled = entry.entry().group == Group::Scroll;
+            (run_entry(model, entry, call.arg), scrolled)
+        }
+        _ => (Vec::new(), false),
     }
 }
 

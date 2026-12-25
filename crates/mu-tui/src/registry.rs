@@ -21,7 +21,8 @@ pub enum Group {
     Completion,
     /// The history of sends.
     History,
-    /// The scroll of a pane.
+    /// The scroll of a pane, and the pane that has the scroll keys. After a typed entry of this
+    /// group, Enter does not return the pane of the world to the bottom.
     Scroll,
     /// The search view.
     Search,
@@ -413,6 +414,13 @@ pub static ENTRIES: &[Entry] = &[
         "return the pane to the bottom",
         false,
         Action::ScrollBottom,
+    ),
+    plain(
+        Group::Scroll,
+        "scroll-next",
+        "give the scroll keys to the next output pane",
+        false,
+        Action::ScrollNext,
     ),
     Entry {
         group: Group::Search,

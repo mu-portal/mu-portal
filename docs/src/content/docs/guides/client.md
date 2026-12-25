@@ -525,6 +525,18 @@ To stop a send, run `/editor-send-stop` in its world, or press Ctrl+G, then E, t
 
 The send also stops if the server refuses a text, and if the connection to the server ends. The client then gives a warning with the same counts and the reason. If you leave the client during a send, the rest of the send does not go. The client does not send it at its next start.
 
+## The scroll of a pane
+
+Each output pane keeps its own scroll position. A step of the mouse wheel scrolls the pane under the pointer, and its title row counts as a part of it. In a stack, the block in front scrolls. In a block with tabs, the tab in front scrolls. Over a part of the screen that is no output pane, such as the editor, the wheel scrolls the default pane of the scroll keys, which the next paragraph describes.
+
+The scroll keys are the keys of the group Scroll, such as PageUp and PageDown. They scroll one output pane. By default, that is the [pane of the world](/guides/layouts/#a-second-screen). If another output is in front of `main` in the same stack, the scroll keys scroll that output, because it is the one that you see. If the screen has no room for the pane of the world, they scroll the first output pane on the screen.
+
+To scroll another pane with the keys, press Alt+S. The scroll keys then go to the next output pane, in the order from left to right and from top to bottom, and after the last pane to the first one. While a pane other than the default pane has the scroll keys, the name in its title row shows in reverse. The keys that you type still go to the editor. The client keeps the name of the block that you chose until you press Alt+S again, also after a switch of the world. It keeps one name for all worlds. If you rename that block, the choice goes to the new name. If arrange mode ends before you save the rename, the block gets its old name back, and the choice goes back with it. If the layout of another world has a block with the old name, the default pane has the scroll keys there. If you give the chosen name to another block, the choice ends, and the end of arrange mode does not bring it back. On a screen with one output pane, Alt+S changes nothing. If the screen does not show that block, the default pane has the scroll keys until the block shows again.
+
+If you scroll a pane back, new lines do not move its rows. If a new line arrives below them, the last cell of the scroll bar shows `↓`. The mark goes when the pane is at its bottom again. A scroll bar of one row has no room for the mark.
+
+When you press Enter, the pane of the world returns to its bottom, and each other pane keeps its place. A scroll command that you type, such as `/scroll-page-up`, moves only the pane that it scrolls.
+
 ## The theme
 
 The chrome is the part of the screen that is not text of a game. It holds the tabs, the rules between panes, the title rows and the statusline. It also holds the hint with no world, the lines of the client and the modal. The table `[theme]` sets the style of each part of the chrome. The lines of a game keep their own colors. Only `modal-backdrop`, `arrange-content` and `arrange-drop` add to them.
@@ -545,6 +557,8 @@ underline = true
 | `rule-active` | The rule under the mouse, and the rule that you drag |
 | `title` | A name in a title row |
 | `title-front` | The name of the block in front of a stack |
+| `title-scroll` | The name in the title row of a pane that has the scroll keys, if it is not the default pane |
+| `scroll-unseen` | The mark `↓` in the scroll bar of a pane with newer lines below |
 | `statusline` | The statusline |
 | `hint` | The hint when the server has no world |
 | `notice-info` | A notice of the level info |
@@ -612,6 +626,8 @@ The built-in theme sets no background color. Its values are:
 | `rule-active` | `fg = "#61afef"`, `bold = true` |
 | `title` | `fg = "#7f848e"` |
 | `title-front` | `fg = "#61afef"`, `bold = true` |
+| `title-scroll` | `fg = "#61afef"`, `bold = true`, `reverse = true` |
+| `scroll-unseen` | `fg = "#e5c07b"`, `bold = true` |
 | `statusline` | `fg = "#9da5b4"` |
 | `hint` | `fg = "#7f848e"`, `italic = true` |
 | `notice-info` | `fg = "#61afef"`, `leader = "💬"` |
@@ -779,7 +795,7 @@ These are the keys of the client before any layer changes them. A row that start
 "ctrl+p" = "world-prev"
 ```
 
-A table also lists each step of the mouse wheel that its context binds, as `wheel-up` and `wheel-down`. In the panes, each step scrolls the pane three rows.
+A table also lists each step of the mouse wheel that its context binds, as `wheel-up` and `wheel-down`. In the panes, each step scrolls the pane under the pointer three rows. The part [The scroll of a pane](#the-scroll-of-a-pane) tells which pane the keys scroll.
 
 The keys of the panes, which `[keys]` changes:
 
@@ -830,6 +846,7 @@ The keys of the panes, which `[keys]` changes:
 | `alt+9` | `world-switch-9` |
 | `alt+home` | `scroll-top` |
 | `alt+end` | `scroll-bottom` |
+| `alt+s` | `scroll-next` |
 | `wheel-up` | `scroll-up` |
 | `wheel-down` | `scroll-down` |
 | `ctrl+g` | `leader-start` |
@@ -845,6 +862,7 @@ The keys of the panes, which `[keys]` changes:
 | `leader l l` | `layout-list` |
 | `leader l p` | `plan-show` |
 | `leader l a` | `arrange-start` |
+| `leader s n` | `scroll-next` |
 | `leader s t` | `scroll-top` |
 | `leader s b` | `scroll-bottom` |
 | `leader s q` | `search-quote-open` |

@@ -15,8 +15,8 @@ use crate::arrange_view::{Form, FrameKind, KEY_GAP, Mark, Row, SEPARATOR};
 use crate::editor::Editor;
 use crate::entry_view::filter_line;
 use crate::geometry::{
-    TAB_DIVIDER, TITLE_GAP, anchor_in, content, front, model_input, solved_now, tab_cells,
-    title_cells,
+    TAB_DIVIDER, TITLE_GAP, anchor_in, content, default_place, front, model_input, scroll_place,
+    solved_now, tab_cells, title_cells,
 };
 use crate::history_search::{self, Search};
 use crate::model::{HintForm, MIN_COLUMNS, MIN_ROWS, Model};
@@ -142,6 +142,7 @@ pub fn view(model: &mut Model, frame: &mut Frame) {
         }
     }
     draw_alert_bar(model, &solved, frame);
+    draw_scroll_title(model, &solved, frame);
     if model.arranges() {
         draw_arrange(model, frame);
     }
@@ -746,6 +747,46 @@ fn draw_alert_bar(model: &Model, solved: &Solved, frame: &mut Frame) {
     let style = model.part(part_of(level)).add_modifier(Modifier::REVERSED);
     frame.render_widget(Clear, rect(row));
     frame.render_widget(Paragraph::new(text.to_owned()).style(style), rect(row));
+}
+
+/// Draws the name of the block in front of the pane that has the scroll keys again, in the style
+/// `title-scroll`. The pane that has them by default gets no mark.
+fn draw_scroll_title(model: &Model, solved: &Solved, frame: &mut Frame) {
+    let Some(pane) = scroll_place(model, solved).filter(|pane| pane.title) else {
+        return;
+    };
+    if Some(pane) == default_place(model, solved) {
+        return;
+    }
+    let shown = front(model, pane).map(|block| &block.id);
+    let Some(cell) = title_cells(model, pane)
+        .into_iter()
+        .find(|cell| Some(&cell.block.id) == shown)
+    else {
+        return;
+    };
+    let width = u16::try_from(cell.name.width()).unwrap_or(u16::MAX);
+    // A name past the edge of a narrow pane moves left to the edge, over the names before it. In
+    // arrange mode it keeps its place, because the badges of the blocks show between the names.
+    let end = if model.arranges() {
+        cell.columns.end
+    } else {
+        let edge = pane.area.x.saturating_add(pane.area.width);
+        cell.columns.end.min(edge)
+    };
+    let row = Rect {
+        x: end.saturating_sub(width).max(pane.area.x),
+        y: pane.area.y,
+        width,
+        height: 1,
+    };
+    // A name can be wider than the pane.
+    let row = row.intersection(rect(pane.area));
+    frame.render_widget(Clear, row);
+    frame.render_widget(
+        Paragraph::new(cell.name).style(model.part(Part::TitleScroll)),
+        row,
+    );
 }
 
 /// Makes the cells of `area` empty, so that no style of the text under an element of arrange

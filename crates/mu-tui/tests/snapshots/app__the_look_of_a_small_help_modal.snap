@@ -1,5 +1,6 @@
 ---
 source: crates/mu-tui/tests/app.rs
+assertion_line: 6031
 expression: "help_look(40, 12)"
 ---
 [alpha/aria] beta/bryn*
@@ -12,5 +13,5 @@ We│ > type to filter                 │
   │ ──────────────────────────────── │
 ──│ enter, ctrl+m · send the text of │──
   │ the editor as one line           │
-──╰───────────────────────────1-4/139╯──
+──╰───────────────────────────1-4/140╯──
 alpha/aria

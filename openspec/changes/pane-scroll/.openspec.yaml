@@ -1,0 +1,4 @@
+schema: spec-driven-reviewed
+created: 2026-12-24
+goal: A step of the mouse wheel over an output pane scrolls that pane. The scroll
+  keys can scroll an output pane other than the pane of the world (#829).

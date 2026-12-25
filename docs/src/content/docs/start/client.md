@@ -15,6 +15,7 @@ This page lists the keys of `mu client` that you need on the first day, and tell
 | Ctrl+J | Inserts a line break in the pose editor |
 | PageUp | Scrolls the lines back by the height of the pane less one row |
 | PageDown | Scrolls the lines forward by the height of the pane less one row |
+| Alt+S | Gives the scroll keys, such as PageUp and Alt+Home, to the next output pane |
 | Alt+Right, Alt+Down | Switches to the next world |
 | Alt+Left, Alt+Up | Switches to the world before |
 | Alt+1 to Alt+9 | Switches to that world of the top row |
@@ -29,7 +30,7 @@ The [input editor decision](/decisions/input-editor/) lists the other keys of th
 
 A text that starts with `/` is a client command, for example `/world-switch beta/bryn` or `/client-quit`. The command `/help-toggle` lists each command and each key. To send a text that starts with `/` to the game, start it with `//`.
 
-Each step of the mouse wheel scrolls the lines by 3 rows. When the lines do not fit, a scroll bar shows in the last column. If you scroll back, new lines do not move the rows on the screen. If you scroll forward to the newest line, the pane follows new lines again. Each world keeps its own scroll position when you switch worlds.
+Each step of the mouse wheel scrolls the pane under the pointer by 3 rows. When the lines do not fit, a scroll bar shows in the last column. If you scroll back, new lines do not move the rows on the screen. The mark `↓` at the end of the scroll bar then tells that newer lines are below. If you scroll forward to the newest line, the pane follows new lines again. Each world keeps its own scroll position when you switch worlds. The part [The scroll of a pane](/guides/client/#the-scroll-of-a-pane) tells how to scroll a layout with more than one output.
 
 To copy text, drag over it with the left mouse button. The client shows the selection in reverse. When you release the button, the client sends the text to the clipboard of the terminal with an OSC 52 sequence. A click with no drag clears the selection. Rex takes the copy with no setting, but only from the pane in focus.
 
