@@ -31,11 +31,11 @@ A tab is one name in a row of names, where square brackets mark the name that is
 
 ## status column
 
-The status column is the first column of an [output](#output) and of the lines of the search view. Only the client writes in it. It shows the [source bar](#source-bar), or the sign `�` on a line of a game that lost a hidden character. The guide [The client configuration](/guides/client/#the-status-column) describes it.
+The status column is the first column of an [output](#output) and of the lines of the search view. Only the client writes in it. It shows the [source bar](#source-bar), or the sign `�` on a line of a game or of a script that lost a hidden character. The guide [The client configuration](/guides/client/#the-status-column) describes it.
 
 ## source bar
 
-The source bar is the sign `▎` in the [status column](#status-column). It marks each row of a line that the game did not send: a system line, a notice, or a line that you or mu sent to the game.
+The source bar is the sign `▎` in the [status column](#status-column). It marks each row of a line that the game did not send: a system line, a notice, or a line that you or mu sent to the game. A line that a script of the server adds has no source bar, because it shows like a line of the game.
 
 ## scroll keys
 
