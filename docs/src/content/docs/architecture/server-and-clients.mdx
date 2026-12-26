@@ -75,7 +75,7 @@ The API has these calls for the configuration:
 | `UseLayout` | Sets the layout of a device, or the layout of one world or one game on that device |
 | `AddWorld` | Checks a new world, writes its game file and its character file, and applies that world alone |
 | `RemoveWorld` | Deletes the character file of a world and the scripts of its character, and takes that world out of the engine |
-| `RenameWorld` | Gives a disconnected world a new id. The world keeps its files, its scripts, its stored password, its layout entries and its history |
+| `RenameWorld` | Gives a disconnected world a new name. The world keeps its files, its scripts, its stored password, its layout entries and its history |
 | `MigrateConfig` | Moves each configuration file in an old form to the current form, and keeps a copy of the file before each step. Then it reloads as `ReloadConfig` does. With `restore`, it puts back each migrated file from its copies |
 
 The revision is a hash of the layer files of one client and of the notices of the bad world files. Only a change to a layer of that client or to those notices changes it. So the revision of a client with good files stays the same across a restart of the server. The store hash is a hash of every file under `clients/`, except the copies that a migration keeps, and of the same notices. Each client compares the store hash with the hash of its configuration. If the two differ, the client calls `GetClientConfig`.

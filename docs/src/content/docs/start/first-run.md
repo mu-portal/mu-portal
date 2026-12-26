@@ -11,7 +11,7 @@ The page [Install](/start/install/) puts `mu` on your `PATH`. The steps below us
 
 ## Start the server
 
-A fake world takes an id of the form `<game>/<character>` and the name of an environment variable that holds the password. The server reads the password from that variable. It never writes the password to an event or to its log.
+A fake world takes a name of the form `<game>/<character>` and the name of an environment variable that holds the password. The server reads the password from that variable. It never writes the password to an event or to its log.
 
 In the first terminal, set the two passwords and start the server:
 
@@ -26,7 +26,7 @@ When the server is ready, it writes one line to stderr. The line names the socke
 
 `--fake-world` is a test flag. It does not show in `mu server --help`.
 
-The server also holds the worlds of the [configuration directory](/guides/configuration/). A configured world with `autoconnect = true` connects at the start. Any other configured world waits for a client to ask it to connect. `mu config reload` also connects a new world with `autoconnect = true`. A fake world cannot have the id of a configured world. If the configuration directory has the world `alpha/aria` or `beta/bryn`, the server stops.
+The server also holds the worlds of the [configuration directory](/guides/configuration/). A configured world with `autoconnect = true` connects at the start. Any other configured world waits for a client to ask it to connect. `mu config reload` also connects a new world with `autoconnect = true`. A fake world cannot have the name of a configured world. If the configuration directory has the world `alpha/aria` or `beta/bryn`, the server stops.
 
 ## Attach the client
 

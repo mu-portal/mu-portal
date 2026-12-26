@@ -5,13 +5,13 @@ sidebar:
   order: 3
 ---
 
-This page adds one real game to `mu` and connects to it. A world is one character on one game. Its id has the form `<game>/<character>`, and you choose both names. A name holds the characters `a` to `z`, `0` to `9` and `-`, and starts with a letter.
+This page adds one real game to `mu` and connects to it. A world is one character on one game. Its name has the form `<game>/<character>`, and you choose both names. A name holds the characters `a` to `z`, `0` to `9` and `-`, and starts with a letter.
 
 You need the host and the port of the game, and a character on it.
 
 ## Add the world
 
-Run `mu world add` with the id, the host, the port and the type of the game. With `--login-name`, also give the name that you log in with:
+Run `mu world add` with the name, the host, the port and the type of the game. With `--login-name`, also give the name that you log in with:
 
 ```bash
 mu world add alpha/aria --host mux.example.org --port 4201 --type tinymux --login-name Aria
@@ -89,6 +89,6 @@ To see the state of the server, run `mu server status`. To end the session, type
 
 To make the world connect each time the server starts, set `autoconnect = true` in its file. The guide [The configuration files](/guides/configuration/) describes each field of a world, and how to remove or rename one.
 
-To add a second character on the same game, run `mu world add` with the new id and no host, port or type.
+To add a second character on the same game, run `mu world add` with the new name and no host, port or type.
 
 The next page is [The client](/start/client/).

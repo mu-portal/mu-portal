@@ -24,17 +24,17 @@ The configuration of a world comes from five layers. Each layer names its parent
 The layers merge in this order, from global to character:
 
 - A field, for example the window width `columns`, takes its value from the last layer that sets it.
-- Rules, macros and scripts accumulate. Each layer adds to the ones before it. A layer removes an inherited entry with the table `disable`, which has one list of ids for the rules and one for the scripts. A rule and a script can have the same id.
+- Rules, macros and scripts accumulate. Each layer adds to the ones before it. A layer removes an inherited entry with the table `disable`, which has one list of names for the rules and one for the scripts. A rule and a script can have the same name.
 
 The line rules run in another order: the character, the game, the user types, the global file and then the built-in types. So the rule that is nearest to the character is first, and a rule of yours is always before a rule that ships with mu. The rules of one file run in the order of the file.
 
-A built-in type holds line rules for the pages and the channel lines of its server. They are on by default. Most MUD clients turn no trigger on by default. Each one only adds a stream and keeps the line in `main`, so a layout with no output for the stream shows the line as before. A layer turns such a rule off with `disable.rules`, or replaces it with a rule of the same id.
+A built-in type holds line rules for the pages and the channel lines of its server. They are on by default. Most MUD clients turn no trigger on by default. Each one only adds a stream and keeps the line in `main`, so a layout with no output for the stream shows the line as before. A layer turns such a rule off with `disable.rules`, or replaces it with a rule of the same name.
 
 Of the fields, a built-in type sets only quirk fields. Examples are the encoding, the telnet options, the login, the anti-idle command, the pattern of the quit command and the names of players. It does not set a preference such as `columns`. Thus a global default reaches every world, but a global default cannot override a quirk of a type by accident.
 
-A built-in type can also hold Lua scripts, inside the binary. A world gets the scripts of each built-in type of its chain, as it gets the scripts of a user type. A layer removes such a script with `disable.scripts`, or replaces it with a script of the same id. The global file inherits nothing, so its table `disable` removes the entries of the built-in types, for all worlds.
+A built-in type can also hold Lua scripts, inside the binary. A world gets the scripts of each built-in type of its chain, as it gets the scripts of a user type. A layer removes such a script with `disable.scripts`, or replaces it with a script of the same name. The global file inherits nothing, so its table `disable` removes the entries of the built-in types, for all worlds.
 
-The files are TOML. The `figment2` crate merges the fields of the layers and records which file set each value. `figment2` is a fork of `figment` with the same API. The project uses the fork because `figment` has had no release for a long time and depends on an old `toml` crate. The rules and the scripts stay out of the merge. A merge joins the fields of two tables, but a rule replaces the whole inherited rule with its id. A loop in the `extends` chain is an error.
+The files are TOML. The `figment2` crate merges the fields of the layers and records which file set each value. `figment2` is a fork of `figment` with the same API. The project uses the fork because `figment` has had no release for a long time and depends on an old `toml` crate. The rules and the scripts stay out of the merge. A merge joins the fields of two tables, but a rule replaces the whole inherited rule of the same name. A loop in the `extends` chain is an error.
 
 A password is never a value in a file. A character names a secret, and the server reads it through its secret store. A layer from a shared plugin cannot set the host, the port, TLS, the login name, the secret, the login template or a field of the table `anti_idle`.
 

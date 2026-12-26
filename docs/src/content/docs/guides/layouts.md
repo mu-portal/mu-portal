@@ -18,16 +18,16 @@ A block is one part of the screen. mu has four kinds of block:
 | `editor` | The text that you type | One to four |
 | `statusline` | One row of facts about the current world | None or one |
 
-Each block has an id. The id is the name of the block, with one exception: the id of `output` is `main`. So the line `output` makes the block `main`, and other lines name it as `main`. A second `output` or a second `editor` needs its own id, which you set with `as`: `output as notices`. mu turns each upper-case letter of an id to lower case.
+Each block has a name. The default name is the kind of the block, with one exception: the default name of `output` is `main`. So the line `output` makes the block `main`, and other lines name it as `main`. A second `output` or a second `editor` needs its own name, which you set with `as`: `output as notices`. mu turns each upper-case letter of a name to lower case.
 
-A layout holds at most one `output` with the id `main`, and the parser refuses a second one. A layout can leave out `main`, but it always holds at least one `output` that shows the stream `notices` of every world: an output with no `worlds`, or one whose `worlds` holds `*`. A layout without such an output is bad, and the client refuses a change that removes the last one. The section [A second screen](#a-second-screen) shows a layout with no `main`.
+A layout holds at most one `output` with the name `main`, and the parser refuses a second one. A layout can leave out `main`, but it always holds at least one `output` that shows the stream `notices` of every world: an output with no `worlds`, or one whose `worlds` holds `*`. A layout without such an output is bad, and the client refuses a change that removes the last one. The section [A second screen](#a-second-screen) shows a layout with no `main`.
 
 ## The sentences
 
 A layout is a plan: a list of lines in order. Each line is one sentence that places one block. A sentence says where a block is, and not what it shows. The section [Several outputs](#several-outputs) describes the streams of an output.
 
 - The first line is one block. It takes the whole screen.
-- Each later line places a new block next to an anchor. The anchor is the id of a block of an earlier line.
+- Each later line places a new block next to an anchor. The anchor is the name of a block of an earlier line.
 
 | Sentence | Result |
 |---|---|
@@ -143,20 +143,20 @@ The echo of each line that you send is in the stream `sent`. `default` shows tha
 
 A stream is a named set of lines. The lines of a world are in the stream `main`, and the notices of the client are in the stream `notices`. The line rules of the server send a line of a game to other streams. The guide [The configuration](/guides/configuration/#line-rules) describes the rules.
 
-A layout file says what an output shows in a table `[outputs.<id>]`, where `<id>` is the id of the output. A table has four fields, and each of them is optional:
+A layout file says what an output shows in a table `[outputs.<block>]`, where `<block>` is the name of the output. A table has four fields, and each of them is optional:
 
 | Field | Meaning | Without it |
 |---|---|---|
-| `show` | The patterns of the streams that the output shows | The stream with the name of the id. `main` shows `main` and `notices` |
+| `show` | The patterns of the streams that the output shows | The stream with the name of the output. `main` shows `main` and `notices` |
 | `omit` | The patterns of the streams that the output leaves out | No stream is left out |
 | `worlds` | The patterns of the worlds whose streams the output shows, in one pane. `main` cannot set it | The current world |
 | `group` | `stream` or `player`: the output puts its lines in [tabs](#tabs-of-a-group), one for each stream or for each set of other persons | No tabs |
 
 - A pattern is a glob: `*` matches any text and `?` matches one character. It has the characters of a stream name, `*` and `?`, at most 64 of them, and it starts with no digit. It cannot be a word of the sentences.
-- A pattern of `worlds` matches the whole id of a world, such as `alpha/aria`. `*` matches any text, `/` too, and `?` matches one character. It has the characters of a world id, `*` and `?`, at most 129 of them. A pattern with no `*` and no `?` is a whole world id. mu turns each upper-case letter to lower case. A pattern that matches no world is no error.
+- A pattern of `worlds` matches the whole name of a world, such as `alpha/aria`. `*` matches any text, `/` too, and `?` matches one character. It has the characters of a world name, `*` and `?`, at most 129 of them. A pattern with no `*` and no `?` is a whole world name. mu turns each upper-case letter to lower case. A pattern that matches no world is no error.
 - A list holds at most 32 patterns, and `show` and `worlds` at least one.
 - `omit` wins over `show`. A line that has a stream of `omit` does not show in that output, also if another of its streams matches `show`.
-- A table stays when its output is hidden, and applies again when a line places that id. A table of an id that no line places has no effect. A layout holds at most 32 tables.
+- A table stays when its output is hidden, and applies again when a line places that name. A table of a name that no line places has no effect. A layout holds at most 32 tables.
 - A line shows in each output that shows it, and one time in each such output. A line stays in the outputs where it arrived. An output that you add later starts with the new lines only.
 - A prompt of a world shows as the unfinished last line of each output of that world that shows its stream, which is `main`. An output with `worlds` shows no prompt, because the worlds share it.
 - A prompt stays the last line of an output until something answers it. These things remove it: a line of the game or of a script in that output, the echo of a line that you send if that output shows the echo, and a connect or a disconnect of the world. A newer prompt replaces it. A notice, a system line such as a login, and an anti-idle line do not remove it. They show above it.
@@ -231,13 +231,13 @@ To show every world of the game `alpha` and the world `beta/bryn`, write `worlds
 
 While the pane shows its newest line, its lines can count as seen, also those of a world that is not the current world. The page [The client configuration](/guides/client/#when-a-line-counts-as-seen) gives the rules. A line that counts as seen gives no `*` to the tab of its world. It also gives none on your other clients, unless this device has the scope `read`.
 
-Each line in such an output starts with its owner and `: `, in dim text, also if the list matches one world. The owner of a line of a world is the id of the world, such as `alpha/aria: `. The owner of a notice is the world that the notice is about.
+Each line in such an output starts with its owner and `: `, in dim text, also if the list matches one world. The owner of a line of a world is the name of the world, such as `alpha/aria: `. The owner of a notice is the world that the notice is about.
 
 A [time divider](/guides/client/#time-dividers) in such an output compares each line with the line above it, also if the two lines are of different worlds. The row of a reconnect names its world.
 
 A notice that is about no world shows in each output with `worlds` that shows the stream `notices`, whatever its patterns, with the owner `client`. The output that shows the notices of every world has no `worlds`, or a `worlds` that holds `*`, so a layout with one notices output cannot give it the list `["alpha/*"]`.
 
-A line of a world goes only to the outputs that the layout of that world names. Each id and list has its own pane: if two layouts give the id `comms` two different lists, the screen has two panes of `comms`, and each world shows the pane of its own layout. If the current world has a layout with no such output, the pane does not show.
+A line of a world goes only to the outputs that the layout of that world names. Each name and list has its own pane: if two layouts give the name `comms` two different lists, the screen has two panes of `comms`, and each world shows the pane of its own layout. If the current world has a layout with no such output, the pane does not show.
 
 ### Tabs of a group
 
@@ -246,9 +246,9 @@ An output with `group` puts its lines in tabs. The first tab is `all`, and it sh
 - With `group = "stream"`, the key is a stream. A line shows in the tab of each of its streams that the output shows. The name of the tab is the name of the stream, such as `chan-public`.
 - With `group = "player"`, the key is the set of the other persons of a page, as the page patterns of the world find them. The guide [The configuration](/guides/configuration/#the-names-of-players) describes the page patterns. The order of the names and their case do not change the key, and the tab keeps the spelling of its first line. The name of the tab joins the names with `+`, such as `Jo Ann+Bob`. A line that names no other person, such as a whisper, shows only in `all`.
 
-A tab comes with the first line of its key. In an output with `worlds`, the world is part of the key, so one person in two worlds has two tabs. The name of such a tab starts with the character part of the world id and `:`, such as `aria:Bob`. A notice of the client shows only in `all`.
+A tab comes with the first line of its key. In an output with `worlds`, the world is part of the key, so one person in two worlds has two tabs. The name of such a tab starts with the character part of the world name and `:`, such as `aria:Bob`. A notice of the client shows only in `all`.
 
-The pane of an output with `group` always has a pane tab row, also when it is the one output on the screen. The pane tab row shows the ids of the blocks of the pane, then ` | `, then the name of each tab. The name of the tab that shows is in square brackets:
+The pane of an output with `group` always has a pane tab row, also when it is the one output on the screen. The pane tab row shows the names of the blocks of the pane, then ` | `, then the name of each tab. The name of the tab that shows is in square brackets:
 
 ```text
 [pages] | all [Bob] Jo Ann+Bob
@@ -297,7 +297,7 @@ Run `/layout-use talk`. When Bob pages you, the pane tab row of the pane shows `
 
 An older build wrote `all_worlds = true` in place of `worlds = ["*"]`. The client skips a layout file with `all_worlds`, and the notice of the server, `mu layout list` and `mu doctor` name the step `output-worlds`. Run `mu migrate --apply` to move the file. It writes `worlds = ["*"]` in place of `all_worlds = true`, removes `all_worlds = false`, and keeps the old text as `<file>.before-output-worlds`. The guide [mu doctor](/guides/doctor/) describes the migration.
 
-With more than one `output` on the screen, each pane of outputs shows a pane tab row with the id of each of its blocks. The id in square brackets is the block that shows. A pane whose output has `group` shows its pane tab row in each case, with its tabs after ` | `.
+With more than one `output` on the screen, each pane of outputs shows a pane tab row with the name of each of its blocks. The name in square brackets is the block that shows. A pane whose output has `group` shows its pane tab row in each case, with its tabs after ` | `.
 
 ## Several editors
 
@@ -335,7 +335,7 @@ Each editor keeps one text for each world. Enter sends the text of the editor wi
 
 ## A layout for one world
 
-The table `[world-layouts]` of a client layer gives a world or a game its own layout. The key is a world id or the name of a game.
+The table `[world-layouts]` of a client layer gives a world or a game its own layout. The key is a world name or the name of a game.
 
 ```toml
 # clients/global.toml
@@ -346,7 +346,7 @@ layout = "default"
 alpha = "evening"
 ```
 
-The client draws the layout of the current world. It takes the entry of the world id. With no such entry, it takes the entry of the game. With neither, it takes the field `layout`. So the screen can change when the current world changes.
+The client draws the layout of the current world. It takes the entry of the world name. With no such entry, it takes the entry of the game. With neither, it takes the field `layout`. So the screen can change when the current world changes.
 
 If an entry names a layout that does not exist, the entry does not apply, and a notice names it.
 
@@ -379,7 +379,7 @@ quiet = ["chan-*"]
 show = ["sent"]
 ```
 
-The table says that the output `sent` shows the stream `sent`. An output with no table shows the stream of its id, so here the table only makes the stream visible to a reader of the file.
+The table says that the output `sent` shows the stream `sent`. An output with no table shows the stream of its name, so here the table only makes the stream visible to a reader of the file.
 
 The command `/block-place output as sent right of main` adds the same pane to the layout on the screen. The command `/quiet-set chan-*` sets the quiet streams.
 
@@ -416,18 +416,18 @@ You can change the layout while the client runs. The screen shows each change at
 | Command | Result |
 |---|---|
 | `/block-place <sentence>` | Puts a block on the screen. A block that is on the screen moves, and its table stays |
-| `/block-hide <id>` | Takes a block off the screen. The last editor stays |
-| `/block-size <id> <size>` | Sets the size of a block. The size `fill` removes it |
-| `/block-rename <id> <name>` | Gives a block a new id. See [Name a block](#name-a-block) |
-| `/output-set <id>` | Shows the table of an output |
-| `/output-set <id> show <patterns>` | Sets the streams that the output shows. With no pattern, it gives the default again |
-| `/output-set <id> omit <patterns>` | Sets the streams that the output leaves out. With no pattern, it leaves out none |
-| `/output-set <id> worlds <patterns>` | Shows the worlds that the patterns match in one pane. Commas or spaces split the patterns |
-| `/output-set <id> worlds all` or `worlds current` | Shows every world in one pane, or only the current world |
+| `/block-hide <block>` | Takes a block off the screen. The last editor stays |
+| `/block-size <block> <size>` | Sets the size of a block. The size `fill` removes it |
+| `/block-rename <block> <name>` | Gives a block a new name. See [Name a block](#name-a-block) |
+| `/output-set <block>` | Shows the table of an output |
+| `/output-set <block> show <patterns>` | Sets the streams that the output shows. With no pattern, it gives the default again |
+| `/output-set <block> omit <patterns>` | Sets the streams that the output leaves out. With no pattern, it leaves out none |
+| `/output-set <block> worlds <patterns>` | Shows the worlds that the patterns match in one pane. Commas or spaces split the patterns |
+| `/output-set <block> worlds all` or `worlds current` | Shows every world in one pane, or only the current world |
 | `/quiet-set <patterns>` | Sets the quiet streams. `/quiet-set` shows them, and `/quiet-set -` empties the list |
 | `/plan-show` | Shows the numbered lines of the layout, its quiet streams and its tables |
 | `/plan-insert <number> <sentence>` | Puts a line at that number |
-| `/plan-edit <line> <sentence>` | Replaces a line. The line is a number or the id of its block |
+| `/plan-edit <line> <sentence>` | Replaces a line. The line is a number or the name of its block |
 | `/plan-delete <line>` | Removes a line |
 | `/layout-use <name>` | Sets the layout of this device |
 | `/layout-use-world <name>` | Sets the layout of the current world |
@@ -451,7 +451,7 @@ A drag inside a pane still selects text. A size from a drag is a whole percent, 
 
 ### Name a block
 
-The id of a block is its name. To change it, run `/block-rename <id> <name>`, such as `/block-rename main-2 channels`, or use [arrange mode](#say-what-a-pane-shows-and-name-it). The block keeps its lines, its tabs and its text, and each line of the plan that named it now names the new id. An output with no `show` that has a name that mu gave, such as `main-2`, shows the streams of its new name. Each other output keeps the streams that it showed. A name that another block has, or that is no id, changes nothing, and the client says why. If the layout holds a table of the new name that no block uses, the client tells you which table stays.
+A block has one name. To change it, run `/block-rename <block> <name>`, such as `/block-rename main-2 channels`, or use [arrange mode](#say-what-a-pane-shows-and-name-it). The block keeps its lines, its tabs and its text, and each line of the plan that named it now has the new name. An output with no `show` that has a name that mu gave, such as `main-2`, shows the streams of its new name. Each other output keeps the streams that it showed. A name that another block has, or a text that is no name, changes nothing, and the client says why. If the layout holds a table of the new name that no block uses, the client tells you which table stays.
 
 ### Arrange mode
 
@@ -545,7 +545,7 @@ If you start the mode while you drag a border outside it, the drag ends first. T
 
 #### The last row
 
-The last row names the state and the keys that work now. It starts with a label: `ARRANGE` and the name of the layout with no pick, `ADD` for the list of blocks, or the mark and the id of the picked block. With a second block, the label names both blocks, such as `D editor → B main`. Then come the parts, each with its keys and a word:
+The last row names the state and the keys that work now. It starts with a label: `ARRANGE` and the name of the layout with no pick, `ADD` for the list of blocks, or the mark and the name of the picked block. With a second block, the label names both blocks, such as `D editor → B main`. Then come the parts, each with its keys and a word:
 
 ```text
  ARRANGE default  mark pick · + add · w save as · ctrl+s save · esc cancel
@@ -597,13 +597,13 @@ The verb `mu layout` changes a layout on a running server. A script or an agent 
 | `mu layout use <name> --world <world>` | The layout of one world on this device. `--game <game>` sets it for a game |
 | `mu layout forget --world <world>` | Removes the layout of one world. `--game <game>` removes it for a game |
 | `mu layout block-place <layout> "<sentence>"` | Puts a block on the screen, or moves it |
-| `mu layout block-hide <layout> <id>` | Takes a block off the screen |
-| `mu layout block-size <layout> <id> <size>` | Sets the size of a block |
-| `mu layout block-rename <layout> <id> <name>` | Gives a block a new id. A client that shows the layout keeps the lines of the block |
+| `mu layout block-hide <layout> <block>` | Takes a block off the screen |
+| `mu layout block-size <layout> <block> <size>` | Sets the size of a block |
+| `mu layout block-rename <layout> <block> <name>` | Gives a block a new name. A client that shows the layout keeps the lines of the block |
 | `mu layout plan-insert <layout> <number> "<sentence>"` | Puts a line at that number |
-| `mu layout plan-edit <layout> <line> "<sentence>"` | Replaces a line. The line is a number or the id of its block |
+| `mu layout plan-edit <layout> <line> "<sentence>"` | Replaces a line. The line is a number or the name of its block |
 | `mu layout plan-delete <layout> <line>` | Removes a line |
-| `mu layout output-set <layout> <id>` | Sets the table of an output with `--show <patterns>`, `--omit <patterns>` and `--worlds`, which takes patterns, `all` or `current`. It needs at least one of them. An empty `--show` or `--omit` resets its field, and an empty `--worlds` is an error |
+| `mu layout output-set <layout> <block>` | Sets the table of an output with `--show <patterns>`, `--omit <patterns>` and `--worlds`, which takes patterns, `all` or `current`. It needs at least one of them. An empty `--show` or `--omit` resets its field, and an empty `--worlds` is an error |
 | `mu layout quiet-set <layout> <patterns>` | Sets the quiet streams. `-` empties the list |
 | `mu layout block-list <name>` | Each block with its rectangle and what it shows. `--json` prints one JSON document |
 
@@ -617,9 +617,9 @@ If a layout with the new name exists, the command changes nothing and exits with
 
 The server reads the layout file again before each change. So a change from the shell keeps what you wrote into the file by hand, also with no `mu config reload`.
 
-If two people or two scripts change one layout, name a line by the id of its block and not by its number. Another change can move the lines, and the number then names another line. The id still names the same block.
+If two people or two scripts change one layout, name a line by the name of its block and not by its number. Another change can move the lines, and the number then names another line. The name still names the same block.
 
-A change keeps your other lines where it can. If no change of one line gives the screen, mu writes the whole plan again and says so. Each block keeps its id.
+A change keeps your other lines where it can. If no change of one line gives the screen, mu writes the whole plan again and says so. Each block keeps its name.
 
 `mu layout block-list` tells a caller with no screen where each block is. With the layout file `sidebar` of the section [Several outputs](#several-outputs):
 
