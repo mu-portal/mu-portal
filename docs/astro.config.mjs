@@ -4,7 +4,11 @@ import react from '@astrojs/react';
 import starlight from '@astrojs/starlight';
 import { LikeC4VitePlugin } from 'likec4/vite-plugin';
 import starlightChangelogs, { makeChangelogsSidebarLinks } from 'starlight-changelogs';
+import starlightImageZoom from 'starlight-image-zoom';
 import starlightLinksValidator from 'starlight-links-validator';
+import starlightScrollToTop from 'starlight-scroll-to-top';
+import starlightSidebarSwipe from 'starlight-sidebar-swipe';
+import starlightSidebarTopics from 'starlight-sidebar-topics';
 
 const site = 'https://mu-portal.org';
 
@@ -32,21 +36,46 @@ export default defineConfig({
 			// does not know it. A test of the site makes sure that the page is built.
 			plugins: [
 				starlightChangelogs(),
+				starlightImageZoom(),
+				starlightScrollToTop(),
+				starlightSidebarSwipe(),
+				// The topics replace the option `sidebar`. Each group fills from its folder. The build fails
+				// for a page that is in no topic. The landing page and the changelog pages are in no folder
+				// of a group, so the map `topics` puts them into the topic `play`.
+				starlightSidebarTopics(
+					[
+						{
+							label: 'Play',
+							id: 'play',
+							link: '/start/install/',
+							icon: 'rocket',
+							items: [
+								{ label: 'Start here', items: [{ autogenerate: { directory: 'start' } }] },
+								{ label: 'Tour', slug: 'tour' },
+								{ label: 'Guides', items: [{ autogenerate: { directory: 'guides' } }] },
+								{ label: 'Games', items: [{ autogenerate: { directory: 'games' } }] },
+								{ label: 'Other clients', items: [{ autogenerate: { directory: 'other-clients' } }] },
+								{ label: 'Glossary', slug: 'glossary' },
+								...makeChangelogsSidebarLinks([{ type: 'all', base: 'changelog', label: 'Changelog' }]),
+							],
+						},
+						{
+							label: 'Contribute',
+							id: 'contribute',
+							link: '/contributing/build/',
+							icon: 'open-book',
+							items: [
+								{ label: 'Decisions', items: [{ autogenerate: { directory: 'decisions' } }] },
+								{ label: 'Architecture', items: [{ autogenerate: { directory: 'architecture' } }] },
+								{ label: 'Contributing', items: [{ autogenerate: { directory: 'contributing' } }] },
+							],
+						},
+					],
+					{ topics: { play: ['/', '/changelog', '/changelog/**/*'] } },
+				),
 				starlightLinksValidator({ sameSitePolicy: 'error', exclude: ['/changelog/'] }),
 			],
 			social: [{ icon: 'github', label: 'GitHub', href: 'https://github.com/mu-portal/mu-portal' }],
-			sidebar: [
-				{ label: 'Start here', items: [{ autogenerate: { directory: 'start' } }] },
-				{ label: 'Tour', slug: 'tour' },
-				{ label: 'Guides', items: [{ autogenerate: { directory: 'guides' } }] },
-				{ label: 'Games', items: [{ autogenerate: { directory: 'games' } }] },
-				{ label: 'Other clients', items: [{ autogenerate: { directory: 'other-clients' } }] },
-				{ label: 'Glossary', slug: 'glossary' },
-				...makeChangelogsSidebarLinks([{ type: 'all', base: 'changelog', label: 'Changelog' }]),
-				{ label: 'Decisions', collapsed: true, items: [{ autogenerate: { directory: 'decisions' } }] },
-				{ label: 'Architecture', collapsed: true, items: [{ autogenerate: { directory: 'architecture' } }] },
-				{ label: 'Contributing', collapsed: true, items: [{ autogenerate: { directory: 'contributing' } }] },
-			],
 		}),
 		react(),
 	],

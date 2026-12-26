@@ -1,6 +1,8 @@
 ---
-// A still of the client, with an optional caption.
+// A still of the client, with an optional caption. A click opens the still large.
+// The zoomed still is as wide as the value of `sizes` allows, so `sizes` names the whole window.
 import { Image } from 'astro:assets';
+import { Zoom } from 'starlight-image-zoom/components';
 interface Props {
 	src: ImageMetadata;
 	alt: string;
@@ -10,7 +12,9 @@ interface Props {
 const { src, alt, caption } = Astro.props;
 ---
 <figure class="site-shot">
-	<Image src={src} alt={alt} widths={[640, 960, 1280]} sizes="(min-width: 72rem) 700px, 100vw" />
+	<Zoom label={alt}>
+		<Image src={src} alt={alt} widths={[640, 960, 1280]} sizes="100vw" />
+	</Zoom>
 	{caption && <figcaption>{caption}</figcaption>}
 </figure>
 <style>
