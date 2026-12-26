@@ -5,7 +5,7 @@ sidebar:
   order: 3
 ---
 
-This page adds one real game to `mu` and connects to it. A world is one character on one game. Its name has the form `<game>/<character>`, and you choose both names. A name holds the characters `a` to `z`, `0` to `9` and `-`, and starts with a letter.
+This page adds one real game to `mu` and connects to it. A world is one character on one game. Its name has the form `<game>/<character>`, and you choose both names. The name of the game and the name of the character each hold the characters `a` to `z`, `0` to `9` and `-`, and each starts with a letter.
 
 You need the host and the port of the game, and a character on it.
 
