@@ -8,7 +8,7 @@ sidebar:
 This page puts `mu` on your machine. `mu` is one program that holds the server and the client. A release has a program for macOS on Apple silicon, and for Linux on x86-64 and on arm64. For another system, [build `mu` from the source](#build-from-the-source).
 
 :::note
-The project publishes test versions only. The commands for Homebrew work from the first final version on, and so does the command for mise that names no version. Until then, [take a test version](#take-a-test-version) or build `mu` from the source.
+The project publishes test versions only. The commands for Homebrew work from the first final version on, and so does the command for mise that names no version. Until then, [build `mu` from the source](#build-from-the-source). The project removes a test version after its test, so the release page can be empty.
 :::
 
 Choose one of these ways, and use only that one. With two of them, you have two programs with the name `mu`, and the order of your `PATH` decides which one runs. The command `which -a mu` lists all of them.
@@ -85,7 +85,7 @@ mise uninstall --all github:mu-portal/mu-portal
 
 A test version tests the release itself. It can be older than these pages. If a command of a page fails with a test version, build `mu` from the source.
 
-mise hides the test versions, so name the one that you want. The [release page](https://github.com/mu-portal/mu-portal/releases) lists them. Write the version in the place of `<version>`, with no `v` in front:
+mise hides the test versions, so name the one that you want. The [release page](https://github.com/mu-portal/mu-portal/releases) lists them. If it lists none, build `mu` from the source. Write the version in the place of `<version>`, with no `v` in front:
 
 ```bash
 mise use -g github:mu-portal/mu-portal@<version>
