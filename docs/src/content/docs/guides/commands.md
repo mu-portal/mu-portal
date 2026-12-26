@@ -141,7 +141,7 @@ The worlds of the server and the players of a game.
 
 | Command | Argument | Contexts | Default keys | Command line | What it does |
 |---|---|---|---|---|---|
-| `world-switch-1` to `world-switch-9` |  | panes | `alt+1` to `alt+9` | yes | Switch to that world of the top row |
+| `world-switch-1` to `world-switch-9` |  | panes | `alt+1` to `alt+9` | yes | Switch to that world of the world tab row |
 | `world-next` |  | panes | `alt+right`, `alt+down`, `leader w n` | yes | Switch to the next world |
 | `world-prev` |  | panes | `alt+left`, `alt+up`, `leader w p` | yes | Switch to the previous world |
 | `world-switch` | `<world>` | none |  | yes | Switch to a world |

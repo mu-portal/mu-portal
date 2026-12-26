@@ -24,17 +24,17 @@ model {
   extend mu {
     macApp = client 'Mac app' {
       #planned
-      description 'Planned. The daily client on the Mac, where it replaces the terminal client. Each window is a surface with its own layout. The log view is native (TextKit 2), with no terminal emulator.'
+      description 'Planned. The daily client on the Mac, where it replaces the terminal client. Each window is a surface with its own layout and its own current world. The log view is native (TextKit 2), with no terminal emulator.'
     }
 
     ipadApp = client 'iPad app' {
       #planned
-      description 'Planned. A second screen that shows side streams only, such as pages and channels. It can follow the current world of another surface.'
+      description 'Planned. A surface for a second screen. A layout with no main output makes it show side streams only, such as pages and channels.'
     }
 
     iphoneApp = client 'iPhone app' {
       #planned
-      description 'Planned. A remote and a second composer. It gets alerts by push.'
+      description 'Planned. A remote and a second place to type. It gets alerts by push.'
     }
 
     mcp = client 'MCP server' {
@@ -55,7 +55,7 @@ model {
     }
 
     core = part 'Client core' {
-      description 'The shared Rust code under every surface, as a set of layers. It is a library inside each client, not a process. The binding, direct TLS and the tailnet transport are planned.'
+      description 'The shared Rust code under every client, as a set of layers. It is a library inside each client, not a process. The binding, direct TLS and the tailnet transport are planned.'
 
       wire = part 'Wire' {
         description 'Layer 1. The crate mu-proto: the generated messages and services.'
@@ -65,7 +65,7 @@ model {
         description 'Layer 2. It is a trait of mu-client, because more than one transport ships. A transport only carries bytes. Inside each network transport, mu runs its own TLS with the device key.'
 
         unix = part 'Unix socket transport' {
-          description 'For a surface on the machine of the server.'
+          description 'For a client on the machine of the server.'
         }
         tls = part 'Direct TLS transport' {
           #planned
@@ -100,7 +100,7 @@ model {
       description 'The server takes a listener as a value, and the listener gives each connection its caller. Each kind of listener is one way to reach the server.'
 
       unix = part 'Unix socket listener' {
-        description 'For a surface on the machine of the server. It gives the owner scope and needs no pairing.'
+        description 'For a client on the machine of the server. It gives the owner scope and needs no pairing.'
       }
       tls = part 'Direct TLS listener' {
         #planned
@@ -192,7 +192,7 @@ model {
     #planned
   }
 
-  // Which surface uses which layer of the client core.
+  // Which client uses which layer of the client core.
   mu.terminal -> mu.core.screenRules 'the view mu-tui uses'
   mu.macApp -> mu.core.binding 'the Swift view calls' {
     #planned
@@ -220,7 +220,7 @@ model {
   mu.core.connection -> mu.core.transport 'sends each call through'
   mu.core.connection -> mu.core.wire 'uses the messages and the services'
 
-  // How the bytes get from a surface to the server.
+  // How the bytes get from a client to the server.
   mu.core.transport.unix -> mu.server.listeners.unix 'same machine'
   mu.core.transport.tls -> mu.server.listeners.tls 'a local network, a forwarded port or any VPN' {
     #planned

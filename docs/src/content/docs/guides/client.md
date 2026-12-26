@@ -540,9 +540,9 @@ Enter sends the quote, and the view closes. If the client does not take the quot
 
 ### During a send
 
-The lines go as plain text, in the order of the journal, each one time. The client sends the first text. It sends each next text after the server took the text before it and the wait passed. While the send runs, the top row of the screen shows `(sending 2/5)` after the world. The first number is the text that is with the server or goes next, and the second number is the count of the texts.
+A quote goes as a paced send: the client sends several texts to one world, one after the other. The lines go as plain text, in the order of the journal, each one time. The client sends the first text. It sends each next text after the server took the text before it and the wait passed. While the send runs, the world tab row shows `(sending 2/5)` after the world. The first number is the text that is with the server or goes next, and the second number is the count of the texts.
 
-A world has one send of this kind at a time. A line that you type for that world during the send waits for its end, and the top row counts it, as in `[alpha/aria] (sending 2/5) (1 waiting)`. When the send ends, the lines that you typed go in the order of their typing. A line for another world goes at once, and a command runs at once. The texts of a quote do not go into the history of the world, and a text that starts with `/` does not run as a command.
+A world has one send of this kind at a time. A line that you type for that world during the send waits for its end, and the world tab row counts it, as in `[alpha/aria] (sending 2/5) (1 waiting)`. When the send ends, the lines that you typed go in the order of their typing. A line for another world goes at once, and a command runs at once. The texts of a quote do not go into the history of the world, and a text that starts with `/` does not run as a command.
 
 To stop a send, run `/editor-send-stop` in its world, or press Ctrl+G, then E, then S. The texts that did not go yet do not go, and the client gives a notice with the counts, such as `the send stopped: 2 of 5 sent`. The lines that you typed then go. With no send in that world, `/editor-send-stop` gives a warning. A quit during a send drops the texts that did not go yet, so the hint of the quit counts them with the lines that wait to be sent.
 
@@ -550,11 +550,11 @@ The send also stops if the server refuses a text, and if the connection to the s
 
 ## The scroll of a pane
 
-Each output pane keeps its own scroll position. A step of the mouse wheel scrolls the pane under the pointer, and its title row counts as a part of it. In a stack, the block in front scrolls. In a block with tabs, the tab in front scrolls. Over a part of the screen that is no output pane, such as the editor, the wheel scrolls the default pane of the scroll keys, which the next paragraph describes.
+Each output pane keeps its own scroll position. A step of the mouse wheel scrolls the pane under the pointer, and its pane tab row counts as a part of it. In a stack, the block in front scrolls. In a block with tabs, the tab in front scrolls. Over a part of the screen that is no output pane, such as the editor, the wheel scrolls the default pane of the scroll keys, which the next paragraph describes.
 
 The scroll keys are the keys of the group Scroll, such as PageUp and PageDown. They scroll one output pane. By default, that is the [pane of the world](/guides/layouts/#a-second-screen). If another output is in front of `main` in the same stack, the scroll keys scroll that output, because it is the one that you see. If the screen has no room for the pane of the world, they scroll the first output pane on the screen.
 
-To scroll another pane with the keys, press Alt+S. The scroll keys then go to the next output pane, in the order from left to right and from top to bottom, and after the last pane to the first one. While a pane other than the default pane has the scroll keys, the name in its title row shows in reverse. The keys that you type still go to the editor. The client keeps the name of the block that you chose until you press Alt+S again, also after a switch of the world. It keeps one name for all worlds. If you rename that block, the choice goes to the new name. If arrange mode ends before you save the rename, the block gets its old name back, and the choice goes back with it. If the layout of another world has a block with the old name, the default pane has the scroll keys there. If you give the chosen name to another block, the choice ends, and the end of arrange mode does not bring it back. On a screen with one output pane, Alt+S changes nothing. If the screen does not show that block, the default pane has the scroll keys until the block shows again.
+To scroll another pane with the keys, press Alt+S. The scroll keys then go to the next output pane, in the order from left to right and from top to bottom, and after the last pane to the first one. While a pane other than the default pane has the scroll keys, the name in its pane tab row shows in reverse. The keys that you type still go to the editor. The client keeps the name of the block that you chose until you press Alt+S again, also after a switch of the world. It keeps one name for all worlds. If you rename that block, the choice goes to the new name. If arrange mode ends before you save the rename, the block gets its old name back, and the choice goes back with it. If the layout of another world has a block with the old name, the default pane has the scroll keys there. If you give the chosen name to another block, the choice ends, and the end of arrange mode does not bring it back. On a screen with one output pane, Alt+S changes nothing. If the screen does not show that block, the default pane has the scroll keys until the block shows again.
 
 If you scroll a pane back, new lines do not move its rows. If a new line arrives below them, the last cell of the scroll bar shows `↓`. The mark goes when the pane is at its bottom again. A scroll bar of one row has no room for the mark.
 
@@ -562,7 +562,7 @@ When you press Enter, the pane of the world returns to its bottom, and each othe
 
 ## The theme
 
-The chrome is the part of the screen that is not text of a game. It holds the tabs, the rules between panes, the title rows and the statusline. It also holds the hint with no world, the lines of the client and the modal. The table `[theme]` sets the style of each part of the chrome. The lines of a game keep their own colors. Only `modal-backdrop`, `arrange-content` and `arrange-drop` add to them.
+The chrome is the part of the screen that is not text of a game. It holds the tabs, the rules between panes, the pane tab rows and the statusline. It also holds the hint with no world, the lines of the client and the modal. The table `[theme]` sets the style of each part of the chrome. The lines of a game keep their own colors. Only `modal-backdrop`, `arrange-content` and `arrange-drop` add to them.
 
 ```toml
 # clients/global.toml
@@ -578,9 +578,9 @@ underline = true
 | `tab-unseen` | The tab of a world with lines that you did not see |
 | `rule` | A rule between two panes |
 | `rule-active` | The rule under the mouse, and the rule that you drag |
-| `title` | A name in a title row |
+| `title` | A name in a pane tab row |
 | `title-front` | The name of the block in front of a stack |
-| `title-scroll` | The name in the title row of a pane that has the scroll keys, if it is not the default pane |
+| `title-scroll` | The name in the pane tab row of a pane that has the scroll keys, if it is not the default pane |
 | `world-tab-row` | Each cell of the [world tab row](/glossary/#world-tab-row). The names in the row add their fields to it |
 | `pane-tab-row` | Each cell of the [pane tab row](/glossary/#pane-tab-row) of each output pane. The names in the row add their fields to it |
 | `scroll-unseen` | The mark `↓` in the scroll bar of a pane with newer lines below |
@@ -693,7 +693,7 @@ The built-in theme sets a background color on three kinds of row only: the world
 | `arrange-row` | `fg = "#9da5b4"` |
 | `arrange-key` | `fg = "#e5c07b"` |
 
-A tab row and the statusline are the lowest layer. Each name, notice, badge and touch point in such a row draws on top and changes only the fields that its part sets. So the background of the row shows behind a name that sets no `bg`. If a name sets `bg = "default"`, the background of the terminal shows there. This layer gives the world tab row another background, and it removes the line under each pane tab row:
+The world tab row, each pane tab row and the statusline are the lowest layer. Each name, notice, badge and touch point in such a row draws on top and changes only the fields that its part sets. So the background of the row shows behind a name that sets no `bg`. If a name sets `bg = "default"`, the background of the terminal shows there. This layer gives the world tab row another background, and it removes the line under each pane tab row:
 
 ```toml
 # clients/global.toml

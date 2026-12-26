@@ -7,7 +7,7 @@ sidebar:
 
 This page is the only place that states the rules for the look of the terminal client. The decision [The chrome of the client](/decisions/client-chrome/) gives the reason for the chrome. The guide [The client configuration](/guides/client/#the-theme) tells a player how to change the theme.
 
-The chrome is the part of the screen that is not text of a game. It holds the tabs, the rules between panes, the title rows, the statusline, the hints and the notices of the client.
+The chrome is the part of the screen that is not text of a game. It holds the tabs, the rules between panes, the pane tab rows, the statusline, the hints and the notices of the client.
 
 ## Styles come from the theme
 

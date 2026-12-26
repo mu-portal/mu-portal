@@ -62,7 +62,7 @@ Start the client:
 mu
 ```
 
-The top row shows `[alpha/aria]`, and the statusline shows `alpha/aria | disconnected`. A new world waits until you ask it to connect. Type this command in the pose editor and press Enter:
+The world tab row shows `[alpha/aria]`, and the statusline shows `alpha/aria | disconnected`. A new world waits until you ask it to connect. Type this command in the pose editor and press Enter:
 
 ```text
 /world-connect

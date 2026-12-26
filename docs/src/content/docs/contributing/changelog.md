@@ -29,6 +29,16 @@ The body is Markdown, and the site shows it on the page [Changelog](/changelog/)
 
 No task checks the body for these forms, and the link check of the site does not read a note. So the reviewer reads the body as Markdown and opens each link in it.
 
+## A note is a record
+
+A change note records what one change did, in the words of that time. After its pull request merges, leave the note as it is. This holds for a note in `.changes/unreleased/` and for a version file.
+
+- Do not change a note because a later change gives a thing a new name. The note of the later change says what changed.
+- Do not change a note so that it agrees with the glossary or with the pages of today. A search that finds an old word in a note is not a finding to fix.
+- Correct a note only if it was wrong when it was written, such as a wrong fact or Markdown that does not show. Give the reason in the message of the commit.
+
+The file `.changes/AGENTS.md` gives these rules to an agent that works in that directory. Changie does not read that file.
+
 ## Work that needs no note
 
 A note is for a user of `mu`. This work needs none:
