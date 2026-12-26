@@ -8801,6 +8801,740 @@ fn top_in_a_layout_with_no_main() {
     assert_eq!(pane_texts(&mut app, "side")[0], "1");
 }
 
+// The pane that the wheel and the scroll keys move.
+
+/// The layout of the scenario "The wheel over another pane".
+const THREE_OUTPUTS: &[&str] = &[
+    "output",
+    "editor below main",
+    "output as chat right of main",
+    "output as dm below chat",
+    "[outputs.chat]",
+    r#"show = ["main"]"#,
+    "[outputs.dm]",
+    r#"show = ["main"]"#,
+];
+
+/// The layout of the scenario "The wheel over an output with no line".
+const EMPTY_DM: &[&str] = &[
+    "output",
+    "editor below main",
+    "output as chat right of main",
+    "output as dm below chat",
+    "[outputs.chat]",
+    r#"show = ["main"]"#,
+    "[outputs.dm]",
+    r#"show = ["pages"]"#,
+];
+
+/// The layout of the scenario "The wheel over a stack". `chat` is in front at the start.
+const STACKED_OUTPUTS: &[&str] = &[
+    "output",
+    "editor below main",
+    "output as chat right of main",
+    "output as dm with chat",
+    "[outputs.chat]",
+    r#"show = ["main"]"#,
+    "[outputs.dm]",
+    r#"show = ["main"]"#,
+];
+
+/// The layout of the scenario "Another output in front of main". `main` is in front at the start.
+const STACKED_MAIN: &[&str] = &[
+    "output",
+    "editor below main",
+    "output as chat with main",
+    "[outputs.chat]",
+    r#"show = ["main"]"#,
+];
+
+/// The number on the last row of the pane of `id`.
+fn newest(app: &mut Client, id: &str) -> String {
+    pane_texts(app, id).pop().unwrap_or_default()
+}
+
+/// Turns the wheel one step of `kind` over the row `row` of the pane of `id`, from its title row.
+fn wheel_over(app: &mut Client, kind: MouseEventKind, id: &str, row: u16) -> Vec<Effect> {
+    let (left, _, top, _) = rect_of(app, id);
+    let mouse = MouseEvent {
+        kind,
+        column: left,
+        row: top - 1 + row,
+        modifiers: Modifiers::NONE,
+    };
+    update(app, Msg::Terminal(TermEvent::Mouse(mouse)))
+}
+
+/// The names in the title rows that are in reverse.
+fn reversed_titles(app: &mut Client) -> Vec<String> {
+    let buffer = draw(app);
+    let solved = mu_tui::solved(app, 80, 24);
+    let titles = solved.panes.iter().filter(|pane| pane.title);
+    titles
+        .map(|pane| {
+            (pane.area.x..pane.area.x + pane.area.width)
+                .map(|x| &buffer[(x, pane.area.y)])
+                .filter(|cell| cell.modifier.contains(Modifier::REVERSED))
+                .map(Cell::symbol)
+                .collect::<String>()
+        })
+        .filter(|name| !name.is_empty())
+        .collect()
+}
+
+/// Binds `key` to `entry` in the layout `lines`.
+fn with_layout_and_key(app: &mut Client, lines: &[&str], key: &str, entry: &str) {
+    let mut config = config_with(lines, &[], "{world}", &["world", "state"], &["idle"]);
+    config.bindings = vec![mu_proto::Binding {
+        key: key.to_owned(),
+        entry: entry.to_owned(),
+        ..Default::default()
+    }];
+    config.revision.push_str(entry);
+    app.apply_config(config);
+}
+
+#[test]
+fn the_wheel_over_another_pane() {
+    let mut app = numbered_in(THREE_OUTPUTS, 40);
+    assert_eq!(wheel_over(&mut app, MouseEventKind::ScrollUp, "dm", 3), []);
+    assert_eq!(
+        ["main", "chat", "dm"].map(|id| newest(&mut app, id)),
+        ["40", "40", "37"]
+    );
+}
+
+#[test]
+fn the_wheel_over_a_title_row() {
+    let mut app = numbered_in(THREE_OUTPUTS, 40);
+    wheel_over(&mut app, MouseEventKind::ScrollUp, "dm", 0);
+    assert_eq!(
+        ["main", "chat", "dm"].map(|id| newest(&mut app, id)),
+        ["40", "40", "37"]
+    );
+}
+
+#[test]
+fn the_wheel_over_a_stack() {
+    let mut app = numbered_in(STACKED_OUTPUTS, 40);
+    run_command(&mut app, "/pane-next");
+    draw(&mut app);
+    wheel_over(&mut app, MouseEventKind::ScrollUp, "dm", 3);
+    let dm = newest(&mut app, "dm");
+    run_command(&mut app, "/pane-next");
+    assert_eq!(
+        (dm.as_str(), newest(&mut app, "chat").as_str()),
+        ("37", "40")
+    );
+}
+
+#[test]
+fn the_wheel_over_a_pane_with_tabs() {
+    let mut app = app(&["alpha/aria"]);
+    with_layout(
+        &mut app,
+        &[
+            "output",
+            "editor below main",
+            "output as dm right of main",
+            "[outputs.dm]",
+            r#"show = ["main"]"#,
+            r#"group = "stream""#,
+        ],
+    );
+    for n in 1..=40 {
+        on_event(&mut app, game("alpha/aria", &n.to_string()));
+    }
+    let title = block_rows(&mut app, "dm").remove(0);
+    assert!(title.starts_with("[dm] | [all]"), "{title}");
+    wheel_over(&mut app, MouseEventKind::ScrollUp, "dm", 3);
+    let last = block_rows(&mut app, "dm").pop().unwrap();
+    assert!(last.starts_with("37 "), "{last}");
+}
+
+#[test]
+fn the_wheel_over_the_editor() {
+    let mut app = numbered_in(THREE_OUTPUTS, 40);
+    press(&mut app, alt(KeyCode::Char('s')));
+    press(&mut app, alt(KeyCode::Char('s')));
+    assert_eq!(reversed_titles(&mut app), ["[dm]"]);
+    wheel_over(&mut app, MouseEventKind::ScrollUp, "editor", 0);
+    assert_eq!(
+        ["main", "chat", "dm"].map(|id| newest(&mut app, id)),
+        ["37", "40", "40"]
+    );
+}
+
+#[test]
+fn the_wheel_over_an_output_with_no_line() {
+    let mut app = numbered_in(EMPTY_DM, 40);
+    wheel_over(&mut app, MouseEventKind::ScrollUp, "dm", 3);
+    assert_eq!(
+        ["main", "chat"].map(|id| newest(&mut app, id)),
+        ["40", "40"]
+    );
+}
+
+#[test]
+fn another_scroll_entry_on_the_wheel() {
+    let mut app = numbered_in(THREE_OUTPUTS, 40);
+    with_layout_and_key(&mut app, THREE_OUTPUTS, "wheel-up", "scroll-top");
+    draw(&mut app);
+    wheel_over(&mut app, MouseEventKind::ScrollUp, "dm", 3);
+    assert_eq!(
+        (
+            pane_texts(&mut app, "dm")[0].as_str(),
+            newest(&mut app, "main").as_str()
+        ),
+        ("1", "40")
+    );
+}
+
+#[test]
+fn another_entry_on_the_wheel() {
+    let mut app = two_worlds();
+    let mut lines = THREE_OUTPUTS.to_vec();
+    // The sentences of a layout come before its tables.
+    lines.insert(4, "tabs above main");
+    with_layout_and_key(&mut app, &lines, "wheel-down", "world-next");
+    let before = top(&mut app);
+    assert!(before.contains("[alpha/aria]"), "{before}");
+    wheel_over(&mut app, MouseEventKind::ScrollDown, "dm", 3);
+    let after = top(&mut app);
+    assert!(after.contains("[beta/bryn]"), "{after}");
+}
+
+#[test]
+fn the_wheel_keeps_the_pane_of_the_scroll_keys() {
+    let mut app = numbered_in(THREE_OUTPUTS, 60);
+    wheel_over(&mut app, MouseEventKind::ScrollUp, "dm", 3);
+    press(&mut app, key(KeyCode::PageUp));
+    assert_eq!(newest(&mut app, "dm"), "57");
+    assert_ne!(newest(&mut app, "main"), "60");
+}
+
+#[test]
+fn the_scroll_keys_move_the_chosen_pane() {
+    let mut app = numbered_in(THREE_OUTPUTS, 40);
+    press(&mut app, alt(KeyCode::Char('s')));
+    press(&mut app, key(KeyCode::PageUp));
+    assert_eq!(["main", "dm"].map(|id| newest(&mut app, id)), ["40", "40"]);
+    assert_ne!(newest(&mut app, "chat"), "40");
+}
+
+#[test]
+fn a_typed_scroll_command_moves_the_chosen_pane() {
+    let mut app = numbered_in(THREE_OUTPUTS, 40);
+    press(&mut app, alt(KeyCode::Char('s')));
+    run_command(&mut app, "/scroll-top");
+    assert_eq!(
+        (
+            pane_texts(&mut app, "chat")[0].as_str(),
+            newest(&mut app, "main").as_str()
+        ),
+        ("1", "40")
+    );
+}
+
+#[test]
+fn the_chosen_pane_has_no_line() {
+    let mut app = numbered_in(EMPTY_DM, 40);
+    press(&mut app, alt(KeyCode::Char('s')));
+    press(&mut app, alt(KeyCode::Char('s')));
+    assert_eq!(reversed_titles(&mut app), ["[dm]"]);
+    press(&mut app, key(KeyCode::PageUp));
+    assert_eq!(
+        ["main", "chat"].map(|id| newest(&mut app, id)),
+        ["40", "40"]
+    );
+}
+
+#[test]
+fn another_output_in_front_of_main() {
+    let mut app = numbered_in(STACKED_MAIN, 40);
+    run_command(&mut app, "/pane-next");
+    assert_eq!(block_rows(&mut app, "chat")[0], "main [chat]");
+    press(&mut app, key(KeyCode::PageUp));
+    let chat = block_rows(&mut app, "chat").pop().unwrap();
+    run_command(&mut app, "/pane-next");
+    let main = block_rows(&mut app, "main").pop().unwrap();
+    assert!(
+        !chat.starts_with("40") && main.starts_with("40"),
+        "{chat} {main}"
+    );
+}
+
+#[test]
+fn the_screen_has_no_room_for_main() {
+    let mut app = app(&["alpha/aria"]);
+    with_layout(
+        &mut app,
+        &[
+            "output as chat",
+            "editor right of chat",
+            "editor as e2 below editor",
+            "editor as e3 below e2",
+            "editor as e4 below e3",
+            "tabs below e4",
+            "output below tabs",
+            "[outputs.chat]",
+            r#"show = ["main"]"#,
+        ],
+    );
+    for n in 1..=40 {
+        on_event(&mut app, game("alpha/aria", &n.to_string()));
+    }
+    draw_sized(&mut app, MIN_ROWS);
+    let solved = mu_tui::solved(&app, 80, MIN_ROWS);
+    let shown = |id: &str| solved.pane_of(&block(id)).is_some();
+    assert_eq!((shown("chat"), shown("main")), (true, false), "{solved:#?}");
+    press(&mut app, key(KeyCode::PageUp));
+    let rows = text_rows(&draw_sized(&mut app, MIN_ROWS));
+    assert!(!rows.iter().any(|row| row.starts_with("40")), "{rows:#?}");
+}
+
+#[test]
+fn the_next_output_pane() {
+    let mut app = numbered_in(THREE_OUTPUTS, 40);
+    assert_eq!(press(&mut app, alt(KeyCode::Char('s'))), []);
+    assert_eq!(reversed_titles(&mut app), ["[chat]"]);
+}
+
+#[test]
+fn around_the_end() {
+    let mut app = numbered_in(THREE_OUTPUTS, 40);
+    for _ in 0..3 {
+        press(&mut app, alt(KeyCode::Char('s')));
+    }
+    press(&mut app, key(KeyCode::PageUp));
+    assert_ne!(newest(&mut app, "main"), "40");
+}
+
+#[test]
+fn a_stack_is_one_pane() {
+    let mut app = numbered_in(STACKED_OUTPUTS, 40);
+    press(&mut app, alt(KeyCode::Char('s')));
+    assert_eq!(reversed_titles(&mut app), ["[chat]"]);
+    press(&mut app, alt(KeyCode::Char('s')));
+    assert_eq!(reversed_titles(&mut app), [""; 0]);
+}
+
+#[test]
+fn the_order_of_the_screen() {
+    let mut app = numbered_in(
+        &[
+            "output",
+            "editor below main",
+            "output as chat right of main",
+            "output as dm right of main",
+        ],
+        1,
+    );
+    press(&mut app, alt(KeyCode::Char('s')));
+    assert_eq!(reversed_titles(&mut app), ["[dm]"]);
+}
+
+#[test]
+fn one_stack_on_the_screen() {
+    let mut app = numbered_in(STACKED_MAIN, 40);
+    run_command(&mut app, "/pane-next");
+    press(&mut app, alt(KeyCode::Char('s')));
+    assert_eq!(reversed_titles(&mut app), [""; 0]);
+}
+
+#[test]
+fn one_output_pane() {
+    let mut app = numbered(40);
+    press(&mut app, alt(KeyCode::Char('s')));
+    press(&mut app, key(KeyCode::PageUp));
+    assert_ne!(pane_rows(&mut app).last().unwrap(), "40");
+}
+
+#[test]
+fn one_output_pane_keeps_the_choice() {
+    let mut app = two_worlds();
+    app.apply_config(config_with(
+        THREE_OUTPUTS,
+        &[("beta/bryn", &["output", "editor below main"])],
+        "{world}",
+        &["world", "state"],
+        &["idle"],
+    ));
+    draw(&mut app);
+    press(&mut app, alt(KeyCode::Char('s')));
+    press(&mut app, alt(KeyCode::Char('s')));
+    assert_eq!(reversed_titles(&mut app), ["[dm]"]);
+    press(&mut app, alt(KeyCode::Right));
+    draw(&mut app);
+    press(&mut app, alt(KeyCode::Char('s')));
+    press(&mut app, alt(KeyCode::Left));
+    assert_eq!(reversed_titles(&mut app), ["[dm]"]);
+}
+
+/// The layout of the scenario "The choice of the default pane". The smallest screen has no room for
+/// `main`.
+const LATE_MAIN: &[&str] = &[
+    "output as chat",
+    "editor right of chat",
+    "output as dm right of editor",
+    "editor as e2 below editor",
+    "editor as e3 below e2",
+    "editor as e4 below e3",
+    "tabs below e4",
+    "output below tabs",
+    "[outputs.chat]",
+    r#"show = ["main"]"#,
+    "[outputs.dm]",
+    r#"show = ["main"]"#,
+];
+
+#[test]
+fn the_choice_of_the_default_pane() {
+    let mut app = numbered_in(LATE_MAIN, 40);
+    draw_sized(&mut app, MIN_ROWS);
+    let shown = |app: &Client, height: u16, id: &str| {
+        mu_tui::solved(app, 80, height)
+            .pane_of(&block(id))
+            .is_some()
+    };
+    assert_eq!(
+        ["chat", "dm", "main"].map(|id| shown(&app, MIN_ROWS, id)),
+        [true, true, false]
+    );
+    // The first step gives the scroll keys to `dm`, and the second one gives them back to `chat`.
+    press(&mut app, alt(KeyCode::Char('s')));
+    press(&mut app, alt(KeyCode::Char('s')));
+    draw(&mut app);
+    assert!(shown(&app, 24, "main"));
+    assert_eq!(reversed_titles(&mut app), [""; 0]);
+    press(&mut app, alt(KeyCode::Home));
+    assert_eq!(newest(&mut app, "chat"), "40");
+    assert_ne!(newest(&mut app, "main"), "40");
+}
+
+#[test]
+fn a_hidden_block_gives_the_scroll_keys_back() {
+    let mut app = numbered_in(THREE_OUTPUTS, 40);
+    press(&mut app, alt(KeyCode::Char('s')));
+    press(&mut app, alt(KeyCode::Char('s')));
+    run_command(&mut app, "/block-hide dm");
+    assert_eq!(reversed_titles(&mut app), [""; 0]);
+    press(&mut app, key(KeyCode::PageUp));
+    assert_ne!(newest(&mut app, "main"), "40");
+}
+
+#[test]
+fn a_renamed_block_keeps_the_scroll_keys() {
+    let mut app = numbered_in(THREE_OUTPUTS, 40);
+    press(&mut app, alt(KeyCode::Char('s')));
+    press(&mut app, alt(KeyCode::Char('s')));
+    run_command(&mut app, "/block-rename dm pages");
+    assert_eq!(reversed_titles(&mut app), ["[pages]"]);
+    press(&mut app, key(KeyCode::PageUp));
+    assert_eq!(newest(&mut app, "main"), "40");
+    assert_ne!(newest(&mut app, "pages"), "40");
+}
+
+#[test]
+fn another_block_takes_the_name() {
+    let mut app = numbered_in(THREE_OUTPUTS, 40);
+    press(&mut app, alt(KeyCode::Char('s')));
+    assert_eq!(reversed_titles(&mut app), ["[chat]"]);
+    run_command(&mut app, "/block-hide chat");
+    run_command(&mut app, "/block-rename dm chat");
+    assert_eq!(block_rows(&mut app, "chat")[0], "[chat]");
+    assert_eq!(reversed_titles(&mut app), [""; 0]);
+}
+
+/// Chooses `dm` in the layout of `alpha/aria`, renames it to `pages` in arrange mode, and then takes
+/// `alpha/aria` off the list before a save. `beta` is the layout entry of `beta/bryn`, if it has one.
+fn a_dropped_rename(beta: Option<&[&str]>) -> Client {
+    let mut app = two_worlds();
+    let worlds: Vec<_> = beta.map(|lines| ("beta/bryn", lines)).into_iter().collect();
+    app.apply_config(config_with(
+        THREE_OUTPUTS,
+        &worlds,
+        "{world}",
+        &["world", "state"],
+        &["idle"],
+    ));
+    draw(&mut app);
+    press(&mut app, alt(KeyCode::Char('s')));
+    press(&mut app, alt(KeyCode::Char('s')));
+    assert_eq!(reversed_titles(&mut app), ["[dm]"]);
+    press(&mut app, alt(KeyCode::Char('l')));
+    for typed in "c,pages".chars() {
+        press(&mut app, key(KeyCode::Char(typed)));
+    }
+    press(&mut app, key(KeyCode::Enter));
+    let solved = mu_tui::solved(&app, 80, 24);
+    let shown = ["dm", "pages"].map(|id| solved.pane_of(&block(id)).is_some());
+    assert_eq!((app.arranges(), shown), (true, [false, true]));
+    let bryn = World {
+        id: "beta/bryn".to_owned(),
+        ..Default::default()
+    };
+    update(&mut app, Msg::Listed(Ok(vec![bryn])));
+    assert_eq!((app.focused(), app.arranges()), (Some("beta/bryn"), false));
+    app
+}
+
+#[test]
+fn a_rename_that_goes_back_with_its_world() {
+    let mut lines = THREE_OUTPUTS.to_vec();
+    lines.insert(4, "tabs above main");
+    let mut app = a_dropped_rename(Some(&lines));
+    assert_eq!(reversed_titles(&mut app), ["[dm]"]);
+}
+
+#[test]
+fn a_rename_that_goes_back_in_a_shared_layout() {
+    let mut app = a_dropped_rename(None);
+    assert_eq!(reversed_titles(&mut app), ["[dm]"]);
+}
+
+#[test]
+fn another_block_in_front_of_the_stack() {
+    let mut app = numbered_in(STACKED_OUTPUTS, 40);
+    press(&mut app, alt(KeyCode::Char('s')));
+    run_command(&mut app, "/pane-next");
+    assert_eq!(reversed_titles(&mut app), ["[dm]"]);
+    press(&mut app, key(KeyCode::PageUp));
+    assert_ne!(newest(&mut app, "dm"), "40");
+}
+
+#[test]
+fn a_world_whose_layout_has_no_such_block() {
+    let mut app = two_worlds();
+    app.apply_config(config_with(
+        THREE_OUTPUTS,
+        &[("beta/bryn", &["output", "editor below main"])],
+        "{world}",
+        &["world", "state"],
+        &["idle"],
+    ));
+    for n in 1..=40 {
+        on_event(&mut app, game("beta/bryn", &n.to_string()));
+    }
+    draw(&mut app);
+    press(&mut app, alt(KeyCode::Char('s')));
+    press(&mut app, alt(KeyCode::Char('s')));
+    press(&mut app, alt(KeyCode::Right));
+    draw(&mut app);
+    press(&mut app, key(KeyCode::PageUp));
+    let bryn = block_rows(&mut app, "main").pop().unwrap();
+    assert!(!bryn.starts_with("40"), "{bryn}");
+    press(&mut app, alt(KeyCode::Left));
+    assert_eq!(reversed_titles(&mut app), ["[dm]"]);
+}
+
+#[test]
+fn the_chosen_pane() {
+    let mut app = numbered_in(THREE_OUTPUTS, 40);
+    assert_eq!(reversed_titles(&mut app), [""; 0]);
+    press(&mut app, alt(KeyCode::Char('s')));
+    let buffer = draw(&mut app);
+    let (left, _, top, _) = rect_of(&app, "chat");
+    let cells: Vec<Cell> = (left - 1..left + 6)
+        .map(|x| buffer[(x, top - 1)].clone())
+        .collect();
+    let text: String = cells.iter().map(Cell::symbol).collect();
+    let blue = xterm(0x61, 0xaf, 0xef);
+    let look = (blue, Modifier::BOLD | Modifier::REVERSED);
+    assert_eq!(text, "[chat] ");
+    assert_eq!(looks(&cells[..6]), vec![look; 6]);
+    assert_eq!(looks(&cells[6..]), plain(1));
+    assert_eq!(reversed_titles(&mut app), ["[chat]"]);
+}
+
+#[test]
+fn a_narrow_stack() {
+    let mut app = numbered_in(
+        &[
+            "output",
+            "editor below main",
+            "output as a-long-name right of main, 15%",
+            "output as dm with a-long-name",
+        ],
+        40,
+    );
+    run_command(&mut app, "/pane-next");
+    press(&mut app, alt(KeyCode::Char('s')));
+    let title = block_rows(&mut app, "dm").remove(0);
+    assert!(title.ends_with("[dm]"), "{title}");
+    assert_eq!(reversed_titles(&mut app), ["[dm]"]);
+}
+
+#[test]
+fn a_narrow_stack_in_arrange_mode() {
+    let lines = &[
+        "output",
+        "editor below main",
+        "output as abc right of main, 14%",
+        "output as dm with abc",
+    ];
+    let title = |choose: bool| {
+        let mut app = numbered_in(lines, 40);
+        run_command(&mut app, "/pane-next");
+        if choose {
+            press(&mut app, alt(KeyCode::Char('s')));
+            assert_eq!(reversed_titles(&mut app), ["[dm]"]);
+        }
+        press(&mut app, alt(KeyCode::Char('l')));
+        assert!(app.arranges());
+        block_rows(&mut app, "dm").remove(0)
+    };
+    let plain = title(false);
+    assert!(plain.contains("abc") && !plain.contains("[dm]"), "{plain}");
+    assert_eq!(title(true), plain);
+}
+
+#[test]
+fn a_name_wider_than_its_pane() {
+    let mut app = numbered_in(
+        &[
+            "output",
+            "editor below main",
+            "output as a-long-name-of-an-output left of main, 15%",
+        ],
+        40,
+    );
+    let before = text_rows(&draw(&mut app));
+    press(&mut app, alt(KeyCode::Char('s')));
+    let titles = reversed_titles(&mut app);
+    assert!(
+        titles.len() == 1 && titles[0].starts_with("[a-long"),
+        "{titles:?}"
+    );
+    assert_eq!(text_rows(&draw(&mut app)), before);
+}
+
+#[test]
+fn the_chosen_stack_in_arrange_mode() {
+    let mut plain = numbered_in(STACKED_OUTPUTS, 40);
+    let mut chosen = numbered_in(STACKED_OUTPUTS, 40);
+    press(&mut chosen, alt(KeyCode::Char('s')));
+    for app in [&mut plain, &mut chosen] {
+        press(app, alt(KeyCode::Char('l')));
+        assert!(app.arranges());
+    }
+    let rows = text_rows(&draw(&mut plain));
+    assert!(rows.iter().any(|row| row.contains("[chat]")), "{rows:#?}");
+    assert_eq!(text_rows(&draw(&mut chosen)), rows);
+    // The badges are in reverse too, so the name is a part of the reversed text.
+    let marked = [&mut plain, &mut chosen].map(|app| {
+        reversed_titles(app)
+            .iter()
+            .any(|text| text.contains("[chat]"))
+    });
+    assert_eq!(marked, [false, true]);
+}
+
+#[test]
+fn back_at_the_pane_of_the_world() {
+    let mut app = numbered_in(THREE_OUTPUTS, 40);
+    press(&mut app, alt(KeyCode::Char('s')));
+    press(&mut app, alt(KeyCode::Char('s')));
+    assert_eq!(reversed_titles(&mut app), ["[dm]"]);
+    press(&mut app, alt(KeyCode::Char('s')));
+    assert_eq!(reversed_titles(&mut app), [""; 0]);
+}
+
+#[test]
+fn the_leader_gives_the_scroll_keys_to_the_next_pane() {
+    let mut app = numbered_in(THREE_OUTPUTS, 40);
+    press(&mut app, ctrl('g'));
+    press(&mut app, key(KeyCode::Char('s')));
+    press(&mut app, key(KeyCode::Char('n')));
+    assert_eq!(reversed_titles(&mut app), ["[chat]"]);
+}
+
+#[test]
+fn the_look_of_the_scroll_marks() {
+    let mut app = numbered_in(THREE_OUTPUTS, 40);
+    press(&mut app, alt(KeyCode::Char('s')));
+    press(&mut app, key(KeyCode::PageUp));
+    on_event(&mut app, game("alpha/aria", "41"));
+    let mut terminal = Terminal::new(TestBackend::new(80, 24)).unwrap();
+    terminal.draw(|frame| view(&mut app, frame)).unwrap();
+    insta::assert_snapshot!(terminal.backend());
+}
+
+#[test]
+fn a_typed_page_up() {
+    let mut app = numbered(40);
+    run_command(&mut app, "/scroll-page-up");
+    let rows = pane_rows(&mut app);
+    assert!(!rows.contains(&"40".to_owned()), "{rows:?}");
+}
+
+#[test]
+fn two_typed_pages() {
+    let mut typed = numbered(80);
+    let mut pressed = numbered(80);
+    for _ in 0..2 {
+        run_command(&mut typed, "/scroll-page-up");
+        press(&mut pressed, key(KeyCode::PageUp));
+    }
+    let rows = pane_rows(&mut typed);
+    assert_eq!(rows, pane_rows(&mut pressed));
+    assert_ne!(rows.last().unwrap(), "80");
+}
+
+#[test]
+fn a_typed_scroll_next() {
+    let mut app = numbered_in(THREE_OUTPUTS, 40);
+    press(&mut app, key(KeyCode::PageUp));
+    let rows = pane_texts(&mut app, "main");
+    assert_ne!(rows.last().unwrap(), "40");
+    run_command(&mut app, "/scroll-next");
+    assert_eq!(reversed_titles(&mut app), ["[chat]"]);
+    assert_eq!(pane_texts(&mut app, "main"), rows);
+}
+
+#[test]
+fn a_page_up_that_the_send_lines_key_runs() {
+    let mut app = numbered(40);
+    type_text(&mut app, "/scroll-page-up");
+    press(&mut app, alt(KeyCode::Enter));
+    let rows = pane_rows(&mut app);
+    assert!(!rows.contains(&"40".to_owned()), "{rows:?}");
+}
+
+#[test]
+fn a_refused_scroll_command() {
+    let mut app = numbered(40);
+    press(&mut app, key(KeyCode::PageUp));
+    run_command(&mut app, "/scroll-top 3");
+    let refused = pane_rows(&mut app);
+    // The warning shows in the alert bar, and it is the newest line of the pane too.
+    let warning = "/scroll-top takes no argument";
+    assert!(refused[0].contains(warning), "{refused:?}");
+    assert!(refused[17].contains(warning), "{refused:?}");
+}
+
+#[test]
+fn another_command_returns_the_pane() {
+    let mut app = numbered(40);
+    press(&mut app, key(KeyCode::PageUp));
+    run_command(&mut app, "/plan-show");
+    let bottom = pane_rows(&mut app);
+    press(&mut app, alt(KeyCode::End));
+    assert!(!bottom.contains(&"23".to_owned()), "{bottom:?}");
+    assert_eq!(pane_rows(&mut app), bottom);
+}
+
+#[test]
+fn enter_keeps_the_place_of_another_pane() {
+    let mut app = numbered_in(THREE_OUTPUTS, 40);
+    wheel_over(&mut app, MouseEventKind::ScrollUp, "dm", 3);
+    wheel_over(&mut app, MouseEventKind::ScrollUp, "main", 3);
+    assert_eq!(["main", "dm"].map(|id| newest(&mut app, id)), ["37", "37"]);
+    type_text(&mut app, "hi");
+    press(&mut app, key(KeyCode::Enter));
+    assert_eq!(["main", "dm"].map(|id| newest(&mut app, id)), ["40", "37"]);
+}
+
 #[test]
 fn the_alert_bar_in_a_layout_with_no_main() {
     let mut app = app(&["alpha/aria"]);

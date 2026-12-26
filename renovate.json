@@ -235,6 +235,13 @@
         "actions/deploy-pages"
       ],
       "automerge": false
+    },
+    {
+      "description": "The action gets the key of the GitHub App for the Homebrew tap, and no check of a pull request runs it. A person looks at the update before it merges",
+      "matchPackageNames": [
+        "actions/create-github-app-token"
+      ],
+      "automerge": false
     }
   ]
 }

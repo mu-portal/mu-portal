@@ -77,8 +77,13 @@ pub(crate) struct Link {
 }
 
 impl Look {
+    /// The style of `part` on the screen.
+    pub(crate) fn part(&self, part: Part) -> Style {
+        style(self.theme.style(part), self.truecolor)
+    }
+
     fn line(&self, line: Line) -> Shown {
-        let of_part = |part: Part| vec![(0, style(self.theme.style(part), self.truecolor))];
+        let of_part = |part: Part| vec![(0, self.part(part))];
         let mut image = None;
         let (text, spans) = match line.kind {
             LineKind::Game | LineKind::Echo(Sender::Player) => (line.text, spans_of(&line.runs)),
@@ -311,6 +316,11 @@ impl Window {
             return None;
         }
         Some(page.into_iter().map(|line| self.look.line(line)).collect())
+    }
+
+    /// The look of each line.
+    pub(crate) const fn look(&self) -> &Look {
+        &self.look
     }
 
     /// Draws each line with `look` from now on. The window loads its lines again. Gives false if

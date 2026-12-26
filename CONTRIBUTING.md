@@ -22,6 +22,7 @@ mise run check
 - [OpenSpec and the GitHub Project](docs/src/content/docs/contributing/openspec.md)
 - [Changelog and versions](docs/src/content/docs/contributing/changelog.md)
 - [The signature of a release](docs/src/content/docs/contributing/release-signing.md)
+- [The Homebrew tap](docs/src/content/docs/contributing/release-tap.md)
 - [Stored data and safety](docs/src/content/docs/contributing/stored-data.md)
 - [Review and merge](docs/src/content/docs/contributing/review.md)
 

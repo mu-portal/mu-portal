@@ -1,0 +1,3 @@
+kind: Added
+body: mu can be installed and updated with Homebrew and with mise. The page Install of the documentation gives the commands. Homebrew gets the final versions only, and mise can also install a test version that you name.
+time: 2026-12-24T12:46:57.663323-05:00

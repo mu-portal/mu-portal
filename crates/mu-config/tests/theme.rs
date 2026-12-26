@@ -152,6 +152,17 @@ fn the_built_in_values() {
         (Part::RuleActive, style(rgb(0x61, 0xaf, 0xef), true, false)),
         (Part::Title, style(rgb(0x7f, 0x84, 0x8e), false, false)),
         (Part::TitleFront, style(rgb(0x61, 0xaf, 0xef), true, false)),
+        (
+            Part::TitleScroll,
+            Style {
+                reverse: Some(true),
+                ..style(rgb(0x61, 0xaf, 0xef), true, false)
+            },
+        ),
+        (
+            Part::ScrollUnseen,
+            style(rgb(0xe5, 0xc0, 0x7b), true, false),
+        ),
         (Part::Statusline, style(rgb(0x9d, 0xa5, 0xb4), false, false)),
         (Part::Hint, style(rgb(0x7f, 0x84, 0x8e), false, true)),
         (Part::NoticeInfo, led(rgb(0x61, 0xaf, 0xef), false, "💬")),

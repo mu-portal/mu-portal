@@ -1767,6 +1767,32 @@ async fn the_part_shows_with_its_source() {
 }
 
 #[tokio::test]
+async fn the_defaults_of_the_scroll_parts() {
+    let output = show_dir(&ConfigDir::empty()).await;
+    for line in [
+        "theme.title-scroll.reverse = true # default",
+        "theme.scroll-unseen.fg = \"#e5c07b\" # default",
+    ] {
+        assert!(has_line(&output, line), "{line}: {}", stdout(&output));
+    }
+}
+
+#[tokio::test]
+async fn the_theme_sets_the_scroll_parts() {
+    let dir = ConfigDir::empty().file(
+        "clients/global.toml",
+        "[theme.title-scroll]\nfg = \"green\"\n\n[theme.scroll-unseen]\nfg = \"red\"\n",
+    );
+    let output = show_dir(&dir).await;
+    for line in [
+        "theme.title-scroll.fg = \"green\" # clients/global.toml",
+        "theme.scroll-unseen.fg = \"red\" # clients/global.toml",
+    ] {
+        assert!(has_line(&output, line), "{line}: {}", stdout(&output));
+    }
+}
+
+#[tokio::test]
 async fn a_device_changes_one_field() {
     let dir = ConfigDir::empty()
         .file("clients/global.toml", "[theme.tab-focus]\nfg = \"green\"\n")
