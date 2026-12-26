@@ -138,6 +138,9 @@ pub struct PaneView {
     /// The rectangle below the title row, which holds each element of the overlay but the marks
     /// of the title row.
     pub inner: Area,
+    /// The part of the first row of `area`, if that row is a pane tab row, the world tab row or a
+    /// statusline.
+    pub row: Option<Part>,
     /// The part of the theme that gives the pane its color.
     pub part: Part,
     /// The frame over the outer cells of `inner`, if the pane has room for one.
@@ -914,6 +917,16 @@ pub(crate) struct Scene<'a> {
     pub(crate) front: &'a dyn Fn(&Placed) -> Option<BlockId>,
 }
 
+/// The part of the first row of `pane`, if it has one.
+fn row_part(pane: &Placed) -> Option<Part> {
+    match pane.blocks.first()?.kind {
+        BlockKind::Tabs => Some(Part::WorldTabRow),
+        BlockKind::Statusline => Some(Part::Statusline),
+        BlockKind::Output => pane.title.then_some(Part::PaneTabRow),
+        BlockKind::Editor => None,
+    }
+}
+
 /// The view of `pane`, which has the part `part` of the theme. `order` holds the blocks of the
 /// screen in the order of their slots.
 fn pane_view(scene: &Scene, order: &[Block], pane: &Placed, part: Part) -> PaneView {
@@ -982,6 +995,7 @@ fn pane_view(scene: &Scene, order: &[Block], pane: &Placed, part: Part) -> PaneV
         points: Vec::new(),
         area: pane.area,
         inner,
+        row: row_part(pane),
         part,
         frame: framed.then_some(match state {
             PaneState::Picked => FrameKind::Heavy,

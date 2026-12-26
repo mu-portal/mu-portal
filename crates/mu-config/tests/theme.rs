@@ -143,14 +143,18 @@ fn the_built_in_values() {
         leader: Some(leader.to_owned()),
         ..style(fg, bold, false)
     };
+    let on_band = |fg| Style {
+        bg: rgb(0x34, 0x2c, 0x42),
+        ..style(fg, false, false)
+    };
     let theme = Theme::builtin();
     let wanted = [
-        (Part::Tab, style(rgb(0x7f, 0x84, 0x8e), false, false)),
+        (Part::Tab, style(rgb(0xa8, 0x9d, 0x8d), false, false)),
         (Part::TabFocus, style(rgb(0x61, 0xaf, 0xef), true, false)),
         (Part::TabUnseen, style(rgb(0xe5, 0xc0, 0x7b), true, false)),
         (Part::Rule, style(rgb(0x5c, 0x63, 0x70), false, false)),
         (Part::RuleActive, style(rgb(0x61, 0xaf, 0xef), true, false)),
-        (Part::Title, style(rgb(0x7f, 0x84, 0x8e), false, false)),
+        (Part::Title, style(rgb(0xa8, 0x9d, 0x8d), false, false)),
         (Part::TitleFront, style(rgb(0x61, 0xaf, 0xef), true, false)),
         (
             Part::TitleScroll,
@@ -159,12 +163,21 @@ fn the_built_in_values() {
                 ..style(rgb(0x61, 0xaf, 0xef), true, false)
             },
         ),
+        (Part::WorldTabRow, on_band(rgb(0xa8, 0x9d, 0x8d))),
+        (
+            Part::PaneTabRow,
+            Style {
+                underline: Some(true),
+                underline_color: rgb(0x5c, 0x63, 0x70),
+                ..on_band(rgb(0xa8, 0x9d, 0x8d))
+            },
+        ),
         (
             Part::ScrollUnseen,
             style(rgb(0xe5, 0xc0, 0x7b), true, false),
         ),
         (Part::SourceBar, style(rgb(0xc6, 0x78, 0xdd), false, false)),
-        (Part::Statusline, style(rgb(0x9d, 0xa5, 0xb4), false, false)),
+        (Part::Statusline, on_band(rgb(0x9d, 0xa5, 0xb4))),
         (Part::Hint, style(rgb(0x7f, 0x84, 0x8e), false, true)),
         (Part::NoticeInfo, led(rgb(0x61, 0xaf, 0xef), false, "💬")),
         (Part::NoticeWarning, led(rgb(0xe5, 0xc0, 0x7b), false, "🔶")),
@@ -227,6 +240,14 @@ fn an_unknown_part() {
     assert_eq!(
         bad_path("[theme.banner]\nfg = \"red\"\n").as_deref(),
         Some("theme.banner")
+    );
+}
+
+#[test]
+fn a_bad_underline_color() {
+    assert_eq!(
+        bad_path("[theme.rule]\nunderline-color = \"#12345\"\n").as_deref(),
+        Some("theme.rule.underline-color")
     );
 }
 
@@ -342,18 +363,22 @@ fn a_style() -> impl Strategy<Value = Style> {
     (
         proptest::option::of(a_color()),
         proptest::option::of(a_color()),
+        proptest::option::of(a_color()),
         (on(), on(), on(), on(), on()),
     )
-        .prop_map(|(fg, bg, (bold, dim, italic, underline, reverse))| Style {
-            fg,
-            bg,
-            bold,
-            dim,
-            italic,
-            underline,
-            reverse,
-            leader: None,
-        })
+        .prop_map(
+            |(fg, bg, underline_color, (bold, dim, italic, underline, reverse))| Style {
+                fg,
+                bg,
+                bold,
+                dim,
+                italic,
+                underline,
+                underline_color,
+                reverse,
+                leader: None,
+            },
+        )
 }
 
 /// A leader of zero to four graphemes, some of them wide or of more than one char.

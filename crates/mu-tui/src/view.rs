@@ -11,7 +11,7 @@ use ratatui::style::{Modifier, Style};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block as Boxed, BorderType, Clear, LineGauge, Paragraph};
 
-use crate::arrange_view::{Form, FrameKind, KEY_GAP, Mark, Row, SEPARATOR};
+use crate::arrange_view::{Form, FrameKind, KEY_GAP, Mark, PaneView, Row, SEPARATOR};
 use crate::editor::Editor;
 use crate::entry_view::filter_line;
 use crate::geometry::{
@@ -260,7 +260,6 @@ fn ratio(load: LoadInfo) -> f64 {
 
 /// The styles of the parts of the entry view, from the theme of `model`.
 fn entry_styles(model: &Model) -> crate::entry_view::Styles {
-    let truecolor = model.caps.truecolor;
     crate::entry_view::Styles {
         heading: model.part(Part::ModalHeading),
         frame: model.part(Part::ModalFrame),
@@ -268,7 +267,7 @@ fn entry_styles(model: &Model) -> crate::entry_view::Styles {
         argument: model.part(Part::ModalArgument),
         description: model.part(Part::ModalDescription),
         key: model.part(Part::ModalKey),
-        matched: crate::theme::patch(model.theme.style(Part::ModalMatch), truecolor),
+        matched: model.added(Part::ModalMatch),
         filter: model.part(Part::ModalFilter),
     }
 }
@@ -291,16 +290,15 @@ fn entry_styles(model: &Model) -> crate::entry_view::Styles {
 /// and the frame shows no count of rows.
 fn draw_modal(model: &mut Model, frame: &mut Frame) {
     let screen = frame.area();
-    let truecolor = model.caps.truecolor;
-    let backdrop = crate::theme::patch(model.theme.style(Part::ModalBackdrop), truecolor);
+    let backdrop = model.added(Part::ModalBackdrop);
     let (lines, border, title) = (
         model.part(Part::Modal),
         model.part(Part::ModalFrame),
         model.part(Part::ModalTitle),
     );
     let styles = entry_styles(model);
-    let selected = crate::theme::patch(model.theme.style(Part::ModalSelected), truecolor);
-    let marked = crate::theme::patch(model.theme.style(Part::ModalMarked), truecolor);
+    let selected = model.added(Part::ModalSelected);
+    let marked = model.added(Part::ModalMarked);
     let source_bar = model.part(Part::SourceBar);
     let Some(open) = model.modal.as_mut() else {
         return;
@@ -755,8 +753,8 @@ fn draw_alert_bar(model: &Model, solved: &Solved, frame: &mut Frame) {
     frame.render_widget(Paragraph::new(text.to_owned()).style(style), rect(row));
 }
 
-/// Draws the name of the block in front of the pane that has the scroll keys again, in the style
-/// `title-scroll`. The pane that has them by default gets no mark.
+/// Draws the name of the block in front of the pane that has the scroll keys again, with
+/// `title-scroll` on the pane tab row. The pane that has them by default gets no mark.
 fn draw_scroll_title(model: &Model, solved: &Solved, frame: &mut Frame) {
     let Some(pane) = scroll_place(model, solved).filter(|pane| pane.title) else {
         return;
@@ -790,7 +788,8 @@ fn draw_scroll_title(model: &Model, solved: &Solved, frame: &mut Frame) {
     let row = row.intersection(rect(pane.area));
     frame.render_widget(Clear, row);
     frame.render_widget(
-        Paragraph::new(cell.name).style(model.part(Part::TitleScroll)),
+        Paragraph::new(Span::styled(cell.name, model.added(Part::TitleScroll)))
+            .style(model.part(Part::PaneTabRow)),
         row,
     );
 }
@@ -814,6 +813,19 @@ fn clear(buffer: &mut Buffer, area: Rect) {
     }
 }
 
+/// Makes the cells of `area` empty for an element of `pane`. The cells in the first row of the
+/// pane keep the style of that row, so the element adds its fields to it.
+fn clear_in(model: &Model, pane: &PaneView, area: Area, buffer: &mut Buffer) {
+    clear(buffer, rect(area));
+    if let Some(part) = pane.row {
+        let row = rect(Area {
+            height: 1,
+            ..pane.area
+        });
+        buffer.set_style(rect(area).intersection(row), model.part(part));
+    }
+}
+
 /// The four lines of cells of the frame of `inner`.
 fn frame_lines(inner: Area) -> [Area; 4] {
     let bottom = inner.y.saturating_add(inner.height.saturating_sub(1));
@@ -834,9 +846,8 @@ fn frame_lines(inner: Area) -> [Area; 4] {
     ]
 }
 
-/// Draws the mark of a pane: a badge, or the large form of `tui-big-text`.
+/// Draws the mark of a pane on its empty cells: a badge, or the large form of `tui-big-text`.
 fn draw_mark(mark: &Mark, style: Style, frame: &mut Frame) {
-    clear(frame.buffer_mut(), rect(mark.area));
     match mark.form {
         Form::Large => {
             let text = BigText::builder()
@@ -875,9 +886,7 @@ fn draw_arrange(model: &mut Model, frame: &mut Frame) {
     let Some(overlay) = crate::arrange_view::overlay(model) else {
         return;
     };
-    let truecolor = model.caps.truecolor;
-    let added = |part: Part| crate::theme::patch(model.theme.style(part), truecolor);
-    let content = added(Part::ArrangeContent);
+    let content = model.added(Part::ArrangeContent);
     for pane in &overlay.panes {
         let inner = pane.inner;
         let buffer = frame.buffer_mut();
@@ -892,10 +901,10 @@ fn draw_arrange(model: &mut Model, frame: &mut Frame) {
         }
     }
     for pane in &overlay.panes {
-        let style = model.part(pane.part);
+        let style = model.added(pane.part);
         if let Some(kind) = pane.frame {
             for line in frame_lines(pane.inner) {
-                clear(frame.buffer_mut(), rect(line));
+                clear_in(model, pane, line, frame.buffer_mut());
             }
             let border = match kind {
                 FrameKind::Light => BorderType::Plain,
@@ -910,7 +919,7 @@ fn draw_arrange(model: &mut Model, frame: &mut Frame) {
         // front.
         let picked = |mark: &Mark| {
             if mark.picked {
-                added(Part::ArrangePicked)
+                model.added(Part::ArrangePicked)
             } else {
                 Style::default()
             }
@@ -918,23 +927,28 @@ fn draw_arrange(model: &mut Model, frame: &mut Frame) {
         if let Some(mark) = &pane.mark {
             let style = match mark.form {
                 Form::Large => style.patch(picked(mark)),
-                Form::Badge => style.patch(added(Part::ArrangeBadge)).patch(picked(mark)),
+                Form::Badge => style
+                    .patch(model.added(Part::ArrangeBadge))
+                    .patch(picked(mark)),
             };
+            clear_in(model, pane, mark.area, frame.buffer_mut());
             draw_mark(mark, style, frame);
         }
         for mark in &pane.titles {
-            clear(frame.buffer_mut(), rect(mark.area));
+            clear_in(model, pane, mark.area, frame.buffer_mut());
             frame.buffer_mut().set_stringn(
                 mark.area.x,
                 mark.area.y,
                 &mark.text,
                 usize::from(mark.area.width),
-                style.patch(added(Part::ArrangeBadge)).patch(picked(mark)),
+                style
+                    .patch(model.added(Part::ArrangeBadge))
+                    .patch(picked(mark)),
             );
         }
     }
     for pane in &overlay.panes {
-        let style = model.part(pane.part);
+        let style = model.added(pane.part);
         for point in &pane.points {
             let part = if point.lit {
                 Part::ArrangeTouchActive
@@ -948,16 +962,20 @@ fn draw_arrange(model: &mut Model, frame: &mut Frame) {
                 width: 1,
                 height: 1,
             };
-            clear(frame.buffer_mut(), rect(cell));
-            frame
-                .buffer_mut()
-                .set_stringn(x, y, point.kind.symbol(), 1, style.patch(added(part)));
+            clear_in(model, pane, cell, frame.buffer_mut());
+            frame.buffer_mut().set_stringn(
+                x,
+                y,
+                point.kind.symbol(),
+                1,
+                style.patch(model.added(part)),
+            );
         }
     }
     if let Some(landing) = overlay.landing {
         frame
             .buffer_mut()
-            .set_style(rect(landing), added(Part::ArrangeDrop));
+            .set_style(rect(landing), model.added(Part::ArrangeDrop));
     }
     draw_row(model, &overlay.row, frame);
     draw_text_line(model, &overlay.row, frame);
@@ -1028,14 +1046,15 @@ fn draw_row(model: &Model, row: &Row, frame: &mut Frame) {
         height: 1,
     };
     let base = model.part(Part::ArrangeRow);
-    let added = |part: Part| crate::theme::patch(model.theme.style(part), model.caps.truecolor);
     let mut spans = Vec::new();
     if row.reason.is_some() {
         spans.push(Span::styled(row.text(), model.part(Part::NoticeWarning)));
     } else {
-        let label = model.part(row.label_part).patch(added(Part::ArrangeBadge));
+        let label = model
+            .part(row.label_part)
+            .patch(model.added(Part::ArrangeBadge));
         spans.push(Span::styled(format!(" {} ", row.label), label));
-        let key = base.patch(added(Part::ArrangeKey));
+        let key = base.patch(model.added(Part::ArrangeKey));
         for (at, part) in row.parts.iter().enumerate() {
             spans.push(Span::raw(if at == 0 { " " } else { SEPARATOR }));
             for (at, name) in part.keys.iter().enumerate() {
@@ -1054,10 +1073,10 @@ fn draw_row(model: &Model, row: &Row, frame: &mut Frame) {
     frame.render_widget(Paragraph::new(Line::from(spans)).style(base), rect(last));
 }
 
-/// The title row of `pane`: the id of each block, with the one that shows in square brackets
-/// and in the style `title-front`, and each other id in the style `title`. For a block with a
-/// group, the names of its tabs follow after ` | `, in the same styles.
-pub(crate) fn title_row(model: &Model, pane: &Placed) -> Line<'static> {
+/// The names of the pane tab row of `pane`: the id of each block, with the one that shows in square
+/// brackets and with `title-front`, and each other id with `title`. For a block with a group, the
+/// names of its tabs follow after ` | `, with the same parts.
+fn pane_tab_row(model: &Model, pane: &Placed) -> Line<'static> {
     let shown = front(model, pane).map(|block| &block.id);
     let mut spans = Vec::new();
     for cell in title_cells(model, pane) {
@@ -1074,7 +1093,7 @@ pub(crate) fn title_row(model: &Model, pane: &Placed) -> Line<'static> {
             spans.push(Span::raw(mark));
             spans.push(Span::raw(TITLE_GAP));
         }
-        spans.push(Span::styled(cell.name, model.part(part)));
+        spans.push(Span::styled(cell.name, model.added(part)));
     }
     for (at, tab) in tab_cells(model, pane).into_iter().enumerate() {
         spans.push(Span::raw(if at == 0 { TAB_DIVIDER } else { TITLE_GAP }));
@@ -1083,7 +1102,7 @@ pub(crate) fn title_row(model: &Model, pane: &Placed) -> Line<'static> {
         } else {
             Part::Title
         };
-        spans.push(Span::styled(tab.text, model.part(part)));
+        spans.push(Span::styled(tab.text, model.added(part)));
     }
     Line::from(spans)
 }
@@ -1096,7 +1115,8 @@ fn draw_output(model: &mut Model, pane: &Placed, frame: &mut Frame) {
             height: 1,
             ..pane.area
         };
-        frame.render_widget(Paragraph::new(title_row(model, pane)), rect(row));
+        let names = Paragraph::new(pane_tab_row(model, pane)).style(model.part(Part::PaneTabRow));
+        frame.render_widget(names, rect(row));
     }
     let Some(id) = front(model, pane).map(|block| block.id.clone()) else {
         return;
@@ -1218,7 +1238,8 @@ fn draw_tabs(model: &mut Model, pane: &Placed, frame: &mut Frame) {
         height: 1,
         ..pane.area
     };
-    frame.render_widget(Paragraph::new(top_row(model)), rect(row));
+    let names = Paragraph::new(world_tab_row(model)).style(model.part(Part::WorldTabRow));
+    frame.render_widget(names, rect(row));
 }
 
 fn draw_statusline(model: &mut Model, pane: &Placed, frame: &mut Frame) {
@@ -1227,26 +1248,25 @@ fn draw_statusline(model: &mut Model, pane: &Placed, frame: &mut Frame) {
         ..pane.area
     };
     let (text, notices) = crate::statusline::cells(model, row.width);
-    let style = model.part(Part::Statusline);
     let mut spans = Vec::new();
     let mut at = 0;
     for range in notices {
-        spans.push(Span::styled(text[at..range.start].to_owned(), style));
+        spans.push(Span::raw(text[at..range.start].to_owned()));
         spans.push(Span::styled(
             text[range.clone()].to_owned(),
-            model.part(Part::NoticeInfo),
+            model.added(Part::NoticeInfo),
         ));
         at = range.end;
     }
-    spans.push(Span::styled(text[at..].to_owned(), style));
-    let line = Line::from(spans);
-    frame.render_widget(Paragraph::new(line).style(style), rect(row));
+    spans.push(Span::raw(text[at..].to_owned()));
+    let line = Paragraph::new(Line::from(spans)).style(model.part(Part::Statusline));
+    frame.render_widget(line, rect(row));
 }
 
-/// The tab row: each tab in the style `tab`, the tab of the current world in `tab-focus`, and the
-/// mark of unseen lines in `tab-unseen`.
-fn top_row(model: &Model) -> Line<'static> {
-    let tab = model.part(Part::Tab);
+/// The names of the world tab row: each world tab with `tab`, the one of the current world with
+/// `tab-focus`, and the mark of unseen lines with `tab-unseen`.
+fn world_tab_row(model: &Model) -> Line<'static> {
+    let tab = model.added(Part::Tab);
     let mut spans = if model.seen.listing {
         vec![Span::styled("listing worlds", tab)]
     } else if model.seen.worlds.is_empty() {
@@ -1289,13 +1309,13 @@ fn tab_spans(model: &Model, place: usize, world: &WorldInfo) -> Vec<Span<'static
     } else {
         (label, Part::Tab)
     };
-    let mut spans = vec![Span::styled(text, model.part(part))];
+    let mut spans = vec![Span::styled(text, model.added(part))];
     if !mark.is_empty() {
-        spans.push(Span::styled(mark, model.part(Part::TabUnseen)));
+        spans.push(Span::styled(mark, model.added(Part::TabUnseen)));
     }
     for count in [paced, waiting] {
         if !count.is_empty() {
-            spans.push(Span::styled(count, model.part(Part::Tab)));
+            spans.push(Span::styled(count, model.added(Part::Tab)));
         }
     }
     spans

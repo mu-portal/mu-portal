@@ -32,6 +32,10 @@ pub enum Part {
     /// The name of the block in front of a pane that has the scroll keys and is not the pane that has
     /// them by default.
     TitleScroll,
+    /// The world tab row, under each thing that it shows.
+    WorldTabRow,
+    /// The pane tab row of each output pane, under each thing that it shows.
+    PaneTabRow,
     /// The mark at the end of the scroll bar of an output, after a line came while it was scrolled
     /// back.
     ScrollUnseen,
@@ -113,7 +117,7 @@ pub enum Part {
 
 impl Part {
     /// Every part, in the order of `mu config show`.
-    pub const ALL: [Self; 44] = [
+    pub const ALL: [Self; 46] = [
         Self::Tab,
         Self::TabFocus,
         Self::TabUnseen,
@@ -122,6 +126,8 @@ impl Part {
         Self::Title,
         Self::TitleFront,
         Self::TitleScroll,
+        Self::WorldTabRow,
+        Self::PaneTabRow,
         Self::ScrollUnseen,
         Self::SourceBar,
         Self::Statusline,
@@ -182,6 +188,8 @@ impl Part {
             Self::Title => "title",
             Self::TitleFront => "title-front",
             Self::TitleScroll => "title-scroll",
+            Self::WorldTabRow => "world-tab-row",
+            Self::PaneTabRow => "pane-tab-row",
             Self::ScrollUnseen => "scroll-unseen",
             Self::SourceBar => "source-bar",
             Self::Statusline => "statusline",
@@ -242,13 +250,14 @@ impl Part {
 }
 
 /// The fields of the style of a part, in the order of `mu config show`.
-pub const FIELDS: [&str; 8] = [
+pub const FIELDS: [&str; 9] = [
     "fg",
     "bg",
     "bold",
     "dim",
     "italic",
     "underline",
+    "underline-color",
     "reverse",
     "leader",
 ];
@@ -423,6 +432,8 @@ pub struct Style {
     pub italic: Option<bool>,
     /// Underlined.
     pub underline: Option<bool>,
+    /// The color of the underline. If it is not set, the underline has the color of the text.
+    pub underline_color: Option<Color>,
     /// Reversed foreground and background.
     pub reverse: Option<bool>,
     /// The text in front of each line of the part. Only the parts of
@@ -451,6 +462,7 @@ impl Style {
         match field {
             "fg" => self.fg = Some(Color::parse(value)?),
             "bg" => self.bg = Some(Color::parse(value)?),
+            "underline-color" => self.underline_color = Some(Color::parse(value)?),
             "leader" => self.leader = Some(leader(part, value)?),
             _ => {
                 let slot = self.attribute(field).ok_or_else(|| FieldError {
@@ -473,23 +485,22 @@ impl Style {
     /// Each field that is set, with its value, in the order of [`FIELDS`].
     #[must_use]
     pub fn values(&self) -> Vec<(&'static str, ThemeValue)> {
-        let colors = [("fg", self.fg), ("bg", self.bg)]
-            .into_iter()
-            .filter_map(|(field, color)| color.map(|color| (field, color.value())));
-        let attributes = [
-            ("bold", self.bold),
-            ("dim", self.dim),
-            ("italic", self.italic),
-            ("underline", self.underline),
-            ("reverse", self.reverse),
+        let color = |color: Option<Color>| color.map(Color::value);
+        let attribute = |on: Option<bool>| on.map(ThemeValue::Bool);
+        [
+            ("fg", color(self.fg)),
+            ("bg", color(self.bg)),
+            ("bold", attribute(self.bold)),
+            ("dim", attribute(self.dim)),
+            ("italic", attribute(self.italic)),
+            ("underline", attribute(self.underline)),
+            ("underline-color", color(self.underline_color)),
+            ("reverse", attribute(self.reverse)),
+            ("leader", self.leader.clone().map(ThemeValue::Text)),
         ]
         .into_iter()
-        .filter_map(|(field, on)| on.map(|on| (field, ThemeValue::Bool(on))));
-        let leader = self
-            .leader
-            .clone()
-            .map(|leader| ("leader", ThemeValue::Text(leader)));
-        colors.chain(attributes).chain(leader).collect()
+        .filter_map(|(field, value)| value.map(|value| (field, value)))
+        .collect()
     }
 }
 
@@ -530,25 +541,36 @@ impl Theme {
             reverse: reverse.then_some(true),
             ..Style::default()
         };
+        let on_band = |fg: &str| Style {
+            bg: rgb("#342c42"),
+            ..style(fg, false, false)
+        };
+        let reversed = |style: Style| Style {
+            reverse: Some(true),
+            ..style
+        };
         let mut theme = Self::default();
         for (part, each) in [
-            (Part::Tab, style("#7f848e", false, false)),
+            (Part::Tab, style("#a89d8d", false, false)),
             (Part::TabFocus, style("#61afef", true, false)),
             (Part::TabUnseen, style("#e5c07b", true, false)),
             (Part::Rule, style("#5c6370", false, false)),
             (Part::RuleActive, style("#61afef", true, false)),
-            (Part::Title, style("#7f848e", false, false)),
+            (Part::Title, style("#a89d8d", false, false)),
             (Part::TitleFront, style("#61afef", true, false)),
+            (Part::TitleScroll, reversed(style("#61afef", true, false))),
+            (Part::WorldTabRow, on_band("#a89d8d")),
             (
-                Part::TitleScroll,
+                Part::PaneTabRow,
                 Style {
-                    reverse: Some(true),
-                    ..style("#61afef", true, false)
+                    underline: Some(true),
+                    underline_color: rgb("#5c6370"),
+                    ..on_band("#a89d8d")
                 },
             ),
             (Part::ScrollUnseen, style("#e5c07b", true, false)),
             (Part::SourceBar, style("#c678dd", false, false)),
-            (Part::Statusline, style("#9da5b4", false, false)),
+            (Part::Statusline, on_band("#9da5b4")),
             (Part::Hint, style("#7f848e", false, true)),
             (Part::NoticeInfo, led("#61afef", false, "💬")),
             (Part::NoticeWarning, led("#e5c07b", false, "🔶")),
@@ -560,13 +582,7 @@ impl Theme {
             (Part::ModalHeading, style("#c678dd", true, false)),
             (Part::ModalKey, style("#e5c07b", false, false)),
             (Part::ModalMatch, style("#61afef", true, false)),
-            (
-                Part::ModalSelected,
-                Style {
-                    reverse: Some(true),
-                    ..Style::default()
-                },
-            ),
+            (Part::ModalSelected, reversed(Style::default())),
             (Part::ModalMarked, style("#e5c07b", true, false)),
             (Part::ModalFilter, style("#5c6370", false, false)),
             (Part::ModalName, style("#abb2bf", true, false)),
@@ -588,13 +604,7 @@ impl Theme {
                     ..Style::default()
                 },
             ),
-            (
-                Part::ArrangeDrop,
-                Style {
-                    reverse: Some(true),
-                    ..Style::default()
-                },
-            ),
+            (Part::ArrangeDrop, reversed(Style::default())),
             (Part::ArrangeTouch, marked(false)),
             (Part::ArrangeTouchActive, marked(true)),
             (Part::ArrangeRow, style("#9da5b4", false, false)),

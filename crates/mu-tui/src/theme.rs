@@ -54,7 +54,12 @@ pub fn style(theme: &Style, truecolor: bool) -> style::Style {
             .map_or(style::Color::Reset, |each| color(each, truecolor)))
         .bg(theme
             .bg
-            .map_or(style::Color::Reset, |each| color(each, truecolor)));
+            .map_or(style::Color::Reset, |each| color(each, truecolor)))
+        .underline_color(
+            theme
+                .underline_color
+                .map_or(style::Color::Reset, |each| color(each, truecolor)),
+        );
     for (on, modifier) in [
         (theme.bold, Modifier::BOLD),
         (theme.dim, Modifier::DIM),
@@ -79,6 +84,9 @@ pub fn patch(theme: &Style, truecolor: bool) -> style::Style {
     }
     if let Some(bg) = theme.bg {
         out = out.bg(color(bg, truecolor));
+    }
+    if let Some(line) = theme.underline_color {
+        out = out.underline_color(color(line, truecolor));
     }
     for (set, modifier) in [
         (theme.bold, Modifier::BOLD),
@@ -141,6 +149,38 @@ pub(crate) fn spans_of(runs: &[StyleRun]) -> Vec<(usize, style::Style)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The underline color of [`style()`] and of [`patch`] for the value `line` of the field.
+    fn lines(line: Option<Color>, truecolor: bool) -> [Option<style::Color>; 2] {
+        let theme = Style {
+            underline_color: line,
+            ..Style::default()
+        };
+        [style(&theme, truecolor), patch(&theme, truecolor)].map(|each| each.underline_color)
+    }
+
+    #[test]
+    fn an_underline_color_of_24_bits() {
+        let orange = Color::Rgb(255, 135, 0);
+        assert_eq!(
+            [lines(Some(orange), true), lines(Some(orange), false)],
+            [
+                [Some(style::Color::Rgb(255, 135, 0)); 2],
+                [Some(style::Color::Indexed(208)); 2]
+            ]
+        );
+    }
+
+    #[test]
+    fn a_patch_leaves_out_an_underline_color_that_is_not_set() {
+        assert_eq!(
+            [lines(Some(Color::Default), true), lines(None, true)],
+            [
+                [Some(style::Color::Reset); 2],
+                [Some(style::Color::Reset), None]
+            ]
+        );
+    }
 
     #[test]
     fn each_attribute_has_its_style() {

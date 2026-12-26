@@ -1,0 +1,3 @@
+kind: Added
+body: The theme has the parts `world-tab-row` and `pane-tab-row` for the whole row of the worlds and for the whole first row of each output pane. Each part takes the new field `underline-color`, which gives its underline a color of its own.
+time: 2026-12-26T09:34:08.686739-05:00
