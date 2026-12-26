@@ -243,7 +243,8 @@ pub fn block_rows(app: &mut Client, id: &str) -> Vec<String> {
 }
 
 /// The status columns of the outputs that row `y` of the screen `buffer` of `app` crosses. A title
-/// row has none, and neither has the alert bar, which is in reverse and takes the whole row.
+/// row has none, and neither has the alert bar, which is in reverse and takes the whole row. The
+/// hint with no world has none too, because it starts in the first column.
 pub fn status_columns(app: &Client, buffer: &ratatui::buffer::Buffer, y: u16) -> Vec<u16> {
     let solved = mu_tui::solved(app, buffer.area.width, buffer.area.height);
     solved
@@ -258,6 +259,7 @@ pub fn status_columns(app: &Client, buffer: &ratatui::buffer::Buffer, y: u16) ->
         })
         .map(|pane| pane.area.x)
         .filter(|&x| !buffer[(x, y)].modifier.contains(Modifier::REVERSED))
+        .filter(|&x| matches!(buffer[(x, y)].symbol(), " " | "▎" | "\u{fffd}"))
         .collect()
 }
 
