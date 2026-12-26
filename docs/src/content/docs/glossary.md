@@ -112,13 +112,22 @@ The focus is the place where the keys go: an editor of the layout, a modal or ar
 
 A block is one part of the screen: `tabs`, `output`, `editor` or `statusline`. Each block has an id, such as `main` for the first output. `block-place`, `block-hide` and `block-size` change the blocks of the layout on the screen, and `block-rename` changes the id of one. The guide [Layouts](/guides/layouts/#the-blocks) lists the blocks.
 
+- Not: a [pane](#pane), which is the place where a block shows. A hidden block has no pane.
+- Do not say: "panel", "widget" for a block.
+
 ## pane
 
 A pane is a rectangle of the screen that holds one block, or a [stack](#stack) of blocks. A block always takes its place in a pane, so a pane is where a block shows, and a block is what shows there. `pane-next` shows the next block of the stack of a pane. The guide [Layouts](/guides/layouts/#the-sentences) shows how a sentence makes a pane.
 
+- Not: a [block](#block), which is what shows in a pane. Not a [modal](#modal), which is no part of the layout.
+- Do not say: "panel", "window" for a pane.
+
 ## stack
 
 A stack is two or more blocks that share one pane, as the sentence `output as channels with notices` makes. The [pane tab row](#pane-tab-row) shows a [pane tab](#pane-tab) for each block, and one block of the stack shows at a time. `pane-next` and a click on a tab of the stack change the block that shows. The guide [Layouts](/guides/layouts/#several-outputs) shows a stack.
+
+- Not: a [group](#group), which puts the lines of one output in pane tabs.
+- Do not say: "tab group".
 
 ## tab
 
@@ -173,13 +182,21 @@ The statusline is the [block](#block) `statusline`: one row of short facts about
 
 The status column is the first column of an [output](#output) and of the lines of the search view. Only the client writes in it. It shows the [source bar](#source-bar), or the sign `�` on a line of a game or of a script that lost a hidden character. The guide [The client configuration](/guides/client/#the-status-column) describes it.
 
+- Not: the [statusline](#statusline), which is a block of one row.
+- Do not say: "gutter".
+
 ## source bar
 
 The source bar is the sign `▎` in the [status column](#status-column). It marks each row of a line that the game did not send: a system line, a notice, or a line that you or mu sent to the game. A line that a script of the server adds has no source bar, because it shows like a line of the game.
 
+- Not: the [unseen mark](#unseen-mark), which is on a world tab and not on a line.
+
 ## scroll keys
 
 The scroll keys are the keys that scroll an output [pane](#pane), such as PageUp and Alt+Home. By default, they move the pane of the [current world](#current-world). `scroll-next` gives them to the next output pane, and the [pane tab row](#pane-tab-row) of that pane then shows its name in reverse. The scroll keys are not the [focus](#focus): the text that you type still goes to the editor. The guide [The client configuration](/guides/client/#the-scroll-of-a-pane) gives the rules.
+
+- Not: the [focus](#focus). The text that you type still goes to the editor.
+- Do not say: "scroll focus".
 
 ## mark
 
@@ -190,6 +207,9 @@ A mark is the key that picks a block in arrange mode, in uppercase, such as `A` 
 ## touch point
 
 A touch point is one cell of a pane that a click runs in arrange mode, while a block is picked. An arrow, `▲`, `▼`, `◀` or `▶`, places the picked block on that side. The stack point `◆` puts the picked block in that pane, as a [stack](#stack). The guide [Layouts](/guides/layouts/#move-a-block-with-the-mouse) describes the touch points.
+
+- Not: a [mark](#mark), which is the key of a block in arrange mode.
+- Do not say: "drop zone", "hot spot".
 
 ## editor
 
@@ -226,17 +246,29 @@ Arrange mode is the state of the client in which you move, stack, add, hide and 
 
 A plan is the ordered list of the lines of a layout. Each line places one block with a sentence, such as `editor below main`. `plan-show` shows the numbered lines, and `plan-insert`, `plan-edit` and `plan-delete` change them. The guide [Layouts](/guides/layouts/#the-sentences) describes the sentences.
 
+- Not: a [layout](#layout), which is a plan with its quiet streams and the tables of its outputs.
+- Not: a plan of a project. In `mu`, a plan only places blocks.
+
 ## layout
 
 A layout is a [plan](#plan) with its quiet streams and the tables of its outputs. It gives the screen its shape. The built-in layout is `default`, and you can write your own. `layout-use`, `layout-use-world`, `layout-save` and `layout-forget` choose and keep layouts. The guide [Layouts](/guides/layouts/) describes them.
+
+- Not: a [plan](#plan), which is only the list of the sentences. Not the theme, which sets the colors and the signs.
+- Do not say: "preset".
 
 ## output
 
 An output is a [block](#block) that shows the lines of one or more [streams](#stream). The first output has the id `main`. `output-set` sets the streams that an output shows or leaves out. It also sets the worlds whose lines the output shows in one pane, and the group that gives it [tabs](#tab). The guide [Layouts](/guides/layouts/#several-outputs) describes the outputs.
 
+- Not: a [pane](#pane), which is the place of an output. Not a [stream](#stream), which is what an output shows.
+- Do not say: "window", "buffer" for an output.
+
 ## stream
 
 A stream is a named set of lines. The lines of a world are in the stream `main`, and the notices of the client are in the stream `notices`. The line rules of the server send a line of a game to other streams. An [output](#output) shows the streams that it names. If no output shows a stream, the stream gives a notice, unless `quiet-set` names it. The guide [The configuration](/guides/configuration/#line-rules) describes the line rules.
+
+- Not: an [output](#output). A stream holds lines, and an output shows them. Two outputs can show one stream.
+- Not: a channel of a game. A [line rule](#line-rule) can send the lines of the channels to a stream, and the stream is then only a name for that set.
 
 ## line rule
 
@@ -291,9 +323,18 @@ The history is the list of the texts and the commands that you typed in one [wor
 
 - Not: the lines of a world. Those are its log.
 
+## paced send
+
+A paced send sends several texts to one world, one after the other, with a wait between them. A [quote](#quote) goes as a paced send. A world has one paced send at a time, and `editor-send-stop` stops it. The guide [The client configuration](/guides/client/#during-a-send) describes it.
+
+- Not: a paste, which puts text in the editor and sends nothing.
+
 ## quote
 
 A quote is a set of lines of the log of a world that you send back to its game. You mark the lines in the search view, and the review step shows what goes. The header of a quote is a text that goes before its lines, and the footer is a text that goes after them. The configuration of a world sets both. `search-quote-open` and `search-quote-preview` make a quote. The guide [The client configuration](/guides/client/#a-quote-of-the-log) tells how to send one.
+
+- Not: a paste. A quote takes its lines from the log, and a paste takes its text from the clipboard.
+- Not: a [paced send](#paced-send), which sends the lines of a quote one after the other.
 
 ## entry
 
@@ -355,25 +396,43 @@ A client layer is a file in the directory `clients/` of the configuration of the
 
 A device is a machine, or an account on a machine, that a client runs on. It has a device name, which picks its client layer. A device on another machine than the server must have a [pairing](#pairing) with the server before it can connect. `mu device list` shows the paired devices and the clients on the host. `mu device revoke` removes a paired device, and `mu device forget` removes the record of a client on the host. The guide [Devices on other machines](/guides/devices/) describes them.
 
+- Not: a [client](#client), which is the program. Not a [surface](#surface): one device can run several surfaces.
+- Not: the [host](#host), which is the machine of the server. The host is a device too when a client runs on it.
+
 ## attached
 
 A [device](#device) is attached while `mu client` runs on it and has a connection to the server. A device that is not attached shows the time of its last use in `mu device list`. Another verb, such as `mu world list`, does not attach a device, and a device with the [scope](#scope) `read` never attaches. The decision [Presence](/decisions/presence/) gives the rules.
+
+- Not: connected. A [world](#world) is connected to its game, and a device is attached to the server.
+- Do not say: "online", "logged in" for a device.
 
 ## read position
 
 A read position is the number of the last event that you saw in one [stream](#stream) of one world. The server keeps the read positions of each [device](#device), and the highest of them as yours. A world shows `*` for news after your read position, until you visit the world on that client. The guide [The client configuration](/guides/client/#when-a-line-counts-as-seen) tells when a line counts as seen.
 
+- Not: the scroll position of a pane, which each pane of each client keeps for itself.
+- Do not say: "bookmark".
+
 ## scope
 
 A scope is the set of the calls that the server allows a client: `read`, `play` or `owner`. Each scope allows all of the scope before it. A client on the machine of the server has the scope `owner`. A paired [device](#device) has the scope that `mu pair --scope` gave it. The guide [Devices on other machines](/guides/devices/#choose-what-a-device-can-do) lists what each scope allows.
+
+- Not: the scope of a variable or of a rule. In `mu`, a scope is only what a client may do.
+- Do not say: "role", "permission" for a scope.
 
 ## pairing
 
 A pairing is the step that makes a [device](#device) known to a server: `mu pair` on the host shows a link, `mu join` on the device takes it, and the owner compares a code. After it, the server knows the key of the device, and the device knows the key of the server. The guide [Devices on other machines](/guides/devices/#pair-a-device) shows the steps.
 
+- Not: a login. A pairing makes a device known one time, and the device then connects with its key.
+- Not: [attached](#attached), which says that a client of the device runs now.
+
 ## relay
 
 A relay is a server on the internet that helps a [device](#device) and the server of `mu` to find each other. If the two have no direct path, it carries their encrypted bytes. It cannot read them. The field `relays` of `server.toml` names the relays. The guide [Devices on other machines](/guides/devices/#the-relays) describes them.
+
+- Not: the [server](#server) of `mu`. A relay holds no world and no line.
+- Do not say: "proxy" for a relay.
 
 ## Words with a second meaning
 
@@ -385,6 +444,7 @@ Each of these words has a second meaning somewhere in `mu` or on this site. Wher
 | leader | The first key of a [key sequence](#key-sequence) | The sign at the start of a notice or of a system line, which the theme sets | "leader key", "the leader of a notice" |
 | line | A [line](#line) of text | A sentence of a [plan](#plan) | "line of the plan" |
 | mark | A [mark](#mark) of arrange mode | The [unseen mark](#unseen-mark), and the marked lines of the search view | "unseen mark", "marked line" |
+| rule | A [line rule](#line-rule) | A line that the client draws between two panes | "line rule", "rule between two panes" |
 | tab | A [world tab](#world-tab) | A [pane tab](#pane-tab) | "world tab", "pane tab" |
 | verb | The second part of the name of an [entry](#entry) | A subcommand of `mu` in the shell, such as `mu client` | "verb of `mu`" |
 | server | The [server](#server) of `mu` | The software of a game, as in "MUSH server" | "the server of `mu`", "the software of the game" |

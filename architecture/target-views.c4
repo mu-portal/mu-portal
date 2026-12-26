@@ -27,7 +27,7 @@ views {
 
   view targetClientCore of mu.core {
     title 'Target client core'
-    description 'The layers of the client core and the layer that each surface uses. A layer never calls the layer above it. The view shows two of the mu verbs, and each mu verb uses the connection layer. Blue means built. Green means planned. Amber means proposed.'
+    description 'The layers of the client core and the layer that each client uses. A layer never calls the layer above it. The view shows two of the mu verbs, and each mu verb uses the connection layer. Blue means built. Green means planned. Amber means proposed.'
     include mu.core, mu.core.*, mu.core.transport.*
     include mu.terminal, mu.macApp, mu.ipadApp, mu.iphoneApp, mu.mcp, mu.configVerb, mu.pairVerb
     autoLayout LeftRight

@@ -110,7 +110,7 @@ Whether it is the turn of the person in a scene is another fact. It stays true a
 
 - The words "pinned" and "following" do not describe a surface, and no page calls a client a "companion" of another one. The word for a world that stays in the world tabs is "kept".
 - The iPad app is no special kind of client. It is a surface, and a layout with no `main` makes it a screen for the side streams.
-- The entries `tab-next`, `tab-focus`, `tab-send` and `tab-unseen` act on a pane tab. They get names that start with `pane-tab-` in the change that adds `world-tab-keep`, so no entry uses the bare noun `tab`.
+- The entries `tab-next` and `tab-send` act on a pane tab. They get the names `pane-tab-next` and `pane-tab-send` in the change that adds `world-tab-keep`, so no entry uses the bare noun `tab`. The theme parts `tab`, `tab-focus` and `tab-unseen` style a world tab, and they are not entries.
 - The key of a stored layout and of the presence record gets the id of a surface. That is a change of stored data, so it ships a migration, as the page [Stored data and safety](/contributing/stored-data/) asks.
 - The configuration gets a place for the settings of one surface, after the layer of the device. The decision [Client layers](/decisions/client-layers/) holds the layers of today.
 - The glossary gets an entry for each new term in the change that builds it.

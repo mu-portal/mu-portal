@@ -13,7 +13,8 @@ context: |
   of its own, and it has no mode. The page
   `docs/src/content/docs/decisions/surfaces.md` holds the model, and the
   glossary holds each term. The crate `mu-model` holds the
-  screen rules that the surfaces share, with no terminal. A native Mac app
+  screen rules of the client core, which the surfaces share, with no
+  terminal. A native Mac app
   is planned, not built. The page
   `docs/src/content/docs/architecture/target.mdx` shows the target
   architecture and the state of each part.

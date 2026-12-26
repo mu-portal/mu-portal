@@ -30,7 +30,7 @@ The views below come from the architecture model. They use other colors, and eac
 
 ## The context
 
-The server stays one process for one person, and it holds every game connection and all state. Read from this view which surfaces and which outside systems are new. The new surfaces are the Mac app, the iPad app, the iPhone app and the MCP server. The view leaves out the `mu` verbs. `mu pair`, `mu join` and `mu device` are built. An AI agent that the owner runs uses mu through the MCP server.
+The server stays one process for one person, and it holds every game connection and all state. Read from this view which clients and which outside systems are new. The new clients are the Mac app, the iPad app, the iPhone app and the MCP server. The MCP server is a client and not a surface, because it has no layout. The view leaves out the `mu` verbs. `mu pair`, `mu join` and `mu device` are built. An AI agent that the owner runs uses mu through the MCP server.
 
 <LikeC4View viewId="targetContext" />
 
@@ -46,7 +46,7 @@ The view shows four of the `mu` verbs. Each `mu` verb calls the API in the same 
 
 ## The client core
 
-The client core is the shared Rust code under every surface. Read the layers from this view: the wire, the transport, the connection, the screen rules and the binding. The binding, the transport for direct TLS and the tailnet transport are not built. The terminal client uses the screen rules, and the Apple apps call the binding from Swift. The MCP server and the `mu` verbs use the connection layer, and they do not use the screen rules.
+The client core is the shared Rust code under every client. Read the layers from this view: the wire, the transport, the connection, the screen rules and the binding. The binding, the transport for direct TLS and the tailnet transport are not built. The terminal client uses the screen rules, and the Apple apps call the binding from Swift. The MCP server and the `mu` verbs use the connection layer, and they do not use the screen rules.
 
 <LikeC4View viewId="targetClientCore" />
 

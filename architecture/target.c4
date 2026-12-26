@@ -55,7 +55,7 @@ model {
     }
 
     core = part 'Client core' {
-      description 'The shared Rust code under every surface, as a set of layers. It is a library inside each client, not a process. The binding, direct TLS and the tailnet transport are planned.'
+      description 'The shared Rust code under every client, as a set of layers. It is a library inside each client, not a process. The binding, direct TLS and the tailnet transport are planned.'
 
       wire = part 'Wire' {
         description 'Layer 1. The crate mu-proto: the generated messages and services.'
