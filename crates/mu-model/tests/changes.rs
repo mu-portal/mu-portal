@@ -11,12 +11,12 @@ use mu_model::{
     Bounds, Change, Changed, Command, Core, EditId, EditKind, Effect, Input, LayoutError, Level,
     Line, NewLines, PaneId, SearchKinds, SendMode, Setup, Snapshot, StatePart, StyledText, Toward,
 };
-use mu_proto::GetClientConfigResponse;
+use mu_proto::{EventKind, GetClientConfigResponse, Source};
 use proptest::prelude::*;
 use support::store::{Store, content, version};
 use support::{
-    ARIA, BRYN, Rig, down, game_line, game_lines, notice, parts, reply, searches_of, send_of,
-    texts, with_side,
+    ARIA, BRYN, Rig, down, event_of, game_line, game_lines, notice, parts, reply, searches_of,
+    send_of, texts, with_side,
 };
 
 /// The store whose layout `mine` has two outputs that show the stream `pages`.
@@ -87,7 +87,7 @@ fn a_prompt_after_a_notice_of_one_step() {
     let main = rig.main(ARIA);
     let changed = rig.changed();
     let got: Vec<_> = changed.iter().skip(1).collect();
-    // New lines remove the unfinished line, so the prompt comes after them.
+    // The prompt is the last row of the pane, so its change comes after the one of the new line.
     assert_eq!(texts(got[0]), Some((main, vec!["kept"])));
     assert_eq!(got[1..], [&parts(&[StatePart::Pane(main)])]);
 }
@@ -248,7 +248,9 @@ impl Pane {
         };
         self.lines.extend(new.lines);
         self.lines.retain(|line| line.number >= new.oldest);
-        self.unfinished = None;
+        if new.ends_unfinished {
+            self.unfinished = None;
+        }
     }
 }
 
@@ -398,6 +400,8 @@ enum Act {
     Searching(Searching),
     Line(&'static str, &'static str),
     Prompt(&'static str),
+    /// The event of a connect or a disconnect of a world.
+    Connection(&'static str, EventKind),
     Reset(u64),
     Resume,
     Lose,
@@ -571,9 +575,14 @@ fn act() -> impl Strategy<Value = Act> {
     ]);
     let kind = prop::sample::select(vec![EditKind::Arrange, EditKind::Drag]);
     let back = prop_oneof![2 => Just(0_usize), 1 => 1..4_usize];
+    let connection = prop::sample::select(vec![
+        EventKind::EVENT_KIND_CONNECTED,
+        EventKind::EVENT_KIND_DISCONNECTED,
+    ]);
     prop_oneof![
         8 => (world.clone(), stream).prop_map(|(world, stream)| Act::Line(world, stream)),
         2 => world.clone().prop_map(Act::Prompt),
+        1 => (world.clone(), connection).prop_map(|(world, kind)| Act::Connection(world, kind)),
         4 => searching().prop_map(Act::Searching),
         2 => (0..6u64).prop_map(Act::Reset),
         1 => Just(Act::Resume),
@@ -750,6 +759,9 @@ impl Run {
                 rig.line_in(world, &format!("line {}", self.lines), &[stream]);
             }
             Act::Prompt(world) => rig.prompt(world, "HP>"),
+            Act::Connection(world, kind) => {
+                rig.next_event(event_of(world, kind, Source::SOURCE_SYSTEM, "a connection"));
+            }
             Act::Searching(step) => self.searching(step),
             Act::Reset(events) => rig.reset(events),
             Act::Resume => rig.resume(),
@@ -896,7 +908,8 @@ fn lines_come_with_their_text(empty: bool, acts: Vec<Act>) -> Result<(), TestCas
     let mut ended_edit = false;
     for act in acts {
         let before = core.snapshot();
-        let of_journal = before.load.is_some() && matches!(act, Act::Line(..) | Act::Prompt(_));
+        let of_journal = before.load.is_some()
+            && matches!(act, Act::Line(..) | Act::Prompt(_) | Act::Connection(..));
         if matches!(act, Act::Reset(_)) {
             ended_edit = before.edit.is_some() || (before.load.is_some() && ended_edit);
         }

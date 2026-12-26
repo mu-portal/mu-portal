@@ -157,9 +157,9 @@ Each change with new lines of a pane SHALL say whether these lines end the unfin
 - **WHEN** the user runs the command `/nosuch`
 - **THEN** the listener gets a change with the notice that does not end the unfinished line
 
-#### Scenario: A line of the game and a notice in one change
+#### Scenario: A line of the game and a line of the system in one change
 - **GIVEN** the pane of `main` has an unfinished line, and the listener did not take a change yet
-- **WHEN** the game sends a line, and then the user runs the command `/nosuch`
+- **WHEN** the game sends a line, and then the event of a login comes for that world
 - **THEN** the listener gets one change with both lines, and that change ends the unfinished line
 
 ### Requirement: The core gives blink only with the setting

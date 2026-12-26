@@ -294,9 +294,8 @@ fn events_still_show_in_arrange_mode() {
     arrange(&mut app);
     update(&mut app, game("alpha/aria", "A bell rings."));
     let rows = rows(&mut app);
-    // The frame of the pane covers the first column of the line.
     assert!(
-        rows.iter().any(|row| row.contains(" bell rings.")),
+        rows.iter().any(|row| row.contains("A bell rings.")),
         "{rows:?}"
     );
 }
@@ -1088,7 +1087,7 @@ fn a_border_that_cannot_move_says_why() {
     assert_eq!(app.layout().lines(), NESTED);
     // The panes are narrow, so the hint wraps: the test reads its words.
     let shown = rows_sized(&mut app, 40).join(" ");
-    let plain = shown.replace(['│', '─', '┴', '┬', '├'], " ");
+    let plain = shown.replace(['│', '─', '┴', '┬', '├', '▎'], " ");
     let words: Vec<&str> = plain.split_whitespace().collect();
     assert!(words.join(" ").contains("has no room"), "{shown}");
 }
@@ -1162,10 +1161,9 @@ fn a_reset_during_a_drag() {
     catch_up(&mut app);
     mouse(&mut app, MouseEventKind::Drag(left), border - 20, 8);
     assert_eq!(app.layout().lines(), support::sidebar_place());
-    let shown = rows(&mut app);
-    for words in ["the journal loaded", "again, so the drag ended"] {
-        assert!(shown.iter().any(|row| row.contains(words)), "{shown:#?}");
-    }
+    let notices = support::block_rows(&mut app, "notices").join(" ");
+    let words = "the journal loaded again, so the drag ended";
+    assert!(notices.contains(words), "{notices}");
 }
 
 #[test]
@@ -1345,8 +1343,7 @@ fn the_text_of_a_game_keeps_its_color() {
     let mut app = laptop_lines(&["\x1b[31mred text\x1b[0m", "three"]);
     arrange(&mut app);
     let buffer = draw(&mut app);
-    // The frame of the pane covers the first column of the line.
-    let line = cells_of(&buffer, "ed text");
+    let line = cells_of(&buffer, "red text");
     assert!(
         line.iter().all(|cell| dim(cell) && cell.fg == Color::Red),
         "{:?}",

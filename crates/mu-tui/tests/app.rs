@@ -63,13 +63,16 @@ fn text_rows(buffer: &Buffer) -> Vec<String> {
         .collect()
 }
 
-/// The rows of an 80 by 24 screen, with no trailing spaces.
+/// The rows of an 80 by 24 screen, with no status column of an output and no trailing spaces.
 fn screen(app: &mut Client) -> Vec<String> {
-    text_rows(&draw(app))
+    let buffer = draw(app);
+    (0..buffer.area.height)
+        .map(|y| support::text_row(app, &buffer, y, 0..buffer.area.width))
+        .collect()
 }
 
 /// The cells of the first row of the screen that starts with `text`, one for each char of
-/// `text`.
+/// `text`. The row can start after a status column.
 fn cells_of(app: &mut Client, text: &str) -> Vec<Cell> {
     let buffer = draw(app);
     let y = screen(app)
@@ -77,7 +80,8 @@ fn cells_of(app: &mut Client, text: &str) -> Vec<Cell> {
         .position(|row| row.starts_with(text))
         .unwrap_or_else(|| panic!("no row starts with {text:?}"));
     let y = u16::try_from(y).unwrap();
-    (0..u16::try_from(text.chars().count()).unwrap())
+    let left = u16::from(support::status_columns(app, &buffer, y).contains(&0));
+    (left..left + u16::try_from(text.chars().count()).unwrap())
         .map(|x| buffer[(x, y)].clone())
         .collect()
 }
@@ -150,10 +154,11 @@ fn sent_cells(app: &mut Client, text: &str) -> Vec<Cell> {
     let buffer = draw(app);
     let (left, right, top, bottom) = support::rect_of(app, "sent");
     let y = (top - 1..bottom)
-        .find(|&y| support::row_of(&buffer, y, left - 1..right).starts_with(text))
+        .find(|&y| support::text_row(app, &buffer, y, left - 1..right).starts_with(text))
         .unwrap_or_else(|| panic!("no row of sent starts with {text:?}"));
+    // The first column of the pane is its status column.
     (0..u16::try_from(text.chars().count()).unwrap())
-        .map(|x| buffer[(left - 1 + x, y)].clone())
+        .map(|x| buffer[(left + x, y)].clone())
         .collect()
 }
 
@@ -246,8 +251,8 @@ fn first_view_snapshot() {
     terminal.draw(|frame| view(&mut app, frame)).unwrap();
     let rows = text_rows(terminal.backend().buffer());
     assert!(rows[0].starts_with("[alpha/aria] beta/bryn"), "{}", rows[0]);
-    assert_eq!(rows[2], "Welcome, aria.");
-    assert!(rows.iter().all(|row| row != "Welcome, bryn."));
+    assert_eq!(rows[2], " Welcome, aria.");
+    assert!(rows.iter().all(|row| !row.contains("Welcome, bryn.")));
     insta::assert_snapshot!(terminal.backend());
 }
 
@@ -723,6 +728,76 @@ fn prompt_does_not_carry_its_style() {
     assert_eq!(looks(&cells_of(&mut app, "plain")), plain(5));
 }
 
+/// A client whose pane of `main` shows the prompt `HP: 10>` on its last row.
+fn with_a_prompt() -> Client {
+    let mut app = app(&["alpha/aria"]);
+    on_event(&mut app, prompt("alpha/aria", "HP: 10>"));
+    assert_eq!(rows(&mut app), ["HP: 10>"]);
+    app
+}
+
+#[test]
+fn a_login_while_a_prompt_shows() {
+    let mut app = with_a_prompt();
+    let login = event("alpha/aria", Source::SOURCE_CREDENTIAL, "connect aria ****");
+    on_event(&mut app, login);
+    let rows = rows(&mut app);
+    assert!(rows[0].ends_with("connect aria ****"), "{rows:?}");
+    assert_eq!(rows[1..], ["HP: 10>"]);
+}
+
+#[test]
+fn an_anti_idle_line_while_a_prompt_shows() {
+    let mut app = app(&["alpha/aria"]);
+    let mut config = config_with(REWRITE, &[], "{world}", &["world"], &[]);
+    let main = mu_proto::OutputTable {
+        show: lines_of(&["main", "sent"]),
+        ..Default::default()
+    };
+    let layout = config.layout.get_or_insert_default();
+    layout.outputs.insert("main".to_owned(), main);
+    app.apply_config(config);
+    on_event(&mut app, prompt("alpha/aria", "HP: 10>"));
+    assert_eq!(rows(&mut app).last().unwrap(), "HP: 10>");
+    let anti_idle = ClientEvent::Event(Event {
+        world: "alpha/aria".to_owned(),
+        kind: EventKind::EVENT_KIND_INPUT.into(),
+        source: Source::SOURCE_SYSTEM.into(),
+        text: "@@".to_owned(),
+        ..Default::default()
+    });
+    on_event(&mut app, anti_idle);
+    let rows = rows(&mut app);
+    assert_eq!(rows[rows.len() - 2..], ["> @@", "HP: 10>"]);
+}
+
+#[test]
+fn a_notice_while_a_prompt_shows() {
+    let mut app = with_a_prompt();
+    run_command(&mut app, "/nosuch");
+    // The alert bar shows the same text, so the check reads the line after a dismiss.
+    support::dismiss(&mut app);
+    let rows = rows(&mut app);
+    let notice = support::warning("unknown command /nosuch");
+    assert_eq!(rows[rows.len() - 2..], [notice.as_str(), "HP: 10>"]);
+}
+
+#[test]
+fn a_disconnect_while_a_prompt_shows() {
+    let mut app = with_a_prompt();
+    let disconnect = ClientEvent::Event(Event {
+        world: "alpha/aria".to_owned(),
+        kind: EventKind::EVENT_KIND_DISCONNECTED.into(),
+        source: Source::SOURCE_SYSTEM.into(),
+        text: "disconnected".to_owned(),
+        ..Default::default()
+    });
+    on_event(&mut app, disconnect);
+    let rows = rows(&mut app);
+    assert!(rows.last().unwrap().ends_with("disconnected"), "{rows:?}");
+    assert!(!rows.iter().any(|row| row == "HP: 10>"), "{rows:?}");
+}
+
 #[test]
 fn open_osc() {
     let mut app = app(&["alpha/aria"]);
@@ -777,15 +852,15 @@ fn numbered(count: u32) -> Client {
     app
 }
 
-/// The rows of the pane on an 80 by 24 screen, with no scroll bar column. The pane takes
-/// rows 2 to 19.
+/// The rows of the pane on an 80 by 24 screen, with no status column and no scroll bar column. The
+/// pane takes rows 2 to 19.
 fn pane_rows(app: &mut Client) -> Vec<String> {
     let screen = screen(app);
     screen[2..20]
         .iter()
         .map(|row| {
             row.chars()
-                .take(79)
+                .take(78)
                 .collect::<String>()
                 .trim_end()
                 .to_owned()
@@ -882,7 +957,7 @@ fn page_up_does_nothing_below_the_minimum() {
     // ends on row 19.
     draw_sized(&mut app, 3);
     assert_eq!(press(&mut app, key(KeyCode::PageUp)), []);
-    let rows = text_rows(&draw_sized(&mut app, 24));
+    let rows = screen(&mut app);
     assert!(rows[19].starts_with("30 "), "{rows:#?}");
 }
 
@@ -927,9 +1002,9 @@ fn click_clears_selection() {
     on_event(&mut app, game("alpha/aria", "You say, \"hello\""));
     draw(&mut app);
     // Row 2 is the first row of the output.
-    left(&mut app, MouseEventKind::Down(MouseButton::Left), 10, 2);
-    left(&mut app, MouseEventKind::Drag(MouseButton::Left), 14, 2);
-    let copied = left(&mut app, MouseEventKind::Up(MouseButton::Left), 14, 2);
+    left(&mut app, MouseEventKind::Down(MouseButton::Left), 11, 2);
+    left(&mut app, MouseEventKind::Drag(MouseButton::Left), 15, 2);
+    let copied = left(&mut app, MouseEventKind::Up(MouseButton::Left), 15, 2);
     assert_eq!(
         (copied, reversed_cells(&mut app)),
         (vec![Effect::ClipboardWrite("hello".to_owned())], 5)
@@ -4158,7 +4233,7 @@ fn a_drag_of_the_rule_up() {
 
 /// The columns of the screen, from 0, that hold a rule of columns on `row`.
 fn rule_columns(app: &mut Client, row: u16) -> Vec<u16> {
-    screen(app)[usize::from(row)]
+    text_rows(&draw(app))[usize::from(row)]
         .chars()
         .enumerate()
         .filter(|(_, cell)| *cell == '│')
@@ -4289,7 +4364,7 @@ fn a_selection_beside_a_divider() {
             .expect("the greeting shows"),
     )
     .unwrap();
-    let effects = drag_from_to(&mut app, (0, row), (6, row));
+    let effects = drag_from_to(&mut app, (1, row), (7, row));
     assert_eq!(effects, [Effect::ClipboardWrite("Welcome".to_owned())]);
     assert_eq!(divider_column(&mut app), Some(56));
 }
@@ -4575,8 +4650,8 @@ fn a_change_of_the_theme_leaves_a_game_line() {
 #[test]
 fn a_longer_leader_wraps_again() {
     let mut app = app(&["alpha/aria"]);
-    // The leader with its space takes 3 cells and the text takes 77, so the line fills its row.
-    let command = format!("/{}", "x".repeat(60));
+    // The leader with its space takes 3 cells and the text takes 76, so the line fills its row.
+    let command = format!("/{}", "x".repeat(59));
     run_command(&mut app, &command);
     support::dismiss(&mut app);
     let before = rows(&mut app);
@@ -4616,17 +4691,19 @@ fn styled_cells(buffer: &Buffer) -> Vec<(u16, u16, Style)> {
         .collect()
 }
 
-/// How many rows of the screen of `app` contain `text`.
-fn rows_with(app: &mut Client, text: &str) -> usize {
-    screen(app).iter().filter(|row| row.contains(text)).count()
-}
-
 #[test]
 fn the_hint_goes() {
     let mut app = after_list(Ok(Vec::new()));
-    let before = rows_with(&mut app, "No worlds yet");
+    // The hint is no line, so it starts in the first column.
+    let hints = |app: &mut Client| {
+        let rows = text_rows(&draw(app));
+        rows.iter()
+            .filter(|row| row.starts_with("No worlds yet"))
+            .count()
+    };
+    let before = hints(&mut app);
     update(&mut app, Msg::Listed(Ok(vec![world_of("alpha/aria")])));
-    assert_eq!((before, rows_with(&mut app, "No worlds yet")), (1, 0));
+    assert_eq!((before, hints(&mut app)), (1, 0));
 }
 
 /// The Reset that starts the client can come after a key of the user, and no line before it is
@@ -4750,7 +4827,7 @@ fn a_rewritten_plan() {
     let mut app = rewrite_app(&["alpha/aria"], &["notice"]);
     run_command(&mut app, "/block-hide notices");
     let buffer = draw(&mut app);
-    let rows = text_rows(&buffer);
+    let rows = screen(&mut app);
     let main_row = rows[..23]
         .iter()
         .position(|row| row.starts_with(support::INFO) && row.contains("no change"))
@@ -4765,10 +4842,11 @@ fn a_rewritten_plan() {
     // statusline and in the pane of main.
     let width = |text: &str| u16::try_from(unicode_width::UnicodeWidthStr::width(text)).unwrap();
     let (left, right, _, _) = support::rect_of(&app, "main");
-    let main_text = support::row_of(&buffer, main_row, left - 1..right);
+    let main_text = support::text_row(&app, &buffer, main_row, left - 1..right);
     let off: Vec<(u16, u16)> = (0..width(status))
         .map(|x| (x, 23))
-        .chain((left - 1..left - 1 + width(&main_text)).map(|x| (x, main_row)))
+        // The first column of the pane is its status column.
+        .chain((left..left + width(&main_text)).map(|x| (x, main_row)))
         // The cell after a wide leader is hidden behind it, as on a terminal.
         .filter(|&(x, y)| x == 0 || width(buffer[(x - 1, y)].symbol()) < 2)
         .filter(|&(x, y)| buffer[(x, y)].fg != INFO_FG)
@@ -4856,7 +4934,10 @@ fn top_of(app: &mut Client, id: &str) -> (String, bool) {
     let reversed = [left - 1, right - 1]
         .iter()
         .all(|&x| buffer[(x, y)].modifier.contains(Modifier::REVERSED));
-    (support::row_of(&buffer, y, left - 1..right), reversed)
+    (
+        support::text_row(app, &buffer, y, left - 1..right),
+        reversed,
+    )
 }
 
 /// The place of each block of the default layout on an 80 by 24 screen.
@@ -4965,6 +5046,58 @@ fn no_chrome_cell_blinks() {
         })
         .count();
     assert_eq!(blinking, 0);
+}
+
+/// Applies a configuration whose field `game-blink` is `game_blink`.
+fn set_game_blink(app: &mut Client, game_blink: bool) {
+    let mut config = config_with(REWRITE, &[], "{world}", &["world"], &[]);
+    config.game_blink = game_blink;
+    config.revision = format!("game-blink = {game_blink}");
+    app.apply_config(config);
+}
+
+/// The color and the blink of the first letter of `text` in the row of `main` that holds it.
+fn color_and_blink(app: &mut Client, text: &str) -> (Color, bool) {
+    let buffer = draw(app);
+    let (left, right, top, bottom) = support::rect_of(app, "main");
+    let y = (top - 1..bottom)
+        .find(|&y| support::row_of(&buffer, y, left - 1..right).contains(text))
+        .unwrap_or_else(|| panic!("no row of main holds {text:?}"));
+    let cell = (left - 1..right)
+        .map(|x| &buffer[(x, y)])
+        .find(|cell| text.starts_with(cell.symbol()))
+        .expect("the first letter of the text");
+    (cell.fg, cell.modifier.contains(Modifier::SLOW_BLINK))
+}
+
+#[test]
+fn game_text_does_not_blink() {
+    let mut app = app(&["alpha/aria"]);
+    set_game_blink(&mut app, false);
+    update(&mut app, Msg::Client(game("alpha/aria", "\x1b[5;31malarm")));
+    assert_eq!(color_and_blink(&mut app, "alarm"), (Color::Red, false));
+}
+
+#[test]
+fn game_text_blinks_with_the_setting() {
+    let mut app = app(&["alpha/aria"]);
+    set_game_blink(&mut app, true);
+    update(&mut app, Msg::Client(game("alpha/aria", "\x1b[5;31malarm")));
+    assert_eq!(color_and_blink(&mut app, "alarm"), (Color::Red, true));
+}
+
+#[test]
+fn a_reload_of_game_blink_acts_on_new_lines() {
+    let mut app = app(&["alpha/aria"]);
+    set_game_blink(&mut app, false);
+    update(
+        &mut app,
+        Msg::Client(game("alpha/aria", "\x1b[5mone\x1b[0m")),
+    );
+    set_game_blink(&mut app, true);
+    update(&mut app, Msg::Client(game("alpha/aria", "\x1b[5mtwo")));
+    let blink = ["one", "two"].map(|text| color_and_blink(&mut app, text).1);
+    assert_eq!(blink, [false, true]);
 }
 
 #[test]
@@ -5404,11 +5537,11 @@ fn the_built_in_backdrop_changes_no_cell() {
     on_event(&mut app, game("alpha/aria", "\u{1b}[31mred line"));
     let before = draw(&mut app);
     let y = (0..24)
-        .find(|&y| support::row_of(&before, y, 0..80).starts_with("red line"))
+        .find(|&y| support::row_of(&before, y, 1..80).starts_with("red line"))
         .expect("the red line");
     let after = help_on(&mut app, 80, 24);
     let area = modal_area(&app, &after);
-    let cells: Vec<&Cell> = (0..8)
+    let cells: Vec<&Cell> = (1..9)
         .filter(|&x| outside(area, x, y))
         .map(|x| &after[(x, y)])
         .collect();
@@ -5429,6 +5562,13 @@ fn a_backdrop_that_dims() {
         .theme
         .insert("modal-backdrop.dim".to_owned(), "true".to_owned());
     app.apply_config(config);
+    // The emoji of a system line ends in the first column of the help.
+    for _ in 0..4 {
+        on_event(
+            &mut app,
+            event("alpha/aria", Source::SOURCE_SYSTEM, "a system line"),
+        );
+    }
     let buffer = help_on(&mut app, 80, 24);
     let area = modal_area(&app, &buffer);
     let plain = (0..24)
@@ -5443,6 +5583,45 @@ fn a_backdrop_that_dims() {
         .filter(|cell| cell.modifier.contains(Modifier::DIM))
         .count();
     assert_eq!((plain, dim), (0, 0));
+}
+
+/// The cell left of the first text row of the help, for a game line that puts `grapheme` there
+/// on a terminal that draws it `width` cells wide.
+fn left_of_the_help(grapheme: &str, width: u16) -> (String, String) {
+    let mut app = two_worlds();
+    let outcome = mu_tui::probe::Outcome {
+        complete: true,
+        measured: true,
+        profile: mu_tui::width::Profile::learn(&[(grapheme, width)]),
+        ..Default::default()
+    };
+    assert_eq!(update(&mut app, Msg::Probe(outcome)), []);
+    let buffer = help_on(&mut app, 80, 24);
+    let area = modal_area(&app, &buffer);
+    assert_eq!(press(&mut app, key(KeyCode::Escape)), []);
+    // The status column is the first cell of the row.
+    let line = format!("{}{grapheme}", "a".repeat(usize::from(area.x) - 2));
+    for _ in 0..24 {
+        on_event(&mut app, game("alpha/aria", &line));
+    }
+    let x = area.x - 1;
+    let y = area.y + 1;
+    assert_eq!(draw(&mut app)[(x, y)].symbol(), grapheme);
+    let buffer = help_on(&mut app, 80, 24);
+    (
+        buffer[(x, y)].symbol().to_owned(),
+        buffer[(area.x, y)].symbol().to_owned(),
+    )
+}
+
+#[test]
+fn a_flag_of_one_cell_stays_next_to_a_modal() {
+    assert_eq!(left_of_the_help("🇺🇸", 1), ("🇺🇸".to_owned(), "│".to_owned()));
+}
+
+#[test]
+fn a_sign_of_two_cells_does_not_cover_the_frame_of_a_modal() {
+    assert_eq!(left_of_the_help("①", 2), (" ".to_owned(), "│".to_owned()));
 }
 
 #[test]
@@ -8395,12 +8574,8 @@ fn a_small_screen_ends_a_drag() {
     draw(&mut app);
     assert_ne!(app.layout().lines(), support::sidebar_place());
     rows_sized(&mut app, 30, 24);
-    let rows = rows_sized(&mut app, 80, 24);
-    assert!(
-        rows.iter()
-            .any(|row| row.contains("small, so the drag ended")),
-        "{rows:#?}"
-    );
+    let notices = block_rows(&mut app, "notices").join(" ");
+    assert!(notices.contains("small, so the drag ended"), "{notices}");
     mouse(&mut app, MouseEventKind::Drag(MouseButton::Left), 40, 5);
     let effects = mouse(&mut app, MouseEventKind::Up(MouseButton::Left), 40, 5);
     assert_eq!(effects, []);
@@ -9088,9 +9263,13 @@ fn the_screen_has_no_room_for_main() {
     let solved = mu_tui::solved(&app, 80, MIN_ROWS);
     let shown = |id: &str| solved.pane_of(&block(id)).is_some();
     assert_eq!((shown("chat"), shown("main")), (true, false), "{solved:#?}");
+    let newest = |app: &mut Client| {
+        let buffer = draw_sized(app, MIN_ROWS);
+        (0..MIN_ROWS).any(|y| support::text_row(app, &buffer, y, 0..80).starts_with("40"))
+    };
+    assert!(newest(&mut app));
     press(&mut app, key(KeyCode::PageUp));
-    let rows = text_rows(&draw_sized(&mut app, MIN_ROWS));
-    assert!(!rows.iter().any(|row| row.starts_with("40")), "{rows:#?}");
+    assert!(!newest(&mut app));
 }
 
 #[test]
@@ -9596,9 +9775,13 @@ fn the_hint_in_a_layout_with_no_main() {
             r#"show = ["pages", "notices"]"#,
         ],
     );
-    let has_hint = |rows: Vec<String>| rows.iter().any(|row| row.contains("No worlds yet"));
-    assert!(has_hint(block_rows(&mut app, "side")));
-    assert!(!has_hint(block_rows(&mut app, "chat")));
+    let buffer = draw(&mut app);
+    let has_hint = |id: &str| {
+        let (left, right, top, bottom) = rect_of(&app, id);
+        (top - 1..bottom)
+            .any(|y| support::row_of(&buffer, y, left - 1..right).contains("No worlds yet"))
+    };
+    assert!(has_hint("side") && !has_hint("chat"));
 }
 
 #[test]

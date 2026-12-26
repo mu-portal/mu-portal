@@ -163,6 +163,7 @@ fn the_built_in_values() {
             Part::ScrollUnseen,
             style(rgb(0xe5, 0xc0, 0x7b), true, false),
         ),
+        (Part::SourceBar, style(rgb(0xc6, 0x78, 0xdd), false, false)),
         (Part::Statusline, style(rgb(0x9d, 0xa5, 0xb4), false, false)),
         (Part::Hint, style(rgb(0x7f, 0x84, 0x8e), false, true)),
         (Part::NoticeInfo, led(rgb(0x61, 0xaf, 0xef), false, "💬")),

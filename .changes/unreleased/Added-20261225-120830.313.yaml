@@ -1,0 +1,3 @@
+kind: Added
+body: The client leaves the characters that turn the direction of text around, and other hidden characters, out of a line of a game. The sign `�` in the first column marks such a line. A copy and a quote do not hold the hidden characters either. The flags of England, Scotland and Wales still show.
+time: 2026-12-25T12:08:30.313411-05:00

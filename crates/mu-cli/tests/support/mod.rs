@@ -682,6 +682,12 @@ pub fn system(text: &str) -> String {
     format!("{SYSTEM}{text}")
 }
 
+/// The text of `row` of an output pane, right of its status column. A row that starts with no cell
+/// of a status column, such as a title row, stays as it is.
+pub fn pane_text(row: &str) -> &str {
+    row.strip_prefix([' ', '▎', '\u{fffd}']).unwrap_or(row)
+}
+
 /// Whether `row` starts with the leader of a warning line of the built-in theme.
 pub fn is_warning(row: &str) -> bool {
     row.starts_with(WARNING)

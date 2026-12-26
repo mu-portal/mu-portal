@@ -19,7 +19,8 @@ The leftmost column of each output pane SHALL be its status column. The pane SHA
 #### Scenario: A terminal with wide glyphs
 - **GIVEN** a terminal whose answer to the startup probe gives two cells to a character of ambiguous width
 - **WHEN** a notice comes
-- **THEN** the status column of its row holds `▎`, and not `�`, and the text starts in the second column
+- **THEN** the client puts `▎`, and not `�`, in the status column of its row, and the text of the row in the cells from the second one on
+- **AND** the client counts the glyph as one cell, so this terminal shows the text of the row one cell further right, as it does with the rules between the panes
 
 #### Scenario: A picture
 - **GIVEN** a terminal with the kitty graphics protocol, and a pane with an image line whose picture came

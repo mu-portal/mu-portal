@@ -308,7 +308,9 @@ fn notice_rows(model: &mut Client) -> usize {
     let mut terminal = Terminal::new(TestBackend::new(80, 12)).unwrap();
     terminal.draw(|frame| view(model, frame)).unwrap();
     (0..12)
-        .filter(|&y| support::row_of(terminal.backend().buffer(), y, 0..80) == WIDTH_NOTICE)
+        .filter(|&y| {
+            support::text_row(model, terminal.backend().buffer(), y, 0..80) == WIDTH_NOTICE
+        })
         .count()
 }
 
@@ -387,15 +389,16 @@ fn complete_probe_does_not_wait_for_late_replies() {
     assert_ne!(model.input(), "");
 }
 
-/// True if the first cell of the first row that starts with `①` has its width forced to 2.
+/// True if the first row whose text starts with `①`, right of the status column, has the width
+/// of that cell forced to 2.
 fn forced_width_of_circled_one(model: &mut Client) -> bool {
     let mut terminal = Terminal::new(TestBackend::new(40, 8)).unwrap();
     terminal.draw(|frame| view(model, frame)).unwrap();
     let buffer = terminal.backend().buffer();
     (0..8)
-        .find(|&y| buffer[(0, y)].symbol() == "①")
+        .find(|&y| buffer[(1, y)].symbol() == "①")
         .is_some_and(|y| {
-            buffer[(0, y)].diff_option == CellDiffOption::ForcedWidth(NonZeroU16::new(2).unwrap())
+            buffer[(1, y)].diff_option == CellDiffOption::ForcedWidth(NonZeroU16::new(2).unwrap())
         })
 }
 
@@ -2248,7 +2251,7 @@ fn whole_screen(model: &mut Client) -> String {
     terminal.draw(|frame| view(model, frame)).unwrap();
     let buffer = terminal.backend().buffer();
     (0..24)
-        .map(|y| support::row_of(buffer, y, 0..80))
+        .map(|y| support::text_row(model, buffer, y, 0..80))
         .collect::<Vec<_>>()
         .join("\n")
 }
@@ -2376,10 +2379,10 @@ fn line_starting(model: &mut Client, start: &str) -> Option<(String, Vec<ratatui
     terminal.draw(|frame| view(model, frame)).unwrap();
     let buffer = terminal.backend().buffer();
     (0..24).find_map(|y| {
-        let row = support::row_of(buffer, y, 0..80);
+        let row = support::text_row(model, buffer, y, 0..80);
         row.starts_with(start).then(|| {
             let mut styles = Vec::new();
-            let mut x = 0;
+            let mut x = u16::from(support::status_columns(model, buffer, y).contains(&0));
             while x < 80 && styles.len() < row.chars().count() {
                 let cell = &buffer[(x, y)];
                 styles.push(cell.style());
@@ -4405,7 +4408,7 @@ fn a_short_catch_up_shows_no_box() {
 fn screen_rows(model: &mut Client) -> Vec<String> {
     let buffer = draw_at(model, 80, 24);
     (0..24)
-        .map(|y| support::row_of(&buffer, y, 0..80))
+        .map(|y| support::text_row(model, &buffer, y, 0..80))
         .collect()
 }
 

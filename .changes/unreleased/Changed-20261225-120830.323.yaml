@@ -1,0 +1,3 @@
+kind: Changed
+body: Text of a game no longer blinks. Set `game-blink = true` in a client layer to let it blink. A change acts on new lines.
+time: 2026-12-25T12:08:30.323629-05:00

@@ -7,8 +7,8 @@ use mu_config::layout::{Block, BlockId, BlockKind, Layout};
 use crate::layouts::collect_stacks;
 
 use crate::edge::{
-    ArgKind, LayoutInfo, Owner, PaneId, PaneKey, Seen, ShownTab, Snapshot, StyledText, TabKey,
-    WorldInfo, WorldStatus,
+    ArgKind, LayoutInfo, LineKind, Owner, PaneId, PaneKey, Seen, Sender, ShownTab, Snapshot,
+    StyledText, TabKey, WorldInfo, WorldStatus,
 };
 
 impl Owner {
@@ -64,12 +64,25 @@ impl PaneKey {
     }
 }
 
+impl LineKind {
+    /// Whether a line of this kind ends the unfinished line of its pane. A line of `mu` leaves it,
+    /// because the prompt of the game still waits. A line that goes from the player to the game
+    /// answers it.
+    #[must_use]
+    pub const fn ends_unfinished(self) -> bool {
+        match self {
+            Self::Game | Self::Image { .. } | Self::Echo(Sender::Player) => true,
+            Self::System | Self::Notice(_) | Self::Echo(Sender::System) => false,
+        }
+    }
+}
+
 impl From<&str> for StyledText {
     /// Text with no style.
     fn from(text: &str) -> Self {
         Self {
             text: text.to_owned(),
-            runs: Vec::new(),
+            ..Self::default()
         }
     }
 }

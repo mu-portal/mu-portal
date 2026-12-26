@@ -14,12 +14,14 @@ The pane keeps its scroll position as an anchor: a line and a byte in that line.
 The line store has this shape:
 
 - The store keeps lines in chunks of a fixed number of lines. A line id is absolute and never used again, so a position stays valid after the store drops its oldest chunks.
-- A chunk holds the text of its lines in one string, the style spans in one list, and one small record for each line. The record holds the end of the text, the end of the spans, the display width and flags.
-- A style span is a byte offset and an id in a table of styles. At the arrival of a line, the client converts its game colors to spans. The text holds no control characters.
+- A chunk holds the text of its lines in one string, the style spans in one list, one small record for each line, and a table of styles. The record holds the end of the text, the end of the spans, the kind of the line, its owner and whether a hidden character was left out.
+- A style span is two byte offsets and an id in the table of styles of its chunk. A dropped chunk frees its styles with its lines, so a pane has no limit of styles, and its memory follows the lines that it holds. A style that many chunks use is there one time for each chunk. At the arrival of a line, the client converts its game colors to spans. The text holds no control characters and no hidden characters.
 - An image is one line of its own. Until the terminal holds the picture, and after a failure, it is one row with the URL. With the picture, it takes a fixed number of rows at every width. It is never wrapped.
 - A selection is a pair of logical positions, a line and a byte. A copy gives the lines of the game, not the wrapped rows. The copy goes to the clipboard through OSC 52.
 
 The pane shows an image with kitty unicode placeholders and a virtual placement. Each placeholder cell carries its row mark and its column mark, and the image id is the foreground color. The decision [Inline images](/decisions/inline-images/) says where the pictures come from.
+
+The first column of the pane is the status column, and the lines take the columns to the right of it. The client alone writes in that column. The source bar `▎` marks each row of a line that the game did not send. The sign `�` marks each row of a line of a game that lost a hidden character. A line without either sign is a line of a game with no hidden character. The search view has the same column.
 
 An image line can change its number of rows when its picture comes or goes. A pane at the bottom stays there, and a scrolled pane keeps its top line. If the image line is the top line, its first row becomes the top row. For a selection, an image line is one unit, and its copy is the URL.
 
@@ -28,6 +30,10 @@ An image line can change its number of rows when its picture comes or goes. A pa
 The spike measured each part with one million lines. The store held them in less memory than twice the text. A wrap of all lines took more than one frame, so a row index for the whole store must not be on the resize path. A wrap of only the lines on the screen took a small part of one frame.
 
 The ratatui widget used more processor time than direct writes, but both used a small part of one frame. If nothing on the screen changes, ratatui writes nothing. ratatui also lets the pane share the screen with the input line, the status line and other panes. Placeholder cells pass through the ratatui buffer without a change. A cell holds a string, and the diff writes each changed cell with both marks, so each cell finds its place in the image.
+
+A game can send every character that the client uses in a line of its own, with the same colors. So no leader and no style can prove who wrote a line. A place on the screen can, if the text of a game never reaches it. One column is the smallest such place, and it costs each pane one column of text. The column also has room for the sign of a hidden character, which would change the text of the line if it stood inside it.
+
+The status column does not prove that the words of a line are true, or which player of a game wrote them. It says only whether the line came from the game. The alert bar covers the column on its row, because only the client draws the alert bar.
 
 Mouse capture is on, so the pane does its own selection. The terminal selection is still available with the modifier key of the terminal.
 

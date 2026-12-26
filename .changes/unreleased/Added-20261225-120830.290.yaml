@@ -1,0 +1,3 @@
+kind: Added
+body: 'The first column of each output and of the search view now belongs to the client, and no text of a game reaches it. The source bar `▎` in that column marks each line that the game did not send: a system line, a notice, or a line that you sent. So you can tell a real line of `mu` from a copy that a game sends. The theme part `source-bar` sets its style.'
+time: 2026-12-25T12:08:30.290676-05:00

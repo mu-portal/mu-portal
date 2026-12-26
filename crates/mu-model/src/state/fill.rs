@@ -13,7 +13,7 @@ use crate::edge::{Level, Owner, StatePart};
 use crate::history::HISTORY_LIMIT;
 use crate::input::{Effect, FillKind};
 use crate::state::State;
-use crate::state::search::{Answered, line};
+use crate::state::search::{Answered, LineRules, sent_text};
 
 /// The most events of one step of a fill.
 const STEP: u32 = 200;
@@ -439,7 +439,7 @@ impl State {
             world.and_then(|world| world.line_break())
         };
         let convert = |event: &Event| {
-            let text = line(event, None, &line_break).text;
+            let text = sent_text(event, &line_break);
             if !text.contains('\n') && text.starts_with('/') {
                 format!("/{text}")
             } else {
@@ -480,7 +480,8 @@ impl State {
             let world = session.find(id).map(|index| session.at(index));
             world.and_then(|world| world.line_break())
         };
-        match self.searches.answered(result, &line_break) {
+        let rules = LineRules::new(&line_break, self.game_blink);
+        match self.searches.answered(result, rules) {
             Answered::Next(next) => self.outbox.effects(next),
             Answered::Fill(result) => self.on_fill(result),
         }

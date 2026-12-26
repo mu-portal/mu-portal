@@ -400,7 +400,7 @@ pub(super) fn stored_of(row: &Row<'_>) -> rusqlite::Result<Result<(Event, Origin
 }
 
 /// Writes the entry of `event` into the index, if the event is a line. The entry is the text of
-/// the line as the screen shows it, in lowercase, under the number of the event. Each path that
+/// the line as `plain` gives it, in lowercase, under the number of the event. Each path that
 /// writes an event into a journal file with an index calls this in the transaction of the event.
 /// The file stores what `fold` and `plain` give, so a change of one of them, or of the kinds of
 /// line that get an entry, needs a new format of the journal whose move builds the index again.

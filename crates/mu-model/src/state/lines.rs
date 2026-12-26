@@ -2,7 +2,7 @@
 //!
 //! The number of a line is never used again, so a position stays valid after the pane drops its
 //! oldest lines. A chunk holds the text of its lines in one string, the runs of their styles in
-//! one list, and one record for each line.
+//! one list, one record for each line, and a table of the styles that its runs name.
 
 use std::collections::{HashMap, VecDeque};
 use std::sync::Arc;
@@ -13,7 +13,7 @@ use crate::edge::{
     Bounds, Line, LineKind, Owner, Page, PaneId, PaneKey, StyleRun, StyledText, TextStyle,
 };
 use crate::state::renames::swapped;
-use crate::text::clean_styled;
+use crate::text::{clean_styled, without_controls};
 
 #[cfg(test)]
 mod tests;
@@ -30,12 +30,12 @@ pub(crate) const PAGE_MAX: u32 = 1000;
 /// The pane of `main` of no world, which is there from the start.
 pub(crate) const CLIENT_MAIN: PaneId = PaneId::FIRST;
 
-/// The id of a style in the style table of a store.
+/// The id of a style in the style table of a chunk.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-struct StyleId(u16);
+struct StyleId(u32);
 
 impl StyleId {
-    /// The default style. Every store has it.
+    /// The default style. Every chunk has it.
     const DEFAULT: Self = Self(0);
 }
 
@@ -52,13 +52,52 @@ struct Record {
     run_end: usize,
     kind: LineKind,
     owner: Option<Arc<str>>,
+    left_out: bool,
 }
 
-#[derive(Debug, Default)]
+#[derive(Debug)]
 struct Chunk {
     text: String,
     runs: Vec<Run>,
     records: Vec<Record>,
+    /// Each style of the runs, at the index of its id.
+    styles: Vec<TextStyle>,
+}
+
+impl Chunk {
+    fn new() -> Self {
+        Self {
+            text: String::new(),
+            runs: Vec::new(),
+            records: Vec::with_capacity(CHUNK_LINES),
+            styles: vec![TextStyle::default()],
+        }
+    }
+
+    fn style(&self, id: StyleId) -> TextStyle {
+        let index = usize::try_from(id.0).ok();
+        let style = index.and_then(|index| self.styles.get(index));
+        style.copied().unwrap_or_default()
+    }
+
+    /// The id of `style`, which this adds to the table if it is new. `ids` holds the id of each
+    /// style of the table.
+    fn intern(&mut self, ids: &mut HashMap<TextStyle, StyleId>, style: TextStyle) -> StyleId {
+        *ids.entry(style).or_insert_with(|| {
+            // A chunk with more styles than an id counts does not fit into memory. Such a style
+            // shows as the default style.
+            let Ok(index) = u32::try_from(self.styles.len()) else {
+                return StyleId::DEFAULT;
+            };
+            self.styles.push(style);
+            StyleId(index)
+        })
+    }
+}
+
+/// The ids of the styles of a chunk with no line.
+fn first_ids() -> HashMap<TextStyle, StyleId> {
+    HashMap::from([(TextStyle::default(), StyleId::DEFAULT)])
 }
 
 /// The lines of one pane.
@@ -72,7 +111,7 @@ struct LineStore {
     /// One past the number of the newest line.
     end: u64,
     capacity: usize,
-    styles: Vec<TextStyle>,
+    /// The id of each style of the newest chunk.
     style_ids: HashMap<TextStyle, StyleId>,
     /// The owner of the newest line that has one. The lines of one owner share its text.
     owner: Option<Arc<str>>,
@@ -87,8 +126,7 @@ impl LineStore {
             first: 0,
             end: 0,
             capacity: capacity.max(1),
-            styles: vec![TextStyle::default()],
-            style_ids: HashMap::from([(TextStyle::default(), StyleId::DEFAULT)]),
+            style_ids: first_ids(),
             owner: None,
         }
     }
@@ -98,28 +136,6 @@ impl LineStore {
             oldest: self.first,
             newest: (self.end > self.first).then(|| self.end - 1),
         }
-    }
-
-    fn style(&self, id: StyleId) -> TextStyle {
-        self.styles
-            .get(usize::from(id.0))
-            .copied()
-            .unwrap_or_default()
-    }
-
-    /// The id of `style`, which this adds to the table if it is new. When the table is full, a
-    /// new style gets the default style.
-    fn intern(&mut self, style: TextStyle) -> StyleId {
-        if let Some(&id) = self.style_ids.get(&style) {
-            return id;
-        }
-        let Ok(index) = u16::try_from(self.styles.len()) else {
-            return StyleId::DEFAULT;
-        };
-        let id = StyleId(index);
-        self.styles.push(style);
-        self.style_ids.insert(style, id);
-        id
     }
 
     fn shared(&mut self, owner: &str) -> Arc<str> {
@@ -132,34 +148,31 @@ impl LineStore {
     /// Adds a line at the end, and drops the oldest line if the store is then over its
     /// capacity. Gives the number of the line.
     fn push(&mut self, owner: Option<&str>, kind: LineKind, text: &StyledText) -> u64 {
-        let runs: Vec<Run> = text
-            .runs
-            .iter()
-            .map(|run| Run {
-                start: run.start,
-                end: run.end,
-                style: self.intern(run.style),
-            })
-            .collect();
         let owner = owner.map(|owner| self.shared(owner));
         if self
             .chunks
             .back()
             .is_none_or(|chunk| chunk.records.len() == CHUNK_LINES)
         {
-            self.chunks.push_back(Chunk {
-                records: Vec::with_capacity(CHUNK_LINES),
-                ..Chunk::default()
-            });
+            self.chunks.push_back(Chunk::new());
+            self.style_ids = first_ids();
         }
         if let Some(chunk) = self.chunks.back_mut() {
             chunk.text.push_str(&text.text);
-            chunk.runs.extend(runs);
+            for run in &text.runs {
+                let style = chunk.intern(&mut self.style_ids, run.style);
+                chunk.runs.push(Run {
+                    start: run.start,
+                    end: run.end,
+                    style,
+                });
+            }
             chunk.records.push(Record {
                 text_end: chunk.text.len(),
                 run_end: chunk.runs.len(),
                 kind,
                 owner,
+                left_out: text.left_out && kind == LineKind::Game,
             });
         }
         let number = self.end;
@@ -189,6 +202,7 @@ impl LineStore {
         // A chunk that is not full stays in front of the next line, because its records give the
         // place of each line. So the chunks go here too.
         self.chunks.clear();
+        self.style_ids = first_ids();
         self.first = self.end;
         self.base = self.end;
     }
@@ -220,9 +234,10 @@ impl LineStore {
                 .map(|run| StyleRun {
                     start: run.start,
                     end: run.end,
-                    style: self.style(run.style),
+                    style: chunk.style(run.style),
                 })
                 .collect(),
+            left_out: record.left_out,
         })
     }
 
@@ -346,7 +361,8 @@ impl Panes {
         self.get(id).map(|pane| pane.lines.bounds())
     }
 
-    /// Adds a line of `owner` at the bottom of the pane `id`, and removes its unfinished line.
+    /// Adds a line of `owner` at the bottom of the pane `id`. The unfinished line goes if the
+    /// kind of the line ends it.
     /// Only a shared pane keeps the owner: the world of a line, or `client` for a line of no
     /// world. Gives the line as the pane holds it.
     pub(crate) fn push(
@@ -362,13 +378,20 @@ impl Panes {
             "a line of {owner:?} in a pane of {:?}",
             pane.key.owner
         );
-        pane.unfinished = None;
+        if kind.ends_unfinished() {
+            pane.unfinished = None;
+        }
         let owner = pane
             .key
             .owner
             .is_shared()
             .then(|| owner.world().unwrap_or(crate::edge::CLIENT_OWNER));
-        let number = pane.lines.push(owner, kind, &clean_styled(text));
+        let text = match kind {
+            // The server gives the picture only for the URL as the event names it.
+            LineKind::Image { .. } => without_controls(text),
+            _ => clean_styled(text),
+        };
+        let number = pane.lines.push(owner, kind, &text);
         pane.lines.line(number)
     }
 
@@ -381,6 +404,17 @@ impl Panes {
         let changed = pane.unfinished != text;
         pane.unfinished = text;
         changed
+    }
+
+    /// Removes the unfinished line of each pane of `owner`. Gives the ids of the panes that had one.
+    pub(crate) fn drop_unfinished(&mut self, owner: &Owner) -> Vec<PaneId> {
+        let panes = self.panes.iter_mut().enumerate();
+        panes
+            .filter_map(|(index, pane)| {
+                let pane = pane.as_mut().filter(|pane| pane.key.owner == *owner)?;
+                pane.unfinished.take().map(|_| PaneId::at(index))
+            })
+            .collect()
     }
 
     /// The page of at most `count` lines directly before the line `before`, or of the newest

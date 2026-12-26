@@ -48,7 +48,7 @@ If the server has no world, the top row shows `no worlds`, and the output shows 
 
 ## Send a line
 
-Type `hello` and press Enter. The screen shows the answer of the fake world, `You say, "hello"`. A line from the system starts with the leader of the theme part `system`, by default 🔌, for example `🔌 connect aria ****`. The server replaced the password with `****`. The page [The client](/start/client/) lists the keys.
+Type `hello` and press Enter. The screen shows the answer of the fake world, `You say, "hello"`. A line from the system starts with the leader of the theme part `system`, by default 🔌, for example `🔌 connect aria ****`. The sign `▎` in the [status column](/guides/client/#the-status-column) before it shows that the game did not send the line. The server replaced the password with `****`. The page [The client](/start/client/) lists the keys.
 
 ## Stop the server
 

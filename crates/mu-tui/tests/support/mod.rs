@@ -8,13 +8,13 @@
 
 use mu_client::{ClientError, ClientEvent, Refusal, Send, SendAnswer};
 use mu_config::KeyContext;
-use mu_config::layout::BlockId;
 use mu_config::layout::LayoutFile;
+use mu_config::layout::{BlockId, BlockKind};
 use mu_proto::{Binding, Event, EventKind, GetClientConfigResponse, Source, World};
 use mu_tui::view;
 use ratatui::Terminal;
 use ratatui::backend::TestBackend;
-use ratatui::style::Color;
+use ratatui::style::{Color, Modifier};
 use termina::Event as TermEvent;
 use termina::event::{KeyCode, KeyEvent, Modifiers};
 
@@ -229,22 +229,66 @@ pub fn xterm(red: u8, green: u8, blue: u8) -> Color {
     Color::Indexed(anstyle_lossy::rgb_to_xterm(anstyle::RgbColor(red, green, blue)).index())
 }
 
-/// The rows of the pane of `id` on an 80 by 24 screen, with no trailing spaces and no empty
-/// row.
+/// The rows of the pane of `id` on an 80 by 24 screen, with no status column, no trailing spaces
+/// and no empty row.
 pub fn block_rows(app: &mut Client, id: &str) -> Vec<String> {
     let mut terminal = Terminal::new(TestBackend::new(80, 24)).unwrap();
     terminal.draw(|frame| view(app, frame)).unwrap();
     let buffer = terminal.backend().buffer();
     let (left, right, top, bottom) = rect_of(app, id);
     (top - 1..bottom)
-        .map(|y| row_of(buffer, y, left - 1..right))
+        .map(|y| text_row(app, buffer, y, left - 1..right))
         .filter(|row| !row.is_empty())
         .collect()
+}
+
+/// The status columns of the outputs that row `y` of the screen `buffer` of `app` crosses. A title
+/// row has none, and neither has the alert bar, which is in reverse and takes the whole row. The
+/// hint with no world has none too, because it starts in the first column.
+pub fn status_columns(app: &Client, buffer: &ratatui::buffer::Buffer, y: u16) -> Vec<u16> {
+    let solved = mu_tui::solved(app, buffer.area.width, buffer.area.height);
+    solved
+        .panes
+        .iter()
+        .filter(|pane| {
+            let first = pane.area.y + u16::from(pane.title);
+            pane.blocks
+                .iter()
+                .any(|block| block.kind == BlockKind::Output)
+                && (first..pane.area.y + pane.area.height).contains(&y)
+        })
+        .map(|pane| pane.area.x)
+        .filter(|&x| !buffer[(x, y)].modifier.contains(Modifier::REVERSED))
+        .filter(|&x| matches!(buffer[(x, y)].symbol(), " " | "▎" | "\u{fffd}"))
+        .collect()
+}
+
+/// The text of row `y` of the screen `buffer` of `app` as [`row_of`] gives it, with no cell of a
+/// status column.
+pub fn text_row(
+    app: &Client,
+    buffer: &ratatui::buffer::Buffer,
+    y: u16,
+    columns: std::ops::Range<u16>,
+) -> String {
+    let status = status_columns(app, buffer, y);
+    let mut row = String::new();
+    let mut start = columns.start;
+    for x in status.into_iter().filter(|x| columns.contains(x)) {
+        row.push_str(&untrimmed(buffer, y, start..x));
+        start = x + 1;
+    }
+    row.push_str(&untrimmed(buffer, y, start..columns.end));
+    row.trim_end().to_owned()
 }
 
 /// The text of row `y` of `buffer` in the columns `columns`, with no trailing spaces. A wide
 /// grapheme hides the cells after it, as on a terminal.
 pub fn row_of(buffer: &ratatui::buffer::Buffer, y: u16, columns: std::ops::Range<u16>) -> String {
+    untrimmed(buffer, y, columns).trim_end().to_owned()
+}
+
+fn untrimmed(buffer: &ratatui::buffer::Buffer, y: u16, columns: std::ops::Range<u16>) -> String {
     let mut row = String::new();
     let mut x = columns.start;
     while x < columns.end {
@@ -252,7 +296,7 @@ pub fn row_of(buffer: &ratatui::buffer::Buffer, y: u16, columns: std::ops::Range
         row.push_str(symbol);
         x += u16::try_from(unicode_width::UnicodeWidthStr::width(symbol).max(1)).unwrap_or(1);
     }
-    row.trim_end().to_owned()
+    row
 }
 
 /// Presses the key `code` with `modifiers`, and returns the effects.

@@ -1,4 +1,4 @@
-//! The line store: its capacity, its trim and its style table.
+//! The line store: its capacity, its trim and the style tables of its chunks.
 
 use mu_config::theme::Color;
 use proptest::prelude::*;
@@ -97,30 +97,93 @@ fn run(start: u32, end: u32, fg: Color) -> StyleRun {
     }
 }
 
-#[test]
-fn style_past_the_table_limit_is_the_default() {
-    let style = |n: u32| {
-        let [_, _, high, low] = n.to_be_bytes();
-        colored(Color::Rgb(1, high, low))
-    };
-    let mut store = LineStore::new(70_000);
-    // The default style takes the first entry, so 65535 new styles fill the table.
-    for n in 0..=65_535 {
-        let text = StyledText {
-            text: "x".to_owned(),
-            runs: vec![StyleRun {
-                start: 0,
-                end: 1,
-                style: style(n),
-            }],
-        };
-        store.push(None, KIND, &text);
+/// The style `n` of 16,777,216 different ones.
+fn style(n: usize) -> TextStyle {
+    let [.., red, green, blue] = n.to_be_bytes();
+    colored(Color::Rgb(red, green, blue))
+}
+
+/// A line with a character for each number of `styles`, which has the style of that number.
+fn line_of(styles: std::ops::Range<usize>) -> StyledText {
+    let runs = (0..).zip(styles.clone()).map(|(start, n)| StyleRun {
+        start,
+        end: start + 1,
+        style: style(n),
+    });
+    StyledText {
+        text: "x".repeat(styles.len()),
+        runs: runs.collect(),
+        ..StyledText::default()
     }
-    let style_of = |n: u64| store.line(n).unwrap().runs[0].style;
+}
+
+/// The styles of the line `number`.
+fn styles_of(store: &LineStore, number: u64) -> Vec<TextStyle> {
+    let line = store.line(number).expect("a line that the store keeps");
+    line.runs.iter().map(|run| run.style).collect()
+}
+
+/// The count of the styles that the store keeps.
+fn kept_styles(store: &LineStore) -> usize {
+    store.chunks.iter().map(|chunk| chunk.styles.len()).sum()
+}
+
+#[test]
+fn more_than_65536_styles() {
+    let mut store = LineStore::new(CAPACITY);
+    for n in 0..=65_536 {
+        store.push(None, KIND, &line_of(n..n + 1));
+    }
+    let ends = [0, 65_534, 65_535, 65_536].map(|number| styles_of(&store, number));
+    let want = [0, 65_534, 65_535, 65_536].map(|n| vec![style(n)]);
+    assert_eq!(ends, want);
+}
+
+#[test]
+fn more_than_65536_styles_in_one_chunk() {
+    let mut store = LineStore::new(CAPACITY);
+    for n in 0..CHUNK_LINES {
+        store.push(None, KIND, &line_of(n * 17..(n + 1) * 17));
+    }
+    assert!(store.chunks.len() == 1 && kept_styles(&store) > 65_536);
+    let last = CHUNK_LINES - 1;
+    let want: Vec<_> = (last * 17..CHUNK_LINES * 17).map(style).collect();
+    assert_eq!(styles_of(&store, last as u64), want);
+}
+
+#[test]
+fn the_first_line_of_a_chunk_has_its_styles() {
+    let mut store = LineStore::new(CAPACITY);
+    let red = StyledText {
+        text: "x".to_owned(),
+        runs: vec![run(0, 1, Color::Named(1))],
+        ..StyledText::default()
+    };
+    // Each read comes before the next line, which could add the style that the line needs.
+    let mut colors = Vec::new();
+    for _ in 0..=CHUNK_LINES {
+        let number = store.push(None, KIND, &red);
+        colors.extend(styles_of(&store, number));
+    }
+    store.clear();
+    let number = store.push(None, KIND, &red);
+    colors.extend(styles_of(&store, number));
+    assert_eq!(colors, vec![colored(Color::Named(1)); CHUNK_LINES + 2]);
+}
+
+#[test]
+fn the_styles_of_a_line_stay_after_a_freed_chunk() {
+    let mut store = LineStore::new(CHUNK_LINES);
+    for n in 0..=2 * CHUNK_LINES {
+        store.push(None, KIND, &line_of(n..n + 1));
+    }
+    let bounds = [CHUNK_LINES + 1, 2 * CHUNK_LINES];
     assert_eq!(
-        (style_of(65_534), style_of(65_535)),
-        (style(65_534), TextStyle::default())
+        bounds.map(|n| styles_of(&store, n as u64)),
+        bounds.map(|n| vec![style(n)])
     );
+    // The two chunks that are left have a style for each of their lines, and the default style.
+    assert_eq!(kept_styles(&store), CHUNK_LINES + 1 + 2);
 }
 
 /// The runs of the line that a pane makes of `text` with `runs`.
@@ -128,6 +191,7 @@ fn runs_of(text: &str, runs: Vec<StyleRun>) -> Vec<StyleRun> {
     let text = StyledText {
         text: text.to_owned(),
         runs,
+        ..StyledText::default()
     };
     Panes::new()
         .push(CLIENT_MAIN, &Owner::Client, KIND, &text)

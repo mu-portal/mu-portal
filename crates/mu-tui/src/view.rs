@@ -5,7 +5,7 @@ use mu_config::WorldId;
 use mu_config::layout::{Area, BLOCKS, BlockKind, Border, Dir, Placed, Solved};
 use mu_config::theme::Part;
 use ratatui::Frame;
-use ratatui::buffer::Buffer;
+use ratatui::buffer::{Buffer, CellDiffOption, CellWidth};
 use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::style::{Modifier, Style};
 use ratatui::text::{Line, Span};
@@ -23,7 +23,7 @@ use crate::model::{HintForm, MIN_COLUMNS, MIN_ROWS, Model};
 use crate::pane::{OutputPane, draw_text, style_of};
 use crate::search_view::SearchView;
 use crate::width::Profile;
-use crate::window::part_of;
+use crate::window::{Status, part_of};
 use mu_model::{LoadInfo, WorldInfo, clean};
 use tui_big_text::{BigText, PixelSize};
 use unicode_width::UnicodeWidthStr;
@@ -301,12 +301,13 @@ fn draw_modal(model: &mut Model, frame: &mut Frame) {
     let styles = entry_styles(model);
     let selected = crate::theme::patch(model.theme.style(Part::ModalSelected), truecolor);
     let marked = crate::theme::patch(model.theme.style(Part::ModalMarked), truecolor);
+    let source_bar = model.part(Part::SourceBar);
     let Some(open) = model.modal.as_mut() else {
         return;
     };
     let area = open.area(screen);
     if let Some(view) = open.search_view_mut() {
-        // The frame and one column of padding on each side.
+        // The frame, the status column on the left and one column of padding on the right.
         view.wrap_to(area.width.saturating_sub(4), &model.caps.profile);
     }
     let rows = open.rows_in_view(screen);
@@ -315,7 +316,8 @@ fn draw_modal(model: &mut Model, frame: &mut Frame) {
     if let Some(view) = open.search_view() {
         let profile = &model.caps.profile;
         let list_styles = (lines, border, title, selected);
-        draw_search(frame, view, area, profile, (&styles, marked), list_styles);
+        let line_styles = (&styles, source_bar, marked);
+        draw_search(frame, view, area, profile, line_styles, list_styles);
         return;
     }
     if let Some(menu) = open.menu() {
@@ -407,7 +409,7 @@ fn list_frame(
         );
     }
     let inner = block.inner(area);
-    frame.render_widget(Clear, area);
+    clear(frame.buffer_mut(), area);
     frame.render_widget(block, area);
     inner
 }
@@ -535,7 +537,7 @@ fn draw_search(
     view: &SearchView,
     area: Rect,
     profile: &Profile,
-    (styles, marked): (&crate::entry_view::Styles, Style),
+    (styles, source_bar, marked): (&crate::entry_view::Styles, Style, Style),
     (lines, border, title, selected): (Style, Style, Style, Style),
 ) {
     if area.width < 5 || area.height < 4 {
@@ -554,7 +556,7 @@ fn draw_search(
         block = block.title_bottom(Line::styled(bottom, border).right_aligned());
     }
     let inner = block.inner(area);
-    frame.render_widget(Clear, area);
+    clear(frame.buffer_mut(), area);
     frame.render_widget(block, area);
     frame.buffer_mut().set_style(padded(inner), lines);
     let row = Rect {
@@ -571,7 +573,7 @@ fn draw_search(
         view,
         list,
         profile,
-        (styles.matched, styles.filter, marked, selected),
+        (styles.matched, styles.filter, source_bar, marked, selected),
     );
     let row = padded(row);
     // The columns of `> ` and of the cursor.
@@ -593,15 +595,16 @@ fn draw_search(
 /// The lines of `view` in `list`: each line with the styles of its text and with its wrap, and
 /// the last row of them on the last row of `list`. The characters that match the search text take
 /// the style `matched`, added to the style of their cell. The header and the footer of a quote have
-/// the style `end`. Each row of a marked line then takes the style `marked`, and each row of the
-/// selected line the style `selected` on top. With no line, the last row holds
-/// [`SearchView::waits`].
+/// the style `end`. The column at the left of the lines is a status column in the style
+/// `source_bar`. Each row of a marked line then takes the style `marked`, and each row of the
+/// selected line the style `selected` on top, also in the status column. With no line, the last row
+/// holds [`SearchView::waits`].
 fn draw_found(
     frame: &mut Frame,
     view: &SearchView,
     list: Rect,
     profile: &Profile,
-    (matched, end, marked, selected): (Style, Style, Style, Style),
+    (matched, end, source_bar, marked, selected): (Style, Style, Style, Style, Style),
 ) {
     let inner = padded(list);
     let shown = view.shown_rows(usize::from(inner.height));
@@ -638,6 +641,9 @@ fn draw_found(
             profile,
             frame.buffer_mut(),
         );
+        if let Some(status) = row.status {
+            draw_status(frame, (list.x, y), status, source_bar);
+        }
         let whole = Rect {
             y,
             height: 1,
@@ -789,16 +795,16 @@ fn draw_scroll_title(model: &Model, solved: &Solved, frame: &mut Frame) {
     );
 }
 
-/// Makes the cells of `area` empty, so that no style of the text under an element of arrange
-/// mode stays. A wide character that ends in the first cell goes too, because the terminal draws
-/// no cell after one.
-fn clear(buffer: &mut Buffer, area: Area) {
+/// Makes the cells of `area` empty, so that nothing of the text under a modal or an element of
+/// arrange mode stays. A wide character that ends in the first cell goes too, because the terminal
+/// draws no cell after one. The cell where it starts is outside the area, so it keeps its style.
+fn clear(buffer: &mut Buffer, area: Rect) {
     for y in area.y..area.y.saturating_add(area.height) {
         if let Some(before) = area.x.checked_sub(1)
             && let Some(cell) = buffer.cell_mut((before, y))
-            && cell.symbol().width() > 1
+            && cell.cell_width() > 1
         {
-            cell.reset();
+            cell.set_char(' ').set_diff_option(CellDiffOption::None);
         }
         for x in area.x..area.x.saturating_add(area.width) {
             if let Some(cell) = buffer.cell_mut((x, y)) {
@@ -830,7 +836,7 @@ fn frame_lines(inner: Area) -> [Area; 4] {
 
 /// Draws the mark of a pane: a badge, or the large form of `tui-big-text`.
 fn draw_mark(mark: &Mark, style: Style, frame: &mut Frame) {
-    clear(frame.buffer_mut(), mark.area);
+    clear(frame.buffer_mut(), rect(mark.area));
     match mark.form {
         Form::Large => {
             let text = BigText::builder()
@@ -889,7 +895,7 @@ fn draw_arrange(model: &mut Model, frame: &mut Frame) {
         let style = model.part(pane.part);
         if let Some(kind) = pane.frame {
             for line in frame_lines(pane.inner) {
-                clear(frame.buffer_mut(), line);
+                clear(frame.buffer_mut(), rect(line));
             }
             let border = match kind {
                 FrameKind::Light => BorderType::Plain,
@@ -917,7 +923,7 @@ fn draw_arrange(model: &mut Model, frame: &mut Frame) {
             draw_mark(mark, style, frame);
         }
         for mark in &pane.titles {
-            clear(frame.buffer_mut(), mark.area);
+            clear(frame.buffer_mut(), rect(mark.area));
             frame.buffer_mut().set_stringn(
                 mark.area.x,
                 mark.area.y,
@@ -942,7 +948,7 @@ fn draw_arrange(model: &mut Model, frame: &mut Frame) {
                 width: 1,
                 height: 1,
             };
-            clear(frame.buffer_mut(), cell);
+            clear(frame.buffer_mut(), rect(cell));
             frame
                 .buffer_mut()
                 .set_stringn(x, y, point.kind.symbol(), 1, style.patch(added(part)));
@@ -1044,7 +1050,7 @@ fn draw_row(model: &Model, row: &Row, frame: &mut Frame) {
             spans.push(Span::raw(part.word.clone()));
         }
     }
-    clear(frame.buffer_mut(), last);
+    clear(frame.buffer_mut(), rect(last));
     frame.render_widget(Paragraph::new(Line::from(spans)).style(base), rect(last));
 }
 
@@ -1082,6 +1088,8 @@ pub(crate) fn title_row(model: &Model, pane: &Placed) -> Line<'static> {
     Line::from(spans)
 }
 
+/// The output in front of `pane` below its title row: its status column on the left, and its lines
+/// in the columns to the right of it. The hint of a client with no world takes the full width.
 fn draw_output(model: &mut Model, pane: &Placed, frame: &mut Frame) {
     if pane.title {
         let row = Area {
@@ -1115,16 +1123,34 @@ fn draw_output(model: &mut Model, pane: &Placed, frame: &mut Frame) {
             ..area
         };
     }
+    let source_bar = model.part(Part::SourceBar);
     if let Some(pane) = model.pane_of_block(&id)
         && let Some(state) = model.panes.get_mut(pane)
     {
-        let area = rect(area);
+        let column = area.x;
+        let area = rect(Area {
+            x: area.x.saturating_add(1),
+            width: area.width.saturating_sub(1),
+            ..area
+        });
         frame.render_stateful_widget(OutputPane, area, state);
+        for (y, status) in state.statuses() {
+            draw_status(frame, (column, y), status, source_bar);
+        }
         model.album.saw(state.images_on_screen());
         // The render drops the anchor of a pane that shows its newest row again.
         if state.anchor().is_none() && !area.is_empty() {
             model.at_newest.push(pane);
         }
+    }
+}
+
+/// Draws the glyph of `status` in the style `style` on the one cell `at` of a status column. A
+/// terminal can give the glyph two cells, so it does not go through [`draw_text`], which would put
+/// U+FFFD in its place.
+fn draw_status(frame: &mut Frame, at: (u16, u16), status: Status, style: Style) {
+    if let Some(cell) = frame.buffer_mut().cell_mut(at) {
+        cell.set_char(status.glyph()).set_style(style);
     }
 }
 

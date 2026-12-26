@@ -18,6 +18,7 @@ impl State {
     ///
     /// - The echo takes its echo if [`Echo::named`] knows the name. Else the echo stays, and a
     ///   notice names it.
+    /// - The blink of game text takes its value, for each line that comes after.
     /// - The edit of the layout ends, because its layout is of the old reply.
     /// - The layout, the label and the segments take their values if they pass the checks of
     ///   `mu-config`. Else the old value stays, and a notice names the field. The layouts of
@@ -38,6 +39,7 @@ impl State {
                 &format!("the server sent the bad echo {:?}", reply.echo),
             ),
         }
+        self.game_blink = reply.game_blink;
         let ended = self.drop_edit();
         self.say_ended("the configuration changed", ended);
         self.apply_renamed_layouts(&reply);

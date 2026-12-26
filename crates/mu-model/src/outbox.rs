@@ -90,7 +90,7 @@ impl Outbox {
     }
 
     /// Ends the step: one change with the parts that `differs` takes and with the panes that the
-    /// step made, and then the lines. The marks of a pane count always. New lines remove the
+    /// step made, and then the lines. The marks of a pane count always. New lines can end the
     /// unfinished line of their pane. So a marked pane that also got lines has a change of its own
     /// after them, and a client then reads the pane as it is.
     ///
@@ -174,12 +174,14 @@ impl Outbox {
             && new.pane == pane
         {
             new.oldest = oldest;
+            new.ends_unfinished |= line.kind.ends_unfinished();
             new.lines.push(line);
             return;
         }
         self.push(Changed::Lines(NewLines {
             pane,
             oldest,
+            ends_unfinished: line.kind.ends_unfinished(),
             lines: vec![line],
         }));
     }

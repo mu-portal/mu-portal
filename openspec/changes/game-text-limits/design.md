@@ -25,7 +25,7 @@ See proposal.md, Why. `explore.md` holds the facts F1 to F13 and the choices C1 
 
 ### D1: One function in the core leaves the hidden characters out
 
-A new module `crates/mu-model/src/hidden.rs` holds the rule on a whole text. It needs the whole text, because a tag character stays only inside one of three sequences after U+1F3F4. The rule is two ranges of direction characters, one range of tag characters and three sequences. `convert` applies it to its result, after it removed the escape sequences. `clean` and `clean_styled` apply it too, so a notice, a label of a tab and an echo follow the same rule. One helper in `crates/mu-model/src/text.rs` moves the ends of the runs. It takes the new length of each character, which is 0 for a character that goes. It comes out of `clean_styled`, which moves the ends in its own body today. The rule for hidden characters and the map of the control characters both use it, so no second copy exists. A run that then holds no character goes.
+A new module `crates/mu-model/src/hidden.rs` holds the rule on a whole text. It needs the whole text, because a tag character stays only inside one of three sequences after U+1F3F4. The rule is two ranges of direction characters (U+202A to U+202E, U+2066 to U+2069), one range of tag characters (U+E0000 to U+E007F) and three sequences (the flags of England, Scotland and Wales). `convert` applies it to its result, after it removed the escape sequences. `clean` and `clean_styled` apply it too, so a notice, a label of a tab and an echo follow the same rule. One helper in `crates/mu-model/src/text.rs` moves the ends of the runs. It takes the new length of each character, which is 0 for a character that goes. It comes out of `clean_styled`, which moves the ends in its own body today. The rule for hidden characters and the map of the control characters both use it, so no second copy exists. A run that then holds no character goes.
 
 The rule gives the same text when it runs a second time, because a kept flag stays whole and nothing else of the two sets stays. A text with none of the characters takes no copy.
 
@@ -86,7 +86,9 @@ Alternatives:
 
 `PaneState::position` takes the column directly left of the text area as the first cell of the text area. So a press and a drag need no change in `crates/mu-tui/src/update.rs`. The row of an unfinished line gives no position, as today. The glyphs are never in the text of a line, so a copy cannot hold them.
 
-U+258E and U+FFFD are East Asian Ambiguous, so the startup probe can give them two cells. The view sets the glyph on its one cell with `set_char`, as `draw_rules` sets the rules between the panes. It does not use `draw_text`, which puts U+FFFD in place of a character that is wider than its room. The source bar would then look like the sign.
+U+258E and U+FFFD are East Asian Ambiguous, so the startup probe can give them two cells. The view sets the glyph on its one cell with `set_char`, as `draw_rules` sets the rules between the panes. It does not use `draw_text`, which puts U+FFFD in place of a character that is wider than its room. The source bar would then look like the sign. A terminal that draws the glyph two cells wide shows the text of that row one cell further right, because the backend writes neighbouring cells with no cursor move. The owner accepted this shift (explore.md, A4).
+
+The column moves the emoji of a system line to the second and the third column, where the frame of a modal can start. The terminal then draws no left border. So `clear` in `crates/mu-tui/src/view.rs` also removes a wide character that ends in the first column of a modal. The cell where it starts keeps its style, because it is outside the modal.
 
 Alternatives:
 
@@ -97,7 +99,7 @@ Alternatives:
 
 `draw_found` in `crates/mu-tui/src/view.rs` leaves one empty column at the left of the lines. It draws the status there with the same function as D7. The status comes from `sent` and `left_out` of `FoundLine`. The styles of a marked and of a selected row cover the whole row today, so they also add to this cell.
 
-`line` in `crates/mu-model/src/state/search.rs` takes the text and the runs of a game line from one call of `convert`. Today it takes the text from `plain`. The search for the matched characters runs on that text, because `matched` counts its graphemes. A sent line still goes through `plain`, which removes its escape codes. Then the rule for hidden characters runs on it, before the line breaks go in. A quote takes the text of `FoundLine`, so it needs no change.
+`line` in `crates/mu-model/src/state/search.rs` takes the text and the runs of a game line from one call of `convert`. Today it takes the text from `plain`. The search for the matched characters runs on that text, because `matched` counts its graphemes. A sent line splits at each line break of its world first, because a line break can hold a character that the later steps change. Each part still goes through `plain`, which removes its escape codes. Then the rule for hidden characters runs on the part, and a line feed joins the parts. The echo of a sent line and the text for the input history split first too. A quote takes the text of `FoundLine`, so it needs no change.
 
 ### D9: No telemetry
 
@@ -109,8 +111,8 @@ The change takes two lists from Unicode, and each has a test for its members.
 
 | Source | What the change takes | Test |
 |---|---|---|
-| UAX #9, the explicit directional embeddings, overrides and isolates and their two ends | the nine characters | `each_direction_character_goes` |
-| UTS #51, the emoji tag sequences for general interchange | the three flags | `the_three_flags_stay` |
+| UAX #9, the explicit directional embeddings, overrides and isolates and their two ends | the nine characters U+202A LRE, U+202B RLE, U+202C PDF, U+202D LRO, U+202E RLO, U+2066 LRI, U+2067 RLI, U+2068 FSI and U+2069 PDI | `each_direction_character_goes` |
+| UTS #51, the emoji tag sequences for general interchange | the three flags, each U+1F3F4, then the tag characters of `gbeng` (England), `gbsct` (Scotland) or `gbwls` (Wales), then U+E007F | `the_three_flags_stay` |
 
 It does not claim the bidirectional algorithm, the advice of UTS #55 on source code, the check for characters that look alike of UTS #39, or the blink rates of ECMA-48.
 
@@ -118,6 +120,7 @@ It does not claim the bidirectional algorithm, the advice of UTS #55 on source c
 
 - [A game draws `▎` in its first column of text] → Accepted (explore.md, R1). It is one column to the right of the real one, and the guide says so.
 - [A game writes a false `world: ` on a wrapped row of a shared pane] → Accepted (explore.md, R2). The guide says so.
+- [A terminal draws `▎` two cells wide, so the last letter of a full row can reach the next pane] → Accepted (explore.md, A4). The rules between the panes have the same limit there.
 - [A search for `gold` does not find a line with a hidden character inside that word] → Accepted (explore.md, R4). The server matches the text that the game sent. A search for another word of the line finds it.
 - [Unicode adds a fourth flag] → The client then shows the black flag alone, and the sign. The fix is one more sequence in D1.
 - [A new kind of line has no rule in D5 or D7] → Both use a `match` with no default arm, so the compiler asks for the answer.
@@ -174,7 +177,7 @@ The change alters no stored data. The journal holds each line as the game sent i
 - I5: A client that follows the changes holds the same unfinished line as the core. Enforced: `crates/mu-model/src/outbox.rs`. Test: the property test `a_snapshot_and_the_later_changes_give_the_state` in `crates/mu-model/tests/changes.rs`, whose client then follows `ends_unfinished`, and `a_login_while_a_prompt_shows` in `crates/mu-tui/tests/app.rs` for the terminal client.
 - I6: With `game-blink` off, no style of a line holds blink. Enforced: `crates/mu-model/src/convert.rs`. Test: `blink_is_off` in `crates/mu-model/tests/lines.rs`.
 - I7: A line keeps its styles for as long as the pane holds it. Enforced: `crates/mu-model/src/state/lines.rs`. Test: `the_styles_of_a_line_stay_after_a_freed_chunk`, `the_first_line_of_a_chunk_has_its_styles` and `more_than_65536_styles_in_one_chunk` in `crates/mu-model/src/state/lines/tests.rs`.
-- I8: The journal, the rules, the search on the server and its stored index read the text as the game sent it. Enforced: `crates/mu-config/src/ansi.rs`, which this change does not edit. Test: none: no code changes there, and the tests of `plain` and of the index stay as they are.
+- I8: The journal, the rules, the search on the server and its stored index read the text as the game sent it. Enforced: `crates/mu-config/src/ansi.rs`, where this change edits only comments. Test: none: no code changes there, and the tests of `plain` and of the index stay as they are.
 
 ## Not covered
 

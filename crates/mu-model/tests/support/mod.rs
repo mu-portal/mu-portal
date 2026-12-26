@@ -634,3 +634,25 @@ pub fn texts(changed: &Changed) -> Option<(PaneId, Vec<&str>)> {
         Changed::Parts(_) => None,
     }
 }
+
+/// An event of `world` in the stream `main`, for [`Rig::next_event`].
+pub fn event_of(world: &str, kind: EventKind, source: Source, text: &str) -> Event {
+    Event {
+        world: world.to_owned(),
+        kind: kind.into(),
+        source: source.into(),
+        text: text.to_owned(),
+        streams: vec!["main".to_owned()],
+        ..Default::default()
+    }
+}
+
+/// The event of a login of `world`, a line of the system with `text`.
+pub fn login(world: &str, text: &str) -> Event {
+    event_of(
+        world,
+        EventKind::EVENT_KIND_LOGIN,
+        Source::SOURCE_CREDENTIAL,
+        text,
+    )
+}

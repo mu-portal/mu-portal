@@ -9,6 +9,7 @@ mod convert;
 mod core;
 mod drive;
 mod edge;
+mod hidden;
 pub mod history;
 mod input;
 mod key;

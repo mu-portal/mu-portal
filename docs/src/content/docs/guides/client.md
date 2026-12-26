@@ -115,6 +115,7 @@ A layer holds only these fields:
 | Field | Meaning |
 |---|---|
 | `echo` | `show`, `dim` or `hide`. The default is `dim` |
+| `game-blink` | `true` or `false`. With `true`, text blinks when the game asks for it. With `false`, it keeps its color and its other attributes and does not blink. The default is `false`. A change acts on the lines that come after it |
 | `layout` | The name of the layout of the screen. The default is `default` |
 | `[tabs]` | The table of the tab label, with the field `label` |
 | `[statusline]` | The table of the statusline, with the lists `left` and `right` |
@@ -129,6 +130,26 @@ A layer holds only these fields:
 The guide [The layout of the client](/guides/layouts/) describes `layout` and `[world-layouts]`.
 
 The server reads the layers at its start. If you change a layer while the server runs, run `mu config reload`. Each attached client gets the new configuration with no restart.
+
+## The status column
+
+The first column of each output is the status column. The text of a game starts in the second column, and nothing that a game sends reaches the first one. So the status column tells you what the text of a row cannot:
+
+| Sign | What it means |
+|---|---|
+| `▎` | mu wrote this line, or you sent it. The game did not send it. This sign is the source bar |
+| `�` | The game sent this line, and the client left one or more hidden characters out of it |
+| none | The game sent this line, and the client left no hidden character out of it |
+
+Each row of a line has the sign of its line. The source bar shows on the lines of a connect and a disconnect, on each notice, on the echo of a line that you sent, and on a line that mu sent to keep a connection open.
+
+A game can copy the words, the emoji and the colors of a line of mu. For example, it can send `🔌 connected`, or a line that asks for your password. Only the source bar in the first column shows that a line comes from mu. A `▎` in the second column or after it is text of the game.
+
+A hidden character changes how a line reads and does not show. An example is a character that turns the direction of the text around, so that a word reads backwards. The client leaves such characters out, shows the rest of the line and puts `�` in the status column. A `�` in the text itself has another meaning: it takes the place of one character that the client cannot show.
+
+The status column does not say that a line of a game is true. A game can still send any words, pretend to be another player, and copy the line of another game. In an output of several worlds, a long line of a game can hold a false `beta/bryn: ` where one of its rows starts. A line that a script of the server adds has no source bar, because it shows like a line of the game. The alert bar has no source bar, because only mu draws it. It covers the whole top row of the lines of its pane, also the status column.
+
+If you drag over the text to copy it, the copy never holds a sign of the status column. A drag that starts in the status column starts at the first character of the row. The part `source-bar` of [the theme](#the-theme) sets the style of both signs. No setting changes the signs or hides them. A few terminals are set to draw such signs two columns wide. There, the text of a row with a sign shows one column further right. The [search view](#the-search-view) has a status column too.
 
 ## The echo line
 
@@ -431,7 +452,7 @@ The search sits above the editor. If its frame, one text and the search row do n
 
 Press Ctrl+F to read and search the lines of the current world. The view reads the journal of the server. So it also shows a line of an earlier day, and a line that the pane does not hold anymore. The command `/search-open` opens the view too. A text after the command is the search text, as in `/search-open dragon cave`. You can also open the view from the list of commands. With no current world, the view does not open, and the client shows a warning.
 
-The search view is a modal with the title `Search`, as wide as the screen. It shows the lines of the world in the order of the journal, with the oldest at the top. The newest line is in the last row, and the selection starts there. Each line of the game shows as the pane shows it, with the colors of the game and with its wrap. A line that you sent starts with `> `. The pane of the world does not scroll, and the text of the editor stays in the editor.
+The search view is a modal with the title `Search`, as wide as the screen. It shows the lines of the world in the order of the journal, with the oldest at the top. The newest line is in the last row, and the selection starts there. Each line of the game shows as the pane shows it, with the colors of the game and with its wrap. A line that you sent starts with `> ` and has the source bar `▎` in [the status column](#the-status-column) on its left. A line of the game that starts with `> ` has no source bar. A line of the game with hidden characters has the sign `�` there. The pane of the world does not scroll, and the text of the editor stays in the editor.
 
 The top row of the frame shows the world, the kinds of line, and the date and the time of the selected line, such as `Search: alpha/aria, all lines, 2026-11-29 21:14`. The time is in the time zone of your computer. While the client waits for the first lines, the view shows `loading`. If the world has no line of the kinds of the view, the view shows `no line`.
 
@@ -444,6 +465,8 @@ After each change of the search text, the view selects the newest line that matc
 Enter goes to the next older match, and Ctrl+P does the same. Ctrl+N goes to the next newer match. While a find runs, the bottom row of the frame shows `searching`. If a find gives no line, the selection stays, and the bottom row shows `no older match` or `no newer match`. With an empty search text, these keys do nothing.
 
 The search text is a list of words. A line matches if it holds each word as one piece, in the order of the search text. So `drag cav` finds `The dragon enters the cave.`, but `cav drag` does not find it. Scattered letters do not match. The search ignores case, unless the search text holds an uppercase letter. An accent counts, so `cafe` does not find `café`. The search text holds at most 1024 bytes, and the view drops what does not fit.
+
+The search reads the text as the game sent it, with its hidden characters. So it can miss a word that has a hidden character inside it. For example, a line can show `gold` with the sign `�` in the status column, and the search text `gold` does not find it.
 
 ### The kinds of line
 
@@ -559,6 +582,7 @@ underline = true
 | `title-front` | The name of the block in front of a stack |
 | `title-scroll` | The name in the title row of a pane that has the scroll keys, if it is not the default pane |
 | `scroll-unseen` | The mark `↓` in the scroll bar of a pane with newer lines below |
+| `source-bar` | The signs `▎` and `�` in [the status column](#the-status-column) of an output and of the search view |
 | `statusline` | The statusline |
 | `hint` | The hint when the server has no world |
 | `notice-info` | A notice of the level info |
@@ -628,6 +652,7 @@ The built-in theme sets no background color. Its values are:
 | `title-front` | `fg = "#61afef"`, `bold = true` |
 | `title-scroll` | `fg = "#61afef"`, `bold = true`, `reverse = true` |
 | `scroll-unseen` | `fg = "#e5c07b"`, `bold = true` |
+| `source-bar` | `fg = "#c678dd"` |
 | `statusline` | `fg = "#9da5b4"` |
 | `hint` | `fg = "#7f848e"`, `italic = true` |
 | `notice-info` | `fg = "#61afef"`, `leader = "💬"` |

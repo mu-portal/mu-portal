@@ -18,6 +18,7 @@ use crate::entry_view::erase_last;
 use crate::modal::ModalMove;
 use crate::theme::spans_of;
 use crate::width::Profile;
+use crate::window::Status;
 use crate::wrap::{Row, wrap};
 
 /// The title of the search view, on the top row of its frame.
@@ -203,6 +204,8 @@ pub(crate) struct ShownRow<'a> {
     pub(crate) start: usize,
     /// Whether the row is of the header or the footer of a quote.
     pub(crate) end: bool,
+    /// What the status column shows on the row.
+    pub(crate) status: Option<Status>,
 }
 
 /// The lines of the search view and their selection, while the review step shows in their place.
@@ -1008,6 +1011,9 @@ impl SearchView {
                         matched: &part.matched,
                         start: row.start,
                         end: line.line().is_none(),
+                        status: line
+                            .line()
+                            .and_then(|found| Status::of(found.sent, found.left_out)),
                     })
                 })
             })

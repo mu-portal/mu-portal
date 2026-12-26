@@ -63,6 +63,37 @@ pub(crate) struct Shown {
     pub(crate) spans: Vec<(usize, Style)>,
     /// The picture of an image line.
     pub(crate) link: Option<Link>,
+    /// What the status column shows on each row of the line.
+    pub(crate) status: Option<Status>,
+}
+
+/// What a status column shows next to a row. No text of a game may reach that column.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Status {
+    /// The game did not send the line.
+    Source,
+    /// The core left a hidden character out of the line.
+    LeftOut,
+}
+
+impl Status {
+    /// The status of a line that the game did not send, if `added` says so, or else of a line whose
+    /// text lost a hidden character, if `left_out` says so.
+    pub(crate) const fn of(added: bool, left_out: bool) -> Option<Self> {
+        match (added, left_out) {
+            (true, _) => Some(Self::Source),
+            (false, true) => Some(Self::LeftOut),
+            (false, false) => None,
+        }
+    }
+
+    /// The character of the status on the screen.
+    pub(crate) const fn glyph(self) -> char {
+        match self {
+            Self::Source => '\u{258e}',
+            Self::LeftOut => '\u{fffd}',
+        }
+    }
 }
 
 /// The picture that an image line stands for.
@@ -84,6 +115,11 @@ impl Look {
 
     fn line(&self, line: Line) -> Shown {
         let of_part = |part: Part| vec![(0, self.part(part))];
+        let added = match line.kind {
+            LineKind::System | LineKind::Notice(_) | LineKind::Echo(_) => true,
+            LineKind::Game | LineKind::Image { .. } => false,
+        };
+        let status = Status::of(added, line.left_out);
         let mut image = None;
         let (text, spans) = match line.kind {
             LineKind::Game | LineKind::Echo(Sender::Player) => (line.text, spans_of(&line.runs)),
@@ -110,6 +146,7 @@ impl Look {
             text,
             spans,
             link: image,
+            status,
         };
         // The core gives an owner to each line of a shared pane, and to no other line.
         match line.owner.as_deref() {
@@ -139,7 +176,12 @@ pub(crate) fn led(theme: &Theme, part: Part, text: String) -> String {
 
 /// The line `shown` with the dim prefix `<owner>: ` in front, and each of its offsets moved past it.
 fn prefixed(owner: &str, shown: Shown) -> Shown {
-    let Shown { text, spans, link } = shown;
+    let Shown {
+        text,
+        spans,
+        link,
+        status,
+    } = shown;
     let prefix = format!("{}: ", clean(owner));
     let start = prefix.len();
     let mut moved = vec![(0, Style::default().add_modifier(Modifier::DIM))];
@@ -154,6 +196,7 @@ fn prefixed(owner: &str, shown: Shown) -> Shown {
             start: link.start + start,
             ..link
         }),
+        status,
     }
 }
 

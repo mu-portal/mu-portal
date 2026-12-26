@@ -2,14 +2,17 @@
 
 mod support;
 
+use mu_client::ClientEvent;
 use mu_config::Kind;
 use std::collections::HashMap;
 
 use mu_config::theme::Color;
-use mu_model::{Level, Line, LineKind, Page, PaneId, Setup, StyleRun, TextStyle};
+use mu_model::{
+    Input, Level, Line, LineKind, Page, PaneId, SearchKinds, Setup, StyleRun, TextStyle,
+};
 use mu_proto::GetClientConfigResponse;
 use proptest::prelude::*;
-use support::{ARIA, Rig, plan, reply};
+use support::{ARIA, Rig, game_line, plan, reply};
 
 /// A core with the pane of `main` of one world.
 struct World {
@@ -187,6 +190,78 @@ fn a_game_color_is_a_run() {
         },
     };
     assert_eq!((line.text.as_str(), line.runs), ("ab", vec![red]));
+}
+
+/// The configuration `revision` with the field `game-blink`.
+fn blinks(revision: &str, game_blink: bool) -> GetClientConfigResponse {
+    GetClientConfigResponse {
+        game_blink,
+        ..reply(revision)
+    }
+}
+
+/// The styles of the runs of `text`, which the core with `game-blink` as `game_blink` gives as a
+/// line of a pane, as an unfinished line and as a line of a search.
+fn styles_of(game_blink: bool, text: &str) -> [Vec<TextStyle>; 3] {
+    let styles = |runs: Vec<StyleRun>| runs.into_iter().map(|run| run.style).collect();
+    let rig = Rig::with_config(blinks("a", game_blink));
+    rig.line(ARIA, text);
+    let line = rig.core.lines(rig.main(ARIA), None, 1).lines.remove(0);
+    // The reset keeps the style of the line out of the prompt.
+    rig.prompt(ARIA, &format!("\x1b[0m{text}"));
+    let page = rig.core.lines(rig.main(ARIA), None, 1);
+    let prompt = page.unfinished.expect("a prompt");
+    rig.core
+        .search(Some(ARIA.to_owned()), String::new(), SearchKinds::All);
+    rig.found(vec![game_line(ARIA, 1, text)], 0, 1);
+    let found = rig.core.search_page(None, 1).remove(0);
+    [line.runs, prompt.runs, found.runs].map(styles)
+}
+
+#[test]
+fn blink_is_off() {
+    let red = TextStyle {
+        fg: Color::Named(1),
+        ..TextStyle::default()
+    };
+    let slow = styles_of(false, "\x1b[5;31mx");
+    let rapid = styles_of(false, "\x1b[6my");
+    assert_eq!(
+        (slow, rapid),
+        ([(); 3].map(|()| vec![red]), Default::default())
+    );
+}
+
+#[test]
+fn blink_is_on() {
+    let slow = TextStyle {
+        slow_blink: true,
+        ..TextStyle::default()
+    };
+    let rapid = TextStyle {
+        rapid_blink: true,
+        ..TextStyle::default()
+    };
+    assert_eq!(
+        (styles_of(true, "\x1b[5mx"), styles_of(true, "\x1b[6my")),
+        ([(); 3].map(|()| vec![slow]), [(); 3].map(|()| vec![rapid]))
+    );
+}
+
+#[test]
+fn a_change_of_blink_between_two_lines() {
+    let rig = Rig::with_config(blinks("a", false));
+    rig.line(ARIA, "\x1b[5mone");
+    let on = blinks("b", true);
+    rig.feed(ClientEvent::StoreHash(on.store_hash.clone().into()));
+    rig.port.feed(Input::Config(Ok(Box::new(on))));
+    rig.line(ARIA, "two");
+    let lines = rig.core.lines(rig.main(ARIA), None, 2).lines.into_iter();
+    let blink = lines.map(|line| (line.text, line.runs.iter().any(|run| run.style.slow_blink)));
+    assert_eq!(
+        blink.collect::<Vec<_>>(),
+        [("one".to_owned(), false), ("two".to_owned(), true)]
+    );
 }
 
 #[test]

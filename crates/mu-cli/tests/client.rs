@@ -399,8 +399,8 @@ const UTF8: &str = "charset = \"utf-8\"\n";
 /// The family emoji `👨‍👩‍👧`, a grapheme of the ZWJ class.
 const FAMILY: &str = "👨\u{200D}👩\u{200D}👧";
 
-/// Waits until the row that starts with the man of [`FAMILY`] has `x` at the 0-based column
-/// `col`.
+/// Waits until the row whose text starts with the man of [`FAMILY`], right of the status column,
+/// has `x` at the 0-based column `col`.
 async fn x_at(client: &PtyClient, col: u16) {
     let has = |screen: &vt100::Screen, row, col, text: &str| {
         screen
@@ -409,7 +409,7 @@ async fn x_at(client: &PtyClient, col: u16) {
     };
     client
         .wait_screen(&format!("x at column {}", col + 1), |screen| {
-            (0..24).any(|row| has(screen, row, 0, "👨") && has(screen, row, col, "x"))
+            (0..24).any(|row| has(screen, row, 1, "👨") && has(screen, row, col, "x"))
         })
         .await;
 }
@@ -426,7 +426,7 @@ fn family_game() -> ScriptedGame {
 async fn probe_adds_code_point_widths() {
     let game = family_game();
     let (_session, client, _held) = on_game_with(&game, UTF8, Answers::ZwjWidth(8)).await;
-    x_at(&client, 8).await;
+    x_at(&client, 9).await;
 }
 
 #[tokio::test]
@@ -436,7 +436,7 @@ async fn probe_with_no_answer() {
     client
         .wait_top("the world", |top| top.contains("alpha/aria"))
         .await;
-    x_at(&client, 2).await;
+    x_at(&client, 3).await;
     client
         .wait_rows("the alert bar of no widths", |rows| {
             rows.iter()
@@ -447,8 +447,9 @@ async fn probe_with_no_answer() {
     dismiss(&mut client).await;
     client
         .wait_rows("the notice of no widths", |rows| {
-            rows.iter()
-                .any(|row| row.starts_with("🔶 the terminal gave no character widths"))
+            rows.iter().any(|row| {
+                support::pane_text(row).starts_with("🔶 the terminal gave no character widths")
+            })
         })
         .await;
 }
@@ -482,7 +483,8 @@ async fn colors_on_the_terminal() {
     let (_session, client, _held) = on_game(&game).await;
     client
         .wait_rows("the colored line", |rows| {
-            rows.iter().any(|row| row.trim_end() == "red plain")
+            rows.iter()
+                .any(|row| support::pane_text(row).trim_end() == "red plain")
         })
         .await;
     let looks = client.looks("red plain");
@@ -507,22 +509,25 @@ async fn line_in_two_reads() {
     let (_session, mut client, _held) = on_game(&game).await;
     client
         .wait_rows("the unfinished line", |rows| {
-            rows.iter().any(|row| row.trim_end() == "hel")
+            rows.iter()
+                .any(|row| support::pane_text(row).trim_end() == "hel")
         })
         .await;
     client.send(b"x\r");
     client
         .wait_rows("the finished line", |rows| {
-            rows.iter().any(|row| row.trim_end() == "hello")
+            rows.iter()
+                .any(|row| support::pane_text(row).trim_end() == "hello")
         })
         .await;
     let rows = client.rows();
     let shown: Vec<&str> = rows
         .iter()
         .map(|row| row.trim_end())
-        .filter(|row| row.starts_with("hel"))
+        .filter(|row| support::pane_text(row).starts_with("hel"))
         .collect();
-    assert_eq!(shown, ["hello"], "{}", client.contents());
+    // The status column of a line of the game is empty.
+    assert_eq!(shown, [" hello"], "{}", client.contents());
 }
 
 /// The bytes of an SGR mouse report at the cell `col`, `row`, counted from 0: a press, a drag or
@@ -546,15 +551,17 @@ async fn copy_by_drag() {
     client.send(b"hello\r");
     client
         .wait_rows("the answer", |rows| {
-            rows.iter().any(|row| row.trim_end() == said)
+            rows.iter()
+                .any(|row| support::pane_text(row).trim_end() == said)
         })
         .await;
     let row = client
         .rows()
         .iter()
-        .position(|row| row.trim_end() == said)
+        .position(|row| support::pane_text(row).trim_end() == said)
         .unwrap();
-    let h = said.find('h').unwrap();
+    // The status column is left of the text.
+    let h = 1 + said.find('h').unwrap();
     let o = h + 4;
     client.send(&mouse("press", h, row));
     client.send(&mouse("drag", o, row));
@@ -775,7 +782,9 @@ async fn a_pose_of_two_lines() {
         .wait_rows("the joined pose, and an empty editor of one row", |rows| {
             rows.iter().any(|row| row.contains("You say, \"one%rtwo\""))
                 && editor_rows(rows, 1) == [""]
-                && !rows.iter().any(|row| row.trim_end() == "one")
+                && !rows
+                    .iter()
+                    .any(|row| support::pane_text(row).trim_end() == "one")
         })
         .await;
 }
@@ -1975,7 +1984,7 @@ async fn a_block_beside_another() {
         .expect("the greeting shows");
     assert_eq!(
         column_of(&client, greeting_row, &greeting("alpha/aria")),
-        Some(1)
+        Some(2)
     );
 }
 
@@ -2568,8 +2577,7 @@ async fn the_server_refuses() {
             // refusal names the bad layer, and the tabs are back on the screen.
             let shown = joined(rows);
             rows.iter().any(|row| {
-                support::is_warning(row.trim_start())
-                    && row.contains("the server did not take the change")
+                starts_a_warning(row) && row.contains("the server did not take the change")
             }) && shown.contains("the server did not take the change of the layout")
                 && shown.contains("clients/devices/laptop.toml")
                 && rows[0].starts_with("[alpha/aria]")
@@ -3014,8 +3022,7 @@ async fn a_use_behind_an_entry() {
     client
         .wait_rows("the notice that names /layout-forget", |rows| {
             rows.iter().any(|row| {
-                support::is_warning(row.trim_start())
-                    && row.contains("this world has a layout of its own")
+                starts_a_warning(row) && row.contains("this world has a layout of its own")
             }) && joined(rows).contains("/layout-forget")
                 && !rows[0].starts_with("[alpha/aria]")
         })
@@ -3133,11 +3140,15 @@ async fn with_rules(
     with_config(worlds, layout_dir(lines, "").file("global.toml", global)).await
 }
 
-/// The rows left of the first divider, and the rows right of it, of each row with a divider.
+/// The rows left of the first divider, and the rows right of it, of each row with a divider. Each
+/// row of an output pane has no status column here.
 fn sides(rows: &[String]) -> (Vec<String>, Vec<String>) {
     rows.iter()
         .filter_map(|row| row.split_once('│'))
-        .map(|(left, right)| (left.trim_end().to_owned(), right.trim_end().to_owned()))
+        .map(|(left, right)| {
+            let text = |row| support::pane_text(row).trim_end().to_owned();
+            (text(left), text(right))
+        })
         .unzip()
 }
 
@@ -3148,16 +3159,19 @@ fn packed(rows: &[String]) -> String {
 
 /// The count of the rows of `rows` that are warning lines.
 fn warning_rows(rows: &[String]) -> usize {
-    rows.iter()
-        .filter(|row| support::is_warning(row.trim_start()))
-        .count()
+    rows.iter().filter(|row| starts_a_warning(row)).count()
+}
+
+/// Whether `row` starts a warning line, in the alert bar or after the status column of a pane.
+fn starts_a_warning(row: &str) -> bool {
+    support::is_warning(support::pane_text(row.trim_start()))
 }
 
 /// The count of rows that start a notice of the client. The system lines of a connect and a
 /// disconnect have another leader, and do not count.
 fn notice_rows(rows: &[String]) -> usize {
     rows.iter()
-        .map(|row| row.trim_start())
+        .map(|row| support::pane_text(row).trim_start())
         .filter(|row| support::is_notice(row))
         .count()
 }
@@ -3451,7 +3465,7 @@ async fn an_output_that_comes_later_starts_with_new_lines() {
     assert_eq!(shown, ["[notices]"], "{}", client.contents());
     assert!(
         main.iter()
-            .any(|row| support::is_warning(row.trim_start()) && row.contains("nowhere/nobody")),
+            .any(|row| support::is_warning(row) && row.contains("nowhere/nobody")),
         "{}",
         client.contents()
     );
@@ -3609,7 +3623,7 @@ async fn hide_the_main_output() {
     client
         .wait_rows("the refusal", |rows| {
             rows.iter()
-                .any(|row| support::is_warning(row.trim_start()) && row.contains("main"))
+                .any(|row| starts_a_warning(row) && row.contains("main"))
         })
         .await;
     // The alert bar shows the same line, so the check reads the pane after a dismiss.
@@ -3638,7 +3652,7 @@ async fn hide_the_only_output_of_the_notices() {
                 .collect();
             notices
                 .iter()
-                .rposition(|row| support::is_warning(row.trim_start()))
+                .rposition(|row| starts_a_warning(row))
                 .is_some_and(|last| packed(&notices[last..]).contains("notices"))
         })
         .await;
@@ -4082,7 +4096,8 @@ async fn a_game_line_keeps_its_colors() {
     );
     client
         .wait_rows("the plain line", |rows| {
-            rows.iter().any(|row| row.trim_end() == "plain line")
+            rows.iter()
+                .any(|row| support::pane_text(row).trim_end() == "plain line")
         })
         .await;
     let title = client.look_of("notices");
@@ -4385,8 +4400,9 @@ async fn a_leader_of_the_user() {
     dismiss(&mut client).await;
     client
         .wait_rows("the warning with the leader of the user", |rows| {
-            rows.iter()
-                .any(|row| row.starts_with("!! ") && row.contains("unknown command"))
+            rows.iter().any(|row| {
+                support::pane_text(row).starts_with("!! ") && row.contains("unknown command")
+            })
         })
         .await;
 }
@@ -4407,7 +4423,8 @@ async fn the_leader_and_the_style_of_a_warning() {
         client
             .rows()
             .iter()
-            .any(|row| row.starts_with(support::WARNING) && row.contains("unknown command")),
+            .any(|row| row.starts_with(&format!("▎{}", support::WARNING))
+                && row.contains("unknown command")),
         "{}",
         client.contents()
     );
@@ -4495,7 +4512,7 @@ async fn events_still_show_under_the_modal() {
         .unwrap();
     client
         .wait_rows("the reply beside the modal", |rows| {
-            rows.iter().any(|row| row.starts_with("Yo"))
+            rows.iter().any(|row| row.starts_with(" Y"))
         })
         .await;
     client.send(b"\x1b");
@@ -5841,7 +5858,7 @@ async fn hide_main_while_no_other_output_shows_the_notices() {
                 .filter(|row| !row.trim().is_empty())
                 .collect();
             main.iter()
-                .rposition(|row| support::is_warning(row.trim_start()))
+                .rposition(|row| starts_a_warning(row))
                 .is_some_and(|last| packed(&main[last..]).contains("notices"))
         })
         .await;
@@ -6282,7 +6299,7 @@ async fn start_arrange(client: &mut PtyClient) {
 /// Whether a warning line of `rows` names `keys.arrange`.
 fn warns_of_the_arrange_keys(rows: &[String]) -> bool {
     rows.iter()
-        .any(|row| support::is_warning(row.trim_start()) && row.contains("keys.arrange"))
+        .any(|row| starts_a_warning(row) && row.contains("keys.arrange"))
 }
 
 /// The table and the entries that leave arrange mode, which the warning names.
@@ -6337,7 +6354,7 @@ async fn one_key_is_enough() {
     )
     .await;
     // The client applied the configuration before its first frame. The test reads the screen
-    // now, because the frame of arrange mode covers the first column of a warning line.
+    // now, because the frame of arrange mode covers the status column of a warning line.
     assert!(
         !warns_of_the_arrange_keys(&client.rows()),
         "{}",
@@ -6468,7 +6485,9 @@ async fn last_row_after(text: &[u8], keepalive: &[u8]) -> String {
     let below = BELOW_THE_EDITOR + 2;
     // The full pane shows its scroll bar in the last column.
     let row = &rows[rows.len() - below - 1];
-    row.trim_end_matches(['║', ' ']).to_owned()
+    support::pane_text(row)
+        .trim_end_matches(['║', ' '])
+        .to_owned()
 }
 
 #[tokio::test]

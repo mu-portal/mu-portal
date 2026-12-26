@@ -57,6 +57,7 @@ fn game(world: &str, seq: u64, text: &str) -> FoundLine {
         sent: false,
         text: text.to_owned(),
         runs: Vec::new(),
+        left_out: false,
         matched: Vec::new(),
     }
 }

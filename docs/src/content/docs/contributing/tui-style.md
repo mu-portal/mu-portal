@@ -19,15 +19,30 @@ A new element of the chrome gets a new part and a built-in value for that part. 
 
 The client adds lines of its own to the outputs: notices and system lines. A leader is the short text in front of such a line. The client shows the kind of a line by its leader and by the style of its part. The client never uses an ASCII mark, such as `-- ` or `>>`, to show a kind of line.
 
+## The status column proves the source
+
+A game can send the text, the leader and the colors of any line of the client. So the leader and the style of a line help the eye, and they do not prove who wrote the line. The proof is the status column: the first column of each output and of the lines of the search view. Only the client fills it.
+
+These rules keep the proof:
+
+- No text of a game reaches the status column, and no style of a game does. A wrapped row, a prompt and a picture start in the second column.
+- The column shows one of two glyphs. The source bar `▎` marks a line that the game did not send, and `�` marks a line of a game that lost a hidden character.
+- The theme sets the style of the two glyphs with the part `source-bar`. It cannot set the glyphs, and no field hides them. A theme that could change them could also remove the proof.
+- A new kind of line that the client adds to an output gets the source bar.
+
 ## Only the cursor blinks
 
 By default, the cursor is the only thing on the screen that blinks. No other element blinks or flashes. Only the box of the loading changes on a timer. A notice shows steadily and goes away one time. A theme part has no blink attribute.
+
+Text of a game is the one exception. It blinks only if the user sets the field `game-blink` of a client layer to `true`. The default is `false`, and the core then leaves the blink out of the style of the text.
 
 ## Glyphs
 
 A leader glyph is a Unicode character with a wide default presentation. Such a character shows in two columns without a variation selector. The startup probe measures how wide the terminal draws it, and the client cuts each row by that measure.
 
-A glyph never needs a Nerd Font, because a Nerd Font is not on every machine. The theme sets each glyph. The theme can set an empty glyph, and the line then shows its text alone.
+A glyph never needs a Nerd Font, because a Nerd Font is not on every machine. The theme sets each leader glyph. The theme can set an empty glyph, and the line then shows its text alone.
+
+The two glyphs of the status column are different. They have an ambiguous width, so a terminal can draw them wider than one column. The client counts each of them as one column on every terminal. On a terminal that draws them two columns wide, the text of the row then shows one column further right. The rules between the panes have the same limit there.
 
 ## Background
 

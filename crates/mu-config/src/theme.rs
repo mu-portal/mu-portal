@@ -35,6 +35,8 @@ pub enum Part {
     /// The mark at the end of the scroll bar of an output, after a line came while it was scrolled
     /// back.
     ScrollUnseen,
+    /// The source bar and the sign in the status column of an output and of the search view.
+    SourceBar,
     /// The statusline.
     Statusline,
     /// The hint with no world.
@@ -111,7 +113,7 @@ pub enum Part {
 
 impl Part {
     /// Every part, in the order of `mu config show`.
-    pub const ALL: [Self; 43] = [
+    pub const ALL: [Self; 44] = [
         Self::Tab,
         Self::TabFocus,
         Self::TabUnseen,
@@ -121,6 +123,7 @@ impl Part {
         Self::TitleFront,
         Self::TitleScroll,
         Self::ScrollUnseen,
+        Self::SourceBar,
         Self::Statusline,
         Self::Hint,
         Self::NoticeInfo,
@@ -180,6 +183,7 @@ impl Part {
             Self::TitleFront => "title-front",
             Self::TitleScroll => "title-scroll",
             Self::ScrollUnseen => "scroll-unseen",
+            Self::SourceBar => "source-bar",
             Self::Statusline => "statusline",
             Self::Hint => "hint",
             Self::NoticeInfo => "notice-info",
@@ -543,6 +547,7 @@ impl Theme {
                 },
             ),
             (Part::ScrollUnseen, style("#e5c07b", true, false)),
+            (Part::SourceBar, style("#c678dd", false, false)),
             (Part::Statusline, style("#9da5b4", false, false)),
             (Part::Hint, style("#7f848e", false, true)),
             (Part::NoticeInfo, led("#61afef", false, "💬")),

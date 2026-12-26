@@ -1,4 +1,5 @@
-//! The text that the line rules match is the text that the screen shows.
+//! The text that the line rules match is the text that the screen shows, but for a hidden character:
+//! the screen leaves it out, and the rules see it as the game sent it.
 
 use proptest::prelude::*;
 
@@ -26,7 +27,7 @@ fn game_char() -> impl Strategy<Value = char> {
 }
 
 fn screen_text(line: &str) -> mu_model::StyledText {
-    mu_model::convert(line, &mut mu_model::TextStyle::default())
+    mu_model::convert(line, &mut mu_model::TextStyle::default(), false)
 }
 
 proptest! {

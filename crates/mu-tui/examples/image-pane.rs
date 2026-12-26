@@ -71,6 +71,7 @@ fn session(
         kind: LineKind::Image { event: 0 },
         text: path.to_owned(),
         runs: Vec::new(),
+        left_out: false,
     });
     let mut pictures = Pictures::default();
     pictures.show(path, image);

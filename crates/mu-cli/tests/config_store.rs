@@ -1078,6 +1078,49 @@ async fn an_unknown_field() {
     one_line_with(&show_dir(&dir).await, &["clients/global.toml", "colour"]);
 }
 
+#[tokio::test]
+async fn the_default_of_game_blink() {
+    let output = show_dir(&ConfigDir::empty()).await;
+    assert!(has_line(&output, "game-blink = false # default"));
+}
+
+#[tokio::test]
+async fn a_device_sets_game_blink() {
+    let dir = ConfigDir::empty()
+        .file("clients/global.toml", "game-blink = true\n")
+        .file("clients/devices/laptop.toml", "game-blink = false\n");
+    let server = start(dir.path()).await;
+    let of_the_device = "game-blink = false # clients/devices/laptop.toml";
+    let of_all = "game-blink = true # clients/global.toml";
+    for (device, line) in [("laptop", of_the_device), ("tablet", of_all)] {
+        let output = show(&server, device).await;
+        assert!(has_line(&output, line), "{}", stdout(&output));
+    }
+}
+
+#[tokio::test]
+async fn a_bad_game_blink_value() {
+    let dir = ConfigDir::empty().file("clients/global.toml", "game-blink = \"slow\"\n");
+    one_line_with(
+        &show_dir(&dir).await,
+        &["clients/global.toml", "game-blink"],
+    );
+}
+
+#[tokio::test]
+async fn a_layer_with_echo_and_game_blink() {
+    let dir = ConfigDir::empty().file(
+        "clients/global.toml",
+        "echo = \"hide\"\ngame-blink = true\n",
+    );
+    let output = show_dir(&dir).await;
+    for line in ["echo = \"hide\"", "game-blink = true"] {
+        let line = format!("{line} # clients/global.toml");
+        assert!(has_line(&output, &line), "{}", stdout(&output));
+    }
+    assert_eq!(stderr(&output), "");
+}
+
 /// What `mu config show` prints for `device` on a server over `dir`.
 async fn seen(dir: &ConfigDir, device: &str) -> Output {
     show(&start(dir.path()).await, device).await
@@ -1775,6 +1818,13 @@ async fn the_defaults_of_the_scroll_parts() {
     ] {
         assert!(has_line(&output, line), "{line}: {}", stdout(&output));
     }
+}
+
+#[tokio::test]
+async fn the_source_bar_shows_with_its_source() {
+    let output = show_dir(&ConfigDir::empty()).await;
+    let line = "theme.source-bar.fg = \"#c678dd\" # default";
+    assert!(has_line(&output, line), "{}", stdout(&output));
 }
 
 #[tokio::test]

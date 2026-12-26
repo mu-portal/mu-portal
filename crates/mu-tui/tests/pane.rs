@@ -92,6 +92,7 @@ fn colored(text: &str, colors: &[(u32, TextColor)]) -> StyledText {
                 },
             })
             .collect(),
+        left_out: false,
     }
 }
 
@@ -363,6 +364,22 @@ fn unfinished_line_replaced_by_line() {
 }
 
 #[test]
+fn a_pushed_system_line_keeps_the_unfinished_line() {
+    let mut pane = PaneState::default();
+    pane.set_unfinished(Some(&"Name: ".into()));
+    pane.push_line(Line {
+        number: 0,
+        owner: None,
+        kind: LineKind::System,
+        text: "connected".to_owned(),
+        runs: Vec::new(),
+        left_out: false,
+    });
+    let shown = rows(&render(&mut pane, 20, 4));
+    assert_eq!(shown.iter().rfind(|row| !row.is_empty()).unwrap(), "Name:");
+}
+
+#[test]
 fn unfinished_line_replaced_by_unfinished_line() {
     let mut pane = pane_with(numbers(1..=2));
     pane.set_unfinished(Some(&"Name: ".into()));
@@ -431,6 +448,7 @@ fn push_url_of(pane: &mut PaneState, url: &str, owner: Option<&str>) {
         kind: LineKind::Image { event: 1 },
         text: url.to_owned(),
         runs: Vec::new(),
+        left_out: false,
     });
 }
 

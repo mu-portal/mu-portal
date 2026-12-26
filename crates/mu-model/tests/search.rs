@@ -10,7 +10,7 @@ use mu_model::{
 };
 use mu_proto::{Event, EventKind, Source, World};
 
-use support::{ARIA, BRYN, Rig, game_line, game_lines, listed, parts, searches_of};
+use support::{ARIA, BRYN, Rig, game_line, game_lines, listed, parts, searches_of, sent_event};
 
 /// Starts a search of `alpha/aria` for `text`.
 fn search(rig: &Rig, text: &str) {
@@ -99,11 +99,11 @@ fn holding(count: u64, next: u64) -> Rig {
     rig
 }
 
-/// A core whose world `alpha/aria` has the line break `%r`.
-fn with_a_line_break() -> Rig {
+/// A core whose world `alpha/aria` has the line break `line_break`.
+fn with_a_line_break(line_break: &str) -> Rig {
     let rig = Rig::new();
     rig.port.feed(Input::Listed(Ok(vec![World {
-        line_break: Some("%r".to_owned()),
+        line_break: Some(line_break.to_owned()),
         ..listed(ARIA)
     }])));
     rig
@@ -208,6 +208,7 @@ fn the_fields_of_a_line() {
             sent: false,
             text: "a dragon".to_owned(),
             runs: Vec::new(),
+            left_out: false,
             // The characters 3 to 8, counted from 1.
             matched: vec![2, 3, 4, 5, 6, 7],
         }
@@ -243,7 +244,7 @@ fn a_sent_line() {
 
 #[test]
 fn a_sent_text_of_two_lines() {
-    let rig = with_a_line_break();
+    let rig = with_a_line_break("%r");
     search(&rig, "sits");
     let event = Event {
         kind: EventKind::EVENT_KIND_INPUT.into(),
@@ -259,8 +260,37 @@ fn a_sent_text_of_two_lines() {
 }
 
 #[test]
+fn a_line_break_with_a_hidden_character() {
+    let rig = with_a_line_break("%\u{202e}r");
+    search(&rig, "");
+    let event = Event {
+        kind: EventKind::EVENT_KIND_INPUT.into(),
+        source: Source::SOURCE_PLAYER.into(),
+        ..game_line(ARIA, 1, "Aria\u{202e} waves.%\u{202e}rShe sits%r down.")
+    };
+    rig.found(vec![event], 0, 1);
+    assert_eq!(texts(&rig), ["Aria waves.\nShe sits%r down."]);
+}
+
+/// The screen shows a sign for U+10EEEE, and an escape code takes the text after ESC.
+#[test]
+fn a_line_break_that_the_plain_text_changes() {
+    for (line_break, text) in [("\u{10EEEE}", "one\u{10EEEE}two"), ("%r", "one\u{1b}%rtwo")] {
+        let rig = with_a_line_break(line_break);
+        search(&rig, "");
+        rig.found(vec![sent_event(ARIA, 1, text)], 0, 1);
+        let texts = texts(&rig);
+        let rows: Vec<&str> = texts[0].split('\n').collect();
+        assert!(
+            rows.len() == 2 && rows[0].starts_with("one") && rows[1] == "two",
+            "{line_break:?}: {texts:?}"
+        );
+    }
+}
+
+#[test]
 fn a_line_of_the_game_keeps_the_text_of_a_line_break() {
-    let rig = with_a_line_break();
+    let rig = with_a_line_break("%r");
     search(&rig, "");
     rig.found(vec![game_line(ARIA, 1, "say %r")], 0, 1);
     assert_eq!(texts(&rig), ["say %r"]);

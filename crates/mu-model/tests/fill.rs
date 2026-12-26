@@ -440,6 +440,19 @@ fn a_line_break_comes_back() {
 }
 
 #[test]
+fn a_line_break_that_the_plain_text_changes_comes_back() {
+    let journal = [sent_event(ARIA, 1, "one\u{10EEEE}two")];
+    let rig = Rig::new();
+    replay(&rig, &journal);
+    rig.port.feed(Input::Listed(Ok(vec![World {
+        line_break: Some("\u{10EEEE}".to_owned()),
+        ..aria_with_a_line_break()
+    }])));
+    serve(&rig, &journal, Vec::new());
+    assert_eq!(history(&rig, ARIA), ["one\ntwo"]);
+}
+
+#[test]
 fn a_sent_text_of_two_lines_keeps_its_slash() {
     let rig = filled_with_a_line_break(&[sent_event(ARIA, 1, "/a%rb")]);
     assert_eq!(history(&rig, ARIA), ["/a\nb"]);

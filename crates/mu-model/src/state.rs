@@ -99,6 +99,8 @@ pub(crate) struct State {
     pub(crate) config_notices: Vec<String>,
     /// How the echo line of a send shows.
     pub(crate) echo: Echo,
+    /// Whether text of a game can blink.
+    pub(crate) game_blink: bool,
     /// The load of the journal that runs.
     pub(crate) load: Option<Load>,
     /// The count of the loads that started.
@@ -173,6 +175,7 @@ impl State {
             owes_configuration: true,
             config_notices: Vec::new(),
             echo: Echo::default(),
+            game_blink: false,
             load: None,
             loads: 0,
             entries: Vec::new(),

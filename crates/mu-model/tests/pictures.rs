@@ -102,6 +102,22 @@ fn two_pictures_get_two_lines() {
 }
 
 #[test]
+fn a_url_with_a_hidden_character() {
+    let url = "https://example.com/\u{202E}a.png";
+    let rig = draws(Rig::new());
+    let event = rig.pictures_in(ARIA, "look", &[], &[url]);
+    let mut lines = rig.core.lines(rig.main(ARIA), None, 1).lines;
+    let line = lines.pop().expect("the image line");
+    assert_eq!(
+        (line.kind, line.left_out),
+        (LineKind::Image { event }, false)
+    );
+    rig.take();
+    assert!(rig.core.ask_picture(event, line.text));
+    assert_eq!(pictures_of(&rig.take().0), [(event, url.to_owned())]);
+}
+
+#[test]
 fn a_client_without_pictures_gets_the_text_alone() {
     let rig = Rig::new();
     rig.pictures_in(ARIA, "look", &[], &[A]);

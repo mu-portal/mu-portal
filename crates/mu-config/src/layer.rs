@@ -115,6 +115,13 @@ pub struct ClientLayer {
     /// How the client shows the echo line of a send.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub echo: Option<Echo>,
+    /// Whether text of a game can blink.
+    #[serde(
+        default,
+        rename = "game-blink",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub game_blink: Option<bool>,
     /// The name of the layout of the screen.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub layout: Option<String>,
@@ -358,6 +365,7 @@ impl ClientLayer {
         let seen = SeenRules::default();
         Self {
             echo: Some(Echo::default()),
+            game_blink: Some(false),
             layout: Some(DEFAULT_LAYOUT.to_owned()),
             tabs: Some(Tabs {
                 label: Some(LABEL_DEFAULT.to_owned()),
@@ -386,6 +394,7 @@ fn names(segments: &[Segment]) -> Vec<String> {
 /// `[world-layouts]` has the path `world-layouts.<key>`.
 pub const FIELD_PATHS: &[&str] = &[
     "echo",
+    "game-blink",
     "layout",
     "tabs.label",
     "statusline.left",

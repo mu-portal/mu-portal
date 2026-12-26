@@ -227,6 +227,11 @@ impl State {
         ) {
             let goes = self.session.ask_again();
             self.list_if(goes);
+            // The game that wrote the prompt is gone, or a new session starts.
+            let owner = Owner::World(event.world.clone());
+            for pane in self.panes.drop_unfinished(&owner) {
+                self.outbox.mark(StatePart::Pane(pane));
+            }
         }
         let id = self.session.at(index).id().to_owned();
         let streams = if is_echo(event) {
@@ -244,9 +249,15 @@ impl State {
         if event.kind.as_known() == Some(EventKind::EVENT_KIND_PROMPT) && is_game(event) {
             // A prompt is the unfinished line of each pane of its world that shows one of its
             // streams. A pane of an output with `worlds` is shared, so it shows no prompt. A
-            // prompt ends no line, so its style does not stay.
-            let text = convert(&event.text, &mut self.session.at(index).style());
-            for key in keys.iter().filter(|key| !key.owner.is_shared()) {
+            // prompt ends no line, so its style does not stay. A prompt whose converted text shows
+            // nothing changes no pane.
+            let text = convert(
+                &event.text,
+                &mut self.session.at(index).style(),
+                self.game_blink,
+            );
+            let shown = has_visible_text(&text.text);
+            for key in keys.iter().filter(|key| shown && !key.owner.is_shared()) {
                 let pane = self.pane_at(key);
                 if self.panes.set_unfinished(pane, &text) {
                     self.outbox.mark(StatePart::Pane(pane));
@@ -379,7 +390,7 @@ impl State {
             }
             _ => {
                 let mut style = world.style();
-                let text = convert(&event.text, &mut style);
+                let text = convert(&event.text, &mut style, self.game_blink);
                 world.end_line(style);
                 Some((LineKind::Game, vec![text]))
             }
@@ -724,11 +735,16 @@ fn is_anti_idle(event: &Event) -> bool {
 fn can_be_news(event: &Event) -> bool {
     match event.kind.as_known() {
         Some(EventKind::EVENT_KIND_LINE) => is_game(event),
-        Some(EventKind::EVENT_KIND_PROMPT) => is_game(event) && has_visible_text(&event.text),
+        Some(EventKind::EVENT_KIND_PROMPT) => is_game(event) && shows_text(event),
         Some(EventKind::EVENT_KIND_CUSTOM) => true,
         Some(EventKind::EVENT_KIND_ECHO) => event.source.as_known() == Some(Source::SOURCE_SCRIPT),
         _ => false,
     }
+}
+
+/// Whether the screen shows a character of the prompt `event` that is no white space.
+fn shows_text(event: &Event) -> bool {
+    has_visible_text(&convert(&event.text, &mut TextStyle::default(), false).text)
 }
 
 /// Whether the text of `event` is from the game, and not from a player or from `mu`.
@@ -751,6 +767,7 @@ fn dimmed(text: String) -> StyledText {
             },
         }],
         text,
+        left_out: false,
     }
 }
 
