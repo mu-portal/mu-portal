@@ -82,7 +82,7 @@ Whether it is the turn of the person in a scene is another fact. It stays true a
 - A surface that follows another one changes only its current world. A layout whose outputs name their worlds needs no current world from another surface, and both surfaces get the same lines with no link.
 - The current world stays, because a text must go to one world, and because most layouts show one world at a time and change it through the world tabs.
 - A person with many worlds does not want a world tab for each of them on each surface. A phone can list two worlds while the Mac lists them all.
-- A name can change, and an id from the system cannot. Stored data that points to an id needs no edit after a rename.
+- A name can change, and an id cannot. Stored data that points to an id needs no edit after a rename.
 
 ## Alternatives
 
@@ -97,5 +97,5 @@ Whether it is the turn of the person in a scene is another fact. It stays true a
 - The words "pinned" and "following" do not describe a surface, and no page calls a client a "companion" of another one. The word for a world that stays in the world tabs is "kept".
 - The iPad app is no special kind of client. It is a surface, and a layout with no `main` makes it a screen for the side streams.
 - No entry uses the bare noun `tab`. An entry for a pane tab has a name that starts with `pane-tab-`, so `tab-next` and `tab-send` become `pane-tab-next` and `pane-tab-send`. An entry for a world tab has a name that starts with `world-tab-`.
-- Stored data that points to a surface or to a device holds its id and not its name. That is a change of stored data, so it ships a migration, as the page [Stored data and safety](/contributing/stored-data/) asks.
+- Stored data that points to a surface or to a device holds its id and not its name. For a surface, that is the id of its device and the id of the surface together. That is a change of stored data, so it ships a migration, as the page [Stored data and safety](/contributing/stored-data/) asks.
 - The configuration gets a place for the settings of one surface, after the layer of the device. The decision [Configuration ownership](/decisions/configuration-ownership/#the-layer-order) holds the order of the layers.
