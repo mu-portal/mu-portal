@@ -34,7 +34,7 @@ A world, a device, a block and a surface each get an id. A line rule and a scrip
 - The journal holds a key for each world, and that key is the id of the world. A rename of a world changes its name, and the key stays.
 - A configuration file keeps the name. When the server loads the file, it finds the id for the name.
 - The sentences of a plan keep the name of a block.
-- The id of a surface comes from its device. The part [The identity of a surface](/decisions/surfaces/#the-identity-of-a-surface) of the decision Surfaces states it.
+- The part [The identity of a surface](/decisions/surfaces/#the-identity-of-a-surface) of the decision Surfaces states the id of a surface.
 
 Today the journal, each event and each start of the server have an id.
 

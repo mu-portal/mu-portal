@@ -198,7 +198,7 @@ fn is_kebab(name: &str) -> bool {
 fn the_help_texts_of_the_registry() {
     let says_id = |text: &str| {
         text.split(|c: char| !c.is_alphanumeric())
-            .any(|word| word.eq_ignore_ascii_case("id"))
+            .any(|word| word.eq_ignore_ascii_case("id") || word.eq_ignore_ascii_case("ids"))
     };
     let bad: Vec<&str> = ENTRIES
         .iter()
