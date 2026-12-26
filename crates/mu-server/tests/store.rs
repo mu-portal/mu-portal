@@ -1771,7 +1771,7 @@ const REFUSALS: &[Refusal] = &[
         opened: &[],
         late: &[],
         ids: ("alpha/aria", "alpha/aria"),
-        names: "has this id already",
+        names: "has this name already",
     },
     Refusal {
         opened: &[("characters/alpha/ann.toml", "")],

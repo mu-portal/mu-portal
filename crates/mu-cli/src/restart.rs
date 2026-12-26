@@ -31,7 +31,7 @@ pub fn decode(record: &str) -> Result<BTreeMap<WorldId, bool>, String> {
     record
         .lines()
         .map(|line| {
-            let bad = || format!("{line:?} is not <id>=up or <id>=down");
+            let bad = || format!("{line:?} is not <world>=up or <world>=down");
             let (world, state) = line.split_once('=').ok_or_else(bad)?;
             let up = match state {
                 "up" => true,

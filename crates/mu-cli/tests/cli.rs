@@ -22,6 +22,22 @@ fn listed_verbs(help: &str) -> BTreeMap<String, String> {
         .collect()
 }
 
+/// `help` without the value of each `[env: NAME=value]`. The value is a path of the test run, and
+/// it is no text of the help.
+fn without_env_values(help: &str) -> String {
+    let mut text = String::new();
+    let mut rest = help;
+    while let Some((before, after)) = rest.split_once("[env: ") {
+        let end = after.find(']').unwrap_or(after.len());
+        let name = after[..end].split('=').next().unwrap_or_default();
+        text.push_str(before);
+        text.push_str("[env: ");
+        text.push_str(name);
+        rest = &after[end..];
+    }
+    text + rest
+}
+
 fn assert_usage_error(output: &Output, verb: &str) {
     assert_eq!(output.status.code(), Some(2));
     assert!(output.stdout.is_empty(), "stdout is empty");
@@ -51,6 +67,23 @@ fn help_lists_verbs() {
     );
     for (verb, description) in &listed {
         assert!(!description.is_empty(), "{verb} has a description");
+    }
+}
+
+#[test]
+fn the_help_of_the_world_and_layout_verbs() {
+    for group in ["world", "layout"] {
+        let verbs = listed_verbs(&stdout(&mu(&[group, "--help"])));
+        assert!(verbs.len() > 1, "{group} lists its verbs");
+        for verb in verbs.keys().filter(|verb| *verb != "help") {
+            let output = mu(&[group, verb, "--help"]);
+            let help = stdout(&output);
+            assert_eq!(output.status.code(), Some(0), "{group} {verb}");
+            let says_id = without_env_values(&help)
+                .split(|c: char| !c.is_alphanumeric())
+                .any(|word| word.eq_ignore_ascii_case("id"));
+            assert!(!says_id, "{group} {verb}: {help}");
+        }
     }
 }
 
