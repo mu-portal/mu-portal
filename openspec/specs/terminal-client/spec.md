@@ -28,7 +28,7 @@ The client SHALL use the alternate screen. With the layout `default`, the top ro
 - **AND** the main output shows the hint of no worlds
 
 ### Requirement: Lines show their source
-The client SHALL show a line from the game with the styles of its SGR sequences, and drop each other escape sequence. It SHALL show a line from the player with the prefix `> `. It SHALL show an event of the system or a credential as a system line. After that, the client SHALL show a tab as a space and each other control character as U+FFFD. Thus no text sends a sequence to the terminal.
+The client SHALL show a line from the game with the styles of its SGR sequences, and drop each other escape sequence. It SHALL show a line from the player with the prefix `> `. It SHALL show an event of the system or a credential as a system line. After that, the client SHALL show a tab as a space and each other control character as U+FFFD. Thus no text sends a sequence to the terminal. Only the status column proves the source, because a game can send each prefix.
 
 #### Scenario: Prefixes
 - **GIVEN** the layout in use holds the lines `output`, `editor below main` and `output as sent right of main`, and the client shows `alpha/aria`
@@ -52,6 +52,11 @@ The client SHALL show a line from the game with the styles of its SGR sequences,
 - **WHEN** the game sends the line `a` ESC `]0;title` BEL `b` ESC `[2Jc`
 - **THEN** the screen shows `abc`
 - **AND** the rows of the screen above that line do not change
+
+#### Scenario: A line of the game that copies a system line
+- **GIVEN** the client shows `alpha/aria`, and the pane of `main` shows the system line `🔌 connect aria ****`
+- **WHEN** the game sends the line `🔌 connect aria ****`
+- **THEN** the two rows show the same text, and only the row of the system line has `▎` in the status column
 
 ### Requirement: Enter sends the input to the current world
 If the user presses Enter, the client SHALL send the whole text of the editor to the current world and clear the editor. Ctrl+M SHALL do the same as Enter. A line break of the text SHALL go to the server as LF. An empty editor SHALL send an empty line. If the server refuses the text, the client SHALL put the text back in the editor of that world. The requirement "A refused text stops the sends after it" gives the rule. It SHALL show the reason as a warning line.
@@ -195,7 +200,7 @@ An SGR style of a game line SHALL last into the next game lines of the same worl
 - **AND** the cell of `B` has the color with red 10, green 20 and blue 30
 
 ### Requirement: An unfinished line shows once
-A prompt event of a world SHALL show as the last row of its pane. A later prompt or line of the same world SHALL replace that row. Each event SHALL start the escape parser in its ground state. Only a line event SHALL change the SGR style that carries to the next line.
+A prompt event of a world SHALL show as the last row of its pane. A later prompt of the same world, or a line of its game in the same pane, SHALL replace that row. Each event SHALL start the escape parser in its ground state. Only a line event SHALL change the SGR style that carries to the next line.
 
 #### Scenario: A line in two reads
 - **GIVEN** the client shows `alpha/aria`
@@ -223,6 +228,16 @@ A prompt event of a world SHALL show as the last row of its pane. A later prompt
 - **GIVEN** the client shows `alpha/aria`
 - **WHEN** the game sends the line `a` ESC `]0;title` and then the line `next`
 - **THEN** the screen shows `a` and `next` on two rows
+
+#### Scenario: A notice while a prompt shows
+- **GIVEN** the client shows `alpha/aria`, and the last row of the pane is the prompt `HP: 10>`
+- **WHEN** the user runs the command `/nosuch`
+- **THEN** the last row of the pane is still `HP: 10>`, and the row above it shows the notice
+
+#### Scenario: A disconnect while a prompt shows
+- **GIVEN** the client shows `alpha/aria`, and the last row of the pane is the prompt `HP: 10>`
+- **WHEN** the world disconnects
+- **THEN** the last row of the pane is the system line of the disconnect, and no row shows `HP: 10>`
 
 ### Requirement: A reset clears each pane
 At a Reset of the server, the client SHALL clear the lines, the unfinished line, the scroll position and the selection of each world. It SHALL also reset the SGR style of each world to the default.
@@ -313,13 +328,13 @@ Before its first frame, the client SHALL ask the terminal for the state of mode 
 #### Scenario: A terminal that adds code point widths
 - **GIVEN** a terminal that answers the cursor position query after `👨‍👩‍👧` at column 9, so the width of that class is 8
 - **WHEN** the client starts, and the game sends the line `👨‍👩‍👧x`
-- **THEN** the cell of `x` is at column 9
+- **THEN** the cell of `x` is at column 9 of the text area, which is column 10 of the screen
 
 #### Scenario: A terminal that does not answer
 - **GIVEN** a terminal that answers no query
 - **WHEN** the user starts `mu client`
 - **THEN** the top row shows the worlds
-- **AND** after the game line `👨‍👩‍👧x`, the cell of `x` is at column 3, because the `unicode-width` value of `👨‍👩‍👧` is 2
+- **AND** after the game line `👨‍👩‍👧x`, the cell of `x` is at column 3 of the text area, because the `unicode-width` value of `👨‍👩‍👧` is 2
 
 #### Scenario: A late answer
 - **GIVEN** a terminal that answers the queries only after the client draws its first frame
