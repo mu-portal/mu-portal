@@ -23,7 +23,7 @@ Load the skill `rust-best-practices` before a task changes Rust code. Name each 
 
 ## Post-merge
 
-- [ ] 5.1 The owner makes the tap, the app and the environment `tap` by the new page. Then the owner makes the test version `v0.2.0-rc.3`. Make sure that the three jobs for the tap passed, and that the main branch of the tap has no cask. Verify with `gh api -H 'Accept: application/vnd.github.raw' 'repos/mu-portal/homebrew-tap/contents/Casks/mu-portal.rb?ref=test' | grep -qx '  version "0.2.0-rc.3"' && gh api 'repos/mu-portal/homebrew-tap/contents/Casks/mu-portal.rb?ref=main' 2>&1 | grep -q 'HTTP 404'`. Covers: Each release updates the cask of Homebrew; The cask is installed before the push; A test version stays away from the users of Homebrew; Only the push to the tap gets the key of the app
+- [x] 5.1 The owner makes the tap, the app and the environment `tap` by the new page. Then the owner makes the test version `v0.2.0-rc.3`. Make sure that the three jobs for the tap passed, and that the main branch of the tap has no cask. Verify with `gh api -H 'Accept: application/vnd.github.raw' 'repos/mu-portal/homebrew-tap/contents/Casks/mu-portal.rb?ref=test' | grep -qx '  version "0.2.0-rc.3"' && gh api 'repos/mu-portal/homebrew-tap/contents/Casks/mu-portal.rb?ref=main' 2>&1 | grep -q 'HTTP 404'`. Covers: Each release updates the cask of Homebrew; The cask is installed before the push; A test version stays away from the users of Homebrew; Only the push to the tap gets the key of the app
 
 ## Workflow follow-up
 
