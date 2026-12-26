@@ -7,7 +7,7 @@ sidebar:
 
 ## Decision
 
-A person uses mu on more than one screen: two terminals on one machine, a window of the planned Mac app, a phone. Each of them is a surface. This page says what a surface is, what it shows and what it keeps. Some parts are built and some are planned, and the last part of this section says which.
+A person uses mu on more than one screen: two terminals on one machine, a window of the planned Mac app, a phone. Each of them is a surface. This page says what a surface is, what it shows and what it keeps. The page records the decision, and not what is built. The page [The client commands](/guides/commands/) lists the commands that exist, and the page [Target architecture](/architecture/target/) shows the state of each client.
 
 ### The model
 
@@ -73,22 +73,6 @@ The unseen activity is the lines that the person did not see yet. mu knows it fo
 
 Whether it is the turn of the person in a scene is another fact. It stays true after the person saw each line, and mu must know the speaker of each pose to find it. It is not part of this decision.
 
-### Built and planned
-
-| Part | State |
-|---|---|
-| The world, the line, the stream, the block, the pane, the layout, and the output with `show`, `omit` and `worlds` | Built |
-| One current world and one layout for each running terminal client | Built |
-| The read positions for each world and stream, shared by each device of the person | Built |
-| The entry `tab-send`, which sends to the persons of a pane tab | Built |
-| The id and the name of a surface, and the id of a device | Planned |
-| Two surfaces on one device with a layout each. Today the second one needs a device name of its own, as the guide [Layouts](/guides/layouts/#a-second-screen) shows | Planned |
-| The commands `world-tab-keep` and `world-tab-drop`, and the two orders of the world tabs | Planned |
-| The block `tabs` as a column | Planned |
-| An editor with an output as its target | Planned |
-| The unseen activity of each stream on a world tab | Planned |
-| The Mac app and the apps for the iPad and the iPhone, as the page [Target architecture](/architecture/target/) shows them | Planned |
-
 ## Reason
 
 - One mechanism decides what a pane shows: the filter of its output. A layout already says which streams and which worlds each output shows. A mode of the surface gives a second answer to the same question, and the two can disagree.
@@ -100,17 +84,16 @@ Whether it is the turn of the person in a scene is another fact. It stays true a
 
 ## Alternatives
 
-- A mode for each surface: free, tied to one world, or following another surface. It needs a rule for each pair of modes and a field for each surface. A layout gives the same result with what it has today.
-- A client that follows the current world of another device. The presence record holds the value that it needs. It was dropped for the same reason: an output that names its worlds shows the same lines on both surfaces.
+- A mode for each surface: free, tied to one world, or following another surface. It needs a rule for each pair of modes and a field for each surface. A layout already gives the same result.
+- A client that follows the current world of another device. The presence record holds the value that it needs. It adds nothing, for the same reason: an output that names its worlds shows the same lines on both surfaces.
 - No current world. Each output then always names its worlds, the main output groups its lines by world, and each editor links to one output. This form is more general, and it lets one screen show two worlds side by side with an editor each. It replaces the central rule of the client core, and most layouts never show two worlds at one time. The rare layout that does can still use an output with `worlds`.
-- A world tab for each defined world, as today, with no choice. It is the default, and it stays right for a person with a few worlds.
+- A world tab for each defined world, with no choice. It stays the default, and it is right for a person with a few worlds.
 - The name of a surface as its identity. A rename then changes the key of each stored layout and of the presence record.
 
 ## Consequences
 
 - The words "pinned" and "following" do not describe a surface, and no page calls a client a "companion" of another one. The word for a world that stays in the world tabs is "kept".
 - The iPad app is no special kind of client. It is a surface, and a layout with no `main` makes it a screen for the side streams.
-- The entries `tab-next` and `tab-send` act on a pane tab. They get the names `pane-tab-next` and `pane-tab-send` in the change that adds `world-tab-keep`, so no entry uses the bare noun `tab`. The theme parts `tab`, `tab-focus` and `tab-unseen` style a world tab, and they are not entries.
+- No entry uses the bare noun `tab`. An entry for a pane tab has a name that starts with `pane-tab-`, so `tab-next` and `tab-send` become `pane-tab-next` and `pane-tab-send`. An entry for a world tab has a name that starts with `world-tab-`.
 - The key of a stored layout and of the presence record gets the id of a surface. That is a change of stored data, so it ships a migration, as the page [Stored data and safety](/contributing/stored-data/) asks.
-- The configuration gets a place for the settings of one surface, after the layer of the device. The decision [Client layers](/decisions/client-layers/) holds the layers of today.
-- The glossary gets an entry for each new term in the change that builds it.
+- The configuration gets a place for the settings of one surface, after the layer of the device. The decision [Client layers](/decisions/client-layers/) holds the layers.
