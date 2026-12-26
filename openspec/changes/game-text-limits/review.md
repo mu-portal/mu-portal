@@ -1,9 +1,9 @@
 ---
 verdict: approve
 phase: implementation
-reviewed_at: 2026-12-26T00:17:21+00:00
-head: 6d75ca6690aeac5253ac11ec954abd2d8fad5785
-round: 6
+reviewed_at: 2026-12-26T00:39:15+00:00
+head: 4c44fb04a0531f5c6957ec1fd8336c3f54f83349
+round: 7
 next_id: 18
 lenses:
   spec-lint: not-applicable
@@ -38,6 +38,7 @@ None.
 | 4 | implementation | pass | 9042f6decacdd295c9330bc2019940c1e87d5ec9 | 8a5671844a8fa3af08af11716245ec3b40df3d46a51e73bc43553131ab04b016 | 0da23d7f62a1 | changes-requested | 2 | 0 | 0 | 4 |  |
 | 5 | implementation | retry | f55fa115c8a8e4ad969a009cff62d8fcde98a0a0 | 8a5671844a8fa3af08af11716245ec3b40df3d46a51e73bc43553131ab04b016 | 0da23d7f62a1 | approve | 0 | 0 | 0 | 2 |  |
 | 6 | implementation | pass | 6d75ca6690aeac5253ac11ec954abd2d8fad5785 | 01d5837daa74ff60a590ab31bbbfae4114f912e54921790841b5e4b401c414fd | 0da23d7f62a1 | approve | 0 | 0 | 0 | 0 |  |
+| 7 | implementation | pass | 4c44fb04a0531f5c6957ec1fd8336c3f54f83349 | 37bf1cf70174ced199613d280892e10d34ab88aed7e7a5fb53556e18facc5295 | 0da23d7f62a1 | approve | 0 | 0 | 0 | 0 |  |
 
 ## Judge
 
@@ -47,141 +48,141 @@ judge: 0 questions, 0.000 USD
 
 | requirement | grade | evidence | reason | round |
 |---|---|---|---|---|
-| The field game-blink sets the blink of game text | MET | crates/mu-config/src/layer.rs:368 — "game_blink: Some(false),"; crates/mu-server/src/store.rs:878 — "game_blink: merged.game_blink.unwrap_or_default(),"; crates/mu-model/src/configure.rs:42 — "self.game_blink = reply.game_blink;"; crates/mu-model/src/convert.rs:32 — "slow_blink: self.blink && self.style.slow_blink,"; crates/mu-tui/src/theme.rs:116 — "(text.rapid_blink, Modifier::RAPID_BLINK),"; crates/mu-cli/tests/config_store.rs:1084 — "assert!(has_line(&output, "game-blink = false # default"));"; crates/mu-cli/tests/config_store.rs:1097 — "assert!(has_line(&output, line), "{}", stdout(&output));"; crates/mu-cli/tests/config_store.rs:1106 — "&["clients/global.toml", "game-blink"],"; crates/mu-tui/tests/app.rs:5078 — "assert_eq!(color_and_blink(&mut app, "alarm"), (Color::Red, false));"; crates/mu-tui/tests/app.rs:5086 — "assert_eq!(color_and_blink(&mut app, "alarm"), (Color::Red, true));"; crates/mu-tui/tests/app.rs:5100 — "assert_eq!(blink, [false, true]);"; crates/mu-model/tests/lines.rs:246 — "(styles_of(true, "\\x1b[5mx"), styles_of(true, "\\x1b[6my"))," |  | 6 |
-| The fields of a client layer | MET | crates/mu-config/src/layer.rs:113 — "#[serde(deny_unknown_fields)]"; crates/mu-config/src/layer.rs:124 — "pub game_blink: Option<bool>,"; crates/mu-server/src/store.rs:530 — "Err(error) => return State::Bad(Notice::whole(path, &error.to_string())),"; crates/mu-core/src/world/parse.rs:56 — "ConfigError::field(place, path, "is not a valid field or value")"; crates/mu-cli/tests/config_store.rs:1072 — "one_line_with(&show_dir(&dir).await, &["clients/global.toml", "server"]);"; crates/mu-cli/tests/config_store.rs:1078 — "one_line_with(&show_dir(&dir).await, &["clients/global.toml", "colour"]);"; crates/mu-cli/tests/config_store.rs:1121 — "assert_eq!(stderr(&output), "");"; crates/mu-cli/tests/config_store.rs:1188 — "one_line_with(&show_dir(&dir).await, &["clients/global.toml:1:"]);"; crates/mu-cli/tests/config_store.rs:1204 — "one_line_with(&output, &["clients/global.toml"]);"; crates/mu-cli/tests/config_store.rs:1548 — ""layout = \\"bare\\" # clients/global.toml","; crates/mu-cli/tests/config_store.rs:1561 — "one_line_with(&show_dir(&dir).await, &["clients/global.toml", "layout"]);"; crates/mu-cli/tests/config_store.rs:1567 — "one_line_with(&show_dir(&dir).await, &["clients/global.toml", "colour"]);"; crates/mu-cli/tests/config_store.rs:1662 — ""world-layouts.\\"alpha/aria\\" = \\"bare\\" # clients/global.toml"" |  | 6 |
-| The core leaves hidden characters out of a line | MET | crates/mu-model/src/hidden.rs:32 — "'\\u{202A}'..='\\u{202E}' \| '\\u{2066}'..='\\u{2069}' => hidden.push(at),"; crates/mu-model/src/hidden.rs:33 — "'\\u{E0000}'..='\\u{E007F}' if at >= flag_end => hidden.push(at),"; crates/mu-model/src/convert.rs:70 — "let clean = match clean_styled(&out) {"; crates/mu-model/tests/hidden.rs:75 — "assert_eq!(texts, ["ab"; 9]);"; crates/mu-model/tests/hidden.rs:111 — "assert_eq!((line.text.as_str(), line.runs), ("ab", vec![red(1, 2)]));"; crates/mu-model/tests/hidden.rs:268 — "prop_assert!(!holds_hidden(&text), "{text:?}");" |  | 6 |
-| A line says that hidden characters were left out | MET | crates/mu-model/src/text.rs:72 — "left_out: text.left_out \|\| !gone.is_empty(),"; crates/mu-model/src/state/lines.rs:175 — "left_out: text.left_out && kind == LineKind::Game,"; crates/mu-model/tests/hidden.rs:163 — "assert!(game(&format!("g{RLO}old")).left_out);"; crates/mu-model/tests/hidden.rs:206 — "(LineKind::System, "connect aria ****".to_owned(), false)," |  | 6 |
-| A picture keeps the URL that the event names | MET | crates/mu-model/src/state/lines.rs:391 — "LineKind::Image { .. } => without_controls(text),"; crates/mu-tui/src/window.rs:130 — "url: line.text,"; crates/mu-model/tests/pictures.rs:117 — "assert_eq!(pictures_of(&rig.take().0), [(event, url.to_owned())]);" |  | 6 |
-| A prompt of only hidden characters changes nothing | MET | crates/mu-model/src/server.rs:259 — "let shown = has_visible_text(&text.text);"; crates/mu-model/src/server.rs:747 — "has_visible_text(&convert(&event.text, &mut TextStyle::default(), false).text)"; crates/mu-model/tests/hidden.rs:217 — "assert_eq!(page.unfinished, Some("HP: 10>".into()));"; crates/mu-model/tests/unseen.rs:332 — "assert!(!marks(&rig, \|rig\| rig.prompt(BRYN, "\\u{202E} ")));" |  | 6 |
-| What ends an unfinished line | MET | crates/mu-model/src/key.rs:74 — "Self::Game \| Self::Image { .. } \| Self::Echo(Sender::Player) => true,"; crates/mu-model/src/state/lines.rs:381 — "if kind.ends_unfinished() {"; crates/mu-model/src/server.rs:232 — "for pane in self.panes.drop_unfinished(&owner) {"; crates/mu-model/tests/unfinished.rs:69 — "assert_eq!(main_bottom(&rig), above_prompt("unknown command /nosuch"));"; crates/mu-model/tests/unfinished.rs:141 — "([true, true], [true, true], [None, None])" |  | 6 |
-| A change with lines says if it ends the unfinished line | MET | crates/mu-model/src/outbox.rs:177 — "new.ends_unfinished \|= line.kind.ends_unfinished();"; crates/mu-model/src/outbox.rs:184 — "ends_unfinished: line.kind.ends_unfinished(),"; crates/mu-model/tests/unfinished.rs:172 — "assert_eq!(ends, [(1, false)]);"; crates/mu-model/tests/unfinished.rs:184 — "assert_eq!(ends, [(2, true)]);" |  | 6 |
-| The core gives blink only with the setting | MET | crates/mu-model/src/convert.rs:32 — "slow_blink: self.blink && self.style.slow_blink,"; crates/mu-model/src/configure.rs:42 — "self.game_blink = reply.game_blink;"; crates/mu-model/src/state/search.rs:809 — "convert(&event.text, &mut TextStyle::default(), rules.blink)"; crates/mu-model/tests/lines.rs:231 — "([(); 3].map(\|()\| vec![red]), Default::default())"; crates/mu-model/tests/lines.rs:263 — "[("one".to_owned(), false), ("two".to_owned(), true)]" |  | 6 |
-| A pane has no limit of styles | MET | crates/mu-model/src/state/lines.rs:35 — "struct StyleId(u32);"; crates/mu-model/src/state/lines.rs:163 — "let style = chunk.intern(&mut self.style_ids, run.style);"; crates/mu-model/src/state/lines/tests.rs:151 — "assert_eq!(styles_of(&store, last as u64), want);"; crates/mu-model/src/state/lines/tests.rs:171 — "assert_eq!(colors, vec![colored(Color::Named(1)); CHUNK_LINES + 2]);"; crates/mu-model/src/state/lines/tests.rs:186 — "assert_eq!(kept_styles(&store), CHUNK_LINES + 1 + 2);" |  | 6 |
-| The newest page holds the unfinished line | MET | crates/mu-model/src/state/lines.rs:429 — "unfinished: pane.unfinished.clone().filter(\|_\| before.is_none()),"; crates/mu-model/src/state/lines.rs:381 — "if kind.ends_unfinished() {"; crates/mu-model/src/key.rs:74 — "Self::Game \| Self::Image { .. } \| Self::Echo(Sender::Player) => true,"; crates/mu-model/tests/lines.rs:152 — "(Some("HP: 10>".to_owned()), each([0]))"; crates/mu-model/tests/lines.rs:164 — "(None, vec![(1, "You rest.".to_owned())])" |  | 6 |
-| A line has a kind and no part of the theme | MET | crates/mu-model/src/edge.rs:123 — "pub enum LineKind {"; crates/mu-model/src/convert.rs:32 — "slow_blink: self.blink && self.style.slow_blink,"; crates/mu-model/src/server.rs:393 — "let text = convert(&event.text, &mut style, self.game_blink);"; crates/mu-model/src/state/lines.rs:388 — ".then(\|\| owner.world().unwrap_or(crate::edge::CLIENT_OWNER));"; crates/mu-model/tests/lines.rs:175 — "(LineKind::Notice(Level::Warning), "unknown command /nosuch")"; crates/mu-model/tests/lines.rs:192 — "assert_eq!((line.text.as_str(), line.runs), ("ab", vec![red]));"; crates/mu-model/tests/lines.rs:231 — "([(); 3].map(\|()\| vec![red]), Default::default())"; crates/mu-model/tests/lines.rs:284 — "(Some(ARIA), "hi")" |  | 6 |
-| The status column has a style | MET | crates/mu-config/src/theme.rs:550 — "(Part::SourceBar, style("#c678dd", false, false)),"; crates/mu-config/src/theme.rs:186 — "Self::SourceBar => "source-bar","; crates/mu-tui/src/view.rs:1138 — "draw_status(frame, (column, y), status, source_bar);"; crates/mu-tui/src/view.rs:1132 — "x: area.x.saturating_add(1),"; crates/mu-tui/src/view.rs:645 — "draw_status(frame, (list.x, y), status, source_bar);"; crates/mu-cli/tests/config_store.rs:1826 — "let line = "theme.source-bar.fg = \\"#c678dd\\" # default";"; crates/mu-config/tests/theme.rs:166 — "(Part::SourceBar, style(rgb(0xc6, 0x78, 0xdd), false, false)),"; crates/mu-tui/tests/status_column.rs:444 — "[(BAR.to_owned(), color), (SIGN.to_owned(), color)]"; crates/mu-tui/tests/status_column.rs:458 — "assert_eq!((cell.symbol(), cell.fg), (BAR, Color::Green));"; crates/mu-tui/tests/status_column.rs:468 — "(Color::Reset, Color::Red)"; crates/mu-tui/tests/status_column.rs:521 — "prop_assert!(*cell == empty \|\| *cell == sign, "{y}: {cell:?} for {text:?}");" |  | 6 |
-| Each output pane has a status column | MET | crates/mu-tui/src/view.rs:1132 — "x: area.x.saturating_add(1),"; crates/mu-tui/src/view.rs:1153 — "cell.set_char(status.glyph()).set_style(style);"; crates/mu-tui/tests/status_column.rs:158 — "[row(EMPTY, "a".repeat(79)), row(EMPTY, "a")]"; crates/mu-tui/tests/status_column.rs:174 — "assert_eq!(rows(&mut app, "side"), [row(EMPTY, "two")]);"; crates/mu-tui/tests/status_column.rs:192 — "[row(BAR, support::warning("unknown command /nosuch"))]"; crates/mu-tui/tests/status_column.rs:235 — "assert_eq!(placeholders, [1, 2]);" |  | 6 |
-| The source bar marks each line that the game did not send | MET | crates/mu-tui/src/window.rs:119 — "LineKind::System \| LineKind::Notice(_) \| LineKind::Echo(_) => true,"; crates/mu-tui/src/window.rs:120 — "LineKind::Game \| LineKind::Image { .. } => false,"; crates/mu-tui/src/pane.rs:740 — "status: Status::of(false, text.left_out),"; crates/mu-tui/tests/status_column.rs:259 — "[row(BAR, support::system("connected"))]"; crates/mu-tui/tests/status_column.rs:273 — "row(BAR, &command[79..]),"; crates/mu-tui/tests/status_column.rs:290 — "[row(BAR, "> look"), row(BAR, "> @@")]"; crates/mu-tui/tests/status_column.rs:312 — "assert_eq!(rows(&mut app, "main"), [row(EMPTY, "▎🔌 connected")]);"; crates/mu-tui/tests/status_column.rs:338 — "row(EMPTY, "alpha/aria: hello")," |  | 6 |
-| A sign marks a line with a hidden character | MET | crates/mu-tui/src/window.rs:85 — "(false, true) => Some(Self::LeftOut),"; crates/mu-tui/src/pane.rs:336 — "Drawn::Unfinished => unfinished,"; crates/mu-tui/tests/status_column.rs:349 — "assert_eq!(rows(&mut app, "main"), [row(SIGN, "gold")]);"; crates/mu-tui/tests/status_column.rs:358 — "[row(SIGN, "a".repeat(79)), row(SIGN, "a")]"; crates/mu-tui/tests/status_column.rs:366 — "assert_eq!(rows(&mut app, "main"), [row(SIGN, "HP>")]);"; crates/mu-tui/tests/status_column.rs:373 — "assert_eq!(rows(&mut app, "main"), [row(EMPTY, "a\\u{fffd}b")]);" |  | 6 |
-| A cell of the status column maps to the start of its row | MET | crates/mu-tui/src/pane.rs:641 — "let x = if x.checked_add(1) == Some(geometry.x) {"; crates/mu-tui/src/pane.rs:650 — "let Drawn::Text { line, row } = drawn.drawn else {"; crates/mu-tui/tests/status_column.rs:386 — "assert_eq!(drag(&mut app, (0, FIRST), (last, FIRST)), copy(line));"; crates/mu-tui/tests/status_column.rs:393 — "assert_eq!(drag(&mut app, (4, FIRST), (0, FIRST)), copy("gold"));"; crates/mu-tui/tests/status_column.rs:401 — "assert_eq!(drag(&mut app, (0, row), (3, row)), copy("bcd"));"; crates/mu-tui/tests/status_column.rs:414 — "assert_eq!(effects, []);" |  | 6 |
-| The pane shows one unfinished line | MET | crates/mu-tui/src/pane.rs:198 — "if new.ends_unfinished {"; crates/mu-tui/src/pane.rs:347 — "self.unfinished = text.map(shown);"; crates/mu-tui/src/pane.rs:964 — "let y = area.y + full.height;"; crates/mu-model/src/key.rs:74 — "Self::Game \| Self::Image { .. } \| Self::Echo(Sender::Player) => true,"; crates/mu-tui/tests/app.rs:715 — "assert_eq!(rows(&mut app), ["abred"]);"; crates/mu-tui/tests/app.rs:746 — "assert_eq!(rows[1..], ["HP: 10>"]);"; crates/mu-tui/tests/pane.rs:362 — "assert_eq!(shown.iter().rfind(\|row\| !row.is_empty()).unwrap(), "hello");"; crates/mu-tui/tests/pane.rs:389 — "assert_eq!(shown[3], "Password:");" |  | 6 |
-| The search view has a status column | MET | crates/mu-tui/src/search_view.rs:1016 — ".and_then(\|found\| Status::of(found.sent, found.left_out)),"; crates/mu-tui/src/view.rs:645 — "draw_status(frame, (list.x, y), status, source_bar);"; crates/mu-tui/src/view.rs:656 — "frame.buffer_mut().set_style(whole, selected);"; crates/mu-tui/src/view.rs:311 — "view.wrap_to(area.width.saturating_sub(4), &model.caps.profile);"; crates/mu-model/src/state/search.rs:806 — "let shown: Vec<String> = parts.into_iter().map(clean).collect();"; crates/mu-model/src/state/search.rs:811 — "let places = query.and_then(\|query\| query.find(&text));"; crates/mu-tui/tests/search_view.rs:2544 — "[status_row("▎", "> look"), status_row(" ", "> look")]"; crates/mu-tui/tests/search_view.rs:2552 — "assert_eq!(status_rows(&mut app), [status_row("▎", "> ab")]);"; crates/mu-tui/tests/search_view.rs:2562 — "assert_eq!(bars, ["▎", "▎"], "{rows:?}");"; crates/mu-tui/tests/search_view.rs:2570 — "assert_eq!(status_rows(&mut app), [status_row("\\u{fffd}", "gold")]);"; crates/mu-tui/tests/search_view.rs:2580 — "assert_eq!(matched(&buffer, "gold coin")[5..], [true; 4]);"; crates/mu-tui/tests/search_view.rs:2592 — "assert!(cell.modifier.contains(Modifier::REVERSED), "{cell:?}");"; crates/mu-tui/tests/search_view.rs:2599 — "assert_eq!(status_rows(&mut app), [status_row(" ", text)]);"; crates/mu-tui/tests/search_view.rs:2609 — "status_row(" ", "replay starts")," |  | 6 |
-| Lines show their source | MET | crates/mu-model/src/convert.rs:67 — "walk(input, &SCREEN, &mut converter);"; crates/mu-model/src/text.rs:94 — "let prefix = if index == 0 { "> " } else { "  " };"; crates/mu-tui/src/window.rs:119 — "LineKind::System \| LineKind::Notice(_) \| LineKind::Echo(_) => true,"; crates/mu-tui/src/view.rs:1138 — "draw_status(frame, (column, y), status, source_bar);"; crates/mu-tui/tests/app.rs:328 — "["🔌 connect aria ****", "You say, \\"hello\\""]"; crates/mu-tui/tests/app.rs:345 — ""hi there\\u{fffd}\\u{fffd}\\u{fffd}~\\u{a0}.","; crates/mu-tui/tests/app.rs:657 — "(vec![(Color::Red, Modifier::BOLD); 3], plain(6))"; crates/mu-tui/tests/app.rs:669 — "assert_eq!(rows(&mut app), ["before", "abc"]);"; crates/mu-tui/tests/status_column.rs:298 — "assert_eq!(rows(&mut app, "main"), [row(EMPTY, "🔌 connect aria ****")]);"; crates/mu-tui/tests/status_column.rs:259 — "[row(BAR, support::system("connected"))]" |  | 6 |
-| An unfinished line shows once | MET | crates/mu-model/src/key.rs:74 — "Self::Game \| Self::Image { .. } \| Self::Echo(Sender::Player) => true,"; crates/mu-model/src/server.rs:232 — "for pane in self.panes.drop_unfinished(&owner) {"; crates/mu-model/src/server.rs:256 — "&mut self.session.at(index).style(),"; crates/mu-tui/src/pane.rs:198 — "if new.ends_unfinished {"; crates/mu-cli/tests/client.rs:530 — "assert_eq!(shown, [" hello"], "{}", client.contents());"; crates/mu-tui/tests/app.rs:707 — "assert_eq!(screen(&mut app)[19], "Name:");"; crates/mu-tui/tests/app.rs:715 — "assert_eq!(rows(&mut app), ["abred"]);"; crates/mu-tui/tests/app.rs:728 — "assert_eq!(looks(&cells_of(&mut app, "plain")), plain(5));"; crates/mu-tui/tests/app.rs:782 — "assert_eq!(rows[rows.len() - 2..], [notice.as_str(), "HP: 10>"]);"; crates/mu-tui/tests/app.rs:798 — "assert!(!rows.iter().any(\|row\| row == "HP: 10>"), "{rows:?}");"; crates/mu-tui/tests/app.rs:806 — "assert_eq!(rows(&mut app), ["a", "next"]);"; crates/mu-tui/tests/pane.rs:389 — "assert_eq!(shown[3], "Password:");" |  | 6 |
-| The client measures character widths at startup | MET | crates/mu-tui/src/probe.rs:61 — "let mut out = String::from("\\x1b[?2027$p\\x1b[?2027h\\x1b[H");"; crates/mu-tui/src/probe.rs:70 — "out.push_str("\\x1b[c");"; crates/mu-tui/src/probe.rs:501 — "outcome.profile = Profile::learn(&measured);"; crates/mu-tui/src/view.rs:1132 — "x: area.x.saturating_add(1),"; crates/mu-cli/tests/client.rs:429 — "x_at(&client, 9).await;"; crates/mu-cli/tests/client.rs:439 — "x_at(&client, 3).await;"; crates/mu-cli/tests/client.rs:471 — "editor_rows(rows, 1) == ["z"]" |  | 6 |
+| The field game-blink sets the blink of game text | MET | crates/mu-config/src/layer.rs:368 — "game_blink: Some(false),"; crates/mu-server/src/store.rs:878 — "game_blink: merged.game_blink.unwrap_or_default(),"; crates/mu-model/src/configure.rs:42 — "self.game_blink = reply.game_blink;"; crates/mu-model/src/convert.rs:32 — "slow_blink: self.blink && self.style.slow_blink,"; crates/mu-cli/tests/config_store.rs:1084 — "assert!(has_line(&output, "game-blink = false # default"));"; crates/mu-cli/tests/config_store.rs:1093 — "let of_the_device = "game-blink = false # clients/devices/laptop.toml";"; crates/mu-cli/tests/config_store.rs:1106 — "&["clients/global.toml", "game-blink"],"; crates/mu-tui/tests/app.rs:5078 — "assert_eq!(color_and_blink(&mut app, "alarm"), (Color::Red, false));"; crates/mu-tui/tests/app.rs:5086 — "assert_eq!(color_and_blink(&mut app, "alarm"), (Color::Red, true));"; crates/mu-tui/tests/app.rs:5100 — "assert_eq!(blink, [false, true]);"; crates/mu-model/tests/lines.rs:246 — "(styles_of(true, "\\x1b[5mx"), styles_of(true, "\\x1b[6my"))," |  | 7 |
+| The fields of a client layer | MET | crates/mu-config/src/layer.rs:113 — "#[serde(deny_unknown_fields)]"; crates/mu-config/src/layer.rs:124 — "pub game_blink: Option<bool>,"; crates/mu-server/src/store.rs:530 — "Err(error) => return State::Bad(Notice::whole(path, &error.to_string())),"; crates/mu-cli/tests/config_store.rs:1072 — "one_line_with(&show_dir(&dir).await, &["clients/global.toml", "server"]);"; crates/mu-cli/tests/config_store.rs:1078 — "one_line_with(&show_dir(&dir).await, &["clients/global.toml", "colour"]);"; crates/mu-cli/tests/config_store.rs:1117 — "for line in ["echo = \\"hide\\"", "game-blink = true"] {"; crates/mu-cli/tests/config_store.rs:1188 — "one_line_with(&show_dir(&dir).await, &["clients/global.toml:1:"]);"; crates/mu-cli/tests/config_store.rs:1204 — "one_line_with(&output, &["clients/global.toml"]);"; crates/mu-cli/tests/config_store.rs:1548 — ""layout = \\"bare\\" # clients/global.toml","; crates/mu-cli/tests/config_store.rs:1561 — "one_line_with(&show_dir(&dir).await, &["clients/global.toml", "layout"]);"; crates/mu-cli/tests/config_store.rs:1567 — "one_line_with(&show_dir(&dir).await, &["clients/global.toml", "colour"]);"; crates/mu-cli/tests/config_store.rs:1662 — ""world-layouts.\\"alpha/aria\\" = \\"bare\\" # clients/global.toml"" |  | 7 |
+| The core leaves hidden characters out of a line | MET | crates/mu-model/src/hidden.rs:33 — "if at >= flag_end => hidden.push(at),"; crates/mu-model/src/convert.rs:70 — "let clean = match clean_styled(&out) {"; crates/mu-model/src/state/search.rs:810 — "convert(&event.text, &mut TextStyle::default(), rules.blink)"; crates/mu-model/tests/hidden.rs:75 — "assert_eq!(texts, ["ab"; 9]);"; crates/mu-model/tests/hidden.rs:86 — "assert_eq!(game(&flags).text, flags);"; crates/mu-model/tests/hidden.rs:140 — "("gold", vec![red(1, 4)], true)"; crates/mu-model/tests/hidden.rs:268 — "prop_assert!(!holds_hidden(&text), "{text:?}");" |  | 7 |
+| A line says that hidden characters were left out | MET | crates/mu-model/src/text.rs:72 — "left_out: text.left_out \|\| !gone.is_empty(),"; crates/mu-model/src/state/lines.rs:175 — "left_out: text.left_out && kind == LineKind::Game,"; crates/mu-model/tests/hidden.rs:175 — "assert_eq!((line.text.as_str(), line.left_out), ("", true));"; crates/mu-model/tests/hidden.rs:169 — "assert_eq!(says, [false, false]);"; crates/mu-model/tests/hidden.rs:206 — "(LineKind::System, "connect aria ****".to_owned(), false),"; crates/mu-model/tests/pictures.rs:113 — "(LineKind::Image { event }, false)" |  | 7 |
+| A picture keeps the URL that the event names | MET | crates/mu-model/src/state/lines.rs:391 — "LineKind::Image { .. } => without_controls(text),"; crates/mu-model/src/core.rs:269 — "state.outbox.effect(Effect::AskPicture { event, url });"; crates/mu-model/tests/pictures.rs:117 — "assert_eq!(pictures_of(&rig.take().0), [(event, url.to_owned())]);" |  | 7 |
+| A prompt of only hidden characters changes nothing | MET | crates/mu-model/src/server.rs:259 — "let shown = has_visible_text(&text.text);"; crates/mu-model/src/server.rs:747 — "has_visible_text(&convert(&event.text, &mut TextStyle::default(), false).text)"; crates/mu-model/tests/hidden.rs:217 — "assert_eq!(page.unfinished, Some("HP: 10>".into()));"; crates/mu-model/tests/unseen.rs:332 — "assert!(!marks(&rig, \|rig\| rig.prompt(BRYN," |  | 7 |
+| What ends an unfinished line | MET | crates/mu-model/src/key.rs:74 — "Self::Game \| Self::Image { .. } \| Self::Echo(Sender::Player) => true,"; crates/mu-model/src/state/lines.rs:381 — "if kind.ends_unfinished() {"; crates/mu-model/src/server.rs:232 — "for pane in self.panes.drop_unfinished(&owner) {"; crates/mu-model/tests/unfinished.rs:69 — "assert_eq!(main_bottom(&rig), above_prompt("unknown command /nosuch"));"; crates/mu-model/tests/unfinished.rs:95 — "assert_eq!(main_bottom(&rig), (Some("> look".to_owned()), None));"; crates/mu-model/tests/unfinished.rs:141 — "([true, true], [true, true], [None, None])"; crates/mu-model/tests/unfinished.rs:154 — "assert_eq!(main_bottom(&rig), (Some("connected".to_owned()), None));" |  | 7 |
+| A change with lines says if it ends the unfinished line | MET | crates/mu-model/src/outbox.rs:177 — "new.ends_unfinished \|= line.kind.ends_unfinished();"; crates/mu-model/src/outbox.rs:184 — "ends_unfinished: line.kind.ends_unfinished(),"; crates/mu-model/tests/unfinished.rs:172 — "assert_eq!(ends, [(1, false)]);"; crates/mu-model/tests/unfinished.rs:184 — "assert_eq!(ends, [(2, true)]);" |  | 7 |
+| The core gives blink only with the setting | MET | crates/mu-model/src/convert.rs:32 — "slow_blink: self.blink && self.style.slow_blink,"; crates/mu-model/src/configure.rs:42 — "self.game_blink = reply.game_blink;"; crates/mu-model/tests/lines.rs:231 — "([(); 3].map(\|()\| vec![red]), Default::default())"; crates/mu-model/tests/lines.rs:247 — "([(); 3].map(\|()\| vec![slow]), [(); 3].map(\|()\| vec![rapid]))"; crates/mu-model/tests/lines.rs:263 — "[("one".to_owned(), false), ("two".to_owned(), true)]" |  | 7 |
+| A pane has no limit of styles | MET | crates/mu-model/src/state/lines.rs:35 — "struct StyleId(u32);"; crates/mu-model/src/state/lines.rs:158 — "self.style_ids = first_ids();"; crates/mu-model/src/state/lines.rs:163 — "let style = chunk.intern(&mut self.style_ids, run.style);"; crates/mu-model/src/state/lines/tests.rs:139 — "assert_eq!(ends, want);"; crates/mu-model/src/state/lines/tests.rs:151 — "assert_eq!(styles_of(&store, last as u64), want);"; crates/mu-model/src/state/lines/tests.rs:171 — "assert_eq!(colors, vec![colored(Color::Named(1)); CHUNK_LINES + 2]);"; crates/mu-model/src/state/lines/tests.rs:186 — "assert_eq!(kept_styles(&store), CHUNK_LINES + 1 + 2);" |  | 7 |
+| The newest page holds the unfinished line | MET | crates/mu-model/src/state/lines.rs:429 — "unfinished: pane.unfinished.clone().filter(\|_\| before.is_none()),"; crates/mu-model/src/state/lines.rs:381 — "if kind.ends_unfinished() {"; crates/mu-model/src/key.rs:74 — "Self::Game \| Self::Image { .. } \| Self::Echo(Sender::Player) => true,"; crates/mu-model/tests/lines.rs:152 — "(Some("HP: 10>".to_owned()), each([0]))"; crates/mu-model/tests/lines.rs:164 — "(None, vec![(1, "You rest.".to_owned())])" |  | 7 |
+| A line has a kind and no part of the theme | MET | crates/mu-model/src/state.rs:843 — "self.push_to(key, owner, LineKind::Notice(level), &text.into());"; crates/mu-model/src/server.rs:393 — "let text = convert(&event.text, &mut style, self.game_blink);"; crates/mu-model/src/convert.rs:32 — "slow_blink: self.blink && self.style.slow_blink,"; crates/mu-model/src/state/lines.rs:388 — ".then(\|\| owner.world().unwrap_or(crate::edge::CLIENT_OWNER));"; crates/mu-model/tests/lines.rs:175 — "(LineKind::Notice(Level::Warning), "unknown command /nosuch")"; crates/mu-model/tests/lines.rs:192 — "assert_eq!((line.text.as_str(), line.runs), ("ab", vec![red]));"; crates/mu-model/tests/lines.rs:231 — "([(); 3].map(\|()\| vec![red]), Default::default())"; crates/mu-model/tests/lines.rs:284 — "(Some(ARIA), "hi")"; crates/mu-model/tests/pictures.rs:113 — "(LineKind::Image { event }, false)" |  | 7 |
+| The status column has a style | MET | crates/mu-config/src/theme.rs:550 — "(Part::SourceBar, style("#c678dd", false, false)),"; crates/mu-config/src/theme.rs:186 — "Self::SourceBar => "source-bar","; crates/mu-tui/src/view.rs:1138 — "draw_status(frame, (column, y), status, source_bar);"; crates/mu-tui/src/view.rs:645 — "draw_status(frame, (list.x, y), status, source_bar);"; crates/mu-tui/src/view.rs:1153 — "cell.set_char(status.glyph()).set_style(style);"; crates/mu-cli/tests/config_store.rs:1826 — "let line = "theme.source-bar.fg = \\"#c678dd\\" # default";"; crates/mu-config/tests/theme.rs:166 — "(Part::SourceBar, style(rgb(0xc6, 0x78, 0xdd), false, false)),"; crates/mu-tui/tests/status_column.rs:444 — "[(BAR.to_owned(), color), (SIGN.to_owned(), color)]"; crates/mu-tui/tests/status_column.rs:458 — "assert_eq!((cell.symbol(), cell.fg), (BAR, Color::Green));"; crates/mu-tui/tests/status_column.rs:468 — "(Color::Reset, Color::Red)" |  | 7 |
+| Each output pane has a status column | MET | crates/mu-tui/src/view.rs:1132 — "x: area.x.saturating_add(1),"; crates/mu-tui/src/view.rs:1153 — "cell.set_char(status.glyph()).set_style(style);"; crates/mu-tui/tests/status_column.rs:158 — "[row(EMPTY, "a".repeat(79)), row(EMPTY, "a")]"; crates/mu-tui/tests/status_column.rs:174 — "assert_eq!(rows(&mut app, "side"), [row(EMPTY, "two")]);"; crates/mu-tui/tests/status_column.rs:192 — "[row(BAR, support::warning("unknown command /nosuch"))]"; crates/mu-tui/tests/status_column.rs:235 — "assert_eq!(placeholders, [1, 2]);"; crates/mu-tui/tests/status_column.rs:521 — "prop_assert!(*cell == empty \|\| *cell == sign, "{y}: {cell:?} for {text:?}");" |  | 7 |
+| The source bar marks each line that the game did not send | MET | crates/mu-tui/src/window.rs:119 — "LineKind::System \| LineKind::Notice(_) \| LineKind::Echo(_) => true,"; crates/mu-tui/src/window.rs:120 — "LineKind::Game \| LineKind::Image { .. } => false,"; crates/mu-tui/src/pane.rs:740 — "status: Status::of(false, text.left_out),"; crates/mu-tui/tests/status_column.rs:259 — "[row(BAR, support::system("connected"))]"; crates/mu-tui/tests/status_column.rs:273 — "row(BAR, &command[79..]),"; crates/mu-tui/tests/status_column.rs:290 — "[row(BAR, "> look"), row(BAR, "> @@")]"; crates/mu-tui/tests/status_column.rs:298 — "assert_eq!(rows(&mut app, "main"), [row(EMPTY, "🔌 connect aria ****")]);"; crates/mu-tui/tests/status_column.rs:305 — "assert_eq!(rows(&mut app, "main"), [row(EMPTY, "> look")]);"; crates/mu-tui/tests/status_column.rs:312 — "assert_eq!(rows(&mut app, "main"), [row(EMPTY, "▎🔌 connected")]);"; crates/mu-tui/tests/status_column.rs:319 — "assert_eq!(rows(&mut app, "main"), [row(EMPTY, "HP: 10>")]);"; crates/mu-tui/tests/status_column.rs:338 — "row(EMPTY, "alpha/aria: hello")," |  | 7 |
+| A sign marks a line with a hidden character | MET | crates/mu-tui/src/window.rs:122 — "let status = Status::of(added, line.left_out);"; crates/mu-tui/src/pane.rs:336 — "Drawn::Unfinished => unfinished,"; crates/mu-model/src/state/lines.rs:175 — "left_out: text.left_out && kind == LineKind::Game,"; crates/mu-tui/tests/status_column.rs:349 — "assert_eq!(rows(&mut app, "main"), [row(SIGN, "gold")]);"; crates/mu-tui/tests/status_column.rs:358 — "[row(SIGN, "a".repeat(79)), row(SIGN, "a")]"; crates/mu-tui/tests/status_column.rs:366 — "assert_eq!(rows(&mut app, "main"), [row(SIGN, "HP>")]);"; crates/mu-tui/tests/status_column.rs:373 — "assert_eq!(rows(&mut app, "main"), [row(EMPTY, "a\\u{fffd}b")]);" |  | 7 |
+| A cell of the status column maps to the start of its row | MET | crates/mu-tui/src/pane.rs:641 — "let x = if x.checked_add(1) == Some(geometry.x) {"; crates/mu-tui/src/pane.rs:650 — "let Drawn::Text { line, row } = drawn.drawn else {"; crates/mu-tui/tests/status_column.rs:386 — "assert_eq!(drag(&mut app, (0, FIRST), (last, FIRST)), copy(line));"; crates/mu-tui/tests/status_column.rs:393 — "assert_eq!(drag(&mut app, (4, FIRST), (0, FIRST)), copy("gold"));"; crates/mu-tui/tests/status_column.rs:401 — "assert_eq!(drag(&mut app, (0, row), (3, row)), copy("bcd"));"; crates/mu-tui/tests/status_column.rs:414 — "assert_eq!(effects, []);" |  | 7 |
+| The pane shows one unfinished line | MET | crates/mu-tui/src/pane.rs:198 — "if new.ends_unfinished {"; crates/mu-tui/src/pane.rs:221 — "if line.kind.ends_unfinished() {"; crates/mu-model/src/key.rs:75 — "Self::System \| Self::Notice(_) \| Self::Echo(Sender::System) => false,"; crates/mu-tui/tests/pane.rs:363 — "assert!(!shown.iter().any(\|row\| row == "hel"), "{shown:?}");"; crates/mu-tui/tests/pane.rs:389 — "assert_eq!(shown[3], "Password:");"; crates/mu-tui/tests/app.rs:746 — "assert_eq!(rows[1..], ["HP: 10>"]);"; crates/mu-tui/tests/app.rs:771 — "assert_eq!(rows[rows.len() - 2..], ["> @@", "HP: 10>"]);" |  | 7 |
+| The search view has a status column | MET | crates/mu-tui/src/view.rs:645 — "draw_status(frame, (list.x, y), status, source_bar);"; crates/mu-tui/src/view.rs:656 — "frame.buffer_mut().set_style(whole, selected);"; crates/mu-tui/src/view.rs:311 — "view.wrap_to(area.width.saturating_sub(4), &model.caps.profile);"; crates/mu-tui/src/search_view.rs:1016 — ".and_then(\|found\| Status::of(found.sent, found.left_out)),"; crates/mu-model/src/state/search.rs:807 — "let shown: Vec<String> = parts.into_iter().map(\|part\| clean(&plain(part))).collect();"; crates/mu-model/src/state/search.rs:812 — "let places = query.and_then(\|query\| query.find(&text));"; crates/mu-tui/tests/search_view.rs:2544 — "[status_row("▎", "> look"), status_row(" ", "> look")]"; crates/mu-tui/tests/search_view.rs:2552 — "assert_eq!(status_rows(&mut app), [status_row("▎", "> ab")]);"; crates/mu-tui/tests/search_view.rs:2562 — "assert_eq!(bars, ["▎", "▎"], "{rows:?}");"; crates/mu-tui/tests/search_view.rs:2570 — "assert_eq!(status_rows(&mut app), [status_row("\\u{fffd}", "gold")]);"; crates/mu-tui/tests/search_view.rs:2580 — "assert_eq!(matched(&buffer, "gold coin")[5..], [true; 4]);"; crates/mu-tui/tests/search_view.rs:2592 — "assert!(cell.modifier.contains(Modifier::REVERSED), "{cell:?}");"; crates/mu-tui/tests/search_view.rs:2599 — "assert_eq!(status_rows(&mut app), [status_row(" ", text)]);"; crates/mu-tui/tests/search_view.rs:2611 — "status_row(" ", "replay ends")," |  | 7 |
+| Lines show their source | MET | crates/mu-tui/src/window.rs:119 — "LineKind::System \| LineKind::Notice(_) \| LineKind::Echo(_) => true,"; crates/mu-tui/src/view.rs:1138 — "draw_status(frame, (column, y), status, source_bar);"; crates/mu-model/src/convert.rs:67 — "walk(input, &SCREEN, &mut converter);"; crates/mu-model/src/text.rs:94 — "let prefix = if index == 0 { "> " } else { "  " };"; crates/mu-tui/tests/app.rs:325 — "assert_eq!(sent_rows(&mut app), ["> hello"]);"; crates/mu-tui/tests/app.rs:345 — ""hi there\\u{fffd}\\u{fffd}\\u{fffd}~\\u{a0}.","; crates/mu-tui/tests/app.rs:657 — "(vec![(Color::Red, Modifier::BOLD); 3], plain(6))"; crates/mu-tui/tests/app.rs:669 — "assert_eq!(rows(&mut app), ["before", "abc"]);"; crates/mu-tui/tests/status_column.rs:298 — "assert_eq!(rows(&mut app, "main"), [row(EMPTY, "🔌 connect aria ****")]);"; crates/mu-tui/tests/status_column.rs:259 — "[row(BAR, support::system("connected"))]" |  | 7 |
+| An unfinished line shows once | MET | crates/mu-tui/src/pane.rs:198 — "if new.ends_unfinished {"; crates/mu-model/src/key.rs:74 — "Self::Game \| Self::Image { .. } \| Self::Echo(Sender::Player) => true,"; crates/mu-model/src/server.rs:232 — "for pane in self.panes.drop_unfinished(&owner) {"; crates/mu-model/src/server.rs:256 — "&mut self.session.at(index).style(),"; crates/mu-cli/tests/client.rs:530 — "assert_eq!(shown, [" hello"], "{}", client.contents());"; crates/mu-tui/tests/app.rs:707 — "assert_eq!(screen(&mut app)[19], "Name:");"; crates/mu-tui/tests/app.rs:715 — "assert_eq!(rows(&mut app), ["abred"]);"; crates/mu-tui/tests/app.rs:728 — "assert_eq!(looks(&cells_of(&mut app, "plain")), plain(5));"; crates/mu-tui/tests/app.rs:806 — "assert_eq!(rows(&mut app), ["a", "next"]);"; crates/mu-tui/tests/app.rs:782 — "assert_eq!(rows[rows.len() - 2..], [notice.as_str(), "HP: 10>"]);"; crates/mu-tui/tests/app.rs:798 — "assert!(!rows.iter().any(\|row\| row == "HP: 10>"), "{rows:?}");" |  | 7 |
+| The client measures character widths at startup | MET | crates/mu-tui/src/run.rs:123 — ".and_then(\|()\| probe::run(terminal.backend_mut(), probe::WAIT));"; crates/mu-tui/src/probe.rs:61 — "let mut out = String::from("\\x1b[?2027$p\\x1b[?2027h\\x1b[H");"; crates/mu-tui/src/probe.rs:501 — "outcome.profile = Profile::learn(&measured);"; crates/mu-tui/src/view.rs:1132 — "x: area.x.saturating_add(1),"; crates/mu-cli/tests/client.rs:429 — "x_at(&client, 9).await;"; crates/mu-cli/tests/client.rs:439 — "x_at(&client, 3).await;"; crates/mu-cli/tests/client.rs:471 — "editor_rows(rows, 1) == ["z"]" |  | 7 |
 
 ## Coverage matrix
 
 | scenario | covered by | status | verified | added |
 |---|---|---|---|---|
-| The default with its source | crates/mu-cli/tests/config_store.rs: the_default_of_game_blink | covered | pass | 6 |
-| No blink by default | crates/mu-tui/tests/app.rs: game_text_does_not_blink | covered | pass | 6 |
-| Blink on | crates/mu-tui/tests/app.rs: game_text_blinks_with_the_setting | covered | pass | 6 |
-| A reload | crates/mu-tui/tests/app.rs: a_reload_of_game_blink_acts_on_new_lines | covered | pass | 6 |
-| A device sets the field | crates/mu-cli/tests/config_store.rs: a_device_sets_game_blink | covered | pass | 6 |
-| A bad value | crates/mu-cli/tests/config_store.rs: a_bad_game_blink_value | covered | pass | 6 |
-| A server table | crates/mu-cli/tests/config_store.rs: a_server_table | covered | pass | 6 |
-| An unknown field | crates/mu-cli/tests/config_store.rs: an_unknown_field | covered | pass | 6 |
-| Not TOML | crates/mu-cli/tests/config_store.rs: not_toml | covered | pass | 6 |
-| A file that cannot be read | crates/mu-cli/tests/config_store.rs: a_file_that_cannot_be_read | covered | pass | 6 |
-| The three new fields | crates/mu-cli/tests/config_store.rs: the_three_new_fields | covered | pass | 6 |
-| A layout table | crates/mu-cli/tests/config_store.rs: a_layout_table | covered | pass | 6 |
-| An unknown field of tabs | crates/mu-cli/tests/config_store.rs: an_unknown_field_of_tabs | covered | pass | 6 |
-| A world layouts table | crates/mu-cli/tests/config_store.rs: a_world_layouts_table | covered | pass | 6 |
-| A character that turns the order around | crates/mu-model/tests/hidden.rs: a_direction_character_goes | covered | pass | 6 |
-| Each direction character | crates/mu-model/tests/hidden.rs: each_direction_character_goes | covered | pass | 6 |
-| Hidden tag characters | crates/mu-model/tests/hidden.rs: hidden_tags_go | covered | pass | 6 |
-| The three flags | crates/mu-model/tests/hidden.rs: the_three_flags_stay | covered | pass | 6 |
-| A flag that is not one of the three | crates/mu-model/tests/hidden.rs: another_flag_loses_its_tags | covered | pass | 6 |
-| A hidden character inside a flag | crates/mu-model/tests/hidden.rs: a_hidden_character_inside_a_flag | covered | pass | 6 |
-| Characters that stay | crates/mu-model/tests/hidden.rs: the_other_format_characters_stay | covered | pass | 6 |
-| The style after a hidden character | crates/mu-model/tests/hidden.rs: the_style_after_a_hidden_character | covered | pass | 6 |
-| A prompt | crates/mu-model/tests/hidden.rs: a_prompt_with_a_hidden_character | covered | pass | 6 |
-| A line of a search | crates/mu-model/tests/hidden.rs: a_line_of_a_search | covered | pass | 6 |
-| A quote | crates/mu-model/tests/hidden.rs: a_quote_of_the_line | covered | pass | 6 |
-| A line with a hidden character | crates/mu-model/tests/hidden.rs: the_line_says_that_a_character_was_left_out | covered | pass | 6 |
-| A line with none | crates/mu-model/tests/hidden.rs: a_line_with_none_says_no | covered | pass | 6 |
-| A line of only hidden characters | crates/mu-model/tests/hidden.rs: a_line_of_only_hidden_characters | covered | pass | 6 |
-| A sent line | crates/mu-model/tests/hidden.rs: a_sent_line_says_no | covered | pass | 6 |
-| A notice and a line of the system | crates/mu-model/tests/hidden.rs: a_notice_and_a_line_of_the_system_say_no | covered | pass | 6 |
-| A line of a picture | crates/mu-model/tests/pictures.rs: a_url_with_a_hidden_character | covered | pass | 6 |
-| A URL with a hidden character | crates/mu-model/tests/pictures.rs: a_url_with_a_hidden_character | covered | pass | 6 |
-| A pane with a prompt | crates/mu-model/tests/hidden.rs: a_prompt_of_only_hidden_characters_keeps_the_unfinished_line | covered | pass | 6 |
-| No unseen mark | crates/mu-model/tests/unseen.rs: a_prompt_of_only_hidden_characters_does_not_mark | covered | pass | 6 |
-| A notice | crates/mu-model/tests/unfinished.rs: a_notice_keeps_it | covered | pass | 6 |
-| A line of the system | crates/mu-model/tests/unfinished.rs: a_line_of_the_system_keeps_it | covered | pass | 6 |
-| An anti-idle line | crates/mu-model/tests/unfinished.rs: an_anti_idle_line_keeps_it | covered | pass | 6 |
-| The echo in the same pane | crates/mu-model/tests/unfinished.rs: the_echo_in_the_same_pane_ends_it | covered | pass | 6 |
-| The echo in another pane | crates/mu-model/tests/unfinished.rs: the_echo_in_another_pane_keeps_it | covered | pass | 6 |
-| A line of a script | crates/mu-model/tests/unfinished.rs: a_line_of_a_script_ends_it | covered | pass | 6 |
-| A disconnect | crates/mu-model/tests/unfinished.rs: a_disconnect_ends_it_in_each_pane | covered | pass | 6 |
-| A connect | crates/mu-model/tests/unfinished.rs: a_connect_ends_it | covered | pass | 6 |
-| Another world disconnects | crates/mu-model/tests/unfinished.rs: a_disconnect_of_another_world_keeps_it | covered | pass | 6 |
-| Only a notice | crates/mu-model/tests/unfinished.rs: a_change_with_only_a_notice | covered | pass | 6 |
-| A line of the game and a line of the system in one change | crates/mu-model/tests/unfinished.rs: a_change_with_a_game_line_and_a_line_of_the_system | covered | pass | 6 |
-| Blink is off | crates/mu-model/tests/lines.rs: blink_is_off | covered | pass | 6 |
-| Blink is on | crates/mu-model/tests/lines.rs: blink_is_on | covered | pass | 6 |
-| A change between two lines | crates/mu-model/tests/lines.rs: a_change_of_blink_between_two_lines | covered | pass | 6 |
-| More than 65536 styles | crates/mu-model/src/state/lines/tests.rs: more_than_65536_styles | covered | pass | 6 |
-| More than 65536 styles in a few lines | crates/mu-model/src/state/lines/tests.rs: more_than_65536_styles_in_one_chunk | covered | pass | 6 |
-| The same style in lines that follow each other | crates/mu-model/src/state/lines/tests.rs: the_first_line_of_a_chunk_has_its_styles | covered | pass | 6 |
-| The first line after a reset | crates/mu-model/src/state/lines/tests.rs: the_first_line_of_a_chunk_has_its_styles | covered | pass | 6 |
-| The same style in many lines | crates/mu-model/src/state/lines/tests.rs: the_styles_of_a_line_stay_after_a_freed_chunk | covered | pass | 6 |
-| A prompt | crates/mu-model/tests/lines.rs: a_prompt_is_the_unfinished_line | covered | pass | 6 |
-| The line after a prompt | crates/mu-model/tests/lines.rs: the_next_line_removes_the_prompt | covered | pass | 6 |
-| A notice | crates/mu-model/tests/lines.rs: a_notice_has_its_kind | covered | pass | 6 |
-| A line with a color of the game | crates/mu-model/tests/lines.rs: a_game_color_is_a_run | covered | pass | 6 |
-| A pane of all worlds | crates/mu-model/tests/lines.rs: a_line_names_its_owner | covered | pass | 6 |
-| The part shows with its source | crates/mu-cli/tests/config_store.rs: the_source_bar_shows_with_its_source | covered | pass | 6 |
-| The built-in color | crates/mu-tui/tests/status_column.rs: the_built_in_color | covered | pass | 6 |
-| A layer sets the part | crates/mu-tui/tests/status_column.rs: a_layer_sets_the_source_bar | covered | pass | 6 |
-| A game line with a background color | crates/mu-tui/tests/status_column.rs: a_game_background_stays_out | covered | pass | 6 |
-| One column less | crates/mu-tui/tests/status_column.rs: a_line_of_80_letters_takes_two_rows | covered | pass | 6 |
-| Two panes next to each other | crates/mu-tui/tests/status_column.rs: two_panes_next_to_each_other | covered | pass | 6 |
-| A terminal with wide glyphs | crates/mu-tui/tests/status_column.rs: the_bar_with_wide_ambiguous_characters | covered | pass | 6 |
-| A picture | crates/mu-tui/tests/status_column.rs: a_picture_starts_in_the_second_column | covered | pass | 6 |
-| A line of the system | crates/mu-tui/tests/status_column.rs: a_system_line_has_the_bar | covered | pass | 6 |
-| A notice that wraps | crates/mu-tui/tests/status_column.rs: each_row_of_a_notice_has_the_bar | covered | pass | 6 |
-| An echo and an anti-idle line | crates/mu-tui/tests/status_column.rs: an_echo_and_an_anti_idle_line_have_the_bar | covered | pass | 6 |
-| A game copies a line of the system | crates/mu-tui/tests/status_column.rs: a_game_copies_a_system_line | covered | pass | 6 |
-| A game copies an echo | crates/mu-tui/tests/status_column.rs: a_game_copies_an_echo | covered | pass | 6 |
-| A game draws the bar | crates/mu-tui/tests/status_column.rs: a_game_draws_the_bar | covered | pass | 6 |
-| A prompt | crates/mu-tui/tests/status_column.rs: a_prompt_has_no_bar | covered | pass | 6 |
-| A pane of all worlds | crates/mu-tui/tests/status_column.rs: a_pane_of_all_worlds | covered | pass | 6 |
-| A line of the game | crates/mu-tui/tests/status_column.rs: a_hidden_character_gives_the_sign | covered | pass | 6 |
-| A line that wraps | crates/mu-tui/tests/status_column.rs: each_row_of_the_line_has_the_sign | covered | pass | 6 |
-| A prompt with a hidden character | crates/mu-tui/tests/status_column.rs: a_prompt_with_a_hidden_character_has_the_sign | covered | pass | 6 |
-| A control character | crates/mu-tui/tests/status_column.rs: a_control_character_gives_no_sign | covered | pass | 6 |
-| A drag from the status column | crates/mu-tui/tests/status_column.rs: a_drag_from_the_column | covered | pass | 6 |
-| A drag to the status column | crates/mu-tui/tests/status_column.rs: a_drag_to_the_column | covered | pass | 6 |
-| The second row of a line | crates/mu-tui/tests/status_column.rs: a_drag_from_the_column_of_the_second_row | covered | pass | 6 |
-| The status column of a prompt | crates/mu-tui/tests/status_column.rs: a_press_on_the_column_of_a_prompt | covered | pass | 6 |
-| Replaced by the finished line | crates/mu-tui/tests/app.rs: read_ends_inside_an_escape | covered | pass | 6 |
-| Replaced by a new unfinished line | crates/mu-tui/tests/pane.rs: unfinished_line_replaced_by_unfinished_line | covered | pass | 6 |
-| A line that does not end it | crates/mu-tui/tests/app.rs: a_login_while_a_prompt_shows | covered | pass | 6 |
-| A sent line and a copy of it | crates/mu-tui/tests/search_view.rs: a_sent_line_and_a_copy_of_it | covered | pass | 6 |
-| A sent line with a color code | crates/mu-tui/tests/search_view.rs: a_sent_line_with_a_color_code | covered | pass | 6 |
-| A sent line of two rows | crates/mu-tui/tests/search_view.rs: a_sent_line_of_two_rows_has_the_bar | covered | pass | 6 |
-| A line with a hidden character | crates/mu-tui/tests/search_view.rs: a_line_with_a_hidden_character_has_the_sign | covered | pass | 6 |
-| The matched characters of a line with a hidden character | crates/mu-tui/tests/search_view.rs: the_matches_of_a_line_with_a_hidden_character | covered | pass | 6 |
-| A selected sent line | crates/mu-tui/tests/search_view.rs: a_selected_sent_line_keeps_the_bar | covered | pass | 6 |
-| The width of the lines | crates/mu-tui/tests/search_view.rs: a_line_of_76_letters_takes_one_row | covered | pass | 6 |
-| The header and the footer of a quote | crates/mu-tui/tests/search_view.rs: the_header_and_the_footer_have_no_bar | covered | pass | 6 |
-| Prefixes | crates/mu-tui/tests/app.rs: line_prefixes | covered | pass | 6 |
-| Control characters | crates/mu-tui/tests/app.rs: control_characters_are_replaced | covered | pass | 6 |
-| Colors | crates/mu-tui/tests/app.rs: colors | covered | pass | 6 |
-| Other escape sequences | crates/mu-tui/tests/app.rs: other_escape_sequences | covered | pass | 6 |
-| A line of the game that copies a system line | crates/mu-tui/tests/status_column.rs: a_game_copies_a_system_line | covered | pass | 6 |
-| A line in two reads | crates/mu-cli/tests/client.rs: line_in_two_reads | covered | pass | 6 |
-| A prompt with no line end | crates/mu-tui/tests/app.rs: prompt_with_no_line_end | covered | pass | 6 |
-| A read that ends inside an escape sequence | crates/mu-tui/tests/app.rs: read_ends_inside_an_escape | covered | pass | 6 |
-| A prompt does not carry its style | crates/mu-tui/tests/app.rs: prompt_does_not_carry_its_style | covered | pass | 6 |
-| An open OSC | crates/mu-tui/tests/app.rs: open_osc | covered | pass | 6 |
-| A notice while a prompt shows | crates/mu-tui/tests/app.rs: a_notice_while_a_prompt_shows | covered | pass | 6 |
-| A disconnect while a prompt shows | crates/mu-tui/tests/app.rs: a_disconnect_while_a_prompt_shows | covered | pass | 6 |
-| A terminal that adds code point widths | crates/mu-cli/tests/client.rs: probe_adds_code_point_widths | covered | pass | 6 |
-| A terminal that does not answer | crates/mu-cli/tests/client.rs: probe_with_no_answer | covered | pass | 6 |
-| A late answer | crates/mu-cli/tests/client.rs: late_answer | covered | pass | 6 |
+| The default with its source | crates/mu-cli/tests/config_store.rs: the_default_of_game_blink | covered | pass | 7 |
+| No blink by default | crates/mu-tui/tests/app.rs: game_text_does_not_blink | covered | pass | 7 |
+| Blink on | crates/mu-tui/tests/app.rs: game_text_blinks_with_the_setting | covered | pass | 7 |
+| A reload | crates/mu-tui/tests/app.rs: a_reload_of_game_blink_acts_on_new_lines | covered | pass | 7 |
+| A device sets the field | crates/mu-cli/tests/config_store.rs: a_device_sets_game_blink | covered | pass | 7 |
+| A bad value | crates/mu-cli/tests/config_store.rs: a_bad_game_blink_value | covered | pass | 7 |
+| A server table | crates/mu-cli/tests/config_store.rs: a_server_table | covered | pass | 7 |
+| An unknown field | crates/mu-cli/tests/config_store.rs: an_unknown_field | covered | pass | 7 |
+| Not TOML | crates/mu-cli/tests/config_store.rs: not_toml | covered | pass | 7 |
+| A file that cannot be read | crates/mu-cli/tests/config_store.rs: a_file_that_cannot_be_read | covered | pass | 7 |
+| The three new fields | crates/mu-cli/tests/config_store.rs: the_three_new_fields | covered | pass | 7 |
+| A layout table | crates/mu-cli/tests/config_store.rs: a_layout_table | covered | pass | 7 |
+| An unknown field of tabs | crates/mu-cli/tests/config_store.rs: an_unknown_field_of_tabs | covered | pass | 7 |
+| A world layouts table | crates/mu-cli/tests/config_store.rs: a_world_layouts_table | covered | pass | 7 |
+| A character that turns the order around | crates/mu-model/tests/hidden.rs: a_direction_character_goes | covered | pass | 7 |
+| Each direction character | crates/mu-model/tests/hidden.rs: each_direction_character_goes | covered | pass | 7 |
+| Hidden tag characters | crates/mu-model/tests/hidden.rs: hidden_tags_go | covered | pass | 7 |
+| The three flags | crates/mu-model/tests/hidden.rs: the_three_flags_stay | covered | pass | 7 |
+| A flag that is not one of the three | crates/mu-model/tests/hidden.rs: another_flag_loses_its_tags | covered | pass | 7 |
+| A hidden character inside a flag | crates/mu-model/tests/hidden.rs: a_hidden_character_inside_a_flag | covered | pass | 7 |
+| Characters that stay | crates/mu-model/tests/hidden.rs: the_other_format_characters_stay | covered | pass | 7 |
+| The style after a hidden character | crates/mu-model/tests/hidden.rs: the_style_after_a_hidden_character | covered | pass | 7 |
+| A prompt | crates/mu-model/tests/hidden.rs: a_prompt_with_a_hidden_character | covered | pass | 7 |
+| A line of a search | crates/mu-model/tests/hidden.rs: a_line_of_a_search | covered | pass | 7 |
+| A quote | crates/mu-model/tests/hidden.rs: a_quote_of_the_line | covered | pass | 7 |
+| A line with a hidden character | crates/mu-model/tests/hidden.rs: the_line_says_that_a_character_was_left_out | covered | pass | 7 |
+| A line with none | crates/mu-model/tests/hidden.rs: a_line_with_none_says_no | covered | pass | 7 |
+| A line of only hidden characters | crates/mu-model/tests/hidden.rs: a_line_of_only_hidden_characters | covered | pass | 7 |
+| A sent line | crates/mu-model/tests/hidden.rs: a_sent_line_says_no | covered | pass | 7 |
+| A notice and a line of the system | crates/mu-model/tests/hidden.rs: a_notice_and_a_line_of_the_system_say_no | covered | pass | 7 |
+| A line of a picture | crates/mu-model/tests/pictures.rs: a_url_with_a_hidden_character | covered | pass | 7 |
+| A URL with a hidden character | crates/mu-model/tests/pictures.rs: a_url_with_a_hidden_character | covered | pass | 7 |
+| A pane with a prompt | crates/mu-model/tests/hidden.rs: a_prompt_of_only_hidden_characters_keeps_the_unfinished_line | covered | pass | 7 |
+| No unseen mark | crates/mu-model/tests/unseen.rs: a_prompt_of_only_hidden_characters_does_not_mark | covered | pass | 7 |
+| A notice | crates/mu-model/tests/unfinished.rs: a_notice_keeps_it | covered | pass | 7 |
+| A line of the system | crates/mu-model/tests/unfinished.rs: a_line_of_the_system_keeps_it | covered | pass | 7 |
+| An anti-idle line | crates/mu-model/tests/unfinished.rs: an_anti_idle_line_keeps_it | covered | pass | 7 |
+| The echo in the same pane | crates/mu-model/tests/unfinished.rs: the_echo_in_the_same_pane_ends_it | covered | pass | 7 |
+| The echo in another pane | crates/mu-model/tests/unfinished.rs: the_echo_in_another_pane_keeps_it | covered | pass | 7 |
+| A line of a script | crates/mu-model/tests/unfinished.rs: a_line_of_a_script_ends_it | covered | pass | 7 |
+| A disconnect | crates/mu-model/tests/unfinished.rs: a_disconnect_ends_it_in_each_pane | covered | pass | 7 |
+| A connect | crates/mu-model/tests/unfinished.rs: a_connect_ends_it | covered | pass | 7 |
+| Another world disconnects | crates/mu-model/tests/unfinished.rs: a_disconnect_of_another_world_keeps_it | covered | pass | 7 |
+| Only a notice | crates/mu-model/tests/unfinished.rs: a_change_with_only_a_notice | covered | pass | 7 |
+| A line of the game and a line of the system in one change | crates/mu-model/tests/unfinished.rs: a_change_with_a_game_line_and_a_line_of_the_system | covered | pass | 7 |
+| Blink is off | crates/mu-model/tests/lines.rs: blink_is_off | covered | pass | 7 |
+| Blink is on | crates/mu-model/tests/lines.rs: blink_is_on | covered | pass | 7 |
+| A change between two lines | crates/mu-model/tests/lines.rs: a_change_of_blink_between_two_lines | covered | pass | 7 |
+| More than 65536 styles | crates/mu-model/src/state/lines/tests.rs: more_than_65536_styles | covered | pass | 7 |
+| More than 65536 styles in a few lines | crates/mu-model/src/state/lines/tests.rs: more_than_65536_styles_in_one_chunk | covered | pass | 7 |
+| The same style in lines that follow each other | crates/mu-model/src/state/lines/tests.rs: the_first_line_of_a_chunk_has_its_styles | covered | pass | 7 |
+| The first line after a reset | crates/mu-model/src/state/lines/tests.rs: the_first_line_of_a_chunk_has_its_styles | covered | pass | 7 |
+| The same style in many lines | crates/mu-model/src/state/lines/tests.rs: the_styles_of_a_line_stay_after_a_freed_chunk | covered | pass | 7 |
+| A prompt | crates/mu-model/tests/lines.rs: a_prompt_is_the_unfinished_line | covered | pass | 7 |
+| The line after a prompt | crates/mu-model/tests/lines.rs: the_next_line_removes_the_prompt | covered | pass | 7 |
+| A notice | crates/mu-model/tests/lines.rs: a_notice_has_its_kind | covered | pass | 7 |
+| A line with a color of the game | crates/mu-model/tests/lines.rs: a_game_color_is_a_run | covered | pass | 7 |
+| A pane of all worlds | crates/mu-model/tests/lines.rs: a_line_names_its_owner | covered | pass | 7 |
+| The part shows with its source | crates/mu-cli/tests/config_store.rs: the_source_bar_shows_with_its_source | covered | pass | 7 |
+| The built-in color | crates/mu-tui/tests/status_column.rs: the_built_in_color | covered | pass | 7 |
+| A layer sets the part | crates/mu-tui/tests/status_column.rs: a_layer_sets_the_source_bar | covered | pass | 7 |
+| A game line with a background color | crates/mu-tui/tests/status_column.rs: a_game_background_stays_out | covered | pass | 7 |
+| One column less | crates/mu-tui/tests/status_column.rs: a_line_of_80_letters_takes_two_rows | covered | pass | 7 |
+| Two panes next to each other | crates/mu-tui/tests/status_column.rs: two_panes_next_to_each_other | covered | pass | 7 |
+| A terminal with wide glyphs | crates/mu-tui/tests/status_column.rs: the_bar_with_wide_ambiguous_characters | covered | pass | 7 |
+| A picture | crates/mu-tui/tests/status_column.rs: a_picture_starts_in_the_second_column | covered | pass | 7 |
+| A line of the system | crates/mu-tui/tests/status_column.rs: a_system_line_has_the_bar | covered | pass | 7 |
+| A notice that wraps | crates/mu-tui/tests/status_column.rs: each_row_of_a_notice_has_the_bar | covered | pass | 7 |
+| An echo and an anti-idle line | crates/mu-tui/tests/status_column.rs: an_echo_and_an_anti_idle_line_have_the_bar | covered | pass | 7 |
+| A game copies a line of the system | crates/mu-tui/tests/status_column.rs: a_game_copies_a_system_line | covered | pass | 7 |
+| A game copies an echo | crates/mu-tui/tests/status_column.rs: a_game_copies_an_echo | covered | pass | 7 |
+| A game draws the bar | crates/mu-tui/tests/status_column.rs: a_game_draws_the_bar | covered | pass | 7 |
+| A prompt | crates/mu-tui/tests/status_column.rs: a_prompt_has_no_bar | covered | pass | 7 |
+| A pane of all worlds | crates/mu-tui/tests/status_column.rs: a_pane_of_all_worlds | covered | pass | 7 |
+| A line of the game | crates/mu-tui/tests/status_column.rs: a_hidden_character_gives_the_sign | covered | pass | 7 |
+| A line that wraps | crates/mu-tui/tests/status_column.rs: each_row_of_the_line_has_the_sign | covered | pass | 7 |
+| A prompt with a hidden character | crates/mu-tui/tests/status_column.rs: a_prompt_with_a_hidden_character_has_the_sign | covered | pass | 7 |
+| A control character | crates/mu-tui/tests/status_column.rs: a_control_character_gives_no_sign | covered | pass | 7 |
+| A drag from the status column | crates/mu-tui/tests/status_column.rs: a_drag_from_the_column | covered | pass | 7 |
+| A drag to the status column | crates/mu-tui/tests/status_column.rs: a_drag_to_the_column | covered | pass | 7 |
+| The second row of a line | crates/mu-tui/tests/status_column.rs: a_drag_from_the_column_of_the_second_row | covered | pass | 7 |
+| The status column of a prompt | crates/mu-tui/tests/status_column.rs: a_press_on_the_column_of_a_prompt | covered | pass | 7 |
+| Replaced by the finished line | crates/mu-tui/tests/pane.rs: unfinished_line_replaced_by_line | covered | pass | 7 |
+| Replaced by a new unfinished line | crates/mu-tui/tests/pane.rs: unfinished_line_replaced_by_unfinished_line | covered | pass | 7 |
+| A line that does not end it | crates/mu-tui/tests/app.rs: a_login_while_a_prompt_shows | covered | pass | 7 |
+| A sent line and a copy of it | crates/mu-tui/tests/search_view.rs: a_sent_line_and_a_copy_of_it | covered | pass | 7 |
+| A sent line with a color code | crates/mu-tui/tests/search_view.rs: a_sent_line_with_a_color_code | covered | pass | 7 |
+| A sent line of two rows | crates/mu-tui/tests/search_view.rs: a_sent_line_of_two_rows_has_the_bar | covered | pass | 7 |
+| A line with a hidden character | crates/mu-tui/tests/search_view.rs: a_line_with_a_hidden_character_has_the_sign | covered | pass | 7 |
+| The matched characters of a line with a hidden character | crates/mu-tui/tests/search_view.rs: the_matches_of_a_line_with_a_hidden_character | covered | pass | 7 |
+| A selected sent line | crates/mu-tui/tests/search_view.rs: a_selected_sent_line_keeps_the_bar | covered | pass | 7 |
+| The width of the lines | crates/mu-tui/tests/search_view.rs: a_line_of_76_letters_takes_one_row | covered | pass | 7 |
+| The header and the footer of a quote | crates/mu-tui/tests/search_view.rs: the_header_and_the_footer_have_no_bar | covered | pass | 7 |
+| Prefixes | crates/mu-tui/tests/app.rs: line_prefixes | covered | pass | 7 |
+| Control characters | crates/mu-tui/tests/app.rs: control_characters_are_replaced | covered | pass | 7 |
+| Colors | crates/mu-tui/tests/app.rs: colors | covered | pass | 7 |
+| Other escape sequences | crates/mu-tui/tests/app.rs: other_escape_sequences | covered | pass | 7 |
+| A line of the game that copies a system line | crates/mu-tui/tests/status_column.rs: a_game_copies_a_system_line | covered | pass | 7 |
+| A line in two reads | crates/mu-cli/tests/client.rs: line_in_two_reads | covered | pass | 7 |
+| A prompt with no line end | crates/mu-tui/tests/app.rs: prompt_with_no_line_end | covered | pass | 7 |
+| A read that ends inside an escape sequence | crates/mu-tui/tests/app.rs: read_ends_inside_an_escape | covered | pass | 7 |
+| A prompt does not carry its style | crates/mu-tui/tests/app.rs: prompt_does_not_carry_its_style | covered | pass | 7 |
+| An open OSC | crates/mu-tui/tests/app.rs: open_osc | covered | pass | 7 |
+| A notice while a prompt shows | crates/mu-tui/tests/app.rs: a_notice_while_a_prompt_shows | covered | pass | 7 |
+| A disconnect while a prompt shows | crates/mu-tui/tests/app.rs: a_disconnect_while_a_prompt_shows | covered | pass | 7 |
+| A terminal that adds code point widths | crates/mu-cli/tests/client.rs: probe_adds_code_point_widths | covered | pass | 7 |
+| A terminal that does not answer | crates/mu-cli/tests/client.rs: probe_with_no_answer | covered | pass | 7 |
+| A late answer | crates/mu-cli/tests/client.rs: late_answer | covered | pass | 7 |
 
 ### Not run
 
@@ -189,121 +190,122 @@ None.
 
 ## Verification runs
 
-- exit 0: `cargo nextest run -p mu-model --lib --locked` (round 6)
-- exit 0: `cargo nextest run -p mu-model --locked` (round 6)
-- exit 0: `cargo nextest run -p mu-config -p mu-server -p mu-cli --locked -E 'test(/game_blink|field_path|defaults|layer/)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(/blink/)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --locked` (round 6)
-- exit 0: `cargo nextest run -p mu-config -p mu-cli --locked -E 'test(/theme|source_bar|built/)'` (round 6)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked` (round 6)
-- exit 0: `ls .changes/unreleased` (round 6)
-- exit 0: `mise run check` (round 6)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=late_answer)'` (round 6)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=line_in_two_reads)'` (round 6)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=probe_adds_code_point_widths)'` (round 6)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=probe_with_no_answer)'` (round 6)
-- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=a_bad_game_blink_value)'` (round 6)
-- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=a_device_sets_game_blink)'` (round 6)
-- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=a_file_that_cannot_be_read)'` (round 6)
-- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=a_layout_table)'` (round 6)
-- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=a_server_table)'` (round 6)
-- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=a_world_layouts_table)'` (round 6)
-- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=an_unknown_field)'` (round 6)
-- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=an_unknown_field_of_tabs)'` (round 6)
-- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=not_toml)'` (round 6)
-- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=the_default_of_game_blink)'` (round 6)
-- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=the_source_bar_shows_with_its_source)'` (round 6)
-- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=the_three_new_fields)'` (round 6)
-- exit 0: `cargo nextest run -p mu-model --lib --locked -E 'test(/::more_than_65536_styles$/)'` (round 6)
-- exit 0: `cargo nextest run -p mu-model --lib --locked -E 'test(/::more_than_65536_styles_in_one_chunk$/)'` (round 6)
-- exit 0: `cargo nextest run -p mu-model --lib --locked -E 'test(/::the_first_line_of_a_chunk_has_its_styles$/)'` (round 6)
-- exit 0: `cargo nextest run -p mu-model --lib --locked -E 'test(/::the_styles_of_a_line_stay_after_a_freed_chunk$/)'` (round 6)
-- exit 0: `cargo nextest run -p mu-model --test hidden --locked -E 'test(=a_direction_character_goes)'` (round 6)
-- exit 0: `cargo nextest run -p mu-model --test hidden --locked -E 'test(=a_hidden_character_inside_a_flag)'` (round 6)
-- exit 0: `cargo nextest run -p mu-model --test hidden --locked -E 'test(=a_line_of_a_search)'` (round 6)
-- exit 0: `cargo nextest run -p mu-model --test hidden --locked -E 'test(=a_line_of_only_hidden_characters)'` (round 6)
-- exit 0: `cargo nextest run -p mu-model --test hidden --locked -E 'test(=a_line_with_none_says_no)'` (round 6)
-- exit 0: `cargo nextest run -p mu-model --test hidden --locked -E 'test(=a_notice_and_a_line_of_the_system_say_no)'` (round 6)
-- exit 0: `cargo nextest run -p mu-model --test hidden --locked -E 'test(=a_prompt_of_only_hidden_characters_keeps_the_unfinished_line)'` (round 6)
-- exit 0: `cargo nextest run -p mu-model --test hidden --locked -E 'test(=a_prompt_with_a_hidden_character)'` (round 6)
-- exit 0: `cargo nextest run -p mu-model --test hidden --locked -E 'test(=a_quote_of_the_line)'` (round 6)
-- exit 0: `cargo nextest run -p mu-model --test hidden --locked -E 'test(=a_sent_line_says_no)'` (round 6)
-- exit 0: `cargo nextest run -p mu-model --test hidden --locked -E 'test(=another_flag_loses_its_tags)'` (round 6)
-- exit 0: `cargo nextest run -p mu-model --test hidden --locked -E 'test(=each_direction_character_goes)'` (round 6)
-- exit 0: `cargo nextest run -p mu-model --test hidden --locked -E 'test(=hidden_tags_go)'` (round 6)
-- exit 0: `cargo nextest run -p mu-model --test hidden --locked -E 'test(=the_line_says_that_a_character_was_left_out)'` (round 6)
-- exit 0: `cargo nextest run -p mu-model --test hidden --locked -E 'test(=the_other_format_characters_stay)'` (round 6)
-- exit 0: `cargo nextest run -p mu-model --test hidden --locked -E 'test(=the_style_after_a_hidden_character)'` (round 6)
-- exit 0: `cargo nextest run -p mu-model --test hidden --locked -E 'test(=the_three_flags_stay)'` (round 6)
-- exit 0: `cargo nextest run -p mu-model --test lines --locked -E 'test(=a_change_of_blink_between_two_lines)'` (round 6)
-- exit 0: `cargo nextest run -p mu-model --test lines --locked -E 'test(=a_game_color_is_a_run)'` (round 6)
-- exit 0: `cargo nextest run -p mu-model --test lines --locked -E 'test(=a_line_names_its_owner)'` (round 6)
-- exit 0: `cargo nextest run -p mu-model --test lines --locked -E 'test(=a_notice_has_its_kind)'` (round 6)
-- exit 0: `cargo nextest run -p mu-model --test lines --locked -E 'test(=a_prompt_is_the_unfinished_line)'` (round 6)
-- exit 0: `cargo nextest run -p mu-model --test lines --locked -E 'test(=blink_is_off)'` (round 6)
-- exit 0: `cargo nextest run -p mu-model --test lines --locked -E 'test(=blink_is_on)'` (round 6)
-- exit 0: `cargo nextest run -p mu-model --test lines --locked -E 'test(=the_next_line_removes_the_prompt)'` (round 6)
-- exit 0: `cargo nextest run -p mu-model --test pictures --locked -E 'test(=a_url_with_a_hidden_character)'` (round 6)
-- exit 0: `cargo nextest run -p mu-model --test unfinished --locked -E 'test(=a_change_with_a_game_line_and_a_line_of_the_system)'` (round 6)
-- exit 0: `cargo nextest run -p mu-model --test unfinished --locked -E 'test(=a_change_with_only_a_notice)'` (round 6)
-- exit 0: `cargo nextest run -p mu-model --test unfinished --locked -E 'test(=a_connect_ends_it)'` (round 6)
-- exit 0: `cargo nextest run -p mu-model --test unfinished --locked -E 'test(=a_disconnect_ends_it_in_each_pane)'` (round 6)
-- exit 0: `cargo nextest run -p mu-model --test unfinished --locked -E 'test(=a_disconnect_of_another_world_keeps_it)'` (round 6)
-- exit 0: `cargo nextest run -p mu-model --test unfinished --locked -E 'test(=a_line_of_a_script_ends_it)'` (round 6)
-- exit 0: `cargo nextest run -p mu-model --test unfinished --locked -E 'test(=a_line_of_the_system_keeps_it)'` (round 6)
-- exit 0: `cargo nextest run -p mu-model --test unfinished --locked -E 'test(=a_notice_keeps_it)'` (round 6)
-- exit 0: `cargo nextest run -p mu-model --test unfinished --locked -E 'test(=an_anti_idle_line_keeps_it)'` (round 6)
-- exit 0: `cargo nextest run -p mu-model --test unfinished --locked -E 'test(=the_echo_in_another_pane_keeps_it)'` (round 6)
-- exit 0: `cargo nextest run -p mu-model --test unfinished --locked -E 'test(=the_echo_in_the_same_pane_ends_it)'` (round 6)
-- exit 0: `cargo nextest run -p mu-model --test unseen --locked -E 'test(=a_prompt_of_only_hidden_characters_does_not_mark)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_disconnect_while_a_prompt_shows)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_login_while_a_prompt_shows)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_notice_while_a_prompt_shows)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_reload_of_game_blink_acts_on_new_lines)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=colors)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=control_characters_are_replaced)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=game_text_blinks_with_the_setting)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=game_text_does_not_blink)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=line_prefixes)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=open_osc)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=other_escape_sequences)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=prompt_does_not_carry_its_style)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=prompt_with_no_line_end)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=read_ends_inside_an_escape)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test pane --locked -E 'test(=unfinished_line_replaced_by_unfinished_line)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=a_line_of_76_letters_takes_one_row)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=a_line_with_a_hidden_character_has_the_sign)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=a_selected_sent_line_keeps_the_bar)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=a_sent_line_and_a_copy_of_it)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=a_sent_line_of_two_rows_has_the_bar)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=a_sent_line_with_a_color_code)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=the_header_and_the_footer_have_no_bar)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=the_matches_of_a_line_with_a_hidden_character)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test status_column --locked -E 'test(=a_control_character_gives_no_sign)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test status_column --locked -E 'test(=a_drag_from_the_column)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test status_column --locked -E 'test(=a_drag_from_the_column_of_the_second_row)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test status_column --locked -E 'test(=a_drag_to_the_column)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test status_column --locked -E 'test(=a_game_background_stays_out)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test status_column --locked -E 'test(=a_game_copies_a_system_line)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test status_column --locked -E 'test(=a_game_copies_an_echo)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test status_column --locked -E 'test(=a_game_draws_the_bar)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test status_column --locked -E 'test(=a_hidden_character_gives_the_sign)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test status_column --locked -E 'test(=a_layer_sets_the_source_bar)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test status_column --locked -E 'test(=a_line_of_80_letters_takes_two_rows)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test status_column --locked -E 'test(=a_pane_of_all_worlds)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test status_column --locked -E 'test(=a_picture_starts_in_the_second_column)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test status_column --locked -E 'test(=a_press_on_the_column_of_a_prompt)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test status_column --locked -E 'test(=a_prompt_has_no_bar)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test status_column --locked -E 'test(=a_prompt_with_a_hidden_character_has_the_sign)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test status_column --locked -E 'test(=a_system_line_has_the_bar)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test status_column --locked -E 'test(=an_echo_and_an_anti_idle_line_have_the_bar)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test status_column --locked -E 'test(=each_row_of_a_notice_has_the_bar)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test status_column --locked -E 'test(=each_row_of_the_line_has_the_sign)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test status_column --locked -E 'test(=the_bar_with_wide_ambiguous_characters)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test status_column --locked -E 'test(=the_built_in_color)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test status_column --locked -E 'test(=two_panes_next_to_each_other)'` (round 6)
-- exit 0: `mise run docs:check` (round 6)
+- exit 0: `cargo nextest run -p mu-model --lib --locked` (round 7)
+- exit 0: `cargo nextest run -p mu-model --locked` (round 7)
+- exit 0: `cargo nextest run -p mu-config -p mu-server -p mu-cli --locked -E 'test(/game_blink|field_path|defaults|layer/)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(/blink/)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --locked` (round 7)
+- exit 0: `cargo nextest run -p mu-config -p mu-cli --locked -E 'test(/theme|source_bar|built/)'` (round 7)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked` (round 7)
+- exit 0: `ls .changes/unreleased` (round 7)
+- exit 0: `mise run check` (round 7)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=late_answer)'` (round 7)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=line_in_two_reads)'` (round 7)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=probe_adds_code_point_widths)'` (round 7)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=probe_with_no_answer)'` (round 7)
+- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=a_bad_game_blink_value)'` (round 7)
+- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=a_device_sets_game_blink)'` (round 7)
+- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=a_file_that_cannot_be_read)'` (round 7)
+- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=a_layout_table)'` (round 7)
+- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=a_server_table)'` (round 7)
+- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=a_world_layouts_table)'` (round 7)
+- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=an_unknown_field)'` (round 7)
+- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=an_unknown_field_of_tabs)'` (round 7)
+- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=not_toml)'` (round 7)
+- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=the_default_of_game_blink)'` (round 7)
+- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=the_source_bar_shows_with_its_source)'` (round 7)
+- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=the_three_new_fields)'` (round 7)
+- exit 0: `cargo nextest run -p mu-model --lib --locked -E 'test(/::more_than_65536_styles$/)'` (round 7)
+- exit 0: `cargo nextest run -p mu-model --lib --locked -E 'test(/::more_than_65536_styles_in_one_chunk$/)'` (round 7)
+- exit 0: `cargo nextest run -p mu-model --lib --locked -E 'test(/::the_first_line_of_a_chunk_has_its_styles$/)'` (round 7)
+- exit 0: `cargo nextest run -p mu-model --lib --locked -E 'test(/::the_styles_of_a_line_stay_after_a_freed_chunk$/)'` (round 7)
+- exit 0: `cargo nextest run -p mu-model --test hidden --locked -E 'test(=a_direction_character_goes)'` (round 7)
+- exit 0: `cargo nextest run -p mu-model --test hidden --locked -E 'test(=a_hidden_character_inside_a_flag)'` (round 7)
+- exit 0: `cargo nextest run -p mu-model --test hidden --locked -E 'test(=a_line_of_a_search)'` (round 7)
+- exit 0: `cargo nextest run -p mu-model --test hidden --locked -E 'test(=a_line_of_only_hidden_characters)'` (round 7)
+- exit 0: `cargo nextest run -p mu-model --test hidden --locked -E 'test(=a_line_with_none_says_no)'` (round 7)
+- exit 0: `cargo nextest run -p mu-model --test hidden --locked -E 'test(=a_notice_and_a_line_of_the_system_say_no)'` (round 7)
+- exit 0: `cargo nextest run -p mu-model --test hidden --locked -E 'test(=a_prompt_of_only_hidden_characters_keeps_the_unfinished_line)'` (round 7)
+- exit 0: `cargo nextest run -p mu-model --test hidden --locked -E 'test(=a_prompt_with_a_hidden_character)'` (round 7)
+- exit 0: `cargo nextest run -p mu-model --test hidden --locked -E 'test(=a_quote_of_the_line)'` (round 7)
+- exit 0: `cargo nextest run -p mu-model --test hidden --locked -E 'test(=a_sent_line_says_no)'` (round 7)
+- exit 0: `cargo nextest run -p mu-model --test hidden --locked -E 'test(=another_flag_loses_its_tags)'` (round 7)
+- exit 0: `cargo nextest run -p mu-model --test hidden --locked -E 'test(=each_direction_character_goes)'` (round 7)
+- exit 0: `cargo nextest run -p mu-model --test hidden --locked -E 'test(=hidden_tags_go)'` (round 7)
+- exit 0: `cargo nextest run -p mu-model --test hidden --locked -E 'test(=the_line_says_that_a_character_was_left_out)'` (round 7)
+- exit 0: `cargo nextest run -p mu-model --test hidden --locked -E 'test(=the_other_format_characters_stay)'` (round 7)
+- exit 0: `cargo nextest run -p mu-model --test hidden --locked -E 'test(=the_style_after_a_hidden_character)'` (round 7)
+- exit 0: `cargo nextest run -p mu-model --test hidden --locked -E 'test(=the_three_flags_stay)'` (round 7)
+- exit 0: `cargo nextest run -p mu-model --test lines --locked -E 'test(=a_change_of_blink_between_two_lines)'` (round 7)
+- exit 0: `cargo nextest run -p mu-model --test lines --locked -E 'test(=a_game_color_is_a_run)'` (round 7)
+- exit 0: `cargo nextest run -p mu-model --test lines --locked -E 'test(=a_line_names_its_owner)'` (round 7)
+- exit 0: `cargo nextest run -p mu-model --test lines --locked -E 'test(=a_notice_has_its_kind)'` (round 7)
+- exit 0: `cargo nextest run -p mu-model --test lines --locked -E 'test(=a_prompt_is_the_unfinished_line)'` (round 7)
+- exit 0: `cargo nextest run -p mu-model --test lines --locked -E 'test(=blink_is_off)'` (round 7)
+- exit 0: `cargo nextest run -p mu-model --test lines --locked -E 'test(=blink_is_on)'` (round 7)
+- exit 0: `cargo nextest run -p mu-model --test lines --locked -E 'test(=the_next_line_removes_the_prompt)'` (round 7)
+- exit 0: `cargo nextest run -p mu-model --test pictures --locked -E 'test(=a_url_with_a_hidden_character)'` (round 7)
+- exit 0: `cargo nextest run -p mu-model --test unfinished --locked -E 'test(=a_change_with_a_game_line_and_a_line_of_the_system)'` (round 7)
+- exit 0: `cargo nextest run -p mu-model --test unfinished --locked -E 'test(=a_change_with_only_a_notice)'` (round 7)
+- exit 0: `cargo nextest run -p mu-model --test unfinished --locked -E 'test(=a_connect_ends_it)'` (round 7)
+- exit 0: `cargo nextest run -p mu-model --test unfinished --locked -E 'test(=a_disconnect_ends_it_in_each_pane)'` (round 7)
+- exit 0: `cargo nextest run -p mu-model --test unfinished --locked -E 'test(=a_disconnect_of_another_world_keeps_it)'` (round 7)
+- exit 0: `cargo nextest run -p mu-model --test unfinished --locked -E 'test(=a_line_of_a_script_ends_it)'` (round 7)
+- exit 0: `cargo nextest run -p mu-model --test unfinished --locked -E 'test(=a_line_of_the_system_keeps_it)'` (round 7)
+- exit 0: `cargo nextest run -p mu-model --test unfinished --locked -E 'test(=a_notice_keeps_it)'` (round 7)
+- exit 0: `cargo nextest run -p mu-model --test unfinished --locked -E 'test(=an_anti_idle_line_keeps_it)'` (round 7)
+- exit 0: `cargo nextest run -p mu-model --test unfinished --locked -E 'test(=the_echo_in_another_pane_keeps_it)'` (round 7)
+- exit 0: `cargo nextest run -p mu-model --test unfinished --locked -E 'test(=the_echo_in_the_same_pane_ends_it)'` (round 7)
+- exit 0: `cargo nextest run -p mu-model --test unseen --locked -E 'test(=a_prompt_of_only_hidden_characters_does_not_mark)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_disconnect_while_a_prompt_shows)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_login_while_a_prompt_shows)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_notice_while_a_prompt_shows)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_reload_of_game_blink_acts_on_new_lines)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=colors)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=control_characters_are_replaced)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=game_text_blinks_with_the_setting)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=game_text_does_not_blink)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=line_prefixes)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=open_osc)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=other_escape_sequences)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=prompt_does_not_carry_its_style)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=prompt_with_no_line_end)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=read_ends_inside_an_escape)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test pane --locked -E 'test(=unfinished_line_replaced_by_unfinished_line)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=a_line_of_76_letters_takes_one_row)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=a_line_with_a_hidden_character_has_the_sign)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=a_selected_sent_line_keeps_the_bar)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=a_sent_line_and_a_copy_of_it)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=a_sent_line_of_two_rows_has_the_bar)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=a_sent_line_with_a_color_code)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=the_header_and_the_footer_have_no_bar)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test search_view --locked -E 'test(=the_matches_of_a_line_with_a_hidden_character)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test status_column --locked -E 'test(=a_control_character_gives_no_sign)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test status_column --locked -E 'test(=a_drag_from_the_column)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test status_column --locked -E 'test(=a_drag_from_the_column_of_the_second_row)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test status_column --locked -E 'test(=a_drag_to_the_column)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test status_column --locked -E 'test(=a_game_background_stays_out)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test status_column --locked -E 'test(=a_game_copies_a_system_line)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test status_column --locked -E 'test(=a_game_copies_an_echo)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test status_column --locked -E 'test(=a_game_draws_the_bar)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test status_column --locked -E 'test(=a_hidden_character_gives_the_sign)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test status_column --locked -E 'test(=a_layer_sets_the_source_bar)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test status_column --locked -E 'test(=a_line_of_80_letters_takes_two_rows)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test status_column --locked -E 'test(=a_pane_of_all_worlds)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test status_column --locked -E 'test(=a_picture_starts_in_the_second_column)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test status_column --locked -E 'test(=a_press_on_the_column_of_a_prompt)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test status_column --locked -E 'test(=a_prompt_has_no_bar)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test status_column --locked -E 'test(=a_prompt_with_a_hidden_character_has_the_sign)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test status_column --locked -E 'test(=a_system_line_has_the_bar)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test status_column --locked -E 'test(=an_echo_and_an_anti_idle_line_have_the_bar)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test status_column --locked -E 'test(=each_row_of_a_notice_has_the_bar)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test status_column --locked -E 'test(=each_row_of_the_line_has_the_sign)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test status_column --locked -E 'test(=the_bar_with_wide_ambiguous_characters)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test status_column --locked -E 'test(=the_built_in_color)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test status_column --locked -E 'test(=two_panes_next_to_each_other)'` (round 7)
+- exit 0: `mise run docs:check` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test pane --locked -E 'test(=unfinished_line_replaced_by_line)'` (round 7)
 
 ## Dropped
 
@@ -311,26 +313,23 @@ None.
 
 ## Lens notes
 
-- verify: Each read check of tasks.md holds: design.md, client.md, tui-style.md, layouts.md, output-pane.md, glossary.md and client-chrome.md make their statements. apply.json lists no open task.
-- verify: a_bad_game_blink_value fails if a wrong value is accepted. It does not tell a wrong type from an unknown field, because parse_toml with Hidden::All gives both the same message. The other tests of the field fail if the field is gone, so this is no finding.
-- verify: The scenario 'A reload' is tested in parts. The test of mu-tui applies the new reply of the server, and a_reload_changes_the_layout in crates/mu-cli/tests/client.rs runs `mu config reload` against an attached client. The revision hashes the bytes of the layers, so a change of game-blink gives a new revision.
-- verify: color_and_blink in crates/mu-tui/tests/app.rs reads only the first cell of the text. blink_is_off and blink_is_on in crates/mu-model/tests/lines.rs compare the styles of the runs.
-- verify: The tests of the styles use other counts than the scenarios (65537 lines for 70000, 4096 lines of 17 letters for 4000 of 20, 4097 red lines for 5000). Each count still passes the limit that its scenario is about.
-- verify: This batch read the changed tests of mu-model and crates/mu-cli/tests/screen_text.rs. The changed tests of the terminal client, the server and the configuration belong to the requirements of the other batches.
-- verify: This batch read the code of D3 and D5 and the parts of D1, D2, D6 and D8 in mu-model. It did not judge D4, D7 or the search view, which belong to the requirements of other batches.
-- verify: a_layer_sets_the_source_bar gives the client a configuration reply with source-bar.fg set to green. It does not write clients/global.toml. The path from a layer file to the reply is the generic path of each theme part, and the_theme_sets_the_scroll_parts in crates/mu-cli/tests/config_store.rs tests that path with two other parts.
-- verify: No test reads the color of the status column in the search view. The code at crates/mu-tui/src/view.rs line 645 uses the part source-bar there, and no scenario of this requirement names the search view.
-- verify: On a marked or a selected row of the search view, the styles modal-marked and modal-selected add to the status cell after source-bar. D8 of design.md records this, and the present client-theme specification says that both styles add to the cell under them.
-- verify: This batch read the parts of D7, D8 and I4 that concern the style of the status column. The read checks of tasks.md belong to batch 1.
-- verify: The scenario `A line that does not end it` says that the row above the prompt shows the line of the system. In a pane with more rows than lines, the lines start at the top and empty rows stay before the prompt. The tests leave out empty rows, and the present spec uses `last row` in the same way, so this is read as the next row with text.
-- verify: The rows R-11, R-12, R-14 and R-15 do not come back: the scenario and D7 now state the shift on a terminal with wide glyphs, and a_press_on_the_column_of_a_prompt presses the last row of the pane and checks the text there first.
-- verify: This batch read the tests of its five requirements and their shared helpers. It did not read the waits of crates/mu-cli/tests/client.rs, which test the requirements of batch 7.
-- verify: The test the_matches_of_a_line_with_a_hidden_character reads the style of the nine cells of the text. It does not read the style of the status cell or of the empty cells of the row. The code gives modal-match only to bytes of the text, so the scenario holds.
-- verify: The read checks of tasks.md belong to batch 1, so this batch read none of them.
-- verify: The tests of this requirement run in one thread with an answer from a journal in the test, so no wait needs a proof.
-- verify: Batch 7 graded three requirements. The read checks of tasks.md and the scenarios of the other requirements belong to the other batches.
-- verify: The defect of the closed rows R-16 and R-17 is gone: a_notice_while_a_prompt_shows now dismisses the alert bar before it reads the row of the notice.
-- verify: The waits of line_in_two_reads read whole frames only, because the pseudo-terminal of the tests holds each synchronized update back until its end.
+- verify: Each read check of tasks.md holds at head: design.md, guides/client.md, guides/layouts.md, contributing/tui-style.md, decisions/output-pane.md, decisions/client-chrome.md and glossary.md. The two Unicode sources of task 1.1 were not opened, because they are outside the repository.
+- verify: The scenarios of blink on the screen start from a configuration reply in the test, and not from a file and `mu config reload`. The tests of config_store.rs prove the way from the layer file to that reply.
+- verify: D1 says that the helper for the ends of the runs takes the new length of each character. The helper `without` of crates/mu-model/src/text.rs takes the bytes of the characters that go. The rule and the control map still share this one helper, so this has no consequence.
+- verify: The text of an image line can hold a hidden character. This is the exception that D2 and I1 of design.md record, and the requirement `A picture keeps the URL that the event names` needs it, so it lowers no grade.
+- verify: The tests of this batch drive the core with no driver and no other thread, so none of them relies on a wait.
+- verify: Batch 3 grades two requirements and reads no read check of tasks.md, because batch 1 reads them.
+- verify: This batch read the code and the tests of its one requirement, and D7 and D8 only as far as they set the style of the status column. The other batches read the other decisions and invariants.
+- verify: No test reads the color of the status column in the search view. The tests there read the glyph and the attribute reverse. The code at crates/mu-tui/src/view.rs:645 passes the style of source-bar, and no scenario of this requirement names the search view.
+- verify: The test a_layer_sets_the_source_bar gives the client a reply with the field, not a file clients/global.toml. The merge of a layer into the reply is generic over the parts of the theme, and the earlier tests of the theme in crates/mu-cli/tests/config_store.rs cover it.
+- verify: unlisted-edge: a new client with an older server gets a theme with no source-bar entry, so the bar and the sign show in the default color of the terminal.
+- verify: In a pane with free rows, the newest line stays at the top and the unfinished line is on the last row, so empty rows are between them. The tests of `A line that does not end it` compare the rows that are not empty. The placement is the same as before this change.
+- verify: No test in the diff reads the status column of an image line or of a line of a script on the screen. The code gives neither a source bar, by the match of the kinds in crates/mu-tui/src/window.rs, and no scenario asks for a screen check.
+- verify: The tests of this batch run the client, its core and the drawn buffer in one thread, so none of them has a wait.
+- verify: the_matches_of_a_line_with_a_hidden_character checks the style of the nine cells of the text and only the symbol of the status cell. The code gives the status cell the style of source-bar alone, so the scenario holds.
+- verify: R-16 and R-17 are fixed at head: a_notice_while_a_prompt_shows dismisses the alert bar before it reads the row of the notice.
+- verify: No single test puts the system line and its copy by the game on one screen. Three tests together assert each part of that scenario.
+- verify: Batch 7 read no read check of tasks.md, because batch 1 reads them. apply.json lists no open task.
 
 ## Ledger
 
@@ -388,15 +387,16 @@ None.
 | crates/mu-model/src/state/fill.rs | 2e415685e0af13499634e3fb2d3138213e29a12c | sha256:08aa8dc57e2ed882fe05f7f3a99de6bcf62c9551c78dfb040bcef489e9f9f003 |
 | crates/mu-model/src/state/lines.rs | 2fa7ef2b5079c087ddc82bfebdaa7e3cd00ca1e9 | sha256:7c56783cd778ff59c5f3055549805b730cd9a6ecf0694f9e8dcc009b054e33db |
 | crates/mu-model/src/state/lines/tests.rs | 171a0cfd045f54ec598b0e59acca97f579bcbb94 | sha256:298eb567fa5cd0e0f550277f54e0c1d96c1faa6490385321cfdf7d8201c2ab3b |
-| crates/mu-model/src/state/search.rs | 039f2e1cb4d29ce3e4124efc2ee846cf3e27a40a | sha256:409f54d85c303fae8cf4c64e21de3abeceb0beb4a22216392969bf6ddf588bc0 |
-| crates/mu-model/src/text.rs | fea24cd0379032619d26196020a75196c8fbca79 | sha256:fb05059753b096138dc1a0ebaa96538f9f2e3291a24eb62f1f284748568a4854 |
+| crates/mu-model/src/state/search.rs | 1315ae20ceb529024b5996d34f247da2885927f2 | sha256:9a6686570675443e124d9b4ac7f907f968133b3b3521c5389c60dfe67953e9d7 |
+| crates/mu-model/src/text.rs | f0a3596312d1f5c67d767ea02a99783534747617 | sha256:be225d889b02b636a0dd43e71ad3fe6cd51cfd1060be678ae788849c72c052e9 |
 | crates/mu-model/tests/changes.rs | 16eb82b033bd4f56f2241e499fb381ccfa21c24d | sha256:8eaabda763ef85c554dad59b744a941d23f42dcd37e97c08954bb0b5da6850e1 |
 | crates/mu-model/tests/convert.rs | ad64015161db64f91a04d53d8c74c745c3a144b4 | sha256:a23053631d11c71ad8daa1cc90a2c12e668bf7e48eba347aa9058eb3d76b74d0 |
+| crates/mu-model/tests/fill.rs | 7f99a8e84204db761c4e85e24d2e5875075c0a81 | sha256:162c3ca3fe73bd5eec746ce772f7580687195f384de3657f763021b21504256b |
 | crates/mu-model/tests/hidden.rs | 37e97c622806749f3e152300a4514efc6f5a5394 | sha256:26c9a24e9d3d0495513b71b4cdfa3687f0d3965c62cc89bd1d6b438e1cecda46 |
 | crates/mu-model/tests/lines.rs | 08f3ccbebdb2341b6a5e7cf590d5acd922f39ebc | sha256:0eded85c5c1fd6014a20d3a7fee45a74f2f477e24a19339e9aa1b3741a82b71e |
 | crates/mu-model/tests/pictures.rs | 8f905a5d635b7276b0580bad35b1714247c5765b | sha256:5085f62eb96ce8d1d6f3cc22fc51dc220931ddc02aa26bdd607affc2d295166e |
 | crates/mu-model/tests/quote.rs | 47ca68afca2a3591d1536d905706a62f2333e311 | sha256:211cc2aafed12a6e9c8b71b6c9c21a01c985f3e8322112c6ef3af86f0e6220cc |
-| crates/mu-model/tests/search.rs | 7763c83057c0abb3515da1ab607183707ea86dcd | sha256:fed92a39d539d276bdd7c7cf66a95e4ba4cc7f112258428c8777cf7a5f9d7c44 |
+| crates/mu-model/tests/search.rs | ee1efd57c8bc579f6636f2274477cdf6bc4296c6 | sha256:eb8ae06e7813d30b32dbc0e5222662b2b341da612cbd25524bf6dbd9627b688a |
 | crates/mu-model/tests/support/mod.rs | 5b96a21dca262747d9e38f7a5da952a02ac2993c | sha256:5ce8ddab07cb523d9f76a119f39c0bbdb54596817280cd2a849f956f41875b08 |
 | crates/mu-model/tests/unfinished.rs | 741045aa39d57678a9e10169671fa964b21cb416 | sha256:de8ad3a8901439a90780c5165bce8f5dc137e6ed206b5d6ded747fe602224c91 |
 | crates/mu-model/tests/unseen.rs | 7de88eca188ce3e15faabada305ec8441021ed98 | sha256:9a44e3f36a99c5e082fb4466fe52fcf148eac91fdeaa4c61d588960065f02dc1 |
@@ -459,7 +459,7 @@ None.
 | docs/src/content/docs/start/first-world.md | 28e96007c72c877c0ec7ebbd319d4d5c3dd337f6 | sha256:3ad9ac5a685f678feea0a175d535aeab65ab8d2ae7c1f2ca8e46213af78c528f |
 | openspec/changes/game-text-limits/.openspec.yaml | a0a6a1f402f89479fb225f707652e008c494b59a |  |
 | openspec/changes/game-text-limits/clarify.md | 293a7d7f6697a7f27e0478b8e031d882337e1588 |  |
-| openspec/changes/game-text-limits/design.md | 1935a46b1aa056d0c59e5f82dcf8f0541bdcb279 |  |
+| openspec/changes/game-text-limits/design.md | f9d2eff74fde4b88285dcd9f44e491ae86635f69 |  |
 | openspec/changes/game-text-limits/explore.md | cb8d178c87a75c5b18e5dc6d89230b40956cb16f |  |
 | openspec/changes/game-text-limits/proposal.md | cfd228633aef0a813415d8f5237624b4565c3dbf |  |
 | openspec/changes/game-text-limits/specs/client-config/spec.md | 3a49aa7c2fb3d1b913d8fa8eaf302dd59a0c7dee |  |
