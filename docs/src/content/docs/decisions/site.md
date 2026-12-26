@@ -15,7 +15,7 @@ The site of the project has the address `https://mu-portal.org`. One site holds 
 - The site goes public before the project publishes a signed binary. Until then, the install page says how to build `mu` from the source, and the project announces nothing.
 - The owner of the project registers the domains, sets the DNS records and turns GitHub Pages on.
 
-This page states the target. Today, the configuration of the site holds the address, and the owner registered both domains. No DNS record points to the site yet, no rule sends `muportal.org` to it yet, and no workflow publishes the site yet. The landing page shows the recording, it links to the tour, and it shows the latest changes from the changelog.
+The part [How the site goes out](/contributing/site/#how-the-site-goes-out) names the workflow and its trigger.
 
 ## Reason
 
