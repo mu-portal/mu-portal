@@ -73,7 +73,7 @@ Each text goes to one world, whatever the target is.
 
 The unseen activity is the lines that the person did not see yet. mu knows it for each world and each stream from the read positions, and they belong to the person, not to one surface. So a world tab can show it for each stream. A surface shows a mark by its own layout, and a visit to a world clears the mark on that surface alone, as the decision [Presence](/decisions/presence/) says.
 
-Whether it is the turn of the person in a scene is another fact. It stays true after the person saw each line, and mu must know the speaker of each pose to find it. It is not part of this decision.
+Whether it is the turn of the person in a scene is another fact, and mu does not find it. To find it, mu must know the speaker of each pose. A pose is free text, and no rule gives its speaker on each game. So mu does not guess the speaker of a line. It knows the persons of a line from a game only where a pattern of the configuration finds them, as the [page patterns](/guides/configuration/#the-names-of-players) do for a page.
 
 ## Reason
 
