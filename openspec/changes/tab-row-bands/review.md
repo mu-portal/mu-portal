@@ -1,9 +1,9 @@
 ---
 verdict: approve
 phase: implementation
-reviewed_at: 2026-12-26T15:05:51+00:00
-head: 70e0f7ef25e09dc8ae616213f2f1611f8fa1587d
-round: 3
+reviewed_at: 2026-12-26T15:40:47+00:00
+head: 2646c22ccbb6afd11f059e5d3591e71fe7b48716
+round: 4
 next_id: 12
 lenses:
   spec-lint: not-applicable
@@ -35,6 +35,7 @@ None.
 | 1 | plan | pass | c69e8f26efc13d3cfd32ddf8074210b0a68f7eb5 | 38db91cb6386506ac7fe65cece17c95009d1aa3074d99b70155565c30cab3b37 | dc0046b0d364 | approve-with-notes | 7 | 0 | 0 | 0 |  |
 | 2 | implementation | pass | 4419750e265132110d80cef57994c5ef80223384 | 57182d59d084c62244a13b7c176c526a28f7fff265e367e3ca4bf2a6ce14a9fe | 70dd6ce26885 | changes-requested | 4 | 0 | 0 | 7 |  |
 | 3 | implementation | retry | 70e0f7ef25e09dc8ae616213f2f1611f8fa1587d | b7d0d9e6580fa4398044b223a2f19ec8d5fd71c73a5610c2fc7b439cc1d55c4c | 70dd6ce26885 | approve | 0 | 0 | 0 | 4 |  |
+| 4 | implementation | pass | 2646c22ccbb6afd11f059e5d3591e71fe7b48716 | b7d0d9e6580fa4398044b223a2f19ec8d5fd71c73a5610c2fc7b439cc1d55c4c | 70dd6ce26885 | approve | 0 | 0 | 0 | 0 |  |
 
 ## Judge
 
@@ -44,53 +45,53 @@ judge: 0 questions, 0.000 USD
 
 | requirement | grade | evidence | reason | round |
 |---|---|---|---|---|
-| The tab rows have a style | MET | crates/mu-tui/src/view.rs:1241 — "let names = Paragraph::new(world_tab_row(model)).style(model.part(Part::WorldTabRow));"; crates/mu-tui/src/view.rs:1118 — "let names = Paragraph::new(pane_tab_row(model, pane)).style(model.part(Part::PaneTabRow));"; crates/mu-tui/tests/app.rs:9923 — "assert_eq!(grounds(&buffer, 0, 0..80), [BAND]);"; crates/mu-tui/tests/app.rs:9937 — ".filter(\|&x\| buffer[(x, y)].bg != BAND \|\| !underlined(&buffer[(x, y)]))"; crates/mu-tui/tests/app.rs:9960 — "assert_eq!((title.bg, bar.bg), (BAND, Color::Reset));"; crates/mu-tui/tests/app.rs:9987 — "assert_eq!(grounds(&buffer, 0, 0..80), [Color::Blue]);" |  | 2 |
-| The built-in styles of the tab rows | MET | crates/mu-config/src/theme.rs:564 — "(Part::WorldTabRow, on_band("#a89d8d")),"; crates/mu-config/src/theme.rs:569 — "underline_color: rgb("#5c6370"),"; crates/mu-config/tests/theme.rs:166 — "(Part::WorldTabRow, on_band(rgb(0xa8, 0x9d, 0x8d))),"; crates/mu-cli/tests/config_store.rs:1789 — ""theme.pane-tab-row.underline-color = \\"#5c6370\\" # default"," |  | 2 |
-| A row is under each thing that it shows | MET | crates/mu-tui/src/view.rs:1312 — "let mut spans = vec![Span::styled(text, model.added(part))];"; crates/mu-tui/src/view.rs:1257 — "model.added(Part::NoticeInfo),"; crates/mu-tui/src/view.rs:825 — "buffer.set_style(rect(area).intersection(row), model.part(part));"; crates/mu-tui/tests/app.rs:10264 — "prop_assert_eq!(look_of(&cell), wanted, "{} in row {}", text, y);"; crates/mu-tui/tests/app.rs:10047 — "assert_eq!((cell.fg, cell.bg, cell.modifier), (FRONT, BAND, look));"; crates/mu-tui/tests/arrange.rs:3528 — "assert_eq!(buffer[cell].bg, BAND, "{cell:?}");"; crates/mu-tui/tests/arrange.rs:3572 — "assert!(below.iter().all(\|cell\| cell.bg == Color::Reset));" |  | 2 |
-| An underline can have a color of its own | MET | crates/mu-config/src/theme.rs:467 — ""underline-color" => self.underline_color = Some(Color::parse(value)?),"; crates/mu-tui/src/theme.rs:62 — ".map_or(style::Color::Reset, \|each\| color(each, truecolor)),"; crates/mu-tui/src/theme.rs:90 — "out = out.underline_color(color(line, truecolor));"; crates/mu-tui/tests/app.rs:10076 — "assert!((0..80).all(\|x\| buffer[(x, 2)].underline_color == FAINT));"; crates/mu-cli/tests/client.rs:4178 — ".wait_output("the color of the underline", b"58:2::92:99:112")"; crates/mu-tui/tests/app.rs:10088 — "(Color::Red, false)"; crates/mu-tui/tests/app.rs:10101 — "(true, Color::Reset)"; crates/mu-tui/tests/app.rs:10114 — "assert_eq!(lines, [vec![FAINT; 7], vec![Color::Reset; 7]].concat());"; crates/mu-tui/tests/app.rs:10127 — "assert!((0..80).all(\|x\| buffer[(x, 2)].underline_color == Color::Indexed(208)));"; crates/mu-cli/tests/config_store.rs:1912 — ""\\"#12345\\" is no color","; crates/mu-config/tests/theme.rs:255 — "assert_eq!(error, layer("fg").1);" |  | 3 |
-| Each part of the chrome has a style | MET | crates/mu-tui/src/view.rs:1308 — "(format!("[{label}]"), Part::TabFocus)"; crates/mu-tui/src/view.rs:1096 — "spans.push(Span::styled(cell.name, model.added(part)));"; crates/mu-cli/tests/client.rs:4023 — ".all(\|look\| look.fg == rgb(168, 157, 141) && !look.bold),"; crates/mu-cli/tests/client.rs:4090 — "looks.iter().all(\|look\| look.fg == rgb(168, 157, 141)),"; crates/mu-cli/tests/client.rs:4137 — "look.fg == vt100::Color::Default && look.bg == vt100::Color::Default && !look.italic" |  | 2 |
-| The built-in theme | MET | crates/mu-config/src/theme.rs:575 — "(Part::Statusline, on_band("#9da5b4")),"; crates/mu-config/tests/theme.rs:225 — "assert_eq!(theme.style(part), &style, "{}", part.name());"; crates/mu-cli/tests/config_store.rs:1777 — ""theme.statusline.bg = \\"#342c42\\" # default","; crates/mu-cli/tests/client.rs:4158 — "(vec![], vec![0, 23])," |  | 2 |
-| The theme table sets each field of a style | MET | crates/mu-config/src/theme.rs:260 — ""underline-color","; crates/mu-config/src/theme.rs:467 — ""underline-color" => self.underline_color = Some(Color::parse(value)?),"; crates/mu-config/tests/theme.rs:428 — "prop_assert_eq!(Theme::from_reply(&theme.to_reply()), Ok(theme));"; crates/mu-cli/tests/config_store.rs:1869 — ""theme.tab-focus.bold = false # clients/devices/laptop.toml","; crates/mu-cli/tests/client.rs:4191 — "look.fg == vt100::Color::Idx(2) && look.bold && look.underline" |  | 2 |
-| The built-in styles of the arrange parts | MET | crates/mu-config/src/theme.rs:600 — "(Part::ArrangeBadge, marked(true)),"; crates/mu-config/tests/theme.rs:227 — "assert_eq!(theme.style(part).bg, None, "{}", part.name());"; crates/mu-cli/tests/client.rs:6468 — "(vec![], vec![0, 22]),"; crates/mu-tui/tests/arrange.rs:2279 — "point.symbol() == "▲""; crates/mu-tui/tests/arrange.rs:1673 — "cell.modifier.contains(Modifier::BOLD) && reversed(cell) && cell.fg == YELLOW," |  | 2 |
+| The tab rows have a style | MET | crates/mu-tui/src/view.rs:1243 — "let names = Paragraph::new(world_tab_row(model)).style(model.part(Part::WorldTabRow));"; crates/mu-tui/src/view.rs:1120 — "let names = Paragraph::new(pane_tab_row(model, pane)).style(model.part(Part::PaneTabRow));"; crates/mu-tui/tests/app.rs:9923 — "assert_eq!(grounds(&buffer, 0, 0..80), [BAND]);"; crates/mu-tui/tests/app.rs:9937 — ".filter(\|&x\| buffer[(x, y)].bg != BAND \|\| !underlined(&buffer[(x, y)]))"; crates/mu-tui/tests/app.rs:9990 — "assert_eq!(grounds(&buffer, top - 1, left - 1..right), [BAND], "{id}");" |  | 4 |
+| The built-in styles of the tab rows | MET | crates/mu-config/src/theme.rs:564 — "(Part::WorldTabRow, on_band("#a89d8d")),"; crates/mu-config/src/theme.rs:569 — "underline_color: rgb("#5c6370"),"; crates/mu-cli/tests/config_store.rs:1789 — ""theme.pane-tab-row.underline-color = \\"#5c6370\\" # default","; crates/mu-config/tests/theme.rs:225 — "assert_eq!(theme.style(part), &style, "{}", part.name());" |  | 4 |
+| A row is under each thing that it shows | MET | crates/mu-tui/src/model.rs:705 — "crate::theme::patch(self.theme.style(part), self.caps.truecolor)"; crates/mu-tui/src/view.rs:825 — "buffer.set_style(rect(area).intersection(row), model.part(part));"; crates/mu-tui/src/view.rs:1259 — "model.added(Part::NoticeInfo),"; crates/mu-tui/tests/app.rs:10264 — "prop_assert_eq!(look_of(&cell), wanted, "{} in row {}", text, y);"; crates/mu-tui/tests/app.rs:10047 — "assert_eq!((cell.fg, cell.bg, cell.modifier), (FRONT, BAND, look));"; crates/mu-tui/tests/arrange.rs:3528 — "assert_eq!(buffer[cell].bg, BAND, "{cell:?}");"; crates/mu-tui/tests/arrange.rs:3572 — "assert!(below.iter().all(\|cell\| cell.bg == Color::Reset));" |  | 4 |
+| An underline can have a color of its own | MET | crates/mu-config/src/theme.rs:467 — ""underline-color" => self.underline_color = Some(Color::parse(value)?),"; crates/mu-tui/src/theme.rs:90 — "out = out.underline_color(color(line, truecolor));"; crates/mu-tui/tests/app.rs:10076 — "assert!((0..80).all(\|x\| buffer[(x, 2)].underline_color == FAINT));"; crates/mu-cli/tests/client.rs:4178 — ".wait_output("the color of the underline", b"58:2::92:99:112")"; crates/mu-cli/tests/config_store.rs:1912 — ""\\"#12345\\" is no color","; crates/mu-config/tests/theme.rs:255 — "assert_eq!(error, layer("fg").1);" |  | 4 |
+| Each part of the chrome has a style | MET | crates/mu-tui/src/view.rs:1314 — "let mut spans = vec![Span::styled(text, model.added(part))];"; crates/mu-tui/src/view.rs:61 — "let style = model.part(Part::Rule);"; crates/mu-cli/tests/client.rs:4023 — ".all(\|look\| look.fg == rgb(168, 157, 141) && !look.bold),"; crates/mu-cli/tests/client.rs:4066 — "rule.iter().all(\|(_, look)\| look.fg == rgb(92, 99, 112))"; crates/mu-cli/tests/client.rs:4090 — "looks.iter().all(\|look\| look.fg == rgb(168, 157, 141)),"; crates/mu-cli/tests/client.rs:4137 — "look.fg == vt100::Color::Default && look.bg == vt100::Color::Default && !look.italic" |  | 4 |
+| The built-in theme | MET | crates/mu-config/src/theme.rs:575 — "(Part::Statusline, on_band("#9da5b4")),"; crates/mu-config/src/theme.rs:556 — "(Part::Tab, style("#a89d8d", false, false)),"; crates/mu-cli/tests/config_store.rs:1777 — ""theme.statusline.bg = \\"#342c42\\" # default","; crates/mu-cli/tests/client.rs:4158 — "(vec![], vec![0, 23]),"; crates/mu-config/tests/theme.rs:225 — "assert_eq!(theme.style(part), &style, "{}", part.name());" |  | 4 |
+| The theme table sets each field of a style | MET | crates/mu-config/src/theme.rs:260 — ""underline-color","; crates/mu-config/src/theme.rs:499 — "("underline-color", color(self.underline_color)),"; crates/mu-config/tests/theme.rs:432 — "prop_assert_eq!(Theme::from_reply(&theme.to_reply()), Ok(theme));"; crates/mu-cli/tests/config_store.rs:1869 — ""theme.tab-focus.bold = false # clients/devices/laptop.toml","; crates/mu-cli/tests/client.rs:4191 — "look.fg == vt100::Color::Idx(2) && look.bold && look.underline" |  | 4 |
+| The built-in styles of the arrange parts | MET | crates/mu-config/src/theme.rs:600 — "(Part::ArrangeBadge, marked(true)),"; crates/mu-tui/src/view.rs:971 — "style.patch(model.added(part)),"; crates/mu-config/tests/theme.rs:227 — "assert_eq!(theme.style(part).bg, None, "{}", part.name());"; crates/mu-cli/tests/client.rs:6468 — "(vec![], vec![0, 22]),"; crates/mu-tui/tests/arrange.rs:2282 — "&& point.fg == YELLOW,"; crates/mu-tui/tests/arrange.rs:1673 — "cell.modifier.contains(Modifier::BOLD) && reversed(cell) && cell.fg == YELLOW," |  | 4 |
 
 ## Coverage matrix
 
 | scenario | covered by | status | verified | added |
 |---|---|---|---|---|
-| The whole world tab row | crates/mu-tui/tests/app.rs: the_whole_world_tab_row | covered | pass | 2 |
-| Two pane tab rows beside a rule | crates/mu-tui/tests/app.rs: two_pane_tab_rows_beside_a_rule | covered | pass | 2 |
-| The column of the scroll bar | crates/mu-tui/tests/app.rs: the_column_of_the_scroll_bar | covered | pass | 2 |
-| The sign before the tabs of a group | crates/mu-tui/tests/app.rs: the_sign_before_the_tabs_of_a_group | covered | pass | 2 |
-| A layer sets one row | crates/mu-tui/tests/app.rs: a_layer_sets_one_row | covered | pass | 2 |
-| A screen under the minimum has no band | crates/mu-tui/tests/app.rs: a_screen_under_the_minimum_has_no_band | covered | pass | 2 |
-| The defaults of the tab rows | crates/mu-cli/tests/config_store.rs: the_defaults_of_the_tab_rows | covered | pass | 2 |
-| A name with a background of its own | crates/mu-tui/tests/app.rs: a_name_with_a_background_of_its_own | covered | pass | 2 |
-| A name with the background of the terminal | crates/mu-tui/tests/app.rs: a_name_with_the_background_of_the_terminal | covered | pass | 2 |
-| A name takes off an attribute of its row | crates/mu-tui/tests/app.rs: a_name_takes_off_an_attribute_of_its_row | covered | pass | 2 |
-| The mark of unseen lines on the band | crates/mu-tui/tests/app.rs: the_mark_of_unseen_lines_on_the_band | covered | pass | 2 |
-| The name of the pane with the scroll keys | crates/mu-tui/tests/app.rs: the_name_of_the_pane_with_the_scroll_keys | covered | pass | 2 |
-| A notice on the band of the statusline | crates/mu-tui/tests/app.rs: a_notice_on_the_band_of_the_statusline | covered | pass | 2 |
-| A badge on the world tab row | crates/mu-tui/tests/arrange.rs: a_badge_on_the_world_tab_row | covered | pass | 2 |
-| A touch point on the world tab row | crates/mu-tui/tests/arrange.rs: a_touch_point_on_the_world_tab_row | covered | pass | 2 |
-| A badge in a pane tab row | crates/mu-tui/tests/arrange.rs: a_badge_in_a_pane_tab_row | covered | pass | 2 |
-| Arrange mode on a tabs pane of many rows | crates/mu-tui/tests/arrange.rs: arrange_mode_on_a_tabs_pane_of_many_rows | covered | pass | 2 |
-| The tab in focus | crates/mu-cli/tests/client.rs: the_tab_in_focus | covered | pass | 2 |
-| The rules and the statusline | crates/mu-cli/tests/client.rs: the_rules_and_the_statusline | covered | pass | 2 |
-| A title row | crates/mu-cli/tests/client.rs: a_title_row | covered | pass | 2 |
-| A game line keeps its colors | crates/mu-cli/tests/client.rs: a_game_line_keeps_its_colors | covered | pass | 2 |
-| The defaults with their source | crates/mu-cli/tests/config_store.rs: the_defaults_with_their_source | covered | pass | 2 |
-| No background | crates/mu-cli/tests/client.rs: no_background | covered | pass | 2 |
-| A device changes one field | crates/mu-cli/tests/config_store.rs: a_device_changes_one_field | covered | pass | 2 |
-| The client draws the merged style | crates/mu-cli/tests/client.rs: the_client_draws_the_merged_style | covered | pass | 2 |
-| No background in arrange mode | crates/mu-cli/tests/client.rs: no_background_in_arrange_mode | covered | pass | 2 |
-| A touch point | crates/mu-tui/tests/arrange.rs: a_touch_point | covered | pass | 2 |
-| The large mark of the picked block | crates/mu-tui/tests/arrange.rs: the_large_mark_of_the_picked_block | covered | pass | 2 |
-| One color under names of two colors | crates/mu-tui/tests/app.rs: one_color_under_names_of_two_colors; crates/mu-cli/tests/client.rs: one_color_under_names_of_two_colors | covered | pass | 3 |
-| A color with no underline | crates/mu-tui/tests/app.rs: a_color_with_no_underline | covered | pass | 3 |
-| An underline with no color | crates/mu-tui/tests/app.rs: an_underline_with_no_color | covered | pass | 3 |
-| A name with the line in the color of its text | crates/mu-tui/tests/app.rs: a_name_with_the_line_in_the_color_of_its_text | covered | pass | 3 |
-| An underline color without 24-bit color | crates/mu-tui/tests/app.rs: an_underline_color_without_24_bit_color | covered | pass | 3 |
-| A bad underline color | crates/mu-cli/tests/config_store.rs: a_bad_underline_color | covered | pass | 3 |
+| The whole world tab row | crates/mu-tui/tests/app.rs: the_whole_world_tab_row | covered | pass | 4 |
+| Two pane tab rows beside a rule | crates/mu-tui/tests/app.rs: two_pane_tab_rows_beside_a_rule | covered | pass | 4 |
+| The column of the scroll bar | crates/mu-tui/tests/app.rs: the_column_of_the_scroll_bar | covered | pass | 4 |
+| The sign before the tabs of a group | crates/mu-tui/tests/app.rs: the_sign_before_the_tabs_of_a_group | covered | pass | 4 |
+| A layer sets one row | crates/mu-tui/tests/app.rs: a_layer_sets_one_row | covered | pass | 4 |
+| A screen under the minimum has no band | crates/mu-tui/tests/app.rs: a_screen_under_the_minimum_has_no_band | covered | pass | 4 |
+| The defaults of the tab rows | crates/mu-cli/tests/config_store.rs: the_defaults_of_the_tab_rows | covered | pass | 4 |
+| A name with a background of its own | crates/mu-tui/tests/app.rs: a_name_with_a_background_of_its_own | covered | pass | 4 |
+| A name with the background of the terminal | crates/mu-tui/tests/app.rs: a_name_with_the_background_of_the_terminal | covered | pass | 4 |
+| A name takes off an attribute of its row | crates/mu-tui/tests/app.rs: a_name_takes_off_an_attribute_of_its_row | covered | pass | 4 |
+| The mark of unseen lines on the band | crates/mu-tui/tests/app.rs: the_mark_of_unseen_lines_on_the_band | covered | pass | 4 |
+| The name of the pane with the scroll keys | crates/mu-tui/tests/app.rs: the_name_of_the_pane_with_the_scroll_keys | covered | pass | 4 |
+| A notice on the band of the statusline | crates/mu-tui/tests/app.rs: a_notice_on_the_band_of_the_statusline | covered | pass | 4 |
+| A badge on the world tab row | crates/mu-tui/tests/arrange.rs: a_badge_on_the_world_tab_row | covered | pass | 4 |
+| A touch point on the world tab row | crates/mu-tui/tests/arrange.rs: a_touch_point_on_the_world_tab_row | covered | pass | 4 |
+| A badge in a pane tab row | crates/mu-tui/tests/arrange.rs: a_badge_in_a_pane_tab_row | covered | pass | 4 |
+| Arrange mode on a tabs pane of many rows | crates/mu-tui/tests/arrange.rs: arrange_mode_on_a_tabs_pane_of_many_rows | covered | pass | 4 |
+| One color under names of two colors | crates/mu-tui/tests/app.rs: one_color_under_names_of_two_colors | covered | pass | 4 |
+| A color with no underline | crates/mu-tui/tests/app.rs: a_color_with_no_underline | covered | pass | 4 |
+| An underline with no color | crates/mu-tui/tests/app.rs: an_underline_with_no_color | covered | pass | 4 |
+| A name with the line in the color of its text | crates/mu-tui/tests/app.rs: a_name_with_the_line_in_the_color_of_its_text | covered | pass | 4 |
+| An underline color without 24-bit color | crates/mu-tui/tests/app.rs: an_underline_color_without_24_bit_color | covered | pass | 4 |
+| A bad underline color | crates/mu-cli/tests/config_store.rs: a_bad_underline_color | covered | pass | 4 |
+| The tab in focus | crates/mu-cli/tests/client.rs: the_tab_in_focus | covered | pass | 4 |
+| The rules and the statusline | crates/mu-cli/tests/client.rs: the_rules_and_the_statusline | covered | pass | 4 |
+| A title row | crates/mu-cli/tests/client.rs: a_title_row | covered | pass | 4 |
+| A game line keeps its colors | crates/mu-cli/tests/client.rs: a_game_line_keeps_its_colors | covered | pass | 4 |
+| The defaults with their source | crates/mu-cli/tests/config_store.rs: the_defaults_with_their_source | covered | pass | 4 |
+| No background | crates/mu-cli/tests/client.rs: no_background | covered | pass | 4 |
+| A device changes one field | crates/mu-cli/tests/config_store.rs: a_device_changes_one_field | covered | pass | 4 |
+| The client draws the merged style | crates/mu-cli/tests/client.rs: the_client_draws_the_merged_style | covered | pass | 4 |
+| No background in arrange mode | crates/mu-cli/tests/client.rs: no_background_in_arrange_mode | covered | pass | 4 |
+| A touch point | crates/mu-tui/tests/arrange.rs: a_touch_point | covered | pass | 4 |
+| The large mark of the picked block | crates/mu-tui/tests/arrange.rs: the_large_mark_of_the_picked_block | covered | pass | 4 |
 
 ### Not run
 
@@ -98,54 +99,81 @@ None.
 
 ## Verification runs
 
-- exit 0: `cargo nextest run -p mu-config --locked && cargo nextest run -p mu-cli --test config_store --locked` (round 3)
-- exit 0: `cargo nextest run -p mu-tui --locked` (round 3)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked` (round 3)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked && cargo nextest run -p mu-cli --test client --locked` (round 3)
-- exit 0: `mise run lint:changes` (round 3)
-- exit 0: `mise run check && mise run docs:check` (round 3)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_whole_world_tab_row)'` (round 3)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=two_pane_tab_rows_beside_a_rule)'` (round 3)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_column_of_the_scroll_bar)'` (round 3)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_sign_before_the_tabs_of_a_group)'` (round 3)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_layer_sets_one_row)'` (round 3)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_screen_under_the_minimum_has_no_band)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=the_defaults_of_the_tab_rows)'` (round 3)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_name_with_a_background_of_its_own)'` (round 3)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_name_with_the_background_of_the_terminal)'` (round 3)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_name_takes_off_an_attribute_of_its_row)'` (round 3)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_mark_of_unseen_lines_on_the_band)'` (round 3)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_name_of_the_pane_with_the_scroll_keys)'` (round 3)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_notice_on_the_band_of_the_statusline)'` (round 3)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=a_badge_on_the_world_tab_row)'` (round 3)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=a_touch_point_on_the_world_tab_row)'` (round 3)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=a_badge_in_a_pane_tab_row)'` (round 3)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=arrange_mode_on_a_tabs_pane_of_many_rows)'` (round 3)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=one_color_under_names_of_two_colors)'` (round 3)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_color_with_no_underline)'` (round 3)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=an_underline_with_no_color)'` (round 3)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_name_with_the_line_in_the_color_of_its_text)'` (round 3)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=an_underline_color_without_24_bit_color)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=a_bad_underline_color)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=the_tab_in_focus)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=the_rules_and_the_statusline)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_title_row)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_game_line_keeps_its_colors)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=the_defaults_with_their_source)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=no_background)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=a_device_changes_one_field)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=the_client_draws_the_merged_style)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=no_background_in_arrange_mode)'` (round 3)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=a_touch_point)'` (round 3)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=the_large_mark_of_the_picked_block)'` (round 3)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=one_color_under_names_of_two_colors)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=one_color_under_names_of_two_colors)'` (round 3)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_color_with_no_underline)'` (round 3)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=an_underline_with_no_color)'` (round 3)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_name_with_the_line_in_the_color_of_its_text)'` (round 3)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=an_underline_color_without_24_bit_color)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=a_bad_underline_color)'` (round 3)
+- exit 0: `cargo nextest run -p mu-config --locked && cargo nextest run -p mu-cli --test config_store --locked` (round 4)
+- exit 0: `cargo nextest run -p mu-tui --locked` (round 4)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked` (round 4)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked && cargo nextest run -p mu-cli --test client --locked` (round 4)
+- exit 0: `mise run lint:changes` (round 4)
+- exit 0: `mise run check && mise run docs:check` (round 4)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_whole_world_tab_row)'` (round 4)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=two_pane_tab_rows_beside_a_rule)'` (round 4)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_column_of_the_scroll_bar)'` (round 4)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_sign_before_the_tabs_of_a_group)'` (round 4)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_layer_sets_one_row)'` (round 4)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_screen_under_the_minimum_has_no_band)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=the_defaults_of_the_tab_rows)'` (round 4)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_name_with_a_background_of_its_own)'` (round 4)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_name_with_the_background_of_the_terminal)'` (round 4)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_name_takes_off_an_attribute_of_its_row)'` (round 4)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_mark_of_unseen_lines_on_the_band)'` (round 4)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_name_of_the_pane_with_the_scroll_keys)'` (round 4)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_notice_on_the_band_of_the_statusline)'` (round 4)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=a_badge_on_the_world_tab_row)'` (round 4)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=a_touch_point_on_the_world_tab_row)'` (round 4)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=a_badge_in_a_pane_tab_row)'` (round 4)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=arrange_mode_on_a_tabs_pane_of_many_rows)'` (round 4)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=one_color_under_names_of_two_colors)'` (round 4)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_color_with_no_underline)'` (round 4)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=an_underline_with_no_color)'` (round 4)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_name_with_the_line_in_the_color_of_its_text)'` (round 4)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=an_underline_color_without_24_bit_color)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=a_bad_underline_color)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=the_tab_in_focus)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=the_rules_and_the_statusline)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_title_row)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_game_line_keeps_its_colors)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=the_defaults_with_their_source)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=no_background)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=a_device_changes_one_field)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=the_client_draws_the_merged_style)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=no_background_in_arrange_mode)'` (round 4)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=a_touch_point)'` (round 4)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=the_large_mark_of_the_picked_block)'` (round 4)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_whole_world_tab_row)'` (round 4)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=two_pane_tab_rows_beside_a_rule)'` (round 4)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_column_of_the_scroll_bar)'` (round 4)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_sign_before_the_tabs_of_a_group)'` (round 4)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_layer_sets_one_row)'` (round 4)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_screen_under_the_minimum_has_no_band)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=the_defaults_of_the_tab_rows)'` (round 4)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_name_with_a_background_of_its_own)'` (round 4)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_name_with_the_background_of_the_terminal)'` (round 4)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_name_takes_off_an_attribute_of_its_row)'` (round 4)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_mark_of_unseen_lines_on_the_band)'` (round 4)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_name_of_the_pane_with_the_scroll_keys)'` (round 4)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_notice_on_the_band_of_the_statusline)'` (round 4)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=a_badge_on_the_world_tab_row)'` (round 4)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=a_touch_point_on_the_world_tab_row)'` (round 4)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=a_badge_in_a_pane_tab_row)'` (round 4)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=arrange_mode_on_a_tabs_pane_of_many_rows)'` (round 4)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=one_color_under_names_of_two_colors)'` (round 4)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_color_with_no_underline)'` (round 4)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=an_underline_with_no_color)'` (round 4)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_name_with_the_line_in_the_color_of_its_text)'` (round 4)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=an_underline_color_without_24_bit_color)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=a_bad_underline_color)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=the_tab_in_focus)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=the_rules_and_the_statusline)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_title_row)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_game_line_keeps_its_colors)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=the_defaults_with_their_source)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=no_background)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=a_device_changes_one_field)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=the_client_draws_the_merged_style)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=no_background_in_arrange_mode)'` (round 4)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=a_touch_point)'` (round 4)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=the_large_mark_of_the_picked_block)'` (round 4)
 
 ## Dropped
 
@@ -153,9 +181,9 @@ None.
 
 ## Lens notes
 
-- verify: R-8 and R-9 are gone: both tests named a_bad_underline_color now also compare the reason of a bad color, which the refusal of an unknown field does not give.
-- verify: R-10 is gone: add_style in crates/mu-tui/src/modal.rs leaves out the foreground and the underline color on a placeholder cell. The backdrop, arrange-content and arrange-drop all use it, and D4 records the exception. The tests a_backdrop_keeps_the_image_id and arrange_mode_keeps_the_ids_of_a_picture fail without it.
-- verify: R-11 is gone: the scenario 'A bad underline color' has a test that fails without the field.
+- verify: The sentence "only `modal-backdrop` adds to them" of the requirement "Each part of the chrome has a style" is in the main spec already, word for word. Another requirement of the same spec lets `arrange-content` and `arrange-drop` add to each cell that they cover, so the two texts do not agree in arrange mode. This change did not touch that behavior, so the grade does not count it.
+- verify: The glossary entry "stack" got the new terms in its text, but not the two lines "Not" and "Do not say" that D7 gives to each changed entry. Task 4.3 does not list this entry, and the page says that only some entries have the lines.
+- verify: The built-client tests wait on a screen that shows a synchronized update only as a whole, and the client gets its configuration before its first frame. So no wait of a changed test races the theme or half a frame.
 
 ## Ledger
 
@@ -215,7 +243,7 @@ None.
 | docs/src/assets/pictures/search.png | 191afb1ba1bdf908707ba1078c76c2158e750d34 |  |
 | docs/src/content/docs/contributing/tui-style.md | 08fac895ec1a5ffc80e8f1a487373d2eaa06167a | sha256:f2dbfd075afa3009dad7431a8c0df90ff248d386c6a41b44551ecac326a3542a |
 | docs/src/content/docs/decisions/client-chrome.md | a7f5a907d396dae87551e356f71d9457d87693a1 | sha256:bd9ac96280825c97f564027e3d2cc502bd34c1f13415f076bede8dcea0fde9f7 |
-| docs/src/content/docs/glossary.md | fc41c51b085afb1ffaf8926d8666a8dbe4913e83 | sha256:77044be32dbc0675cd0be2db4380e04651c235a2fea5aa9bbfd27807de459e4e |
+| docs/src/content/docs/glossary.md | d8d3872ab7670ecb03696aae622d399bf0976afc | sha256:b05903072e62941bc1cafcce887029b89e74c24e6e50d2a326c31a44c000c39e |
 | docs/src/content/docs/guides/client.md | a57570ea71b69faacab62b5b70f46fd67ff5c3ff | sha256:15485a629c1131a93667907fe3c797c2a5d18278910349e3d0e2fa0a43f169c9 |
 | openspec/changes/tab-row-bands/.openspec.yaml | aa93732a9e81751ccfb1d1f77d68bdcda373a308 |  |
 | openspec/changes/tab-row-bands/clarify.md | 2066851c2cb45c4570792af8c28dda4daf014f57 |  |
