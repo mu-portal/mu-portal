@@ -11,15 +11,18 @@ The table of the parts gives the state of each part. If a pull request adds a pa
 
 ## The readers
 
-The site has three readers.
+The site has four readers.
 
 | Reader | Knows | Wants |
 |---|---|---|
 | A new player | MU* games and another client, but not `mu` | To see what `mu` does, and to get into a first game |
 | A player who uses `mu` | The start path | To do one task, or to look up one fact |
 | A contributor | The code or the plan | The rules of the project, and the reasons for its design |
+| An agent | Nothing of the project | The text of a page without its layout, and a list of the pages |
 
 Each page is for one reader. A new player does not need the reasons for the design, and a contributor does not need the install steps. A page for both makes each of them read text for the other.
+
+An agent is a program that reads the site for a person or for a search service, such as the crawler of an AI service. No page is for an agent. The build gives an agent a Markdown copy of each page other than the changelog pages, and the page [Files for agents](/decisions/site-agents/) gives the reason.
 
 ## The parts
 
@@ -97,6 +100,7 @@ The page [The brand](/contributing/brand/) holds the rules for the voice and for
 - If no live test connects to a kind of game, the pages for a new player and the pages in `games/` do not name that kind. The part [Test against real games](/contributing/build/#test-against-real-games) names those kinds. If another page names a kind that no live test connects to, it says so. Without a live test, the project does not know how `mu` works with that kind of game today.
 - Each statement about another client links to a source that somebody opened. Other clients change, and a statement from memory can be old or wrong.
 - The pages of the part "Other clients" repeat what `mu` does and what it does not do yet. No command writes these texts. After a change to a thing that they name, such as the keys, the reconnect, `mu world add` or the list of what `mu` does not do yet, correct them by hand.
+- The source of a page holds no text that the page does not show, other than a marker of a tool. The build publishes a Markdown copy of each page for agents. The copy of a Markdown page is its source text, so a comment in that source is public.
 - A link to another page of the site starts with `/`, such as `/guides/client/`. The build of the site fails for a relative link, such as `../client/`, and for a link that leads to no page or to no heading.
 - A page names no GitHub issue, discussion, project or commit. A player cannot use such a link. When the work ends, the link loses its meaning.
 - A page gives no version number in its text. It names the command that shows the value. A number in the text is wrong after the next release. The changelog is the exception, and so is the part of the landing page that shows its newest version. The build reads both from the file `CHANGELOG.md`, so nobody types a number.
@@ -168,6 +172,7 @@ The sidebar has two topics, and a switch at its top changes between them. A read
 - No page is in both topics. The name of a topic is a task and not a kind of reader, so a reader knows which topic to choose.
 - Each group fills from its folder. A new page then needs no change to the configuration of the site.
 - A new folder at the top of the site needs a group in one topic, in the file `docs/astro.config.mjs`. The build fails for a page with a sidebar that is in no topic.
+- The same folder needs a section in the list for agents, in the same file. Without it, its pages go under the heading "Pages" of the file `/llms.txt`, and the test of the built site fails.
 - The landing page has no sidebar, so it shows no topic.
 
 ## The addresses
@@ -175,6 +180,8 @@ The sidebar has two topics, and a switch at its top changes between them. A read
 The page [The site and its address](/decisions/site/) gives the address of the site and its host.
 
 The site is public, so the address of a page stays, because other sites and search engines link to it. The host cannot redirect an address. So if a page must move, a page stays at the old address and sends the reader to the new one.
+
+The build also writes addresses for agents. A page has its Markdown copy at the address of the page with the ending `.md`. The list `/llms.txt` names each copy, and the file `/llms-full.txt` holds the text of all copies. The changelog pages have no copy. These addresses are public too, so they stay. The test of the built site checks the two files and the copy of three pages.
 
 ## How the site goes out
 

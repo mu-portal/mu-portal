@@ -90,6 +90,41 @@ describe('the built site', () => {
 		for (const still of stills) assert.match(still, /<starlight-image-zoom-zoomable[^>]*>\s*<img /, 'a still that does not open large');
 	});
 
+	test('the list for agents names the copy of the install page under its sidebar group', async () => {
+		const list = await page('llms.txt');
+		const group = list.match(/^## Start here\n\n((?:- .*\n)+)/m);
+		assert.ok(group, 'no heading "Start here" in llms.txt');
+		assert.match(group[1], /^- \[Install\]\(\/start\/install\.md\)/m);
+		assert.doesNotMatch(list, /^## Pages$/m, 'a page fits no section of llms.txt');
+	});
+
+	test('a page has a Markdown copy, and its head names the copy', async () => {
+		assert.match(await page('start/install.md'), /^# Install\n/);
+		for (const [html, copy] of [
+			['index.html', '/index.md'],
+			['start/install/index.html', '/start/install.md'],
+			['other-clients/index.html', '/other-clients.md'],
+		]) {
+			await read(copy.slice(1));
+			assert.ok(head(await page(html)).includes(`<link rel="alternate" type="text/markdown" href="${copy}">`), html);
+		}
+		assert.match(await page('llms-full.txt'), /^URL: https:\/\/mu-portal\.org\/start\/install\/$/m);
+	});
+
+	test('the copy of the landing page starts with the headline of the hero', async () => {
+		const [, headline] = (await page('index.html')).match(/<h1 id="_top"[^>]*>([^<]+)<\/h1>/);
+		assert.ok((await page('index.md')).startsWith(`# ${headline.trim()}\n`));
+	});
+
+	test('the site has no robots.txt', async () => {
+		await assert.rejects(read('robots.txt'), /is missing/);
+	});
+
+	test('the changelog pages have no Markdown copy', async () => {
+		await assert.rejects(read('changelog.md'), /is missing/);
+		assert.doesNotMatch(await page('llms.txt'), /\]\(\/changelog/);
+	});
+
 	test('each recording of the home page and of the tour is built', async () => {
 		for (const name of ['index.html', 'tour/index.html']) {
 			const videos = (await page(name)).match(/<video [^>]*>.*?<\/video>/gs);
