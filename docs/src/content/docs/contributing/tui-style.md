@@ -19,6 +19,15 @@ A new element of the chrome gets a new part and a built-in value for that part. 
 
 The client adds lines of its own to the outputs: notices and system lines. A leader is the short text in front of such a line. The client shows the kind of a line by its leader and by the style of its part. The client never uses an ASCII mark, such as `-- ` or `>>`, to show a kind of line.
 
+## A time divider is a row and no line
+
+A [time divider](/glossary/#time-divider) stands above a line, and it is no line itself. The core finds the boundary and gives it with the line, so no client compares the times of two lines. The client gives the row no number and no position in the text. So a search, a copy and a selection leave it out, and only the scroll counts it.
+
+- The row has the form of a heading in the help: `── `, the words, a space and then `─` up to the last column of the text.
+- The row has the source bar in the status column, because the client writes it.
+- The part `time-divider` of the theme sets the style of the row. The part has no leader, because the row starts with `── `.
+- The row always takes one row of cells. In a narrow pane, the words get shorter, and they never wrap.
+
 ## The status column proves the source
 
 A game can send the text, the leader and the colors of any line of the client. So the leader and the style of a line help the eye, and they do not prove who wrote the line. The proof is the status column: the first column of each output and of the lines of the search view. Only the client fills it.

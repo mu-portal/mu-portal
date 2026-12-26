@@ -120,6 +120,7 @@ A layer holds only these fields:
 | `[tabs]` | The table of the tab label, with the field `label` |
 | `[statusline]` | The table of the statusline, with the lists `left` and `right` |
 | `[seen]` | The table of the [rules for a seen line](#when-a-line-counts-as-seen), with the fields `idle-minutes` and `terminal-focus` |
+| `[time-dividers]` | The table of the [time dividers](#time-dividers), with the fields `date` and `reconnect` |
 | `[world-layouts]` | A table from a world id or a game name to the name of a layout |
 | `[theme]` | A table of the style of each part of the chrome |
 | `[keys]` | A table from a key name to the name of an entry, or to `none` |
@@ -141,7 +142,7 @@ The first column of each output is the status column. The text of a game starts 
 | `�` | The game sent this line, and the client left one or more hidden characters out of it |
 | none | The game sent this line, and the client left no hidden character out of it |
 
-Each row of a line has the sign of its line. The source bar shows on the lines of a connect and a disconnect, on each notice, on the echo of a line that you sent, and on a line that mu sent to keep a connection open.
+Each row of a line has the sign of its line. The source bar shows on the lines of a connect and a disconnect, on each notice, on the echo of a line that you sent, and on a line that mu sent to keep a connection open. It also shows on each [time divider](#time-dividers).
 
 A game can copy the words, the emoji and the colors of a line of mu. For example, it can send `🔌 connected`, or a line that asks for your password. Only the source bar in the first column shows that a line comes from mu. A `▎` in the second column or after it is text of the game.
 
@@ -150,6 +151,46 @@ A hidden character changes how a line reads and does not show. An example is a c
 The status column does not say that a line of a game is true. A game can still send any words, pretend to be another player, and copy the line of another game. In an output of several worlds, a long line of a game can hold a false `beta/bryn: ` where one of its rows starts. A line that a script of the server adds has no source bar, because it shows like a line of the game. The alert bar has no source bar, because only mu draws it. It covers the whole top row of the lines of its pane, also the status column.
 
 If you drag over the text to copy it, the copy never holds a sign of the status column. A drag that starts in the status column starts at the first character of the row. The part `source-bar` of [the theme](#the-theme) sets the style of both signs. No setting changes the signs or hides them. A few terminals are set to draw such signs two columns wide. There, the text of a row with a sign shows one column further right. The [search view](#the-search-view) has a status column too.
+
+## Time dividers
+
+A time divider is a row that the client draws above a line of an output. It shows that time went by between that line and the line above it:
+
+```text
+The lamp goes out.
+── Sat 26 Dec · reconnected 09:41, away 13 h ─────────
+🔌 connected
+```
+
+A time divider shows in two cases:
+
+- The line has another date than the line above it. The row shows the new date. It shows the year only if the year changed.
+- The connection of the world was lost for 5 minutes or more between the two lines. The row shows when the world connected again, and how long it was away. If the world lost its connection more than one time between the two lines, the row shows the last connect and the sum of the times.
+
+If both are true, one row shows both. If the world connected on another day than the day of the line, the row shows that day before the time. The dates and the times are in the time zone of the machine of the client.
+
+The time away has one unit, rounded down: `min`, `h` or `d`. If the server of `mu` stopped without a clean end, the journal holds no time of the loss. The time away then counts from the last event that shows that the world was connected.
+
+Each output compares only the lines that it shows, and so does each tab of a group. So two outputs can show their time dividers above different lines. In an output with `worlds`, a reconnect starts with the id of its world, such as `alpha/aria reconnected 09:41`.
+
+If the pane is too narrow for the words, the client first leaves out the time away, and then the reconnect of a row that also has a date.
+
+A time divider is no line. It scrolls with the lines, but the journal does not hold it, the search does not find it, and a copy of the text leaves it out.
+
+The table `[time-dividers]` turns each kind off:
+
+```toml
+# clients/global.toml
+[time-dividers]
+date = false
+```
+
+| Field | Meaning |
+|---|---|
+| `date` | With `true`, a new date shows. This is the default. With `false`, it does not |
+| `reconnect` | With `true`, a reconnect shows. This is the default. With `false`, it does not |
+
+The part `time-divider` of [the theme](#the-theme) sets the style of the row.
 
 ## The echo line
 
@@ -562,7 +603,7 @@ When you press Enter, the pane of the world returns to its bottom, and each othe
 
 ## The theme
 
-The chrome is the part of the screen that is not text of a game. It holds the tabs, the rules between panes, the pane tab rows and the statusline. It also holds the hint with no world, the lines of the client and the modal. The table `[theme]` sets the style of each part of the chrome. The lines of a game keep their own colors. Only `modal-backdrop`, `arrange-content` and `arrange-drop` add to them.
+The chrome is the part of the screen that is not text of a game. It holds the tabs, the rules between panes, the pane tab rows and the statusline. It also holds the hint with no world, the lines of the client, the time dividers and the modal. The table `[theme]` sets the style of each part of the chrome. The lines of a game keep their own colors. Only `modal-backdrop`, `arrange-content` and `arrange-drop` add to them.
 
 ```toml
 # clients/global.toml
@@ -585,6 +626,7 @@ underline = true
 | `pane-tab-row` | Each cell of the [pane tab row](/glossary/#pane-tab-row) of each output pane. The names in the row add their fields to it |
 | `scroll-unseen` | The mark `↓` in the scroll bar of a pane with newer lines below |
 | `source-bar` | The signs `▎` and `�` in [the status column](#the-status-column) of an output and of the search view |
+| `time-divider` | Each cell of a [time divider](#time-dividers), except the sign in the status column |
 | `statusline` | Each cell of the statusline. A notice in it adds its fields to it |
 | `hint` | The hint when the server has no world |
 | `notice-info` | A notice of the level info |
@@ -658,6 +700,7 @@ The built-in theme sets a background color on three kinds of row only: the world
 | `pane-tab-row` | `fg = "#a89d8d"`, `bg = "#342c42"`, `underline = true`, `underline-color = "#5c6370"` |
 | `scroll-unseen` | `fg = "#e5c07b"`, `bold = true` |
 | `source-bar` | `fg = "#c678dd"` |
+| `time-divider` | `fg = "#7f848e"` |
 | `statusline` | `fg = "#9da5b4"`, `bg = "#342c42"` |
 | `hint` | `fg = "#7f848e"`, `italic = true` |
 | `notice-info` | `fg = "#61afef"`, `leader = "💬"` |
