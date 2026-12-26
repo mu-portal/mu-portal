@@ -100,7 +100,7 @@ The style of a world tab row, a pane tab row and a statusline SHALL be under eac
 - **THEN** the cells of the marks `A` and `B` in row 1 have the background color red 52, green 44 and blue 66
 
 #### Scenario: Arrange mode on a tabs pane of many rows
-- **GIVEN** the layout in use holds the lines `output`, `editor below main` and `tabs right of main, 30%`, in a terminal of 80 columns and 24 rows, and `COLORTERM` is `truecolor`
+- **GIVEN** the layout in use holds the lines `output`, `editor below main` and `tabs right of main`, in a terminal of 80 columns and 24 rows, and `COLORTERM` is `truecolor`
 - **WHEN** the user presses Alt+L
 - **THEN** each cell of the first row of the pane of the tabs has the background color red 52, green 44 and blue 66
 - **AND** each cell of the other rows of that pane has the default background color
@@ -222,7 +222,7 @@ The built-in theme SHALL also set these values, with no background color:
 #### Scenario: No background in arrange mode
 - **GIVEN** the configuration directory of the server holds no `clients` directory, and `COLORTERM` is `truecolor`
 - **WHEN** the user starts `mu client` and presses Alt+L, and then `b`
-- **THEN** each cell of row 1 has the background color red 52, green 44 and blue 66
+- **THEN** each cell of the rows 1 and 23 has the background color red 52, green 44 and blue 66
 - **AND** no other cell of the screen has a background color
 
 #### Scenario: A touch point
