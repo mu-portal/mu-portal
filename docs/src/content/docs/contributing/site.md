@@ -87,6 +87,7 @@ The landing page has these parts, in this order:
 These rules hold for the landing page:
 
 - One claim leads the page. A visitor reads the headline and the first picture, and often no more.
+- The page has no sidebar, so the buttons below the headline are the way into the site. They lead to the install commands, to the tour and to the first page of the part "Start here". The icon in the header leads to the source.
 - Each claim of part 3 has a picture of the real client. The picture shows that the feature exists, and a sentence alone does not.
 - The page says nothing about another client. A comparison needs its sources and more room than this page has, so the part "Other clients" holds each comparison.
 - The list of what `mu` does not do yet stays on the page. A player who needs one of those things learns it here, and not after the install.
