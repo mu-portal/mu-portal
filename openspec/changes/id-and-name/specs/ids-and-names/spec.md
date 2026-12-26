@@ -5,7 +5,7 @@ Defines the words that mu uses for an id and for a name. An id comes from the sy
 ## ADDED Requirements
 
 ### Requirement: mu says name for a name that a person chose
-In each help text, each notice and each error that mu prints, mu SHALL say `name` for the name of a world, of a block, of a line rule and of a script. Such a text SHALL NOT say `id` for one of these names. The help text of no entry of the command registry SHALL hold the word `id`.
+In each help text, each notice and each error that mu prints, mu SHALL say `name` for the name of a world, of a block, of a line rule and of a script. Such a text SHALL NOT say `id` for one of these names. No entry of the command registry SHALL hold the word `id` in its help text or in the word of its argument. The help of no verb under `mu world` and `mu layout` SHALL hold the word `id`, in any case of its letters.
 
 #### Scenario: A text that is no name of a world
 - **WHEN** the user runs `mu world rename alpha/aria Alpha/Bryn`
@@ -29,21 +29,31 @@ In each help text, each notice and each error that mu prints, mu SHALL say `name
 - **THEN** stderr holds one line that contains `line 3` and `give this block its own name`
 
 #### Scenario: A disabled rule that no built-in type holds
-- **GIVEN** `global.toml` sets `disable.rules = ["nope"]`
+- **GIVEN** `global.toml` sets `disable.rules = ["mux-whisper"]`, and no built-in type holds a rule with that name
 - **WHEN** the user runs `mu world list --config <dir>`
-- **THEN** stderr holds `no built-in type has an entry of this kind with the name nope`
+- **THEN** stderr holds `no built-in type has an entry of this kind with the name mux-whisper`
+- **AND** the exit status is 1
+
+#### Scenario: A rename to a name that the journal knows
+- **GIVEN** a server with `--journal-file <dir>/j.db`, the world `alpha/bryn` recorded an event, and the user then removed `alpha/bryn`
+- **AND** the world `alpha/aria` is disconnected
+- **WHEN** the user runs `mu world rename alpha/aria alpha/bryn`
+- **THEN** stderr holds `the journal holds the history of an earlier world with this name, so no world can take the name`
 - **AND** the exit status is 1
 
 #### Scenario: The help of the rename of a world
 - **WHEN** the user runs `mu world rename --help`
 - **THEN** stdout holds `The new name of the world`
-- **AND** stdout does not hold the word `id`
+
+#### Scenario: The help of the verbs for a world and for a layout
+- **WHEN** the user runs each verb under `mu world` and under `mu layout` with `--help`
+- **THEN** no help holds the word `id`, in any case of its letters
 
 #### Scenario: The help texts of the registry
-- **WHEN** the client lists each entry of the command registry with its help text
-- **THEN** no help text holds the word `id`
+- **WHEN** the client lists each entry of the command registry with its help text and the word of its argument
+- **THEN** no help text and no word of an argument holds the word `id`
 
-#### Scenario: A block command with no argument
+#### Scenario: A block-rename with no new name
 - **GIVEN** a client with the built-in layout
-- **WHEN** the user runs `/block-rename` with no argument
+- **WHEN** the user runs `/block-rename main`
 - **THEN** a notice holds `/block-rename needs the name of a block and a new name`

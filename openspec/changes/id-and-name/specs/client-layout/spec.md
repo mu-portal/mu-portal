@@ -151,8 +151,8 @@ Each block of a layout SHALL have a name that is unique in the layout. The defau
 - **THEN** stderr holds one line that contains `line 2` and `above`
 
 #### Scenario: The length of an id
-- **GIVEN** `clients/layouts/mine.toml` holds the lines `output`, `editor below main` and `output as <name> right of main`
-- **WHEN** the user runs `mu layout plan-show mine` with a `<name>` of 64 letters `a`, and then with one of 65 letters `a`
+- **GIVEN** `clients/layouts/mine.toml` holds the lines `output`, `editor below main` and `output as <block> right of main`
+- **WHEN** the user runs `mu layout plan-show mine` with a `<block>` of 64 letters `a`, and then with one of 65 letters `a`
 - **THEN** the first run has the exit status 0
 - **AND** the stderr of the second run holds one line that contains `line 3` and `64`
 
@@ -424,7 +424,7 @@ A `/block-place` SHALL change no table. A table SHALL stay when its output is hi
 - **THEN** the exit status is 0, and stdout holds `[outputs.gone]`
 
 ### Requirement: An output shows the streams of its table
-The `show` of `[outputs.<name>]` SHALL set the streams of the output `<name>`. A pattern SHALL be a glob with `*` and `?`. An output SHALL show a stream that matches at least one pattern. The order SHALL NOT matter. With no `show`, the output SHALL show its default streams.
+The `show` of `[outputs.<block>]` SHALL set the streams of the output `<block>`. A pattern SHALL be a glob with `*` and `?`. An output SHALL show a stream that matches at least one pattern. The order SHALL NOT matter. With no `show`, the output SHALL show its default streams.
 
 #### Scenario: One output for all channels
 - **GIVEN** `global.toml` has the rule `chan` with `pattern = '^You say, "\[(\w+)\] '` and `stream = "chan-$1"`
@@ -434,7 +434,7 @@ The `show` of `[outputs.<name>]` SHALL set the streams of the output `<name>`. A
 - **AND** the pane of `main` shows neither
 
 ### Requirement: The guide of the layouts describes the tables
-The guide `docs/src/content/docs/guides/layouts.md` SHALL describe `[outputs.<name>]` and `quiet`, and SHALL list the four lines of the layout `default`. It SHALL show a table that shows the stream `sent`.
+The guide `docs/src/content/docs/guides/layouts.md` SHALL describe `[outputs.<block>]` and `quiet`, and SHALL list the four lines of the layout `default`. It SHALL show a table that shows the stream `sent`.
 
 #### Scenario: The tables in the guide
 - **GIVEN** the file `docs/src/content/docs/guides/layouts.md` of the repository
@@ -480,7 +480,7 @@ A layout SHALL be bad if a key of `outputs` is no block name, if a table holds a
 - **THEN** the error holds `32`
 
 ### Requirement: A bad list of worlds is refused
-IF the list `worlds` of a table is empty, holds more than 32 patterns, or holds a pattern that is empty, longer than 129 characters, or has a character other than `a` to `z`, `0` to `9`, `-`, `/`, `*` and `?`, THEN the layout SHALL be bad. A pattern with no `*` and no `?` SHALL be a world name. Before mu checks a pattern, it SHALL turn each upper-case letter to lower case. The error SHALL name the field `outputs.<name>.worlds`.
+IF the list `worlds` of a table is empty, holds more than 32 patterns, or holds a pattern that is empty, longer than 129 characters, or has a character other than `a` to `z`, `0` to `9`, `-`, `/`, `*` and `?`, THEN the layout SHALL be bad. A pattern with no `*` and no `?` SHALL be a world name. Before mu checks a pattern, it SHALL turn each upper-case letter to lower case. The error SHALL name the field `outputs.<block>.worlds`.
 
 #### Scenario: An empty list of worlds
 - **GIVEN** `clients/layouts/mine.toml` holds `place` with the lines `output`, `editor below main`, `output as side right of main` and `[outputs.side]` with `worlds = []`

@@ -1,7 +1,7 @@
 ## MODIFIED Requirements
 
 ### Requirement: The layout files
-A layout file SHALL be `clients/layouts/<name>.toml`, where the name follows the rule of a device name. It SHALL hold the field `place`, a list of placement sentences, and can hold `quiet` and the tables `[outputs.<name>]`, and no other field. The server SHALL check each layout file at start and at reload. A bad layout file SHALL be skipped, with one notice that names the file and the reason. A file with the name of a built-in layout SHALL be bad.
+A layout file SHALL be `clients/layouts/<name>.toml`, where the name follows the rule of a device name. It SHALL hold the field `place`, a list of placement sentences, and can hold `quiet` and the tables `[outputs.<block>]`, and no other field. The server SHALL check each layout file at start and at reload. A bad layout file SHALL be skipped, with one notice that names the file and the reason. A file with the name of a built-in layout SHALL be bad.
 
 #### Scenario: A layout file in use
 - **GIVEN** `clients/layouts/mine.toml` holds `place` with the lines `output` and `editor below main`
@@ -224,3 +224,24 @@ The command SHALL print one line on stdout for each world that the reload change
 - **GIVEN** the same layout
 - **WHEN** the user runs `mu layout block-rename mine side main`
 - **THEN** the exit status is 1, stderr contains `main`, and the file does not change
+
+### Requirement: DescribeLayout gives the panes of a layout
+The call `DescribeLayout` SHALL take the name of a layout, a width and a height. It SHALL return one entry for each block of the layout: its name, its kind, the number of its line, the rectangle that it takes on a screen of that size, whether it is in front of its stack, and a text that names its data source. `mu layout block-list <name>` SHALL print the entries, and with `--json` it SHALL print them as one JSON document.
+
+#### Scenario: Describe gives each block
+- **GIVEN** `clients/layouts/side.toml` holds `place` with the lines `output`, `tabs above main`, `editor below main`, `statusline below editor` and `output as notices right of main, 30%`, and a server serves `<dir>`
+- **AND** the layout also has the table `outputs.main` with `show = ["main"]`
+- **WHEN** the user runs `mu layout block-list side --width 80 --height 24 --json`
+- **THEN** stdout is JSON with five entries, one for each of `tabs`, `output`, `notices`, `editor` and `statusline`
+- **AND** each entry has the name of its block and a line number
+- **AND** the entry of `notices` has the width 24, and the entry of `tabs` has the width 80 and the height 1
+
+#### Scenario: Describe of an unknown layout
+- **GIVEN** a server serves `<dir>`
+- **WHEN** the user runs `mu layout block-list gone`
+- **THEN** the exit status is 1, and stderr contains `gone`
+
+#### Scenario: The data source of a table
+- **GIVEN** a layout file `mine` whose `[outputs.main]` has `omit = ["pages"]`
+- **WHEN** the user runs `mu layout block-list mine`
+- **THEN** the line of `main` contains `without` and `pages`

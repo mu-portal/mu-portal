@@ -49,15 +49,15 @@ Each MODIFIED block is the requirement of the planning base with these rules app
 
 1. Outside of code text, "id" becomes "name", "ids" becomes "names", "an id" becomes "a name" and "Ids" becomes "Names".
 2. A real id keeps its word: "journal id", "event id", "instance id", "content id", "image id" and "process id". Five requirements also keep an "id" that is an event id or a layout id: "A change of the layout needs the shown layout" (the id of the layout), "A restore reads a backup of the version 1", "The server moves an older journal file to the current format", "A move that loses another event fails" and "A rename keeps the history of the world" (the id of an event).
-3. Code text between backticks stays as it is. The one exception is the placeholder `<id>`: it becomes `<world>`, `<block>` or `<name>` by the thing that it stands for. It stays `<id>` where it stands for the journal id.
+3. Code text between backticks stays as it is. The one exception is the placeholder `<id>`: it becomes `<world>`, `<block>`, `<script>` or `<name>` by the thing that it stands for, and `<name>` is for a line rule. Two things in one text keep two placeholders, such as `scripts/types/<name>/<script>.lua`. It stays `<id>` where it stands for the journal id.
 4. The key `id` of a machine format stays, and so does a scenario about that key, such as "A field id in a rule".
 5. Where rule 1 gives a sentence such as "names the name", the sentence names the thing in place of the word: "an error that names the world". The same holds for "the name of the table SHALL be its name", which becomes "the name of the table SHALL be the name of the rule".
-6. One sentence of `client-layout` used "name" for the kind of a block: "The default id SHALL be the name of the block". It becomes "The default name SHALL be the kind of the block, but `main` for an `output`."
+6. Two requirements used "name" for the kind of a block. In `client-layout`, "The default id SHALL be the name of the block" becomes "The default name SHALL be the kind of the block, but `main` for an `output`." In `config-store`, an entry of `DescribeLayout` held "its id, its name", and it now holds "its name, its kind".
 7. Two requirements were at the length limit of OpenSpec. Their new text keeps the meaning in fewer words: "Each block has a stable name" and "UseLayout can set the layout of one world".
 8. A title of a requirement follows rules 1 and 5. Twelve requirements get a new title through RENAMED.
 9. The title of a scenario stays, as D4 says.
 
-No requirement changes what mu does. The file `word-changes.txt` of this change lists each changed piece of text, so a reader can check the 116 blocks without a read of each whole block.
+No requirement changes what mu does. The file `word-changes.txt` of this change lists each changed piece of text, so a reader can check the 117 blocks without a read of each whole block.
 
 Alternative: edit `openspec/specs/` directly, outside of a delta. No commit of the repository does that, and a direct edit would pass no validation and no review of the change.
 
@@ -90,10 +90,12 @@ Alternative: REMOVED and ADDED in place of MODIFIED. OpenSpec then lets the scen
 | File | Text today | New text |
 |---|---|---|
 | `crates/mu-cli/src/world.rs` | Print the id of each configured world | Print the name of each configured world |
-| `crates/mu-cli/src/world.rs` | The id of the world, `<game>/<character>` (6 places) | The name of the world, `<game>/<character>` |
+| `crates/mu-cli/src/world.rs` | The id of the world, `<game>/<character>` (7 places) | The name of the world, `<game>/<character>` |
 | `crates/mu-cli/src/world.rs` | Ask the server to give a disconnected world a new id. | Ask the server to give a disconnected world a new name. |
 | `crates/mu-cli/src/world.rs` | The new id of the world, `<game>/<character>` | The new name of the world, `<game>/<character>` |
 | `crates/mu-cli/src/world.rs` | {id}: no configured world has this id | {id}: no configured world has this name |
+| `crates/mu-cli/src/world.rs` | usage line `<ID>` of `show`, `match`, `input`, `password-set`, `remove` and `add` | usage line `<WORLD>`, by a `value_name` on the argument |
+| `crates/mu-cli/src/layout_verb.rs` | usage line `<ID>` of `block-hide`, `block-rename`, `block-size` and `output-set` | usage line `<BLOCK>`, by a `value_name` on the argument |
 | `crates/mu-cli/src/world_import.rs` | Import only the worlds whose id, such as … | Import only the worlds whose name, such as … |
 | `crates/mu-cli/src/world_import.rs` | Import no world whose id matches this regex … | Import no world whose name matches this regex … |
 | `crates/mu-cli/src/layout_verb.rs` | The id of the block (3 places) | The name of the block |
@@ -123,6 +125,7 @@ Alternative: REMOVED and ADDED in place of MODIFIED. OpenSpec then lets the scen
 | `crates/mu-core/src/rules.rs` | is a rule inside a rule. Put an id with a dot in quotes | is a rule inside a rule. Put a name with a dot in quotes |
 | `crates/mu-core/src/rules.rs` | an earlier rule has this id | an earlier rule has this name |
 | `crates/mu-core/src/world/resolve.rs` | no built-in type has an entry of this kind with the id {id} | no built-in type has an entry of this kind with the name {id} |
+| `crates/mu-core/src/world/dir.rs` | not a script of a layer: scripts/global/<id>.lua, scripts/types/<name>/<id>.lua, scripts/games/<game>/<id>.lua or scripts/characters/<game>/<character>/<id>.lua | the same text with `<script>` in place of each `<id>` |
 | `crates/mu-core/src/world/check.rs` | the id {} repeats in this layer | the name {} repeats in this layer |
 | `crates/mu-core/src/journal/file.rs` | the id {name:?}: {error} | the name {name:?}: {error} |
 | `crates/mu-model/src/key.rs` | block id | block name |
@@ -143,15 +146,15 @@ Alternative: REMOVED and ADDED in place of MODIFIED. OpenSpec then lets the scen
 | `crates/mu-server/src/store/rename.rs` | {old}: a fake world has this id, so the server does not rename it | {old}: a fake world has this name, so the server does not rename it |
 | `crates/mu-server/src/store/rename.rs` | {old}: no configured world has this id | {old}: no configured world has this name |
 | `crates/mu-server/src/store/rename.rs` | {new}: the world has this id already | {new}: the world has this name already |
-| `crates/mu-server/src/store/rename.rs` | {new}: the journal holds the history of an earlier world with this id, so no … | {new}: the journal holds the history of an earlier world with this name, so no … |
+| `crates/mu-server/src/store/rename.rs` | {new}: the journal holds the history of an earlier world with this id, so no world can take the id | {new}: the journal holds the history of an earlier world with this name, so no world can take the name |
 | `crates/mu-server/src/store/worlds.rs` | {id}: a fake world has this id, so the server does not write it | {id}: a fake world has this name, so the server does not write it |
 | `crates/mu-server/src/store/worlds.rs` | {id}: no configured world has this id: {deleted} does not exist | {id}: no configured world has this name: {deleted} does not exist |
 
-The texts of `crates/mu-cli/src/world.rs`, `world_import.rs` and `layout_verb.rs` are the help of the verbs. `clap` reads them from the doc comments of the arguments. Only these doc comments change in this change.
+The texts of `crates/mu-cli/src/world.rs`, `world_import.rs` and `layout_verb.rs` are the help of the verbs. `clap` reads them from the doc comments of the arguments, and it makes the word of a usage line from the name of the field. The fields keep their names, so a `value_name` gives the new word. No other comment changes in this change.
 
 Some snapshots of `crates/mu-tui` hold a text of `crates/mu-model`. The task of the terminal client accepts only a snapshot whose one change is such a text.
 
-Enforcement: the scenarios of `ids-and-names` hold seven texts with their exact words, and one test reads the help text of each entry of the command registry. A review reads the other texts against this table. The last task also searches the code for a text that the table missed.
+Enforcement: the scenarios of `ids-and-names` hold eight texts with their exact words. One test reads the help text and the argument word of each entry of the command registry, and one test reads the help of each verb under `mu world` and `mu layout`. A review reads the other texts against this table. The last task also searches each string and each help comment of the code for the whole word.
 
 ### D6: A machine key and an identifier keep `id` until #904
 
@@ -159,7 +162,7 @@ A person does not read these as prose, and each of them needs a plan for the cod
 
 - the types `WorldId` and `BlockId`, each variable and each function with `id` in its name, and the names of the tests
 - the comments of the code
-- the fields of the API in `crates/mu-proto/proto/mu/v1/portal.proto`
+- the fields of the API in `crates/mu-proto/proto/mu/v1/portal.proto`. The message `DescribedBlock` there has the field `id` for the name of a block and the field `name` for its kind, so #904 renames both
 - the keys of each `--json` output
 - the key `id` of a script in the TOML that `mu world show` prints
 - the key `id` of the Lua table `mu.world`
@@ -172,12 +175,12 @@ So a guide that shows such a key keeps `id` in the code text, and says "name" in
 This change builds no id. The decision page states the form, so that #905, #906, #907 and #751 build the same thing:
 
 - An id is a ULID. The workspace has the crate `ulid`, and each id that mu stores today is a ULID.
-- mu writes an id as 26 characters in upper case. A name holds no upper-case letter, so a text is never both a name and an id.
+- mu writes an id as 26 characters in upper case. The name of a world, of a block and of a device holds no upper-case letter, so for these three a text is never both a name and an id. A line rule and a script get no id.
 - The short form for a person is the last 8 characters, which are a part of the random half.
-- A person sees an id only on request. mu shows a name in each place. An id is in machine output and in the backup file, and no command takes an id.
+- A person sees an id only on request. mu shows a name in each place. An id is in machine output and in the backup file, and no command takes an id. A thing with no name, such as a surface, shows the short form of its id.
 - The id of a world is the key that the journal holds for the world today.
 
-The form fits a surface. A device can make a ULID with no call to the server, so the device gives the id of its surface. The text of a ULID holds no `#` and no `/`. So stored data can hold two fields, the id of the device and the id of the surface, and a person sees `device#surface`, with the name of the device and the short form of the surface. `explore.md` holds the test of this, A2.
+The form fits a surface. A device can make a ULID with no call to the server, so the device gives the id of its surface. The text of a ULID holds no `#` and no `/`. So stored data can hold two fields, the id of the device and the id of the surface, and a person sees `device#surface`, with the name of the device and the short form of the surface. `explore.md` holds the test of this, A2. The decision page links to the part "The identity of a surface" of `decisions/surfaces.md` for these facts, and does not state them again.
 
 Alternative: a UUID. The workspace uses `uuid` only for two ids that it never stores. A ULID sorts by its time, and the journal already depends on that.
 
@@ -195,13 +198,13 @@ The design still states what a change of the key of a world would do, because th
 ### D9: The order with other work
 
 - This change starts from a `main` that holds the archive of `change-divider-rows`. No file under `openspec/specs/` changes before the archive of this change.
-- #888 changes the words for a row in some of the same requirements. A MODIFIED block replaces the whole requirement, so the change that lands second must copy the requirement from the new `main` and apply its own words again. The first task of this change does that check.
+- #888 changes the words for a row in some of the same requirements. A MODIFIED block replaces the whole requirement, so the change that lands second must copy the requirement from the new `main` and apply its own words again. The first task of this change does that check. The last task repeats it before the merge, and the author repeats it once more before the archive, because `openspec validate` does not compare the text of a MODIFIED block with `main`.
 - #904 does not start before this change is merged and archived.
 
 ## Risks / Trade-offs
 
 - [The deltas are stale after another change edits one of the 26 capabilities] → The first task compares the specs of `main` with the planning base, and writes each stale block again by the rules of D3.
-- [A review of 116 blocks costs much, and each block changes no behaviour] → `word-changes.txt` lists each changed piece of text. D3 states that nothing else changes, and a review can check that claim against the file.
+- [A review of 117 blocks costs much, and each block changes no behaviour] → `word-changes.txt` lists each changed piece of text. D3 states that nothing else changes, and a review can check that claim against the file.
 - [A text of mu that the table of D5 missed] → The last task searches the code with a fixed pattern, and the test of the registry reads each help text.
 - [The specs say "name" while 56 scenario titles and each identifier still say "id"] → D4 and D6 name what stays and which change ends it.
 - [A script or a tool of a user reads an error text] → The change note names the new words. No machine output changes.
@@ -258,6 +261,7 @@ None. The change ships as one pull request. A revert of the pull request restore
 | A reload prints each change of a world | D3 |
 | The server passes the renames of a save | D3 |
 | mu layout block-rename renames a block | D3 |
+| DescribeLayout gives the panes of a layout | D3 |
 | A renamed world keeps its positions | D3 |
 | The argument step asks for the argument | D3 |
 | One sequence for all worlds | D3 |
@@ -342,13 +346,15 @@ None. The change ships as one pull request. A revert of the pull request restore
 - The glossary entries follow the form of the entries of `docs/src/content/docs/glossary.md`.
 - The test of the help texts follows the tests of the registry in `crates/mu-tui/tests/keymap.rs`. It reads the table `ENTRIES` of `crates/mu-tui/src/registry.rs`, which holds the shared entries of `crates/mu-model/src/commands.rs` too.
 - The test of the notice follows the tests of `crates/mu-model/tests/commands.rs`.
-- The tests of the layout errors use the helper `bad_layout` of `crates/mu-cli/tests/layout.rs`.
-- The tests of the world verbs follow `crates/mu-cli/tests/world_config.rs` and `crates/mu-cli/tests/world_rename.rs`.
+- Four scenarios need no new test. The test `the_history_of_a_removed_world_is_refused` of `crates/mu-cli/tests/world_rename.rs` holds the case of "A rename to a name that the journal knows". The test `a_bad_id_is_a_usage_error` of `crates/mu-cli/tests/world_rename.rs` runs the command of "A text that is no name of a world". The test `an_id_twice` of `crates/mu-cli/tests/layout.rs` holds the lines of "A block name that an earlier line has". The test `a_global_disable_of_the_other_kind` of `crates/mu-cli/tests/world_config.rs` holds the file of "A disabled rule that no built-in type holds". Each of them gets the new text in its list of texts.
+- The test of a block name that starts with a digit uses the helper `bad_layout` of `crates/mu-cli/tests/layout.rs`.
+- The test of the help of the verbs uses the helper `listed_verbs` of `crates/mu-cli/tests/cli.rs`.
 - The form of an id comes from the crate `ulid`, which `crates/mu-core/src/journal/file.rs` uses for each id of the journal. This change adds no dependency.
 
 ## Invariants
 
-- I1: The help text of no entry of the command registry holds the word `id`. Enforced: `crates/mu-tui/src/registry.rs`. Test: `the_help_texts_of_the_registry` in `crates/mu-tui/tests/keymap.rs`.
+- I1: No entry of the command registry holds the word `id` in its help text or in the word of its argument. Enforced: `crates/mu-tui/src/registry.rs`. Test: `the_help_texts_of_the_registry` in `crates/mu-tui/tests/keymap.rs`.
+- I3: The help of no verb under `mu world` and `mu layout` holds the word `id`, in any case of its letters. Enforced: `crates/mu-cli/src/world.rs`. Test: `the_help_of_the_world_and_layout_verbs` in `crates/mu-cli/tests/cli.rs`.
 - I2: The change edits no wire format and no format of stored data. Enforced: `crates/mu-proto/proto/mu/v1/portal.proto`. Test: none: the change edits no such file, and the review reads the list of the changed files.
 
 ## Not covered

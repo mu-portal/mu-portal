@@ -142,7 +142,7 @@ At the start, `mu server` SHALL resolve the configuration directory. A bad confi
 - **AND** the exit status is 1
 
 ### Requirement: A script is a file in the directory of its layer
-The scripts of the global layer SHALL be the files `scripts/global/<name>.lua`. The scripts of a user type, a game and a character SHALL be the files `scripts/types/<name>/<name>.lua`, `scripts/games/<game>/<name>.lua` and `scripts/characters/<game>/<character>/<name>.lua`. A name SHALL be 1 to 64 characters from `a` to `z`, `0` to `9`, `-` and `_`. The server SHALL ignore a file under `scripts` whose name starts with `.`, or does not end in `.lua` in any case.
+The scripts of the global layer SHALL be the files `scripts/global/<script>.lua`. The scripts of a user type, a game and a character SHALL be the files `scripts/types/<name>/<script>.lua`, `scripts/games/<game>/<script>.lua` and `scripts/characters/<game>/<character>/<script>.lua`. A name SHALL be 1 to 64 characters from `a` to `z`, `0` to `9`, `-` and `_`. The server SHALL ignore a file under `scripts` whose name starts with `.`, or does not end in `.lua` in any case.
 
 #### Scenario: A script of each layer
 - **GIVEN** the game `alpha` extends the user type `rp`, and the files `scripts/global/o.lua`, `scripts/types/rp/t.lua`, `scripts/games/alpha/g.lua` and `scripts/characters/alpha/aria/c.lua`

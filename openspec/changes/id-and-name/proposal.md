@@ -10,9 +10,9 @@ Issue #883 tracks the work. The owner split it into five changes. This change is
 
 - The rule gets one home. An id comes from the system and never changes. A name comes from a person, and the person can change it. The glossary gets the entries "id" and "name", and a new decision page, "Ids and names", holds the rule, the form of an id and the reasons.
 - Each help text, notice and error of mu says "name" for the name of a world, of a block, of a line rule and of a script. `design.md` lists each text with its new words.
-- The specs say "name" for these four names. 116 requirements in 26 capabilities change their words, and 12 of them get a new title. No requirement changes what mu does.
+- The specs say "name" for these four names. 117 requirements in 26 capabilities change their words, and 12 of them get a new title. No requirement changes what mu does.
 - The docs pages say "name" for these four names: the glossary, the guides, the start pages, the pages for other clients, one architecture page and six decision pages.
-- A placeholder for a chosen name is `<world>`, `<block>` or `<name>`, and no longer `<id>`.
+- A placeholder for a chosen name is `<world>`, `<block>`, `<script>` or `<name>`, and no longer `<id>`.
 - A new capability, `ids-and-names`, holds the requirement that the texts of mu follow the rule. The later changes of #883 add the id of a world, of a device and of a block to it.
 
 No item is **BREAKING**. No command, no verb, no flag, no key of a file and no field of the API changes its name.
@@ -31,11 +31,11 @@ No item is **BREAKING**. No command, no verb, no flag, no key of a file and no f
 
 - The help of `mu world`, `mu layout` and `mu world import`, and the help of the client commands, say "name" and never "id".
 - An error names the kind of name: "world name", "block name" in the hint of an argument, and "a name" in the errors of a layout line.
-- The hidden flag `--fake-world` shows `WORLD=env:NAME` in its usage line, and no longer `ID=env:NAME`.
-- The command reference and the guides show `<world>`, `<block>` and `<name>` in place of `<id>`.
+- The usage line of a verb shows `<WORLD>` or `<BLOCK>`, and no longer `<ID>`. The hidden flag `--fake-world` shows `WORLD=env:NAME`.
+- The command reference shows `<block name>` for the argument of a block command, as the registry does. The guides show `<world>`, `<block>`, `<script>` and `<name>` in place of `<id>`.
 - The glossary says "Do not say: id" for a chosen name. The entries "game", "character", "world", "block" and "output" change with it.
 - The new decision page states that mu writes an id as 26 characters in upper case, that the short form is the last 8 characters, and that a person sees an id only on request.
-- Untested items: the words of the docs pages and of the specs. A read checks them, and no test does. Seven texts of mu get a test with their exact words, and one test reads the help text of each entry of the command registry. The other texts of D5 get no test of their own.
+- Untested items: the words of the docs pages and of the specs. A read checks them, and no test does. Eight texts of mu get a test with their exact words. One test reads the help text and the argument word of each entry of the command registry, and one test reads the help of each verb under `mu world` and `mu layout`. The other texts of D5 get no test of their own.
 - Still "id" after this change, on purpose: each machine key of the list above, and the titles of 56 scenarios.
 
 ## Where the change differs from the convention of the field
@@ -83,7 +83,7 @@ Each capability below changes only its words. "id" becomes "name" for the name o
 ## Impact
 
 - Code: string texts in `crates/mu-cli`, `crates/mu-config`, `crates/mu-core`, `crates/mu-model` and `crates/mu-server`, and the description of one field in the two JSON schemas of the backup. No type, no function and no field changes.
-- Tests: four tests hold a text that changes. New tests hold the scenarios of `ids-and-names`.
+- Tests: four tests hold a text that changes. Four tests that exist get a new text in their list, and six new tests hold the other scenarios of `ids-and-names`.
 - API, stored data, configuration files: no change.
 - Docs: the pages of the list above, and one change note of the kind Changed.
 - Other work: #888 edits the words of some of the same requirements. The change that lands second writes its deltas again from the new `main`.
