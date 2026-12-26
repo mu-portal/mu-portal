@@ -275,7 +275,7 @@ dependencies = [
  "nom 7.1.3",
  "num-traits",
  "rusticata-macros",
- "thiserror 2.0.22",
+ "thiserror 2.0.23",
  "time",
 ]
 
@@ -672,7 +672,7 @@ dependencies = [
  "serde_derive",
  "serde_json",
  "serde_urlencoded",
- "thiserror 2.0.22",
+ "thiserror 2.0.23",
  "time",
  "tokio",
  "tokio-stream",
@@ -708,7 +708,7 @@ dependencies = [
  "serde_json",
  "sha2 0.10.9",
  "shlex",
- "thiserror 2.0.22",
+ "thiserror 2.0.23",
 ]
 
 [[package]]
@@ -814,7 +814,7 @@ dependencies = [
  "serde",
  "serde_json",
  "smoothutf8",
- "thiserror 2.0.22",
+ "thiserror 2.0.23",
 ]
 
 [[package]]
@@ -829,7 +829,7 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 2.0.119",
- "thiserror 2.0.22",
+ "thiserror 2.0.23",
 ]
 
 [[package]]
@@ -955,7 +955,7 @@ dependencies = [
  "semver",
  "serde",
  "serde_json",
- "thiserror 2.0.22",
+ "thiserror 2.0.23",
 ]
 
 [[package]]
@@ -997,7 +997,7 @@ dependencies = [
  "serde_json",
  "serde_with",
  "smol_str",
- "thiserror 2.0.22",
+ "thiserror 2.0.23",
 ]
 
 [[package]]
@@ -1023,7 +1023,7 @@ dependencies = [
  "serde_with",
  "smol_str",
  "stacker",
- "thiserror 2.0.22",
+ "thiserror 2.0.23",
  "unicode-security",
 ]
 
@@ -1179,7 +1179,7 @@ version = "0.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0fa961b519f0b462e3a3b4a34b64d119eeaca1d59af726fe450bbba07a9fc0a1"
 dependencies = [
- "thiserror 2.0.22",
+ "thiserror 2.0.23",
 ]
 
 [[package]]
@@ -1240,7 +1240,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sync_wrapper",
- "thiserror 2.0.22",
+ "thiserror 2.0.23",
  "tokio",
  "tokio-util",
  "tower",
@@ -2249,7 +2249,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "54f0d287c53ffd184d04d8677f590f4ac5379785529e5e08b1c8083acdd5c198"
 dependencies = [
  "memchr",
- "thiserror 2.0.22",
+ "thiserror 2.0.23",
 ]
 
 [[package]]
@@ -3603,7 +3603,7 @@ dependencies = [
  "jni-sys 0.4.1",
  "log",
  "simd_cesu8",
- "thiserror 2.0.22",
+ "thiserror 2.0.23",
  "windows-link 0.100.0",
 ]
 
@@ -3740,7 +3740,7 @@ checksum = "72f14c90e40a6133f4805b83542a7ed7364f56070b447f56e7f4e90297122209"
 dependencies = [
  "hashbrown 0.17.2",
  "portable-atomic",
- "thiserror 2.0.22",
+ "thiserror 2.0.23",
 ]
 
 [[package]]
@@ -4308,7 +4308,7 @@ dependencies = [
  "signal-hook 0.4.6",
  "syn 3.0.10",
  "tempfile",
- "thiserror 2.0.22",
+ "thiserror 2.0.23",
  "tokio",
  "toml 1.2.3+spec-1.1.0",
  "toml_edit",
@@ -4338,7 +4338,7 @@ dependencies = [
  "hyper-util",
  "mu-proto",
  "proptest",
- "thiserror 2.0.22",
+ "thiserror 2.0.23",
  "tokio",
  "tower-service",
  "tracing",
@@ -4387,7 +4387,7 @@ dependencies = [
  "sha3",
  "strum",
  "tempfile",
- "thiserror 2.0.22",
+ "thiserror 2.0.23",
  "tokio",
  "tokio-rustls",
  "toml 1.2.3+spec-1.1.0",
@@ -4429,7 +4429,7 @@ dependencies = [
  "serde_json",
  "sha2 0.11.3",
  "tempfile",
- "thiserror 2.0.22",
+ "thiserror 2.0.23",
  "tokio",
  "tokio-rustls",
 ]
@@ -4473,7 +4473,7 @@ dependencies = [
  "serde",
  "serde_json",
  "tempfile",
- "thiserror 2.0.22",
+ "thiserror 2.0.23",
  "tokio",
 ]
 
@@ -4517,7 +4517,7 @@ dependencies = [
  "sha2 0.11.3",
  "tempfile",
  "testcontainers",
- "thiserror 2.0.22",
+ "thiserror 2.0.23",
  "tokio",
  "tokio-util",
  "toml_edit",
@@ -4700,7 +4700,7 @@ dependencies = [
  "log",
  "netlink-packet-core",
  "netlink-sys",
- "thiserror 2.0.22",
+ "thiserror 2.0.23",
 ]
 
 [[package]]
@@ -4851,7 +4851,7 @@ dependencies = [
  "rustc-hash",
  "rustls",
  "socket2",
- "thiserror 2.0.22",
+ "thiserror 2.0.23",
  "tokio",
  "tokio-stream",
  "tracing",
@@ -4878,7 +4878,7 @@ dependencies = [
  "rustls",
  "rustls-pki-types",
  "slab",
- "thiserror 2.0.22",
+ "thiserror 2.0.23",
  "tinyvec",
  "tracing",
  "web-time",
@@ -5175,7 +5175,7 @@ dependencies = [
  "futures-sink",
  "js-sys",
  "pin-project-lite",
- "thiserror 2.0.22",
+ "thiserror 2.0.23",
  "tracing",
 ]
 
@@ -5206,7 +5206,7 @@ dependencies = [
  "opentelemetry_sdk",
  "prost",
  "reqwest",
- "thiserror 2.0.22",
+ "thiserror 2.0.23",
  "tokio",
  "tonic",
  "tonic-types",
@@ -5238,7 +5238,7 @@ dependencies = [
  "percent-encoding",
  "portable-atomic",
  "rand 0.9.5",
- "thiserror 2.0.22",
+ "thiserror 2.0.23",
  "tokio",
 ]
 
@@ -6111,7 +6111,7 @@ dependencies = [
  "palette",
  "serde",
  "strum",
- "thiserror 2.0.22",
+ "thiserror 2.0.23",
  "unicode-segmentation",
  "unicode-truncate",
  "unicode-width 0.2.3",
@@ -7476,7 +7476,7 @@ dependencies = [
  "serde_with",
  "signal-hook 0.4.6",
  "tar",
- "thiserror 2.0.22",
+ "thiserror 2.0.23",
  "tokio",
  "tokio-stream",
  "tokio-util",
@@ -7494,11 +7494,11 @@ dependencies = [
 
 [[package]]
 name = "thiserror"
-version = "2.0.22"
+version = "2.0.23"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7b7327c14fbbaded77b23f1429185cf047428534ba6ca9f748e5cc2dcafc32ba"
+checksum = "9db61b622b9f55b89547fe01fd3aa62b9a706d134861ddb1756ee1ddab6749e2"
 dependencies = [
- "thiserror-impl 2.0.22",
+ "thiserror-impl 2.0.23",
 ]
 
 [[package]]
@@ -7514,9 +7514,9 @@ dependencies = [
 
 [[package]]
 name = "thiserror-impl"
-version = "2.0.22"
+version = "2.0.23"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b986a5e7f7af45e778b1dfb9aa98546d812c3bb6b7250d58fefc5014e90b8e7b"
+checksum = "647b465dac7ed29b9fc76840e98499e8923b0a8f4c559590c8a5aead4a78422b"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -8902,7 +8902,7 @@ dependencies = [
  "futures",
  "log",
  "serde",
- "thiserror 2.0.22",
+ "thiserror 2.0.23",
  "windows",
  "windows-core",
 ]
@@ -8938,7 +8938,7 @@ dependencies = [
  "pharos",
  "rustc_version",
  "send_wrapper",
- "thiserror 2.0.22",
+ "thiserror 2.0.23",
  "wasm-bindgen",
  "wasm-bindgen-futures",
  "web-sys",
@@ -8983,7 +8983,7 @@ dependencies = [
  "nom 7.1.3",
  "oid-registry",
  "rusticata-macros",
- "thiserror 2.0.22",
+ "thiserror 2.0.23",
  "time",
 ]
 
