@@ -42,10 +42,11 @@ A surface does not keep what the person saw. A line that the person saw on one s
 
 ### The identity of a surface
 
-- A surface gets an id from the system. The id never changes.
+- A surface gets an id from its device. The id never changes, and it is unique on that device.
+- The id of the device and the id of the surface together name one surface among all the devices of the person.
 - A surface can have a name. A person gives the name and can change it, and the id stays.
 - A surface with a name lasts. A surface with no name goes when the person closes it.
-- A device gets an id from the system by the same rule.
+- A device gets an id from the system. It never changes, and the name of the device can change.
 
 ### The world tabs of a surface
 
@@ -61,7 +62,7 @@ The defined worlds are all worlds that the configuration of the server holds. A 
 
 ### The target of an editor
 
-A layout can hold several editors, and each editor has a target.
+A layout can hold several editors, and each editor has a target. An editor shows where the layout places it, also while another block has the focus. So the person sees each editor and can go to it.
 
 - The default target is the current world. The text goes there as the person typed it.
 - The target can also be an output with the group `player`, such as an output of the pages. The text then goes to the persons of the pane tab in front of that output, in the world of that pane tab. mu writes the command of the game around the text, as the entry `tab-send` does.
