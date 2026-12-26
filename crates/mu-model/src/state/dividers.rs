@@ -65,8 +65,9 @@ impl Link {
             Self::Up { last, .. } if at - last > LOGIN_MAX_MS => {
                 Some(Silence { from: last, to: at })
             }
-            Self::Up { silence, .. } => silence,
-            Self::Unknown | Self::Down { .. } => None,
+            // After a clock that went back, the times of the silence say nothing.
+            Self::Up { last, silence } if at >= last => silence,
+            _ => None,
         };
         Self::Up { last: at, silence }
     }
@@ -80,7 +81,7 @@ impl Link {
             // holds the welcome text of the game before the connect, so that text is no such event.
             Self::Up { last, silence } => Some(
                 silence
-                    .filter(|silence| at - silence.to <= LOGIN_MAX_MS)
+                    .filter(|silence| (0..=LOGIN_MAX_MS).contains(&(at - silence.to)))
                     .map_or(last, |silence| silence.from),
             ),
         }

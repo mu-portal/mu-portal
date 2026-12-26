@@ -66,7 +66,7 @@ The core keeps for each world the state of its connection, only from its events:
 - A connect while the world is up means that the journal holds no sign of the loss. The loss then starts at the time of the last event of a connected world.
 - The server waits with the login, for 10 seconds at most, and the write of the login can take 10 seconds more. It records the connect after that, so the welcome text of the game comes before the connect in the journal. So the core also keeps the last silence of more than 20 seconds. If that silence ended 20 seconds or less before a connect with no sign of the loss, the loss starts where the silence starts.
 - An event of a connected world in the state unknown means up, because the journal can start in the middle of a connection. A disconnect in the state unknown is a failed attempt of a world that was never up, so it starts no loss.
-- A clock that went back gives a loss of 0, so the sum never gets smaller.
+- A clock that went back gives a loss of 0, so the sum never gets smaller. The core then also forgets the last silence.
 
 A pane keeps for each world the sum at its last line. A line whose world has a sum that is 5 minutes or more higher carries the reconnect. So several short losses between two lines add up, and a line between them starts the count again. The pane also keeps the last date of all its worlds.
 
@@ -150,7 +150,7 @@ None, as D7 says. A return to an older build needs a layer with no `[time-divide
 
 - I1: For any order of events and any size of a page, the lines of the pages hold the same boundaries as the changes, and their numbers have no gap. Enforced: `crates/mu-model/src/state/lines.rs`. Test: `pages_and_changes_hold_the_same_boundaries`.
 - I2: For any lines, width, height and scroll, each time divider on the screen is directly above the first row of its line or is the last row of the screen, and no cell of it has a position. Each line with a boundary whose first row is on the screen below the top row has its time divider directly above. A scroll back by some rows and forward by as many gives the same top row, if the pane reached no end. Enforced: `crates/mu-tui/src/pane.rs`. Test: `a_time_divider_is_at_its_line_for_any_size`.
-- I3: A time divider takes one row and draws no cell outside the text area, for any width. Enforced: `crates/mu-tui/src/time_divider.rs`. Test: `a_time_divider_stays_in_its_row`.
+- I3: A time divider takes one row and draws no cell outside the text area, for any width. Enforced: `crates/mu-tui/src/pane.rs`. Test: `a_time_divider_stays_in_its_row`.
 
 ## Not covered
 

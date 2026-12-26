@@ -324,6 +324,31 @@ fn a_silence_long_before_a_connect() {
 }
 
 #[test]
+fn a_clock_that_goes_back_after_a_silence() {
+    let last = ms("2026-12-26 20:00");
+    let left = last - 31 * MINUTE;
+    // The second connect has almost the same time as the end of the silence.
+    for next in [left + 6 * MINUTE, last + 10_000] {
+        let rig = rig();
+        connect(&rig, last - 3 * HOUR);
+        game(&rig, last, "old");
+        game(&rig, left, "new");
+        connect(&rig, next);
+        assert_eq!(in_main(&rig), [back("connected", next, next - left)]);
+    }
+}
+
+#[test]
+fn a_connect_before_the_end_of_a_silence() {
+    let rig = rig();
+    let last = ms("2026-12-26 20:00");
+    connect(&rig, last - 3 * HOUR);
+    game(&rig, last, "old");
+    connect(&rig, last - HOUR);
+    assert_eq!(in_main(&rig), []);
+}
+
+#[test]
 fn a_typed_command_after_a_loss_with_no_event() {
     let rig = rig();
     let last = ms("2026-12-26 20:00");
