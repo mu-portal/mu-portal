@@ -1,9 +1,9 @@
 ---
-verdict: changes-requested
+verdict: approve
 phase: plan
-reviewed_at: 2026-12-26T21:10:39+00:00
-head: b4f98940a5d97c337363f34f99fae531fbef42d4
-round: 1
+reviewed_at: 2026-12-26T21:14:28+00:00
+head: 26b8661d97298c1e26c486d4d29cb6374bd4e8d3
+round: 2
 next_id: 23
 lenses:
   spec-lint: ok
@@ -39,28 +39,6 @@ None.
 
 | id | lens | severity | scope | claim | evidence | action | mark | judge | consequence |
 |---|---|---|---|---|---|---|---|---|---|
-| R-1 | plan-approach | blocker | in-change | The scenario runs /block-rename with no argument, but the arity check then answers `/block-rename needs a block name`. The text of the THEN shows only for one argument with no second word. | specs/ids-and-names/spec.md > Scenario: A block command with no argument — "a notice holds `/block-rename needs the name of a block and a new name`" | Change the THEN to `/block-rename needs a block name`, or change the WHEN to one argument, such as `/block-rename main`, and rename the scenario. Correct the same step in task 4.1. |  | severity? should-fix 0.82 | unmet-requirement |
-| R-2 | plan-approach,plan-edges | blocker | in-change | pap-2: The help of ten verbs still prints `<ID>` for the name of a world or a block. clap makes the value name from the field `id`, and D5 changes only the doc comments. The search of task 4.1 does not find it.; ped-1: The error for a Lua file in no layer directory prints `<id>` four times for the name of a script. The table of D5 does not list it, and the pattern of task 4.1 does not find it. | specs/ids-and-names/spec.md > Requirement: mu says name for a name that a person chose — "Such a text SHALL NOT say `id` for one of these names." | pap-2: Add to D5 and task 2.5 a `value_name` of `WORLD` or `BLOCK` for each positional field `id`: six in world.rs (show, match, input, password-set, remove, add) and four in layout_verb.rs (block-hide, block-rename, block-size, output-set).; ped-1: Add a row for `crates/mu-core/src/world/dir.rs` to the table of D5 and the file to task 2.2. Use a placeholder that differs from the type name `<name>`, such as `<script>`. Extend the test of "A Lua file in no layer directory" with the new placeholder. |  | severity? should-fix 0.73 | unmet-requirement |
-| R-3 | plan-approach | should-fix | in-change | The D5 row for the refusal of a used name cuts the text before its second `id`. The rest of the error is `world can take the id`, and the search of task 4.1 does not match that line. | design.md > D5: Each text of mu that says "id" for a name gets new words — "{new}: the journal holds the history of an earlier world with this name, so no …" | Write the whole text in the row, with the end `so no world can take the name`. |  |  | unmet-requirement |
-| R-4 | plan-approach | should-fix | in-change | The new text gives the script path of a user type as `<name>/<name>.lua`. One placeholder now stands for the type and for the script, so the requirement says that the two names are equal. Its own scenario has `scripts/types/rp/t.lua`. | specs/world-config/spec.md > Requirement: A script is a file in the directory of its layer — "SHALL be the files `scripts/types/<name>/<name>.lua`, `scripts/games/<game>/<name>.lua`" | Write `scripts/types/<type>/<name>.lua`, and add to rule 3 of D3 that two things in one text get two placeholders. |  |  | unmet-requirement |
-| R-5 | plan-approach | should-fix | in-change | The requirement of the layout files uses `<name>` for the layout and for the block of a table. It then says that `mine.toml` can hold only the table `[outputs.mine]`. | specs/config-store/spec.md > Requirement: The layout files — "A layout file SHALL be `clients/layouts/<name>.toml`, where the name follows the rule of a device name." | Write `[outputs.<block>]` in this requirement, as rule 3 of D3 asks for the name of a block. |  |  | unmet-requirement |
-| R-6 | plan-approach | should-fix | in-change | D7 says that mu shows a name in each place and an id only on request. The owner also decided that a thing with no name shows the short form. D7 leaves that out with no reason, and the decision page takes its text from D7. | clarify.md > Q3: Does a person see an id? — "A thing with no name, such as a surface, shows the short form." | Add to D7 and to the read check of task 3.2 that a thing with no name shows the short form of its id. |  |  | next-change |
-| R-7 | plan-edges | should-fix | in-change | The row of D5 for the refused rename stops at "so no …", but the cut tail is "world can take the id". An implementer who copies the row leaves an `id` in the error, and the pattern of task 4.1 does not match that line. | design.md > D5: Each text of mu that says "id" for a name gets new words — "the journal holds the history of an earlier world with this name, so no …" | Write the full text in D5: "{new}: the journal holds the history of an earlier world with this name, so no world can take the name". Assert that tail in the test of a rename to a name that the journal knows, in `crates/mu-cli/tests/world_rename.rs`. |  |  | unmet-requirement |
-| R-8 | plan-edges | should-fix | in-change | The design relies on the search of task 4.1 as the net for texts outside D5, but its pattern misses most forms that D5 itself holds: `its id`, `the new id`, `with the id`, `has the id`, `whose id`, `take the id`, `the id {}` and `<id>`. | tasks.md > 4. The whole change — "rg -n -i 'world ids?\\b\|block ids?\\b\|this id\\b\|an id\\b\|the id of (a\|the\|its) (world\|block\|rule\|script\|output)'" | In task 4.1, search each string literal and each help text for the whole word: `rg -n -i '^[^/]*("[^"]*\\bids?\\b\|\\bids?\\b[^"]*")' crates -g '*.rs' -g '!**/tests/**'` and `rg -n -i '^\\s*///.*\\bids?\\b' crates/mu-cli/src`. The first gives 238 lines at this head, and it finds `rename.rs:310` and `dir.rs:226`. For the docs, search the whole words `id` and `ids`. |  |  | unmet-requirement |
-| R-9 | plan-edges | should-fix | in-change | The planned test of I1 reads only the help text field of an entry. The help and the notices also print the word of the argument kind, which is "block id" today, so the test passes with ` <block id>` still beside `block-hide` and `block-rename`. | specs/ids-and-names/spec.md > Scenario: The help texts of the registry — "no help text holds the word `id`" | In task 2.6, let `the_help_texts_of_the_registry` also check `arg.kind.word()` for each entry that takes an argument. Make the red check of I1 for the description and for the word of `ArgKind::Block`. State both sources in I1. |  |  | false-test |
-| R-10 | plan-edges | should-fix | in-change | The requirement covers each help text, but only `mu world rename --help` has a test. The other help of `mu world`, `mu layout` and `mu world import` holds 18 lines with the old word. D5 counts 6 places of "The id of the world" in `world.rs`, and the file has 7. | specs/ids-and-names/spec.md > Requirement: mu says name for a name that a person chose — "In each help text, each notice and each error that mu prints, mu SHALL say `name`" | Add an invariant and a scenario to the plan: no help text of a verb under `mu world` and `mu layout` holds the whole word `id`. In task 2.5, plan a test in `crates/mu-cli/tests/cli.rs` that walks the subcommands with its helper `listed_verbs`, runs `--help` on each and looks for `id` as a whole word. Correct the count in D5 to 7. |  |  | unmet-requirement |
-| R-11 | plan-edges | should-fix | in-change | The tasks 2.1 to 2.4 cover scenarios whose tests are in another crate than the one that the task runs. For example, task 2.4 covers the verbs `mu world add` and `mu layout block-rename` and runs only `mu-server`, so its check proves none of these scenarios. | tasks.md > Tasks — "it runs the tests that hold the requirement today" | Move each requirement to the task whose crate holds its tests: the world and layout verbs and `mu world show` to 2.5, and the drawn layout and the last row of arrange mode to 2.6. Or add `-p mu-cli -p mu-tui` to the verify commands of 2.1 to 2.4. |  |  | false-test |
-| R-12 | plan-edges | should-fix | in-change | Only task 1.1 compares the deltas with `main`, at the start of the work. A change that merges after that task and before the archive makes a MODIFIED block stale, and the archive then replaces the newer requirement. `openspec validate` does not compare the text. | design.md > D9: The order with other work — "A MODIFIED block replaces the whole requirement, so the change that lands second must copy the requirement from the new " | Repeat the `git diff` of task 1.1, from the commit that 1.1 used, in task 4.1 before the merge, and name the same check in D9 as a step before the archive. |  | severity? blocker 0.72 | next-change |
-| R-13 | plan-edges | should-fix | in-change | The requirement "DescribeLayout gives the panes of a layout" still says "its id" for the chosen name of a block, and its "its name" is the kind of the block. The change gives it no delta, and neither D3 nor D4 lists it as kept. | proposal.md > What Changes — "The specs say "name" for these four names." | Add a MODIFIED block to `specs/config-store/spec.md` that says "its name, its kind", as rule 6 of D3 does for `client-layout`, with a row in the requirement map and in a `Covers:` line. State in D6 that `DescribedBlock` holds both `id` and `name` today, so #904 must also rename the field `name`. |  |  | next-change |
-| R-14 | plan-edges | should-fix | in-change | D3 states that no requirement changes what mu does. The new path `scripts/types/<name>/<name>.lua` uses one placeholder for the type and for the script, so it reads as a script that has the name of its type. The scenario below it uses `scripts/types/rp/t.lua`. | design.md > D3: The words of the specs change by one table of rules — "No requirement changes what mu does." | Write `<script>` for the name of a script in each path of this requirement, such as `scripts/types/<name>/<script>.lua`. Add to rule 3 of D3 that two things in one path keep two placeholders, and use the same placeholder in the guide `configuration.md`. |  |  | unmet-requirement |
-| R-15 | plan-fit | should-fix | in-change | Task 2.5 adds a CLI test for `world rename alpha/aria Alpha/Bryn`, but `a_bad_id_is_a_usage_error` already runs that exact command and checks exit status 2. | tasks.md > 2. The texts of mu — "Test the scenarios "A text that is no name of a world" and "The help of the rename of a world" in `crates/mu-cli/tests/w" | In task 2.5 and the Reuse row of design.md, name `a_bad_id_is_a_usage_error` as the test of the scenario and add the message text `is not a world name of the form` to its `exits_naming` list. Add no second test. |  |  | drift |
-| R-16 | plan-fit | should-fix | in-change | The new test of "A block name that an earlier line has" repeats `an_id_twice`: the same three layout lines, the same `plan-show` run and `line 3`. Reuse names only the `bad_layout` helper. | specs/ids-and-names/spec.md > Scenario: A block name that an earlier line has — "holds the lines `editor`, `output as main above editor` and `output as main at right`" | In task 2.5 name `an_id_twice` as the test of the scenario and add `give this block its own name` to its texts. Add no second `bad_layout` case with the same lines. |  |  | drift |
-| R-17 | plan-fit | should-fix | in-change | The new test of "A disabled rule that no built-in type holds" repeats `a_global_disable_of_the_other_kind`, which already disables in `disable.rules` a name that no built-in rule has. | tasks.md > 2. The texts of mu — ""A world that the configuration does not hold" and "A disabled rule that no built-in type holds" in `crates/mu-cli/tests" | In task 2.5 name `a_global_disable_of_the_other_kind` as the test of the scenario and add `no built-in type has an entry of this kind with the name mux-whisper` to its `fails_naming` list. Add no second test. |  |  | drift |
-| R-18 | plan-fit | should-fix | deviates-design | The new page "Ids and names" states again who gives a surface its id and how device and surface id combine, which `decisions/surfaces.md` already holds. | docs/src/content/docs/decisions/surfaces.md:45 — "- A surface gets an id from its device. The id never changes, and it is unique on that device."; scope basis: design.md > D7: The form of an id, for the later changes — "A device can make a ULID with no call to the server, so the device gives the id of its surface." | In D7 and task 3.2, have the new page state the rule and the ULID form, and link to `decisions/surfaces.md` ("The identity of a surface") for the surface identity instead of restating it. |  | scope? in-change 0.81; severity? suggestion 0.70 | drift |
-| R-19 | plan-approach | suggestion | in-change | The requirement of DescribeLayout still says `its id` for the name of a block. No delta changes it, and D3 and D4 do not list it as a text that stays. | openspec/specs/config-store/spec.md:614 — "It SHALL return one entry for each block of the layout: its id, its name, the number of its line," | Name the requirement "DescribeLayout gives the panes of a layout" in rule 4 of D3 as a text about the fields of the API that #904 changes, or give it a delta. |  | severity? should-fix 0.64 |  |
-| R-20 | plan-approach | suggestion | in-change | The proposal says that the command reference shows `<block>`. D5 makes the word of the argument `block name`, so the entry view shows `<block name>`, and the reference must agree with the registry. | proposal.md > Choices that the owner notices — "The command reference and the guides show `<world>`, `<block>` and `<name>` in place of `<id>`." | Say in the proposal that the command reference shows `<block name>`, as the registry does. |  | severity? should-fix 0.85 |  |
-| R-21 | plan-approach | suggestion | in-change | D5 counts six places of the help `The id of the world` in world.rs. The file has seven: lines 45, 52, 68, 84, 92, 100 and 112. | design.md > D5: Each text of mu that says "id" for a name gets new words — "The id of the world, `<game>/<character>` (6 places)" | Write 7 places. |  | severity? should-fix 0.67 |  |
-| R-22 | plan-edges | suggestion | in-change | D7 bases "a text is never both a name and an id" on "a name holds no upper-case letter". The name of a line rule is one of the four names of D2, and the loader checks no character of it, so `[rules.Chan]` loads. | design.md > D7: The form of an id, for the later changes — "A name holds no upper-case letter, so a text is never both a name and an id." | Limit the sentence in D7 and on the decision page to the names of a world, a device and a block. Or list the name of a line rule with an upper-case letter under `## Not covered`. |  |  |  |
 
 ## Repeats
 
@@ -75,10 +53,11 @@ None.
 | round | phase | kind | head | digest | specs | verdict | new | repeats | regressions | resolved | decision |
 |---|---|---|---|---|---|---|---|---|---|---|---|
 | 1 | plan | pass | b4f98940a5d97c337363f34f99fae531fbef42d4 | 94c7a96c9389dc5dbdf0b59c54684fba2b7e92ef4029b6ecf9b13372d1a1dfbe | e1c182389909 | changes-requested | 22 | 0 | 0 | 0 |  |
+| 2 | plan | check | 26b8661d97298c1e26c486d4d29cb6374bd4e8d3 | 10234c459f99fd2e42e79c66bf7dc852a3a7108bb709c1229935bf7a8d3e8a2d | 8839d29345ed | approve | 0 | 0 | 0 | 0 |  |
 
 ## Judge
 
-judge: 44 questions, 0.002 USD
+judge: 0 questions, 0.000 USD
 
 ## Coverage matrix
 
@@ -96,21 +75,6 @@ None.
 ## Dropped
 
 None.
-
-## Lens notes
-
-- plan-approach: The changed texts of the 116 MODIFIED requirements were read in word-changes.txt. The full blocks were read for client-layout and world-config, and the requirement texts for ten more capabilities. No tool compared the unchanged scenario text with the base specs.
-- plan-approach: D3 says that no commit of the repository edits openspec/specs outside of a delta. This reviewer has no Git command, so that history claim is not checked.
-- plan-approach: No snapshot of crates/mu-tui holds the word id today, so the snapshot step of task 2.6 probably accepts nothing.
-- plan-edges: I1: The help text of no entry of the command registry holds the word `id` \| enforced at crates/mu-tui/src/registry.rs, and also crates/mu-model/src/commands.rs and key.rs \| boundary test the_help_texts_of_the_registry, which misses the argument word, see ped-4
-- plan-edges: I2: The change edits no wire format and no format of stored data \| enforced at none: portal.proto is the protected file and no check of it, and the review reads the changed files \| boundary test none is planned. The plan does edit the descriptions of the two backup schemas, so "the change edits no such file" is not exact. An existing test of the schema, a_backup_matches_its_schema in crates/mu-cli/tests/journal_backup.rs, can be named.
-- plan-edges: I3: No help text, notice or error says `id` for a chosen name \| enforced at the table of D5, the search of task 4.1 and review \| boundary test for seven texts and the registry only, see ped-1, ped-2, ped-3 and ped-5
-- plan-edges: I4: Each MODIFIED block differs from its requirement only by the rules of D3 \| enforced at task 1.1 by a read \| boundary test none. A word diff at this head compared 116 blocks and found no dropped sentence and no dropped scenario. The double placeholder is ped-9.
-- plan-edges: I5: A text is never both a name and an id \| enforced at the name rules of a world, a device and a block \| boundary test none, this change builds no id, see ped-10
-- plan-edges: I6: An id never changes \| enforced at none in this change, a rule for the texts and for later changes \| boundary test none is due
-- plan-edges: A search of the tests and the snapshots found no test with an old text besides the ones that the tasks 2.4 and 2.5 name.
-- plan-fit: The 116 MODIFIED requirements were read as the changed pieces in word-changes.txt, not as whole delta blocks. They change words only and propose no component.
-- plan-fit: The other Reuse rows (decision page form, glossary form, registry test, notice test, `ulid` crate) name a fitting pattern.
 
 ## Ledger
 
@@ -145,20 +109,20 @@ None.
 |---|---|---|
 | openspec/changes/id-and-name/.openspec.yaml | d995c08398f24d1dc11ad92011ddd58c2bb76d9b |  |
 | openspec/changes/id-and-name/clarify.md | 1c7b2155a49dbe44893c9d77ee17b30b4ed5ead1 |  |
-| openspec/changes/id-and-name/design.md | ff6c3bea3dd8d4a5798d1542db4e086b871aa303 |  |
+| openspec/changes/id-and-name/design.md | 370eb717b2ca89aec30f958c89ae98a1a7bc5b39 |  |
 | openspec/changes/id-and-name/explore.md | b9d79f8ba51c1a1b6aad33ff6e64199f7ceca1cd |  |
-| openspec/changes/id-and-name/proposal.md | 9781cf8652bd74c20fbb37a4ba3d5d8eb1fc8c6e |  |
+| openspec/changes/id-and-name/proposal.md | 8afcf8ade1cab485f6190d3d5eec53ec24d711a3 |  |
 | openspec/changes/id-and-name/specs/client-commands/spec.md | ecc811987e882cc317ad65dd4d946c748934d89c |  |
-| openspec/changes/id-and-name/specs/client-layout/spec.md | 5a5af7e52a3c28cd7c1dda4a6301c000a660a740 |  |
+| openspec/changes/id-and-name/specs/client-layout/spec.md | 479041eb1b9c676b03d854e01ecfa7d202c9187d |  |
 | openspec/changes/id-and-name/specs/client-model/spec.md | b5680bced2bdf163e60a993d5e3c477ebb7164da |  |
 | openspec/changes/id-and-name/specs/client-overlay/spec.md | 96e2a5c1ed4ddbc628c0724fdc8b06141ae815e6 |  |
 | openspec/changes/id-and-name/specs/client-statusline/spec.md | eb33e407a54e522dc703e8e27c218ce63c5b6569 |  |
 | openspec/changes/id-and-name/specs/command-completion/spec.md | 9ce08f0faf1cb60ef4246c7d5575a79c1dfda581 |  |
-| openspec/changes/id-and-name/specs/config-store/spec.md | f0da37f14610ccc444f2983541315f6d1f48052c |  |
+| openspec/changes/id-and-name/specs/config-store/spec.md | 1de37350ae0cf9593f8a3515141df0a26b2adc15 |  |
 | openspec/changes/id-and-name/specs/device-presence/spec.md | 47041a17bf73f857841beeee9822eb81d02fdfb9 |  |
 | openspec/changes/id-and-name/specs/entry-view/spec.md | ae9435aca98dd1fcec3db15cee0190c1e95bcdbc |  |
 | openspec/changes/id-and-name/specs/event-journal/spec.md | 943f305edc9a774d715e7044e3a5def0839e9cb8 |  |
-| openspec/changes/id-and-name/specs/ids-and-names/spec.md | aed9249f45be3ad42e61d175ac4a99f2eade8f83 |  |
+| openspec/changes/id-and-name/specs/ids-and-names/spec.md | 9923202978c4635988a8b3ab843450c01fbe9863 |  |
 | openspec/changes/id-and-name/specs/journal-backup/spec.md | 0b4bc91767fbc52c113c5db010f1d49347761246 |  |
 | openspec/changes/id-and-name/specs/journal-migration/spec.md | 5f900183021b9a8dd5c0959aa18022d63cb08496 |  |
 | openspec/changes/id-and-name/specs/layout-editing/spec.md | de041cb06e0d1217aa534318b036d34811a5c234 |  |
@@ -170,10 +134,10 @@ None.
 | openspec/changes/id-and-name/specs/player-names/spec.md | 2da2eae297524ef873b0cb15c67aeff3649e1908 |  |
 | openspec/changes/id-and-name/specs/search-view/spec.md | 7f764d0f09077b18bcda0a8f951286a35e7f35f7 |  |
 | openspec/changes/id-and-name/specs/terminal-client/spec.md | 96567796017a0efe3d8e51ae805db50d319418dc |  |
-| openspec/changes/id-and-name/specs/world-config/spec.md | 956bc50ab555b392de46c6fae54692abeef8de0c |  |
+| openspec/changes/id-and-name/specs/world-config/spec.md | 5c8de7b53c799b4af48a635182c859998fcd8dd9 |  |
 | openspec/changes/id-and-name/specs/world-editing/spec.md | 561de7900c7fee64bdb0d126b2c55eacb89cb9bc |  |
 | openspec/changes/id-and-name/specs/world-import/spec.md | 953f82c4a25368cb39f1e5ba08c8c40961cdf2b5 |  |
 | openspec/changes/id-and-name/specs/world-rename/spec.md | a81da4d6d26129c7ad98f2aabb04a8699b75e3c0 |  |
 | openspec/changes/id-and-name/specs/world-sessions/spec.md | 664868d769a4f5b5edcdc7d06f8bf6becad0f8cd |  |
-| openspec/changes/id-and-name/tasks.md | sha256:a7abe15374446ddf3181e99d99516ed8141b280ab580062407ed5949efa51459 |  |
-| openspec/changes/id-and-name/word-changes.txt | ebe78f880f6836bf21741e2b42d2246500ace6dd |  |
+| openspec/changes/id-and-name/tasks.md | sha256:8133bab0d76260197137d7a3c0080056ac30fec87f5f62bc8ce21c461d4fd35a |  |
+| openspec/changes/id-and-name/word-changes.txt | 95088d4fa4a5af073a79f1ef8356beebe31928af |  |
