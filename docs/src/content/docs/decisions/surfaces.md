@@ -52,7 +52,8 @@ A surface does not keep what the person saw. A line that the person saw on one s
 The defined worlds are all worlds that the configuration of the server holds. A surface need not list each of them.
 
 - A person can keep a world in the world tabs of a surface, and can drop it again. The commands are `world-tab-keep` and `world-tab-drop`. A kept world has a world tab, connected or not.
-- A defined world that is not kept has a world tab while it is connected.
+- Each defined world starts as kept. So a surface shows a world tab for each defined world until the person drops one.
+- A defined world that the person dropped has a world tab while it is connected.
 - `world-next` and `world-prev` step only through the world tabs of the surface. They do so also when the layout hides the block `tabs`.
 - The world tabs have two orders, and the configuration chooses one: a fixed order that the person sets, and an order by state.
 - The block `tabs` shows the world tabs as a row or as a column. The column is a block of the layout and not a fixed part of a window, so each client draws it from the same layout.
@@ -87,7 +88,7 @@ Whether it is the turn of the person in a scene is another fact. It stays true a
 - A mode for each surface: free, tied to one world, or following another surface. It needs a rule for each pair of modes and a field for each surface. A layout already gives the same result.
 - A client that follows the current world of another device. The presence record holds the value that it needs. It adds nothing, for the same reason: an output that names its worlds shows the same lines on both surfaces.
 - No current world. Each output then always names its worlds, the main output groups its lines by world, and each editor links to one output. This form is more general, and it lets one screen show two worlds side by side with an editor each. It replaces the central rule of the client core, and most layouts never show two worlds at one time. The rare layout that does can still use an output with `worlds`.
-- A world tab for each defined world, with no choice. It is right for a person with a few worlds. With many worlds, the row holds worlds that the person does not use on that surface.
+- A world tab for each defined world, with no choice. It is where each surface starts, and it is right for a person with a few worlds. With many worlds, the row holds worlds that the person does not use on that surface, so the person can drop them.
 - The name of a surface as its identity. A rename then changes the key of each stored layout and of the presence record.
 
 ## Consequences
