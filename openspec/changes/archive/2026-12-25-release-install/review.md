@@ -58,7 +58,7 @@ judge: 0 questions, 0.000 USD
 
 | task | requirements | reviewed | ran | exit | commit |
 |---|---|---|---|---|---|
-| 5.1 | Each release updates the cask of Homebrew; The cask is installed before the push; A test version stays away from the users of Homebrew; Only the push to the tap gets the key of the app | gh api -H 'Accept: application/vnd.github.raw' 'repos/mu-portal/homebrew-tap/contents/Casks/mu-portal.rb?ref=test' \| grep -qx ' version "0.2.0-rc.3"' && gh api 'repos/mu-portal/homebrew-tap/contents/Casks/mu-portal.rb?ref=main' 2>&1 \| grep -q 'HTTP 404' |  |  |  |
+| 5.1 | Each release updates the cask of Homebrew; The cask is installed before the push; A test version stays away from the users of Homebrew; Only the push to the tap gets the key of the app | gh api -H 'Accept: application/vnd.github.raw' 'repos/mu-portal/homebrew-tap/contents/Casks/mu-portal.rb?ref=test' \| grep -qx ' version "0.2.0-rc.3"' && gh api 'repos/mu-portal/homebrew-tap/contents/Casks/mu-portal.rb?ref=main' 2>&1 \| grep -q 'HTTP 404' | gh api -H 'Accept: application/vnd.github.raw' 'repos/mu-portal/homebrew-tap/contents/Casks/mu-portal.rb?ref=test' \| grep -qx ' version "0.2.0-rc.3"' && gh api 'repos/mu-portal/homebrew-tap/contents/Casks/mu-portal.rb?ref=main' 2>&1 \| grep -q 'HTTP 404' | 0 | 76ac0a6fdf5e33369a4c91582d7adb7059523b6a |
 
 ## Coverage matrix
 
