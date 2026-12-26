@@ -8194,9 +8194,9 @@ dependencies = [
 
 [[package]]
 name = "vergen-gitcl"
-version = "10.2.0"
+version = "10.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "35f586101e231795c9548a03bef6439a9bc514b21a61c8382769e5d4c6129438"
+checksum = "161f6d8f1187368e5f3b84e2ea9493308adfb5fa230aaacbb82315d8482af2ec"
 dependencies = [
  "anyhow",
  "bon",
