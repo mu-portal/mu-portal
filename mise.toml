@@ -598,7 +598,24 @@ if [ -n "$release" ]; then
 $before
 LIST
   security list-keychains -d user -s "$@"
-  identities="$(security find-identity -v "$keychain")"
+  # A machine that started just now can need some time before it accepts a certificate.
+  tries=1
+  while :; do
+    identities="$(security find-identity -v "$keychain")"
+    case "$identities" in
+      *'"Developer ID Application: '*'"Developer ID Installer: '*) break ;;
+      *'"Developer ID Installer: '*'"Developer ID Application: '*) break ;;
+    esac
+    if [ "$tries" -ge 30 ]; then
+      echo "macOS does not accept a certificate of each kind. This is its list, with the reasons and without the names:" >&2
+      security find-identity "$keychain" > "$work/output"
+      sed 's/"\([^:"]*\)[^"]*"/"\1"/' "$work/output" >&2
+      break
+    fi
+    tries=$((tries + 1))
+    sleep 2
+  done
+  echo "Tries to find the certificates: $tries"
   application="$(certificate "Developer ID Application")"
   installer="$(certificate "Developer ID Installer")"
 fi
