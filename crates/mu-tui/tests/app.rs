@@ -9904,7 +9904,8 @@ fn cells_in(buffer: &Buffer, y: u16, text: &str) -> Vec<Cell> {
         .collect()
 }
 
-/// The background of each cell of the row `y` of `buffer`, with no repeats.
+/// The backgrounds of the cells of the row `y` in `columns`, from left to right, with one entry for
+/// each run of equal cells.
 fn grounds(buffer: &Buffer, y: u16, columns: std::ops::Range<u16>) -> Vec<Color> {
     let mut grounds: Vec<Color> = columns.map(|x| buffer[(x, y)].bg).collect();
     grounds.dedup();
@@ -10080,7 +10081,13 @@ fn a_color_with_no_underline() {
     let theme = [("world-tab-row.underline-color", "\"red\"")];
     let mut app = banded(&["alpha/aria"], STACK_IN_ROWS, &theme);
     let buffer = draw(&mut app);
-    assert!(!(0..80).any(|x| underlined(&buffer[(x, 0)])));
+    for x in 0..80 {
+        let cell = &buffer[(x, 0)];
+        assert_eq!(
+            (cell.underline_color, underlined(cell)),
+            (Color::Red, false)
+        );
+    }
 }
 
 #[test]
@@ -10209,7 +10216,8 @@ proptest! {
             *theme.style_mut(part) = style;
         }
         let mut app = app(&["alpha/aria", "beta/bryn"]);
-        // To hide the notices rewrites the line of the tabs, and that gives a notice.
+        // The tabs name the notices as their anchor, so no edit of one line hides the notices. mu
+        // then writes the whole plan again, and that gives a notice.
         let lines = [
             "output",
             "output as comms with main",

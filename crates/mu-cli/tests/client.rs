@@ -3980,8 +3980,8 @@ const ACCENT: vt100::Color = vt100::Color::Rgb(97, 175, 239);
 /// The background of the world tab row, the pane tab rows and the statusline, `#342c42`.
 const BAND: vt100::Color = vt100::Color::Rgb(52, 44, 66);
 
-/// The rows of the screen, from 0, with a cell of another background than the terminal has. A row
-/// in which each cell has the color [`BAND`] is no such row, and comes second.
+/// Two lists of rows of the screen, from 0: the rows that have a background but are no whole band,
+/// and the rows in which each cell has the color [`BAND`].
 fn grounds(client: &PtyClient) -> (Vec<u16>, Vec<u16>) {
     let is_band = |row: &u16| {
         client
@@ -4131,7 +4131,7 @@ async fn a_game_line_keeps_its_colors() {
     assert!(
         title
             .iter()
-            .all(|look| look.bg != vt100::Color::Default && look.italic)
+            .all(|look| look.bg == vt100::Color::Idx(4) && look.italic)
             && red.iter().all(|look| look.fg == vt100::Color::Idx(1))
             && plain.iter().all(|look| {
                 look.fg == vt100::Color::Default && look.bg == vt100::Color::Default && !look.italic
@@ -4143,10 +4143,16 @@ async fn a_game_line_keeps_its_colors() {
 #[tokio::test]
 async fn no_background() {
     let (_session, client, _config) = themed(&["alpha/aria"], None, TRUECOLOR).await;
-    wait_row(&client, 24, "the statusline", |row| {
-        row.starts_with("alpha/aria | ")
-    })
-    .await;
+    client
+        .wait_screen("the whole statusline", |screen| {
+            screen
+                .rows(0, 80)
+                .nth(23)
+                .unwrap()
+                .starts_with("alpha/aria | ")
+                && (0..80).all(|x| screen.cell(23, x).unwrap().bgcolor() == BAND)
+        })
+        .await;
     assert_eq!(
         grounds(&client),
         (vec![], vec![0, 23]),

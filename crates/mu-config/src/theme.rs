@@ -15,22 +15,22 @@ pub const THEME_TABLE: &str = "theme";
 /// One part of the chrome.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Part {
-    /// A tab of a world.
+    /// A tab of a world, added to the style of the row.
     Tab,
-    /// The tab of the current world.
+    /// The tab of the current world, added to the style of the row.
     TabFocus,
-    /// The tab of a world with unseen lines.
+    /// The tab of a world with unseen lines, added to the style of the row.
     TabUnseen,
     /// A rule between two panes.
     Rule,
     /// The rule under the mouse that a drag can move, or the rule of a drag.
     RuleActive,
-    /// A name in a title row.
+    /// A name in a title row, added to the style of the row.
     Title,
-    /// The name of the block in front of a stack.
+    /// The name of the block in front of a stack, added to the style of the row.
     TitleFront,
     /// The name of the block in front of a pane that has the scroll keys and is not the pane that has
-    /// them by default.
+    /// them by default, added to the style of the row.
     TitleScroll,
     /// The world tab row, under each thing that it shows.
     WorldTabRow,
@@ -416,8 +416,9 @@ impl Color {
     }
 }
 
-/// The style of one part. A color that is not set is the color of the terminal, and an attribute
-/// that is not set is off.
+/// The style of one part. If the part adds to the cells under it, a field that is not set keeps
+/// the field of those cells. For each other part, a color that is not set is the color of the
+/// terminal, and an attribute that is not set is off.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Style {
     /// The foreground color.
@@ -432,7 +433,8 @@ pub struct Style {
     pub italic: Option<bool>,
     /// Underlined.
     pub underline: Option<bool>,
-    /// The color of the underline. If it is not set, the underline has the color of the text.
+    /// The color of the underline. It turns on no underline. If no part of a cell sets it, the
+    /// underline has the color of the text.
     pub underline_color: Option<Color>,
     /// Reversed foreground and background.
     pub reverse: Option<bool>,

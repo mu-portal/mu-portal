@@ -45,7 +45,8 @@ const NAMED: [style::Color; 16] = [
 ];
 
 /// The ratatui style of `theme`. A color that the style does not set is the color of the
-/// terminal, and an attribute that it does not set is off.
+/// terminal, and an attribute that it does not set is off. An underline color that it does not set
+/// is the color of the text.
 #[must_use]
 pub fn style(theme: &Style, truecolor: bool) -> style::Style {
     let mut out = style::Style::default()
