@@ -1,9 +1,9 @@
 ---
-verdict: changes-requested
+verdict: approve
 phase: implementation
-reviewed_at: 2026-12-26T19:00:10+00:00
-head: a9a05fcd4d4e7da6e72647647ab7452f3228e47e
-round: 4
+reviewed_at: 2026-12-26T19:09:48+00:00
+head: bf19e08182754f5448319715fb8ae062cfa89876
+round: 5
 next_id: 18
 lenses:
   spec-lint: not-applicable
@@ -19,9 +19,6 @@ lenses:
 
 | id | lens | severity | scope | claim | evidence | action | mark | judge | consequence |
 |---|---|---|---|---|---|---|---|---|---|
-| R-14 | verify | blocker | in-change | the requirement 'A line names a reconnect above it' is PARTIAL: Each scenario holds and has a test. The code breaks this sentence on one input: 'The reconnect SHALL hold the time of the last connect, whether that day is not the day of the line, and the time away.' Input: connect at 17:00, a line at 20:00, the clock of the server goes back one hour, a line at 19:29, a crash with no event, connect at 19:35. The time away is 6 minutes, and the code gives 2 h 35 min, because the silence from 17:00 to 20:00 still counts. ver-1 has the fix. | review > requirement — "A line names a reconnect above it" | change the code or the test so that the requirement is met, or change the delta spec | regression |  | unmet-requirement |
-| R-16 | verify | blocker | in-change | After the clock of the server goes back, an old silence counts as the time away. `lost` tests only that the silence ended at most 20 seconds before the connect, and a silence that ended after the connect gives a negative number, which passes. `heard` also keeps the silence when the time goes back. Input: connect at 17:00, a line at 20:00, the clock goes back one hour, a line at 19:29, a crash with no event, connect at 19:35. The world was away for 6 minutes, and the reconnect says 2 h 35 min. With the connect at 19:30, a loss of 1 minute gives a reconnect of 2 h 30 min. | crates/mu-model/src/state/dividers.rs:83 — ".filter(\|silence\| at - silence.to <= LOGIN_MAX_MS)" | In `heard`, drop the silence when `at` is before `last`. In `lost`, use the silence only if `at - silence.to` is from 0 to LOGIN_MAX_MS. Add a test in crates/mu-model/tests/dividers.rs with the events of the claim that expects 6 minutes, and one with a connect at 19:00 directly after the line of 20:00 that expects no reconnect. |  |  | wrong-behaviour |
-| R-17 | verify | blocker | in-change | I3 names `crates/mu-tui/src/time_divider.rs` as the place that keeps a time divider in one row and inside the text area for any width. That file gives a text wider than the area when no words fit. The limit is in `draw_text` of `crates/mu-tui/src/pane.rs`, which stops at the width, and `rows_of` there gives the one row. The behavior holds and its test passes, but the design names the wrong file. | design.md > Invariants — "I3: A time divider takes one row and draws no cell outside the text area, for any width. Enforced: `crates/mu-tui/src/ti" | In the Invariants of design.md, write `crates/mu-tui/src/pane.rs` as the `Enforced:` path of I3. The code and the test need no change. |  | severity? should-fix 0.70 | wrong-behaviour |
 
 ## Repeats
 
@@ -39,10 +36,11 @@ None.
 | 2 | plan | check | a8ee9485a7d9e1b56f27099ca796bdbc5050da4c | 0c4b09f09ed59cfd3813dfbbefe9af38f58cdbdd8d8a144f4a3fd25ede34de4e | 6d2303f2bdc6 | approve | 0 | 0 | 0 | 0 |  |
 | 3 | implementation | pass | 81925640d3887b22ad20c4f484e0d9dfba0290df | cfd26d2228a80325377814b2bc4589c86114a4c3dd7816e7d86ec53f3bcb249f | 6d2303f2bdc6 | changes-requested | 3 | 0 | 2 | 9 |  |
 | 4 | implementation | pass | a9a05fcd4d4e7da6e72647647ab7452f3228e47e | f4d13754fed4f3d796cd045a05f186f8108cced35eda50872304c876e1bf091c | 069eb98bcfaf | changes-requested | 2 | 0 | 1 | 4 |  |
+| 5 | implementation | retry | bf19e08182754f5448319715fb8ae062cfa89876 | 13ecebae00bc6c6fe7b2ed955b16a0a8f547061a8e99439414875e296b8afebb | 069eb98bcfaf | approve | 0 | 0 | 0 | 3 |  |
 
 ## Judge
 
-judge: 4 questions, 0.000 USD
+judge: 0 questions, 0.000 USD
 
 ## Requirements
 
@@ -51,7 +49,7 @@ judge: 4 questions, 0.000 USD
 | The table time-dividers turns each kind of time divider off | MET | crates/mu-config/src/layer.rs:385 — "date: self.date.unwrap_or(default.date),"; crates/mu-server/src/store.rs:895 — "time_dividers: merged.time_dividers.unwrap_or_default().kinds(),"; crates/mu-tui/src/time_divider.rs:35 — ".filter(\|_\| kinds.date)"; crates/mu-tui/src/time_divider.rs:39 — ".filter(\|_\| kinds.reconnect)"; crates/mu-tui/src/config.rs:100 — "self.draw_panes();"; crates/mu-cli/tests/config_store.rs:1189 — ""time-dividers.date = true # default","; crates/mu-cli/tests/config_store.rs:1206 — ""time-dividers.reconnect = false # clients/global.toml","; crates/mu-cli/tests/config_store.rs:1221 — "bad_time_dividers("date = \\"no\\"", "date").await;"; crates/mu-cli/tests/config_store.rs:1226 — "bad_time_dividers("colour = \\"red\\"", "colour").await;"; crates/mu-tui/tests/app.rs:10430 — "assert_eq!(shown, [&both[..], &reconnect[..], &both[..]]);"; crates/mu-tui/tests/app.rs:10445 — "(time_dividers(&mut app), lines(&mut app))," |  | 4 |
 | The fields of a client layer | MET | crates/mu-config/src/layer.rs:113 — "#[serde(deny_unknown_fields)]"; crates/mu-config/src/layer.rs:143 — "pub time_dividers: Option<TimeDividersTable>,"; crates/mu-core/src/world/parse.rs:56 — "ConfigError::field(place, path, "is not a valid field or value")"; crates/mu-cli/tests/config_store.rs:1072 — "one_line_with(&show_dir(&dir).await, &["clients/global.toml", "server"]);"; crates/mu-cli/tests/config_store.rs:1078 — "one_line_with(&show_dir(&dir).await, &["clients/global.toml", "colour"]);"; crates/mu-cli/tests/config_store.rs:1232 — "one_line_with(&show_dir(&dir).await, &["clients/global.toml:1:"]);"; crates/mu-cli/tests/config_store.rs:1248 — "one_line_with(&output, &["clients/global.toml"]);"; crates/mu-cli/tests/config_store.rs:1592 — ""layout = \\"bare\\" # clients/global.toml","; crates/mu-cli/tests/config_store.rs:1605 — "one_line_with(&show_dir(&dir).await, &["clients/global.toml", "layout"]);"; crates/mu-cli/tests/config_store.rs:1611 — "one_line_with(&show_dir(&dir).await, &["clients/global.toml", "colour"]);"; crates/mu-cli/tests/config_store.rs:1706 — ""world-layouts.\\"alpha/aria\\" = \\"bare\\" # clients/global.toml"" |  | 4 |
 | A line names a new date above it | MET | crates/mu-model/src/state/dividers.rs:192 — ".filter(\|last\| *last != date)"; crates/mu-model/src/state/dividers.rs:159 — "date: self.zone.to_datetime(time).date(),"; crates/mu-cli/src/client.rs:179 — "zone: zone.clone(),"; crates/mu-model/tests/dividers.rs:147 — "assert_eq!(in_main(&rig), [new_day("new", next)]);"; crates/mu-model/tests/dividers.rs:165 — "assert_eq!(in_main(&rig), [new_day("three", next)]);"; crates/mu-model/tests/dividers.rs:179 — "assert_eq!(found.collect::<Vec<_>>(), [Some(day)]);" |  | 4 |
-| A line names a reconnect above it | PARTIAL | crates/mu-model/src/state/dividers.rs:83 — ".filter(\|silence\| at - silence.to <= LOGIN_MAX_MS)"; crates/mu-model/src/state/dividers.rs:203 — ".filter(\|away_ms\| *away_ms >= AWAY_MIN_MS)"; crates/mu-model/tests/dividers.rs:313 — "assert_eq!(in_main(&rig), [want]);"; crates/mu-model/tests/dividers.rs:368 — "assert_eq!(in_pages(&rig), [want]);" | Each scenario holds and has a test. The code breaks this sentence on one input: 'The reconnect SHALL hold the time of the last connect, whether that day is not the day of the line, and the time away.' Input: connect at 17:00, a line at 20:00, the clock of the server goes back one hour, a line at 19:29, a crash with no event, connect at 19:35. The time away is 6 minutes, and the code gives 2 h 35 min, because the silence from 17:00 to 20:00 still counts. ver-1 has the fix. | 4 |
+| A line names a reconnect above it | MET | crates/mu-model/src/state/dividers.rs:69 — "Self::Up { last, silence } if at >= last => silence,"; crates/mu-model/src/state/dividers.rs:84 — ".filter(\|silence\| (0..=LOGIN_MAX_MS).contains(&(at - silence.to)))"; crates/mu-model/src/state/dividers.rs:105 — "self.away_ms += (at.ms - lost).max(0);"; crates/mu-model/src/state/dividers.rs:204 — ".filter(\|away_ms\| *away_ms >= AWAY_MIN_MS)"; crates/mu-model/tests/dividers.rs:206 — "assert_eq!(in_main(&rig), [want]);"; crates/mu-model/tests/dividers.rs:312 — "let want = back("connected", next, 2 * HOUR);"; crates/mu-model/tests/dividers.rs:337 — "assert_eq!(in_main(&rig), [back("connected", next, next - left)]);"; crates/mu-model/tests/dividers.rs:348 — "assert_eq!(in_main(&rig), []);"; crates/mu-model/tests/dividers.rs:414 — "assert_eq!(dividers(&rig, pane), [back("a2", came, 13 * HOUR)]);"; crates/mu-model/tests/dividers.rs:434 — "assert_eq!(reconnects.collect::<Vec<_>>(), [Some(want)]);" |  | 5 |
 | Each pane finds its own boundaries | MET | crates/mu-model/src/state/lines.rs:418 — "let divider = stamp.and_then(\|stamp\| pane.boundaries.take(stamp));"; crates/mu-model/src/state/lines.rs:469 — "pane.boundaries = Boundaries::default();"; crates/mu-model/src/server.rs:89 — "self.links.clear();"; crates/mu-model/tests/dividers.rs:420 — "assert_eq!(in_pages(&rig), [new_day("page", second)]);"; crates/mu-model/tests/dividers.rs:445 — "assert_eq!(found, want);"; crates/mu-model/tests/dividers.rs:490 — "assert_eq!(in_main(&rig), first);" |  | 4 |
 | A boundary is a part of its line | MET | crates/mu-model/src/state/lines.rs:260 — "divider: self.dividers.get(&number).copied(),"; crates/mu-model/src/configure.rs:201 — "kinds.map_or(self.configuration.dividers, \|kinds\| TimeDividers {"; crates/mu-model/tests/dividers.rs:521 — "assert_eq!(found, [(0, None), (1, Some(divider)), (2, None)]);"; crates/mu-model/tests/dividers.rs:541 — "assert_eq!(found, [new_day("new", next)]);"; crates/mu-model/tests/dividers.rs:572 — "assert_eq!(found, [TimeDividers::default(), DATE_OFF, DATE_OFF]);"; crates/mu-model/tests/dividers.rs:636 — "prop_assert_eq!(read, told);" |  | 4 |
 | The time divider has a style | MET | crates/mu-config/src/theme.rs:199 — "Self::TimeDivider => "time-divider","; crates/mu-config/src/theme.rs:580 — "(Part::TimeDivider, style("#7f848e", false, false)),"; crates/mu-config/src/theme.rs:242 — "Self::NoticeInfo \| Self::NoticeWarning \| Self::NoticeError \| Self::System"; crates/mu-tui/src/pane.rs:880 — "let style = state.window.look().part(Part::TimeDivider);"; crates/mu-tui/src/pane.rs:885 — "draw_text(&text, \|_\| style, at, width, profile, buf);"; crates/mu-cli/tests/config_store.rs:1890 — "let line = "theme.time-divider.fg = \\"#7f848e\\" # default";"; crates/mu-cli/tests/config_store.rs:1898 — ""theme.time-divider.leader","; crates/mu-tui/tests/app.rs:10525 — "assert_eq!((bar, looks(1)), ("▎", green));"; crates/mu-tui/tests/app.rs:10527 — "assert!(plain(0) && plain(2));" |  | 4 |
@@ -85,21 +83,6 @@ judge: 4 questions, 0.000 USD
 | The time zone of the client decides | crates/mu-model/tests/dividers.rs: the_time_zone_of_the_client_decides | covered | pass | 4 |
 | A new year | crates/mu-model/tests/dividers.rs: a_new_year | covered | pass | 4 |
 | A time that no calendar holds | crates/mu-model/tests/dividers.rs: a_time_that_no_calendar_holds | covered | pass | 4 |
-| A night away | crates/mu-model/tests/dividers.rs: a_night_away | covered | pass | 4 |
-| A stream with no line of the system | crates/mu-model/tests/dividers.rs: a_stream_with_no_line_of_the_system | covered | pass | 4 |
-| Less than 5 minutes | crates/mu-model/tests/dividers.rs: less_than_5_minutes | covered | pass | 4 |
-| Exactly 5 minutes | crates/mu-model/tests/dividers.rs: exactly_5_minutes | covered | pass | 4 |
-| Two short losses between two lines | crates/mu-model/tests/dividers.rs: two_short_losses_between_two_lines | covered | pass | 4 |
-| Two short losses with a line between them | crates/mu-model/tests/dividers.rs: two_short_losses_with_a_line_between_them | covered | pass | 4 |
-| A failed attempt | crates/mu-model/tests/dividers.rs: a_failed_attempt | covered | pass | 4 |
-| The first connect of a world | crates/mu-model/tests/dividers.rs: the_first_connect_of_a_world | covered | pass | 4 |
-| A connect with no loss in the journal | crates/mu-model/tests/dividers.rs: a_connect_with_no_loss_in_the_journal | covered | pass | 4 |
-| A welcome text before the connect | crates/mu-model/tests/dividers.rs: a_welcome_text_before_the_connect | covered | pass | 4 |
-| A typed command after a loss with no event | crates/mu-model/tests/dividers.rs: a_typed_command_after_a_loss_with_no_event | covered | pass | 4 |
-| A journal that starts in a connection | crates/mu-model/tests/dividers.rs: a_journal_that_starts_in_a_connection | covered | pass | 4 |
-| A clock that goes back | crates/mu-model/tests/dividers.rs: a_clock_that_goes_back | covered | pass | 4 |
-| A pane of two worlds | crates/mu-model/tests/dividers.rs: a_pane_of_two_worlds | covered | pass | 4 |
-| A line on a later day than the connect | crates/mu-model/tests/dividers.rs: a_line_on_a_later_day_than_the_connect | covered | pass | 4 |
 | Two outputs with different streams | crates/mu-model/tests/dividers.rs: two_outputs_with_different_streams | covered | pass | 4 |
 | A tab of a player | crates/mu-model/tests/dividers.rs: a_tab_of_a_player | covered | pass | 4 |
 | A notice between two lines | crates/mu-model/tests/dividers.rs: a_notice_between_two_lines | covered | pass | 4 |
@@ -131,6 +114,21 @@ judge: 4 questions, 0.000 USD
 | The setting goes off with a time divider at the top | crates/mu-tui/tests/app.rs: the_setting_goes_off_with_a_time_divider_at_the_top | covered | pass | 4 |
 | A click on a time divider | crates/mu-tui/tests/app.rs: a_click_on_a_time_divider; crates/mu-tui/tests/pane.rs: a_click_on_a_time_divider | covered | pass | 4 |
 | A drag across a time divider | crates/mu-tui/tests/app.rs: a_drag_across_a_time_divider | covered | pass | 4 |
+| A night away | crates/mu-model/tests/dividers.rs: a_night_away | covered | pass | 5 |
+| A stream with no line of the system | crates/mu-model/tests/dividers.rs: a_stream_with_no_line_of_the_system | covered | pass | 5 |
+| Less than 5 minutes | crates/mu-model/tests/dividers.rs: less_than_5_minutes | covered | pass | 5 |
+| Exactly 5 minutes | crates/mu-model/tests/dividers.rs: exactly_5_minutes | covered | pass | 5 |
+| Two short losses between two lines | crates/mu-model/tests/dividers.rs: two_short_losses_between_two_lines | covered | pass | 5 |
+| Two short losses with a line between them | crates/mu-model/tests/dividers.rs: two_short_losses_with_a_line_between_them | covered | pass | 5 |
+| A failed attempt | crates/mu-model/tests/dividers.rs: a_failed_attempt | covered | pass | 5 |
+| The first connect of a world | crates/mu-model/tests/dividers.rs: the_first_connect_of_a_world | covered | pass | 5 |
+| A connect with no loss in the journal | crates/mu-model/tests/dividers.rs: a_connect_with_no_loss_in_the_journal | covered | pass | 5 |
+| A welcome text before the connect | crates/mu-model/tests/dividers.rs: a_welcome_text_before_the_connect | covered | pass | 5 |
+| A typed command after a loss with no event | crates/mu-model/tests/dividers.rs: a_typed_command_after_a_loss_with_no_event | covered | pass | 5 |
+| A journal that starts in a connection | crates/mu-model/tests/dividers.rs: a_journal_that_starts_in_a_connection | covered | pass | 5 |
+| A clock that goes back | crates/mu-model/tests/dividers.rs: a_clock_that_goes_back | covered | pass | 5 |
+| A pane of two worlds | crates/mu-model/tests/dividers.rs: a_pane_of_two_worlds | covered | pass | 5 |
+| A line on a later day than the connect | crates/mu-model/tests/dividers.rs: a_line_on_a_later_day_than_the_connect | covered | pass | 5 |
 
 ### Not run
 
@@ -138,85 +136,88 @@ None.
 
 ## Verification runs
 
-- exit 0: `cargo nextest run -p mu-config --locked && cargo nextest run -p mu-cli --test config_store --locked` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test workspace_boundary --test source_rules --locked` (round 4)
-- exit 0: `cargo nextest run -p mu-model --locked` (round 4)
-- exit 0: `cargo nextest run -p mu-model --test dividers --locked` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test time_divider --locked` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --locked` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked` (round 4)
-- exit 0: `mise run lint:changes` (round 4)
-- exit 0: `mise run check && mise run docs:check` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=the_defaults_of_the_time_dividers)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=one_kind_off_for_one_device)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=a_value_that_is_no_boolean)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=an_unknown_field_of_time_dividers)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_date_goes_off_on_the_screen)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=both_kinds_off)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=a_server_table)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=an_unknown_field)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=not_toml)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=a_file_that_cannot_be_read)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=the_three_new_fields)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=a_layout_table)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=an_unknown_field_of_tabs)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=a_world_layouts_table)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --test dividers --locked -E 'test(=a_line_of_the_next_day)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --test dividers --locked -E 'test(=two_lines_of_one_day)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --test dividers --locked -E 'test(=the_time_zone_of_the_client_decides)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --test dividers --locked -E 'test(=a_new_year)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --test dividers --locked -E 'test(=a_time_that_no_calendar_holds)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --test dividers --locked -E 'test(=a_night_away)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --test dividers --locked -E 'test(=a_stream_with_no_line_of_the_system)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --test dividers --locked -E 'test(=less_than_5_minutes)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --test dividers --locked -E 'test(=exactly_5_minutes)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --test dividers --locked -E 'test(=two_short_losses_between_two_lines)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --test dividers --locked -E 'test(=two_short_losses_with_a_line_between_them)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --test dividers --locked -E 'test(=a_failed_attempt)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --test dividers --locked -E 'test(=the_first_connect_of_a_world)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --test dividers --locked -E 'test(=a_connect_with_no_loss_in_the_journal)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --test dividers --locked -E 'test(=a_typed_command_after_a_loss_with_no_event)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --test dividers --locked -E 'test(=a_journal_that_starts_in_a_connection)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --test dividers --locked -E 'test(=a_clock_that_goes_back)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --test dividers --locked -E 'test(=a_pane_of_two_worlds)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --test dividers --locked -E 'test(=a_line_on_a_later_day_than_the_connect)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --test dividers --locked -E 'test(=two_outputs_with_different_streams)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --test dividers --locked -E 'test(=a_tab_of_a_player)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --test dividers --locked -E 'test(=a_notice_between_two_lines)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --test dividers --locked -E 'test(=a_prompt_of_the_next_day)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --test dividers --locked -E 'test(=the_journal_loads_again)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --test dividers --locked -E 'test(=pages_of_one_line)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --test dividers --locked -E 'test(=a_change_holds_the_boundary)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --test dividers --locked -E 'test(=a_server_that_sends_no_settings)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --test dividers --locked -E 'test(=the_settings_are_off)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=the_default_of_the_time_divider)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_layer_styles_the_time_divider)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=a_leader_on_the_time_divider)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test pane --locked -E 'test(=a_new_date)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_reconnect)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=both_boundaries)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_line_far_back)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test time_divider --locked -E 'test(=a_new_year_in_the_row)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test time_divider --locked -E 'test(=the_units_of_the_time_away)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test time_divider --locked -E 'test(=a_reconnect_on_another_day)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test time_divider --locked -E 'test(=a_row_that_names_its_world)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test time_divider --locked -E 'test(=each_step_of_a_narrow_pane)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test time_divider --locked -E 'test(=a_reconnect_alone_in_a_narrow_pane)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test pane --locked -E 'test(=scroll_by_one_row_onto_a_time_divider)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test pane --locked -E 'test(=a_resize_with_a_time_divider_at_the_top)'` (round 4)
 - exit 0: `cargo nextest run -p mu-tui --test pane --locked -E 'test(=new_lines_with_a_time_divider_at_the_top)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test pane --locked -E 'test(=the_oldest_line_has_a_time_divider)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test pane --locked -E 'test(=a_time_divider_that_takes_the_last_free_row)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test pane --locked -E 'test(=the_scroll_bar_counts_lines)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_setting_goes_off_with_a_time_divider_at_the_top)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_click_on_a_time_divider)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_drag_across_a_time_divider)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --test dividers --locked -E 'test(=a_welcome_text_before_the_connect)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --test dividers --locked -E 'test(=a_silence_long_before_a_connect)'` (round 4)
 - exit 0: `cargo nextest run -p mu-model --test dividers --locked -E 'test(=a_journal_that_starts_with_a_loss_loads_again)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=new_lines_of_the_game_with_a_time_divider_at_the_top)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=an_output_of_all_the_worlds_names_the_world_of_a_reconnect)'` (round 4)
+- exit 0: `cargo nextest run -p mu-config --locked && cargo nextest run -p mu-cli --test config_store --locked` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test workspace_boundary --test source_rules --locked` (round 5)
+- exit 0: `cargo nextest run -p mu-model --locked` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test dividers --locked` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test time_divider --locked` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --locked` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked` (round 5)
+- exit 0: `mise run lint:changes` (round 5)
+- exit 0: `mise run check && mise run docs:check` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=the_defaults_of_the_time_dividers)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=one_kind_off_for_one_device)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=a_value_that_is_no_boolean)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=an_unknown_field_of_time_dividers)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_date_goes_off_on_the_screen)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=both_kinds_off)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=a_server_table)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=an_unknown_field)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=not_toml)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=a_file_that_cannot_be_read)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=the_three_new_fields)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=a_layout_table)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=an_unknown_field_of_tabs)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=a_world_layouts_table)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test dividers --locked -E 'test(=a_line_of_the_next_day)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test dividers --locked -E 'test(=two_lines_of_one_day)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test dividers --locked -E 'test(=the_time_zone_of_the_client_decides)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test dividers --locked -E 'test(=a_new_year)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test dividers --locked -E 'test(=a_time_that_no_calendar_holds)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test dividers --locked -E 'test(=a_night_away)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test dividers --locked -E 'test(=a_stream_with_no_line_of_the_system)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test dividers --locked -E 'test(=less_than_5_minutes)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test dividers --locked -E 'test(=exactly_5_minutes)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test dividers --locked -E 'test(=two_short_losses_between_two_lines)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test dividers --locked -E 'test(=two_short_losses_with_a_line_between_them)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test dividers --locked -E 'test(=a_failed_attempt)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test dividers --locked -E 'test(=the_first_connect_of_a_world)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test dividers --locked -E 'test(=a_connect_with_no_loss_in_the_journal)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test dividers --locked -E 'test(=a_welcome_text_before_the_connect)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test dividers --locked -E 'test(=a_typed_command_after_a_loss_with_no_event)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test dividers --locked -E 'test(=a_journal_that_starts_in_a_connection)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test dividers --locked -E 'test(=a_clock_that_goes_back)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test dividers --locked -E 'test(=a_pane_of_two_worlds)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test dividers --locked -E 'test(=a_line_on_a_later_day_than_the_connect)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test dividers --locked -E 'test(=two_outputs_with_different_streams)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test dividers --locked -E 'test(=a_tab_of_a_player)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test dividers --locked -E 'test(=a_notice_between_two_lines)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test dividers --locked -E 'test(=a_prompt_of_the_next_day)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test dividers --locked -E 'test(=the_journal_loads_again)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test dividers --locked -E 'test(=pages_of_one_line)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test dividers --locked -E 'test(=a_change_holds_the_boundary)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test dividers --locked -E 'test(=a_server_that_sends_no_settings)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test dividers --locked -E 'test(=the_settings_are_off)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=the_default_of_the_time_divider)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_layer_styles_the_time_divider)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=a_leader_on_the_time_divider)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test pane --locked -E 'test(=a_new_date)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_reconnect)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=both_boundaries)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_line_far_back)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test time_divider --locked -E 'test(=a_new_year_in_the_row)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test time_divider --locked -E 'test(=the_units_of_the_time_away)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test time_divider --locked -E 'test(=a_reconnect_on_another_day)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test time_divider --locked -E 'test(=a_row_that_names_its_world)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=an_output_of_all_the_worlds_names_the_world_of_a_reconnect)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test time_divider --locked -E 'test(=each_step_of_a_narrow_pane)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test time_divider --locked -E 'test(=a_reconnect_alone_in_a_narrow_pane)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test pane --locked -E 'test(=scroll_by_one_row_onto_a_time_divider)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test pane --locked -E 'test(=a_resize_with_a_time_divider_at_the_top)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=new_lines_of_the_game_with_a_time_divider_at_the_top)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test pane --locked -E 'test(=the_oldest_line_has_a_time_divider)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test pane --locked -E 'test(=a_time_divider_that_takes_the_last_free_row)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test pane --locked -E 'test(=the_scroll_bar_counts_lines)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_setting_goes_off_with_a_time_divider_at_the_top)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_click_on_a_time_divider)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test pane --locked -E 'test(=a_click_on_a_time_divider)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_drag_across_a_time_divider)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test dividers --locked -E 'test(=a_clock_that_goes_back_after_a_silence)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test dividers --locked -E 'test(=a_connect_before_the_end_of_a_silence)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test dividers --locked -E 'test(=a_silence_long_before_a_connect)'` (round 5)
 
 ## Dropped
 
@@ -224,17 +225,12 @@ None.
 
 ## Lens notes
 
-- verify: The four read checks of the tasks 4.1, 4.2 and 4.3 hold: guides/client.md, guides/layouts.md, contributing/tui-style.md and glossary.md each make their statement.
-- verify: This batch read the code and the tests of its two requirements, with the decisions D5 and D7 as far as they concern the table. The other batches grade the other requirements and their decisions.
-- verify: The defect of R-1 and R-14 is gone: the typed text, the echo, the script error and the welcome text no longer move the start of the loss, and tests cover them. ver-1 is another defect, in the rule of the silence that the fix of R-14 added.
-- verify: The limit of 20 seconds agrees with the server: the login waits for 10 seconds at most (crates/mu-core/src/connection.rs:48) and its write for 10 seconds (crates/mu-core/src/session.rs:434).
-- verify: The tests of crates/mu-model/tests/dividers.rs drive the core with direct calls, so they rely on no wait.
-- verify: A search over review.md of the change returned only a count of matches. No text of that file was read or used.
-- verify: The style test draws a time divider with a date only. draw_divider takes one style for the whole row and does not look at the kind of the boundary, so the same path styles a reconnect.
-- verify: This batch read the code of D6 and D7 that styles the row, and the tests of its one requirement. The other batches grade the core, the settings, the scroll, the words and the mouse, and batch 1 reads the read checks.
-- verify: The read checks of tasks.md belong to batch 1, so this batch did not judge them.
-- verify: R-13 and R-15 are fixed at head: the thumb test accepts row 4 alone, and a test through the whole client sends lines of the game to a pane whose top row is a time divider.
-- verify: The source of the pinned scroll bar widget was not on disk where this batch looked. The rows 4 and 5 of the thumb rest on its known rounding and on the passing run.
+- verify: R-14 is gone at head: a welcome text up to 20 seconds before the connect no longer hides the loss, and a_welcome_text_before_the_connect asserts 2 hours away with the first text at exactly 20 seconds.
+- verify: R-16 is gone at head: `heard` drops the silence when the time goes back, and `lost` refuses a silence that ended after the connect. Each of the two checks has a test that fails without it: a_clock_that_goes_back_after_a_silence and a_connect_before_the_end_of_a_silence.
+- verify: R-17 is gone at head: I3 names crates/mu-tui/src/pane.rs, where rows_of gives the one row and draw_text stops at the width. Its test a_time_divider_stays_in_its_row exists.
+- verify: unlisted-edge: the clock of the server steps back between two texts of the welcome after a crash with no event. D4 forgets the silence then, so the loss counts from the last welcome text and a long time away gives no reconnect. D4 states this rule, but Not covered does not list its result.
+- verify: No test in crates/mu-model/tests/dividers.rs asserts on a pane whose first line comes after a loss, so none there fails if that first line carries a reconnect. The code holds it: `take` gives none for a world that the pane has not seen. No scenario asks for the test.
+- verify: This retry read only the named requirement, the rows R-14, R-16 and R-17, and the code near them. It read no read check of tasks.md again. I did not run a test: the results come from verification-runs.txt.
 
 ## Ledger
 
@@ -253,10 +249,10 @@ None.
 | R-11 | 1 | 3 | suggestion | in-change |  | ["artifact",["design.md","Invariants"],"For any lines, width, height and scroll, each time divider on the screen is directly above the first row of its line or is the last row of the screen, and no cell of it has a position."] | resolved | resolved in round 3 from fixed ca8d0f37dd5bf2bd09af2cde68a3d80f5acd46b3 | 1 |  |  | I2 looks only at the time dividers that are on the screen, so a pane that draws none also passes. A scroll back by some rows and forward by the same count is a round trip over an unbounded domain, and only one scenario with one row checks it. |
 | R-12 | 1 | 3 | suggestion | in-change |  | ["artifact",["specs/client-model/spec.md","Scenario: A time that no calendar holds"],"a line comes whose time is the highest number of the format, and then another line of 2026-12-26"] | resolved | resolved in round 3 from fixed ca8d0f37dd5bf2bd09af2cde68a3d80f5acd46b3 | 1 |  | severity? should-fix 0.69 | A connect whose time no calendar holds has no stated result. The scenario of such a time covers only a new date, and a reconnect also needs a clock time, a day to compare and a difference of two times, which can overflow. |
 | R-13 | 3 | 4 | should-fix | in-change | false-test | ["path","crates/mu-tui/tests/pane.rs",1375] | resolved | resolved in round 4 from fixed 0c5bb78c922daa6ab0003b7aef60eee4ca34ef5f | 3 |  |  | `the_scroll_bar_counts_lines` accepts the thumb in row 4 or row 5. With the count of lines (49 of 100) the thumb is in row 4. With a count of rows that includes the time dividers (98 of 199) it is in row 5. So the test also passes when each time divider counts for the scroll bar, which is the behavior that it must refuse. |
-| R-14 | 3 | 4 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"A line names a reconnect above it"] | fixed | 4becd208efcf997373ce8b5b5e9a61b4236048b3 | 4 |  |  | the requirement 'A line names a reconnect above it' is PARTIAL: The code breaks this part of the sentence: 'the world was away for 5 minutes or more in all since the last line of that world in that pane, the line SHALL carry a reconnect'. Input: the last line came at 20:00, the server crashed with no disconnect event, the game sent its welcome text at 21:59:59, and the event `connected` came at 22:00. The world was away for 2 hours, but the core counts 1 second, and neither the welcome text nor `connected` carries a reconnect. ver-1 has the cause and the fix. Each other input that the scenarios name holds and has a test. |
+| R-14 | 3 | 5 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"A line names a reconnect above it"] | resolved | resolved in round 5 from fixed 4becd208efcf997373ce8b5b5e9a61b4236048b3 | 4 |  |  | the requirement 'A line names a reconnect above it' is PARTIAL: The code breaks this part of the sentence: 'the world was away for 5 minutes or more in all since the last line of that world in that pane, the line SHALL carry a reconnect'. Input: the last line came at 20:00, the server crashed with no disconnect event, the game sent its welcome text at 21:59:59, and the event `connected` came at 22:00. The world was away for 2 hours, but the core counts 1 second, and neither the welcome text nor `connected` carries a reconnect. ver-1 has the cause and the fix. Each other input that the scenarios name holds and has a test. |
 | R-15 | 3 | 4 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"A time divider scrolls as a row and counts as no line"] | resolved | resolved in round 4 from fixed 0c5bb78c922daa6ab0003b7aef60eee4ca34ef5f | 3 |  |  | the requirement 'A time divider scrolls as a row and counts as no line' is PARTIAL: The code holds, and the tests of two scenarios do not prove it. "New lines with a time divider at the top" uses `push`, which skips `keep_live`, the code that must keep the flag when the game sends lines. "The scroll bar counts lines" accepts rows 4 and 5, and a bar that counts the time dividers puts its thumb in row 5. |
-| R-16 | 4 | 4 | blocker | in-change | wrong-behaviour | ["path","crates/mu-model/src/state/dividers.rs",83] | fixed | 4becd208efcf997373ce8b5b5e9a61b4236048b3 | 4 |  |  | After the clock of the server goes back, an old silence counts as the time away. `lost` tests only that the silence ended at most 20 seconds before the connect, and a silence that ended after the connect gives a negative number, which passes. `heard` also keeps the silence when the time goes back. Input: connect at 17:00, a line at 20:00, the clock goes back one hour, a line at 19:29, a crash with no event, connect at 19:35. The world was away for 6 minutes, and the reconnect says 2 h 35 min. With the connect at 19:30, a loss of 1 minute gives a reconnect of 2 h 30 min. |
-| R-17 | 4 | 4 | blocker | in-change | wrong-behaviour | ["artifact",["design.md","Invariants"],"I3: A time divider takes one row and draws no cell outside the text area, for any width. Enforced: `crates/mu-tui/src/time_divider.rs`."] | fixed | 4becd208efcf997373ce8b5b5e9a61b4236048b3 | 4 |  | severity? should-fix 0.70 | I3 names `crates/mu-tui/src/time_divider.rs` as the place that keeps a time divider in one row and inside the text area for any width. That file gives a text wider than the area when no words fit. The limit is in `draw_text` of `crates/mu-tui/src/pane.rs`, which stops at the width, and `rows_of` there gives the one row. The behavior holds and its test passes, but the design names the wrong file. |
+| R-16 | 4 | 5 | blocker | in-change | wrong-behaviour | ["path","crates/mu-model/src/state/dividers.rs",83] | resolved | resolved in round 5 from fixed 4becd208efcf997373ce8b5b5e9a61b4236048b3 | 4 |  |  | After the clock of the server goes back, an old silence counts as the time away. `lost` tests only that the silence ended at most 20 seconds before the connect, and a silence that ended after the connect gives a negative number, which passes. `heard` also keeps the silence when the time goes back. Input: connect at 17:00, a line at 20:00, the clock goes back one hour, a line at 19:29, a crash with no event, connect at 19:35. The world was away for 6 minutes, and the reconnect says 2 h 35 min. With the connect at 19:30, a loss of 1 minute gives a reconnect of 2 h 30 min. |
+| R-17 | 4 | 5 | blocker | in-change | wrong-behaviour | ["artifact",["design.md","Invariants"],"I3: A time divider takes one row and draws no cell outside the text area, for any width. Enforced: `crates/mu-tui/src/time_divider.rs`."] | resolved | resolved in round 5 from fixed 4becd208efcf997373ce8b5b5e9a61b4236048b3 | 4 |  | severity? should-fix 0.70 | I3 names `crates/mu-tui/src/time_divider.rs` as the place that keeps a time divider in one row and inside the text area for any width. That file gives a text wider than the area when no words fit. The limit is in `draw_text` of `crates/mu-tui/src/pane.rs`, which stops at the width, and `rows_of` there gives the one row. The behavior holds and its test passes, but the design names the wrong file. |
 
 ## Reviewed files
 
@@ -284,11 +280,11 @@ None.
 | crates/mu-model/src/lib.rs | fb3df0d19a34b385622f84a1fc574bc222b59368 | sha256:458fc95d007cc8204a8430d481b4af7c25f8f7bb4ab5db277ddc2d18a373f8fe |
 | crates/mu-model/src/server.rs | a4ecc27584b56473dd977cc3f7c9d9637ed112b9 | sha256:690a0befaf38076e1b4d1af17b007f695ecbaf568a185baff4c42685499e2c0a |
 | crates/mu-model/src/state.rs | bc6c968ce5d7fe50acd062cab3059a2a219ac8c3 | sha256:2cccdd8b4274e633e7d8e3df975f79bd107172493d63994225a80928d26d06a4 |
-| crates/mu-model/src/state/dividers.rs | e417184e78c6941f9a02f288b709a16b2341eba1 | sha256:03beeb8b37f7383d0f8d7c68d3e33159efb1737edd4e89753350f2fd3053bdcb |
+| crates/mu-model/src/state/dividers.rs | 1ae5fd99f044e412d5e671bb77da9806dedf15d4 | sha256:8ebfcfc409519c6b39e1a6b2be7754cfa44ff6a09de7c37dd5d86e94dfccd931 |
 | crates/mu-model/src/state/lines.rs | eb7c10ee16effc6892b3e7d22b319c2c080d70fc | sha256:610a8bd79859f913b6d548f97446fa69b731fe27ba23df39ff781e01cd556f60 |
 | crates/mu-model/src/state/lines/tests.rs | 81ac9d683323c96908074bd0a6bbba37e4dc951e | sha256:622ed8cfc68e6e1950ba987cc8116ac1e7a579c538ea7a57856dc7dc1f5946f2 |
 | crates/mu-model/src/state/tests.rs | a6b1a886df117fc6635e97c30f7cfc41ba61d01b | sha256:20f384261e34fe2f8d13735dfef6a4ca6ec479a13a66e49e45cca8181c928355 |
-| crates/mu-model/tests/dividers.rs | 35f58643928b1a9efec9317f374ad9e432df15c3 | sha256:acfe2d35124d7d969cd3567529aa2444ce5f57db2bf6ceb095d996003399415b |
+| crates/mu-model/tests/dividers.rs | 66aa4352c4a3577304b312d8ee0077b6d2742c94 | sha256:9c098d2ff2dc059607821b2461c24a29eacc4846c91e263b58af3d80c0010855 |
 | crates/mu-proto/proto/mu/v1/portal.proto | 9046d1f324bf1eaf396563a50b1b5e547d4bc560 | sha256:725a0aac4b1f983aa72be5e97de63e74e100d4949e237376dcdf5562f3234008 |
 | crates/mu-server/src/service.rs | 5f5474d8b1495e60ac3318da6621dc146d1c4cd1 | sha256:7291a53a46a196da8a6424b76777c45867cef4c2c1a10c70dc0f110386ab1f9b |
 | crates/mu-server/src/store.rs | 9c8787ddb27ddddf20a917c52c95891c3786365a | sha256:882b04cbd37d37ba57cee229f13fb3db84f645379e835f1aed820cb03a11f44f |
@@ -312,7 +308,7 @@ None.
 | docs/src/content/docs/guides/layouts.md | 3a832eab9b979453f85aef2bf380b7f71f8e1492 | sha256:ac1d51bf1d1f696bab8471749cd65e8b86b53b43b186a9d9dad82d6471b7f89b |
 | openspec/changes/change-divider-rows/.openspec.yaml | 3f9b797b4406230cbd62dfe2ee8456556aedfc88 |  |
 | openspec/changes/change-divider-rows/clarify.md | bd53e962168aa7e2c990911053bc07deb1ff43f5 |  |
-| openspec/changes/change-divider-rows/design.md | 3b74ece502cb62975dbd80f10be694602f89742b |  |
+| openspec/changes/change-divider-rows/design.md | 623e9ce9375ff5f16c36635bf72c643f5f55b64c |  |
 | openspec/changes/change-divider-rows/explore.md | 5b2f8659f014d982c863660e03f5f181646ba3e1 |  |
 | openspec/changes/change-divider-rows/proposal.md | 5b0163f220ed28ddc240b9bac6c28ec091104ca2 |  |
 | openspec/changes/change-divider-rows/specs/client-config/spec.md | e259ab0f6e398ec650bf308b3b5df93fdcc67859 |  |
