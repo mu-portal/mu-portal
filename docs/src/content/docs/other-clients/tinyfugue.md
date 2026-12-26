@@ -17,7 +17,7 @@ These sources describe the original TinyFugue, and its site names a last release
 | You have | In TinyFugue | In `mu` |
 |---|---|---|
 | A terminal with a part to read and a part to type | [Separate panes for your input and for the output of the game](https://tinyfugue.sourceforge.net/) | An output and an editor. The page [The client](/start/client/) shows them |
-| Several games at one time | [Each game in a virtual window](https://tinyfugue.sourceforge.net/) | The top row lists your worlds. Alt+Down or Alt+Right goes to the next one |
+| Several games at one time | [Each game in a virtual window](https://tinyfugue.sourceforge.net/) | The world tab row lists your worlds. Alt+Down or Alt+Right goes to the next one |
 | Keys that you set | [Key bindings that you define](https://tinyfugue.sourceforge.net/) | [The keys table](/guides/client/#the-keys-table) sets the key of each action of the client |
 | A history of what you typed and of what the game sent | [A history of both](https://tinyfugue.sourceforge.net/) | Ctrl+R opens [the history search](/guides/client/#the-history-search), and Ctrl+F opens [the search view](/guides/client/#the-search-view) |
 | A login with no typing | [An automatic login of a character](https://manpages.ubuntu.com/manpages/focal/man1/tf5.1.html) | The server sends the login line. It reads the password from the Keychain of macOS, from 1Password or from an environment variable, as [Secrets and passwords](/guides/secrets/) says |

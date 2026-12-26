@@ -55,7 +55,7 @@ views {
     mu.server.journal -> mu.server.api 'feeds the event stream'
     parallel {
       mu.macApp <- mu.server.api 'the page, for the pages thread'
-      mu.ipadApp <- mu.server.api 'the page, for the second screen'
+      mu.ipadApp <- mu.server.api 'the page, for the pages pane'
     }
     mu.macApp -> mu.server.api 'reports its read position'
     mu.server.api -> mu.server.presence 'stores the read position'

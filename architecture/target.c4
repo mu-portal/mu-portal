@@ -24,17 +24,17 @@ model {
   extend mu {
     macApp = client 'Mac app' {
       #planned
-      description 'Planned. The daily client on the Mac, where it replaces the terminal client. Each window is a surface with its own layout. The log view is native (TextKit 2), with no terminal emulator.'
+      description 'Planned. The daily client on the Mac, where it replaces the terminal client. Each window is a surface with its own layout and its own current world. The log view is native (TextKit 2), with no terminal emulator.'
     }
 
     ipadApp = client 'iPad app' {
       #planned
-      description 'Planned. A second screen that shows side streams only, such as pages and channels. It can follow the current world of another surface.'
+      description 'Planned. A surface for a second screen. A layout with no main output makes it show side streams only, such as pages and channels.'
     }
 
     iphoneApp = client 'iPhone app' {
       #planned
-      description 'Planned. A remote and a second composer. It gets alerts by push.'
+      description 'Planned. A remote and a second place to type. It gets alerts by push.'
     }
 
     mcp = client 'MCP server' {

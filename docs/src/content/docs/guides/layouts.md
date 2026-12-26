@@ -36,7 +36,7 @@ A layout is a plan: a list of lines in order. Each line is one sentence that pla
 | `output as notices right of main` | A second output takes the right part of it |
 | `output as side left of main` | A second output takes the left part of it |
 | `statusline at bottom` | The statusline takes the whole bottom edge of the screen. The other edges are `top`, `left` and `right` |
-| `output as channels with notices` | The two outputs share one pane as a stack. A title row shows a tab for each |
+| `output as channels with notices` | The two outputs share one pane as a stack. A pane tab row shows a tab for each |
 | `output as notices right of main and editor` | The new block stands beside two neighbors |
 
 A line splits only the pane that its anchor has at that point. So the order of the lines decides the shape, and the same lines in another order can give another screen.
@@ -246,7 +246,7 @@ An output with `group` puts its lines in tabs. The first tab is `all`, and it sh
 
 A tab comes with the first line of its key. In an output with `worlds`, the world is part of the key, so one person in two worlds has two tabs. The name of such a tab starts with the character part of the world id and `:`, such as `aria:Bob`. A notice of the client shows only in `all`.
 
-The pane of an output with `group` always has a title row, also when it is the one output on the screen. The title row shows the ids of the blocks of the pane, then ` | `, then the name of each tab. The name of the tab that shows is in square brackets:
+The pane of an output with `group` always has a pane tab row, also when it is the one output on the screen. The pane tab row shows the ids of the blocks of the pane, then ` | `, then the name of each tab. The name of the tab that shows is in square brackets:
 
 ```text
 [pages] | all [Bob] Jo Ann+Bob
@@ -289,13 +289,13 @@ worlds = ["*"]
 group = "player"
 ```
 
-Run `/layout-use talk`. When Bob pages you, the title row of the pane shows `[pages] | [all] aria:Bob`. Press `leader t n` to show the tab `aria:Bob`, then type `/tab-send hi` to page Bob from the world of the tab.
+Run `/layout-use talk`. When Bob pages you, the pane tab row of the pane shows `[pages] | [all] aria:Bob`. Press `leader t n` to show the tab `aria:Bob`, then type `/tab-send hi` to page Bob from the world of the tab.
 
 ### A layout file of an older build
 
 An older build wrote `all_worlds = true` in place of `worlds = ["*"]`. The client skips a layout file with `all_worlds`, and the notice of the server, `mu layout list` and `mu doctor` name the step `output-worlds`. Run `mu migrate --apply` to move the file. It writes `worlds = ["*"]` in place of `all_worlds = true`, removes `all_worlds = false`, and keeps the old text as `<file>.before-output-worlds`. The guide [mu doctor](/guides/doctor/) describes the migration.
 
-With more than one `output` on the screen, each pane of outputs shows a title row with the id of each of its blocks. The id in square brackets is the block that shows. A pane whose output has `group` shows its title row in each case, with its tabs after ` | `.
+With more than one `output` on the screen, each pane of outputs shows a pane tab row with the id of each of its blocks. The id in square brackets is the block that shows. A pane whose output has `group` shows its pane tab row in each case, with its tabs after ` | `.
 
 ## Several editors
 
@@ -442,8 +442,8 @@ Two entries take no argument and have no single key. `pane-next` shows the next 
 The mouse changes sizes:
 
 - Drag a rule between two panes. A rule between two columns moves left or right, and a rule between two rows moves up or down. The rule under the mouse lights up if a drag can move it.
-- Drag the title row of a pane up or down, if the pane is below another pane.
-- Click a name in a title row to show that block of a stack.
+- Drag the pane tab row of a pane up or down, if the pane is below another pane.
+- Click a name in a pane tab row to show that block of a stack.
 
 A drag inside a pane still selects text. A size from a drag is a whole percent, from 10% to 90%.
 
@@ -457,7 +457,7 @@ Alt+L, or the command `/arrange-start`, starts arrange mode. In the mode you mov
 
 Each pane shows a frame in a color of its own, and its text is dim. Two panes that touch have two colors, while one of the six colors is free. The frame covers the outer cells of the pane, so no pane moves or changes its size when the mode starts. A pane with fewer than three rows or five columns has no frame.
 
-Each pane shows the mark of its block in its center. The mark is the key that picks the block, in uppercase. By default the marks are the letters from `a` to `z` without `h`, `j`, `k`, `l` and `w`, in the order of the screen. A large pane shows a large mark, and a small pane shows the mark as a badge of one row. A stack shows the mark of each of its blocks in its title row, before the name of the block. The 22nd block and each later block have no default key, so they have no mark. You can still click such a block.
+Each pane shows the mark of its block in its center. The mark is the key that picks the block, in uppercase. By default the marks are the letters from `a` to `z` without `h`, `j`, `k`, `l` and `w`, in the order of the screen. A large pane shows a large mark, and a small pane shows the mark as a badge of one row. A stack shows the mark of each of its blocks in its pane tab row, before the name of the block. The 22nd block and each later block have no default key, so they have no mark. You can still click such a block.
 
 This picture shows the mode after the key `c` picked the block `notices`:
 
@@ -488,7 +488,7 @@ a◀ph▲/aria                             E  ◆                               
  C notices  h/j/k/l move · , name · . shows · </> size · - hide · esc drop
 ```
 
-The frame of the picked pane has heavy lines, and the mark of the picked block is reversed. In a stack, that is the mark of the block in the title row, if another block is in front. If you name a second block, its frame has double lines.
+The frame of the picked pane has heavy lines, and the mark of the picked block is reversed. In a stack, that is the mark of the block in the pane tab row, if another block is in front. If you name a second block, its frame has double lines.
 
 #### Move a block with the keys
 
@@ -526,7 +526,7 @@ While a line is open, each key that types a character goes into it. Enter accept
 
 #### Move a block with the mouse
 
-A click in a pane picks the block in front of it. A click on a mark or a name in a title row picks that block. A click in the pane of the picked block ends the pick, and a click in another pane picks the block of that pane.
+A click in a pane picks the block in front of it. A click on a mark or a name in a pane tab row picks that block. A click in the pane of the picked block ends the pick, and a click in another pane picks the block of that pane.
 
 While a block is picked, each pane shows touch points:
 
@@ -535,9 +535,9 @@ While a block is picked, each pane shows touch points:
 
 A click on the cell beside a touch point, in the same row, counts as a click on the point. When the mouse is over a touch point, the point is reversed, and so is the part of the screen where the block lands.
 
-You can also drag a block onto another block. The drag moves the block in front of the pane where it starts. A drag that starts on a name of a title row moves that block, if the title row has no rule above it. A release near an edge places the block on that side, and a release in the middle makes a stack. The part where the block lands is reversed while the button is down.
+You can also drag a block onto another block. The drag moves the block in front of the pane where it starts. A drag that starts on a name of a pane tab row moves that block, if the pane tab row has no rule above it. A release near an edge places the block on that side, and a release in the middle makes a stack. The part where the block lands is reversed while the button is down.
 
-A drag of a rule, a divider or a title row changes a size in the mode too. The rule under the mouse lights up. If you press a key of the mode during the drag, the drag ends at that size. The mode saves the new size only when you press Ctrl+S. Ctrl+Z takes the whole drag back, and Esc restores the size with the rest of the layout.
+A drag of a rule, a divider or a pane tab row changes a size in the mode too. The rule under the mouse lights up. If you press a key of the mode during the drag, the drag ends at that size. The mode saves the new size only when you press Ctrl+S. Ctrl+Z takes the whole drag back, and Esc restores the size with the rest of the layout.
 
 If you start the mode while you drag a border outside it, the drag ends first. The client saves the size on the screen, and the mode starts from that layout.
 

@@ -1,11 +1,40 @@
 ---
 title: Glossary
-description: The meaning of each term that the commands of mu use, such as the current world, the focus, a block, a pane and a device.
+description: The meaning of each term that mu and its pages use, such as a world, a stream, a pane, the current world, a surface and a device.
 ---
 
-Each term on this page has one meaning, and the commands, the help and the guides use it only in that meaning. The page [The client commands](/guides/commands/) lists the commands that use these terms.
+Each term on this page has one meaning, and the commands, the help and the pages of this site use it only in that meaning. The page [The client commands](/guides/commands/) lists the commands that use these terms. Three tables show how the terms relate, and each term has an entry below them. The last part lists the words that have a second meaning.
 
 Some entries end with two more lines. "Not" names the terms that are easy to mix up with the entry. "Do not say" lists words that the project does not use for it, because they can mean something else.
+
+## The game and its text
+
+| Term | What it is | What it is part of |
+|---|---|---|
+| [game](#game) | One MUSH that you play on | The configuration |
+| [character](#character) | Your login on one game | A game |
+| [world](#world) | One character on one game | The server of `mu` |
+| [world type](#world-type) | The kind of server software of a game | A game |
+| [line](#line) | One line of text | A world, and one or more streams |
+| [prompt](#prompt) | An unfinished last line of a game | A world |
+| [stream](#stream) | A named set of lines | A world |
+| [line rule](#line-rule) | A pattern that sends a line to streams | A world type, a game or a character |
+| [notice](#notice) | A line from the client about the client | The stream `notices` |
+| [system line](#system-line) | A line about a world | A world |
+| [echo line](#echo-line) | The row that shows a text that you sent | The stream `sent` |
+| [event](#event) | One thing that happened in a world | The journal |
+| [journal](#journal) | The file of all events | The server |
+
+## Where mu runs
+
+| Term | What it is | What it is part of |
+|---|---|---|
+| [server](#server) | The process that holds the connections to the games | The host |
+| [host](#host) | The machine of the server | |
+| [device](#device) | A machine, or an account on a machine | |
+| [client](#client) | A program that shows your worlds and sends your text | A device |
+| [surface](#surface) | One running client, with its layout and its current world | A device |
+| [client layer](#client-layer) | A file of settings for some clients | The configuration of the server |
 
 ## The parts of the screen
 
@@ -17,6 +46,7 @@ This table shows how the terms for the screen relate. Each term has an entry bel
 | [block](#block) | What shows in a pane | A pane |
 | [stack](#stack) | Two or more blocks | One pane |
 | [output](#output) | A block | A pane |
+| [editor](#editor) | A block | A pane |
 | [statusline](#statusline) | A block | A pane |
 | [world tab row](#world-tab-row) | A row of tabs, the block `tabs` | A pane |
 | [world tab](#world-tab) | A tab | The world tab row |
@@ -27,13 +57,56 @@ This table shows how the terms for the screen relate. Each term has an entry bel
 | [mark](#mark) | The name of a key | A pane in arrange mode |
 | [touch point](#touch-point) | A cell | A pane in arrange mode |
 
+## game
+
+A game is one MUSH that you play on, with its address and its [world type](#world-type). You give each game a short name, such as `alpha`, and that name is the first part of the id of each [world](#world) on it. The file `games/<game>.toml` holds the settings of one game. The guide [The configuration files](/guides/configuration/) describes the files.
+
+- Not: a [world](#world), which is one character on a game. Two characters on one game are two worlds.
+- Not: the [server](#server), which is the process of `mu`.
+
+## character
+
+A character is your login on one [game](#game). You give it a short name, such as `aria`, and that name is the second part of the id of its [world](#world). The file of a character holds its login name and the reference to its password. The page [Your first world](/start/first-world/) adds one.
+
+- Not: a person on the game. A line of another player comes from a person, and the guide [The configuration files](/guides/configuration/#the-names-of-players) tells how `mu` finds the name.
+
+## world
+
+A world is one [character](#character) on one [game](#game). Its id has the form `<game>/<character>`, such as `alpha/aria`. A world has one connection to its game, its own lines and its own history. The defined worlds are all worlds that the configuration of the server holds, connected or not, and `mu world list` shows them. `world-connect` and `world-disconnect` open and close the connection of a world. The guide [The configuration files](/guides/configuration/#add-and-remove-a-world) tells how to add one.
+
+- Not: a [game](#game). Not a [world tab](#world-tab), which is the name of a world on the screen.
+- Do not say: "character" or "connection" for the world itself.
+
+## world type
+
+A world type is the kind of server software of a [game](#game), such as `tinymux`, `aresmush` or `evennia`. It sets what differs between the kinds: the line break, the anti-idle command, the login and the [line rules](#line-rule). A game names its type with the field `extends`. The guide [The configuration files](/guides/configuration/#types-and-extends) lists the built-in types.
+
+- Do not say: "type" alone where the text can also mean another type.
+
+## line
+
+A line is one line of text in an [output](#output). A game sends it, you send it, or `mu` writes it. A line belongs to one [world](#world) and is in one or more [streams](#stream). A long line takes several rows of a [pane](#pane), and it stays one line.
+
+- Not: a row. A row is one row of cells of the screen.
+- Not: a line of a [plan](#plan), which is a sentence that places a block.
+
+## prompt
+
+A prompt is an unfinished last line of a [game](#game). It shows as the last line of each output that shows the stream `main` of its world. A prompt is always in the stream `main`, and no [line rule](#line-rule) moves it.
+
 ## current world
 
-The current world is the world in play: the world whose name is in square brackets on the top row. The outputs of the layout show its lines, unless an output shows a set of worlds. A text that you send goes to the current world. If you name no world in a command that takes one, such as `world-connect`, the command acts on the current world. `world-next`, `world-prev` and `world-switch` change the current world. The page [First run](/start/first-run/) shows the screen.
+The current world is the world in play: the world whose name is in square brackets in the [world tab row](#world-tab-row). The outputs of the layout show its lines, unless an output shows a set of worlds. A text that you send goes to the current world. If you name no world in a command that takes one, such as `world-connect`, the command acts on the current world. `world-next`, `world-prev` and `world-switch` change the current world. Each [surface](#surface) has its own current world. The page [First run](/start/first-run/) shows the screen.
+
+- Not: the [focus](#focus), which is the place where the keys go.
+- Do not say: "the world in focus", "the active world".
 
 ## focus
 
 The focus is the place where the keys go: an editor of the layout, a modal or arrange mode. Only one place has the focus. `editor-next` gives the input focus to the next editor. The focus never names a world. The world in play is the [current world](#current-world). The guide [Layouts](/guides/layouts/#several-editors) describes the editors.
+
+- Not: the [scroll keys](#scroll-keys), which move a pane and leave the focus where it is.
+- Do not say: "focus" for a world, a pane or a tab.
 
 ## block
 
@@ -60,6 +133,13 @@ A world tab is the name of one world in the [world tab row](#world-tab-row). The
 
 - Not: a [pane tab](#pane-tab), which changes what one pane shows.
 - Do not say: "title", "world name" for the tab itself.
+
+## unseen mark
+
+The unseen mark is the `*` after the name of a [world tab](#world-tab). It says that the world has news that you did not see, such as a new line or a lost connection. The mark goes when the world becomes the [current world](#current-world), or when you see the news on another client, because the server keeps your [read positions](#read-position). A [quiet stream](#quiet-stream) gives no mark. The guide [The client configuration](/guides/client/#the-unseen-mark) lists the events that give the mark.
+
+- Not: a [mark](#mark), which is a key in arrange mode.
+- Do not say: "unread mark", "activity mark".
 
 ## world tab row
 
@@ -99,15 +179,48 @@ The source bar is the sign `▎` in the [status column](#status-column). It mark
 
 ## scroll keys
 
-The scroll keys are the keys that scroll an output [pane](#pane), such as PageUp and Alt+Home. By default, they move the pane of the [current world](#current-world). `scroll-next` gives them to the next output pane, and the title row of that pane then shows its name in reverse. The scroll keys are not the [focus](#focus): the text that you type still goes to the editor. The guide [The client configuration](/guides/client/#the-scroll-of-a-pane) gives the rules.
+The scroll keys are the keys that scroll an output [pane](#pane), such as PageUp and Alt+Home. By default, they move the pane of the [current world](#current-world). `scroll-next` gives them to the next output pane, and the [pane tab row](#pane-tab-row) of that pane then shows its name in reverse. The scroll keys are not the [focus](#focus): the text that you type still goes to the editor. The guide [The client configuration](/guides/client/#the-scroll-of-a-pane) gives the rules.
 
 ## mark
 
-A mark is the key that picks a block in arrange mode, in uppercase, such as `A` or `F2`. Each pane shows the mark of its block in its center while the mode is on. A [stack](#stack) shows the mark of each of its blocks in its title row. The marks follow the keys of the entries `arrange-pick-1` to `arrange-pick-26`, so a new key in `[keys.arrange]` gives a new mark. The guide [Layouts](/guides/layouts/#arrange-mode) shows the marks.
+A mark is the key that picks a block in arrange mode, in uppercase, such as `A` or `F2`. Each pane shows the mark of its block in its center while the mode is on. A [stack](#stack) shows the mark of each of its blocks in its [pane tab row](#pane-tab-row). The marks follow the keys of the entries `arrange-pick-1` to `arrange-pick-26`, so a new key in `[keys.arrange]` gives a new mark. The guide [Layouts](/guides/layouts/#arrange-mode) shows the marks.
+
+- Not: the [unseen mark](#unseen-mark), which is the `*` of a world tab.
 
 ## touch point
 
 A touch point is one cell of a pane that a click runs in arrange mode, while a block is picked. An arrow, `▲`, `▼`, `◀` or `▶`, places the picked block on that side. The stack point `◆` puts the picked block in that pane, as a [stack](#stack). The guide [Layouts](/guides/layouts/#move-a-block-with-the-mouse) describes the touch points.
+
+## editor
+
+An editor is the [block](#block) `editor`: the place where you type. A layout holds one to four editors, and the [focus](#focus) is in one of them. A text that you send goes to the [current world](#current-world). `editor-send` sends the text, and `editor-next` gives the focus to the next editor. The guide [Layouts](/guides/layouts/#several-editors) describes several editors.
+
+- Not: the [echo line](#echo-line), which shows each text that you sent.
+- Do not say: "prompt" for the editor, "composer".
+
+## group
+
+A group is the field `group` of an [output](#output). It puts the lines of the output in [pane tabs](#pane-tab): one for each [stream](#stream), or one for each set of other persons. The first tab is `all`. The guide [Layouts](/guides/layouts/#tabs-of-a-group) describes the tabs of a group.
+
+- Not: a [stack](#stack), which puts several blocks in one pane.
+- Not: a group of the help, which holds the entries of some nouns.
+
+## modal
+
+A modal is a box that the client draws over its panes, such as the help, the list of commands or the search view. While a modal is open, the keys of `[keys]` do not apply, and the table `[keys.modal]` binds its keys. The guide [The client configuration](/guides/client/#the-keys-table) describes the tables.
+
+- Not: a [pane](#pane). A modal is not part of the layout.
+- Do not say: "dialog", "popup".
+
+## search view
+
+The search view is a [modal](#modal), as wide as the screen, that shows the lines of one world in the order of the [journal](#journal). A search text finds and marks lines in it, and a [quote](#quote) starts there. `search-open` opens it. The guide [The client configuration](/guides/client/#the-search-view) describes it.
+
+- Not: the history search, which finds a text that you typed.
+
+## arrange mode
+
+Arrange mode is the state of the client in which you move, stack, add, hide and resize the blocks, with the keys or with the mouse. `arrange-start` starts it, and nothing is saved before Ctrl+S. The guide [Layouts](/guides/layouts/#arrange-mode) describes it.
 
 ## plan
 
@@ -125,9 +238,118 @@ An output is a [block](#block) that shows the lines of one or more [streams](#st
 
 A stream is a named set of lines. The lines of a world are in the stream `main`, and the notices of the client are in the stream `notices`. The line rules of the server send a line of a game to other streams. An [output](#output) shows the streams that it names. If no output shows a stream, the stream gives a notice, unless `quiet-set` names it. The guide [The configuration](/guides/configuration/#line-rules) describes the line rules.
 
+## line rule
+
+A line rule is a pattern that sends a line of a game to one or more [streams](#stream). A line that no rule sends elsewhere is in the stream `main`. A [world type](#world-type), a game and a character can each hold line rules. The guide [The configuration files](/guides/configuration/#line-rules) describes them.
+
+- Do not say: "trigger", "stream rule".
+
+## quiet stream
+
+A quiet stream is a [stream](#stream) that gives no notice when no output shows it, and that gives no [unseen mark](#unseen-mark). The list `quiet` of a layout names its quiet streams, and `quiet-set` changes the list. The guide [Layouts](/guides/layouts/#quiet-streams) describes them.
+
+## notice
+
+A notice is a line from the client about the client itself, such as a refused send or a bad command. It has a level: info, warning or error. A notice is in the stream `notices`. The guide [The client configuration](/guides/client/#notices) tells where each level shows.
+
+- Not: a [system line](#system-line), which is about a world.
+- Do not say: "message", "alert" for a notice. The [alert bar](#alert-bar) is the row that shows a warning or an error.
+
+## system line
+
+A system line is a line about a [world](#world), such as a connect or a disconnect. It starts with the sign 🔌, and the theme can change that sign. The guide [The client configuration](/guides/client/#notices) describes it.
+
+- Not: a [notice](#notice), which is about the client itself. Not a line of the game.
+
+## alert bar
+
+The alert bar is one row over the first row of the lines of the pane of the world. It shows a warning for 10 seconds, and an error until you dismiss it with Esc. The guide [The client configuration](/guides/client/#notices) gives the rules.
+
+- Not: the [statusline](#statusline), which shows facts about the current world.
+
+## echo line
+
+The echo line is the row that shows each text that you send, after `> `. It is in the stream `sent`, and the built-in layout shows that stream in no pane. The guide [The client configuration](/guides/client/#the-echo-line) tells how to show it.
+
+- Not: the [editor](#editor), where you type the text.
+
+## event
+
+An event is one thing that happened in a [world](#world): a line from the game, a text that you sent, or a change of state such as a connect. Each event has a number, a time and its streams. The server writes each event to the [journal](#journal).
+
+- Not: a key press or a mouse action in the client.
+
+## journal
+
+The journal is the file where the [server](#server) records each [event](#event) of each world. The lines that a client shows, the history of your texts and the search all come from it. The guide [The server process](/guides/server/#the-journal) tells where the file is, and the guide [Back up the journal](/guides/journal-backup/) tells how to copy and restore it.
+
+- Do not say: "log file" for the journal. `mu` writes no log file, and the log of a world is its lines in the journal.
+
+## history
+
+The history is the list of the texts and the commands that you typed in one [world](#world). The server keeps it in the [journal](#journal), so each client and each editor has the same history of a world. `history-search` finds a text in it. The guide [The client configuration](/guides/client/#the-history-search) describes the search.
+
+- Not: the lines of a world. Those are its log.
+
 ## quote
 
 A quote is a set of lines of the log of a world that you send back to its game. You mark the lines in the search view, and the review step shows what goes. The header of a quote is a text that goes before its lines, and the footer is a text that goes after them. The configuration of a world sets both. `search-quote-open` and `search-quote-preview` make a quote. The guide [The client configuration](/guides/client/#a-quote-of-the-log) tells how to send one.
+
+## entry
+
+An entry is one thing that the client can do, such as `world-next`. Its name is a noun, then a verb, then an optional detail. You run an entry with one of its keys, from the list of commands, or as a [command](#command). The page [The client commands](/guides/commands/) lists each entry.
+
+- Not: a binding, which is one line of `[keys]` that gives a key to an entry.
+
+## command
+
+A command is a line that starts with `/` and the name of an [entry](#entry), such as `/world-switch beta/bryn`. You type it in an [editor](#editor), and the client runs the entry and sends nothing to the game. A line that starts with `//` goes to the game with one `/`.
+
+- Not: a command of the game, such as `look`. A text with no `/` at its start goes to the game.
+- Not: a subcommand of `mu` in the shell, such as `mu world list`.
+
+## key context
+
+A key context is the state of the client in which a table of keys applies, such as the panes, a [modal](#modal) or [arrange mode](#arrange-mode). A key runs an [entry](#entry) only in the contexts of that entry. The page [The client commands](/guides/commands/#the-key-contexts) lists the contexts.
+
+## key sequence
+
+A key sequence is two or more keys that you press one after the other to run one [entry](#entry). The default sequences start with Ctrl+G, and the tables write that first key as `leader`, as in `leader w n`. The guide [The client configuration](/guides/client/#key-sequences) describes them.
+
+## secret reference
+
+A secret reference is a short text that names the place of a secret, such as `env:ARIA_PW`. A file of `mu` holds only the reference, never the password. The server reads the secret when a world connects. The guide [Secrets and passwords](/guides/secrets/) lists the forms of a reference.
+
+## server
+
+The server is the process that `mu server` runs. It holds the connection to each game, the configuration and the [journal](#journal). A [client](#client) reaches it only through its API, and it stays up when no client runs, so your worlds stay connected. One server serves one person. The guide [The server process](/guides/server/) describes it.
+
+- Not: a [game](#game). Not the [host](#host), which is the machine.
+
+## host
+
+The host is the machine that the [server](#server) runs on. Only the host can add a [device](#device) or remove one. A client on the host needs no [pairing](#pairing).
+
+- Not: the field `host` of a game file, which is the address of the game.
+
+## client
+
+A client is a program that shows your worlds and sends your text through the [server](#server). The terminal client, which `mu client` starts, is the only one today. A client holds no configuration file and no log of its own: it gets both from the server. The page [The client](/start/client/) shows the terminal client.
+
+- Not: a [device](#device), which is the machine. Not a [surface](#surface), which is one running client.
+
+## surface
+
+A surface is one window of an app, or one running `mu client` in a terminal. Each surface uses one [layout](#layout) and has its own [current world](#current-world), so two surfaces can show two worlds at one time. A surface belongs to no world: its outputs choose the streams and the worlds that it shows. A line that you saw on one surface counts as seen on each other one. The decision [Surfaces](/decisions/surfaces/) gives the model.
+
+- Not: a [device](#device). One device can run several surfaces. Not a [client](#client), which is the program.
+- Do not say: "companion", or that a surface is "pinned" to a world or "follows" another one. A surface has no mode.
+
+## client layer
+
+A client layer is a file in the directory `clients/` of the configuration of the server. It sets some fields for some clients: for every client, for each client of one kind, for each client on one OS, or for each client with one device name. A field takes its value from the last layer that sets it. The guide [The client configuration](/guides/client/#the-client-layers) lists the layers.
+
+- Not: the layers of a world, which are the files that give a world its settings: `global.toml`, the types, the game and the character.
 
 ## device
 
@@ -152,3 +374,19 @@ A pairing is the step that makes a [device](#device) known to a server: `mu pair
 ## relay
 
 A relay is a server on the internet that helps a [device](#device) and the server of `mu` to find each other. If the two have no direct path, it carries their encrypted bytes. It cannot read them. The field `relays` of `server.toml` names the relays. The guide [Devices on other machines](/guides/devices/#the-relays) describes them.
+
+## Words with a second meaning
+
+Each of these words has a second meaning somewhere in `mu` or on this site. Where the text does not make the meaning clear, use the longer form.
+
+| Word | First meaning | Second meaning | Longer form |
+|---|---|---|---|
+| layer | A [client layer](#client-layer) | A file that gives a world its settings | "client layer", "the layers of a world" |
+| leader | The first key of a [key sequence](#key-sequence) | The sign at the start of a notice or of a system line, which the theme sets | "leader key", "the leader of a notice" |
+| line | A [line](#line) of text | A sentence of a [plan](#plan) | "line of the plan" |
+| mark | A [mark](#mark) of arrange mode | The [unseen mark](#unseen-mark), and the marked lines of the search view | "unseen mark", "marked line" |
+| tab | A [world tab](#world-tab) | A [pane tab](#pane-tab) | "world tab", "pane tab" |
+| verb | The second part of the name of an [entry](#entry) | A subcommand of `mu` in the shell, such as `mu client` | "verb of `mu`" |
+| server | The [server](#server) of `mu` | The software of a game, as in "MUSH server" | "the server of `mu`", "the software of the game" |
+| host | The [host](#host) of the server | The address of a game, in the field `host` | "the host of the server", "the address of the game" |
+| group | A [group](#group) of an output | A group of the help | "group of the help" |

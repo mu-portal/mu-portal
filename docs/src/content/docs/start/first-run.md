@@ -40,11 +40,11 @@ mu client
 
 Before the screen opens, the client gets its keys, its echo line and its layout from the server. The server picks them for the device name of the client. The default device name is the host name of the machine. The guide [The client configuration](/guides/client/) describes the server URL, the device name and the client layers.
 
-The top row lists the worlds. The current world is in square brackets: `[alpha/aria] beta/bryn`. A world with lines that wait for the server shows their count, for example `(2 waiting)`. The rows below show the lines of the current world. Below them is the pose editor, where you write the text to send. It grows with its text. The last row is the statusline, which shows the current world and its state.
+The world tab row lists the worlds. The current world is in square brackets: `[alpha/aria] beta/bryn`. A world with lines that wait for the server shows their count, for example `(2 waiting)`. The rows below show the lines of the current world. Below them is the pose editor, where you write the text to send. It grows with its text. The last row is the statusline, which shows the current world and its state.
 
 A thin rule lies between each two parts of the screen. To make a pane larger or smaller, drag a rule that lies between two panes. If a drag can move the rule under the mouse, the rule shows in the accent color. The guide [The layout of the client](/guides/layouts/) tells how to change the layout, and the guide [The client configuration](/guides/client/#the-theme) tells how to change the colors.
 
-If the server has no world, the top row shows `no worlds`, and the output shows a hint that tells how to add a world.
+If the server has no world, the world tab row shows `no worlds`, and the output shows a hint that tells how to add a world.
 
 ## Send a line
 

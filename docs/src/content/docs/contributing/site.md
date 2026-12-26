@@ -50,7 +50,7 @@ This table says what each part holds:
 | Other clients | A comparison, and one page for each client that a player comes from. The page says what you keep, what you gain and what you lose today | A statement with no source |
 | Guides | One page for one task or one subject, with each option and each key | The reason for a design. A decision page holds that |
 | Games | One page for each kind of game. The page says how to add a world of that kind, what `mu` does for it, and what a test showed on a live game | A kind of game that no live test connects to |
-| Glossary | One meaning for each term of the commands | A term that no command uses |
+| Glossary | One meaning for each term that `mu` and the pages of the site use, with a link to the page that explains it | A term for a part that is not built. The change that builds the part adds its entry |
 | Changelog | The changes of each version, from the file `CHANGELOG.md` | Text that is not in a change note |
 | Decisions | One decision on each page, with its reason and its alternatives | Steps for a player |
 | Architecture | The model of the system and its views | A decision or a rule |

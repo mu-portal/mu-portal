@@ -40,7 +40,7 @@ The keys of the editor are entries of the keymap:
 | Ctrl+R | Opens the history search, which finds the texts that hold the words of the search text in their order. Enter in the search puts the selected text in the editor and does not send it. |
 | Ctrl+F | Opens the search view, which finds the lines of the world in the journal that hold the words of the search text in their order. The editor keeps its text. In readline, this key moves the cursor one character forward. Here only the Right key does that. |
 
-The keymap also has keys that act outside the editor. Alt+1 to Alt+9 switch to the world at that place of the top row. Alt+Home and Alt+End scroll the pane to its top and to its bottom. The guide [The client commands](/guides/commands/) lists every key.
+The keymap also has keys that act outside the editor. Alt+1 to Alt+9 switch to the world at that place of the world tab row. Alt+Home and Alt+End scroll the pane to its top and to its bottom. The guide [The client commands](/guides/commands/) lists every key.
 
 Each other editing key is a key of the library, and those keys follow readline.
 
