@@ -42,10 +42,11 @@ A surface does not keep what the person saw. A line that the person saw on one s
 
 ### The identity of a surface
 
-- A surface gets an id from the system. The id never changes.
+- A surface gets an id from its device. The id never changes, and it is unique on that device.
+- The id of the device and the id of the surface together name one surface among all the devices of the person.
 - A surface can have a name. A person gives the name and can change it, and the id stays.
 - A surface with a name lasts. A surface with no name goes when the person closes it.
-- A device gets an id from the system by the same rule.
+- A device gets an id from the system. It never changes, and the name of the device can change.
 
 ### The world tabs of a surface
 
@@ -61,7 +62,7 @@ The defined worlds are all worlds that the configuration of the server holds. A 
 
 ### The target of an editor
 
-A layout can hold several editors, and each editor has a target.
+A layout can hold several editors, and each editor has a target. An editor shows where the layout places it, also while another block has the focus. So the person sees each editor and can go to it.
 
 - The default target is the current world. The text goes there as the person typed it.
 - The target can also be an output with the group `player`, such as an output of the pages. The text then goes to the persons of the pane tab in front of that output, in the world of that pane tab. mu writes the command of the game around the text, as the entry `tab-send` does.
@@ -81,7 +82,7 @@ Whether it is the turn of the person in a scene is another fact. It stays true a
 - A surface that follows another one changes only its current world. A layout whose outputs name their worlds needs no current world from another surface, and both surfaces get the same lines with no link.
 - The current world stays, because a text must go to one world, and because most layouts show one world at a time and change it through the world tabs.
 - A person with many worlds does not want a world tab for each of them on each surface. A phone can list two worlds while the Mac lists them all.
-- A name can change, and an id from the system cannot. Stored data that points to an id needs no edit after a rename.
+- A name can change, and an id cannot. Stored data that points to an id needs no edit after a rename.
 
 ## Alternatives
 
@@ -96,5 +97,5 @@ Whether it is the turn of the person in a scene is another fact. It stays true a
 - The words "pinned" and "following" do not describe a surface, and no page calls a client a "companion" of another one. The word for a world that stays in the world tabs is "kept".
 - The iPad app is no special kind of client. It is a surface, and a layout with no `main` makes it a screen for the side streams.
 - No entry uses the bare noun `tab`. An entry for a pane tab has a name that starts with `pane-tab-`, so `tab-next` and `tab-send` become `pane-tab-next` and `pane-tab-send`. An entry for a world tab has a name that starts with `world-tab-`.
-- Stored data that points to a surface or to a device holds its id and not its name. That is a change of stored data, so it ships a migration, as the page [Stored data and safety](/contributing/stored-data/) asks.
+- Stored data that points to a surface or to a device holds its id and not its name. For a surface, that is the id of its device and the id of the surface together. That is a change of stored data, so it ships a migration, as the page [Stored data and safety](/contributing/stored-data/) asks.
 - The configuration gets a place for the settings of one surface, after the layer of the device. The decision [Configuration ownership](/decisions/configuration-ownership/#the-layer-order) holds the order of the layers.
