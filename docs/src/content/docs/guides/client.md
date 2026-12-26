@@ -581,9 +581,11 @@ underline = true
 | `title` | A name in a title row |
 | `title-front` | The name of the block in front of a stack |
 | `title-scroll` | The name in the title row of a pane that has the scroll keys, if it is not the default pane |
+| `world-tab-row` | Each cell of the [world tab row](/glossary/#world-tab-row). The names in the row add their fields to it |
+| `pane-tab-row` | Each cell of the [pane tab row](/glossary/#pane-tab-row) of each output pane. The names in the row add their fields to it |
 | `scroll-unseen` | The mark `↓` in the scroll bar of a pane with newer lines below |
 | `source-bar` | The signs `▎` and `�` in [the status column](#the-status-column) of an output and of the search view |
-| `statusline` | The statusline |
+| `statusline` | Each cell of the statusline. A notice in it adds its fields to it |
 | `hint` | The hint when the server has no world |
 | `notice-info` | A notice of the level info |
 | `notice-warning` | A notice of the level warning, and the last row of the box that shows while the journal loads |
@@ -620,6 +622,7 @@ The table of a part holds any of these fields:
 | `fg` | The color of the text |
 | `bg` | The color behind the text |
 | `bold`, `dim`, `italic`, `underline`, `reverse` | `true` or `false` |
+| `underline-color` | The color of the underline. Without it, the underline has the color of the text. The field turns on no underline |
 | `leader` | The text in front of each line of the part. Only `notice-info`, `notice-warning`, `notice-error` and `system` take it. |
 
 A leader is a string of at most 4 graphemes with no control character. A grapheme is one character as you see it, such as a letter, an emoji or a flag. A line of the part starts with the leader and one space, and the text follows. If the leader is `""`, the line shows its text alone:
@@ -639,21 +642,23 @@ A color is one of these values:
 
 Each field merges apart, as each other field of a layer does. So a later layer changes only the fields that it names. An unknown part, an unknown field, a bad color, an attribute that is not `true` or `false`, and a bad leader make the layer bad. A leader is bad if it is not a string, if it holds more than 4 graphemes or a control character, or if its part takes no leader. The notice names the file and the path of the field, such as `theme.tab.blink`.
 
-The built-in theme sets no background color. Its values are:
+The built-in theme sets a background color on three kinds of row only: the world tab row, each pane tab row and the statusline. Its values are:
 
 | Part | Values |
 |---|---|
-| `tab` | `fg = "#7f848e"` |
+| `tab` | `fg = "#a89d8d"` |
 | `tab-focus` | `fg = "#61afef"`, `bold = true` |
 | `tab-unseen` | `fg = "#e5c07b"`, `bold = true` |
 | `rule` | `fg = "#5c6370"` |
 | `rule-active` | `fg = "#61afef"`, `bold = true` |
-| `title` | `fg = "#7f848e"` |
+| `title` | `fg = "#a89d8d"` |
 | `title-front` | `fg = "#61afef"`, `bold = true` |
 | `title-scroll` | `fg = "#61afef"`, `bold = true`, `reverse = true` |
+| `world-tab-row` | `fg = "#a89d8d"`, `bg = "#342c42"` |
+| `pane-tab-row` | `fg = "#a89d8d"`, `bg = "#342c42"`, `underline = true`, `underline-color = "#5c6370"` |
 | `scroll-unseen` | `fg = "#e5c07b"`, `bold = true` |
 | `source-bar` | `fg = "#c678dd"` |
-| `statusline` | `fg = "#9da5b4"` |
+| `statusline` | `fg = "#9da5b4"`, `bg = "#342c42"` |
 | `hint` | `fg = "#7f848e"`, `italic = true` |
 | `notice-info` | `fg = "#61afef"`, `leader = "💬"` |
 | `notice-warning` | `fg = "#e5c07b"`, `leader = "🔶"` |
@@ -687,6 +692,19 @@ The built-in theme sets no background color. Its values are:
 | `arrange-touch-active` | `bold = true`, `reverse = true` |
 | `arrange-row` | `fg = "#9da5b4"` |
 | `arrange-key` | `fg = "#e5c07b"` |
+
+A tab row and the statusline are the lowest layer. Each name, notice, badge and touch point in such a row draws on top and changes only the fields that its part sets. So the background of the row shows behind a name that sets no `bg`. If a name sets `bg = "default"`, the background of the terminal shows there. This layer gives the world tab row another background, and it removes the line under each pane tab row:
+
+```toml
+# clients/global.toml
+[theme.world-tab-row]
+bg = "#202830"
+
+[theme.pane-tab-row]
+underline = false
+```
+
+To give the line another color, set `underline-color` on `pane-tab-row`. A terminal that does not know a color for an underline can draw the line in the color of the text. If such a terminal draws the row wrong, set `underline-color = "default"`, and the client sends it no color for the line.
 
 To dim the panes under a modal, set `dim` on `modal-backdrop`:
 

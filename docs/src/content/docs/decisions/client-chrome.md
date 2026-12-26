@@ -11,7 +11,7 @@ The chrome is the part of the screen that is not text of a game. It holds the ta
 
 1. There is one built-in layout, `default`. It has the tabs on the first row and the output of the current world below them. The pose editor comes next, and the statusline is on the last row. Each other layout is a layout file.
 2. A rule of one cell lies at each boundary between two panes. A row of `─` lies between two parts of a split of rows. A column of `│` lies between two parts of a split of columns. Where rules meet, the client draws the joined box character, such as `┬` or `┼`. The client draws no frame on the outer edge of the screen.
-3. The style of each part of the chrome comes from the table `[theme]` of the client layers. One built-in theme gives each part a 24-bit color and sets no background. A layer changes only the fields that it names. The part `source-bar` is the style of the status column. A layer cannot change the two glyphs of that column, because they prove who wrote a line. The guide [The client configuration](/guides/client/#the-theme) lists the parts and the values.
+3. The style of each part of the chrome comes from the table `[theme]` of the client layers. One built-in theme gives the parts 24-bit colors. It sets a background on the [world tab row](/glossary/#world-tab-row), on each [pane tab row](/glossary/#pane-tab-row) and on the statusline, and on nothing else. A layer changes only the fields that it names. The part `source-bar` is the style of the status column. A layer cannot change the two glyphs of that column, because they prove who wrote a line. The guide [The client configuration](/guides/client/#the-theme) lists the parts and the values.
 4. Each change to the look of the client has a test that reads the style of the cells of each new element. The page [The style of the client](/contributing/tui-style/#the-proof-of-a-change-to-the-look) gives the rule.
 
 ## Reason
@@ -22,7 +22,9 @@ Several built-in layouts gave a player choices that the layout files already giv
 
 tmux, Zellij, Helix and lazygit draw a line of box characters between panes. A rule of one cell shows the boundary and is the handle of a drag. An outer frame costs two rows and two columns and shows no boundary, so the client draws none.
 
-A theme in the client layers uses the merge that every other client field uses. So a device can change one color, and `mu config show` names the layer that set each field. No background keeps the background of the terminal, so the built-in theme works on a dark terminal and on a light one.
+A theme in the client layers uses the merge that every other client field uses. So a device can change one color, and `mu config show` names the layer that set each field. The lines of a pane keep the background of the terminal, so the built-in theme works on a dark terminal and on a light one.
+
+The two kinds of tab row and the statusline are not text of a game, but as plain text they looked like it. With several panes on the screen, the start of each pane was hard to see. A background over the whole row shows it and costs no row. Each part in such a row sets its text color too, so the row reads the same on a light terminal. A background behind each name alone draws the eye to the names and not to the row. Each pane tab row also has a faint line at its lower edge, because no rule lies under it. The world tab row has a rule under it in the built-in layout, so it has no such line.
 
 Tests read the color and the attributes of each cell, so a change to the look fails a test. A screenshot depends on the font, the theme and the terminal, and no check reads it. ratatui proves its widgets with tests of the cells too, and keeps its images for its documentation.
 
