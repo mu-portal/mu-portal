@@ -56,7 +56,7 @@ A tab is one name in a row of names, where square brackets mark the name that is
 
 ## world tab
 
-A world tab is the name of one world in the [world tab row](#world-tab-row). The tab of the [current world](#current-world) is in square brackets, and a `*` after a name marks lines that you did not see. `world-next`, `world-prev` and `world-switch` change the current world.
+A world tab is the name of one world in the [world tab row](#world-tab-row). The tab of the [current world](#current-world) is in square brackets, and a `*` after a name marks news that you did not see, such as a new line or a lost connection. The guide [The client configuration](/guides/client/#the-unseen-mark) lists the events that give the mark. `world-next`, `world-prev` and `world-switch` change the current world.
 
 - Not: a [pane tab](#pane-tab), which changes what one pane shows.
 - Do not say: "title", "world name" for the tab itself.
