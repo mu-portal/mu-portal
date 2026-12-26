@@ -407,6 +407,8 @@ message GetClientConfigResponse {
   SeenRules seen = 20;
   // Whether text of a game can blink.
   bool game_blink = 21;
+  // Which kinds of time divider the client shows.
+  TimeDividers time_dividers = 22;
 }
 
 // The table `[seen]` of a client: when a line on its screen counts as seen.
@@ -416,6 +418,15 @@ message SeenRules {
   uint32 idle_minutes = 1;
   // Whether a line counts only while the window of the client has the focus.
   bool terminal_focus = 2;
+}
+
+// The table `[time-dividers]` of a client: which kinds of the row between two lines of an output
+// it shows.
+message TimeDividers {
+  // Whether the row shows a new date.
+  bool date = 1;
+  // Whether the row shows a reconnect.
+  bool reconnect = 2;
 }
 
 // A block id that a save changed to another one.

@@ -1,5 +1,6 @@
 //! The rules that the sub-models hold together, with random orders of the inputs.
 
+use jiff::tz::TimeZone;
 use mu_client::ClientEvent;
 use mu_proto::{Event, EventKind, Source, World as ProtoWorld};
 use proptest::prelude::*;
@@ -62,7 +63,7 @@ fn act(state: &mut State, act: Act) {
 /// wait for.
 fn state(starting: bool) -> State {
     let known = (!starting).then(Vec::new);
-    State::new(String::new(), None, known, 0)
+    State::new(String::new(), TimeZone::UTC, None, known, 0)
 }
 
 /// An act that can change the worlds or the focus.

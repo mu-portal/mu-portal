@@ -39,6 +39,8 @@ impl Model {
     ///   arrange mode takes its default keys, and a warning names the table and the entries.
     /// - The theme takes its theme if [`Theme::from_reply`] reads it. Else the theme stays, and a
     ///   notice names the bad field.
+    ///
+    /// Each pane then draws its lines again, with the kinds of time divider of the configuration.
     pub(crate) fn configure(&mut self) {
         let mut errors = Vec::new();
         let mut refused = false;
@@ -95,6 +97,7 @@ impl Model {
                 ));
             }
         }
+        self.draw_panes();
         for error in errors {
             self.say(Level::Error, &error, true);
         }

@@ -2,7 +2,7 @@
 
 use mu_client::LayoutVersion;
 use mu_config::layout::Layout;
-use mu_config::{Echo, IdleMinutes, KeyContext, Label, SeenRules, Segment};
+use mu_config::{Echo, IdleMinutes, KeyContext, Label, SeenRules, Segment, TimeDividers};
 use mu_proto::{Binding, GetClientConfigResponse, LayoutStep};
 
 use crate::edge::{Configuration, KeyBinding, Level};
@@ -46,6 +46,7 @@ impl State {
         let label = self.label_of(&reply);
         let (left, right) = self.segments_of(&reply);
         let rules = self.seen_rules_of(&reply);
+        let dividers = self.dividers_of(&reply);
         self.sight.set_rules(rules);
         let notices: Vec<String> = reply.notices.into_iter().map(|each| each.text).collect();
         let last = std::mem::replace(&mut self.config_notices, notices.clone());
@@ -72,6 +73,7 @@ impl State {
             label,
             left,
             right,
+            dividers,
         };
     }
 
@@ -191,6 +193,15 @@ impl State {
                 self.sight.rules()
             }
         }
+    }
+
+    /// The kinds of time divider of `reply`, or the last ones for a server that sends none.
+    fn dividers_of(&self, reply: &GetClientConfigResponse) -> TimeDividers {
+        let kinds = reply.time_dividers.as_option();
+        kinds.map_or(self.configuration.dividers, |kinds| TimeDividers {
+            date: kinds.date,
+            reconnect: kinds.reconnect,
+        })
     }
 
     /// The segments of `reply`, or the last ones if one of them is bad.

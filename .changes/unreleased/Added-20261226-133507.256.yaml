@@ -1,0 +1,3 @@
+kind: Added
+body: An output now shows a row, the time divider, where time went by between two lines. The row shows a new date, or when the world connected again and how long it was away, such as `── Sat 26 Dec · reconnected 09:41, away 13 h`. The dates and the times are in the time zone of your machine.
+time: 2026-12-26T13:35:07.256447-05:00

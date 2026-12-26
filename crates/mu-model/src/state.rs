@@ -7,6 +7,7 @@
 
 use std::collections::HashSet;
 
+use jiff::tz::TimeZone;
 use mu_client::{ClientEvent, ConfigFollow, PresenceState};
 use mu_config::Echo;
 use mu_config::layout::{BlockId, BlockKind, Group, Layout};
@@ -24,6 +25,7 @@ use crate::key::{key_of, world_block};
 use crate::load::Load;
 use crate::outbox::Outbox;
 
+pub(crate) mod dividers;
 pub(crate) mod fill;
 pub(crate) mod layout_set;
 pub(crate) mod layout_writes;
@@ -40,6 +42,7 @@ pub(crate) mod tabs;
 #[cfg(test)]
 mod tests;
 
+use dividers::{Links, Stamp};
 use fill::Fills;
 use layout_set::LayoutSet;
 use layout_writes::LayoutWrites;
@@ -66,6 +69,8 @@ pub(crate) fn line_count(count: usize) -> String {
 pub(crate) struct State {
     /// The worlds, the focus, the sends and the list of the worlds.
     pub(crate) session: Session,
+    /// The connection of each world, for the boundaries between the lines.
+    pub(crate) links: Links,
     /// What the person saw of each world.
     pub(crate) sight: Sight,
     /// The paced sends of the worlds.
@@ -119,9 +124,10 @@ pub(crate) struct State {
 impl State {
     /// A state at the time `now` with the configuration `configuration` and the worlds `known`,
     /// where the first one is the current world. With no `known`, the state waits for its first
-    /// list of the worlds, and asks for it.
+    /// list of the worlds, and asks for it. The dates of the lines are in `zone`.
     pub(crate) fn new(
         device: String,
+        zone: TimeZone,
         configuration: Option<GetClientConfigResponse>,
         known: Option<Vec<String>>,
         now: i64,
@@ -159,6 +165,7 @@ impl State {
         };
         let mut state = Self {
             session,
+            links: Links::new(zone),
             sight: Sight::new(now),
             paced: PacedSends::default(),
             panes: Panes::new(),
@@ -660,7 +667,8 @@ impl State {
             let (keys, _) = route(layouts, owner.world(), &notices_stream());
             let kind = LineKind::Notice(kept.level());
             for key in keys.iter().filter(|key| !kept.is_in(key)) {
-                push_to(panes, outbox, key, owner, kind, &kept.text().into());
+                let id = pane_at(panes, outbox, key);
+                push_at(panes, outbox, id, owner, kind, &kept.text().into(), None);
             }
             keys
         });
@@ -699,20 +707,18 @@ impl State {
         route(&self.layouts, world, names)
     }
 
-    /// Adds the line `text` of `owner`, a world or `Client`, at the bottom of the pane of `key`.
-    pub(crate) fn push_to(
+    /// Adds the line `text` of `owner`, a world or `Client`, at the bottom of the pane `id`. A line
+    /// of an event has the stamp `stamp`.
+    pub(crate) fn push_at(
         &mut self,
-        key: &PaneKey,
+        id: PaneId,
         owner: &Owner,
         kind: LineKind,
         text: &StyledText,
+        stamp: Option<&Stamp>,
     ) {
-        push_to(&mut self.panes, &mut self.outbox, key, owner, kind, text);
-    }
-
-    /// Adds the line `text` of `owner` at the bottom of the pane `id`.
-    pub(crate) fn push_at(&mut self, id: PaneId, owner: &Owner, kind: LineKind, text: &StyledText) {
-        push_at(&mut self.panes, &mut self.outbox, id, owner, kind, text);
+        let (panes, outbox) = (&mut self.panes, &mut self.outbox);
+        push_at(panes, outbox, id, owner, kind, text, stamp);
     }
 
     /// The panes of the tabs of a line of `world` in the pane of the output `key`: one for each
@@ -840,7 +846,8 @@ impl State {
     fn add_line(&mut self, owner: &Owner, level: Level, text: &str) -> HashSet<PaneKey> {
         let (keys, _) = self.route(owner.world(), &notices_stream());
         for key in &keys {
-            self.push_to(key, owner, LineKind::Notice(level), &text.into());
+            let pane = self.pane_at(key);
+            self.push_at(pane, owner, LineKind::Notice(level), &text.into(), None);
         }
         keys.into_iter().collect()
     }
@@ -892,18 +899,6 @@ fn pane_at(panes: &mut Panes, outbox: &mut Outbox, key: &PaneKey) -> PaneId {
     })
 }
 
-fn push_to(
-    panes: &mut Panes,
-    outbox: &mut Outbox,
-    key: &PaneKey,
-    owner: &Owner,
-    kind: LineKind,
-    text: &StyledText,
-) {
-    let id = pane_at(panes, outbox, key);
-    push_at(panes, outbox, id, owner, kind, text);
-}
-
 fn push_at(
     panes: &mut Panes,
     outbox: &mut Outbox,
@@ -911,8 +906,9 @@ fn push_at(
     owner: &Owner,
     kind: LineKind,
     text: &StyledText,
+    stamp: Option<&Stamp>,
 ) {
-    let line = panes.push(id, owner, kind, text);
+    let line = panes.push(id, owner, kind, text, stamp);
     if let (Some(line), Some(bounds)) = (line, panes.bounds(id)) {
         outbox.line(id, bounds.oldest, line);
     }

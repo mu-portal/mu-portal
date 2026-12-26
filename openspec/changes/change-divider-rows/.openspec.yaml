@@ -1,0 +1,9 @@
+schema: spec-driven-reviewed
+created: 2026-12-26
+goal: When a boundary lies between two adjacent lines of an output, the client
+  draws a divider row between them. The boundaries of this change are that the
+  date changed, and that the connection to the game was lost between the two
+  lines. Each output finds its own boundaries from the lines that it shows. A
+  divider row is not a line. The journal does not store it, a search, a quote
+  and a selection do not see it, it has no line number, and a theme part of its
+  own sets its style (issue 890).

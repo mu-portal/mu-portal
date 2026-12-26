@@ -9,6 +9,7 @@ use mu_proto::{EventKind, Source, WorldState};
 
 use mu_core::telnet::{DO, GA, IAC, WONT};
 use mu_fake_server::{Listening, Script, ScriptedGame};
+use support::old_journal::write_old_lines;
 use support::process::{
     Answers, BOUND, Look, PtyClient, PtyOn, Reaper, Relay, SERVING, ServerBuilder, ServerProcess,
     Session, TWO_WORLDS, greeting, mu_on_pty, private_tempdir, screen_after_reads, server_url,
@@ -6603,6 +6604,48 @@ async fn a_rename_from_the_shell() {
         .wait_rows("the line in the pane of channels", |rows| {
             let right = packed(&sides(rows).1);
             right.contains("[channels]") && right.contains("Yousay,\"hi\"")
+        })
+        .await;
+}
+
+#[tokio::test]
+async fn a_date_row_from_an_old_journal() {
+    let server = ServerBuilder::new().fake_worlds(&["alpha/aria"]);
+    // 2026-12-26 04:30 and 05:30 in UTC, which are 23:30 and 00:30 in New York.
+    write_old_lines(
+        &server.dir().join("j.db"),
+        "alpha/aria",
+        &[
+            ("The lamp goes out.", 1_798_259_400),
+            ("A clock strikes.", 1_798_263_000),
+        ],
+    );
+    let dir = server.dir().to_owned();
+    let session = Session::start(server.journal_in(&dir)).await;
+    let mut client = PtyClient::start_args(
+        session.server.socket(),
+        &dir,
+        Answers::Default,
+        &[],
+        &[("TZ", Some("America/New_York".as_ref()))],
+    );
+    client
+        .wait_rows("the date between the two lines", |rows| {
+            rows.windows(3).any(|rows| {
+                rows[0].contains("The lamp goes out.")
+                    && rows[1].contains("── Sat 26 Dec ─")
+                    && rows[2].contains("A clock strikes.")
+            })
+        })
+        .await;
+    // Ctrl+F opens the search view, and the query leaves only the second line.
+    client.send(b"\x06");
+    wait_text(&client, "Search: alpha/aria").await;
+    client.send(b"clock strikes");
+    client
+        .wait_rows("the time of the line in the same zone", |rows| {
+            let view = rows.iter().any(|row| row.contains("Search: alpha/aria"));
+            view && rows.iter().any(|row| row.contains("2026-12-26 00:30"))
         })
         .await;
 }

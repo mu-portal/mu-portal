@@ -7,11 +7,14 @@ use std::collections::VecDeque;
 use std::fmt;
 use std::sync::Arc;
 
+use jiff::tz::TimeZone;
+use mu_config::TimeDividers;
 use mu_config::theme::{Part, Theme};
 use mu_model::{Level, Line, LineKind, Page, Sender, clean};
 use ratatui::style::{Modifier, Style};
 
 use crate::theme::{spans_of, style};
+use crate::time_divider::TimeDivider;
 
 /// The most lines that a window holds.
 const WINDOW_MAX: usize = 2000;
@@ -44,6 +47,10 @@ pub struct Look {
     pub theme: Arc<Theme>,
     /// Whether the terminal shows 24-bit colors.
     pub truecolor: bool,
+    /// Which kinds of time divider show.
+    pub dividers: TimeDividers,
+    /// The time zone of the times that a time divider shows.
+    pub zone: TimeZone,
 }
 
 impl Default for Look {
@@ -51,6 +58,8 @@ impl Default for Look {
         Self {
             theme: Arc::new(Theme::builtin()),
             truecolor: false,
+            dividers: TimeDividers::default(),
+            zone: TimeZone::UTC,
         }
     }
 }
@@ -65,6 +74,8 @@ pub(crate) struct Shown {
     pub(crate) link: Option<Link>,
     /// What the status column shows on each row of the line.
     pub(crate) status: Option<Status>,
+    /// The time divider above the line.
+    pub(crate) divider: Option<TimeDivider>,
 }
 
 /// What a status column shows next to a row. No text of a game may reach that column.
@@ -120,6 +131,10 @@ impl Look {
             LineKind::Game | LineKind::Image { .. } => false,
         };
         let status = Status::of(added, line.left_out);
+        let owner = line.owner.as_deref();
+        let divider = line
+            .divider
+            .and_then(|divider| TimeDivider::new(&divider, owner, self.dividers, &self.zone));
         let mut image = None;
         let (text, spans) = match line.kind {
             LineKind::Game | LineKind::Echo(Sender::Player) => (line.text, spans_of(&line.runs)),
@@ -147,6 +162,7 @@ impl Look {
             spans,
             link: image,
             status,
+            divider,
         };
         // The core gives an owner to each line of a shared pane, and to no other line.
         match line.owner.as_deref() {
@@ -181,6 +197,7 @@ fn prefixed(owner: &str, shown: Shown) -> Shown {
         spans,
         link,
         status,
+        divider,
     } = shown;
     let prefix = format!("{}: ", clean(owner));
     let start = prefix.len();
@@ -197,6 +214,7 @@ fn prefixed(owner: &str, shown: Shown) -> Shown {
             ..link
         }),
         status,
+        divider,
     }
 }
 

@@ -233,6 +233,8 @@ While the pane shows its newest line, its lines can count as seen, also those of
 
 Each line in such an output starts with its owner and `: `, in dim text, also if the list matches one world. The owner of a line of a world is the id of the world, such as `alpha/aria: `. The owner of a notice is the world that the notice is about.
 
+A [time divider](/guides/client/#time-dividers) in such an output compares each line with the line above it, also if the two lines are of different worlds. The row of a reconnect names its world.
+
 A notice that is about no world shows in each output with `worlds` that shows the stream `notices`, whatever its patterns, with the owner `client`. The output that shows the notices of every world has no `worlds`, or a `worlds` that holds `*`, so a layout with one notices output cannot give it the list `["alpha/*"]`.
 
 A line of a world goes only to the outputs that the layout of that world names. Each id and list has its own pane: if two layouts give the id `comms` two different lists, the screen has two panes of `comms`, and each world shows the pane of its own layout. If the current world has a layout with no such output, the pane does not show.

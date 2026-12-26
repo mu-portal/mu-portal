@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 
 use mu_config::layout::{BlockId, Layout};
 use mu_config::theme::Color;
-use mu_config::{KeyContext, Label, Segment};
+use mu_config::{KeyContext, Label, Segment, TimeDividers};
 
 /// Gives the type of an id its first value and its next one, for the core alone. The type itself is
 /// outside the macro, because the source rule of the interface reads no macro.
@@ -191,6 +191,36 @@ pub struct StyledText {
     pub left_out: bool,
 }
 
+/// The boundary between a line and the line directly above it in its pane. A client can draw a row
+/// for it. The row is no line, and it has no number.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Divider {
+    /// The new date, if the two lines have different dates.
+    pub day: Option<NewDay>,
+    /// The reconnect, if the world of the line lost its connection since its last line in the pane.
+    pub reconnect: Option<Reconnect>,
+}
+
+/// The first line of another date.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct NewDay {
+    /// The time of the line, in milliseconds since the Unix epoch.
+    pub time_ms: i64,
+    /// Whether the line above it is of another year.
+    pub other_year: bool,
+}
+
+/// The first line of a world after it was away. [`Line::owner`] names the world in a shared pane.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Reconnect {
+    /// The time of the last connect, in milliseconds since the Unix epoch.
+    pub connected_ms: i64,
+    /// Whether the day of the connect is not the day of the line.
+    pub other_day: bool,
+    /// How long the world was away in all since its last line in the pane, in milliseconds.
+    pub away_ms: i64,
+}
+
 /// One line of a pane.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Line {
@@ -209,6 +239,8 @@ pub struct Line {
     /// Whether the core left a hidden character out of the text. Only a line of the kind
     /// [`LineKind::Game`] says so.
     pub left_out: bool,
+    /// The boundary directly above the line, if there is one.
+    pub divider: Option<Divider>,
 }
 
 /// Some lines of a pane, oldest first.
@@ -616,6 +648,8 @@ pub struct Configuration {
     pub left: Vec<Segment>,
     /// The segments of the statusline to the right edge.
     pub right: Vec<Segment>,
+    /// Which parts of a [`Divider`] a client shows. A line carries its boundary either way.
+    pub dividers: TimeDividers,
 }
 
 impl Default for Configuration {
@@ -631,6 +665,7 @@ impl Default for Configuration {
             label: Label::default(),
             left: Segment::LEFT_DEFAULT.to_vec(),
             right: Segment::RIGHT_DEFAULT.to_vec(),
+            dividers: TimeDividers::default(),
         }
     }
 }

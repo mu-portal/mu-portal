@@ -10267,3 +10267,301 @@ proptest! {
         }
     }
 }
+
+/// Noon of 2026-12-26 in UTC, which is the time zone of the client of a test.
+const NOON_MS: i64 = 1_798_286_400_000;
+const HOUR_MS: i64 = 3_600_000;
+
+/// The event `text` of `alpha/aria`, `hours` hours and `minutes` minutes after the start of
+/// 2026-12-26.
+fn event_at(app: &mut Client, kind: EventKind, (hours, minutes): (i64, i64), text: &str) {
+    let source = match kind {
+        EventKind::EVENT_KIND_LINE => Source::SOURCE_GAME,
+        _ => Source::SOURCE_SYSTEM,
+    };
+    let event = Event {
+        world: "alpha/aria".to_owned(),
+        kind: kind.into(),
+        source: source.into(),
+        text: text.to_owned(),
+        time_ms: NOON_MS + (hours - 12) * HOUR_MS + minutes * 60_000,
+        ..Default::default()
+    };
+    on_event(app, ClientEvent::Event(event));
+}
+
+/// The world was away from `lost` to `back`. Its last line before is `lamp`, one minute before
+/// `lost`.
+fn away(app: &mut Client, lost: (i64, i64), back: (i64, i64)) {
+    let lamp = (lost.0, lost.1 - 1);
+    event_at(app, EventKind::EVENT_KIND_LINE, lamp, "lamp");
+    event_at(
+        app,
+        EventKind::EVENT_KIND_DISCONNECTED,
+        lost,
+        "disconnected",
+    );
+    event_at(app, EventKind::EVENT_KIND_CONNECTED, back, "connected");
+}
+
+/// `row` with one `─` for the rule at its end, if it has one.
+fn short(row: &str) -> String {
+    let words = row.trim_end_matches('─');
+    if words == row {
+        return row.to_owned();
+    }
+    format!("{words}─")
+}
+
+fn short_rows(app: &mut Client) -> Vec<String> {
+    rows(app).iter().map(|row| short(row)).collect()
+}
+
+#[test]
+fn a_reconnect() {
+    let mut app = app(&["alpha/aria"]);
+    away(&mut app, (6, 41), (9, 41));
+    let rows = short_rows(&mut app);
+    assert_eq!(rows[2], "── reconnected 09:41, away 3 h ─", "{rows:#?}");
+    assert!(rows[3].contains("connected"), "{rows:#?}");
+}
+
+#[test]
+fn both_boundaries() {
+    let mut app = app(&["alpha/aria"]);
+    away(&mut app, (-4, 41), (9, 41));
+    let rows = short_rows(&mut app);
+    assert_eq!(
+        rows[2], "── Sat 26 Dec · reconnected 09:41, away 13 h ─",
+        "{rows:#?}"
+    );
+    assert!(rows[3].contains("connected"), "{rows:#?}");
+}
+
+#[test]
+fn a_line_far_back() {
+    let mut app = app(&["alpha/aria"]);
+    for number in 1..=5000 {
+        let time = if number < 100 { (-1, 0) } else { (1, 0) };
+        let kind = EventKind::EVENT_KIND_LINE;
+        event_at(&mut app, kind, time, &number.to_string());
+    }
+    draw(&mut app);
+    press(&mut app, alt(KeyCode::Home));
+    assert_eq!(pane_rows(&mut app)[0], "1");
+    for _ in 0..5 {
+        press(&mut app, key(KeyCode::PageDown));
+        draw(&mut app);
+    }
+    let rows = pane_rows(&mut app);
+    let line = rows.iter().position(|row| row == "100").expect("the line");
+    assert_eq!(
+        (rows[line - 2].as_str(), short(&rows[line - 1]).as_str()),
+        ("99", "── Sat 26 Dec ─")
+    );
+}
+
+#[test]
+fn an_output_of_all_the_worlds_names_the_world_of_a_reconnect() {
+    let mut app = app(&["alpha/aria"]);
+    with_layout(
+        &mut app,
+        &[
+            "output",
+            "editor below main",
+            "output as all right of main",
+            "[outputs.all]",
+            "show = [\"*\"]",
+            "worlds = [\"*\"]",
+        ],
+    );
+    away(&mut app, (1, 41), (9, 41));
+    let rows = pane_lines(&mut app, "all");
+    let row = rows
+        .iter()
+        .find(|row| row.starts_with("── "))
+        .expect("a row");
+    assert!(
+        row.starts_with("── alpha/aria reconnected 09:41"),
+        "{rows:#?}"
+    );
+}
+
+/// Gives `app` the settings of the time dividers.
+fn with_dividers(app: &mut Client, date: bool, reconnect: bool) {
+    let lines = ["output", "editor below main"];
+    let mut config = config_with(&lines, &[], "{world}", &["world"], &[]);
+    let kinds = mu_proto::TimeDividers {
+        date,
+        reconnect,
+        ..Default::default()
+    };
+    config.time_dividers = Some(kinds).into();
+    config.revision = format!("{date}{reconnect}");
+    app.apply_config(config);
+}
+
+/// The time dividers of the pane of `main`.
+fn time_dividers(app: &mut Client) -> Vec<String> {
+    let rows = short_rows(app).into_iter();
+    rows.filter(|row| row.starts_with("── ")).collect()
+}
+
+/// A client with a line of 2026-12-24, a line of 2026-12-25 and a reconnect on 2026-12-26.
+fn with_both_rows() -> Client {
+    let mut app = app(&["alpha/aria"]);
+    event_at(&mut app, EventKind::EVENT_KIND_LINE, (-30, 0), "old");
+    away(&mut app, (-4, 41), (9, 41));
+    app
+}
+
+#[test]
+fn the_date_goes_off_on_the_screen() {
+    let mut app = with_both_rows();
+    let shown = [true, false, true].map(|date| {
+        with_dividers(&mut app, date, true);
+        time_dividers(&mut app)
+    });
+    let both = [
+        "── Fri 25 Dec ─",
+        "── Sat 26 Dec · reconnected 09:41, away 13 h ─",
+    ];
+    let reconnect = ["── reconnected 09:41, away 13 h ─"];
+    assert_eq!(shown, [&both[..], &reconnect[..], &both[..]]);
+}
+
+#[test]
+fn both_kinds_off() {
+    let mut app = with_both_rows();
+    let lines = |app: &mut Client| {
+        let rows = short_rows(app).into_iter();
+        rows.filter(|row| !row.starts_with("── "))
+            .collect::<Vec<_>>()
+    };
+    with_dividers(&mut app, true, true);
+    let before = lines(&mut app);
+    with_dividers(&mut app, false, false);
+    assert_eq!(
+        (time_dividers(&mut app), lines(&mut app)),
+        (Vec::new(), before)
+    );
+}
+
+/// A client whose top row is the time divider of the line 22, of 60 lines.
+fn scrolled_to_the_time_divider() -> Client {
+    let mut app = app(&["alpha/aria"]);
+    with_dividers(&mut app, true, true);
+    for number in 1..=60 {
+        let time = if number < 22 { (-1, 0) } else { (1, 0) };
+        let kind = EventKind::EVENT_KIND_LINE;
+        event_at(&mut app, kind, time, &number.to_string());
+    }
+    draw(&mut app);
+    press(&mut app, alt(KeyCode::Home));
+    // Seven steps of the wheel take 21 rows.
+    for _ in 0..7 {
+        wheel(&mut app, MouseEventKind::ScrollDown);
+        draw(&mut app);
+    }
+    assert_eq!(top_row(&mut app), "── Sat 26 Dec");
+    app
+}
+
+/// The text of the first row, without the scroll bar in the last column.
+fn top_row(app: &mut Client) -> String {
+    rows(app)[0]
+        .trim_end_matches(['─', '║', '█', ' '])
+        .to_owned()
+}
+
+#[test]
+fn the_setting_goes_off_with_a_time_divider_at_the_top() {
+    let mut app = scrolled_to_the_time_divider();
+    with_dividers(&mut app, false, true);
+    assert_eq!(top_row(&mut app), "22");
+}
+
+#[test]
+fn new_lines_of_the_game_with_a_time_divider_at_the_top() {
+    let mut app = scrolled_to_the_time_divider();
+    for text in ["61", "62"] {
+        event_at(&mut app, EventKind::EVENT_KIND_LINE, (1, 0), text);
+    }
+    assert_eq!(top_row(&mut app), "── Sat 26 Dec");
+}
+
+#[test]
+fn a_time_zone_after_the_start_draws_the_rows_again() {
+    let mut app = with_both_rows();
+    draw(&mut app);
+    let zone = jiff::tz::TimeZone::fixed(jiff::tz::offset(1));
+    let mut app = app.with_time_zone(zone);
+    assert!(time_dividers(&mut app)[1].contains("reconnected 10:41"));
+}
+
+#[test]
+fn a_layer_styles_the_time_divider() {
+    let mut app = app(&["alpha/aria"]);
+    let lines = ["output", "editor below main"];
+    let mut config = config_with(&lines, &[], "{world}", &["world"], &[]);
+    config.theme.extend([
+        ("time-divider.fg".to_owned(), "\"green\"".to_owned()),
+        ("time-divider.bold".to_owned(), "true".to_owned()),
+    ]);
+    app.apply_config(config);
+    event_at(&mut app, EventKind::EVENT_KIND_LINE, (-1, 0), "old");
+    event_at(&mut app, EventKind::EVENT_KIND_LINE, (1, 0), "new");
+    let buffer = draw(&mut app);
+    let (left, right, top, _) = rect_of(&app, "main");
+    // The rectangle counts from 1, and its first column is the status column.
+    let looks = |row: u16| -> Vec<(Color, bool)> {
+        (left..right)
+            .map(|x| &buffer[(x, top + row - 1)])
+            .map(|cell| (cell.fg, cell.modifier.contains(Modifier::BOLD)))
+            .collect()
+    };
+    let bar = buffer[(left - 1, top)].symbol();
+    let green = vec![(Color::Green, true); usize::from(right - left)];
+    assert_eq!((bar, looks(1)), ("▎", green));
+    let plain = |row| looks(row).iter().all(|look| *look == (Color::Reset, false));
+    assert!(plain(0) && plain(2));
+}
+
+/// A client whose pane shows `one`, a time divider and `two` from row 2 of the screen.
+fn one_and_two() -> Client {
+    let mut app = app(&["alpha/aria"]);
+    event_at(&mut app, EventKind::EVENT_KIND_LINE, (-1, 0), "one");
+    event_at(&mut app, EventKind::EVENT_KIND_LINE, (1, 0), "two");
+    draw(&mut app);
+    app
+}
+
+#[test]
+fn a_click_on_a_time_divider() {
+    let mut app = one_and_two();
+    left(&mut app, MouseEventKind::Down(MouseButton::Left), 1, 2);
+    left(&mut app, MouseEventKind::Drag(MouseButton::Left), 3, 2);
+    left(&mut app, MouseEventKind::Up(MouseButton::Left), 3, 2);
+    let selected = reversed_cells(&mut app);
+    left(&mut app, MouseEventKind::Down(MouseButton::Left), 5, 3);
+    let clicked = left(&mut app, MouseEventKind::Up(MouseButton::Left), 5, 3);
+    assert_eq!(
+        (selected, clicked, reversed_cells(&mut app)),
+        (3, vec![], 0)
+    );
+}
+
+#[test]
+fn a_drag_across_a_time_divider() {
+    let mut app = one_and_two();
+    left(&mut app, MouseEventKind::Down(MouseButton::Left), 1, 2);
+    left(&mut app, MouseEventKind::Drag(MouseButton::Left), 2, 2);
+    left(&mut app, MouseEventKind::Drag(MouseButton::Left), 9, 3);
+    let over = reversed_cells(&mut app);
+    left(&mut app, MouseEventKind::Drag(MouseButton::Left), 3, 4);
+    let copied = left(&mut app, MouseEventKind::Up(MouseButton::Left), 3, 4);
+    assert_eq!(
+        (over, copied),
+        (2, vec![Effect::ClipboardWrite("one\ntwo".to_owned())])
+    );
+}

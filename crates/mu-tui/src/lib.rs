@@ -29,6 +29,7 @@ pub mod search_view;
 pub mod statusline;
 mod text;
 mod theme;
+pub mod time_divider;
 mod update;
 mod view;
 pub mod width;

@@ -41,10 +41,10 @@ use mu_proto::{EventKind, Hello, SearchLinesRequest, Source};
 use rusqlite::Connection;
 use rusqlite::config::DbConfig;
 use rustix::process::Signal;
-use sha3::{Digest as _, Sha3_512};
 use tempfile::TempDir;
 use ulid::Ulid;
 
+use support::old_journal::{OldRow, genesis, hash_of_format_1, journal_id};
 use support::process::{BOUND, ServerBuilder, ServerProcess, private_tempdir, wait_until};
 use support::{BASE_GAME, ConfigDir, journal_fixture, mode, stderr, write_journal_fixture};
 
@@ -133,39 +133,11 @@ async fn holds(server: &ServerProcess, last: u64) {
     .await;
 }
 
-/// The journal id that the file at `path` stores.
-fn journal_id(path: &Path) -> String {
-    Connection::open(path)
-        .unwrap()
-        .query_row(
-            "SELECT value FROM meta WHERE key = 'journal_id'",
-            [],
-            |row| row.get(0),
-        )
-        .unwrap()
-}
-
 fn format_of(path: &Path) -> i64 {
     Connection::open(path)
         .unwrap()
         .pragma_query_value(None, "user_version", |row| row.get(0))
         .unwrap()
-}
-
-/// A row of the table `events` of a format 1 file.
-struct OldRow {
-    seq: i64,
-    id: Vec<u8>,
-    origin_journal: Vec<u8>,
-    origin_seq: i64,
-    world: String,
-    kind: String,
-    source: String,
-    text: String,
-    time_ns: i64,
-    depth: i64,
-    streams: String,
-    hash: Vec<u8>,
 }
 
 /// The rows of the format 1 file at `path`, in order. The read works on a copy, so the file
@@ -216,34 +188,6 @@ fn rows_with(path: &Path, sql: &str) -> Vec<OldRow> {
         .unwrap()
         .collect::<Result<_, _>>()
         .unwrap()
-}
-
-/// The hash of `row` after `previous`, by the byte layout of the journal format 1: the hash
-/// covers the id of the world as a text with its length.
-fn hash_of_format_1(previous: &[u8], row: &OldRow) -> Vec<u8> {
-    fn be(value: i64) -> [u8; 8] {
-        value.to_be_bytes()
-    }
-    fn with_length(out: &mut Vec<u8>, value: &[u8]) {
-        out.extend(be(i64::try_from(value.len()).unwrap()));
-        out.extend(value);
-    }
-    let mut message = previous.to_vec();
-    message.extend(be(row.seq));
-    message.extend(&row.id);
-    message.extend(&row.origin_journal);
-    message.extend(be(row.origin_seq));
-    for text in [&row.world, &row.kind, &row.source, &row.text] {
-        with_length(&mut message, text.as_bytes());
-    }
-    message.extend(be(row.time_ns));
-    message.extend(be(row.depth));
-    let names: Vec<&str> = row.streams.split(' ').collect();
-    message.extend(be(i64::try_from(names.len()).unwrap()));
-    for name in names {
-        with_length(&mut message, name.as_bytes());
-    }
-    Sha3_512::digest(&message).to_vec()
 }
 
 fn kind_name(kind: EventKind) -> &'static str {
@@ -510,9 +454,7 @@ async fn the_copy_of_a_migration() {
         rows.iter().map(|row| row.seq).collect::<Vec<_>>(),
         [1, 2, 3, 4, 5]
     );
-    let mut genesis = b"mu-journal-v1\0".to_vec();
-    genesis.extend(Ulid::from_string(&journal_id(&read)).unwrap().to_bytes());
-    let mut previous = Sha3_512::digest(&genesis).to_vec();
+    let mut previous = genesis(&journal_id(&read));
     for row in &rows {
         let computed = hash_of_format_1(&previous, row);
         assert_eq!(computed, row.hash, "event {}", row.seq);

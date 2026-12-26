@@ -649,20 +649,26 @@ fn pad(text: &str, width: usize) -> String {
     " ".repeat(width.saturating_sub(text.width()).max(1))
 }
 
+/// The sign of a rule.
+pub(crate) const RULE: &str = "─";
+
+/// The start of a rule with a label.
+pub(crate) const RULE_START: &str = "── ";
+
 /// A rule `width` cells wide: `─` in `styles.frame`. With a label, it starts with `── `, the
 /// label in `styles.heading` and a space. A width narrower than that start gives the start
 /// alone, so the line is then wider than `width`.
 #[must_use]
 pub fn rule(width: usize, label: Option<&str>, styles: &Styles) -> Line<'static> {
     let Some(label) = label else {
-        return Line::styled("─".repeat(width), styles.frame);
+        return Line::styled(RULE.repeat(width), styles.frame);
     };
-    let start = 3 + label.width() + 1;
+    let start = RULE_START.width() + label.width() + 1;
     Line::from(vec![
-        Span::styled("── ", styles.frame),
+        Span::styled(RULE_START, styles.frame),
         Span::styled(label.to_owned(), styles.heading),
         Span::styled(
-            format!(" {}", "─".repeat(width.saturating_sub(start))),
+            format!(" {}", RULE.repeat(width.saturating_sub(start))),
             styles.frame,
         ),
     ])

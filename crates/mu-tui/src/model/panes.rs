@@ -3,7 +3,6 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use mu_config::theme::Theme;
 use mu_model::{Core, NewLines, PaneId, PaneInfo};
 
 use crate::pane::{Caps, PaneState};
@@ -22,22 +21,14 @@ pub(crate) struct Panes {
     panes: HashMap<PaneId, Pane>,
 }
 
-/// What each pane needs to draw a line.
-fn look(theme: &Arc<Theme>, caps: &Caps) -> Look {
-    Look {
-        theme: Arc::clone(theme),
-        truecolor: caps.truecolor,
-    }
-}
-
 impl Panes {
     /// Takes the numbers and the unfinished line of the pane `info` from `core`. A new pane gets
-    /// its state. The window of the pane then copies a line when it draws it.
+    /// its state, and draws its lines with `look`. The window of the pane then copies a line when it draws it.
     pub(crate) fn follow(
         &mut self,
         core: &Core,
         info: &PaneInfo,
-        theme: &Arc<Theme>,
+        look: &Look,
         caps: &Arc<Caps>,
         pictures: &Arc<Pictures>,
     ) {
@@ -45,8 +36,7 @@ impl Panes {
         let pane = self.panes.entry(id).or_insert_with(|| {
             let core = core.clone();
             let source = Source::new(move |before, count| core.lines(id, before, count));
-            let look = look(theme, caps);
-            let mut state = PaneState::of(source, look, Arc::clone(caps));
+            let mut state = PaneState::of(source, look.clone(), Arc::clone(caps));
             state.set_pictures(Arc::clone(pictures));
             Pane { state }
         });
@@ -91,11 +81,11 @@ impl Panes {
         }
     }
 
-    /// Draws each pane with `theme` for a terminal with `caps`.
-    pub(crate) fn draw_with(&mut self, theme: &Arc<Theme>, caps: &Arc<Caps>) {
+    /// Draws each pane with `look` for a terminal with `caps`.
+    pub(crate) fn draw_with(&mut self, look: &Look, caps: &Arc<Caps>) {
         for pane in self.panes.values_mut() {
             pane.state.set_caps(Arc::clone(caps));
-            pane.state.set_look(look(theme, caps));
+            pane.state.set_look(look.clone());
         }
     }
 }

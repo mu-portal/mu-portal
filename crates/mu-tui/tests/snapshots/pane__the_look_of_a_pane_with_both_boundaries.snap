@@ -1,0 +1,8 @@
+---
+source: crates/mu-tui/tests/pane.rs
+expression: "rows(&render(&mut pane, 60, 4)).join(\"\\n\")"
+---
+The lamp goes out.
+── Sat 26 Dec · reconnected 12:00, away 13 h ───────────────
+connected
+Welcome back.

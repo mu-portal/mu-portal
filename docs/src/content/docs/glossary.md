@@ -54,6 +54,7 @@ This table shows how the terms for the screen relate. Each term has an entry bel
 | [pane tab](#pane-tab) | A tab | A pane tab row |
 | [status column](#status-column) | A column | An output, or the search view |
 | [source bar](#source-bar) | A sign | The status column |
+| [time divider](#time-divider) | A row above a line | An output |
 | [mark](#mark) | The name of a key | A pane in arrange mode |
 | [touch point](#touch-point) | A cell | A pane in arrange mode |
 
@@ -194,6 +195,14 @@ The status column is the first column of an [output](#output) and of the lines o
 The source bar is the sign `▎` in the [status column](#status-column). It marks each row of a line that the game did not send: a system line, a notice, or a line that you or mu sent to the game. A line that a script of the server adds has no source bar, because it shows like a line of the game. The guide [The client configuration](/guides/client/#the-status-column) describes it.
 
 - Not: the [unseen mark](#unseen-mark), which is on a world tab and not on a line.
+
+## time divider
+
+A time divider is a row that the client draws above a [line](#line) of an [output](#output), because time went by between that line and the line above it. It shows a new date, a reconnect of the [world](#world), or both. The guide [The client configuration](/guides/client/#time-dividers) gives the rules.
+
+- Not: a [line](#line). The [journal](#journal) does not hold a time divider, and no command finds or copies it.
+- Not: the divider or the rule between two panes, which you can drag.
+- Do not say: "divider" alone, "separator".
 
 ## scroll keys
 

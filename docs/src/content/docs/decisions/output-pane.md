@@ -9,7 +9,7 @@ sidebar:
 
 The output pane of the terminal client is a ratatui widget. It does not write to the terminal directly.
 
-The pane keeps its scroll position as an anchor: a line and a byte in that line. The top row of the screen is the row that holds the anchor byte. A resize wraps only the lines on the screen again. The pane keeps no index of rows for the whole store. A scroll bar shows the position as a fraction of the lines, not of the rows.
+The pane keeps its scroll position as an anchor: a line and a byte in that line. The top row of the screen is the row that holds the anchor byte. If the [time divider](/glossary/#time-divider) above that line is the top row, the anchor says so with a flag. A resize wraps only the lines on the screen again. The pane keeps no index of rows for the whole store. A scroll bar shows the position as a fraction of the lines, not of the rows.
 
 The line store has this shape:
 

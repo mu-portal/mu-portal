@@ -28,7 +28,7 @@ use crate::modal::Modal;
 use crate::pane::{Caps, PaneState};
 use crate::search_view::LINES_MAX;
 use crate::update::Effect;
-use crate::window::{led, part_of};
+use crate::window::{Look, led, part_of};
 
 mod album;
 mod editors;
@@ -216,10 +216,11 @@ impl Model {
     pub(crate) fn sync(&mut self) {
         let now = self.core.snapshot();
         let last = std::mem::replace(&mut self.seen, now);
+        let look = self.look();
         for info in &self.seen.panes {
             let pictures = self.album.pictures();
             self.panes
-                .follow(&self.core, info, &self.theme, &self.caps, pictures);
+                .follow(&self.core, info, &look, &self.caps, pictures);
         }
         let shown: std::collections::HashSet<PaneId> =
             self.seen.panes.iter().map(|info| info.id).collect();
@@ -309,6 +310,7 @@ impl Model {
     #[must_use]
     pub fn with_time_zone(mut self, zone: TimeZone) -> Self {
         self.zone = zone;
+        self.draw_panes();
         self
     }
 
@@ -713,7 +715,7 @@ impl Model {
     /// Wraps and draws every pane for a terminal with `caps`.
     pub(crate) fn set_caps(&mut self, caps: Caps) {
         self.caps = Arc::new(caps);
-        self.panes.draw_with(&self.theme, &self.caps);
+        self.draw_panes();
         self.editors.set_caps(&self.caps);
     }
 
@@ -766,10 +768,24 @@ impl Model {
         self.panes.set_pictures(self.album.pictures());
     }
 
-    /// Draws the chrome and each line of the client with `theme`.
+    /// Draws the chrome with `theme`. [`Self::draw_panes`] gives it to the panes.
     pub(crate) fn set_theme(&mut self, theme: Theme) {
         self.theme = Arc::new(theme);
-        self.panes.draw_with(&self.theme, &self.caps);
+    }
+
+    /// Draws each pane with the theme, the configuration and the terminal of now.
+    pub(crate) fn draw_panes(&mut self) {
+        self.panes.draw_with(&self.look(), &self.caps);
+    }
+
+    /// What each pane needs to draw a line.
+    fn look(&self) -> Look {
+        Look {
+            theme: Arc::clone(&self.theme),
+            truecolor: self.caps.truecolor,
+            dividers: self.seen.configuration.dividers,
+            zone: self.zone.clone(),
+        }
     }
 
     /// The state of the pane `id`.

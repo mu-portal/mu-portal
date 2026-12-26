@@ -1,0 +1,3 @@
+kind: Added
+body: A client layer takes the table `[time-dividers]` with the fields `date` and `reconnect`, which turn each kind of time divider off. The theme part `time-divider` sets the style of the row.
+time: 2026-12-26T13:35:07.288294-05:00

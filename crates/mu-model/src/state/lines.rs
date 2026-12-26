@@ -4,14 +4,15 @@
 //! oldest lines. A chunk holds the text of its lines in one string, the runs of their styles in
 //! one list, one record for each line, and a table of the styles that its runs name.
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::sync::Arc;
 
 use mu_config::layout::BlockId;
 
 use crate::edge::{
-    Bounds, Line, LineKind, Owner, Page, PaneId, PaneKey, StyleRun, StyledText, TextStyle,
+    Bounds, Divider, Line, LineKind, Owner, Page, PaneId, PaneKey, StyleRun, StyledText, TextStyle,
 };
+use crate::state::dividers::{Boundaries, Stamp};
 use crate::state::renames::swapped;
 use crate::text::{clean_styled, without_controls};
 
@@ -115,6 +116,8 @@ struct LineStore {
     style_ids: HashMap<TextStyle, StyleId>,
     /// The owner of the newest line that has one. The lines of one owner share its text.
     owner: Option<Arc<str>>,
+    /// The boundary above each line that has one, by the number of the line. Few lines have one.
+    dividers: BTreeMap<u64, Divider>,
 }
 
 impl LineStore {
@@ -128,6 +131,7 @@ impl LineStore {
             capacity: capacity.max(1),
             style_ids: first_ids(),
             owner: None,
+            dividers: BTreeMap::new(),
         }
     }
 
@@ -145,9 +149,15 @@ impl LineStore {
         }
     }
 
-    /// Adds a line at the end, and drops the oldest line if the store is then over its
-    /// capacity. Gives the number of the line.
-    fn push(&mut self, owner: Option<&str>, kind: LineKind, text: &StyledText) -> u64 {
+    /// Adds a line at the end with the boundary `divider` above it, and drops the oldest line if
+    /// the store is then over its capacity. Gives the number of the line.
+    fn push(
+        &mut self,
+        owner: Option<&str>,
+        kind: LineKind,
+        text: &StyledText,
+        divider: Option<Divider>,
+    ) -> u64 {
         let owner = owner.map(|owner| self.shared(owner));
         if self
             .chunks
@@ -176,6 +186,9 @@ impl LineStore {
             });
         }
         let number = self.end;
+        if let Some(divider) = divider {
+            self.dividers.insert(number, divider);
+        }
         self.end += 1;
         self.drop_to(self.end.saturating_sub(self.capacity as u64));
         number
@@ -184,6 +197,11 @@ impl LineStore {
     /// Drops each line before the line `first`, and frees each chunk with no live line.
     fn drop_to(&mut self, first: u64) {
         self.first = self.first.max(first).min(self.end);
+        while let Some(oldest) = self.dividers.first_entry()
+            && *oldest.key() < self.first
+        {
+            oldest.remove();
+        }
         while let Some(front) = self.chunks.front() {
             let front_end = self.base + front.records.len() as u64;
             if front_end > self.first {
@@ -202,6 +220,7 @@ impl LineStore {
         // A chunk that is not full stays in front of the next line, because its records give the
         // place of each line. So the chunks go here too.
         self.chunks.clear();
+        self.dividers.clear();
         self.style_ids = first_ids();
         self.first = self.end;
         self.base = self.end;
@@ -238,6 +257,7 @@ impl LineStore {
                 })
                 .collect(),
             left_out: record.left_out,
+            divider: self.dividers.get(&number).copied(),
         })
     }
 
@@ -257,6 +277,7 @@ impl LineStore {
 struct Pane {
     key: PaneKey,
     lines: LineStore,
+    boundaries: Boundaries,
     unfinished: Option<StyledText>,
 }
 
@@ -265,6 +286,7 @@ impl Pane {
         Self {
             key,
             lines: LineStore::new(CAPACITY),
+            boundaries: Boundaries::default(),
             unfinished: None,
         }
     }
@@ -364,13 +386,15 @@ impl Panes {
     /// Adds a line of `owner` at the bottom of the pane `id`. The unfinished line goes if the
     /// kind of the line ends it.
     /// Only a shared pane keeps the owner: the world of a line, or `client` for a line of no
-    /// world. Gives the line as the pane holds it.
+    /// world. A line of an event has the stamp `stamp`, which gives the boundary above it. Gives
+    /// the line as the pane holds it.
     pub(crate) fn push(
         &mut self,
         id: PaneId,
         owner: &Owner,
         kind: LineKind,
         text: &StyledText,
+        stamp: Option<&Stamp>,
     ) -> Option<Line> {
         let pane = self.get_mut(id)?;
         debug_assert!(
@@ -391,7 +415,8 @@ impl Panes {
             LineKind::Image { .. } => without_controls(text),
             _ => clean_styled(text),
         };
-        let number = pane.lines.push(owner, kind, &text);
+        let divider = stamp.and_then(|stamp| pane.boundaries.take(stamp));
+        let number = pane.lines.push(owner, kind, &text, divider);
         pane.lines.line(number)
     }
 
@@ -441,6 +466,7 @@ impl Panes {
             let empty = pane.lines.bounds().newest.is_none() && pane.unfinished.is_none();
             if !empty && wanted(&pane.key) {
                 pane.lines.clear();
+                pane.boundaries = Boundaries::default();
                 pane.unfinished = None;
                 cleared.push(PaneId::at(index));
             }

@@ -6,6 +6,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use futures::{FutureExt as _, Stream, StreamExt as _};
+use jiff::tz::TimeZone;
 use mu_client::{ClientEvent, PortalClient, PresenceState};
 use mu_config::Kind;
 use mu_proto::{GetClientConfigResponse, WatchPresenceResponse};
@@ -27,6 +28,8 @@ pub struct Setup {
     pub device: String,
     /// Gives the time, in milliseconds since the Unix epoch. A program gives [`system_ms`].
     pub clock: fn() -> i64,
+    /// The time zone of the client, for the date of a line.
+    pub zone: TimeZone,
     /// The first configuration of the client, if the program has it.
     pub configuration: Option<GetClientConfigResponse>,
     /// The worlds that the program knows already. With none, the core asks the server for the
@@ -35,14 +38,15 @@ pub struct Setup {
 }
 
 impl Setup {
-    /// The setup of a client of `kind` on `device` with the clock of the system, no configuration
-    /// and no known world.
+    /// The setup of a client of `kind` on `device` with the clock of the system, the time zone UTC,
+    /// no configuration and no known world.
     #[must_use]
     pub const fn new(kind: Kind, device: String) -> Self {
         Self {
             kind,
             device,
             clock: system_ms,
+            zone: TimeZone::UTC,
             configuration: None,
             worlds: None,
         }
@@ -56,10 +60,11 @@ pub fn core(setup: Setup) -> (Core, Port) {
         kind,
         device,
         clock,
+        zone,
         configuration,
         worlds,
     } = setup;
-    let state = State::new(device.clone(), configuration, worlds, clock());
+    let state = State::new(device.clone(), zone, configuration, worlds, clock());
     let shared = Arc::new(Shared::new(state, clock));
     let port = Port {
         shared: Arc::clone(&shared),
