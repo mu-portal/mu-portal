@@ -3977,6 +3977,31 @@ fn rgb(red: u8, green: u8, blue: u8) -> vt100::Color {
 /// The accent of the built-in theme, `#61afef`.
 const ACCENT: vt100::Color = vt100::Color::Rgb(97, 175, 239);
 
+/// The background of the world tab row, the pane tab rows and the statusline, `#342c42`.
+const BAND: vt100::Color = vt100::Color::Rgb(52, 44, 66);
+
+/// Two lists of rows of the screen, from 0: the rows that have a background but are no whole band,
+/// and the rows in which each cell has the color [`BAND`].
+fn grounds(client: &PtyClient) -> (Vec<u16>, Vec<u16>) {
+    let is_band = |row: &u16| {
+        client
+            .row_looks(*row)
+            .iter()
+            .all(|(_, look)| look.bg == BAND)
+    };
+    let is_plain = |row: &u16| {
+        let looks = client.row_looks(*row);
+        looks
+            .iter()
+            .all(|(_, look)| look.bg == vt100::Color::Default)
+    };
+    let (bands, others): (Vec<u16>, Vec<u16>) = (0..24).partition(is_band);
+    (
+        others.into_iter().filter(|row| !is_plain(row)).collect(),
+        bands,
+    )
+}
+
 /// Waits until each cell of the first place that holds `text` passes `check`.
 async fn wait_cells(client: &PtyClient, text: &str, check: impl Fn(&Look) -> bool) {
     client
@@ -3995,7 +4020,7 @@ async fn the_tab_in_focus() {
     assert!(
         looks
             .iter()
-            .all(|look| look.fg == rgb(127, 132, 142) && !look.bold),
+            .all(|look| look.fg == rgb(168, 157, 141) && !look.bold),
         "{looks:?}"
     );
 }
@@ -4062,7 +4087,7 @@ async fn a_title_row() {
     wait_cells(&client, "[main]", |look| look.fg == ACCENT && look.bold).await;
     let looks = client.look_of("notices");
     assert!(
-        looks.iter().all(|look| look.fg == rgb(127, 132, 142)),
+        looks.iter().all(|look| look.fg == rgb(168, 157, 141)),
         "{looks:?}"
     );
 }
@@ -4106,7 +4131,7 @@ async fn a_game_line_keeps_its_colors() {
     assert!(
         title
             .iter()
-            .all(|look| look.bg != vt100::Color::Default && look.italic)
+            .all(|look| look.bg == vt100::Color::Idx(4) && look.italic)
             && red.iter().all(|look| look.fg == vt100::Color::Idx(1))
             && plain.iter().all(|look| {
                 look.fg == vt100::Color::Default && look.bg == vt100::Color::Default && !look.italic
@@ -4118,20 +4143,40 @@ async fn a_game_line_keeps_its_colors() {
 #[tokio::test]
 async fn no_background() {
     let (_session, client, _config) = themed(&["alpha/aria"], None, TRUECOLOR).await;
-    wait_row(&client, 24, "the statusline", |row| {
-        row.starts_with("alpha/aria | ")
-    })
-    .await;
-    let colored: Vec<(u16, String)> = (0..24)
-        .flat_map(|row| {
-            client
-                .row_looks(row)
-                .into_iter()
-                .filter(|(_, look)| look.bg != vt100::Color::Default)
-                .map(move |(text, _)| (row, text))
+    client
+        .wait_screen("the whole statusline", |screen| {
+            screen
+                .rows(0, 80)
+                .nth(23)
+                .unwrap()
+                .starts_with("alpha/aria | ")
+                && (0..80).all(|x| screen.cell(23, x).unwrap().bgcolor() == BAND)
         })
-        .collect();
-    assert_eq!(colored, [], "{}", client.contents());
+        .await;
+    assert_eq!(
+        grounds(&client),
+        (vec![], vec![0, 23]),
+        "{}",
+        client.contents()
+    );
+}
+
+#[tokio::test]
+async fn one_color_under_names_of_two_colors() {
+    let config = layout_dir(
+        &["output", "output as notices with main", "editor below main"],
+        "",
+    );
+    let (_session, client) = attached_env(
+        &["alpha/aria"],
+        &config,
+        Answers::Default,
+        &[("COLORTERM", TRUECOLOR.map(std::ffi::OsStr::new))],
+    )
+    .await;
+    client
+        .wait_output("the color of the underline", b"58:2::92:99:112")
+        .await;
 }
 
 #[tokio::test]
@@ -6418,16 +6463,12 @@ async fn no_background_in_arrange_mode() {
         row.starts_with(" B main ")
     })
     .await;
-    let colored: Vec<(u16, String)> = (0..24)
-        .flat_map(|row| {
-            client
-                .row_looks(row)
-                .into_iter()
-                .filter(|(_, look)| look.bg != vt100::Color::Default)
-                .map(move |(text, _)| (row, text))
-        })
-        .collect();
-    assert_eq!(colored, [], "{}", client.contents());
+    assert_eq!(
+        grounds(&client),
+        (vec![], vec![0, 22]),
+        "{}",
+        client.contents()
+    );
 }
 
 /// Two options of telnet that no client knows. The refusal of the second one says that the

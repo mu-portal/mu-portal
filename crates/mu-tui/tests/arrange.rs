@@ -2825,9 +2825,9 @@ fn esc_after_such_a_start() {
 
 #[test]
 fn the_picked_block_behind_the_front_of_a_stack() {
-    // The badge and the picked mark are both reversed in the built-in theme, so a layer
-    // underlines the picked mark alone.
-    let theme = [("arrange-picked.underline", "true")];
+    // The badge and the picked mark are both reversed in the built-in theme, so a layer makes the
+    // picked mark alone italic.
+    let theme = [("arrange-picked.italic", "true")];
     let mut app = laptop_set(Some(STACK), &[], &theme);
     arrange(&mut app);
     keys(&mut app, "b");
@@ -2839,16 +2839,16 @@ fn the_picked_block_behind_the_front_of_a_stack() {
             .unwrap_or_else(|| panic!("no {text}: {title}"));
         u16::try_from(title[..found].chars().count()).unwrap() + 1
     };
-    let underlined = |cell: &Cell| cell.modifier.contains(Modifier::UNDERLINED);
+    let italic = |cell: &Cell| cell.modifier.contains(Modifier::ITALIC);
     // `notices` is picked, and `main` is in front. So the mark B of the title row has the
     // style of the picked block, and the mark A and the large mark of `main` do not.
-    assert!(underlined(at(&buffer, column("B notices"), 1)), "{title}");
-    assert!(!underlined(at(&buffer, column("A [main]"), 1)), "{title}");
+    assert!(italic(at(&buffer, column("B notices"), 1)), "{title}");
+    assert!(!italic(at(&buffer, column("A [main]"), 1)), "{title}");
     let large: Vec<&Cell> = pane_cells(&app, &buffer, "main")
         .into_iter()
         .filter(|cell| is_block(cell))
         .collect();
-    assert!(!large.is_empty() && !large.into_iter().any(underlined));
+    assert!(!large.is_empty() && !large.into_iter().any(italic));
 }
 
 #[test]
@@ -3491,4 +3491,83 @@ fn a_pick_with_no_block_names_a_plus_key_as_plus() {
     keys(&mut app, "+");
     let row = last_row(&mut app);
     assert!(row.contains("+ is no block of the screen"), "{row}");
+}
+
+/// The background of the world tab row, the pane tab rows and the statusline.
+const BAND: Color = Color::Rgb(52, 44, 66);
+
+/// The entry of `[theme]` that turns the reverse of a badge off, so that its background shows.
+const FLAT_BADGE: (&str, &str) = ("arrange-badge.reverse", "false");
+
+#[test]
+fn a_badge_on_the_world_tab_row() {
+    let mut app = laptop_set(None, &[], &[FLAT_BADGE]);
+    arrange(&mut app);
+    let buffer = draw(&mut app);
+    assert_eq!(text_at(&buffer, 1, 39..=41), " A ");
+    for cell in cells(&buffer, 1..=1, 39..=41) {
+        assert_eq!((cell.fg, cell.bg), (BLUE, BAND));
+    }
+}
+
+#[test]
+fn a_touch_point_on_the_world_tab_row() {
+    let mut app = laptop_set(None, &[], &[]);
+    arrange(&mut app);
+    keys(&mut app, "b");
+    let buffer = draw(&mut app);
+    let shown = overlay(&app).unwrap();
+    let points: Vec<(u16, u16)> = shown
+        .panes
+        .iter()
+        .flat_map(|pane| pane.points.iter().map(|point| point.cell))
+        .filter(|cell| cell.1 == 0)
+        .collect();
+    assert!(!points.is_empty(), "{:#?}", rows_of(&buffer));
+    for cell in points {
+        assert_eq!(buffer[cell].bg, BAND, "{cell:?}");
+    }
+}
+
+#[test]
+fn a_badge_in_a_pane_tab_row() {
+    let mut app = laptop_set(Some(STACK), &[], &[FLAT_BADGE]);
+    arrange(&mut app);
+    let buffer = draw(&mut app);
+    for (name, mark) in [("A [main]", "A"), ("B notices", "B")] {
+        let cell = cells_of(&buffer, name)[0];
+        assert_eq!((cell.symbol(), cell.bg), (mark, BAND));
+    }
+}
+
+#[test]
+fn a_badge_on_a_statusline_above_the_last_row() {
+    let lines = ["output", "statusline above main", "editor below main"];
+    let mut app = laptop_set(Some(&lines), &[], &[FLAT_BADGE]);
+    arrange(&mut app);
+    let buffer = draw(&mut app);
+    let (x, y, width, _) = area_of(&app, "statusline");
+    let row = cells(&buffer, y + 1..=y + 1, x + 1..=x + width);
+    assert!(row.iter().all(|cell| cell.bg == BAND), "{row:?}");
+    assert!(
+        row.iter()
+            .any(|cell| cell.modifier.contains(Modifier::BOLD))
+    );
+}
+
+#[test]
+fn arrange_mode_on_a_tabs_pane_of_many_rows() {
+    let lines = ["output", "editor below main", "tabs right of main"];
+    let mut app = laptop_set(Some(&lines), &[], &[]);
+    arrange(&mut app);
+    let buffer = draw(&mut app);
+    let (x, y, width, height) = area_of(&app, "tabs");
+    assert!(height > 1);
+    let columns = x + 1..=x + width;
+    let first = cells(&buffer, y + 1..=y + 1, columns.clone());
+    let below = cells(&buffer, y + 2..=y + height, columns);
+    assert!(first.iter().all(|cell| cell.bg == BAND), "{first:?}");
+    assert_eq!(first[0].symbol(), "┌");
+    assert!(below.iter().any(|cell| is_block(cell)));
+    assert!(below.iter().all(|cell| cell.bg == Color::Reset));
 }

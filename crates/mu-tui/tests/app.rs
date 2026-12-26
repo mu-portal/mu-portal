@@ -4670,7 +4670,13 @@ fn make_plain(config: &mut GetClientConfigResponse) {
     config.theme = mu_config::theme::Part::ALL
         .iter()
         .flat_map(|part| {
-            ["fg", "bg"].map(|field| (format!("{}.{field}", part.name()), "\"default\"".to_owned()))
+            let colors = ["fg", "bg", "underline-color"].map(|field| (field, "\"default\""));
+            let attributes =
+                ["bold", "dim", "italic", "underline", "reverse"].map(|field| (field, "false"));
+            colors
+                .into_iter()
+                .chain(attributes)
+                .map(|(field, value)| (format!("{}.{field}", part.name()), value.to_owned()))
         })
         .collect();
 }
@@ -4682,7 +4688,8 @@ fn styled_cells(buffer: &Buffer) -> Vec<(u16, u16, Style)> {
         .iter()
         .enumerate()
         .filter(|(_, cell)| {
-            (cell.fg, cell.bg, cell.modifier) != (Color::Reset, Color::Reset, Modifier::empty())
+            [cell.fg, cell.bg, cell.underline_color] != [Color::Reset; 3]
+                || cell.modifier != Modifier::empty()
         })
         .map(|(index, cell)| {
             let (x, y) = buffer.pos_of(index);
@@ -9519,10 +9526,14 @@ fn the_chosen_pane() {
         .collect();
     let text: String = cells.iter().map(Cell::symbol).collect();
     let blue = xterm(0x61, 0xaf, 0xef);
-    let look = (blue, Modifier::BOLD | Modifier::REVERSED);
+    let look = (
+        blue,
+        Modifier::BOLD | Modifier::REVERSED | Modifier::UNDERLINED,
+    );
+    let row = (xterm(0xa8, 0x9d, 0x8d), Modifier::UNDERLINED);
     assert_eq!(text, "[chat] ");
     assert_eq!(looks(&cells[..6]), vec![look; 6]);
-    assert_eq!(looks(&cells[6..]), plain(1));
+    assert_eq!(looks(&cells[6..]), [row]);
     assert_eq!(reversed_titles(&mut app), ["[chat]"]);
 }
 
@@ -9838,5 +9849,421 @@ fn the_help_lists_the_entries_of_a_tab() {
             rows.iter().any(|row| row.starts_with(name)),
             "{name}: {rows:?}"
         );
+    }
+}
+
+// The rows with a background.
+
+/// The background of the world tab row, the pane tab rows and the statusline.
+const BAND: Color = Color::Rgb(52, 44, 66);
+/// The text color of a plain name and of the empty cells of a tab row.
+const PLAIN_NAME: Color = Color::Rgb(168, 157, 141);
+/// The color of the rules and of the underline of a pane tab row.
+const FAINT: Color = Color::Rgb(92, 99, 112);
+/// The color of a name in front and of an info notice.
+const FRONT: Color = Color::Rgb(97, 175, 239);
+
+/// A stack of `main` and `notices` between the world tab row and the statusline.
+const STACK_IN_ROWS: &[&str] = &[
+    "output",
+    "output as notices with main",
+    "tabs above main",
+    "editor below main",
+    "statusline below editor",
+];
+
+/// The worlds `worlds` on a terminal with 24-bit colors, with the layout `lines` and the built-in
+/// theme with the entries `theme` on top.
+fn banded(worlds: &[&str], lines: &[&str], theme: &[(&str, &str)]) -> Client {
+    let mut app = app(worlds);
+    let outcome = mu_tui::probe::Outcome {
+        truecolor: true,
+        complete: true,
+        measured: true,
+        ..Default::default()
+    };
+    assert_eq!(update(&mut app, Msg::Probe(outcome)), []);
+    let mut config = config_with(lines, &[], "{world}", &["world", "state", "notice"], &[]);
+    for (key, value) in theme {
+        config.theme.insert((*key).to_owned(), (*value).to_owned());
+    }
+    app.apply_config(config);
+    app
+}
+
+/// The cells of the row `y` of `buffer` that hold `text`.
+fn cells_in(buffer: &Buffer, y: u16, text: &str) -> Vec<Cell> {
+    let cells: Vec<&Cell> = (0..buffer.area.width).map(|x| &buffer[(x, y)]).collect();
+    let count = text.chars().count();
+    cells
+        .windows(count)
+        .find(|window| window.iter().map(|cell| cell.symbol()).collect::<String>() == text)
+        .unwrap_or_else(|| panic!("no {text} in {:?}", text_rows(buffer)[usize::from(y)]))
+        .iter()
+        .map(|cell| (*cell).clone())
+        .collect()
+}
+
+/// The backgrounds of the cells of the row `y` in `columns`, from left to right, with one entry for
+/// each run of equal cells.
+fn grounds(buffer: &Buffer, y: u16, columns: std::ops::Range<u16>) -> Vec<Color> {
+    let mut grounds: Vec<Color> = columns.map(|x| buffer[(x, y)].bg).collect();
+    grounds.dedup();
+    grounds
+}
+
+fn underlined(cell: &Cell) -> bool {
+    cell.modifier.contains(Modifier::UNDERLINED)
+}
+
+#[test]
+fn the_whole_world_tab_row() {
+    let mut app = banded(&["alpha/aria", "beta/bryn"], &sidebar_lines()[..4], &[]);
+    let buffer = draw(&mut app);
+    assert_eq!(grounds(&buffer, 0, 0..80), [BAND]);
+    assert!(!(0..80).any(|x| underlined(&buffer[(x, 0)])));
+}
+
+#[test]
+fn two_pane_tab_rows_beside_a_rule() {
+    let mut app = banded(&["alpha/aria"], sidebar_lines(), &[]);
+    let buffer = draw(&mut app);
+    let (_, right, top, _) = rect_of(&app, "main");
+    // The rule of columns takes the column after the pane of `main`.
+    let (rule, y) = (right, top - 1);
+    assert_eq!(y, 2);
+    let wrong: Vec<u16> = (0..80)
+        .filter(|&x| x != rule)
+        .filter(|&x| buffer[(x, y)].bg != BAND || !underlined(&buffer[(x, y)]))
+        .collect();
+    assert_eq!(wrong, [0; 0]);
+    let cell = &buffer[(rule, y)];
+    assert_eq!(
+        (cell.fg, cell.bg, underlined(cell)),
+        (FAINT, Color::Reset, false)
+    );
+}
+
+#[test]
+fn the_column_of_the_scroll_bar() {
+    let mut app = banded(&["alpha/aria"], sidebar_lines(), &[]);
+    for n in 1..=40 {
+        update(
+            &mut app,
+            support::game_line("alpha/aria", &n.to_string(), &["main"]),
+        );
+    }
+    let buffer = draw(&mut app);
+    let (_, right, top, _) = rect_of(&app, "main");
+    let (title, bar) = (&buffer[(right - 1, top - 1)], &buffer[(right - 1, top)]);
+    assert_ne!(bar.symbol(), " ", "{:#?}", text_rows(&buffer));
+    assert_eq!((title.bg, bar.bg), (BAND, Color::Reset));
+}
+
+#[test]
+fn the_sign_before_the_tabs_of_a_group() {
+    let lines = [
+        "output",
+        "editor below main",
+        "output as comms right of main",
+        "[outputs.comms]",
+        r#"show = ["main"]"#,
+        r#"group = "stream""#,
+    ];
+    let mut app = banded(&["alpha/aria"], &lines, &[]);
+    let buffer = draw(&mut app);
+    let row = cells_in(&buffer, 0, "[comms] | [all]");
+    assert_eq!(
+        (row[8].symbol(), row[8].fg, row[8].bg),
+        ("|", PLAIN_NAME, BAND)
+    );
+}
+
+#[test]
+fn a_layer_sets_one_row() {
+    let theme = [("world-tab-row.bg", "\"blue\"")];
+    let mut app = banded(&["alpha/aria"], sidebar_lines(), &theme);
+    let buffer = draw(&mut app);
+    assert_eq!(grounds(&buffer, 0, 0..80), [Color::Blue]);
+    for id in ["main", "notices"] {
+        let (left, right, top, _) = rect_of(&app, id);
+        assert_eq!(grounds(&buffer, top - 1, left - 1..right), [BAND], "{id}");
+    }
+}
+
+#[test]
+fn a_screen_under_the_minimum_has_no_band() {
+    let mut app = banded(&["alpha/aria"], sidebar_lines(), &[]);
+    let buffer = draw_at(&mut app, 39, 7);
+    assert!(buffer.content.iter().all(|cell| cell.bg == Color::Reset));
+}
+
+#[test]
+fn a_name_with_a_background_of_its_own() {
+    let theme = [("tab.bg", "\"red\"")];
+    let mut app = banded(&["alpha/aria", "beta/bryn"], STACK_IN_ROWS, &theme);
+    let buffer = draw(&mut app);
+    let row = cells_in(&buffer, 0, "[alpha/aria] beta/bryn");
+    let grounds: Vec<Color> = row.iter().map(|cell| cell.bg).collect();
+    assert_eq!(grounds, [vec![BAND; 13], vec![Color::Red; 9]].concat());
+}
+
+#[test]
+fn a_name_with_the_background_of_the_terminal() {
+    let theme = [("tab.bg", "\"default\"")];
+    let mut app = banded(&["alpha/aria", "beta/bryn"], STACK_IN_ROWS, &theme);
+    let buffer = draw(&mut app);
+    let name = cells_in(&buffer, 0, "beta/bryn");
+    assert!(name.iter().all(|cell| cell.bg == Color::Reset));
+}
+
+#[test]
+fn a_name_takes_off_an_attribute_of_its_row() {
+    let theme = [("world-tab-row.italic", "true"), ("tab.italic", "false")];
+    let mut app = banded(&["alpha/aria", "beta/bryn"], STACK_IN_ROWS, &theme);
+    let buffer = draw(&mut app);
+    let italic = |cell: &Cell| cell.modifier.contains(Modifier::ITALIC);
+    assert!(cells_in(&buffer, 0, "[alpha/aria]").iter().all(italic));
+    assert!(!cells_in(&buffer, 0, "beta/bryn").iter().any(italic));
+}
+
+#[test]
+fn the_mark_of_unseen_lines_on_the_band() {
+    let mut app = banded(&["alpha/aria", "beta/bryn"], STACK_IN_ROWS, &[]);
+    update(&mut app, support::game_line("beta/bryn", "hi", &[]));
+    let buffer = draw(&mut app);
+    let mark = &cells_in(&buffer, 0, "beta/bryn*")[9];
+    assert_eq!((mark.fg, mark.bg), (Color::Rgb(229, 192, 123), BAND));
+}
+
+#[test]
+fn the_name_of_the_pane_with_the_scroll_keys() {
+    let mut app = banded(&["alpha/aria"], sidebar_lines(), &[]);
+    draw(&mut app);
+    press(&mut app, alt(KeyCode::Char('s')));
+    let buffer = draw(&mut app);
+    let look = Modifier::BOLD | Modifier::REVERSED | Modifier::UNDERLINED;
+    for cell in cells_in(&buffer, 2, "[notices]") {
+        assert_eq!((cell.fg, cell.bg, cell.modifier), (FRONT, BAND, look));
+    }
+}
+
+#[test]
+fn a_notice_on_the_band_of_the_statusline() {
+    let mut app = banded(&["alpha/aria"], REWRITE, &[]);
+    update(&mut app, Msg::Clock(0));
+    run_command(&mut app, "/block-hide notices");
+    let buffer = draw(&mut app);
+    let status = text_rows(&buffer).remove(23);
+    assert!(status.contains(support::INFO), "{status}");
+    // The cell after a wide leader is hidden behind it, as on a terminal.
+    let hidden =
+        |x: u16| x > 0 && unicode_width::UnicodeWidthStr::width(buffer[(x - 1, 23)].symbol()) > 1;
+    let holes: Vec<u16> = (0..80)
+        .filter(|&x| !hidden(x) && buffer[(x, 23)].bg != BAND)
+        .collect();
+    assert_eq!(holes, [0; 0], "{status}");
+    let notice = cells_in(&buffer, 23, "no change");
+    assert!(notice.iter().all(|cell| cell.fg == FRONT), "{notice:?}");
+}
+
+#[test]
+fn one_color_under_names_of_two_colors() {
+    let mut app = banded(&["alpha/aria"], STACK_IN_ROWS, &[]);
+    let buffer = draw(&mut app);
+    let row = cells_in(&buffer, 2, "[main] notices");
+    assert_ne!(row[0].fg, row[7].fg);
+    assert!((0..80).all(|x| buffer[(x, 2)].underline_color == FAINT));
+}
+
+#[test]
+fn a_color_with_no_underline() {
+    let theme = [("world-tab-row.underline-color", "\"red\"")];
+    let mut app = banded(&["alpha/aria"], STACK_IN_ROWS, &theme);
+    let buffer = draw(&mut app);
+    for x in 0..80 {
+        let cell = &buffer[(x, 0)];
+        assert_eq!(
+            (cell.underline_color, underlined(cell)),
+            (Color::Red, false)
+        );
+    }
+}
+
+#[test]
+fn an_underline_with_no_color() {
+    let theme = [("tab-focus.underline", "true")];
+    let mut app = banded(&["alpha/aria"], STACK_IN_ROWS, &theme);
+    let buffer = draw(&mut app);
+    for cell in cells_in(&buffer, 0, "[alpha/aria]") {
+        assert_eq!(
+            (underlined(&cell), cell.underline_color),
+            (true, Color::Reset)
+        );
+    }
+}
+
+#[test]
+fn a_name_with_the_line_in_the_color_of_its_text() {
+    let theme = [("title.underline-color", "\"default\"")];
+    let mut app = banded(&["alpha/aria"], STACK_IN_ROWS, &theme);
+    let buffer = draw(&mut app);
+    let row = cells_in(&buffer, 2, "[main] notices");
+    let lines: Vec<Color> = row.iter().map(|cell| cell.underline_color).collect();
+    assert!(row.iter().all(underlined));
+    assert_eq!(lines, [vec![FAINT; 7], vec![Color::Reset; 7]].concat());
+}
+
+#[test]
+fn an_underline_color_without_24_bit_color() {
+    let mut app = app(&["alpha/aria"]);
+    let mut config = config_with(STACK_IN_ROWS, &[], "{world}", &["world"], &[]);
+    config.theme.insert(
+        "pane-tab-row.underline-color".to_owned(),
+        "\"#ff8700\"".to_owned(),
+    );
+    app.apply_config(config);
+    let buffer = draw(&mut app);
+    assert!((0..80).all(|x| buffer[(x, 2)].underline_color == Color::Indexed(208)));
+}
+
+/// The colors and the attributes of a cell: the text, the background, the underline, and then
+/// bold, dim, italic, underline and reverse.
+type CellLook = ([Color; 3], [bool; 5]);
+
+fn look_of(cell: &Cell) -> CellLook {
+    let has = |modifier| cell.modifier.contains(modifier);
+    (
+        [cell.fg, cell.bg, cell.underline_color],
+        [
+            has(Modifier::BOLD),
+            has(Modifier::DIM),
+            has(Modifier::ITALIC),
+            has(Modifier::UNDERLINED),
+            has(Modifier::REVERSED),
+        ],
+    )
+}
+
+/// What a cell shows with the fields of `over` on top of the fields of `row`.
+fn layered(row: &mu_config::theme::Style, over: &mu_config::theme::Style) -> CellLook {
+    let color = |over: Option<mu_config::theme::Color>, row| match over.or(row) {
+        Some(mu_config::theme::Color::Indexed(index)) => Color::Indexed(index),
+        _ => Color::Reset,
+    };
+    let on = |over: Option<bool>, row| over.or(row) == Some(true);
+    (
+        [
+            color(over.fg, row.fg),
+            color(over.bg, row.bg),
+            color(over.underline_color, row.underline_color),
+        ],
+        [
+            on(over.bold, row.bold),
+            on(over.dim, row.dim),
+            on(over.italic, row.italic),
+            on(over.underline, row.underline),
+            on(over.reverse, row.reverse),
+        ],
+    )
+}
+
+/// A style whose colors are of the 256-color table or of the terminal.
+fn a_row_style() -> impl Strategy<Value = mu_config::theme::Style> {
+    let color = || {
+        proptest::option::of(prop_oneof![
+            Just(mu_config::theme::Color::Default),
+            any::<u8>().prop_map(mu_config::theme::Color::Indexed),
+        ])
+    };
+    let on = || proptest::option::of(any::<bool>());
+    ((color(), color(), color()), (on(), on(), on(), on(), on())).prop_map(
+        |((fg, bg, underline_color), (bold, dim, italic, underline, reverse))| {
+            mu_config::theme::Style {
+                fg,
+                bg,
+                bold,
+                dim,
+                italic,
+                underline,
+                underline_color,
+                reverse,
+                leader: None,
+            }
+        },
+    )
+}
+
+proptest! {
+    #[test]
+    fn each_cell_of_a_row_starts_from_its_row_part(
+        styles in proptest::collection::vec(a_row_style(), 9),
+    ) {
+        use mu_config::theme::{Part, Style, Theme};
+        let parts = [
+            Part::WorldTabRow,
+            Part::Tab,
+            Part::TabFocus,
+            Part::TabUnseen,
+            Part::PaneTabRow,
+            Part::Title,
+            Part::TitleFront,
+            Part::Statusline,
+            Part::NoticeInfo,
+        ];
+        let mut theme = Theme::default();
+        for (part, style) in parts.into_iter().zip(styles) {
+            *theme.style_mut(part) = style;
+        }
+        let mut app = app(&["alpha/aria", "beta/bryn"]);
+        // The tabs name the notices as their anchor, so no edit of one line hides the notices. mu
+        // then writes the whole plan again, and that gives a notice.
+        let lines = [
+            "output",
+            "output as comms with main",
+            "output as notices right of main",
+            "tabs above notices",
+            "editor at bottom",
+            "statusline below editor",
+        ];
+        let mut config = config_with(&lines, &[], "{world}", &["world", "notice"], &[]);
+        config.theme = theme.to_reply().into_iter().collect();
+        app.apply_config(config);
+        update(&mut app, Msg::Clock(0));
+        update(&mut app, support::game_line("beta/bryn", "hi", &[]));
+        run_command(&mut app, "/block-hide notices");
+        support::dismiss(&mut app);
+        let buffer = draw(&mut app);
+        let top = |id| rect_of(&app, id).2 - 1;
+        let empty = Style::default();
+        let rows = [
+            (top("tabs"), Part::WorldTabRow, vec![
+                ("[alpha/aria]", Some(Part::TabFocus)),
+                ("beta/bryn", Some(Part::Tab)),
+                ("*", Some(Part::TabUnseen)),
+            ]),
+            (top("main"), Part::PaneTabRow, vec![
+                ("[main]", Some(Part::TitleFront)),
+                ("comms", Some(Part::Title)),
+            ]),
+            (top("statusline"), Part::Statusline, vec![
+                ("alpha/aria | ", None),
+                ("no change", Some(Part::NoticeInfo)),
+            ]),
+        ];
+        // The text of the notice fills the statusline, so only a tab row ends in an empty cell.
+        for (id, row) in [("tabs", Part::WorldTabRow), ("main", Part::PaneTabRow)] {
+            let last = &buffer[(rect_of(&app, id).1 - 1, top(id))];
+            prop_assert_eq!(look_of(last), layered(theme.style(row), &empty), "{}", id);
+        }
+        for (y, row, names) in rows {
+            let row = theme.style(row);
+            for (text, part) in names {
+                let wanted = layered(row, part.map_or(&empty, |part| theme.style(part)));
+                for cell in cells_in(&buffer, y, text) {
+                    prop_assert_eq!(look_of(&cell), wanted, "{} in row {}", text, y);
+                }
+            }
+        }
     }
 }

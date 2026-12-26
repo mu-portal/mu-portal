@@ -2,7 +2,7 @@
 //! layout, so no pane moves for it. While it is open, the keys go to its own key context.
 
 use mu_config::ansi::PLACEHOLDER;
-use ratatui::buffer::Buffer;
+use ratatui::buffer::{Buffer, Cell};
 use ratatui::layout::Rect;
 use ratatui::style::Style;
 
@@ -475,15 +475,24 @@ fn beside_editor(anchor: Anchor, wanted: (u16, u16), least: u16, screen: Rect) -
     })
 }
 
-/// Adds `style`, the style of `modal-backdrop`, to each cell of `buffer`. A kitty image
-/// placeholder keeps its foreground color, because that color holds the id of its image.
+/// Adds `style`, the style of `modal-backdrop`, to each cell of `buffer`.
 pub fn lay_backdrop(buffer: &mut Buffer, style: Style) {
-    let image = Style { fg: None, ..style };
     for cell in &mut buffer.content {
-        if cell.symbol().starts_with(PLACEHOLDER) {
-            cell.set_style(image);
-        } else {
-            cell.set_style(style);
-        }
+        add_style(cell, style);
+    }
+}
+
+/// Adds `style` to a cell that can be a part of a picture. A kitty image placeholder keeps its
+/// foreground color and its underline color, because the first holds the id of its image and the
+/// second the id of its placement.
+pub fn add_style(cell: &mut Cell, style: Style) {
+    if cell.symbol().starts_with(PLACEHOLDER) {
+        cell.set_style(Style {
+            fg: None,
+            underline_color: None,
+            ..style
+        });
+    } else {
+        cell.set_style(style);
     }
 }

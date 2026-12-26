@@ -1,0 +1,5 @@
+schema: spec-driven-reviewed
+created: 2026-12-26
+goal: He wants a light background behind the whole tab row of the worlds, from its
+  first cell to its last, and the same for the title row of each pane. He also
+  wants a faint line as an outline of the row, if a good form exists (issue 866).

@@ -46,7 +46,17 @@ The two glyphs of the status column are different. They have an ambiguous width,
 
 ## Background
 
-The built-in theme sets no background color on a pane. The client keeps the background of the terminal, so the built-in theme works on a dark terminal and on a light one. An element that must stand out, such as the alert bar of a warning, uses the attribute `reverse` and not a background color.
+Three kinds of row have a background color in the built-in theme: the [world tab row](/glossary/#world-tab-row), each [pane tab row](/glossary/#pane-tab-row) and the statusline. The background goes over the whole row, from its first column to its last. No name has a background of its own, because the subject is the row.
+
+Each part that shows in such a row has a text color of its own too. So the row reads the same on a dark terminal and on a light one. The contrast between the background and a name, a notice or the text of the statusline is 4.5:1 or more.
+
+The built-in theme sets no background color on the lines of a pane. The client keeps the background of the terminal there, because the text of a game takes its default color from the terminal. Another element that must stand out, such as the alert bar of a warning, uses the attribute `reverse` and not a background color.
+
+## A row is the lowest layer
+
+The style of a row with a background lies under each thing that shows in the row. A name, a notice, a badge or a touch point adds only the fields that its part sets. The other fields of the row stay. The draw function draws the row with the style of its part first, and then adds the fields of each thing with `Model::added`. With `Model::part` in its place, the background gets a hole behind the thing.
+
+This holds in arrange mode too. An element that clears its cells first gives them the style of the row back before it draws.
 
 ## Overlays
 

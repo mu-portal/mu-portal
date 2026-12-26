@@ -1774,6 +1774,19 @@ async fn the_defaults_with_their_source() {
         "theme.tab-focus.fg = \"#61afef\" # default",
         "theme.tab-focus.bold = true # default",
         "theme.hint.italic = true # default",
+        "theme.statusline.bg = \"#342c42\" # default",
+    ] {
+        assert!(has_line(&output, line), "{line}: {}", stdout(&output));
+    }
+}
+
+#[tokio::test]
+async fn the_defaults_of_the_tab_rows() {
+    let output = show_dir(&ConfigDir::empty()).await;
+    for line in [
+        "theme.world-tab-row.bg = \"#342c42\" # default",
+        "theme.pane-tab-row.underline = true # default",
+        "theme.pane-tab-row.underline-color = \"#5c6370\" # default",
     ] {
         assert!(has_line(&output, line), "{line}: {}", stdout(&output));
     }
@@ -1884,6 +1897,21 @@ async fn a_bad_color() {
 #[tokio::test]
 async fn an_index_out_of_range() {
     bad_theme("[theme.rule]\nfg = 256\n", "theme.rule.fg").await;
+}
+
+#[tokio::test]
+async fn a_bad_underline_color() {
+    // An unknown field gives the same path, so the notice must also name the bad color.
+    let theme = "[theme.rule]\nunderline-color = \"#12345\"\n";
+    let dir = ConfigDir::empty().file("clients/global.toml", theme);
+    one_line_with(
+        &show_dir(&dir).await,
+        &[
+            "clients/global.toml",
+            "theme.rule.underline-color",
+            "\"#12345\" is no color",
+        ],
+    );
 }
 
 #[tokio::test]

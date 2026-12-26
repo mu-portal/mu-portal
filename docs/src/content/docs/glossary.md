@@ -5,6 +5,28 @@ description: The meaning of each term that the commands of mu use, such as the c
 
 Each term on this page has one meaning, and the commands, the help and the guides use it only in that meaning. The page [The client commands](/guides/commands/) lists the commands that use these terms.
 
+Some entries end with two more lines. "Not" names the terms that are easy to mix up with the entry. "Do not say" lists words that the project does not use for it, because they can mean something else.
+
+## The parts of the screen
+
+This table shows how the terms for the screen relate. Each term has an entry below.
+
+| Term | What it is | What it is part of |
+|---|---|---|
+| [pane](#pane) | A rectangle | The screen |
+| [block](#block) | What shows in a pane | A pane |
+| [stack](#stack) | Two or more blocks | One pane |
+| [output](#output) | A block | A pane |
+| [statusline](#statusline) | A block | A pane |
+| [world tab row](#world-tab-row) | A row of tabs, the block `tabs` | A pane |
+| [world tab](#world-tab) | A tab | The world tab row |
+| [pane tab row](#pane-tab-row) | A row of tabs | A pane of outputs |
+| [pane tab](#pane-tab) | A tab | A pane tab row |
+| [status column](#status-column) | A column | An output, or the search view |
+| [source bar](#source-bar) | A sign | The status column |
+| [mark](#mark) | The name of a key | A pane in arrange mode |
+| [touch point](#touch-point) | A cell | A pane in arrange mode |
+
 ## current world
 
 The current world is the world in play: the world whose name is in square brackets on the top row. The outputs of the layout show its lines, unless an output shows a set of worlds. A text that you send goes to the current world. If you name no world in a command that takes one, such as `world-connect`, the command acts on the current world. `world-next`, `world-prev` and `world-switch` change the current world. The page [First run](/start/first-run/) shows the screen.
@@ -23,11 +45,49 @@ A pane is a rectangle of the screen that holds one block, or a [stack](#stack) o
 
 ## stack
 
-A stack is two or more blocks that share one pane, as the sentence `output as channels with notices` makes. The title row shows a [tab](#tab) for each block, and one block of the stack shows at a time. `pane-next` and a click on a tab of the stack change the block that shows. The guide [Layouts](/guides/layouts/#several-outputs) shows a stack.
+A stack is two or more blocks that share one pane, as the sentence `output as channels with notices` makes. The [pane tab row](#pane-tab-row) shows a [pane tab](#pane-tab) for each block, and one block of the stack shows at a time. `pane-next` and a click on a tab of the stack change the block that shows. The guide [Layouts](/guides/layouts/#several-outputs) shows a stack.
 
 ## tab
 
-A tab is one name in a row of names, where square brackets mark the name that is in use. Tabs show in three places. The [block](#block) `tabs` on the top row has one tab for each world, and the current world is in square brackets. On the title row of a pane, a [stack](#stack) has one tab for each of its blocks. The block that shows is in square brackets. A click on a tab of a stack shows that block. An [output](#output) with a group has its tabs after the sign ` | `. The tab `all` comes first, then one tab for each [stream](#stream) or each set of other persons of its lines. Such a tab shows only its part of the lines of the output. `tab-next` and a click on a tab of a group change the tab that shows. `tab-send` sends a page to the persons of the tab that shows. The guide [Layouts](/guides/layouts/#tabs-of-a-group) describes the tabs of a group.
+A tab is one name in a row of names, where square brackets mark the name that is in use. There are two kinds. A [world tab](#world-tab) names a world, and a [pane tab](#pane-tab) names a thing that a pane can show. The commands `tab-next` and `tab-send` act on the pane tabs of a group. If the kind is not clear from the text, write "world tab" or "pane tab".
+
+- Not: a [pane](#pane) or a [block](#block). A tab is only a name that brings something to the screen.
+- Do not say: "title", "header".
+
+## world tab
+
+A world tab is the name of one world in the [world tab row](#world-tab-row). The tab of the [current world](#current-world) is in square brackets, and a `*` after a name marks news that you did not see, such as a new line or a lost connection. The guide [The client configuration](/guides/client/#the-unseen-mark) lists the events that give the mark. `world-next`, `world-prev` and `world-switch` change the current world.
+
+- Not: a [pane tab](#pane-tab), which changes what one pane shows.
+- Do not say: "title", "world name" for the tab itself.
+
+## world tab row
+
+The world tab row is the row that lists the worlds, with one [world tab](#world-tab) for each. It is the [block](#block) `tabs`, and the built-in layout puts it on the first row of the screen. A layout has one at most. The part `world-tab-row` of [the theme](/guides/client/#the-theme) sets its style.
+
+- Not: a [pane tab row](#pane-tab-row), which belongs to one pane and names what that pane can show.
+- Do not say: "tab row" alone, "tab bar", "top row", "title row".
+
+## pane tab
+
+A pane tab is one name in a [pane tab row](#pane-tab-row). There are two sorts. A [stack](#stack) has one tab for each of its blocks, and a click on it shows that block. An [output](#output) with a group has its tabs after the sign ` | `. The tab `all` comes first, then one tab for each [stream](#stream) or each set of other persons of its lines. Such a tab shows only its part of the lines of the output. `tab-next` and a click on a tab of a group change the tab that shows. `tab-send` sends a page to the persons of the tab that shows. The guide [Layouts](/guides/layouts/#tabs-of-a-group) describes the tabs of a group.
+
+- Not: a [world tab](#world-tab), which changes the current world.
+- Do not say: "title", "pane title".
+
+## pane tab row
+
+A pane tab row is the first row of a [pane](#pane) of outputs, above its lines. It holds the [pane tabs](#pane-tab) of the pane. If the pane holds one block, the row shows the name of that block. If the layout has only one output, the row shows only if that output has a group. The part `pane-tab-row` of [the theme](/guides/client/#the-theme) sets its style.
+
+- Not: the [world tab row](#world-tab-row), which lists the worlds and belongs to no output.
+- Do not say: "title row", "title bar", "pane title", "tab row" alone.
+
+## statusline
+
+The statusline is the [block](#block) `statusline`: one row of short facts about the [current world](#current-world), such as its name and its state. The built-in layout puts it on the last row of the screen. The guide [The client configuration](/guides/client/#the-statusline) tells how to choose what it shows.
+
+- Not: the [status column](#status-column), which marks the lines of an output. Not the last row of arrange mode, which shows the keys of that mode.
+- Do not say: "status bar", "status row", "footer".
 
 ## status column
 

@@ -699,6 +699,12 @@ impl Model {
         crate::theme::style(self.theme.style(part), self.caps.truecolor)
     }
 
+    /// The fields that `part` of the chrome adds to the cells under it, for the colors of the
+    /// terminal.
+    pub(crate) fn added(&self, part: Part) -> ratatui::style::Style {
+        crate::theme::patch(self.theme.style(part), self.caps.truecolor)
+    }
+
     /// The text of a notice of `level` after the leader of its part.
     pub(crate) fn led(&self, level: Level, text: &str) -> String {
         led(&self.theme, part_of(level), mu_model::clean(text))
