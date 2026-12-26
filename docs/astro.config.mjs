@@ -7,7 +7,6 @@ import starlightChangelogs, { makeChangelogsSidebarLinks } from 'starlight-chang
 import starlightImageZoom from 'starlight-image-zoom';
 import starlightLinksValidator from 'starlight-links-validator';
 import starlightScrollToTop from 'starlight-scroll-to-top';
-import starlightSidebarSwipe from 'starlight-sidebar-swipe';
 import starlightSidebarTopics from 'starlight-sidebar-topics';
 
 const site = 'https://mu-portal.org';
@@ -29,7 +28,7 @@ export default defineConfig({
 				{ tag: 'link', attrs: { rel: 'manifest', href: '/site.webmanifest' } },
 				{ tag: 'meta', attrs: { property: 'og:image', content: `${site}/social.png` } },
 			],
-			customCss: ['./src/styles/brand.css'],
+			customCss: ['./src/styles/brand.css', './src/styles/plugins.css'],
 			// The build fails for a relative link, for a link with the address of the site, and for a link
 			// from `/` or `#` that leads to no page or to no heading.
 			// The changelog plugin makes the page `/changelog/` outside the docs content, so the link check
@@ -37,11 +36,10 @@ export default defineConfig({
 			plugins: [
 				starlightChangelogs(),
 				starlightImageZoom(),
-				starlightScrollToTop(),
-				starlightSidebarSwipe(),
+				starlightScrollToTop({ smoothScroll: false }),
 				// The topics replace the option `sidebar`. Each group fills from its folder. The build fails
-				// for a page that is in no topic. The landing page and the changelog pages are in no folder
-				// of a group, so the map `topics` puts them into the topic `play`.
+				// for a page with a sidebar that is in no topic. The changelog pages are in no folder of a
+				// group, and the map `topics` puts them into the topic `play`.
 				starlightSidebarTopics(
 					[
 						{
@@ -65,13 +63,13 @@ export default defineConfig({
 							link: '/contributing/build/',
 							icon: 'open-book',
 							items: [
-								{ label: 'Decisions', items: [{ autogenerate: { directory: 'decisions' } }] },
-								{ label: 'Architecture', items: [{ autogenerate: { directory: 'architecture' } }] },
+								{ label: 'Decisions', collapsed: true, items: [{ autogenerate: { directory: 'decisions' } }] },
+								{ label: 'Architecture', collapsed: true, items: [{ autogenerate: { directory: 'architecture' } }] },
 								{ label: 'Contributing', items: [{ autogenerate: { directory: 'contributing' } }] },
 							],
 						},
 					],
-					{ topics: { play: ['/', '/changelog', '/changelog/**/*'] } },
+					{ topics: { play: ['/changelog', '/changelog/**/*'] } },
 				),
 				starlightLinksValidator({ sameSitePolicy: 'error', exclude: ['/changelog/'] }),
 			],

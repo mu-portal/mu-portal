@@ -110,6 +110,7 @@ The page [The brand](/contributing/brand/) holds the rules for the voice and for
 - If the look of the client changes, run the task and commit the new pictures. An old picture is a wrong statement.
 - A recording is a video with a still picture in its place before it plays. The site holds no GIF, because a GIF is large and has no controls. When a recording comes onto the screen, it starts. When it leaves the screen, it stops. So the recordings of one page do not all play at the same time. A recording that the visitor stopped stays stopped. If a visitor asked the system for less motion, no recording starts or stops by itself.
 - A still of the client goes through the component `Shot`. A click on the still opens it large, because the text of a terminal is small in the column of a page. A picture in the Markdown of a page opens large too.
+- A picture that is a link, and a picture that is only decoration, gets the attribute `data-zoom-off`. Without it, a picture in a link gets a second button inside the link.
 - The terminal of a tape uses the colors of the brand. The theme of the client stays its default, so that a picture shows the client as a new player gets it.
 
 ### Make the pictures again
@@ -163,10 +164,10 @@ Both machines are your machine. The server of a run uses no relay, and the devic
 The sidebar has two topics, and a switch at its top changes between them. A reader sees the groups of one topic only. The page [The plugins of the site](/decisions/site-plugins/) gives the reason.
 
 - The topic "Play" holds the pages for both kinds of player. The group "Start here" is first, and the tour follows it. Then come the guides, the pages on games and on other clients, the glossary and the changelog.
-- The topic "Contribute" holds the decisions, the architecture and the Contributing pages. A new player then sees only the pages for players.
+- The topic "Contribute" holds the decisions, the architecture and the Contributing pages. A new player then sees only the pages for players. The sidebar closes the decisions and the architecture by default, so the Contributing pages are in view.
 - No page is in both topics. The name of a topic is a task and not a kind of reader, so a reader knows which topic to choose.
 - Each group fills from its folder. A new page then needs no change to the configuration of the site.
-- A new folder at the top of the site needs a group in one topic, in the file `docs/astro.config.mjs`. The build fails for a page that is in no topic.
+- A new folder at the top of the site needs a group in one topic, in the file `docs/astro.config.mjs`. The build fails for a page with a sidebar that is in no topic.
 - The landing page has no sidebar, so it shows no topic.
 
 ## The addresses

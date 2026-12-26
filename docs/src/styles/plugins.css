@@ -1,0 +1,4 @@
+/* The color of the arrow in the button to the top. It needs contrast with the accent color in both color modes. */
+button.scroll-to-top-button {
+	color: var(--sl-color-black);
+}

@@ -83,7 +83,9 @@ describe('the built site', () => {
 	});
 
 	test('each still of the home page opens large', async () => {
-		const stills = (await page('index.html')).match(/<figure class="site-shot"[^>]*>.*?<\/figure>/gs);
+		const html = await page('index.html');
+		assert.match(html, /<starlight-image-zoom[ >]/, 'the home page lacks the part that opens a picture large');
+		const stills = html.match(/<figure class="site-shot"[^>]*>.*?<\/figure>/gs);
 		assert.ok(stills, 'no still on the home page');
 		for (const still of stills) assert.match(still, /<starlight-image-zoom-zoomable[^>]*>\s*<img /, 'a still that does not open large');
 	});

@@ -54,9 +54,6 @@ importers:
       starlight-scroll-to-top:
         specifier: 2.0.0
         version: 2.0.0(@astrojs/starlight@0.43.4(astro@7.5.3(@types/node@26.6.12)(jiti@2.7.0)(yaml@2.9.1))(supports-color@10.2.2))
-      starlight-sidebar-swipe:
-        specifier: 0.4.1
-        version: 0.4.1(@astrojs/starlight@0.43.4(astro@7.5.3(@types/node@26.6.12)(jiti@2.7.0)(yaml@2.9.1))(supports-color@10.2.2))
       starlight-sidebar-topics:
         specifier: 0.9.0
         version: 0.9.0(@astrojs/starlight@0.43.4(astro@7.5.3(@types/node@26.6.12)(jiti@2.7.0)(yaml@2.9.1))(supports-color@10.2.2))(astro@7.5.3(@types/node@26.6.12)(jiti@2.7.0)(yaml@2.9.1))
@@ -1883,12 +1880,6 @@ packages:
     engines: {node: '>=22.12.0'}
     peerDependencies:
       '@astrojs/starlight': '>=0.41.0'
-
-  starlight-sidebar-swipe@0.4.1:
-    resolution: {integrity: sha512-zfLvwJi5eHOQ851Po7LE8Yp/58A4HtcD68V9FlggCwmUF1Tdn5NewKQD20v00SC1n1+0UADXt/U2bQxo7Bbdsw==}
-    engines: {node: '>=22.12.0'}
-    peerDependencies:
-      '@astrojs/starlight': '>=0.42.0'
 
   starlight-sidebar-topics@0.9.0:
     resolution: {integrity: sha512-xFwMAAtTVyqsO5DZ8Ldk0vN+2QoPdtjtDi8fbrzvQATIJvIvfaBLL9JzfXAjNHI9vMkj35VMWMd8tTICeO6RIA==}
@@ -4343,10 +4334,6 @@ snapshots:
       - supports-color
 
   starlight-scroll-to-top@2.0.0(@astrojs/starlight@0.43.4(astro@7.5.3(@types/node@26.6.12)(jiti@2.7.0)(yaml@2.9.1))(supports-color@10.2.2)):
-    dependencies:
-      '@astrojs/starlight': 0.43.4(astro@7.5.3(@types/node@26.6.12)(jiti@2.7.0)(yaml@2.9.1))(supports-color@10.2.2)
-
-  starlight-sidebar-swipe@0.4.1(@astrojs/starlight@0.43.4(astro@7.5.3(@types/node@26.6.12)(jiti@2.7.0)(yaml@2.9.1))(supports-color@10.2.2)):
     dependencies:
       '@astrojs/starlight': 0.43.4(astro@7.5.3(@types/node@26.6.12)(jiti@2.7.0)(yaml@2.9.1))(supports-color@10.2.2)
 
