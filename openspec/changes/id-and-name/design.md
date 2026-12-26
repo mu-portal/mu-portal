@@ -356,7 +356,9 @@ None. The owner decided on 2026-12-26 that a scenario gets a new title only thro
 ## Invariants
 
 - I1: No entry of the command registry holds the word `id` in its help text or in the word of its argument. Enforced: `crates/mu-tui/src/registry.rs`. Test: `the_help_texts_of_the_registry` in `crates/mu-tui/tests/keymap.rs`.
-- I3: The help of no verb under `mu world` and `mu layout` holds the word `id`, in any case of its letters. Enforced: `crates/mu-cli/src/world.rs`. Test: `the_help_of_the_world_and_layout_verbs` in `crates/mu-cli/tests/cli.rs`.
+- I3: The help of no verb under `mu world` holds the word `id`, in any case of its letters. Enforced: `crates/mu-cli/src/world.rs`. Test: `the_help_of_the_world_and_layout_verbs` in `crates/mu-cli/tests/cli.rs`.
+- I4: The help of no verb under `mu layout` holds the word `id`, in any case of its letters. Enforced: `crates/mu-cli/src/layout_verb.rs`. Test: `the_help_of_the_world_and_layout_verbs` in `crates/mu-cli/tests/cli.rs`.
+- I5: The help of no verb under `mu world import` holds the word `id`, in any case of its letters. Enforced: `crates/mu-cli/src/world_import.rs`. Test: `the_help_of_the_world_and_layout_verbs` in `crates/mu-cli/tests/cli.rs`.
 - I2: The change edits no wire format and no format of stored data. Enforced: `crates/mu-proto/proto/mu/v1/portal.proto`. Test: none: the change edits no such file, and the review reads the list of the changed files.
 
 ## Not covered
