@@ -895,7 +895,7 @@ fn draw_arrange(model: &mut Model, frame: &mut Frame) {
                 if !pane.covers(x, y)
                     && let Some(cell) = buffer.cell_mut((x, y))
                 {
-                    cell.set_style(content);
+                    crate::modal::add_style(cell, content);
                 }
             }
         }
@@ -973,9 +973,11 @@ fn draw_arrange(model: &mut Model, frame: &mut Frame) {
         }
     }
     if let Some(landing) = overlay.landing {
-        frame
-            .buffer_mut()
-            .set_style(rect(landing), model.added(Part::ArrangeDrop));
+        let drop = model.added(Part::ArrangeDrop);
+        let buffer = frame.buffer_mut();
+        for at in rect(landing).intersection(buffer.area).positions() {
+            crate::modal::add_style(&mut buffer[at], drop);
+        }
     }
     draw_row(model, &overlay.row, frame);
     draw_text_line(model, &overlay.row, frame);

@@ -69,6 +69,8 @@ The field alone turns on no underline, because the modifier decides that. So a l
 
 `theme::text_style` does not change. A game sets no underline color.
 
+A cell of a picture keeps its underline color, as it keeps its foreground color. In the kitty protocol these two colors hold the ids of the placement and of the image. So `modal-backdrop`, `arrange-content` and `arrange-drop` add their other fields only to such a cell (`add_style` in `crates/mu-tui/src/modal.rs`).
+
 Alternative: a table for `underline` with a color in it, as Helix has. Then `underline = true` in a layer of today becomes an old form, and the change needs a migration.
 
 ### D5: The client sends the color to each terminal

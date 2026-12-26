@@ -11,7 +11,7 @@ use mu_tui::screen::{Restore, leave};
 use mu_tui::{EntryId, Msg, Pending, first_msgs};
 use ratatui::Terminal;
 use ratatui::layout::Size;
-use ratatui::style::Color;
+use ratatui::style::{Color, Modifier};
 use support::{Client, Recorder, game_event, reset_to, row_of};
 
 mod support;
@@ -638,4 +638,61 @@ fn the_end_deletes_each_picture() {
     let deletes = "\x1b_Ga=d,d=I,i=256,q=2\x1b\\\x1b_Ga=d,d=I,i=257,q=2\x1b\\";
     let (delete, screen) = (left.find(deletes), left.find("\x1b[?1049l"));
     assert!(delete.is_some() && delete < screen, "{left:?}");
+}
+
+/// The colors of a placeholder name its image and its placement, so no part of arrange mode
+/// changes them.
+#[test]
+fn arrange_mode_keeps_the_ids_of_a_picture() {
+    let mut rig = with_picture();
+    let mut reply = mu_proto::GetClientConfigResponse {
+        revision: "arrange".to_owned(),
+        theme: support::builtin_theme(),
+        ..Default::default()
+    };
+    for part in ["arrange-content", "arrange-drop"] {
+        for field in ["fg", "underline-color"] {
+            reply
+                .theme
+                .insert(format!("{part}.{field}"), "\"red\"".to_owned());
+        }
+    }
+    rig.client.apply_config(reply);
+    let line = |rig: &Rig| {
+        let buffer = rig.terminal.backend().screen.buffer().clone();
+        let y = (0..buffer.area.height)
+            .find(|&y| buffer[(1, y)].symbol().starts_with('\u{10EEEE}'))
+            .expect("a picture");
+        let end = buffer[(40, y)].clone();
+        (y, buffer[(1, y)].underline_color, end)
+    };
+    rig.types(b"\x1bl");
+    rig.types(b"a");
+    let (y, placement, text) = line(&rig);
+    assert_eq!((rig.ids(), placement), (vec![256], Color::Reset));
+    assert_eq!(text.underline_color, Color::Red);
+    assert!(!text.modifier.contains(Modifier::REVERSED));
+
+    // The mouse is on the arrow that puts the picked block on the left of the output.
+    let shown = mu_tui::arrange_view::overlay(&rig.client).expect("the mode is on");
+    let (column, row) = shown
+        .panes
+        .iter()
+        .flat_map(|pane| &pane.points)
+        .find(|point| {
+            let part = &point.landing;
+            point.kind.symbol() == "◀"
+                && (part.y..part.y + part.height).contains(&y)
+                && part.width > 1
+        })
+        .map(|point| point.cell)
+        .expect("an arrow of the output");
+    rig.types(format!("\x1b[<35;{};{}M", column + 1, row + 1).as_bytes());
+    let buffer = rig.terminal.backend().screen.buffer();
+    let picture = &buffer[(1, y)];
+    assert!(picture.modifier.contains(Modifier::REVERSED));
+    assert_eq!(
+        (rig.ids(), picture.underline_color),
+        (vec![256], Color::Reset)
+    );
 }

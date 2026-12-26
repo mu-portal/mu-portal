@@ -1901,11 +1901,17 @@ async fn an_index_out_of_range() {
 
 #[tokio::test]
 async fn a_bad_underline_color() {
-    bad_theme(
-        "[theme.rule]\nunderline-color = \"#12345\"\n",
-        "theme.rule.underline-color",
-    )
-    .await;
+    // An unknown field gives the same path, so the notice must also name the bad color.
+    let theme = "[theme.rule]\nunderline-color = \"#12345\"\n";
+    let dir = ConfigDir::empty().file("clients/global.toml", theme);
+    one_line_with(
+        &show_dir(&dir).await,
+        &[
+            "clients/global.toml",
+            "theme.rule.underline-color",
+            "\"#12345\" is no color",
+        ],
+    );
 }
 
 #[tokio::test]

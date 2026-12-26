@@ -508,11 +508,13 @@ fn a_backdrop_keeps_the_image_id() {
     let mut pane = image_pane(true);
     push_image(&mut pane, MAP, Image::new(7, 4, 10).unwrap());
     let mut buf = render(&mut pane, 40, 10);
-    mu_tui::modal::lay_backdrop(&mut buf, Style::default().fg(Color::Red));
-    assert_eq!(
-        (buf[(2, 1)].fg, buf[(20, 8)].fg),
-        (Color::Rgb(0, 0, 7), Color::Red)
-    );
+    let backdrop = Style::default()
+        .fg(Color::Red)
+        .underline_color(Color::Green);
+    mu_tui::modal::lay_backdrop(&mut buf, backdrop);
+    let ids = |at| (buf[at].fg, buf[at].underline_color);
+    assert_eq!(ids((2, 1)), (Color::Rgb(0, 0, 7), Color::Reset));
+    assert_eq!(ids((20, 8)), (Color::Red, Color::Green));
 }
 
 #[test]

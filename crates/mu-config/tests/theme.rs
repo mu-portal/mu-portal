@@ -245,10 +245,14 @@ fn an_unknown_part() {
 
 #[test]
 fn a_bad_underline_color() {
-    assert_eq!(
-        bad_path("[theme.rule]\nunderline-color = \"#12345\"\n").as_deref(),
-        Some("theme.rule.underline-color")
-    );
+    // An unknown field gives the same path, so the reason must be that of a bad color.
+    let layer = |field| {
+        let text = format!("[theme.rule]\n{field} = \"#12345\"\n");
+        check_fields(&toml::from_str::<ClientLayer>(&text).unwrap()).unwrap_err()
+    };
+    let (path, error) = layer("underline-color");
+    assert_eq!(path, "theme.rule.underline-color");
+    assert_eq!(error, layer("fg").1);
 }
 
 #[test]
