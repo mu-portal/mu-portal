@@ -101,7 +101,7 @@ The button can also make a release: give it a version tag, and start it on that 
 
 A test version comes from a branch that never merges. So `main` keeps its version, its unreleased notes and its changelog. Only the owner of the repository makes a test version.
 
-1. Turn off immutable releases in the settings of the repository. They stay off as long as the project makes test versions. While they are off, the owner can delete a release and use its tag again.
+1. Until the first final version is out, make sure that immutable releases are off in the settings of the repository. While they are off, the owner can delete a release and use its tag again.
 2. Make a branch from `main`. Give it another name than the tag, because the start of a workflow takes a branch or a tag by its name: `git switch -c test-<version>-rc.1 origin/main`
 3. Collect the notes and keep them as unreleased notes: `changie batch v<version>-rc.1 --keep`
 4. Write `CHANGELOG.md` and the version in `Cargo.toml`: `changie merge`
@@ -120,7 +120,7 @@ git tag -d v<version>-rc.1
 
 ## Make a final version
 
-Before the first final version, make a test version with a signature, and install its package on a Mac. The page [The signature of a release](/contributing/release-signing/) tells how to set up the certificates, and the page [The Homebrew tap](/contributing/release-tap/) how to set up the tap. Then the owner turns on immutable releases. From then on, nobody can change a published release or use its tag again.
+Before the first final version, make a test version with a signature, and install its package on a Mac. The page [The signature of a release](/contributing/release-signing/) tells how to set up the certificates, and the page [The Homebrew tap](/contributing/release-tap/) how to set up the tap.
 
 1. Collect the notes into one version file: `changie batch v<version>`
 2. Write `CHANGELOG.md` and the version in `Cargo.toml`: `changie merge`
@@ -130,6 +130,7 @@ Before the first final version, make a test version with a signature, and instal
 6. Tag the merge commit `v<version>`, and push the tag. The pushed tag starts the release.
 7. In a new pull request, set the version of the next release in `Cargo.toml`, and run `cargo update --workspace`.
 8. After the first final version only: install `mu` with Homebrew and with mise by the page [Install](/start/install/). If both work, remove the note about the test versions from that page.
+9. After the first final version only: the owner turns on immutable releases. From then on, nobody can change the files of a new release after it is out, or use its tag again. The setting does not protect the releases that are already out.
 
 `changie merge` always writes the newest released version to `Cargo.toml`. If you run it between two releases, for example after a fix in a version file, set the version in `Cargo.toml` back before you commit.
 
