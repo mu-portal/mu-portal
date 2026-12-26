@@ -38,18 +38,20 @@ pub struct WorldArgs {
 /// The commands of `mu world`.
 #[derive(Clone, Debug, Subcommand)]
 enum WorldCommand {
-    /// Print the id of each configured world
+    /// Print the name of each configured world
     List(ConfigArgs),
     /// Print a resolved world as TOML, with the source of each field
     Show {
-        /// The id of the world, `<game>/<character>`
+        /// The name of the world, `<game>/<character>`
+        #[arg(value_name = "WORLD")]
         id: String,
         #[command(flatten)]
         config: ConfigArgs,
     },
     /// Read lines from stdin as lines from the game of a world, and print the streams of each
     Match {
-        /// The id of the world, `<game>/<character>`
+        /// The name of the world, `<game>/<character>`
+        #[arg(value_name = "WORLD")]
         id: String,
         /// Run no line rule: print the name of the player that `names.patterns` or a row of `names.who`
         /// finds in each line
@@ -65,7 +67,8 @@ enum WorldCommand {
     /// Read lines from stdin as lines of input for a world, run its scripts on each, and print
     /// what the game gets. A terminal shows each control character but a tab as U+FFFD
     Input {
-        /// The id of the world, `<game>/<character>`
+        /// The name of the world, `<game>/<character>`
+        #[arg(value_name = "WORLD")]
         id: String,
         /// Read no stdin: run the idle functions once on `anti_idle.command`, and print the
         /// anti-idle line that the game gets
@@ -81,7 +84,8 @@ enum WorldCommand {
     /// Ask for a new password of a world, and ask the server to write it over the item that it
     /// made for the world
     PasswordSet {
-        /// The id of the world, `<game>/<character>`
+        /// The name of the world, `<game>/<character>`
+        #[arg(value_name = "WORLD")]
         id: WorldId,
         #[command(flatten)]
         bootstrap: BootstrapArgs,
@@ -89,17 +93,18 @@ enum WorldCommand {
     /// Ask the server to delete the character file of a world, the scripts of its character, and
     /// the item of the password that the server made for it
     Remove {
-        /// The id of the world, `<game>/<character>`
+        /// The name of the world, `<game>/<character>`
+        #[arg(value_name = "WORLD")]
         id: WorldId,
         #[command(flatten)]
         bootstrap: BootstrapArgs,
     },
-    /// Ask the server to give a disconnected world a new id. The world keeps its scripts, the
+    /// Ask the server to give a disconnected world a new name. The world keeps its scripts, the
     /// item of its password that the server made, its layout entries and its history
     Rename {
-        /// The id of the world, `<game>/<character>`
+        /// The name of the world, `<game>/<character>`
         old: WorldId,
-        /// The new id of the world, `<game>/<character>`
+        /// The new name of the world, `<game>/<character>`
         new: WorldId,
         #[command(flatten)]
         bootstrap: BootstrapArgs,
@@ -109,7 +114,8 @@ enum WorldCommand {
 /// Arguments of `mu world add`.
 #[derive(Clone, Debug, Args)]
 struct AddArgs {
-    /// The id of the world, `<game>/<character>`
+    /// The name of the world, `<game>/<character>`
+    #[arg(value_name = "WORLD")]
     id: WorldId,
     /// The host of a new game. For a game that exists, it must equal the host of the world
     #[arg(long)]
@@ -398,7 +404,7 @@ fn world_of(config: &ConfigArgs, id: &str) -> Result<ResolvedWorld, ExitCode> {
     worlds
         .into_iter()
         .find(|world| world.id.as_str() == id)
-        .ok_or_else(|| fail(&format!("{id}: no configured world has this id")))
+        .ok_or_else(|| fail(&format!("{id}: no configured world has this name")))
 }
 
 /// The lines of the whole of stdin, or the exit code after the failure is reported. The last

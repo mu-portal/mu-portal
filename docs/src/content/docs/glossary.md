@@ -60,20 +60,20 @@ This table shows how the terms for the screen relate. Each term has an entry bel
 
 ## game
 
-A game is one MUSH that you play on, with its address and its [world type](#world-type). You give each game a short name, such as `alpha`, and that name is the first part of the id of each [world](#world) on it. The file `games/<game>.toml` holds the settings of one game. The guide [The configuration files](/guides/configuration/) describes the files.
+A game is one MUSH that you play on, with its address and its [world type](#world-type). You give each game a short name, such as `alpha`, and that name is the first part of the [name](#name) of each [world](#world) on it. The file `games/<game>.toml` holds the settings of one game. The guide [The configuration files](/guides/configuration/) describes the files.
 
 - Not: a [world](#world), which is one character on a game. Two characters on one game are two worlds.
 - Not: the [server](#server), which is the process of `mu`.
 
 ## character
 
-A character is your login on one [game](#game). You give it a short name, such as `aria`, and that name is the second part of the id of its [world](#world). The file of a character holds its login name and the reference to its password. The page [Your first world](/start/first-world/) adds one.
+A character is your login on one [game](#game). You give it a short name, such as `aria`, and that name is the second part of the name of its [world](#world). The file of a character holds its login name and the reference to its password. The page [Your first world](/start/first-world/) adds one.
 
 - Not: a person on the game. A line of another player comes from a person, and the guide [The configuration files](/guides/configuration/#the-names-of-players) tells how `mu` finds the name.
 
 ## world
 
-A world is one [character](#character) on one [game](#game). Its id has the form `<game>/<character>`, such as `alpha/aria`. A world has one connection to its game, its own lines and its own history. The defined worlds are all worlds that the configuration of the server holds, connected or not, and `mu world list` shows them. `world-connect` and `world-disconnect` open and close the connection of a world. The guide [The configuration files](/guides/configuration/#add-and-remove-a-world) tells how to add one.
+A world is one [character](#character) on one [game](#game). Its [name](#name) has the form `<game>/<character>`, such as `alpha/aria`. A world has one connection to its game, its own lines and its own history. The defined worlds are all worlds that the configuration of the server holds, connected or not, and `mu world list` shows them. `world-connect` and `world-disconnect` open and close the connection of a world. The guide [The configuration files](/guides/configuration/#add-and-remove-a-world) tells how to add one.
 
 - Not: a [game](#game). Not a [world tab](#world-tab), which is the name of a world on the screen.
 - Do not say: "character" or "connection" for the world itself.
@@ -83,6 +83,20 @@ A world is one [character](#character) on one [game](#game). Its id has the form
 A world type is the kind of server software of a [game](#game), such as `tinymux`, `aresmush` or `evennia`. It sets what differs between the kinds: the line break, the anti-idle command, the login and the [line rules](#line-rule). A game names its type with the field `extends`. The guide [The configuration files](/guides/configuration/#types-and-extends) lists the built-in types.
 
 - Do not say: "type" alone where the text can also mean another type.
+
+## name
+
+A name is a word that a person chose for a thing, and the person can change it. A [game](#game), a [character](#character), a [world](#world), a [block](#block), a [stream](#stream), a [layout](#layout), a [line rule](#line-rule), a script and a [device](#device) each have a name. Each command takes a name, and the screen shows a name. A rename, such as `mu world rename` or `block-rename`, changes the name, and the thing stays the same thing.
+
+- Not: an [id](#id), which `mu` gave and which never changes.
+- Do not say: "id" for a name.
+
+## id
+
+An id is a value that `mu` gives to a thing. No person chooses it, and it never changes. Today the [journal](#journal) has an id, each [event](#event) has one, and each start of the [server](#server) has one. You see an id only when you ask for it, such as the journal id that `mu journal backup` prints. No command takes an id. The decision [Ids and names](/decisions/ids-and-names/) gives the rule and the form of an id.
+
+- Not: a [name](#name), which a person chose and can change. A [world](#world) and a [block](#block) each have a name, such as `alpha/aria` and `main`.
+- Do not say: "id" for a name that a person chose.
 
 ## line
 
@@ -111,7 +125,7 @@ The focus is the place where the keys go: an editor of the layout, a modal or ar
 
 ## block
 
-A block is one part of the screen: `tabs`, `output`, `editor` or `statusline`. Each block has an id, such as `main` for an output with no name of its own. `block-place`, `block-hide` and `block-size` change the blocks of the layout on the screen, and `block-rename` changes the id of one. The guide [Layouts](/guides/layouts/#the-blocks) lists the blocks.
+A block is one part of the screen: `tabs`, `output`, `editor` or `statusline`. Each block has a [name](#name). The default name is the kind of the block, but `main` for an output. `block-place`, `block-hide` and `block-size` change the blocks of the layout on the screen, and `block-rename` changes the name of one. The guide [Layouts](/guides/layouts/#the-blocks) lists the blocks.
 
 - Not: a [pane](#pane), which is the place where a block shows. A hidden block has no pane.
 - Do not say: "panel", "widget" for a block.
@@ -271,7 +285,7 @@ A layout is a [plan](#plan) with its quiet streams and the tables of its outputs
 
 ## output
 
-An output is a [block](#block) that shows the lines of one or more [streams](#stream). An output with no name of its own has the id `main`, and a layout can leave it out. `output-set` sets the streams that an output shows or leaves out. It also sets the worlds whose lines the output shows in one pane, and the group that gives it [tabs](#tab). The guide [Layouts](/guides/layouts/#several-outputs) describes the outputs.
+An output is a [block](#block) that shows the lines of one or more [streams](#stream). An output that the plan gives no name has the name `main`, and a layout can leave it out. `output-set` sets the streams that an output shows or leaves out. It also sets the worlds whose lines the output shows in one pane, and the group that gives it [tabs](#tab). The guide [Layouts](/guides/layouts/#several-outputs) describes the outputs.
 
 - Not: a [pane](#pane), which is the place of an output. Not a [stream](#stream), which is what an output shows.
 - Do not say: "window", "buffer" for an output.

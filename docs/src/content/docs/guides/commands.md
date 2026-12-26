@@ -156,13 +156,13 @@ The blocks of the screen, the panes that hold them, the outputs and the tabs of 
 | Command | Argument | Contexts | Default keys | Command line | What it does |
 |---|---|---|---|---|---|
 | `block-place` | `<text>` | none |  | yes | Put a block on the screen with a sentence, such as: tabs at top |
-| `block-hide` | `<block id>` | none |  | yes | Take a block off the screen |
-| `block-size` | `<text>` | none |  | yes | Set the size of a block: its id, then 30%, 12, max 3 or fill |
-| `block-rename` | `<block id>` | none |  | yes | Rename a block: its id, then the new name |
+| `block-hide` | `<block name>` | none |  | yes | Take a block off the screen |
+| `block-size` | `<text>` | none |  | yes | Set the size of a block: its name, then 30%, 12, max 3 or fill |
+| `block-rename` | `<block name>` | none |  | yes | Rename a block: its name, then the new name |
 | `pane-next` |  | panes | `leader p n` | yes | Show the next block of a stack |
 | `tab-next` |  | panes | `leader t n` | yes | Show the next tab of the first pane with tabs |
 | `tab-send` | `[text]` | panes |  | yes | Send a page to the persons of the tab in front |
-| `output-set` | `<text>` | none |  | yes | An output: its id, then show, omit, worlds or group, then its value |
+| `output-set` | `<text>` | none |  | yes | An output: its name, then show, omit, worlds or group, then its value |
 
 ### Layouts
 
@@ -176,8 +176,8 @@ The layouts, the plan of a layout and its quiet streams.
 | `layout-next` |  | panes | `leader l n` | yes | Use the next layout in the order of the names |
 | `plan-show` |  | panes | `leader l p` | yes | Show the numbered lines of the layout on the screen |
 | `plan-insert` | `<text>` | none |  | yes | Put a line into the plan: its number, then a sentence |
-| `plan-edit` | `<text>` | none |  | yes | Replace a line of the plan: its number or id, then a sentence |
-| `plan-delete` | `<text>` | none |  | yes | Remove a line of the plan, by its number or the id of its block |
+| `plan-edit` | `<text>` | none |  | yes | Replace a line of the plan: its number or the name of its block, then a sentence |
+| `plan-delete` | `<text>` | none |  | yes | Remove a line of the plan, by its number or the name of its block |
 | `layout-use-world` | `<layout name>` | none |  | yes | Set the layout of the current world |
 | `layout-forget` |  | panes |  | yes | Remove the layout of the current world, so the layout of its game or device shows |
 | `quiet-set` | `[text]` | panes |  | yes | Show or set the quiet streams of the layout, - for none |

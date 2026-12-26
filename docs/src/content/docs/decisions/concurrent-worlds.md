@@ -9,7 +9,7 @@ sidebar:
 
 The server keeps several worlds connected at the same time, on one server or on several. Two characters on the same game are two worlds.
 
-Each world has a `WorldId`. The id is the name of the world in the configuration, for example `example-mux/alt-two`. Each command names a `WorldId`, and each event carries one.
+Each world has a `WorldId`. It holds the name of the world in the configuration, for example `example-mux/alt-two`. Each command names a `WorldId`, and each event carries one.
 
 Each world runs in its own session, as one task with a handle. Commands go in through the handle, and events come out. A world connects, drops and reconnects without an effect on the other worlds.
 

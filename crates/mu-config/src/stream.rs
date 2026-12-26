@@ -238,7 +238,7 @@ impl Pattern {
             .all(|byte| is_id_byte(byte) || byte == b'*' || byte == b'?')
         {
             return Err(concat!(
-                "a pattern holds only *, ? and the characters of an id (",
+                "a pattern holds only *, ? and the characters of a name (",
                 id_chars!(),
                 ")"
             ));

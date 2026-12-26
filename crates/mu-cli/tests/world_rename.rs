@@ -241,7 +241,18 @@ async fn no_server_listens() {
 #[test]
 fn a_bad_id_is_a_usage_error() {
     let output = mu_with(&["world", "rename", "alpha/aria", "Alpha/Bryn"], &[]);
-    exits_naming(&output, 2, &["Alpha/Bryn"]);
+    exits_naming(
+        &output,
+        2,
+        &["\"Alpha/Bryn\" is not a world name of the form <game>/<character>"],
+    );
+}
+
+#[test]
+fn the_help_of_the_rename_of_a_world() {
+    let output = mu_with(&["world", "rename", "--help"], &[]);
+    ok(&output);
+    assert!(stdout(&output).contains("The new name of the world"));
 }
 
 #[tokio::test]
@@ -885,7 +896,15 @@ async fn the_history_of_a_removed_world_is_refused() {
     records(&mut session, "alpha/bryn", "earlier").await;
     ok(&world(&session.server, &["remove", "alpha/bryn"]).await);
     let output = rename(&session.server, "alpha/aria", "alpha/bryn").await;
-    exits_naming(&output, 1, &["alpha/bryn", "history"]);
+    exits_naming(
+        &output,
+        1,
+        &[
+            "alpha/bryn",
+            "the journal holds the history of an earlier world with this name, so no world can \
+             take the name",
+        ],
+    );
     assert!(exists(dir.path(), "characters/alpha/aria.toml"));
     assert_eq!(
         inputs(&events(&session.server).await, "alpha/bryn"),

@@ -37,7 +37,7 @@ The table `worlds` holds one row for each world that has an event:
 | Column | Holds |
 |---|---|
 | `key` | The world key, a ULID of 16 bytes. The journal makes it at the first event of the world |
-| `name` | The current world id, as `game/character`. No two rows have the same id |
+| `name` | The current name of the world, as `game/character`. No two rows have the same name |
 
 The table `events` holds one row for each event:
 
@@ -58,7 +58,7 @@ The table `events` holds one row for each event:
 
 The three tables are `STRICT`, and no column can be empty. The index `events_world` on `world_key` and `seq` serves the read of one world.
 
-An event stores the world key, and not the world id. So a rename of a world changes one row of `worlds`, and no event and no hash. The world key never changes. A new world can later take the old id. Its first event then gets a new key, so the new world does not get the old history. Each read joins `worlds`, so an event always shows the current id of its world.
+An event stores the world key, and not the world name. So a rename of a world changes one row of `worlds`, and no event and no hash. The world key never changes. A new world can later take the old name. Its first event then gets a new key, so the new world does not get the old history. Each read joins `worlds`, so an event always shows the current name of its world.
 
 The file stores the kind and the source by name, and not by number. So a new order of the kinds does not change the meaning of a file.
 
@@ -177,9 +177,9 @@ The encoding writes these fields in this order. A number is a signed 64-bit inte
 
 The hash covers `seq`, so a deleted, added or moved row breaks the chain. The genesis covers the journal id, so the chain of one journal does not pass the check as the chain of another.
 
-The hash covers the world key, and not the world id, so a rename breaks no hash. The check of the chain also refuses an event whose key has no row in `worlds`.
+The hash covers the world key, and not the world name, so a rename breaks no hash. The check of the chain also refuses an event whose key has no row in `worlds`.
 
-The format 1 had another chain. Its genesis text was `mu-journal-v1`, and its field 5 was the world id as a text. The server keeps that encoding only to check a file of the format 1 and a backup of the version 1.
+The format 1 had another chain. Its genesis text was `mu-journal-v1`, and its field 5 was the world name as a text. The server keeps that encoding only to check a file of the format 1 and a backup of the version 1.
 
 The owner chose SHA-3 over SHA-512. Speed does not matter at the rate of play. The later signatures with ML-DSA and the later encryption with ML-KEM use the Keccak family inside. SHA-3 also resists length extension.
 
@@ -222,7 +222,7 @@ The server moves a file of the format 1, 2 or 3 to the format 4 at its open, wit
 8. The server renames `<file>.new` to the file. This rename is the only step that changes the journal file.
 9. The server writes one line to stderr. The line names the file, the two formats and the copy. If the move removed prompts, it also names their count.
 
-The migration to the format 2 gives each world id a new world key, and it writes each event with its new hash. The migration to the format 3 changes no event and no hash. It adds the index of the lines, and it fills the index from the events of the file.
+The migration to the format 2 gives each world name a new world key, and it writes each event with its new hash. The migration to the format 3 changes no event and no hash. It adds the index of the lines, and it fills the index from the events of the file.
 
 The migration to the format 4 changes no table. It removes each prompt of a game with no visible text, such as a prompt of only a color code or of spaces. Older builds recorded these prompts, which a game can send to keep the connection open. This build drops them before the journal. If the file holds one, the migration deletes it, and gives the other events numbers with no gap from the first number of the file. It computes each hash again and fills the index again. It also gives the journal a new journal id, because a client that read the old numbers must read the journal from its start. The origin of each event still names the old journal id and the old number. If the file holds no such prompt, the migration changes nothing.
 

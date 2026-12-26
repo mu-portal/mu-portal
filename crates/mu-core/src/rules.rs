@@ -199,7 +199,7 @@ impl Rule {
                 Some(path) => Err(field_error(
                     id,
                     &path,
-                    "is a rule inside a rule. Put an id with a dot in quotes",
+                    "is a rule inside a rule. Put a name with a dot in quotes",
                 )),
                 None => Ok(None),
             };
@@ -308,7 +308,7 @@ impl Rules {
                 return Err(ConfigError::field(
                     &entry.origin,
                     format!("rules.{}", entry.id),
-                    "an earlier rule has this id",
+                    "an earlier rule has this name",
                 ));
             }
             let rule = Rule::compile(&entry.id, &entry.table)

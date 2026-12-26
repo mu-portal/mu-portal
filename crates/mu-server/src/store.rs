@@ -1627,7 +1627,7 @@ impl Store {
                 let path = format!("characters/{}/{}.toml", id.game(), id.character());
                 notices.push(Notice::new(
                     &path,
-                    &format!("a fake world has the id {id}, so the server ignores this world"),
+                    &format!("a fake world has the name {id}, so the server ignores this world"),
                 ));
                 continue;
             }

@@ -1,0 +1,3 @@
+kind: Changed
+body: The help, the notices and the errors of mu now say "name" for the name of a world, of a block, of a line rule and of a script. Before, they said "id". The usage line of a verb shows `<WORLD>` or `<BLOCK>` in place of `<ID>`. No command and no file changes.
+time: 2026-12-26T16:56:45.760418-05:00

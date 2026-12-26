@@ -1,0 +1,79 @@
+---
+title: Ids and names
+description: An id comes from mu and never changes. A name comes from a person, and the person can change it.
+sidebar:
+  order: 44
+---
+
+## Decision
+
+mu gives a thing an id, and a person gives a thing a name. The two are different, and mu uses one word for each. This page records the decision, and not what is built. The [glossary](/glossary/#id) holds the two terms.
+
+### The rule
+
+- An id comes from the system. No person chooses it, and it never changes.
+- A name comes from a person. The person can change it, and the thing stays the same thing.
+- A thing that a person can rename has both. Stored data holds the id, and a person reads and types the name.
+- In each help text, each notice and each error, mu says "name" for a name. It says "id" only for an id.
+
+### The names
+
+Four things have a name that mu called an id before this decision:
+
+- a world, such as `alpha/aria`. The name of its game and the name of its character are the two parts.
+- a block of a layout, such as `main`
+- a line rule
+- a script
+
+A stream, a layout, a world type and a device had a name before.
+
+### The things that get an id
+
+A world, a device, a block and a surface each get an id. A line rule and a script get no id.
+
+- The journal holds a key for each world, and that key is the id of the world. A rename of a world changes its name, and the key stays.
+- A configuration file keeps the name. When the server loads the file, it finds the id for the name.
+- The sentences of a plan keep the name of a block.
+- The part [The identity of a surface](/decisions/surfaces/#the-identity-of-a-surface) of the decision Surfaces states the id of a surface.
+
+Today the journal, each event and each start of the server have an id.
+
+### The form of an id
+
+- An id that mu stores is a ULID. A ULID holds a time and a random part.
+- mu writes an id as 26 characters in upper case, such as `01JG3ZK0A1B2C3D4E5F6G7H8J9`. The name of a world, of a block and of a device holds no upper-case letter. So for these three, a text is never both a name and an id.
+- The short form of an id is its last 8 characters, such as `F6G7H8J9`. They are a part of the random part.
+- A person sees an id only on request. mu shows a name in each other place. Machine output and a backup file hold an id, and no command takes an id.
+- A thing with no name, such as a surface that the person gave none, shows the short form of its id.
+
+### The machine keys that keep `id`
+
+Some keys that a program reads still say `id` for a name:
+
+- the fields of the API
+- the keys of each `--json` output
+- the key `id` of a script in the TOML that `mu world show` prints
+- the key `id` of the Lua table `mu.world`
+- the field names of the logs and of the spans
+- the types, the variables and the comments of the code
+
+Each of them needs a plan for the code that reads it, so they change later and together. Until then, a guide that shows such a key keeps `id` in the code text, and it says "name" in the prose beside it.
+
+## Reason
+
+- One word has one meaning. A person expects an id to stay, but `mu world rename` and `block-rename` change what mu called an id.
+- A rename must not move stored data. The journal shows the way: it holds a key that never changes and a name beside it, so a rename of a world changes one name and no event.
+- A person reads and types names. An id of 26 characters helps a program, and it is noise on a screen.
+
+## Alternatives
+
+- A UUID as the form of an id. Each id that mu stores is a ULID today. A ULID sorts by its time, and the journal depends on that.
+- Show the id beside the name in each list. A person seldom needs it, and each list grows by one long column.
+- Let a command take an id as well as a name. Then each argument needs a rule for a text that can be both, and a script of a person holds ids that nobody can read.
+
+## Consequences
+
+- The help, the notices and the errors of mu say "name" for the name of a world, of a block, of a line rule and of a script.
+- The usage line of a verb shows what the argument names, such as `<WORLD>` or `<BLOCK>`.
+- The machine keys keep `id` for a name until they change together.
+- Each later thing with an id uses the form of this page.
