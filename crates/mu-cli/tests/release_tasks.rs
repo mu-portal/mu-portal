@@ -1369,7 +1369,8 @@ const DRY_RUN_ENV: [(&str, &str); 3] = [
 
 /// The stand-ins for the tools of the signature. `codesign` and the ticket add a word to the file,
 /// so the order of the steps shows in it.
-const SIGNING_TOOLS: [(&str, &str); 6] = [
+const SIGNING_TOOLS: [(&str, &str); 7] = [
+    ("sleep", "true"),
     ("openssl", "echo 0a1b2c"),
     (
         "security",
@@ -1378,7 +1379,7 @@ const SIGNING_TOOLS: [(&str, &str); 6] = [
   delete-keychain) rm "$2" ;;
   import) cat "$2" > imported ;;
   list-keychains) [ "$#" -gt 3 ] || printf '    "/Users/example person/login.keychain-db"\n' ;;
-  find-identity) cat identities ;;
+  find-identity) if [ "$2" = -v ]; then cat identities; else cat refused; fi ;;
 esac"#,
     ),
     (
@@ -1433,6 +1434,7 @@ impl Signing {
         );
         fs::create_dir(signing.0.path().join("tmp")).expect("a directory");
         signing.identities(&[APPLICATION, INSTALLER]);
+        write(&signing.0, "refused", "");
         for (tool, script) in SIGNING_TOOLS {
             signing.0.file(&format!("bin/{tool}"), script);
         }
@@ -1749,6 +1751,46 @@ fn one_certificate_of_each_kind() {
         assert!(!stderr(&output).contains("Person"), "{output:?}");
         assert!(signing.0.calls("codesign").is_empty(), "{names:?}");
     }
+}
+
+#[test]
+fn a_certificate_that_macos_accepts_late() {
+    for early in [vec![], vec![APPLICATION], vec![INSTALLER]] {
+        let signing = Signing::new();
+        fs::rename(
+            signing.0.path().join("identities"),
+            signing.0.path().join("later"),
+        )
+        .expect("a file");
+        signing.identities(&early);
+        signing.0.file("bin/sleep", "cp later identities");
+        let output = signing.sign(&RELEASE_ENV);
+        assert!(output.status.success(), "{early:?}: {output:?}");
+        assert_eq!(signing.0.calls("sleep"), [["2"]], "{early:?}");
+        assert!(!stderr(&output).contains("Person"), "{output:?}");
+    }
+
+    // The order of the two in the list says nothing, so the script does not wait.
+    let signing = Signing::new();
+    signing.identities(&[INSTALLER, APPLICATION]);
+    let output = signing.sign(&RELEASE_ENV);
+    assert!(output.status.success(), "{output:?}");
+    assert!(signing.0.calls("sleep").is_empty(), "{output:?}");
+}
+
+#[test]
+fn a_certificate_that_macos_never_accepts() {
+    let signing = Signing::new();
+    signing.identities(&[]);
+    let refused = format!("  1) 0123456789ABCDEF \"{APPLICATION}\" (CSSMERR_TP_NOT_TRUSTED)\n");
+    write(&signing.0, "refused", &refused);
+    let output = signing.sign(&RELEASE_ENV);
+    let reason = "\"Developer ID Application\" (CSSMERR_TP_NOT_TRUSTED)";
+    fails_naming(&output, &[reason, "MACOS_CERTIFICATES"]);
+    assert!(!stderr(&output).contains("Person"), "{output:?}");
+    assert_eq!(signing.0.calls("sleep").len(), 29);
+    signing.left_nothing();
+    signing.uploads_nothing();
 }
 
 #[test]
