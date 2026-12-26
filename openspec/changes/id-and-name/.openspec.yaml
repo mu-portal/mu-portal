@@ -1,0 +1,9 @@
+schema: spec-driven-reviewed
+created: 2026-12-26
+goal: One rule, in the glossary - an id comes from the system and never
+  changes. A name comes from a person and can change. The words follow the
+  rule. A world and a block have a name. The glossary, the guides, the decision
+  pages, the specs, the help, the notices and the errors say "name" where they
+  say "id" for a chosen name today (issue 883, points 1 and 2 of its ask. The
+  owner split the issue into five changes on 2026-12-26, and this change is the
+  first one, with the words and the rule and no stored data).
