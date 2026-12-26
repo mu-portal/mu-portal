@@ -27,4 +27,4 @@ Load the skill `rust-best-practices` before a task changes Rust code. Each test 
 
 ## 5. The whole change
 
-- [ ] 5.1 Run every check of the workspace and of the docs, and the skill `brand-compliance`. Then start a server and a client of your own in a temporary directory, with an explicit `--server` address and a clean environment. Look at a layout with three outputs, at a notice in the statusline and at arrange mode in Rex. Make sure that the checks pass and that no row has a hole in its band. Verify with `mise run check && mise run docs:check`. Covers: none
+- [x] 5.1 Run every check of the workspace and of the docs, and the skill `brand-compliance`. Then start a server and a client of your own in a temporary directory, with an explicit `--server` address and a clean environment. Look at a layout with three outputs, at a notice in the statusline and at arrange mode in Rex. Make sure that the checks pass and that no row has a hole in its band. Verify with `mise run check && mise run docs:check`. Covers: none
