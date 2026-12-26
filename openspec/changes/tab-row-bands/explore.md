@@ -89,7 +89,7 @@ If nothing is done: A `bg` on `tab` or `title` gives a chip behind each name, wh
 | id | against | claim | answer | evidence | shown |
 |---|---|---|---|---|---|
 | O1 | A4 | Nobody tried a real terminal that does not know SGR 58, so the underline color can do harm there | accepted | The owner knew that only the source of Ghostty was read for this color, and chose the line. The colon form is one parameter, so a parser that does not know it drops only that parameter. A terminal that drops the whole sequence loses the other attributes in it, and the design names that risk | yes |
-| O2 | C6 | The last row of arrange mode covers the statusline, so its band goes away while the mode is on | refuted | `arrange-row` is a row of its own with its own part, and C4 gives the band only to `statusline`. The proposal names it as a thing that the owner notices | yes |
+| O2 | C6 | The last row of arrange mode covers the statusline, so its band goes away while the mode is on | refuted | The claim is wrong. The layout gets one row less in arrange mode (`solved_now` in `crates/mu-tui/src/geometry.rs`), so the statusline moves up one row and keeps its band. `arrange-row` is a row of its own with its own part | yes |
 
 ## Not yet specified
 

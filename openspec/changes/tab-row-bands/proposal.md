@@ -45,7 +45,7 @@ What does not change:
 Arrange mode:
 
 - The badges and the touch points draw on top of the band.
-- The last row of arrange mode keeps its look with no background. It covers the statusline of the default layout, so that band goes away while the mode is on.
+- The last row of arrange mode keeps its look with no background. The layout gets one row less while the mode is on, so the statusline moves up one row and keeps its band.
 
 The theme:
 

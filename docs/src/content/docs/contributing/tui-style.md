@@ -48,7 +48,7 @@ The two glyphs of the status column are different. They have an ambiguous width,
 
 Three kinds of row have a background color in the built-in theme: the [world tab row](/glossary/#world-tab-row), each [pane tab row](/glossary/#pane-tab-row) and the statusline. The background goes over the whole row, from its first column to its last. No name has a background of its own, because the subject is the row.
 
-Each part that shows in such a row has a text color of its own too. So the row reads the same on a dark terminal and on a light one. The contrast between the text and the background is 4.5:1 or more.
+Each part that shows in such a row has a text color of its own too. So the row reads the same on a dark terminal and on a light one. The contrast between the background and a name, a notice or the text of the statusline is 4.5:1 or more.
 
 The built-in theme sets no background color on the lines of a pane. The client keeps the background of the terminal there, because the text of a game takes its default color from the terminal. Another element that must stand out, such as the alert bar of a warning, uses the attribute `reverse` and not a background color.
 

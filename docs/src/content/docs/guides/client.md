@@ -622,7 +622,7 @@ The table of a part holds any of these fields:
 | `fg` | The color of the text |
 | `bg` | The color behind the text |
 | `bold`, `dim`, `italic`, `underline`, `reverse` | `true` or `false` |
-| `underline-color` | The color of the underline. Without it, the underline has the color of the text. The field turns on no underline |
+| `underline-color` | The color of the underline. If no part of a cell sets it, the underline has the color of the text. The field turns on no underline |
 | `leader` | The text in front of each line of the part. Only `notice-info`, `notice-warning`, `notice-error` and `system` take it. |
 
 A leader is a string of at most 4 graphemes with no control character. A grapheme is one character as you see it, such as a letter, an emoji or a flag. A line of the part starts with the leader and one space, and the text follows. If the leader is `""`, the line shows its text alone:

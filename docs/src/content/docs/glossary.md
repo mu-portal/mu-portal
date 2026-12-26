@@ -51,6 +51,9 @@ A stack is two or more blocks that share one pane, as the sentence `output as ch
 
 A tab is one name in a row of names, where square brackets mark the name that is in use. There are two kinds. A [world tab](#world-tab) names a world, and a [pane tab](#pane-tab) names a thing that a pane can show. The commands `tab-next` and `tab-send` act on the pane tabs of a group. If the kind is not clear from the text, write "world tab" or "pane tab".
 
+- Not: a [pane](#pane) or a [block](#block). A tab is only a name that brings something to the screen.
+- Do not say: "title", "header".
+
 ## world tab
 
 A world tab is the name of one world in the [world tab row](#world-tab-row). The tab of the [current world](#current-world) is in square brackets, and a `*` after a name marks lines that you did not see. `world-next`, `world-prev` and `world-switch` change the current world.
