@@ -374,6 +374,7 @@ fn a_pushed_system_line_keeps_the_unfinished_line() {
         text: "connected".to_owned(),
         runs: Vec::new(),
         left_out: false,
+        divider: None,
     });
     let shown = rows(&render(&mut pane, 20, 4));
     assert_eq!(shown.iter().rfind(|row| !row.is_empty()).unwrap(), "Name:");
@@ -449,6 +450,7 @@ fn push_url_of(pane: &mut PaneState, url: &str, owner: Option<&str>) {
         text: url.to_owned(),
         runs: Vec::new(),
         left_out: false,
+        divider: None,
     });
 }
 

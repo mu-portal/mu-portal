@@ -86,6 +86,7 @@ impl State {
                 last_seq,
             } => {
                 self.searches.journal(journal_id.as_str());
+                self.links.clear();
                 self.sight.follow_journal(journal_id, last_seq);
                 // The new journal fills each history again, and the texts that waited come back
                 // after it drops the entries.
@@ -206,6 +207,7 @@ impl State {
             self.on_typed_event(event);
             return;
         }
+        let stamp = self.links.stamp(event);
         let inserted = self.world(&event.world);
         let index = inserted.index();
         if matches!(inserted, Inserted::New(_)) {
@@ -281,10 +283,11 @@ impl State {
                 let tabs = self.tab_panes(key, &id, streams.names(), &event.page_names);
                 for pane in std::iter::once(all).chain(tabs) {
                     for text in &rows {
-                        self.push_at(pane, &owner, kind, text);
+                        self.push_at(pane, &owner, kind, text, stamp.as_ref());
                     }
                     for url in &images {
-                        self.push_at(pane, &owner, LineKind::Image { event: event.seq }, url);
+                        let kind = LineKind::Image { event: event.seq };
+                        self.push_at(pane, &owner, kind, url, stamp.as_ref());
                     }
                 }
             }
@@ -799,7 +802,13 @@ mod tests {
     fn a_client_that_is_not_accepted_shows_the_repair() {
         let text = "the server desk does not accept this device: run mu pair on its host, and then mu join here";
         let refused = NotAccepted(text.to_owned());
-        let mut state = State::new(String::new(), None, Some(Vec::new()), 0);
+        let mut state = State::new(
+            String::new(),
+            jiff::tz::TimeZone::UTC,
+            None,
+            Some(Vec::new()),
+            0,
+        );
         let line = Event {
             seq: 1,
             world: "alpha/aria".to_owned(),

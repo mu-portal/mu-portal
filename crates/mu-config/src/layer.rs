@@ -134,6 +134,13 @@ pub struct ClientLayer {
     /// The table `[seen]`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub seen: Option<Seen>,
+    /// The table `[time-dividers]`.
+    #[serde(
+        default,
+        rename = "time-dividers",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub time_dividers: Option<TimeDividersTable>,
     /// Each key name and the name of the entry that it runs, or `none`, and the table of the
     /// keys of a modal.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -357,12 +364,55 @@ impl Default for SeenRules {
     }
 }
 
+/// The table `[time-dividers]` of a client layer: which kinds of time divider a client shows.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TimeDividersTable {
+    /// Whether a time divider shows a new date.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub date: Option<bool>,
+    /// Whether a time divider shows a reconnect.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reconnect: Option<bool>,
+}
+
+impl TimeDividersTable {
+    /// The kinds of the table, with the default for each field that no layer sets.
+    #[must_use]
+    pub fn kinds(&self) -> TimeDividers {
+        let default = TimeDividers::default();
+        TimeDividers {
+            date: self.date.unwrap_or(default.date),
+            reconnect: self.reconnect.unwrap_or(default.reconnect),
+        }
+    }
+}
+
+/// Which kinds of time divider a client shows.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TimeDividers {
+    /// Whether a time divider shows a new date.
+    pub date: bool,
+    /// Whether a time divider shows a reconnect.
+    pub reconnect: bool,
+}
+
+impl Default for TimeDividers {
+    fn default() -> Self {
+        Self {
+            date: true,
+            reconnect: true,
+        }
+    }
+}
+
 impl ClientLayer {
     /// The built-in values: each field of [`FIELD_PATHS`] set, the built-in theme, and no
     /// binding.
     #[must_use]
     pub fn defaults() -> Self {
         let seen = SeenRules::default();
+        let dividers = TimeDividers::default();
         Self {
             echo: Some(Echo::default()),
             game_blink: Some(false),
@@ -377,6 +427,10 @@ impl ClientLayer {
             seen: Some(Seen {
                 idle_minutes: Some(seen.idle_minutes),
                 terminal_focus: Some(seen.terminal_focus),
+            }),
+            time_dividers: Some(TimeDividersTable {
+                date: Some(dividers.date),
+                reconnect: Some(dividers.reconnect),
             }),
             keys: None,
             world_layouts: None,
@@ -401,6 +455,8 @@ pub const FIELD_PATHS: &[&str] = &[
     "statusline.right",
     "seen.idle-minutes",
     "seen.terminal-focus",
+    "time-dividers.date",
+    "time-dividers.reconnect",
 ];
 
 /// The name of the table of the bindings.

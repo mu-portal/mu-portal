@@ -91,7 +91,8 @@ impl Changes {
 /// hook of Termina. A panic of any task of the client then ends the loop.
 ///
 /// Each message takes the time of `clock`, in milliseconds, before its update. The program
-/// passes [`mu_model::system_ms`].
+/// passes [`mu_model::system_ms`]. The times that the client shows are in `zone`, which is the zone
+/// of `core`.
 ///
 /// # Errors
 ///
@@ -100,13 +101,12 @@ impl Changes {
 pub async fn run<D>(
     core: Core,
     clock: fn() -> i64,
+    zone: TimeZone,
     drive: impl FnOnce(Arc<dyn Listener>) -> D,
 ) -> io::Result<()>
 where
     D: Future<Output = Panic> + Send + 'static,
 {
-    // The system gives no zone in a container with no zone data, so the times are in UTC there.
-    let zone = TimeZone::try_system().unwrap_or(TimeZone::UTC);
     let mut model = Model::new(core).with_time_zone(zone);
     // The probe sets mode 2027, so a panic before its replies turns the mode off.
     let restore = Arc::new(Restore::default());

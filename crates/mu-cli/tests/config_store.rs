@@ -1183,6 +1183,50 @@ async fn an_unknown_field_of_seen() {
 }
 
 #[tokio::test]
+async fn the_defaults_of_the_time_dividers() {
+    let output = show_dir(&ConfigDir::empty()).await;
+    for line in [
+        "time-dividers.date = true # default",
+        "time-dividers.reconnect = true # default",
+    ] {
+        assert!(has_line(&output, line), "{line}: {}", stdout(&output));
+    }
+}
+
+#[tokio::test]
+async fn one_kind_off_for_one_device() {
+    let all = "[time-dividers]\ndate = false\nreconnect = false\n";
+    let dir = ConfigDir::empty().file("clients/global.toml", all).file(
+        "clients/devices/tablet.toml",
+        "[time-dividers]\ndate = true\n",
+    );
+    let output = show(&start(dir.path()).await, "tablet").await;
+    for line in [
+        "time-dividers.date = true # clients/devices/tablet.toml",
+        "time-dividers.reconnect = false # clients/global.toml",
+    ] {
+        assert!(has_line(&output, line), "{line}: {}", stdout(&output));
+    }
+}
+
+/// Asserts that `[time-dividers]` with `line` gives one notice that holds `name`.
+async fn bad_time_dividers(line: &str, name: &str) {
+    let text = format!("[time-dividers]\n{line}\n");
+    let dir = ConfigDir::empty().file("clients/global.toml", &text);
+    one_line_with(&show_dir(&dir).await, &["clients/global.toml", name]);
+}
+
+#[tokio::test]
+async fn a_value_that_is_no_boolean() {
+    bad_time_dividers("date = \"no\"", "date").await;
+}
+
+#[tokio::test]
+async fn an_unknown_field_of_time_dividers() {
+    bad_time_dividers("colour = \"red\"", "colour").await;
+}
+
+#[tokio::test]
 async fn not_toml() {
     let dir = ConfigDir::empty().file("clients/global.toml", "echo = ");
     one_line_with(&show_dir(&dir).await, &["clients/global.toml:1:"]);
@@ -1838,6 +1882,22 @@ async fn the_source_bar_shows_with_its_source() {
     let output = show_dir(&ConfigDir::empty()).await;
     let line = "theme.source-bar.fg = \"#c678dd\" # default";
     assert!(has_line(&output, line), "{}", stdout(&output));
+}
+
+#[tokio::test]
+async fn the_default_of_the_time_divider() {
+    let output = show_dir(&ConfigDir::empty()).await;
+    let line = "theme.time-divider.fg = \"#7f848e\" # default";
+    assert!(has_line(&output, line), "{}", stdout(&output));
+}
+
+#[tokio::test]
+async fn a_leader_on_the_time_divider() {
+    bad_theme(
+        "[theme.time-divider]\nleader = \"x\"\n",
+        "theme.time-divider.leader",
+    )
+    .await;
 }
 
 #[tokio::test]

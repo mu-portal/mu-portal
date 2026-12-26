@@ -9,6 +9,7 @@ use std::process::{Child, Command, ExitCode, Stdio};
 use std::time::Duration;
 
 use clap::Args;
+use jiff::tz::TimeZone;
 use mu_client::{ClientError, PortalClient};
 use mu_config::{DeviceName, Kind, Os};
 use mu_identity::private_file::{current_uid, private_dir};
@@ -172,12 +173,15 @@ async fn screen(server: &Server, reach: &Reach, device: &DeviceName) -> Result<(
     };
     let late = || reach.late();
     let config = Box::pin(in_one_wait(server.wait, list, hash, config, late)).await?;
+    // The system gives no zone in a container with no zone data, so the times are in UTC there.
+    let zone = TimeZone::try_system().unwrap_or(TimeZone::UTC);
     let (core, port) = mu_model::core(Setup {
+        zone: zone.clone(),
         configuration: Some(config),
         ..Setup::new(Kind::Tui, device.as_str().to_owned())
     });
     let drive = |listener| mu_model::drive(port, client, listener);
-    mu_tui::run(core, mu_model::system_ms, drive)
+    mu_tui::run(core, mu_model::system_ms, zone, drive)
         .await
         .map_err(|error| error.to_string())
 }

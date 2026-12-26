@@ -41,6 +41,9 @@ pub enum Part {
     ScrollUnseen,
     /// The source bar and the sign in the status column of an output and of the search view.
     SourceBar,
+    /// The words and the rule of a time divider, the row between two lines of an output that a new
+    /// date or a lost connection keeps apart.
+    TimeDivider,
     /// The statusline.
     Statusline,
     /// The hint with no world.
@@ -117,7 +120,7 @@ pub enum Part {
 
 impl Part {
     /// Every part, in the order of `mu config show`.
-    pub const ALL: [Self; 46] = [
+    pub const ALL: [Self; 47] = [
         Self::Tab,
         Self::TabFocus,
         Self::TabUnseen,
@@ -130,6 +133,7 @@ impl Part {
         Self::PaneTabRow,
         Self::ScrollUnseen,
         Self::SourceBar,
+        Self::TimeDivider,
         Self::Statusline,
         Self::Hint,
         Self::NoticeInfo,
@@ -192,6 +196,7 @@ impl Part {
             Self::PaneTabRow => "pane-tab-row",
             Self::ScrollUnseen => "scroll-unseen",
             Self::SourceBar => "source-bar",
+            Self::TimeDivider => "time-divider",
             Self::Statusline => "statusline",
             Self::Hint => "hint",
             Self::NoticeInfo => "notice-info",
@@ -572,6 +577,7 @@ impl Theme {
             ),
             (Part::ScrollUnseen, style("#e5c07b", true, false)),
             (Part::SourceBar, style("#c678dd", false, false)),
+            (Part::TimeDivider, style("#7f848e", false, false)),
             (Part::Statusline, on_band("#9da5b4")),
             (Part::Hint, style("#7f848e", false, true)),
             (Part::NoticeInfo, led("#61afef", false, "💬")),

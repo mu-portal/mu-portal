@@ -221,6 +221,7 @@ const ALLOWED_CRATES: &[(&str, &[&str])] = &[
         &[
             "futures",
             "hex",
+            "jiff",
             "proptest",
             "tokio",
             "tracing",

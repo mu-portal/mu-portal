@@ -4440,6 +4440,7 @@ version = "0.2.0"
 dependencies = [
  "futures",
  "hex",
+ "jiff 1.1.1",
  "mu-client",
  "mu-config",
  "mu-proto",

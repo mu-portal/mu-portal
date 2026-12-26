@@ -373,6 +373,12 @@ pub fn client_config(
             ..Default::default()
         }
         .into(),
+        time_dividers: proto::TimeDividers {
+            date: config.time_dividers.date,
+            reconnect: config.time_dividers.reconnect,
+            ..Default::default()
+        }
+        .into(),
         world_layouts: config.world_layouts.into_iter().map(named_layout).collect(),
         theme: config.theme.into_iter().collect(),
         ..Default::default()

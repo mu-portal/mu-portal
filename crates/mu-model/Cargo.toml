@@ -13,6 +13,7 @@ workspace = true
 
 [dependencies]
 futures = { workspace = true }
+jiff = { workspace = true }
 mu-client = { path = "../mu-client" }
 mu-config = { path = "../mu-config" }
 mu-proto = { path = "../mu-proto" }

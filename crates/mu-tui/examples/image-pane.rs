@@ -72,6 +72,7 @@ fn session(
         text: path.to_owned(),
         runs: Vec::new(),
         left_out: false,
+        divider: None,
     });
     let mut pictures = Pictures::default();
     pictures.show(path, image);

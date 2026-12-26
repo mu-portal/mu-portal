@@ -172,6 +172,8 @@ pub fn field_value(reply: &proto::GetClientConfigResponse, path: &str) -> Option
         "statusline.right" => Some(list(&reply.statusline_right)),
         "seen.idle-minutes" => Some(toml::Value::Integer(reply.seen.idle_minutes.into())),
         "seen.terminal-focus" => Some(toml::Value::Boolean(reply.seen.terminal_focus)),
+        "time-dividers.date" => Some(toml::Value::Boolean(reply.time_dividers.date)),
+        "time-dividers.reconnect" => Some(toml::Value::Boolean(reply.time_dividers.reconnect)),
         _ => None,
     }
 }
