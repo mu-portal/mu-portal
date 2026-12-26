@@ -16,6 +16,7 @@ use mu_model::{Change, Core, Listener, Setup};
 use tempfile::TempDir;
 use tokio::sync::mpsc;
 
+pub mod old_journal;
 pub mod pairing;
 pub mod presence;
 pub mod process;

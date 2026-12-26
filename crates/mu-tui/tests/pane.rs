@@ -4,7 +4,7 @@ use std::num::NonZeroU16;
 use std::sync::Arc;
 
 use mu_config::theme::Color as TextColor;
-use mu_model::{Line, LineKind, StyleRun, StyledText, TextStyle};
+use mu_model::{Divider, Line, LineKind, NewDay, Reconnect, StyleRun, StyledText, TextStyle};
 use mu_tui::pictures::Pictures;
 use mu_tui::probe::Outcome;
 use mu_tui::width::Profile;
@@ -1217,6 +1217,225 @@ proptest::proptest! {
             let buf = render(&mut pane, 20, height);
             waits &= pane.anchor().is_some();
             proptest::prop_assert_eq!(last_column(&buf).contains(&MARK), waits);
+        }
+    }
+}
+
+/// Noon of 2026-12-26 in UTC.
+const NOON_MS: i64 = 1_798_286_400_000;
+
+/// A new date, Sat 26 Dec.
+const NEW_DATE: Divider = Divider {
+    day: Some(NewDay {
+        time_ms: NOON_MS,
+        other_year: false,
+    }),
+    reconnect: None,
+};
+
+/// The row of [`NEW_DATE`] in a pane of 20 columns with a scroll bar.
+const DATE_ROW: &str = "── Sat 26 Dec ─────";
+
+fn push_with(pane: &mut PaneState, text: &str, divider: Option<Divider>) {
+    pane.push_line(Line {
+        number: 0,
+        text: text.to_owned(),
+        runs: Vec::new(),
+        kind: LineKind::Game,
+        owner: None,
+        left_out: false,
+        divider,
+    });
+}
+
+/// A pane with the lines 1 to `last`, where each line of `dated` has a new date.
+fn dated(last: u32, dated: &[u32]) -> PaneState {
+    let mut pane = PaneState::default();
+    for number in 1..=last {
+        let divider = dated.contains(&number).then_some(NEW_DATE);
+        push_with(&mut pane, &number.to_string(), divider);
+    }
+    pane
+}
+
+#[test]
+fn a_new_date() {
+    let mut pane = dated(2, &[2]);
+    assert_eq!(
+        rows(&render(&mut pane, 30, 3)),
+        ["1", "── Sat 26 Dec ────────────────", "2"]
+    );
+}
+
+#[test]
+fn the_look_of_a_pane_with_both_boundaries() {
+    let mut pane = PaneState::default();
+    push_with(&mut pane, "The lamp goes out.", None);
+    let reconnect = Some(Reconnect {
+        connected_ms: NOON_MS,
+        other_day: false,
+        away_ms: 13 * 3_600_000,
+    });
+    let both = Divider {
+        reconnect,
+        ..NEW_DATE
+    };
+    push_with(&mut pane, "connected", Some(both));
+    push_with(&mut pane, "Welcome back.", None);
+    insta::assert_snapshot!(rows(&render(&mut pane, 60, 4)).join("\n"));
+}
+
+#[test]
+fn scroll_by_one_row_onto_a_time_divider() {
+    let mut pane = dated(5, &[3]);
+    let bottom = rows(&render(&mut pane, 20, 3));
+    pane.scroll_rows(-1);
+    let back = rows(&render(&mut pane, 20, 3));
+    pane.scroll_rows(1);
+    let forward = rows(&render(&mut pane, 20, 3));
+    assert_eq!(
+        (bottom, back, forward),
+        (
+            ["3", "4", "5"].map(str::to_owned).to_vec(),
+            [DATE_ROW, "3", "4"].map(str::to_owned).to_vec(),
+            ["3", "4", "5"].map(str::to_owned).to_vec(),
+        )
+    );
+}
+
+/// A pane of 10 lines whose top row is the time divider of the line 5.
+fn scrolled_to_a_time_divider() -> PaneState {
+    let mut pane = dated(10, &[5]);
+    render(&mut pane, 20, 3);
+    pane.scroll_rows(-4);
+    assert_eq!(rows(&render(&mut pane, 20, 3)), [DATE_ROW, "5", "6"]);
+    pane
+}
+
+#[test]
+fn a_resize_with_a_time_divider_at_the_top() {
+    let mut pane = scrolled_to_a_time_divider();
+    assert_eq!(
+        rows(&render(&mut pane, 15, 4)),
+        ["── Sat 26 Dec", "5", "6", "7"]
+    );
+}
+
+#[test]
+fn new_lines_with_a_time_divider_at_the_top() {
+    let mut pane = scrolled_to_a_time_divider();
+    pane.push("11");
+    pane.push("12");
+    assert_eq!(rows(&render(&mut pane, 20, 3)), [DATE_ROW, "5", "6"]);
+}
+
+#[test]
+fn the_oldest_line_has_a_time_divider() {
+    let mut pane = dated(10, &[4]);
+    pane.trim(3);
+    render(&mut pane, 20, 3);
+    pane.to_top();
+    assert_eq!(rows(&render(&mut pane, 20, 3)), [DATE_ROW, "4", "5"]);
+}
+
+#[test]
+fn the_line_under_the_top_time_divider_goes() {
+    let mut pane = dated(10, &[3, 5]);
+    render(&mut pane, 20, 3);
+    pane.scroll_rows(-7);
+    assert_eq!(rows(&render(&mut pane, 20, 3))[..2], [DATE_ROW, "3"]);
+    pane.trim(4);
+    assert_eq!(rows(&render(&mut pane, 20, 3)), ["5", "6", "7"]);
+}
+
+#[test]
+fn a_time_divider_that_takes_the_last_free_row() {
+    let mut pane = dated(3, &[3]);
+    let buf = render(&mut pane, 20, 3);
+    assert_eq!(
+        (has_bar(&buf), rows(&buf)),
+        (
+            true,
+            vec!["2".to_owned(), DATE_ROW.to_owned(), "3".to_owned()]
+        )
+    );
+}
+
+#[test]
+fn the_scroll_bar_counts_lines() {
+    let mut pane = dated(100, &(2..=100).collect::<Vec<_>>());
+    render(&mut pane, 20, 10);
+    // The line n is the row 2n - 1, and the top row at the bottom is the row 190.
+    pane.scroll_rows(-91);
+    let buf = render(&mut pane, 20, 10);
+    assert_eq!(rows(&buf)[0], "50");
+    let last = last_column(&buf);
+    let thumb: Vec<usize> = (0..10).filter(|&y| last[y] == "█").collect();
+    assert!(
+        !thumb.is_empty() && thumb.iter().all(|y| (4..=5).contains(y)),
+        "{thumb:?}"
+    );
+}
+
+#[test]
+fn a_click_on_a_time_divider() {
+    let mut pane = dated(2, &[2]);
+    render(&mut pane, 20, 3);
+    let places = (0..20).filter_map(|x| pane.position(x, 1)).count();
+    assert_eq!(places, 0);
+}
+
+/// One line of a pane, and whether it has a time divider.
+fn a_line() -> impl proptest::strategy::Strategy<Value = (usize, bool)> {
+    use proptest::prelude::*;
+    (0usize..25, any::<bool>())
+}
+
+/// Each row of the screen: whether it is a time divider, and its position.
+fn places(pane: &mut PaneState, width: u16, height: u16) -> Vec<(bool, Option<Position>)> {
+    let buf = render(pane, width, height);
+    (0..height)
+        .map(|y| (buf[(0, y)].symbol() == "─", pane.position(0, y)))
+        .collect()
+}
+
+proptest::proptest! {
+    /// Each time divider is directly above its line, and it counts as one row of a scroll.
+    #[test]
+    fn a_time_divider_is_at_its_line_for_any_size(
+        lines in proptest::collection::vec(a_line(), 1..30),
+        width in 2u16..30,
+        height in 1u16..12,
+        start in 0i32..60,
+        step in 0i32..60,
+    ) {
+        let mut pane = PaneState::default();
+        for (length, dated) in &lines {
+            push_with(&mut pane, &"a".repeat(*length), dated.then_some(NEW_DATE));
+        }
+        let has_divider = |at: Position| lines[usize::try_from(at.line.0).unwrap()].1;
+        render(&mut pane, width, height);
+        pane.scroll_rows(-start);
+        let before = places(&mut pane, width, height);
+        for (y, (is_divider, at)) in before.iter().enumerate() {
+            if *is_divider {
+                let cells = (0..width).filter_map(|x| pane.position(x, u16::try_from(y).unwrap()));
+                proptest::prop_assert_eq!(cells.count(), 0);
+                if let Some((_, below)) = before.get(y + 1) {
+                    let below = below.expect("a line below the time divider");
+                    proptest::prop_assert!(below.byte == 0 && has_divider(below));
+                }
+            } else if let Some(at) = at.filter(|at| at.byte == 0 && y > 0) {
+                proptest::prop_assert_eq!(before[y - 1].0, has_divider(at), "row {}", y);
+            }
+        }
+        pane.scroll_rows(-step);
+        let back = places(&mut pane, width, height);
+        pane.scroll_rows(-1);
+        // If one more row changes nothing, the scroll reached the top.
+        if places(&mut pane, width, height) != back {
+            pane.scroll_rows(step + 1);
+            proptest::prop_assert_eq!(places(&mut pane, width, height), before);
         }
     }
 }

@@ -1,8 +1,8 @@
 //! The output pane: a widget, and its state that the model keeps by pane id.
 //!
 //! The state holds a window of the lines, the scroll anchor and the selection. The scroll position is
-//! an anchor, a line and a byte: the top row is the row that holds the anchor byte. A pane with
-//! no anchor is at the bottom and follows new lines. Each render stores the map from the screen
+//! an anchor, a line and a byte: the top row is the row that holds the anchor byte, or the time
+//! divider above the line. A pane with no anchor is at the bottom and follows new lines. Each render stores the map from the screen
 //! rows to the lines, so a mouse position turns into a line and a byte.
 
 use std::borrow::Cow;
@@ -93,9 +93,39 @@ pub struct Position {
     pub byte: usize,
 }
 
+/// The place of the top row of a pane.
+#[derive(Clone, Copy, Debug)]
+struct Anchor {
+    /// The top row holds this position.
+    at: Position,
+    /// Whether the time divider above the line of the position is the top row in its place. If that
+    /// line has no time divider any more, this changes nothing.
+    on_divider: bool,
+}
+
+impl From<Position> for Anchor {
+    fn from(at: Position) -> Self {
+        Self {
+            at,
+            on_divider: false,
+        }
+    }
+}
+
+/// One row of a line of a pane.
+#[derive(Clone, Copy, Debug)]
+enum LineRow {
+    /// The time divider above the line, which holds no text of it.
+    Divider,
+    /// A row of the text or of the picture.
+    Text(Row),
+}
+
 /// What one row of the screen showed at the last render.
 #[derive(Clone, Copy, Debug)]
 enum Drawn {
+    /// A time divider.
+    Divider,
     /// The row `row` of `line`.
     Text { line: LineId, row: Row },
     /// The unfinished line.
@@ -143,8 +173,8 @@ pub struct PaneState {
     window: Window,
     /// What each image line shows in place of its URL.
     pictures: Arc<Pictures>,
-    /// The top row holds this byte. None at the bottom.
-    anchor: Option<Position>,
+    /// The top row. None at the bottom.
+    anchor: Option<Anchor>,
     /// One past the number of the newest line when the pane last left its bottom.
     left_at: u64,
     /// The two ends of the selection, in the order of the drag.
@@ -251,7 +281,14 @@ impl PaneState {
                 position
             }
         };
-        self.set_anchor(self.anchor.map(keep));
+        let anchor = self.anchor.map(|anchor| {
+            if anchor.at.line < first {
+                keep(anchor.at).into()
+            } else {
+                anchor
+            }
+        });
+        self.set_anchor(anchor);
         self.pressed = self.pressed.map(keep);
         self.selection = match self.selection {
             Some((from, to)) if from.line < first && to.line < first => None,
@@ -277,7 +314,13 @@ impl PaneState {
         if !self.window.set_look(look) {
             return;
         }
-        let anchor = self.anchor.and_then(|position| self.live(position));
+        let anchor = self.anchor.and_then(|anchor| {
+            let at = self.live(anchor.at)?;
+            Some(Anchor {
+                at,
+                on_divider: anchor.on_divider && at.line == anchor.at.line,
+            })
+        });
         self.set_anchor(anchor);
         self.pressed = self.pressed.and_then(|position| self.live(position));
         self.selection = self
@@ -294,11 +337,11 @@ impl PaneState {
     /// shows something else, its first row is the top row.
     pub fn set_pictures(&mut self, pictures: Arc<Pictures>) {
         if let Some(anchor) = self.anchor.as_mut()
-            && let Some(shown) = self.window.line(anchor.line.0)
+            && let Some(shown) = self.window.line(anchor.at.line.0)
             && let Some(link) = &shown.link
             && self.pictures.image(&link.url) != pictures.image(&link.url)
         {
-            anchor.byte = 0;
+            anchor.at.byte = 0;
         }
         self.pictures = pictures;
     }
@@ -311,7 +354,7 @@ impl PaneState {
             .iter()
             .filter_map(|row| match row.drawn {
                 Drawn::Text { line, .. } => Some(line),
-                Drawn::Unfinished => None,
+                Drawn::Divider | Drawn::Unfinished => None,
             })
             .collect();
         lines.dedup();
@@ -333,6 +376,7 @@ impl PaneState {
             .filter_map(|row| {
                 let status = match row.drawn {
                     Drawn::Text { line, .. } => window.line(line.0)?.status,
+                    Drawn::Divider => Some(Status::Source),
                     Drawn::Unfinished => unfinished,
                 };
                 Some((row.y, status?))
@@ -347,16 +391,17 @@ impl PaneState {
         self.unfinished = text.map(shown);
     }
 
-    /// The scroll anchor: the position that the top row holds. None at the bottom.
+    /// The scroll anchor: the position that the top row holds. None at the bottom. For a time
+    /// divider on the top row, it is the start of the line under it.
     #[must_use]
-    pub const fn anchor(&self) -> Option<Position> {
-        self.anchor
+    pub fn anchor(&self) -> Option<Position> {
+        self.anchor.map(|anchor| anchor.at)
     }
 
     /// Moves the top row to `anchor`, or to the bottom with `None`. Each change of the anchor to
     /// another line goes through here, so that `left_at` holds the end of the pane at the moment
     /// when it left its bottom.
-    const fn set_anchor(&mut self, anchor: Option<Position>) {
+    const fn set_anchor(&mut self, anchor: Option<Anchor>) {
         if self.anchor.is_none() && anchor.is_some() {
             self.left_at = self.end().0;
         }
@@ -512,16 +557,24 @@ impl PaneState {
         let fits = self
             .geometry
             .is_some_and(|geometry| self.bottom_shows((top.line, 0), geometry));
-        self.set_anchor((!fits).then_some(top));
+        let on_divider = self
+            .window
+            .line(top.line.0)
+            .is_some_and(|shown| shown.divider.is_some());
+        self.set_anchor((!fits).then_some(Anchor {
+            at: top,
+            on_divider,
+        }));
     }
 
-    /// The rows of `line` at `width`. The rows of a line that shows its picture are its row
-    /// indexes, `n..n + 1` for the row `n`. Any other image line is one row.
-    fn rows_of(&mut self, line: LineId, width: u16) -> Vec<Row> {
+    /// The rows of `line` at `width`, its time divider first. The rows of a line that shows its
+    /// picture are its row indexes, `n..n + 1` for the row `n`. Any other image line is one row.
+    fn rows_of(&mut self, line: LineId, width: u16) -> Vec<LineRow> {
         let mut rows = Vec::new();
         let Some(shown) = self.window.line(line.0).filter(|_| width > 0) else {
-            return rows;
+            return Vec::new();
         };
+        let divider = shown.divider.is_some().then_some(LineRow::Divider);
         if let Some(image) = image_of(shown, &self.pictures, &self.caps) {
             rows.extend((0..usize::from(image.rows())).map(|n| Row {
                 start: n,
@@ -535,7 +588,8 @@ impl PaneState {
         } else {
             wrap(&shown.text, width, &self.caps.profile, &mut rows);
         }
-        rows
+        let rows = rows.into_iter().map(LineRow::Text);
+        divider.into_iter().chain(rows).collect()
     }
 
     /// The top row as a line and the index of a row in that line, at `geometry`.
@@ -544,8 +598,8 @@ impl PaneState {
             return None;
         }
         if let Some(anchor) = self.anchor {
-            let rows = self.rows_of(anchor.line, geometry.width);
-            return Some((anchor.line, row_index(&rows, anchor.byte)));
+            let rows = self.rows_of(anchor.at.line, geometry.width);
+            return Some((anchor.at.line, row_index(&rows, anchor)));
         }
         let mut need = usize::from(geometry.height).max(1);
         let mut line = self.end().0;
@@ -612,9 +666,14 @@ impl PaneState {
         let anchor = if self.bottom_shows((line, index), geometry) {
             None
         } else {
-            Some(Position {
-                line,
-                byte: rows.get(index).map_or(0, |row| row.start),
+            let (byte, on_divider) = match rows.get(index) {
+                Some(LineRow::Text(row)) => (row.start, false),
+                Some(LineRow::Divider) => (0, true),
+                None => (0, false),
+            };
+            Some(Anchor {
+                at: Position { line, byte },
+                on_divider,
             })
         };
         self.set_anchor(anchor);
@@ -633,8 +692,8 @@ impl PaneState {
     /// The position of the screen cell `x`, `y` at the last render. A cell of a wide grapheme
     /// gives the start of that grapheme, and a cell past the end of the text gives the end of
     /// the row. The column directly left of the text area is the status column, and its cell gives
-    /// the start of the row. Each cell of an image line gives its start. A cell of the scroll bar
-    /// or of the unfinished line gives none. A row of a line that the pane dropped after the render
+    /// the start of the row. Each cell of an image line gives its start. A cell of the scroll bar,
+    /// of a time divider or of the unfinished line gives none. A row of a line that the pane dropped after the render
     /// gives the start of the oldest live line.
     pub fn position(&mut self, x: u16, y: u16) -> Option<Position> {
         let geometry = self.geometry?;
@@ -706,10 +765,14 @@ fn text_of<'a>(
     failed.map_or(Cow::Borrowed(text), Cow::Owned)
 }
 
-/// The index of the row of `rows` that holds `byte`, or the last row.
-fn row_index(rows: &[Row], byte: usize) -> usize {
+/// The index of the row of `rows` that `anchor` puts at the top, or the last row.
+fn row_index(rows: &[LineRow], anchor: Anchor) -> usize {
+    let byte = anchor.at.byte;
     rows.iter()
-        .position(|row| byte >= row.start && byte < row.end)
+        .position(|row| match row {
+            LineRow::Divider => anchor.on_divider,
+            LineRow::Text(row) => byte >= row.start && byte < row.end,
+        })
         .unwrap_or_else(|| rows.len().saturating_sub(1))
 }
 
@@ -738,6 +801,7 @@ fn shown(text: &StyledText) -> Shown {
         spans: spans_of(&text.runs),
         link: None,
         status: Status::of(false, text.left_out),
+        divider: None,
     }
 }
 
@@ -766,7 +830,7 @@ pub struct OutputPane;
 
 impl OutputPane {
     /// The rows to show from the top row, at most `geometry.height`.
-    fn rows(state: &mut PaneState, geometry: Geometry) -> Vec<(LineId, Row)> {
+    fn rows(state: &mut PaneState, geometry: Geometry) -> Vec<(LineId, LineRow)> {
         let mut shown = Vec::new();
         let Some((mut line, mut index)) = state.top_row(geometry) else {
             return shown;
@@ -803,6 +867,23 @@ impl OutputPane {
             left -= count;
         }
         true
+    }
+
+    /// Draws the time divider of `line` from `at` over the whole `width`.
+    fn draw_divider(
+        state: &mut PaneState,
+        line: LineId,
+        at: (u16, u16),
+        width: u16,
+        buf: &mut Buffer,
+    ) {
+        let style = state.window.look().part(Part::TimeDivider);
+        let shown = state.window.line(line.0);
+        if let Some(divider) = shown.and_then(|shown| shown.divider.as_ref()) {
+            let profile = &state.caps.profile;
+            let text = divider.row(width, profile);
+            draw_text(&text, |_| style, at, width, profile, buf);
+        }
     }
 
     fn draw_row(
@@ -954,11 +1035,18 @@ impl StatefulWidget for OutputPane {
         state.geometry = Some(geometry);
         for (offset, (line, row)) in Self::rows(state, geometry).into_iter().enumerate() {
             let y = area.y + u16::try_from(offset).unwrap_or(u16::MAX);
-            Self::draw_row(state, line, row, (area.x, y), geometry.width, buf);
-            state.drawn.push(DrawnRow {
-                y,
-                drawn: Drawn::Text { line, row },
-            });
+            let at = (area.x, y);
+            let drawn = match row {
+                LineRow::Divider => {
+                    Self::draw_divider(state, line, at, geometry.width, buf);
+                    Drawn::Divider
+                }
+                LineRow::Text(row) => {
+                    Self::draw_row(state, line, row, at, geometry.width, buf);
+                    Drawn::Text { line, row }
+                }
+            };
+            state.drawn.push(DrawnRow { y, drawn });
         }
         if let Some(unfinished) = state.unfinished.as_ref().filter(|_| unfinished_row == 1) {
             let y = area.y + full.height;
