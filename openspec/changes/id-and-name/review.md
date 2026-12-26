@@ -1,9 +1,9 @@
 ---
-verdict: changes-requested
+verdict: approve-with-notes
 phase: implementation
-reviewed_at: 2026-12-26T22:46:12+00:00
-head: 01f66aa7c5e43568f73ff9c0dca6ad3ceef86bfa
-round: 3
+reviewed_at: 2026-12-26T23:18:24+00:00
+head: 88c81a93ea05cc9a6a5d21d8f16dc3e8ba9a7958
+round: 4
 next_id: 30
 lenses:
   spec-lint: not-applicable
@@ -19,17 +19,14 @@ lenses:
 
 | id | lens | severity | scope | claim | evidence | action | mark | judge | consequence |
 |---|---|---|---|---|---|---|---|---|---|
-| R-23 | verify | blocker | in-change | The page server-and-clients.mdx does not state that a client names a world by its name. Its one changed line says that RenameWorld gives a world a new name. No sentence says how a call or a client identifies a world, and the text of ListWorlds does not list the name. | tasks.md > 3. Documentation — "`docs/src/content/docs/architecture/server-and-clients.mdx`: a reader learns that a client names a world by its name." | Add one sentence to the page, for example at the text of ListWorlds: the call gives each world with its name, such as `alpha/aria`, and a client names a world by that name in each other call. |  | severity? should-fix 0.67 | unmet-requirement |
-| R-24 | verify | blocker | in-change | I3 covers the help of `mu world` and of `mu layout`, but its Enforced path is only crates/mu-cli/src/world.rs. The help texts and the value names of `mu layout` are in crates/mu-cli/src/layout_verb.rs. The code and the test hold the invariant, and only the path is incomplete. | design.md > Invariants — "Enforced: `crates/mu-cli/src/world.rs`. Test: `the_help_of_the_world_and_layout_verbs`" | Name crates/mu-cli/src/layout_verb.rs in I3 beside world.rs, or split I3 into one invariant for `mu world` and one for `mu layout`, each with its own path. |  |  | wrong-behaviour |
-| R-25 | verify | blocker | beyond-scope | `/block-size main fill` on the block of the first line shows no notice. `Layout::fill` has no check for the first line, so it gives back the same layout, and `change_layout` drops an equal layout with no message. The code is older than this change, but the MODIFIED requirement states the notice. | crates/mu-config/src/layout/change.rs:477 — "steps[index].size = None;"; scope basis: proposal.md > Impact — "No type, no function and no field changes." | Refuse the first line in `Layout::fill` with the error that `Layout::resize` gives, and test `/block-size main fill`. If this change must stay words only, list the input under `## Not covered` of design.md and fix it in its own change. |  | severity? should-fix 0.61 | unmet-requirement |
-| R-26 | verify | blocker | deviates-design | The rewritten requirement says that a table with a field other than show, omit and worlds makes the layout bad. mu takes the field group in a table, and another requirement of the same capability asks for that. The base spec has the same stale sentence, and this change writes it again. | specs/client-layout/spec.md > Requirement: The tables of a layout are checked — "if a table holds a field other than `show`, `omit` and `worlds`"; scope basis: design.md > D3: The words of the specs change by one table of rules — "Each MODIFIED block is the requirement of the planning base with these rules applied, and nothing else:" | Leave the code as it is. Write `show`, `omit`, `worlds` and `group` in the sentence of the MODIFIED block, and record this one correction as an exception in D3. |  | scope? in-change 0.78; severity? should-fix 0.73 | unmet-requirement |
-| R-27 | verify | blocker | in-change | the requirement 'The guide of the layouts describes the tables' is PARTIAL: The guide holds all that the requirement states: `[outputs.<block>]`, `quiet`, the four lines of `default` and a table that shows `sent`. But the scenario "The tables in the guide" has no test and no post-merge row. The project forbids a test that reads a page, so no code fix raises this grade. The operator can accept the gap, or a change can remove the requirement from the specs. | review > requirement — "The guide of the layouts describes the tables" | change the code or the test so that the requirement is met, or change the delta spec |  |  | unmet-requirement |
-| R-28 | verify | blocker | in-change | the requirement 'The tables of a layout are checked' is PARTIAL: The sentence is: "A layout SHALL be bad [...] if a table holds a field other than `show`, `omit` and `worlds`". The input `[outputs.side]` with `group = "player"` holds another field, and mu takes the layout. Each scenario holds and has a test. The code is right by the requirements about `group`, so the sentence of the spec is what is wrong. See ver-1. | review > requirement — "The tables of a layout are checked" | change the code or the test so that the requirement is met, or change the delta spec |  |  | unmet-requirement |
-| R-29 | verify | blocker | in-change | the requirement 'The block commands hide and resize a block' is PARTIAL: Each of the five scenarios holds and has a test. The sentence "For the block of the first line, it SHALL change nothing, and SHALL show a notice that names the blocks beside it that take a size." also covers the size `fill`, which the sentence before it names. With `/block-size main fill` on the layout `default`, the layout does not change, but no notice shows. No test runs that input. The code is older than this change, which edits only words. | review > requirement — "The block commands hide and resize a block" | change the code or the test so that the requirement is met, or change the delta spec |  |  | unmet-requirement |
 
 ## Repeats
 
-None.
+| id | lens | severity | claim | evidence |
+|---|---|---|---|---|
+| R-27 | verify | blocker | the requirement 'The guide of the layouts describes the tables' is PARTIAL: The guide holds all that the requirement states: `[outputs.<block>]`, `quiet`, the four lines of `default` (lines 64 to 67) and a table that shows `sent`. But the scenario "The tables in the guide" has no test and no post-merge row. The project forbids a test that reads a page, so no code fix raises this grade. The operator accepted this gap as R-27. | review > requirement — "The guide of the layouts describes the tables" |
+| R-28 | verify | blocker | the requirement 'The tables of a layout are checked' is PARTIAL: The sentence is: "A layout SHALL be bad [...] if a table holds a field other than `show`, `omit` and `worlds`". The input `[outputs.side]` with `group = "player"` holds another field, and mu takes the layout, as the test `the_two_groups_in_a_file` shows. Each of the seven scenarios holds and has a test. Other requirements of `client-layout` ask for `group`, so the code is right and the sentence of the spec is wrong. The fix is to add `group` to the list of the sentence. The operator deferred it as R-26 and R-28. | review > requirement — "The tables of a layout are checked" |
+| R-29 | verify | blocker | the requirement 'The block commands hide and resize a block' is PARTIAL: Each of the five scenarios holds and has a test that a run passed. The sentence "For the block of the first line, it SHALL change nothing, and SHALL show a notice that names the blocks beside it that take a size." also covers the size `fill`. With `/block-size main fill` on the layout `default`, the layout does not change, but no notice shows: `Layout::fill` has no check for the first line, and `change_layout` drops an equal layout with no message. The code is older than this change, which edits only words here. The owner deferred this defect in the rows R-25 and R-29, and the code is as it was in the last round. | review > requirement — "The block commands hide and resize a block" |
 
 ## Accepted
 
@@ -48,10 +45,11 @@ None.
 | 1 | plan | pass | b4f98940a5d97c337363f34f99fae531fbef42d4 | 94c7a96c9389dc5dbdf0b59c54684fba2b7e92ef4029b6ecf9b13372d1a1dfbe | e1c182389909 | changes-requested | 22 | 0 | 0 | 0 |  |
 | 2 | plan | check | 26b8661d97298c1e26c486d4d29cb6374bd4e8d3 | 10234c459f99fd2e42e79c66bf7dc852a3a7108bb709c1229935bf7a8d3e8a2d | 8839d29345ed | approve | 0 | 0 | 0 | 0 |  |
 | 3 | implementation | pass | 01f66aa7c5e43568f73ff9c0dca6ad3ceef86bfa | 17658fedb82591eaf5a239c0b853fcc445e731926b3a99da2dab313eb0183157 | 8839d29345ed | changes-requested | 7 | 0 | 0 | 22 |  |
+| 4 | implementation | retry | 88c81a93ea05cc9a6a5d21d8f16dc3e8ba9a7958 | 92ff3fae5bc662d62f20ecc5dc52375ac8cd1e6af08ad7a3f172bcdb895350f7 | 8839d29345ed | approve-with-notes | 0 | 3 | 0 | 2 |  |
 
 ## Judge
 
-judge: 8 questions, 0.000 USD
+judge: 0 questions, 0.000 USD
 
 ## Requirements
 
@@ -75,8 +73,8 @@ judge: 8 questions, 0.000 USD
 | Block names and stream names are lower case | MET | crates/mu-config/src/layout/step.rs:49 — "let id = id.to_ascii_lowercase();"; crates/mu-config/src/stream.rs:232 — "let glob = text.to_ascii_lowercase();"; crates/mu-config/src/world_id.rs:221 — "let glob = text.to_ascii_lowercase();"; crates/mu-cli/tests/layout.rs:644 — ""3. output as comms right of main","; crates/mu-cli/tests/layout.rs:655 — "bad_file(&with_tail(TWO_LINES, tail), &[FILE, "comms"]).await;" |  | 3 |
 | A place changes no table | MET | crates/mu-config/src/layout/mod.rs:359 — "Self::from_parts(steps, self.quiet.clone(), self.outputs.clone())"; crates/mu-tui/tests/arrange.rs:808 — "assert_eq!(app.layout().outputs(), &table);"; crates/mu-tui/tests/update.rs:5128 — "assert_eq!(model.layout().outputs(), &table);"; crates/mu-cli/tests/layout.rs:512 — "shows(&with_tail(TWO_LINES, tail), &["[outputs.gone]"]).await;" |  | 3 |
 | An output shows the streams of its table | MET | crates/mu-config/src/layout/table.rs:148 — "Some(show) => show.matches(name),"; crates/mu-config/src/layout/table.rs:149 — "None => default_streams(id).contains(&name.as_str()),"; crates/mu-cli/tests/client.rs:3514 — "(true, true, false, false)," |  | 3 |
-| The guide of the layouts describes the tables | PARTIAL | docs/src/content/docs/guides/layouts.md:146 — "A layout file says what an output shows in a table `[outputs.<block>]`, where `<block>` is the name of the output."; docs/src/content/docs/guides/layouts.md:68 — "quiet = ["sent"]"; docs/src/content/docs/guides/layouts.md:379 — "show = ["sent"]" | The guide holds all that the requirement states: `[outputs.<block>]`, `quiet`, the four lines of `default` and a table that shows `sent`. But the scenario "The tables in the guide" has no test and no post-merge row. The project forbids a test that reads a page, so no code fix raises this grade. The operator can accept the gap, or a change can remove the requirement from the specs. | 3 |
-| The tables of a layout are checked | PARTIAL | crates/mu-config/src/layout/table.rs:81 — "#[serde(deny_unknown_fields)]"; crates/mu-config/src/layout/table.rs:94 — "pub group: Option<String>,"; crates/mu-config/src/layout/table.rs:295 — "format!("outputs.{id}: this block is no `output`"),"; crates/mu-cli/tests/layout.rs:500 — "bad_file(&with_tail(TWO_LINES, tail), &[FILE, "shows"]).await;"; crates/mu-config/tests/layout.rs:1810 — "assert!(text.contains("32"), "{text}");" | The sentence is: "A layout SHALL be bad [...] if a table holds a field other than `show`, `omit` and `worlds`". The input `[outputs.side]` with `group = "player"` holds another field, and mu takes the layout. Each scenario holds and has a test. The code is right by the requirements about `group`, so the sentence of the spec is what is wrong. See ver-1. | 3 |
+| The guide of the layouts describes the tables | PARTIAL | docs/src/content/docs/guides/layouts.md:68 — "quiet = ["sent"]"; docs/src/content/docs/guides/layouts.md:146 — "A layout file says what an output shows in a table `[outputs.<block>]`, where `<block>` is the name of the output."; docs/src/content/docs/guides/layouts.md:355 — "The field `quiet` of a layout names its quiet streams"; docs/src/content/docs/guides/layouts.md:379 — "show = ["sent"]" | The guide holds all that the requirement states: `[outputs.<block>]`, `quiet`, the four lines of `default` (lines 64 to 67) and a table that shows `sent`. But the scenario "The tables in the guide" has no test and no post-merge row. The project forbids a test that reads a page, so no code fix raises this grade. The operator accepted this gap as R-27. | 4 |
+| The tables of a layout are checked | PARTIAL | crates/mu-config/src/layout/table.rs:81 — "#[serde(deny_unknown_fields)]"; crates/mu-config/src/layout/table.rs:94 — "pub group: Option<String>,"; crates/mu-config/src/layout/table.rs:228 — "if files.len() > TABLES_MAX {"; crates/mu-config/src/layout/table.rs:295 — "format!("outputs.{id}: this block is no `output`"),"; crates/mu-cli/tests/layout.rs:494 — "bad_file(&with_tail(TWO_LINES, tail), &["outputs.editor"]).await;"; crates/mu-cli/tests/layout.rs:500 — "bad_file(&with_tail(TWO_LINES, tail), &[FILE, "shows"]).await;"; crates/mu-cli/tests/layout.rs:2097 — "let tail = "[outputs.main]\\ngroup = \\"stream\\"\\n[outputs.side]\\ngroup = \\"player\\"";"; crates/mu-config/tests/layout.rs:1804 — "assert_eq!(good(&COMMS[..2], &tables_of(32)).outputs().len(), 32);"; crates/mu-config/tests/layout.rs:1810 — "assert!(text.contains("32"), "{text}");"; crates/mu-tui/tests/update.rs:5041 — "assert_eq!(hints_of(&mut model, "alpha/aria", "pages"), 1);" | The sentence is: "A layout SHALL be bad [...] if a table holds a field other than `show`, `omit` and `worlds`". The input `[outputs.side]` with `group = "player"` holds another field, and mu takes the layout, as the test `the_two_groups_in_a_file` shows. Each of the seven scenarios holds and has a test. Other requirements of `client-layout` ask for `group`, so the code is right and the sentence of the spec is wrong. The fix is to add `group` to the list of the sentence. The operator deferred it as R-26 and R-28. | 4 |
 | A bad list of worlds is refused | MET | crates/mu-config/src/world_id.rs:221 — "let glob = text.to_ascii_lowercase();"; crates/mu-config/src/world_id.rs:235 — "a world pattern with no * and no ? is a world name of the form <game>/<character>"; crates/mu-config/src/world_id.rs:279 — "if texts.len() > PATTERNS_MAX {"; crates/mu-config/src/layout/table.rs:263 — "LayoutError::whole(word, format!("outputs.{id}.worlds: {reason}"))"; crates/mu-cli/tests/layout.rs:582 — "bad_file(&with_tail(SIDE, tail), &["outputs.side.worlds"]).await;"; crates/mu-cli/tests/layout.rs:598 — "shows(&with_tail(SIDE, tail), &["worlds = [\\"alpha/*\\"]"]).await;"; crates/mu-config/tests/layout.rs:1985 — "text.contains("outputs.side.worlds") && text.contains("32"),"; crates/mu-config/tests/layout.rs:1994 — "text.contains("outputs.side.worlds") && text.contains("129")," |  | 3 |
 | A pane with a group shows its tabs in the title row | MET | crates/mu-config/src/layout/solve.rs:332 — "let title = is_text(node) && (blocks.len() > 1 \|\| self.titles \|\| grouped);"; crates/mu-tui/src/geometry.rs:175 — "pub(crate) const TAB_DIVIDER: &str = " \| ";"; crates/mu-tui/src/view.rs:1100 — "for (at, tab) in tab_cells(model, pane).into_iter().enumerate() {"; crates/mu-tui/tests/update.rs:5661 — "assert_eq!(title_row(&mut model, "main"), "[main] \| [all]");"; crates/mu-tui/tests/update.rs:5766 — ""[main] notices \| all [chan-public]"" |  | 3 |
 | A tab of an output with worlds belongs to one world | MET | crates/mu-model/src/state.rs:745 — ".map_or(world, \|(_, character)\| character)"; crates/mu-model/src/state.rs:750 — "let tab_world = shared.then(\|\| world.to_owned());"; crates/mu-model/tests/seen.rs:952 — "assert_eq!(tab_names(&rig, "comms"), ["[all]", "aria:Bob", "bryn:Bob"]);"; crates/mu-model/tests/seen.rs:924 — "assert_eq!(tab_names(&rig, "comms"), ["[all]"]);"; crates/mu-cli/tests/client.rs:6137 — "title.starts_with("[pages] \| [all] ")" |  | 3 |
@@ -109,7 +107,7 @@ judge: 8 questions, 0.000 USD
 | A restore reads a backup of the version 1 | MET | crates/mu-server/src/backup.rs:81 — "0 \| 1 => Ok(Chain::V1),"; crates/mu-core/src/journal/migrate.rs:614 — "let old = link_v1(&self.old, event, origin);"; crates/mu-core/src/journal/migrate.rs:619 — "let key = known.unwrap_or_else(Ulid::generate);"; crates/mu-cli/tests/journal_backup.rs:571 — "assert_eq!(hello(&server).await.last_seq, 5);"; crates/mu-cli/tests/journal_backup.rs:595 — "assert_eq!(alpha[0], alpha[1]);"; crates/mu-cli/tests/journal_backup.rs:614 — "fails_with(&output, "line 4");" |  | 3 |
 | The server moves an older journal file to the current format | MET | crates/mu-core/src/journal/file.rs:37 — "pub const FORMAT: i64 = 4;"; crates/mu-core/src/journal/file.rs:764 — "migrate::run(path, &lock)?;"; crates/mu-core/src/journal/migrate.rs:454 — "file::insert_event(&mut insert, &event, rekeyed.key, origin, &rekeyed.hash)?;"; crates/mu-core/src/journal/migrate.rs:496 — "if !holds(conn, gone)? {"; crates/mu-cli/tests/journal_migration.rs:245 — "assert_eq!(hello(&server).await.journal_id, id);"; crates/mu-cli/tests/journal_migration.rs:299 — "held_by(&server, &old).await;"; crates/mu-cli/tests/journal_migration.rs:312 — "held_by(&server, &old).await;"; crates/mu-cli/tests/journal_migration.rs:403 — "assert_eq!((sixth.seq, sixth.world.as_str()), (6, WORLD));"; crates/mu-cli/tests/journal_migration.rs:418 — "assert_eq!((hello.journal_id, hello.last_seq), (id, 0));" |  | 3 |
 | A move that loses another event fails | MET | crates/mu-core/src/journal/migrate.rs:346 — "let dropped_prompts = file::compare(&before, &after, new)?;"; crates/mu-core/src/journal/file.rs:1274 — "} else if after.kept != before.kept {"; crates/mu-core/src/journal/file.rs:1279 — "} else if after.digest != before.digest {"; crates/mu-core/src/journal/migrate.rs:985 — "assert!(matches!(error, OpenError::Migrated { .. }), "{error}");"; crates/mu-core/src/journal/migrate.rs:987 — "error.to_string().contains(&path.display().to_string()),"; crates/mu-core/src/journal/migrate.rs:1017 — "assert_ne!(digest_after(sql), old.digest, "{sql}");"; crates/mu-core/src/journal/migrate.rs:1085 — "assert_eq!(fs::read(&path).unwrap(), before);" |  | 3 |
-| The block commands hide and resize a block | PARTIAL | crates/mu-config/src/layout/change.rs:402 — "if held <= kind.row().min {"; crates/mu-config/src/layout/change.rs:477 — "steps[index].size = None;"; crates/mu-tui/tests/app.rs:4064 — "assert_eq!(run_command(&mut app, "/block-size main 60%"), []);" | Each of the five scenarios holds and has a test. The sentence "For the block of the first line, it SHALL change nothing, and SHALL show a notice that names the blocks beside it that take a size." also covers the size `fill`, which the sentence before it names. With `/block-size main fill` on the layout `default`, the layout does not change, but no notice shows. No test runs that input. The code is older than this change, which edits only words. | 3 |
+| The block commands hide and resize a block | PARTIAL | crates/mu-config/src/layout/change.rs:402 — "if held <= kind.row().min {"; crates/mu-config/src/layout/change.rs:431 — "if index == 0 && !matches!(size, Size::Max(_)) {"; crates/mu-config/src/layout/change.rs:477 — "steps[index].size = None;"; crates/mu-model/src/layouts.rs:207 — "Ok(changed) if &changed.layout == self.layout() => {}"; crates/mu-tui/tests/app.rs:4024 — "assert_eq!(screen(&mut app)[0], "Welcome, aria.");"; crates/mu-tui/tests/app.rs:4031 — "assert!(notice_with(&mut app, &["editor"]));"; crates/mu-tui/tests/app.rs:4043 — "assert_eq!(text_of(&app, "alpha/aria", "editor"), "x");"; crates/mu-tui/tests/app.rs:4051 — "assert_eq!(divider_column(&mut app), Some(40));"; crates/mu-tui/tests/app.rs:4066 — "assert!(notice_with(&mut app, &["notices"]));" | Each of the five scenarios holds and has a test that a run passed. The sentence "For the block of the first line, it SHALL change nothing, and SHALL show a notice that names the blocks beside it that take a size." also covers the size `fill`. With `/block-size main fill` on the layout `default`, the layout does not change, but no notice shows: `Layout::fill` has no check for the first line, and `change_layout` drops an equal layout with no message. The code is older than this change, which edits only words here. The owner deferred this defect in the rows R-25 and R-29, and the code is as it was in the last round. | 4 |
 | The plan commands show and edit the lines | MET | crates/mu-model/src/layouts.rs:313 — ".numbered()"; crates/mu-config/src/layout/change.rs:265 — "format!("line {} names this block as an anchor", listed(&users)),"; crates/mu-tui/tests/app.rs:4139 — "places.iter().all(Option::is_some) && places.is_sorted(),"; crates/mu-tui/tests/app.rs:4173 — "assert!(notice_with(&mut app, &["line 2", "main"]));" |  | 3 |
 | A key or a click picks the block of a stack | MET | crates/mu-model/src/layouts.rs:304 — "let next = stack[(place + 1) % stack.len()].id.clone();"; crates/mu-tui/tests/app.rs:4354 — "assert_eq!(screen(&mut app)[0], "main [notices]");"; crates/mu-tui/tests/update.rs:5711 — ""[comms] \| all chan-public [chan-weather]""; crates/mu-tui/tests/update.rs:5766 — ""[main] notices \| all [chan-public]"" |  | 3 |
 | The output-set command changes the table of an output | MET | crates/mu-config/src/layout/mod.rs:378 — "if !self.holds(BlockKind::Output, id) && !self.outputs.contains_key(id) {"; crates/mu-model/src/layouts.rs:351 — "Ok(change) => self.change_layout(Change::Output(id, change)),"; crates/mu-tui/tests/update.rs:5083 — "assert!(screen.contains(r#"show = ["chan-*", "pages"]"#), "{screen}");"; crates/mu-tui/tests/update.rs:5092 — "assert!(model.layout().outputs().is_empty());"; crates/mu-cli/tests/layout.rs:1361 — "assert_eq!(code, Some(1));" |  | 3 |
@@ -247,14 +245,6 @@ judge: 8 questions, 0.000 USD
 | A hidden output keeps its table | crates/mu-tui/tests/update.rs: a_hidden_output_keeps_its_table | covered | pass | 3 |
 | A table of no line | crates/mu-cli/tests/layout.rs: a_table_of_no_line | covered | pass | 3 |
 | One output for all channels | crates/mu-cli/tests/client.rs: one_output_for_all_channels | covered | pass | 3 |
-| The tables in the guide | none | missing | not-run | 3 |
-| A table of the editor | crates/mu-cli/tests/layout.rs: a_table_of_the_editor | covered | pass | 3 |
-| An unknown field of a table | crates/mu-cli/tests/layout.rs: an_unknown_field_of_a_table | covered | pass | 3 |
-| The old field all_worlds | crates/mu-cli/tests/layout.rs: the_old_field_all_worlds | covered | pass | 3 |
-| A table of no line has no part in a check | crates/mu-cli/tests/layout.rs: a_table_of_no_line_has_no_part_in_a_check | covered | pass | 3 |
-| A table of no line takes no line | crates/mu-tui/tests/update.rs: a_table_of_no_line_takes_no_line | covered | pass | 3 |
-| Thirty-two tables | crates/mu-config/tests/layout.rs: thirty_two_tables_are_not_too_many | covered | pass | 3 |
-| Too many tables | crates/mu-config/tests/layout.rs: too_many_tables | covered | pass | 3 |
 | An empty list of worlds | crates/mu-cli/tests/layout.rs: an_empty_list_of_worlds | covered | pass | 3 |
 | A game name with no wildcard | crates/mu-config/tests/layout.rs: a_game_name_with_no_wildcard | covered | pass | 3 |
 | An empty pattern | crates/mu-config/tests/layout.rs: an_empty_pattern | covered | pass | 3 |
@@ -383,11 +373,6 @@ judge: 8 questions, 0.000 USD
 | An empty journal of the format 1 | crates/mu-cli/tests/journal_migration.rs: an_empty_journal_of_the_format_1_opens | covered | pass | 3 |
 | A journal of the format 3 | crates/mu-cli/tests/journal_migration.rs: a_journal_of_the_format_3 | covered | pass | 3 |
 | A new file that lacks a line | crates/mu-core/src/journal/migrate.rs: a_new_file_that_lacks_a_line_fails_the_comparison | covered | pass | 3 |
-| Hide the tabs | crates/mu-tui/tests/app.rs: hide_the_tabs | covered | pass | 3 |
-| The editor stays | crates/mu-tui/tests/app.rs: the_editor_stays | covered | pass | 3 |
-| Hide a second editor | crates/mu-tui/tests/app.rs: hide_a_second_editor | covered | pass | 3 |
-| Resize the notices | crates/mu-tui/tests/app.rs: resize_the_notices | covered | pass | 3 |
-| A size of the first block | crates/mu-tui/tests/app.rs: a_size_of_the_first_block | covered | pass | 3 |
 | List the plan | crates/mu-tui/tests/app.rs: list_the_plan | covered | pass | 3 |
 | The plan shows the quiet streams and the tables | crates/mu-tui/tests/update.rs: the_plan_shows_the_quiet_streams_and_the_tables | covered | pass | 3 |
 | Insert in the middle | crates/mu-tui/tests/app.rs: insert_in_the_middle | covered | pass | 3 |
@@ -643,473 +628,486 @@ judge: 8 questions, 0.000 USD
 | The line break of a world | crates/mu-cli/tests/worlds.rs: list_worlds_shows_the_line_break | covered | pass | 3 |
 | The name commands of a world | crates/mu-cli/tests/worlds.rs: list_worlds_shows_the_name_commands | covered | pass | 3 |
 | A configured world with a fake id | crates/mu-cli/tests/world_reload.rs: a_fake_world_stays | covered | pass | 3 |
+| The tables in the guide |  | missing | not-run | 4 |
+| A table of the editor | crates/mu-cli/tests/layout.rs: a_table_of_the_editor | covered | pass | 4 |
+| An unknown field of a table | crates/mu-cli/tests/layout.rs: an_unknown_field_of_a_table | covered | pass | 4 |
+| The old field all_worlds | crates/mu-cli/tests/layout.rs: the_old_field_all_worlds | covered | pass | 4 |
+| A table of no line has no part in a check | crates/mu-cli/tests/layout.rs: a_table_of_no_line_has_no_part_in_a_check | covered | pass | 4 |
+| A table of no line takes no line | crates/mu-tui/tests/update.rs: a_table_of_no_line_takes_no_line | covered | pass | 4 |
+| Thirty-two tables | crates/mu-config/tests/layout.rs: thirty_two_tables_are_not_too_many | covered | pass | 4 |
+| Too many tables | crates/mu-config/tests/layout.rs: too_many_tables | covered | pass | 4 |
+| Hide the tabs | crates/mu-tui/tests/app.rs: hide_the_tabs | covered | pass | 4 |
+| The editor stays | crates/mu-tui/tests/app.rs: the_editor_stays | covered | pass | 4 |
+| Hide a second editor | crates/mu-tui/tests/app.rs: hide_a_second_editor | covered | pass | 4 |
+| Resize the notices | crates/mu-tui/tests/app.rs: resize_the_notices | covered | pass | 4 |
+| A size of the first block | crates/mu-tui/tests/app.rs: a_size_of_the_first_block | covered | pass | 4 |
 
 ### Not run
 
-- The tables in the guide: No test reads the guide. The page holds the text, but a read of a document is no test of a scenario.
+- The tables in the guide: The guide holds each text of the THEN step, but no test reads it and no proof task covers it. The project forbids a test that reads a documentation page.
 
 ## Verification runs
 
-- exit 0: `openspec validate id-and-name --strict` (round 3)
-- exit 0: `cargo nextest run -p mu-config --locked` (round 3)
-- exit 0: `cargo nextest run -p mu-core --locked` (round 3)
-- exit 0: `cargo nextest run -p mu-model --locked` (round 3)
-- exit 0: `cargo nextest run -p mu-server --locked` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked` (round 3)
-- exit 0: `cargo nextest run -p mu-tui --locked` (round 3)
-- exit 0: `mise run test` (round 3)
-- exit 0: `mise run lint:changes` (round 3)
-- exit 0: `mise run check && mise run docs:check` (round 3)
-- exit 0: `cargo nextest run -p mu-tui --locked --test app -E 'test(/(^|::)help_lists_the_entries$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-tui --locked --test update -E 'test(/(^|::)a_block_argument_lists_the_ids_of_the_plan$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-server --locked --test presence -E 'test(/(^|::)a_renamed_world_keeps_its_positions$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-server --locked --test presence -E 'test(/(^|::)a_renamed_world_is_still_the_current_one$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-tui --locked --test update -E 'test(/(^|::)the_title_of_the_step$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-tui --locked --test update -E 'test(/(^|::)esc_returns_to_the_list$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test journal -E 'test(/(^|::)events_of_two_worlds_share_one_sequence$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test journal -E 'test(/(^|::)a_test_recomputes_the_chain$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test journal -E 'test(/(^|::)the_keys_of_two_worlds$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test journal -E 'test(/(^|::)a_key_outlives_a_restart$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-core --locked -E '(kind(lib) | kind(bin)) & test(/(^|::)a_read_under_the_new_id$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-core --locked -E '(kind(lib) | kind(bin)) & test(/(^|::)the_old_id_starts_again$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-core --locked -E '(kind(lib) | kind(bin)) & test(/(^|::)an_id_with_events_is_refused$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-core --locked -E '(kind(lib) | kind(bin)) & test(/(^|::)a_world_with_no_event_into_an_id_with_events_is_refused$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-core --locked -E '(kind(lib) | kind(bin)) & test(/(^|::)an_append_under_the_new_id_after_a_rename$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-core --locked -E '(kind(lib) | kind(bin)) & test(/(^|::)a_world_with_no_event_renames$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-core --locked -E '(kind(lib) | kind(bin)) & test(/(^|::)a_rename_outlives_a_reopen$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_rename -E 'test(/(^|::)a_rename_changes_no_hash$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_rename -E 'test(/(^|::)a_bad_id_is_a_usage_error$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_config -E 'test(/(^|::)a_world_that_the_configuration_does_not_hold$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test layout -E 'test(/(^|::)a_block_name_that_starts_with_a_digit$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test layout -E 'test(/(^|::)an_id_twice$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_config -E 'test(/(^|::)a_global_disable_of_the_other_kind$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_rename -E 'test(/(^|::)the_history_of_a_removed_world_is_refused$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_rename -E 'test(/(^|::)the_help_of_the_rename_of_a_world$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test cli -E 'test(/(^|::)the_help_of_the_world_and_layout_verbs$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-tui --locked --test keymap -E 'test(/(^|::)the_help_texts_of_the_registry$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-model --locked --test commands -E 'test(/(^|::)a_block_rename_with_no_new_name$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked -E '(kind(lib) | kind(bin)) & test(/(^|::)the_time_is_a_string$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-server --locked -E '(kind(lib) | kind(bin)) & test(/(^|::)a_rename_between_two_pages_keeps_the_first_name$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test journal_backup -E 'test(/(^|::)the_world_of_an_event_after_a_rename$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test journal_backup -E 'test(/(^|::)a_changed_text_names_its_line$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test journal_backup -E 'test(/(^|::)a_backup_that_ends_early_fails$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test journal_backup -E 'test(/(^|::)a_later_version_names_line_1$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test journal_backup -E 'test(/(^|::)a_line_that_is_not_json_names_its_line$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test journal_backup -E 'test(/(^|::)a_version_2_line_without_a_world_key_is_refused$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test journal_backup -E 'test(/(^|::)a_version_1_line_with_a_world_key_is_refused$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test journal_backup -E 'test(/(^|::)a_key_with_two_world_ids_is_refused$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test journal_backup -E 'test(/(^|::)a_restore_of_a_version_1_backup$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test journal_backup -E 'test(/(^|::)a_backup_of_the_restored_journal_has_the_version_2$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test journal_backup -E 'test(/(^|::)a_changed_text_in_a_version_1_backup$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test journal_migration -E 'test(/(^|::)a_journal_of_the_format_1_opens$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test journal_migration -E 'test(/(^|::)a_journal_of_the_format_2$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test journal_migration -E 'test(/(^|::)the_journal_goes_on_after_a_migration$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test journal_migration -E 'test(/(^|::)an_empty_journal_of_the_format_1_opens$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test journal_migration -E 'test(/(^|::)a_journal_of_the_format_3$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-core --locked -E '(kind(lib) | kind(bin)) & test(/(^|::)a_new_file_that_lacks_a_line_fails_the_comparison$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-tui --locked --test app -E 'test(/(^|::)hide_the_tabs$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-tui --locked --test app -E 'test(/(^|::)the_editor_stays$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-tui --locked --test app -E 'test(/(^|::)hide_a_second_editor$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-tui --locked --test app -E 'test(/(^|::)resize_the_notices$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-tui --locked --test app -E 'test(/(^|::)a_size_of_the_first_block$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-tui --locked --test app -E 'test(/(^|::)list_the_plan$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-tui --locked --test update -E 'test(/(^|::)the_plan_shows_the_quiet_streams_and_the_tables$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-tui --locked --test app -E 'test(/(^|::)insert_in_the_middle$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-tui --locked --test app -E 'test(/(^|::)edit_a_line_by_its_id$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-tui --locked --test app -E 'test(/(^|::)delete_a_line_that_others_need$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-tui --locked --test app -E 'test(/(^|::)a_click_on_a_title$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-tui --locked --test update -E 'test(/(^|::)a_click_on_a_tab$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-tui --locked --test update -E 'test(/(^|::)pane_next_leaves_the_tab$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-tui --locked --test update -E 'test(/(^|::)name_the_streams_of_a_new_pane$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-tui --locked --test update -E 'test(/(^|::)back_to_the_default_drops_the_table$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-tui --locked --test update -E 'test(/(^|::)a_table_change_that_is_refused_changes_nothing$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test layout -E 'test(/(^|::)a_mistyped_id_from_the_command_line$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-tui --locked --test update -E 'test(/(^|::)a_list_of_worlds_for_main$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-tui --locked --test update -E 'test(/(^|::)a_bad_world_pattern$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-tui --locked --test update -E 'test(/(^|::)a_list_of_worlds$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-tui --locked --test update -E 'test(/(^|::)every_world_by_a_word$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-tui --locked --test update -E 'test(/(^|::)back_to_the_current_world$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-tui --locked --test update -E 'test(/(^|::)worlds_with_no_value$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-tui --locked --test update -E 'test(/(^|::)set_and_remove_a_group$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-tui --locked --test update -E 'test(/(^|::)a_bad_group$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-tui --locked --test arrange -E 'test(/(^|::)the_row_with_no_pick$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-tui --locked --test arrange -E 'test(/(^|::)the_row_of_a_pick$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-tui --locked --test arrange -E 'test(/(^|::)the_row_of_a_second_block$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-tui --locked --test arrange -E 'test(/(^|::)a_removed_movement_letter$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-model --locked --test commands -E 'test(/(^|::)block_rename_moves_the_anchors$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-config --locked --test rename -E 'test(/(^|::)the_table_goes_with_the_name$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-model --locked --test commands -E 'test(/(^|::)block_rename_renames_an_editor$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-model --locked --test commands -E 'test(/(^|::)block_rename_of_a_hidden_block_changes_nothing$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-model --locked --test commands -E 'test(/(^|::)a_bad_or_taken_name_renames_nothing$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-model --locked --test commands -E 'test(/(^|::)a_main_with_worlds_keeps_its_name$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-model --locked --test commands -E 'test(/(^|::)the_same_name_saves_nothing$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-tui --locked --test arrange -E 'test(/(^|::)point_a_pane_at_the_channels$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-tui --locked --test arrange -E 'test(/(^|::)an_empty_text$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-tui --locked --test arrange -E 'test(/(^|::)an_editor_shows_no_streams$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_config -E 'test(/(^|::)a_rule_with_a_stream_loads$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_config -E 'test(/(^|::)a_rule_with_an_unknown_field$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_config -E 'test(/(^|::)a_rule_with_no_action$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_config -E 'test(/(^|::)an_action_with_no_pattern$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_config -E 'test(/(^|::)a_field_id_in_a_rule$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_config -E 'test(/(^|::)a_pattern_that_does_not_compile$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_config -E 'test(/(^|::)a_fixed_stream_that_is_not_a_name$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_config -E 'test(/(^|::)a_fixed_stream_in_upper_case$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_config -E 'test(/(^|::)an_empty_list_of_streams$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_config -E 'test(/(^|::)too_many_streams$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_config -E 'test(/(^|::)lines_out_of_range$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_config -E 'test(/(^|::)lines_of_zero$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_config -E 'test(/(^|::)lines_without_until$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_config -E 'test(/(^|::)a_list_of_streams_names_the_notices$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_config -E 'test(/(^|::)a_fixed_stream_names_sent$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_config -E 'test(/(^|::)a_fixed_stream_that_starts_with_sent$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_config -E 'test(/(^|::)a_stream_name_that_is_a_word$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_config -E 'test(/(^|::)the_length_of_a_name$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-config --locked --test stream -E 'test(/(^|::)the_words_of_the_old_sentences_are_names$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_config -E 'test(/(^|::)an_id_with_a_dot$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_config -E 'test(/(^|::)a_rule_in_each_layer$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_config -E 'test(/(^|::)the_order_of_a_file$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_config -E 'test(/(^|::)a_rule_that_replaces_an_inherited_rule$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-core --locked -E '(kind(lib) | kind(bin)) & test(/(^|::)a_rule_of_a_built_in_type_is_last$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_config -E 'test(/(^|::)a_stop_of_a_character_rule$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_config -E 'test(/(^|::)the_rules_before_a_stop$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_config -E 'test(/(^|::)a_stop_with_no_stream$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_config -E 'test(/(^|::)a_stop_of_false$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_config -E 'test(/(^|::)a_stop_after_a_bad_name$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_config -E 'test(/(^|::)a_stop_that_is_not_a_boolean$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test search -E 'test(/(^|::)one_world$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test search -E 'test(/(^|::)each_world$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test search -E 'test(/(^|::)an_unknown_world$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test client -E 'test(/(^|::)no_tabs$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test layout -E 'test(/(^|::)the_editor_alone$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test layout -E 'test(/(^|::)nine_outputs$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test client -E 'test(/(^|::)one_output_shows_the_notices_too$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test client -E 'test(/(^|::)an_output_for_the_notices$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test client -E 'test(/(^|::)an_output_with_no_stream_yet$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-tui --locked --test app -E 'test(/(^|::)the_main_output_shows_no_echo$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test client -E 'test(/(^|::)the_main_output_is_not_the_first_output_line$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test layout -E 'test(/(^|::)no_main_output$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test layout -E 'test(/(^|::)no_main_output_and_no_output_of_the_notices$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test layout -E 'test(/(^|::)a_second_main_output$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test client -E 'test(/(^|::)a_second_screen_with_no_main$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test layout -E 'test(/(^|::)the_default_layout_keeps_main$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test layout -E 'test(/(^|::)the_table_of_main_with_all_worlds_in_a_layout_with_no_main$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-tui --locked --test app -E 'test(/(^|::)two_editors_keep_two_texts$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-tui --locked --test app -E 'test(/(^|::)enter_sends_the_editor_with_the_input_focus$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-tui --locked --test app -E 'test(/(^|::)one_text_for_each_world$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test layout -E 'test(/(^|::)a_second_editor_with_no_id$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test layout -E 'test(/(^|::)five_editors$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test client -E 'test(/(^|::)an_id_in_a_later_line$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test layout -E 'test(/(^|::)an_id_that_is_a_word_of_the_sentences$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test layout -E 'test(/(^|::)the_length_of_an_id$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test layout -E 'test(/(^|::)an_unknown_block$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test layout -E 'test(/(^|::)a_block_twice$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test layout -E 'test(/(^|::)a_block_that_is_not_placed_yet$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test layout -E 'test(/(^|::)no_editor$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test layout -E 'test(/(^|::)no_output_for_the_notices$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test layout -E 'test(/(^|::)a_percent_out_of_range$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test layout -E 'test(/(^|::)too_many_lines$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-config --locked --test layout -E 'test(/(^|::)any_layout_reads_back$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-tui --locked --test app -E 'test(/(^|::)two_text_panes$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-tui --locked --test app -E 'test(/(^|::)one_text_pane_has_no_title_row$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test client -E 'test(/(^|::)a_label_with_the_number$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-tui --locked --test app -E 'test(/(^|::)a_label_keeps_the_unseen_mark$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test client -E 'test(/(^|::)the_game_and_the_character$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test client -E 'test(/(^|::)braces$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_input -E 'test(/(^|::)one_script_in_each_layer$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_input -E 'test(/(^|::)two_scripts_in_one_layer$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_input -E 'test(/(^|::)a_script_that_replaces_the_script_of_a_type_runs_in_its_place$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_input -E 'test(/(^|::)a_drop_ends_the_run$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_input -E 'test(/(^|::)a_name_that_is_the_start_of_another_name$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_input -E 'test(/(^|::)an_endless_loop_in_a_call$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_input -E 'test(/(^|::)an_endless_loop_inside_pcall$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_input -E 'test(/(^|::)a_call_under_the_limit$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_input -E 'test(/(^|::)an_endless_loop_at_the_load$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_input -E 'test(/(^|::)a_loop_on_each_side_of_the_limit$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_input -E 'test(/(^|::)two_scripts_on_one_line_each_have_the_whole_limit$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_input -E 'test(/(^|::)a_slow_pattern$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-core --locked --test scripts -E 'test(/(^|::)a_warning_is_a_script_error$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-core --locked --test scripts -E 'test(/(^|::)an_info_line_makes_no_event$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_input -E 'test(/(^|::)each_level_in_the_dry_run$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_input -E 'test(/(^|::)a_long_text$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_config -E 'test(/(^|::)the_scripts_of_a_pennmush_world$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_config -E 'test(/(^|::)the_scripts_of_a_rhostmush_world$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_input -E 'test(/(^|::)a_game_turns_the_page_script_off$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_input -E 'test(/(^|::)a_game_replaces_the_emit_script$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_input -E 'test(/(^|::)a_pennmush_game_replaces_the_emit_script_of_tinymux$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-tui --locked --test time_divider -E 'test(/(^|::)a_row_that_names_its_world$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test worlds -E 'test(/(^|::)the_login_name_is_no_name$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test client -E 'test(/(^|::)the_own_character_is_no_match$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-tui --locked --test search_view -E 'test(/(^|::)the_world_and_the_kinds$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-tui --locked --test search_view -E 'test(/(^|::)the_time_of_a_line$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-tui --locked --test search_view -E 'test(/(^|::)the_date_follows_the_selection$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-tui --locked --test search_view -E 'test(/(^|::)two_groups$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-tui --locked --test search_view -E 'test(/(^|::)one_line$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-tui --locked --test search_view -E 'test(/(^|::)a_header_and_a_footer$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test client -E 'test(/(^|::)the_default_layout_puts_the_tabs_first$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-tui --locked --test app -E 'test(/(^|::)activity_mark$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-tui --locked --test app -E 'test(/(^|::)an_anti_idle_line_gives_no_mark$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-tui --locked --test app -E 'test(/(^|::)an_anti_idle_line_in_a_pane_of_all_the_worlds_gives_no_mark$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-tui --locked --test app -E 'test(/(^|::)the_reply_to_an_anti_idle_line_gives_a_mark$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-tui --locked --test app -E 'test(/(^|::)an_anti_idle_line_keeps_a_mark$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-tui --locked --test app -E 'test(/(^|::)a_hidden_echo_gives_no_mark$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test presence -E 'test(/(^|::)a_second_screen_loses_the_mark$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test presence -E 'test(/(^|::)a_client_that_starts_again$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-tui --locked --test app -E 'test(/(^|::)another_block_takes_the_name$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-tui --locked --test app -E 'test(/(^|::)the_choice_of_the_default_pane$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_config -E 'test(/(^|::)worlds_from_character_files$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_config -E 'test(/(^|::)character_with_no_game$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_config -E 'test(/(^|::)file_name_outside_the_id_rule$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_config -E 'test(/(^|::)stray_file$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_config -E 'test(/(^|::)a_stray_character_file$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_config -E 'test(/(^|::)a_stray_game_file$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_config -E 'test(/(^|::)a_stray_file_under_a_character$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_config -E 'test(/(^|::)link_to_nothing_is_an_error$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_config -E 'test(/(^|::)entries_from_each_layer$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_config -E 'test(/(^|::)layer_disables_an_inherited_rule$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_config -E 'test(/(^|::)layer_replaces_an_inherited_rule$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_config -E 'test(/(^|::)entry_with_no_id$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_config -E 'test(/(^|::)disable_with_no_target$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_input -E 'test(/(^|::)a_layer_disables_an_inherited_script$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_input -E 'test(/(^|::)a_layer_replaces_an_inherited_script$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-core --locked -E '(kind(lib) | kind(bin)) & test(/(^|::)a_global_rule_replaces_a_built_in_rule$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-core --locked -E '(kind(lib) | kind(bin)) & test(/(^|::)a_game_disables_a_rule_of_two_layers$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_config -E 'test(/(^|::)sources_of_fields$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_config -E 'test(/(^|::)unknown_world$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test worlds -E 'test(/(^|::)bad_configuration_stops_the_start$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test worlds -E 'test(/(^|::)fake_world_with_a_configured_id$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_config -E 'test(/(^|::)a_script_of_each_layer$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_input -E 'test(/(^|::)a_global_script_with_no_global_file$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_config -E 'test(/(^|::)files_that_are_not_lua_files$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_config -E 'test(/(^|::)the_edges_of_an_id$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_config -E 'test(/(^|::)a_name_that_is_not_an_id$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_config -E 'test(/(^|::)a_lua_file_in_no_layer_directory$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_config -E 'test(/(^|::)a_lua_file_of_a_layer_that_does_not_exist$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_config -E 'test(/(^|::)a_lua_file_for_a_built_in_type$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_config -E 'test(/(^|::)the_run_order_and_the_sources$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-core --locked -E '(kind(lib) | kind(bin)) & test(/(^|::)a_script_of_a_built_in_type$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-core --locked -E '(kind(lib) | kind(bin)) & test(/(^|::)a_character_disables_the_script_of_a_built_in_type$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_config -E 'test(/(^|::)the_shipped_scripts_of_a_built_in_type$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_config -E 'test(/(^|::)a_rule_and_a_script_with_the_same_id$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_config -E 'test(/(^|::)id_twice_in_one_layer$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_config -E 'test(/(^|::)a_disable_of_the_rule_keeps_the_script$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_config -E 'test(/(^|::)an_id_of_the_other_kind$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_input -E 'test(/(^|::)a_built_in_script_off_for_each_world$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_config -E 'test(/(^|::)a_world_without_the_disabled_script$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_input -E 'test(/(^|::)a_game_script_with_the_disabled_id$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-core --locked -E '(kind(lib) | kind(bin)) & test(/(^|::)the_global_layer_disables_a_built_in_rule$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-core --locked -E '(kind(lib) | kind(bin)) & test(/(^|::)a_global_disable_keeps_the_global_entry$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_config -E 'test(/(^|::)a_second_disable_of_a_built_in_script$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_config -E 'test(/(^|::)a_global_disable_that_no_built_in_type_holds$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_config -E 'test(/(^|::)show_lists_the_rules_in_the_order_of_the_check$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_config -E 'test(/(^|::)the_rules_of_each_type$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_config -E 'test(/(^|::)a_rule_off_for_each_world$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_config -E 'test(/(^|::)a_rule_of_the_user_with_the_id_of_a_default$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_config -E 'test(/(^|::)a_rule_of_the_user_with_stop$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_edit -E 'test(/(^|::)a_world_on_a_new_game$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_edit -E 'test(/(^|::)a_world_with_no_login$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_edit -E 'test(/(^|::)the_new_world_joins_the_list$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_edit -E 'test(/(^|::)a_new_game_with_tls_off$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_edit -E 'test(/(^|::)remove_a_disconnected_world$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_edit -E 'test(/(^|::)remove_a_connected_world$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_edit -E 'test(/(^|::)remove_the_last_character_of_a_game$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_edit -E 'test(/(^|::)remove_a_linked_character_file$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-server --locked --test store -E 'test(/(^|::)a_remove_drops_the_notice_of_its_file$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_edit -E 'test(/(^|::)a_bad_port_writes_nothing$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_edit -E 'test(/(^|::)a_line_break_in_the_login_name$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_edit -E 'test(/(^|::)a_new_game_with_no_type_writes_nothing$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_edit -E 'test(/(^|::)a_refused_add_makes_no_directory$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_edit -E 'test(/(^|::)a_file_where_a_directory_goes$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_edit -E 'test(/(^|::)a_new_game_with_no_host_writes_nothing$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_edit -E 'test(/(^|::)an_unknown_type_writes_nothing$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_edit -E 'test(/(^|::)a_bad_global_file_writes_nothing$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_edit -E 'test(/(^|::)a_bad_id_is_a_usage_error$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_edit -E 'test(/(^|::)a_character_file_that_exists_is_refused$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_edit -E 'test(/(^|::)a_character_file_in_another_case_is_refused$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_edit -E 'test(/(^|::)an_add_of_a_fake_world_is_refused$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_edit -E 'test(/(^|::)remove_an_unknown_world$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_edit -E 'test(/(^|::)remove_a_fake_world$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_edit -E 'test(/(^|::)remove_a_directory_at_the_character_path$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_edit -E 'test(/(^|::)the_api_refuses_a_remove_of_a_bad_id$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_edit -E 'test(/(^|::)an_add_after_a_hand_delete$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_edit -E 'test(/(^|::)an_add_over_a_connected_world_after_a_hand_delete$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_edit -E 'test(/(^|::)remove_a_world_after_a_hand_delete$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_edit -E 'test(/(^|::)an_add_after_a_remove_of_a_connected_world$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_edit -E 'test(/(^|::)an_add_with_the_same_values_after_a_remove_of_a_connected_world$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_edit -E 'test(/(^|::)an_add_with_the_same_values_after_a_reload_of_a_connected_world$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_edit -E 'test(/(^|::)a_remove_after_a_hand_recreate_of_a_leaving_world$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_edit -E 'test(/(^|::)a_new_password$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_edit -E 'test(/(^|::)a_password_in_a_variable$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_edit -E 'test(/(^|::)a_world_with_no_login_gets_no_password$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_edit -E 'test(/(^|::)a_keychain_item_of_another_world$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_import -E 'test(/(^|::)no_output_and_no_file_holds_a_password$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_import -E 'test(/(^|::)a_yes_pins_the_certificate_and_the_world_connects$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_import -E 'test(/(^|::)each_setting_of_a_server_and_a_character$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-core --locked -E '(kind(lib) | kind(bin)) & test(/(^|::)ids_at_the_limits$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-core --locked -E '(kind(lib) | kind(bin)) & test(/(^|::)the_host_and_port_at_the_limits$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-core --locked -E '(kind(lib) | kind(bin)) & test(/(^|::)equal_names_of_one_server$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_import -E 'test(/(^|::)a_second_import_changes_nothing$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_import -E 'test(/(^|::)a_game_that_exists_keeps_its_settings$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_import -E 'test(/(^|::)a_tls_game_that_exists_asks_no_pin$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_import -E 'test(/(^|::)a_game_that_exists_with_another_address_takes_no_world$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_import -E 'test(/(^|::)an_excluded_world_is_not_added$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_import -E 'test(/(^|::)include_and_exclude_choose_the_worlds$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-core --locked -E '(kind(lib) | kind(bin)) & test(/(^|::)the_filter_ignores_case$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-core --locked -E '(kind(lib) | kind(bin)) & test(/(^|::)the_filter_changes_no_id$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_import -E 'test(/(^|::)a_world_that_is_left_out_is_not_named$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_import -E 'test(/(^|::)a_bad_pattern_stops_before_the_file$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_import -E 'test(/(^|::)a_pattern_that_matches_nothing_warns$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_import -E 'test(/(^|::)a_filter_that_leaves_out_every_world_reaches_no_server$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_import -E 'test(/(^|::)a_dry_run_shows_only_the_filtered_worlds$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_import -E 'test(/(^|::)a_failed_match_warns_once$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-core --locked -E '(kind(lib) | kind(bin)) & test(/(^|::)a_match_past_the_limit_leaves_the_world_out$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test client -E 'test(/(^|::)a_world_with_its_own_layout$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test client -E 'test(/(^|::)the_focus_moves_to_a_world_with_no_entry$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test client -E 'test(/(^|::)a_layout_for_a_game$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test client -E 'test(/(^|::)the_world_entry_comes_before_the_game_entry$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test client -E 'test(/(^|::)no_world_in_focus_takes_the_default_layout$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test client -E 'test(/(^|::)a_world_keeps_its_text_across_a_change_of_layout$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test client -E 'test(/(^|::)a_world_entry_of_the_global_layer_beats_the_layout_of_a_device$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test client -E 'test(/(^|::)a_page_from_another_world$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test client -E 'test(/(^|::)two_worlds_of_three$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test client -E 'test(/(^|::)a_list_that_leaves_out_the_current_world$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test layout -E 'test(/(^|::)a_pattern_that_matches_no_world$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test layout -E 'test(/(^|::)patterns_of_all_worlds$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test layout -E 'test(/(^|::)the_main_output_of_all_worlds$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test layout -E 'test(/(^|::)the_id_all$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test layout -E 'test(/(^|::)the_scope_after_the_place$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-tui --locked --test update -E 'test(/(^|::)a_place_command_with_the_scope$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test client -E 'test(/(^|::)two_worlds_in_one_pane$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test client -E 'test(/(^|::)one_world_in_the_list$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test client -E 'test(/(^|::)a_notice_in_an_output_of_all_the_worlds$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test client -E 'test(/(^|::)a_notice_of_no_world_in_a_list_of_one_game$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test client -E 'test(/(^|::)a_world_with_another_layout$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test client -E 'test(/(^|::)two_lists_for_one_id$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test layout -E 'test(/(^|::)an_id_in_upper_case$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test layout -E 'test(/(^|::)two_keys_for_one_id$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-tui --locked --test arrange -E 'test(/(^|::)a_place_command_keeps_the_table$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-tui --locked --test update -E 'test(/(^|::)a_hidden_output_keeps_its_table$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test layout -E 'test(/(^|::)a_table_of_no_line$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test client -E 'test(/(^|::)one_output_for_all_channels$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test layout -E 'test(/(^|::)a_table_of_the_editor$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test layout -E 'test(/(^|::)an_unknown_field_of_a_table$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test layout -E 'test(/(^|::)the_old_field_all_worlds$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test layout -E 'test(/(^|::)a_table_of_no_line_has_no_part_in_a_check$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-tui --locked --test update -E 'test(/(^|::)a_table_of_no_line_takes_no_line$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-config --locked --test layout -E 'test(/(^|::)thirty_two_tables_are_not_too_many$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-config --locked --test layout -E 'test(/(^|::)too_many_tables$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_rename -E 'test(/(^|::)rename_the_character_part$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_rename -E 'test(/(^|::)a_renamed_world_with_autoconnect_connects$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_rename -E 'test(/(^|::)the_history_follows_the_new_id$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_rename -E 'test(/(^|::)the_history_outlives_a_restart$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_rename -E 'test(/(^|::)a_new_world_with_the_old_id_has_no_history$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_rename -E 'test(/(^|::)a_memory_journal_keeps_the_history$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_rename -E 'test(/(^|::)an_unknown_world_is_refused$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_rename -E 'test(/(^|::)a_fake_world_is_refused$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_rename -E 'test(/(^|::)a_linked_character_file_is_refused$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_rename -E 'test(/(^|::)a_linked_game_file_is_refused$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_rename -E 'test(/(^|::)a_linked_game_scripts_directory_is_refused$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_rename -E 'test(/(^|::)a_linked_scripts_directory_is_refused$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_rename -E 'test(/(^|::)the_same_id_is_refused$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_rename -E 'test(/(^|::)a_world_that_exists_is_refused$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_rename -E 'test(/(^|::)a_file_that_waits_for_a_reload_is_refused$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_rename -E 'test(/(^|::)scripts_at_the_new_path_are_refused$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_rename -E 'test(/(^|::)the_api_refuses_a_bad_id$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_rename -E 'test(/(^|::)an_old_item_that_stays_is_a_notice$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_rename -E 'test(/(^|::)an_open_socket_directory_is_refused$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_rename -E 'test(/(^|::)no_server_listens$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test worlds -E 'test(/(^|::)bad_world_id_is_refused$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-config --locked -E '(kind(lib) | kind(bin)) & test(/(^|::)ids_outside_the_rule$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-config --locked -E '(kind(lib) | kind(bin)) & test(/(^|::)ids_inside_the_rule$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-config --locked --test names -E 'test(/(^|::)a_part_has_at_most_64_characters$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test worlds -E 'test(/(^|::)fake_world_flag_is_hidden$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test worlds -E 'test(/(^|::)missing_password_variable$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test worlds -E 'test(/(^|::)fake_world_does_not_reconnect$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test worlds -E 'test(/(^|::)fake_world_gets_a_joined_line$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test worlds -E 'test(/(^|::)list_worlds_shows_reconnecting$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test worlds -E 'test(/(^|::)list_worlds_shows_the_line_break$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test worlds -E 'test(/(^|::)list_worlds_shows_the_name_commands$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_reload -E 'test(/(^|::)a_fake_world_stays$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test layout -E 'test(/(^|::)an_empty_list_of_worlds$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-config --locked --test layout -E 'test(/(^|::)a_game_name_with_no_wildcard$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-config --locked --test layout -E 'test(/(^|::)an_empty_pattern$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test layout -E 'test(/(^|::)a_character_that_no_world_id_holds$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-config --locked --test layout -E 'test(/(^|::)a_list_of_worlds_at_both_limits$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-config --locked --test layout -E 'test(/(^|::)a_list_of_33_worlds$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-config --locked --test layout -E 'test(/(^|::)a_pattern_of_130_characters$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test layout -E 'test(/(^|::)a_pattern_in_upper_case$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-tui --locked --test update -E 'test(/(^|::)one_text_pane_with_a_group$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-model --locked --test seen -E 'test(/(^|::)a_notice_keys_no_tab$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-model --locked --test seen -E 'test(/(^|::)a_tab_of_an_output_with_worlds_names_its_world$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-model --locked --test rename -E 'test(/(^|::)the_same_rename_in_a_second_layout_joins_the_shared_pane$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-model --locked --test rename -E 'test(/(^|::)an_edit_with_no_save_leaves_the_shared_pane_that_it_joined$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-model --locked --test snapshot -E 'test(/(^|::)a_layout_with_main$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-model --locked --test snapshot -E 'test(/(^|::)a_layout_with_no_main$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-model --locked --test snapshot -E 'test(/(^|::)no_world_and_a_layout_with_no_main$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-model --locked --test snapshot -E 'test(/(^|::)a_hide_of_main_moves_the_pane_of_the_world$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-model --locked --test snapshot -E 'test(/(^|::)a_move_of_the_focus_to_a_world_with_no_main$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-model --locked --test snapshot -E 'test(/(^|::)a_new_block_in_front_of_the_stack$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-model --locked --test seen -E 'test(/(^|::)each_layout_command_stops_after_a_change_of_the_layout$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-model --locked --test seen -E 'test(/(^|::)each_layout_command_stops_after_a_move_of_the_focus$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-model --locked --test seen -E 'test(/(^|::)a_typed_layout_command_stays_in_the_editor$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-model --locked --test seen -E 'test(/(^|::)a_layout_of_the_device_needs_no_shown_layout$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-model --locked --test seen -E 'test(/(^|::)a_line_and_an_unseen_mark_stop_no_layout_command$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-model --locked --test seen -E 'test(/(^|::)a_layout_that_came_back_stops_no_command$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-model --locked --test seen -E 'test(/(^|::)a_command_that_prints_needs_no_shown_layout$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-tui --locked --test app -E 'test(/(^|::)the_menu_sits_above_the_editor$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-tui --locked --test app -E 'test(/(^|::)the_menu_on_a_short_screen$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-tui --locked --test app -E 'test(/(^|::)the_menu_on_a_narrow_screen$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test client -E 'test(/(^|::)the_default_segments$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-tui --locked --test app -E 'test(/(^|::)a_narrow_statusline$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-tui --locked --test app -E 'test(/(^|::)the_typed_count$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test client -E 'test(/(^|::)the_state_after_a_disconnect$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test client -E 'test(/(^|::)the_idle_time_after_a_send$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test client -E 'test(/(^|::)the_connected_time$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-tui --locked --test app -E 'test(/(^|::)no_connected_time_while_disconnected$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-tui --locked --test app -E 'test(/(^|::)undo_is_no_completion$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-tui --locked --test app -E 'test(/(^|::)shift_tab_shows_the_next_match$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-tui --locked --test app -E 'test(/(^|::)tab_completes_a_block_id$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-tui --locked --test app -E 'test(/(^|::)tab_takes_a_whole_name_first$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-tui --locked --test app -E 'test(/(^|::)a_prefix_ranks_first_in_the_menu$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-tui --locked --test app -E 'test(/(^|::)no_loose_match_of_a_name$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test config_store -E 'test(/(^|::)a_layout_file_in_use$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test config_store -E 'test(/(^|::)a_bad_layout_file_at_start$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test config_store -E 'test(/(^|::)a_file_with_a_built_in_name$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test config_store -E 'test(/(^|::)an_unknown_field_of_a_layout_file$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test layout -E 'test(/(^|::)a_save_with_a_key_sets_the_entry_in_one_call$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test layout -E 'test(/(^|::)a_save_with_a_key_and_no_device_is_refused$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test config_store -E 'test(/(^|::)a_device_adds_an_entry$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test config_store -E 'test(/(^|::)a_device_replaces_an_entry$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test config_store -E 'test(/(^|::)an_entry_for_a_world_that_the_server_does_not_have$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test config_store -E 'test(/(^|::)a_change_to_the_layout_file_of_an_entry_changes_the_revision$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test config_store -E 'test(/(^|::)a_key_with_two_slashes$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test config_store -E 'test(/(^|::)an_entry_with_a_layout_that_does_not_exist$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test layout -E 'test(/(^|::)an_edit_of_the_built_in_layout_of_one_world$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test layout -E 'test(/(^|::)a_use_for_one_world$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test layout -E 'test(/(^|::)a_use_for_a_game$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test layout -E 'test(/(^|::)forget_the_layout_of_a_world$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test layout -E 'test(/(^|::)forget_of_an_entry_that_is_not_there_fails$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-server --locked --test store -E 'test(/(^|::)a_removal_of_a_missing_entry_is_refused_for_each_form_of_the_file$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test layout -E 'test(/(^|::)a_use_with_a_bad_world_id$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_reload -E 'test(/(^|::)each_kind_of_change_prints_once$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_reload -E 'test(/(^|::)a_comment_is_no_change$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_reload -E 'test(/(^|::)a_changed_script$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_reload -E 'test(/(^|::)a_script_and_a_field$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_reload -E 'test(/(^|::)a_connected_world_with_a_new_host_and_port$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_reload -E 'test(/(^|::)a_connected_world_with_a_new_port_and_a_new_line_break$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_reload -E 'test(/(^|::)a_disconnected_world_with_a_new_port$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_reload -E 'test(/(^|::)each_field_that_can_wait$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_reload -E 'test(/(^|::)a_world_that_waits_to_reconnect_with_a_new_port$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test world_reload -E 'test(/(^|::)a_connecting_world_with_a_new_port$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test config_store -E 'test(/(^|::)the_renames_come_back$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test config_store -E 'test(/(^|::)a_bad_id$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test config_store -E 'test(/(^|::)a_server_restart$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test config_store -E 'test(/(^|::)the_limit_of_one_save$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test config_store -E 'test(/(^|::)the_oldest_step_goes$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test layout -E 'test(/(^|::)rename_from_the_shell$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test layout -E 'test(/(^|::)a_rename_to_a_taken_name$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test layout -E 'test(/(^|::)describe_gives_each_block$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test layout -E 'test(/(^|::)describe_of_an_unknown_layout$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --locked --test layout -E 'test(/(^|::)the_data_source_of_a_table$/)'` (round 3)
+- exit 0: `openspec validate id-and-name --strict` (round 4)
+- exit 0: `cargo nextest run -p mu-config --locked` (round 4)
+- exit 0: `cargo nextest run -p mu-core --locked` (round 4)
+- exit 0: `cargo nextest run -p mu-model --locked` (round 4)
+- exit 0: `cargo nextest run -p mu-server --locked` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked` (round 4)
+- exit 0: `cargo nextest run -p mu-tui --locked` (round 4)
+- exit 0: `mise run test` (round 4)
+- exit 0: `mise run lint:changes` (round 4)
+- exit 0: `mise run check && mise run docs:check` (round 4)
+- exit 0: `cargo nextest run -p mu-tui --locked --test app -E 'test(/(^|::)help_lists_the_entries$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-tui --locked --test update -E 'test(/(^|::)a_block_argument_lists_the_ids_of_the_plan$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-server --locked --test presence -E 'test(/(^|::)a_renamed_world_keeps_its_positions$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-server --locked --test presence -E 'test(/(^|::)a_renamed_world_is_still_the_current_one$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-tui --locked --test update -E 'test(/(^|::)the_title_of_the_step$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-tui --locked --test update -E 'test(/(^|::)esc_returns_to_the_list$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test journal -E 'test(/(^|::)events_of_two_worlds_share_one_sequence$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test journal -E 'test(/(^|::)a_test_recomputes_the_chain$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test journal -E 'test(/(^|::)the_keys_of_two_worlds$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test journal -E 'test(/(^|::)a_key_outlives_a_restart$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-core --locked -E '(kind(lib) | kind(bin)) & test(/(^|::)a_read_under_the_new_id$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-core --locked -E '(kind(lib) | kind(bin)) & test(/(^|::)the_old_id_starts_again$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-core --locked -E '(kind(lib) | kind(bin)) & test(/(^|::)an_id_with_events_is_refused$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-core --locked -E '(kind(lib) | kind(bin)) & test(/(^|::)a_world_with_no_event_into_an_id_with_events_is_refused$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-core --locked -E '(kind(lib) | kind(bin)) & test(/(^|::)an_append_under_the_new_id_after_a_rename$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-core --locked -E '(kind(lib) | kind(bin)) & test(/(^|::)a_world_with_no_event_renames$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-core --locked -E '(kind(lib) | kind(bin)) & test(/(^|::)a_rename_outlives_a_reopen$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_rename -E 'test(/(^|::)a_rename_changes_no_hash$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_rename -E 'test(/(^|::)a_bad_id_is_a_usage_error$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_config -E 'test(/(^|::)a_world_that_the_configuration_does_not_hold$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test layout -E 'test(/(^|::)a_block_name_that_starts_with_a_digit$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test layout -E 'test(/(^|::)an_id_twice$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_config -E 'test(/(^|::)a_global_disable_of_the_other_kind$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_rename -E 'test(/(^|::)the_history_of_a_removed_world_is_refused$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_rename -E 'test(/(^|::)the_help_of_the_rename_of_a_world$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test cli -E 'test(/(^|::)the_help_of_the_world_and_layout_verbs$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-tui --locked --test keymap -E 'test(/(^|::)the_help_texts_of_the_registry$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-model --locked --test commands -E 'test(/(^|::)a_block_rename_with_no_new_name$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked -E '(kind(lib) | kind(bin)) & test(/(^|::)the_time_is_a_string$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-server --locked -E '(kind(lib) | kind(bin)) & test(/(^|::)a_rename_between_two_pages_keeps_the_first_name$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test journal_backup -E 'test(/(^|::)the_world_of_an_event_after_a_rename$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test journal_backup -E 'test(/(^|::)a_changed_text_names_its_line$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test journal_backup -E 'test(/(^|::)a_backup_that_ends_early_fails$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test journal_backup -E 'test(/(^|::)a_later_version_names_line_1$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test journal_backup -E 'test(/(^|::)a_line_that_is_not_json_names_its_line$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test journal_backup -E 'test(/(^|::)a_version_2_line_without_a_world_key_is_refused$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test journal_backup -E 'test(/(^|::)a_version_1_line_with_a_world_key_is_refused$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test journal_backup -E 'test(/(^|::)a_key_with_two_world_ids_is_refused$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test journal_backup -E 'test(/(^|::)a_restore_of_a_version_1_backup$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test journal_backup -E 'test(/(^|::)a_backup_of_the_restored_journal_has_the_version_2$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test journal_backup -E 'test(/(^|::)a_changed_text_in_a_version_1_backup$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test journal_migration -E 'test(/(^|::)a_journal_of_the_format_1_opens$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test journal_migration -E 'test(/(^|::)a_journal_of_the_format_2$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test journal_migration -E 'test(/(^|::)the_journal_goes_on_after_a_migration$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test journal_migration -E 'test(/(^|::)an_empty_journal_of_the_format_1_opens$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test journal_migration -E 'test(/(^|::)a_journal_of_the_format_3$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-core --locked -E '(kind(lib) | kind(bin)) & test(/(^|::)a_new_file_that_lacks_a_line_fails_the_comparison$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-tui --locked --test app -E 'test(/(^|::)hide_the_tabs$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-tui --locked --test app -E 'test(/(^|::)the_editor_stays$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-tui --locked --test app -E 'test(/(^|::)hide_a_second_editor$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-tui --locked --test app -E 'test(/(^|::)resize_the_notices$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-tui --locked --test app -E 'test(/(^|::)a_size_of_the_first_block$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-tui --locked --test app -E 'test(/(^|::)list_the_plan$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-tui --locked --test update -E 'test(/(^|::)the_plan_shows_the_quiet_streams_and_the_tables$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-tui --locked --test app -E 'test(/(^|::)insert_in_the_middle$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-tui --locked --test app -E 'test(/(^|::)edit_a_line_by_its_id$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-tui --locked --test app -E 'test(/(^|::)delete_a_line_that_others_need$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-tui --locked --test app -E 'test(/(^|::)a_click_on_a_title$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-tui --locked --test update -E 'test(/(^|::)a_click_on_a_tab$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-tui --locked --test update -E 'test(/(^|::)pane_next_leaves_the_tab$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-tui --locked --test update -E 'test(/(^|::)name_the_streams_of_a_new_pane$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-tui --locked --test update -E 'test(/(^|::)back_to_the_default_drops_the_table$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-tui --locked --test update -E 'test(/(^|::)a_table_change_that_is_refused_changes_nothing$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test layout -E 'test(/(^|::)a_mistyped_id_from_the_command_line$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-tui --locked --test update -E 'test(/(^|::)a_list_of_worlds_for_main$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-tui --locked --test update -E 'test(/(^|::)a_bad_world_pattern$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-tui --locked --test update -E 'test(/(^|::)a_list_of_worlds$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-tui --locked --test update -E 'test(/(^|::)every_world_by_a_word$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-tui --locked --test update -E 'test(/(^|::)back_to_the_current_world$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-tui --locked --test update -E 'test(/(^|::)worlds_with_no_value$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-tui --locked --test update -E 'test(/(^|::)set_and_remove_a_group$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-tui --locked --test update -E 'test(/(^|::)a_bad_group$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-tui --locked --test arrange -E 'test(/(^|::)the_row_with_no_pick$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-tui --locked --test arrange -E 'test(/(^|::)the_row_of_a_pick$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-tui --locked --test arrange -E 'test(/(^|::)the_row_of_a_second_block$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-tui --locked --test arrange -E 'test(/(^|::)a_removed_movement_letter$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-model --locked --test commands -E 'test(/(^|::)block_rename_moves_the_anchors$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-config --locked --test rename -E 'test(/(^|::)the_table_goes_with_the_name$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-model --locked --test commands -E 'test(/(^|::)block_rename_renames_an_editor$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-model --locked --test commands -E 'test(/(^|::)block_rename_of_a_hidden_block_changes_nothing$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-model --locked --test commands -E 'test(/(^|::)a_bad_or_taken_name_renames_nothing$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-model --locked --test commands -E 'test(/(^|::)a_main_with_worlds_keeps_its_name$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-model --locked --test commands -E 'test(/(^|::)the_same_name_saves_nothing$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-tui --locked --test arrange -E 'test(/(^|::)point_a_pane_at_the_channels$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-tui --locked --test arrange -E 'test(/(^|::)an_empty_text$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-tui --locked --test arrange -E 'test(/(^|::)an_editor_shows_no_streams$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_config -E 'test(/(^|::)a_rule_with_a_stream_loads$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_config -E 'test(/(^|::)a_rule_with_an_unknown_field$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_config -E 'test(/(^|::)a_rule_with_no_action$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_config -E 'test(/(^|::)an_action_with_no_pattern$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_config -E 'test(/(^|::)a_field_id_in_a_rule$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_config -E 'test(/(^|::)a_pattern_that_does_not_compile$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_config -E 'test(/(^|::)a_fixed_stream_that_is_not_a_name$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_config -E 'test(/(^|::)a_fixed_stream_in_upper_case$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_config -E 'test(/(^|::)an_empty_list_of_streams$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_config -E 'test(/(^|::)too_many_streams$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_config -E 'test(/(^|::)lines_out_of_range$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_config -E 'test(/(^|::)lines_of_zero$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_config -E 'test(/(^|::)lines_without_until$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_config -E 'test(/(^|::)a_list_of_streams_names_the_notices$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_config -E 'test(/(^|::)a_fixed_stream_names_sent$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_config -E 'test(/(^|::)a_fixed_stream_that_starts_with_sent$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_config -E 'test(/(^|::)a_stream_name_that_is_a_word$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_config -E 'test(/(^|::)the_length_of_a_name$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-config --locked --test stream -E 'test(/(^|::)the_words_of_the_old_sentences_are_names$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_config -E 'test(/(^|::)an_id_with_a_dot$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_config -E 'test(/(^|::)a_rule_in_each_layer$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_config -E 'test(/(^|::)the_order_of_a_file$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_config -E 'test(/(^|::)a_rule_that_replaces_an_inherited_rule$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-core --locked -E '(kind(lib) | kind(bin)) & test(/(^|::)a_rule_of_a_built_in_type_is_last$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_config -E 'test(/(^|::)a_stop_of_a_character_rule$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_config -E 'test(/(^|::)the_rules_before_a_stop$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_config -E 'test(/(^|::)a_stop_with_no_stream$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_config -E 'test(/(^|::)a_stop_of_false$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_config -E 'test(/(^|::)a_stop_after_a_bad_name$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_config -E 'test(/(^|::)a_stop_that_is_not_a_boolean$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test search -E 'test(/(^|::)one_world$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test search -E 'test(/(^|::)each_world$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test search -E 'test(/(^|::)an_unknown_world$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test client -E 'test(/(^|::)no_tabs$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test layout -E 'test(/(^|::)the_editor_alone$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test layout -E 'test(/(^|::)nine_outputs$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test client -E 'test(/(^|::)one_output_shows_the_notices_too$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test client -E 'test(/(^|::)an_output_for_the_notices$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test client -E 'test(/(^|::)an_output_with_no_stream_yet$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-tui --locked --test app -E 'test(/(^|::)the_main_output_shows_no_echo$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test client -E 'test(/(^|::)the_main_output_is_not_the_first_output_line$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test layout -E 'test(/(^|::)no_main_output$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test layout -E 'test(/(^|::)no_main_output_and_no_output_of_the_notices$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test layout -E 'test(/(^|::)a_second_main_output$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test client -E 'test(/(^|::)a_second_screen_with_no_main$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test layout -E 'test(/(^|::)the_default_layout_keeps_main$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test layout -E 'test(/(^|::)the_table_of_main_with_all_worlds_in_a_layout_with_no_main$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-tui --locked --test app -E 'test(/(^|::)two_editors_keep_two_texts$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-tui --locked --test app -E 'test(/(^|::)enter_sends_the_editor_with_the_input_focus$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-tui --locked --test app -E 'test(/(^|::)one_text_for_each_world$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test layout -E 'test(/(^|::)a_second_editor_with_no_id$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test layout -E 'test(/(^|::)five_editors$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test client -E 'test(/(^|::)an_id_in_a_later_line$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test layout -E 'test(/(^|::)an_id_that_is_a_word_of_the_sentences$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test layout -E 'test(/(^|::)the_length_of_an_id$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test layout -E 'test(/(^|::)an_unknown_block$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test layout -E 'test(/(^|::)a_block_twice$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test layout -E 'test(/(^|::)a_block_that_is_not_placed_yet$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test layout -E 'test(/(^|::)no_editor$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test layout -E 'test(/(^|::)no_output_for_the_notices$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test layout -E 'test(/(^|::)a_percent_out_of_range$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test layout -E 'test(/(^|::)too_many_lines$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-config --locked --test layout -E 'test(/(^|::)any_layout_reads_back$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-tui --locked --test app -E 'test(/(^|::)two_text_panes$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-tui --locked --test app -E 'test(/(^|::)one_text_pane_has_no_title_row$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test client -E 'test(/(^|::)a_label_with_the_number$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-tui --locked --test app -E 'test(/(^|::)a_label_keeps_the_unseen_mark$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test client -E 'test(/(^|::)the_game_and_the_character$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test client -E 'test(/(^|::)braces$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_input -E 'test(/(^|::)one_script_in_each_layer$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_input -E 'test(/(^|::)two_scripts_in_one_layer$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_input -E 'test(/(^|::)a_script_that_replaces_the_script_of_a_type_runs_in_its_place$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_input -E 'test(/(^|::)a_drop_ends_the_run$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_input -E 'test(/(^|::)a_name_that_is_the_start_of_another_name$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_input -E 'test(/(^|::)an_endless_loop_in_a_call$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_input -E 'test(/(^|::)an_endless_loop_inside_pcall$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_input -E 'test(/(^|::)a_call_under_the_limit$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_input -E 'test(/(^|::)an_endless_loop_at_the_load$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_input -E 'test(/(^|::)a_loop_on_each_side_of_the_limit$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_input -E 'test(/(^|::)two_scripts_on_one_line_each_have_the_whole_limit$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_input -E 'test(/(^|::)a_slow_pattern$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-core --locked --test scripts -E 'test(/(^|::)a_warning_is_a_script_error$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-core --locked --test scripts -E 'test(/(^|::)an_info_line_makes_no_event$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_input -E 'test(/(^|::)each_level_in_the_dry_run$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_input -E 'test(/(^|::)a_long_text$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_config -E 'test(/(^|::)the_scripts_of_a_pennmush_world$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_config -E 'test(/(^|::)the_scripts_of_a_rhostmush_world$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_input -E 'test(/(^|::)a_game_turns_the_page_script_off$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_input -E 'test(/(^|::)a_game_replaces_the_emit_script$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_input -E 'test(/(^|::)a_pennmush_game_replaces_the_emit_script_of_tinymux$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-tui --locked --test time_divider -E 'test(/(^|::)a_row_that_names_its_world$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test worlds -E 'test(/(^|::)the_login_name_is_no_name$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test client -E 'test(/(^|::)the_own_character_is_no_match$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-tui --locked --test search_view -E 'test(/(^|::)the_world_and_the_kinds$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-tui --locked --test search_view -E 'test(/(^|::)the_time_of_a_line$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-tui --locked --test search_view -E 'test(/(^|::)the_date_follows_the_selection$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-tui --locked --test search_view -E 'test(/(^|::)two_groups$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-tui --locked --test search_view -E 'test(/(^|::)one_line$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-tui --locked --test search_view -E 'test(/(^|::)a_header_and_a_footer$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test client -E 'test(/(^|::)the_default_layout_puts_the_tabs_first$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-tui --locked --test app -E 'test(/(^|::)activity_mark$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-tui --locked --test app -E 'test(/(^|::)an_anti_idle_line_gives_no_mark$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-tui --locked --test app -E 'test(/(^|::)an_anti_idle_line_in_a_pane_of_all_the_worlds_gives_no_mark$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-tui --locked --test app -E 'test(/(^|::)the_reply_to_an_anti_idle_line_gives_a_mark$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-tui --locked --test app -E 'test(/(^|::)an_anti_idle_line_keeps_a_mark$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-tui --locked --test app -E 'test(/(^|::)a_hidden_echo_gives_no_mark$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test presence -E 'test(/(^|::)a_second_screen_loses_the_mark$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test presence -E 'test(/(^|::)a_client_that_starts_again$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-tui --locked --test app -E 'test(/(^|::)another_block_takes_the_name$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-tui --locked --test app -E 'test(/(^|::)the_choice_of_the_default_pane$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_config -E 'test(/(^|::)worlds_from_character_files$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_config -E 'test(/(^|::)character_with_no_game$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_config -E 'test(/(^|::)file_name_outside_the_id_rule$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_config -E 'test(/(^|::)stray_file$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_config -E 'test(/(^|::)a_stray_character_file$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_config -E 'test(/(^|::)a_stray_game_file$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_config -E 'test(/(^|::)a_stray_file_under_a_character$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_config -E 'test(/(^|::)link_to_nothing_is_an_error$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_config -E 'test(/(^|::)entries_from_each_layer$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_config -E 'test(/(^|::)layer_disables_an_inherited_rule$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_config -E 'test(/(^|::)layer_replaces_an_inherited_rule$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_config -E 'test(/(^|::)entry_with_no_id$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_config -E 'test(/(^|::)disable_with_no_target$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_input -E 'test(/(^|::)a_layer_disables_an_inherited_script$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_input -E 'test(/(^|::)a_layer_replaces_an_inherited_script$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-core --locked -E '(kind(lib) | kind(bin)) & test(/(^|::)a_global_rule_replaces_a_built_in_rule$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-core --locked -E '(kind(lib) | kind(bin)) & test(/(^|::)a_game_disables_a_rule_of_two_layers$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_config -E 'test(/(^|::)sources_of_fields$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_config -E 'test(/(^|::)unknown_world$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test worlds -E 'test(/(^|::)bad_configuration_stops_the_start$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test worlds -E 'test(/(^|::)fake_world_with_a_configured_id$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_config -E 'test(/(^|::)a_script_of_each_layer$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_input -E 'test(/(^|::)a_global_script_with_no_global_file$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_config -E 'test(/(^|::)files_that_are_not_lua_files$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_config -E 'test(/(^|::)the_edges_of_an_id$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_config -E 'test(/(^|::)a_name_that_is_not_an_id$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_config -E 'test(/(^|::)a_lua_file_in_no_layer_directory$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_config -E 'test(/(^|::)a_lua_file_of_a_layer_that_does_not_exist$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_config -E 'test(/(^|::)a_lua_file_for_a_built_in_type$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_config -E 'test(/(^|::)the_run_order_and_the_sources$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-core --locked -E '(kind(lib) | kind(bin)) & test(/(^|::)a_script_of_a_built_in_type$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-core --locked -E '(kind(lib) | kind(bin)) & test(/(^|::)a_character_disables_the_script_of_a_built_in_type$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_config -E 'test(/(^|::)the_shipped_scripts_of_a_built_in_type$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_config -E 'test(/(^|::)a_rule_and_a_script_with_the_same_id$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_config -E 'test(/(^|::)id_twice_in_one_layer$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_config -E 'test(/(^|::)a_disable_of_the_rule_keeps_the_script$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_config -E 'test(/(^|::)an_id_of_the_other_kind$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_input -E 'test(/(^|::)a_built_in_script_off_for_each_world$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_config -E 'test(/(^|::)a_world_without_the_disabled_script$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_input -E 'test(/(^|::)a_game_script_with_the_disabled_id$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-core --locked -E '(kind(lib) | kind(bin)) & test(/(^|::)the_global_layer_disables_a_built_in_rule$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-core --locked -E '(kind(lib) | kind(bin)) & test(/(^|::)a_global_disable_keeps_the_global_entry$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_config -E 'test(/(^|::)a_second_disable_of_a_built_in_script$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_config -E 'test(/(^|::)a_global_disable_that_no_built_in_type_holds$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_config -E 'test(/(^|::)show_lists_the_rules_in_the_order_of_the_check$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_config -E 'test(/(^|::)the_rules_of_each_type$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_config -E 'test(/(^|::)a_rule_off_for_each_world$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_config -E 'test(/(^|::)a_rule_of_the_user_with_the_id_of_a_default$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_config -E 'test(/(^|::)a_rule_of_the_user_with_stop$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_edit -E 'test(/(^|::)a_world_on_a_new_game$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_edit -E 'test(/(^|::)a_world_with_no_login$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_edit -E 'test(/(^|::)the_new_world_joins_the_list$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_edit -E 'test(/(^|::)a_new_game_with_tls_off$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_edit -E 'test(/(^|::)remove_a_disconnected_world$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_edit -E 'test(/(^|::)remove_a_connected_world$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_edit -E 'test(/(^|::)remove_the_last_character_of_a_game$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_edit -E 'test(/(^|::)remove_a_linked_character_file$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-server --locked --test store -E 'test(/(^|::)a_remove_drops_the_notice_of_its_file$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_edit -E 'test(/(^|::)a_bad_port_writes_nothing$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_edit -E 'test(/(^|::)a_line_break_in_the_login_name$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_edit -E 'test(/(^|::)a_new_game_with_no_type_writes_nothing$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_edit -E 'test(/(^|::)a_refused_add_makes_no_directory$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_edit -E 'test(/(^|::)a_file_where_a_directory_goes$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_edit -E 'test(/(^|::)a_new_game_with_no_host_writes_nothing$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_edit -E 'test(/(^|::)an_unknown_type_writes_nothing$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_edit -E 'test(/(^|::)a_bad_global_file_writes_nothing$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_edit -E 'test(/(^|::)a_bad_id_is_a_usage_error$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_edit -E 'test(/(^|::)a_character_file_that_exists_is_refused$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_edit -E 'test(/(^|::)a_character_file_in_another_case_is_refused$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_edit -E 'test(/(^|::)an_add_of_a_fake_world_is_refused$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_edit -E 'test(/(^|::)remove_an_unknown_world$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_edit -E 'test(/(^|::)remove_a_fake_world$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_edit -E 'test(/(^|::)remove_a_directory_at_the_character_path$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_edit -E 'test(/(^|::)the_api_refuses_a_remove_of_a_bad_id$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_edit -E 'test(/(^|::)an_add_after_a_hand_delete$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_edit -E 'test(/(^|::)an_add_over_a_connected_world_after_a_hand_delete$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_edit -E 'test(/(^|::)remove_a_world_after_a_hand_delete$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_edit -E 'test(/(^|::)an_add_after_a_remove_of_a_connected_world$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_edit -E 'test(/(^|::)an_add_with_the_same_values_after_a_remove_of_a_connected_world$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_edit -E 'test(/(^|::)an_add_with_the_same_values_after_a_reload_of_a_connected_world$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_edit -E 'test(/(^|::)a_remove_after_a_hand_recreate_of_a_leaving_world$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_edit -E 'test(/(^|::)a_new_password$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_edit -E 'test(/(^|::)a_password_in_a_variable$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_edit -E 'test(/(^|::)a_world_with_no_login_gets_no_password$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_edit -E 'test(/(^|::)a_keychain_item_of_another_world$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_import -E 'test(/(^|::)no_output_and_no_file_holds_a_password$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_import -E 'test(/(^|::)a_yes_pins_the_certificate_and_the_world_connects$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_import -E 'test(/(^|::)each_setting_of_a_server_and_a_character$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-core --locked -E '(kind(lib) | kind(bin)) & test(/(^|::)ids_at_the_limits$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-core --locked -E '(kind(lib) | kind(bin)) & test(/(^|::)the_host_and_port_at_the_limits$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-core --locked -E '(kind(lib) | kind(bin)) & test(/(^|::)equal_names_of_one_server$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_import -E 'test(/(^|::)a_second_import_changes_nothing$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_import -E 'test(/(^|::)a_game_that_exists_keeps_its_settings$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_import -E 'test(/(^|::)a_tls_game_that_exists_asks_no_pin$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_import -E 'test(/(^|::)a_game_that_exists_with_another_address_takes_no_world$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_import -E 'test(/(^|::)an_excluded_world_is_not_added$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_import -E 'test(/(^|::)include_and_exclude_choose_the_worlds$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-core --locked -E '(kind(lib) | kind(bin)) & test(/(^|::)the_filter_ignores_case$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-core --locked -E '(kind(lib) | kind(bin)) & test(/(^|::)the_filter_changes_no_id$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_import -E 'test(/(^|::)a_world_that_is_left_out_is_not_named$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_import -E 'test(/(^|::)a_bad_pattern_stops_before_the_file$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_import -E 'test(/(^|::)a_pattern_that_matches_nothing_warns$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_import -E 'test(/(^|::)a_filter_that_leaves_out_every_world_reaches_no_server$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_import -E 'test(/(^|::)a_dry_run_shows_only_the_filtered_worlds$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_import -E 'test(/(^|::)a_failed_match_warns_once$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-core --locked -E '(kind(lib) | kind(bin)) & test(/(^|::)a_match_past_the_limit_leaves_the_world_out$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test client -E 'test(/(^|::)a_world_with_its_own_layout$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test client -E 'test(/(^|::)the_focus_moves_to_a_world_with_no_entry$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test client -E 'test(/(^|::)a_layout_for_a_game$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test client -E 'test(/(^|::)the_world_entry_comes_before_the_game_entry$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test client -E 'test(/(^|::)no_world_in_focus_takes_the_default_layout$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test client -E 'test(/(^|::)a_world_keeps_its_text_across_a_change_of_layout$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test client -E 'test(/(^|::)a_world_entry_of_the_global_layer_beats_the_layout_of_a_device$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test client -E 'test(/(^|::)a_page_from_another_world$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test client -E 'test(/(^|::)two_worlds_of_three$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test client -E 'test(/(^|::)a_list_that_leaves_out_the_current_world$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test layout -E 'test(/(^|::)a_pattern_that_matches_no_world$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test layout -E 'test(/(^|::)patterns_of_all_worlds$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test layout -E 'test(/(^|::)the_main_output_of_all_worlds$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test layout -E 'test(/(^|::)the_id_all$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test layout -E 'test(/(^|::)the_scope_after_the_place$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-tui --locked --test update -E 'test(/(^|::)a_place_command_with_the_scope$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test client -E 'test(/(^|::)two_worlds_in_one_pane$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test client -E 'test(/(^|::)one_world_in_the_list$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test client -E 'test(/(^|::)a_notice_in_an_output_of_all_the_worlds$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test client -E 'test(/(^|::)a_notice_of_no_world_in_a_list_of_one_game$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test client -E 'test(/(^|::)a_world_with_another_layout$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test client -E 'test(/(^|::)two_lists_for_one_id$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test layout -E 'test(/(^|::)an_id_in_upper_case$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test layout -E 'test(/(^|::)two_keys_for_one_id$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-tui --locked --test arrange -E 'test(/(^|::)a_place_command_keeps_the_table$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-tui --locked --test update -E 'test(/(^|::)a_hidden_output_keeps_its_table$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test layout -E 'test(/(^|::)a_table_of_no_line$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test client -E 'test(/(^|::)one_output_for_all_channels$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test layout -E 'test(/(^|::)a_table_of_the_editor$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test layout -E 'test(/(^|::)an_unknown_field_of_a_table$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test layout -E 'test(/(^|::)the_old_field_all_worlds$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test layout -E 'test(/(^|::)a_table_of_no_line_has_no_part_in_a_check$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-tui --locked --test update -E 'test(/(^|::)a_table_of_no_line_takes_no_line$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-config --locked --test layout -E 'test(/(^|::)thirty_two_tables_are_not_too_many$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-config --locked --test layout -E 'test(/(^|::)too_many_tables$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_rename -E 'test(/(^|::)rename_the_character_part$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_rename -E 'test(/(^|::)a_renamed_world_with_autoconnect_connects$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_rename -E 'test(/(^|::)the_history_follows_the_new_id$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_rename -E 'test(/(^|::)the_history_outlives_a_restart$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_rename -E 'test(/(^|::)a_new_world_with_the_old_id_has_no_history$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_rename -E 'test(/(^|::)a_memory_journal_keeps_the_history$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_rename -E 'test(/(^|::)an_unknown_world_is_refused$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_rename -E 'test(/(^|::)a_fake_world_is_refused$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_rename -E 'test(/(^|::)a_linked_character_file_is_refused$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_rename -E 'test(/(^|::)a_linked_game_file_is_refused$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_rename -E 'test(/(^|::)a_linked_game_scripts_directory_is_refused$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_rename -E 'test(/(^|::)a_linked_scripts_directory_is_refused$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_rename -E 'test(/(^|::)the_same_id_is_refused$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_rename -E 'test(/(^|::)a_world_that_exists_is_refused$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_rename -E 'test(/(^|::)a_file_that_waits_for_a_reload_is_refused$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_rename -E 'test(/(^|::)scripts_at_the_new_path_are_refused$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_rename -E 'test(/(^|::)the_api_refuses_a_bad_id$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_rename -E 'test(/(^|::)an_old_item_that_stays_is_a_notice$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_rename -E 'test(/(^|::)an_open_socket_directory_is_refused$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_rename -E 'test(/(^|::)no_server_listens$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test worlds -E 'test(/(^|::)bad_world_id_is_refused$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-config --locked -E '(kind(lib) | kind(bin)) & test(/(^|::)ids_outside_the_rule$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-config --locked -E '(kind(lib) | kind(bin)) & test(/(^|::)ids_inside_the_rule$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-config --locked --test names -E 'test(/(^|::)a_part_has_at_most_64_characters$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test worlds -E 'test(/(^|::)fake_world_flag_is_hidden$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test worlds -E 'test(/(^|::)missing_password_variable$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test worlds -E 'test(/(^|::)fake_world_does_not_reconnect$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test worlds -E 'test(/(^|::)fake_world_gets_a_joined_line$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test worlds -E 'test(/(^|::)list_worlds_shows_reconnecting$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test worlds -E 'test(/(^|::)list_worlds_shows_the_line_break$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test worlds -E 'test(/(^|::)list_worlds_shows_the_name_commands$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_reload -E 'test(/(^|::)a_fake_world_stays$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test layout -E 'test(/(^|::)an_empty_list_of_worlds$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-config --locked --test layout -E 'test(/(^|::)a_game_name_with_no_wildcard$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-config --locked --test layout -E 'test(/(^|::)an_empty_pattern$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test layout -E 'test(/(^|::)a_character_that_no_world_id_holds$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-config --locked --test layout -E 'test(/(^|::)a_list_of_worlds_at_both_limits$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-config --locked --test layout -E 'test(/(^|::)a_list_of_33_worlds$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-config --locked --test layout -E 'test(/(^|::)a_pattern_of_130_characters$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test layout -E 'test(/(^|::)a_pattern_in_upper_case$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-tui --locked --test update -E 'test(/(^|::)one_text_pane_with_a_group$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-model --locked --test seen -E 'test(/(^|::)a_notice_keys_no_tab$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-model --locked --test seen -E 'test(/(^|::)a_tab_of_an_output_with_worlds_names_its_world$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-model --locked --test rename -E 'test(/(^|::)the_same_rename_in_a_second_layout_joins_the_shared_pane$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-model --locked --test rename -E 'test(/(^|::)an_edit_with_no_save_leaves_the_shared_pane_that_it_joined$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-model --locked --test snapshot -E 'test(/(^|::)a_layout_with_main$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-model --locked --test snapshot -E 'test(/(^|::)a_layout_with_no_main$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-model --locked --test snapshot -E 'test(/(^|::)no_world_and_a_layout_with_no_main$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-model --locked --test snapshot -E 'test(/(^|::)a_hide_of_main_moves_the_pane_of_the_world$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-model --locked --test snapshot -E 'test(/(^|::)a_move_of_the_focus_to_a_world_with_no_main$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-model --locked --test snapshot -E 'test(/(^|::)a_new_block_in_front_of_the_stack$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-model --locked --test seen -E 'test(/(^|::)each_layout_command_stops_after_a_change_of_the_layout$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-model --locked --test seen -E 'test(/(^|::)each_layout_command_stops_after_a_move_of_the_focus$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-model --locked --test seen -E 'test(/(^|::)a_typed_layout_command_stays_in_the_editor$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-model --locked --test seen -E 'test(/(^|::)a_layout_of_the_device_needs_no_shown_layout$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-model --locked --test seen -E 'test(/(^|::)a_line_and_an_unseen_mark_stop_no_layout_command$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-model --locked --test seen -E 'test(/(^|::)a_layout_that_came_back_stops_no_command$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-model --locked --test seen -E 'test(/(^|::)a_command_that_prints_needs_no_shown_layout$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-tui --locked --test app -E 'test(/(^|::)the_menu_sits_above_the_editor$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-tui --locked --test app -E 'test(/(^|::)the_menu_on_a_short_screen$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-tui --locked --test app -E 'test(/(^|::)the_menu_on_a_narrow_screen$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test client -E 'test(/(^|::)the_default_segments$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-tui --locked --test app -E 'test(/(^|::)a_narrow_statusline$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-tui --locked --test app -E 'test(/(^|::)the_typed_count$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test client -E 'test(/(^|::)the_state_after_a_disconnect$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test client -E 'test(/(^|::)the_idle_time_after_a_send$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test client -E 'test(/(^|::)the_connected_time$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-tui --locked --test app -E 'test(/(^|::)no_connected_time_while_disconnected$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-tui --locked --test app -E 'test(/(^|::)undo_is_no_completion$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-tui --locked --test app -E 'test(/(^|::)shift_tab_shows_the_next_match$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-tui --locked --test app -E 'test(/(^|::)tab_completes_a_block_id$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-tui --locked --test app -E 'test(/(^|::)tab_takes_a_whole_name_first$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-tui --locked --test app -E 'test(/(^|::)a_prefix_ranks_first_in_the_menu$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-tui --locked --test app -E 'test(/(^|::)no_loose_match_of_a_name$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test config_store -E 'test(/(^|::)a_layout_file_in_use$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test config_store -E 'test(/(^|::)a_bad_layout_file_at_start$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test config_store -E 'test(/(^|::)a_file_with_a_built_in_name$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test config_store -E 'test(/(^|::)an_unknown_field_of_a_layout_file$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test layout -E 'test(/(^|::)a_save_with_a_key_sets_the_entry_in_one_call$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test layout -E 'test(/(^|::)a_save_with_a_key_and_no_device_is_refused$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test config_store -E 'test(/(^|::)a_device_adds_an_entry$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test config_store -E 'test(/(^|::)a_device_replaces_an_entry$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test config_store -E 'test(/(^|::)an_entry_for_a_world_that_the_server_does_not_have$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test config_store -E 'test(/(^|::)a_change_to_the_layout_file_of_an_entry_changes_the_revision$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test config_store -E 'test(/(^|::)a_key_with_two_slashes$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test config_store -E 'test(/(^|::)an_entry_with_a_layout_that_does_not_exist$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test layout -E 'test(/(^|::)an_edit_of_the_built_in_layout_of_one_world$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test layout -E 'test(/(^|::)a_use_for_one_world$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test layout -E 'test(/(^|::)a_use_for_a_game$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test layout -E 'test(/(^|::)forget_the_layout_of_a_world$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test layout -E 'test(/(^|::)forget_of_an_entry_that_is_not_there_fails$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-server --locked --test store -E 'test(/(^|::)a_removal_of_a_missing_entry_is_refused_for_each_form_of_the_file$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test layout -E 'test(/(^|::)a_use_with_a_bad_world_id$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_reload -E 'test(/(^|::)each_kind_of_change_prints_once$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_reload -E 'test(/(^|::)a_comment_is_no_change$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_reload -E 'test(/(^|::)a_changed_script$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_reload -E 'test(/(^|::)a_script_and_a_field$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_reload -E 'test(/(^|::)a_connected_world_with_a_new_host_and_port$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_reload -E 'test(/(^|::)a_connected_world_with_a_new_port_and_a_new_line_break$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_reload -E 'test(/(^|::)a_disconnected_world_with_a_new_port$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_reload -E 'test(/(^|::)each_field_that_can_wait$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_reload -E 'test(/(^|::)a_world_that_waits_to_reconnect_with_a_new_port$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test world_reload -E 'test(/(^|::)a_connecting_world_with_a_new_port$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test config_store -E 'test(/(^|::)the_renames_come_back$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test config_store -E 'test(/(^|::)a_bad_id$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test config_store -E 'test(/(^|::)a_server_restart$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test config_store -E 'test(/(^|::)the_limit_of_one_save$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test config_store -E 'test(/(^|::)the_oldest_step_goes$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test layout -E 'test(/(^|::)rename_from_the_shell$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test layout -E 'test(/(^|::)a_rename_to_a_taken_name$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test layout -E 'test(/(^|::)describe_gives_each_block$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test layout -E 'test(/(^|::)describe_of_an_unknown_layout$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --locked --test layout -E 'test(/(^|::)the_data_source_of_a_table$/)'` (round 4)
 
 ## Dropped
 
@@ -1117,82 +1115,13 @@ None.
 
 ## Lens notes
 
-- verify: Each other read check of tasks 3.1 to 3.6 holds.
-- verify: The read check of guides/commands.md says that each block command takes the name of a block. The page shows it for block-hide, block-rename and block-size. The entry block-place takes a sentence that holds the block, as the registry does, so the check counts as held.
-- verify: The read check of other-clients/atlantis.md speaks of an imported world, but mu has no import from Atlantis. The page gives the form of the name and the command mu world add with a name, so the check counts as held.
-- verify: The ten MODIFIED blocks of this batch were compared with openspec/specs/client-layout/spec.md. Each one differs only by the rules of D3, and the code of these requirements changed only in error texts of D5.
-- verify: The sentence of `A bad sentence makes its layout bad` asks for a line number in each notice. An error about the whole plan (no editor, no output of the notices, more than 32 lines) names none, and the scenarios of the same requirement ask for none in those cases. The sentence is the same on main, so this is not a defect of the change.
-- verify: No test was found for the part `one more text while there is no current world` of `A layout can hold several editors`. No scenario names it, and crates/mu-tui/src/model/editors.rs holds the code. The text is the same on main.
-- verify: The guide requirement cannot reach MET under the rules of this review: the project forbids a test that reads a page, and a read check is no test of a scenario. The base spec has the same requirement, and the archived review of output-tables also has its matrix row as missing.
-- verify: The requirement "A place changes no table" says that a table of a name that no line places has no effect. A table of an unplaced `main` with `worlds` still makes the layout bad, as the scenario "The table of main with all worlds in a layout with no main" of the same delta asks. I read "no effect" as no effect on the lines, so the grade stays.
-- verify: The dim prefix of a shared pane is in the code at crates/mu-tui/src/window.rs line 204. No scenario asks for a test of it, and I found none that checks the style of the prefix.
-- verify: The read checks of tasks.md belong to batch 1, so this batch did not grade them.
-- verify: The scenario "A notice of the client" gives the output main a list of worlds, and crates/mu-config/src/layout/table.rs refuses that. The same GIVEN is in openspec/specs/client-layout/spec.md, so this change did not make the conflict.
-- verify: The four MODIFIED blocks of this batch differ from openspec/specs/client-layout/spec.md only by the word rules of D3.
-- verify: The deltas of both requirements differ from openspec/specs/client-model/spec.md by one word each (id to name), and the id of the layout stays, as rule 2 of D3 says.
-- verify: This batch read the code and the tests of its two requirements in crates/mu-model, and the new or changed assertions in mu-cli tests cli.rs, layout.rs, world_config.rs, world_rename.rs, in mu-model tests commands.rs and in mu-tui tests keymap.rs. It did not read the changed tests of crates/mu-server or crates/mu-cli/tests/server.rs. The read checks of tasks.md belong to batch 1.
-- verify: The MODIFIED block of this requirement differs from openspec/specs/client-overlay/spec.md in one word: `whose id is 50 characters long` is now `whose name is 50 characters long`. The diff touches no file under crates/mu-tui/src, so the behavior is the one of main.
-- verify: The Enforced path of I3 names only crates/mu-cli/src/world.rs, but the value names for the verbs under `mu layout` are in crates/mu-cli/src/layout_verb.rs. The invariant holds in both files, and its test reads the help of both groups of verbs, so this is no finding.
-- verify: This batch did not judge the read checks of tasks.md, which belong to batch 1, and did not compare every row of D5 with the code.
-- verify: The change edits no code and no test of the statusline. The delta changes two words, the world name in each requirement, and the rest equals the spec on main.
-- verify: No test asserts the default of statusline.right on its own. No scenario names it, and RIGHT_DEFAULT in crates/mu-config/src/label.rs holds it.
-- verify: The test no_connected_time_while_disconnected starts from a world with no connect event. The test a_disconnect_event_clears_the_connect_time in crates/mu-tui/tests/update.rs covers the clear after a connect.
-- verify: The changed tests of the whole diff were read for false tests, and the search for an old id text in the sources found only real ids, identifiers, comments and test strings. The grades of the other requirements belong to the other batches.
-- verify: No single test types `/world-switch be` and then presses Tab. Three tests together hold the scenario: the match of `be`, the Tab on a world value, and the Tab on a part of an argument.
-- verify: The delta of this requirement differs from the requirement of openspec/specs only in `block ids`, which becomes `block names`, as D3 states.
-- verify: This batch read the tests that the diff changes and searched the strings under crates/*/src for the word id. It did not compare each row of the table of D5 with the code. Batch 1 owns the read checks of the docs pages.
-- verify: The first sentence of each of the ten requirements was compared with openspec/specs/config-store/spec.md at the head. Each differs only by the rules of D3.
-- verify: The tests of a changed script rely on MU_SCRIPT_WATCH=off, which crates/mu-cli/tests/support/mod.rs sets for each test process, in place of the flag --script-watch off of the scenario.
-- verify: No test holds the sentence that a removed world keeps its positions, and no scenario names it. By a read, no code of a world removal reaches the presence, so the sentence holds.
-- verify: unlisted-edge: a client reports the old name while the rename has the world out of the engine. The record then holds no current world until the next report, as the requirement for an unknown current world states. The change does not touch this code.
-- verify: The read checks of tasks.md belong to batch 1, so this batch did not judge them.
-- verify: The MODIFIED block differs from the requirement in openspec/specs/entry-view/spec.md by one word only, `block ids` to `block names`, as rule 1 of D3 states. The code and the tests of the argument step did not change.
-- verify: The four MODIFIED blocks of event-journal differ from openspec/specs/event-journal/spec.md only by the rules of D3. The one line of the journal code that the change touches, crates/mu-core/src/journal/file.rs:1320, holds the text of D5.
-- verify: Batch 12 read only the tests of its four requirements, and the changed assertion in the_history_of_a_removed_world_is_refused. The other tests that the diff adds or changes prove the requirement of ids-and-names, which another batch grades. Batch 12 read no read check of tasks.md.
-- verify: I3 names only crates/mu-cli/src/world.rs as its Enforced path. The words of the layout verbs are in crates/mu-cli/src/layout_verb.rs and those of the import in crates/mu-cli/src/world_import.rs. The test of I3 reads the help of all of them, so nothing is unguarded.
-- verify: A search of the strings and of the help comments under crates/*/src at head found no text that says id for the name of a world, a block, a line rule or a script. The hits that remain are real ids, machine keys, identifiers and code comments.
-- verify: This batch did not judge the read checks of tasks.md, which belong to batch 1.
-- verify: The three MODIFIED blocks of this batch differ from openspec/specs/journal-backup/spec.md only by the rules of D3: `id` becomes `name` for a world, and the event id keeps its word.
-- verify: The tests that hold these scenarios are in files that the diff does not change. The only code of the change for this batch is the description of `world` in the two JSON schemas and one error text of crates/mu-core/src/journal/file.rs.
-- verify: The refusal of one world name with two keys is in crates/mu-core/src/journal/file.rs:1782. No scenario names it, and a search of the tests found none that reaches it. The change does not touch that code.
-- verify: The delta blocks of both requirements differ from openspec/specs/journal-migration/spec.md only by 'world id' to 'world name', as D3 and word-changes.txt state.
-- verify: The only changed line of the journal code is the error text at crates/mu-core/src/journal/file.rs:1320, which matches its row of D5. The code of the move and its tests are not in the diff.
-- verify: The creation time in the sentence of 'The server moves an older journal file to the current format' has no test of its own, and no scenario names it. The code keeps it: no migration writes the meta row created_ms.
-- verify: unlisted-edge: with `editor` on the first line, `/block-size editor max 5` changes that line and shows no notice, because `Layout::resize` lets `max` pass (crates/mu-config/src/layout/change.rs:431). The requirement can also be read as a rule for a size of the split alone. The code is older than this change.
-- verify: unlisted-edge: `/plan-edit editor spawns below main` shows the column and the word of the bad sentence, but not the number of the line, when the player names the line by its block. The sentence does not parse, so no new plan exists for the rule about the bad line. The code is older than this change.
-- verify: In the files that this batch read, the diff changes only texts. The texts of crates/mu-model/src/layouts.rs, crates/mu-model/src/commands.rs and crates/mu-config/src/layout/ agree with the table of D5.
-- verify: This is batch 16, so it did not read the documents of the read checks. Batch 1 reads them.
-- verify: The delta of this requirement changes one placeholder, `/output-set <id> show` to `/output-set <block> show`, by rule 3 of D3. crates/mu-tui/src/arrange.rs and its test file are not in the diff.
-- verify: No test undoes an accepted text of arrange-show. The code puts one entry on the undo list for each accepted text, and no scenario of this requirement asks for the undo.
-- verify: The six MODIFIED blocks of line-rules were compared with openspec/specs/line-rules/spec.md: they differ only by the word rules of D3.
-- verify: The texts of D5 that these requirements produce, in rules.rs, stream.rs, step.rs, resolve.rs and check.rs, match the table.
-- verify: The MODIFIED block of line-search differs from the requirement of openspec/specs only in one word, `id` to `name`, as D3 says. The diff touches neither the code nor the tests of this requirement.
-- verify: This batch graded one requirement. It also read the changed tests of the diff and found no false test in them. The read checks of tasks.md belong to batch 1.
-- verify: The three MODIFIED blocks differ from openspec/specs/lua-scripts/spec.md only by 'id' to 'name', as D3 states. The code that produces their behaviour did not change in this diff.
-- verify: Batch 20 read no read check of tasks.md and graded no other requirement, because the other batches do that.
-- verify: The change edits no code and no test of this requirement. The delta changes one word of the requirement, id to name, as D3 states.
-- verify: The read checks of tasks.md belong to batch 1, so this batch did not read the documents.
-- verify: The sentence that `mu world match --names` still prints the own name holds in the code: `NameFinder::line` does not filter `names`, only `NameFinder::event` does. No scenario states it, and a search of crates/mu-cli/tests found no test that gives the own name as the sender to `--names`.
-- verify: The change edits no code and no test of this requirement. Its delta differs from openspec/specs/player-names/spec.md only by `id` to `name` in the SHALL sentence, as D3 states.
-- verify: Both requirement blocks differ from openspec/specs/search-view/spec.md only by `the id of the world` to `the name of the world`, as rule 1 of D3 states. The change touches no file of the search view.
-- verify: The read checks of tasks.md are left to batch 1.
-- verify: Each of the three MODIFIED blocks differs from its requirement in openspec/specs/terminal-client/spec.md by one word, id to name, as D3 states. The scenarios are the same.
-- verify: The change touches no source file and no test that these three requirements rest on. The tests that the diff adds or changes belong to the requirement of ids-and-names, which another batch grades, so this batch did not review them.
-- verify: The read checks of tasks.md belong to batch 1, so this batch did not read them.
-- verify: This is batch 26: the read checks of tasks.md and the requirement of ids-and-names belong to other batches.
-- verify: I3 names crates/mu-cli/src/world.rs alone as its enforced path. The help texts of the layout verbs are in crates/mu-cli/src/layout_verb.rs and those of the import in crates/mu-cli/src/world_import.rs. Its test reads the help of all of them.
-- verify: The three MODIFIED blocks differ from openspec/specs/world-config/spec.md only by the word rules of D3, and the resolver logic behind them is outside the changed lines, except the error text at resolve.rs line 445.
-- verify: This batch checked the code against the D5 rows for resolve.rs and for the parts of world.rs that it read. The other rows of D5 belong to the requirement of ids-and-names in another batch.
-- verify: unlisted-edge: a remove of a connected world after a hand delete of its character file and then `mu config reload` is refused with `no configured world has this name`, although the engine keeps the session. The spec sentence names a remove only after a hand delete, and the archived design of world-add limits it to a world of the applied set. This change does not touch that behavior.
-- verify: The test remove_a_fake_world also passes without the check for a fake world, because delete_character refuses a world with no character file. The scenario still holds then, and the change does not touch the test.
-- verify: The nine blocks differ from openspec/specs/world-editing/spec.md only in the words that D3 allows, as word-changes.txt lists.
-- verify: The read checks of tasks.md belong to batch 1, so this batch did not read the documents.
-- verify: The four MODIFIED blocks differ from openspec/specs/world-import/spec.md only by the word rules of D3, and the change edits no test of the import.
-- verify: The two help texts of crates/mu-cli/src/world_import.rs, lines 52 and 56, hold the new words of the D5 table.
-- verify: The seven MODIFIED blocks of this batch differ from openspec/specs/world-rename/spec.md only by the word rules of D3.
-- verify: Batch 30 did not read the read checks of tasks.md, which belong to batch 1.
-- verify: Scope: this batch compared the code with D3 and D5 for its own four requirements. It read the tests that the diff changes, and left the other rows of D5 and the read checks to the other batches.
-- verify: crates/mu-cli/src/server.rs:466 turns `names.who.auto` off for a fake world. The type `tinymux` sets no `auto`, so each value of its `names` still reaches the fake world and the sentence holds. The change did not touch this code.
+- verify: R-23 is gone: line 87 of server-and-clients.mdx says that ListWorlds gives each world with its name, and that a client names a world by that name in each other call.
+- verify: R-24 is gone: design.md now has I3 for world.rs, I4 for layout_verb.rs and I5 for world_import.rs. Each path holds the help texts of its verbs, and the test the_help_of_the_world_and_layout_verbs reads each verb below mu world and mu layout.
+- verify: The cause of the PARTIAL grade of 'The tables of a layout are checked' is the closed row R-26, which is deferred. There is no new evidence, so no finding raises it again.
+- verify: The cause of the PARTIAL grade of 'The guide of the layouts describes the tables' is the closed row R-27, which is accepted. The guide and the missing test are as they were.
+- verify: The PARTIAL grade rests on the defect of the rows R-25 and R-29, which are deferred. The code at that place did not change, and there is no higher severity, so this envelope raises no finding for it again.
+- verify: For the deferred issue: `/block-size editor max 3` with `editor` on the first line also departs from the same sentence. `Layout::resize` lets `Size::Max` pass on the first line (crates/mu-config/src/layout/change.rs:431), so the plan changes and no notice shows. This is from a read of the code, and no run shows it. It does not change the grade, so it is no finding of this retry.
+- verify: The delta changes only `<id>` to `<block>` in this requirement, as D3 says. The rows R-23 and R-24 belong to no requirement of this batch, so batch 1 reads them.
 
 ## Ledger
 
@@ -1220,13 +1149,13 @@ None.
 | R-20 | 1 | 3 | suggestion | in-change |  | ["artifact",["proposal.md","Choices that the owner notices"],"The command reference and the guides show `<world>`, `<block>` and `<name>` in place of `<id>`."] | resolved | resolved in round 3 from fixed 8e5d3988ff9f6100c29d9102d8dd8893b8a98319 | 1 |  | severity? should-fix 0.85 | The proposal says that the command reference shows `<block>`. D5 makes the word of the argument `block name`, so the entry view shows `<block name>`, and the reference must agree with the registry. |
 | R-21 | 1 | 3 | suggestion | in-change |  | ["artifact",["design.md","D5: Each text of mu that says \\"id\\" for a name gets new words"],"The id of the world, `<game>/<character>` (6 places)"] | resolved | resolved in round 3 from fixed 8e5d3988ff9f6100c29d9102d8dd8893b8a98319 | 1 |  | severity? should-fix 0.67 | D5 counts six places of the help `The id of the world` in world.rs. The file has seven: lines 45, 52, 68, 84, 92, 100 and 112. |
 | R-22 | 1 | 3 | suggestion | in-change |  | ["artifact",["design.md","D7: The form of an id, for the later changes"],"A name holds no upper-case letter, so a text is never both a name and an id."] | resolved | resolved in round 3 from fixed 8e5d3988ff9f6100c29d9102d8dd8893b8a98319 | 1 |  |  | D7 bases "a text is never both a name and an id" on "a name holds no upper-case letter". The name of a line rule is one of the four names of D2, and the loader checks no character of it, so `[rules.Chan]` loads. |
-| R-23 | 3 | 3 | blocker | in-change | unmet-requirement | ["artifact",["tasks.md","3. Documentation"],"`docs/src/content/docs/architecture/server-and-clients.mdx`: a reader learns that a client names a world by its name."] | fixed | e6b4f38b724de64899297888d91017a74dd4f611 | 3 |  | severity? should-fix 0.67 | The page server-and-clients.mdx does not state that a client names a world by its name. Its one changed line says that RenameWorld gives a world a new name. No sentence says how a call or a client identifies a world, and the text of ListWorlds does not list the name. |
-| R-24 | 3 | 3 | blocker | in-change | wrong-behaviour | ["artifact",["design.md","Invariants"],"Enforced: `crates/mu-cli/src/world.rs`. Test: `the_help_of_the_world_and_layout_verbs`"] | fixed | e6b4f38b724de64899297888d91017a74dd4f611 | 3 |  |  | I3 covers the help of `mu world` and of `mu layout`, but its Enforced path is only crates/mu-cli/src/world.rs. The help texts and the value names of `mu layout` are in crates/mu-cli/src/layout_verb.rs. The code and the test hold the invariant, and only the path is incomplete. |
+| R-23 | 3 | 4 | blocker | in-change | unmet-requirement | ["artifact",["tasks.md","3. Documentation"],"`docs/src/content/docs/architecture/server-and-clients.mdx`: a reader learns that a client names a world by its name."] | resolved | resolved in round 4 from fixed e6b4f38b724de64899297888d91017a74dd4f611 | 3 |  | severity? should-fix 0.67 | The page server-and-clients.mdx does not state that a client names a world by its name. Its one changed line says that RenameWorld gives a world a new name. No sentence says how a call or a client identifies a world, and the text of ListWorlds does not list the name. |
+| R-24 | 3 | 4 | blocker | in-change | wrong-behaviour | ["artifact",["design.md","Invariants"],"Enforced: `crates/mu-cli/src/world.rs`. Test: `the_help_of_the_world_and_layout_verbs`"] | resolved | resolved in round 4 from fixed e6b4f38b724de64899297888d91017a74dd4f611 | 3 |  |  | I3 covers the help of `mu world` and of `mu layout`, but its Enforced path is only crates/mu-cli/src/world.rs. The help texts and the value names of `mu layout` are in crates/mu-cli/src/layout_verb.rs. The code and the test hold the invariant, and only the path is incomplete. |
 | R-25 | 3 | 3 | blocker | beyond-scope | unmet-requirement | ["path","crates/mu-config/src/layout/change.rs",477] | deferred | ticket: https://github.com/mu-portal/mu-portal/issues/910; reason: The owner decided on 2026-12-26: the defect is older than this change, which edits words only, so its own bug issue holds the fix of /block-size main fill on the block of the first line. |  | operator override | severity? should-fix 0.61 | `/block-size main fill` on the block of the first line shows no notice. `Layout::fill` has no check for the first line, so it gives back the same layout, and `change_layout` drops an equal layout with no message. The code is older than this change, but the MODIFIED requirement states the notice. |
 | R-26 | 3 | 3 | blocker | deviates-design | unmet-requirement | ["artifact",["specs/client-layout/spec.md","Requirement: The tables of a layout are checked"],"if a table holds a field other than `show`, `omit` and `worlds`"] | deferred | ticket: https://github.com/mu-portal/mu-portal/issues/911; reason: The owner decided on 2026-12-26: the sentence is stale on main too and the code is right, so a later change adds the field group to the sentence of The tables of a layout are checked. |  | operator override | scope? in-change 0.78; severity? should-fix 0.73 | The rewritten requirement says that a table with a field other than show, omit and worlds makes the layout bad. mu takes the field group in a table, and another requirement of the same capability asks for that. The base spec has the same stale sentence, and this change writes it again. |
-| R-27 | 3 | 3 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"The guide of the layouts describes the tables"] | accepted | ticket: none; reason: The owner decided on 2026-12-26: the guide holds each text that the requirement states, and the project forbids a test that reads a documentation page, so no test can cover the scenario The tables in the guide. Issue 911 names the scenario for a later change. |  | operator override |  | the requirement 'The guide of the layouts describes the tables' is PARTIAL: The guide holds all that the requirement states: `[outputs.<block>]`, `quiet`, the four lines of `default` and a table that shows `sent`. But the scenario "The tables in the guide" has no test and no post-merge row. The project forbids a test that reads a page, so no code fix raises this grade. The operator can accept the gap, or a change can remove the requirement from the specs. |
-| R-28 | 3 | 3 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"The tables of a layout are checked"] | deferred | ticket: https://github.com/mu-portal/mu-portal/issues/911; reason: The owner decided on 2026-12-26: the sentence is stale on main too and the code is right, so a later change adds the field group to the sentence of The tables of a layout are checked. |  | operator override |  | the requirement 'The tables of a layout are checked' is PARTIAL: The sentence is: "A layout SHALL be bad [...] if a table holds a field other than `show`, `omit` and `worlds`". The input `[outputs.side]` with `group = "player"` holds another field, and mu takes the layout. Each scenario holds and has a test. The code is right by the requirements about `group`, so the sentence of the spec is what is wrong. See ver-1. |
-| R-29 | 3 | 3 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"The block commands hide and resize a block"] | deferred | ticket: https://github.com/mu-portal/mu-portal/issues/910; reason: The owner decided on 2026-12-26: the defect is older than this change, which edits words only, so its own bug issue holds the fix of /block-size main fill on the block of the first line. |  | operator override |  | the requirement 'The block commands hide and resize a block' is PARTIAL: Each of the five scenarios holds and has a test. The sentence "For the block of the first line, it SHALL change nothing, and SHALL show a notice that names the blocks beside it that take a size." also covers the size `fill`, which the sentence before it names. With `/block-size main fill` on the layout `default`, the layout does not change, but no notice shows. No test runs that input. The code is older than this change, which edits only words. |
+| R-27 | 3 | 4 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"The guide of the layouts describes the tables"] | accepted | ticket: none; reason: The owner decided on 2026-12-26: the guide holds each text that the requirement states, and the project forbids a test that reads a documentation page, so no test can cover the scenario The tables in the guide. Issue 911 names the scenario for a later change. |  | operator override |  | the requirement 'The guide of the layouts describes the tables' is PARTIAL: The guide holds all that the requirement states: `[outputs.<block>]`, `quiet`, the four lines of `default` and a table that shows `sent`. But the scenario "The tables in the guide" has no test and no post-merge row. The project forbids a test that reads a page, so no code fix raises this grade. The operator can accept the gap, or a change can remove the requirement from the specs. |
+| R-28 | 3 | 4 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"The tables of a layout are checked"] | deferred | ticket: https://github.com/mu-portal/mu-portal/issues/911; reason: The owner decided on 2026-12-26: the sentence is stale on main too and the code is right, so a later change adds the field group to the sentence of The tables of a layout are checked. |  | operator override |  | the requirement 'The tables of a layout are checked' is PARTIAL: The sentence is: "A layout SHALL be bad [...] if a table holds a field other than `show`, `omit` and `worlds`". The input `[outputs.side]` with `group = "player"` holds another field, and mu takes the layout. Each scenario holds and has a test. The code is right by the requirements about `group`, so the sentence of the spec is what is wrong. See ver-1. |
+| R-29 | 3 | 4 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"The block commands hide and resize a block"] | deferred | ticket: https://github.com/mu-portal/mu-portal/issues/910; reason: The owner decided on 2026-12-26: the defect is older than this change, which edits words only, so its own bug issue holds the fix of /block-size main fill on the block of the first line. |  | operator override |  | the requirement 'The block commands hide and resize a block' is PARTIAL: Each of the five scenarios holds and has a test. The sentence "For the block of the first line, it SHALL change nothing, and SHALL show a notice that names the blocks beside it that take a size." also covers the size `fill`, which the sentence before it names. With `/block-size main fill` on the layout `default`, the layout does not change, but no notice shows. No test runs that input. The code is older than this change, which edits only words. |
 
 ## Reviewed files
 
@@ -1268,7 +1197,7 @@ None.
 | crates/mu-server/tests/host.rs | 22b55ca5710b1b7d547c54946fe913e51a0f6857 | sha256:08d14674228a6fcfee94e2752474dd0a7d2eacb2020e9af4945f18fded99e782 |
 | crates/mu-server/tests/store.rs | 4960066d5de94265916e5103830062ddc39e387e | sha256:f73eb7a798183340e5b204fa6915819a8af4ea58ac5d753f913dc65494e9cdaf |
 | crates/mu-tui/tests/keymap.rs | 280c073d26ee36ade3d71772d535e816dabe12ff | sha256:dfc57c2d2544662d3d5fd52ef084a429b9cdec7a7d7dd210b3873d33380db5c3 |
-| docs/src/content/docs/architecture/server-and-clients.mdx | 85270a129f9597cf146286ab274de68ab74f2db7 | sha256:f814cc062e88963d0040ea4f5c083032fdac3fb4cff3c1fc1e418a438500e26f |
+| docs/src/content/docs/architecture/server-and-clients.mdx | ae6323df22cdbec7a0a8a1f9769735e5ec4f48d4 | sha256:ca0a3c62e7b3950822b8299474b93fd27f98a749c98258056e8fdcdfa02f94a0 |
 | docs/src/content/docs/decisions/command-names.md | 35f4761648552727f8d3f2d5711f8842d43f23df | sha256:e20e3d436e95e47dc08b0c607b159889767b3c6926a4dcd1c552cc2d21b13775 |
 | docs/src/content/docs/decisions/concurrent-worlds.md | 8745475b30f509fd169f5f366d66b059bc61c8d1 | sha256:1fccb74fc727345470a65e0d0aa804fb59c0b0719d53a2d987aea4d478e39f5b |
 | docs/src/content/docs/decisions/configuration-ownership.md | aa31a4eed9bcb3c6670445a392b1c759d3af1fc1 | sha256:4058e80515253cdef84b4eb4308c1c3158bac806dfbaddb5c2b2f659c2d110ab |
@@ -1290,7 +1219,7 @@ None.
 | docs/src/content/docs/start/first-world.md | d47e8938b1d4bb2b8c48349b0877420e8ece2592 | sha256:26e2cc18c02582896b97b3b5e455853327176c6cf1892936f7b5ffe1374ec879 |
 | openspec/changes/id-and-name/.openspec.yaml | d995c08398f24d1dc11ad92011ddd58c2bb76d9b |  |
 | openspec/changes/id-and-name/clarify.md | 1c7b2155a49dbe44893c9d77ee17b30b4ed5ead1 |  |
-| openspec/changes/id-and-name/design.md | 7cfcbd523a1144399b2a738391cebbc9a5d7f00a |  |
+| openspec/changes/id-and-name/design.md | b4ebbda434d4aadbda44f04f196af87ee5e43b2d |  |
 | openspec/changes/id-and-name/explore.md | b9d79f8ba51c1a1b6aad33ff6e64199f7ceca1cd |  |
 | openspec/changes/id-and-name/proposal.md | 191d81b4b7577a1a030d921b58d2be7ccfe6b7f9 |  |
 | openspec/changes/id-and-name/specs/client-commands/spec.md | ecc811987e882cc317ad65dd4d946c748934d89c |  |
