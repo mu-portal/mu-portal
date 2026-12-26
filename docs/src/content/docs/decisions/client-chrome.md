@@ -7,7 +7,7 @@ sidebar:
 
 ## Decision
 
-The chrome is the part of the screen that is not text of a game. It holds the tabs, the rules between panes, the title rows, the statusline and the hint with no world. The [status column](/decisions/output-pane/) of each output and of the search view is a part of it too. Four rules decide how the client draws it.
+The chrome is the part of the screen that is not text of a game. It holds the tabs, the rules between panes, the pane tab rows, the statusline and the hint with no world. The [status column](/decisions/output-pane/) of each output and of the search view is a part of it too. Four rules decide how the client draws it.
 
 1. There is one built-in layout, `default`. It has the tabs on the first row and the output of the current world below them. The pose editor comes next, and the statusline is on the last row. Each other layout is a layout file.
 2. A rule of one cell lies at each boundary between two panes. A row of `─` lies between two parts of a split of rows. A column of `│` lies between two parts of a split of columns. Where rules meet, the client draws the joined box character, such as `┬` or `┼`. The client draws no frame on the outer edge of the screen.
@@ -31,7 +31,7 @@ Tests read the color and the attributes of each cell, so a change to the look fa
 ## Consequences
 
 - The default layout costs four more rows than a screen with no rules and no statusline. In a terminal of 24 rows, the output gets 18 rows.
-- A rule of rows is a drag handle, as a divider and a title row are. The rule under the mouse shows in the style `rule-active`, so the client asks the terminal for a report of each move of the mouse.
+- A rule of rows is a drag handle, as a divider and a pane tab row are. The rule under the mouse shows in the style `rule-active`, so the client asks the terminal for a report of each move of the mouse.
 - A terminal that does not set `COLORTERM` to `truecolor` or `24bit` gets the closest color of the 256-color table for each 24-bit color.
 - 256 colors are the least that the client supports. The built-in theme and the colors of the panes in arrange mode rely on that table. The client has no theme for a terminal with 16 colors or with none.
 - The lines of a game keep their own colors. The theme styles only the chrome.

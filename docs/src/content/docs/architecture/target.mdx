@@ -13,11 +13,11 @@ This page shows the planned state of mu-portal. Most of it is not built. Each pa
 
 In each view of the model, blue and gray mean built, green means planned and amber means proposed. The description of each planned or proposed part also starts with its state. The other pages of this section show only the built parts.
 
-A surface is one client of the person, such as the terminal client or one window of the Mac app.
+A surface is one window of an app, or one running terminal client. Each surface has a layout and a current world of its own, and it has no mode. The decision [Surfaces](/decisions/surfaces/) gives the model, and the [glossary](/glossary/#surface) gives the term.
 
 ## The overview
 
-This picture shows the whole target state on one page. Read it from left to right: the player, the surfaces, the client core, the ways to reach the server, the server and the games. In this picture, green means built, violet means planned and amber means proposed. Select the picture to open it at full size.
+This picture shows the whole target state on one page. Read it from left to right: the player, the clients, the client core, the ways to reach the server, the server and the games. In this picture, green means built, violet means planned and amber means proposed. Select the picture to open it at full size.
 
 <a href={overviewLight.src} class="dark:sl-hidden">
 	<img data-zoom-off src={overviewLight.src} alt="The target state of mu-portal: one server holds every game connection, and the terminal client, the Mac app, the iPad app, the iPhone app and the MCP server reach it through one shared client core." />
@@ -30,7 +30,7 @@ The views below come from the architecture model. They use other colors, and eac
 
 ## The context
 
-The server stays one process for one person, and it holds every game connection and all state. Read from this view which surfaces and which outside systems are new. The new surfaces are the Mac app, the iPad app, the iPhone app and the MCP server. The view leaves out the `mu` verbs. `mu pair`, `mu join` and `mu device` are built. An AI agent that the owner runs uses mu through the MCP server.
+The server stays one process for one person, and it holds every game connection and all state. Read from this view which clients and which outside systems are new. The new clients are the Mac app, the iPad app, the iPhone app and the MCP server. The MCP server is a client and not a surface, because it has no layout. The view leaves out the `mu` verbs. `mu pair`, `mu join` and `mu device` are built. An AI agent that the owner runs uses mu through the MCP server.
 
 <LikeC4View viewId="targetContext" />
 
@@ -46,7 +46,7 @@ The view shows four of the `mu` verbs. Each `mu` verb calls the API in the same 
 
 ## The client core
 
-The client core is the shared Rust code under every surface. Read the layers from this view: the wire, the transport, the connection, the screen rules and the binding. The binding, the transport for direct TLS and the tailnet transport are not built. The terminal client uses the screen rules, and the Apple apps call the binding from Swift. The MCP server and the `mu` verbs use the connection layer, and they do not use the screen rules.
+The client core is the shared Rust code under every client. Read the layers from this view: the wire, the transport, the connection, the screen rules and the binding. The binding, the transport for direct TLS and the tailnet transport are not built. The terminal client uses the screen rules, and the Apple apps call the binding from Swift. The MCP server and the `mu` verbs use the connection layer, and they do not use the screen rules.
 
 <LikeC4View viewId="targetClientCore" />
 
@@ -64,7 +64,7 @@ Read from this view which crate is new and which dependency it adds. The termina
 
 ## The reach
 
-A surface reaches the server in one of four ways: a Unix socket on the same machine, iroh, direct TLS, or a tailnet. The first two are built. Direct TLS comes next, and the tailnet comes after it. Read each way from a transport of the client core to its listener. A transport only carries bytes. The Unix socket needs no device key, and it gives its callers the scope `owner`. On every path from another machine, the device key is the proof, and the listener checks it. The caller and scope layer then checks each call. The decision [Device pairing](/decisions/pairing/) states the design, and the decision [iroh](/decisions/iroh/) tells why iroh came first.
+A client reaches the server in one of four ways: a Unix socket on the same machine, iroh, direct TLS, or a tailnet. The first two are built. Direct TLS comes next, and the tailnet comes after it. Read each way from a transport of the client core to its listener. A transport only carries bytes. The Unix socket needs no device key, and it gives its callers the scope `owner`. On every path from another machine, the device key is the proof, and the listener checks it. The caller and scope layer then checks each call. The decision [Device pairing](/decisions/pairing/) states the design, and the decision [iroh](/decisions/iroh/) tells why iroh came first.
 
 <LikeC4View viewId="targetReach" />
 

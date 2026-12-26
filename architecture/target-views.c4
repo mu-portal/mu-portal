@@ -10,7 +10,7 @@ views {
 
   view targetContext {
     title 'Target context'
-    description 'The player, the agent, the games, the outside systems, the surfaces and the server. The view leaves out the mu verbs. Blue and gray mean built. Green means planned. Amber means proposed.'
+    description 'The player, the agent, the games, the outside systems, the clients and the server. The view leaves out the mu verbs. Blue and gray mean built. Green means planned. Amber means proposed.'
     include player, agent, games, collector, apns, relay, tailnet
     include mu, mu.server
     include mu.terminal, mu.macApp, mu.ipadApp, mu.iphoneApp, mu.mcp
@@ -27,7 +27,7 @@ views {
 
   view targetClientCore of mu.core {
     title 'Target client core'
-    description 'The layers of the client core and the layer that each surface uses. A layer never calls the layer above it. The view shows two of the mu verbs, and each mu verb uses the connection layer. Blue means built. Green means planned. Amber means proposed.'
+    description 'The layers of the client core and the layer that each client uses. A layer never calls the layer above it. The view shows two of the mu verbs, and each mu verb uses the connection layer. Blue means built. Green means planned. Amber means proposed.'
     include mu.core, mu.core.*, mu.core.transport.*
     include mu.terminal, mu.macApp, mu.ipadApp, mu.iphoneApp, mu.mcp, mu.configVerb, mu.pairVerb
     autoLayout LeftRight
@@ -41,7 +41,7 @@ views {
 
   view targetReach {
     title 'Target reach'
-    description 'The four ways from the client core of a surface to the server. A transport only carries bytes. The listener checks the device key on every path from another machine. Then the caller and scope layer checks each call. Blue and gray mean built. Green means planned.'
+    description 'The four ways from the client core of a client to the server. A transport only carries bytes. The listener checks the device key on every path from another machine. Then the caller and scope layer checks each call. Blue and gray mean built. Green means planned.'
     include mu.core, mu.core.transport, mu.core.transport.*
     include relay, tailnet
     include mu.server, mu.server.listeners, mu.server.listeners.*, mu.server.scope, mu.server.pairing, mu.server.api
@@ -55,7 +55,7 @@ views {
     mu.server.journal -> mu.server.api 'feeds the event stream'
     parallel {
       mu.macApp <- mu.server.api 'the page, for the pages thread'
-      mu.ipadApp <- mu.server.api 'the page, for the second screen'
+      mu.ipadApp <- mu.server.api 'the page, for the pages pane'
     }
     mu.macApp -> mu.server.api 'reports its read position'
     mu.server.api -> mu.server.presence 'stores the read position'

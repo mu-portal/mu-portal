@@ -8,9 +8,13 @@ context: |
   allowlist in `crates/mu-cli/tests/workspace_boundary.rs` is the source of
   the crate dependency rules.
 
-  Direction: one server serves several surfaces. A surface is one client of
-  the person, such as the terminal client. The crate `mu-model` holds the
-  screen rules that the surfaces share, with no terminal. A native Mac app
+  Direction: one server serves several surfaces. A surface is one window of
+  an app or one running terminal client. It has a layout and a current world
+  of its own, and it has no mode. The page
+  `docs/src/content/docs/decisions/surfaces.md` holds the model, and the
+  glossary holds each term. The crate `mu-model` holds the
+  screen rules of the client core, which the surfaces share, with no
+  terminal. A native Mac app
   is planned, not built. The page
   `docs/src/content/docs/architecture/target.mdx` shows the target
   architecture and the state of each part.

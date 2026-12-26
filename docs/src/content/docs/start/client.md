@@ -18,7 +18,7 @@ This page lists the keys of `mu client` that you need on the first day, and tell
 | Alt+S | Gives the scroll keys, such as PageUp and Alt+Home, to the next output pane |
 | Alt+Right, Alt+Down | Switches to the next world |
 | Alt+Left, Alt+Up | Switches to the world before |
-| Alt+1 to Alt+9 | Switches to that world of the top row |
+| Alt+1 to Alt+9 | Switches to that world of the world tab row |
 | Up, Down, Ctrl+P, Ctrl+N | Walks through the texts that you sent to the current world. In a pose of more than one line, the key first moves the cursor to the first or the last line |
 | Ctrl+R | Searches the texts that you sent to the current world, for the words that you type, in their order. Enter puts the selected text in the pose editor |
 | Ctrl+F | Searches the lines of the current world in the journal, also the lines of an earlier day, for the words that you type, in their order. Enter shows the selected line among the lines around it |
