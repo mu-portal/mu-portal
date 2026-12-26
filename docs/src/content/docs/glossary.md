@@ -193,7 +193,7 @@ A touch point is one cell of a pane that a click runs in arrange mode, while a b
 
 ## editor
 
-An editor is the [block](#block) `editor`: the place where you type. A layout holds one to four editors, and the [focus](#focus) is in one of them. A text that you send goes to the [current world](#current-world). `editor-send` sends the text, and `editor-next` gives the focus to the next editor. The guide [Layouts](/guides/layouts/#several-editors) describes several editors.
+An editor is the [block](#block) `editor`: the place where you type. A layout can hold up to four editors, and the [focus](#focus) is in one of them. A text that you send goes to the [current world](#current-world). `editor-send` sends the text, and `editor-next` gives the focus to the next editor. The guide [Layouts](/guides/layouts/#several-editors) describes several editors.
 
 - Not: the [echo line](#echo-line), which shows each text that you sent.
 - Do not say: "prompt" for the editor, "composer".
@@ -263,7 +263,7 @@ A system line is a line about a [world](#world), such as a connect or a disconne
 
 ## alert bar
 
-The alert bar is one row over the first row of the lines of the pane of the world. It shows a warning for 10 seconds, and an error until you dismiss it with Esc. The guide [The client configuration](/guides/client/#notices) gives the rules.
+The alert bar is one row over the first row of the lines of the pane of the world. It shows a warning for 10 seconds. It shows an error until you dismiss it with Esc, or until a newer warning or error of that world replaces it. The guide [The client configuration](/guides/client/#notices) gives the rules.
 
 - Not: the [statusline](#statusline), which shows facts about the current world.
 
