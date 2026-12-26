@@ -82,6 +82,14 @@ describe('the built site', () => {
 		assert.match(picture[0], / alt="[^"]+"/);
 	});
 
+	test('each still of the home page opens large', async () => {
+		const html = await page('index.html');
+		assert.match(html, /<starlight-image-zoom[ >]/, 'the home page lacks the part that opens a picture large');
+		const stills = html.match(/<figure class="site-shot"[^>]*>.*?<\/figure>/gs);
+		assert.ok(stills, 'no still on the home page');
+		for (const still of stills) assert.match(still, /<starlight-image-zoom-zoomable[^>]*>\s*<img /, 'a still that does not open large');
+	});
+
 	test('each recording of the home page and of the tour is built', async () => {
 		for (const name of ['index.html', 'tour/index.html']) {
 			const videos = (await page(name)).match(/<video [^>]*>.*?<\/video>/gs);
