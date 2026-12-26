@@ -10,7 +10,7 @@ views {
 
   view targetContext {
     title 'Target context'
-    description 'The player, the agent, the games, the outside systems, the surfaces and the server. The view leaves out the mu verbs. Blue and gray mean built. Green means planned. Amber means proposed.'
+    description 'The player, the agent, the games, the outside systems, the clients and the server. The view leaves out the mu verbs. Blue and gray mean built. Green means planned. Amber means proposed.'
     include player, agent, games, collector, apns, relay, tailnet
     include mu, mu.server
     include mu.terminal, mu.macApp, mu.ipadApp, mu.iphoneApp, mu.mcp
@@ -41,7 +41,7 @@ views {
 
   view targetReach {
     title 'Target reach'
-    description 'The four ways from the client core of a surface to the server. A transport only carries bytes. The listener checks the device key on every path from another machine. Then the caller and scope layer checks each call. Blue and gray mean built. Green means planned.'
+    description 'The four ways from the client core of a client to the server. A transport only carries bytes. The listener checks the device key on every path from another machine. Then the caller and scope layer checks each call. Blue and gray mean built. Green means planned.'
     include mu.core, mu.core.transport, mu.core.transport.*
     include relay, tailnet
     include mu.server, mu.server.listeners, mu.server.listeners.*, mu.server.scope, mu.server.pairing, mu.server.api

@@ -15,10 +15,10 @@ Some entries end with two more lines. "Not" names the terms that are easy to mix
 | [character](#character) | Your login on one game | A game |
 | [world](#world) | One character on one game | The server of `mu` |
 | [world type](#world-type) | The kind of server software of a game | A game |
-| [line](#line) | One line of text | A world, and one or more streams |
+| [line](#line) | One line of text | One or more streams, and a world, except a notice about no world |
 | [prompt](#prompt) | An unfinished last line of a game | A world |
 | [stream](#stream) | A named set of lines | A world |
-| [line rule](#line-rule) | A pattern that sends a line to streams | A world type, a game or a character |
+| [line rule](#line-rule) | A pattern that sends a line to streams | `global.toml`, a world type, a game or a character |
 | [notice](#notice) | A line from the client about the client | The stream `notices` |
 | [system line](#system-line) | A line about a world | A world |
 | [echo line](#echo-line) | The row that shows a text that you sent | The stream `sent` |
@@ -33,7 +33,7 @@ Some entries end with two more lines. "Not" names the terms that are easy to mix
 | [host](#host) | The machine of the server | |
 | [device](#device) | A machine, or an account on a machine | |
 | [client](#client) | A program that shows your worlds and sends your text | A device |
-| [surface](#surface) | One running client, with its layout and its current world | A device |
+| [surface](#surface) | One window of an app, or one running terminal client | A device |
 | [client layer](#client-layer) | A file of settings for some clients | The configuration of the server |
 
 ## The parts of the screen
@@ -44,7 +44,7 @@ This table shows how the terms for the screen relate. Each term has an entry bel
 |---|---|---|
 | [pane](#pane) | A rectangle | The screen |
 | [block](#block) | What shows in a pane | A pane |
-| [stack](#stack) | Two or more blocks | One pane |
+| [stack](#stack) | Two or more outputs | One pane |
 | [output](#output) | A block | A pane |
 | [editor](#editor) | A block | A pane |
 | [statusline](#statusline) | A block | A pane |
@@ -85,18 +85,18 @@ A world type is the kind of server software of a [game](#game), such as `tinymux
 
 ## line
 
-A line is one line of text in an [output](#output). A game sends it, you send it, or `mu` writes it. A line belongs to one [world](#world) and is in one or more [streams](#stream). A long line takes several rows of a [pane](#pane), and it stays one line.
+A line is one line of text in an [output](#output). A game sends it, you send it, or `mu` writes it. A line belongs to one [world](#world) and is in one or more [streams](#stream). Only a [notice](#notice) can be about no world. A long line takes several rows of a [pane](#pane), and it stays one line. The page [First run](/start/first-run/) shows the lines on the screen.
 
 - Not: a row. A row is one row of cells of the screen.
 - Not: a line of a [plan](#plan), which is a sentence that places a block.
 
 ## prompt
 
-A prompt is an unfinished last line of a [game](#game). It shows as the last line of each output that shows the stream `main` of its world. A prompt is always in the stream `main`, and no [line rule](#line-rule) moves it.
+A prompt is an unfinished last line of a [game](#game). It shows as the last line of each output that shows the stream `main` of its world. An output of a set of worlds shows no prompt. A prompt is always in the stream `main`, and no [line rule](#line-rule) moves it. The guide [Layouts](/guides/layouts/#several-outputs) gives the rules.
 
 ## current world
 
-The current world is the world in play: the world whose name is in square brackets in the [world tab row](#world-tab-row). The outputs of the layout show its lines, unless an output shows a set of worlds. A text that you send goes to the current world. If you name no world in a command that takes one, such as `world-connect`, the command acts on the current world. `world-next`, `world-prev` and `world-switch` change the current world. Each [surface](#surface) has its own current world. The page [First run](/start/first-run/) shows the screen.
+The current world is the world in play. The [world tab row](#world-tab-row) shows its name in square brackets, and a layout with no world tab row has a current world too. The outputs of the layout show its lines, unless an output shows a set of worlds. A text that you send goes to the current world. If you name no world in a command that takes one, such as `world-connect`, the command acts on the current world. `world-next`, `world-prev` and `world-switch` change the current world. Each [surface](#surface) has its own current world. The page [First run](/start/first-run/) shows the screen.
 
 - Not: the [focus](#focus), which is the place where the keys go.
 - Do not say: "the world in focus", "the active world".
@@ -110,7 +110,7 @@ The focus is the place where the keys go: an editor of the layout, a modal or ar
 
 ## block
 
-A block is one part of the screen: `tabs`, `output`, `editor` or `statusline`. Each block has an id, such as `main` for the first output. `block-place`, `block-hide` and `block-size` change the blocks of the layout on the screen, and `block-rename` changes the id of one. The guide [Layouts](/guides/layouts/#the-blocks) lists the blocks.
+A block is one part of the screen: `tabs`, `output`, `editor` or `statusline`. Each block has an id, such as `main` for an output with no name of its own. `block-place`, `block-hide` and `block-size` change the blocks of the layout on the screen, and `block-rename` changes the id of one. The guide [Layouts](/guides/layouts/#the-blocks) lists the blocks.
 
 - Not: a [pane](#pane), which is the place where a block shows. A hidden block has no pane.
 - Do not say: "panel", "widget" for a block.
@@ -122,16 +122,20 @@ A pane is a rectangle of the screen that holds one block, or a [stack](#stack) o
 - Not: a [block](#block), which is what shows in a pane. Not a [modal](#modal), which is no part of the layout.
 - Do not say: "panel", "window" for a pane.
 
+## pane of the world
+
+The pane of the world is the pane that the [scroll keys](#scroll-keys) move by default, that the [alert bar](#alert-bar) covers, and that returns to the bottom after you send a line. In a layout with `main`, it is the pane of `main`. The guide [Layouts](/guides/layouts/#a-second-screen) names it for a layout with no `main`.
+
 ## stack
 
-A stack is two or more blocks that share one pane, as the sentence `output as channels with notices` makes. The [pane tab row](#pane-tab-row) shows a [pane tab](#pane-tab) for each block, and one block of the stack shows at a time. `pane-next` and a click on a tab of the stack change the block that shows. The guide [Layouts](/guides/layouts/#several-outputs) shows a stack.
+A stack is two or more outputs that share one pane, as the sentence `output as channels with notices` makes. Only outputs stack. The [pane tab row](#pane-tab-row) shows a [pane tab](#pane-tab) for each output, and one output of the stack shows at a time. `pane-next` and a click on a tab of the stack change the block that shows. The guide [Layouts](/guides/layouts/#several-outputs) shows a stack.
 
-- Not: a [group](#group), which puts the lines of one output in pane tabs.
+- Not: a [group](#group), which puts the lines of one output in pane tabs. Not a pile of any blocks: an editor does not stack.
 - Do not say: "tab group".
 
 ## tab
 
-A tab is one name in a row of names, where square brackets mark the name that is in use. There are two kinds. A [world tab](#world-tab) names a world, and a [pane tab](#pane-tab) names a thing that a pane can show. The commands `tab-next` and `tab-send` act on the pane tabs of a group. If the kind is not clear from the text, write "world tab" or "pane tab".
+A tab is one name in a row of names, where square brackets mark the name that is in use. There are two kinds. A [world tab](#world-tab) names a world, and a [pane tab](#pane-tab) names a thing that a pane can show. The commands `tab-next` and `tab-send` act on the pane tabs of a group. If the kind is not clear from the text, write "world tab" or "pane tab". The guide [Layouts](/guides/layouts/#tabs-of-a-group) describes the pane tabs, and the page [First run](/start/first-run/) shows the world tabs.
 
 - Not: a [pane](#pane) or a [block](#block). A tab is only a name that brings something to the screen.
 - Do not say: "title", "header".
@@ -187,7 +191,7 @@ The status column is the first column of an [output](#output) and of the lines o
 
 ## source bar
 
-The source bar is the sign `▎` in the [status column](#status-column). It marks each row of a line that the game did not send: a system line, a notice, or a line that you or mu sent to the game. A line that a script of the server adds has no source bar, because it shows like a line of the game.
+The source bar is the sign `▎` in the [status column](#status-column). It marks each row of a line that the game did not send: a system line, a notice, or a line that you or mu sent to the game. A line that a script of the server adds has no source bar, because it shows like a line of the game. The guide [The client configuration](/guides/client/#the-status-column) describes it.
 
 - Not: the [unseen mark](#unseen-mark), which is on a world tab and not on a line.
 
@@ -227,7 +231,7 @@ A group is the field `group` of an [output](#output). It puts the lines of the o
 
 ## modal
 
-A modal is a box that the client draws over its panes, such as the help, the list of commands or the search view. While a modal is open, the keys of `[keys]` do not apply, and the table `[keys.modal]` binds its keys. The guide [The client configuration](/guides/client/#the-keys-table) describes the tables.
+A modal is a box that the client draws over its panes, such as the help, the list of commands or the search view. While a modal is open, the keys of `[keys]` do not apply, and the table `[keys.modal]` binds its keys. The completion menu is a modal too, and the table `[keys.completion]` binds its keys. The guide [The client configuration](/guides/client/#the-keys-table) describes the tables.
 
 - Not: a [pane](#pane). A modal is not part of the layout.
 - Do not say: "dialog", "popup".
@@ -258,7 +262,7 @@ A layout is a [plan](#plan) with its quiet streams and the tables of its outputs
 
 ## output
 
-An output is a [block](#block) that shows the lines of one or more [streams](#stream). The first output has the id `main`. `output-set` sets the streams that an output shows or leaves out. It also sets the worlds whose lines the output shows in one pane, and the group that gives it [tabs](#tab). The guide [Layouts](/guides/layouts/#several-outputs) describes the outputs.
+An output is a [block](#block) that shows the lines of one or more [streams](#stream). An output with no name of its own has the id `main`, and a layout can leave it out. `output-set` sets the streams that an output shows or leaves out. It also sets the worlds whose lines the output shows in one pane, and the group that gives it [tabs](#tab). The guide [Layouts](/guides/layouts/#several-outputs) describes the outputs.
 
 - Not: a [pane](#pane), which is the place of an output. Not a [stream](#stream), which is what an output shows.
 - Do not say: "window", "buffer" for an output.
@@ -272,7 +276,7 @@ A stream is a named set of lines. The lines of a world are in the stream `main`,
 
 ## line rule
 
-A line rule is a pattern that sends a line of a game to one or more [streams](#stream). A line that no rule sends elsewhere is in the stream `main`. A [world type](#world-type), a game and a character can each hold line rules. The guide [The configuration files](/guides/configuration/#line-rules) describes them.
+A line rule is a pattern that sends a line of a game to one or more [streams](#stream). A line that no rule sends elsewhere is in the stream `main`. The file `global.toml`, a [world type](#world-type), a game and a character can each hold line rules. The guide [The configuration files](/guides/configuration/#line-rules) describes them.
 
 - Do not say: "trigger", "stream rule".
 
@@ -295,7 +299,7 @@ A system line is a line about a [world](#world), such as a connect or a disconne
 
 ## alert bar
 
-The alert bar is one row over the first row of the lines of the pane of the world. It shows a warning for 10 seconds. It shows an error until you dismiss it with Esc, or until a newer warning or error of that world replaces it. The guide [The client configuration](/guides/client/#notices) gives the rules.
+The alert bar is one row over the first row of the lines of the [pane of the world](#pane-of-the-world). It shows a warning for 10 seconds. It shows an error until you dismiss it with Esc, or until a newer warning or error of that world replaces it. The guide [The client configuration](/guides/client/#notices) gives the rules.
 
 - Not: the [statusline](#statusline), which shows facts about the current world.
 
@@ -307,15 +311,16 @@ The echo line is the row that shows each text that you send, after `> `. It is i
 
 ## event
 
-An event is one thing that happened in a [world](#world): a line from the game, a text that you sent, or a change of state such as a connect. Each event has a number, a time and its streams. The server writes each event to the [journal](#journal).
+An event is one thing that happened in a [world](#world): a line from the game, a text that you sent, or a change of state such as a connect. Each event has a number, a time and its streams. The server writes each event to the [journal](#journal). The decision [Structured journal](/decisions/structured-journal/) describes the events.
 
 - Not: a key press or a mouse action in the client.
 
 ## journal
 
-The journal is the file where the [server](#server) records each [event](#event) of each world. The lines that a client shows, the history of your texts and the search all come from it. The guide [The server process](/guides/server/#the-journal) tells where the file is, and the guide [Back up the journal](/guides/journal-backup/) tells how to copy and restore it.
+The journal is the file where the [server](#server) records each [event](#event) of each world. The lines of the worlds that a client shows, the history of your texts and the search all come from it. The guide [The server process](/guides/server/#the-journal) tells where the file is, and the guide [Back up the journal](/guides/journal-backup/) tells how to copy and restore it.
 
-- Do not say: "log file" for the journal. `mu` writes no log file, and the log of a world is its lines in the journal.
+- Do not say: "log file" for the journal. `mu` writes no log file of a world, and the log of a world is its lines in the journal.
+- Not: the log of the server, which is the file `server.log` with the output of the server process.
 
 ## history
 
@@ -344,7 +349,7 @@ An entry is one thing that the client can do, such as `world-next`. Its name is 
 
 ## command
 
-A command is a line that starts with `/` and the name of an [entry](#entry), such as `/world-switch beta/bryn`. You type it in an [editor](#editor), and the client runs the entry and sends nothing to the game. A line that starts with `//` goes to the game with one `/`.
+A command is a line that starts with `/` and the name of an [entry](#entry), such as `/world-switch beta/bryn`. You type it in an [editor](#editor), and the client runs the entry. The line itself does not go to the game. A line that starts with `//` goes to the game with one `/`. The page [The client commands](/guides/commands/) lists the commands.
 
 - Not: a command of the game, such as `look`. A text with no `/` at its start goes to the game.
 - Not: a subcommand of `mu` in the shell, such as `mu world list`.
@@ -355,7 +360,7 @@ A key context is the state of the client in which a table of keys applies, such 
 
 ## key sequence
 
-A key sequence is two or more keys that you press one after the other to run one [entry](#entry). The default sequences start with Ctrl+G, and the tables write that first key as `leader`, as in `leader w n`. The guide [The client configuration](/guides/client/#key-sequences) describes them.
+A key sequence is two to four keys that you press one after the other to run one [entry](#entry). The default sequences start with Ctrl+G, and the tables write that first key as `leader`, as in `leader w n`. The guide [The client configuration](/guides/client/#key-sequences) describes them.
 
 ## secret reference
 
@@ -369,7 +374,7 @@ The server is the process that `mu server` runs. It holds the connection to each
 
 ## host
 
-The host is the machine that the [server](#server) runs on. Only the host can add a [device](#device) or remove one. A client on the host needs no [pairing](#pairing).
+The host is the machine that the [server](#server) runs on. Only the host can add a [device](#device) or remove one. A client on the host needs no [pairing](#pairing). The guide [Devices on other machines](/guides/devices/) describes the host and the devices.
 
 - Not: the field `host` of a game file, which is the address of the game.
 
@@ -377,7 +382,7 @@ The host is the machine that the [server](#server) runs on. Only the host can ad
 
 A client is a program that shows your worlds and sends your text through the [server](#server). The terminal client, which `mu client` starts, is the only one today. A client holds no configuration file and no log of its own: it gets both from the server. The page [The client](/start/client/) shows the terminal client.
 
-- Not: a [device](#device), which is the machine. Not a [surface](#surface), which is one running client.
+- Not: a [device](#device), which is the machine. Not a [surface](#surface), which is one window or one running terminal client. A client with no layout, such as a verb of `mu`, is no surface.
 
 ## surface
 
@@ -394,7 +399,7 @@ A client layer is a file in the directory `clients/` of the configuration of the
 
 ## device
 
-A device is a machine, or an account on a machine, that a client runs on. It has a device name, which picks its client layer. A device on another machine than the server must have a [pairing](#pairing) with the server before it can connect. `mu device list` shows the paired devices and the clients on the host. `mu device revoke` removes a paired device, and `mu device forget` removes the record of a client on the host. The guide [Devices on other machines](/guides/devices/) describes them.
+A device is a machine, or an account on a machine, that a client runs on. It has a device name, which picks its client layer. On the host, each device name counts as one device, so two clients with two device names show as two devices. A device on another machine than the server must have a [pairing](#pairing) with the server before it can connect. `mu device list` shows the paired devices and the clients on the host. `mu device revoke` removes a paired device, and `mu device forget` removes the record of a client on the host. The guide [Devices on other machines](/guides/devices/) describes them.
 
 - Not: a [client](#client), which is the program. Not a [surface](#surface): one device can run several surfaces.
 - Not: the [host](#host), which is the machine of the server. The host is a device too when a client runs on it.
@@ -440,10 +445,14 @@ Each of these words has a second meaning somewhere in `mu` or on this site. Wher
 
 | Word | First meaning | Second meaning | Longer form |
 |---|---|---|---|
-| layer | A [client layer](#client-layer) | A file that gives a world its settings | "client layer", "the layers of a world" |
+| command | A [command](#command) of the client | A command of the game, such as `look`, and a subcommand of `mu` | "client command", "command of the game" |
+| entry | An [entry](#entry) of the client | One line of a table of the configuration, and one text of the history | "entry of the table", "text of the history" |
+| focus | The [focus](#focus) of the keys | The focus of the terminal window, which the field `terminal-focus` of the table `[seen]` names | "the focus of the terminal" |
+| layer | A [client layer](#client-layer) | A file that gives a world its settings, and a layer of the code of a client, from the wire to the screen | "client layer", "the layers of a world", "layer of the client core" |
+| log | The lines of a world in the [journal](#journal) | The log of the server, which is the file `server.log` | "log of the world", "log of the server" |
 | leader | The first key of a [key sequence](#key-sequence) | The sign at the start of a notice or of a system line, which the theme sets | "leader key", "the leader of a notice" |
 | line | A [line](#line) of text | A sentence of a [plan](#plan) | "line of the plan" |
-| mark | A [mark](#mark) of arrange mode | The [unseen mark](#unseen-mark), and the marked lines of the search view | "unseen mark", "marked line" |
+| mark | A [mark](#mark) of arrange mode | The [unseen mark](#unseen-mark), the other signs around the label of a world tab, and the marked lines of the search view | "unseen mark", "marked line" |
 | rule | A [line rule](#line-rule) | A line that the client draws between two panes | "line rule", "rule between two panes" |
 | tab | A [world tab](#world-tab) | A [pane tab](#pane-tab) | "world tab", "pane tab" |
 | verb | The second part of the name of an [entry](#entry) | A subcommand of `mu` in the shell, such as `mu client` | "verb of `mu`" |

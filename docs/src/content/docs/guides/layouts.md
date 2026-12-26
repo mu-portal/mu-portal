@@ -212,7 +212,7 @@ The pane of `comms` shows each channel except `chan-ooc`. The lines of `chan-ooc
 
 ### An output of a set of worlds
 
-An output with `worlds` shows its streams for each world that one of its patterns matches, in one pane. The pane keeps its lines when another world becomes the current world. `worlds = ["*"]` matches every world. This example shows the channels of the two characters `alpha/aria` and `beta/bryn` in one pane, and the channels of each other world in no pane:
+An output with `worlds` shows its streams for each world that one of its patterns matches, in one pane. The pane keeps its lines when another world becomes the current world. `worlds = ["*"]` matches every world. This example shows the channels of the two worlds `alpha/aria` and `beta/bryn` in one pane, and the channels of each other world in no pane:
 
 ```toml
 # clients/layouts/two.toml
@@ -227,7 +227,7 @@ show = ["chan-*"]
 worlds = ["alpha/aria", "beta/bryn"]
 ```
 
-To show every character of the game `alpha` and the character `beta/bryn`, write `worlds = ["alpha/*", "beta/bryn"]`.
+To show every world of the game `alpha` and the world `beta/bryn`, write `worlds = ["alpha/*", "beta/bryn"]`.
 
 While the pane shows its newest line, its lines can count as seen, also those of a world that is not the current world. The page [The client configuration](/guides/client/#when-a-line-counts-as-seen) gives the rules. A line that counts as seen gives no `*` to the tab of its world. It also gives none on your other clients, unless this device has the scope `read`.
 

@@ -540,7 +540,7 @@ Enter sends the quote, and the view closes. If the client does not take the quot
 
 ### During a send
 
-The lines go as plain text, in the order of the journal, each one time. The client sends the first text. It sends each next text after the server took the text before it and the wait passed. While the send runs, the world tab row shows `(sending 2/5)` after the world. The first number is the text that is with the server or goes next, and the second number is the count of the texts.
+A quote goes as a paced send: the client sends several texts to one world, one after the other. The lines go as plain text, in the order of the journal, each one time. The client sends the first text. It sends each next text after the server took the text before it and the wait passed. While the send runs, the world tab row shows `(sending 2/5)` after the world. The first number is the text that is with the server or goes next, and the second number is the count of the texts.
 
 A world has one send of this kind at a time. A line that you type for that world during the send waits for its end, and the world tab row counts it, as in `[alpha/aria] (sending 2/5) (1 waiting)`. When the send ends, the lines that you typed go in the order of their typing. A line for another world goes at once, and a command runs at once. The texts of a quote do not go into the history of the world, and a text that starts with `/` does not run as a command.
 
@@ -693,7 +693,7 @@ The built-in theme sets a background color on three kinds of row only: the world
 | `arrange-row` | `fg = "#9da5b4"` |
 | `arrange-key` | `fg = "#e5c07b"` |
 
-A tab row and the statusline are the lowest layer. Each name, notice, badge and touch point in such a row draws on top and changes only the fields that its part sets. So the background of the row shows behind a name that sets no `bg`. If a name sets `bg = "default"`, the background of the terminal shows there. This layer gives the world tab row another background, and it removes the line under each pane tab row:
+The world tab row, each pane tab row and the statusline are the lowest layer. Each name, notice, badge and touch point in such a row draws on top and changes only the fields that its part sets. So the background of the row shows behind a name that sets no `bg`. If a name sets `bg = "default"`, the background of the terminal shows there. This layer gives the world tab row another background, and it removes the line under each pane tab row:
 
 ```toml
 # clients/global.toml

@@ -17,7 +17,7 @@ A surface is one window of an app, or one running terminal client. Each surface 
 
 ## The overview
 
-This picture shows the whole target state on one page. Read it from left to right: the player, the surfaces, the client core, the ways to reach the server, the server and the games. In this picture, green means built, violet means planned and amber means proposed. Select the picture to open it at full size.
+This picture shows the whole target state on one page. Read it from left to right: the player, the clients, the client core, the ways to reach the server, the server and the games. In this picture, green means built, violet means planned and amber means proposed. Select the picture to open it at full size.
 
 <a href={overviewLight.src} class="dark:sl-hidden">
 	<img data-zoom-off src={overviewLight.src} alt="The target state of mu-portal: one server holds every game connection, and the terminal client, the Mac app, the iPad app, the iPhone app and the MCP server reach it through one shared client core." />
@@ -64,7 +64,7 @@ Read from this view which crate is new and which dependency it adds. The termina
 
 ## The reach
 
-A surface reaches the server in one of four ways: a Unix socket on the same machine, iroh, direct TLS, or a tailnet. The first two are built. Direct TLS comes next, and the tailnet comes after it. Read each way from a transport of the client core to its listener. A transport only carries bytes. The Unix socket needs no device key, and it gives its callers the scope `owner`. On every path from another machine, the device key is the proof, and the listener checks it. The caller and scope layer then checks each call. The decision [Device pairing](/decisions/pairing/) states the design, and the decision [iroh](/decisions/iroh/) tells why iroh came first.
+A client reaches the server in one of four ways: a Unix socket on the same machine, iroh, direct TLS, or a tailnet. The first two are built. Direct TLS comes next, and the tailnet comes after it. Read each way from a transport of the client core to its listener. A transport only carries bytes. The Unix socket needs no device key, and it gives its callers the scope `owner`. On every path from another machine, the device key is the proof, and the listener checks it. The caller and scope layer then checks each call. The decision [Device pairing](/decisions/pairing/) states the design, and the decision [iroh](/decisions/iroh/) tells why iroh came first.
 
 <LikeC4View viewId="targetReach" />
 

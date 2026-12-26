@@ -69,7 +69,7 @@ The state of `mu-model` can change before a client draws the change. The player 
 
 - A text and a command for a world go to the world that the client showed as the current world. A walk through the history names its world too.
 - A dismiss removes the notice that the client showed, and a newer notice stays.
-- A step or a number of a focus key counts in the list that the client showed. A step goes past a world that left the list.
+- A step to the next world, or the number of a key that switches the world, counts in the list that the client showed. A step goes past a world that left the list.
 - A change of the layout runs only if the client showed the present layout. Otherwise nothing changes, and a notice says so. A step of a stack stops the same way, with no notice. `/layout-use` names its layout, so it always runs.
 
 If the one target of a command is gone, the command changes nothing. It never takes another target in its place.
