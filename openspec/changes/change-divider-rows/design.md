@@ -32,7 +32,7 @@ If each client found the boundaries, each one would need the time and the world 
 
 So a page boundary has no effect, and a line that a client loads late has the same boundary as in the change that announced it.
 
-A line of an event gets a `Stamp`: its time, its date, its world, and the losses of the world up to then. A notice gets no stamp, so it neither changes the state of the pane nor gets a boundary. The lines of one event have the same stamp, so only the first of them can carry a boundary. An image line always follows a text line of its event, so it carries none.
+A line of an event gets a `Stamp`: its time, its date, its world, and the losses of the world up to then. An event with a time outside the range of `jiff` gets no stamp, and neither does a notice. A line with no stamp neither changes the state of the pane nor gets a boundary. The lines of one event have the same stamp, so only the first of them can carry a boundary. An image line always follows a text line of its event, so it carries none.
 
 ### D2: The boundary is a field of the line
 
@@ -40,7 +40,7 @@ A line of an event gets a `Stamp`: its time, its date, its world, and the losses
 
 - `Divider { day: Option<NewDay>, reconnect: Option<Reconnect> }`. One of the two is always there.
 - `NewDay { time_ms: i64, other_year: bool }`, with the time of the line.
-- `Reconnect { world: Option<String>, connected_ms: i64, other_day: bool, away_ms: i64 }`. The world is there only in a shared pane, as `Line::owner` is.
+- `Reconnect { connected_ms: i64, other_day: bool, away_ms: i64 }`. It holds no world, because `Line::owner` names the world of the line in a shared pane, and only there. A client takes the name from the owner.
 
 The core gives times and facts, and no words. A client formats a time in its own way, so the Mac app can use the format of the system. The flags `other_year` and `other_day` are in the interface because they compare two lines, or a line with an event, that a client does not have.
 
@@ -52,7 +52,9 @@ Alternative: a kind of line for a boundary, as a notice has. Then it takes a num
 
 `Setup` gets `zone: jiff::tz::TimeZone`, and `Setup::new` sets UTC. `mu client` reads the zone of the system one time and gives it to the core and to `mu_tui::run`, which has read it alone until now. So the date in a time divider and the date in the search view cannot disagree. A zone that the system does not know becomes UTC, as today.
 
-`jiff` becomes a dependency of `mu-model`. It is in the workspace, and `crates/mu-cli/tests/workspace_boundary.rs` gets it in the list of `mu-model`. `on_event` works out the date one time for each event, with `TimeZone::to_datetime`. A time outside the range of `jiff` gives no date. Such a line carries no new date, and the date of the pane stays.
+Alternative: the core gives its zone to the client, so that `run` needs no argument. The interface of the core then holds a type of `jiff`, and a generated binding for the Mac app cannot carry it. The test of the built client in task 3.4 fails if one of the two does not get the zone.
+
+`jiff` becomes a dependency of `mu-model`. It is in the workspace, and `crates/mu-cli/tests/workspace_boundary.rs` gets it in the list of `mu-model`. `on_event` works out the date one time for each event, with `TimeZone::to_datetime`. An event with a time outside the range of `jiff` changes neither the date of a pane nor the losses of its world, and its line carries no boundary.
 
 ### D4: The losses of a world are a sum
 
@@ -60,9 +62,10 @@ The core keeps for each world the state of its connection, only from its events:
 
 - The first disconnect after a connect starts a loss. A further disconnect changes nothing, so a failed attempt does not start the time again.
 - A connect ends the loss, adds its length to the sum of the world, and becomes the last connect.
-- A connect while the world is up means that the journal holds no sign of the loss. The loss then starts at the last event of the world.
-- A line of the game in the state unknown means up, because the journal can start in the middle of a connection. A disconnect in the state unknown is a failed attempt of a world that was never up, so it starts no loss.
-- A clock that went back gives a loss of 0.
+- Some kinds of event come only from a connected world: a connect, a login, a line, a prompt, a message and an input. The core keeps the time of the last one. The server records the other kinds also with no connection: a typed text, an echo, a custom event and a script error. They do not move that time.
+- A connect while the world is up means that the journal holds no sign of the loss. The loss then starts at the time of the last event of a connected world.
+- An event of a connected world in the state unknown means up, because the journal can start in the middle of a connection. A disconnect in the state unknown is a failed attempt of a world that was never up, so it starts no loss.
+- A clock that went back gives a loss of 0, so the sum never gets smaller.
 
 A pane keeps for each world the sum at its last line. A line whose world has a sum that is 5 minutes or more higher carries the reconnect. So several short losses between two lines add up, and a line between them starts the count again. The pane also keeps the last date of all its worlds.
 
@@ -80,7 +83,7 @@ Alternative: the core leaves the part out in a page. Then the same line reads di
 
 `rows_of` gives a list of `LineRow`: `Divider`, or `Text` with the row of the text. A line with a boundary that the settings leave in has `Divider` first. So the scroll, the bottom of the pane and the question whether all rows fit count it with no new code. The scroll bar counts lines and does not change.
 
-The scroll position is a line and a byte, and a time divider has no byte. The pane keeps a flag beside the position, which says that the top row is the time divider of that line. If the line has no time divider any more, the flag does nothing, and the first text row is on top. The method `anchor` gives the position as today.
+The scroll position is a line and a byte, and a time divider has no byte. The pane keeps a flag beside the position, which says that the top row is the time divider of that line. The flag stays with the position when new lines come and when the look changes. A position that moves to the oldest live line, because its own line is gone, loses the flag. `to_top` sets the flag if the oldest line has a time divider. If the line of the position has no time divider any more, the flag does nothing, and the first text row is on top. The method `anchor` gives the position as today.
 
 `Drawn` gets the variant `Divider`. `position` gives none for it, as for a cell of the scroll bar. The code of the mouse then does what the spec asks: a press with no position clears the selection, and a drag with no position does nothing. `copy_text` reads the lines, so it needs no change. `statuses` gives the source bar for it.
 
@@ -123,6 +126,7 @@ None, as D7 says. A return to an older build needs a layer with no `[time-divide
 | A boundary is a part of its line | D2, D5 |
 | A time divider stands above a line with a boundary | D6 |
 | The words of a time divider | D2, D6 |
+| A reconnect names its world in a pane of many worlds | D2, D6 |
 | A narrow pane shortens a time divider | D6 |
 | A time divider scrolls as a row and counts as no line | D6 |
 | A time divider holds no text to select | D6 |
@@ -144,7 +148,7 @@ None, as D7 says. A return to an older build needs a layer with no `[time-divide
 ## Invariants
 
 - I1: For any order of events and any size of a page, the lines of the pages hold the same boundaries as the changes, and their numbers have no gap. Enforced: `crates/mu-model/src/state/lines.rs`. Test: `pages_and_changes_hold_the_same_boundaries`.
-- I2: For any lines, width, height and scroll, each time divider on the screen is directly above the first row of its line or is the last row of the screen, and no cell of it has a position. Enforced: `crates/mu-tui/src/pane.rs`. Test: `a_time_divider_is_at_its_line_for_any_size`.
+- I2: For any lines, width, height and scroll, each time divider on the screen is directly above the first row of its line or is the last row of the screen, and no cell of it has a position. Each line with a boundary whose first row is on the screen below the top row has its time divider directly above. A scroll back by some rows and forward by as many gives the same top row, if the pane reached no end. Enforced: `crates/mu-tui/src/pane.rs`. Test: `a_time_divider_is_at_its_line_for_any_size`.
 - I3: A time divider takes one row and draws no cell outside the text area, for any width. Enforced: `crates/mu-tui/src/time_divider.rs`. Test: `a_time_divider_stays_in_its_row`.
 
 ## Not covered

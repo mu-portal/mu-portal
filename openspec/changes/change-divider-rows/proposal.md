@@ -35,7 +35,7 @@ When a row shows:
 - The date is the one in the local time zone of the client, which the client reads one time at its start.
 - A reconnect shows only if the world was away for 5 minutes or more. There is no setting for this limit.
 - The time away counts from the first loss, so a failed attempt does not start it again. Several losses between the same two lines add up.
-- The server can stop without a sign of the loss in the journal, such as in a crash. The time away then counts from the last event of that world.
+- The server can stop without a sign of the loss in the journal, such as in a crash. The time away then counts from the last thing that the server recorded while the world was connected, such as a line of the game or a sent text.
 - The first line of a pane has no row. A pane with only lines of yesterday shows no date.
 - A notice of the client gets no row, and the search for a boundary skips it.
 - In `main`, the row of a reconnect is directly above the line `🔌 connected`.

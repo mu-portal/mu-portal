@@ -27,7 +27,7 @@ WHEN a pane draws a line that carries a boundary, it SHALL draw one row, the tim
 - **THEN** the time divider is directly above that line
 
 ### Requirement: The words of a time divider
-A new date SHALL show as the short day, the day of the month and the short month, with the year only if the year differs. A reconnect SHALL show as `reconnected`, its time with 24 hours, and `away` with one unit, rounded down: minutes under an hour, hours under a day, and days from then on. A reconnect on another day than its line SHALL show the day before the time. A reconnect that names a world SHALL start with the id of the world. ` · ` SHALL stand between a date and a reconnect.
+A new date SHALL show as the short day, the day of the month and the short month, with the year only if the year differs. A reconnect SHALL show as `reconnected`, its time with 24 hours, and `away` with one unit, rounded down: minutes under an hour, hours under a day, and days from then on. A reconnect on another day than its line SHALL show the day before the time. ` · ` SHALL stand between a date and a reconnect.
 
 #### Scenario: A new year in the row
 - **GIVEN** a pane holds a line of 2026-12-31
@@ -43,6 +43,9 @@ A new date SHALL show as the short day, the day of the month and the short month
 - **GIVEN** an output of pages, and a world that connected on 2026-12-25 20:14 after 3 hours away
 - **WHEN** its next page comes on 2026-12-26
 - **THEN** the row above the page starts with `── Sat 26 Dec · reconnected 25 Dec 20:14, away 3 h ─`
+
+### Requirement: A reconnect names its world in a pane of many worlds
+WHERE the lines of a pane name their owner, the words of a reconnect SHALL start with the id of its world and one space.
 
 #### Scenario: A row that names its world
 - **GIVEN** an output with `worlds = ["*"]`, and `alpha/aria` was away for 13 hours up to 09:41
@@ -76,6 +79,16 @@ A time divider SHALL count as a row of the pane for each scroll, for the bottom 
 - **GIVEN** a scrolled pane whose top row is a time divider
 - **WHEN** the pane gets another width
 - **THEN** the top row is still that time divider
+
+#### Scenario: New lines with a time divider at the top
+- **GIVEN** a scrolled pane whose top row is a time divider
+- **WHEN** the game sends new lines
+- **THEN** the top row is still that time divider
+
+#### Scenario: The oldest line has a time divider
+- **GIVEN** a pane that dropped its oldest lines, and whose oldest line now carries a new date
+- **WHEN** the user scrolls to the top
+- **THEN** the top row is the time divider of that line
 
 #### Scenario: A time divider that takes the last free row
 - **GIVEN** a pane 3 rows high that holds 2 one-row lines

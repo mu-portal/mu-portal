@@ -32,7 +32,7 @@ WHEN a line of an event comes to a pane, and the last line of an event in that p
 - **THEN** neither line carries a new date
 
 ### Requirement: A line names a reconnect above it
-WHEN a line of a world comes to a pane, and the world was away for 5 minutes or more in all since the last line of that world in that pane, the line SHALL carry a reconnect. The reconnect SHALL hold the time of the last connect, whether that day is not the day of the line, and the time away. In the pane of an output with `worlds`, it SHALL also name the world. The first line of a world in a pane SHALL carry no reconnect.
+WHEN a line of a world comes to a pane, and the world was away for 5 minutes or more in all since the last line of that world in that pane, the line SHALL carry a reconnect. The reconnect SHALL hold the time of the last connect, whether that day is not the day of the line, and the time away. The first line of a world in a pane SHALL carry no reconnect.
 
 #### Scenario: A night away
 - **GIVEN** the pane of `main` holds a line of the game, and the world lost its connection at 20:41
@@ -80,11 +80,26 @@ WHEN a line of a world comes to a pane, and the world was away for 5 minutes or 
 - **WHEN** the world connects at 22:00
 - **THEN** the line `connected` carries a reconnect with 2 hours away
 
+#### Scenario: A typed command after a loss with no event
+- **GIVEN** the world is connected, its last line came at 20:00, and the server stopped with no event for the loss
+- **WHEN** the server records a typed text, an echo and a script error of the world at 21:59, and the world connects at 22:00
+- **THEN** the line `connected` carries a reconnect with 2 hours away
+
+#### Scenario: A journal that starts in a connection
+- **GIVEN** the oldest event of the journal is a line of the game
+- **WHEN** the world loses its connection and connects 5 minutes later
+- **THEN** the line `connected` carries a reconnect with 5 minutes away
+
+#### Scenario: A clock that goes back
+- **GIVEN** an output shows only the stream `pages` and holds one page, and the world lost its connection at 20:00 and connected at 19:00
+- **WHEN** the world is then away for 5 minutes, and the next page comes
+- **THEN** the page carries a reconnect with 5 minutes away
+
 #### Scenario: A pane of two worlds
 - **GIVEN** an output with `worlds = ["*"]` holds one page of `alpha/aria` and one of `beta/bryn`, and `alpha/aria` was then away for 13 hours
 - **WHEN** a page of `beta/bryn` comes, and then one of `alpha/aria`
 - **THEN** the page of `beta/bryn` carries no reconnect
-- **AND** the page of `alpha/aria` carries a reconnect that names `alpha/aria`
+- **AND** the page of `alpha/aria` carries a reconnect, and its owner is `alpha/aria`
 
 #### Scenario: A line on a later day than the connect
 - **GIVEN** an output shows only the stream `pages` and holds one page, and the world was then away until 2026-12-25 20:14
@@ -133,6 +148,11 @@ A boundary SHALL take no line number and SHALL count as no line. The core SHALL 
 - **GIVEN** the pane of `main` holds a line of 2026-12-25
 - **WHEN** a line of 2026-12-26 comes with no load of the journal
 - **THEN** the change that gives the line to the listener holds the new date
+
+#### Scenario: A server that sends no settings
+- **GIVEN** the first configuration of the client holds no settings of the time dividers
+- **WHEN** a configuration with `date = false` comes, and then one with no settings again
+- **THEN** the snapshot has both settings on at first, and `date` off after each of the two configurations
 
 #### Scenario: The settings are off
 - **GIVEN** the configuration of the client has `date = false` in the time dividers
