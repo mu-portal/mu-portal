@@ -100,8 +100,24 @@ describe('the built site', () => {
 
 	test('a page has a Markdown copy, and its head names the copy', async () => {
 		assert.match(await page('start/install.md'), /^# Install\n/);
-		assert.match(head(await page('start/install/index.html')), /<link rel="alternate" type="text\/markdown" href="\/start\/install\.md">/);
+		for (const [html, copy] of [
+			['index.html', '/index.md'],
+			['start/install/index.html', '/start/install.md'],
+			['other-clients/index.html', '/other-clients.md'],
+		]) {
+			await read(copy.slice(1));
+			assert.ok(head(await page(html)).includes(`<link rel="alternate" type="text/markdown" href="${copy}">`), html);
+		}
 		assert.match(await page('llms-full.txt'), /^URL: https:\/\/mu-portal\.org\/start\/install\/$/m);
+	});
+
+	test('the copy of the landing page starts with the headline of the hero', async () => {
+		const [, headline] = (await page('index.html')).match(/<h1 id="_top"[^>]*>([^<]+)<\/h1>/);
+		assert.ok((await page('index.md')).startsWith(`# ${headline.trim()}\n`));
+	});
+
+	test('the site has no robots.txt', async () => {
+		await assert.rejects(read('robots.txt'), /is missing/);
 	});
 
 	test('the changelog pages have no Markdown copy', async () => {

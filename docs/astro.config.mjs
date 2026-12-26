@@ -39,14 +39,20 @@ export default defineConfig({
 				starlightImageZoom(),
 				starlightScrollToTop({ smoothScroll: false }),
 				// The files for agents: a Markdown copy of each page, `/llms.txt` and `/llms-full.txt`. The
-				// sections of `/llms.txt` are the groups of the sidebar, in the same order. A page that fits
-				// no section goes under the heading "Pages". The changelog pages get no copy.
+				// changelog pages get no copy. The sections of `/llms.txt` are a section for the landing page
+				// and then one for each other group of the sidebar. A page that fits no section goes under
+				// the heading of `defaultSection`. The copy of an MDX page comes from its built page: the
+				// selectors name the hero and the text of the page.
 				starlightAeo({
 					links: { pagination: false },
+					techArticle: false,
 					aeo: {
+						site: { name: 'mu-portal' },
+						markdown: { extraction: { selectors: ['.hero, .sl-markdown-content', 'main'] } },
 						pages: { exclude: ['/changelog', '/changelog/**'] },
 						corpus: {
 							index: {
+								defaultSection: 'Pages',
 								sections: [
 									{ title: 'Home', match: '/' },
 									{ title: 'Start here', match: '/start/**' },
