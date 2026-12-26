@@ -1371,10 +1371,8 @@ fn the_scroll_bar_counts_lines() {
     assert_eq!(rows(&buf)[0], "50");
     let last = last_column(&buf);
     let thumb: Vec<usize> = (0..10).filter(|&y| last[y] == "█").collect();
-    assert!(
-        !thumb.is_empty() && thumb.iter().all(|y| (4..=5).contains(y)),
-        "{thumb:?}"
-    );
+    // With each time divider as a line, the thumb is one row lower.
+    assert_eq!(thumb, [4]);
 }
 
 #[test]

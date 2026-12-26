@@ -10447,8 +10447,8 @@ fn both_kinds_off() {
     );
 }
 
-#[test]
-fn the_setting_goes_off_with_a_time_divider_at_the_top() {
+/// A client whose top row is the time divider of the line 22, of 60 lines.
+fn scrolled_to_the_time_divider() -> Client {
     let mut app = app(&["alpha/aria"]);
     with_dividers(&mut app, true, true);
     for number in 1..=60 {
@@ -10458,20 +10458,36 @@ fn the_setting_goes_off_with_a_time_divider_at_the_top() {
     }
     draw(&mut app);
     press(&mut app, alt(KeyCode::Home));
-    // Seven steps of the wheel take 21 rows, so the time divider of the line 22 is at the top.
+    // Seven steps of the wheel take 21 rows.
     for _ in 0..7 {
         wheel(&mut app, MouseEventKind::ScrollDown);
         draw(&mut app);
     }
-    // The last column has the scroll bar.
-    let top = |app: &mut Client| {
-        rows(app)[0]
-            .trim_end_matches(['─', '║', '█', ' '])
-            .to_owned()
-    };
-    assert_eq!(top(&mut app), "── Sat 26 Dec");
+    assert_eq!(top_row(&mut app), "── Sat 26 Dec");
+    app
+}
+
+/// The text of the first row, without the scroll bar in the last column.
+fn top_row(app: &mut Client) -> String {
+    rows(app)[0]
+        .trim_end_matches(['─', '║', '█', ' '])
+        .to_owned()
+}
+
+#[test]
+fn the_setting_goes_off_with_a_time_divider_at_the_top() {
+    let mut app = scrolled_to_the_time_divider();
     with_dividers(&mut app, false, true);
-    assert_eq!(top(&mut app), "22");
+    assert_eq!(top_row(&mut app), "22");
+}
+
+#[test]
+fn new_lines_of_the_game_with_a_time_divider_at_the_top() {
+    let mut app = scrolled_to_the_time_divider();
+    for text in ["61", "62"] {
+        event_at(&mut app, EventKind::EVENT_KIND_LINE, (1, 0), text);
+    }
+    assert_eq!(top_row(&mut app), "── Sat 26 Dec");
 }
 
 #[test]

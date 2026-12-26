@@ -62,8 +62,9 @@ The core keeps for each world the state of its connection, only from its events:
 
 - The first disconnect after a connect starts a loss. A further disconnect changes nothing, so a failed attempt does not start the time again.
 - A connect ends the loss, adds its length to the sum of the world, and becomes the last connect.
-- Some kinds of event come only from a connected world: a connect, a login, a line, a prompt, a message and an input. The core keeps the time of the last one. The server records the other kinds also with no connection: a typed text, an echo, a custom event and a script error. They do not move that time.
+- Some kinds of event come only with a connection to the game: a connect, a login, a line, a prompt, a message and an input. The core keeps the time of the last one. The server records the other kinds also with no connection: a typed text, an echo, a custom event and a script error. They do not move that time.
 - A connect while the world is up means that the journal holds no sign of the loss. The loss then starts at the time of the last event of a connected world.
+- The server waits with the login, for 10 seconds at most, and the write of the login can take 10 seconds more. It records the connect after that, so the welcome text of the game comes before the connect in the journal. So the core also keeps the last silence of more than 20 seconds. If that silence ended 20 seconds or less before a connect with no sign of the loss, the loss starts where the silence starts.
 - An event of a connected world in the state unknown means up, because the journal can start in the middle of a connection. A disconnect in the state unknown is a failed attempt of a world that was never up, so it starts no loss.
 - A clock that went back gives a loss of 0, so the sum never gets smaller.
 
@@ -154,6 +155,8 @@ None, as D7 says. A return to an older build needs a layer with no `[time-divide
 ## Not covered
 
 - A crash of the server whose first new attempt fails. The time away then counts from that attempt, because the journal holds no other sign.
+- A crash of the server 20 seconds or less after a silence, with a connect in the same 20 seconds. The silence then counts as the time away.
+- A first attempt of a world that gets the welcome text and then fails. In the journal it looks like a connection that was lost, so the first connect can carry a reconnect.
 - A reconnect in another year than its line. The row shows the day and the month with no year.
 - A time zone that changes while the client runs. The client reads it one time, as the search view does.
 - A clock of the server that goes back over midnight. Two lines then have dates that go back, and each change of the date gives a row.

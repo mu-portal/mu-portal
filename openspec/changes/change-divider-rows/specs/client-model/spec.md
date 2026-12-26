@@ -80,6 +80,11 @@ WHEN a line of a world comes to a pane, and the world was away for 5 minutes or 
 - **WHEN** the world connects at 22:00
 - **THEN** the line `connected` carries a reconnect with 2 hours away
 
+#### Scenario: A welcome text before the connect
+- **GIVEN** the world is connected, its last line came at 20:00, and the server stopped with no event for the loss
+- **WHEN** the game sends its welcome text from 21:59:40 on, and the world connects at 22:00
+- **THEN** the line `connected` carries a reconnect with 2 hours away
+
 #### Scenario: A typed command after a loss with no event
 - **GIVEN** the world is connected, its last line came at 20:00, and the server stopped with no event for the loss
 - **WHEN** the server records a typed text, an echo and a script error of the world at 21:59, and the world connects at 22:00

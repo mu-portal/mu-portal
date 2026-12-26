@@ -17,6 +17,10 @@ use crate::edge::{Divider, NewDay, Reconnect};
 /// The shortest time away that gives a reconnect, in milliseconds.
 const AWAY_MIN_MS: i64 = 5 * 60 * 1000;
 
+/// The longest time from the first text of the game to the connect in the journal, in milliseconds.
+/// The server waits up to 10 seconds with the login, and its write can take 10 seconds more.
+const LOGIN_MAX_MS: i64 = 20 * 1000;
+
 /// A time and its date in the time zone of the client.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Moment {
@@ -42,9 +46,45 @@ enum Link {
     #[default]
     Unknown,
     /// The world is connected. Its last event of a connected world has the time `last`.
-    Up { last: i64 },
+    Up { last: i64, silence: Option<Silence> },
     /// The world lost its connection at the time `since`.
     Down { since: i64 },
+}
+
+/// The last time without an event of a connected world that was longer than a login takes.
+#[derive(Clone, Copy, Debug)]
+struct Silence {
+    from: i64,
+    to: i64,
+}
+
+impl Link {
+    /// The link after an event of a connected world at the time `at`.
+    fn heard(self, at: i64) -> Self {
+        let silence = match self {
+            Self::Up { last, .. } if at - last > LOGIN_MAX_MS => {
+                Some(Silence { from: last, to: at })
+            }
+            Self::Up { silence, .. } => silence,
+            Self::Unknown | Self::Down { .. } => None,
+        };
+        Self::Up { last: at, silence }
+    }
+
+    /// When the world lost the connection that it had before a connect at the time `at`.
+    fn lost(self, at: i64) -> Option<i64> {
+        match self {
+            Self::Unknown => None,
+            Self::Down { since } => Some(since),
+            // With no event for the loss, the world was there until its last event. The journal
+            // holds the welcome text of the game before the connect, so that text is no such event.
+            Self::Up { last, silence } => Some(
+                silence
+                    .filter(|silence| at - silence.to <= LOGIN_MAX_MS)
+                    .map_or(last, |silence| silence.from),
+            ),
+        }
+    }
 }
 
 #[derive(Debug, Default)]
@@ -59,13 +99,15 @@ impl World {
     fn follow(&mut self, kind: Option<EventKind>, at: Moment) {
         match kind {
             Some(EventKind::EVENT_KIND_CONNECTED) => {
-                // With no event for the loss, the world was there until its last event.
-                if let Link::Up { last: lost } | Link::Down { since: lost } = self.link {
+                if let Some(lost) = self.link.lost(at.ms) {
                     // A clock can go back, and the sum must not.
                     self.away_ms += (at.ms - lost).max(0);
                 }
                 self.connected = Some(at);
-                self.link = Link::Up { last: at.ms };
+                self.link = Link::Up {
+                    last: at.ms,
+                    silence: None,
+                };
             }
             Some(EventKind::EVENT_KIND_DISCONNECTED) => {
                 // Any other disconnect is a failed attempt to connect.
@@ -73,7 +115,7 @@ impl World {
                     self.link = Link::Down { since: at.ms };
                 }
             }
-            // The server records these only while the world is connected.
+            // The server records these only with a connection, also before the connect event.
             Some(
                 EventKind::EVENT_KIND_LINE
                 | EventKind::EVENT_KIND_PROMPT
@@ -81,7 +123,7 @@ impl World {
                 | EventKind::EVENT_KIND_INPUT
                 | EventKind::EVENT_KIND_LOGIN,
             ) if !matches!(self.link, Link::Down { .. }) => {
-                self.link = Link::Up { last: at.ms };
+                self.link = self.link.heard(at.ms);
             }
             _ => {}
         }

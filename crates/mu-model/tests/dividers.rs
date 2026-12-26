@@ -300,6 +300,30 @@ fn a_connect_with_no_loss_in_the_journal() {
 }
 
 #[test]
+fn a_welcome_text_before_the_connect() {
+    let rig = rig();
+    let last = ms("2026-12-26 20:00");
+    let next = last + 2 * HOUR;
+    connect(&rig, last - HOUR);
+    game(&rig, last, "old");
+    game(&rig, next - 20_000, "Welcome.");
+    game(&rig, next - 1_000, "Type a name.");
+    connect(&rig, next);
+    let want = back("connected", next, 2 * HOUR);
+    assert_eq!(in_main(&rig), [want]);
+}
+
+#[test]
+fn a_silence_long_before_a_connect() {
+    let rig = rig();
+    let last = ms("2026-12-26 20:00");
+    connect(&rig, last - 3 * HOUR);
+    game(&rig, last, "old");
+    connect(&rig, last + 4 * MINUTE);
+    assert_eq!(in_main(&rig), []);
+}
+
+#[test]
 fn a_typed_command_after_a_loss_with_no_event() {
     let rig = rig();
     let last = ms("2026-12-26 20:00");
@@ -464,6 +488,22 @@ fn the_journal_loads_again() {
     send(&rig);
     assert_eq!(first.len(), 1);
     assert_eq!(in_main(&rig), first);
+}
+
+#[test]
+fn a_journal_that_starts_with_a_loss_loads_again() {
+    let rig = rig();
+    let left = ms("2026-12-26 20:00");
+    let send = |rig: &Rig| {
+        rig.reset(3);
+        disconnect(rig, left);
+        connect(rig, left + HOUR);
+        game(rig, left + HOUR, "new");
+    };
+    send(&rig);
+    assert_eq!(in_main(&rig), []);
+    send(&rig);
+    assert_eq!(in_main(&rig), []);
 }
 
 #[test]
