@@ -34,7 +34,7 @@ Alternative: one part for both rows. Then the owner cannot give the world tab ro
 
 ### D2: The row is the base, and each thing in it adds its fields
 
-`Model` gets `added(part)`, which is `theme::patch` with the colors of the terminal. It stands beside `Model::part`. The closures `added` in `draw_arrange` and `draw_row` go, and `draw_modal` calls it for its three patches.
+`Model` gets `added(part)`, which is `theme::patch` with the colors of the terminal. It stands beside `Model::part`. The closures `added` in `draw_arrange` and `draw_row` go. `draw_modal` calls it for its three patches, and `entry_styles` for `modal-match`.
 
 Each row draws its paragraph with the style `Model::part` of its row part, as `draw_row` does with `arrange-row`. The spans take `Model::added` of their parts:
 
@@ -51,11 +51,15 @@ Alternative: the row adds its fields on top at the end, as `modal-backdrop` does
 
 ### D3: Arrange mode keeps the row under its marks
 
-`PaneView` gets the field `row: Option<Part>`, the part of the row that `inner` is. It is `WorldTabRow` for the block `tabs`, `Statusline` for the block `statusline`, and `None` for each other block. `pane_view` reads the kind of the first block of the pane.
+`PaneView` gets the field `row: Option<Part>`, the part of the first row of the pane. It is `PaneTabRow` for a pane with a title row, `WorldTabRow` for the block `tabs`, `Statusline` for the block `statusline`, and `None` for each other pane.
 
-If `row` holds a part, a mark or a touch point in `inner` takes the style of that part. Otherwise it takes the empty style with the colors of the terminal. Then the pane part, `arrange-badge` or a touch part, and `arrange-picked` add their fields in the order of today. A mark of `titles` always has the base `PaneTabRow`.
+Arrange mode clears the cells of a frame, a mark and a touch point before it draws them. After the clear, each of these cells that lies in the first row of its pane takes the style of `row` again. Each other cell stays empty. Then the pane part, `arrange-badge` or a touch part, and `arrange-picked` add their fields in the order of today, all through `Model::added`.
 
-`arrange-content` and `arrange-drop` add to the cells already, so they do not change. The frame of a pane lies below its pane tab row and needs a pane of more than one row. So no frame meets a band.
+So one rule covers each case. A `tabs` or `statusline` pane beside another pane has many rows, and only its first row has the band. Such a pane gets a frame, whose top line draws on the band. The mark in its center and its lower touch points have no background.
+
+`arrange-content` and `arrange-drop` add to the cells already, so they do not change.
+
+Alternative: the style of the row as the base of each mark of the pane. Then the mark in the center of a pane of many rows gets the background of a band that is not there.
 
 ### D4: The underline has a color field
 
@@ -69,7 +73,7 @@ Alternative: a table for `underline` with a color in it, as Helix has. Then `und
 
 ### D5: The client sends the color to each terminal
 
-The client asks no terminal whether it knows the color. The backend of ratatui writes it through Termina as `58:2::<red>:<green>:<blue>` or `58:5:<index>`, with colons and in a sequence of its own. For a parser that does not know 58, the whole color is one parameter, and it drops the parameter. With semicolons, the values after 58 could turn on another attribute, such as blink. That form was found neither in Termina 0.4.0 nor in the backend. Both sources were read.
+The client asks no terminal whether it knows the color. The backend of ratatui writes it through Termina as `58:2::<red>:<green>:<blue>` or `58:5:<index>`, with colons. For a parser that does not know 58, the whole color is one parameter, and it drops the parameter. The sequence can hold other attributes and colors of the same cell too. With semicolons, the values after 58 could turn on another attribute, such as blink. That form was found neither in Termina 0.4.0 nor in the backend. Both sources were read.
 
 ### D6: No migration
 
@@ -89,7 +93,7 @@ The change adds no entry point, no exit point, no seam and no planned part of th
 
 ## Risks / Trade-offs
 
-- [A terminal does not know the underline color and turns on something else] → D5 gives the form that such a terminal drops. Nobody tried a real terminal of that kind. `underline = false` removes the line.
+- [A terminal does not know the underline color and turns on something else] → D5 gives the form that such a terminal drops. A terminal that drops the whole sequence also loses the attributes and the colors in it. Nobody tried a real terminal of that kind. With `underline-color = "default"` on `pane-tab-row`, the client does not send the form.
 - [The band has a weak contrast to a terminal with a similar background, such as `#282c34`] → A layer sets another `bg`, and #485 looks at the colors again.
 - [Without 24-bit color, the band and the gray become the closest indexes, and their contrast is lower] → The names stay readable, and a name, an index or a 24-bit color in a layer replaces them.
 - [The old and the new terms stand side by side until #693] → The proposal and the glossary map each old term to the new one.
@@ -116,7 +120,7 @@ None, as D6 says. A return to the older build needs a layer with no `world-tab-r
 - The style of a row and the fields on it: `draw_row` in `crates/mu-tui/src/view.rs`, with `arrange-row` and `arrange-key`.
 - `Model::added`: `patch` in `crates/mu-tui/src/theme.rs`, and `Model::part` in `crates/mu-tui/src/model.rs`.
 - The field `underline-color`: `fg` and `bg` of `Style` in `crates/mu-config/src/theme.rs`.
-- The field `row` of `PaneView`: the field `part` in `crates/mu-tui/src/arrange_view.rs`.
+- The field `row` of `PaneView`: the field `part` in `crates/mu-tui/src/arrange_view.rs`. The cells of an element: `clear` in `crates/mu-tui/src/view.rs`.
 - The colors: `docs/brand/src/palette.json`.
 - The tests of the cells: `cells_of` and `with_theme` in `crates/mu-tui/tests/app.rs`, and `look_of` in `crates/mu-cli/tests/support/process.rs`.
 

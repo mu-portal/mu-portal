@@ -25,7 +25,7 @@ If nothing is done: A `bg` on `tab` or `title` gives a chip behind each name, wh
 | A1 | The style of a name replaces the background under it today, so the names must add to the row | The band has no holes without a change to the names | tested | `style` in `crates/mu-tui/src/theme.rs` sets `bg` to `Reset` for a field that is not set, and `patch` sets only the fields that are set | none: the code holds it |
 | A2 | Rex and Ghostty draw an underline on an empty cell | An underline shows only under the names | tested | A screenshot of the owner from Rex on 2026-12-26 shows the line under the empty cells. `src/renderer/generic.zig` of Ghostty adds the underline to each cell that is not invisible. No other terminal was tried | none: the design holds it |
 | A3 | An underline takes the text color of its cell, unless SGR 58 gives it a color | One line has one color with no new field | tested | If the style has no underline color, `generic.zig` takes `fg` | none: the design holds it |
-| A4 | A terminal that does not know SGR 58 ignores it | The sequence turns on another attribute there | tested | Termina 0.4.0 writes `58:2::r:g:b` with colons in a CSI of its own (`src/escape/csi.rs`), so the whole color is one parameter. The parser of `vt100` 0.18.1 drops it. No real terminal without SGR 58 was tried | none: the design holds it |
+| A4 | A terminal that does not know SGR 58 ignores it | The sequence turns on another attribute there | tested | Termina 0.4.0 writes `58:2::r:g:b` with colons (`src/escape/csi.rs`), so the whole color is one parameter. The sequence can hold other attributes too. The parser of `vt100` 0.18.1 drops it. No real terminal without SGR 58 was tried | none: the design holds it |
 | A5 | A new part and a new field make no old configuration file bad | The change needs a migration step | tested | `Theme::from_table` in `crates/mu-config/src/theme.rs` refuses only a part or a field that it does not know, and no name goes away | none: the design holds it |
 | A6 | A dark band with its own text colors reads well on a light terminal too | The built-in theme needs two variants | tested | The contrast on `#342c42` is 5.0 for `#a89d8d`, 5.6 for `#61afef`, 7.7 for `#e5c07b` and 5.4 for `#9da5b4`. Both colors of each cell come from the theme, so the terminal has no part in it | none: the design holds it |
 
@@ -88,7 +88,7 @@ If nothing is done: A `bg` on `tab` or `title` gives a chip behind each name, wh
 
 | id | against | claim | answer | evidence | shown |
 |---|---|---|---|---|---|
-| O1 | A4 | Nobody tried a real terminal that does not know SGR 58, so the underline color can do harm there | accepted | The owner knew that only the source of Ghostty was read for this color, and chose the line. The colon form is one parameter, so a parser that does not know it drops it whole | yes |
+| O1 | A4 | Nobody tried a real terminal that does not know SGR 58, so the underline color can do harm there | accepted | The owner knew that only the source of Ghostty was read for this color, and chose the line. The colon form is one parameter, so a parser that does not know it drops only that parameter. A terminal that drops the whole sequence loses the other attributes in it, and the design names that risk | yes |
 | O2 | C6 | The last row of arrange mode covers the statusline, so its band goes away while the mode is on | refuted | `arrange-row` is a row of its own with its own part, and C4 gives the band only to `statusline`. The proposal names it as a thing that the owner notices | yes |
 
 ## Not yet specified

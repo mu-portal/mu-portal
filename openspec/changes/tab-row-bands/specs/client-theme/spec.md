@@ -99,6 +99,12 @@ The style of a world tab row, a pane tab row and a statusline SHALL be under eac
 - **WHEN** the user presses Alt+L
 - **THEN** the cells of the marks `A` and `B` in row 1 have the background color red 52, green 44 and blue 66
 
+#### Scenario: Arrange mode on a tabs pane of many rows
+- **GIVEN** the layout in use holds the lines `output`, `editor below main` and `tabs right of main, 30%`, in a terminal of 80 columns and 24 rows, and `COLORTERM` is `truecolor`
+- **WHEN** the user presses Alt+L
+- **THEN** each cell of the first row of the pane of the tabs has the background color red 52, green 44 and blue 66
+- **AND** each cell of the other rows of that pane has the default background color
+
 ### Requirement: An underline can have a color of its own
 The field `underline-color` of a part SHALL take the values of a color. WHILE a cell is underlined, its underline SHALL have that color. IF no part of the cell sets the field, THEN the underline SHALL have the color of the text. The field SHALL turn on no underline.
 
@@ -117,6 +123,12 @@ The field `underline-color` of a part SHALL take the values of a color. WHILE a 
 - **GIVEN** `clients/global.toml` holds `[theme.tab-focus]` with `underline = true`, and a server has the fake world `alpha/aria`
 - **WHEN** the client draws the screen
 - **THEN** the cells of `[alpha/aria]` are underlined, and have no underline color of their own
+
+#### Scenario: A name with the line in the color of its text
+- **GIVEN** `clients/global.toml` holds `[theme.title]` with `underline-color = "default"`, and a pane tab row shows `[main] notices`
+- **WHEN** the client draws the screen
+- **THEN** the cells of `notices` are underlined, and have no underline color of their own
+- **AND** the cells of `[main]` have the underline color of the row
 
 #### Scenario: An underline color without 24-bit color
 - **GIVEN** `clients/global.toml` holds `[theme.pane-tab-row]` with `underline-color = "#ff8700"`, and `COLORTERM` is not set
