@@ -74,7 +74,7 @@ fn without<'a>(text: &'a StyledText, gone: &[usize]) -> Cow<'a, StyledText> {
 }
 
 /// The parts of the sent text `text` between each `line_break`, or the whole text for none. A line
-/// break can hold a hidden character, so the split runs before [`clean`].
+/// break can hold a character that [`clean`] or `plain` changes, so `text` is the text as sent.
 pub(crate) fn parts<'a>(text: &'a str, line_break: Option<&str>) -> Vec<&'a str> {
     match line_break {
         Some(line_break) if !line_break.is_empty() => text.split(line_break).collect(),

@@ -786,7 +786,9 @@ impl<'a> LineRules<'a> {
 /// The text of the sent line `event` for the input history, with a line feed for each line break of
 /// its world. It is the text as the player gave it, so it keeps a hidden character.
 pub(super) fn sent_text(event: &Event, line_breaks: LineBreaks<'_>) -> String {
-    parts(&plain(&event.text), line_breaks(&event.world)).join("\n")
+    let parts = parts(&event.text, line_breaks(&event.world));
+    let texts: Vec<_> = parts.into_iter().map(plain).collect();
+    texts.join("\n")
 }
 
 /// The line of `event`, with the characters that `query` matches. The text is the one that the
@@ -801,9 +803,8 @@ fn line(event: &Event, query: Option<&Query>, rules: LineRules<'_>) -> FoundLine
         runs,
         left_out,
     } = if sent {
-        let text = plain(&event.text);
-        let parts = parts(&text, (rules.line_breaks)(&event.world));
-        let shown: Vec<String> = parts.into_iter().map(clean).collect();
+        let parts = parts(&event.text, (rules.line_breaks)(&event.world));
+        let shown: Vec<String> = parts.into_iter().map(|part| clean(&plain(part))).collect();
         shown.join("\n").as_str().into()
     } else {
         convert(&event.text, &mut TextStyle::default(), rules.blink)

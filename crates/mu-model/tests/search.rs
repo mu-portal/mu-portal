@@ -10,7 +10,7 @@ use mu_model::{
 };
 use mu_proto::{Event, EventKind, Source, World};
 
-use support::{ARIA, BRYN, Rig, game_line, game_lines, listed, parts, searches_of};
+use support::{ARIA, BRYN, Rig, game_line, game_lines, listed, parts, searches_of, sent_event};
 
 /// Starts a search of `alpha/aria` for `text`.
 fn search(rig: &Rig, text: &str) {
@@ -270,6 +270,22 @@ fn a_line_break_with_a_hidden_character() {
     };
     rig.found(vec![event], 0, 1);
     assert_eq!(texts(&rig), ["Aria waves.\nShe sits%r down."]);
+}
+
+/// The screen shows a sign for U+10EEEE, and an escape code takes the text after ESC.
+#[test]
+fn a_line_break_that_the_plain_text_changes() {
+    for (line_break, text) in [("\u{10EEEE}", "one\u{10EEEE}two"), ("%r", "one\u{1b}%rtwo")] {
+        let rig = with_a_line_break(line_break);
+        search(&rig, "");
+        rig.found(vec![sent_event(ARIA, 1, text)], 0, 1);
+        let texts = texts(&rig);
+        let rows: Vec<&str> = texts[0].split('\n').collect();
+        assert!(
+            rows.len() == 2 && rows[0].starts_with("one") && rows[1] == "two",
+            "{line_break:?}: {texts:?}"
+        );
+    }
 }
 
 #[test]
