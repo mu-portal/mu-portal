@@ -32,4 +32,4 @@ Pull request #889 edits the pages of 4.1 to 4.3. Take the new `main` after it me
 
 ## 5. The whole change
 
-- [ ] 5.1 Run every check of the workspace and of the docs, and the skill `brand-compliance`. Then start a server and a client of your own in a temporary directory, with an explicit `--server` address, a clean environment and a fake game. Look at a time divider in a wide pane, in a narrow one and in an output with `worlds`. Make sure that the checks pass, and that each row fills the pane up to its last column. Verify with `mise run check && mise run docs:check`. Covers: none
+- [x] 5.1 Run every check of the workspace and of the docs, and the skill `brand-compliance`. Then start a server and a client of your own in a temporary directory, with an explicit `--server` address, a clean environment and a fake game. Look at a time divider in a wide pane, in a narrow one and in an output with `worlds`. Make sure that the checks pass, and that each row fills the pane up to its last column. Verify with `mise run check && mise run docs:check`. Covers: none
