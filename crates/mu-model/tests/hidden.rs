@@ -112,6 +112,15 @@ fn the_style_after_a_hidden_character() {
 }
 
 #[test]
+fn an_echo_splits_at_a_line_break_with_a_hidden_character() {
+    let text = format!("fi{RLO}rst%{RLO}rsecond");
+    let rows = |line_break: &str| mu_model::echo_rows(&text, Some(line_break));
+    assert_eq!(rows(&format!("%{RLO}r")), ["> first", "  second"]);
+    // The game does not take the text as its line break, so the echo does not split there.
+    assert_eq!(rows("%r"), ["> first%rsecond"]);
+}
+
+#[test]
 fn a_prompt_with_a_hidden_character() {
     let rig = Rig::new();
     rig.prompt(ARIA, &format!("HP{RLO}>"));

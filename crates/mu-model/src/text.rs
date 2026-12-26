@@ -73,22 +73,26 @@ fn without<'a>(text: &'a StyledText, gone: &[usize]) -> Cow<'a, StyledText> {
     })
 }
 
-/// The rows of the echo line of a player event, with `text` as [`clean`] gives it.
-/// With a `line_break`, the text splits at each one: the first part goes after `> `, and each
-/// other part after two spaces. With none, the text is one row after `> `.
+/// The parts of the sent text `text` between each `line_break`, or the whole text for none. A line
+/// break can hold a hidden character, so the split runs before [`clean`].
+pub(crate) fn parts<'a>(text: &'a str, line_break: Option<&str>) -> Vec<&'a str> {
+    match line_break {
+        Some(line_break) if !line_break.is_empty() => text.split(line_break).collect(),
+        _ => vec![text],
+    }
+}
+
+/// The rows of the echo line of a player event. With a `line_break`, `text` splits at each one: the
+/// first part goes after `> `, and each other part after two spaces. With none, the text is one row
+/// after `> `. Each part shows as [`clean`] gives it.
 #[must_use]
 pub fn echo_rows(text: &str, line_break: Option<&str>) -> Vec<String> {
-    let text = clean(text);
-    let parts: Vec<&str> = match line_break {
-        Some(line_break) if !line_break.is_empty() => text.split(line_break).collect(),
-        _ => vec![text.as_str()],
-    };
-    parts
-        .iter()
+    parts(text, line_break)
+        .into_iter()
         .enumerate()
         .map(|(index, part)| {
             let prefix = if index == 0 { "> " } else { "  " };
-            format!("{prefix}{part}")
+            format!("{prefix}{}", clean(part))
         })
         .collect()
 }

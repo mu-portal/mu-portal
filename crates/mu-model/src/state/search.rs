@@ -12,7 +12,7 @@ use crate::edge::{
     AroundInfo, FindResult, FoundLine, SearchInfo, SearchKinds, StyledText, TextStyle, Toward,
 };
 use crate::input::{Effect, SearchFrom};
-use crate::text::clean;
+use crate::text::{clean, parts};
 
 /// The lines that one step of a read asks for.
 const STEP: usize = 100;
@@ -783,16 +783,10 @@ impl<'a> LineRules<'a> {
     }
 }
 
-/// `text`, the text of `event`, with a line feed for each line break of its world.
-fn broken(text: &str, event: &Event, line_breaks: LineBreaks<'_>) -> String {
-    let line_break = line_breaks(&event.world).filter(|text| !text.is_empty());
-    line_break.map_or_else(|| text.to_owned(), |it| text.replace(it, "\n"))
-}
-
-/// The text of the sent line `event` for the input history: the text as the player gave it, so it
-/// keeps a hidden character.
+/// The text of the sent line `event` for the input history, with a line feed for each line break of
+/// its world. It is the text as the player gave it, so it keeps a hidden character.
 pub(super) fn sent_text(event: &Event, line_breaks: LineBreaks<'_>) -> String {
-    broken(&plain(&event.text), event, line_breaks)
+    parts(&plain(&event.text), line_breaks(&event.world)).join("\n")
 }
 
 /// The line of `event`, with the characters that `query` matches. The text is the one that the
@@ -807,8 +801,10 @@ fn line(event: &Event, query: Option<&Query>, rules: LineRules<'_>) -> FoundLine
         runs,
         left_out,
     } = if sent {
-        let text = clean(&plain(&event.text));
-        broken(&text, event, rules.line_breaks).as_str().into()
+        let text = plain(&event.text);
+        let parts = parts(&text, (rules.line_breaks)(&event.world));
+        let shown: Vec<String> = parts.into_iter().map(clean).collect();
+        shown.join("\n").as_str().into()
     } else {
         convert(&event.text, &mut TextStyle::default(), rules.blink)
     };

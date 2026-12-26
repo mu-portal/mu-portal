@@ -99,11 +99,11 @@ fn holding(count: u64, next: u64) -> Rig {
     rig
 }
 
-/// A core whose world `alpha/aria` has the line break `%r`.
-fn with_a_line_break() -> Rig {
+/// A core whose world `alpha/aria` has the line break `line_break`.
+fn with_a_line_break(line_break: &str) -> Rig {
     let rig = Rig::new();
     rig.port.feed(Input::Listed(Ok(vec![World {
-        line_break: Some("%r".to_owned()),
+        line_break: Some(line_break.to_owned()),
         ..listed(ARIA)
     }])));
     rig
@@ -244,7 +244,7 @@ fn a_sent_line() {
 
 #[test]
 fn a_sent_text_of_two_lines() {
-    let rig = with_a_line_break();
+    let rig = with_a_line_break("%r");
     search(&rig, "sits");
     let event = Event {
         kind: EventKind::EVENT_KIND_INPUT.into(),
@@ -260,8 +260,21 @@ fn a_sent_text_of_two_lines() {
 }
 
 #[test]
+fn a_line_break_with_a_hidden_character() {
+    let rig = with_a_line_break("%\u{202e}r");
+    search(&rig, "");
+    let event = Event {
+        kind: EventKind::EVENT_KIND_INPUT.into(),
+        source: Source::SOURCE_PLAYER.into(),
+        ..game_line(ARIA, 1, "Aria\u{202e} waves.%\u{202e}rShe sits%r down.")
+    };
+    rig.found(vec![event], 0, 1);
+    assert_eq!(texts(&rig), ["Aria waves.\nShe sits%r down."]);
+}
+
+#[test]
 fn a_line_of_the_game_keeps_the_text_of_a_line_break() {
-    let rig = with_a_line_break();
+    let rig = with_a_line_break("%r");
     search(&rig, "");
     rig.found(vec![game_line(ARIA, 1, "say %r")], 0, 1);
     assert_eq!(texts(&rig), ["say %r"]);

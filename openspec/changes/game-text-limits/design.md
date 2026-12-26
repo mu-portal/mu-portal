@@ -99,7 +99,7 @@ Alternatives:
 
 `draw_found` in `crates/mu-tui/src/view.rs` leaves one empty column at the left of the lines. It draws the status there with the same function as D7. The status comes from `sent` and `left_out` of `FoundLine`. The styles of a marked and of a selected row cover the whole row today, so they also add to this cell.
 
-`line` in `crates/mu-model/src/state/search.rs` takes the text and the runs of a game line from one call of `convert`. Today it takes the text from `plain`. The search for the matched characters runs on that text, because `matched` counts its graphemes. A sent line still goes through `plain`, which removes its escape codes. Then the rule for hidden characters runs on it, before the line breaks go in. A quote takes the text of `FoundLine`, so it needs no change.
+`line` in `crates/mu-model/src/state/search.rs` takes the text and the runs of a game line from one call of `convert`. Today it takes the text from `plain`. The search for the matched characters runs on that text, because `matched` counts its graphemes. A sent line still goes through `plain`, which removes its escape codes. Then it splits at each line break of its world, the rule for hidden characters runs on each part, and a line feed joins the parts. The split comes first, because a line break can hold a hidden character. The echo of a sent line has the same order. A quote takes the text of `FoundLine`, so it needs no change.
 
 ### D9: No telemetry
 
