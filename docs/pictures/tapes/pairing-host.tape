@@ -16,7 +16,7 @@ Wait+Screen@30s /is paired/
 # The device starts its client. Then the host lists its devices.
 Sleep 7s
 Type "mu device list" Sleep 400ms Enter
-Wait+Screen@15s / attached/
+Wait+Screen@15s /  attached/
 Sleep 2s
 Screenshot paired.png
 Sleep 1500ms
