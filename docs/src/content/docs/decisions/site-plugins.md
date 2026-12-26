@@ -23,6 +23,7 @@ The site uses these plugins. The file `docs/package.json` gives the version of e
 | `starlight-image-zoom` | A click on a picture opens the picture large |
 | `starlight-scroll-to-top` | On a long page, a button goes back to the top |
 | `starlight-sidebar-topics` | It splits the sidebar into the topics "Play" and "Contribute" |
+| `astro-aeo` | It writes the files for agents. The page [Files for agents](/decisions/site-agents/) gives the decision |
 
 The search stays the built-in search of Starlight.
 
@@ -41,6 +42,7 @@ The project looked at these plugins and left them out. If a reason no longer hol
 |---|---|
 | `@astrojs/starlight-docsearch`, `starlight-docsearch-typesense` | Each needs an account at a search service. The first needs an application and a logo beside the results, and the second needs a server key in CI. The built-in search does the job |
 | `starlight-telescope` | It does a part of the job of the search |
+| `starlight-llms-txt`, `starlight-md-txt` | `astro-aeo` writes the files for agents, so the site needs neither. The first also writes no Markdown copy of one page |
 | `starlight-page-actions`, `starlight-page-context-action` | Each adds a button that sends a page to an outside AI chat |
 | `starlight-agentready`, `starlight-to-skills`, `ondocs` | The first had one release, the peer range of the second did not fit the Starlight of the site, and the third was younger than the bar asks |
 | `starlight-sidebar-swipe` | After the menu of a phone closes, the plugin leaves a transform on the frame of the page. The bar "On this page" then scrolls away with the page. If a later release removes that fault, the plugin can come in |

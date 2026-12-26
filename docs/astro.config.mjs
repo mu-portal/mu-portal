@@ -2,6 +2,7 @@
 import { defineConfig } from 'astro/config';
 import react from '@astrojs/react';
 import starlight from '@astrojs/starlight';
+import starlightAeo from 'astro-aeo/starlight';
 import { LikeC4VitePlugin } from 'likec4/vite-plugin';
 import starlightChangelogs, { makeChangelogsSidebarLinks } from 'starlight-changelogs';
 import starlightImageZoom from 'starlight-image-zoom';
@@ -37,6 +38,31 @@ export default defineConfig({
 				starlightChangelogs(),
 				starlightImageZoom(),
 				starlightScrollToTop({ smoothScroll: false }),
+				// The files for agents: a Markdown copy of each page, `/llms.txt` and `/llms-full.txt`. The
+				// sections of `/llms.txt` are the groups of the sidebar, in the same order. A page that fits
+				// no section goes under the heading "Pages". The changelog pages get no copy.
+				starlightAeo({
+					links: { pagination: false },
+					aeo: {
+						pages: { exclude: ['/changelog', '/changelog/**'] },
+						corpus: {
+							index: {
+								sections: [
+									{ title: 'Home', match: '/' },
+									{ title: 'Start here', match: '/start/**' },
+									{ title: 'Tour', match: '/tour' },
+									{ title: 'Guides', match: '/guides/**' },
+									{ title: 'Games', match: '/games/**' },
+									{ title: 'Other clients', match: '/other-clients/**' },
+									{ title: 'Glossary', match: '/glossary' },
+									{ title: 'Decisions', match: '/decisions/**' },
+									{ title: 'Architecture', match: '/architecture/**' },
+									{ title: 'Contributing', match: '/contributing/**' },
+								],
+							},
+						},
+					},
+				}),
 				// The topics replace the option `sidebar`. Each group fills from its folder. The build fails
 				// for a page with a sidebar that is in no topic. The changelog pages are in no folder of a
 				// group, and the map `topics` puts them into the topic `play`.
