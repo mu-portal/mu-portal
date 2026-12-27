@@ -44,3 +44,6 @@ pub use world_name::{
     WORLDS_ALL, WORLDS_CURRENT, WorldKey, WorldName, WorldPattern, WorldPatterns, is_part,
     layout_for, save_target, worlds_value,
 };
+
+// Unused on purpose: the lint of the trial run fails.
+fn trial_of_a_red_run() {}
