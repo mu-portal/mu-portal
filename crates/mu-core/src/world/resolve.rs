@@ -901,7 +901,7 @@ mod tests {
     }
 
     /// The places of the layers that hold each name since its last disable, in the merge order.
-    /// The first layer is the global one, and the next `built_in` layers are built-in types. An
+    /// The first layer is the global one, and the next `built_in` layers are built-in types. A
     /// name that a layer disables and no earlier layer holds gives `None`.
     fn holders(layers: &[&Names], built_in: usize) -> Option<BTreeMap<&'static str, Vec<usize>>> {
         let mut held: BTreeMap<&str, Vec<usize>> = BTreeMap::new();

@@ -167,7 +167,7 @@ Enforced by: review alone.
 - The guide `guides/configuration.md` lists `name` in the row `mu.world`, as D7 says.
 - The guide `guides/layouts.md` lists the keys of the JSON document in the row `mu layout block-list`.
 - One change note of the kind "Changed" names the two outputs with their old and new keys, says which script must change, and names `mu.world.name`.
-- Two change notes that are not released say "id" for the name of a world: `.changes/unreleased/Added-20261214-110911.718.yaml` and `.changes/unreleased/Added-20261215-112435.910.yaml`. Only the word changes, in the field `body`.
+- Two older change notes say "id" for the name of a world: `.changes/unreleased/Added-20261214-110911.718.yaml` and `.changes/unreleased/Added-20261215-112435.910.yaml`. They stay as they are. The page `contributing/changelog.md` says that a merged note is a record in the words of its time, and the new note says what changed.
 
 Enforced by: review alone. `mise run docs:check` checks the form of the pages.
 
