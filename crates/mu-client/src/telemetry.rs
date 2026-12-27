@@ -17,12 +17,12 @@ pub(crate) fn call_span(spec: Spec, world: Option<&str>) -> Span {
         rpc.system = "connect_rpc",
         rpc.service = service,
         rpc.method = method,
-        mu.world = tracing::field::Empty,
+        mu.world.name = tracing::field::Empty,
         otel.status_code = tracing::field::Empty,
         rpc.connect_rpc.error_code = tracing::field::Empty,
     );
     if let Some(world) = world {
-        span.record("mu.world", world);
+        span.record("mu.world.name", world);
     }
     span
 }

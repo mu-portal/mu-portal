@@ -547,7 +547,7 @@ impl Rename<'_> {
                 }
             };
             if let Err(reason) = done {
-                tracing::error!(mu.world = %self.old, "the undo of a rename failed: {reason}");
+                tracing::error!(mu.world.name = %self.old, "the undo of a rename failed: {reason}");
                 left.push(reason);
             }
         }
@@ -561,9 +561,16 @@ impl Rename<'_> {
             autoconnect: false,
             ..world.clone()
         };
-        let (setup, hooks, _) = self.store.setup_added(self.recipe, quiet);
+        let id = match self.portal.ids().cell(&world.name) {
+            Ok(id) => id,
+            Err(error) => {
+                tracing::error!(mu.world.name = %world.name, "the add after a rename failed: the journal failed: {}", error.cause());
+                return;
+            }
+        };
+        let (setup, hooks, _) = self.store.setup_added(self.recipe, quiet, id);
         if let Err(error) = self.portal.add(setup).await {
-            tracing::error!(mu.world = %world.name, "the add after a rename failed: {error}");
+            tracing::error!(mu.world.name = %world.name, "the add after a rename failed: {error}");
         }
         self.store
             .served()

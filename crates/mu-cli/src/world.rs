@@ -454,13 +454,19 @@ fn report_notes(notes: Vec<Note>) -> bool {
     failed_load
 }
 
+/// Loads the scripts of `world` for a verb that asks no server. Only the journal of a server
+/// gives the id of a world, so `mu.world.id` holds the id of no world there, which is 26 zeros.
+fn load_with_no_server(world: &ResolvedWorld) -> (LuaHost, Vec<Note>) {
+    LuaHost::load(world, &mu_core::IdCell::fixed(mu_core::Ulid::nil()))
+}
+
 /// Runs `mu world input`: one Lua state for the whole of stdin, and the origin `player`.
 fn run_input(world: &ResolvedWorld) -> ExitCode {
     let lines = match stdin_lines() {
         Ok(lines) => lines,
         Err(code) => return code,
     };
-    let (host, notes) = LuaHost::load(world);
+    let (host, notes) = load_with_no_server(world);
     let failed_load = report_notes(notes);
     let hooks: [Arc<dyn Hook>; 1] = [Arc::new(host)];
     let mut text = String::new();
@@ -501,7 +507,7 @@ fn run_idle_input(world: &ResolvedWorld) -> ExitCode {
         );
         return ExitCode::from(1);
     };
-    let (host, notes) = LuaHost::load(world);
+    let (host, notes) = load_with_no_server(world);
     let failed_load = report_notes(notes);
     let hooks: [Arc<dyn Hook>; 1] = [Arc::new(host)];
     let mut notes = Vec::new();

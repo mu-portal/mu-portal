@@ -18,6 +18,8 @@ use mu_server::store::{
 };
 use proptest::prelude::*;
 
+mod support;
+
 fn write(root: &Path, path: &str, text: &str) {
     let path = root.join(path);
     fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -2122,4 +2124,74 @@ fn a_file_with_no_secret_gets_none() {
         with_secret("columns = 72\n", "keychain:mu/beta/bryn"),
         Err("login.secret is not set".to_owned())
     );
+}
+
+/// The text of each failure that names a failed journal.
+fn journal_failures(failures: &[mu_server::store::Notice]) -> Vec<&str> {
+    failures
+        .iter()
+        .map(|notice| notice.text.as_str())
+        .filter(|text| text.contains("the journal failed: the disk is full"))
+        .collect()
+}
+
+#[tokio::test]
+async fn a_journal_that_fails_at_an_add() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = open(dir.path());
+    let portal = mu_core::Portal::start(support::NoId::new(true), Vec::new(), Vec::new());
+    let recipe = Arc::new(mu_server::WorldRecipe::offline());
+    let added = store
+        .add_world(
+            portal.clone(),
+            recipe,
+            no_store(),
+            add_of("alpha/aria", Some("tinymux")),
+        )
+        .await
+        .unwrap();
+    assert_eq!(added.change, None);
+    assert_eq!(added.failures.len(), 1, "{:?}", added.failures);
+    assert_eq!(
+        journal_failures(&added.failures).len(),
+        1,
+        "{:?}",
+        added.failures
+    );
+    assert_eq!(portal.worlds().len(), 0);
+}
+
+#[tokio::test]
+async fn a_journal_that_works_again() {
+    let dir = tempfile::tempdir().unwrap();
+    write(
+        dir.path(),
+        "games/alpha.toml",
+        "extends = \"tinymux\"\nhost = \"localhost\"\nport = 4201\n",
+    );
+    let store = open(dir.path());
+    let journal = support::NoId::new(true);
+    let portal = mu_core::Portal::start(journal.clone(), Vec::new(), Vec::new());
+    let recipe = Arc::new(mu_server::WorldRecipe::offline());
+    let aria: mu_core::WorldName = "alpha/aria".parse().unwrap();
+    write(dir.path(), "characters/alpha/aria.toml", "");
+    let reloaded = store.apply(portal.clone(), Arc::clone(&recipe)).await;
+    assert_eq!(reloaded.worlds.len(), 0, "{:?}", reloaded.worlds);
+    assert_eq!(
+        journal_failures(&reloaded.failures).len(),
+        1,
+        "{:?}",
+        reloaded.failures
+    );
+    assert_eq!(portal.worlds().len(), 0);
+
+    journal.heal();
+    let reloaded = store.apply(portal.clone(), recipe).await;
+    let changed: Vec<&mu_core::WorldName> = reloaded.worlds.iter().map(|(name, _)| name).collect();
+    assert_eq!(changed, [&aria]);
+    assert_eq!(reloaded.failures.len(), 0, "{:?}", reloaded.failures);
+    let listed: Vec<mu_core::WorldName> =
+        portal.worlds().into_iter().map(|(name, _)| name).collect();
+    assert_eq!(listed, [aria.clone()]);
+    assert_eq!(portal.ids().get(&aria).unwrap().to_string().len(), 26);
 }

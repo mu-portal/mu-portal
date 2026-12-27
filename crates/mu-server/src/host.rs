@@ -12,7 +12,7 @@ use mu_core::tls::{Roots, TlsTransport, platform_verifier};
 use mu_core::world::{ConfigError, DirSnapshot, Script};
 use mu_core::{
     Handler, Journal, Quote, ResolvedWorld, Secret, SecretSource, SecretStore, TcpTransport,
-    TelnetFramer, TelnetSettings, Transport, WorldName, WorldSetup,
+    TelnetFramer, TelnetSettings, Transport, WorldIds, WorldName, WorldSetup,
 };
 use mu_identity::endpoint::Sockets;
 use thiserror::Error;
@@ -431,7 +431,8 @@ impl Host {
     /// # Errors
     ///
     /// [`ServeError::NoRestore`] if the server is to wait for a restore and its journal cannot take
-    /// one, and [`ServeError::Io`] with the path for an I/O error.
+    /// one, [`ServeError::WorldId`] if the journal cannot store the id of a world, and
+    /// [`ServeError::Io`] with the path for an I/O error.
     pub async fn serve(
         self,
         socket: UnixSocket,
@@ -444,22 +445,42 @@ impl Host {
                 world.autoconnect = *up;
             }
         };
-        let mut worlds: Vec<WorldSetup> = self
+        let journal = self.journal.unwrap_or_else(|| Arc::new(server_journal()));
+        if self.wait_for_restore {
+            serve::check_restore(journal.as_ref())?;
+        }
+        // Each world gets its id before a script loads, because a script reads the id.
+        let ids = Arc::new(WorldIds::new(Arc::clone(&journal)));
+        let id_of = |world: &WorldName| {
+            ids.cell(world).map_err(|source| ServeError::WorldId {
+                world: world.clone(),
+                source,
+            })
+        };
+        let configured = self
             .configured
             .into_iter()
-            .map(|mut world| {
+            .map(|world| Ok((id_of(&world.name)?, world)))
+            .collect::<Result<Vec<_>, ServeError>>()?;
+        let fakes = self
+            .fakes
+            .into_iter()
+            .map(|fake| Ok((id_of(&fake.world.name)?, fake)))
+            .collect::<Result<Vec<_>, ServeError>>()?;
+        let mut worlds: Vec<WorldSetup> = configured
+            .into_iter()
+            .map(|(id, mut world)| {
                 as_before(&mut world);
                 // The session records each script that does not load.
-                self.store.setup_new(&self.recipe, world).0
+                self.store.setup_new(&self.recipe, world, id).0
             })
             .collect();
-        worlds.extend(self.fakes.into_iter().map(|mut fake| {
+        worlds.extend(fakes.into_iter().map(|(id, mut fake)| {
             as_before(&mut fake.world);
-            let load = load_scripts(&fake.world);
-            let setup = WorldSetup::new(fake.world, fake.password, fake.transport);
+            let load = load_scripts(&fake.world, &id);
+            let setup = WorldSetup::new(fake.world, fake.password, fake.transport).with_id(id);
             with_hooks(setup, load.hooks, load.notes)
         }));
-        let journal = self.journal.unwrap_or_else(|| Arc::new(server_journal()));
         let shown_journal = journal
             .file()
             .map_or_else(|| MEMORY.to_owned(), |file| file.display().to_string());
@@ -467,7 +488,7 @@ impl Host {
             worlds,
             store: Arc::new(self.store),
             recipe: self.recipe,
-            journal,
+            ids,
             handlers: self.handlers,
             shown: Shown {
                 config_dir: self.shown_dir,

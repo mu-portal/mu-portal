@@ -12,7 +12,7 @@ use futures::StreamExt as _;
 use mu_config::matching::Query;
 use mu_core::{
     Found, ImagesMode, Journal, LineKinds, NameFinder, NameSettings, Portal, PortalError,
-    SearchRequest, SearchStart, Seq, StreamError, Subscription, WorldName,
+    SearchRequest, SearchStart, Seq, StreamError, Subscription, WorldIds, WorldName,
 };
 use mu_identity::endpoint::Sockets;
 use mu_proto as proto;
@@ -101,7 +101,6 @@ impl PortalApi {
     ) -> Self {
         Self {
             presence: Arc::new(Presence::in_memory(portal.journal().as_ref())),
-            portal,
             instance_id,
             stopping,
             store,
@@ -109,7 +108,8 @@ impl PortalApi {
             shown,
             control,
             secrets: Arc::new(SecretRouter::env_only()),
-            images: Arc::new(Images::new(None)),
+            images: Arc::new(Images::new(None).with_ids(Arc::clone(portal.ids()))),
+            portal,
             devices: Arc::new(Devices::new(None, None, Sockets::default())),
         }
     }
@@ -160,8 +160,23 @@ impl PortalApi {
     /// memory alone.
     #[must_use]
     pub fn with_images(mut self, images: Images) -> Self {
-        self.images = Arc::new(images);
+        self.images = Arc::new(images.with_ids(Arc::clone(self.portal.ids())));
         self
+    }
+
+    /// Records the world `text` in the current span. A text that is no world name, such as the
+    /// name of a game, records nothing.
+    fn mark_world(&self, text: &str) {
+        if let Ok(world) = text.parse::<WorldName>() {
+            record_world(self.portal.ids(), &world);
+        }
+    }
+
+    /// The world of a request, recorded in the current span.
+    fn named_world(&self, text: &str) -> Result<WorldName, ConnectError> {
+        let world = world(text)?;
+        record_world(self.portal.ids(), &world);
+        Ok(world)
     }
 
     /// The write side of the stores.
@@ -171,7 +186,7 @@ impl PortalApi {
 
     /// The world `text` as the engine has it from the directory, and its login.
     async fn login_of(&self, text: &str) -> Result<(ResolvedWorld, Login), ConnectError> {
-        let name = named_world(text)?;
+        let name = self.named_world(text)?;
         let world = self
             .store
             .applied_world(&name)
@@ -669,7 +684,8 @@ fn refused(answer: Answer) -> (Vec<String>, Option<String>) {
     }
 }
 
-/// The span of one call of the method of `spec` by `caller`. The handler records `mu.world`, and a
+/// The span of one call of the method of `spec` by `caller`. The handler records `mu.world.name`,
+/// and `mu.world.id` for a listed world, and a
 /// search records its two counts and whether it read the index. [`failed`] records the status and
 /// the name of the Connect error code of a failed or refused call, never its message. A span drops
 /// a field that this function does not declare.
@@ -684,7 +700,8 @@ pub(crate) fn call_span(spec: Spec, caller: Option<&Caller>) -> Span {
         mu.listener = caller.map(Caller::listener),
         mu.scope = caller.map(Caller::scope),
         mu.device = caller.and_then(Caller::device),
-        mu.world = tracing::field::Empty,
+        mu.world.name = tracing::field::Empty,
+        mu.world.id = tracing::field::Empty,
         mu.search.examined = tracing::field::Empty,
         mu.search.matches = tracing::field::Empty,
         mu.search.indexed = tracing::field::Empty,
@@ -955,19 +972,14 @@ fn change_of(change: Option<EditChange>) -> Result<Change, ConnectError> {
     }
 }
 
-/// Records the world `text` in the current span. A text that is no world name, such as the name of
-/// a game, records nothing.
-fn mark_world(text: &str) {
-    if let Ok(world) = text.parse::<WorldName>() {
-        Span::current().record("mu.world", tracing::field::display(&world));
+/// Records the name of `world` in the current span, and its id if `ids` holds one for it. Only a
+/// listed world has an id.
+fn record_world(ids: &WorldIds, world: &WorldName) {
+    let span = Span::current();
+    span.record("mu.world.name", tracing::field::display(world));
+    if let Some(id) = ids.get(world) {
+        span.record("mu.world.id", tracing::field::display(id));
     }
-}
-
-/// The world of a request, recorded in the current span.
-fn named_world(text: &str) -> Result<WorldName, ConnectError> {
-    let world = world(text)?;
-    Span::current().record("mu.world", tracing::field::display(&world));
-    Ok(world)
 }
 
 /// The world of a request. A text that is not a world name gives no world, so it is `not_found`
@@ -1020,7 +1032,8 @@ fn search_of(
     let world = if request.world.is_empty() {
         None
     } else {
-        let world = named_world(&request.world)?;
+        let world = world(&request.world)?;
+        record_world(portal.ids(), &world);
         portal
             .state(&world)
             .map_err(|error| convert::status(&error))?;
@@ -1104,7 +1117,12 @@ fn search_page(
     let mut test = drop_test(|world| portal.exclude(world));
     let page = search_dropping(journal, search, &mut |event| test.judge(event));
     for (world, error) in test.take_errors() {
-        tracing::warn!(mu.world = %world, "{}", error.text);
+        tracing::warn!(
+            mu.world.name = %world,
+            mu.world.id = portal.ids().get(&world).map(tracing::field::display),
+            "{}",
+            error.text
+        );
     }
     page
 }
@@ -1463,7 +1481,7 @@ impl proto::PlayService for PortalApi {
         request: ServiceRequest<'_, proto::SendRequest>,
     ) -> ServiceResult<proto::SendResponse> {
         traced(&ctx, async {
-            let world = named_world(request.world)?;
+            let world = self.named_world(request.world)?;
             let seq = self
                 .portal
                 .send(&world, request.text)
@@ -1483,7 +1501,7 @@ impl proto::PlayService for PortalApi {
         request: ServiceRequest<'_, proto::RecordTypedRequest>,
     ) -> ServiceResult<proto::RecordTypedResponse> {
         traced(&ctx, async {
-            let world = named_world(request.world)?;
+            let world = self.named_world(request.world)?;
             check_typed(request.text)?;
             let seq = self
                 .portal
@@ -1505,7 +1523,7 @@ impl proto::PlayService for PortalApi {
         request: ServiceRequest<'_, proto::ConnectRequest>,
     ) -> ServiceResult<proto::ConnectResponse> {
         traced(&ctx, async {
-            let world = named_world(request.world)?;
+            let world = self.named_world(request.world)?;
             self.portal
                 .connect(&world)
                 .await
@@ -1521,7 +1539,7 @@ impl proto::PlayService for PortalApi {
         request: ServiceRequest<'_, proto::DisconnectRequest>,
     ) -> ServiceResult<proto::DisconnectResponse> {
         traced(&ctx, async {
-            let world = named_world(request.world)?;
+            let world = self.named_world(request.world)?;
             self.portal
                 .disconnect(&world)
                 .await
@@ -1537,7 +1555,7 @@ impl proto::PlayService for PortalApi {
         request: ServiceRequest<'_, proto::RefreshPlayerNamesRequest>,
     ) -> ServiceResult<proto::RefreshPlayerNamesResponse> {
         traced(&ctx, async {
-            let world = named_world(request.world)?;
+            let world = self.named_world(request.world)?;
             self.portal
                 .refresh_player_names(&world)
                 .await
@@ -1581,7 +1599,7 @@ impl proto::LayoutService for PortalApi {
     ) -> ServiceResult<proto::SaveLayoutResponse> {
         traced(&ctx, async {
             let request = request.to_owned_message();
-            mark_world(&request.key);
+            self.mark_world(&request.key);
             let device = (!request.device.is_empty()).then_some(request.device.as_str());
             let key = (!request.key.is_empty()).then_some(request.key.as_str());
             let from = SaveFrom {
@@ -1619,7 +1637,7 @@ impl proto::LayoutService for PortalApi {
     ) -> ServiceResult<proto::EditLayoutResponse> {
         traced(&ctx, async {
             let request = request.to_owned_message();
-            mark_world(&request.world);
+            self.mark_world(&request.world);
             let change = change_of(request.change)?;
             let device = (!request.device.is_empty()).then_some(request.device.as_str());
             let world = (!request.world.is_empty()).then_some(request.world.as_str());
@@ -1652,7 +1670,7 @@ impl proto::LayoutService for PortalApi {
         request: ServiceRequest<'_, proto::UseLayoutRequest>,
     ) -> ServiceResult<proto::UseLayoutResponse> {
         traced(&ctx, async {
-            mark_world(request.key);
+            self.mark_world(request.key);
             let key = (!request.key.is_empty()).then_some(request.key);
             self.store
                 .use_layout(request.device, request.name, key)
@@ -1675,7 +1693,7 @@ impl proto::WorldService for PortalApi {
         request: ServiceRequest<'_, proto::AddWorldRequest>,
     ) -> ServiceResult<proto::AddWorldResponse> {
         traced(&ctx, async {
-            mark_world(request.world);
+            self.mark_world(request.world);
             let request = request.to_owned_message();
             let is_from_device = is_from_device(&ctx);
             if is_from_device && has_reference(&request) {
@@ -1714,7 +1732,7 @@ impl proto::WorldService for PortalApi {
             let world: WorldName = request.world.parse().map_err(|error| {
                 ConnectError::invalid_argument(format!("{}: {error}", shown(request.world)))
             })?;
-            Span::current().record("mu.world", tracing::field::display(&world));
+            record_world(self.portal.ids(), &world);
             let recipe = Arc::clone(&self.recipe);
             let done = self
                 .store
@@ -1745,7 +1763,7 @@ impl proto::WorldService for PortalApi {
                 })
             };
             let old = world_name(request.world)?;
-            Span::current().record("mu.world", tracing::field::display(&old));
+            record_world(self.portal.ids(), &old);
             let new = world_name(request.new_world)?;
             if self.portal.is_held() {
                 return Err(convert::status(&PortalError::WaitsForRestore));
@@ -2410,7 +2428,7 @@ mod tests {
             "WorldService/AddWorld",
         ] {
             let span = span_of_call(&logs, call);
-            assert!(span.contains("mu.world=alpha/aria"), "{call}: {span}");
+            assert!(span.contains("mu.world.name=alpha/aria"), "{call}: {span}");
         }
     }
 

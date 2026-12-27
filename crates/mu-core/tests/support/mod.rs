@@ -422,6 +422,8 @@ pub struct FlakyJournal {
     tries: Mutex<Vec<Try>>,
     /// Each try to open, failed or not.
     opens: AtomicUsize,
+    /// The worlds whose id the journal does not give.
+    no_id: Mutex<Vec<WorldName>>,
 }
 
 /// One try of an append to a [`FlakyJournal`].
@@ -441,7 +443,16 @@ impl FlakyJournal {
             reads: AtomicU32::new(0),
             tries: Mutex::new(Vec::new()),
             opens: AtomicUsize::new(0),
+            no_id: Mutex::new(Vec::new()),
         })
+    }
+
+    /// Each question for the id of `world` fails.
+    pub fn fail_id_of(&self, world: &WorldName) {
+        self.no_id
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(world.clone());
     }
 
     /// The next `count` appends fail.
@@ -566,6 +577,16 @@ impl Journal for FlakyJournal {
     }
 
     fn world_id(&self, world: &WorldName) -> Result<mu_core::Ulid, JournalError> {
+        let fails = self
+            .no_id
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .contains(world);
+        if fails {
+            return Err(JournalError::Failed(Box::new(io::Error::other(
+                "the disk is full",
+            ))));
+        }
         self.inner.world_id(world)
     }
 

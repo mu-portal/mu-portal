@@ -1461,11 +1461,11 @@ async fn a_fetch_has_a_span_and_a_count() {
     let (spans, counts) = fetches_of(&logs);
     assert_eq!((spans.len(), counts.len()), (1, 1), "{}", logs.text());
     assert!(
-        spans[0].contains("image.fetch{mu.world=alpha/aria mu.image.result=\"ok\"}"),
+        spans[0].contains("image.fetch{mu.world.name=alpha/aria mu.image.result=\"ok\"}"),
         "{spans:?}"
     );
     assert!(
-        counts[0].contains("mu::metrics: mu.world=alpha/aria mu.image.result=\"ok\"")
+        counts[0].contains("mu::metrics: mu.world.name=alpha/aria mu.image.result=\"ok\"")
             && counts[0].contains("monotonic_counter.mu.image.fetches=1"),
         "{counts:?}"
     );

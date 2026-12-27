@@ -487,7 +487,7 @@ fn command_past_the_depth_limit() {
             .unwrap();
         wait_event(&portal, |event| event.kind == EventKind::ScriptError).await;
         idle(&portal).await;
-        let world = ("mu.world", "alpha/aria");
+        let world = ("mu.world.name", "alpha/aria");
         assert_eq!(
             memory.value("mu.commands.dropped", &[world, ("mu.drop.reason", "depth")]),
             Some(1)
@@ -514,14 +514,17 @@ fn command_over_the_rate() {
         assert_eq!(
             memory.value(
                 "mu.commands.dropped",
-                &[("mu.world", "alpha/aria"), ("mu.drop.reason", "rate")]
+                &[("mu.world.name", "alpha/aria"), ("mu.drop.reason", "rate")]
             ),
             Some(5)
         );
         assert_eq!(
             memory.value(
                 "mu.script.errors",
-                &[("mu.world", "alpha/aria"), ("mu.script.error.kind", "rate")]
+                &[
+                    ("mu.world.name", "alpha/aria"),
+                    ("mu.script.error.kind", "rate")
+                ]
             ),
             Some(1)
         );
@@ -552,7 +555,7 @@ fn hook_line_break_names_its_kind() {
             memory.value(
                 "mu.script.errors",
                 &[
-                    ("mu.world", "alpha/aria"),
+                    ("mu.world.name", "alpha/aria"),
                     ("mu.script.error.kind", "line-break")
                 ]
             ),
@@ -594,7 +597,10 @@ fn each_kind_of_a_lua_script_error() {
         portal.send(&world_name("alpha/aria"), "hi").await.unwrap();
         idle(&portal).await;
         for kind in ["lua-error", "lua-limit", "lua-slow", "lua-load", "lua-log"] {
-            let labels = [("mu.world", "alpha/aria"), ("mu.script.error.kind", kind)];
+            let labels = [
+                ("mu.world.name", "alpha/aria"),
+                ("mu.script.error.kind", kind),
+            ];
             assert_eq!(memory.value("mu.script.errors", &labels), Some(1), "{kind}");
         }
     });
@@ -610,7 +616,10 @@ fn counts_the_rule_error(rules: &str, line: &str, kind: &str) {
         assert!(game.say(line));
         wait_event(&portal, |event| event.kind == EventKind::ScriptError).await;
         idle(&portal).await;
-        let labels = [("mu.world", "alpha/aria"), ("mu.script.error.kind", kind)];
+        let labels = [
+            ("mu.world.name", "alpha/aria"),
+            ("mu.script.error.kind", kind),
+        ];
         assert_eq!(memory.value("mu.script.errors", &labels), Some(1));
     });
 }
@@ -662,7 +671,7 @@ fn list_with_no_last_line_names_its_kind() {
             .unwrap();
         wait_event(&portal, |event| event.kind == EventKind::ScriptError).await;
         let labels = [
-            ("mu.world", "alpha/aria"),
+            ("mu.world.name", "alpha/aria"),
             ("mu.script.error.kind", "list-cut"),
         ];
         assert_eq!(memory.value("mu.script.errors", &labels), Some(1));
@@ -683,7 +692,7 @@ fn commands_at_the_rate() {
         idle(&portal).await;
         assert_eq!(engine::of_kind(&portal, EventKind::Echo).len(), 20);
         assert_eq!(
-            memory.value("mu.commands.dropped", &[("mu.world", "alpha/aria")]),
+            memory.value("mu.commands.dropped", &[("mu.world.name", "alpha/aria")]),
             None
         );
     });
@@ -701,7 +710,7 @@ fn world_without_transport_is_disconnected() {
             memory.value(
                 "mu.world.state",
                 &[
-                    ("mu.world", "alpha/aria"),
+                    ("mu.world.name", "alpha/aria"),
                     ("mu.world.state.name", "disconnected")
                 ]
             ),
@@ -736,7 +745,7 @@ fn keepalive_lines_are_counted() {
         assert!(until.await.is_err());
     });
     assert_eq!(
-        memory.value("mu.keepalive.sent", &[("mu.world", "alpha/aria")]),
+        memory.value("mu.keepalive.sent", &[("mu.world.name", "alpha/aria")]),
         Some(2)
     );
 }
@@ -756,7 +765,7 @@ fn anti_idle_lines_are_counted() {
         let until = tokio::time::timeout(Duration::from_secs(130), std::future::pending::<()>());
         assert!(until.await.is_err());
     });
-    let world = [("mu.world", "alpha/aria")];
+    let world = [("mu.world.name", "alpha/aria")];
     assert_eq!(
         (
             memory.value("mu.anti_idle.sent", &world),
@@ -785,7 +794,7 @@ fn prompts_of(texts: &[&str]) -> (Option<u64>, Option<u64>) {
         portal.connect(&world_name("alpha/aria")).await.unwrap();
         wait_event(&portal, |event| event.text == "the end").await;
     });
-    let world = ("mu.world", "alpha/aria");
+    let world = ("mu.world.name", "alpha/aria");
     (
         memory.value("mu.prompts.dropped", &[world]),
         memory.value("mu.journal.events", &[world, ("mu.event.kind", "prompt")]),
@@ -819,7 +828,10 @@ fn gauge_shows_reconnecting() {
         let state = |name| {
             memory.value(
                 "mu.world.state",
-                &[("mu.world", "alpha/aria"), ("mu.world.state.name", name)],
+                &[
+                    ("mu.world.name", "alpha/aria"),
+                    ("mu.world.state.name", name),
+                ],
             )
         };
         assert_eq!(
@@ -954,7 +966,7 @@ fn failed_tries_are_counted() {
         journal.fail_next(2);
         game.say("one");
         wait_event(&portal, |event| event.text == "one").await;
-        let world = ("mu.world", "alpha/aria");
+        let world = ("mu.world.name", "alpha/aria");
         assert_eq!(memory.value("mu.journal.failures", &[world]), Some(2));
         assert_eq!(memory.value("mu.journal.halts", &[world]), None);
     });
@@ -968,7 +980,7 @@ fn a_halted_world_is_counted() {
         journal.fail_after(0);
         game.say("one");
         wait_state(&portal, &world_name("alpha/aria"), WorldState::Disconnected).await;
-        let world = ("mu.world", "alpha/aria");
+        let world = ("mu.world.name", "alpha/aria");
         assert_eq!(memory.value("mu.journal.halts", &[world]), Some(1));
         // Nine tries of the line and one try of the disconnect.
         assert_eq!(memory.value("mu.journal.failures", &[world]), Some(10));

@@ -462,6 +462,10 @@ impl Store {
         let differs = changes != Changes::default();
         let changes = waiting(changes, portal, name);
         let done = edit.apply(portal, recipe, self).await;
+        if done.not_added {
+            // The next reload finds the world as new, and tries the add again.
+            applied.remove(name);
+        }
         let change = done.change.map(|_| {
             if connected && differs {
                 AddChange::Changed(changes)
@@ -591,7 +595,7 @@ pub(super) fn task_failed(
     verb: &str,
     error: &tokio::task::JoinError,
 ) -> WriteError {
-    tracing::error!(mu.world = %world, "the {verb} failed: {error}");
+    tracing::error!(mu.world.name = %world, "the {verb} failed: {error}");
     WriteError::Failed(format!(
         "{world}: the {verb} failed: {error}; the configuration directory can hold the change, and mu config reload applies it"
     ))

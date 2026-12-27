@@ -19,7 +19,7 @@ use linkify::{LinkFinder, LinkKind};
 use moka::future::Cache;
 use moka::policy::EvictionPolicy;
 use mu_core::tls::{self, Roots};
-use mu_core::{Event, EventKind, Source, TokioClock, WorldName};
+use mu_core::{Event, EventKind, Source, TokioClock, Ulid, WorldIds, WorldName};
 use reqwest::dns::{Name, Resolve, Resolving};
 use reqwest::redirect::Policy;
 use reqwest_ssrf_guard::{Acl, AclError};
@@ -471,20 +471,24 @@ fn is_lost_connection(error: &io::Error) -> bool {
 /// away counts as `failed`.
 struct Record<'world> {
     world: &'world WorldName,
+    /// The id of the world, if the engine lists it.
+    id: Option<Ulid>,
     span: Span,
     result: &'static str,
 }
 
 impl<'world> Record<'world> {
-    fn start(world: &'world WorldName) -> Self {
+    fn start(world: &'world WorldName, id: Option<Ulid>) -> Self {
         let span = tracing::info_span!(
             "image.fetch",
-            mu.world = %world,
+            mu.world.name = %world,
+            mu.world.id = id.map(tracing::field::display),
             mu.image.result = tracing::field::Empty,
             otel.status_code = tracing::field::Empty,
         );
         Self {
             world,
+            id,
             span,
             result: "failed",
         }
@@ -504,7 +508,8 @@ impl Drop for Record<'_> {
         tracing::event!(
             target: mu_core::METRICS_TARGET,
             tracing::Level::INFO,
-            mu.world = %self.world,
+            mu.world.name = %self.world,
+            mu.world.id = self.id.map(tracing::field::display),
             mu.image.result = self.result,
             "monotonic_counter.mu.image.fetches" = 1_u64,
         );
@@ -592,6 +597,8 @@ pub struct Images {
     places: Semaphore,
     /// The place of the one decode that can run.
     decodes: Arc<Semaphore>,
+    /// The ids of the listed worlds, which the span and the metric of a fetch name.
+    ids: Option<Arc<WorldIds>>,
 }
 
 impl Images {
@@ -619,7 +626,16 @@ impl Images {
             limiter: RateLimiter::hashmap_with_clock(quota, TokioClock),
             places: Semaphore::new(PLACES),
             decodes: Arc::new(Semaphore::new(1)),
+            ids: None,
         }
+    }
+
+    /// The same pictures, whose span and metric of a fetch name the id that `ids` holds for the
+    /// world.
+    #[must_use]
+    pub(crate) fn with_ids(mut self, ids: Arc<WorldIds>) -> Self {
+        self.ids = Some(ids);
+        self
     }
 
     /// The URLs of the pictures that `event` names, whatever the setting of its world.
@@ -725,7 +741,8 @@ impl Images {
         self.limiter
             .check_key(world)
             .map_err(|_| Failure::Limited)?;
-        let record = Record::start(world);
+        let id = self.ids.as_ref().and_then(|ids| ids.get(world));
+        let record = Record::start(world, id);
         let fetched = self.fetch(url).instrument(record.span.clone()).await;
         record.end(
             fetched

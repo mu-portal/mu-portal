@@ -903,7 +903,7 @@ fn lua_host(scripts: &[(&str, &str)]) -> (Arc<dyn Hook>, Vec<Note>) {
         scripts: scripts.collect(),
         ..ResolvedWorld::new(world_name("alpha/aria"))
     };
-    let (host, notes) = LuaHost::load(&world);
+    let (host, notes) = LuaHost::load(&world, &mu_core::IdCell::fixed(mu_core::Ulid::nil()));
     (Arc::new(host), notes)
 }
 

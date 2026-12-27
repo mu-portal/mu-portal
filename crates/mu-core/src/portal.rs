@@ -12,13 +12,14 @@ use crate::event::Seq;
 use crate::framer::{LineFramer, NewFramer};
 use crate::journal::{Journal, RETRY, StreamError, Subscription};
 use crate::player_names::NameSettings;
-use crate::registry::{Entry, Router};
+use crate::registry::{Entry, Registry, Router};
 use crate::rules::Exclude;
 use crate::script::{Handler, Hook, Note};
 use crate::secret::{Secret, SecretSource};
 use crate::session::{self, Reply, Request, SessionParts, Settings, WorldState, WorldStatus};
 use crate::transport::Transport;
 use crate::world::{ImagesMode, LineBreak, Quote, ResolvedWorld};
+use crate::world_ids::{IdCell, WorldIds};
 use crate::world_name::WorldName;
 
 /// One world with the source of its password, its transport and its scripts.
@@ -31,6 +32,8 @@ pub struct WorldSetup {
     hooks: Vec<Arc<dyn Hook>>,
     notes: Vec<Note>,
     handlers: Vec<Arc<dyn Handler>>,
+    /// The cell of the id of the world, if the maker of the setup asked for it.
+    id: Option<Arc<IdCell>>,
 }
 
 impl WorldSetup {
@@ -59,6 +62,7 @@ impl WorldSetup {
             hooks: Vec::new(),
             notes: Vec::new(),
             handlers: Vec::new(),
+            id: None,
         }
     }
 
@@ -113,9 +117,17 @@ impl WorldSetup {
         self
     }
 
-    /// The name of the world, and the settings that its session takes at a start and at a
-    /// replace.
-    fn into_settings(self) -> (WorldName, Settings) {
+    /// Gives the world the cell `id`, which [`WorldIds::cell`] gave for its name. The scripts
+    /// of the setup read the same cell. With no cell, the engine asks for one.
+    #[must_use]
+    pub fn with_id(mut self, id: Arc<IdCell>) -> Self {
+        self.id = Some(id);
+        self
+    }
+
+    /// The name of the world, the cell of its id if the setup has one, and the settings that
+    /// its session takes at a start and at a replace.
+    fn into_settings(self) -> (WorldName, Option<Arc<IdCell>>, Settings) {
         let world = Arc::new(self.world.clone());
         let login = self.world.login_name();
         let names = NameSettings {
@@ -143,7 +155,7 @@ impl WorldSetup {
             images: self.world.images,
             handlers: self.handlers,
         };
-        (self.world.name, settings)
+        (self.world.name, self.id, settings)
     }
 }
 
@@ -171,7 +183,9 @@ pub struct Portal {
 }
 
 impl Portal {
-    /// Starts a task for each world and one for the server handlers. No world connects yet.
+    /// Starts a task for each world and one for the server handlers. No world connects yet. A
+    /// world whose id the journal cannot store is not listed, and the log holds one error that
+    /// names it.
     ///
     /// Must run inside a tokio runtime.
     #[must_use]
@@ -180,7 +194,8 @@ impl Portal {
         worlds: Vec<WorldSetup>,
         server_handlers: Vec<Arc<dyn Handler>>,
     ) -> Self {
-        Self::start_with(journal, worlds, server_handlers, false)
+        let ids = Arc::new(WorldIds::new(journal));
+        Self::start_with_ids(ids, worlds, server_handlers, false)
     }
 
     /// Starts as [`Portal::start`] does, with a hold: until [`Portal::release`], each connect
@@ -194,15 +209,22 @@ impl Portal {
         worlds: Vec<WorldSetup>,
         server_handlers: Vec<Arc<dyn Handler>>,
     ) -> Self {
-        Self::start_with(journal, worlds, server_handlers, true)
+        let ids = Arc::new(WorldIds::new(journal));
+        Self::start_with_ids(ids, worlds, server_handlers, true)
     }
 
-    fn start_with(
-        journal: Arc<dyn Journal>,
+    /// Starts as [`Portal::start`] does, or with `held` as [`Portal::start_held`] does, with
+    /// the journal and the cells of `ids`.
+    ///
+    /// Must run inside a tokio runtime.
+    #[must_use]
+    pub fn start_with_ids(
+        ids: Arc<WorldIds>,
         worlds: Vec<WorldSetup>,
         server_handlers: Vec<Arc<dyn Handler>>,
         held: bool,
     ) -> Self {
+        let journal = Arc::clone(ids.journal());
         let mut at_start: Vec<WorldName> = worlds
             .iter()
             .filter(|setup| setup.world.autoconnect)
@@ -210,22 +232,33 @@ impl Portal {
             .collect();
         at_start.sort();
         let mut portal = Self {
-            router: Router::default(),
+            router: Arc::new(Registry::new(ids)),
             journal,
             stopped: Arc::new(AtomicBool::new(false)),
             held: Arc::new(AtomicBool::new(held)),
             handled: None,
-            at_start: Arc::new(at_start),
+            at_start: Arc::default(),
         };
         {
             // No session reads the registry before it holds each world.
             let mut entries = portal.router.write();
             for setup in worlds {
-                let (world, settings) = setup.into_settings();
-                let entry = portal.spawn(world.clone(), settings);
+                let (world, id, settings) = setup.into_settings();
+                let id = match id.map_or_else(|| portal.router.ids.cell(&world), Ok) {
+                    Ok(id) => id,
+                    Err(error) => {
+                        tracing::error!(mu.world.name = %world, "the world is not listed, because it has no id: {error}");
+                        continue;
+                    }
+                };
+                portal.router.ids.put(&world, Arc::clone(&id));
+                let entry = portal.spawn(world.clone(), id, settings);
                 entries.insert(world, entry);
             }
+            // A world that is not listed does not connect.
+            at_start.retain(|world| entries.contains_key(world));
         }
+        portal.at_start = Arc::new(at_start);
         if !server_handlers.is_empty() {
             // The subscription starts here, so the handlers see each event after the start.
             let last = portal.journal.last();
@@ -257,13 +290,14 @@ impl Portal {
     }
 
     /// Starts the session of `world`, and gives its entry of the registry.
-    fn spawn(&self, world: WorldName, settings: Settings) -> Entry {
+    fn spawn(&self, world: WorldName, id: Arc<IdCell>, settings: Settings) -> Entry {
         let (requests, queue) = mpsc::unbounded_channel();
         let (state, status) = watch::channel(WorldStatus::of(WorldState::Disconnected));
         let (publish, published) = watch::channel(settings.published());
         tokio::spawn(session::run(
             SessionParts {
                 world,
+                id,
                 journal: Arc::clone(&self.journal),
                 router: Arc::clone(&self.router),
                 state,
@@ -289,18 +323,31 @@ impl Portal {
     ///
     /// # Errors
     ///
-    /// The error of a connect that the new world refuses, as [`Portal::connect_as_server`]
-    /// gives it. The world is listed all the same.
+    /// [`PortalError::Journal`] for a new world whose id the journal cannot store. The world is
+    /// then not listed. Else the error of a connect that the new world refuses, as
+    /// [`Portal::connect_as_server`] gives it. That world is listed all the same.
     pub async fn add(&self, setup: WorldSetup) -> Result<(), PortalError> {
         let autoconnect = setup.world.autoconnect;
-        let (world, settings) = setup.into_settings();
+        let (world, id, settings) = setup.into_settings();
+        // A listed world has its cell, so only a new world asks the journal.
+        let id = match id {
+            Some(id) => id,
+            None => self
+                .router
+                .ids
+                .cell(&world)
+                .map_err(|error| PortalError::Journal(error.cause()))?,
+        };
         {
             let mut entries = self.router.write();
             if let Some(entry) = entries.get_mut(&world) {
                 entry.take(settings);
                 return Ok(());
             }
-            let entry = self.spawn(world.clone(), settings);
+            // A world that left the list since the maker of the setup asked for the cell lost
+            // it, so the scripts of the setup and the engine share this one again.
+            self.router.ids.put(&world, Arc::clone(&id));
+            let entry = self.spawn(world.clone(), id, settings);
             entries.insert(world.clone(), entry);
         }
         self.router.changed();
@@ -317,7 +364,7 @@ impl Portal {
     ///
     /// [`PortalError::UnknownWorld`] for a world that is not listed.
     pub fn replace(&self, setup: WorldSetup) -> Result<(), PortalError> {
-        let (world, settings) = setup.into_settings();
+        let (world, _, settings) = setup.into_settings();
         let mut entries = self.router.write();
         let entry = entries
             .get_mut(&world)
@@ -440,6 +487,34 @@ impl Portal {
     #[must_use]
     pub fn journal(&self) -> &Arc<dyn Journal> {
         &self.journal
+    }
+
+    /// The id of each listed world.
+    #[must_use]
+    pub fn ids(&self) -> &Arc<WorldIds> {
+        &self.router.ids
+    }
+
+    /// Reads the id of each listed world from the journal again, after a restore. It gives the
+    /// names whose id changed, in the order of the names. The session of each such world has
+    /// recorded the gauge of its state under the new id when the call ends. If an id changed,
+    /// the call counts one change of the list, so a client reads the list again.
+    pub async fn refresh_ids(&self) -> Vec<WorldName> {
+        let changed = self.router.ids.refresh();
+        for world in &changed {
+            let Some(sender) = self.router.sender(world) else {
+                continue;
+            };
+            let (reply, answer) = oneshot::channel();
+            // A session that left drops the request.
+            if sender.send(Request::NewId(reply)).is_ok() {
+                let _ = answer.await;
+            }
+        }
+        if !changed.is_empty() {
+            self.router.changed();
+        }
+        changed
     }
 
     /// Each world with its status, in the order of the names.
@@ -628,7 +703,7 @@ impl Portal {
             return Ok(());
         }
         if let Err(error) = &connected {
-            tracing::warn!(mu.world = %world, "the connect by the server failed: {error}");
+            tracing::warn!(mu.world.name = %world, "the connect by the server failed: {error}");
         }
         connected.map(|_| ())
     }

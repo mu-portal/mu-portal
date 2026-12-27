@@ -202,7 +202,10 @@ fn world_state(collector: &Collector, name: &str) -> Option<f64> {
     last_value(
         collector,
         "mu.world.state",
-        &[("mu.world", "alpha/aria"), ("mu.world.state.name", name)],
+        &[
+            ("mu.world.name", "alpha/aria"),
+            ("mu.world.state.name", name),
+        ],
     )
 }
 
@@ -972,7 +975,10 @@ async fn span_of_a_send() {
     let collector = Collector::start(Mode::Http).await;
     Setup::endpoint(&collector.url()).one_send().await;
     let span = one_span(&collector, "mu.v1.PlayService/Send");
-    assert_eq!(attribute(&span, "mu.world").as_deref(), Some("alpha/aria"));
+    assert_eq!(
+        attribute(&span, "mu.world.name").as_deref(),
+        Some("alpha/aria")
+    );
     assert_eq!(
         attribute(&span, "rpc.system").as_deref(),
         Some("connect_rpc")
@@ -1079,7 +1085,7 @@ async fn command_under_its_call() {
     assert_eq!(commands.len(), 1, "{commands:?}");
     let command = &commands[0];
     assert_eq!(
-        attribute(command, "mu.world").as_deref(),
+        attribute(command, "mu.world.name").as_deref(),
         Some("alpha/aria")
     );
     assert_eq!(attribute(command, "mu.origin").as_deref(), Some("player"));
@@ -1107,7 +1113,10 @@ async fn connection_of_a_fake_world() {
     let collector = Collector::start(Mode::Http).await;
     Setup::endpoint(&collector.url()).run(&[]).await;
     let span = one_span(&collector, "world.connection");
-    assert_eq!(attribute(&span, "mu.world").as_deref(), Some("alpha/aria"));
+    assert_eq!(
+        attribute(&span, "mu.world.name").as_deref(),
+        Some("alpha/aria")
+    );
     assert_eq!(
         attribute(&span, "mu.connection.end").as_deref(),
         Some("stopped")
@@ -1197,7 +1206,7 @@ async fn events_of_a_world() {
     let inputs = last_value(
         &collector,
         "mu.journal.events",
-        &[("mu.world", "alpha/aria"), ("mu.event.kind", "input")],
+        &[("mu.world.name", "alpha/aria"), ("mu.event.kind", "input")],
     );
     assert_eq!(inputs, Some(2.0));
 }
@@ -1321,7 +1330,10 @@ async fn the_span_of_a_search() {
         ..search_for("marker-5")
     };
     let span = span_of_a_search_for("say marker-5", request).await;
-    assert_eq!(attribute(&span, "mu.world").as_deref(), Some("alpha/aria"));
+    assert_eq!(
+        attribute(&span, "mu.world.name").as_deref(),
+        Some("alpha/aria")
+    );
     assert_eq!(
         (
             value(&span, "mu.search.matches"),
@@ -1614,7 +1626,7 @@ async fn a_report_leaves_no_trace_in_the_export() {
     let run = stop(session.server).await;
 
     let report = one_span(&collector, REPORT);
-    assert_eq!(attribute(&report, "mu.world"), None);
+    assert_eq!(attribute(&report, "mu.world.name"), None);
     let export = format!("{:?}{:?}", collector.traces(), collector.metrics());
     assert!(has_word(&export, "ReportPresence"));
     for word in ["quiet-otter", "4711"] {

@@ -1,0 +1,182 @@
+//! The id of each world that the engine knows. The journal makes and stores each id.
+
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+
+use ulid::Ulid;
+
+use crate::journal::{Journal, JournalError};
+use crate::world_name::WorldName;
+
+/// The id of one world. The engine, the session and the scripts of the world share one cell, so
+/// each of them reads the same id after a restore of the journal.
+#[derive(Debug)]
+pub struct IdCell(Mutex<Ulid>);
+
+impl IdCell {
+    /// A cell that holds `id`. No registry changes it.
+    #[must_use]
+    pub fn fixed(id: Ulid) -> Arc<Self> {
+        Arc::new(Self(Mutex::new(id)))
+    }
+
+    /// The id of the world now.
+    #[must_use]
+    pub fn get(&self) -> Ulid {
+        *self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    pub(crate) fn set(&self, id: Ulid) {
+        *self.0.lock().unwrap_or_else(PoisonError::into_inner) = id;
+    }
+}
+
+/// The cell of each world that the engine knows, by the name of the world.
+pub struct WorldIds {
+    journal: Arc<dyn Journal>,
+    cells: Mutex<HashMap<WorldName, Arc<IdCell>>>,
+}
+
+impl WorldIds {
+    /// A registry with no world, which asks `journal` for each id.
+    #[must_use]
+    pub fn new(journal: Arc<dyn Journal>) -> Self {
+        Self {
+            journal,
+            cells: Mutex::default(),
+        }
+    }
+
+    /// The journal that makes the ids.
+    #[must_use]
+    pub fn journal(&self) -> &Arc<dyn Journal> {
+        &self.journal
+    }
+
+    fn lock(&self) -> MutexGuard<'_, HashMap<WorldName, Arc<IdCell>>> {
+        self.cells.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// The cell of `world`. For a name with no cell, the registry asks the journal for the id
+    /// first, and the journal makes one for a name that it does not know.
+    ///
+    /// # Errors
+    ///
+    /// [`JournalError`] when the journal cannot store the id. The name then has no cell.
+    pub fn cell(&self, world: &WorldName) -> Result<Arc<IdCell>, JournalError> {
+        if let Some(cell) = self.known(world) {
+            return Ok(cell);
+        }
+        // The journal can write to the disk here, so the lock is not held.
+        let id = self.journal.world_id(world)?;
+        let mut cells = self.lock();
+        let cell = cells
+            .entry(world.clone())
+            .or_insert_with(|| IdCell::fixed(id));
+        Ok(Arc::clone(cell))
+    }
+
+    /// The cell of `world`, or none for a name with no cell. It asks the journal nothing.
+    #[must_use]
+    pub fn known(&self, world: &WorldName) -> Option<Arc<IdCell>> {
+        self.lock().get(world).cloned()
+    }
+
+    /// The id of `world`, or none for a name with no cell. It asks the journal nothing.
+    #[must_use]
+    pub fn get(&self, world: &WorldName) -> Option<Ulid> {
+        self.lock().get(world).map(|cell| cell.get())
+    }
+
+    /// Asks the journal for the id of each name again, after a restore put other ids into the
+    /// journal. It gives each name whose id changed, in the order of the names. A name whose id
+    /// the journal cannot give keeps its id, with one error in the log.
+    pub fn refresh(&self) -> Vec<WorldName> {
+        let cells: Vec<(WorldName, Arc<IdCell>)> = self
+            .lock()
+            .iter()
+            .map(|(world, cell)| (world.clone(), Arc::clone(cell)))
+            .collect();
+        let mut changed = Vec::new();
+        for (world, cell) in cells {
+            match self.journal.world_id(&world) {
+                Ok(id) if id != cell.get() => {
+                    cell.set(id);
+                    changed.push(world);
+                }
+                Ok(_) => {}
+                Err(error) => {
+                    tracing::error!(mu.world.name = %world, "the world keeps its id of before the restore: {error}");
+                }
+            }
+        }
+        changed.sort();
+        changed
+    }
+
+    /// Makes `cell` the cell of `world`.
+    pub(crate) fn put(&self, world: &WorldName, cell: Arc<IdCell>) {
+        self.lock().insert(world.clone(), cell);
+    }
+
+    /// Forgets the cell of `world`, which left the list.
+    pub(crate) fn remove(&self, world: &WorldName) {
+        self.lock().remove(world);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::journal::{DEFAULT_CAPACITY, MemoryJournal};
+
+    fn name(text: &str) -> WorldName {
+        text.parse().unwrap()
+    }
+
+    fn ids() -> WorldIds {
+        WorldIds::new(Arc::new(MemoryJournal::new(DEFAULT_CAPACITY).unwrap()))
+    }
+
+    #[test]
+    fn a_cell_keeps_its_id() {
+        let ids = ids();
+        let cell = ids.cell(&name("alpha/aria")).unwrap();
+        let id = cell.get();
+        assert_eq!(ids.journal().world_id(&name("alpha/aria")).unwrap(), id);
+        assert_eq!(ids.get(&name("alpha/aria")), Some(id));
+        assert_eq!(ids.get(&name("beta/bryn")), None);
+        assert_ne!(ids.cell(&name("beta/bryn")).unwrap().get(), id);
+        assert_eq!(cell.get(), id);
+    }
+
+    #[test]
+    fn a_new_name_asks_the_journal_one_time() {
+        let ids = ids();
+        let first = ids.cell(&name("alpha/aria")).unwrap();
+        // The journal now gives the name `alpha/aria` another id.
+        ids.journal()
+            .rename_world(&name("alpha/aria"), &name("gamma/gil"))
+            .unwrap();
+        let second = ids.cell(&name("alpha/aria")).unwrap();
+        assert!(Arc::ptr_eq(&first, &second));
+        assert_eq!(ids.journal().worlds().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn a_refresh_gives_the_changed_names() {
+        let ids = ids();
+        let aria = ids.cell(&name("alpha/aria")).unwrap();
+        let bryn = ids.cell(&name("beta/bryn")).unwrap();
+        let (old_aria, old_bryn) = (aria.get(), bryn.get());
+        assert_eq!(ids.refresh(), []);
+        // As after a restore: the journal holds another id for the name `alpha/aria`.
+        ids.journal()
+            .rename_world(&name("alpha/aria"), &name("gamma/gil"))
+            .unwrap();
+        assert_eq!(ids.refresh(), [name("alpha/aria")]);
+        assert_ne!(aria.get(), old_aria);
+        assert_eq!(ids.get(&name("alpha/aria")), Some(aria.get()));
+        assert_eq!(bryn.get(), old_bryn);
+    }
+}

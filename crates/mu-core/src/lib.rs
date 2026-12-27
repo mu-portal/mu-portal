@@ -23,6 +23,7 @@ pub mod tls;
 pub mod transport;
 mod who;
 pub mod world;
+pub mod world_ids;
 pub mod world_name;
 
 /// The target of the metric events of the engine and the API, which the layer of the metrics
@@ -60,4 +61,5 @@ pub use world::{
     Login, MatchKib, Names, QuitPattern, Quote, Reconnect, ReconnectMode, ResolvedWorld,
     TlsSettings, WhoFields, WhoList,
 };
+pub use world_ids::{IdCell, WorldIds};
 pub use world_name::{BadWorldName, WorldName};

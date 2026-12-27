@@ -210,10 +210,20 @@ fn the_fields_of_the_world() {
     assert_eq!(text, "alpha/aria|alpha|aria|pennmush,tinymux|Aria\n");
 }
 
+/// The id of no world, which `mu.world.id` holds in a verb that asks no server.
+const NO_ID: &str = "00000000000000000000000000\n";
+
 #[test]
 fn the_old_key_of_the_name_of_the_world() {
+    let config = function("return mu.world.id .. '|' .. mu.world.name");
+    let text = clean(&input(&config, &["x"]));
+    assert_eq!(text, format!("{}|alpha/aria\n", NO_ID.trim_end()));
+}
+
+#[test]
+fn a_verb_with_no_server() {
     let config = function("return mu.world.id");
-    assert_eq!(clean(&input(&config, &["x"])), "alpha/aria\n");
+    assert_eq!(clean(&input(&config, &["x"])), NO_ID);
 }
 
 #[test]

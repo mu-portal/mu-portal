@@ -7,6 +7,7 @@ use tokio::sync::{mpsc, watch};
 
 use crate::script::{Hook, Note};
 use crate::session::{NewHooks, Published, Request, Settings, WorldStatus};
+use crate::world_ids::WorldIds;
 use crate::world_name::WorldName;
 
 /// What the engine holds of one listed world.
@@ -46,21 +47,23 @@ impl Entry {
 pub(crate) struct Registry {
     worlds: RwLock<BTreeMap<WorldName, Entry>>,
     changes: watch::Sender<u64>,
-}
-
-impl Default for Registry {
-    fn default() -> Self {
-        Self {
-            worlds: RwLock::default(),
-            changes: watch::Sender::new(0),
-        }
-    }
+    /// The id of each listed world. A world that leaves the list loses its cell.
+    pub(crate) ids: Arc<WorldIds>,
 }
 
 /// The registry that the engine and each session share.
 pub(crate) type Router = Arc<Registry>;
 
 impl Registry {
+    /// A registry with no world, whose worlds get their ids from `ids`.
+    pub(crate) fn new(ids: Arc<WorldIds>) -> Self {
+        Self {
+            worlds: RwLock::default(),
+            changes: watch::Sender::new(0),
+            ids,
+        }
+    }
+
     pub(crate) fn read(&self) -> RwLockReadGuard<'_, BTreeMap<WorldName, Entry>> {
         self.worlds.read().unwrap_or_else(PoisonError::into_inner)
     }
@@ -85,6 +88,7 @@ impl Registry {
         let retired = worlds.get(world).is_some_and(|entry| entry.retired);
         if retired {
             worlds.remove(world);
+            self.ids.remove(world);
             drop(worlds);
             self.changed();
         }
