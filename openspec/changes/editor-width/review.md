@@ -68,7 +68,7 @@ None.
 
 | id | first | last | severity | scope | consequence | location | disposition | basis | fixed_after | override | judge | claim |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
-| R-1 | 1 | 1 | blocker | in-change | unmet-requirement | ["artifact",["review","spec-check"],"breaking proposal.md - the change removes The guide of the layouts describes the tables and proposal.md marks nothing BREAKING"] |  |  |  |  |  | spec_check.py: breaking proposal.md - the change removes The guide of the layouts describes the tables and proposal.md marks nothing BREAKING |
+| R-1 | 1 | 1 | blocker | in-change | unmet-requirement | ["artifact",["review","spec-check"],"breaking proposal.md - the change removes The guide of the layouts describes the tables and proposal.md marks nothing BREAKING"] | fixed | c5dad7401270882e6d435c90e5208ab7083321e2 | 1 |  |  | spec_check.py: breaking proposal.md - the change removes The guide of the layouts describes the tables and proposal.md marks nothing BREAKING |
 
 ## Reviewed files
 
