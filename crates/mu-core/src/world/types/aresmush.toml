@@ -29,9 +29,11 @@ last = '''^ *\d+ Online +\d+ IC +\d+ Record *$'''
 pattern = '''^<PM> \(to '''
 stream = ["pages", "main"]
 
-# `<PM> ` is a page and no channel. The class and the count take a name that gives a valid
-# stream name after `chan-`, but each space counts twice there, so a long name with spaces is
-# still refused.
+# `<PM> ` is a page, `<OOC> ` the OOC talk of a room, `<FS3> ` a roll and `<FS3Combat> ` a
+# combat message. None of them is a channel. A channel with the name `OOC`, `FS3` or `FS3Combat`
+# sends lines of the same form, and mu cannot tell them apart. The class and the count take a name
+# that gives a valid stream name after `chan-`, but each space counts twice there, so a long name
+# with spaces is still refused.
 [rules.mux-channel]
-pattern = '''^<(?!PM>)([A-Za-z0-9_-](?:[A-Za-z0-9_ -]{0,57}[A-Za-z0-9_-])?)> '''
+pattern = '''^<(?!(?:PM|OOC|FS3|FS3Combat)>)([A-Za-z0-9_-](?:[A-Za-z0-9_ -]{0,57}[A-Za-z0-9_-])?)> '''
 stream = ["chan-$1", "main"]

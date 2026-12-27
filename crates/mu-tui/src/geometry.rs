@@ -1,10 +1,15 @@
 //! The geometry of the screen: the rectangle of each pane, the block that shows in it, the cells
-//! of its title row and the anchor of a modal next to the editor. No function keeps an answer or
-//! draws.
+//! of its title row, the cells of the world tabs and the anchor of a modal next to the editor. No
+//! function keeps an answer or draws.
 
+use mu_config::WorldName;
 use mu_config::layout::{Area, Block, BlockKind, BlockName, Border, Dir, Placed, Solved, solve};
-use mu_model::TabId;
+use mu_config::theme::Part;
+use mu_model::{TabId, WorldInfo, clean};
+use ratatui::buffer::CellWidth;
 use ratatui::layout::Rect;
+use ratatui::style::Style;
+use ratatui::text::Span;
 use unicode_width::UnicodeWidthStr;
 
 use crate::completion::Anchor;
@@ -104,7 +109,7 @@ pub(crate) fn scroll_place<'a>(model: &Model, solved: &'a Solved) -> Option<&'a 
         .or_else(|| default_place(model, solved))
 }
 
-/// The text between two names of a title row.
+/// The text between two names of a title row, and between two world tabs.
 pub(crate) const TITLE_GAP: &str = " ";
 
 /// A block of a title row.
@@ -225,6 +230,81 @@ pub(crate) fn tab_cells(model: &Model, pane: &Placed) -> Vec<TabCell> {
             cell
         })
         .collect()
+}
+
+/// A world tab: the name of its world, its text and its columns on the screen. The text holds the
+/// label, the mark of unseen lines and the counts of the sends.
+pub(crate) struct WorldTabCell<'a> {
+    pub(crate) world: &'a str,
+    pub(crate) spans: Vec<Span<'static>>,
+    pub(crate) columns: std::ops::Range<u16>,
+}
+
+/// Each world tab of `pane`, from its first column with [`TITLE_GAP`] between two of them. While
+/// the client lists the worlds, there is none.
+pub(crate) fn world_tab_cells<'a>(model: &'a Model, pane: &Placed) -> Vec<WorldTabCell<'a>> {
+    if model.seen.listing {
+        return Vec::new();
+    }
+    let gap = u16::try_from(TITLE_GAP.width()).unwrap_or(u16::MAX);
+    let mut start = pane.area.x;
+    model
+        .seen
+        .worlds
+        .iter()
+        .zip(1..)
+        .map(|(world, place)| {
+            let spans = tab_spans(model, place, world);
+            // The draw places each grapheme by its cell width. The width of the whole text can be
+            // another one, for example with a half-width voicing mark.
+            let end = spans
+                .iter()
+                .flat_map(|span| span.styled_graphemes(Style::default()))
+                .map(|grapheme| grapheme.symbol.cell_width())
+                .fold(start, u16::saturating_add);
+            let cell = WorldTabCell {
+                world: &world.name,
+                spans,
+                columns: start..end,
+            };
+            start = end.saturating_add(gap);
+            cell
+        })
+        .collect()
+}
+
+/// The spans of the tab of `world`, which is the tab at `place`, from 1.
+fn tab_spans(model: &Model, place: usize, world: &WorldInfo) -> Vec<Span<'static>> {
+    let mark = if world.unseen { "*" } else { "" };
+    // A name that is no world name has no game and no character, so it shows as it is.
+    let label = world.name.parse::<WorldName>().map_or_else(
+        |_| clean(&world.name),
+        |name| clean(&model.seen.configuration.label.render(&name, place)),
+    );
+    let paced = world.paced.map_or_else(String::new, |paced| {
+        format!(" (sending {}/{})", paced.current, paced.total)
+    });
+    // The first send is with the server. The ones after it wait for its reply, or for the end of
+    // the paced send of the world.
+    let waiting = match world.waiting {
+        0 => String::new(),
+        count => format!(" ({count} waiting)"),
+    };
+    let (text, part) = if model.seen.focus.as_ref() == Some(&world.name) {
+        (format!("[{label}]"), Part::TabFocus)
+    } else {
+        (label, Part::Tab)
+    };
+    let mut spans = vec![Span::styled(text, model.added(part))];
+    if !mark.is_empty() {
+        spans.push(Span::styled(mark, model.added(Part::TabUnseen)));
+    }
+    for count in [paced, waiting] {
+        if !count.is_empty() {
+            spans.push(Span::styled(count, model.added(Part::Tab)));
+        }
+    }
+    spans
 }
 
 /// The area of the pane whose first block is `name` in `solved`.
