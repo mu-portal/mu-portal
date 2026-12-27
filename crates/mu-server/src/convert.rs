@@ -65,6 +65,18 @@ pub fn state(state: WorldState) -> proto::WorldState {
     }
 }
 
+/// The world state of the schema value `state`, or none for the value of no state.
+#[must_use]
+pub const fn state_of(state: proto::WorldState) -> Option<WorldState> {
+    match state {
+        proto::WorldState::WORLD_STATE_CONNECTING => Some(WorldState::Connecting),
+        proto::WorldState::WORLD_STATE_CONNECTED => Some(WorldState::Connected),
+        proto::WorldState::WORLD_STATE_DISCONNECTED => Some(WorldState::Disconnected),
+        proto::WorldState::WORLD_STATE_RECONNECTING => Some(WorldState::Reconnecting),
+        proto::WorldState::WORLD_STATE_UNSPECIFIED => None,
+    }
+}
+
 /// The milliseconds of `time` since the Unix epoch, as the schema gives a time.
 #[must_use]
 pub fn time_ms(time: SystemTime) -> i64 {

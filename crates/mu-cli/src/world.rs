@@ -39,7 +39,15 @@ pub struct WorldArgs {
 #[derive(Clone, Debug, Subcommand)]
 enum WorldCommand {
     /// Print the name of each configured world
-    List(ConfigArgs),
+    List {
+        /// Ask the running server, and print the name, the id and the state of each world as JSON
+        #[arg(long)]
+        json: bool,
+        #[command(flatten)]
+        config: ConfigArgs,
+        #[command(flatten)]
+        bootstrap: BootstrapArgs,
+    },
     /// Print a resolved world as TOML, with the source of each field
     Show {
         /// The name of the world, `<game>/<character>`
@@ -152,10 +160,51 @@ fn fail(error: &dyn std::fmt::Display) -> ExitCode {
     crate::fail("world", error)
 }
 
+/// The worlds of the running server as one JSON array, in the order of the names. Each entry
+/// holds the name, the id and the state of a world.
+fn listed_as_json(bootstrap: &BootstrapArgs) -> Result<String, String> {
+    let server = bootstrap.server()?;
+    let mut worlds =
+        crate::remote::call(&server, |client| async move { client.list_worlds().await })?;
+    worlds.sort_by(|a, b| a.name.cmp(&b.name));
+    let entries = worlds
+        .iter()
+        .map(|world| {
+            let state = world
+                .state
+                .as_known()
+                .and_then(mu_server::convert::state_of);
+            let state = state.ok_or_else(|| {
+                format!(
+                    "{}: the server gave a state that this version of mu does not know",
+                    filter(&world.name, &STORE)
+                )
+            })?;
+            Ok(serde_json::json!({
+                "name": world.name,
+                "id": world.id,
+                "state": state.name(),
+            }))
+        })
+        .collect::<Result<Vec<serde_json::Value>, String>>()?;
+    let mut text = serde_json::to_string_pretty(&entries).map_err(|error| error.to_string())?;
+    text.push('\n');
+    Ok(text)
+}
+
 /// Runs `mu world`.
 pub fn run(args: &WorldArgs) -> ExitCode {
     match &args.command {
-        WorldCommand::List(config) => match config.worlds("world") {
+        WorldCommand::List {
+            json: true,
+            bootstrap,
+            ..
+        } => match listed_as_json(bootstrap) {
+            Ok(text) => crate::print("world", &text),
+            Err(error) => fail(&error),
+        },
+        // With no flag, the verb reads the files and calls no server.
+        WorldCommand::List { config, .. } => match config.worlds("world") {
             Ok(worlds) => crate::print(
                 "world",
                 &worlds.iter().fold(String::new(), |mut text, world| {

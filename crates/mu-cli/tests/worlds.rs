@@ -1040,3 +1040,106 @@ async fn a_world_of_a_server_with_no_journal_file() {
     assert!(is_id(&id), "{id:?}");
     assert_eq!(event.world_id, id);
 }
+
+/// One entry of `mu world list --json`. The parse fails for an entry with another key, and for
+/// one with a missing key.
+#[derive(Debug, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Listed {
+    name: String,
+    id: String,
+    state: String,
+}
+
+/// Runs `mu world list --json` on the server of `socket`.
+async fn list_as_json(socket: &std::path::Path) -> std::process::Output {
+    let url = support::process::server_url(socket);
+    support::mu_async(&["world", "list", "--json", "--server", &url], &[]).await
+}
+
+/// The entries that `mu world list --json` prints for `server`.
+async fn listed(server: &support::process::ServerProcess) -> Vec<Listed> {
+    let output = list_as_json(server.socket()).await;
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let text = stdout(&output);
+    serde_json::from_str(&text).unwrap_or_else(|error| panic!("{error}: {text}"))
+}
+
+#[tokio::test]
+async fn the_list_as_json() {
+    let server = ServerBuilder::new()
+        .fake_worlds(&["beta/bryn", "alpha/aria"])
+        .start()
+        .await;
+    let client = server.client();
+    for world in TWO_WORLDS {
+        server.up(world).await;
+        client.disconnect(world).await.unwrap();
+    }
+    let all_down = async {
+        let is_down = |world: &mu_proto::World| world.state == WorldState::WORLD_STATE_DISCONNECTED;
+        while !client.list_worlds().await.unwrap().iter().all(is_down) {
+            tokio::task::yield_now().await;
+        }
+    };
+    support::process::wait_until(support::process::BOUND, "two disconnected worlds", all_down)
+        .await;
+
+    let entries = listed(&server).await;
+    let shown: Vec<_> = entries
+        .iter()
+        .map(|entry| (entry.name.as_str(), entry.state.as_str()))
+        .collect();
+    assert_eq!(
+        shown,
+        [
+            ("alpha/aria", "disconnected"),
+            ("beta/bryn", "disconnected")
+        ]
+    );
+    for entry in &entries {
+        assert!(is_id(&entry.id), "{entry:?}");
+        assert_eq!(entry.id, id_of(&client, &entry.name).await);
+    }
+}
+
+#[tokio::test]
+async fn the_state_of_a_connected_world() {
+    let server = ServerBuilder::new()
+        .fake_worlds(&["alpha/aria"])
+        .start()
+        .await;
+    server.up("alpha/aria").await;
+    let entries = listed(&server).await;
+    let shown: Vec<_> = entries
+        .iter()
+        .map(|entry| (entry.name.as_str(), entry.state.as_str()))
+        .collect();
+    assert_eq!(shown, [("alpha/aria", "connected")]);
+}
+
+#[tokio::test]
+async fn the_list_as_json_with_no_server() {
+    let dir = support::process::private_tempdir();
+    let output = list_as_json(&dir.path().join("s.sock")).await;
+    assert_eq!(output.status.code(), Some(1));
+    assert_eq!(stdout(&output), "");
+    assert_eq!(stderr(&output).lines().count(), 1, "{}", stderr(&output));
+}
+
+#[tokio::test]
+async fn the_list_with_no_flag() {
+    let conf = ConfigDir::base();
+    // A socket that listens shows each call of the verb.
+    let dir = support::process::private_tempdir();
+    let socket = dir.path().join("s.sock");
+    let listener = std::os::unix::net::UnixListener::bind(&socket).unwrap();
+    listener.set_nonblocking(true).unwrap();
+    let url = support::process::server_url(&socket);
+    let args = ["world", "list", "--config", conf.path().to_str().unwrap()];
+    let output = support::mu_async(&[&args[..], &["--server", &url]].concat(), &[]).await;
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert_eq!(stdout(&output), "alpha/aria\n");
+    let call = listener.accept().map(drop).map_err(|error| error.kind());
+    assert_eq!(call, Err(std::io::ErrorKind::WouldBlock));
+}

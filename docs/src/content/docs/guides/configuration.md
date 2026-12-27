@@ -783,6 +783,34 @@ To list the configured worlds, run:
 mu world list
 ```
 
+The verb reads the files and prints the name of each world, one on each line. It needs no server.
+
+Each world also has an id, which `mu` gives it and which never changes. To see the ids, run the verb with `--json`:
+
+```bash
+mu world list --json
+```
+
+With this flag the verb does not read the files. It asks the running server, so it needs one, and it takes the flag `--server` as the other verbs do. If no server answers, it prints one error and stops with the exit status 1. The output is one JSON array, in the order of the names. Each entry holds three keys:
+
+| Key | What it holds |
+|---|---|
+| `name` | The name of the world, such as `alpha/aria` |
+| `id` | The id of the world, a text of 26 characters. `mu world rename` keeps it |
+| `state` | `connecting`, `connected`, `reconnecting` or `disconnected` |
+
+```json
+[
+  {
+    "id": "01JG3ZK0A1B2C3D4E5F6G7H8J9",
+    "name": "alpha/aria",
+    "state": "connected"
+  }
+]
+```
+
+No command takes an id. Each command names a world by its name.
+
 To see one world after the merge, run:
 
 ```bash
