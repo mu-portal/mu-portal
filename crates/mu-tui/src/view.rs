@@ -1,7 +1,6 @@
 //! [`view`]: draws the model. The solver of `mu-config` gives the rectangle of each pane of the
 //! layout, and one function draws each kind of block.
 
-use mu_config::WorldName;
 use mu_config::layout::{Area, BLOCKS, BlockKind, Border, Dir, Placed, Solved};
 use mu_config::theme::Part;
 use ratatui::Frame;
@@ -16,7 +15,7 @@ use crate::editor::Editor;
 use crate::entry_view::filter_line;
 use crate::geometry::{
     TAB_DIVIDER, TITLE_GAP, anchor_in, content, default_place, front, model_input, scroll_place,
-    solved_now, tab_cells, title_cells,
+    solved_now, tab_cells, title_cells, world_tab_cells,
 };
 use crate::history_search::{self, Search};
 use crate::model::{HintForm, MIN_COLUMNS, MIN_ROWS, Model};
@@ -24,7 +23,7 @@ use crate::pane::{OutputPane, draw_text, style_of};
 use crate::search_view::SearchView;
 use crate::width::Profile;
 use crate::window::{Status, part_of};
-use mu_model::{LoadInfo, WorldInfo, clean};
+use mu_model::LoadInfo;
 use tui_big_text::{BigText, PixelSize};
 use unicode_width::UnicodeWidthStr;
 
@@ -1240,7 +1239,7 @@ fn draw_tabs(model: &mut Model, pane: &Placed, frame: &mut Frame) {
         height: 1,
         ..pane.area
     };
-    let names = Paragraph::new(world_tab_row(model)).style(model.part(Part::WorldTabRow));
+    let names = Paragraph::new(world_tab_row(model, pane)).style(model.part(Part::WorldTabRow));
     frame.render_widget(names, rect(row));
 }
 
@@ -1267,7 +1266,7 @@ fn draw_statusline(model: &mut Model, pane: &Placed, frame: &mut Frame) {
 
 /// The names of the world tab row: each world tab with `tab`, the one of the current world with
 /// `tab-focus`, and the mark of unseen lines with `tab-unseen`.
-fn world_tab_row(model: &Model) -> Line<'static> {
+fn world_tab_row(model: &Model, pane: &Placed) -> Line<'static> {
     let tab = model.added(Part::Tab);
     let mut spans = if model.seen.listing {
         vec![Span::styled("listing worlds", tab)]
@@ -1275,11 +1274,11 @@ fn world_tab_row(model: &Model) -> Line<'static> {
         vec![Span::styled("no worlds", tab)]
     } else {
         let mut spans = Vec::new();
-        for (place, world) in model.seen.worlds.iter().enumerate() {
-            if place > 0 {
-                spans.push(Span::raw(" "));
+        for (at, tab) in world_tab_cells(model, pane).into_iter().enumerate() {
+            if at > 0 {
+                spans.push(Span::raw(TITLE_GAP));
             }
-            spans.extend(tab_spans(model, place + 1, world));
+            spans.extend(tab.spans);
         }
         spans
     };
@@ -1287,38 +1286,4 @@ fn world_tab_row(model: &Model) -> Line<'static> {
         spans.push(Span::styled("  disconnected", tab));
     }
     Line::from(spans)
-}
-
-/// The spans of the tab of `world`, which is the tab at `place`, from 1.
-fn tab_spans(model: &Model, place: usize, world: &WorldInfo) -> Vec<Span<'static>> {
-    let mark = if world.unseen { "*" } else { "" };
-    // A name that is no world name has no game and no character, so it shows as it is.
-    let label = world.name.parse::<WorldName>().map_or_else(
-        |_| clean(&world.name),
-        |name| clean(&model.seen.configuration.label.render(&name, place)),
-    );
-    let paced = world.paced.map_or_else(String::new, |paced| {
-        format!(" (sending {}/{})", paced.current, paced.total)
-    });
-    // The first send is with the server. The ones after it wait for its reply, or for the end of
-    // the paced send of the world.
-    let waiting = match world.waiting {
-        0 => String::new(),
-        count => format!(" ({count} waiting)"),
-    };
-    let (text, part) = if model.seen.focus.as_ref() == Some(&world.name) {
-        (format!("[{label}]"), Part::TabFocus)
-    } else {
-        (label, Part::Tab)
-    };
-    let mut spans = vec![Span::styled(text, model.added(part))];
-    if !mark.is_empty() {
-        spans.push(Span::styled(mark, model.added(Part::TabUnseen)));
-    }
-    for count in [paced, waiting] {
-        if !count.is_empty() {
-            spans.push(Span::styled(count, model.added(Part::Tab)));
-        }
-    }
-    spans
 }

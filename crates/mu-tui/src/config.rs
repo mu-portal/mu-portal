@@ -115,11 +115,12 @@ impl Model {
         self.end_edit(false);
     }
 
-    /// Leaves each edit on the screen: the modal, arrange mode, a drag, a selection under way and
-    /// the steps of a key sequence. The result is what ended.
+    /// Leaves each edit on the screen: the modal, arrange mode, a drag, a press on a world tab, a
+    /// selection under way and the steps of a key sequence. The result is what ended.
     pub(crate) fn leave_edits(&mut self) -> Ended {
         self.modal = None;
         let ended = self.edits.end();
+        self.edits.take_pressed_tab();
         if let Some(state) = self
             .edits
             .take_pressed_pane()
