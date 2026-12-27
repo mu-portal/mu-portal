@@ -1,5 +1,5 @@
 ---
-verdict: changes-requested
+verdict: approve
 phase: implementation
 reviewed_at: 2026-12-27T19:08:22+00:00
 head: f022cfa56ca17b82803ee21ac5eb34f9bf2bdda2
@@ -30,6 +30,7 @@ None.
 | id | severity | disposition | reason | ticket |
 |---|---|---|---|---|
 | R-36 | blocker | accepted | The failed run is the known flaky test a_pane_behind_another_one of crates/mu-cli/tests/presence.rs, issue 938. It fails under load on main at 00cd32fa too, this change does not touch that file, and nine other full runs passed. Sean accepted the row on 2026-12-27. |  |
+| R-37 | blocker | accepted | The run ended with the exit code 102, because cargo metadata failed before the test ran. The same command passed right after, and the record holds both runs. Sean accepted the row on 2026-12-27. |  |
 
 ## Rounds
 
@@ -384,7 +385,7 @@ None.
 | R-34 | 4 | 5 | should-fix | in-change | wrong-behaviour | ["path","crates/mu-server/src/service.rs",1710] | resolved | resolved in round 5 from fixed ed9d772355c32930070a538966e31514be0dc35d | 4 |  |  | The span of each successful AddWorld is exported with the attribute mu.world.name two times. add_world marks the name at its start, and record_world after the add records the name again beside the id. The OpenTelemetry layer and SDK append each record and replace nothing, and OTLP forbids two attributes with one key. The test the_id_on_the_span_of_an_add reads only the first match, so it does not see this. |
 | R-35 | 4 | 5 | should-fix | in-change | drift | ["artifact",["design.md","D14: The telemetry"],"Each such place of the server also writes `mu.world.id` from `WorldIds::get`, or from the cell of the session (D3)."] | resolved | resolved in round 5 from fixed ed9d772355c32930070a538966e31514be0dc35d | 4 |  |  | ver-7.2: D14 says that each place of the server that writes mu.world.name also writes mu.world.id. Three log events that can name a listed world write only the name: the refused connect of the server, the failed retire, and the failed refresh of an id. Each has the registry of the ids at hand. The design records no deviation. The spans and the metrics are complete, so no grade changes.; ver-8.1: D14 says that each place of the server that writes the name field also writes mu.world.id. The warning of a connect that the server made, and the error of a retire that failed, name a listed world and write only mu.world.name. The other log lines of a listed world, such as the ones of the session and of a search, write both fields. |
 | R-36 | 4 | 4 | blocker | in-change | unmet-requirement | ["artifact",["review","unmatched-failure"],"mise run check && mise run docs:check"] | accepted | ticket: none; reason: The failed run is the known flaky test a_pane_behind_another_one of crates/mu-cli/tests/presence.rs, issue 938. It fails under load on main at 00cd32fa too, this change does not touch that file, and nine other full runs passed. Sean accepted the row on 2026-12-27. |  | operator override |  | a verification run failed and matches no matrix row: exit 100 |
-| R-37 | 5 | 5 | blocker | in-change | unmet-requirement | ["artifact",["review","verification-failed"],"A world with no login: crates/mu-cli/tests/world_input.rs: a_world_with_no_login"] |  |  |  |  |  | covered row 'A world with no login' failed its verification run |
+| R-37 | 5 | 5 | blocker | in-change | unmet-requirement | ["artifact",["review","verification-failed"],"A world with no login: crates/mu-cli/tests/world_input.rs: a_world_with_no_login"] | accepted | ticket: none; reason: The run ended with the exit code 102, because cargo metadata failed before the test ran. The same command passed right after, and the record holds both runs. Sean accepted the row on 2026-12-27. |  | operator override |  | covered row 'A world with no login' failed its verification run |
 
 ## Reviewed files
 
