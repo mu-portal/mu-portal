@@ -3385,6 +3385,24 @@ fn pages_of_aresmush() {
 }
 
 #[test]
+fn room_and_system_lines_of_aresmush() {
+    streams_are(
+        "aresmush",
+        &[
+            ("<OOC> Bob says, \"hi\"", "main"),
+            ("<FS3> Bob rolls Alertness: Good (8 3 2)", "main"),
+            ("<FS3Combat> Bob attacks Carol.", "main"),
+            (
+                "<Chat> <FS3> Bob rolls Alertness: Good (8 3 2)",
+                "chan-chat,main",
+            ),
+            ("<Ooc> Bob says, \"hi\"", "chan-ooc,main"),
+            ("<OOC-Help> hi", "chan-ooc-help,main"),
+        ],
+    );
+}
+
+#[test]
 fn lines_that_are_not_pages() {
     streams_are(
         "tinymux",

@@ -38,7 +38,7 @@ A game file can set each value of the table again. The part [Types and extends](
 
 ## Pages and channels
 
-The type has a line rule for pages and a line rule for channels. A page that you receive or send starts with `<PM> (to`, and it gets the stream `pages`. A line of a channel starts with the name of the channel between `<` and `>`, and it gets a stream with that name, such as `chan-public`. Each line also stays in the stream `main`. So if your layout has no pane for these streams, you lose no line.
+The type has a line rule for pages and a line rule for channels. A page that you receive or send starts with `<PM> (to`, and it gets the stream `pages`. A line of a channel starts with the name of the channel between `<` and `>`, and it gets a stream with that name, such as `chan-public`. Each line also stays in the stream `main`. So if your layout has no pane for these streams, you lose no line. Some lines start like a channel line and are none, such as the OOC talk of a room. The part [The line rules of the built-in types](/guides/configuration/#the-line-rules-of-the-built-in-types) names them.
 
 `mu world match` shows the streams of a line. It needs no connection to the game:
 
