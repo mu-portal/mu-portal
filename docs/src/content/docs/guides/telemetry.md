@@ -69,7 +69,9 @@ The export runs apart from the worlds, with a bounded queue. If the collector is
 
 ## The connections of a world
 
-The decision page [Telemetry](/decisions/telemetry/) lists each span and metric. The span `world.connection` covers one connection of a world, or one attempt to connect. At its end, it carries `mu.connection.end`, which tells why the connection ended:
+The decision page [Telemetry](/decisions/telemetry/) lists each span and metric. Each span and each metric of the server that names a world carries two fields. `mu.world.name` holds the name of the world, such as `alpha/aria`. `mu.world.id` holds the id of the world, a text of 26 characters. `mu world rename` changes the name and keeps the id, so a query that groups by `mu.world.id` follows one world across a rename. To see the id of each world, run `mu world list --json`. An earlier version had the one field `mu.world`, which held the name. That field is gone: change a query that reads `mu.world` so that it reads `mu.world.name`.
+
+The span `world.connection` covers one connection of a world, or one attempt to connect. At its end, it carries `mu.connection.end`, which tells why the connection ended:
 
 | Value | Meaning | Span status |
 |---|---|---|
@@ -81,9 +83,9 @@ The decision page [Telemetry](/decisions/telemetry/) lists each span and metric.
 | `player` | A player or a script disconnected the world | none |
 | `stopped` | The server stopped | none |
 
-The sum `mu.keepalive.sent` counts each keepalive NOP that a world sends, with `mu.world`. The sum `mu.anti_idle.sent` counts each anti-idle line that the game of a world gets, with `mu.world`. The sum `mu.prompts.dropped` counts each prompt with no visible text that the server drops, with `mu.world`. Many games send such a prompt to keep the connection open, so a slow and steady growth is normal. A sudden growth means that the game now sends many prompts that the screen shows as empty. If a prompt that you expect is missing at the same time, report it as a bug, because the server dropped a text that it must keep.
+The sum `mu.keepalive.sent` counts each keepalive NOP that a world sends, with the two fields of the world. The sum `mu.anti_idle.sent` counts each anti-idle line that the game of a world gets, with the same two fields. The sum `mu.prompts.dropped` counts each prompt with no visible text that the server drops, with the same two fields. Many games send such a prompt to keep the connection open, so a slow and steady growth is normal. A sudden growth means that the game now sends many prompts that the screen shows as empty. If a prompt that you expect is missing at the same time, report it as a bug, because the server dropped a text that it must keep.
 
-The sum `mu.journal.failures` counts each failed try to record an event, and the sum `mu.journal.halts` counts each world that the journal disconnected. Both carry `mu.world`. While a world waits for its next attempt to connect, the gauge `mu.world.state` gives 1 for the state `reconnecting`. A `command` span whose command fails has the status `ERROR`.
+The sum `mu.journal.failures` counts each failed try to record an event, and the sum `mu.journal.halts` counts each world that the journal disconnected. Both carry the two fields of the world. While a world waits for its next attempt to connect, the gauge `mu.world.state` gives 1 for the state `reconnecting`. A `command` span whose command fails has the status `ERROR`.
 
 ## What the server does not support
 

@@ -1059,6 +1059,87 @@ async fn span_of_a_failed_call() {
     );
 }
 
+/// The id of `alpha/aria` in `ListWorlds` of the server of `session`.
+async fn id_of_aria(session: &Session) -> String {
+    let worlds = session.client.list_worlds().await.unwrap();
+    let [aria] = worlds.as_slice() else {
+        panic!("not one world: {worlds:?}");
+    };
+    assert_eq!((aria.name.as_str(), aria.id.len()), ("alpha/aria", 26));
+    aria.id.clone()
+}
+
+#[tokio::test]
+async fn the_id_on_the_span_of_a_send() {
+    let collector = Collector::start(Mode::Http).await;
+    let session = Setup::endpoint(&collector.url()).start().await;
+    let id = id_of_aria(&session).await;
+    session.client.send_text("alpha/aria", "one").await.unwrap();
+    stop(session.server).await;
+    let span = one_span(&collector, "mu.v1.PlayService/Send");
+    assert_eq!(attribute(&span, "mu.world.id"), Some(id));
+    assert_eq!(attribute(&span, "mu.world"), None);
+}
+
+#[tokio::test]
+async fn the_id_on_the_span_of_a_command_and_of_a_connection() {
+    let collector = Collector::start(Mode::Http).await;
+    let mut session = Setup::endpoint(&collector.url()).start().await;
+    let id = id_of_aria(&session).await;
+    session.client.send_text("alpha/aria", "one").await.unwrap();
+    session.client.disconnect("alpha/aria").await.unwrap();
+    session
+        .kind("alpha/aria", EventKind::EVENT_KIND_DISCONNECTED, 0)
+        .await;
+    stop(session.server).await;
+    let commands = spans_named(&collector, "command");
+    assert!(!commands.is_empty());
+    for command in &commands {
+        assert_eq!(
+            attribute(command, "mu.world.id").as_ref(),
+            Some(&id),
+            "{command:?}"
+        );
+    }
+    let connection = one_span(&collector, "world.connection");
+    assert_eq!(attribute(&connection, "mu.world.id"), Some(id));
+}
+
+#[tokio::test]
+async fn the_id_on_a_metric_of_the_journal() {
+    let collector = Collector::start(Mode::Http).await;
+    let session = Setup::endpoint(&collector.url()).start().await;
+    let id = id_of_aria(&session).await;
+    for line in ["one", "two"] {
+        session.client.send_text("alpha/aria", line).await.unwrap();
+    }
+    stop(session.server).await;
+    let inputs = last_value(
+        &collector,
+        "mu.journal.events",
+        &[
+            ("mu.world.name", "alpha/aria"),
+            ("mu.world.id", &id),
+            ("mu.event.kind", "input"),
+        ],
+    );
+    assert_eq!(inputs, Some(2.0));
+}
+
+#[tokio::test]
+async fn a_call_for_an_unknown_world() {
+    let collector = Collector::start(Mode::Http).await;
+    let session = Setup::endpoint(&collector.url()).start().await;
+    session.client.connect("zeta/zed").await.unwrap_err();
+    stop(session.server).await;
+    let span = one_span(&collector, "mu.v1.PlayService/Connect");
+    assert_eq!(
+        attribute(&span, "mu.world.name").as_deref(),
+        Some("zeta/zed")
+    );
+    assert_eq!(attribute(&span, "mu.world.id"), None);
+}
+
 #[tokio::test]
 async fn subscribe_past_the_end() {
     let collector = Collector::start(Mode::Http).await;
