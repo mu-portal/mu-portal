@@ -593,7 +593,7 @@ fn put_format_1(home: &Home, journal: &dyn Journal, change: &[&str]) {
     conn.close().unwrap();
 }
 
-/// A record of the file at `path`, in the format 2.
+/// A record of the presence file, in the format 2.
 #[derive(Debug, PartialEq, Eq)]
 struct RecordRow {
     kind: String,
@@ -602,7 +602,7 @@ struct RecordRow {
     current_world_id: Option<String>,
 }
 
-/// A position of the file at `path`, in the format 2.
+/// A position of the presence file, in the format 2.
 #[derive(Debug, PartialEq, Eq)]
 struct PositionRow {
     kind: String,

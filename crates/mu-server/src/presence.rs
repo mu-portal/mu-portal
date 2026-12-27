@@ -380,8 +380,10 @@ impl Presence {
     /// names of `journal`. It holds no current world and no position for an id that the journal
     /// does not hold.
     pub(crate) fn snapshot(&self, seen: Option<u64>, journal: &dyn Journal) -> Snapshot {
-        let held = held_by(journal);
+        // The names are read under the lock, so they are the names of this revision: a rename
+        // moves the name in the journal first, and it takes this lock to make its revision.
         let inner = self.lock();
+        let held = held_by(journal);
         let is_whole = seen.is_none_or(|seen| inner.change.whole > seen);
         let after = if is_whole { None } else { seen };
         Snapshot {
@@ -475,9 +477,14 @@ fn rows(positions: &Positions) -> impl Iterator<Item = (Ulid, &StreamName, Posit
 }
 
 /// The name of each world that `journal` holds. A journal that cannot read gives no name, so an
-/// answer then holds no world.
+/// answer then holds no world, and the log gets a warning.
 fn held_by(journal: &dyn Journal) -> Held {
-    journal.worlds().unwrap_or_default()
+    journal.worlds().unwrap_or_else(|error| {
+        tracing::warn!(
+            "the presence names no world, because the journal cannot give its worlds: {error}"
+        );
+        Held::default()
+    })
 }
 
 impl Inner {
@@ -622,11 +629,16 @@ impl Inner {
     /// numbers of another journal mean nothing here, and an old copy of the same journal can miss
     /// its last events. It also drops each position and each current world with an id that the
     /// journal does not hold, also the current world of an attached client. Each record stays. If
-    /// the journal cannot give its worlds, each id stays.
+    /// the journal cannot give its worlds, each id stays, and the log gets a warning.
     fn follow(&mut self, journal: &dyn Journal, revision: u64) -> bool {
         let is_other = self.journal != journal.journal_id();
         let Seq(last) = journal.last();
-        let held = journal.worlds().ok();
+        let held = journal
+            .worlds()
+            .inspect_err(|error| {
+                tracing::warn!("the presence keeps each id, because the journal cannot give its worlds: {error}");
+            })
+            .ok();
         let is_held = |world: Ulid| held.as_ref().is_none_or(|held| held.contains_key(&world));
         let mut is_changed = is_other;
         for owner in self.owners() {

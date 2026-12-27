@@ -12,7 +12,7 @@ use mu_core::world::{
     BUILT_IN_TYPES, Changes, CharacterSettings, DirSnapshot, NewGame, NewLogin, WorldLoad,
     character_path, character_scripts_path, character_text, game_path,
 };
-use mu_core::{Charset, Portal, ResolvedWorld, Secret, WorldName, WorldState};
+use mu_core::{Charset, Portal, ResolvedWorld, Secret, WorldIds, WorldName, WorldState};
 
 use super::{Notice, Retry, Store, WorldChange, WorldEdit, WorldNotices, WriteError, waiting};
 use crate::host::WorldRecipe;
@@ -215,6 +215,7 @@ impl Store {
     ) -> Result<WorldAdded, WriteError> {
         let store = Arc::clone(self);
         let shown = request.name.clone();
+        let ids = Arc::clone(portal.ids());
         tokio::spawn(async move {
             let mut applied = store.reload.lock().await;
             let root = store.world_root(&request.name)?;
@@ -265,7 +266,7 @@ impl Store {
             })
         })
         .await
-        .map_err(|error| task_failed(&shown, "add", &error))?
+        .map_err(|error| task_failed(&ids, &shown, "add", &error))?
     }
 
     /// Deletes the character file of `name`, and applies the removal in `portal`. A link is
@@ -289,6 +290,7 @@ impl Store {
     ) -> Result<WorldRemoved, WriteError> {
         let store = Arc::clone(self);
         let task_name = name.clone();
+        let ids = Arc::clone(portal.ids());
         tokio::spawn(async move {
             let mut applied = store.reload.lock().await;
             let secret = applied
@@ -373,7 +375,7 @@ impl Store {
             Ok(WorldRemoved { change, failures })
         })
         .await
-        .map_err(|error| task_failed(&task_name, "remove", &error))?
+        .map_err(|error| task_failed(&ids, &task_name, "remove", &error))?
     }
 
     /// The root of the configuration directory for a write of the world `world`. It refuses a fake
@@ -589,13 +591,16 @@ fn reasons(reloaded: &super::Reloaded) -> String {
 }
 
 /// The error of an add or a remove of `world` whose task failed, such as by a panic. The files can
-/// already hold the change, so the text says how to apply it.
+/// already hold the change, so the text says how to apply it. The line in the log holds the id of
+/// a world that `ids` lists.
 pub(super) fn task_failed(
+    ids: &WorldIds,
     world: &WorldName,
     verb: &str,
     error: &tokio::task::JoinError,
 ) -> WriteError {
-    tracing::error!(mu.world.name = %world, "the {verb} failed: {error}");
+    let id = ids.get(world).map(tracing::field::display);
+    tracing::error!(mu.world.name = %world, mu.world.id = id, "the {verb} failed: {error}");
     WriteError::Failed(format!(
         "{world}: the {verb} failed: {error}; the configuration directory can hold the change, and mu config reload applies it"
     ))

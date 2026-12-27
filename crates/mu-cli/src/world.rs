@@ -169,27 +169,37 @@ fn listed_as_json(bootstrap: &BootstrapArgs) -> Result<String, String> {
     worlds.sort_by(|a, b| a.name.cmp(&b.name));
     let entries = worlds
         .iter()
-        .map(|world| {
-            let state = world
-                .state
-                .as_known()
-                .and_then(mu_server::convert::state_of);
-            let state = state.ok_or_else(|| {
-                format!(
-                    "{}: the server gave a state that this version of mu does not know",
-                    filter(&world.name, &STORE)
-                )
-            })?;
-            Ok(serde_json::json!({
-                "name": world.name,
-                "id": world.id,
-                "state": state.name(),
-            }))
-        })
+        .map(listed_entry)
         .collect::<Result<Vec<serde_json::Value>, String>>()?;
     let mut text = serde_json::to_string_pretty(&entries).map_err(|error| error.to_string())?;
     text.push('\n');
     Ok(text)
+}
+
+/// The entry of `world` in the JSON list. A server of an older version of mu gives no id, and a
+/// list with an empty id is of no use to a reader, so that is an error.
+fn listed_entry(world: &mu_proto::World) -> Result<serde_json::Value, String> {
+    let state = world
+        .state
+        .as_known()
+        .and_then(mu_server::convert::state_of);
+    let state = state.ok_or_else(|| {
+        format!(
+            "{}: the server gave a state that this version of mu does not know",
+            filter(&world.name, &STORE)
+        )
+    })?;
+    if world.id.is_empty() {
+        return Err(format!(
+            "{}: the server gave no id, because it runs an older version of mu; start the server again",
+            filter(&world.name, &STORE)
+        ));
+    }
+    Ok(serde_json::json!({
+        "name": world.name,
+        "id": world.id,
+        "state": state.name(),
+    }))
 }
 
 /// Runs `mu world`.
@@ -771,6 +781,24 @@ mod tests {
     };
 
     use super::*;
+
+    #[test]
+    fn an_entry_of_a_server_that_gives_no_id() {
+        let listed = |id: &str| mu_proto::World {
+            name: "alpha/aria".to_owned(),
+            id: id.to_owned(),
+            state: mu_proto::WorldState::WORLD_STATE_DISCONNECTED.into(),
+            ..Default::default()
+        };
+        let id = "01ARZ3NDEKTSV4RRFFQ69G5FAV";
+        let entry = listed_entry(&listed(id)).unwrap();
+        assert_eq!(entry["id"], id);
+        let error = listed_entry(&listed("")).unwrap_err();
+        assert!(
+            error.starts_with("alpha/aria: the server gave no id"),
+            "{error}"
+        );
+    }
 
     #[test]
     fn each_field_path_has_a_value() {

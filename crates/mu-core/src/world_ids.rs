@@ -14,7 +14,8 @@ use crate::world_name::WorldName;
 pub struct IdCell(Mutex<Ulid>);
 
 impl IdCell {
-    /// A cell that holds `id`. No registry changes it.
+    /// A new cell that holds `id`. Only a registry that holds the cell changes it, after a
+    /// restore.
     #[must_use]
     pub fn fixed(id: Ulid) -> Arc<Self> {
         Arc::new(Self(Mutex::new(id)))
@@ -94,9 +95,9 @@ impl WorldIds {
 
     /// The id of `world`, also for a world that left the list: the journal keeps the id of each
     /// name that it knows. A name with a cell asks the journal nothing. A name with no cell asks
-    /// the journal one time after each world that leaves the list and after each restore, and
-    /// not for each call. It gives none for a name that the journal does not know, and for a
-    /// journal that cannot read, with one warning in the log.
+    /// the journal one time after each world that leaves the list, each rename and each restore,
+    /// and not for each call. It gives none for a name that the journal does not know. A journal
+    /// that cannot read gives none with a warning in the log, and the next call asks it again.
     #[must_use]
     pub fn held(&self, world: &WorldName) -> Option<Ulid> {
         if let Some(id) = self.get(world) {
@@ -121,10 +122,23 @@ impl WorldIds {
         *self.stored.lock().unwrap_or_else(PoisonError::into_inner) = None;
     }
 
+    /// Moves the id of `old` to the name `new` in the journal, as [`Journal::rename_world`] does.
+    /// The next call of `held` reads the journal again, so no name keeps an id of before the
+    /// move.
+    ///
+    /// # Errors
+    ///
+    /// The error of the journal. The journal then holds each id as before.
+    pub fn rename(&self, old: &WorldName, new: &WorldName) -> Result<(), JournalError> {
+        let renamed = self.journal.rename_world(old, new);
+        self.forget_stored();
+        renamed
+    }
+
     /// Asks the journal for the id of each name again, after a restore put other ids into the
     /// journal. It gives each name whose id changed, in the order of the names. A name whose id
     /// the journal cannot give keeps its id, with one error in the log.
-    pub fn refresh(&self) -> Vec<WorldName> {
+    pub(crate) fn refresh(&self) -> Vec<WorldName> {
         let cells: Vec<(WorldName, Arc<IdCell>)> = self
             .lock()
             .iter()
@@ -234,11 +248,10 @@ mod tests {
         let ids = ids();
         let (aria, ann) = (name("alpha/aria"), name("alpha/ann"));
         let id = ids.cell(&aria).unwrap().get();
+        // As a rename does: the old name leaves the list, and then the journal moves the id.
         ids.remove(&aria);
         assert_eq!(ids.held(&aria), Some(id));
-        // As a rename does: the journal moves the id, and the old name leaves the list.
-        ids.journal().rename_world(&aria, &ann).unwrap();
-        ids.remove(&aria);
+        ids.rename(&aria, &ann).unwrap();
         assert_eq!(ids.held(&aria), None);
         assert_eq!(ids.held(&ann), Some(id));
     }

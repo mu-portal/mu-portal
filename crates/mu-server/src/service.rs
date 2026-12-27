@@ -979,8 +979,8 @@ fn change_of(change: Option<EditChange>) -> Result<Change, ConnectError> {
     }
 }
 
-/// Records the name of `world` in the current span, and its id if `ids` holds one for it. Only a
-/// listed world has an id.
+/// Records the name of `world` in the current span, and its id if `ids` holds one for it. A world
+/// that is not listed gets no id here.
 fn record_world(ids: &WorldIds, world: &WorldName) {
     Span::current().record("mu.world.name", tracing::field::display(world));
     record_id(ids, world);

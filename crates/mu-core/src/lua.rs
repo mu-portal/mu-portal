@@ -552,8 +552,7 @@ impl LuaHost {
             if is_frozen {
                 table.set_readonly(false);
             }
-            // The set fails only when the state has no memory left. The call of the script then
-            // fails too, and its note says so.
+            // The set fails only when the state has no memory left.
             is_written &= table.raw_set("id", id.to_string()).is_ok();
             if is_frozen {
                 table.set_readonly(true);

@@ -85,6 +85,7 @@ mod tests {
             )
         );
     }
+
     #[test]
     fn the_field_world_id_keeps_its_number() {
         use buffa::Message as _;

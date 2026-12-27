@@ -171,6 +171,7 @@ impl Store {
     ) -> Result<WorldRenamed, WriteError> {
         let store = Arc::clone(self);
         let shown = old.clone();
+        let ids = Arc::clone(portal.ids());
         tokio::spawn(async move {
             let mut applied = store.reload.lock().await;
             let rename = Rename {
@@ -208,7 +209,7 @@ impl Store {
             })
         })
         .await
-        .map_err(|error| task_failed(&shown, "rename", &error))?
+        .map_err(|error| task_failed(&ids, &shown, "rename", &error))?
     }
 }
 
@@ -457,10 +458,10 @@ impl Rename<'_> {
                 text: layer.old.clone(),
             });
         }
-        let journal = Arc::clone(self.portal.journal());
+        let ids = Arc::clone(self.portal.ids());
         let (old, new) = (self.old.clone(), self.new.clone());
         on_disk(Step::Journal, move || {
-            journal.rename_world(&old, &new).map_err(|error| {
+            ids.rename(&old, &new).map_err(|error| {
                 let cause = std::error::Error::source(&error);
                 cause.map_or_else(|| error.to_string(), |cause| format!("{error}: {cause}"))
             })

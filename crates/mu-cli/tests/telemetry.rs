@@ -1602,6 +1602,7 @@ async fn the_url_of_a_picture_stays_out_of_the_telemetry() {
     );
     let builder = ServerBuilder::new().env("MU_CONFIG", Some(config.path()));
     let mut session = Session::start(builder).await;
+    let id = id_of_aria(&session).await;
     for url in urls {
         let seq = session.line("alpha/aria", url).await.seq;
         session.client.image(seq, url).await.unwrap().unwrap_err();
@@ -1610,6 +1611,19 @@ async fn the_url_of_a_picture_stays_out_of_the_telemetry() {
 
     let fetches = spans_named(&collector, "image.fetch");
     assert_eq!(fetches.len(), 2, "{fetches:?}");
+    for fetch in &fetches {
+        assert_eq!(
+            attribute(fetch, "mu.world.id").as_ref(),
+            Some(&id),
+            "{fetch:?}"
+        );
+    }
+    let of_aria = [
+        ("mu.world.name", "alpha/aria"),
+        ("mu.world.id", id.as_str()),
+    ];
+    let counted = last_value(&collector, "mu.image.fetches", &of_aria);
+    assert!(counted.is_some(), "no count of a fetch has the id {id}");
     let requests = collector.requests().into_iter().map(|it| it.body);
     let texts = requests.chain([run.stderr.join("\n").into_bytes()]);
     for text in texts {
