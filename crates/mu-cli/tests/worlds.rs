@@ -505,7 +505,7 @@ async fn list_worlds_shows_the_name_commands() {
 }
 
 /// The prefix, the count of the escape entries, `max_bytes` and `wait_ms` that `ListWorlds` of
-/// the server of `builder` gives for the world `id`, and its escape of `%`.
+/// the server of `builder` gives for the world `name`, and its escape of `%`.
 async fn quote_of(
     builder: ServerBuilder,
     name: &str,
@@ -529,7 +529,7 @@ async fn quote_of(
 }
 
 /// The header and the footer of a quote that `ListWorlds` of the server of `builder` gives for the
-/// world `id`.
+/// world `name`.
 async fn ends_of(builder: ServerBuilder, name: &str) -> (String, String) {
     let server = builder.start().await;
     let worlds = server.client().list_worlds().await.unwrap();

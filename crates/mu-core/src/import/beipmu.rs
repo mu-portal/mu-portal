@@ -40,7 +40,7 @@ pub struct Plan {
 /// One world to add.
 #[derive(Debug)]
 pub struct PlannedWorld {
-    /// The id, from the names of the server and of the character.
+    /// The name, from the names of the server and of the character.
     pub name: WorldName,
     /// The host of the game.
     pub host: String,
@@ -222,7 +222,7 @@ impl Note {
 impl Plan {
     /// Keeps the worlds that `filter` takes, and the notes of the worlds that stay. It keeps each
     /// note about a server, also of a server whose every world is left out, because such a note is
-    /// about the file. The ids do not change.
+    /// about the file. The names do not change.
     pub fn retain(&mut self, filter: &Filter) -> Filtered {
         let before: Vec<WorldName> = self.worlds.iter().map(|world| world.name.clone()).collect();
         let filtered = filter.retain(&mut self.worlds, |world| world.name.to_string());
@@ -365,7 +365,7 @@ impl Plan {
         let mut taken = HashSet::new();
         for (character_name, character) in characters {
             let character_part = part(character_name, "character", "c-", &mut taken);
-            // Each part follows the rule of an id, so no name is lost here.
+            // Each part follows the rule of a name, so no name is lost here.
             let Ok(world) = WorldName::from_str(&format!("{game}/{character_part}")) else {
                 continue;
             };
@@ -560,7 +560,7 @@ fn host_port(text: &str) -> Option<(String, u16)> {
     (!host.is_empty()).then(|| (host.to_owned(), port))
 }
 
-/// One part of a world id from `name`, which no earlier call with `taken` gave.
+/// One part of a world name from `name`, which no earlier call with `taken` gave.
 fn part(name: &str, empty: &str, prefix: &str, taken: &mut HashSet<String>) -> String {
     let words: Vec<String> = name
         .split(|c: char| !c.is_ascii_alphanumeric())

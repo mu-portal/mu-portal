@@ -11,19 +11,19 @@ use crate::secret::SecretRef;
 use crate::tls::Fingerprint;
 use crate::world_name::{PART_RULE, WorldName, is_part};
 
-/// The path of the game file of the world `id`, relative to the configuration directory.
+/// The path of the game file of the world `world`, relative to the configuration directory.
 #[must_use]
 pub fn game_path(world: &WorldName) -> String {
     format!("games/{}.toml", world.game())
 }
 
-/// The path of the character file of `id`, relative to the configuration directory.
+/// The path of the character file of `world`, relative to the configuration directory.
 #[must_use]
 pub fn character_path(world: &WorldName) -> String {
     format!("characters/{}/{}.toml", world.game(), world.character())
 }
 
-/// The path of the directory of the scripts of the character `id`, relative to the
+/// The path of the directory of the scripts of the character `world`, relative to the
 /// configuration directory.
 #[must_use]
 pub fn character_scripts_path(world: &WorldName) -> String {

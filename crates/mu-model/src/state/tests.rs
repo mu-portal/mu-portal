@@ -9,7 +9,7 @@ use super::State;
 use crate::edge::Command;
 use crate::input::{Effect, Input};
 
-/// The id of the world `n`, whose order is the order of `n`.
+/// The name of the world `n`, whose order is the order of `n`.
 fn world_name(n: u8) -> String {
     format!("game{n}/ann")
 }

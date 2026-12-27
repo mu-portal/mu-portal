@@ -168,14 +168,14 @@ impl ServerBuilder {
         self
     }
 
-    /// Adds `--fake-world <id>=env:<variable>` and sets the variable to `password`.
+    /// Adds `--fake-world <world>=env:<variable>` and sets the variable to `password`.
     pub fn fake_world(self, name: &str, variable: &str, password: &str) -> Self {
         self.arg("--fake-world")
             .arg(format!("{name}=env:{variable}"))
             .env(variable, Some(password))
     }
 
-    /// Adds each id as a fake world with the password [`PW`], in the variables `PW_0`, `PW_1`
+    /// Adds each name as a fake world with the password [`PW`], in the variables `PW_0`, `PW_1`
     /// and so on.
     pub fn fake_worlds(self, worlds: &[&str]) -> Self {
         worlds.iter().enumerate().fold(self, |builder, (n, world)| {

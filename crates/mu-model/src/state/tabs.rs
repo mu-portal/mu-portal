@@ -176,7 +176,7 @@ impl Tabs {
         Some((pane, true))
     }
 
-    /// Exchanges the panes of `owner` with the ids `old` and `new`, with their tabs.
+    /// Exchanges the panes of `owner` with the names `old` and `new`, with their tabs.
     pub(crate) fn swap(&mut self, owner: &Owner, old: &BlockName, new: &BlockName) {
         let moved: Vec<_> = self
             .panes

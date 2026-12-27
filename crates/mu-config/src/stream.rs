@@ -4,7 +4,7 @@ use std::fmt;
 
 use crate::layout::{BlockName, NAME_MAX, WORDS, is_name_byte, name_chars};
 
-/// The stream of each line that no rule sends elsewhere. It is also the id of an `output` whose
+/// The stream of each line that no rule sends elsewhere. It is also the name of an `output` whose
 /// line has no `as`.
 pub const MAIN: &str = "main";
 
@@ -23,7 +23,7 @@ const INTERNAL_PREFIX: &str = "__";
 /// The most names of one list of streams.
 pub const STREAMS_MAX: usize = 8;
 
-/// The name of a stream. It follows the rule of a block id, so it is always lower case. An
+/// The name of a stream. It follows the rule of a block name, so it is always lower case. An
 /// internal stream is the one exception: its name starts with `__`.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct StreamName(BlockName);

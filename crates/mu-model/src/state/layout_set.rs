@@ -218,7 +218,7 @@ impl LayoutSet {
         self.used.of(world).0
     }
 
-    /// Whether a layout in use other than `name` has the output `id` with the list of worlds
+    /// Whether a layout in use other than `name` has the output `block` with the list of worlds
     /// `worlds`.
     pub(crate) fn another_has(&self, name: &str, worlds: &[String], block: &BlockName) -> bool {
         self.used.all().any(|(each, layout)| {

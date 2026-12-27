@@ -407,7 +407,7 @@ impl Rig {
         self.snapshot().pane(&key).expect("the pane of main")
     }
 
-    /// The pane of the output `id` of the layout on the screen.
+    /// The pane of the output `name` of the layout on the screen.
     pub fn pane(&self, name: &str) -> PaneId {
         self.snapshot().pane_of(&block(name)).expect("a pane")
     }
@@ -507,7 +507,7 @@ pub fn failure(reason: &str, can_retry: bool) -> PictureResult {
 }
 
 pub fn block(name: &str) -> BlockName {
-    BlockName::new(name).expect("the id of a block")
+    BlockName::new(name).expect("the name of a block")
 }
 
 /// `layout` with the output `side` on the right of its first output.
@@ -555,7 +555,7 @@ pub fn sent_event(world: &str, seq: u64, text: &str) -> Event {
     }
 }
 
-/// The world `id` as the server lists it.
+/// The world `name` as the server lists it.
 pub fn listed(name: &str) -> World {
     World {
         name: name.to_owned(),
@@ -573,7 +573,7 @@ pub fn reply(revision: &str) -> GetClientConfigResponse {
     }
 }
 
-/// The plan of the sentences `lines`, with the table of each output: its id, its streams, and
+/// The plan of the sentences `lines`, with the table of each output: its name, its streams, and
 /// the patterns of its worlds, none for the current world.
 pub fn plan(lines: &[&str], outputs: &[(&str, &[&str], &[&str])]) -> mu_proto::Plan {
     let owned = |texts: &[&str]| texts.iter().map(ToString::to_string).collect::<Vec<_>>();
@@ -589,7 +589,7 @@ pub fn plan(lines: &[&str], outputs: &[(&str, &[&str], &[&str])]) -> mu_proto::P
     mu_model::plan_message(file)
 }
 
-/// The table of an output for [`grouped`]: its id, its streams, the patterns of its worlds, none
+/// The table of an output for [`grouped`]: its name, its streams, the patterns of its worlds, none
 /// for the current world, and its group, empty for none.
 pub type Grouped<'a> = (&'a str, &'a [&'a str], &'a [&'a str], &'a str);
 

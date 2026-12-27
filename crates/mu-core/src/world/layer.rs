@@ -156,7 +156,7 @@ pub struct LayerFields {
     /// The table `quote`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub quote: Option<QuoteFields>,
-    /// The table `rules`: the table of each rule by its id, in the order of the file.
+    /// The table `rules`: the table of each rule by its name, in the order of the file.
     #[serde(skip)]
     pub rules: toml::Table,
     /// The Lua scripts of the layer, which are no field of the TOML text.
@@ -167,15 +167,15 @@ pub struct LayerFields {
     pub disable: DisableFields,
 }
 
-/// The fields of the table `disable`: the ids of the inherited entries that the layer removes. The
-/// global layer inherits nothing, so its ids name entries of the built-in types.
+/// The fields of the table `disable`: the names of the inherited entries that the layer removes.
+/// The global layer inherits nothing, so its names name entries of the built-in types.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct DisableFields {
-    /// The ids of the rules.
+    /// The names of the rules.
     #[serde(default)]
     pub rules: Vec<String>,
-    /// The ids of the scripts.
+    /// The names of the scripts.
     #[serde(default)]
     pub scripts: Vec<String>,
 }

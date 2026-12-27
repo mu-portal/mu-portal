@@ -145,7 +145,7 @@ pub struct ClientLayer {
     /// keys of a modal.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub keys: Option<BTreeMap<String, KeyValue>>,
-    /// Each world id or game name, and the name of the layout of those worlds.
+    /// Each world name or game name, and the name of the layout of those worlds.
     #[serde(
         default,
         rename = "world-layouts",

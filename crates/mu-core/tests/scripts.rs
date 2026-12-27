@@ -892,7 +892,7 @@ async fn a_hook_refuses_a_line_from_the_game() {
     assert_eq!(input_kinds(&portal), []);
 }
 
-/// The host of the Lua scripts `scripts`, each an id and a text, with the notes of its load.
+/// The host of the Lua scripts `scripts`, each a name and a text, with the notes of its load.
 fn lua_host(scripts: &[(&str, &str)]) -> (Arc<dyn Hook>, Vec<Note>) {
     let scripts = scripts.iter().map(|(name, text)| Script {
         name: (*name).to_owned(),

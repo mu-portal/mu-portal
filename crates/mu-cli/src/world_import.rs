@@ -254,7 +254,7 @@ fn import(
     Ok(if failed { ExitCode::from(1) } else { printed })
 }
 
-/// The ids of the worlds that exist, and the worlds to add. It gives no world to add when one
+/// The names of the worlds that exist, and the worlds to add. It gives no world to add when one
 /// of them has a password and the server cannot store it.
 fn split(
     worlds: Vec<PlannedWorld>,

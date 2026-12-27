@@ -85,7 +85,7 @@ impl Editors {
         }
     }
 
-    /// Moves each text of no world into the editor with the same id of `world`.
+    /// Moves each text of no world into the editor with the same name of `world`.
     pub(crate) fn give_to(&mut self, world: &str, caps: &Arc<Caps>) {
         let mut loose = Vec::new();
         for (key, state) in &mut self.states {
@@ -162,7 +162,7 @@ mod tests {
     #[test]
     fn a_held_send_follows_its_renamed_editor() {
         let mut editors = Editors::new(&Arc::default());
-        let key = |name| PaneKey::new(Owner::of(None), BlockName::new(name).expect("an id"));
+        let key = |name| PaneKey::new(Owner::of(None), BlockName::new(name).expect("a name"));
         let (input, say) = (key("input"), key("say"));
         editors.hold(Some(input.clone()));
         editors.swap(&input, &say, true);

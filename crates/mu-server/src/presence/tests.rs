@@ -110,7 +110,7 @@ impl Rig {
         world.map(|world| world.to_string())
     }
 
-    /// The position of `owner` for the stream `name` of the world `id`.
+    /// The position of `owner` for the stream `name` of the world `world_name`.
     fn position(&self, owner: &Owner, world_name: &str, name: &str) -> Option<u64> {
         let mut inner = self.presence.lock();
         let streams = inner.positions_of(owner)?.get(&world(world_name))?;

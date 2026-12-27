@@ -16,7 +16,7 @@ pub struct BuiltInType {
     pub name: &'static str,
     /// The TOML text of the quirks and the line rules.
     pub quirks: &'static str,
-    /// The id and the Lua text of each script of the type.
+    /// The name and the Lua text of each script of the type.
     pub scripts: &'static [(&'static str, &'static str)],
 }
 
@@ -88,7 +88,7 @@ pub fn parse_quirks(name: &str, text: &str) -> Result<Layer, ConfigError> {
 /// # Errors
 ///
 /// An error of [`parse_quirks`] for a built-in type, or an error that names the type for a
-/// script with the id of another script of the type.
+/// script with the name of another script of the type.
 pub fn built_in_layers() -> Result<&'static [Layer], ConfigError> {
     // Each resolve of a world calls this function, and a read compiles each pattern of each
     // type. Keep the read out of the call.

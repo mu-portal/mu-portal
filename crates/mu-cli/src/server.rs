@@ -91,7 +91,7 @@ pub struct FakeWorld {
     secret: SecretRef,
 }
 
-/// Parses `<id>=env:<NAME>`.
+/// Parses `<world>=env:<NAME>`.
 ///
 /// # Errors
 ///

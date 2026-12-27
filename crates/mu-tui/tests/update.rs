@@ -1561,7 +1561,7 @@ fn send_line(model: &mut Client, world: &str, text: &str, streams: &[&str]) {
     update(model, game_line(world, text, streams));
 }
 
-/// The rows of the pane of `id` by [`block_rows`], with no title row.
+/// The rows of the pane of `name` by [`block_rows`], with no title row.
 fn rows_of(model: &mut Client, name: &str) -> Vec<String> {
     let title = format!("[{name}]");
     block_rows(model, name)
@@ -5134,11 +5134,11 @@ fn a_hidden_output_keeps_its_table() {
     assert_eq!(model.layout().outputs(), &table);
 }
 
-/// The table of the output `id` of the layout on the screen.
+/// The table of the output `name` of the layout on the screen.
 fn table_of(model: &Client, name: &str) -> mu_config::layout::OutputTable {
     model
         .layout()
-        .table(&mu_config::layout::BlockName::new(name).expect("an id"))
+        .table(&mu_config::layout::BlockName::new(name).expect("a name"))
 }
 
 #[test]
@@ -5632,7 +5632,7 @@ fn with_comms() -> Client {
     model
 }
 
-/// The title row of the pane of `id`.
+/// The title row of the pane of `name`.
 fn title_row(model: &mut Client, name: &str) -> String {
     block_rows(model, name).first().cloned().unwrap_or_default()
 }
@@ -5646,7 +5646,7 @@ fn page_line(model: &mut Client, world: &str, text: &str, persons: &[&str]) {
     update(model, Msg::Client(ClientEvent::Event(event)));
 }
 
-/// Whether a row of the pane of `id` contains `text`.
+/// Whether a row of the pane of `name` contains `text`.
 fn pane_shows(model: &mut Client, name: &str, text: &str) -> bool {
     block_rows(model, name).iter().any(|row| row.contains(text))
 }

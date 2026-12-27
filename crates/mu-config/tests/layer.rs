@@ -38,7 +38,7 @@ fn the_defaults_pass_the_check() {
 }
 
 fn aria() -> mu_config::WorldName {
-    "alpha/aria".parse().expect("a world id")
+    "alpha/aria".parse().expect("a world name")
 }
 
 fn label(text: &str) -> Label {

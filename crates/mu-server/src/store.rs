@@ -113,7 +113,7 @@ pub struct LayoutStep {
     pub before: Option<LayoutVersion>,
     /// The version of the file that the save wrote.
     pub after: LayoutVersion,
-    /// The ids that the save changed, old and new, in their order.
+    /// The names that the save changed, old and new, in their order.
     pub renames: Vec<(BlockName, BlockName)>,
 }
 
@@ -143,7 +143,7 @@ type Mutexed = std::sync::Mutex<LayoutSteps>;
 pub struct SaveFrom {
     /// The name of the layout that the player changed. Empty for the name of the save.
     pub started_from: String,
-    /// The ids that the change renamed, old and new, in their order.
+    /// The names that the change renamed, old and new, in their order.
     pub renames: Vec<(BlockName, BlockName)>,
 }
 
@@ -221,7 +221,7 @@ struct Chosen {
 /// the list of every layout.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct NamedLayout {
-    /// The key of the entry: a world id or the name of a game. None in a list of layouts.
+    /// The key of the entry: a world name or the name of a game. None in a list of layouts.
     pub key: Option<String>,
     /// The name of the layout.
     pub name: String,
@@ -366,7 +366,7 @@ fn layout_file(path: &str) -> Option<&str> {
     name_in(path, LAYOUTS_DIR)
 }
 
-/// The choice that `key` names: the entry of a world id or of a game, or the field `layout`
+/// The choice that `key` names: the entry of a world name or of a game, or the field `layout`
 /// for no key.
 fn choice_of(key: Option<&str>) -> Result<Choice, WriteError> {
     match key {
@@ -994,7 +994,7 @@ pub struct Reloaded {
     /// The path `server.toml`, if the file differs from the snapshot of the start. The change
     /// applies at the next start.
     pub restart: Vec<String>,
-    /// Each world that the reload changed in the engine, in the order of the ids.
+    /// Each world that the reload changed in the engine, in the order of the names.
     pub worlds: Vec<(WorldName, WorldChange)>,
     /// One notice for each change of a world that the engine could not make: a refused connect
     /// or a failed retire.
@@ -1030,11 +1030,11 @@ pub enum WorldChange {
     RemovedAfterDisconnect,
     /// The changed scripts of the world run from its next line on.
     ScriptsApplied,
-    /// The world has this id from a rename.
+    /// The world has this name from a rename.
     Renamed,
 }
 
-/// `changes` with no waiting setting when the world `id` has no connection and no connect, so
+/// `changes` with no waiting setting when the world `world` has no connection and no connect, so
 /// that its next connect takes each of them.
 fn waiting(changes: Changes, portal: &Portal, world: &WorldName) -> Changes {
     let idle = portal.state(world).is_ok_and(|status| {
@@ -1191,7 +1191,7 @@ enum WorldEdit {
 }
 
 impl WorldEdit {
-    /// The edit from `old`, the applied world of an id if there is one, to `new`, its world in
+    /// The edit from `old`, the applied world of a name if there is one, to `new`, its world in
     /// the files. None when the values are the same.
     fn of(old: Option<&ResolvedWorld>, new: &ResolvedWorld) -> Option<Self> {
         match old {
@@ -1285,7 +1285,7 @@ pub struct Store {
     /// The texts of the errors of the files under `scripts/` that the last pass of the watcher
     /// reported. Only a holder of the `reload` lock changes it.
     script_file_errors: std::sync::Mutex<BTreeSet<String>>,
-    /// The ids of the fake worlds, which no configured world can take.
+    /// The names of the fake worlds, which no configured world can take.
     fake_worlds: BTreeSet<WorldName>,
     server_check: ServerCheck,
     report: NoticeSink,
@@ -1454,7 +1454,7 @@ impl Store {
         self.root.as_deref()
     }
 
-    /// The world `id` as the engine has it from the directory, if it has it.
+    /// The world `world` as the engine has it from the directory, if it has it.
     pub async fn applied_world(&self, world: &WorldName) -> Option<ResolvedWorld> {
         self.reload.lock().await.get(world).cloned()
     }
@@ -1510,7 +1510,7 @@ impl Store {
         }
     }
 
-    /// Keeps each id of `ids`, the fake worlds of the server, from the configured worlds.
+    /// Keeps each name of `worlds`, the fake worlds of the server, from the configured worlds.
     pub fn reserve(&mut self, worlds: impl IntoIterator<Item = WorldName>) {
         self.fake_worlds.extend(worlds);
     }
@@ -1593,8 +1593,8 @@ impl Store {
         })
     }
 
-    /// The changes from `applied` to the worlds of `snapshot`, in the order of the ids, a
-    /// notice for each configured world with the id of a fake world, and the values of each
+    /// The changes from `applied` to the worlds of `snapshot`, in the order of the names, a
+    /// notice for each configured world with the name of a fake world, and the values of each
     /// world that leaves. `applied` then holds the new set.
     fn world_edits(
         &self,
@@ -2129,7 +2129,7 @@ impl Store {
         .await
     }
 
-    /// Sets the layout of `device` to `name`. With `key`, a world id or the name of a game, it
+    /// Sets the layout of `device` to `name`. With `key`, a world name or the name of a game, it
     /// sets that entry of `[world-layouts]`, and an empty `name` removes the entry.
     ///
     /// # Errors

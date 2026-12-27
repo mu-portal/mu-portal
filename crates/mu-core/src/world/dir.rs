@@ -175,7 +175,7 @@ const CHARACTERS_DIR: &str = "characters";
 /// The file of the server at the top of the directory. It holds no layer.
 pub const SERVER_FILE: &str = "server.toml";
 
-/// The name of the game whose file is at `path`, also a name outside the id rule.
+/// The name of the game whose file is at `path`, also a name outside the name rule.
 fn game_of(path: &str) -> Option<&str> {
     path.strip_prefix("games/")?.strip_suffix(".toml")
 }
@@ -210,7 +210,7 @@ fn key_of(path: &str) -> Result<LayerKey, ConfigError> {
     }
 }
 
-/// The most characters of the id of a script.
+/// The most characters of the name of a script.
 const SCRIPT_NAME_MAX: usize = 64;
 
 /// A script file that the configuration cannot take.
@@ -220,7 +220,7 @@ struct BadScript {
     error: ConfigError,
 }
 
-/// The layer and the id of the Lua file at `path`.
+/// The layer and the name of the Lua file at `path`.
 fn script_key_of(path: &str) -> Result<(LayerKey, String), BadScript> {
     let parts: Vec<&str> = path.split('/').collect();
     let no_layer = || BadScript {
@@ -307,7 +307,7 @@ pub struct WorldLoad<'a> {
 
 impl<'a> WorldLoad<'a> {
     /// Loads the worlds of `snapshot`. It reports each entry that cannot be read, each stray file
-    /// and each name outside the id rule, and parses each world file once. It resolves the shared
+    /// and each name outside the name rule, and parses each world file once. It resolves the shared
     /// files without a character, drops each one that fails, and resolves the next one. Then it
     /// resolves each character on its own with the good shared files. A character of a bad game
     /// gives no error of its own. A bad `global.toml` gives no world.
@@ -416,7 +416,7 @@ impl<'a> WorldLoad<'a> {
         }
     }
 
-    /// The good worlds, in the order of their ids.
+    /// The good worlds, in the order of their names.
     #[must_use]
     pub fn worlds(&self) -> &[ResolvedWorld] {
         &self.worlds
@@ -428,7 +428,7 @@ impl<'a> WorldLoad<'a> {
         &self.errors
     }
 
-    /// Whether a world with the id `id` stays as it is, because [`WorldLoad::worlds`] does not
+    /// Whether a world with the name `name` stays as it is, because [`WorldLoad::worlds`] does not
     /// hold it and the directory does not show that it is gone: `global.toml` is bad, its
     /// character file is there, or a directory above that file cannot be read.
     #[must_use]

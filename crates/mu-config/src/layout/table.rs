@@ -12,10 +12,10 @@ use crate::world_name::WorldPatterns;
 /// The most tables of a layout.
 pub const TABLES_MAX: usize = 32;
 
-/// What the table `[outputs.<id>]` of a layout sets for the output `<id>`.
+/// What the table `[outputs.<block>]` of a layout sets for the output `<block>`.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct OutputTable {
-    /// The streams that the output shows, at least one. None gives the default of the id.
+    /// The streams that the output shows, at least one. None gives the default of the name.
     pub show: Option<Patterns>,
     /// The streams whose lines the output leaves out.
     pub omit: Patterns,
@@ -108,7 +108,7 @@ pub struct TableChange {
 }
 
 impl OutputTable {
-    /// Whether the output `id` with this table shows a line of `streams`: one stream matches
+    /// Whether the output `block` with this table shows a line of `streams`: one stream matches
     /// `show`, and none matches `omit`.
     #[must_use]
     pub fn shows(&self, block: &BlockName, streams: &[StreamName]) -> bool {
@@ -116,7 +116,7 @@ impl OutputTable {
             && !streams.iter().any(|name| self.omit.matches(name))
     }
 
-    /// The streams of `streams` that the output `id` shows, in their order, for a line that
+    /// The streams of `streams` that the output `block` shows, in their order, for a line that
     /// [`OutputTable::shows`]. A line that the output does not show gives none.
     #[must_use]
     pub fn shown_streams<'a>(
@@ -144,7 +144,7 @@ impl OutputTable {
         }
     }
 
-    /// Whether the `show` of the output `id`, or its default, matches `name`.
+    /// Whether the `show` of the output `block`, or its default, matches `name`.
     #[must_use]
     pub fn takes(&self, block: &BlockName, name: &StreamName) -> bool {
         match &self.show {
@@ -176,7 +176,7 @@ impl OutputTable {
         }
     }
 
-    /// The lines of this table of the output `id`, as a layout file writes them.
+    /// The lines of this table of the output `block`, as a layout file writes them.
     #[must_use]
     pub fn text(&self, block: &BlockName) -> Vec<String> {
         let mut lines = vec![format!("[outputs.{block}]")];
@@ -196,7 +196,7 @@ impl OutputTable {
     }
 }
 
-/// The streams that an output with the id `id` and no `show` shows.
+/// The streams that an output with the name `block` and no `show` shows.
 pub(super) fn default_streams(block: &BlockName) -> Vec<&str> {
     if block.as_str() == MAIN {
         vec![MAIN, NOTICES]
@@ -223,8 +223,8 @@ pub(super) fn list(field: &str, texts: &[String]) -> Result<Patterns, LayoutErro
         .map_err(|(word, reason)| LayoutError::whole(word, format!("{field}: {reason}")))
 }
 
-/// The checked tables of `files`, and the id of each table. A table with each field at its
-/// default is not kept, but its id still has a part in [`check_kinds`].
+/// The checked tables of `files`, and the name of each table. A table with each field at its
+/// default is not kept, but its name still has a part in [`check_kinds`].
 pub(super) fn read(
     files: &BTreeMap<String, TableFile>,
 ) -> Result<(BTreeMap<BlockName, OutputTable>, Vec<BlockName>), LayoutError> {
@@ -283,7 +283,7 @@ pub(super) fn read(
     Ok((tables, seen))
 }
 
-/// Refuses a table of `ids` that names a block of `steps` that is no `output`.
+/// Refuses a table of `blocks` that names a block of `steps` that is no `output`.
 pub(super) fn check_kinds<'a>(
     steps: &[Step],
     mut blocks: impl Iterator<Item = &'a BlockName>,

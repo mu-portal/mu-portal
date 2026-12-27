@@ -128,7 +128,7 @@ pub struct Solved {
 }
 
 impl Solved {
-    /// The pane that holds the block `id`.
+    /// The pane that holds the block `name`.
     #[must_use]
     pub fn pane_of(&self, name: &BlockName) -> Option<&Placed> {
         self.panes
@@ -537,7 +537,7 @@ pub fn rule_cells(solved: &Solved, area: Area) -> Vec<RuleCell> {
 }
 
 /// A picture of `layout` with box characters, `width` columns and `height` rows. Each pane
-/// shows the ids of its blocks.
+/// shows the names of its blocks.
 #[must_use]
 pub fn preview(layout: &Layout, width: u16, height: u16) -> Vec<String> {
     let (columns, rows) = (usize::from(width), usize::from(height));
@@ -622,7 +622,7 @@ pub struct Described {
     pub source: String,
 }
 
-/// What the output `id` with `table` shows, in words.
+/// What the output `block` with `table` shows, in words.
 fn shown(block: &BlockName, table: &OutputTable) -> String {
     let patterns: Vec<String> = match &table.show {
         Some(show) => show.to_texts(),

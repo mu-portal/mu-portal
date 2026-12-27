@@ -1,4 +1,4 @@
-//! The id of a world: one character on one game.
+//! The name of a world: one character on one game.
 
 use std::cmp::Ordering;
 use std::collections::BTreeMap;
@@ -11,17 +11,17 @@ use crate::names::{DeviceName, LayoutName, NameError};
 use crate::stream::Patterns;
 use crate::stream::{PATTERNS_MAX, split_list};
 
-/// The id `<game>/<character>` of a world.
+/// The name `<game>/<character>` of a world.
 ///
 /// Each part holds only `a` to `z`, digits and hyphens, and starts with a letter.
-/// Ids sort by their game part and then by their character part.
+/// Names sort by their game part and then by their character part.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct WorldName {
     text: String,
     slash: usize,
 }
 
-/// The error for a text that is not a world id.
+/// The error for a text that is not a world name.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct BadWorldName {
     text: String,
@@ -52,21 +52,21 @@ impl WorldName {
         &self.text[self.slash + 1..]
     }
 
-    /// The id as text.
+    /// The name as text.
     #[must_use]
     pub fn as_str(&self) -> &str {
         &self.text
     }
 }
 
-/// The rule of one part of a world id, as the end of a sentence.
+/// The rule of one part of a world name, as the end of a sentence.
 pub const PART_RULE: &str =
     "holds 1 to 64 characters of a-z, 0-9 and '-', and starts with a letter";
 
-/// The most characters of one part of a world id.
+/// The most characters of one part of a world name.
 pub const PART_MAX: usize = 64;
 
-/// Whether `part` is one part of a world id. [`PART_RULE`] states the rule.
+/// Whether `part` is one part of a world name. [`PART_RULE`] states the rule.
 #[must_use]
 pub fn is_part(part: &str) -> bool {
     let mut chars = part.chars();
@@ -121,7 +121,7 @@ pub enum WorldKey {
     Game(GameName),
 }
 
-/// The name of a game: the first part of a world id.
+/// The name of a game: the first part of a world name.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct GameName(String);
 
@@ -139,7 +139,7 @@ impl GameName {
     }
 }
 
-/// The most characters of a world key: two parts of a world id and the `/`. Each key holds
+/// The most characters of a world key: two parts of a world name and the `/`. Each key holds
 /// it, because each part holds [`PART_MAX`].
 pub const WORLD_KEY_MAX: usize = 2 * PART_MAX + 1;
 
@@ -192,7 +192,7 @@ impl fmt::Display for WorldKey {
     }
 }
 
-/// One pattern of a list of worlds: a glob with `*` and `?` that matches the whole id of a
+/// One pattern of a list of worlds: a glob with `*` and `?` that matches the whole name of a
 /// world. `*` also matches the `/`.
 #[derive(Clone, Debug)]
 pub struct WorldPattern {
@@ -247,7 +247,7 @@ impl WorldPattern {
         &self.text
     }
 
-    /// Whether the pattern matches the whole id `world`.
+    /// Whether the pattern matches the whole name `world`.
     #[must_use]
     pub fn matches(&self, world: &str) -> bool {
         self.glob.matches(world)
@@ -320,7 +320,7 @@ impl WorldPatterns {
         self.0.iter().map(|pattern| pattern.text.clone()).collect()
     }
 
-    /// Whether one pattern matches the id `world`.
+    /// Whether one pattern matches the name `world`.
     #[must_use]
     pub fn matches(&self, world: &str) -> bool {
         self.0.iter().any(|pattern| pattern.matches(world))
@@ -382,7 +382,7 @@ pub enum Choice {
     Default,
 }
 
-/// The choice of the layout of `world`: the entry of its world id, then the entry of its game,
+/// The choice of the layout of `world`: the entry of its world name, then the entry of its game,
 /// then the field `layout`. No world gives the field `layout`.
 #[must_use]
 pub fn layout_for<V>(world: Option<&WorldName>, entries: &BTreeMap<String, V>) -> Choice {
@@ -470,7 +470,7 @@ mod tests {
     #[test]
     fn ids_inside_the_rule() {
         for text in ["alpha/aria", "alpha-2/bea", "a/b-9"] {
-            let world: WorldName = text.parse().expect("the id parses");
+            let world: WorldName = text.parse().expect("the name parses");
             assert_eq!(world.to_string(), text);
         }
     }
@@ -488,7 +488,7 @@ mod tests {
 
     const PART: &str = "[a-z][a-z0-9-]{0,12}";
 
-    /// A world id, or a text of the allowed characters with at least one wildcard.
+    /// A world name, or a text of the allowed characters with at least one wildcard.
     fn world_pattern() -> impl Strategy<Value = String> {
         prop_oneof![
             (PART, PART).prop_map(|(game, character)| format!("{game}/{character}")),

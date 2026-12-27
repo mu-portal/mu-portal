@@ -600,7 +600,7 @@ fn the_filter_with_include_and_exclude() {
             &["^alpha"][..],
             &["beta-mush/aria", "beta-mush/bryn"][..],
         ),
-        // An empty pattern matches every id.
+        // An empty pattern matches every name.
         (&[][..], &[""][..], &[][..]),
     ] {
         let mut plan = servers(all);

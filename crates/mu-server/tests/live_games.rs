@@ -648,7 +648,7 @@ fn layers(game: &Game, port: u16) -> Vec<Layer> {
             },
         ),
         owner(
-            LayerKey::Character("live/player".parse().expect("the id is valid")),
+            LayerKey::Character("live/player".parse().expect("the name is valid")),
             "characters/live/player.toml",
             None,
             LayerFields {

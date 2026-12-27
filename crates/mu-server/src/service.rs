@@ -411,7 +411,7 @@ fn layout_step(step: LayoutStep) -> proto::LayoutStep {
     }
 }
 
-/// The two ids of a rename of a request.
+/// The two names of a rename of a request.
 fn rename_of(rename: &proto::Rename) -> Result<(BlockName, BlockName), ConnectError> {
     let block_name = |text: &str| {
         BlockName::new(text)
@@ -775,8 +775,8 @@ fn secret_name(name: &str) -> Result<(), ConnectError> {
         .map_err(|error| ConnectError::invalid_argument(format!("{}: {error}", shown(name))))
 }
 
-/// The id that a reference names before the add stores its password. The store gives the
-/// reference that the character file gets.
+/// The reference of `world` before the add stores its password. The store gives the reference
+/// that the character file gets.
 fn pending(world: &WorldName) -> SecretRef {
     SecretRef::Keychain {
         service: secrets::WORLD_SERVICE.to_owned(),
@@ -789,7 +789,7 @@ fn pending(world: &WorldName) -> SecretRef {
 ///
 /// # Errors
 ///
-/// An `invalid_argument` error for a bad id, a port out of range, an empty `extends`, a login
+/// An `invalid_argument` error for a bad name, a port out of range, an empty `extends`, a login
 /// with an empty name or no secret, a login name with a line break, a secret that is no secret
 /// reference, or a password that the server does not store.
 pub fn add_request(request: proto::AddWorldRequest) -> Result<AddWorld, ConnectError> {
@@ -955,8 +955,8 @@ fn change_of(change: Option<EditChange>) -> Result<Change, ConnectError> {
     }
 }
 
-/// Records the world `text` in the current span. A text that is no world id, such as the name of a
-/// game, records nothing.
+/// Records the world `text` in the current span. A text that is no world name, such as the name of
+/// a game, records nothing.
 fn mark_world(text: &str) {
     if let Ok(world) = text.parse::<WorldName>() {
         Span::current().record("mu.world", tracing::field::display(&world));
@@ -970,7 +970,7 @@ fn named_world(text: &str) -> Result<WorldName, ConnectError> {
     Ok(world)
 }
 
-/// The world of a request. A text that is not an id names no world, so it is `not_found` too.
+/// The world of a request. A text that is not a name names no world, so it is `not_found` too.
 fn world(text: &str) -> Result<WorldName, ConnectError> {
     text.parse()
         .map_err(|_| ConnectError::not_found(format!("unknown world {text:?}")))
@@ -1091,7 +1091,7 @@ fn search_of(
 
 /// The page of `search` on `journal`. A search for the IC lines drops each line that an exclude
 /// pattern of its world matches, with the patterns that `portal` holds at this call. It writes
-/// each error of a pattern to the log, with the id of the world and with no text of a line.
+/// each error of a pattern to the log, with the name of the world and with no text of a line.
 fn search_page(
     portal: &Portal,
     journal: &dyn Journal,

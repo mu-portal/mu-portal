@@ -567,7 +567,7 @@ fn alpha_dir() -> tempfile::TempDir {
 }
 
 fn world_name(text: &str) -> WorldName {
-    text.parse().expect("an id")
+    text.parse().expect("a name")
 }
 
 fn snapshot(root: &Path) -> DirSnapshot {

@@ -36,12 +36,12 @@ impl State {
             .collect()
     }
 
-    /// The key of the pane of the block `id` on the screen.
+    /// The key of the pane of the block `block` on the screen.
     fn screen_key(&self, block: &BlockName) -> PaneKey {
         key_of(self.layout(), self.focused(), block)
     }
 
-    /// The tab in front of the pane of the block `id` on the screen, or none for a pane with no
+    /// The tab in front of the pane of the block `block` on the screen, or none for a pane with no
     /// tabs yet.
     fn front_tab(&self, block: &BlockName) -> Option<TabId> {
         self.tabs
@@ -89,7 +89,7 @@ impl State {
         self.outbox.mark(StatePart::Pane(all));
     }
 
-    /// Shows the tab `tab` of the pane of the block `id`.
+    /// Shows the tab `tab` of the pane of the block `block`.
     pub(crate) fn tab_front(&mut self, block: &BlockName, tab: TabId) {
         let key = self.screen_key(block);
         let Some(all) = self.panes.id(&key) else {

@@ -54,7 +54,7 @@ async fn rename(server: &ServerProcess, old: &str, new: &str) -> Output {
     world(server, &["rename", old, new]).await
 }
 
-/// Runs `mu world add <id>` with `flags` on the server, with the password `password` on stdin.
+/// Runs `mu world add <world>` with `flags` on the server, with the password `password` on stdin.
 async fn add_with_password(server: &ServerProcess, name: &str, flags: &[&str], password: &str) {
     use tokio::io::AsyncWriteExt as _;
 
@@ -77,7 +77,7 @@ async fn add_with_password(server: &ServerProcess, name: &str, flags: &[&str], p
     ok(&child.wait_with_output().await.unwrap());
 }
 
-/// The ids of the worlds of the server, in order.
+/// The names of the worlds of the server, in order.
 async fn names(server: &ServerProcess) -> Vec<String> {
     server
         .client()
@@ -97,7 +97,7 @@ fn exists(dir: &Path, path: &str) -> bool {
     fs::symlink_metadata(dir.join(path)).is_ok()
 }
 
-/// `mu world show <id>` on the files of `dir`, with no server.
+/// `mu world show <world>` on the files of `dir`, with no server.
 fn show(dir: &Path, name: &str) -> String {
     let output = mu_with(
         &["world", "show", name, "--config", dir.to_str().unwrap()],

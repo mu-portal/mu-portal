@@ -18,7 +18,7 @@ fn serving(dir: &ConfigDir) -> ServerBuilder {
     ServerBuilder::new().arg("--config").arg(dir.path())
 }
 
-/// Each world of the server with its state, in the order of the ids.
+/// Each world of the server with its state, in the order of the names.
 async fn states(server: &ServerProcess) -> Vec<(String, WorldState)> {
     server
         .client()

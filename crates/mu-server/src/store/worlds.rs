@@ -38,7 +38,7 @@ pub struct AddWorld {
 }
 
 impl AddWorld {
-    /// The request to add the world `id`. `extends` is the type that a new game extends, and
+    /// The request to add the world `world`. `extends` is the type that a new game extends, and
     /// `login` the login of the character, or none for a world that logs in by hand.
     ///
     /// # Errors
@@ -104,7 +104,7 @@ impl AddWorld {
         self
     }
 
-    /// The id of the world.
+    /// The name of the world.
     #[must_use]
     pub fn name(&self) -> &WorldName {
         &self.name
@@ -116,7 +116,7 @@ impl AddWorld {
 pub enum AddChange {
     /// The world is new to the files. The engine has it with these values.
     Added,
-    /// The engine has a connected world of the id from before the add, with other values.
+    /// The engine has a connected world of the name from before the add, with other values.
     Changed(Changes),
 }
 
@@ -268,7 +268,7 @@ impl Store {
         .map_err(|error| task_failed(&shown, "add", &error))?
     }
 
-    /// Deletes the character file of `id`, and applies the removal in `portal`. A link is
+    /// Deletes the character file of `name`, and applies the removal in `portal`. A link is
     /// deleted, and the file that it names stays. If the file is gone and the applied set has the
     /// world, as after a hand delete with no reload, the world leaves the engine. The notices of
     /// the deleted file leave the client part.
@@ -376,7 +376,7 @@ impl Store {
         .map_err(|error| task_failed(&task_name, "remove", &error))?
     }
 
-    /// The root of the configuration directory for a write of the world `id`. It refuses a fake
+    /// The root of the configuration directory for a write of the world `world`. It refuses a fake
     /// world, and a server with no configuration directory.
     fn world_root(&self, world: &WorldName) -> Result<PathBuf, WriteError> {
         if self.fake_worlds.contains(world) {
@@ -389,8 +389,8 @@ impl Store {
         })
     }
 
-    /// Reads the directory again, as a write does, and applies the added world `id` alone. The
-    /// applied set changes only for `id`. It gives the change, and a notice for each failure.
+    /// Reads the directory again, as a write does, and applies the added world `name` alone. The
+    /// applied set changes only for `name`. It gives the change, and a notice for each failure.
     /// `kept` says which notices of bad world files the client part has after the read.
     pub(super) async fn apply_added(
         &self,
@@ -426,7 +426,7 @@ impl Store {
             );
             return (None, vec![notice]);
         };
-        // The engine can still have a connected world of the id, after a hand delete of its
+        // The engine can still have a connected world of the name, after a hand delete of its
         // character file with no reload, or after a remove that waits for its disconnect. That
         // world has its old values, so the add reports `Changed` if the new values differ from
         // them.
@@ -493,7 +493,7 @@ fn remove_scripts(root: &Path, scripts: &str) -> Result<(), WriteError> {
     removed.map_err(|error| WriteError::Failed(format!("{scripts}: {error}")))
 }
 
-/// Deletes the scripts of the character of `id` under `root`, then its character file. A
+/// Deletes the scripts of the character of `world` under `root`, then its character file. A
 /// missing file is no error when `applied_has` is set, because the engine still has the world.
 fn delete_character(root: &Path, world: &WorldName, applied_has: bool) -> Result<(), WriteError> {
     let deleted = character_path(world);
@@ -525,7 +525,7 @@ fn delete_character(root: &Path, world: &WorldName, applied_has: bool) -> Result
     Ok(())
 }
 
-/// Deletes the item of `reference` if the server made it for `id`. A notice if the delete
+/// Deletes the item of `reference` if the server made it for `world`. A notice if the delete
 /// failed.
 async fn delete_made_item(
     passwords: &dyn PasswordStore,
@@ -584,7 +584,7 @@ fn reasons(reloaded: &super::Reloaded) -> String {
     texts.join("; ")
 }
 
-/// The error of an add or a remove of `id` whose task failed, such as by a panic. The files can
+/// The error of an add or a remove of `world` whose task failed, such as by a panic. The files can
 /// already hold the change, so the text says how to apply it.
 pub(super) fn task_failed(
     world: &WorldName,
@@ -699,7 +699,7 @@ fn plan_add(root: &Path, snapshot: &DirSnapshot, request: &AddWorld) -> Result<P
     })
 }
 
-/// Refuses the new game of `id` for a device if `snapshot` has another entry in the directory of
+/// Refuses the new game of `world` for a device if `snapshot` has another entry in the directory of
 /// its characters. The device chose the host of the game, and that character could send its
 /// secret there.
 pub(super) fn only_character(snapshot: &DirSnapshot, world: &WorldName) -> Result<(), WriteError> {
@@ -716,7 +716,7 @@ pub(super) fn only_character(snapshot: &DirSnapshot, world: &WorldName) -> Resul
     }
 }
 
-/// The world `id` of `snapshot`, or the errors that hold it back: each error of a file in
+/// The world `name` of `snapshot`, or the errors that hold it back: each error of a file in
 /// `paths`, of `global.toml`, or that names the world, and else each error.
 pub(super) fn resolved(
     snapshot: &DirSnapshot,
@@ -751,7 +751,7 @@ pub(super) fn resolved(
     }))
 }
 
-/// Whether `text` names the world id `shown` as a whole id, and not as a part of a longer id.
+/// Whether `text` names the world name `shown` as a whole name, and not as a part of a longer name.
 fn names(text: &str, shown: &str) -> bool {
     let part = |c: char| c.is_ascii_alphanumeric() || c == '-' || c == '/';
     text.match_indices(shown).any(|(at, _)| {

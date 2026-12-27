@@ -41,7 +41,7 @@ impl Entry {
 }
 
 /// The entry of each listed world, and the count of the changes of the list. Only the session of
-/// a world removes its entry, and it does so only while the entry is retired, so one id never
+/// a world removes its entry, and it does so only while the entry is retired, so one name never
 /// has two sessions. No lock is held across an await.
 pub(crate) struct Registry {
     worlds: RwLock<BTreeMap<WorldName, Entry>>,

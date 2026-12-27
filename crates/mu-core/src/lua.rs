@@ -320,7 +320,7 @@ enum Outcome {
 pub struct LuaHost {
     /// The scripts with an input function or an idle function, in the run order.
     scripts: Vec<Loaded>,
-    /// The ids of the scripts that did not load, in the run order.
+    /// The names of the scripts that did not load, in the run order.
     failed: Vec<String>,
     shared: Arc<Shared>,
     /// The places in `scripts` of the scripts that are off. A run holds this lock from its
@@ -412,7 +412,7 @@ impl LuaHost {
         Ok((host, notes))
     }
 
-    /// The ids of the scripts that did not load, in the run order. The load gave one note of
+    /// The names of the scripts that did not load, in the run order. The load gave one note of
     /// the kind `lua-load` for each one, in the same order.
     #[must_use]
     pub fn failed(&self) -> &[String] {
@@ -499,7 +499,7 @@ impl LuaHost {
         }
     }
 
-    /// What the result of one call of the function of `kind` of the script `id` on `line` does.
+    /// What the result of one call of the function of `kind` of the script `name` on `line` does.
     /// For an idle function, a refusal is a held line.
     fn outcome(&self, kind: Kind, name: &str, line: &str, result: mlua::Result<Value>) -> Outcome {
         let held = |what: &str| {
@@ -596,7 +596,7 @@ fn over_memory() -> String {
 }
 
 /// The name of a script in a load note: the path of its file. A script with no file has the
-/// origin of its layer and then its id, such as `built-in`, the type and the id.
+/// origin of its layer and then its name, such as `built-in`, the type and the name.
 fn name_of(script: &Script) -> String {
     match &script.origin {
         LayerOrigin::File(path) => path.clone(),
@@ -834,7 +834,7 @@ fn register_function(lua: &Lua, slot: &Slot, kind: Kind) -> mlua::Result<Functio
     })
 }
 
-/// The table `mu` of the script `id`.
+/// The table `mu` of the script `script`.
 fn mu_table(
     lua: &Lua,
     shared: &Arc<Shared>,
@@ -969,7 +969,7 @@ mod tests {
         move || start + Duration::from_millis(reads.fetch_add(1, Ordering::Relaxed))
     }
 
-    /// The host of the scripts of `bodies` on the clock [`ticking`]: each one is an id and
+    /// The host of the scripts of `bodies` on the clock [`ticking`]: each one is a name and
     /// the body of its input function.
     fn ticking_host(bodies: &[(&str, &str)]) -> LuaHost {
         let scripts = bodies

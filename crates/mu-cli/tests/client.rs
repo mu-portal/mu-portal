@@ -5542,7 +5542,7 @@ async fn a_client_sees_the_new_id() {
     let output = mu_async(&rename, &[]).await;
     assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
     client
-        .wait_top("the new id", |top| {
+        .wait_top("the new name", |top| {
             top.contains("alpha/ann") && top.contains("beta/bryn") && !top.contains("alpha/aria")
         })
         .await;
@@ -5981,7 +5981,7 @@ async fn on_tabs(
             script.send(format!("{line}\r\n"))
         });
         let listening = ScriptedGame::new(script).listen().await.unwrap();
-        let (game, character) = each.world.split_once('/').expect("a world id");
+        let (game, character) = each.world.split_once('/').expect("a world name");
         let port = listening.addr().port();
         config = config
             .file(
@@ -6026,7 +6026,7 @@ fn pane_rows(rows: &[String], title: &str) -> Option<Vec<String>> {
     )
 }
 
-/// Waits until the title row of the pane `id` is `title`, and gives the rows of the pane.
+/// Waits until the title row of the pane `name` is `title`, and gives the rows of the pane.
 async fn title_is(client: &PtyClient, name: &str, title: &str) -> Vec<String> {
     let start = format!("{name}]");
     let found = |rows: &[String]| {

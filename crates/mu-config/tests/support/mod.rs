@@ -5,7 +5,7 @@
 use mu_config::layout::BlockName;
 use proptest::prelude::*;
 
-/// The block id `text`.
+/// The block name `text`.
 pub fn name_of(text: &str) -> BlockName {
     BlockName::new(text).unwrap_or_else(|error| panic!("{text}: {error}"))
 }

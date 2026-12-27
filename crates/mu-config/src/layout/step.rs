@@ -1,11 +1,11 @@
-//! One line of a plan: the block, its id, its place and its size.
+//! One line of a plan: the block, its name, its place and its size.
 
 use std::fmt;
 
 use super::block::BlockKind;
 use crate::stream::{NOTICES, PLAYER_NAMES, SENT};
 
-/// Whether `byte` can be in an id after its first letter: a to z, 0 to 9, `-` or `_`.
+/// Whether `byte` can be in a name after its first letter: a to z, 0 to 9, `-` or `_`.
 pub(crate) fn is_name_byte(byte: u8) -> bool {
     matches!(byte, b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_')
 }
@@ -25,26 +25,26 @@ macro_rules! name_max {
     };
 }
 
-/// The longest id of a block, in characters.
+/// The longest name of a block, in characters.
 pub const NAME_MAX: usize = name_max!();
 
-/// The words of a sentence. No id is one of them.
+/// The words of a sentence. No name is one of them.
 pub const WORDS: &[&str] = &[
     "as", "above", "below", "left", "right", "of", "at", "top", "bottom", "with", "and", "max",
 ];
 
-/// The id of a block: 1 to [`NAME_MAX`] characters from `a` to `z`, `0` to `9`, `-` and `_`. It
+/// The name of a block: 1 to [`NAME_MAX`] characters from `a` to `z`, `0` to `9`, `-` and `_`. It
 /// starts with a letter, and is no word of [`WORDS`]. It is always lower case. The name of the
 /// internal stream of mu is the one exception.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct BlockName(String);
 
 impl BlockName {
-    /// Checks `id`, after it turns each upper-case letter to lower case.
+    /// Checks `name`, after it turns each upper-case letter to lower case.
     ///
     /// # Errors
     ///
-    /// The reason that `id` is no id.
+    /// The reason that `name` is no name.
     pub fn new(name: &str) -> Result<Self, &'static str> {
         let name = name.to_ascii_lowercase();
         let mut bytes = name.bytes();
@@ -63,28 +63,28 @@ impl BlockName {
         Ok(Self(name))
     }
 
-    /// The id of a block of `kind` whose line has no `as`.
+    /// The name of a block of `kind` whose line has no `as`.
     #[must_use]
     pub fn of(kind: BlockKind) -> Self {
         Self(kind.default_name().to_owned())
     }
 
-    /// The id [`NOTICES`].
+    /// The name [`NOTICES`].
     pub(crate) fn notices() -> Self {
         Self(NOTICES.to_owned())
     }
 
-    /// The id [`SENT`].
+    /// The name [`SENT`].
     pub(crate) fn sent() -> Self {
         Self(SENT.to_owned())
     }
 
-    /// The id [`PLAYER_NAMES`], which only a stream name holds.
+    /// The name [`PLAYER_NAMES`], which only a stream name holds.
     pub(crate) fn player_names() -> Self {
         Self(PLAYER_NAMES.to_owned())
     }
 
-    /// The id.
+    /// The name.
     #[must_use]
     pub fn as_str(&self) -> &str {
         &self.0
@@ -258,7 +258,7 @@ pub struct Step {
 }
 
 impl Step {
-    /// The step of a block of `kind` with `id`.
+    /// The step of a block of `kind` with `block`.
     #[must_use]
     pub fn new(kind: BlockKind, block: BlockName, place: Place, size: Option<Size>) -> Self {
         Self {

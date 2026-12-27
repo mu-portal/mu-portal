@@ -84,7 +84,7 @@ impl Node {
         }
     }
 
-    /// The path to the pane that holds `id`: the index of a part at each split.
+    /// The path to the pane that holds `name`: the index of a part at each split.
     pub(super) fn path_of(&self, name: &BlockName) -> Option<Vec<usize>> {
         match self {
             Self::Pane(blocks) => blocks
@@ -138,8 +138,8 @@ impl Node {
     }
 }
 
-/// The tree with no block `id`. An empty pane and a split of one part go away, and a split never
-/// holds a split of its own direction. The result is `None` if `id` was the only block.
+/// The tree with no block `name`. An empty pane and a split of one part go away, and a split never
+/// holds a split of its own direction. The result is `None` if `name` was the only block.
 pub(super) fn without(node: Node, name: &BlockName) -> Option<Node> {
     match node {
         Node::Pane(mut blocks) => {

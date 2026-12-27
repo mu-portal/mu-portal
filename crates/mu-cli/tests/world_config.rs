@@ -17,7 +17,7 @@ impl Config {
         mu_with(&["world", "list", "--config", self.arg()], &[])
     }
 
-    /// `mu world show <id> --config <dir>`.
+    /// `mu world show <world> --config <dir>`.
     fn show(&self, name: &str) -> Output {
         mu_with(&["world", "show", name, "--config", self.arg()], &[])
     }
@@ -69,7 +69,7 @@ fn has_line_from(text: &str, start: &str, source: &str) {
     );
 }
 
-/// The ids of the entries of `kind`, `rules` or `scripts`, in the output of `show`.
+/// The names of the entries of `kind`, `rules` or `scripts`, in the output of `show`.
 fn names(text: &str, kind: &str) -> Vec<String> {
     let table: toml::Table = text.parse().expect("show prints TOML");
     match table.get(kind) {
@@ -2031,7 +2031,7 @@ fn scripts_of(text: &str) -> Vec<(String, String)> {
     found
 }
 
-/// The ids of the scripts that `mu world show` lists for a game that extends `name`.
+/// The names of the scripts that `mu world show` lists for a game that extends `name`.
 fn script_names_of_type(name: &str) -> Vec<String> {
     let config = Config::base().file(
         "games/alpha.toml",
@@ -2109,7 +2109,7 @@ mod parses_back {
         })
     }
 
-    /// Rules with unique ids in any order, and keys from any string.
+    /// Rules with unique names in any order, and keys from any string.
     fn rules() -> impl Strategy<Value = Vec<(String, toml::Table)>> {
         let table = prop::collection::btree_map(any::<String>(), value(), 0..4)
             .prop_map(|map| map.into_iter().collect::<toml::Table>());
@@ -2332,7 +2332,7 @@ fn an_overridden_rule_is_still_checked() {
 
 // The verb `mu world match`.
 
-/// `mu world match <id> --config <dir>` with `lines` on stdin, each with a line break.
+/// `mu world match <world> --config <dir>` with `lines` on stdin, each with a line break.
 fn matched(config: &Config, name: &str, lines: &[&str]) -> Output {
     let mut input = String::new();
     for line in lines {
@@ -2342,7 +2342,7 @@ fn matched(config: &Config, name: &str, lines: &[&str]) -> Output {
     matched_raw(config, name, input.as_bytes())
 }
 
-/// Runs `mu world match id` with stdin of exactly `input`.
+/// Runs `mu world match <world>` with stdin of exactly `input`.
 fn matched_raw(config: &Config, name: &str, input: &[u8]) -> Output {
     mu_stdin(
         &["world", "match", name, "--config", config.arg()],
@@ -2491,7 +2491,7 @@ fn a_rule_that_names_main() {
     );
 }
 
-/// A rule with `pattern` for each `(id, fields)` of `rules`, in order.
+/// A rule with `pattern` for each `(name, fields)` of `rules`, in order.
 fn rules_on(pattern: &str, rules: &[(&str, &str)]) -> String {
     rules
         .iter()

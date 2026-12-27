@@ -715,7 +715,7 @@ fn with_comms() -> Rig {
     Rig::with_groups(COMMS, &[("comms", &["chan-*"], &[], "stream")])
 }
 
-/// The tabs of the pane of the output `id` on the screen.
+/// The tabs of the pane of the output `name` on the screen.
 fn tabs(rig: &Rig, name: &str) -> Vec<TabInfo> {
     let snapshot = rig.snapshot();
     let pane = snapshot.pane_of(&block(name)).expect("a pane");
@@ -723,7 +723,7 @@ fn tabs(rig: &Rig, name: &str) -> Vec<TabInfo> {
     info.map_or_else(Vec::new, |info| info.tabs)
 }
 
-/// The name of each tab of the pane of `id`, the one in front in square brackets.
+/// The name of each tab of the pane of `block`, the one in front in square brackets.
 fn tab_names(rig: &Rig, block: &str) -> Vec<String> {
     let name = |tab: TabInfo| {
         if tab.front {
@@ -735,13 +735,13 @@ fn tab_names(rig: &Rig, block: &str) -> Vec<String> {
     tabs(rig, block).into_iter().map(name).collect()
 }
 
-/// The tab `name` of the pane of `id`.
+/// The tab `name` of the pane of `block`.
 fn tab(rig: &Rig, block: &str, name: &str) -> TabInfo {
     let found = tabs(rig, block).into_iter().find(|tab| tab.name == name);
     found.expect("the tab")
 }
 
-/// The text of each line of the tab `name` of the pane of `id`.
+/// The text of each line of the tab `name` of the pane of `block`.
 fn tab_texts(rig: &Rig, block: &str, name: &str) -> Vec<String> {
     let lines = rig.lines(tab(rig, block, name).pane);
     lines.into_iter().map(|(_, text)| text).collect()
@@ -999,7 +999,7 @@ fn with_pages(form: &str) -> Rig {
     rig
 }
 
-/// Shows the tab `name` of the pane of `id`.
+/// Shows the tab `name` of the pane of `block_name`.
 fn show_tab(rig: &Rig, block_name: &str, name: &str) {
     let front = TabFront {
         block: block(block_name),

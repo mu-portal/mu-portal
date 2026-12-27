@@ -11,7 +11,7 @@ mod support;
 
 type Table<'a> = (&'a str, &'a [&'a str], &'a [&'a str], &'a [&'a str]);
 
-/// The layout of the lines `place` with the tables `(id, show, omit, worlds)`.
+/// The layout of the lines `place` with the tables `(name, show, omit, worlds)`.
 fn layout(place: &[&str], tables: &[Table<'_>]) -> Layout {
     let texts = |list: &[&str]| -> Vec<String> { list.iter().map(ToString::to_string).collect() };
     let outputs = tables
@@ -215,7 +215,7 @@ fn a_taken_name() {
 
 #[test]
 fn a_word_of_the_sentences() {
-    let reason = BlockName::new("with").expect_err("no id");
+    let reason = BlockName::new("with").expect_err("no name");
     assert!(reason.contains("word"), "{reason}");
 }
 

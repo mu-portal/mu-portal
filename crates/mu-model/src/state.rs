@@ -515,7 +515,7 @@ impl State {
         self.panes.page(id, before, count)
     }
 
-    /// The id of the current world.
+    /// The name of the current world.
     pub(crate) fn focused(&self) -> Option<&str> {
         self.session.focused().map(World::name)
     }
@@ -533,7 +533,7 @@ impl State {
         self.outbox.mark(StatePart::Edit);
     }
 
-    /// The index of `id`, which this adds in its order, with the pane of the world, if it is
+    /// The index of `name`, which this adds in its order, with the pane of the world, if it is
     /// new. A new world takes the focus when no world has it, with the notices in its panes,
     /// and the focus stays on its world.
     pub(crate) fn world(&mut self, name: &str) -> Inserted {

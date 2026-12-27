@@ -23,14 +23,14 @@ macro_rules! counts_up {
     };
 }
 
-/// The owner of a line of no world in a shared pane. No world id is this word, because a world
-/// id holds a `/`.
+/// The owner of a line of no world in a shared pane. No world name is this word, because a world
+/// name holds a `/`.
 pub const CLIENT_OWNER: &str = "client";
 
 /// Who a pane or a line belongs to.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum Owner {
-    /// One world, by its id.
+    /// One world, by its name.
     World(String),
     /// No world.
     Client,
@@ -39,8 +39,8 @@ pub enum Owner {
     Worlds(Vec<String>),
 }
 
-/// The name of an output pane or an editor: its owner and the id of its block, and for the pane of
-/// a tab, the key of the tab.
+/// The name of an output pane or an editor: its owner and the name of its block, and for the pane
+/// of a tab, the key of the tab.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct PaneKey {
     /// The owner.
@@ -226,7 +226,7 @@ pub struct Reconnect {
 pub struct Line {
     /// The number of the line in its pane.
     pub number: u64,
-    /// The owner of the line, in the shared pane of an output with `worlds`: the id of its world,
+    /// The owner of the line, in the shared pane of an output with `worlds`: the name of its world,
     /// or `client` for a line of no world. None in each other pane.
     pub owner: Option<String>,
     /// What the line is.
@@ -270,7 +270,7 @@ pub struct Snapshot {
     /// typed texts that wait for the end of a paced send, and the texts of a paced send that did
     /// not go yet.
     pub unsent: u32,
-    /// The id of the current world.
+    /// The name of the current world.
     pub focus: Option<String>,
     /// The layout on the screen: the layout of the current world.
     pub layout: LayoutInfo,
@@ -436,9 +436,9 @@ pub enum Toward {
 /// showed, and never from a new one. In Rust, [`Snapshot::seen`] gives it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Seen {
-    /// The id of the current world.
+    /// The name of the current world.
     pub focus: Option<String>,
-    /// The ids of the worlds, in their order.
+    /// The names of the worlds, in their order.
     pub worlds: Vec<String>,
     /// The id of the warning or the error.
     pub alert: Option<AlertId>,
@@ -461,7 +461,7 @@ pub struct ShownTab {
 /// [`Snapshot::worlds`] does not hold it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ReturnedFor {
-    /// The id of the world.
+    /// The name of the world.
     pub world: String,
     /// The editors of the layout of the world, in the order of the plan.
     pub editors: Vec<BlockName>,
@@ -526,9 +526,9 @@ pub enum WorldStatus {
 pub struct PaneSwap {
     /// The number of the swap, one more than the one before it.
     pub number: u64,
-    /// The key with the old id.
+    /// The key with the old name.
     pub from: PaneKey,
-    /// The key with the new id.
+    /// The key with the new name.
     pub to: PaneKey,
 }
 
@@ -563,7 +563,7 @@ pub struct Front {
 pub struct PaneInfo {
     /// The id of the pane.
     pub id: PaneId,
-    /// The owner of the pane and the id of its block.
+    /// The owner of the pane and the name of its block.
     pub key: PaneKey,
     /// The numbers of its lines.
     pub bounds: Bounds,
@@ -785,11 +785,11 @@ pub struct EntryCall {
 /// The kind of value that an argument takes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ArgKind {
-    /// The id of a world, such as `alpha/aria`.
+    /// The name of a world, such as `alpha/aria`.
     World,
     /// Free text, such as a placement sentence.
     Text,
-    /// The id of a block of the layout on the screen.
+    /// The name of a block of the layout on the screen.
     Block,
     /// The name of a layout.
     Layout,
@@ -846,13 +846,13 @@ pub enum Command {
     ListWorlds,
     /// Put the block of this sentence on the screen.
     Place(String),
-    /// Take the block with this id off the screen.
+    /// Take the block with this name off the screen.
     PaneHide(String),
-    /// Set the size of a block: its id, then the size.
+    /// Set the size of a block: its name, then the size.
     PaneSize(String),
-    /// Rename a block: its id, then the new name.
+    /// Rename a block: its name, then the new name.
     BlockRename(String),
-    /// Print or change the table of an output: its id, then a field and a value.
+    /// Print or change the table of an output: its name, then a field and a value.
     Output(String),
     /// Print or set the quiet streams.
     Quiet(Option<String>),

@@ -94,7 +94,7 @@ pub(crate) fn default_place<'a>(model: &Model, solved: &'a Solved) -> Option<&'a
 
 /// The pane that has the scroll keys: the pane whose stack holds the block that `scroll-next`
 /// chose, or [`default_place`] if no output pane on the screen holds it. Another layout can give the
-/// id to an editor.
+/// name to an editor.
 pub(crate) fn scroll_place<'a>(model: &Model, solved: &'a Solved) -> Option<&'a Placed> {
     model
         .scroll_block
@@ -114,14 +114,14 @@ pub(crate) struct TitleCell<'a> {
     /// The mark of the block in arrange mode, which shows before the name with [`TITLE_GAP`]
     /// between them.
     pub(crate) mark: Option<String>,
-    /// The name: the id of the block, in square brackets for the block that shows.
+    /// The name: the name of the block, in square brackets for the block that shows.
     pub(crate) name: String,
     /// The columns of the mark and of the name on the screen.
     pub(crate) columns: std::ops::Range<u16>,
 }
 
 /// Each block of the title row of `pane`, with its text and its columns on the screen. The
-/// block `shown` has its id in square brackets. `mark` gives the mark of a block, which arrange
+/// block `shown` has its name in square brackets. `mark` gives the mark of a block, which arrange
 /// mode shows for each block of a stack.
 pub(crate) fn title_cells_of<'a>(
     pane: &'a Placed,
@@ -171,7 +171,7 @@ pub(crate) fn title_cells<'a>(model: &Model, pane: &'a Placed) -> Vec<TitleCell<
     }
 }
 
-/// The text between the ids of the blocks and the names of the tabs in a title row.
+/// The text between the names of the blocks and the names of the tabs in a title row.
 pub(crate) const TAB_DIVIDER: &str = " | ";
 
 /// A tab of a title row: its id, none for the tab `all` of a pane with no line yet, its text,
@@ -183,7 +183,7 @@ pub(crate) struct TabCell {
     pub(crate) columns: std::ops::Range<u16>,
 }
 
-/// Each tab of the block in front of `pane`, after the ids of the blocks and [`TAB_DIVIDER`]. The
+/// Each tab of the block in front of `pane`, after the names of the blocks and [`TAB_DIVIDER`]. The
 /// tab in front has its name in square brackets. A block with a group and no line yet shows only
 /// the tab `all`. A block with no group has none.
 pub(crate) fn tab_cells(model: &Model, pane: &Placed) -> Vec<TabCell> {
@@ -227,7 +227,7 @@ pub(crate) fn tab_cells(model: &Model, pane: &Placed) -> Vec<TabCell> {
         .collect()
 }
 
-/// The area of the pane whose first block is `id` in `solved`.
+/// The area of the pane whose first block is `name` in `solved`.
 pub(crate) fn model_input(solved: &Solved, name: &BlockName) -> Option<Area> {
     solved
         .panes

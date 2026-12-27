@@ -84,7 +84,7 @@ fn resolved_on(
 }
 
 /// A world as [`world`] gives it, with the line rules of `rules`, a TOML text with a table
-/// `[rules.<id>]` for each rule, and an optional `match_kib`.
+/// `[rules.<name>]` for each rule, and an optional `match_kib`.
 pub fn world_with_rules(text: &str, password: &str, rules: &str) -> (WorldSetup, FakeGame) {
     let transport = FakeTransport::new(world_name(text).character(), password);
     let table: toml::Table = rules.parse().unwrap();
@@ -325,7 +325,7 @@ pub fn bare_world(transport: impl Transport) -> WorldSetup {
     WorldSetup::new(world, None, Arc::new(transport))
 }
 
-/// A started portal whose only world is up on `setup`, and the id of that world.
+/// A started portal whose only world is up on `setup`, and the name of that world.
 pub async fn broken_world(setup: WorldSetup) -> (Portal, WorldName) {
     let aria = world_name("alpha/aria");
     let portal = portal(vec![setup], Vec::new());

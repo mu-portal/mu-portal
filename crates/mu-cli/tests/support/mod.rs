@@ -612,7 +612,7 @@ pub fn mode(path: &Path) -> u32 {
     fs::metadata(path).unwrap().permissions().mode() & 0o777
 }
 
-/// The TOML of one line rule with the id `id` and the fields `fields`.
+/// The TOML of one line rule with the name `name` and the fields `fields`.
 pub fn rule(name: &str, fields: &str) -> String {
     format!("[rules.{name}]\n{fields}\n")
 }

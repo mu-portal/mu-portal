@@ -48,11 +48,11 @@ pub type Hash = [u8; 64];
 /// The most windows of 3 characters in one statement of the index.
 const WINDOWS: usize = 32;
 
-/// The columns of an event in a read of [`TABLES`]. The world is its current id.
+/// The columns of an event in a read of [`TABLES`]. The world is its current name.
 pub(super) const COLUMNS: &str =
     "e.seq, e.id, w.name, e.kind, e.source, e.text, e.time_ns, e.depth, e.streams";
 
-/// The events with the id of their world.
+/// The events with the name of their world.
 pub(super) const TABLES: &str = "events e JOIN worlds w ON w.key = e.world_key";
 
 /// Each event of a file of the format 1 with its origin and its hash, in order.
@@ -268,14 +268,14 @@ fn bytes(hasher: &mut Sha3_512, value: &[u8]) {
 }
 
 /// The hash of `event` of the world with the key `key` and with the origin `origin`, after
-/// the hash `previous`. The hash covers the key of the world, and not its id.
+/// the hash `previous`. The hash covers the key of the world, and not its name.
 pub(super) fn link(previous: &Hash, event: &Event, key: Ulid, origin: Origin) -> Hash {
     link_with(previous, event, origin, |hasher| {
         hasher.update(key.to_bytes());
     })
 }
 
-/// The hash of `event` in the chain of the format 1, which covers the id of the world.
+/// The hash of `event` in the chain of the format 1, which covers the name of the world.
 pub(super) fn link_v1(previous: &Hash, event: &Event, origin: Origin) -> Hash {
     link_with(previous, event, origin, |hasher| {
         bytes(hasher, event.world.to_string().as_bytes());
@@ -523,7 +523,7 @@ struct Inner {
     last: Seq,
     last_hash: Hash,
     last_id: Option<Ulid>,
-    /// The key of each world that has a row in the table `worlds`, by its current id.
+    /// The key of each world that has a row in the table `worlds`, by its current name.
     worlds: HashMap<WorldName, Ulid>,
     /// The last number of the latest restore, or none with no restore.
     restored_last: Option<Seq>,
@@ -1296,7 +1296,7 @@ pub(super) fn compare(before: &Content, after: &Content, new: &Path) -> Result<u
     })
 }
 
-/// Reads the table `worlds`: the key of each world by its current id.
+/// Reads the table `worlds`: the key of each world by its current name.
 fn read_worlds(conn: &Connection, path: &Path) -> Result<HashMap<WorldName, Ulid>, OpenError> {
     let sqlite = |source| OpenError::Sqlite {
         path: path.to_owned(),
@@ -2145,7 +2145,7 @@ mod tests {
         assert_eq!(fs::read(&path).unwrap(), before);
     }
 
-    /// The key and the id of each row of the table `worlds` of the file at `path`.
+    /// The key and the name of each row of the table `worlds` of the file at `path`.
     fn world_rows(path: &Path) -> Vec<(Vec<u8>, String)> {
         let conn = Connection::open(path).unwrap();
         let mut statement = conn

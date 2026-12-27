@@ -12,7 +12,7 @@ mod support;
 
 const WORLD: &str = "alpha/aria";
 
-/// Runs `mu world input id --config <dir>` with stdin of exactly `input`.
+/// Runs `mu world input <world> --config <dir>` with stdin of exactly `input`.
 fn input_raw(config: &Config, name: &str, input: &[u8], env: &[(&str, Option<&str>)]) -> Output {
     let dir = config.path().to_str().unwrap();
     mu_stdin(&["world", "input", name, "--config", dir], env, input)
@@ -24,7 +24,7 @@ fn input(config: &Config, lines: &[&str]) -> Output {
     input_raw(config, WORLD, text.as_bytes(), &[])
 }
 
-/// The base directory with the global script `id` of `text`.
+/// The base directory with the global script `name` of `text`.
 fn global(name: &str, text: &str) -> Config {
     Config::base().file(&format!("scripts/global/{name}.lua"), text)
 }

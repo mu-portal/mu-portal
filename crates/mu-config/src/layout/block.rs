@@ -107,7 +107,7 @@ impl BlockKind {
         self.row().word
     }
 
-    /// The id of a block of this kind whose line has no `as`.
+    /// The name of a block of this kind whose line has no `as`.
     #[must_use]
     pub fn default_name(self) -> &'static str {
         self.row().default_name

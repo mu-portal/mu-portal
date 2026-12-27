@@ -47,7 +47,7 @@ impl Owner {
 }
 
 impl PaneKey {
-    /// The key of the block `id` of `owner`.
+    /// The key of the block `block` of `owner`.
     #[must_use]
     pub const fn new(owner: Owner, block: BlockName) -> Self {
         Self {
@@ -87,7 +87,7 @@ impl From<&str> for StyledText {
     }
 }
 
-/// The key of the pane of the `output` `id` in `layout`, the layout of `world`, by
+/// The key of the pane of the `output` `block` in `layout`, the layout of `world`, by
 /// [`Owner::of_output`].
 pub(crate) fn key_of(layout: &Layout, world: Option<&str>, block: &BlockName) -> PaneKey {
     let table = layout.table(block);
@@ -160,8 +160,8 @@ impl Snapshot {
         }
     }
 
-    /// The pane of the `output` `id` of the layout on the screen, or none for a pane that does not
-    /// exist yet.
+    /// The pane of the `output` `block` of the layout on the screen, or none for a pane that does
+    /// not exist yet.
     #[must_use]
     pub fn pane_of(&self, block: &BlockName) -> Option<PaneId> {
         self.pane(&key_of(&self.layout.layout, self.focus.as_deref(), block))
@@ -182,7 +182,7 @@ impl Snapshot {
             .map(|pane| pane.id)
     }
 
-    /// The world `id`, or none for a world that does not show.
+    /// The world `name`, or none for a world that does not show.
     #[must_use]
     pub fn world(&self, name: &str) -> Option<&WorldInfo> {
         self.worlds.iter().find(|world| world.name == name)

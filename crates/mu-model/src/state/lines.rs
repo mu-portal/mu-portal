@@ -333,7 +333,7 @@ impl Panes {
         }
     }
 
-    /// Exchanges the keys of the panes of `owner` with the ids `old` and `new`, tabs too.
+    /// Exchanges the keys of the panes of `owner` with the names `old` and `new`, tabs too.
     pub(crate) fn swap(&mut self, owner: &Owner, old: &BlockName, new: &BlockName) {
         let mut moved = Vec::new();
         for (index, pane) in self.panes.iter_mut().enumerate() {

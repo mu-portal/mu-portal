@@ -6,7 +6,7 @@ use mu_proto::LayoutStep;
 use crate::edge::{Owner, PaneKey};
 use crate::state::State;
 
-/// The old and the new id of a rename.
+/// The old and the new name of a rename.
 pub(crate) type Rename = (BlockName, BlockName);
 
 /// A rename for the panes of one owner.
@@ -49,10 +49,10 @@ pub(crate) fn between(from: &[Rename], to: &[Rename]) -> Vec<Rename> {
         .collect()
 }
 
-/// The fewest renames that move each block from its first id to its last one. A chain is one
-/// pair. Blocks that change places go through a free id, as a swap does.
+/// The fewest renames that move each block from its first name to its last one. A chain is one
+/// pair. Blocks that change places go through a free name, as a swap does.
 pub(crate) fn net(renames: &[Rename]) -> Vec<Rename> {
-    // Each id of the renames, with the first id of the block that it holds now.
+    // Each name of the renames, with the first name of the block that it holds now.
     let mut held: Vec<(&BlockName, Option<&BlockName>)> = Vec::new();
     for (old, new) in renames {
         if !held.iter().any(|(name, _)| *name == old) {
@@ -84,8 +84,8 @@ pub(crate) fn net(renames: &[Rename]) -> Vec<Rename> {
             net.push((from.clone(), to.clone()));
             continue;
         }
-        // Each move waits for another one, so one block steps aside, to an id that ends with no
-        // block. An id of a block that stays is never free.
+        // Each move waits for another one, so one block steps aside, to a name that ends with no
+        // block. A name of a block that stays is never free.
         let empty = held
             .iter()
             .find(|(name, block)| block.is_none() && free(name));
@@ -368,7 +368,7 @@ impl State {
     }
 }
 
-/// The id with `old` and `new` exchanged, or none for a third id.
+/// The name with `old` and `new` exchanged, or none for a third name.
 pub(crate) fn swapped<'a>(
     block: &BlockName,
     old: &'a BlockName,
@@ -390,7 +390,7 @@ mod tests {
     use super::*;
 
     fn pairs(renames: &[(&str, &str)]) -> Vec<Rename> {
-        let block_name = |text: &str| BlockName::new(text).expect("an id");
+        let block_name = |text: &str| BlockName::new(text).expect("a name");
         renames
             .iter()
             .map(|(a, b)| (block_name(a), block_name(b)))

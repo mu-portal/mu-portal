@@ -404,7 +404,7 @@ fn finished(printed: ExitCode, failures: &[proto::Notice]) -> ExitCode {
     }
 }
 
-/// The configured world `id`, or the exit code after the failure is reported.
+/// The configured world `name`, or the exit code after the failure is reported.
 fn world_of(config: &ConfigArgs, name: &str) -> Result<ResolvedWorld, ExitCode> {
     let worlds = config.worlds("world").map_err(|error| fail(&error))?;
     worlds
@@ -568,7 +568,7 @@ fn run_match_names(world: &ResolvedWorld, field: impl Fn(&Found) -> String) -> E
 ///
 /// # Errors
 ///
-/// The id of a rule or a script that does not serialize as TOML, and why.
+/// The name of a rule or a script that does not serialize as TOML, and why.
 pub fn render(world: &ResolvedWorld) -> Result<String, String> {
     let mut text = String::new();
     let mut table = "";
@@ -684,7 +684,7 @@ fn value_of(world: &ResolvedWorld, path: &str) -> Option<toml::Value> {
     })
 }
 
-/// The rule of `entry` as the table `[rules.<id>]`.
+/// The rule of `entry` as the table `[rules.<name>]`.
 fn render_rule(entry: &Entry) -> Result<String, String> {
     let rule = toml::Table::from_iter([(entry.name.clone(), entry.table.clone().into())]);
     render_entry("rules", &entry.name, rule.into(), &entry.origin)

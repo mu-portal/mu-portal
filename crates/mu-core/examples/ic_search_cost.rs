@@ -47,7 +47,7 @@ const WORDS: &[&str] = &[
 
 fn line(text: String) -> NewEvent {
     NewEvent {
-        world: WORLD.parse().expect("an id"),
+        world: WORLD.parse().expect("a name"),
         kind: EventKind::Line,
         source: Source::Game,
         text,

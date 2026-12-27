@@ -1075,9 +1075,9 @@ fn draw_row(model: &Model, row: &Row, frame: &mut Frame) {
     frame.render_widget(Paragraph::new(Line::from(spans)).style(base), rect(last));
 }
 
-/// The names of the pane tab row of `pane`: the id of each block, with the one that shows in square
-/// brackets and with `title-front`, and each other id with `title`. For a block with a group, the
-/// names of its tabs follow after ` | `, with the same parts.
+/// The names of the pane tab row of `pane`: the name of each block, with the one that shows in
+/// square brackets and with `title-front`, and each other name with `title`. For a block with a
+/// group, the names of its tabs follow after ` | `, with the same parts.
 fn pane_tab_row(model: &Model, pane: &Placed) -> Line<'static> {
     let shown = front(model, pane).map(|block| &block.name);
     let mut spans = Vec::new();
@@ -1292,7 +1292,7 @@ fn world_tab_row(model: &Model) -> Line<'static> {
 /// The spans of the tab of `world`, which is the tab at `place`, from 1.
 fn tab_spans(model: &Model, place: usize, world: &WorldInfo) -> Vec<Span<'static>> {
     let mark = if world.unseen { "*" } else { "" };
-    // An id that is no world id has no game and no character, so it shows as it is.
+    // A name that is no world name has no game and no character, so it shows as it is.
     let label = world.name.parse::<WorldName>().map_or_else(
         |_| clean(&world.name),
         |name| clean(&model.seen.configuration.label.render(&name, place)),

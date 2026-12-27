@@ -19,7 +19,7 @@ pub enum LineBreakError {
 /// The error of a call on the `Portal` or the journal.
 #[derive(Clone, Debug, PartialEq, Eq, Error)]
 pub enum PortalError {
-    /// No world has this id.
+    /// No world has this name.
     #[error("unknown world {0}")]
     UnknownWorld(WorldName),
     /// The world sets no `names.who`.

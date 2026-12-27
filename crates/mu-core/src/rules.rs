@@ -187,12 +187,12 @@ fn templates(name: &str, value: &toml::Value) -> Result<Vec<Template>, FieldErro
 }
 
 impl Rule {
-    /// The rule `id` of `table`, or none for a table with no action, which does nothing. TOML
+    /// The rule `name` of `table`, or none for a table with no action, which does nothing. TOML
     /// reads `[rules.a.b]` as the table `b` of the rule `a`, so an action in there is an error.
     ///
     /// # Errors
     ///
-    /// A [`FieldError`] that names the id and the field.
+    /// A [`FieldError`] that names the name and the field.
     pub fn compile(name: &str, table: &toml::Table) -> Result<Option<Self>, FieldError> {
         if !has_action(table) {
             return match inner_rule(table) {
@@ -298,8 +298,8 @@ impl Rules {
     ///
     /// # Errors
     ///
-    /// A [`ConfigError`] at the layer of the first entry whose rule does not compile, or whose id
-    /// an earlier entry has. The open captures have the id of the rule as the key.
+    /// A [`ConfigError`] at the layer of the first entry whose rule does not compile, or whose name
+    /// an earlier entry has. The open captures have the name of the rule as the key.
     pub fn new(entries: Vec<Entry>) -> Result<Self, ConfigError> {
         let mut compiled = Vec::new();
         let mut names = BTreeSet::new();
@@ -324,7 +324,7 @@ impl Rules {
         &self.0.entries
     }
 
-    /// Whether `other` has the same ids and tables in the same order. `==` also compares the
+    /// Whether `other` has the same names and tables in the same order. `==` also compares the
     /// layer of each entry, which has no effect on what a rule does.
     #[must_use]
     pub fn same_tables(&self, other: &Self) -> bool {
@@ -383,7 +383,7 @@ impl ErrorKind {
 /// An error of a rule or of a name pattern on one line.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RuleError {
-    /// The id of the rule, or the name of the pattern, such as `names.patterns[0]`.
+    /// The name of the rule, or the name of the pattern, such as `names.patterns[0]`.
     pub rule: String,
     /// The kind of the error.
     pub kind: ErrorKind,
@@ -482,7 +482,7 @@ const NO_PANIC_TEXT: &str = "a panic with no text";
 pub(crate) const UNTIL_CONNECT: &str = "until the world connects again";
 
 /// The patterns of one world that are off, and the errors already reported. The subject is the
-/// name of a pattern, such as the id of its rule.
+/// name of a pattern, such as the name of its rule.
 #[derive(Clone, Debug)]
 pub(crate) struct MatchGuard {
     /// What the texts of the errors call a subject, such as `rule`.
@@ -581,7 +581,7 @@ impl MatchGuard {
 /// the rules that are off.
 #[derive(Clone, Debug)]
 pub struct RuleState {
-    /// The open capture of each rule, by the id of the rule.
+    /// The open capture of each rule, by the name of the rule.
     captures: BTreeMap<String, Capture>,
     hook_reported: bool,
     /// The rule of a capture is never off.
@@ -1633,7 +1633,7 @@ mod tests {
         let journal = MemoryJournal::new(DEFAULT_CAPACITY).expect("a journal");
         for text in lines {
             let event = NewEvent {
-                world: "alpha/aria".parse().expect("an id"),
+                world: "alpha/aria".parse().expect("a name"),
                 kind: EventKind::Line,
                 source: Source::Game,
                 text: (*text).to_owned(),
@@ -1667,7 +1667,7 @@ mod tests {
         after: Seq,
     ) -> (SearchPage, Vec<String>) {
         let request = SearchRequest {
-            world: Some("alpha/aria".parse().expect("an id")),
+            world: Some("alpha/aria".parse().expect("a name")),
             query: Query::new(""),
             kinds: LineKinds {
                 game: true,

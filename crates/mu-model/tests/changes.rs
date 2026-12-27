@@ -1261,7 +1261,7 @@ proptest! {
         }
         let snapshot = rig.snapshot();
         for (block, stream_tabs) in [("comms", true), ("talk", false)] {
-            let pane = snapshot.pane_of(&mu_config::layout::BlockName::new(block).expect("an id"));
+            let pane = snapshot.pane_of(&mu_config::layout::BlockName::new(block).expect("a name"));
             let Some(pane) = pane else { continue };
             let info = snapshot.panes.iter().find(|info| info.id == pane).expect("the pane");
             let keyed: BTreeSet<Vec<String>> = lines

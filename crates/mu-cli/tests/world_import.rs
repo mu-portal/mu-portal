@@ -71,7 +71,7 @@ async fn import(server: &ServerProcess, file: &Path, flags: &[&str], input: &str
     child.wait_with_output().await.unwrap()
 }
 
-/// `mu world show <id>` on the files of `dir`, with no server.
+/// `mu world show <world>` on the files of `dir`, with no server.
 fn show(dir: &Path, name: &str) -> String {
     let output = mu_with(
         &["world", "show", name, "--config", dir.to_str().unwrap()],

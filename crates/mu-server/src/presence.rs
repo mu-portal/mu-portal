@@ -612,7 +612,7 @@ impl Inner {
                 continue;
             };
             // A journal in memory forgets old events, so a world of the past can have had the new
-            // id. Its higher number would hide lines that nobody saw.
+            // name. Its higher number would hide lines that nobody saw.
             let replaced = positions.remove(new).unwrap_or_default();
             let moved = positions.remove(old).unwrap_or_default();
             let streams: HashSet<_> = replaced.keys().chain(moved.keys()).cloned().collect();

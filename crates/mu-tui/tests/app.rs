@@ -133,7 +133,7 @@ fn with_sent(app: &mut Client, echo: &str) {
     with_echo_layout(app, SENT_BESIDE, echo);
 }
 
-/// The rows of the pane of `id` below its title row, with no empty row. A layout of two
+/// The rows of the pane of `name` below its title row, with no empty row. A layout of two
 /// outputs gives each pane a title row.
 fn pane_lines(app: &mut Client, name: &str) -> Vec<String> {
     let title = format!("[{name}]");
@@ -3668,7 +3668,7 @@ fn cursor_of(app: &mut Client) -> (u16, u16) {
     (position.x, position.y)
 }
 
-/// Whether the 0-based `column` and `row` are inside the pane of `id`.
+/// Whether the 0-based `column` and `row` are inside the pane of `name`.
 fn inside(app: &Client, name: &str, (column, row): (u16, u16)) -> bool {
     let (left, right, top, bottom) = rect_of(app, name);
     (left - 1..right).contains(&column) && (top - 1..bottom).contains(&row)
@@ -3884,7 +3884,7 @@ fn a_time_before_the_clock_is_zero() {
 fn a_wide_character_is_not_split() {
     let mut app = app(&["alpha/日本"]);
     app.apply_config(config_with(STATUS, &[], "{world}", &["world"], &[]));
-    // The id takes 10 columns. With 9 columns, the last wide character does not fit.
+    // The name takes 10 columns. With 9 columns, the last wide character does not fit.
     assert_eq!(mu_tui::statusline::row(&app, 10), "alpha/日本");
     assert_eq!(mu_tui::statusline::row(&app, 9), "alpha/日");
 }
@@ -4399,7 +4399,7 @@ fn a_drag_does_not_drift() {
     );
 }
 
-/// Whether a row of the block `id` starts a notice.
+/// Whether a row of the block `name` starts a notice.
 fn has_a_notice_row(app: &mut Client, name: &str) -> bool {
     block_rows(app, name)
         .iter()
@@ -4928,7 +4928,7 @@ fn top_of_main(app: &mut Client) -> (String, bool) {
     top_of(app, "main")
 }
 
-/// The first row of the lines of the pane of `id` on an 80 by 24 screen, below its title row if
+/// The first row of the lines of the pane of `name` on an 80 by 24 screen, below its title row if
 /// it has one, and whether its first and its last cell are reversed. The cell after a wide
 /// grapheme is hidden, and takes no style.
 fn top_of(app: &mut Client, name: &str) -> (String, bool) {
@@ -5203,7 +5203,7 @@ fn a_warning_of_another_world_keeps_an_error() {
     );
 }
 
-/// The list of the worlds changes to `ids`.
+/// The list of the worlds changes to `names`.
 fn list_as(app: &mut Client, names: &[&str]) {
     update(
         app,
@@ -8930,7 +8930,7 @@ const NO_MAIN_SCROLL: &[&str] = &[
     r#"show = ["main"]"#,
 ];
 
-/// The texts of the rows of the pane of `id` below its title row, with no scroll bar.
+/// The texts of the rows of the pane of `name` below its title row, with no scroll bar.
 fn pane_texts(app: &mut Client, name: &str) -> Vec<String> {
     pane_lines(app, name)
         .into_iter()
@@ -9030,12 +9030,12 @@ const STACKED_MAIN: &[&str] = &[
     r#"show = ["main"]"#,
 ];
 
-/// The number on the last row of the pane of `id`.
+/// The number on the last row of the pane of `name`.
 fn newest(app: &mut Client, name: &str) -> String {
     pane_texts(app, name).pop().unwrap_or_default()
 }
 
-/// Turns the wheel one step of `kind` over the row `row` of the pane of `id`, from its title row.
+/// Turns the wheel one step of `kind` over the row `row` of the pane of `name`, from its title row.
 fn wheel_over(app: &mut Client, kind: MouseEventKind, name: &str, row: u16) -> Vec<Effect> {
     let (left, _, top, _) = rect_of(app, name);
     let mouse = MouseEvent {

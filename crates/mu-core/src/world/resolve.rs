@@ -72,13 +72,13 @@ pub const FIELD_PATHS: &[&str] = &[
     "quote.exclude",
 ];
 
-/// The field of the ids of the rules that a layer disables.
+/// The field of the names of the rules that a layer disables.
 const DISABLE_RULES: &str = "disable.rules";
 
-/// The field of the ids of the scripts that a layer disables.
+/// The field of the names of the scripts that a layer disables.
 const DISABLE_SCRIPTS: &str = "disable.scripts";
 
-/// Resolves each world of the layers of `sources`, in the order of their ids.
+/// Resolves each world of the layers of `sources`, in the order of their names.
 ///
 /// The resolver reads no secret.
 ///
@@ -237,7 +237,7 @@ impl<'a> Index<'a> {
         Ok(seen)
     }
 
-    /// The layers of the world `id`, from the most general to the character.
+    /// The layers of the world `world`, from the most general to the character.
     fn chain(
         &self,
         world: &WorldName,
@@ -258,7 +258,7 @@ impl<'a> Index<'a> {
     }
 }
 
-/// The TLS of the world `id`. A pin turns TLS on when no layer sets `tls.enabled`, so a pin
+/// The TLS of the world `world`. A pin turns TLS on when no layer sets `tls.enabled`, so a pin
 /// never goes with a plain TCP connection that sends the password in clear text. The source
 /// of `tls.enabled` is then the source of the pin, and the server logs a warning.
 fn tls(
@@ -355,7 +355,7 @@ fn defaults() -> LayerFields {
     }
 }
 
-/// Merges `chain` into the world `id`.
+/// Merges `chain` into the world `world`.
 fn world(world: WorldName, chain: &[&Layer]) -> Result<ResolvedWorld, ConfigError> {
     let defaults = defaults();
     let mut origins = vec![LayerOrigin::Default];
@@ -405,7 +405,7 @@ fn rank(chain: &[&Layer], place: usize) -> usize {
     }
 }
 
-/// Removes the inherited entries of `ids`, which `layer` lists in the field `field`. The global
+/// Removes the inherited entries of `names`, which `layer` lists in the field `field`. The global
 /// layer disables the entries of `off`.
 fn remove<T>(
     items: &mut Vec<T>,
@@ -441,7 +441,7 @@ fn global_disable(chain: &[&Layer]) -> DisableFields {
         .map_or_default(|layer| layer.fields.disable.clone())
 }
 
-/// Checks that some type of `built_in` holds each id that the layer `global` disables. The
+/// Checks that some type of `built_in` holds each name that the layer `global` disables. The
 /// global layer inherits nothing, so its lists name the entries of those types.
 fn check_global_disable(global: &Layer, built_in: &[Layer]) -> Result<(), ConfigError> {
     let disable = &global.fields.disable;
@@ -484,7 +484,7 @@ fn check_place(layer: &Layer, place: usize) -> (bool, Reverse<usize>) {
 }
 
 /// The rules of `chain` in the order of the check. The rules of one layer keep the order of
-/// its file. Of two rules with one id, the rule that is first in the order of the check stays.
+/// its file. Of two rules with one name, the rule that is first in the order of the check stays.
 fn accumulate_rules(chain: &[&Layer]) -> Result<Vec<Entry>, ConfigError> {
     let off = global_disable(chain).rules;
     let mut rules: Vec<((bool, Reverse<usize>), Entry)> = Vec::new();
@@ -561,7 +561,7 @@ fn accumulate_scripts(chain: &[&Layer]) -> Result<Vec<Script>, ConfigError> {
             }
         }
     }
-    // The file name is the id and then `.lua`, so `a-x` is before `a`.
+    // The file name is the name and then `.lua`, so `a-x` is before `a`.
     let name = |script: &Script| format!("{}.lua", script.name).into_bytes();
     scripts
         .sort_by(|(a_rank, a), (b_rank, b)| a_rank.cmp(b_rank).then_with(|| name(a).cmp(&name(b))));
@@ -573,7 +573,7 @@ fn is_built_in(layer: &Layer) -> bool {
     matches!(layer.origin, LayerOrigin::BuiltIn(_))
 }
 
-/// The quit pattern of the world `id`. An empty text turns the pattern of an earlier layer off.
+/// The quit pattern of the world `world`. An empty text turns the pattern of an earlier layer off.
 fn quit_pattern(world: &WorldName, text: Option<&str>) -> Result<Option<QuitPattern>, ConfigError> {
     text.filter(|text| !text.is_empty())
         .map(QuitPattern::new)
@@ -581,7 +581,7 @@ fn quit_pattern(world: &WorldName, text: Option<&str>) -> Result<Option<QuitPatt
         .map_err(|error| ConfigError::of_field(world, &error))
 }
 
-/// Checks the merged fields of the world `id`, and builds the world.
+/// Checks the merged fields of the world `world`, and builds the world.
 fn finish(
     world: WorldName,
     merged: LayerFields,
@@ -690,7 +690,7 @@ fn finish(
     })
 }
 
-/// The keepalive of the world `id` from its merged table. The mode `off` has no keepalive.
+/// The keepalive of the world `world` from its merged table. The mode `off` has no keepalive.
 fn keepalive(
     world: &WorldName,
     fields: &KeepaliveFields,
@@ -706,7 +706,7 @@ fn keepalive(
         .map_err(|error| ConfigError::of_field(world, &error))
 }
 
-/// The anti-idle line of the world `id` from its merged table. The mode `idle` needs a command.
+/// The anti-idle line of the world `world` from its merged table. The mode `idle` needs a command.
 fn anti_idle(world: &WorldName, fields: AntiIdleFields) -> Result<AntiIdle, ConfigError> {
     let defaults = WorldDefaults::default();
     AntiIdle::new(
@@ -717,7 +717,7 @@ fn anti_idle(world: &WorldName, fields: AntiIdleFields) -> Result<AntiIdle, Conf
     .map_err(|error| ConfigError::of_field(world, &error))
 }
 
-/// The reconnect of the world `id` from its merged table.
+/// The reconnect of the world `world` from its merged table.
 fn reconnect(world: &WorldName, fields: &ReconnectFields) -> Result<Reconnect, ConfigError> {
     let defaults = WorldDefaults::default().reconnect;
     let initial = fields.initial.unwrap_or(defaults.initial());
@@ -826,7 +826,7 @@ mod tests {
         }
     }
 
-    /// The ids of one kind in one layer of the model: the ones that it disables, and the ones
+    /// The names of one kind in one layer of the model: the ones that it disables, and the ones
     /// that it holds, in the order of the file.
     #[derive(Clone, Debug)]
     struct Names {
@@ -859,7 +859,7 @@ mod tests {
     }
 
     /// The layer `key` with the entries of `step`. The origin of its scripts is
-    /// `<origin>/<id>.lua`, or the origin alone for a built-in type.
+    /// `<origin>/<name>.lua`, or the origin alone for a built-in type.
     fn layer(key: LayerKey, origin: LayerOrigin, step: &Step) -> Layer {
         let directory = origin.to_string();
         let own = |names: &[&str]| names.iter().map(|name| (*name).to_owned()).collect();
@@ -880,7 +880,7 @@ mod tests {
         }
     }
 
-    /// An empty rule for each id of `ids`.
+    /// An empty rule for each name of `names`.
     fn rule_tables(names: &[impl AsRef<str>]) -> toml::Table {
         names
             .iter()
@@ -888,7 +888,7 @@ mod tests {
             .collect()
     }
 
-    /// An empty script in `directory` for each id of `ids`.
+    /// An empty script in `directory` for each name of `names`.
     fn script_files(directory: &str, names: &[impl AsRef<str>]) -> Vec<ScriptFile> {
         names
             .iter()
@@ -900,9 +900,9 @@ mod tests {
             .collect()
     }
 
-    /// The places of the layers that hold each id since its last disable, in the merge order.
+    /// The places of the layers that hold each name since its last disable, in the merge order.
     /// The first layer is the global one, and the next `built_in` layers are built-in types. An
-    /// id that a layer disables and no earlier layer holds gives `None`.
+    /// name that a layer disables and no earlier layer holds gives `None`.
     fn holders(layers: &[&Names], built_in: usize) -> Option<BTreeMap<&'static str, Vec<usize>>> {
         let mut held: BTreeMap<&str, Vec<usize>> = BTreeMap::new();
         for (place, layer) in layers.iter().enumerate() {
@@ -921,7 +921,7 @@ mod tests {
         Some(held)
     }
 
-    /// A layer with the key `key`, the parent `extends`, and one script for each id of `ids`.
+    /// A layer with the key `key`, the parent `extends`, and one script for each name of `names`.
     fn scripted(key: LayerKey, extends: Option<&str>, names: &[&str]) -> Layer {
         let (origin, directory) = match &key {
             LayerKey::Global => ("global.toml".to_owned(), "scripts/global".to_owned()),
@@ -966,7 +966,7 @@ mod tests {
         )
     }
 
-    /// The built-in type `tinymux` with one script for each id of `ids`.
+    /// The built-in type `tinymux` with one script for each name of `names`.
     fn tinymux(names: &[&str]) -> Layer {
         Layer {
             origin: LayerOrigin::BuiltIn("tinymux".to_owned()),
@@ -1054,7 +1054,7 @@ mod tests {
         layer
     }
 
-    /// A `disable` of the rules `ids`.
+    /// A `disable` of the rules `names`.
     fn no_rules(names: &[&str]) -> DisableFields {
         DisableFields {
             rules: names.iter().map(|name| (*name).to_owned()).collect(),
@@ -1078,7 +1078,7 @@ mod tests {
         ]
     }
 
-    /// The id and the source of each rule of `rules`.
+    /// The name and the source of each rule of `rules`.
     fn rule_sources(rules: &Rules) -> Vec<(String, String)> {
         rules
             .entries()
@@ -1148,7 +1148,7 @@ mod tests {
         );
     }
 
-    /// The ids that a layer of the run-order model can hold.
+    /// The names that a layer of the run-order model can hold.
     const RUN_NAMES: [&str; 6] = ["a", "a-x", "b", "10", "9", "z_1"];
 
     fn run_names() -> impl Strategy<Value = Vec<&'static str>> {
@@ -1174,7 +1174,7 @@ mod tests {
                 character(&aria),
             ];
             let world = one_world(&layers, &[tinymux(&[])]);
-            // The model: an id runs in the place of the layer that held it first in the
+            // The model: a name runs in the place of the layer that held it first in the
             // merge order. Inside a layer, the file names are in byte order.
             let merge_order = [&global, &last_type, &first_type, &game, &aria];
             let run_order = [&aria, &game, &global, &first_type, &last_type];
@@ -1231,7 +1231,7 @@ mod tests {
                 .collect();
             let chain: Vec<&Layer> = layers.iter().collect();
 
-            // Each layer gives the ids for which no other holder is before it in the order of
+            // Each layer gives the names for which no other holder is before it in the order of
             // the check.
             let names: Vec<&Names> = steps.iter().map(|step| &step.rules).collect();
             let check_order: Vec<usize> =

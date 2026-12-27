@@ -171,7 +171,7 @@ impl Notices {
         });
     }
 
-    /// Exchanges the ids `old` and `new` in the keys of `owner` that hold a kept notice.
+    /// Exchanges the names `old` and `new` in the keys of `owner` that hold a kept notice.
     pub(crate) fn swap(&mut self, owner: &Owner, old: &BlockName, new: &BlockName) {
         for kept in &mut self.kept {
             kept.panes = std::mem::take(&mut kept.panes)

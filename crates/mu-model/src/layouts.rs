@@ -17,7 +17,7 @@ use crate::state::layout_writes::{Start, Write};
 use crate::state::renames::{Rename, net};
 use crate::state::session::World;
 
-/// The change that the words after the id of `/output-set <id>` give.
+/// The change that the words after the name of `/output-set <block>` give.
 fn table_change(field: &str, value: &str) -> Result<TableChange, String> {
     let list = || Patterns::read(value).map_err(|(word, reason)| format!("{word}: {reason}"));
     match (field, value) {
@@ -236,7 +236,7 @@ impl State {
         }
     }
 
-    /// The change of `/block-hide <id>`.
+    /// The change of `/block-hide <block>`.
     pub(crate) fn pane_hide(&mut self, name: &str) {
         match BlockName::new(name) {
             Ok(block) => self.change_layout(Change::Hide(block)),
@@ -246,7 +246,7 @@ impl State {
         }
     }
 
-    /// The change of `/block-size <id> <size>`. The size `fill` removes the size.
+    /// The change of `/block-size <block> <size>`. The size `fill` removes the size.
     pub(crate) fn pane_size(&mut self, text: &str) {
         let Some((name, size)) = text.split_once(' ') else {
             self.notice(
@@ -266,7 +266,7 @@ impl State {
         }
     }
 
-    /// The change of `/block-rename <id> <name>`.
+    /// The change of `/block-rename <block> <name>`.
     pub(crate) fn block_rename(&mut self, text: &str) {
         let Some((old, name)) = text.trim().split_once(' ') else {
             self.notice(
@@ -319,8 +319,8 @@ impl State {
         }
     }
 
-    /// `/output-set <id>`, which prints the table, or `/output-set <id> <field> <value>`, which
-    /// changes one field of it.
+    /// `/output-set <block>`, which prints the table, or `/output-set <block> <field> <value>`,
+    /// which changes one field of it.
     pub(crate) fn output(&mut self, text: &str) {
         let mut words = text.trim().splitn(3, char::is_whitespace);
         let name = words.next().unwrap_or_default();

@@ -54,7 +54,7 @@ pub const LEVELS_MAX: usize = 8;
 pub struct LayoutError {
     /// The number of the line, from 1. An error about the whole plan has none.
     pub line: Option<usize>,
-    /// The word or the id that the error is about.
+    /// The word or the name that the error is about.
     pub word: String,
     /// The column of the word, from 1, if the reader stopped at it.
     pub column: Option<usize>,
@@ -137,7 +137,7 @@ impl Layout {
     ///
     /// # Errors
     ///
-    /// A [`LayoutError`] that names the line and the id. An error about the plan as a whole
+    /// A [`LayoutError`] that names the line and the name. An error about the plan as a whole
     /// names no line.
     pub fn from_steps(steps: Vec<Step>) -> Result<Self, LayoutError> {
         Self::from_parts(steps, Patterns::default(), BTreeMap::new())
@@ -215,13 +215,13 @@ impl Layout {
         self.quiet.matches(name)
     }
 
-    /// The tables of the outputs, by id. A table can name an output that no line places.
+    /// The tables of the outputs, by name. A table can name an output that no line places.
     #[must_use]
     pub fn outputs(&self) -> &BTreeMap<BlockName, OutputTable> {
         &self.outputs
     }
 
-    /// The table of the output `id`, which is the default one if the layout holds none.
+    /// The table of the output `block`, which is the default one if the layout holds none.
     #[must_use]
     pub fn table(&self, block: &BlockName) -> OutputTable {
         self.outputs.get(block).cloned().unwrap_or_default()
@@ -293,7 +293,7 @@ impl Layout {
     }
 
     /// The lines of `quiet` and of the tables, as a layout file writes them: `quiet` if it is
-    /// not empty, then each table in the order of the ids.
+    /// not empty, then each table in the order of the names.
     #[must_use]
     pub fn tables_text(&self) -> Vec<String> {
         let quiet = (!self.quiet.is_empty()).then(|| list_text("quiet", &self.quiet));
@@ -332,7 +332,7 @@ impl Layout {
         &self.tree
     }
 
-    /// The id of each block of `kind`, in the order of the plan.
+    /// The name of each block of `kind`, in the order of the plan.
     pub fn names_of(&self, kind: BlockKind) -> impl Iterator<Item = &BlockName> {
         self.steps
             .iter()
@@ -340,7 +340,7 @@ impl Layout {
             .map(|step| &step.name)
     }
 
-    /// Whether the layout holds a block `id` of `kind`.
+    /// Whether the layout holds a block `block` of `kind`.
     #[must_use]
     pub fn holds(&self, kind: BlockKind, block: &BlockName) -> bool {
         self.names_of(kind).any(|each| each == block)
@@ -352,7 +352,7 @@ impl Layout {
         numbered(&self.lines())
     }
 
-    /// The same screen as a plan that mu writes from the tree. Each block keeps its id, and the
+    /// The same screen as a plan that mu writes from the tree. Each block keeps its name, and the
     /// quiet streams and the tables stay.
     ///
     /// # Errors
@@ -376,11 +376,11 @@ impl Layout {
         Self::from_parts(self.steps.clone(), quiet, self.outputs.clone())
     }
 
-    /// The layout with `change` to the table of the output `id`.
+    /// The layout with `change` to the table of the output `block`.
     ///
     /// # Errors
     ///
-    /// A [`LayoutError`] for an id that no line places as an output and that has no table, and
+    /// A [`LayoutError`] for a name that no line places as an output and that has no table, and
     /// for tables that the layout rules refuse.
     pub(crate) fn set_table(
         &self,

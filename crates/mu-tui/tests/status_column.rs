@@ -94,7 +94,7 @@ fn draw(app: &mut Client) -> Buffer {
     terminal.backend().buffer().clone()
 }
 
-/// The rows of the pane of `id` that are not empty, below its title row: the cell of the status
+/// The rows of the pane of `name` that are not empty, below its title row: the cell of the status
 /// column, and the text to the right of it.
 fn rows(app: &mut Client, name: &str) -> Vec<(String, String)> {
     let buffer = draw(app);

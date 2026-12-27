@@ -38,7 +38,7 @@ fn block_name() -> impl Strategy<Value = BlockName> {
         .prop_filter("a word of the sentences", |text| {
             !WORDS.contains(&text.as_str())
         })
-        .prop_map(|text| BlockName::new(&text).expect("the pattern gives an id"))
+        .prop_map(|text| BlockName::new(&text).expect("the pattern gives a name"))
 }
 
 fn place() -> impl Strategy<Value = Place> {
@@ -208,7 +208,7 @@ fn grown_from(moves: &[Move], notices: bool) -> Layout {
             },
         };
         let mut next = steps.clone();
-        let block = BlockName::new(&format!("b{number}")).expect("an id");
+        let block = BlockName::new(&format!("b{number}")).expect("a name");
         next.push(Step::new(each.kind, block, place, each.size));
         if Layout::from_steps(next.clone()).is_ok() {
             steps = next;
@@ -451,7 +451,7 @@ fn a_name_of_64_characters() {
 fn a_name_of_65_characters() {
     let line = format!("output as {} above editor", "a".repeat(65));
     let text = error(&["editor", line.as_str()]);
-    // The error shows the first 64 characters of a word, so it does not hold the whole id.
+    // The error shows the first 64 characters of a word, so it does not hold the whole name.
     assert!(
         text.contains("line 2") && text.contains("at most 64 characters"),
         "{text}"
@@ -573,7 +573,7 @@ fn a_count_of_65536() {
 fn thirty_two_lines_are_not_too_many() {
     // The 32 lines are bad for another reason: the second line holds `editor` again.
     let lines = vec!["editor"; 32];
-    let text = Layout::parse(&lines).expect_err("an id twice").to_string();
+    let text = Layout::parse(&lines).expect_err("a name twice").to_string();
     assert!(text.contains("line 2"), "{text}");
 }
 
@@ -1042,7 +1042,7 @@ proptest! {
         // The plan is good, and it builds the tree of the result.
         let again = Layout::parse(&after.lines());
         prop_assert_eq!(again.as_ref().map(Layout::tree), Ok(after.tree()));
-        // Each id stays, but for a hidden block.
+        // Each name stays, but for a hidden block.
         let mut wanted = names(&before);
         if let Some(block) = &gone {
             wanted.remove(block.as_str());
@@ -1078,7 +1078,7 @@ fn solved(lines: &[&str], width: u16, height: u16) -> mu_config::layout::Solved 
     solve(&layout(lines), Area::new(width, height), &|_, _| 1)
 }
 
-/// The rectangle of the pane of `id` as `(first column, last column, first row, last row)`,
+/// The rectangle of the pane of `name` as `(first column, last column, first row, last row)`,
 /// each from 1.
 fn rect(solved: &mu_config::layout::Solved, name: &str) -> (u16, u16, u16, u16) {
     let area = solved
@@ -1655,7 +1655,7 @@ fn a_save_from_a_built_in_layout_with_no_device_is_an_error() {
     assert!(mu_config::save_target(&Choice::Default, "default", None).is_err());
 }
 
-/// A plan of `main`, the editor, six outputs with ids of 32 characters above the editor, and
+/// A plan of `main`, the editor, six outputs with names of 32 characters above the editor, and
 /// then the line `last` with a seventh output above all six. `size` is the text of its size, with its comma.
 fn seven_outputs(size: &str) -> Vec<String> {
     let names: Vec<String> = "abcdef"

@@ -16,7 +16,7 @@ pub struct LayoutFile {
     /// The quiet streams.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub quiet: Vec<String>,
-    /// The table of each output that has one, by its id.
+    /// The table of each output that has one, by its name.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub outputs: BTreeMap<String, TableFile>,
 }

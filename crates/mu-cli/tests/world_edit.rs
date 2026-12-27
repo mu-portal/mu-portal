@@ -40,14 +40,14 @@ async fn world(server: &ServerProcess, args: &[&str]) -> Output {
     mu_async(&all, &[]).await
 }
 
-/// Runs `mu world add <id>` with `flags` on the server.
+/// Runs `mu world add <world>` with `flags` on the server.
 async fn add(server: &ServerProcess, name: &str, flags: &[&str]) -> Output {
     let mut args = vec!["add", name];
     args.extend(flags);
     world(server, &args).await
 }
 
-/// The ids of the worlds of the server, in order.
+/// The names of the worlds of the server, in order.
 async fn names(server: &ServerProcess) -> Vec<String> {
     server
         .client()
@@ -67,7 +67,7 @@ fn exists(dir: &Path, path: &str) -> bool {
     fs::symlink_metadata(dir.join(path)).is_ok()
 }
 
-/// `mu world show <id>` on the files of `dir`, with no server.
+/// `mu world show <world>` on the files of `dir`, with no server.
 fn show(dir: &Path, name: &str) -> String {
     let output = mu_with(
         &["world", "show", name, "--config", dir.to_str().unwrap()],
@@ -1085,7 +1085,7 @@ async fn world_stdin(server: &ServerProcess, args: &[&str], input: &str) -> Outp
     child.wait_with_output().await.unwrap()
 }
 
-/// Runs `mu world add <id>` with `flags` on the server, with stdin of exactly `input`.
+/// Runs `mu world add <world>` with `flags` on the server, with stdin of exactly `input`.
 async fn add_stdin(server: &ServerProcess, name: &str, flags: &[&str], input: &str) -> Output {
     let mut args = vec!["add", name];
     args.extend(flags);

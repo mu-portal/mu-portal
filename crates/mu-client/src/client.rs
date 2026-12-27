@@ -67,7 +67,7 @@ pub(crate) struct Services {
 pub struct SaveFrom {
     /// The name of the layout that the player changed. Empty for the name of the save.
     pub started_from: String,
-    /// The ids that the change renamed, in their order.
+    /// The names that the change renamed, in their order.
     pub renames: Vec<proto::Rename>,
 }
 
@@ -514,7 +514,7 @@ impl PortalClient {
             .into_owned())
     }
 
-    /// Asks the server to give the world `world` the id `new_world`.
+    /// Asks the server to give the world `world` the name `new_world`.
     ///
     /// # Errors
     ///
@@ -766,7 +766,7 @@ impl PortalClient {
         }
     }
 
-    /// Sets the layout of `device` to `name`. With `key`, a world id or the name of a game, it
+    /// Sets the layout of `device` to `name`. With `key`, a world name or the name of a game, it
     /// sets that entry, and an empty `name` removes the entry.
     ///
     /// # Errors
@@ -1071,7 +1071,7 @@ impl HashStream {
     }
 }
 
-/// The world that the key of a layout entry names: a key with a `/` is a world id, and another
+/// The world that the key of a layout entry names: a key with a `/` is a world name, and another
 /// key is the name of a game.
 fn world_of(key: Option<&str>) -> Option<&str> {
     key.filter(|key| key.contains('/'))

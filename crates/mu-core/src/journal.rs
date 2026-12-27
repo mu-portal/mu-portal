@@ -50,7 +50,7 @@ pub enum JournalError {
     /// A write or a read failed. The cause is the error of the store behind the journal.
     #[error("the journal failed")]
     Failed(#[source] Box<dyn Error + Send + Sync>),
-    /// A rename names a new id that the journal already holds events under.
+    /// A rename gives a new name that the journal already holds events under.
     #[error("the journal holds events of the world {0}")]
     WorldHasEvents(WorldName),
 }
@@ -342,7 +342,7 @@ impl<'a> SearchRun<'a> {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Chain {
     /// The chain of the journal format 1 and of a backup of the version 1. Each hash covers
-    /// the id of the world of its event.
+    /// the name of the world of its event.
     V1,
     /// The chain of the journal format 2, of each later format, and of a backup of the version 2.
     /// Each hash covers the key of the world of its event.
@@ -364,7 +364,7 @@ pub struct Head {
     pub last_seq: Seq,
     /// The hash of the last event, or the hash of the anchor with no event.
     pub last_hash: file::Hash,
-    /// The id of each world of the journal by its key, at the read of the head. A restore
+    /// The name of each world of the journal by its key, at the read of the head. A restore
     /// does not read it: the events of a backup name their worlds.
     pub worlds: BTreeMap<Ulid, WorldName>,
 }
@@ -492,7 +492,7 @@ pub trait Journal: Send + Sync + 'static {
     /// [`JournalError`] when the journal cannot read.
     fn search(&self, request: &SearchRequest) -> Result<SearchPage, JournalError>;
 
-    /// Gives the events of the world `old` to the id `new`, so a read of `new` gives them and
+    /// Gives the events of the world `old` to the name `new`, so a read of `new` gives them and
     /// a read of `old` gives none. A world with no event is a success. No event is recorded.
     ///
     /// # Errors

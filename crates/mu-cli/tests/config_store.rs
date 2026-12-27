@@ -2335,7 +2335,7 @@ async fn a_bad_id() {
             },
         )
         .await
-        .expect_err("no id")
+        .expect_err("no name")
         .to_string();
     assert!(error.contains("with"), "{error}");
     let after = fs::read_to_string(dir.path().join("clients/layouts/mine.toml")).unwrap();

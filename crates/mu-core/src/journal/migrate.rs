@@ -47,7 +47,7 @@ CREATE INDEX events_world ON events (world, seq);
 ";
 
 /// The tables of the format 2, before the hook moves the rows: the worlds, and the events with
-/// the key of their world in the place of its id.
+/// the key of their world in the place of its name.
 const FORMAT_2: &str = "
 CREATE TABLE worlds (
     key BLOB PRIMARY KEY NOT NULL CHECK (length(key) = 16),

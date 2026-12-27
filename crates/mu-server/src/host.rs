@@ -205,9 +205,9 @@ impl HostBuilder {
         self
     }
 
-    /// The ids of the fake worlds that the caller adds with [`Host::add_world`]. `open` fails if
-    /// a configured world has one of these ids. After the start, a reload ignores a world file
-    /// with one of them, and the store refuses a write to one. `add_world` refuses any other id.
+    /// The names of the fake worlds that the caller adds with [`Host::add_world`]. `open` fails if
+    /// a configured world has one of these names. After the start, a reload ignores a world file
+    /// with one of them, and the store refuses a write to one. `add_world` refuses any other name.
     #[must_use]
     pub fn fake_names(mut self, worlds: impl IntoIterator<Item = WorldName>) -> Self {
         self.fake_names.extend(worlds);
@@ -266,7 +266,7 @@ impl HostBuilder {
     ///
     /// # Errors
     ///
-    /// [`HostError::Config`] for a bad world, and [`HostError::FakeIsConfigured`] for a fake id
+    /// [`HostError::Config`] for a bad world, and [`HostError::FakeIsConfigured`] for a fake name
     /// that is also a configured world.
     pub fn open(self) -> Result<Host, HostError> {
         let Opened {
@@ -324,13 +324,13 @@ pub enum HostError {
     /// A bad world in the configuration directory.
     #[error(transparent)]
     Config(#[from] ConfigError),
-    /// A fake world whose id is also a configured world.
+    /// A fake world whose name is also a configured world.
     #[error("{0}: the name is both a fake world and a configured world")]
     FakeIsConfigured(WorldName),
-    /// A fake world whose id the builder did not get through [`HostBuilder::fake_names`].
+    /// A fake world whose name the builder did not get through [`HostBuilder::fake_names`].
     #[error("{0}: the fake world was not given to the builder as the name of a fake world")]
     UndeclaredFake(WorldName),
-    /// A second fake world with the same id.
+    /// A second fake world with the same name.
     #[error("{0}: the host already has a fake world with this name")]
     FakeAddedTwice(WorldName),
 }
@@ -346,7 +346,7 @@ struct Fake {
 pub struct Host {
     store: Store,
     configured: Vec<ResolvedWorld>,
-    /// The ids that the builder got as fake ids.
+    /// The names that the builder got as fake names.
     declared: BTreeSet<WorldName>,
     fakes: Vec<Fake>,
     global_rules: Rules,
@@ -396,14 +396,14 @@ impl Host {
         self.record = record;
     }
 
-    /// Adds a fake world, which connects through `transport` with `password`. Its id must be
+    /// Adds a fake world, which connects through `transport` with `password`. Its name must be
     /// one that the builder got through [`HostBuilder::fake_names`], so that `open` checked it
     /// against the configured worlds and the store protects it.
     ///
     /// # Errors
     ///
-    /// [`HostError::UndeclaredFake`] for an id that the builder did not get, and
-    /// [`HostError::FakeAddedTwice`] for an id that the host already has.
+    /// [`HostError::UndeclaredFake`] for a name that the builder did not get, and
+    /// [`HostError::FakeAddedTwice`] for a name that the host already has.
     pub fn add_world(
         &mut self,
         world: ResolvedWorld,

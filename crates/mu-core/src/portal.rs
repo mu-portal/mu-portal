@@ -113,7 +113,7 @@ impl WorldSetup {
         self
     }
 
-    /// The id of the world, and the settings that its session takes at a start and at a
+    /// The name of the world, and the settings that its session takes at a start and at a
     /// replace.
     fn into_settings(self) -> (WorldName, Settings) {
         let world = Arc::new(self.world.clone());
@@ -166,7 +166,7 @@ pub struct Portal {
     held: Arc<AtomicBool>,
     /// The last event that the server handlers handled. None with no server handlers.
     handled: Option<watch::Receiver<Seq>>,
-    /// The worlds that connect at the start, in the order of the ids.
+    /// The worlds that connect at the start, in the order of the names.
     at_start: Arc<Vec<WorldName>>,
 }
 
@@ -442,7 +442,7 @@ impl Portal {
         &self.journal
     }
 
-    /// Each world with its status, in the order of the ids.
+    /// Each world with its status, in the order of the names.
     #[must_use]
     pub fn worlds(&self) -> Vec<(WorldName, WorldStatus)> {
         self.router
@@ -698,7 +698,7 @@ impl Portal {
         }
     }
 
-    /// Sends one request to each world, in the order of the ids, and returns each result.
+    /// Sends one request to each world, in the order of the names, and returns each result.
     async fn to_every_world(
         &self,
         make: fn(WorldName, oneshot::Sender<Reply>) -> Request,

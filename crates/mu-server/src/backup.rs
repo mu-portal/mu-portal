@@ -37,7 +37,7 @@ fn header(head: &Head, mu: &str) -> proto::JournalHeader {
     }
 }
 
-/// The message of the stored event `row`. The id of its world comes from `worlds`, the ids
+/// The message of the stored event `row`. The name of its world comes from `worlds`, the names
 /// at the start of the backup, so a rename during the backup changes no line.
 fn stored_event(row: &StoredEvent, worlds: &BTreeMap<Ulid, WorldName>) -> proto::StoredEvent {
     let event = &row.event;

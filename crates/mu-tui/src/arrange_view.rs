@@ -532,7 +532,7 @@ fn row_of(scene: &Scene, order: &[Block], label_part: Part) -> Row {
     // The text line takes the row. Its text is drawn after the label.
     if let Some(line) = scene.mode.line() {
         let mut label = line.kind.label();
-        // A long id gets shorter, so the text keeps columns.
+        // A long name gets shorter, so the text keeps columns.
         let needed = columns_of(&label).saturating_add(LINE_ROOM);
         shorten(&mut label, needed, scene.screen.0);
         return Row {
@@ -582,8 +582,8 @@ fn row_of(scene: &Scene, order: &[Block], label_part: Part) -> Row {
 const LINE_ROOM: u16 = 16;
 
 /// Drops parts of the last row until it fits the screen, and gives them in that order. With no
-/// pick, the undo part goes first and the name of the layout second. With a pick, `mark onto`
-/// goes first. After that, the last part that can go goes first. If no part can go, the ids of the
+/// pick, the undo part goes first and the name of the layout second. With a pick, `mark onto` goes
+/// first. After that, the last part that can go goes first. If no part can go, the names of the
 /// label get shorter.
 fn fit(scene: &Scene, label: &mut String, parts: &mut Vec<RowPart>) -> Vec<RowPart> {
     let undo = |part: &RowPart| part.act == Some(ArrangeAct::Undo);
@@ -614,7 +614,7 @@ fn fit(scene: &Scene, label: &mut String, parts: &mut Vec<RowPart>) -> Vec<RowPa
     dropped
 }
 
-/// Cuts the longest words of `label`, most often the ids, until a row of `width` columns fits
+/// Cuts the longest words of `label`, most often the names, until a row of `width` columns fits
 /// `screen` columns. Each word that it cuts ends with `…`.
 fn shorten(label: &mut String, width: u16, screen: u16) {
     let mut over = width.saturating_sub(screen);

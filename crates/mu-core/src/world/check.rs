@@ -514,8 +514,8 @@ fn check_rules(fields: &LayerFields) -> Result<(), FieldError> {
     Ok(())
 }
 
-/// Checks that no id repeats among the scripts of the layer. The scripts of a built-in type
-/// come from a list in the code, and nothing else checks their ids.
+/// Checks that no name repeats among the scripts of the layer. The scripts of a built-in type
+/// come from a list in the code, and nothing else checks their names.
 fn check_names(fields: &LayerFields) -> Result<(), FieldError> {
     let mut seen = BTreeSet::new();
     for script in &fields.scripts {

@@ -136,7 +136,7 @@ fn cells(
         .collect()
 }
 
-/// The cells of the pane of `id` in arrange mode.
+/// The cells of the pane of `name` in arrange mode.
 fn pane_cells<'a>(app: &Client, buffer: &'a Buffer, name: &str) -> Vec<&'a Cell> {
     let (x, y, width, height) = area_of(app, name);
     cells(buffer, y + 1..=y + height, x + 1..=x + width)
@@ -154,7 +154,7 @@ const GREEN: Color = Color::Rgb(152, 195, 121);
 const CYAN: Color = Color::Rgb(86, 182, 194);
 const RED: Color = Color::Rgb(224, 108, 117);
 
-/// The first cell of a badge in the pane of `id`: the cell before the mark `mark`.
+/// The first cell of a badge in the pane of `name`: the cell before the mark `mark`.
 fn badge<'a>(app: &Client, buffer: &'a Buffer, name: &str, mark: &str) -> &'a Cell {
     let (x, y, width, height) = area_of(app, name);
     let text = format!(" {mark} ");
@@ -239,7 +239,7 @@ fn mouse(app: &mut Client, kind: MouseEventKind, column: u16, row: u16) -> Vec<E
     update(app, Msg::Terminal(TermEvent::Mouse(event)))
 }
 
-/// The rectangle of the pane of `id` in arrange mode: the first column, the first row, the
+/// The rectangle of the pane of `name` in arrange mode: the first column, the first row, the
 /// count of columns and the count of rows, the first two from 0.
 fn area_of(app: &Client, name: &str) -> (u16, u16, u16, u16) {
     let area = mu_tui::solved_now(app)
@@ -1444,7 +1444,7 @@ fn a_large_mark_in_twelve_columns() {
     );
 }
 
-/// Makes sure that the pane of `id` shows a frame and the badge `mark`, and no large mark. The
+/// Makes sure that the pane of `name` shows a frame and the badge `mark`, and no large mark. The
 /// pane has a title row.
 fn assert_framed_badge(app: &Client, buffer: &Buffer, name: &str, mark: &str) {
     let (x, y, _, _) = area_of(app, name);
@@ -1606,7 +1606,7 @@ fn five_panes() {
     assert_eq!(colors, [BLUE, YELLOW, PURPLE, GREEN, CYAN]);
 }
 
-/// The color of the frame of the pane of `id`, which has a title row.
+/// The color of the frame of the pane of `name`, which has a title row.
 fn frame_color(app: &Client, buffer: &Buffer, name: &str) -> Color {
     let (x, y, _, _) = area_of(app, name);
     let corner = at(buffer, x + 1, y + 2);
@@ -2081,7 +2081,7 @@ fn hover(app: &mut Client, column: u16, row: u16) {
     assert_eq!(mouse(app, MouseEventKind::Moved, column - 1, row - 1), []);
 }
 
-/// Clicks in the pane of `id`, on a cell below its title row that is a hit cell of no touch
+/// Clicks in the pane of `name`, on a cell below its title row that is a hit cell of no touch
 /// point.
 fn click_pane(app: &mut Client, name: &str) {
     draw(app);
@@ -2094,7 +2094,7 @@ fn click_pane(app: &mut Client, name: &str) {
     assert_eq!(click(app, cell.0 + 1, cell.1 + 1), []);
 }
 
-/// The column and the row, both from 1, of the first cell of `text` in the pane of `id`.
+/// The column and the row, both from 1, of the first cell of `text` in the pane of `name`.
 fn find_in(app: &Client, buffer: &Buffer, name: &str, text: &str) -> Option<(u16, u16)> {
     let (x, y, width, height) = area_of(app, name);
     (y + 1..=y + height).find_map(|row| {
@@ -2104,7 +2104,7 @@ fn find_in(app: &Client, buffer: &Buffer, name: &str, text: &str) -> Option<(u16
     })
 }
 
-/// Clicks the touch point `symbol` of the pane of `id`.
+/// Clicks the touch point `symbol` of the pane of `name`.
 fn click_point(app: &mut Client, name: &str, symbol: &str) -> Vec<Effect> {
     let buffer = draw(app);
     let (column, row) = find_in(app, &buffer, name, symbol)
@@ -2219,7 +2219,7 @@ fn a_pane_with_no_room_for_the_point() {
     assert!(!has_stack_point(&app, "side"));
 }
 
-/// Whether the pane of `id` has a stack point in the overlay of arrange mode.
+/// Whether the pane of `name` has a stack point in the overlay of arrange mode.
 fn has_stack_point(app: &Client, name: &str) -> bool {
     let shown = overlay(app).expect("the mode is on");
     let pane = shown
@@ -2936,7 +2936,7 @@ fn the_badge_in_front_of_the_picked_block_of_a_stack() {
     assert_eq!(find_in(&app, &buffer, "side", "┃B┃"), None);
 }
 
-/// The first cell of the pane of `id` whose hit `wanted` accepts.
+/// The first cell of the pane of `name` whose hit `wanted` accepts.
 fn cell_where(app: &Client, name: &str, wanted: impl Fn(&Hit) -> bool) -> (u16, u16) {
     let shown = overlay(app).expect("the mode is on");
     let (x, y, width, height) = area_of(app, name);
@@ -3350,7 +3350,7 @@ fn the_text_stays() {
     }
     run(&mut app, "block-rename", Some("scratch notes"));
     key(&mut app, KeyCode::Char('!'), Modifiers::NONE);
-    let notes = mu_config::layout::BlockName::new("notes").expect("an id");
+    let notes = mu_config::layout::BlockName::new("notes").expect("a name");
     let text = app.editor(&notes).map(mu_tui::EditorState::text);
     assert_eq!(text.as_deref(), Some("draft!"));
 }

@@ -800,7 +800,7 @@ async fn an_edit_of_a_file_with_a_bad_name_gives_its_notice() {
         .find(|notice| notice.path == "clients/layouts/Mine.toml")
         .expect("a notice of the file");
     let store = open(dir.path());
-    let hide = Change::Hide(BlockName::new("tabs").expect("an id"));
+    let hide = Change::Hide(BlockName::new("tabs").expect("a name"));
     let error = store
         .edit_layout("Mine", hide, None, None, false)
         .await
@@ -815,7 +815,7 @@ async fn a_refused_edit_of_a_built_in_layout_writes_no_layout_file() {
     let dir = world_dir();
     write(dir.path(), "clients/devices/laptop.toml", BAD_LAYER);
     let store = open(dir.path());
-    let hide = Change::Hide(BlockName::new("tabs").expect("an id"));
+    let hide = Change::Hide(BlockName::new("tabs").expect("a name"));
     store
         .edit_layout("default", hide, Some("laptop"), None, false)
         .await

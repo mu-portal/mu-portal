@@ -28,7 +28,7 @@ pub struct WorldRenamed {
     /// The game file that the rename wrote for a new game, relative to the configuration
     /// directory.
     pub written: Vec<String>,
-    /// One notice for each last step that failed after the journal took the new id: the delete
+    /// One notice for each last step that failed after the journal took the new name: the delete
     /// of the old character file, the apply of the world, the read of the directory and the
     /// delete of the old item. The rename stays.
     pub failures: Vec<Notice>,
@@ -58,9 +58,9 @@ struct LayerEdit {
 
 /// What a rename writes, after its checks.
 struct Plan {
-    /// The character file of the old id.
+    /// The character file of the old name.
     old_character: String,
-    /// The character file of the new id, with the text of the old file.
+    /// The character file of the new name, with the text of the old file.
     character: NewFile,
     /// The directory of the new character file.
     character_dir: String,
@@ -70,15 +70,15 @@ struct Plan {
     game_scripts: Option<Dirs>,
     /// The scripts of the character.
     scripts: Option<Dirs>,
-    /// Each client layer file with an entry of the old id or of the new id.
+    /// Each client layer file with an entry of the old name or of the new name.
     layers: Vec<LayerEdit>,
     /// The secret reference of the character file.
     secret: Option<SecretRef>,
-    /// The world of the new id, as the files resolve it after the rename.
+    /// The world of the new name, as the files resolve it after the rename.
     world: ResolvedWorld,
 }
 
-/// The item of a password that the server made for the old id, and its password.
+/// The item of a password that the server made for the old name, and its password.
 struct MadeItem {
     reference: SecretRef,
     password: Secret,
@@ -139,15 +139,15 @@ fn busy(old: &WorldName) -> WriteError {
 }
 
 impl Store {
-    /// Gives the world `old` the id `new`. It moves the character file, the scripts of the
+    /// Gives the world `old` the name `new`. It moves the character file, the scripts of the
     /// character and each layout entry of the world, and the journal gives the history of the
-    /// world the new id. An item of the password that the server made moves to a new item in
+    /// world the new name. An item of the password that the server made moves to a new item in
     /// the store of `secrets`. A new game gets a copy of the game file and of the scripts of the
     /// old game. The world then enters `portal` as an added world does. `is_from_device` says that
     /// the caller is on another machine.
     ///
-    /// `renamed` runs after the journal took the new id and before the world enters `portal`. So
-    /// what it moves is there before the first event of the world with the new id.
+    /// `renamed` runs after the journal took the new name and before the world enters `portal`. So
+    /// what it moves is there before the first event of the world with the new name.
     ///
     /// The lock, the writes and the apply run in a task of their own, as [`Store::apply`] does.
     ///
@@ -158,7 +158,7 @@ impl Store {
     /// is written.
     /// A [`WriteError::Failed`] for a step that failed. The rename then undoes each step
     /// before it, and the error names the step and each path or reference that the undo left.
-    /// A step that fails after the journal took the new id is a notice in
+    /// A step that fails after the journal took the new name is a notice in
     /// [`WorldRenamed::failures`], and the rename stays.
     pub async fn rename_world(
         self: &Arc<Self>,
@@ -241,7 +241,7 @@ struct Rename<'a> {
 
 impl Rename<'_> {
     /// The checks that ask the engine and the applied set. It gives the root of the
-    /// configuration directory, the applied world of the old id, and whether that world is
+    /// configuration directory, the applied world of the old name, and whether that world is
     /// not disconnected.
     fn engine_checks(
         &self,
@@ -317,7 +317,7 @@ impl Rename<'_> {
         Ok(plan)
     }
 
-    /// The item of the password of the old id, if the server made it. The check reads the
+    /// The item of the password of the old name, if the server made it. The check reads the
     /// password, so a store that cannot give it refuses the rename before the first write.
     async fn made_item(&self, plan: &Plan) -> Result<Option<MadeItem>, WriteError> {
         let (Some(reference), Some(login)) = (&plan.secret, &plan.world.login) else {
@@ -469,7 +469,7 @@ impl Rename<'_> {
         Ok(old_item)
     }
 
-    /// Stores the password of `item` in a new item for the new id, and gives its reference.
+    /// Stores the password of `item` in a new item for the new name, and gives its reference.
     async fn store_item(&self, plan: &Plan, item: &MadeItem) -> Result<SecretRef, Stopped> {
         let world = &plan.world;
         let info = ItemInfo {
@@ -574,7 +574,7 @@ impl Rename<'_> {
             .replace(self.store.setup_served(self.recipe, world));
     }
 
-    /// The last steps, after the journal took the new id: the delete of the old character
+    /// The last steps, after the journal took the new name: the delete of the old character
     /// file, the apply of the new world and the delete of the old item. It gives one notice
     /// for each step that failed.
     async fn finish(
@@ -702,7 +702,7 @@ fn free(root: &Path, path: &str) -> Result<(), WriteError> {
     }
 }
 
-/// The directory of the scripts of the game of `id`, relative to the configuration directory.
+/// The directory of the scripts of the game of `world`, relative to the configuration directory.
 fn game_scripts_path(world: &WorldName) -> String {
     format!("{SCRIPTS_DIR}/games/{}", world.game())
 }
@@ -713,7 +713,7 @@ struct Places {
     game: Option<NewFile>,
     game_scripts: Option<Dirs>,
     scripts: Option<Dirs>,
-    /// Whether the new id has another game, which has a game file.
+    /// Whether the new name has another game, which has a game file.
     joins_game: bool,
 }
 

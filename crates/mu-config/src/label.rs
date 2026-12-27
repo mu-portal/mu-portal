@@ -35,11 +35,11 @@ fn bad<T>(reason: impl Into<String>) -> Result<T, FieldError> {
 /// One field of a label.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LabelField {
-    /// The world id.
+    /// The world name.
     World,
-    /// The part of the world id before the first `/`.
+    /// The part of the world name before the first `/`.
     Game,
-    /// The part of the world id after the first `/`.
+    /// The part of the world name after the first `/`.
     Character,
     /// The place of the world in the tabs, from 1.
     Number,
@@ -154,7 +154,7 @@ impl Default for Label {
 /// One segment of the statusline, about the current world.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Segment {
-    /// The world id.
+    /// The world name.
     World,
     /// Whether the world is connected.
     State,

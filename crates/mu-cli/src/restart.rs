@@ -9,7 +9,7 @@ use mu_core::WorldName;
 /// The variable that holds the record of a restart.
 pub const RESTART_ENV: &str = "MU_RESTART_WORLDS";
 
-/// One line `<id>=up` or `<id>=down` for each world.
+/// One line `<world>=up` or `<world>=down` for each world.
 #[must_use]
 pub fn encode(worlds: &[(WorldName, bool)]) -> String {
     worlds
@@ -51,7 +51,7 @@ mod tests {
 
     #[test]
     fn restart_worlds_bad_values() {
-        for record in ["alpha/aria=sideways", "alpha/aria", "not an id=up"] {
+        for record in ["alpha/aria=sideways", "alpha/aria", "not a name=up"] {
             let error = decode(record).unwrap_err();
             assert!(error.contains(&format!("{record:?}")), "{error}");
         }

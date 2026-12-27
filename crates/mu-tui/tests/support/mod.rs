@@ -135,7 +135,7 @@ pub fn clocked(mut model: Client) -> Client {
     model
 }
 
-/// The world `id` as the server lists it.
+/// The world `name` as the server lists it.
 pub fn world_of(name: &str) -> World {
     World {
         name: name.to_owned(),
@@ -202,12 +202,12 @@ pub fn refuse_a_line(model: &mut Client, world: &str, reason: &str) -> Vec<Effec
     update(model, Msg::Reply(refused(&send, reason)))
 }
 
-/// The block id `id`.
+/// The block name `name`.
 pub fn block(name: &str) -> BlockName {
-    BlockName::new(name).expect("an id")
+    BlockName::new(name).expect("a name")
 }
 
-/// The rectangle of the pane of `id` on an 80 by 24 screen, as `(first column, last column,
+/// The rectangle of the pane of `name` on an 80 by 24 screen, as `(first column, last column,
 /// first row, last row)`, each from 1.
 pub fn rect_of(app: &Client, name: &str) -> (u16, u16, u16, u16) {
     let solved = mu_tui::solved(app, 80, 24);
@@ -229,7 +229,7 @@ pub fn xterm(red: u8, green: u8, blue: u8) -> Color {
     Color::Indexed(anstyle_lossy::rgb_to_xterm(anstyle::RgbColor(red, green, blue)).index())
 }
 
-/// The rows of the pane of `id` on an 80 by 24 screen, with no status column, no trailing spaces
+/// The rows of the pane of `name` on an 80 by 24 screen, with no status column, no trailing spaces
 /// and no empty row.
 pub fn block_rows(app: &mut Client, name: &str) -> Vec<String> {
     let mut terminal = Terminal::new(TestBackend::new(80, 24)).unwrap();

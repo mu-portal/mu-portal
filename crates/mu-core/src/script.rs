@@ -115,7 +115,7 @@ pub enum Note {
     },
     /// A line that a script wrote to the log.
     Log {
-        /// The id of the script.
+        /// The name of the script.
         script: String,
         /// The level of the line.
         level: LogLevel,

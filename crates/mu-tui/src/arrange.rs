@@ -72,12 +72,12 @@ impl Slot {
 pub(crate) enum Pick {
     /// A block of the screen.
     Shown(BlockName),
-    /// A new block of this kind, with this id.
+    /// A new block of this kind, with this name.
     New(BlockKind, BlockName),
 }
 
 impl Pick {
-    /// The id of the block.
+    /// The name of the block.
     pub(crate) const fn block(&self) -> &BlockName {
         match self {
             Self::Shown(block) | Self::New(_, block) => block,
@@ -224,14 +224,14 @@ pub(crate) fn shown(layout: &Layout) -> Vec<Block> {
     layout.tree().blocks().cloned().collect()
 }
 
-/// Each kind of block that the layout can still take, with the id of a new block of it.
+/// Each kind of block that the layout can still take, with the name of a new block of it.
 pub(crate) fn addable(layout: &Layout) -> Vec<(BlockKind, BlockName)> {
     BLOCKS
         .iter()
         .filter(|row| layout.names_of(row.kind).count() < row.max)
         .filter_map(|row| {
             let taken = |name: &str| layout.steps().iter().any(|step| step.name.as_str() == name);
-            // A plan has at most `LINES_MAX` ids, so one of these candidates is free.
+            // A plan has at most `LINES_MAX` names, so one of these candidates is free.
             let name = (1..=LINES_MAX + 2)
                 .map(|number| new_block_name(row.kind, number))
                 .find(|name| !taken(name))?;
@@ -240,8 +240,8 @@ pub(crate) fn addable(layout: &Layout) -> Vec<(BlockKind, BlockName)> {
         .collect()
 }
 
-/// The mark of the block `id`, as the screen shows it: the first key or else the first wheel step
-/// that picks the slot of the block, by its name in uppercase. `order` holds the blocks in the
+/// The mark of the block `block`, as the screen shows it: the first key or else the first wheel
+/// step that picks the slot of the block, by its name in uppercase. `order` holds the blocks in the
 /// order of their slots. A block whose slot has neither has no mark.
 pub(crate) fn mark_of(order: &[Block], block: &BlockName, keymap: &Keymap) -> Option<String> {
     let index = order.iter().position(|each| &each.name == block)?;
@@ -659,7 +659,7 @@ impl Arrange {
         self.message = refused;
     }
 
-    /// A click on the block `id`. If `ends` is true, the click is on the pick, so the pick ends.
+    /// A click on the block `block`. If `ends` is true, the click is on the pick, so the pick ends.
     /// Else the block is the pick, with no second block. While the list of `arrange-add` shows,
     /// the click ends the list as a mark of a block of the screen does, with its reason.
     fn click(&mut self, block: BlockName, ends: bool) {

@@ -85,7 +85,7 @@ impl StoreKind {
 /// password, so that a person can find the item.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ItemInfo {
-    /// The id of the world.
+    /// The name of the world.
     pub world: WorldName,
     /// The type that the game extends.
     pub kind: String,
