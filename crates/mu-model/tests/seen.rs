@@ -1091,6 +1091,85 @@ fn another_tab_in_front_before_a_reply() {
     );
 }
 
+/// A core whose layout shares the output `comms` between the worlds, with one tab for each person.
+/// The worlds have the page form [`FORM`], and the game of `beta/bryn` sent a page of Bob.
+fn with_shared_pages() -> Rig {
+    let rig = Rig::with_groups(COMMS, &[("comms", &["pages"], &["*"], "player")]);
+    let worlds = [ARIA, BRYN].map(|name| mu_proto::World {
+        name: name.to_owned(),
+        reply_form: FORM.to_owned(),
+        ..Default::default()
+    });
+    rig.port.feed(Input::Listed(Ok(worlds.to_vec())));
+    rig.page(BRYN, "Bob pages: hi", &["pages"], &["Bob"]);
+    rig
+}
+
+#[test]
+fn a_click_on_a_tab_after_a_change_of_the_current_world() {
+    let rig = with_shared_pages();
+    let seen = rig.seen();
+    let front = TabFront {
+        block: block("comms"),
+        tab: tab(&rig, "comms", "bryn:Bob").id,
+    };
+    rig.focus(BRYN);
+    rig.core.run(seen, Command::TabFront(front));
+    assert_eq!(tab_names(&rig, "comms"), ["all", "[bryn:Bob]"]);
+}
+
+#[test]
+fn the_pane_of_another_world() {
+    let rig = with_comms();
+    rig.line_in(ARIA, "[Public] Bob: hi", &["chan-public"]);
+    rig.line_in(BRYN, "[Weather] Rain", &["chan-weather"]);
+    let seen = rig.seen();
+    let front = TabFront {
+        block: block("comms"),
+        tab: tab(&rig, "comms", "chan-public").id,
+    };
+    rig.focus(BRYN);
+    rig.take();
+    for command in [Command::TabNext, Command::TabFront(front)] {
+        rig.core.run(seen.clone(), command.clone());
+        assert_eq!(rig.changed(), [], "{command:?}");
+    }
+    assert_eq!(tab_names(&rig, "comms"), ["[all]", "chan-weather"]);
+    rig.focus(ARIA);
+    assert_eq!(tab_names(&rig, "comms"), ["[all]", "chan-public"]);
+}
+
+#[test]
+fn a_reply_after_a_change_of_the_current_world() {
+    let rig = with_shared_pages();
+    show_tab(&rig, "comms", "bryn:Bob");
+    let seen = rig.seen();
+    rig.focus(BRYN);
+    rig.take();
+    assert_eq!(rig.send_seen(&seen, "/tab-send hi"), Sent::Taken);
+    assert_eq!(sends(&rig), [(BRYN.to_owned(), "page Bob=hi".to_owned())]);
+}
+
+#[test]
+fn a_reply_for_the_pane_of_another_world() {
+    let rig = with_pages(FORM);
+    rig.page(BRYN, "Bob pages: yo", &["pages"], &["Bob"]);
+    rig.focus(BRYN);
+    show_tab(&rig, "pages", "Bob");
+    rig.focus(ARIA);
+    show_tab(&rig, "pages", "Bob");
+    let seen = rig.seen();
+    rig.focus(BRYN);
+    rig.take();
+    assert_eq!(rig.send_seen(&seen, "/tab-send hi"), Sent::Refused);
+    assert_eq!(sends(&rig), []);
+    let alert = rig.alert().expect("a warning");
+    assert_eq!(
+        alert.text,
+        "the tab on the screen changed first, so this command sent nothing"
+    );
+}
+
 #[test]
 fn a_reply_acts_only_on_the_shown_tab() {
     let rig = with_pages(FORM);
@@ -1123,14 +1202,7 @@ fn a_reply_to_two_persons() {
 
 #[test]
 fn a_reply_goes_to_the_world_of_the_tab() {
-    let rig = Rig::with_groups(COMMS, &[("comms", &["pages"], &["*"], "player")]);
-    let worlds = [ARIA, BRYN].map(|name| mu_proto::World {
-        name: name.to_owned(),
-        reply_form: FORM.to_owned(),
-        ..Default::default()
-    });
-    rig.port.feed(Input::Listed(Ok(worlds.to_vec())));
-    rig.page(BRYN, "Bob pages: hi", &["pages"], &["Bob"]);
+    let rig = with_shared_pages();
     show_tab(&rig, "comms", "bryn:Bob");
     rig.take();
     assert_eq!(rig.send("/tab-send hi"), Sent::Taken);

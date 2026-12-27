@@ -5836,6 +5836,49 @@ fn two_panes_with_a_group() {
     assert_eq!(title_row(&mut model, "pages"), "[pages] | [all] Bob");
 }
 
+/// A model before its first list of the worlds, whose layout shares the pane `pages` between the
+/// worlds. The game of `beta/bryn` sent a page of Bob, so the pane shows its tab with no current
+/// world.
+fn starting_with_a_shared_tab() -> Client {
+    let mut model = Client::starting();
+    with_layouts(
+        &mut model,
+        &[
+            "output",
+            "editor below main",
+            "output as pages right of main",
+            "[outputs.pages]",
+            r#"show = ["pages"]"#,
+            r#"group = "player""#,
+            r#"worlds = ["*"]"#,
+        ],
+        &[],
+    );
+    page_line(&mut model, "beta/bryn", "Bob pages: hi", &["Bob"]);
+    assert_eq!(model.focused(), None);
+    assert_eq!(title_row(&mut model, "pages"), "[pages] | [all] bryn:Bob");
+    model
+}
+
+#[test]
+fn the_first_list_between_a_command_and_its_enter() {
+    let mut model = starting_with_a_shared_tab();
+    type_text(&mut model, "/tab-next");
+    // The core has the first current world, and the model did not take that change yet.
+    let worlds = ["alpha/aria", "beta/bryn"].map(world_of);
+    model
+        .port
+        .feed(mu_model::Input::Listed(Ok(worlds.to_vec())));
+    press_first(&mut model, KeyCode::Enter);
+    let screen = screen_rows(&mut model).join("\n");
+    let title = title_row(&mut model, "pages");
+    assert_eq!(
+        (model.focused(), title.as_str(), model.input().as_str()),
+        (Some("alpha/aria"), "[pages] | all [bryn:Bob]", ""),
+        "{screen}"
+    );
+}
+
 #[test]
 fn no_pane_with_a_group() {
     let mut model = model();

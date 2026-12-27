@@ -6225,6 +6225,11 @@ async fn a_reply_goes_to_the_world_of_the_tab() {
         },
     ];
     let (mut session, mut client, _held) = on_tabs(&worlds, Some(&layout)).await;
+    // The shared pane can show its tab before the first list of the worlds, which gives the current
+    // world and the page forms.
+    client
+        .wait_top("the current world", |top| top.contains("[alpha/aria]"))
+        .await;
     title_is(&client, "pages", "[pages] | [all] bryn:Bob").await;
     type_line(&mut client, "/tab-next");
     title_is(&client, "pages", "[pages] | all [bryn:Bob]").await;

@@ -28,8 +28,8 @@ None. The change makes one comparison narrower.
 
 ## Not in this change
 
-- `pane-next` and a click on a block of a stack. They have the same silent refusal, and a follow-up issue holds them. A stack has no id that names what the client showed, so the fix is another one.
-- The id of a world in the client model. Issue #905 holds it, and #749 blocks it.
+- `pane-next` and a click on a block of a stack. They have the same silent refusal, and issue #926 holds them. A stack has no id that names what the client showed, so the fix is another one.
+- The id of a world in `Seen`. Issue #924 holds it, after #905.
 - The two connection tests of issue #919. This cause does not explain them.
 - A notice for a silent refusal of a typed command.
 

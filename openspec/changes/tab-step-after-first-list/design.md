@@ -63,7 +63,7 @@ The change adds no entry point, no exit point and no seam. It builds no planned 
 ## Risks / Trade-offs
 
 - [A tab command now runs after a change of the current world, where it did nothing before] → It runs only if the shown tab is still in front, so it does what the player saw.
-- [#905 changes the type of the world in `Seen`] → This change removes one use of that field and adds none. #749 blocks #905, so the other change starts from this result.
+- [#924 changes the type of the world in `Seen`] → This change removes one use of that field and adds none. #749 blocks #905, and #924 comes after #905, so both start from this result.
 
 ## Requirement map
 
@@ -86,5 +86,5 @@ The change adds no entry point, no exit point and no seam. It builds no planned 
 ## Not covered
 
 - A new current world with another layout. The layout on the screen is then another one, so `tab-next` still does nothing with no notice.
-- `pane-next` and a click on a block of a stack. A follow-up issue holds them.
+- `pane-next` and a click on a block of a stack. Issue #926 holds them.
 - A tab command that comes while the journal loads. The client drops each key then, as the spec of the terminal client says.
