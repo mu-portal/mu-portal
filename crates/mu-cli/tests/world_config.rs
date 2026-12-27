@@ -4168,6 +4168,9 @@ fn mush_pages_of_evennia_name_their_persons() {
         "From afar, Jo Ann pages: hi",
         "From afar, Cara waves.",
         "From afar, Cara's eyes widen",
+        "From afar, to (Ann (A), Bob): Cara waves.",
+        "From afar, To Ann and Bob: Cara waves.",
+        "To (Bob) you bow.",
     ];
     assert_eq!(
         pages_of("evennia", &received),
@@ -4178,7 +4181,10 @@ fn mush_pages_of_evennia_name_their_persons() {
             "Ann+Bob+Cara",
             "Jo Ann",
             "Cara",
-            "Cara"
+            "Cara",
+            "Ann+Bob+Cara",
+            "Ann+Bob+Cara",
+            ""
         ]
     );
 }

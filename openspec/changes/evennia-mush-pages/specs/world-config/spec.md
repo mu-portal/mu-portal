@@ -3,7 +3,7 @@
 ## ADDED Requirements
 
 ### Requirement: The type evennia takes each page in a MUSH form
-The type `evennia` SHALL give the streams `pages` and `main` to a page in a MUSH form: a line that starts with `From afar`, `Long distance to <names>: `, `To (<names>): ` or `To (<names>) you paged: `. Its `names.pages` SHALL find in each of these forms the listed persons, and the sender of a received one.
+The type `evennia` SHALL give the streams `pages` and `main` to a page in a MUSH form: a line that starts with `From afar, `, `From afar (<names>), `, `Long distance to <names>: `, `To (<names>): ` or `To (<names>) you paged: '`. Its `names.pages` SHALL find in each of these forms the listed persons, and the sender of a received one.
 
 #### Scenario: Streams of the MUSH forms
 - **GIVEN** the game `alpha` extends `evennia`
@@ -35,4 +35,7 @@ The type `evennia` SHALL give the streams `pages` and `main` to a page in a MUSH
   - `From afar, Jo Ann pages: hi`
   - `From afar, Cara waves.`
   - `From afar, Cara's eyes widen`
-- **THEN** the first fields of the lines on stdout are, in order: `Ann+Bob+Cara`, `Ann+Bob+Cara`, `Ann+Bob+Cara`, `Ann+Bob+Cara`, `Jo Ann`, `Cara`, `Cara`
+  - `From afar, to (Ann (A), Bob): Cara waves.`
+  - `From afar, To Ann and Bob: Cara waves.`
+  - `To (Bob) you bow.`
+- **THEN** the first fields of the lines on stdout are, in order: `Ann+Bob+Cara`, `Ann+Bob+Cara`, `Ann+Bob+Cara`, `Ann+Bob+Cara`, `Jo Ann`, `Cara`, `Cara`, `Ann+Bob+Cara`, `Ann+Bob+Cara`, and an empty field

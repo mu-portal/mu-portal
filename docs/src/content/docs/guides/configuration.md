@@ -395,6 +395,8 @@ Each built-in type has two rules, `mux-page` and `mux-channel`. They give pages 
 | `evennia` | `Account Bob pages: …`, `From afar, …` | `You paged …`, `Long distance to …`, `To (Bob, Carol): …`, `To (Bob, Carol) you paged: …` |
 | `aresmush` | `<PM> (to …` | `<PM> (to …` |
 
+An Evennia server itself writes only `Account … pages: ` and `You paged …`. The other forms of `evennia` come from the code of a game.
+
 A whisper, a message about an idle or absent player and a refused page are no pages.
 
 `mux-channel` reads the name of the channel at the start of the line:
