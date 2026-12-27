@@ -1,5 +1,6 @@
 """Tests of earlier_rust.py. Run: mise run test:scripts"""
 
+import json
 import subprocess
 import sys
 from pathlib import Path
@@ -19,33 +20,59 @@ type Check = tuple[str, str | None]
 # The checks of one run of CI.
 type Run = list[Check]
 
-PASSED: Run = [("affected", "success"), ("rust (linux)", "success"), ("rust (macos)", "success")]
+PASSED: Run = [
+    ("affected", "success"),
+    ("rust (linux)", "success"),
+    ("rust (macos)", "success"),
+]
 # A run that skipped the job `rust`.
 SKIPPED: Run = [("affected", "success"), (UNSTARTED, "skipped")]
 
 
-def answer(*runs: Run) -> dict[str, object]:
-    """The answer of GitHub for the checks of these runs, the oldest one first. The last check
-    run of the answer is the newest one. The run that asks is the last one of the runs."""
+CHECKS = f"repos/{REPO}/commits/c0/check-runs?filter=latest&per_page=100"
+RUNS = f"repos/{REPO}/actions/workflows/ci.yml/runs?head_sha=c0&per_page=100"
+
+
+def conclusion(run: Run) -> str | None:
+    """The conclusion of a run of CI. A run with no check was cancelled while it waited."""
+    results = {result for _, result in run}
+    if not run or "cancelled" in results:
+        return "cancelled"
+    if None in results:
+        return None
+    return "failure" if results & {"failure", "timed_out"} else "success"
+
+
+def answers(*runs: Run, app: str = "github-actions") -> dict[str, dict]:
+    """The answers of GitHub for these runs, the oldest one first. GitHub lists the newest one
+    first. The run that asks is the last one of the runs."""
+    numbered = list(enumerate(runs, start=OWN_RUN - len(runs) + 1))
     checks = [
         {
             "id": 100 * number + place,
             "name": name,
             "conclusion": result,
+            "app": {"slug": app},
             "details_url": f"https://github.com/{REPO}/actions/runs/{number}/job/{place}",
         }
-        for number, run in enumerate(runs, start=OWN_RUN - len(runs) + 1)
+        for number, run in numbered
         for place, (name, result) in enumerate(run)
     ]
-    return {"total_count": len(checks), "check_runs": checks}
+    listed = [{"id": number, "conclusion": conclusion(run)} for number, run in numbered]
+    return {
+        CHECKS: {"total_count": len(checks), "check_runs": checks[::-1]},
+        RUNS: {"total_count": len(listed), "workflow_runs": listed[::-1]},
+    }
 
 
 # The run that asks: its job `affected` still runs.
 ASKING: Run = [("affected", None)]
 
 
-def ask(monkeypatch: pytest.MonkeyPatch, *runs: Run) -> None:
-    monkeypatch.setattr(earlier_rust, "gh", lambda path: answer(*runs, ASKING))
+def ask(
+    monkeypatch: pytest.MonkeyPatch, *runs: Run, app: str = "github-actions"
+) -> None:
+    monkeypatch.setattr(earlier_rust, "gh", answers(*runs, ASKING, app=app).__getitem__)
     check_passed(REPO, "c0", str(OWN_RUN))
 
 
@@ -57,6 +84,14 @@ def ask(monkeypatch: pytest.MonkeyPatch, *runs: Run) -> None:
         pytest.param(
             [[("affected", "cancelled"), (UNSTARTED, "cancelled")], PASSED],
             id="an older run was cancelled",
+        ),
+        pytest.param(
+            [[("rust (linux)", "cancelled")], PASSED], id="an older job was cancelled"
+        ),
+        pytest.param([[], PASSED], id="an older run was cancelled while it waited"),
+        pytest.param(
+            [PASSED, [*SKIPPED, ("commits", "failure")]],
+            id="a later run failed another check",
         ),
     ],
 )
@@ -70,15 +105,28 @@ def test_a_passed_commit(monkeypatch: pytest.MonkeyPatch, runs: list[Run]) -> No
         pytest.param([], "started the job rust", id="no run"),
         pytest.param([SKIPPED], "started the job rust", id="no run started the job"),
         pytest.param(
-            [[("affected", "success"), ("rust (linux)", "success"), ("rust (macos)", "failure")]],
+            [
+                [
+                    ("affected", "success"),
+                    ("rust (linux)", "success"),
+                    ("rust (macos)", "failure"),
+                ]
+            ],
             "newest rust (macos)",
             id="one system failed",
         ),
-        pytest.param([PASSED, [("rust (macos)", None)]], "newest rust (macos)", id="still runs"),
+        pytest.param(
+            [PASSED, [("rust (macos)", None)]], "newest rust (macos)", id="still runs"
+        ),
         pytest.param(
             [[("rust (linux)", "failure")], PASSED],
             "rust (linux) of the commit c0 failed",
             id="a failure in another run",
+        ),
+        pytest.param(
+            [[("rust (linux)", "timed_out")], PASSED],
+            "rust (linux) of the commit c0 failed",
+            id="a timeout in another run",
         ),
         pytest.param(
             [PASSED, [("affected", "cancelled"), (UNSTARTED, "cancelled")]],
@@ -90,6 +138,20 @@ def test_a_passed_commit(monkeypatch: pytest.MonkeyPatch, runs: list[Run]) -> No
             "newer check rust",
             id="a newer run was cancelled after its decision",
         ),
+        pytest.param(
+            [
+                [("rust (linux)", "success")],
+                [("affected", "cancelled")],
+                [("rust (macos)", "success")],
+            ],
+            "newer check affected",
+            id="a run was cancelled between two passes",
+        ),
+        pytest.param(
+            [PASSED, []],
+            "newer run of CI",
+            id="a newer run was cancelled while it waited",
+        ),
     ],
 )
 def test_a_doubt(monkeypatch: pytest.MonkeyPatch, runs: list[Run], reason: str) -> None:
@@ -98,29 +160,60 @@ def test_a_doubt(monkeypatch: pytest.MonkeyPatch, runs: list[Run], reason: str) 
     assert reason in str(refused.value)
 
 
-def test_an_incomplete_list_of_checks(monkeypatch: pytest.MonkeyPatch) -> None:
-    listed = answer(PASSED) | {"total_count": 4}
-    monkeypatch.setattr(earlier_rust, "gh", lambda path: listed)
-    with pytest.raises(Refused, match="did not list each check"):
+def test_a_pass_of_another_app(monkeypatch: pytest.MonkeyPatch) -> None:
+    with pytest.raises(Refused, match="started the job rust"):
+        ask(monkeypatch, PASSED, app="another")
+
+
+@pytest.mark.parametrize("path", [CHECKS, RUNS], ids=["check runs", "runs"])
+def test_an_incomplete_list(monkeypatch: pytest.MonkeyPatch, path: str) -> None:
+    listed = answers(PASSED, ASKING)
+    listed[path]["total_count"] += 1
+    monkeypatch.setattr(earlier_rust, "gh", listed.__getitem__)
+    with pytest.raises(Refused, match="did not list each item"):
         check_passed(REPO, "c0", str(OWN_RUN))
 
 
+PASS = answers(PASSED, ASKING)
+FAILURE = answers([("rust (linux)", "failure")], ASKING)
+EMPTY = {CHECKS: {}, RUNS: {}}
+
+
 @pytest.mark.parametrize(
-    ("result", "status", "output"),
+    ("listed", "status", "attempt", "output", "message"),
     [
-        pytest.param("success", 0, "passed=true", id="a pass"),
-        pytest.param("failure", 0, "passed=false", id="a failure"),
-        pytest.param("success", 1, "passed=false", id="GitHub does not answer"),
+        pytest.param(PASS, 0, "1", "passed=true", "already passed", id="a pass"),
+        pytest.param(FAILURE, 0, "1", "passed=false", "did not pass", id="a failure"),
+        pytest.param(
+            PASS, 1, "1", "passed=false", "did not answer", id="GitHub does not answer"
+        ),
+        pytest.param(
+            EMPTY, 0, "1", "passed=false", "not readable", id="an answer with no field"
+        ),
+        pytest.param(
+            PASS, 0, "2", "passed=false", "runs this run again", id="a run again"
+        ),
     ],
 )
-def test_the_output_of_the_script(tmp_path: Path, result: str, status: int, output: str) -> None:
+def test_the_output_of_the_script(
+    tmp_path: Path,
+    listed: dict[str, dict],
+    status: int,
+    attempt: str,
+    output: str,
+    message: str,
+) -> None:
+    for name, path in (("checks", CHECKS), ("runs", RUNS)):
+        (tmp_path / name).write_text(json.dumps(listed[path]))
     gh = tmp_path / "gh"
-    check = (
-        '{"id": 1, "name": "rust (linux)", "conclusion": "' + result + '",'
-        ' "details_url": "https://github.com/owner/name/actions/runs/1/job/1"}'
+    gh.write_text(
+        "#!/bin/sh\n"
+        f'case "$2" in\n'
+        f"'{CHECKS}') cat '{tmp_path}/checks' ;;\n"
+        f"'{RUNS}') cat '{tmp_path}/runs' ;;\n"
+        "esac\n"
+        f"exit {status}\n"
     )
-    listed = '{"total_count": 1, "check_runs": [' + check + "]}"
-    gh.write_text(f"#!/bin/sh\necho '{listed}'\nexit {status}\n")
     gh.chmod(0o755)
     written = tmp_path / "output"
     script = subprocess.run(
@@ -130,6 +223,7 @@ def test_the_output_of_the_script(tmp_path: Path, result: str, status: int, outp
             "PYTHONPATH": str(Path(rust_check.__file__).parent),
             "GITHUB_REPOSITORY": REPO,
             "GITHUB_RUN_ID": str(OWN_RUN),
+            "GITHUB_RUN_ATTEMPT": attempt,
             "GITHUB_OUTPUT": str(written),
             "HEAD_COMMIT": "c0",
         },
@@ -138,3 +232,4 @@ def test_the_output_of_the_script(tmp_path: Path, result: str, status: int, outp
     )
     assert script.returncode == 0, script.stderr
     assert written.read_text() == f"{output}\n"
+    assert message in script.stderr

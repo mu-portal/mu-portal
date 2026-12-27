@@ -16,6 +16,7 @@ The owner notices:
 - An edit during a run shows a second run as pending.
 - For about a minute after the first run ends, its green `ci-ok` shows before the new title is checked. A merge in that time uses an unchecked title.
 - A commit whose Rust check failed in one run keeps running the job on each edit.
+- Two edits while a run is in progress run the job again.
 
 Not in this change: the jobs `docs`, `hooks` and `commits` still run for each edit. The ruleset of `main` does not change.
 

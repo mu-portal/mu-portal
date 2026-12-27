@@ -25,7 +25,8 @@ jobs:
     name: affected
     runs-on: ubuntu-latest
     permissions:
-      # The check of the earlier result reads the check runs of the commit.
+      # The check of the earlier result reads the runs and the check runs of the commit.
+      actions: read
       checks: read
       contents: read
     outputs:

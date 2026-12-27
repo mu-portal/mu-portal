@@ -186,7 +186,7 @@ The list has no exceptions. A change of any other file runs the check. The check
 
 A push to `main` uses the same list. Each commit on `main` keeps its own run, so a later push does not cancel the check of an earlier commit. In a pull request, a new commit cancels the older run, and so does a new base branch.
 
-An edit of the title or the description of a pull request runs CI again, for the checks of these texts. It does not cancel a run in progress, but waits for it. Then it skips the job `rust` if the newest result of each system for the commit passed, and no Rust check of the commit failed. In each case of doubt, the job runs. `scripts/earlier_rust.py` holds this rule. Until the second run ends its check of the title, the pull request can show the green `ci-ok` of the first run.
+An edit of the title or the description of a pull request runs CI again, for the checks of these texts. It does not cancel a run in progress, but waits for it. Then it skips the job `rust` if the newest result of each system for the commit passed, the newest attempt of no run failed the Rust check, and no newer run was cancelled. In each case of doubt, and in a run that a person runs again, the job runs. So two edits while a run is in progress run the job again, because the first one is cancelled while it waits. `scripts/earlier_rust.py` holds this rule. Until the second run ends its check of the title, the pull request can show the green `ci-ok` of the first run.
 
 In CI, the job `affected` makes the decision. The check `ci-ok` accepts a skipped `rust` job only if `affected` decided it. If `affected` fails, `ci-ok` fails.
 
