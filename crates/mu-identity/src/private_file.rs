@@ -325,6 +325,14 @@ fn keep_copy(
         Found::Nothing => {}
         Found::Empty => return Err(failed("the path holds an empty file".to_owned())),
         Found::Content => {
+            // A hard link to the file is no copy: the move would change both paths.
+            let same = fs::metadata(path).and_then(|file| {
+                let other = fs::metadata(&copy)?;
+                Ok(file.dev() == other.dev() && file.ino() == other.ino())
+            });
+            if same.map_err(|error| failed(error.to_string()))? {
+                return Err(failed("the path is a link to the file itself".to_owned()));
+            }
             let header = sqlite_header(&copy).map_err(|error| failed(error.to_string()))?;
             let is_the_copy = header.is_some_and(|header| {
                 header.application_id == i64::from(kind.application_id)
@@ -623,6 +631,21 @@ mod tests {
         open_or_create(&dir.path().join("keys.db.format-1"), &other).unwrap();
         let error = open(&path, &KIND_2).unwrap_err();
         assert!(matches!(error, PrivateFileError::Copy { .. }), "{error}");
+        assert_eq!(format_and_row(&path), (1, 7));
+    }
+
+    #[test]
+    fn a_link_to_the_file_is_no_copy() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("keys.db");
+        let copy = dir.path().join("keys.db.format-1");
+        format_1(&path, 7);
+        fs::hard_link(&path, &copy).unwrap();
+        let error = open(&path, &KIND_2).unwrap_err();
+        assert!(
+            matches!(&error, PrivateFileError::Copy { copy: named, .. } if *named == copy),
+            "{error}"
+        );
         assert_eq!(format_and_row(&path), (1, 7));
     }
 
