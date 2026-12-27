@@ -1096,6 +1096,28 @@ async fn a_journal_that_fails_at_an_add_of_the_engine() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn the_list_gives_each_world_with_its_id() {
+    let journal = FlakyJournal::new();
+    let (aria, _) = world("alpha/aria", PW);
+    let (bryn, _) = world("beta/bryn", PW);
+    let portal = started_on(journal.clone(), vec![aria, bryn]).await;
+    let ids: Vec<(WorldName, Option<mu_core::Ulid>)> = portal
+        .listed()
+        .into_iter()
+        .map(|(name, id, _)| (name, id))
+        .collect();
+    let stored = |name: &str| journal.world_id(&world_name(name)).ok();
+    assert_eq!(
+        ids,
+        [
+            (world_name("alpha/aria"), stored("alpha/aria")),
+            (world_name("beta/bryn"), stored("beta/bryn")),
+        ]
+    );
+    assert!(ids.iter().all(|(_, id)| id.is_some()));
+}
+
+#[tokio::test(start_paused = true)]
 async fn one_world_of_two_with_no_id() {
     let journal = FlakyJournal::new();
     journal.fail_id_of(&world_name("beta/bryn"));

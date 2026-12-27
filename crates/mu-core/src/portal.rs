@@ -525,6 +525,23 @@ impl Portal {
             .collect()
     }
 
+    /// Each world with its id and its status, in the order of the names. The three belong
+    /// together: an add and a removal change the list and the id under the lock of this read.
+    #[must_use]
+    pub fn listed(&self) -> Vec<(WorldName, Option<ulid::Ulid>, WorldStatus)> {
+        self.router
+            .read()
+            .iter()
+            .map(|(world, entry)| {
+                (
+                    world.clone(),
+                    self.router.ids.get(world),
+                    *entry.status.borrow(),
+                )
+            })
+            .collect()
+    }
+
     /// A receiver of the status of `world`.
     ///
     /// # Errors

@@ -1220,14 +1220,13 @@ impl proto::ViewService for PortalApi {
         let _entered = span.enter();
         let worlds = self
             .portal
-            .worlds()
+            .listed()
             .into_iter()
-            .map(|(world, status)| {
+            .map(|(world, id, status)| {
                 let names = self.portal.names(&world);
                 convert::world(
                     &world,
-                    // The world can leave the list after the read of the list.
-                    self.portal.ids().held(&world),
+                    id,
                     status,
                     self.portal.line_break(&world).as_ref(),
                     names.as_deref().map_or(&[], |names| names.names.commands()),
