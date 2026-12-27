@@ -851,7 +851,7 @@ async fn a_hook_refuses_a_line_from_the_game() {
 /// The host of the Lua scripts `scripts`, each an id and a text, with the notes of its load.
 fn lua_host(scripts: &[(&str, &str)]) -> (Arc<dyn Hook>, Vec<Note>) {
     let scripts = scripts.iter().map(|(id, text)| Script {
-        id: (*id).to_owned(),
+        name: (*id).to_owned(),
         origin: LayerOrigin::File(format!("scripts/global/{id}.lua")),
         text: text.as_bytes().to_vec(),
     });

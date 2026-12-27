@@ -97,7 +97,7 @@ end)";
 fn the_contract_holds_for_a_lua_host() {
     let world = ResolvedWorld {
         scripts: vec![Script {
-            id: "a".to_owned(),
+            name: "a".to_owned(),
             origin: LayerOrigin::File("scripts/global/a.lua".to_owned()),
             text: SCRIPT.as_bytes().to_vec(),
         }],

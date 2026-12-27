@@ -66,7 +66,7 @@ struct Match {
 /// One rule with an action.
 #[derive(Clone, Debug)]
 pub struct Rule {
-    id: String,
+    name: String,
     matcher: Match,
     /// The names of the action `stream`.
     streams: Vec<Template>,
@@ -234,17 +234,17 @@ impl Rule {
         })?;
         // A rule with only `stop = false` has no action.
         Ok((stop || !streams.is_empty()).then(|| Self {
-            id: id.to_owned(),
+            name: id.to_owned(),
             matcher,
             streams,
             stop,
         }))
     }
 
-    /// The id.
+    /// The name.
     #[must_use]
-    pub fn id(&self) -> &str {
-        &self.id
+    pub fn name(&self) -> &str {
+        &self.name
     }
 
     /// The good names of the action `stream` for a match with `captures`, and the first bad
@@ -304,14 +304,14 @@ impl Rules {
         let mut compiled = Vec::new();
         let mut ids = BTreeSet::new();
         for entry in &entries {
-            if !ids.insert(&entry.id) {
+            if !ids.insert(&entry.name) {
                 return Err(ConfigError::field(
                     &entry.origin,
-                    format!("rules.{}", entry.id),
+                    format!("rules.{}", entry.name),
                     "an earlier rule has this name",
                 ));
             }
-            let rule = Rule::compile(&entry.id, &entry.table)
+            let rule = Rule::compile(&entry.name, &entry.table)
                 .map_err(|error| ConfigError::of_field(&entry.origin, &error))?;
             compiled.extend(rule);
         }
@@ -331,7 +331,7 @@ impl Rules {
         fn tables(entries: &[Entry]) -> impl Iterator<Item = (&str, &toml::Table)> {
             entries
                 .iter()
-                .map(|entry| (entry.id.as_str(), &entry.table))
+                .map(|entry| (entry.name.as_str(), &entry.table))
         }
         tables(self.entries()).eq(tables(other.entries()))
     }
@@ -619,7 +619,7 @@ impl RuleState {
         let mut errors = Vec::new();
         let mut streams = Vec::new();
         for rule in rules.compiled() {
-            if self.matches.is_off(&rule.id) {
+            if self.matches.is_off(&rule.name) {
                 continue;
             }
             let Some(names) = self.apply(guard, &mut errors, rule, plain) else {
@@ -651,33 +651,39 @@ impl RuleState {
             until,
             lines,
         } = &rule.matcher;
-        if let (Some(capture), Some(until)) = (self.captures.get_mut(&rule.id), until) {
+        if let (Some(capture), Some(until)) = (self.captures.get_mut(&rule.name), until) {
             capture.count += 1;
             let names = capture.names.clone();
             let full = capture.count >= *lines;
-            let timed = guard.run(&rule.id, || until.is_match(plain));
-            let ended = self.matches.judge(errors, &rule.id, timed).unwrap_or(false);
-            if ended || full || self.matches.is_off(&rule.id) {
-                self.captures.remove(&rule.id);
+            let timed = guard.run(&rule.name, || until.is_match(plain));
+            let ended = self
+                .matches
+                .judge(errors, &rule.name, timed)
+                .unwrap_or(false);
+            if ended || full || self.matches.is_off(&rule.name) {
+                self.captures.remove(&rule.name);
             }
             return Some(names);
         }
-        let timed = guard.run(&rule.id, || pattern.captures(plain));
-        let captures = self.matches.judge(errors, &rule.id, timed)??;
+        let timed = guard.run(&rule.name, || pattern.captures(plain));
+        let captures = self.matches.judge(errors, &rule.name, timed)??;
         let (names, bad) = rule.streams(&captures);
         let all_bad = names.is_empty() && bad.is_some();
         if let Some((name, reason)) = bad {
-            let text = format!("rule {}: the stream `{name}` is refused: {reason}", rule.id);
+            let text = format!(
+                "rule {}: the stream `{name}` is refused: {reason}",
+                rule.name
+            );
             self.matches
-                .report(errors, &rule.id, ErrorKind::BadName, text);
+                .report(errors, &rule.name, ErrorKind::BadName, text);
         }
         // A rule that went off on this line starts no capture.
-        if until.is_some() && *lines > 1 && !all_bad && !self.matches.is_off(&rule.id) {
+        if until.is_some() && *lines > 1 && !all_bad && !self.matches.is_off(&rule.name) {
             let capture = Capture {
                 count: 1,
                 names: names.clone(),
             };
-            self.captures.insert(rule.id.clone(), capture);
+            self.captures.insert(rule.name.clone(), capture);
         }
         Some(names)
     }
@@ -698,11 +704,11 @@ impl RuleState {
             if streams.len() == STREAMS_MAX {
                 let text = format!(
                     "rule {}: the line has {STREAMS_MAX} streams, so it does not go to `{}`",
-                    rule.id,
+                    rule.name,
                     name.as_str()
                 );
                 self.matches
-                    .report(errors, &rule.id, ErrorKind::TooManyStreams, text);
+                    .report(errors, &rule.name, ErrorKind::TooManyStreams, text);
                 return;
             }
             streams.push(name);
@@ -911,7 +917,7 @@ mod tests {
         let entries = texts
             .iter()
             .map(|(id, text)| Entry {
-                id: (*id).to_owned(),
+                name: (*id).to_owned(),
                 table: table(text),
                 origin: LayerOrigin::File("global.toml".to_owned()),
             })
@@ -981,7 +987,7 @@ mod tests {
     #[test]
     fn a_repeated_id_is_refused() {
         let entry = Entry {
-            id: "who".to_owned(),
+            name: "who".to_owned(),
             table: toml::Table::new(),
             origin: LayerOrigin::File("global.toml".to_owned()),
         };

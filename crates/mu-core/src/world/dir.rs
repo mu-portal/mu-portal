@@ -207,7 +207,7 @@ fn key_of(path: &str) -> Result<LayerKey, ConfigError> {
 }
 
 /// The most characters of the id of a script.
-const SCRIPT_ID_MAX: usize = 64;
+const SCRIPT_NAME_MAX: usize = 64;
 
 /// A script file that the configuration cannot take.
 struct BadScript {
@@ -241,7 +241,7 @@ fn script_key_of(path: &str) -> Result<(LayerKey, String), BadScript> {
         _ => return Err(no_layer()),
     };
     let is_id = |stem: &str| {
-        (1..=SCRIPT_ID_MAX).contains(&stem.len())
+        (1..=SCRIPT_NAME_MAX).contains(&stem.len())
             && stem
                 .bytes()
                 .all(|byte| matches!(byte, b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_'))
@@ -253,7 +253,7 @@ fn script_key_of(path: &str) -> Result<(LayerKey, String), BadScript> {
             error: ConfigError::new(
                 path,
                 format!(
-                    "the name of a script is 1 to {SCRIPT_ID_MAX} characters from a to z, \
+                    "the name of a script is 1 to {SCRIPT_NAME_MAX} characters from a to z, \
                      0 to 9, - and _, and then .lua"
                 ),
             ),
@@ -275,7 +275,7 @@ fn script_of(path: &str, entry: &SnapEntry) -> Result<(LayerKey, ScriptFile), Ba
         }
     };
     let script = ScriptFile {
-        id,
+        name: id,
         path: path.to_owned(),
         text,
     };

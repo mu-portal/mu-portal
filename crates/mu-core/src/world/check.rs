@@ -498,7 +498,7 @@ fn check_fields(fields: &LayerFields) -> Result<(), FieldError> {
     if let Some(quote) = &fields.quote {
         Quote::new(quote)?;
     }
-    check_ids(fields)?;
+    check_names(fields)?;
     check_rules(fields)
 }
 
@@ -516,13 +516,13 @@ fn check_rules(fields: &LayerFields) -> Result<(), FieldError> {
 
 /// Checks that no id repeats among the scripts of the layer. The scripts of a built-in type
 /// come from a list in the code, and nothing else checks their ids.
-fn check_ids(fields: &LayerFields) -> Result<(), FieldError> {
+fn check_names(fields: &LayerFields) -> Result<(), FieldError> {
     let mut seen = BTreeSet::new();
     for script in &fields.scripts {
-        if !seen.insert(&script.id) {
+        if !seen.insert(&script.name) {
             return Err(FieldError::new(
                 "scripts",
-                format!("the name {} repeats in this layer", script.id),
+                format!("the name {} repeats in this layer", script.name),
             ));
         }
     }
@@ -547,7 +547,7 @@ mod tests {
     #[test]
     fn a_script_id_twice_in_one_layer_is_refused() {
         let script = ScriptFile {
-            id: "page".to_owned(),
+            name: "page".to_owned(),
             path: String::new(),
             text: Vec::new(),
         };

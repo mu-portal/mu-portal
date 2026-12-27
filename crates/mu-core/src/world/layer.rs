@@ -89,8 +89,8 @@ pub trait LayerSource {
 /// One Lua script of a layer.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ScriptFile {
-    /// The id: the name of the file without `.lua`.
-    pub id: String,
+    /// The name: the name of the file without `.lua`.
+    pub name: String,
     /// The path of the file, relative to the configuration directory, with `/` between parts.
     /// A script of a built-in type has no file, and its path is empty.
     pub path: String,

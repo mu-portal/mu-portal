@@ -289,7 +289,7 @@ impl Timer for Stopwatch {
 
 /// A script with an input function, an idle function, or both.
 struct Loaded {
-    id: String,
+    name: String,
     functions: Functions,
 }
 
@@ -355,7 +355,7 @@ impl LuaHost {
                     .collect();
                 let host = Self {
                     scripts: Vec::new(),
-                    failed: world.scripts.iter().map(|s| s.id.clone()).collect(),
+                    failed: world.scripts.iter().map(|s| s.name.clone()).collect(),
                     shared: Arc::new(Shared::new(Box::new(clock))),
                     off: Mutex::default(),
                     _lua: None,
@@ -391,13 +391,13 @@ impl LuaHost {
                     let functions = lock(&slot).clone();
                     if !functions.is_empty() {
                         scripts.push(Loaded {
-                            id: script.id.clone(),
+                            name: script.name.clone(),
                             functions,
                         });
                     }
                 }
                 Err(error) => {
-                    failed.push(script.id.clone());
+                    failed.push(script.name.clone());
                     notes.push(load_note(&name, &load_error(&shared, &name, &error)));
                 }
             }
@@ -452,9 +452,9 @@ impl LuaHost {
             }
             let text = changed.as_deref().unwrap_or(call.text());
             self.shared.start();
-            let (result, took) = timer.time(&script.id, || call.call(function, text));
+            let (result, took) = timer.time(&script.name, || call.call(function, text));
             notes.append(&mut self.shared.take_notes());
-            let outcome = self.outcome(kind, &script.id, text, result);
+            let outcome = self.outcome(kind, &script.name, text, result);
             let stopped = matches!(outcome, Outcome::Limit(_));
             let slow = (took > SLOW_CALL && !stopped).then(|| {
                 off.insert(place);
@@ -462,7 +462,7 @@ impl LuaHost {
                     kind: NoteKind::Slow,
                     text: format!(
                         "script {}: one call took more than {} ms, so the script is off until the world connects again",
-                        script.id,
+                        script.name,
                         SLOW_CALL.as_millis()
                     ),
                 }
@@ -600,8 +600,8 @@ fn over_memory() -> String {
 fn name_of(script: &Script) -> String {
     match &script.origin {
         LayerOrigin::File(path) => path.clone(),
-        LayerOrigin::BuiltIn(name) => format!("built-in {name} {}", script.id),
-        origin => format!("{origin} {}", script.id),
+        LayerOrigin::BuiltIn(name) => format!("built-in {name} {}", script.name),
+        origin => format!("{origin} {}", script.name),
     }
 }
 
@@ -770,10 +770,10 @@ fn load_script(
     let text = std::str::from_utf8(&script.text)
         .map_err(|_| mlua::Error::runtime("the file is not UTF-8"))?;
     let environment = environment(lua, base)?;
-    environment.set("mu", mu_table(lua, shared, world, &script.id, slot)?)?;
+    environment.set("mu", mu_table(lua, shared, world, &script.name, slot)?)?;
     environment.set("require", require_function(lua, base, modules)?)?;
     let print = {
-        let (shared, id) = (Arc::clone(shared), script.id.clone());
+        let (shared, id) = (Arc::clone(shared), script.name.clone());
         let tostring: Function = lua.globals().get("tostring")?;
         lua.create_function(move |_, values: Variadic<Value>| {
             let mut text = Vec::new();
@@ -898,7 +898,7 @@ mod tests {
 
     fn file(id: &str, text: &[u8]) -> Script {
         Script {
-            id: id.to_owned(),
+            name: id.to_owned(),
             origin: LayerOrigin::File(format!("{PATH}/{id}.lua")),
             text: text.to_vec(),
         }
@@ -1358,7 +1358,7 @@ mod tests {
     #[test]
     fn a_load_note_of_a_built_in_type_starts_with_its_name() {
         let script = Script {
-            id: "greet".to_owned(),
+            name: "greet".to_owned(),
             origin: LayerOrigin::BuiltIn("tinymux".to_owned()),
             text: b"error('bad')".to_vec(),
         };
@@ -1957,7 +1957,7 @@ mod tests {
                 .scripts
                 .iter()
                 .map(|(id, text)| Script {
-                    id: (*id).to_owned(),
+                    name: (*id).to_owned(),
                     origin: LayerOrigin::BuiltIn(built_in.name.to_owned()),
                     text: text.as_bytes().to_vec(),
                 })

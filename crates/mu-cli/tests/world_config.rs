@@ -2113,7 +2113,7 @@ mod parses_back {
         rules
             .into_iter()
             .map(|(id, table)| Entry {
-                id,
+                name: id,
                 table,
                 origin: LayerOrigin::File("games/alpha.toml".to_owned()),
             })
@@ -2139,7 +2139,7 @@ mod parses_back {
                 scripts: scripts
                     .iter()
                     .map(|id| Script {
-                        id: id.clone(),
+                        name: id.clone(),
                         origin: LayerOrigin::File("scripts/global/a.lua".to_owned()),
                         text: Vec::new(),
                     })

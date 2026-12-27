@@ -106,7 +106,7 @@ fn read_layers() -> Result<Vec<Layer>, ConfigError> {
                 .scripts
                 .iter()
                 .map(|(id, text)| ScriptFile {
-                    id: (*id).to_owned(),
+                    name: (*id).to_owned(),
                     path: String::new(),
                     text: text.as_bytes().to_vec(),
                 })

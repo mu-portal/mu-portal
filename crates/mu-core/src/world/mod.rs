@@ -634,12 +634,12 @@ impl Reconnect {
     }
 }
 
-/// One rule: its id, its table, and the layer that added it.
+/// One rule: its name, its table, and the layer that added it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Entry {
-    /// The id, unique among the rules of a world.
-    pub id: String,
-    /// The table of the rule, without its id.
+    /// The name, unique among the rules of a world.
+    pub name: String,
+    /// The table of the rule, without its name.
     pub table: toml::Table,
     /// The layer that added the entry.
     pub origin: LayerOrigin,
@@ -648,8 +648,8 @@ pub struct Entry {
 /// One Lua script of a world.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Script {
-    /// The id, unique among the scripts of a world.
-    pub id: String,
+    /// The name, unique among the scripts of a world.
+    pub name: String,
     /// The origin of the layer that holds the script: its file, a built-in type or a plugin.
     pub origin: LayerOrigin,
     /// The bytes of the script. A script that is not UTF-8 text fails at its load.
@@ -854,7 +854,7 @@ impl ResolvedWorld {
             world
                 .scripts
                 .iter()
-                .map(|script| (script.id.as_str(), script.text.as_slice()))
+                .map(|script| (script.name.as_str(), script.text.as_slice()))
         }
         let login = |world: &Self| world.login.as_ref().map(|login| login.name().to_owned());
         if self.scripts.is_empty() && other.scripts.is_empty() {

@@ -456,7 +456,7 @@ fn check_global_disable(global: &Layer, built_in: &[Layer]) -> Result<(), Config
     for id in &disable.scripts {
         if !built_in
             .iter()
-            .any(|layer| layer.fields.scripts.iter().any(|script| script.id == *id))
+            .any(|layer| layer.fields.scripts.iter().any(|script| script.name == *id))
         {
             return Err(unknown(DISABLE_SCRIPTS, id));
         }
@@ -484,7 +484,7 @@ fn accumulate_rules(chain: &[&Layer]) -> Result<Vec<Entry>, ConfigError> {
         if layer.key != LayerKey::Global {
             remove(
                 &mut rules,
-                |(_, rule)| &rule.id,
+                |(_, rule)| &rule.name,
                 layer,
                 DISABLE_RULES,
                 &fields.disable.rules,
@@ -499,11 +499,11 @@ fn accumulate_rules(chain: &[&Layer]) -> Result<Vec<Entry>, ConfigError> {
                 ConfigError::field(&layer.origin, format!("rules.{id}"), "must be a table")
             })?;
             let entry = Entry {
-                id: id.clone(),
+                name: id.clone(),
                 table: table.clone(),
                 origin: layer.origin.clone(),
             };
-            if let Some(old) = rules.iter().position(|(_, old)| old.id == entry.id) {
+            if let Some(old) = rules.iter().position(|(_, old)| old.name == entry.name) {
                 if rules[old].0 < check_place {
                     continue;
                 }
@@ -526,7 +526,7 @@ fn accumulate_scripts(chain: &[&Layer]) -> Result<Vec<Script>, ConfigError> {
         if layer.key != LayerKey::Global {
             remove(
                 &mut scripts,
-                |(_, script)| &script.id,
+                |(_, script)| &script.name,
                 layer,
                 DISABLE_SCRIPTS,
                 &fields.disable.scripts,
@@ -534,25 +534,25 @@ fn accumulate_scripts(chain: &[&Layer]) -> Result<Vec<Script>, ConfigError> {
             )?;
         }
         for file in &fields.scripts {
-            if is_built_in(layer) && off.contains(&file.id) {
+            if is_built_in(layer) && off.contains(&file.name) {
                 continue;
             }
             let script = Script {
-                id: file.id.clone(),
+                name: file.name.clone(),
                 origin: match &layer.origin {
                     LayerOrigin::File(_) => LayerOrigin::File(file.path.clone()),
                     origin => origin.clone(),
                 },
                 text: file.text.clone(),
             };
-            match scripts.iter_mut().find(|(_, old)| old.id == script.id) {
+            match scripts.iter_mut().find(|(_, old)| old.name == script.name) {
                 Some((_, old)) => *old = script,
                 None => scripts.push((rank(chain, place), script)),
             }
         }
     }
     // The file name is the id and then `.lua`, so `a-x` is before `a`.
-    let name = |script: &Script| format!("{}.lua", script.id).into_bytes();
+    let name = |script: &Script| format!("{}.lua", script.name).into_bytes();
     scripts
         .sort_by(|(a_rank, a), (b_rank, b)| a_rank.cmp(b_rank).then_with(|| name(a).cmp(&name(b))));
     Ok(scripts.into_iter().map(|(_, script)| script).collect())
@@ -877,7 +877,7 @@ mod tests {
     fn script_files(directory: &str, ids: &[impl AsRef<str>]) -> Vec<ScriptFile> {
         ids.iter()
             .map(|id| ScriptFile {
-                id: id.as_ref().to_owned(),
+                name: id.as_ref().to_owned(),
                 path: format!("{directory}/{}.lua", id.as_ref()),
                 text: Vec::new(),
             })
@@ -965,11 +965,11 @@ mod tests {
         worlds.remove(0)
     }
 
-    fn script_ids(world: &ResolvedWorld) -> Vec<&str> {
+    fn script_names(world: &ResolvedWorld) -> Vec<&str> {
         world
             .scripts
             .iter()
-            .map(|script| script.id.as_str())
+            .map(|script| script.name.as_str())
             .collect()
     }
 
@@ -991,7 +991,7 @@ mod tests {
             character(&[]),
         ];
         let world = one_world(&layers, &[tinymux(&[])]);
-        assert_eq!(script_ids(&world), ["a-x", "a"]);
+        assert_eq!(script_names(&world), ["a-x", "a"]);
     }
 
     #[test]
@@ -1014,7 +1014,7 @@ mod tests {
             character(&[]),
         ];
         let world = one_world(&layers, &[tinymux(&["t"])]);
-        assert_eq!(script_ids(&world), ["t"]);
+        assert_eq!(script_names(&world), ["t"]);
         assert_eq!(world.scripts[0].origin.to_string(), "built-in tinymux");
     }
 
@@ -1027,7 +1027,7 @@ mod tests {
             aria,
         ];
         let world = one_world(&layers, &[tinymux(&["t"])]);
-        assert_eq!(script_ids(&world), Vec::<&str>::new());
+        assert_eq!(script_names(&world), Vec::<&str>::new());
     }
 
     /// The global layer with the rules `rules`, which disables `disable`.
@@ -1067,7 +1067,7 @@ mod tests {
         rules
             .entries()
             .iter()
-            .map(|rule| (rule.id.clone(), rule.origin.to_string()))
+            .map(|rule| (rule.name.clone(), rule.origin.to_string()))
             .collect()
     }
 
@@ -1087,7 +1087,7 @@ mod tests {
             .rules
             .entries()
             .iter()
-            .map(|rule| rule.id.as_str())
+            .map(|rule| rule.name.as_str())
             .collect();
         assert_eq!(ids, ["c", "g", "t"]);
     }
@@ -1115,7 +1115,7 @@ mod tests {
         let layers = on_tinymux(global(&[], no_rules(&["page"])));
         let world = one_world(&layers, &[tinymux_with_rules(&["page"], &["page"])]);
         assert_eq!(
-            (rule_sources(&world.rules), script_ids(&world)),
+            (rule_sources(&world.rules), script_names(&world)),
             (vec![], vec!["page"])
         );
     }
@@ -1135,7 +1135,7 @@ mod tests {
     /// The ids that a layer of the run-order model can hold.
     const RUN_IDS: [&str; 6] = ["a", "a-x", "b", "10", "9", "z_1"];
 
-    fn run_ids() -> impl Strategy<Value = Vec<&'static str>> {
+    fn run_names() -> impl Strategy<Value = Vec<&'static str>> {
         prop::collection::btree_set(prop::sample::select(RUN_IDS.to_vec()), 0..4)
             .prop_map(|ids| ids.into_iter().collect())
     }
@@ -1143,11 +1143,11 @@ mod tests {
     proptest! {
         #[test]
         fn the_run_order_holds_for_any_layers(
-            global in run_ids(),
-            last_type in run_ids(),
-            first_type in run_ids(),
-            game in run_ids(),
-            aria in run_ids(),
+            global in run_names(),
+            last_type in run_names(),
+            first_type in run_names(),
+            game in run_names(),
+            aria in run_names(),
         ) {
             // The chain of the game: `one`, which extends `two`, which extends `tinymux`.
             let layers = [
@@ -1174,7 +1174,7 @@ mod tests {
                 held.sort_by_key(|id| format!("{id}.lua"));
                 want.extend(held);
             }
-            prop_assert_eq!(script_ids(&world), want);
+            prop_assert_eq!(script_names(&world), want);
         }
     }
 
@@ -1235,7 +1235,7 @@ mod tests {
             let got = accumulate_rules(&chain).ok().map(|rules| {
                 rules
                     .into_iter()
-                    .map(|rule| (rule.id, rule.origin.to_string()))
+                    .map(|rule| (rule.name, rule.origin.to_string()))
                     .collect::<Vec<_>>()
             });
             prop_assert_eq!(got, want);
@@ -1260,7 +1260,7 @@ mod tests {
             let got = accumulate_scripts(&chain).ok().map(|scripts| {
                 scripts
                     .into_iter()
-                    .map(|script| (script.id, script.origin.to_string()))
+                    .map(|script| (script.name, script.origin.to_string()))
                     .collect::<Vec<_>>()
             });
             prop_assert_eq!(got, want);

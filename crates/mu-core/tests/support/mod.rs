@@ -95,7 +95,7 @@ pub fn world_with_rules(text: &str, password: &str, rules: &str) -> (WorldSetup,
             rules
                 .iter()
                 .map(|(id, rule)| mu_core::world::Entry {
-                    id: id.clone(),
+                    name: id.clone(),
                     table: rule.as_table().unwrap().clone(),
                     origin: mu_core::world::LayerOrigin::Default,
                 })

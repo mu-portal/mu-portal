@@ -141,7 +141,7 @@ async fn a_rule_does_not_run_on_a_hidden_reply() {
     let rule = "pattern = \"Bob\"\nstream = \"friends\"\n";
     let mut world = resolved(true, names(true));
     world.rules = Rules::new(vec![Entry {
-        id: "friend".to_owned(),
+        name: "friend".to_owned(),
         table: rule.parse().unwrap(),
         origin: LayerOrigin::Default,
     }])

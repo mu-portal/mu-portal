@@ -691,14 +691,14 @@ fn value_of(world: &ResolvedWorld, path: &str) -> Option<toml::Value> {
 
 /// The rule of `entry` as the table `[rules.<id>]`.
 fn render_rule(entry: &Entry) -> Result<String, String> {
-    let rule = toml::Table::from_iter([(entry.id.clone(), entry.table.clone().into())]);
-    render_entry("rules", &entry.id, rule.into(), &entry.origin)
+    let rule = toml::Table::from_iter([(entry.name.clone(), entry.table.clone().into())]);
+    render_entry("rules", &entry.name, rule.into(), &entry.origin)
 }
 
 /// The id of `script` as an entry of the array `[[scripts]]`.
 fn render_script(script: &Script) -> Result<String, String> {
-    let entry = toml::Table::from_iter([("id".to_owned(), script.id.clone().into())]);
-    render_entry("scripts", &script.id, vec![entry].into(), &script.origin)
+    let entry = toml::Table::from_iter([("id".to_owned(), script.name.clone().into())]);
+    render_entry("scripts", &script.name, vec![entry].into(), &script.origin)
 }
 
 /// `value` under the key `kind` as its own document, under a comment with its source.

@@ -1140,7 +1140,7 @@ pub(crate) fn load_scripts(world: &ResolvedWorld) -> ScriptLoad {
     let failed = world
         .scripts
         .iter()
-        .filter(|script| host.failed().contains(&script.id));
+        .filter(|script| host.failed().contains(&script.name));
     let texts = notes.iter().filter_map(|note| match note {
         Note::Error { text, .. } => Some(text),
         Note::Log { .. } => None,
