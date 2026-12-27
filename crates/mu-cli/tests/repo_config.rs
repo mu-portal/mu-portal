@@ -2852,6 +2852,15 @@ fn step_with<'a>(workflow: &'a Json, id: &str, action: &str) -> &'a Json {
     &step["with"]
 }
 
+/// The inputs of the step of `mise` in a job, without the release of `mise`, which Renovate moves.
+fn mise_inputs(workflow: &Json, id: &str) -> Json {
+    let mut inputs = step_with(workflow, id, "jdx/mise-action").clone();
+    if let Some(inputs) = inputs.as_object_mut() {
+        inputs.remove("version");
+    }
+    inputs
+}
+
 /// Each text in a value of a workflow.
 fn texts_in(value: &Json) -> Vec<&str> {
     match value {
@@ -2956,12 +2965,29 @@ fn no_job_of_a_release_reads_the_cache() {
     }
 }
 
+/// With no release, each run installs the newest `mise`, also beside a key of a release.
+#[test]
+fn each_job_of_a_release_pins_mise() {
+    // The jobs of dist install no tool with mise.
+    let own = RELEASE_WORKFLOWS.into_iter();
+    for path in own.filter(|path| *path != RELEASE_WORKFLOW) {
+        let workflow = yaml(&repo_file(path));
+        for (id, _) in jobs(&workflow) {
+            let release = &step_with(&workflow, id, "jdx/mise-action")["version"];
+            let number = release.as_str().map(|text| text.trim_start_matches('v'));
+            assert!(
+                number.is_some_and(|number| number.starts_with(|c: char| c.is_ascii_digit())),
+                "{path}: {id}"
+            );
+        }
+    }
+}
+
 #[test]
 fn the_signing_job_builds_nothing() {
     let workflow = yaml(&repo_file(BUILD_WORKFLOW));
-    let tools = step_with(&workflow, "sign", "jdx/mise-action");
     assert_eq!(
-        *tools,
+        mise_inputs(&workflow, "sign"),
         serde_json::json!({ "cache": false, "install": false })
     );
     let steps = workflow["jobs"]["sign"]["steps"].as_array().expect("steps");
@@ -3026,7 +3052,7 @@ fn the_limits_of_the_token() {
 fn the_push_job_starts_nothing_of_the_release() {
     let workflow = yaml(&repo_file(TAP_WORKFLOW));
     assert_eq!(
-        *step_with(&workflow, "push", "jdx/mise-action"),
+        mise_inputs(&workflow, "push"),
         serde_json::json!({ "cache": false, "install": false })
     );
     let steps = workflow["jobs"]["push"]["steps"].as_array().expect("steps");
@@ -3112,7 +3138,7 @@ fn the_push_waits_for_the_install() {
     ] {
         assert_eq!(env_of(&workflow, id, task), Json::Null);
         assert_eq!(
-            *step_with(&workflow, id, "jdx/mise-action"),
+            mise_inputs(&workflow, id),
             serde_json::json!({ "cache": false, "install_args": "uv" }),
             "{id}"
         );
