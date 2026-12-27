@@ -228,6 +228,14 @@ pub fn position(world: &str, stream: &str, seq: u64) -> proto::ReadPosition {
     }
 }
 
+/// Each position of `message` with no id of its world, so that a test compares the names.
+pub fn named(message: &proto::WatchPresenceResponse) -> Vec<proto::ReadPosition> {
+    let positions = message.positions.iter();
+    positions
+        .map(|each| position(&each.world, &each.stream, each.seq))
+        .collect()
+}
+
 /// Whether `message` holds a record of `name` that is attached or not, as `is_attached` says.
 pub fn holds(message: &proto::WatchPresenceResponse, name: &str, is_attached: bool) -> bool {
     let mut records = message.records.iter();

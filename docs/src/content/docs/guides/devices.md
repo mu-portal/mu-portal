@@ -82,7 +82,7 @@ The columns are:
 2. The [scope](#choose-what-a-device-can-do), or `host` for a client on the host.
 3. The day of the pairing.
 4. `attached` while `mu client` runs on the device, or else the time of the last use. A device that never ran it shows `not attached`. A device with the scope `read` reports nothing, so it shows `not attached`, or its last use from before you paired it again with `read`.
-5. The current world.
+5. The current world. After you restore a backup of the journal, a device can show no current world here. The next report of the device gives it again, at the latest when `mu client` starts there again.
 6. The start of the hash of the key.
 
 A `-` shows that the device has no such value. A machine can have two lines, one as a paired device and one as a client on the host. If the network of a device fails, the device shows `attached` for about 15 seconds more. If there is nothing to list, the verb prints `no devices`.
@@ -152,6 +152,8 @@ Only you can read these files. The files `.devices` and `pairing.db` hold a priv
 If the server cannot read the file `.devices`, it leaves the file as it is and takes no new connection of a device. The error of `mu pair` and of `mu device list` names the file. After you repair the file, the server uses it again with no restart.
 
 If the server cannot read the file `.presence`, it writes one warning to its log and leaves the file as it is. It then keeps the presence only until it stops.
+
+A new version of `mu` can change the form of the file `.presence`. The server then first keeps a copy of the old file beside it, such as `mu/journal.db.presence.format-1`. You can remove the copy when the new version works for you.
 
 A server with `--journal-kind memory` keeps nothing, so it cannot pair a device.
 

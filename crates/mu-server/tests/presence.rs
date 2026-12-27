@@ -28,7 +28,7 @@ use tokio::net::TcpListener;
 use tokio::sync::oneshot;
 use tokio::task::JoinHandle;
 
-use support::{Log, Reader, Reporter, backup_of, bounded, holds, position};
+use support::{Log, Reader, Reporter, backup_of, bounded, holds, named, position};
 
 const ARIA: &str = "alpha/aria";
 const ANN: &str = "alpha/ann";
@@ -194,6 +194,16 @@ impl Server {
         Reader::open(&self.client(proto::ViewServiceClient::new)).await
     }
 
+    /// The field `id` of the world `world` in `ListWorlds`.
+    async fn id_of(&self, world: &str) -> String {
+        let view = self.client(proto::ViewServiceClient::new);
+        let list = view.list_worlds(proto::ListWorldsRequest::default());
+        let list = bounded("the list of the worlds", list).await.unwrap();
+        let mut worlds = list.into_owned().worlds.into_iter();
+        let listed = worlds.find(|listed| listed.name == world);
+        listed.unwrap_or_else(|| panic!("the world {world}")).id
+    }
+
     /// The state now.
     async fn state(&self) -> State {
         self.until(|_| true).await
@@ -224,6 +234,8 @@ struct State {
     /// The records in the order of the names.
     records: Vec<PresenceRecord>,
     positions: std::collections::BTreeMap<(String, String), u64>,
+    /// The id of the world of each position, by the name of the world.
+    ids: std::collections::BTreeMap<String, String>,
 }
 
 impl State {
@@ -246,6 +258,7 @@ impl State {
         }
         self.records = message.records;
         for position in message.positions {
+            self.ids.insert(position.world.clone(), position.world_id);
             let key = (position.world, position.stream);
             self.positions.insert(key, position.seq);
         }
@@ -323,7 +336,7 @@ async fn a_change_reaches_a_reader() {
     let message = reader.next().await;
     assert!(holds(&message, "desk", true));
     assert!(!message.whole);
-    assert_eq!(message.positions, [position(ARIA, "main", 10)]);
+    assert_eq!(named(&message), [position(ARIA, "main", 10)]);
 }
 
 #[tokio::test]
@@ -336,12 +349,8 @@ async fn a_slow_reader_gets_the_last_state() {
         desk.send(a_report(journal.as_ref(), "desk", &[("main", seq)]));
     }
     let last = position(ARIA, "main", 1000);
-    server
-        .until(|message| message.positions.contains(&last))
-        .await;
-    let read = reader
-        .until(|message| message.positions.contains(&last))
-        .await;
+    server.until(|message| named(message).contains(&last)).await;
+    let read = reader.until(|message| named(message).contains(&last)).await;
     assert!(read < 100, "{read} messages for 1000 reports");
 }
 
@@ -455,7 +464,7 @@ async fn the_presence_after_a_kill() {
     let desk = server.report(report);
     let position = position(ARIA, "main", 10);
     server
-        .until(|message| message.positions.contains(&position))
+        .until(|message| named(message).contains(&position))
         .await;
     let stored = async {
         while stored(&home, "SELECT seq FROM positions WHERE kind = 'person'") != Some(10) {
@@ -505,8 +514,8 @@ async fn a_memory_journal_makes_no_file() {
 }
 
 /// Starts a server with the presence file of `home`, which it cannot use. The server keeps the
-/// bytes of the file, writes one warning, and takes a report.
-async fn keeps_the_file(home: &Home) {
+/// bytes of the file, writes one warning, and takes a report. Gives the text of the log.
+async fn keeps_the_file(home: &Home) -> String {
     let log = Log::default();
     let _guard = log.capture();
     let bytes = fs::read(home.file()).unwrap();
@@ -523,6 +532,7 @@ async fn keeps_the_file(home: &Home) {
         .filter(|line| line.contains("WARN") && line.contains(&path))
         .count();
     assert_eq!(warnings, 1, "{}", log.text());
+    log.text()
 }
 
 /// Stores `bytes` as the presence file of `home` with the mode `mode`.
@@ -565,6 +575,464 @@ async fn a_presence_file_that_others_can_read() {
     keeps_the_file(&home).await;
 }
 
+/// The time of the last use of `desk` in the file of the format 1.
+const DESK_USED_MS: i64 = 1_798_034_525_000;
+
+/// Stores the file of the format 1 as the presence file of `home`, for the journal `journal`.
+/// `change` then runs each of its statements on the file, with the column names of the format 1.
+fn put_format_1(home: &Home, journal: &dyn Journal, change: &[&str]) {
+    put(home, FORMAT_1, 0o600);
+    let conn = rusqlite::Connection::open(home.file()).unwrap();
+    // The positions count only for the journal of the file.
+    let id = journal.journal_id().to_string();
+    conn.execute("UPDATE journal SET journal_id = ?1", [id])
+        .unwrap();
+    for statement in change {
+        conn.execute(statement, []).unwrap();
+    }
+    conn.close().unwrap();
+}
+
+/// A record of the file at `path`, in the format 2.
+#[derive(Debug, PartialEq, Eq)]
+struct RecordRow {
+    kind: String,
+    key: String,
+    last_used_ms: i64,
+    current_world_id: Option<String>,
+}
+
+/// A position of the file at `path`, in the format 2.
+#[derive(Debug, PartialEq, Eq)]
+struct PositionRow {
+    kind: String,
+    key: String,
+    world_id: String,
+    stream: String,
+    seq: i64,
+}
+
+/// What a presence file of the format 2 holds.
+#[derive(Debug, PartialEq, Eq)]
+struct Rows {
+    format: i64,
+    records: Vec<RecordRow>,
+    positions: Vec<PositionRow>,
+    /// Each text of each table, to look for a text that no column of this build holds.
+    texts: Vec<String>,
+}
+
+/// Reads the presence file of `home`.
+fn rows(home: &Home) -> Rows {
+    let conn = rusqlite::Connection::open(home.file()).unwrap();
+    let format = conn
+        .pragma_query_value(None, "user_version", |row| row.get(0))
+        .unwrap();
+    let query = "SELECT kind, key, last_used_ms, current_world_id FROM records ORDER BY kind, key";
+    let mut statement = conn.prepare(query).unwrap();
+    let records = statement.query_map([], |row| {
+        Ok(RecordRow {
+            kind: row.get("kind")?,
+            key: row.get("key")?,
+            last_used_ms: row.get("last_used_ms")?,
+            current_world_id: row.get("current_world_id")?,
+        })
+    });
+    let records = records.unwrap().map(Result::unwrap).collect();
+    let query = "SELECT kind, key, world_id, stream, seq FROM positions
+                 ORDER BY kind, key, world_id, stream";
+    let mut statement = conn.prepare(query).unwrap();
+    let positions = statement.query_map([], |row| {
+        Ok(PositionRow {
+            kind: row.get("kind")?,
+            key: row.get("key")?,
+            world_id: row.get("world_id")?,
+            stream: row.get("stream")?,
+            seq: row.get("seq")?,
+        })
+    });
+    let positions = positions.unwrap().map(Result::unwrap).collect();
+    // The subject is each cell of each table, with whatever name its column has.
+    let mut texts = Vec::new();
+    for table in ["journal", "records", "positions"] {
+        let mut statement = conn.prepare(&format!("SELECT * FROM {table}")).unwrap();
+        let cells = statement.column_count();
+        let mut rows = statement.query([]).unwrap();
+        while let Some(row) = rows.next().unwrap() {
+            for cell in 0..cells {
+                if let rusqlite::types::ValueRef::Text(text) = row.get_ref(cell).unwrap() {
+                    texts.push(String::from_utf8(text.to_vec()).unwrap());
+                }
+            }
+        }
+    }
+    Rows {
+        format,
+        records,
+        positions,
+        texts,
+    }
+}
+
+/// The path of the copy of the presence file of `home` in the format 1.
+fn copy_of(home: &Home) -> PathBuf {
+    home.path("journal.db.presence.format-1")
+}
+
+/// The name of each record of a client on the host in the file of the format 1 at `path`.
+fn hosts_of_format_1(path: &Path) -> Vec<String> {
+    let conn = rusqlite::Connection::open(path).unwrap();
+    let query = "SELECT key FROM records WHERE kind = 'host' ORDER BY key";
+    let mut statement = conn.prepare(query).unwrap();
+    let names = statement.query_map([], |row| row.get("key")).unwrap();
+    names.map(Result::unwrap).collect()
+}
+
+/// A journal file of `home` with `count` events of `alpha/aria`.
+fn file_journal(home: &Home, count: usize) -> Arc<FileJournal> {
+    let journal = Arc::new(home.journal());
+    record(journal.as_ref(), count);
+    journal
+}
+
+#[tokio::test]
+async fn the_rows_of_a_report() {
+    let home = Home::new();
+    let journal = file_journal(&home, 20);
+    let server = home.start(journal.clone());
+    let id = server.id_of(ARIA).await;
+    reported(&server, journal.as_ref(), &[("main", 10)]).await;
+    server.stop().await;
+    let rows = rows(&home);
+    assert_eq!(rows.format, 2);
+    let worlds: Vec<_> = rows
+        .records
+        .iter()
+        .map(|row| &row.current_world_id)
+        .collect();
+    assert_eq!(worlds, [&Some(id.clone())]);
+    let worlds: Vec<_> = rows.positions.iter().map(|row| &row.world_id).collect();
+    // One position of the device, and one of the person.
+    assert_eq!(worlds, [&id, &id]);
+    assert_eq!(id.len(), 26);
+    let names: Vec<_> = rows
+        .texts
+        .iter()
+        .filter(|text| text.contains(ARIA))
+        .collect();
+    assert_eq!(names, [""; 0]);
+}
+
+#[tokio::test]
+async fn the_records_and_the_positions_of_the_format_1() {
+    let home = Home::new();
+    let journal = file_journal(&home, 20);
+    put_format_1(&home, journal.as_ref(), &[]);
+    let server = home.start(journal);
+    let state = server.state().await;
+    let desk = state.record("desk").unwrap();
+    assert_eq!(
+        (desk.current_world.as_deref(), desk.last_used_ms),
+        (Some(ARIA), DESK_USED_MS)
+    );
+    assert_eq!(
+        state.positions(),
+        ["alpha/aria chat 20", "alpha/aria main 10"]
+    );
+    assert_eq!(stored(&home, "PRAGMA user_version"), Some(2));
+}
+
+#[tokio::test]
+async fn a_current_world_with_no_event() {
+    let home = Home::new();
+    let journal = file_journal(&home, 0);
+    put_format_1(&home, journal.as_ref(), &[]);
+    let server = home.start(journal);
+    let id = server.id_of(ARIA).await;
+    let state = server.state().await;
+    let desk = state.record("desk").unwrap();
+    assert_eq!(
+        (desk.current_world.as_deref(), &desk.current_world_id),
+        (Some(ARIA), &id)
+    );
+}
+
+#[tokio::test]
+async fn a_name_that_the_journal_does_not_hold() {
+    let home = Home::new();
+    let journal = file_journal(&home, 20);
+    let rows = [
+        "DELETE FROM positions",
+        "INSERT INTO records (kind, key, last_used_ms, current_world)
+         VALUES ('host', 'attic', 1798034000000, 'gamma/gone')",
+        "INSERT INTO positions (kind, key, world, stream, seq)
+         VALUES ('host', 'attic', 'gamma/gone', 'main', 5)",
+        "INSERT INTO positions (kind, key, world, stream, seq)
+         VALUES ('person', '', 'gamma/gone', 'main', 5)",
+    ];
+    put_format_1(&home, journal.as_ref(), &rows);
+    let server = home.start(journal);
+    let state = server.state().await;
+    let attic = state.record("attic").unwrap();
+    assert_eq!(
+        (attic.current_world.as_deref(), attic.last_used_ms),
+        (None, 1_798_034_000_000)
+    );
+    assert_eq!(attic.current_world_id, "");
+    assert_eq!(state.positions(), [""; 0]);
+    // The record of the other device keeps what the journal holds.
+    let desk = state.record("desk").unwrap();
+    assert_eq!(
+        (desk.current_world.as_deref(), desk.last_used_ms),
+        (Some(ARIA), DESK_USED_MS)
+    );
+}
+
+#[tokio::test]
+async fn a_removed_world_that_the_journal_holds() {
+    const BRYN: &str = "alpha/bryn";
+    let home = Home::new();
+    let journal = Arc::new(home.journal());
+    for _ in 0..5 {
+        let line = NewEvent {
+            world: BRYN.parse().unwrap(),
+            kind: EventKind::Line,
+            source: Source::Game,
+            text: "a line".to_owned(),
+            depth: 0,
+            streams: Streams::main(),
+        };
+        journal.append(&line).unwrap();
+    }
+    let rows = [
+        "DELETE FROM positions",
+        "INSERT INTO positions (kind, key, world, stream, seq)
+         VALUES ('person', '', 'alpha/bryn', 'main', 5)",
+    ];
+    put_format_1(&home, journal.as_ref(), &rows);
+    fs::remove_file(home.path("config/characters/alpha/bryn.toml")).unwrap();
+    let server = home.start(journal);
+    let request = proto::AddWorldRequest {
+        world: BRYN.to_owned(),
+        ..Default::default()
+    };
+    let worlds = server.client(proto::WorldServiceClient::new);
+    bounded("the add", worlds.add_world(request)).await.unwrap();
+    let id = server.id_of(BRYN).await;
+    let state = server.state().await;
+    assert_eq!(state.positions(), ["alpha/bryn main 5"]);
+    assert_eq!(state.ids.get(BRYN), Some(&id));
+}
+
+#[tokio::test]
+async fn the_copy_of_the_format_1() {
+    let home = Home::new();
+    let journal = file_journal(&home, 20);
+    let attic = "INSERT INTO records (kind, key, last_used_ms, current_world)
+                 VALUES ('host', 'attic', 1798034000000, NULL)";
+    put_format_1(&home, journal.as_ref(), &[attic]);
+    let server = home.start(journal);
+    server.state().await;
+    let copy = copy_of(&home);
+    let mode = fs::metadata(&copy).unwrap().permissions().mode();
+    assert_eq!(mode & 0o777, 0o600);
+    let conn = rusqlite::Connection::open(&copy).unwrap();
+    let format: i64 = conn
+        .pragma_query_value(None, "user_version", |row| row.get(0))
+        .unwrap();
+    assert_eq!(format, 1);
+    assert_eq!(hosts_of_format_1(&copy), ["attic", "desk"]);
+    assert_eq!(stored(&home, "PRAGMA user_version"), Some(2));
+}
+
+#[tokio::test]
+async fn a_copy_from_an_earlier_start() {
+    let home = Home::new();
+    let journal = file_journal(&home, 20);
+    // The copy is the file of the format 1 with the record of `attic` in the place of `desk`.
+    put_format_1(
+        &home,
+        journal.as_ref(),
+        &["UPDATE records SET key = 'attic' WHERE key = 'desk'"],
+    );
+    fs::rename(home.file(), copy_of(&home)).unwrap();
+    let before = fs::read(copy_of(&home)).unwrap();
+    put_format_1(&home, journal.as_ref(), &[]);
+    let server = home.start(journal);
+    assert!(server.state().await.record("desk").is_some());
+    assert_eq!(fs::read(copy_of(&home)).unwrap(), before);
+    assert_eq!(hosts_of_format_1(&copy_of(&home)), ["attic"]);
+    assert_eq!(stored(&home, "PRAGMA user_version"), Some(2));
+}
+
+#[tokio::test]
+async fn a_path_that_the_server_cannot_write() {
+    let home = Home::new();
+    put(&home, FORMAT_1, 0o600);
+    fs::create_dir(copy_of(&home)).unwrap();
+    let log = keeps_the_file(&home).await;
+    let copy = copy_of(&home).display().to_string();
+    let warnings: Vec<_> = log.lines().filter(|line| line.contains("WARN")).collect();
+    assert!(
+        matches!(warnings[..], [warning] if warning.contains(&copy)),
+        "{log}"
+    );
+}
+
+#[tokio::test]
+async fn a_file_of_the_current_format() {
+    let home = Home::new();
+    let journal = file_journal(&home, 20);
+    let server = home.start(journal.clone());
+    reported(&server, journal.as_ref(), &[("main", 10)]).await;
+    server.stop().await;
+    assert_eq!(stored(&home, "PRAGMA user_version"), Some(2));
+
+    let server = home.start(journal);
+    assert!(server.state().await.record("desk").is_some());
+    server.stop().await;
+    let mut names: Vec<_> = fs::read_dir(home.0.path())
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+        .collect();
+    names.retain(|name| name.contains(".presence"));
+    assert_eq!(names, ["journal.db.presence"]);
+}
+
+#[tokio::test]
+async fn the_id_of_the_current_world_of_a_device() {
+    let (home, journal) = (Home::new(), memory(50));
+    let server = home.start(journal.clone());
+    let id = server.id_of(ARIA).await;
+    let mut reader = server.watch().await;
+    let _desk = server.report(a_report(journal.as_ref(), "desk", &[("main", 10)]));
+    let mut message = reader.next().await;
+    while message.positions.is_empty() {
+        message = reader.next().await;
+    }
+    let desk = message.records.iter().find(|record| record.name == "desk");
+    let desk = desk.unwrap();
+    assert_eq!(
+        (desk.current_world.as_deref(), &desk.current_world_id),
+        (Some(ARIA), &id)
+    );
+    let seen = proto::ReadPosition {
+        world_id: id.clone(),
+        ..position(ARIA, "main", 10)
+    };
+    assert_eq!(message.positions, [seen]);
+
+    let host = server.client(proto::DeviceServiceClient::new);
+    let list = host.list_devices(proto::ListDevicesRequest::default());
+    let list = bounded("the list of the devices", list).await.unwrap();
+    let devices = list.into_owned().devices;
+    let worlds: Vec<_> = devices
+        .iter()
+        .map(|device| (device.current_world.as_deref(), &device.current_world_id))
+        .collect();
+    assert_eq!(worlds, [(Some(ARIA), &id)]);
+}
+
+#[tokio::test]
+async fn a_record_with_no_current_world() {
+    let (home, journal) = (Home::new(), memory(0));
+    let server = home.start(journal.clone());
+    let report = ReportPresenceRequest {
+        current_world: None,
+        ..a_report(journal.as_ref(), "desk", &[])
+    };
+    let _desk = server.report(report);
+    let state = server.until(|message| holds(message, "desk", true)).await;
+    let desk = state.record("desk").unwrap();
+    assert_eq!(
+        (
+            desk.current_world.as_deref(),
+            desk.current_world_id.as_str()
+        ),
+        (None, "")
+    );
+}
+
+#[tokio::test]
+async fn a_current_world_that_another_journal_does_not_hold() {
+    let (home, journal) = (Home::new(), memory(20));
+    let server = home.start(journal.clone());
+    reported(&server, journal.as_ref(), &[("main", 10)]).await;
+    let used = server.state().await.record("desk").unwrap().last_used_ms;
+    server.stop().await;
+
+    // The new journal gives the world of the same name another id.
+    let journal = memory(20);
+    let server = home.start(journal.clone());
+    let id = server.id_of(ARIA).await;
+    let state = server.state().await;
+    let desk = state.record("desk").unwrap();
+    assert_eq!(
+        (desk.current_world.as_deref(), desk.last_used_ms),
+        (None, used)
+    );
+    assert_eq!(desk.current_world_id, "");
+    let _desk = server.report(a_report(journal.as_ref(), "desk", &[]));
+    let state = server.until(|message| holds(message, "desk", true)).await;
+    let desk = state.record("desk").unwrap();
+    assert_eq!(
+        (desk.current_world.as_deref(), &desk.current_world_id),
+        (Some(ARIA), &id)
+    );
+}
+
+#[tokio::test]
+async fn a_rename_that_takes_the_name_of_a_removed_world() {
+    const BRYN: &str = "alpha/bryn";
+    let (home, journal) = (Home::new(), memory(0));
+    let server = home.start(journal.clone());
+    let report = ReportPresenceRequest {
+        current_world: Some(BRYN.to_owned()),
+        ..a_report(journal.as_ref(), "desk", &[])
+    };
+    server.report(report).leave().await.unwrap();
+    let state = server.state().await;
+    let world = &state.record("desk").unwrap().current_world;
+    assert_eq!(world.as_deref(), Some(BRYN));
+    let request = proto::RemoveWorldRequest {
+        world: BRYN.to_owned(),
+        ..Default::default()
+    };
+    let worlds = server.client(proto::WorldServiceClient::new);
+    bounded("the remove", worlds.remove_world(request))
+        .await
+        .unwrap();
+    server.rename(ARIA, BRYN).await.unwrap();
+    let state = server.state().await;
+    let desk = state.record("desk").unwrap();
+    assert_eq!(
+        (
+            desk.current_world.as_deref(),
+            desk.current_world_id.as_str()
+        ),
+        (None, "")
+    );
+}
+
+#[tokio::test]
+async fn the_file_at_a_rename() {
+    let home = Home::new();
+    let journal = file_journal(&home, 20);
+    let server = home.start(journal.clone());
+    reported(&server, journal.as_ref(), &[("main", 10)]).await;
+    // The stop writes each row, so the file holds the report here.
+    server.stop().await;
+    let before = rows(&home);
+    assert_eq!((before.records.len(), before.positions.len()), (1, 2));
+
+    let server = home.start(journal);
+    server.rename(ARIA, ANN).await.unwrap();
+    let state = server.state().await;
+    assert_eq!(state.positions(), ["alpha/ann main 10"]);
+    server.stop().await;
+    assert_eq!(rows(&home), before);
+}
+
 #[tokio::test]
 async fn a_presence_file_of_format_1_opens() {
     let (home, journal) = (Home::new(), memory(50));
@@ -575,18 +1043,31 @@ async fn a_presence_file_of_format_1_opens() {
     conn.execute("UPDATE journal SET journal_id = ?1", [id])
         .unwrap();
     conn.close().unwrap();
-    let state = home.start(journal).state().await;
+    let server = home.start(journal);
+    let id = server.id_of(ARIA).await;
+    let state = server.state().await;
     assert_eq!(
         state.positions(),
         ["alpha/aria chat 20", "alpha/aria main 10"]
     );
     let desk = PresenceRecord {
         name: "desk".to_owned(),
-        last_used_ms: 1_798_034_525_000,
+        last_used_ms: DESK_USED_MS,
         current_world: Some(ARIA.to_owned()),
+        current_world_id: id.clone(),
         ..Default::default()
     };
     assert_eq!(state.records, [desk]);
+    server.stop().await;
+    let rows = rows(&home);
+    assert_eq!(rows.format, 2);
+    let desk = RecordRow {
+        kind: "host".to_owned(),
+        key: "desk".to_owned(),
+        last_used_ms: DESK_USED_MS,
+        current_world_id: Some(id),
+    };
+    assert_eq!(rows.records, [desk]);
 }
 
 #[tokio::test]
@@ -654,7 +1135,7 @@ async fn a_restore_clears_the_positions() {
         ..a_report(journal.as_ref(), "desk", &[("main", 10)])
     });
     let message = reader.next().await;
-    assert_eq!(message.positions, [position(ARIA, "main", 10)]);
+    assert_eq!(named(&message), [position(ARIA, "main", 10)]);
 }
 
 #[tokio::test]
@@ -700,7 +1181,7 @@ async fn a_renamed_world_keeps_its_positions() {
     let mut reader = server.watch().await;
     let first = position(ARIA, "main", 10);
     reader
-        .until(|message| message.positions.contains(&first))
+        .until(|message| named(message).contains(&first))
         .await;
     server.rename(ARIA, "alpha/bryn").await.unwrap_err();
     let state = server.state().await;
@@ -711,7 +1192,7 @@ async fn a_renamed_world_keeps_its_positions() {
     server.rename(ARIA, ANN).await.unwrap();
     let message = reader.next().await;
     assert!(message.whole);
-    assert_eq!(message.positions, [position(ANN, "main", 10)]);
+    assert_eq!(named(&message), [position(ANN, "main", 10)]);
     drop(desk);
 }
 
@@ -755,7 +1236,7 @@ async fn a_rename_whose_caller_leaves() {
     rename.abort();
     let moved = position(ANN, "main", 10);
     server
-        .until(|message| message.positions.contains(&moved))
+        .until(|message| named(message).contains(&moved))
         .await;
 }
 

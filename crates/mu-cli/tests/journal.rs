@@ -964,12 +964,12 @@ async fn a_loaded_world_with_no_event() {
     let dir = shared_dir();
     let path = dir.path().join("j.db");
     // A configured world with no `autoconnect` records nothing at the start.
-    let conf = support::ConfigDir::base();
+    let config = support::ConfigDir::base();
     let server = ServerBuilder::new()
         .in_dir(&dir)
         .journal_file(&path)
         .arg("--config")
-        .arg(conf.path())
+        .arg(config.path())
         .start()
         .await;
     let id = listed_id(&server).await;

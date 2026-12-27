@@ -63,8 +63,27 @@ impl Rig {
         take(&Known {
             now_ms,
             journal: &self.journal,
-            has_world: &|world| self.worlds.contains(world),
+            id_of: &|world| self.worlds.contains(world).then(|| self.id(world.as_str())),
         })
+    }
+
+    /// The id that the journal of the rig holds for the world `name`.
+    fn id(&self, name: &str) -> Ulid {
+        self.journal.world_id(&world(name)).unwrap()
+    }
+
+    /// The world `name` as an answer gives it.
+    fn named(&self, name: &str) -> Named {
+        Named {
+            name: world(name),
+            id: self.id(name),
+        }
+    }
+
+    /// Gives the world `old` the name `new`, as the server does: first in the journal.
+    fn rename(&self, old: &str, new: &str) {
+        self.journal.rename_world(&world(old), &world(new)).unwrap();
+        self.presence.rename();
     }
 
     /// A report of the journal of the rig with the positions of `alpha/aria`.
@@ -100,20 +119,21 @@ impl Rig {
 
     /// The part of the record of `key` that a reader gets.
     fn record(&self, key: &Key) -> Option<Seen> {
-        let records = self.presence.records();
+        let records = self.presence.records(&self.journal);
         let found = records.into_iter().find(|(each, _)| each == key);
         found.map(|(_, seen)| seen)
     }
 
     fn current_world(&self, key: &Key) -> Option<String> {
         let world = self.record(key).unwrap().current_world;
-        world.map(|world| world.to_string())
+        world.map(|world| world.name.to_string())
     }
 
     /// The position of `owner` for the stream `name` of the world `world_name`.
     fn position(&self, owner: &Owner, world_name: &str, name: &str) -> Option<u64> {
+        let id = self.id(world_name);
         let mut inner = self.presence.lock();
-        let streams = inner.positions_of(owner)?.get(&world(world_name))?;
+        let streams = inner.positions_of(owner)?.get(&id)?;
         streams.get(&stream(name)).map(|position| position.seq)
     }
 
@@ -168,7 +188,7 @@ fn a_device_that_left() {
     let left = Seen {
         is_attached: false,
         last_used_ms: NOW - 5_000,
-        current_world: Some(world(ARIA)),
+        current_world: Some(rig.named(ARIA)),
     };
     assert_eq!(rig.record(&desk), Some(left));
 }
@@ -282,7 +302,7 @@ fn the_257th_stream() {
 fn a_rename_moves_the_positions() {
     let (rig, desk) = (Rig::new(50), host("desk"));
     let _client = rig.attach(desk.clone(), rig.report(&[("main", 10)]));
-    rig.presence.rename(&world(ARIA), &world("alpha/ann"));
+    rig.rename(ARIA, "alpha/ann");
     for owner in [Owner::Person, Owner::Device(desk)] {
         assert_eq!(rig.position(&owner, "alpha/ann", "main"), Some(10));
         assert_eq!(rig.position(&owner, ARIA, "main"), None);
@@ -295,7 +315,7 @@ fn a_rename_moves_the_current_world() {
     let first = rig.attach(desk.clone(), used(0, ARIA));
     let _second = rig.attach(desk.clone(), used(5_000, ARIA));
     drop(rig.attach(attic.clone(), used(0, ARIA)));
-    rig.presence.rename(&world(ARIA), &world("alpha/ann"));
+    rig.rename(ARIA, "alpha/ann");
     assert_eq!(rig.current_world(&attic).as_deref(), Some("alpha/ann"));
     assert_eq!(rig.current_world(&desk).as_deref(), Some("alpha/ann"));
     // The record now takes the value of the other client, which sent no report since then.
@@ -312,7 +332,7 @@ fn a_rename_onto_old_positions() {
         ("alpha/ann", "chat", 40),
     ]);
     let _client = rig.attach(host("desk"), report);
-    rig.presence.rename(&world(ARIA), &world("alpha/ann"));
+    rig.rename(ARIA, "alpha/ann");
     let person = |name| rig.position(&Owner::Person, "alpha/ann", name);
     assert_eq!((person("main"), person("chat")), (Some(10), None));
 }
@@ -346,7 +366,7 @@ async fn a_presence_comes_back_after_an_open() {
     let left = Seen {
         is_attached: false,
         last_used_ms: NOW - 5_000,
-        current_world: Some(world(ARIA)),
+        current_world: Some(rig.named(ARIA)),
     };
     assert_eq!(rig.record(&desk), Some(left));
     for owner in [Owner::Person, Owner::Device(paired)] {

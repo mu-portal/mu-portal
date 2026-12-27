@@ -1406,6 +1406,7 @@ impl proto::ViewService for PortalApi {
         ready(Response::stream_ok(presence::api::watch_stream(
             Arc::clone(&self.presence),
             Arc::clone(&self.devices),
+            Arc::clone(self.portal.journal()),
             self.stopping.clone(),
         )))
     }
@@ -1785,11 +1786,10 @@ impl proto::WorldService for PortalApi {
             let secrets = Arc::clone(&self.secrets);
             let (portal, presence) = (self.portal.clone(), Arc::clone(&self.presence));
             let (is_from_device, names) = (is_from_device(&ctx), (old, new.clone()));
-            let moved = names.clone();
             let done = self
                 .store
                 .rename_world(portal, recipe, secrets, names, is_from_device, move || {
-                    presence.rename(&moved.0, &moved.1);
+                    presence.rename();
                 })
                 .await
                 .map_err(|error| write_status(&error))?;
@@ -2058,6 +2058,9 @@ impl proto::ServerService for PortalApi {
             let (restored, events) = backup::restore(self.portal.journal(), requests)
                 .await
                 .inspect_err(|error| tracing::warn!("a restore of the journal failed: {error}"))?;
+            // A restore can give a world another id. The presence reads the ids of the journal,
+            // so the list of the worlds gets them first.
+            self.portal.refresh_ids().await;
             self.presence.follow(self.portal.journal().as_ref());
             if restored.dropped_prompts > 0 {
                 tracing::warn!(

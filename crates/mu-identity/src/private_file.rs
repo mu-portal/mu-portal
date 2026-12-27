@@ -580,13 +580,16 @@ mod tests {
         assert_eq!(format_and_row(&path), (2, 7));
     }
 
+    /// Makes a thing at the path of a copy.
+    type Make = fn(&Path);
+
     #[test]
     fn another_thing_at_the_path_of_the_copy_stops_the_move() {
         let other = Kind {
             application_id: KIND.application_id + 1,
             ..KIND
         };
-        let things: [(&str, fn(&Path)); 4] = [
+        let things: [(&str, Make); 4] = [
             ("a directory", |copy| fs::create_dir(copy).unwrap()),
             ("an empty file", |copy| write(copy, b"")),
             ("a text", |copy| write(copy, b"not a copy")),

@@ -2192,6 +2192,6 @@ async fn a_journal_that_works_again() {
     assert_eq!(reloaded.failures.len(), 0, "{:?}", reloaded.failures);
     let listed: Vec<mu_core::WorldName> =
         portal.worlds().into_iter().map(|(name, _)| name).collect();
-    assert_eq!(listed, [aria.clone()]);
+    assert_eq!(listed, std::slice::from_ref(&aria));
     assert_eq!(portal.ids().get(&aria).unwrap().to_string().len(), 26);
 }

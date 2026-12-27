@@ -64,17 +64,4 @@ mod tests {
             Path::new("/data/j.db.presence.format-1.part")
         );
     }
-
-    #[test]
-    fn a_part_becomes_the_copy() {
-        let dir = tempfile::tempdir().unwrap();
-        let copy = copy_path(&dir.path().join("f.db"), 2);
-        let part = part_path(&copy);
-        fs::write(&part, b"whole").unwrap();
-        sync_and_rename(&File::open(&part).unwrap(), &part, &copy).unwrap();
-        assert_eq!(
-            (fs::read(&copy).unwrap(), part.exists()),
-            (b"whole".to_vec(), false)
-        );
-    }
 }

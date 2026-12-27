@@ -717,26 +717,7 @@ pub(crate) async fn run(parts: SessionParts, settings: Settings) {
                 envelope,
                 reply,
                 span,
-            })) => {
-                let command = tracing::info_span!(
-                                   parent: &span,
-                                   "command",
-                                   mu.world.name = %session.parts.world,
-                mu.world.id = %session.parts.id.get(),
-                                   mu.command = envelope.command.name(),
-                                   mu.origin = envelope.origin.name(),
-                                   mu.depth = envelope.depth,
-                                   otel.status_code = tracing::field::Empty,
-                               );
-                let result = session.handle(envelope).instrument(command.clone()).await;
-                if result.is_err() {
-                    command.record("otel.status_code", "ERROR");
-                }
-                if let Some(sender) = reply {
-                    // The caller can give up on the reply.
-                    let _ = sender.send(result);
-                }
-            }
+            })) => session.on_command(envelope, reply, &span).await,
             Step::Request(Some(Request::Frame(frame))) => session.on_frame(frame).await,
             Step::Request(Some(Request::Replace(settings))) => session.on_replace(settings).await,
             Step::Request(Some(Request::Hooks(new))) => session.on_hooks(new).await,
@@ -1280,6 +1261,33 @@ impl Session {
         // The 1 comes last, so a state that does not change keeps its 1.
         state_gauge(self.world(), self.gauge_id, old.state, 0);
         state_gauge(self.world(), self.gauge_id, status.state, 1);
+    }
+
+    /// Runs the command of `envelope` in a span under `span`, and gives `reply` its result.
+    async fn on_command(
+        &mut self,
+        envelope: Envelope,
+        reply: Option<oneshot::Sender<Reply>>,
+        span: &Span,
+    ) {
+        let command = tracing::info_span!(
+            parent: span,
+            "command",
+            mu.world.name = %self.parts.world,
+            mu.world.id = %self.parts.id.get(),
+            mu.command = envelope.command.name(),
+            mu.origin = envelope.origin.name(),
+            mu.depth = envelope.depth,
+            otel.status_code = tracing::field::Empty,
+        );
+        let result = self.handle(envelope).instrument(command.clone()).await;
+        if result.is_err() {
+            command.record("otel.status_code", "ERROR");
+        }
+        if let Some(sender) = reply {
+            // The caller can give up on the reply.
+            let _ = sender.send(result);
+        }
     }
 
     /// Records the gauge of the state under the id of the cell, if the session recorded it

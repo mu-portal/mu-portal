@@ -39,7 +39,7 @@ use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _, Join};
 use tokio::sync::{Notify, mpsc, oneshot, watch};
 use tokio::task::JoinHandle;
 
-use support::{Log, Reader, Reporter, bounded, holds, position};
+use support::{Log, Reader, Reporter, bounded, holds, named, position};
 
 type IrohStream = DeviceStream<Join<RecvStream, SendStream>>;
 
@@ -1048,12 +1048,12 @@ async fn a_device_with_the_scope_read_reports_nothing() {
     let mut reader = Reader::open(&device.client(proto::ViewServiceClient::new)).await;
     let first = reader.next().await;
     assert!(holds(&first, "desk", true));
-    assert_eq!(first.positions, [position("alpha/aria", "main", 10)]);
+    assert_eq!(named(&first), [position("alpha/aria", "main", 10)]);
     let refused = bounded("the refusal", device.report(&server, "laptop").call).await;
     let (code, _) = refused.unwrap().unwrap_err();
     assert_eq!(code, ErrorCode::PermissionDenied);
     let message = server.watch().await.next().await;
-    assert_eq!(message.positions, [position("alpha/aria", "main", 10)]);
+    assert_eq!(named(&message), [position("alpha/aria", "main", 10)]);
     assert_eq!(message.records.len(), 1);
 }
 
@@ -1106,5 +1106,5 @@ async fn a_revoke_removes_the_record() {
     pair_again(&server, &laptop);
     let message = server.watch().await.next().await;
     assert_eq!(message.records, []);
-    assert_eq!(message.positions, [position("alpha/aria", "main", 10)]);
+    assert_eq!(named(&message), [position("alpha/aria", "main", 10)]);
 }

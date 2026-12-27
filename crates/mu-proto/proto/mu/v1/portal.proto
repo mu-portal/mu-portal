@@ -914,6 +914,8 @@ message Device {
   optional int64 last_used_ms = 8;
   // The current world of the client that was used last.
   optional string current_world = 9;
+  // The id of `current_world`: a ULID as text. Empty for no current world.
+  string current_world_id = 10;
 }
 
 message RevokeDeviceRequest {
@@ -960,6 +962,8 @@ message PresenceRecord {
   int64 last_used_ms = 4;
   // The current world of the client that was used last.
   optional string current_world = 5;
+  // The id of `current_world`: a ULID as text. Empty for no current world.
+  string current_world_id = 6;
 }
 
 // The person saw each event of one stream of one world up to the event `seq`.
@@ -967,6 +971,8 @@ message ReadPosition {
   string world = 1;
   string stream = 2;
   uint64 seq = 3;
+  // The id of `world`: a ULID as text. The server gives it, and it reads no id of a report.
+  string world_id = 4;
 }
 
 message ReportPresenceRequest {
