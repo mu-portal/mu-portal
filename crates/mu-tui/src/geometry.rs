@@ -1,12 +1,14 @@
 //! The geometry of the screen: the rectangle of each pane, the block that shows in it, the cells
-//! of its title row and the anchor of a modal next to the editor. No function keeps an answer or
-//! draws.
+//! of its title row, the cells of the world tabs and the anchor of a modal next to the editor. No
+//! function keeps an answer or draws.
 
 use mu_config::WorldName;
 use mu_config::layout::{Area, Block, BlockKind, BlockName, Border, Dir, Placed, Solved, solve};
 use mu_config::theme::Part;
 use mu_model::{TabId, WorldInfo, clean};
+use ratatui::buffer::CellWidth;
 use ratatui::layout::Rect;
+use ratatui::style::Style;
 use ratatui::text::Span;
 use unicode_width::UnicodeWidthStr;
 
@@ -107,7 +109,7 @@ pub(crate) fn scroll_place<'a>(model: &Model, solved: &'a Solved) -> Option<&'a 
         .or_else(|| default_place(model, solved))
 }
 
-/// The text between two names of a title row.
+/// The text between two names of a title row, and between two world tabs.
 pub(crate) const TITLE_GAP: &str = " ";
 
 /// A block of a title row.
@@ -253,8 +255,13 @@ pub(crate) fn world_tab_cells<'a>(model: &'a Model, pane: &Placed) -> Vec<WorldT
         .zip(1..)
         .map(|(world, place)| {
             let spans = tab_spans(model, place, world);
-            let width = spans.iter().map(Span::width).sum::<usize>();
-            let end = start.saturating_add(u16::try_from(width).unwrap_or(u16::MAX));
+            // The draw places each grapheme by its cell width. The width of the whole text can be
+            // another one, for example with a half-width voicing mark.
+            let end = spans
+                .iter()
+                .flat_map(|span| span.styled_graphemes(Style::default()))
+                .map(|grapheme| grapheme.symbol.cell_width())
+                .fold(start, u16::saturating_add);
             let cell = WorldTabCell {
                 world: &world.name,
                 spans,

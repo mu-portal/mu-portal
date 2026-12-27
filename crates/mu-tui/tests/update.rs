@@ -4821,6 +4821,7 @@ fn input_of_a_catch_up(border: (u16, u16)) -> impl proptest::strategy::Strategy<
             (border.0 + 2, border.1 - 3),
         ),
         mouse_at(MouseEventKind::Down(MouseButton::Left), (15, 0)),
+        mouse_at(MouseEventKind::Up(MouseButton::Left), (15, 0)),
         Msg::Terminal(TermEvent::Key(termina::event::KeyEvent::new(
             KeyCode::Home,
             Modifiers::ALT,
@@ -6481,19 +6482,37 @@ fn a_click_on_a_tab_after_a_tab_with_a_count() {
     assert_eq!(world_after_a_click(model, 25).as_deref(), Some("beta/bryn"));
 }
 
-#[test]
-fn a_click_on_a_tab_after_a_label_of_wide_characters() {
-    // The label `日alpha/aria` in its brackets takes the columns 0 to 13, and `日beta/bryn` takes
-    // the columns 15 to 25.
-    let worlds = [15, 25].map(|column| {
+/// The current world after a click on the space before the tab of `beta/bryn`, on the first cell
+/// after `lead` in that tab, and on its last cell. The label of each tab is `lead` and the world.
+fn worlds_with_a_label(lead: &str) -> [Option<String>; 3] {
+    let labeled = || {
         let mut model = model();
         let mut config = layout_config(NO_STATUSLINE, &[], &["world"], &["idle"]);
-        config.tab_label = "日{world}".to_owned();
+        config.tab_label = format!("{lead}{{world}}");
         model.apply_config(config);
-        draw_at(&mut model, 80, 24);
-        world_after_a_click(model, column)
-    });
-    assert_eq!(worlds, [(); 2].map(|()| Some("beta/bryn".to_owned())));
+        let buffer = draw_at(&mut model, 80, 24);
+        (model, buffer)
+    };
+    let (_, buffer) = labeled();
+    let column_of = |symbol: &str| (0..80).find(|&x| buffer[(x, 0)].symbol() == symbol);
+    let bracket = column_of("]").expect("the end of the first tab");
+    let name = column_of("b").expect("the name `beta/bryn`");
+    [bracket + 1, name, name + 8].map(|column| world_after_a_click(labeled().0, column))
+}
+
+/// The worlds that [`worlds_with_a_label`] gives if the click acts on the tab that the user sees.
+fn worlds_of_the_drawn_tab() -> [Option<String>; 3] {
+    ["alpha/aria", "beta/bryn", "beta/bryn"].map(|world| Some(world.to_owned()))
+}
+
+#[test]
+fn a_click_on_a_tab_after_a_label_of_wide_characters() {
+    assert_eq!(worlds_with_a_label("日"), worlds_of_the_drawn_tab());
+}
+
+#[test]
+fn a_click_on_a_tab_after_a_label_with_a_voicing_mark() {
+    assert_eq!(worlds_with_a_label("ｶﾞ"), worlds_of_the_drawn_tab());
 }
 
 #[test]
@@ -6580,4 +6599,27 @@ fn a_click_with_a_modal_open() {
         (model.focused(), model.modal().is_some()),
         (Some("alpha/aria"), true)
     );
+}
+
+#[test]
+fn a_second_press_with_a_modal_open() {
+    let mut model = three_tabs();
+    mouse(&mut model, MouseEventKind::Down(MouseButton::Left), 13, 0);
+    open_help(&mut model);
+    mouse(&mut model, MouseEventKind::Up(MouseButton::Left), 13, 0);
+    mouse(&mut model, MouseEventKind::Down(MouseButton::Left), 13, 5);
+    press(&mut model, KeyCode::Escape, Modifiers::NONE);
+    assert!(model.modal().is_none());
+    mouse(&mut model, MouseEventKind::Up(MouseButton::Left), 13, 0);
+    assert_eq!(model.focused(), Some("alpha/aria"));
+}
+
+#[test]
+fn a_small_screen_between_the_press_and_the_release() {
+    let mut model = three_tabs();
+    mouse(&mut model, MouseEventKind::Down(MouseButton::Left), 13, 0);
+    draw_at(&mut model, 30, 24);
+    draw_at(&mut model, 80, 24);
+    mouse(&mut model, MouseEventKind::Up(MouseButton::Left), 13, 0);
+    assert_eq!(model.focused(), Some("alpha/aria"));
 }

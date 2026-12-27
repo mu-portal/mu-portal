@@ -947,6 +947,10 @@ fn on_mouse(model: &mut Model, mouse: MouseEvent) -> Vec<Effect> {
 
 /// The report `mouse`, as [`on_mouse`] describes it.
 fn mouse_event(model: &mut Model, mouse: MouseEvent) -> Vec<Effect> {
+    // Also a press that acts on nothing, such as one behind a modal, ends an older press on a tab.
+    if mouse.kind == MouseEventKind::Down(MouseButton::Left) {
+        model.edits.take_pressed_tab();
+    }
     if model.too_small() || model.seen.load.is_some() {
         return Vec::new();
     }

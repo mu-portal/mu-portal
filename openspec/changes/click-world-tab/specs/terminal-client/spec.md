@@ -27,6 +27,11 @@ WHEN the user presses the left button on the tab of a world in the top row and r
 - **WHEN** the user clicks the first cell of the tab of `beta/bryn`
 - **THEN** `beta/bryn` is the current world
 
+#### Scenario: A click on a tab after a label with a voicing mark
+- **GIVEN** the label of each world tab is `ｶﾞ{world}`, and the worlds are `alpha/aria` and `beta/bryn`
+- **WHEN** the user clicks the first cell and the last cell of the name `beta/bryn`, each time with `alpha/aria` as the current world
+- **THEN** `beta/bryn` is the current world after each click
+
 #### Scenario: A click on the tab of the current world
 - **GIVEN** the top row shows `[alpha/aria] beta/bryn`
 - **WHEN** the user clicks `[alpha/aria]`
@@ -74,3 +79,13 @@ IF the press and the release of the left button are not on the tab of the same w
 - **GIVEN** the top row shows `[alpha/aria] beta/bryn`, and the help is open
 - **WHEN** the user clicks `beta/bryn`
 - **THEN** `alpha/aria` is the current world, and the help is still open
+
+#### Scenario: A second press with a modal open
+- **GIVEN** the user pressed the left button on `beta/bryn`, opened the help with a key and released the button
+- **WHEN** the user presses the button in the output pane, closes the help with a key and releases the button on `beta/bryn`
+- **THEN** `alpha/aria` is the current world
+
+#### Scenario: A small screen between the press and the release
+- **GIVEN** the user pressed the left button on `beta/bryn`
+- **WHEN** the screen gets too small for the client and then big enough again, and the user releases the button on `beta/bryn`
+- **THEN** `alpha/aria` is the current world
