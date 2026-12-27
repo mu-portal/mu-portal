@@ -641,8 +641,6 @@ fn the_end_deletes_each_picture() {
     assert!(delete.is_some() && delete < screen, "{left:?}");
 }
 
-/// The colors of a placeholder name its image and its placement, so no part of arrange mode
-/// changes them.
 #[test]
 fn a_drawn_picture_under_a_modal() {
     let mut rig = with_picture();
@@ -660,6 +658,8 @@ fn a_drawn_picture_under_a_modal() {
     assert_eq!((red, rig.ids()), (true, vec![256]));
 }
 
+/// The colors of a placeholder name its image and its placement, so no part of arrange mode
+/// changes them.
 #[test]
 fn arrange_mode_keeps_the_ids_of_a_picture() {
     let mut rig = with_picture();

@@ -54,24 +54,51 @@ fn is_lost(c: char) -> bool {
     c == char::REPLACEMENT_CHARACTER || c.is_control()
 }
 
+/// The end of the URL that `finder` ends at the byte `end` of `text`. A finder ends a URL in front of
+/// a fragment that follows its host at once, so a second search finds the end of that fragment by
+/// the same rules.
+fn end_with_fragment(finder: &LinkFinder, text: &str, end: usize) -> usize {
+    const BEFORE: &str = "http://a/";
+    let rest = &text[end..];
+    if !rest.starts_with('#') {
+        return end;
+    }
+    let word = rest.split(char::is_whitespace).next().unwrap_or_default();
+    finder
+        .links(&format!("{BEFORE}{word}"))
+        .next()
+        .map_or(end, |link| end + link.end().saturating_sub(BEFORE.len()))
+}
+
 /// The links in the first 8 KiB of `text`, in order. A URL that this limit can cut is no link, and
-/// neither is one next to a lost character, which can be a part of it.
+/// neither is one with a lost character in it or directly after it, which can be a part of it.
 #[must_use]
 pub fn links_in(text: &str) -> Vec<Link> {
     let start = &text[..text.floor_char_boundary(TEXT_MAX)];
     let is_cut = start.len() < text.len();
-    LinkFinder::new()
-        .kinds(&[LinkKind::Url])
-        .links(start)
-        .take_while(|link| !is_cut || start[link.end()..].contains(char::is_whitespace))
-        .filter(|link| !start[link.end()..].starts_with(is_lost))
-        .filter_map(|link| {
-            Some(Link {
-                range: link.start()..link.end(),
-                target: Target::new(link.as_str())?,
-            })
-        })
-        .collect()
+    let mut finder = LinkFinder::new();
+    finder.kinds(&[LinkKind::Url]);
+    let mut links = Vec::new();
+    let mut searched = 0;
+    for link in finder.links(start) {
+        // A fragment can hold another URL.
+        if link.start() < searched {
+            continue;
+        }
+        let range = link.start()..end_with_fragment(&finder, start, link.end());
+        searched = range.end;
+        let rest = &start[range.end..];
+        if is_cut && !rest.contains(char::is_whitespace) {
+            break;
+        }
+        if rest.starts_with(is_lost) {
+            continue;
+        }
+        if let Some(target) = Target::new(&start[range.clone()]) {
+            links.push(Link { range, target });
+        }
+    }
+    links
 }
 
 #[cfg(test)]
@@ -148,6 +175,41 @@ mod tests {
     }
 
     #[test]
+    fn a_fragment_after_the_host() {
+        for (text, url, target) in [
+            (
+                "See https://example.com#rules, please",
+                "https://example.com#rules",
+                "https://example.com/#rules",
+            ),
+            (
+                "(http://example.com:8080#a.b/c)",
+                "http://example.com:8080#a.b/c",
+                "http://example.com:8080/#a.b/c",
+            ),
+            (
+                "https://example.com#https://example.org/ a",
+                "https://example.com#https://example.org/",
+                "https://example.com/#https://example.org/",
+            ),
+        ] {
+            assert_eq!(found(text), [(url, target.to_owned())], "{text:?}");
+        }
+    }
+
+    #[test]
+    fn a_fragment_after_the_host_that_is_not_safe() {
+        for text in [
+            "https://example.com#a\u{fffd}b".to_owned(),
+            "https://example.com#a\u{7}b".to_owned(),
+            format!("https://example.com#{}", "a".repeat(TARGET_MAX)),
+            format!("{:<1$}https://example.com#abc end", "", TEXT_MAX - 21),
+        ] {
+            assert_eq!(found(&text), [], "{text:?}");
+        }
+    }
+
+    #[test]
     fn the_longest_link() {
         let longest = url_of(TARGET_MAX);
         assert_eq!(found(&longest), same(&longest));
@@ -195,6 +257,7 @@ mod tests {
                 prop_oneof![
                     Just("https://".to_owned()),
                     Just("http://example.com/".to_owned()),
+                    Just("http://example.com#".to_owned()),
                     Just(" ".to_owned()),
                     "\\PC{0,8}",
                     any::<char>().prop_map(String::from),

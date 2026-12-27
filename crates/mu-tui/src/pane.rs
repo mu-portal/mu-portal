@@ -6,10 +6,10 @@
 //! rows to the lines, so a mouse position turns into a line and a byte.
 
 use std::borrow::Cow;
-use std::hash::{DefaultHasher, Hash as _, Hasher as _};
+use std::hash::{BuildHasher as _, RandomState};
 use std::num::NonZeroU16;
 use std::ops::Range;
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock};
 
 use mu_config::ansi::PLACEHOLDER;
 use mu_config::theme::Part;
@@ -844,16 +844,13 @@ fn link_prefix(at: (u16, u16), line: Option<LineId>) -> String {
     }
 }
 
-/// The links of one row: the bytes of each one in the text of the row, and the mark of its cells.
+/// The links of one row: the bytes of each one in the text of the row, and its id.
 #[derive(Debug, Default)]
 struct RowLinks(Vec<(Range<usize>, String)>);
 
 impl RowLinks {
     /// The links of `urls` that the bytes `row` of the line hold, with ids that start with
     /// `prefix`. Each one goes into `links`.
-    ///
-    /// The hash gives another id to another URL at the same place, such as in an unfinished line
-    /// that grows. So each cell of that URL gets another mark, and the frame draws all of them.
     fn new(urls: &[Link], row: Range<usize>, prefix: &str, links: &mut Targets) -> Self {
         let urls = urls
             .iter()
@@ -892,10 +889,13 @@ fn over(link: Style, own: Style) -> Style {
 }
 
 /// The id of the link to `target` that starts at the byte `start` of the line of `prefix`.
+///
+/// The hash gives another id to another URL at the same place, such as in an unfinished line that
+/// grows. So each cell of that URL gets another mark, and the frame draws all of them. The key of
+/// the hash is random, so a game cannot choose two URLs with the same hash.
 fn link_id(prefix: &str, start: usize, target: &Target) -> String {
-    let mut hasher = DefaultHasher::new();
-    target.hash(&mut hasher);
-    format!("{prefix}-{start}-{:x}", hasher.finish())
+    static KEY: LazyLock<RandomState> = LazyLock::new(RandomState::new);
+    format!("{prefix}-{start}-{:x}", KEY.hash_one(target))
 }
 
 /// Draws a [`PaneState`]: its rows from the anchor, or the newest rows at the bottom, a scroll

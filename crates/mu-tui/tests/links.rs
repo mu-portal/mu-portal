@@ -5,6 +5,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::io;
 use std::sync::Arc;
 
+use mu_config::theme::Theme;
 use mu_model::links::links_in;
 use mu_model::{Line, LineKind};
 use mu_proto::GetClientConfigResponse;
@@ -12,7 +13,7 @@ use mu_tui::links::{CLOSE, Links, Targets, marked};
 use mu_tui::pictures::Pictures;
 use mu_tui::probe::Outcome;
 use mu_tui::screen::Restore;
-use mu_tui::{Caps, Image, OutputPane, PaneState, draw_frame};
+use mu_tui::{Caps, Image, Look, OutputPane, PaneState, Source, draw_frame};
 use proptest::prelude::*;
 use ratatui::Terminal;
 use ratatui::backend::Backend;
@@ -151,9 +152,36 @@ fn a_mark_with_no_target_is_no_link() {
     assert_eq!(drawn, [Drawn::Cells(vec![(0, 0, "a".to_owned())])]);
 }
 
+#[test]
+fn an_escape_sequence_in_a_cell_does_not_reach_the_terminal() {
+    let raw = format!("{OPEN}id=1;https://evil.example/{END}a");
+    for symbols in [
+        vec![raw.clone()],
+        vec![raw.clone(), marked("1", "a")],
+        vec![marked("1", &raw)],
+        vec![marked("2", &raw)],
+    ] {
+        let (_, drawn) = draw(&symbols, table("1", MAP), false);
+        let cells: Vec<&str> = drawn
+            .iter()
+            .flat_map(|part| match part {
+                Drawn::Cells(cells) => cells.iter().map(|cell| cell.2.as_str()).collect(),
+                Drawn::Bytes(_) => Vec::new(),
+            })
+            .collect();
+        assert_eq!(cells[0], "\u{fffd}", "{symbols:?}");
+        assert!(!bytes(&drawn).contains("evil"), "{symbols:?}");
+    }
+}
+
 /// A symbol of a cell: with a mark of a link of the table, with another mark, or with none.
 fn symbol() -> impl Strategy<Value = String> {
-    let grapheme = prop_oneof![Just("a".to_owned()), Just("日".to_owned()), "\\PC"];
+    let grapheme = prop_oneof![
+        Just("a".to_owned()),
+        Just("日".to_owned()),
+        Just(format!("{OPEN};{MAP}{END}a")),
+        "\\PC",
+    ];
     let id = prop::option::of(prop::sample::select(vec!["1", "2", "3"]));
     (id, grapheme).prop_map(|(id, grapheme)| match id {
         Some(id) => marked(id, &grapheme),
@@ -556,23 +584,68 @@ fn a_layer_styles_a_link() {
     );
 }
 
+/// A line of the kind `kind` with the text `text`, and with `owner` as in a shared pane.
+fn line_of(kind: LineKind, text: &str, owner: Option<&str>) -> Line {
+    Line {
+        number: 0,
+        owner: owner.map(ToOwned::to_owned),
+        kind,
+        text: text.to_owned(),
+        runs: Vec::new(),
+        left_out: false,
+        divider: None,
+    }
+}
+
+#[test]
+fn a_link_in_a_system_line_keeps_the_color_of_the_line() {
+    let mut fields: BTreeMap<String, String> = support::builtin_theme();
+    fields.insert("link.bg".to_owned(), "\"blue\"".to_owned());
+    let theme = Theme::from_reply(&fields).unwrap();
+    let look = Look {
+        theme: Arc::new(theme),
+        truecolor: true,
+        ..Look::default()
+    };
+    let mut pane = PaneState::of(
+        Source::new(|_, _| mu_model::Page::default()),
+        look,
+        Arc::default(),
+    );
+    pane.push_line(line_of(LineKind::System, MAP, None));
+    let mut screen = Screen::new(60, 1);
+    screen.frame(&mut pane);
+    let gray = Color::Rgb(0x7f, 0x84, 0x8e);
+    assert_eq!(style_of_the_link(&screen), (gray, Modifier::UNDERLINED));
+    let buffer = screen.terminal.backend().inner().screen.buffer();
+    let backgrounds: Vec<Color> = screen
+        .cells()
+        .into_iter()
+        .filter(|(_, cell)| cell.link.is_some())
+        .map(|(at, _)| buffer[at].bg)
+        .collect();
+    assert_eq!(backgrounds, vec![Color::Blue; MAP.len()]);
+}
+
+#[test]
+fn a_link_after_the_owner_of_a_shared_pane() {
+    let mut pane = PaneState::default();
+    pane.push_line(line_of(LineKind::Game, MAP, Some("alpha/aria")));
+    let mut screen = Screen::new(60, 1);
+    screen.frame(&mut pane);
+    assert_eq!(screen.urls(0), [pair(MAP, MAP)]);
+    assert_eq!(screen.row(0)[0].0, "alpha/aria: ");
+}
+
 const PICTURE: &str = "https://example.com/map.png";
 
-/// A screen of 60 by 3 with a pane that shows `pictures` in the image line of `url`.
-fn picture(url: &str, pictures: Pictures) -> Screen {
+/// A screen with a pane that shows `pictures` in the image line of `url`.
+fn picture(url: &str, pictures: Pictures, owner: Option<&str>) -> Screen {
     let mut pane = PaneState::with_caps(Arc::new(Caps {
         graphics: true,
         ..Caps::default()
     }));
-    pane.push_line(Line {
-        number: 0,
-        owner: None,
-        kind: LineKind::Image { event: 1 },
-        text: url.to_owned(),
-        runs: Vec::new(),
-        left_out: false,
-        divider: None,
-    });
+    pane.push_line(line_of(LineKind::Image { event: 1 }, url, owner));
     pane.set_pictures(pictures.into());
     let mut screen = Screen::new(90, 3);
     screen.frame(&mut pane);
@@ -583,7 +656,7 @@ fn picture(url: &str, pictures: Pictures) -> Screen {
 fn drawn_picture(url: &str) -> Screen {
     let mut pictures = Pictures::default();
     pictures.show(url, Image::new(7, 2, 3).unwrap());
-    picture(url, pictures)
+    picture(url, pictures, None)
 }
 
 #[test]
@@ -611,11 +684,13 @@ fn a_drawn_picture() {
 
 #[test]
 fn a_picture_that_failed() {
-    let mut pictures = Pictures::default();
-    pictures.fail(PICTURE, "no luck");
-    let screen = picture(PICTURE, pictures);
-    assert_eq!(screen.urls(0), [pair(PICTURE, PICTURE)]);
-    assert!(screen.row(0)[0].0.contains("no luck"));
+    for owner in [None, Some("alpha/aria")] {
+        let mut pictures = Pictures::default();
+        pictures.fail(PICTURE, "no luck");
+        let screen = picture(PICTURE, pictures, owner);
+        assert_eq!(screen.urls(0), [pair(PICTURE, PICTURE)], "{owner:?}");
+        assert!(screen.row(0)[0].0.contains("no luck"), "{owner:?}");
+    }
 }
 
 #[test]

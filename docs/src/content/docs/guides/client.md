@@ -204,7 +204,7 @@ The client marks each URL in a line of an output as a link, and your terminal op
 
 The client itself opens no link and starts no program. A click without Cmd does the same on a link as on other text. If your terminal does not support links, the URL still shows with the style of a link, and you can copy it with the mouse.
 
-Only a URL that starts with `http://` or `https://` is a link. An e-mail address, a name such as `example.com` and a URL with a control character stay plain text. A URL longer than 1,900 bytes stays plain text too, and so does a URL after the first 8 KiB of a line.
+Only a URL that starts with `http://` or `https://` is a link. An e-mail address, a name such as `example.com` and a URL with a control character stay plain text. A URL also stays plain text if it does not end in the first 8 KiB of a line, or if its encoded form is longer than 1,900 bytes. In that form, a letter such as `é` takes 6 bytes.
 
 A game can show one address in the text and hide another one behind it. The client drops such a link of a game, so a link always opens the URL that you see.
 

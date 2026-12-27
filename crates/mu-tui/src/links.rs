@@ -58,7 +58,7 @@ impl Table {
 
 /// A backend that draws on `B` and writes the sequences of the links around their cells. Each
 /// sequence with a URL comes from its [`Table`]. A mark whose id the table does not hold gives no
-/// link.
+/// link. A cell with any other escape sequence or control character shows U+FFFD.
 #[derive(Debug)]
 pub struct Links<B> {
     inner: B,
@@ -102,22 +102,28 @@ impl<B: Write> Write for Links<B> {
 }
 
 impl<B: Backend<Error = io::Error> + Write> Links<B> {
-    /// Draws `cells`, which all belong to the link `id`. The link closes also if the draw fails.
-    fn draw_link(&mut self, id: &str, cells: &[(u16, u16, &Cell)]) -> io::Result<()> {
+    /// Draws `cells`, which all belong to the link `id` or to none. The link closes also if the draw
+    /// fails.
+    fn draw_run(&mut self, id: Option<&str>, cells: &[(u16, u16, &Cell)]) -> io::Result<()> {
         let plain: Vec<(u16, u16, Cell)> = cells
             .iter()
             .map(|&(x, y, cell)| {
                 let mut plain = cell.clone();
-                plain.set_symbol(split(cell.symbol()).1);
+                let grapheme = split(cell.symbol()).1;
+                plain.set_symbol(if grapheme.contains(char::is_control) {
+                    "\u{fffd}"
+                } else {
+                    grapheme
+                });
                 (x, y, plain)
             })
             .collect();
         let plain = plain.iter().map(|(x, y, cell)| (*x, *y, cell));
-        let open = self
-            .table
-            .targets()
-            .get(id)
-            .map(|target| format!("\x1b]8;id={id};{}\x1b\\", target.as_str()));
+        let open = id.and_then(|id| {
+            let targets = self.table.targets();
+            let url = targets.get(id)?.as_str();
+            Some(format!("\x1b]8;id={id};{url}\x1b\\"))
+        });
         let Some(open) = open else {
             return self.inner.draw(plain);
         };
@@ -138,17 +144,15 @@ impl<B: Backend<Error = io::Error> + Write> Backend for Links<B> {
         I: Iterator<Item = (u16, u16, &'a Cell)>,
     {
         let cells: Vec<(u16, u16, &Cell)> = content.collect();
-        let id = |cell: &(u16, u16, &'a Cell)| split(cell.2.symbol()).0;
-        if cells.iter().all(|cell| id(cell).is_none()) {
+        // A mark holds a control character too.
+        let has_control = |cell: &(u16, u16, &Cell)| cell.2.symbol().contains(char::is_control);
+        if !cells.iter().any(has_control) {
             return self.inner.draw(cells.into_iter());
         }
-        for run in cells.chunk_by(|a, b| id(a) == id(b)) {
-            match run.first().and_then(id) {
-                Some(id) => self.draw_link(id, run)?,
-                None => self.inner.draw(run.iter().copied())?,
-            }
-        }
-        Ok(())
+        let id = |cell: &(u16, u16, &'a Cell)| split(cell.2.symbol()).0;
+        cells
+            .chunk_by(|a, b| id(a) == id(b))
+            .try_for_each(|run| self.draw_run(run.first().and_then(id), run))
     }
 
     fn append_lines(&mut self, n: u16) -> io::Result<()> {
