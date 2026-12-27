@@ -436,8 +436,8 @@ impl Layout {
         });
         let (sized, others): (Vec<&Step>, Vec<&Step>) =
             beside.partition(|step| step.size.is_some());
-        let named = if sized.is_empty() { others } else { sized };
-        let names: Vec<&BlockName> = named.iter().map(|step| &step.name).collect();
+        let shown = if sized.is_empty() { others } else { sized };
+        let names: Vec<&BlockName> = shown.iter().map(|step| &step.name).collect();
         let reason = if names.is_empty() {
             "the block of the first line takes the rest of the screen, and has no size".to_owned()
         } else {
