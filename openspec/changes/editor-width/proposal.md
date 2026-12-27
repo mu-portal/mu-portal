@@ -13,7 +13,8 @@ Issue #908 tracks this change, in Phase 2. The change also closes #836, #910 and
 - An editor whose line gives a width keeps at least 10 columns while the terminal has room.
 - The spec states which panes give rows to an editor that grows (#836). The solver does not change for this. The guide shows the layout in which a side column keeps its rows.
 - `/block-size <block> fill` for the block of the first line shows a notice (#910).
-- The requirement on the tables of a layout names the field `group` (#911). The requirement about the text of the layout guide goes away, because the project writes no requirement about the text of a page.
+- The requirement on the tables of a layout names the field `group` (#911).
+- **BREAKING** for contributors, not for a user of `mu`: the requirement about the text of the layout guide goes away. The project writes no requirement about the text of a page, and a review covers the guide.
 
 ## Choices that the owner notices
 
