@@ -1,12 +1,14 @@
 //! The client configuration of mu: the fields of a client layer, the grammar of key names, the
 //! names of the entries that a key can run, the names of a client, the theme, and the match rule
 //! of a search text. The server checks a layer with this crate, and the terminal client applies
-//! it. It also reads the header of a SQLite file, for each crate that keeps one.
+//! it. It also reads the header of a SQLite file, and names the copy of a file of an older
+//! format, for each crate that keeps one.
 
 pub mod ansi;
 mod default_keys;
 mod entries;
 mod filter;
+pub mod format_copy;
 mod key;
 mod label;
 mod layer;

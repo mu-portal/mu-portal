@@ -11,6 +11,7 @@ use std::io::{self, Read as _};
 use std::os::unix::fs::OpenOptionsExt as _;
 use std::path::Path;
 
+use mu_config::format_copy;
 use mu_config::sqlite::sqlite_header;
 use rusqlite::config::DbConfig;
 use rusqlite::{Connection, OptionalExtension as _, Transaction, params};
@@ -94,11 +95,6 @@ const FORMAT_4: &str = "-- The format 4 changes no table.";
 
 /// The count of the events that [`remove_empty_prompts`] holds in memory at a time.
 pub(super) const PAGE: usize = 1000;
-
-/// The suffix of the copy that a migration keeps of a file of the format `from`.
-fn copy_suffix(from: i64) -> String {
-    format!(".format-{from}")
-}
 
 /// The migrations of a journal file, one for each format.
 pub(super) fn migrations() -> Migrations<'static> {
@@ -237,8 +233,8 @@ fn run_with(
         otel.status_code = tracing::field::Empty,
     );
     let new = beside(path, ".new");
-    let copy = beside(path, &copy_suffix(from));
-    let part = beside(&copy, ".part");
+    let copy = format_copy::copy_path(path, from);
+    let part = format_copy::part_path(&copy);
     let (dropped_prompts, not_synced) = span.in_scope(|| {
         let moved = migrate(path, from, &new, &copy, &part, migrations);
         if moved.is_err() {
@@ -356,10 +352,9 @@ fn migrate(
             .mode(0o600)
             .open(part)
             .map_err(io(part))?;
-        io::copy(&mut from, &mut to)
-            .and_then(|_| to.sync_all())
-            .map_err(io(part))?;
-        fs::rename(part, copy).map_err(io(copy))?;
+        io::copy(&mut from, &mut to).map_err(io(part))?;
+        format_copy::sync_and_rename(&to, part, copy)
+            .map_err(|step| io(&step.path)(step.source))?;
     }
     fs::rename(new, path).map_err(io(path))?;
     // The journal file has the new format from here on, so a directory that does not sync is
@@ -833,7 +828,7 @@ mod tests {
         drop(journal);
         assert_eq!(state(&old.path).unwrap(), State::Current);
         assert_eq!(
-            fs::read(beside(&old.path, &copy_suffix(1))).unwrap(),
+            fs::read(format_copy::copy_path(&old.path, 1)).unwrap(),
             before
         );
         // The second open checks the chain again, and migrates nothing.
@@ -858,7 +853,7 @@ mod tests {
         let journal = FileJournal::open(&old.path).unwrap();
         assert_eq!(journal.read(Seq(1), 100).unwrap().events, old.events);
         drop(journal);
-        let copy = Connection::open(beside(&old.path, &copy_suffix(1))).unwrap();
+        let copy = Connection::open(format_copy::copy_path(&old.path, 1)).unwrap();
         let kept: i64 = copy
             .query_row("SELECT count(*) FROM events", [], |row| row.get(0))
             .unwrap();
@@ -878,7 +873,7 @@ mod tests {
             .expect("the open is refused");
         assert!(matches!(error, OpenError::Chain { seq: 3, .. }), "{error}");
         assert_eq!(fs::read(&old.path).unwrap(), before);
-        assert!(!beside(&old.path, &copy_suffix(1)).exists());
+        assert!(!format_copy::copy_path(&old.path, 1).exists());
         assert!(!beside(&old.path, ".new").exists());
     }
 
@@ -1083,7 +1078,7 @@ mod tests {
         let error = move_with(&path, &wrong).unwrap_err();
         assert!(matches!(error, OpenError::Migrated { .. }), "{error}");
         assert_eq!(fs::read(&path).unwrap(), before);
-        assert!(!beside(&path, &copy_suffix(3)).exists());
+        assert!(!format_copy::copy_path(&path, 3).exists());
         assert!(!beside(&path, ".new").exists());
         // The right removal then moves the same file.
         assert_eq!(texts(&path), ["1", "3", "4"]);
