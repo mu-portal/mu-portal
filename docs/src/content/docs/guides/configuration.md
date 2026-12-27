@@ -665,7 +665,7 @@ The table `mu` holds the functions of the server:
 | `mu.on_input(function)` | Registers the input function of the script |
 | `mu.on_idle(function)` | Registers the idle function of the script |
 | `mu.refuse(text)` | The value that refuses a line |
-| `mu.world` | The world: `name`, `game`, `character`, `types` and `login`. `name` is the name of the world. `types` lists the type chain. `login` is the login name, or `nil`. `id` is the old key for the same text as `name`, and a later version changes or removes it |
+| `mu.world` | The world: `name`, `id`, `game`, `character`, `types` and `login`. `name` is the name of the world, such as `alpha/aria`. `id` is the id of the world, a text of 26 characters that never changes. In an earlier version, `id` held the name, so a script that read `mu.world.id` for the name now reads `mu.world.name`. In `mu world input` and `mu world match`, which ask no server, `id` holds 26 zeros. `types` lists the type chain. `login` is the login name, or `nil` |
 | `mu.time()` | The time of the server, in seconds since the Unix epoch |
 | `mu.log.debug(text)`, `mu.log.info(text)` | Writes a line to the log of the server. `print` does what `mu.log.info` does |
 | `mu.log.warn(text)`, `mu.log.error(text)` | Records a script error with the name of the script and the text, which each client shows |

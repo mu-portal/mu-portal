@@ -40,7 +40,7 @@ pub struct WorldArgs {
 enum WorldCommand {
     /// Print the name of each configured world
     List {
-        /// Ask the running server, and print the name, the id and the state of each world as JSON
+        /// Ask the running server, and print what it holds for each world as a JSON array
         #[arg(long)]
         json: bool,
         #[command(flatten)]

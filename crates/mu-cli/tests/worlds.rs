@@ -1143,3 +1143,52 @@ async fn the_list_with_no_flag() {
     let call = listener.accept().map(drop).map_err(|error| error.kind());
     assert_eq!(call, Err(std::io::ErrorKind::WouldBlock));
 }
+
+/// A handler of the server that sends `x` to the world of each game line `go`.
+struct Go;
+
+impl mu_core::Handler for Go {
+    fn on_event(&self, event: &mu_core::Event) -> Vec<mu_core::Command> {
+        if event.kind != mu_core::EventKind::Line || event.text != "go" {
+            return Vec::new();
+        }
+        vec![mu_core::Command::Send {
+            world: event.world.clone(),
+            text: "x".to_owned(),
+        }]
+    }
+}
+
+#[tokio::test]
+async fn the_id_of_the_world_in_a_script_of_the_server() {
+    // The built binary has no handler for a line of the game, so this server runs in the test.
+    let game = ScriptedGame::new(Script::new().send("go\r\n"));
+    let listening = game.listen().await.unwrap();
+    let conf = ConfigDir::tcp_world(listening.addr().port(), "autoconnect = true\n").file(
+        "scripts/global/a.lua",
+        "mu.on_input(function() return mu.world.id end)",
+    );
+    let snapshot = mu_core::world::DirSnapshot::take(conf.path()).unwrap();
+    let host = mu_server::HostBuilder::new(Some(conf.path()), snapshot)
+        .handler(std::sync::Arc::new(Go))
+        .open()
+        .unwrap();
+    let dir = support::process::private_tempdir();
+    let socket = dir.path().join("s.sock");
+    let served = mu_server::UnixSocket::bind(&socket).unwrap();
+    let identity = mu_server::Identity {
+        version: "test".to_owned(),
+        binary_size: 0,
+        binary_modified_ns: 0,
+    };
+    let control = mu_server::Control::new(identity, Box::new(|| Box::pin(async { Ok(()) })));
+    let serving = tokio::spawn(host.serve(served, control, std::future::pending()));
+
+    let got_a_line = game.wait_reads(|reads| !support::lines_of(reads).is_empty());
+    support::process::wait_until(support::process::BOUND, "a line at the game", got_a_line).await;
+    let client = mu_client::PortalClient::unix(&socket);
+    let id = id_of(&client, "alpha/aria").await;
+    assert!(is_id(&id), "{id:?}");
+    assert_eq!(support::lines_of(&game.reads()), [id]);
+    serving.abort();
+}
