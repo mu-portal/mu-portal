@@ -2068,10 +2068,6 @@ impl proto::ServerService for PortalApi {
             let (restored, events) = backup::restore(self.portal.journal(), requests)
                 .await
                 .inspect_err(|error| tracing::warn!("a restore of the journal failed: {error}"))?;
-            // A restore can give a world another id. The presence reads the ids of the journal,
-            // so the list of the worlds gets them first.
-            self.portal.refresh_ids().await;
-            self.presence.follow(self.portal.journal().as_ref());
             if restored.dropped_prompts > 0 {
                 tracing::warn!(
                     "a restore left out {}, so the journal has the new id {}",
@@ -2079,9 +2075,21 @@ impl proto::ServerService for PortalApi {
                     restored.head.journal_id
                 );
             }
-            // The worlds connect while the answer goes out.
+            // The journal is replaced, so the steps after it run in a task of their own. A
+            // caller that goes away then stops none of them, and the worlds do not stay held.
             let portal = self.portal.clone();
-            tokio::spawn(async move { portal.release().await });
+            let presence = Arc::clone(&self.presence);
+            let after = async move {
+                // A restore can give a world another id. The presence reads the ids of the
+                // journal, so the list of the worlds gets them first.
+                portal.refresh_ids().await;
+                presence.follow(portal.journal().as_ref());
+                // The worlds connect while the answer goes out.
+                tokio::spawn(async move { portal.release().await });
+            };
+            tokio::spawn(after.in_current_span())
+                .await
+                .map_err(|error| ConnectError::internal(error.to_string()))?;
             Response::ok(proto::RestoreJournalResponse {
                 events,
                 journal_id: restored.head.journal_id.to_string(),
@@ -2095,12 +2103,14 @@ impl proto::ServerService for PortalApi {
 
 #[cfg(test)]
 mod tests {
-    use connectrpc::ErrorCode;
-    use mu_core::{EventKind, MemoryJournal, NewEvent, Source};
+    use std::time::Duration;
+
+    use connectrpc::{ErrorCode, InboundStream, StreamMessage};
+    use mu_core::{EventKind, FileJournal, MemoryJournal, NewEvent, Source, WorldSetup};
 
     use super::*;
     use crate::access::Scope;
-    use crate::test_api::{Logs, Parts, TestApi};
+    use crate::test_api::{Logs, Parts, TestApi, aria, line};
 
     fn append(journal: &MemoryJournal, text: &str) {
         journal
@@ -2474,5 +2484,101 @@ mod tests {
             .unwrap_err();
         let span = span_of_call(&logs, "LayoutService/UseLayout");
         assert!(!span.contains("mu.world"), "{span}");
+    }
+
+    /// How long a test waits for a step of the server.
+    const BOUND: Duration = Duration::from_secs(15);
+
+    /// An API over `portal`, with no configuration directory.
+    fn api_over(portal: Portal) -> PortalApi {
+        let opened = Store::open(
+            None,
+            mu_core::world::DirSnapshot::default(),
+            Box::new(|_| Ok(())),
+            Box::new(|_| {}),
+        );
+        let identity = crate::Identity {
+            version: "test".to_owned(),
+            binary_size: 0,
+            binary_modified_ns: 0,
+        };
+        let control = Control::new(identity, Box::new(|| Box::pin(async { Ok(()) })));
+        let (_stop, stopping) = watch::channel(false);
+        PortalApi::new(
+            portal,
+            "id".to_owned(),
+            stopping,
+            Arc::new(opened.unwrap().store),
+            Arc::new(WorldRecipe::new(Arc::new(SecretRouter::env_only()))),
+            Shown {
+                config_dir: None,
+                journal: "file".to_owned(),
+            },
+            Arc::new(control),
+        )
+    }
+
+    /// The messages of a restore of the backup of `journal`.
+    async fn restore_of(journal: &Arc<dyn Journal>) -> InboundStream<proto::RestoreJournalRequest> {
+        use proto::__buffa::oneof::backup_journal_response::Part as BackupPart;
+        use proto::__buffa::oneof::restore_journal_request::Part as RestorePart;
+        let head = journal.head().unwrap();
+        let mut backup = backup::backup_stream(Arc::clone(journal), &head, "test", backup::PAGE);
+        let mut parts = Vec::new();
+        while let Some(message) = backup.next().await {
+            match message.unwrap().part {
+                Some(BackupPart::Header(header)) => parts.push(RestorePart::Header(header)),
+                Some(BackupPart::Events(page)) => {
+                    parts.extend(page.events.into_iter().map(RestorePart::from));
+                }
+                None => panic!("a message of the backup holds no part"),
+            }
+        }
+        let messages = (1..).zip(parts).map(|(line, part)| {
+            Ok(StreamMessage::from_message(&proto::RestoreJournalRequest {
+                part: Some(part),
+                line,
+                ..Default::default()
+            }))
+        });
+        Box::pin(futures::stream::iter(messages.collect::<Vec<_>>()))
+    }
+
+    #[tokio::test]
+    async fn a_restore_whose_caller_leaves_releases_the_worlds() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = |name: &str| -> Arc<dyn Journal> {
+            Arc::new(FileJournal::open(&dir.path().join(name)).unwrap())
+        };
+        // The backup holds the world of the server under another id.
+        let source = file("source.db");
+        source.append(&line("one")).unwrap();
+        let (backup, id) = (source.journal_id(), source.world_id(&aria()).unwrap());
+        let requests = restore_of(&source).await;
+        let journal = file("j.db");
+        let world = ResolvedWorld::with_default_login(aria(), "env:UNUSED".parse().unwrap());
+        let worlds = vec![WorldSetup::without_transport(world)];
+        let portal = Portal::start_held(Arc::clone(&journal), worlds, Vec::new());
+        assert_ne!(portal.ids().get(&aria()), Some(id));
+        let api = api_over(portal.clone());
+        // One poll replaces the journal. No other task runs during it, so the session of the
+        // world cannot answer, and the call waits.
+        let call = proto::ServerService::restore_journal(&api, RequestContext::default(), requests);
+        let mut call = Box::pin(call);
+        assert!(futures::poll!(&mut call).is_pending());
+        assert_eq!(journal.journal_id(), backup);
+        assert!(portal.is_held());
+        drop(call);
+        let released = async {
+            while portal.is_held() {
+                tokio::task::yield_now().await;
+            }
+        };
+        tokio::time::timeout(BOUND, released)
+            .await
+            .expect("the worlds are released");
+        assert_eq!(portal.ids().get(&aria()), Some(id));
+        let presence = api.presence().snapshot(None, journal.as_ref());
+        assert_eq!(presence.journal, backup);
     }
 }
