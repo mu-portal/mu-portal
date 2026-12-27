@@ -338,7 +338,7 @@ impl State {
             if !layout.holds(BlockKind::Output, &block) && !layout.outputs().contains_key(&block) {
                 self.notice(
                     Level::Warning,
-                    &format!("{name}: no output of the layout has this name"),
+                    &format!("{block}: no output of the layout has this name"),
                 );
                 return;
             }

@@ -5099,6 +5099,17 @@ fn back_to_the_default_drops_the_table() {
 }
 
 #[test]
+fn the_table_of_an_absent_output_is_refused_with_its_checked_name() {
+    let mut model = laptop();
+    run_command(&mut model, "/output-set COMMS");
+    let warnings = model.notices_of(Level::Warning);
+    assert!(
+        warnings.contains(&"comms: no output of the layout has this name"),
+        "{warnings:?}"
+    );
+}
+
+#[test]
 fn a_table_change_that_is_refused_changes_nothing() {
     for (command, word) in [
         ("/output-set comm show chan-*", "comm"),
