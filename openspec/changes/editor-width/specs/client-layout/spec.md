@@ -97,7 +97,7 @@ A line that places a block SHALL take a size after a comma: a percent from `10%`
 - **THEN** stderr holds one line that contains `line 1`
 
 ### Requirement: The editor grows with its text
-The block `editor` SHALL take one row for each wrapped row of its text. That count SHALL be at least 1, at most its `max`, and at most half the rows of its split. A sentence SHALL set the most rows with `max N` after a comma, from 1 to 100. The default SHALL be 8. An editor above or below its anchor, or at the top or the bottom edge, SHALL refuse any other size, and the error SHALL say where an editor takes a width. The requirement "An editor takes rows only from its own split" says where the rows come from, and when the editor gets fewer.
+WHILE its split has the rows, the block `editor` SHALL take one row for each wrapped row of its text. That count SHALL be at least 1, at most its `max`, and at most half the rows of its split. A sentence SHALL set the most rows with `max N` after a comma, from 1 to 100. The default SHALL be 8. An editor above or below its anchor, or at the top or the bottom edge, SHALL refuse another size, and the error SHALL say where an editor takes a width.
 
 #### Scenario: The editor stops at its max
 - **GIVEN** the layout in use holds the lines `output` and `editor below main, max 3`, and the current world is the fake world `alpha/aria`
