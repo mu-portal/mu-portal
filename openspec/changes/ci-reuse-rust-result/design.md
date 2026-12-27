@@ -30,7 +30,7 @@ The output is false for an earlier pass, so the job `rust`, the allowed skips of
 
 ### D5: A doubt answers no
 
-The script never fails the job for an answer of GitHub. It prints the reason and leaves the output false, so `rust` runs.
+The script never fails the job for an answer of GitHub. It prints the reason and answers no, so the changed files decide.
 
 ## Risks / Trade-offs
 
@@ -63,4 +63,4 @@ The script never fails the job for an answer of GitHub. It prints the reason and
 - A change of the base branch that GitHub reports with no `edited` event. A later edit then reuses the result of the old base. No trial changed a base branch.
 - Two pull requests with the same head commit and different bases. The result of one counts for the other.
 - "Re-run failed jobs" on an old edit run keeps the decision of its job `affected`. The same holds for each old green run.
-- Two edits in a row while a run is in progress: GitHub keeps one pending run, so the older pending edit is cancelled. The newer one cannot tell it from a run for a new base, so it runs `rust` again.
+- Two edits in a row while a run is in progress: GitHub keeps one pending run, so the older pending edit is cancelled. The newer one cannot tell it from a run for a new base, so it answers no.
