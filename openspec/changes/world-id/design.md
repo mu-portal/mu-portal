@@ -11,7 +11,8 @@ The state of the code that shapes the approach:
 - The presence file of the format 1 holds the name of a world in `records.current_world` and in `positions.world`. `Presence::rename` moves both at a rename.
 - `private_file::Kind` holds its migrations as `&'static [M<'static>]`, and `private_file` makes no copy of a file.
 - The server opens the presence file before `Portal::start`, because a session can record an event at its start.
-- The store builds the Lua state of a world before the portal lists the world.
+- `Host::serve` builds the Lua state of each configured world and of each fake world before it picks the journal. Later, the store builds the Lua state of an added world before the portal lists the world.
+- `Served::swap` loads the scripts of a world again only if a script changed.
 
 ## Goals / Non-Goals
 
@@ -46,37 +47,47 @@ Alternatives. A file of its own for the ids is a second store that the journal f
 
 The Rust code says `world_id` where it says `world_key`: `StoredEvent.world_id`, the helpers and the comments of `crates/mu-core/src/journal/file.rs` and `crates/mu-server/src/backup.rs`. The SQL columns `worlds.key` and `events.world_key` and the key `world_key` of a backup line keep their names, because those names are stored data.
 
-### D3: The portal keeps the id of each listed world
+### D3: One registry keeps the id of each listed world
 
-`Portal::spawn` asks `Journal::world_id` and keeps the id in the entry of the world, in a cell that the session shares. `Portal::world_id(&WorldName) -> Option<Ulid>` reads the entry. The handlers of the API and the spans read the id there, so no handler takes the lock of the journal for an id.
+`mu-core` gets the type `WorldIds`, in `crates/mu-core/src/world_ids.rs` (new). It holds the journal and one cell for each world. A cell is an `Arc` that holds the id, and the registry can put another id into it.
+
+- `WorldIds::cell(&WorldName) -> Result<Arc<IdCell>, JournalError>` gives the cell of the name. For a new name it asks `Journal::world_id` first.
+- `WorldIds::get(&WorldName) -> Option<Ulid>` reads a cell, with no call of the journal. The handlers of the API and the spans read the id there, so no handler takes the lock of the journal for an id.
+- `WorldIds::refresh` asks `Journal::world_id` for each cell again and gives the names whose id changed (D6).
+- A retire of a world removes its cell. A rename retires the old name and adds the new one, and the journal gives the new name the same id (D5).
+
+The portal holds the registry: `Portal::ids()` gives it. `Portal::start` makes one from its journal, and the new `Portal::start_with_ids` takes the one that `Host::serve` made (D4). The entry of a world, its session and its Lua state share the cell of the world.
 
 A world is listed only with an id:
 
-- `serve` asks `Journal::world_id` for each world of the start, before it opens the presence file. A failure is the new error `ServeError::WorldId`, which names the world. `mu server` prints it and ends with the status 1.
-- `Portal::add` gives `PortalError::Journal` before it lists a new world. `store.rs` then reports no change of the world and one failure. `add_again` of `crates/mu-server/src/store/rename.rs` logs the error, as it does today.
-- `Portal::start` cannot fail. For a caller that did not ask first, a world with no id gets one error in the log and is not listed.
+- At the start, `Host::serve` asks for the cell of each configured world and of each fake world (D4). A failure is the new error `ServeError::WorldId`, which names the world. `mu server` prints it and ends with the status 1.
+- At a later load, the store asks for the cell before it loads the scripts of the world. If the journal fails, the store does not add the world to the portal. It reports no change of the world and one failure that names the journal, and it takes the world out of its applied set. So the next reload finds the world as new and tries again.
+- `Portal::add` and `Portal::start` ask for the cell too, for a caller that did not. `Portal::add` gives `PortalError::Journal` before it lists the world. `Portal::start` cannot fail, so it writes one error into the log for a world with no id and does not list it.
 
 Alternative. The portal can ask the journal at each use. Then each event that the API sends takes the lock that an append holds for a write to the disk.
 
 ### D4: The order of the start
 
-`serve` runs these steps in this order: the ids of the worlds of the start (D3), `Presence::open`, then `Portal::start`. So the migration of D8 finds the id of each loaded world, also of a world with no event. The existing rule stays: the presence checks the positions against the last event before a session records one.
+`Host::serve` picks the journal first. Then it makes the `WorldIds` and asks for the cell of each configured world and of each fake world. Only then it loads the scripts of each world, with the cell of the world (D13). `serve` then runs `Presence::open` and, after it, `Portal::start_with_ids`.
+
+So the migration of D8 finds the id of each loaded world, also of a world with no event. The existing rule stays: the presence checks the positions against the last event before a session records one.
 
 ### D5: A rename in the journal
 
 If an event has the new name, `FileJournal::rename_world` and `MemoryJournal::rename_world` refuse the rename, as today. If the new name has a row and no event, the journal deletes that row and then gives the name to the row of the old name, in one transaction. A rename to the name of a loaded world fails before the journal, as today.
 
-After a rename, `add` of the portal asks `world_id` for the new name and gets the id of the renamed row.
+After a rename, the registry asks `world_id` for the new name and gets the id of the renamed row.
 
 ### D6: The ids after a restore
 
 A restore replaces the table `worlds` with the worlds of the backup. After `backup::restore`, the handler `restore_journal` runs these steps before it releases the portal:
 
-1. `Portal::refresh_ids` asks `world_id` for each listed world again and puts the id into the cell of its entry. It then counts one change of the list, so each stream of `WatchConfig` tells its client to read the list again.
+1. `Portal::refresh_ids` calls `WorldIds::refresh`. For each world whose id changed, it tells the session of the world. The session then records the gauge `mu.world.state` again: 0 for its state under the old id, and 1 under the new id (D14). Then the portal counts one change of the list, so each stream of `WatchConfig` tells its client to read the list again.
 2. `Presence::follow` reads `Journal::worlds` and drops each value with an id that the journal does not hold (D9).
-3. The store builds the scripts of each applied world again, with the function that `apply_scripts` uses for a changed script, and gives them to the portal with `Portal::set_hooks`.
 
-Alternative. The Lua table can read the id at each access through a metatable. But the table then holds no key `id` for a loop over its keys, and the spec says that it holds exactly six keys.
+No script loads again. The Lua state of a world reads its id from the cell of the world (D13), so a script reads the new id from its next line on. This also holds for a fake world and for a world with a script that did not load. The notes of the first load stay as they are, and no note is recorded two times.
+
+Alternatives. A second load of the scripts after a restore needs a way around `Served::swap`, which skips a world with the same scripts, and it records each note of a load again. A metatable on `mu.world` reads the id at each access, but the table then holds no key `id` for a loop over its keys, and the spec says that it holds exactly six keys.
 
 ### D7: `private_file` takes a list that is not static, and makes the copy
 
@@ -85,8 +96,11 @@ Alternative. The Lua table can read the id at each access through a metatable. B
 `connect` makes the copy. After the checks of the header and after `quick_check`, and before `to_latest`, it reads the format of the file. If the format is not 0 and is less than the count of the migrations, it writes the copy to `<path>.format-<n>`:
 
 1. It looks at the path of the copy with `look`. A copy that is a private file of the same kind with the format `<n>` stays, and the open goes on. Another thing at the path is the new error `PrivateFileError::Copy`, which names the copy.
-2. For a missing or an empty copy, it makes the file with `create_new` and the mode 0600, and then runs `VACUUM INTO` with the path of the copy as a bound parameter. SQLite writes a whole, consistent copy, also while another process holds the file.
-3. A failure of a step is `PrivateFileError::Copy`. The migration does not run, and the file keeps its bytes.
+2. For a missing copy, it removes a file `<copy>.part` that a stopped run left. It makes `<copy>.part` with `create_new` and the mode 0600, and runs `VACUUM INTO` with that path as a bound parameter. SQLite writes a whole, consistent copy, also while another process holds the file.
+3. It syncs `<copy>.part` and renames it to the copy. So the path of the copy never holds a part of a file.
+4. A failure of a step is `PrivateFileError::Copy`. The migration does not run, and the file keeps its bytes.
+
+The name `.format-<n>` and the steps part, sync and rename are the ones of the copy of the journal in `crates/mu-core/src/journal/migrate.rs`. `mu-core` and `mu-identity` both use `mu-config`. So the function of the name and the function that syncs a part and renames it move into `crates/mu-config/src/format_copy.rs` (new), and both callers use them. The journal copies bytes, and `private_file` runs `VACUUM INTO`. That one step stays in each caller.
 
 The device file and the pairing file are at the format 1, so no copy is made for them today. #906 gets the copy of the device file with no new code.
 
@@ -121,10 +135,10 @@ What #906 changes next: the columns `kind` and `key` of `records` and of `positi
 
 `Positions` and the current world of a record hold a `Ulid`. The edge translates:
 
-- A report names a world by its name. `Known` gets `id_of: &dyn Fn(&WorldName) -> Option<Ulid>`, which reads `Portal::world_id`. A report for a world that is not listed is ignored, as today.
-- An answer needs the name. The conversion of a snapshot reads `Journal::worlds` one time for each message and writes the name and the id. So a removed world that the journal holds still shows its name.
+- A report names a world by its name. `Known` gets `id_of: &dyn Fn(&WorldName) -> Option<Ulid>`, which reads `WorldIds::get`. A report for a world that is not listed is ignored, as today.
+- An answer needs the name. The conversion of a snapshot reads `Journal::worlds` one time for each message and writes the name and the id. So a removed world that the journal holds still shows its name. For an id that the journal does not hold, the conversion writes no current world and no position. A rename can drop the id of a removed world with no event (D5), so this case exists between two starts.
 - `Presence::rename` moves nothing. It only tells each reader of `WatchPresence`, so an attached client reads the new name at once.
-- `load` and `follow` drop each current world and each position whose id is not in `Journal::worlds`, and mark the rows for the next write.
+- `load` and `follow` drop each current world and each position whose id is not in `Journal::worlds`, and mark the rows for the next write. `follow` also clears the current world that each attached client holds, if the journal does not hold its id. So the id does not come back into the record after one of two clients of a device leaves.
 
 ### D10: The fields of the API
 
@@ -138,7 +152,9 @@ What #906 changes next: the columns `kind` and `key` of `records` and of `positi
 | `ReadPosition` | `world_id` | 4 |
 | `StoredEvent` | `world_id`, before `world_key` | 13, as before |
 
-Each new field is a `string` with the 26 characters, and it is empty for no world. `StoredEvent.world_id` keeps its 16 bytes. The functions of `crates/mu-server/src/convert.rs` take the id as an argument. A test of `crates/mu-proto/src/lib.rs` holds the number of the renamed field, as the test `the_renamed_fields_keep_their_numbers` does for the fields of the change before.
+No other message changes. The field `live_worlds` of `StopServerResponse` and of `RestartServerResponse` keeps its names only: it is the text of a refusal, and no client keeps state by it.
+
+Each new field is a `string` with the 26 characters, and it is empty for no world. `StoredEvent.world_id` keeps its 16 bytes. The functions of `crates/mu-server/src/convert.rs` take the id as an argument, and their callers read it with `WorldIds::get`. A test of `crates/mu-proto/src/lib.rs` holds the number of the renamed field, as the test `the_renamed_fields_keep_their_numbers` does for the fields of the change before.
 
 ### D11: The client model interface
 
@@ -146,17 +162,19 @@ Each new field is a `string` with the 26 characters, and it is empty for no worl
 
 ### D12: `mu world list --json`
 
-`WorldCommand::List` gets the flag `--json` and the address flags that each verb with a server has. With the flag, the verb calls `ListWorlds` through `crates/mu-cli/src/remote.rs`, sorts by the name, and prints one pretty JSON array with `serde_json`, as `mu layout block-list --json` does in `crates/mu-cli/src/layout_verb.rs`. The value of `state` is the word that `mu server status` prints for a world. An error of the call goes to stderr through `crate::fail`, with the status 1.
+`WorldCommand::List` gets the flag `--json` and the address flags that each verb with a server has. With the flag, the verb calls `ListWorlds` through `crates/mu-cli/src/remote.rs`, sorts by the name, and prints one pretty JSON array with `serde_json`, as `mu layout block-list --json` does in `crates/mu-cli/src/layout_verb.rs`. The value of `state` is the word of `mu_core::WorldState::name`: `connecting`, `connected`, `reconnecting` or `disconnected`. `crates/mu-server/src/convert.rs` gets the inverse of its function `state`, which turns the state of the API into a `WorldState`, and the verb uses it. So `mu-cli` holds no list of words of its own. An error of the call goes to stderr through `crate::fail`, with the status 1.
 
 The call `ListWorlds` has its span on both sides, so the verb adds no span and no metric.
 
 ### D13: Lua
 
-The store asks `Journal::world_id` for the name before it builds the Lua state of a world, and gives the id to the function of `crates/mu-core/src/lua.rs` that builds `mu.world`. The verbs `mu world input` and `mu world match` have no journal and give `Ulid::nil()`, whose text is 26 zeros. D6 covers a restore.
+`load_scripts` of `crates/mu-server/src/store.rs` takes the cell of the world, and gives it to the function of `crates/mu-core/src/lua.rs` that builds the Lua state. That function sets `mu.world.id` from the cell. Before each call into a script, the hook compares the id of the cell with the one that it wrote last, and writes the key again if they differ. The key stays a plain value of the table, so the table holds exactly six keys.
+
+Each caller has the cell before it loads a script: `Host::serve` for the configured worlds and the fake worlds (D4), and the store for a later load (D3). The verbs `mu world input` and `mu world match` have no journal. They give a cell with `Ulid::nil()`, whose text is 26 zeros.
 
 ### D14: The telemetry
 
-Each place that writes the field `mu.world` writes `mu.world.name`. Each such place of the server also writes `mu.world.id` from `Portal::world_id`, or from the cell of the session (D3). `mark_world` of `crates/mu-server/src/service.rs` writes the id only for a listed world. `crates/mu-client/src/telemetry.rs` writes `mu.world.name` and no id. The names follow the OpenTelemetry form `<object>.<property>`, as `host.name` and `host.id` do.
+Each place that writes the field `mu.world` writes `mu.world.name`. Each such place of the server also writes `mu.world.id` from `WorldIds::get`, or from the cell of the session (D3). `mark_world` of `crates/mu-server/src/service.rs` writes the id only for a listed world. `crates/mu-client/src/telemetry.rs` writes `mu.world.name` and no id. The session records the gauge `mu.world.state` with the id of its cell, and it keeps the id that it recorded last. When the portal tells it that the id changed (D6), it records 0 for its state under the old id and 1 under the new id. The names follow the OpenTelemetry form `<object>.<property>`, as `host.name` and `host.id` do.
 
 The change adds no entry point, no exit point and no seam. `Journal::world_id` is a method of a seam that exists. It runs inside the span of the load or of the call that asks it, and a failure is counted where its caller fails. So it gets no span and no metric of its own.
 
@@ -170,10 +188,12 @@ The architecture model stays as it is, because the target architecture has no pl
 
 - [The migration loses a record] → The copy comes first, the SQL and the hook run in one transaction, and the tests of task group 4 compare each record and each position.
 - [The presence opens before the ids exist] → D4, with the test `a_current_world_with_no_event`.
+- [A script keeps the id from before a restore] → The Lua state reads the cell of the world at each call (D13), with the tests `the_key_id_follows_the_cell` and `the_id_of_the_world_after_a_restore`.
 - [`VACUUM INTO` into a file that exists and is empty] → The SQLite documentation states the rule. Task 4.1 reads it before the code depends on it. If the rule differs, the copy goes to a temporary name in the same directory and is renamed with no replace.
 - [A script or a dashboard of the person reads an old key] → The owner accepted both on 2026-12-27. The change note says them.
 - [The count of the series of a metric] → `mu.world.id` has one value for each value of `mu.world.name`, so the count stays, except after a rename, where the name changes and the id stays.
 - [A server with a full disk does not start] → The error names the world. Before, the same server started and each world stopped at its first event.
+- [A stop of the server in the middle of the copy] → The copy is written as `<copy>.part` and renamed at the end (D7), and the next start removes a part that stayed.
 - [Issue #749 changes the client core at the same time] → This change edits `edge.rs` and `state.rs` of `mu-model` and adds one requirement to the spec `client-model`. The change of #749 edits `commands.rs`, `tab_commands.rs`, `texts.rs` and three other requirements. Task 1.1 takes the new `main` and reads the open pull requests before the work starts.
 
 ## Migration Plan
@@ -187,21 +207,23 @@ The journal needs no migration. The first start writes one row into `worlds` for
 | Requirement | Decision |
 |---|---|
 | A world has an id from the system | D1, D3, D5 |
-| Each answer of the API that names a world gives its id | D2, D3, D9, D10 |
+| The API gives the id of a world beside its name | D2, D3, D9, D10 |
 | mu world list prints the id on request | D12 |
+| mu world list with no flag prints no id | D12 |
 | Each world of the journal has an id | D1, D2 |
+| Each event of the file is chained by a hash | D2 |
 | A journal in memory gives ids | D1 |
 | The server lists a world only with an id | D3, D4 |
 | A restore gives each world the id of the backup | D6 |
 | The presence file names a world by its id | D8, D9 |
 | The server moves a presence file of the format 1 | D4, D8 |
 | The server copies a presence file before it moves it | D7 |
-| The positions belong to one journal | D6, D9 |
+| A value with an id that the journal does not hold goes | D5, D6, D9 |
 | A renamed world keeps its positions | D9 |
 | A rename refuses a name that the journal knows | D5 |
-| The key id of mu.world holds the id of the world | D6, D13 |
+| The key id of mu.world holds the id of the world | D3, D6, D13 |
 | A script knows its world and the origin of a line | D13 |
-| The telemetry of the server names a world by its id too | D3, D14 |
+| The telemetry of the server names a world by its id too | D3, D6, D14 |
 | A span for each API call | D14 |
 | A span for each command of a world | D14 |
 | A span for each connection of a world | D14 |
@@ -222,22 +244,27 @@ The journal needs no migration. The first start writes one row into `worlds` for
 - The id: the crate `ulid` through `mu_core::Ulid`, as `crates/mu-core/src/journal/file.rs` makes the key of a world today.
 - The two new methods of `Journal`: the trait in `crates/mu-core/src/journal.rs`, with its contract tests in `crates/mu-core/src/journal/contract.rs`.
 - The migration with a hook: `M::up_with_hook` of `rusqlite_migration`, as `crates/mu-core/src/journal/migrate.rs` uses it.
-- The copy and the open of a private file: `crates/mu-identity/src/private_file.rs`.
+- The open of a private file: `crates/mu-identity/src/private_file.rs`.
+- The copy before a migration: the name `.format-<n>` and the steps part, sync and rename of `crates/mu-core/src/journal/migrate.rs`. Both callers share them through `crates/mu-config/src/format_copy.rs` (new).
+- The registry of the ids: `crates/mu-core/src/world_ids.rs` (new). It follows the registry of the worlds in `crates/mu-core/src/portal.rs`, which shares one entry between the portal and a session.
 - The list of the presence file: `crates/mu-server/src/presence/store.rs`.
 - The file of the format 1 for the tests: `crates/mu-server/tests/data/presence-format-1.db`.
 - The JSON output of a verb: `crates/mu-cli/src/layout_verb.rs`.
 - The call of a verb to the server: `crates/mu-cli/src/remote.rs`.
-- The load of the scripts again: `apply_scripts` and `with_hooks` of `crates/mu-server/src/store.rs`.
-- The conversion to the API: `crates/mu-server/src/convert.rs`.
+- The load of the scripts: `load_scripts` of `crates/mu-server/src/store.rs`, which takes one more argument. No second load path is added.
+- The word of a state: `WorldState::name` of `crates/mu-core/src/session.rs`.
+- The conversion to the API, and the inverse for the state of a world: `crates/mu-server/src/convert.rs`.
 
-The change adds no file of code. Each new function goes into the file of its type.
+The change adds two files of code, which the list above marks. Each other new function goes into the file of its type.
 
 ## Invariants
 
 - I1: Two calls of `world_id` with one name give one id, also across a close and an open of a journal file. Enforced: `crates/mu-core/src/journal/file.rs`. Test: `the_same_name_gives_the_same_id` of `crates/mu-core/src/journal/contract.rs`.
 - I2: The first event of a world stores the id that `world_id` gave. Enforced: `crates/mu-core/src/journal/file.rs`. Test: `the_first_event_stores_the_id_of_the_load` of `crates/mu-core/src/journal/contract.rs`.
-- I3: A listed world has an id. Enforced: `crates/mu-core/src/portal.rs`. Test: `a_journal_that_fails_at_an_add` of `crates/mu-core/tests/portal.rs`.
+- I3: A listed world has an id. Enforced: `crates/mu-core/src/portal.rs`. Test: `one_world_of_two_with_no_id` of `crates/mu-core/tests/portal.rs`.
 - I4: The move of a presence file keeps each record. Enforced: `crates/mu-server/src/presence/store.rs`. Test: `a_name_that_the_journal_does_not_hold` of `crates/mu-server/tests/presence.rs`.
+- I10: The path of a copy never holds a part of a file. Enforced: `crates/mu-identity/src/private_file.rs`. Test: `a_part_of_a_stopped_run_is_replaced` of `crates/mu-identity/src/private_file.rs`.
+- I11: A script reads the id of the cell of its world at each call. Enforced: `crates/mu-core/src/lua.rs`. Test: `the_id_of_the_world_after_a_restore` of `crates/mu-cli/tests/journal_backup.rs`.
 - I5: No migration of a private file runs before its copy exists. Enforced: `crates/mu-identity/src/private_file.rs`. Test: `a_path_that_the_server_cannot_write` of `crates/mu-server/tests/presence.rs`.
 - I6: A presence file of the format 2 holds no name of a world. Enforced: `crates/mu-server/src/presence/store.rs`. Test: `the_rows_of_a_report` of `crates/mu-server/tests/presence.rs`.
 - I7: A rename writes no row of the presence file. Enforced: `crates/mu-server/src/presence.rs`. Test: `the_file_at_a_rename` of `crates/mu-server/tests/presence.rs`.
@@ -246,9 +273,10 @@ The change adds no file of code. Each new function goes into the file of its typ
 
 ## Not covered
 
-- A journal that cannot store an id directly after a restore. The restore wrote the whole file a moment before, so the case needs a disk that fails between two writes. The world then keeps its old id in memory until the next start, and the log holds one error.
+- A journal that cannot store an id directly after a restore. The restore wrote the whole file a moment before, so the case needs a disk that fails between two writes. The cell of the world then keeps its old id until the next start, and the log holds one error.
 - A presence file of the format 1 that an old build writes again after the copy exists. The copy then holds the older rows, and the server keeps it. A downgrade is not supported.
 - A person who edits `<journal>.presence.format-1`. mu never reads the copy after it is made.
+- The ids of `live_worlds` in the answer of a refused stop or restart. The field holds names for a text that a person reads. Issue #924 can add ids if a client needs them.
 - A client that holds an id from before a restore and sends it. No request takes an id in this change. Issue #924 lists the case.
 - The id in the spans of a client. A client sends the name until #924.
 - The text of the error of `mu world list --json` with no server. The test reads the status and that stderr holds one line.

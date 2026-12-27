@@ -60,26 +60,8 @@ Before the server moves a presence file of the format `<n>` to a later format, i
 - **WHEN** the server starts
 - **THEN** no file `<journal>.presence.format-2` and no file `<journal>.presence.format-1` exists
 
-## MODIFIED Requirements
-
-### Requirement: The positions belong to one journal
-WHEN the id of the journal differs from the id in the presence file, the server SHALL drop each position and keep the records. WHEN the server starts, it SHALL drop each position past the last event of the journal, before a world records a new event. WHEN the server reads the presence file, and after a restore, it SHALL drop the current world of each record and each position whose id the journal does not hold, and it SHALL keep each record.
-
-#### Scenario: A restore of a backup
-- **GIVEN** a server with an empty journal, an attached client `desk`, and a reader of `WatchPresence`
-- **WHEN** a restore gives the journal another id and 60 events
-- **THEN** the reader gets the new id with the record of `desk` and no position
-- **AND** a report of `desk` with the new id and the position 10 raises the position of the person
-
-#### Scenario: Another journal at the same path
-- **GIVEN** the person has the position 10 for the stream `main` of `alpha/aria`, the record of `desk` exists, and the server stopped
-- **WHEN** the server starts with a journal of another id at the same path
-- **THEN** the person has no position, and the record of `desk` exists
-
-#### Scenario: An old copy of the journal file
-- **GIVEN** the person has the positions 60 for the stream `main`, 61 for `chat` and 100 for `pages` of `alpha/aria`, and the server stopped
-- **WHEN** the server starts with a copy of the same journal whose last event has the number 60, and `alpha/aria` connects
-- **THEN** the person has the position 60 for `main`, and none for `chat` and `pages`
+### Requirement: A value with an id that the journal does not hold goes
+WHEN the server reads the presence file, and after a restore, it SHALL drop the current world of each record and each position whose id the journal does not hold. It SHALL keep each record. An answer SHALL hold no current world and no position for an id that the journal does not hold.
 
 #### Scenario: A current world that another journal does not hold
 - **GIVEN** the record of `desk` holds the current world `alpha/aria`, and the server stopped
@@ -91,6 +73,18 @@ WHEN the id of the journal differs from the id in the presence file, the server 
 - **GIVEN** a server that waits for a restore, with the world `alpha/aria`, and the attached client `desk` reported the current world `alpha/aria`
 - **WHEN** the user restores a backup that holds `alpha/aria` with another id
 - **THEN** the record of `desk` has no current world, until `desk` reports again
+
+#### Scenario: Two clients of a device after a restore
+- **GIVEN** a server that waits for a restore, with the world `alpha/aria`, and two attached clients of `desk` that each reported the current world `alpha/aria`
+- **WHEN** the user restores a backup that holds `alpha/aria` with another id, and one of the two clients leaves
+- **THEN** the record of `desk` has no current world
+
+#### Scenario: A rename that takes the name of a removed world
+- **GIVEN** the client `desk` left with the current world `alpha/bryn`, which recorded no event, and the user removed `alpha/bryn`
+- **WHEN** the user renames `alpha/aria` to `alpha/bryn`
+- **THEN** the record of `desk` holds an empty `current_world` and an empty `current_world_id`
+
+## MODIFIED Requirements
 
 ### Requirement: A renamed world keeps its positions
 WHEN a world gets a new name, the server SHALL give its positions under the new name. Each record whose current world is that world SHALL give the new name too, also for a client that is attached. The rename SHALL change no row of the presence file. A refused rename SHALL change nothing. WHEN a world is removed, the server SHALL keep its positions.

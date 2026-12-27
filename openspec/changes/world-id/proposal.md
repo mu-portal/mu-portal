@@ -12,7 +12,7 @@ Issue #905 tracks the work. It is the third of the five changes of issue #883, a
 - When the server loads a world from the configuration, the world gets its id. It no longer waits for its first event. A journal in memory gives ids too, and loses them at a restart.
 - The presence file moves to the format 2, which names a world by its id. The move is a migration through `rusqlite_migration`. The server first copies the file to `<journal>.presence.format-1`. Each presence record stays.
 - A value of the presence file that names an id that the journal does not hold goes, and its record stays. This holds in the migration, after a restore and with another journal at the same path.
-- Each answer of the API that names a world gives the id beside the name. No request changes.
+- Seven messages of the API that name a world give the id beside the name: `World`, `WorldChange`, `Event`, `Device`, `PresenceRecord`, `ReadPosition` and `StoredEvent`. No request changes.
 - `WorldInfo` of the client model interface gets the field `id`.
 - `mu world list` gets the flag `--json`. With it, the verb asks the running server and prints the name, the id and the state of each world.
 - **BREAKING**: the Lua key `mu.world.id` gives the id of the world. Before, it gave the name. `mu.world.name` gives the name.
@@ -29,6 +29,7 @@ Issue #905 tracks the work. It is the third of the five changes of issue #883, a
 - A change of the journal format. The columns `worlds.key` and `events.world_key` keep their names.
 - The secret item of a world. Its key stays the name, and a rename moves the item as before.
 - A command that takes an id. A person types a name.
+- The ids of `live_worlds` in the answer of a refused stop or restart. The field holds names for a text that a person reads.
 - The titles of the scenarios that say "world key" or "old key". OpenSpec cannot rename a scenario in a delta.
 - The spec `journal-backup`. It names the key `world_key` of a backup line, which stays.
 
@@ -45,7 +46,7 @@ Issue #905 tracks the work. It is the third of the five changes of issue #883, a
 - `mu world input` and `mu world match` run a script with no server, so they know no id. There, `mu.world.id` holds `00000000000000000000000000`.
 - If the journal cannot store the id of a world at the start, the server does not start, and its error names the world. Before, such a server started, and each world stopped at its first event. If the journal fails at a later add, the server does not list the world.
 - If `<journal>.presence.format-1` is a thing that is not a presence file of the format 1, the server does not move the presence file. It logs one warning and keeps the presence of the run in memory.
-- After a restore, each client reads the list of the worlds again, and each script loads again, so both read the new ids.
+- After a restore, each client reads the list of the worlds again, and each script reads the new id from its next line on. No script loads again.
 - A dashboard or a query that reads the field `mu.world` gets nothing. The fields are `mu.world.name` and `mu.world.id`.
 - A span of a client has `mu.world.name` and no `mu.world.id`, because a client sends the name until #924.
 - A client of an older build works with a server of the new build, and the other way too. Each new field of the API has a new number, and no old field changes.
@@ -81,18 +82,18 @@ None.
 
 ### Modified Capabilities
 
-- `ids-and-names`: new requirements for the id of a world, for the id in each answer of the API, and for `mu world list --json`.
-- `event-journal`: the requirement "Each world of the file has a world key" gets the name "Each world of the journal has an id", and a world gets its id at its load. New requirements cover the journal in memory, a journal that cannot store an id, and the ids after a restore.
-- `device-presence`: new requirements for the format 2 of the presence file, for its migration and for its copy. The requirement "The positions belong to one journal" gets the rule for an id that the journal does not hold. The requirement "A renamed world keeps its positions" says that a rename changes no row of the file.
+- `ids-and-names`: new requirements for the id of a world, for the id in seven messages of the API, and for `mu world list --json`.
+- `event-journal`: the requirement "Each world of the file has a world key" gets the name "Each world of the journal has an id", and a world gets its id at its load. The requirement "Each event of the file is chained by a hash" says "the id of the world" where it said "world key", with no change of a hash. New requirements cover the journal in memory, a journal that cannot store an id, and the ids after a restore.
+- `device-presence`: new requirements for the format 2 of the presence file, for its migration and for its copy. A new requirement states the rule for an id that the journal does not hold. The requirement "A renamed world keeps its positions" says that a rename changes no row of the file.
 - `world-rename`: the requirement "A rename refuses a name that the journal knows" gets the case of a removed world with no event.
 - `lua-scripts`: the requirement "A script knows its world and the origin of a line" states that `id` holds the id. A new requirement states the form of the id, the id after a restore, and the id with no server.
-- `telemetry`: each requirement that names the field `mu.world` names `mu.world.name`. A new requirement states the field `mu.world.id`.
+- `telemetry`: each requirement that names the field `mu.world` names `mu.world.name`. A new requirement states the field `mu.world.id`, and the gauge of the state after a restore.
 - `client-connection`: the requirement for the span of a client names `mu.world.name`.
 - `client-model`: a new requirement states the field `id` of a world in the snapshot.
 
 ## Impact
 
-- Code: `mu-core` (the trait `Journal`, the journal file, the journal in memory, the session, Lua), `mu-server` (the start, the presence, the handlers, the conversion to the API, the telemetry fields), `mu-identity` (`private_file`, for the copy and for a list of migrations with a hook), `mu-proto`, `mu-model` (`edge.rs`, `state.rs`), `mu-client` (the field of its spans), `mu-cli` (`world.rs`), and `mu-fake-server`.
+- Code: `mu-core` (the trait `Journal`, the journal file, the journal in memory, the new registry of the ids, the session, Lua), `mu-server` (the start, the store, the presence, the handlers, the conversion to the API, the telemetry fields), `mu-identity` (`private_file`, for the copy and for a list of migrations with a hook), `mu-config` (the shared steps of a copy), `mu-proto`, `mu-model` (`edge.rs`, `state.rs`), `mu-client` (the field of its spans), `mu-cli` (`world.rs`), and `mu-fake-server`.
 - API: `crates/mu-proto/proto/mu/v1/portal.proto`. Six messages get a new field with a new number. `StoredEvent.world_key` gets the name `world_id`, with the same number and the same type.
 - Architecture model: none. The target architecture has no planned part for the id of a world.
 - Client model interface: `crates/mu-model/src/edge.rs`. The terminal client and the later Mac app read it.

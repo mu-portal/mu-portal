@@ -3,7 +3,7 @@
 ## ADDED Requirements
 
 ### Requirement: The telemetry of the server names a world by its id too
-Each span and each metric of the server that carries `mu.world.name` for a listed world SHALL carry `mu.world.id`, the id of that world as text of 26 characters. No span and no metric SHALL carry the field `mu.world`.
+Each span and each metric of the server that carries `mu.world.name` for a listed world SHALL carry `mu.world.id`, the id of that world as text of 26 characters. No span and no metric SHALL carry the field `mu.world`. WHEN a restore gives a world another id, the gauge `mu.world.state` SHALL give 0 for the state of the world under the old id, and 1 under the new id.
 
 #### Scenario: The id on the span of a send
 - **GIVEN** a collector, and a server with the fake world `alpha/aria`
@@ -19,6 +19,11 @@ Each span and each metric of the server that carries `mu.world.name` for a liste
 - **GIVEN** a collector, and a server with the fake world `alpha/aria`
 - **WHEN** a client sends `one` and `two` to `alpha/aria`
 - **THEN** the last export of `mu.journal.events` for `mu.event.kind` `input` has `mu.world.name` equal to `alpha/aria` and `mu.world.id` equal to the id of `alpha/aria`
+
+#### Scenario: The gauge after a restore
+- **GIVEN** a collector, and a server that waits for a restore, with the disconnected world `alpha/aria`, which has the id `<old>`
+- **WHEN** the user restores a backup that holds `alpha/aria` with the `world_key` `<key>`
+- **THEN** the last export of `mu.world.state` has the value 0 for `disconnected` with `mu.world.id` `<old>`, and the value 1 for `disconnected` with `mu.world.id` `<key>`
 
 #### Scenario: A call for an unknown world
 - **GIVEN** a collector, and a server with no world `zeta/zed`

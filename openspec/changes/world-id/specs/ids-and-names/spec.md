@@ -30,8 +30,8 @@ The server SHALL give an id to each world that it loads. The id SHALL be a ULID,
 - **WHEN** the user removes `alpha/bryn`, adds a world with the name `alpha/bryn`, and a client calls `ListWorlds`
 - **THEN** `alpha/bryn` has the id `<id>`, and a read of its events gives the event
 
-### Requirement: Each answer of the API that names a world gives its id
-Each message of the API that the server sends and that names a loaded world SHALL hold the id of that world beside its name. `World` SHALL hold it in the field `id`. `WorldChange`, `Event`, `ReadPosition` and `StoredEvent` SHALL hold it in the field `world_id`. `Device` and `PresenceRecord` SHALL hold the id of the current world in the field `current_world_id`. The id SHALL be the text of 26 characters, except in `StoredEvent`, which SHALL hold the 16 bytes. No request SHALL take an id.
+### Requirement: The API gives the id of a world beside its name
+Seven messages of the API SHALL hold the id of the world that they name, beside its name. `World` SHALL hold it in the field `id`. `WorldChange`, `Event`, `ReadPosition` and `StoredEvent` SHALL hold it in the field `world_id`. `Device` and `PresenceRecord` SHALL hold the id of the current world in the field `current_world_id`. The id SHALL be the text of 26 characters, except in `StoredEvent`, which SHALL hold the 16 bytes. No other message and no request SHALL hold an id of a world.
 
 #### Scenario: The id of an event
 - **GIVEN** a server with the fake world `alpha/aria`, and a client that reads the events
@@ -60,7 +60,7 @@ Each message of the API that the server sends and that names a loaded world SHAL
 - **THEN** the `world_key` of the event line is the field `id` of `alpha/aria` in `ListWorlds`
 
 ### Requirement: mu world list prints the id on request
-WHERE the user gives `--json`, `mu world list` SHALL ask the running server and print one JSON array on stdout, in the order of the names. Each entry SHALL hold exactly the keys `name`, `id` and `state`. IF no server answers, THEN the verb SHALL print one error on stderr, print nothing on stdout, and end with the exit status 1. With no `--json`, the verb SHALL print one name on each line and no id, and it SHALL need no server.
+WHERE the user gives `--json`, `mu world list` SHALL ask the running server and print one JSON array on stdout, in the order of the names. Each entry SHALL hold exactly the keys `name`, `id` and `state`. The value of `state` SHALL be `connecting`, `connected`, `reconnecting` or `disconnected`. IF no server answers, THEN the verb SHALL print one error on stderr, print nothing on stdout, and end with the exit status 1.
 
 #### Scenario: The list as JSON
 - **GIVEN** a server with the fake worlds `beta/bryn` and `alpha/aria`, both disconnected
@@ -68,10 +68,18 @@ WHERE the user gives `--json`, `mu world list` SHALL ask the running server and 
 - **THEN** stdout parses as a JSON array of two entries, the first with the `name` `alpha/aria` and the second with `beta/bryn`
 - **AND** each entry has the three keys `name`, `id` and `state`, its `id` has 26 characters, and its `state` is `disconnected`
 
+#### Scenario: The state of a connected world
+- **GIVEN** a server with the fake world `alpha/aria`, which is connected
+- **WHEN** the user runs `mu world list --json`
+- **THEN** the entry of `alpha/aria` has the `state` `connected`
+
 #### Scenario: No server
 - **GIVEN** no server serves the address of the verb
 - **WHEN** the user runs `mu world list --json`
 - **THEN** stdout is empty, stderr holds one line, and the exit status is 1
+
+### Requirement: mu world list with no flag prints no id
+With no `--json`, `mu world list` SHALL print one name on each line and no id, and it SHALL need no server.
 
 #### Scenario: The list with no flag
 - **GIVEN** a configuration directory with the world `alpha/aria`, and no server
