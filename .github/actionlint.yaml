@@ -1,7 +1,10 @@
-# The macOS machine of the project. A label that is in no list is a mistake.
+# The macOS machine of the project, and each runner label of GitHub that the actionlint release of
+# mise.toml does not know yet. A label that is in no list is a mistake.
 self-hosted-runner:
   labels:
     - seattle-macos
+    # actionlint 1.7.12 has no Ubuntu 26.04. Remove this line when a release of actionlint has it.
+    - ubuntu-26.04
 
 # dist generates release.yml, so nobody corrects it by hand. actionlint does not know the form `$/`
 # that dist writes for a path. Each other workflow gets every check.
