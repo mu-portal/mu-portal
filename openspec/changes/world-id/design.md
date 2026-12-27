@@ -53,6 +53,7 @@ The Rust code says `world_id` where it says `world_key`: `StoredEvent.world_id`,
 
 - `WorldIds::cell(&WorldName) -> Result<Arc<IdCell>, JournalError>` gives the cell of the name. For a new name it asks `Journal::world_id` first.
 - `WorldIds::get(&WorldName) -> Option<Ulid>` reads a cell, with no call of the journal. The handlers of the API and the spans read the id there, so no handler takes the lock of the journal for an id.
+- `WorldIds::held(&WorldName) -> Option<Ulid>` gives the id also for a world that left the list, because the journal keeps the id of each name that it knows. A name with a cell asks the journal nothing. A name with no cell reads `Journal::worlds` one time, and the registry keeps that read until a world leaves the list or a restore ends. So a stream of events of a removed world does not take the lock of the journal for each event.
 - `WorldIds::refresh` asks `Journal::world_id` for each cell again and gives the names whose id changed (D6).
 - A retire of a world removes its cell. A rename retires the old name and adds the new one, and the journal gives the new name the same id (D5).
 
@@ -82,7 +83,7 @@ After a rename, the registry asks `world_id` for the new name and gets the id of
 
 A restore replaces the table `worlds` with the worlds of the backup. After `backup::restore`, the handler `restore_journal` runs these steps before it releases the portal:
 
-1. `Portal::refresh_ids` calls `WorldIds::refresh`. For each world whose id changed, it tells the session of the world. The session then records the gauge `mu.world.state` again: 0 for its state under the old id, and 1 under the new id (D14). Then the portal counts one change of the list, so each stream of `WatchConfig` tells its client to read the list again.
+1. `Portal::refresh_ids` calls `WorldIds::refresh`. For each world whose id changed, it tells the session of the world. The session then records the gauge `mu.world.state` again: 0 for its state under the old id, and 1 under the new id (D14). Then the portal counts one change of the list, so each stream of `WatchConfig` tells its client to read the list again. It counts the change also when no id changed and when no world is loaded: the backup can hold other worlds than the journal before.
 2. `Presence::follow` reads `Journal::worlds` and drops each value with an id that the journal does not hold (D9).
 
 No script loads again. The Lua state of a world reads its id from the cell of the world (D13), so a script reads the new id from its next line on. This also holds for a fake world and for a world with a script that did not load. The notes of the first load stay as they are, and no note is recorded two times.
@@ -154,7 +155,7 @@ What #906 changes next: the columns `kind` and `key` of `records` and of `positi
 
 No other message changes. The field `live_worlds` of `StopServerResponse` and of `RestartServerResponse` keeps its names only: it is the text of a refusal, and no client keeps state by it.
 
-Each new field is a `string` with the 26 characters, and it is empty for no world. `StoredEvent.world_id` keeps its 16 bytes. The functions of `crates/mu-server/src/convert.rs` take the id as an argument, and their callers read it with `WorldIds::get`. A test of `crates/mu-proto/src/lib.rs` holds the number of the renamed field, as the test `the_renamed_fields_keep_their_numbers` does for the fields of the change before.
+Each new field is a `string` with the 26 characters, and it is empty for no world. `StoredEvent.world_id` keeps its 16 bytes. The functions of `crates/mu-server/src/convert.rs` take the id as an argument, and their callers read it with `WorldIds::get`. Two messages can name a world that left the list: the `WorldChange` of a removal and an `Event` that the journal keeps. Their callers read the id with `WorldIds::held` (D3). A test of `crates/mu-proto/src/lib.rs` holds the number of the renamed field, as the test `the_renamed_fields_keep_their_numbers` does for the fields of the change before.
 
 ### D11: The client model interface
 
@@ -168,13 +169,13 @@ The call `ListWorlds` has its span on both sides, so the verb adds no span and n
 
 ### D13: Lua
 
-`load_scripts` of `crates/mu-server/src/store.rs` takes the cell of the world, and gives it to the function of `crates/mu-core/src/lua.rs` that builds the Lua state. That function sets `mu.world.id` from the cell. Before each call into a script, the hook compares the id of the cell with the one that it wrote last, and writes the key again if they differ. The key stays a plain value of the table, so the table holds exactly six keys.
+`load_scripts` of `crates/mu-server/src/store.rs` takes the cell of the world, and gives it to the function of `crates/mu-core/src/lua.rs` that builds the Lua state. That function sets `mu.world.id` from the cell. Before each call into a script, the hook compares the id of the cell with the one that it wrote last, and writes the key again if they differ. The key stays a plain value of the table, so the table holds exactly six keys. A script can freeze `mu.world` with `table.freeze`. The hook then makes the table writable for the one write and freezes it again. If a write fails, the hook keeps the id that it wrote last, so the next call writes again.
 
 Each caller has the cell before it loads a script: `Host::serve` for the configured worlds and the fake worlds (D4), and the store for a later load (D3). The verbs `mu world input` and `mu world match` have no journal. They give a cell with `Ulid::nil()`, whose text is 26 zeros.
 
 ### D14: The telemetry
 
-Each place that writes the field `mu.world` writes `mu.world.name`. Each such place of the server also writes `mu.world.id` from `WorldIds::get`, or from the cell of the session (D3). `mark_world` of `crates/mu-server/src/service.rs` writes the id only for a listed world. `crates/mu-client/src/telemetry.rs` writes `mu.world.name` and no id. The session records the gauge `mu.world.state` with the id of its cell, and it keeps the id that it recorded last. When the portal tells it that the id changed (D6), it records 0 for its state under the old id and 1 under the new id. The names follow the OpenTelemetry form `<object>.<property>`, as `host.name` and `host.id` do.
+Each place that writes the field `mu.world` writes `mu.world.name`. Each such place of the server also writes `mu.world.id` from `WorldIds::get`, or from the cell of the session (D3). `mark_world` of `crates/mu-server/src/service.rs` writes the id only for a listed world. The handler `add_world` marks its span a second time after the add, because a new world has its id only then. `crates/mu-client/src/telemetry.rs` writes `mu.world.name` and no id. The session records the gauge `mu.world.state` with the id of its cell, and it keeps the id that it recorded last. When the portal tells it that the id changed (D6), it records 0 for its state under the old id and 1 under the new id. The names follow the OpenTelemetry form `<object>.<property>`, as `host.name` and `host.id` do.
 
 The change adds no entry point, no exit point and no seam. `Journal::world_id` is a method of a seam that exists. It runs inside the span of the load or of the call that asks it, and a failure is counted where its caller fails. So it gets no span and no metric of its own.
 
@@ -208,6 +209,7 @@ The journal needs no migration. The first start writes one row into `worlds` for
 |---|---|
 | A world has an id from the system | D1, D3, D5 |
 | The API gives the id of a world beside its name | D2, D3, D9, D10 |
+| A message keeps the id of a world that left the list | D3, D10 |
 | mu world list prints the id on request | D12 |
 | mu world list with no flag prints no id | D12 |
 | Each world of the journal has an id | D1, D2 |

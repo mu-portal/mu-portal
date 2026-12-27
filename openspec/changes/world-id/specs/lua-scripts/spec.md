@@ -3,7 +3,7 @@
 ## ADDED Requirements
 
 ### Requirement: The key id of mu.world holds the id of the world
-WHILE the server runs a script, the key `id` of `mu.world` SHALL hold the id of the world of the script, as text of 26 upper-case characters. WHEN a restore gives the world another id, the script SHALL read the new id from its next line on. WHERE a verb runs the script with no server, `id` SHALL hold `00000000000000000000000000`.
+WHILE the server runs a script, the key `id` of `mu.world` SHALL hold the id of the world of the script, as text of 26 upper-case characters. WHEN a restore gives the world another id, the script SHALL read the new id from its next line on. A script that froze `mu.world` SHALL read the new id too, and the table SHALL stay frozen. WHERE a verb runs the script with no server, `id` SHALL hold `00000000000000000000000000`.
 
 #### Scenario: The id of the world in a script of the server
 - **GIVEN** a connected world `alpha/aria` with a handler that sends the value of `mu.world.id` for the game line `go`
@@ -14,6 +14,11 @@ WHILE the server runs a script, the key `id` of `mu.world` SHALL hold the id of 
 - **GIVEN** a server that waits for a restore, with the world `alpha/aria` and a handler that sends the value of `mu.world.id` for the game line `go`
 - **WHEN** the user restores a backup that holds `alpha/aria` with the `world_key` `<key>`, the world connects, and the game sends the line `go`
 - **THEN** the game gets the line `<key>`
+
+#### Scenario: A frozen table follows the cell
+- **GIVEN** a script that calls `table.freeze(mu.world)`, with a handler that gives the value of `mu.world.id` and whether `mu.world` is frozen for each typed line
+- **WHEN** the world gets another id, and the user types a line
+- **THEN** the handler gives the new id, and the table is frozen
 
 #### Scenario: A verb with no server
 - **GIVEN** a script returns `mu.world.id`, and no server runs
