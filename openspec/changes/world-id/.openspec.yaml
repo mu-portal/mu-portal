@@ -1,0 +1,19 @@
+schema: spec-driven-reviewed
+created: 2026-12-27
+goal: The key of the journal is the id of a world. Its form stays, so the
+  journal needs no migration and no hash changes. A world gets its id when the
+  server first loads it from the configuration, and not at its first event. The
+  presence file names a world by its id. That is a change of stored data, so it
+  ships a migration with `rusqlite_migration`, a copy of the file first, and a
+  test that opens a file of format 1. Each presence record stays. The API gives
+  the id of each world, and the client model interface holds it. A
+  configuration file keeps the name. At the load, the server finds the id for
+  the name. `mu world rename` changes the name in the journal and in each
+  configuration file that holds it. No other stored record changes. A person
+  sees the id only on request - in `--json` output and in the backup file. No
+  command takes an id (issue 905, its ask. On 2026-12-27 the owner also chose
+  that `mu world list --json` asks the server, that `mu.world.id` gives the id,
+  that the telemetry gets `mu.world.name` and `mu.world.id`, that a world which
+  is removed and added again keeps its id, that a value with an id which the
+  journal does not hold goes while its record stays, and that the requests by
+  id are issue 924).
