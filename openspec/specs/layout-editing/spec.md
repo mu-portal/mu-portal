@@ -39,7 +39,7 @@ The command `/block-place <sentence>` SHALL take one placement sentence that is 
 - **AND** the layout does not change
 
 ### Requirement: The block commands hide and resize a block
-`/block-hide <id>` SHALL take the block off the screen, and the other blocks SHALL take its room. It SHALL refuse the last editor of the layout with a notice. If the hidden editor had the input focus, the first editor of the plan SHALL get it. `/block-size <id> <size>` SHALL set the size on the line of the block, and a size of `fill` SHALL remove it. For the block of the first line, it SHALL change nothing, and SHALL show a notice that names the blocks beside it that take a size.
+`/block-hide <block>` SHALL take the block off the screen, and the other blocks SHALL take its room. It SHALL refuse the last editor of the layout with a notice. If the hidden editor had the input focus, the first editor of the plan SHALL get it. `/block-size <block> <size>` SHALL set the size on the line of the block, and a size of `fill` SHALL remove it. For the block of the first line, it SHALL change nothing, and SHALL show a notice that names the blocks beside it that take a size.
 
 #### Scenario: Hide the tabs
 - **GIVEN** the layout `default` is in use
@@ -71,7 +71,7 @@ The command `/block-place <sentence>` SHALL take one placement sentence that is 
 - **AND** the screen shows a warning line that contains `notices`
 
 ### Requirement: The plan commands show and edit the lines
-`/plan-show` SHALL show each line of the plan with its number and the id of its block. `/plan-insert <number> <sentence>` SHALL put a new line at that number, and the lines from there SHALL move down. `/plan-delete <line>` SHALL remove a line. `/plan-edit <line> <sentence>` SHALL replace a line. A line SHALL be named by its number or by the id of its block. If the new plan is bad, the command SHALL change nothing, and SHALL show the reason with the number of the bad line.
+`/plan-show` SHALL show each line of the plan with its number and the name of its block. `/plan-insert <number> <sentence>` SHALL put a new line at that number, and the lines from there SHALL move down. `/plan-delete <line>` SHALL remove a line. `/plan-edit <line> <sentence>` SHALL replace a line. A line SHALL be named by its number or by the name of its block. If the new plan is bad, the command SHALL change nothing, and SHALL show the reason with the number of the bad line.
 
 #### Scenario: List the plan
 - **GIVEN** the layout `default` is in use
@@ -134,7 +134,7 @@ A change from `/block-place`, `/block-hide`, `/block-size`, the mouse or arrange
 - **AND** `/quiet-set` prints `quiet = ["sent"]`
 
 ### Requirement: A key or a click picks the block of a stack
-The entry `pane-next` SHALL show the next block of the stack of `output`, and after the last block the first. It SHALL NOT change a tab. A click on the id of a block in a title row SHALL show that block. A click on the name of a tab in a title row SHALL show that tab.
+The entry `pane-next` SHALL show the next block of the stack of `output`, and after the last block the first. It SHALL NOT change a tab. A click on the name of a block in a title row SHALL show that block. A click on the name of a tab in a title row SHALL show that tab.
 
 #### Scenario: A click on a title
 - **GIVEN** the layout in use holds the lines `output`, `editor below main` and `output as notices with main`
@@ -576,7 +576,7 @@ The mark of the block in slot N, in the order of the screen, SHALL be the first 
 - **THEN** the last row contains `+ add`, and it does not contain `plus`
 
 ### Requirement: The output-set command changes the table of an output
-`/output-set <id> show <patterns>`, `omit <patterns>` and `worlds <value>` SHALL change one field of the table of `<id>`, show the result at once and save it as `/block-place` does. `/output-set <id>` SHALL print the table. `show` with no pattern SHALL give the default, and `omit` with none SHALL empty the list. A change that the layout rules refuse, or an id with no output on the screen and no table, SHALL change nothing and give a warning.
+`/output-set <block> show <patterns>`, `omit <patterns>` and `worlds <value>` SHALL change one field of the table of `<block>`, show the result at once and save it as `/block-place` does. `/output-set <block>` SHALL print the table. `show` with no pattern SHALL give the default, and `omit` with none SHALL empty the list. A change that the layout rules refuse, or a name with no output on the screen and no table, SHALL change nothing and give a warning.
 
 #### Scenario: Name the streams of a new pane
 - **GIVEN** the layout `default` is in use
@@ -749,7 +749,7 @@ The client SHALL send its saves and its choices of a layout to the server one af
 - **THEN** the second save holds both changes
 
 ### Requirement: The output-set command takes a list of worlds
-The value of `/output-set <id> worlds` SHALL be a list of patterns, split by spaces or commas, `all` for the list `["*"]`, or `current`, which removes the field. With no value, the command SHALL change nothing and give a warning that names `worlds`.
+The value of `/output-set <block> worlds` SHALL be a list of patterns, split by spaces or commas, `all` for the list `["*"]`, or `current`, which removes the field. With no value, the command SHALL change nothing and give a warning that names `worlds`.
 
 #### Scenario: A list of worlds
 - **GIVEN** the layout `default` is in use
@@ -774,7 +774,7 @@ The value of `/output-set <id> worlds` SHALL be a list of patterns, split by spa
 - **AND** the layout does not change
 
 ### Requirement: The output-set command sets the group
-`/output-set <id> group <value>` SHALL change the field `group` of the table of `<id>`, show the result at once and save it as `/block-place` does. The value SHALL be `stream`, `player` or `none`, and `none` SHALL remove the field. IF the value is missing or another text, THEN the command SHALL change nothing and give a warning that contains `group`.
+`/output-set <block> group <value>` SHALL change the field `group` of the table of `<block>`, show the result at once and save it as `/block-place` does. The value SHALL be `stream`, `player` or `none`, and `none` SHALL remove the field. IF the value is missing or another text, THEN the command SHALL change nothing and give a warning that contains `group`.
 
 #### Scenario: Set and remove a group
 - **GIVEN** the layout `default` is in use
@@ -1196,7 +1196,7 @@ WHEN arrange mode starts while a drag of a border is on, the client SHALL first 
 - **THEN** arrange mode is off, and the divider is in column 51
 
 ### Requirement: The last row of arrange mode names the state and its keys
-WHILE arrange mode is on, the last row SHALL hold a label, then parts of keys and a word, joined by ` · `. With no pick: `ARRANGE` and the layout name; `mark pick`, add, save as, save, cancel. With a picked block of the screen: its mark and id; move, `mark onto`, name, shows (outputs only), size, hide, drop. With a second block: both blocks; side, stack, drop.
+WHILE arrange mode is on, the last row SHALL hold a label, then parts of keys and a word, joined by ` · `. With no pick: `ARRANGE` and the layout name; `mark pick`, add, save as, save, cancel. With a picked block of the screen: its mark and name; move, `mark onto`, name, shows (outputs only), size, hide, drop. With a second block: both blocks; side, stack, drop.
 
 #### Scenario: The row with no pick
 - **GIVEN** the layout `default` is in use
@@ -1319,7 +1319,7 @@ WHEN the user clicks a part of the last row of arrange mode that names one entry
 - **THEN** arrange mode is still on, no block is picked, and the layout does not change
 
 ### Requirement: The block-rename command renames a block
-WHEN the user runs `/block-rename <id> <name>` for a block on the screen, the client SHALL give the block that name on its line and in each anchor that names it, move its table to the name, keep the order of the lines, and save the layout. It SHALL change no stream, no line rule and no other layout.
+WHEN the user runs `/block-rename <block> <name>` for a block on the screen, the client SHALL give the block that name on its line and in each anchor that names it, move its table to the name, keep the order of the lines, and save the layout. It SHALL change no stream, no line rule and no other layout.
 
 #### Scenario: The anchors follow
 - **GIVEN** the layout in use holds the lines `output`, `output as side right of main` and `editor below side`
@@ -1388,7 +1388,7 @@ A table of the new name that no line places is a leftover. WHEN a block with no 
 - **THEN** `/plan-show` shows `show = ["main", "notices"]` for `game`
 
 ### Requirement: A bad or taken name renames nothing
-IF the new name is not a good block id, or another block on the screen has it, or the layout rules refuse the result, THEN the rename SHALL change nothing and SHALL show the reason. A new name that is the old name, also in another case, SHALL change nothing with no notice.
+IF the new name is not a good block name, or another block on the screen has it, or the layout rules refuse the result, THEN the rename SHALL change nothing and SHALL show the reason. A new name that is the old name, also in another case, SHALL change nothing with no notice.
 
 #### Scenario: A taken name
 - **GIVEN** the layout in use holds the lines `output`, `editor below main` and `output as main-2 right of main`
@@ -1434,7 +1434,7 @@ In arrange mode, with a block of the screen picked, `arrange-rename`, with the d
 - **THEN** the last row holds `main` and the reason, and the text line is still open
 
 ### Requirement: Arrange mode sets what a pane shows
-In arrange mode, with an output picked, `arrange-show`, with the default key `.`, SHALL open a text line that starts with the patterns of its `show`. An accepted text SHALL set `show` as `/output-set <id> show` does, as one step of the undo list. With another block picked, the last row SHALL say that the block shows no streams.
+In arrange mode, with an output picked, `arrange-show`, with the default key `.`, SHALL open a text line that starts with the patterns of its `show`. An accepted text SHALL set `show` as `/output-set <block> show` does, as one step of the undo list. With another block picked, the last row SHALL say that the block shows no streams.
 
 #### Scenario: Point a pane at the channels
 - **GIVEN** the layout `default` is in use, and arrange mode is on

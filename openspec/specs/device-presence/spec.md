@@ -200,7 +200,7 @@ WHEN the id of the journal differs from the id in the presence file, the server 
 - **THEN** the person has the position 60 for `main`, and none for `chat` and `pages`
 
 ### Requirement: A renamed world keeps its positions
-WHEN a world gets a new id, the server SHALL move its positions to the new id. The current world of each record SHALL get the new id too, also of a client that is attached. A refused rename SHALL change nothing. WHEN a world is removed, the server SHALL keep its positions.
+WHEN a world gets a new name, the server SHALL move its positions to the new name. The current world of each record SHALL get the new name too, also of a client that is attached. A refused rename SHALL change nothing. WHEN a world is removed, the server SHALL keep its positions.
 
 #### Scenario: A rename
 - **GIVEN** the person has the position 10 for the stream `main` of `alpha/aria`

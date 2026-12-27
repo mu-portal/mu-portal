@@ -284,7 +284,7 @@ In the help layout, `modal-run` SHALL open the page of the selected entry and SH
 - **THEN** the client quits
 
 ### Requirement: The argument step asks for the argument
-The argument step SHALL show in the same view. Its title SHALL be the name of the entry. Its filter row SHALL take the text of the argument. Its list SHALL hold the values of the argument now. These are the worlds in the order of the top row, the block ids of the layout, or the layout names. A text argument SHALL have no list. The text SHALL filter the values as the filter does. `modal-close` SHALL leave the step and show the list again, with its filter and its selection.
+The argument step SHALL show in the same view. Its title SHALL be the name of the entry. Its filter row SHALL take the text of the argument. Its list SHALL hold the values of the argument now. These are the worlds in the order of the top row, the block names of the layout, or the layout names. A text argument SHALL have no list. The text SHALL filter the values as the filter does. `modal-close` SHALL leave the step and show the list again, with its filter and its selection.
 
 #### Scenario: The title of the step
 - **GIVEN** the fake worlds `alpha/aria` and `beta/bryn`, and the view is open in the palette layout

@@ -7,7 +7,7 @@ Defines the line rules of a world: a match part that finds lines from the game, 
 ## Requirements
 
 ### Requirement: A rule is a match part and actions
-A rule SHALL be a table `rules.<id>` of a layer, and the name of the table SHALL be its id. It SHALL have a match part, with `pattern`, `until` and `lines`, and actions. The actions SHALL be `stream` and `stop`. A rule with no action SHALL do nothing, and the server SHALL check none of its fields, except a table with an action. A rule with an action SHALL hold `pattern`. Another field in a rule with an action SHALL be an error that names the file, the id and the field.
+A rule SHALL be a table `rules.<name>` of a layer, and the name of the table SHALL be the name of the rule. It SHALL have a match part, with `pattern`, `until` and `lines`, and actions. The actions SHALL be `stream` and `stop`. A rule with no action SHALL do nothing, and the server SHALL check none of its fields, except a table with an action. A rule with an action SHALL hold `pattern`. Another field in a rule with an action SHALL be an error that names the file, the name and the field.
 
 #### Scenario: A rule with a stream loads
 - **GIVEN** `global.toml` has the rule `chan` with `pattern = '^\[(\w+)\] '` and `stream = "chan-$1"`
@@ -41,7 +41,7 @@ A rule SHALL be a table `rules.<id>` of a layer, and the name of the table SHALL
 - **AND** the exit status is 1
 
 ### Requirement: The fields of a rule are checked at the load
-In a rule with an action, `pattern` and `until` SHALL be strings that compile as regular expressions. `lines` SHALL be an integer from 1 to 1000, in a rule that has `until`. `stream` SHALL be a string or a list of 1 to 8 strings. The server SHALL turn each entry of `stream` with no `$` to lower case. Then each such entry SHALL be a valid stream name other than `notices` and `sent`, because only the client writes those streams. Each error SHALL name the file, the id and the field.
+In a rule with an action, `pattern` and `until` SHALL be strings that compile as regular expressions. `lines` SHALL be an integer from 1 to 1000, in a rule that has `until`. `stream` SHALL be a string or a list of 1 to 8 strings. The server SHALL turn each entry of `stream` with no `$` to lower case. Then each such entry SHALL be a valid stream name other than `notices` and `sent`, because only the client writes those streams. Each error SHALL name the file, the name and the field.
 
 #### Scenario: A pattern that does not compile
 - **GIVEN** the character `alpha/aria` has the rule `chan` with `pattern = "(["` and `stream = "chat"`
@@ -108,8 +108,8 @@ In a rule with an action, `pattern` and `until` SHALL be strings that compile as
 - **WHEN** the user runs `mu world match alpha/aria --config <dir>` with the stdin line `MAIL: one`
 - **THEN** stdout is the line `sent-mail` TAB `MAIL: one`
 
-### Requirement: A stream name is an id
-A stream name SHALL be lower case. Before mu checks a name, it SHALL turn each upper-case letter to lower case. A stream name SHALL be 1 to 64 characters from `a` to `z`, `0` to `9`, `-` and `_`. It SHALL start with a letter, and SHALL NOT be a word of the layout sentences. These are the rules of a block id, so a stream name can also be the id of an `output`.
+### Requirement: A stream name follows the rule of a block name
+A stream name SHALL be lower case. Before mu checks a name, it SHALL turn each upper-case letter to lower case. A stream name SHALL be 1 to 64 characters from `a` to `z`, `0` to `9`, `-` and `_`. It SHALL start with a letter, and SHALL NOT be a word of the layout sentences. These are the rules of a block name, so a stream name can also be the name of an `output`.
 
 #### Scenario: A name that is a word of the sentences
 - **GIVEN** the game `alpha` has the rule `chan` with `pattern = "x"` and `stream = "with"`
@@ -495,8 +495,8 @@ IF a hook gives a line from the game a list of streams that holds `notices` or `
 - **THEN** both game events have the one stream `main`
 - **AND** the journal holds exactly one script error event, and its text contains `sent`
 
-### Requirement: An id with a dot needs quotes
-TOML reads `[rules.a.b]` as a table `b` inside the rule `a`. If a rule with no action holds a table with an action, at any depth, that table SHALL be an error. The error SHALL name the file, the id of the rule and the table.
+### Requirement: A name with a dot needs quotes
+TOML reads `[rules.a.b]` as a table `b` inside the rule `a`. If a rule with no action holds a table with an action, at any depth, that table SHALL be an error. The error SHALL name the file, the name of the rule and the table.
 
 #### Scenario: An id with a dot and no quotes
 - **GIVEN** `global.toml` has the table `[rules.chan.public]` with `pattern = "hi"` and `stream = "chat"`
@@ -550,7 +550,7 @@ The rules of a world SHALL run in the order of the check: the rules of the chara
 - **THEN** stdout is the line `aria,alpha,one,two,global` TAB `hi`
 
 #### Scenario: The order of a file
-- **GIVEN** `global.toml` has the rules `zed`, `bob` and `mid` in that order, each with `pattern = 'hi'` and its own id as the stream
+- **GIVEN** `global.toml` has the rules `zed`, `bob` and `mid` in that order, each with `pattern = 'hi'` and its own name as the stream
 - **WHEN** the user runs `mu world match alpha/aria --config <dir>` with the stdin line `hi`
 - **THEN** stdout is the line `zed,bob,mid` TAB `hi`
 
@@ -567,7 +567,7 @@ The rules of a world SHALL run in the order of the check: the rules of the chara
 - **THEN** the world holds the rules `c`, `g` and `t`, in that order
 
 ### Requirement: A rule with stop ends the check
-WHEN a rule with `stop = true` applies to a line, the server SHALL run no later rule on that line. The line SHALL keep the streams of the rules before it. The default of `stop` SHALL be `false`. A rule with `stop` and no `stream` SHALL add no stream. A match whose names are all bad SHALL still end the check. A rule that does not match SHALL NOT end it. A `stop` that is not a boolean SHALL be an error that names the file, the id and the field.
+WHEN a rule with `stop = true` applies to a line, the server SHALL run no later rule on that line. The line SHALL keep the streams of the rules before it. The default of `stop` SHALL be `false`. A rule with `stop` and no `stream` SHALL add no stream. A match whose names are all bad SHALL still end the check. A rule that does not match SHALL NOT end it. A `stop` that is not a boolean SHALL be an error that names the file, the name and the field.
 
 #### Scenario: A stop of a character rule
 - **GIVEN** the character `alpha/aria` has the rule `bob` with `pattern = '^Bob pages: '`, `stream = "bob"` and `stop = true`, and `global.toml` has the rule `page` with `pattern = ' pages: '` and `stream = "pages"`
@@ -576,7 +576,7 @@ WHEN a rule with `stop = true` applies to a line, the server SHALL run no later 
 - **THEN** the first fields of the two lines on stdout are `bob` and `pages`
 
 #### Scenario: The rules before a stop
-- **GIVEN** `global.toml` has the rules `a`, `b` and `c` in that order, each with `pattern = 'hi'` and its own id as the stream, and `b` has `stop = true`
+- **GIVEN** `global.toml` has the rules `a`, `b` and `c` in that order, each with `pattern = 'hi'` and its own name as the stream, and `b` has `stop = true`
 - **WHEN** the user runs `mu world match alpha/aria --config <dir>` with the stdin line `hi`
 - **THEN** stdout is the line `a,b` TAB `hi`
 
@@ -587,7 +587,7 @@ WHEN a rule with `stop = true` applies to a line, the server SHALL run no later 
 - **THEN** the first fields of the two lines on stdout are `main` and `chat`
 
 #### Scenario: A stop of false
-- **GIVEN** `global.toml` has the rules `a` and `b` in that order, each with `pattern = 'hi'` and its own id as the stream, and `a` has `stop = false`
+- **GIVEN** `global.toml` has the rules `a` and `b` in that order, each with `pattern = 'hi'` and its own name as the stream, and `a` has `stop = false`
 - **WHEN** the user runs `mu world match alpha/aria --config <dir>` with the stdin line `hi`
 - **THEN** stdout is the line `a,b` TAB `hi`
 

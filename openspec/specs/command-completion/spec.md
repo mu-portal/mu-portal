@@ -7,7 +7,7 @@ Defines the completion of a client command and of the name of a player in the ed
 ## Requirements
 
 ### Requirement: Completion offers names and then values
-IF the cursor is in the name of a command, THEN the word under the cursor SHALL be the name. Otherwise it SHALL be the argument. A name SHALL match the entries that run as a command. An argument SHALL match the values of the argument of the named entry: the worlds, the block ids of the layout in use, or the layout names. The client SHALL match them by the rule of `text-match`, and rank them as the palette ranks names.
+IF the cursor is in the name of a command, THEN the word under the cursor SHALL be the name. Otherwise it SHALL be the argument. A name SHALL match the entries that run as a command. An argument SHALL match the values of the argument of the named entry: the worlds, the block names of the layout in use, or the layout names. The client SHALL match them by the rule of `text-match`, and rank them as the palette ranks names.
 
 #### Scenario: Names that run as a command
 - **GIVEN** the client runs with the fake world `alpha/aria`

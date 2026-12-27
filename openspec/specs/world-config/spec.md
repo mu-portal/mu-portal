@@ -8,7 +8,7 @@ Each scenario starts from a base directory `<dir>`, and names only what it chang
 ## Requirements
 
 ### Requirement: Each character file makes one world
-Each character file SHALL make the world `<game>/<character>`, and its game SHALL be `games/<game>.toml`. A file name that is not a part of a world id SHALL be an error that names the file. So SHALL a character with no game file, and any other file that ends in `.toml`. So SHALL an entry that cannot be read, such as a link to nothing.
+Each character file SHALL make the world `<game>/<character>`, and its game SHALL be `games/<game>.toml`. A file name that is not a part of a world name SHALL be an error that names the file. So SHALL a character with no game file, and any other file that ends in `.toml`. So SHALL an entry that cannot be read, such as a link to nothing.
 
 #### Scenario: Worlds from character files
 - **GIVEN** a directory with `games/alpha.toml`, `games/beta.toml`, `characters/alpha/aria.toml`, `characters/alpha/ann.toml` and `characters/beta/bryn.toml`
@@ -115,7 +115,7 @@ A game file SHALL name its type with `extends`. A user type file can name anothe
 - **AND** the exit status is 1
 
 ### Requirement: Rules and scripts accumulate
-The rules and the scripts of the layers SHALL accumulate in the merge order. The id of a script SHALL be the name of its file without `.lua`. Of two rules with one id, the rule whose layer is first in the order of the check SHALL replace the other. A script with the id of an inherited script SHALL replace that script in its place.
+The rules and the scripts of the layers SHALL accumulate in the merge order. The name of a script SHALL be the name of its file without `.lua`. Of two rules with one name, the rule whose layer is first in the order of the check SHALL replace the other. A script with the name of an inherited script SHALL replace that script in its place.
 
 #### Scenario: Entries from each layer
 - **GIVEN** `global.toml` has the rule `hl-page`, the game `alpha` has the rule `hl-ooc`, and the character has the rule `hl-aria`
@@ -435,7 +435,7 @@ After the merge, each world SHALL have `host` and `port`, and `host` SHALL NOT b
 - **AND** the exit status is 0
 
 ### Requirement: Show names the source of each value
-`mu world show <id>` SHALL print the resolved world as TOML. Each field SHALL carry a comment that names its source: the path of a file relative to the configuration directory, `built-in <type>`, or `default`. Each rule and each script SHALL carry the source of its layer. An id that is not a configured world SHALL be an error that names the id.
+`mu world show <world>` SHALL print the resolved world as TOML. Each field SHALL carry a comment that names its source: the path of a file relative to the configuration directory, `built-in <type>`, or `default`. Each rule and each script SHALL carry the source of its layer. A name that no configured world has SHALL be an error that names the world.
 
 #### Scenario: Sources of fields
 - **GIVEN** the game `alpha` extends `tinymux` and sets `host`, and no layer sets `rows`
@@ -447,11 +447,11 @@ After the merge, each world SHALL have `host` and `port`, and `host` SHALL NOT b
 
 #### Scenario: An unknown world
 - **WHEN** the user runs `mu world show alpha/nobody --config <dir>`, or `mu world show Alpha/x --config <dir>`
-- **THEN** stderr names the id
+- **THEN** stderr names the world
 - **AND** the exit status is 1
 
 ### Requirement: The server holds the configured worlds
-At the start, `mu server` SHALL resolve the configuration directory. A bad configuration SHALL stop the start with an error that names the file, and the exit status SHALL be 1. A world id that is both a configured world and a `--fake-world` SHALL be an error that names the id.
+At the start, `mu server` SHALL resolve the configuration directory. A bad configuration SHALL stop the start with an error that names the file, and the exit status SHALL be 1. A world name that is both a configured world and a `--fake-world` SHALL be an error that names the world.
 
 #### Scenario: A bad configuration stops the start
 - **GIVEN** the game `alpha` sets `port = 70000`
@@ -631,7 +631,7 @@ The configuration directory SHALL hold `global.toml`, `types/<name>.toml`, `game
 - **AND** the exit status is 0
 
 ### Requirement: A script is a file in the directory of its layer
-The scripts of the global layer SHALL be the files `scripts/global/<id>.lua`. The scripts of a user type, a game and a character SHALL be the files `scripts/types/<name>/<id>.lua`, `scripts/games/<game>/<id>.lua` and `scripts/characters/<game>/<character>/<id>.lua`. An id SHALL be 1 to 64 characters from `a` to `z`, `0` to `9`, `-` and `_`. The server SHALL ignore a file under `scripts` whose name starts with `.`, or does not end in `.lua` in any case.
+The scripts of the global layer SHALL be the files `scripts/global/<script>.lua`. The scripts of a user type, a game and a character SHALL be the files `scripts/types/<name>/<script>.lua`, `scripts/games/<game>/<script>.lua` and `scripts/characters/<game>/<character>/<script>.lua`. A name SHALL be 1 to 64 characters from `a` to `z`, `0` to `9`, `-` and `_`. The server SHALL ignore a file under `scripts` whose name starts with `.`, or does not end in `.lua` in any case.
 
 #### Scenario: A script of each layer
 - **GIVEN** the game `alpha` extends the user type `rp`, and the files `scripts/global/o.lua`, `scripts/types/rp/t.lua`, `scripts/games/alpha/g.lua` and `scripts/characters/alpha/aria/c.lua`
@@ -651,15 +651,15 @@ The scripts of the global layer SHALL be the files `scripts/global/<id>.lua`. Th
 - **AND** the exit status is 0
 
 #### Scenario: The edges of an id
-- **GIVEN** `scripts/global` holds one file: `10-a_b.lua`, or a file with an id of 64 characters `a`
+- **GIVEN** `scripts/global` holds one file: `10-a_b.lua`, or a file with a name of 64 characters `a`
 - **WHEN** the user runs `mu world list --config <dir>`
 - **THEN** the exit status is 0
 
 ### Requirement: A Lua file with no layer is an error
-A Lua file is a file under `scripts` whose name ends in `.lua`, in any case of the letters. Its name SHALL be an id and then `.lua` in small letters. IF it is not, THEN the configuration SHALL have an error that names the file. A Lua file that is in no directory of a layer SHALL be the same error. So SHALL a Lua file of a game, a character or a user type that has no layer file.
+A Lua file is a file under `scripts` whose name ends in `.lua`, in any case of the letters. Its name SHALL be the name of a script and then `.lua` in small letters. IF it is not, THEN the configuration SHALL have an error that names the file. A Lua file that is in no directory of a layer SHALL be the same error. So SHALL a Lua file of a game, a character or a user type that has no layer file.
 
 #### Scenario: A name that is not an id
-- **GIVEN** `scripts/global` holds `Social.lua`, `a b.lua`, `a.LUA` or a file with an id of 65 characters `a`
+- **GIVEN** `scripts/global` holds `Social.lua`, `a b.lua`, `a.LUA` or a file with a name of 65 characters `a`
 - **WHEN** the user runs `mu world list --config <dir>`
 - **THEN** stderr names the file
 - **AND** the exit status is 1
@@ -683,16 +683,16 @@ A Lua file is a file under `scripts` whose name ends in `.lua`, in any case of t
 - **AND** the exit status is 1
 
 ### Requirement: Show lists the scripts of a world in their run order
-`mu world show <id>` SHALL list each script of the world as an entry of `scripts` that holds its `id`. The entries SHALL be in the run order of the scripts. Each entry SHALL carry its source: the path of its file relative to the configuration directory, or `built-in <type>`.
+`mu world show <world>` SHALL list each script of the world as an entry of `scripts` that holds its `id`. The entries SHALL be in the run order of the scripts. Each entry SHALL carry its source: the path of its file relative to the configuration directory, or `built-in <type>`.
 
 #### Scenario: The run order and the sources
 - **GIVEN** the game `alpha` extends the user type `rp`, and the files `scripts/global/o.lua`, `scripts/types/rp/t.lua`, `scripts/games/alpha/g.lua` and `scripts/characters/alpha/aria/c.lua`
 - **WHEN** the user runs `mu world show alpha/aria --config <dir>`
-- **THEN** stdout parses as TOML, and its `scripts` hold the ids `c`, `g`, `o` and `t`, in that order
+- **THEN** stdout parses as TOML, and its `scripts` hold the names `c`, `g`, `o` and `t`, in that order
 - **AND** the entry of `g` names `scripts/games/alpha/g.lua`
 
 ### Requirement: A built-in type holds scripts
-A built-in type SHALL hold scripts, inside the binary. A world SHALL get the scripts of each built-in type of its type chain, as it gets the scripts of a user type. `mu world show` SHALL name the source `built-in <type>` for such a script. A layer SHALL be able to disable or replace such a script by its id.
+A built-in type SHALL hold scripts, inside the binary. A world SHALL get the scripts of each built-in type of its type chain, as it gets the scripts of a user type. `mu world show` SHALL name the source `built-in <type>` for such a script. A layer SHALL be able to disable or replace such a script by its name.
 
 #### Scenario: A script of a built-in type
 - **GIVEN** a test gives the resolver the built-in type `tinymux` with the script `t`, and the game `alpha` extends `tinymux`
@@ -842,8 +842,8 @@ The types `evennia` and `aresmush` SHALL set `names.patterns`. On `evennia`, the
 - **WHEN** the user runs `mu world match alpha/aria --names --config <dir>` with the stdin lines `<PM> (to Aria) Bob says, "hi"`, `<PM> (to Aria<DND>, Carol<3m>) Bob waves.`, `<PM> (to Aria) Bob's here.` and `Bob says, "hi"`
 - **THEN** the last line has no name, and the name of each other line is `Bob`
 
-### Requirement: Rules and scripts have separate ids
-The ids of the rules and the ids of the scripts SHALL be two separate sets. A rule and a script with the same id SHALL both run, and neither SHALL replace the other. An id twice in the table `rules` of one file SHALL be an error that names the file and the line.
+### Requirement: Rules and scripts have separate names
+The names of the rules and the names of the scripts SHALL be two separate sets. A rule and a script with the same name SHALL both run, and neither SHALL replace the other. A name twice in the table `rules` of one file SHALL be an error that names the file and the line.
 
 #### Scenario: A rule and a script with the same id
 - **GIVEN** the game `alpha` has the script `greet` that adds `!` to each line of input, and the rule `greet` with `pattern = 'hi'` and `stream = "chat"`
@@ -858,7 +858,7 @@ The ids of the rules and the ids of the scripts SHALL be two separate sets. A ru
 - **AND** the exit status is 1
 
 ### Requirement: Disable names rules and scripts apart
-The table `disable` of a layer SHALL hold the lists `rules` and `scripts`, both optional. Each id in `disable.rules` SHALL remove the inherited rule with that id, and each id in `disable.scripts` the inherited script. An id SHALL NOT remove an entry of the other kind. An id that names no inherited entry of its kind SHALL be an error that names the file, the list and the id.
+The table `disable` of a layer SHALL hold the lists `rules` and `scripts`, both optional. Each name in `disable.rules` SHALL remove the inherited rule with that name, and each name in `disable.scripts` the inherited script. A name SHALL NOT remove an entry of the other kind. A name that names no inherited entry of its kind SHALL be an error that names the file, the list and the name.
 
 #### Scenario: A disable of the rule keeps the script
 - **GIVEN** `global.toml` has the rule `greet`, `scripts/global/greet.lua` exists, and the character sets `disable.rules = ["greet"]`
@@ -867,13 +867,13 @@ The table `disable` of a layer SHALL hold the lists `rules` and `scripts`, both 
 - **THEN** stdout lists the script `greet` and no rule
 
 #### Scenario: An id of the other kind
-- **GIVEN** `global.toml` has the rule `page`, no script has that id, and the character sets `disable.scripts = ["page"]`
+- **GIVEN** `global.toml` has the rule `page`, no script has that name, and the character sets `disable.scripts = ["page"]`
 - **WHEN** the user runs `mu world list --config <dir>`
 - **THEN** stderr names `characters/alpha/aria.toml`, `disable.scripts` and `page`
 - **AND** the exit status is 1
 
 ### Requirement: The global layer disables what a built-in type holds
-WHERE the table `disable` of `global.toml` names a rule or a script of a built-in type, each world SHALL get that entry from none of its built-in types. A world whose type chain does not hold the entry SHALL load without it. An entry with that id in `global.toml` or in another layer SHALL still run. An id that no built-in type holds SHALL be an error that names `global.toml`, the list and the id.
+WHERE the table `disable` of `global.toml` names a rule or a script of a built-in type, each world SHALL get that entry from none of its built-in types. A world whose type chain does not hold the entry SHALL load without it. An entry with that name in `global.toml` or in another layer SHALL still run. A name that no built-in type holds SHALL be an error that names `global.toml`, the list and the name.
 
 #### Scenario: A built-in script off for each world
 - **GIVEN** `global.toml` sets `disable.scripts = ["mux-page"]`, and the game `alpha` extends `evennia`
@@ -922,7 +922,7 @@ WHERE the table `disable` of `global.toml` names a rule or a script of a built-i
 - **AND** the exit status is 1
 
 ### Requirement: Show lists the rules of a world in the order of the check
-`mu world show <id>` SHALL print each rule of the world as its table `rules.<id>`, in the order of the check. The line above each table SHALL be a comment that names its source: the path of its file relative to the configuration directory, or `built-in <type>`.
+`mu world show <world>` SHALL print each rule of the world as its table `rules.<name>`, in the order of the check. The line above each table SHALL be a comment that names its source: the path of its file relative to the configuration directory, or `built-in <type>`.
 
 #### Scenario: The rules of three layers
 - **GIVEN** `global.toml` has the rules `zed` and `bob` in that order, the game `alpha` has the rule `ooc`, and the character has the rule `aria`
@@ -932,7 +932,7 @@ WHERE the table `disable` of `global.toml` names a rule or a script of a built-i
 - **AND** the line above `[rules.zed]` is the comment `# global.toml`
 
 ### Requirement: The line rules of the built-in types
-Each built-in type SHALL give its worlds the line rules `mux-page` and `mux-channel`. A type SHALL get a rule that it does not hold from a type that it extends. A layer SHALL be able to disable or replace such a rule by its id. `mu world show` SHALL name the source `built-in <type>` for it. A built-in rule SHALL keep the line in `main`.
+Each built-in type SHALL give its worlds the line rules `mux-page` and `mux-channel`. A type SHALL get a rule that it does not hold from a type that it extends. A layer SHALL be able to disable or replace such a rule by its name. `mu world show` SHALL name the source `built-in <type>` for it. A built-in rule SHALL keep the line in `main`.
 
 #### Scenario: The rules of each type
 - **GIVEN** the games `alpha`, `beta`, `gamma`, `delta` and `epsilon` extend `tinymux`, `pennmush`, `rhostmush`, `evennia` and `aresmush`

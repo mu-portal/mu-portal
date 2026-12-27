@@ -630,7 +630,7 @@ IF another world is the current world in the core than the client showed, or if 
 
 #### Scenario: A command that only prints
 - **GIVEN** the client took a snapshot, and then a configuration gave the current world another layout
-- **WHEN** the client runs `plan-show`, `quiet-set` with no value, or `output-set` with the id of an output alone
+- **WHEN** the client runs `plan-show`, `quiet-set` with no value, or `output-set` with the name of an output alone
 - **THEN** the core prints the answer for the layout that it holds now, and no warning comes
 
 ### Requirement: A step of a stack needs the shown layout
@@ -1066,7 +1066,7 @@ IF an answer of a find holds no line and says that the read did not reach the en
 - **THEN** the server gets no further call, and the snapshot says that no lines around a line are open
 
 ### Requirement: A snapshot names the pane of a world
-A snapshot SHALL name the pane of the current world, or of no world when there is no current world, by the rule of the requirement "The pane of a world" of the capability client-layout. It SHALL give the id of the block of that pane, and the snapshot SHALL hold the pane of that block. The core SHALL make that pane when it starts, when a world comes, and when the layout on the screen or the current world changes, so the snapshot always names a pane that exists.
+A snapshot SHALL name the pane of the current world, or of no world when there is no current world, by the rule of the requirement "The pane of a world" of the capability client-layout. It SHALL give the name of the block of that pane, and the snapshot SHALL hold the pane of that block. The core SHALL make that pane when it starts, when a world comes, and when the layout on the screen or the current world changes, so the snapshot always names a pane that exists.
 
 #### Scenario: A layout with main
 - **GIVEN** a core with the layout `default` and the world `alpha/aria`, which is the current world

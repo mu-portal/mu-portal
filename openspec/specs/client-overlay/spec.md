@@ -236,7 +236,7 @@ A modal of the kind `completion` SHALL put the bottom row of its frame on the ro
 - **AND** the editor row still shows `/la`
 
 #### Scenario: A narrow screen
-- **GIVEN** the client runs on a screen of 40 columns and 24 rows with a world whose id is 50 characters long, and the user typed `/world-connect `
+- **GIVEN** the client runs on a screen of 40 columns and 24 rows with a world whose name is 50 characters long, and the user typed `/world-connect `
 - **WHEN** the user presses Ctrl+Space
 - **THEN** the frame of the modal starts in column 1 and ends in column 40
 

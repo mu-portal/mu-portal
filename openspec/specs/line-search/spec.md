@@ -101,7 +101,7 @@ The call SHALL read the events of the kinds `line` from the game, `input` from t
 - **THEN** the reply holds no event
 
 ### Requirement: A search reads one world or each world
-A request that names a world SHALL get only the lines of that world. A request that names no world SHALL get the lines of each world of the journal. IF the server has no world with the id of the request, THEN the call SHALL fail with `not_found`.
+A request that names a world SHALL get only the lines of that world. A request that names no world SHALL get the lines of each world of the journal. IF the server has no world with the name of the request, THEN the call SHALL fail with `not_found`.
 
 #### Scenario: One world
 - **GIVEN** the game of `alpha/aria` sent the line `a dragon`, and the game of `beta/bryn` sent the line `two dragons`

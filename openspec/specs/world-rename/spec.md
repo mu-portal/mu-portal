@@ -6,8 +6,8 @@ Defines the rename of a world through the server: the verb `mu world rename` and
 
 ## Requirements
 
-### Requirement: mu world rename gives a world a new id
-`mu world rename <old> <new>` SHALL ask the server to give the world `<old>` the id `<new>`. The server SHALL write `characters/<new game>/<new character>.toml` with the text of the character file of `<old>`, and delete the character file of `<old>`. The command SHALL print `<old>: renamed to <new>` and exit with status 0. A renamed world SHALL enter the engine as an added world does.
+### Requirement: mu world rename gives a world a new name
+`mu world rename <old> <new>` SHALL ask the server to give the world `<old>` the name `<new>`. The server SHALL write `characters/<new game>/<new character>.toml` with the text of the character file of `<old>`, and delete the character file of `<old>`. The command SHALL print `<old>: renamed to <new>` and exit with status 0. A renamed world SHALL enter the engine as an added world does.
 
 #### Scenario: Rename the character part
 - **GIVEN** a server serves `<dir>/conf` with the disconnected world `alpha/aria`, whose character file holds `autoconnect = false`
@@ -134,7 +134,7 @@ WHEN a rename succeeds, each client layer file SHALL hold for the key `<new>` of
 - **AND** `characters/alpha/aria.toml` exists, and `characters/alpha/bryn.toml` does not exist
 
 ### Requirement: A rename keeps the history of the world
-WHEN a rename succeeds, the journal SHALL give each event of `<old>` under the id `<new>`. Each event SHALL keep its sequence number, its event id and its other fields. A world that later takes the id `<old>` SHALL NOT get those events.
+WHEN a rename succeeds, the journal SHALL give each event of `<old>` under the name `<new>`. Each event SHALL keep its sequence number, its event id and its other fields. A world that later takes the name `<old>` SHALL NOT get those events.
 
 #### Scenario: The history follows the new id
 - **GIVEN** a server with `--journal-file <dir>/j.db`, and the world `alpha/aria` recorded the player event `before` with the sequence number `<n>` and then disconnected
@@ -178,7 +178,7 @@ IF the world `<old>` is connecting, connected or reconnecting, THEN the rename S
 - **THEN** stderr names `alpha/aria`, the exit status is 1, and `ListWorlds` holds `alpha/aria`
 
 ### Requirement: A rename refuses a world that it cannot move
-IF the server applied no character file for `<old>`, or `<old>` is a fake world, THEN the rename SHALL fail and change nothing. IF a path that the rename moves or copies is a symbolic link, THEN the rename SHALL fail and change nothing. These paths are the character file, its scripts directory, the game file and the scripts directory of the game. Each error SHALL name the id or the path. The exit status SHALL be 1.
+IF the server applied no character file for `<old>`, or `<old>` is a fake world, THEN the rename SHALL fail and change nothing. IF a path that the rename moves or copies is a symbolic link, THEN the rename SHALL fail and change nothing. These paths are the character file, its scripts directory, the game file and the scripts directory of the game. Each error SHALL name the world or the path. The exit status SHALL be 1.
 
 #### Scenario: An unknown world
 - **GIVEN** a server serves `<dir>/conf` with the world `alpha/aria`
@@ -213,8 +213,8 @@ IF the server applied no character file for `<old>`, or `<old>` is a fake world,
 - **WHEN** the user runs `mu world rename alpha/aria alpha/bryn`
 - **THEN** stderr names `scripts/characters/alpha/aria`, the exit status is 1, and `characters/alpha/aria.toml` exists
 
-### Requirement: A rename refuses an id that it cannot take
-IF `<new>` equals `<old>`, or a world `<new>` is in the engine or in the files, THEN the rename SHALL fail and change nothing. IF a file or a directory is at a path that the rename writes, THEN the rename SHALL fail and change nothing. Its error SHALL name the id or the path. The exit status SHALL be 1. A `RenameWorld` call with a text that is no world id SHALL fail with `invalid_argument` and the reason.
+### Requirement: A rename refuses a name that it cannot take
+IF `<new>` equals `<old>`, or a world `<new>` is in the engine or in the files, THEN the rename SHALL fail and change nothing. IF a file or a directory is at a path that the rename writes, THEN the rename SHALL fail and change nothing. Its error SHALL name the world or the path. The exit status SHALL be 1. A `RenameWorld` call with a text that is no world name SHALL fail with `invalid_argument` and the reason.
 
 #### Scenario: The same id
 - **WHEN** the user runs `mu world rename alpha/aria alpha/aria` for the disconnected world `alpha/aria`
@@ -236,11 +236,11 @@ IF `<new>` equals `<old>`, or a world `<new>` is in the engine or in the files, 
 - **THEN** stderr names `scripts/characters/alpha/bryn`, and the exit status is 1
 
 #### Scenario: The API refuses a bad id
-- **WHEN** a client calls `RenameWorld` with the world `alpha/aria` and the new id `Alpha/Bryn`
+- **WHEN** a client calls `RenameWorld` with the world `alpha/aria` and the new name `Alpha/Bryn`
 - **THEN** the call fails with `invalid_argument`, and the message starts with `"Alpha/Bryn": `
 
-### Requirement: A rename refuses an id that the journal knows
-IF the journal holds an event under the id `<new>`, THEN the rename SHALL fail and change nothing. Its error SHALL name `<new>` and say that the journal holds the history of an earlier world with that id. The exit status SHALL be 1.
+### Requirement: A rename refuses a name that the journal knows
+IF the journal holds an event under the name `<new>`, THEN the rename SHALL fail and change nothing. Its error SHALL name `<new>` and say that the journal holds the history of an earlier world with that name. The exit status SHALL be 1.
 
 #### Scenario: The history of a removed world
 - **GIVEN** a server with `--journal-file <dir>/j.db`, the world `alpha/bryn` recorded an event, and the user then removed `alpha/bryn`
@@ -308,7 +308,7 @@ IF a step of a rename fails after another step made a change, THEN the server SH
 - **AND** `characters/alpha/aria.toml` holds what it held
 
 ### Requirement: A rename that the server cannot finish exits with status 1
-A rename can give the journal the new id and then fail in one of its last steps. These steps delete the old character file, apply the world, read the configuration directory again and delete the old item. IF one of them fails, THEN the command SHALL print the lines of the rename, write each notice to stderr and exit with status 1. The server SHALL NOT undo the rename.
+A rename can give the journal the new name and then fail in one of its last steps. These steps delete the old character file, apply the world, read the configuration directory again and delete the old item. IF one of them fails, THEN the command SHALL print the lines of the rename, write each notice to stderr and exit with status 1. The server SHALL NOT undo the rename.
 
 #### Scenario: An old item that the server cannot delete
 - **GIVEN** a service account and a fake `op` that fails each `item delete`
@@ -328,7 +328,7 @@ WHEN a rename succeeds, the server SHALL apply the change of `<old>` and of `<ne
 - **AND** after `mu config reload`, `ListWorlds` holds `gamma/gil`
 
 ### Requirement: The rename verb follows the rules of the world verbs
-`mu world rename` SHALL refuse a socket directory of another user, and one whose mode gives access to the group or to others, as `mu world add` does. WHEN nothing listens on the socket, the verb SHALL start `mu server` in the background and then make its call. A text that is no world id SHALL be a usage error with the exit status 2.
+`mu world rename` SHALL refuse a socket directory of another user, and one whose mode gives access to the group or to others, as `mu world add` does. WHEN nothing listens on the socket, the verb SHALL start `mu server` in the background and then make its call. A text that is no world name SHALL be a usage error with the exit status 2.
 
 #### Scenario: An open socket directory
 - **GIVEN** a server serves `<dir>/conf`, and the directory of its socket has mode 0755

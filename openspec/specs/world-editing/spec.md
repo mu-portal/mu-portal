@@ -7,7 +7,7 @@ Lets the user add and remove a world from `mu`. The server checks and writes the
 ## Requirements
 
 ### Requirement: mu world add writes a new world
-`mu world add <game>/<character>` SHALL ask the server to add the world. WHEN `games/<game>.toml` does not exist, the server SHALL write it with `host`, `port` and `extends`, and with `tls.enabled` from `--tls` or `--tls=false` if given. The server SHALL write `characters/<game>/<character>.toml`. If the flags give a login, the file SHALL hold `login.name` and `login.secret`. The command SHALL print each path that it wrote, then `<id>: added`, and exit with status 0.
+`mu world add <game>/<character>` SHALL ask the server to add the world. WHEN `games/<game>.toml` does not exist, the server SHALL write it with `host`, `port` and `extends`, and with `tls.enabled` from `--tls` or `--tls=false` if given. The server SHALL write `characters/<game>/<character>.toml`. If the flags give a login, the file SHALL hold `login.name` and `login.secret`. The command SHALL print each path that it wrote, then `<world>: added`, and exit with status 0.
 
 #### Scenario: A world on a new game
 - **GIVEN** a server serves `<dir>/conf`, which holds no world, on `<dir>/s.sock`
@@ -120,7 +120,7 @@ The server SHALL resolve the new world with every check that `mu world list` mak
 
 #### Scenario: A bad id
 - **WHEN** the user runs `mu world add Alpha/aria`, or `mu world add alpha`, with `--host mux.example.org --port 4201 --type tinymux`
-- **THEN** stderr names the id
+- **THEN** stderr names the world
 - **AND** no file is written, and the exit status is 2
 
 ### Requirement: A refusal names only its own world
@@ -139,7 +139,7 @@ IF an add is refused because the new world does not resolve, THEN the error SHAL
 - **THEN** stderr names `types/broken.toml: port`, and does not contain `aria`, and the exit status is 1
 
 ### Requirement: An add refuses a world that exists
-IF the id of an add has a character file or is a fake world, THEN the call SHALL fail and write nothing. Its error SHALL name the id.
+IF the name of an add has a character file or is a fake world, THEN the call SHALL fail and write nothing. Its error SHALL name the world.
 
 #### Scenario: A character file that exists
 - **GIVEN** a server serves `<dir>/conf` with the world `alpha/aria`
@@ -173,7 +173,7 @@ IF the write of the character file fails after the add wrote a new game file, TH
 - **AND** the exit status is 1
 
 ### Requirement: mu world remove deletes the character file
-`mu world remove <game>/<character>` SHALL ask the server to delete `characters/<game>/<character>.toml`. A link SHALL be deleted, and the file that it names SHALL stay. The server SHALL NOT delete the game file. After the delete, no client SHALL get a notice of the deleted file. The command SHALL print `<id>: removed`, or `<id>: removed, stays until it disconnects` for a `connected` world, and exit with status 0.
+`mu world remove <game>/<character>` SHALL ask the server to delete `characters/<game>/<character>.toml`. A link SHALL be deleted, and the file that it names SHALL stay. The server SHALL NOT delete the game file. After the delete, no client SHALL get a notice of the deleted file. The command SHALL print `<world>: removed`, or `<world>: removed, stays until it disconnects` for a `connected` world, and exit with status 0.
 
 #### Scenario: Remove a disconnected world
 - **GIVEN** a server serves `<dir>/conf` with the disconnected worlds `alpha/aria` and `alpha/ann`
@@ -204,7 +204,7 @@ IF the write of the character file fails after the add wrote a new game file, TH
 - **THEN** the notices of a client name `characters/alpha/odd.toml` and not `characters/alpha/bad.toml`
 
 ### Requirement: A remove refuses a world that it cannot remove
-IF the id of a remove has no character file and the engine does not have its world, or the id is a fake world, THEN the call SHALL fail and delete nothing. Its error SHALL name the id. IF a directory is at the character path, THEN the call SHALL fail, delete nothing, and name the directory. A `RemoveWorld` call with a text that is no world id SHALL fail with `invalid_argument` and the reason.
+IF the name of a remove has no character file and the engine does not have its world, or the name is a fake world, THEN the call SHALL fail and delete nothing. Its error SHALL name the world. IF a directory is at the character path, THEN the call SHALL fail, delete nothing, and name the directory. A `RemoveWorld` call with a text that is no world name SHALL fail with `invalid_argument` and the reason.
 
 #### Scenario: An unknown world
 - **GIVEN** a server serves `<dir>/conf` with the world `alpha/aria`
@@ -227,7 +227,7 @@ IF the id of a remove has no character file and the engine does not have its wor
 - **THEN** the call fails with `invalid_argument`, and the message starts with `"Alpha/Aria": `
 
 ### Requirement: An add or a remove of a world that the engine still has
-WHEN the engine still has a world whose character file is gone, as after a hand delete with no reload, or after a remove or a reload that took out a connected world, an add SHALL print `<id>: added`, or for a connected world that the add gives new values, the change line that `mu config reload` prints. After a hand delete, a remove SHALL take that world out of the engine and print `<id>: removed`, or `<id>: removed, stays until it disconnects` for a `connected` world.
+WHEN the engine still has a world whose character file is gone, as after a hand delete with no reload, or after a remove or a reload that took out a connected world, an add SHALL print `<world>: added`, or for a connected world that the add gives new values, the change line that `mu config reload` prints. After a hand delete, a remove SHALL take that world out of the engine and print `<world>: removed`, or `<world>: removed, stays until it disconnects` for a `connected` world.
 
 #### Scenario: An add after a hand delete
 - **GIVEN** a server serves `<dir>/conf` with the world `alpha/aria`, and the user deleted `<dir>/conf/characters/alpha/aria.toml` by hand with no reload
@@ -265,7 +265,7 @@ WHEN the engine still has a world whose character file is gone, as after a hand 
 - **THEN** stdout is the lines `characters/alpha/aria.toml` and `alpha/aria: added`, and the exit status is 0
 
 ### Requirement: A remove of a world that waits for its disconnect
-IF the user writes the character file of a world again by hand while the world waits for its disconnect, THEN a remove SHALL delete the file and print `<id>: removed, stays until it disconnects`.
+IF the user writes the character file of a world again by hand while the world waits for its disconnect, THEN a remove SHALL delete the file and print `<world>: removed, stays until it disconnects`.
 
 #### Scenario: A remove after a hand recreate of a world that waits for its disconnect
 - **GIVEN** `alpha/aria` is connected to a fake game, with an empty character file
@@ -431,7 +431,7 @@ WHEN an add gives a password, the server SHALL check the world first, as for eac
 - **THEN** the exit status is 1, and the Keychain in memory holds no item `mu` / `alpha/aria`
 
 ### Requirement: mu world password-set stores a new password
-`mu world password-set <game>/<character>` SHALL ask for a password as an add asks. The server SHALL store it in place of the old one and print `<id>: password changed`. It SHALL work only for a world whose secret is an item that the server made. For another world, the command SHALL name the reference on stderr and exit with status 1, and ask nothing.
+`mu world password-set <game>/<character>` SHALL ask for a password as an add asks. The server SHALL store it in place of the old one and print `<world>: password changed`. It SHALL work only for a world whose secret is an item that the server made. For another world, the command SHALL name the reference on stderr and exit with status 1, and ask nothing.
 
 #### Scenario: A new password
 - **GIVEN** a server with the Keychain in memory, and the world `alpha/aria` that an add gave the password `old-pw`
@@ -450,7 +450,7 @@ WHEN an add gives a password, the server SHALL check the world first, as for eac
 - **THEN** stderr names `alpha/aria` and says that it has no login, and the exit status is 1
 
 ### Requirement: The server knows the items that it made
-The server SHALL count these items as made by the server for a world. The first is the Keychain item of the reference `keychain:mu/<game>/<character>` of that world. The second is a 1Password item with the tag `mu`, whose field `mu.world` holds the id of that world.
+The server SHALL count these items as made by the server for a world. The first is the Keychain item of the reference `keychain:mu/<game>/<character>` of that world. The second is a 1Password item with the tag `mu`, whose field `mu.world` holds the name of that world.
 
 #### Scenario: A Keychain item of another world
 - **GIVEN** the world `alpha/aria` has `login.secret = "keychain:mu/alpha/ann"`

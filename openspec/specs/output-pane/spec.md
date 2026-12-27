@@ -501,7 +501,7 @@ A new date SHALL show as the short day, the day of the month and the short month
 - **THEN** the row above the page starts with `── Sat 26 Dec · reconnected 25 Dec 20:14, away 3 h ─`
 
 ### Requirement: A reconnect names its world in a pane of many worlds
-WHERE the lines of a pane name their owner, the words of a reconnect SHALL start with the id of its world and one space.
+WHERE the lines of a pane name their owner, the words of a reconnect SHALL start with the name of its world and one space.
 
 #### Scenario: A row that names its world
 - **GIVEN** an output with `worlds = ["*"]`, and `alpha/aria` was away for 13 hours up to 09:41
