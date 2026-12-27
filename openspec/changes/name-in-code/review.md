@@ -1,9 +1,9 @@
 ---
 verdict: approve
 phase: implementation
-reviewed_at: 2026-12-27T03:00:58+00:00
-head: 9d5269e246f2c37df6e6f900909dba6745282417
-round: 4
+reviewed_at: 2026-12-27T12:17:29+00:00
+head: b15f880b652885c46f7b45e10fbaec1400a33df5
+round: 5
 next_id: 16
 lenses:
   spec-lint: not-applicable
@@ -39,6 +39,7 @@ None.
 | 2 | plan | check | 348a7f6bd75019fbd7f9f98e389b62377d078b18 | 968c3e2257a11145aa6de51f95f99ec2c293809fefacb9009696ad302eea820c | 4c5fdbdcc323 | approve | 0 | 0 | 0 | 0 |  |
 | 3 | implementation | pass | 16d9fe95f00875324e9ec1aa26fd85215054fe0e | ff18aca31186588725d468ed67f3656450e2d9801a52af5ce1123b184740c425 | 4c5fdbdcc323 | approve | 0 | 0 | 0 | 13 |  |
 | 4 | implementation | pass | 9d5269e246f2c37df6e6f900909dba6745282417 | ff18aca31186588725d468ed67f3656450e2d9801a52af5ce1123b184740c425 | 4c5fdbdcc323 | approve | 0 | 0 | 0 | 0 |  |
+| 5 | implementation | narrow | b15f880b652885c46f7b45e10fbaec1400a33df5 | ff18aca31186588725d468ed67f3656450e2d9801a52af5ce1123b184740c425 | 4c5fdbdcc323 | approve | 0 | 0 | 0 | 0 |  |
 
 ## Judge
 
@@ -48,8 +49,8 @@ judge: 0 questions, 0.000 USD
 
 | requirement | grade | evidence | reason | round |
 |---|---|---|---|---|
-| The JSON of a layout holds the name and the kind of each block | MET | crates/mu-cli/src/layout_verb.rs:550 — ""name": block.name,"; crates/mu-cli/src/layout_verb.rs:551 — ""kind": block.kind,"; crates/mu-server/src/service.rs:1434 — "name: block.name.to_string(),"; crates/mu-config/src/layout/solve.rs:669 — "kind: step.kind.name(),"; crates/mu-cli/tests/layout.rs:1460 — "assert_eq!(names, ["main", "tabs", "editor", "statusline", "notices"]);"; crates/mu-cli/tests/layout.rs:1462 — "blocks.iter().all(\|block\| block.get("id").is_none()),"; crates/mu-cli/tests/layout.rs:1472 — "(of("main")["kind"].as_str(), of("notices")["kind"].as_str())," |  | 4 |
-| The API says name for a name that a person chose | MET | crates/mu-proto/proto/mu/v1/portal.proto:278 — "string name = 1;"; crates/mu-proto/proto/mu/v1/portal.proto:500 — "string name = 1;"; crates/mu-proto/proto/mu/v1/portal.proto:581 — "string name = 1;"; crates/mu-proto/proto/mu/v1/portal.proto:583 — "string kind = 2;"; crates/mu-proto/proto/mu/v1/portal.proto:676 — "string name = 1;"; crates/mu-server/src/convert.rs:87 — "name: world.to_string(),"; crates/mu-server/src/service.rs:1434 — "name: block.name.to_string(),"; crates/mu-server/src/service.rs:1435 — "kind: block.kind.to_owned(),"; crates/mu-server/src/service.rs:919 — "Change::sized(block_name(&size.name)?, &size.size).map_err(\|error\| refused(&error))"; crates/mu-server/src/service.rs:949 — "Ok(Change::Output(block_name(&output.name)?, change))"; crates/mu-cli/tests/client_library.rs:132 — "(vec!["alpha/aria"], 1)"; crates/mu-cli/tests/layout.rs:1682 — "assert_eq!(kinds, ["output"]);"; crates/mu-proto/src/lib.rs:78 — "(block.name, block.kind, world.name, output.name, size.name)," |  | 4 |
+| The JSON of a layout holds the name and the kind of each block | MET | crates/mu-cli/src/layout_verb.rs:550 — ""name": block.name,"; crates/mu-cli/src/layout_verb.rs:551 — ""kind": block.kind,"; crates/mu-server/src/service.rs:1435 — "kind: block.kind.to_owned(),"; crates/mu-cli/tests/layout.rs:1468 — "("main", "output"),"; crates/mu-cli/tests/layout.rs:1472 — "("notices", "output"),"; crates/mu-cli/tests/layout.rs:1476 — "blocks.iter().all(\|block\| block.get("id").is_none())," |  | 5 |
+| The API says name for a name that a person chose | MET | crates/mu-proto/proto/mu/v1/portal.proto:278 — "string name = 1;"; crates/mu-proto/proto/mu/v1/portal.proto:500 — "string name = 1;"; crates/mu-proto/proto/mu/v1/portal.proto:581 — "string name = 1;"; crates/mu-proto/proto/mu/v1/portal.proto:583 — "string kind = 2;"; crates/mu-proto/proto/mu/v1/portal.proto:676 — "string name = 1;"; crates/mu-server/src/convert.rs:87 — "name: world.to_string(),"; crates/mu-server/src/service.rs:1434 — "name: block.name.to_string(),"; crates/mu-server/src/service.rs:1435 — "kind: block.kind.to_owned(),"; crates/mu-server/src/service.rs:919 — "Change::sized(block_name(&size.name)?, &size.size)"; crates/mu-server/src/service.rs:949 — "Ok(Change::Output(block_name(&output.name)?, change))"; crates/mu-cli/tests/client_library.rs:132 — "(vec!["alpha/aria"], 1)"; crates/mu-cli/tests/layout.rs:1692 — "assert_eq!(kinds, ["output"]);"; crates/mu-proto/src/lib.rs:78 — "(block.name, block.kind, world.name, output.name, size.name)," |  | 5 |
 | A script knows its world and the origin of a line | MET | crates/mu-core/src/lua.rs:865 — "world_table.set("name", world.name.as_str())?;"; crates/mu-core/src/lua.rs:867 — "world_table.set("id", world.name.as_str())?;"; crates/mu-core/src/lua.rs:871 — "world_table.set("login", world.login.as_ref().map(crate::world::Login::name))?;"; crates/mu-core/src/lua.rs:172 — "Self::Input(line) => function.call::<Value>((text, line.origin.name())),"; crates/mu-cli/tests/world_input.rs:210 — "assert_eq!(text, "alpha/aria\|alpha\|aria\|pennmush,tinymux\|Aria\\n");"; crates/mu-cli/tests/world_input.rs:216 — "assert_eq!(clean(&input(&config, &["x"])), "alpha/aria\\n");"; crates/mu-cli/tests/world_input.rs:222 — "assert_eq!(clean(&input(&config, &["x"])), "nil\\n");"; crates/mu-cli/tests/world_input.rs:234 — "assert_eq!(clean(&output), "character,game,id,login,name,types\\n");"; crates/mu-cli/tests/world_input.rs:241 — ""player\\n""; crates/mu-core/tests/scripts.rs:1192 — "assert_eq!(game.wait_for_lines(2).await[1], "script");"; crates/mu-core/src/lua.rs:1524 — "assert_eq!(host.run(line, &mut Vec::new()), change(origin.name()));" |  | 4 |
 | Show lists the scripts of a world in their run order | MET | crates/mu-cli/src/world.rs:695 — "let entry = toml::Table::from_iter([("name".to_owned(), script.name.clone().into())]);"; crates/mu-cli/src/world.rs:593 — "for script in &world.scripts {"; crates/mu-cli/src/world.rs:708 — "Ok(format!("\\n# {origin}\\n{body}"))"; crates/mu-core/src/world/resolve.rs:567 — ".sort_by(\|(a_rank, a), (b_rank, b)\| a_rank.cmp(b_rank).then_with(\|\| name(a).cmp(&name(b))));"; crates/mu-core/src/world/layer.rs:57 — "Self::BuiltIn(name) => write!(f, "built-in {name}"),"; crates/mu-cli/tests/world_config.rs:1941 — "["c", "g", "o", "t", "mux-emit", "mux-page", "mux-whisper"]"; crates/mu-cli/tests/world_config.rs:1947 — "assert!(entry.contains("# scripts/games/alpha/g.lua"), "{entry}");"; crates/mu-cli/tests/world_config.rs:1951 — "scripts.iter().all(\|script\| script.get("id").is_none()),"; crates/mu-cli/tests/world_config.rs:2070 — "("mux-emit".to_owned(), source.clone())," |  | 4 |
 
@@ -57,9 +58,6 @@ judge: 0 questions, 0.000 USD
 
 | scenario | covered by | status | verified | added |
 |---|---|---|---|---|
-| The keys of an entry | crates/mu-cli/tests/layout.rs: describe_gives_each_block | covered | pass | 4 |
-| The name of a world in the list of the worlds | crates/mu-cli/tests/client_library.rs: a_client_over_a_transport_of_the_caller | covered | pass | 4 |
-| The name and the kind of a block of a layout | crates/mu-cli/tests/layout.rs: the_name_and_the_kind_of_a_block_of_a_layout | covered | pass | 4 |
 | The fields of the world | crates/mu-cli/tests/world_input.rs: the_fields_of_the_world | covered | pass | 4 |
 | The old key of the name of the world | crates/mu-cli/tests/world_input.rs: the_old_key_of_the_name_of_the_world | covered | pass | 4 |
 | A world with no login | crates/mu-cli/tests/world_input.rs: a_world_with_no_login | covered | pass | 4 |
@@ -67,6 +65,9 @@ judge: 0 questions, 0.000 USD
 | The origin of a line from a client | crates/mu-cli/tests/world_input.rs: the_origin_of_a_line_from_a_client | covered | pass | 4 |
 | The origin of a line from a handler | crates/mu-core/tests/scripts.rs: a_script_sees_the_origin_of_a_handler_line | covered | pass | 4 |
 | The run order and the sources | crates/mu-cli/tests/world_config.rs: the_run_order_and_the_sources | covered | pass | 4 |
+| The keys of an entry | crates/mu-cli/tests/layout.rs: describe_gives_each_block | covered | pass | 5 |
+| The name of a world in the list of the worlds | crates/mu-cli/tests/client_library.rs: a_client_over_a_transport_of_the_caller | covered | pass | 5 |
+| The name and the kind of a block of a layout | crates/mu-cli/tests/layout.rs: the_name_and_the_kind_of_a_block_of_a_layout | covered | pass | 5 |
 
 ### Not run
 
@@ -74,29 +75,29 @@ None.
 
 ## Verification runs
 
-- exit 0: `git merge-base --is-ancestor origin/main HEAD` (round 4)
-- exit 0: `cargo nextest run -p mu-config -p mu-model -p mu-tui --locked` (round 4)
-- exit 0: `cargo nextest run -p mu-config -p mu-core -p mu-server --locked` (round 4)
-- exit 0: `cargo build --manifest-path spikes/native-log/Cargo.toml --locked` (round 4)
-- exit 0: `cargo nextest run -p mu-core --locked` (round 4)
-- exit 0: `cargo nextest run -p mu-proto --locked && cargo nextest run -p mu-cli --test client_library --test layout --locked && cargo build --manifest-path spikes/native-log/Cargo.toml --locked` (round 4)
-- exit 0: `cargo nextest run -p mu-model -p mu-tui --locked` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test layout --locked` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test world_config --locked` (round 4)
-- exit 0: `cargo nextest run -p mu-core -p mu-cli --locked -E 'test(world) | test(lua) | test(origin)'` (round 4)
-- exit 0: `mise run lint:changes` (round 4)
-- exit 0: `cargo clippy --workspace --all-targets --locked -- -D warnings` (round 4)
-- exit 0: `mise run check && mise run docs:check` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test client_library --locked -E 'test(=a_client_over_a_transport_of_the_caller)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test layout --locked -E 'test(=describe_gives_each_block)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test layout --locked -E 'test(=the_name_and_the_kind_of_a_block_of_a_layout)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=the_run_order_and_the_sources)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test world_input --locked -E 'test(=a_world_with_no_login)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test world_input --locked -E 'test(=the_fields_of_the_world)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test world_input --locked -E 'test(=the_keys_of_the_world_table)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test world_input --locked -E 'test(=the_old_key_of_the_name_of_the_world)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test world_input --locked -E 'test(=the_origin_of_a_line_from_a_client)'` (round 4)
-- exit 0: `cargo nextest run -p mu-core --test scripts --locked -E 'test(=a_script_sees_the_origin_of_a_handler_line)'` (round 4)
+- exit 0: `git merge-base --is-ancestor origin/main HEAD` (round 5)
+- exit 0: `cargo nextest run -p mu-config -p mu-model -p mu-tui --locked` (round 5)
+- exit 0: `cargo nextest run -p mu-config -p mu-core -p mu-server --locked` (round 5)
+- exit 0: `cargo build --manifest-path spikes/native-log/Cargo.toml --locked` (round 5)
+- exit 0: `cargo nextest run -p mu-core --locked` (round 5)
+- exit 0: `cargo nextest run -p mu-proto --locked && cargo nextest run -p mu-cli --test client_library --test layout --locked && cargo build --manifest-path spikes/native-log/Cargo.toml --locked` (round 5)
+- exit 0: `cargo nextest run -p mu-model -p mu-tui --locked` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test layout --locked` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test world_config --locked` (round 5)
+- exit 0: `cargo nextest run -p mu-core -p mu-cli --locked -E 'test(world) | test(lua) | test(origin)'` (round 5)
+- exit 0: `mise run lint:changes` (round 5)
+- exit 0: `cargo clippy --workspace --all-targets --locked -- -D warnings` (round 5)
+- exit 0: `mise run check && mise run docs:check` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test client_library --locked -E 'test(=a_client_over_a_transport_of_the_caller)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test layout --locked -E 'test(=describe_gives_each_block)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test layout --locked -E 'test(=the_name_and_the_kind_of_a_block_of_a_layout)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=the_run_order_and_the_sources)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test world_input --locked -E 'test(=a_world_with_no_login)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test world_input --locked -E 'test(=the_fields_of_the_world)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test world_input --locked -E 'test(=the_keys_of_the_world_table)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test world_input --locked -E 'test(=the_old_key_of_the_name_of_the_world)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test world_input --locked -E 'test(=the_origin_of_a_line_from_a_client)'` (round 5)
+- exit 0: `cargo nextest run -p mu-core --test scripts --locked -E 'test(=a_script_sees_the_origin_of_a_handler_line)'` (round 5)
 
 ## Dropped
 
@@ -104,16 +105,9 @@ None.
 
 ## Lens notes
 
-- verify: The read checks of tasks 2.3, 4.1, 4.3, 5.1 and 5.2 hold: each named document makes its statement at head.
-- verify: I4 says that the change edits no file such as crates/mu-core/src/journal/migrate.rs, but the diff does touch that file. The hits there are the import and one map type with the new name WorldName, and no table or key of the format changed.
-- verify: The tests outside this requirement were sampled, not read one by one. The samples in update.rs, worlds.rs, seen.rs, world_config.rs, world_input.rs and client_library.rs hold real assertions on the output of the code.
-- verify: The wait of describe_gives_each_block holds: the server writes its serving line after UnixListener::bind, so the socket takes the connection of the verb.
-- verify: This agent has no git command, so it did not read the diff of portal.proto against origin/main. I1 rests on the field numbers at head and on the passing test the_renamed_fields_keep_their_numbers, which decodes fixed bytes for the five renamed fields.
-- verify: The renames of the line rules, the scripts, the Lua table and the output of mu world show were read only through searches for leftover ids. The other batches grade their requirements.
-- verify: This batch read lua.rs, world_input.rs, the test of the handler origin in scripts.rs with its helpers, and the row `mu.world` of guides/configuration.md. The other batches hold the rest of the diff.
-- verify: The unit tests the_world_table_holds_its_six_fields and each_origin_reaches_the_function of crates/mu-core/src/lua.rs also check the six keys and the three origins, `system` included.
-- verify: This batch read the code and the tests of its one requirement, and D6 and D8 where they touch the scripts and the rules. The read checks belong to batch 1, and the other requirements and their decisions to batches 1 to 3.
-- verify: In the test accumulation_matches_a_model of crates/mu-core/src/world/resolve.rs, lines 1240 to 1248 call the name of a rule script_name. The result of the test is right.
+- verify: The read checks of tasks 2.3, 4.1, 4.3, 5.1 and 5.2 hold at head.
+- verify: The narrow round read the block-list path (D3, D4, D6, I2, I5) and the changed tests of crates/mu-cli/tests/layout.rs. It did not check the other decisions again, because no file of theirs changed after the approval.
+- verify: This agent has no git command, so it did not compare portal.proto with origin/main line by line. The field numbers rest on the schema at head and on the test the_renamed_fields_keep_their_numbers, which passed in the run of task 3.1.
 
 ## Ledger
 
@@ -152,7 +146,7 @@ None.
 | crates/mu-cli/tests/journal.rs | 3223c90d71bfb7363e03025a6ef2955718dab02a | sha256:9cf2bf2834fcc00de3daf3b798baeed27a01384bad69544e0a1963b136f8dd63 |
 | crates/mu-cli/tests/journal_backup.rs | c114a5cf0de3ffae40a8e8d1ea0ef9c2c2354233 | sha256:bb54f3a08cdbfbbcebd0b4b5b0a21ef71ea778fd902f92aeec56261521bd418a |
 | crates/mu-cli/tests/journal_migration.rs | c0b3fac52629837712104d84c53bcb19294737be | sha256:1848a66066d0cbc9df1ecbc7dcc94c4e3325b78d0c2a4bc15e17c5bdd1a00046 |
-| crates/mu-cli/tests/layout.rs | f8fc51e6806c935f04560c12e2a35ef9d307a2dd | sha256:a3ba46afe6a9e4a87a4d4a75817647caf82fcfd8167f2196f95c16b8566bd8f9 |
+| crates/mu-cli/tests/layout.rs | d2f56f4dff54a5bfa2e5e97dc89ebbe42f6fea39 | sha256:9700029733d75f58554dc3f1ea3751ca4fbdf77f26f090104efee89d8d46eb5e |
 | crates/mu-cli/tests/script_watch.rs | 93721a40e7b9781fdf2d67e482bb189b99d33015 | sha256:a899c8ea40d6c4c58df80b3b46ca2bd7187de67a0083ce89bbe73ca9a7b7563e |
 | crates/mu-cli/tests/server.rs | 6cda6385a3d47f57f06eac34b59649f4b59dbc94 | sha256:5f4a4b9675e0c43f6494b8073bd31eb127e44b232e4dc308d22ccb73f35e51ec |
 | crates/mu-cli/tests/server_control.rs | 44c6dcb7b369ec86b4c524092d9bda8e91a7cc71 | sha256:7af935662a8cb62f78a31bec22b657d08d9e89e97d55e62a1b685440ea6ca5dd |
