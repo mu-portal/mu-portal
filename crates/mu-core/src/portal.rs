@@ -701,7 +701,8 @@ impl Portal {
             return Ok(());
         }
         if let Err(error) = &connected {
-            tracing::warn!(mu.world.name = %world, "the connect by the server failed: {error}");
+            let id = self.router.ids.get(world).map(tracing::field::display);
+            tracing::warn!(mu.world.name = %world, mu.world.id = id, "the connect by the server failed: {error}");
         }
         connected.map(|_| ())
     }

@@ -230,8 +230,8 @@ message Event {
   // order of the line. The own character is no such name. The server finds them at the send and
   // stores none.
   repeated string page_names = 12;
-  // The id of the world, as `World.id` gives it. It is empty for an event of a world that the
-  // server does not list.
+  // The id of the world, as `World.id` gives it. An event of a world that the server does not list
+  // any more holds the id that the journal keeps for the name.
   string world_id = 13;
 }
 
@@ -779,7 +779,8 @@ message WorldChange {
   repeated string waits = 3;
   // For `changed`, whether a setting that an open connection takes at once changed.
   bool applied = 4;
-  // The id of the world, as `World.id` gives it. It is empty for a world that left the list.
+  // The id of the world, as `World.id` gives it. A world that left the list holds the id that the
+  // journal keeps for its name.
   string world_id = 5;
 }
 

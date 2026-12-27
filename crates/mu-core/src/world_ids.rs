@@ -139,7 +139,7 @@ impl WorldIds {
                 }
                 Ok(_) => {}
                 Err(error) => {
-                    tracing::error!(mu.world.name = %world, "the world keeps its id of before the restore: {error}");
+                    tracing::error!(mu.world.name = %world, mu.world.id = %cell.get(), "the world keeps its id of before the restore: {error}");
                 }
             }
         }
@@ -155,8 +155,9 @@ impl WorldIds {
 
     /// Forgets the cell of `world`, which left the list.
     pub(crate) fn remove(&self, world: &WorldName) {
-        self.lock().remove(world);
+        // In this order, a read of `held` between the two steps finds the cell.
         self.forget_stored();
+        self.lock().remove(world);
     }
 }
 

@@ -1271,7 +1271,8 @@ impl WorldEdit {
                     (Some(WorldChange::Removed), None)
                 }
                 Err(error) => {
-                    tracing::error!(mu.world.name = %name, "the retire failed: {error}");
+                    let id = portal.ids().get(&name).map(tracing::field::display);
+                    tracing::error!(mu.world.name = %name, mu.world.id = id, "the retire failed: {error}");
                     (None, Some(error))
                 }
             },

@@ -982,10 +982,15 @@ fn change_of(change: Option<EditChange>) -> Result<Change, ConnectError> {
 /// Records the name of `world` in the current span, and its id if `ids` holds one for it. Only a
 /// listed world has an id.
 fn record_world(ids: &WorldIds, world: &WorldName) {
-    let span = Span::current();
-    span.record("mu.world.name", tracing::field::display(world));
+    Span::current().record("mu.world.name", tracing::field::display(world));
+    record_id(ids, world);
+}
+
+/// Records the id of `world` in the current span, if `ids` holds one. A span takes each record
+/// as one more attribute, so a caller records the id of a world one time.
+fn record_id(ids: &WorldIds, world: &WorldName) {
     if let Some(id) = ids.get(world) {
-        span.record("mu.world.id", tracing::field::display(id));
+        Span::current().record("mu.world.id", tracing::field::display(id));
     }
 }
 
@@ -1221,7 +1226,8 @@ impl proto::ViewService for PortalApi {
                 let names = self.portal.names(&world);
                 convert::world(
                     &world,
-                    self.portal.ids().get(&world),
+                    // The world can leave the list after the read of the list.
+                    self.portal.ids().held(&world),
                     status,
                     self.portal.line_break(&world).as_ref(),
                     names.as_deref().map_or(&[], |names| names.names.commands()),
@@ -1718,6 +1724,7 @@ impl proto::WorldService for PortalApi {
                 request = request.from_device();
             }
             let world = request.name().clone();
+            let had_id = self.portal.ids().get(&world).is_some();
             let recipe = Arc::clone(&self.recipe);
             let done = self
                 .store
@@ -1725,7 +1732,9 @@ impl proto::WorldService for PortalApi {
                 .await
                 .map_err(|error| write_status(&error))?;
             // A new world has its id only now.
-            record_world(self.portal.ids(), &world);
+            if !had_id {
+                record_id(self.portal.ids(), &world);
+            }
             Response::ok(proto::AddWorldResponse {
                 written: done.written,
                 world: done
