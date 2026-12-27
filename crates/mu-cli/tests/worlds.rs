@@ -29,7 +29,7 @@ async fn no_event_since(session: &mut Session, world: &str, after: u64) {
 }
 
 #[tokio::test]
-async fn bad_world_name_is_refused() {
+async fn bad_world_id_is_refused() {
     let output = ServerBuilder::new()
         .fake_world("Alpha_1", "PW", PW)
         .output()
@@ -288,7 +288,7 @@ async fn bad_configuration_stops_the_start() {
 }
 
 #[tokio::test]
-async fn fake_world_with_a_configured_name() {
+async fn fake_world_with_a_configured_id() {
     let conf = ConfigDir::base();
     let output = ServerBuilder::new()
         .fake_world("alpha/aria", "PW", PW)

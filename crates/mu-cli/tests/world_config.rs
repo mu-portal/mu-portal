@@ -253,7 +253,7 @@ fn character_with_no_game() {
 }
 
 #[test]
-fn file_name_outside_the_name_rule() {
+fn file_name_outside_the_id_rule() {
     let config = Config::base().file("games/Beta.toml", BASE_GAME);
     fails_naming(&config.list(), &["games/Beta.toml"]);
 }
@@ -1729,7 +1729,7 @@ fn layer_replaces_an_inherited_rule() {
 }
 
 #[test]
-fn entry_with_no_name() {
+fn entry_with_no_id() {
     let config = Config::base().file(
         "games/alpha.toml",
         &game(&[], "[rules]\npattern = \"hunter2\"\n"),
