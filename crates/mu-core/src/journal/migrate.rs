@@ -1203,7 +1203,7 @@ mod tests {
                 .zip(1..)
                 .map(|((row, _), seq)| {
                     let event = Event { seq: Seq(seq), ..row.event.clone() };
-                    (event, row.origin_journal, row.origin_seq, row.world_key)
+                    (event, row.origin_journal, row.origin_seq, row.world_id)
                 })
                 .collect();
             let dropped = move_with(&path, &paged(page)).unwrap();
@@ -1215,7 +1215,7 @@ mod tests {
                 .stored(Seq(1), 1000)
                 .unwrap()
                 .into_iter()
-                .map(|row| (row.event, row.origin_journal, row.origin_seq, row.world_key))
+                .map(|row| (row.event, row.origin_journal, row.origin_seq, row.world_id))
                 .collect();
             prop_assert_eq!(&moved, &kept);
             prop_assert_eq!(journal.journal_id() == id, dropped == 0);

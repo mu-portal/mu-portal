@@ -1,6 +1,6 @@
 //! The journal: one sequence of events for all worlds, and its subscribers.
 
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::error::Error;
 use std::path::Path;
 use std::sync::{Mutex, MutexGuard, PoisonError};
@@ -345,7 +345,7 @@ pub enum Chain {
     /// the name of the world of its event.
     V1,
     /// The chain of the journal format 2, of each later format, and of a backup of the version 2.
-    /// Each hash covers the key of the world of its event.
+    /// Each hash covers the id of the world of its event.
     V2,
 }
 
@@ -364,7 +364,7 @@ pub struct Head {
     pub last_seq: Seq,
     /// The hash of the last event, or the hash of the anchor with no event.
     pub last_hash: file::Hash,
-    /// The name of each world of the journal by its key, at the read of the head. A restore
+    /// The name of each world of the journal by its id, at the read of the head. A restore
     /// does not read it: the events of a backup name their worlds.
     pub worlds: BTreeMap<Ulid, WorldName>,
 }
@@ -380,9 +380,9 @@ pub struct StoredEvent {
     pub origin_seq: Seq,
     /// The hash of the chain at this event.
     pub hash: file::Hash,
-    /// The key of the world of the event, which the hash covers. An event of a backup of the
+    /// The id of the world of the event, which the hash covers. An event of a backup of the
     /// version 1 has none.
-    pub world_key: Option<Ulid>,
+    pub world_id: Option<Ulid>,
 }
 
 /// A restore that the journal refuses or that fails. The journal stays as it was, except after
@@ -492,14 +492,30 @@ pub trait Journal: Send + Sync + 'static {
     /// [`JournalError`] when the journal cannot read.
     fn search(&self, request: &SearchRequest) -> Result<SearchPage, JournalError>;
 
-    /// Gives the events of the world `old` to the name `new`, so a read of `new` gives them and
-    /// a read of `old` gives none. A world with no event is a success. No event is recorded.
+    /// Gives the events and the id of the world `old` to the name `new`, so a read of `new` gives
+    /// them and a read of `old` gives none. A world with no event is a success. A world with no
+    /// event that had the name `new` loses its id. No event is recorded.
     ///
     /// # Errors
     ///
     /// [`JournalError::WorldHasEvents`] when the journal holds an event of `new`, and
     /// [`JournalError::Failed`] when the journal cannot write.
     fn rename_world(&self, old: &WorldName, new: &WorldName) -> Result<(), JournalError>;
+
+    /// The id of the world `world`. A world with no id gets one, and the journal stores it
+    /// before it answers. The first event of the world and a rename keep the id.
+    ///
+    /// # Errors
+    ///
+    /// [`JournalError`] when the journal cannot store the id.
+    fn world_id(&self, world: &WorldName) -> Result<Ulid, JournalError>;
+
+    /// The name of each world that has an id, by the id.
+    ///
+    /// # Errors
+    ///
+    /// [`JournalError`] when the journal cannot read.
+    fn worlds(&self) -> Result<BTreeMap<Ulid, WorldName>, JournalError>;
 
     /// The bounds, a live receiver and the first page from `from`, taken under the lock of
     /// `append`. So no event falls between the page and the receiver, and no drop falls between
@@ -581,6 +597,8 @@ struct Inner {
     live: broadcast::Sender<Event>,
     /// The maker of the ids, which keeps them in the order of the events.
     ids: ulid::Generator,
+    /// The id of each world, by its current name.
+    worlds: HashMap<WorldName, Ulid>,
 }
 
 impl Inner {
@@ -603,6 +621,14 @@ impl Inner {
             .cloned()
             .collect()
     }
+}
+
+/// The name of each world of `worlds` by its id.
+fn by_id(worlds: &HashMap<WorldName, Ulid>) -> BTreeMap<Ulid, WorldName> {
+    worlds
+        .iter()
+        .map(|(world, id)| (*id, world.clone()))
+        .collect()
 }
 
 /// A journal in memory that keeps the last events, up to a limit. A restart of the server
@@ -643,6 +669,7 @@ impl MemoryJournal {
                 events: VecDeque::new(),
                 live,
                 ids: ulid::Generator::new(),
+                worlds: HashMap::new(),
             }),
             limit,
             id: Ulid::generate(),
@@ -663,6 +690,10 @@ impl Journal for MemoryJournal {
             Ok(id) => id,
             Err(overflow) => overflow.commit_overflow_increment(),
         };
+        inner
+            .worlds
+            .entry(event.world.clone())
+            .or_insert_with(Ulid::generate);
         let event = Event {
             seq: inner.last().next(),
             id,
@@ -729,7 +760,24 @@ impl Journal for MemoryJournal {
         for event in inner.events.iter_mut().filter(|event| event.world == *old) {
             event.world = new.clone();
         }
+        // A world with no event that had the new name loses its id, and the id of `old` moves.
+        inner.worlds.remove(new);
+        if let Some(id) = inner.worlds.remove(old) {
+            inner.worlds.insert(new.clone(), id);
+        }
         Ok(())
+    }
+
+    fn world_id(&self, world: &WorldName) -> Result<Ulid, JournalError> {
+        Ok(*self
+            .lock()
+            .worlds
+            .entry(world.clone())
+            .or_insert_with(Ulid::generate))
+    }
+
+    fn worlds(&self) -> Result<BTreeMap<Ulid, WorldName>, JournalError> {
+        Ok(by_id(&self.lock().worlds))
     }
 
     fn open(&self, from: Seq, limit: usize) -> Result<Opened, JournalError> {

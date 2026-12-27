@@ -2303,6 +2303,17 @@ mod tests {
             self.0.rename_world(old, new)
         }
 
+        fn world_id(&self, world: &WorldName) -> Result<mu_core::Ulid, mu_core::JournalError> {
+            self.0.world_id(world)
+        }
+
+        fn worlds(
+            &self,
+        ) -> Result<std::collections::BTreeMap<mu_core::Ulid, WorldName>, mu_core::JournalError>
+        {
+            self.0.worlds()
+        }
+
         fn open(&self, from: Seq, limit: usize) -> Result<mu_core::Opened, mu_core::JournalError> {
             self.0.open(from, limit)
         }

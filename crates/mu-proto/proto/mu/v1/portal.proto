@@ -1289,9 +1289,9 @@ message StoredEvent {
   uint32 depth = 10;
   repeated string streams = 11;
   bytes hash = 12;
-  // The 16 bytes of the key of the world, which the hash covers. An event of a backup of
+  // The 16 bytes of the id of the world, which the hash covers. An event of a backup of
   // the version 1 has none.
-  bytes world_key = 13;
+  bytes world_id = 13;
 }
 
 message RestoreJournalRequest {

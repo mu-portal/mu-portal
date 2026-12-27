@@ -303,6 +303,14 @@ impl Journal for Counted {
         self.journal.rename_world(old, new)
     }
 
+    fn world_id(&self, world: &WorldName) -> Result<mu_core::Ulid, JournalError> {
+        self.journal.world_id(world)
+    }
+
+    fn worlds(&self) -> Result<std::collections::BTreeMap<mu_core::Ulid, WorldName>, JournalError> {
+        self.journal.worlds()
+    }
+
     fn open(&self, from: Seq, limit: usize) -> Result<Opened, JournalError> {
         self.journal.open(from, limit)
     }

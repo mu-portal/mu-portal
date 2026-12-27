@@ -136,7 +136,7 @@ pub fn backup_of(count: u64) -> (Vec<proto::RestoreJournalRequest>, String) {
             depth: u32::from(row.event.depth),
             streams: row.event.streams.to_wire(),
             hash: row.hash.to_vec(),
-            world_key: row.world_key.unwrap().to_bytes().to_vec(),
+            world_id: row.world_id.unwrap().to_bytes().to_vec(),
             ..Default::default()
         };
         requests.push(proto::RestoreJournalRequest {

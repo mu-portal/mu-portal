@@ -42,8 +42,8 @@ fn header(head: &Head, mu: &str) -> proto::JournalHeader {
 fn stored_event(row: &StoredEvent, worlds: &BTreeMap<Ulid, WorldName>) -> proto::StoredEvent {
     let event = &row.event;
     let world = row
-        .world_key
-        .and_then(|key| worlds.get(&key))
+        .world_id
+        .and_then(|id| worlds.get(&id))
         .unwrap_or(&event.world);
     proto::StoredEvent {
         seq: event.seq.0,
@@ -58,9 +58,9 @@ fn stored_event(row: &StoredEvent, worlds: &BTreeMap<Ulid, WorldName>) -> proto:
         depth: u32::from(event.depth),
         streams: event.streams.to_wire(),
         hash: row.hash.to_vec(),
-        world_key: row
-            .world_key
-            .map_or_else(Vec::new, |key| key.to_bytes().to_vec()),
+        world_id: row
+            .world_id
+            .map_or_else(Vec::new, |id| id.to_bytes().to_vec()),
         ..Default::default()
     }
 }
@@ -127,10 +127,10 @@ fn event_of(event: &proto::StoredEvent) -> Result<StoredEvent, String> {
         origin_journal: ulid("origin_journal", &event.origin_journal)?,
         origin_seq: Seq(event.origin_seq),
         hash: hash("hash", &event.hash)?,
-        world_key: match event.world_key.as_slice() {
+        world_id: match event.world_id.as_slice() {
             [] => None,
             bytes => Some(Ulid::from_bytes(bytes.try_into().map_err(|_| {
-                format!("world_key has {} bytes, and a key has 16", bytes.len())
+                format!("world_id has {} bytes, and an id has 16", bytes.len())
             })?)),
         },
     })
@@ -351,7 +351,7 @@ mod tests {
         while let Some(message) = stream.next().await {
             if let Some(BackupPart::Events(events)) = message.unwrap().part {
                 worlds.extend(events.events.iter().map(|event| event.world.clone()));
-                keys.extend(events.events.iter().map(|event| event.world_key.clone()));
+                keys.extend(events.events.iter().map(|event| event.world_id.clone()));
                 if !renamed {
                     journal
                         .rename_world(

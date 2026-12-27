@@ -11,7 +11,7 @@ use thiserror::Error;
 /// The `format` text of the header.
 pub const FORMAT: &str = "mu-journal-backup";
 
-/// The format version that this build writes. Its event lines hold the key of their world.
+/// The format version that this build writes. Its event lines hold the id of their world.
 pub const VERSION: u64 = 2;
 
 /// The oldest format version that this build reads.
@@ -51,7 +51,7 @@ struct EventLine {
     origin_journal: String,
     origin_seq: u64,
     world: String,
-    /// The key of the world, a ULID. A line of the version 1 has none.
+    /// The id of the world, a ULID. A line of the version 1 has none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     world_key: Option<String>,
     kind: String,
@@ -114,14 +114,14 @@ pub fn event_line(event: &proto::StoredEvent) -> Result<String, String> {
             event.seq, event.depth
         )
     })?;
-    let world_key = match event.world_key.as_slice() {
+    let world_key = match event.world_id.as_slice() {
         [] => None,
         bytes => Some(
             <[u8; 16]>::try_from(bytes)
                 .map(|bytes| Ulid::from_bytes(bytes).to_string())
                 .map_err(|_| {
                     format!(
-                        "event {} has a world key of {} bytes, and a key has 16",
+                        "event {} has a world id of {} bytes, and an id has 16",
                         event.seq,
                         bytes.len()
                     )
@@ -210,14 +210,14 @@ pub fn read_header(number: u64, text: &str) -> Result<proto::JournalHeader, Line
 /// # Errors
 ///
 /// A [`LineError`] for a line that is not JSON or does not have the fields of its version: a
-/// line of the version 2 holds the key of its world, and a line of the version 1 holds none.
+/// line of the version 2 holds the id of its world, and a line of the version 1 holds none.
 pub fn read_event(number: u64, text: &str, version: u32) -> Result<proto::StoredEvent, LineError> {
     let bad = |reason: String| LineError {
         line: number,
         reason,
     };
     let event: EventLine = serde_json::from_str(text).map_err(|error| bad(reason(&error)))?;
-    let world_key = match (&event.world_key, u64::from(version) > OLDEST_VERSION) {
+    let world_id = match (&event.world_key, u64::from(version) > OLDEST_VERSION) {
         (None, false) => Vec::new(),
         (Some(_), false) => {
             return Err(bad(
@@ -248,7 +248,7 @@ pub fn read_event(number: u64, text: &str, version: u32) -> Result<proto::Stored
         depth: u32::from(event.depth),
         streams: event.streams,
         hash: hash_of("hash", &event.hash).map_err(bad)?,
-        world_key,
+        world_id,
         ..Default::default()
     })
 }
@@ -273,7 +273,7 @@ mod tests {
         }
     }
 
-    /// The key of the world of [`event`].
+    /// The id of the world of [`event`].
     const KEY: &str = "01KCA6WZ4S8N7Q5Y3B2X1V0T9T";
 
     fn event(text: &str, time_ns: i64, depth: u32) -> proto::StoredEvent {
@@ -290,7 +290,7 @@ mod tests {
             depth,
             streams: vec!["main".to_owned()],
             hash: vec![0x0c; 64],
-            world_key: Ulid::from_string(KEY).unwrap().to_bytes().to_vec(),
+            world_id: Ulid::from_string(KEY).unwrap().to_bytes().to_vec(),
             ..Default::default()
         }
     }
@@ -371,7 +371,7 @@ mod tests {
             serde_json::from_str(&event_line(&event("one", 0, 0)).unwrap()).unwrap();
         value.as_object_mut().unwrap().remove("world_key");
         let old = proto::StoredEvent {
-            world_key: Vec::new(),
+            world_id: Vec::new(),
             ..event("one", 0, 0)
         };
         assert_eq!(read_event(2, &value.to_string(), 1), Ok(old));
