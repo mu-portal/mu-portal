@@ -17,6 +17,7 @@ mod geometry;
 pub mod history_search;
 mod keymap;
 pub mod kitty;
+pub mod links;
 pub mod modal;
 mod model;
 mod pane;

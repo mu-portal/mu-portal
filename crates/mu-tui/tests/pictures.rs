@@ -6,6 +6,7 @@ use std::collections::BTreeSet;
 use mu_client::ClientEvent;
 use mu_model::{Effect, Input, Picture, PictureAnswer, PictureFailure, PictureResult};
 use mu_proto::Event;
+use mu_tui::links::{Links, split};
 use mu_tui::probe::Outcome;
 use mu_tui::screen::{Restore, leave};
 use mu_tui::{EntryId, Msg, Pending, first_msgs};
@@ -41,7 +42,7 @@ fn line(seq: u64, text: &str, urls: &[String]) -> ClientEvent {
 /// A client with one world, and what the loop holds beside it.
 struct Rig {
     client: Client,
-    terminal: Terminal<Recorder>,
+    terminal: Terminal<Links<Recorder>>,
     restore: Restore,
     pending: Pending,
     now: i64,
@@ -66,7 +67,7 @@ impl Rig {
         let msgs = first_msgs(&client.core, None, outcome, Vec::new());
         let mut rig = Self {
             client,
-            terminal: Terminal::new(Recorder::new(80, rows)).unwrap(),
+            terminal: Terminal::new(Links::new(Recorder::new(80, rows))).unwrap(),
             restore: Restore::default(),
             pending: Pending { msgs, frame: true },
             now: 0,
@@ -165,7 +166,7 @@ impl Rig {
     }
 
     fn log(&self) -> &[String] {
-        &self.terminal.backend().log
+        &self.terminal.backend().inner().log
     }
 
     /// The count of the parts of the log that hold `bytes`.
@@ -177,13 +178,13 @@ impl Rig {
             .sum()
     }
 
-    /// The count of the frames.
+    /// The count of the frames, which each begin a synchronized update.
     fn frames(&self) -> usize {
-        self.log().iter().filter(|part| *part == "cells").count()
+        self.written(b"\x1b[?2026h")
     }
 
     fn rows(&self) -> Vec<String> {
-        let buffer = self.terminal.backend().screen.buffer();
+        let buffer = self.terminal.backend().inner().screen.buffer();
         (0..buffer.area.height)
             .map(|y| row_of(buffer, y, 0..buffer.area.width))
             .collect()
@@ -195,10 +196,10 @@ impl Rig {
 
     /// The id of the picture in each row whose text area starts with a placeholder.
     fn ids(&self) -> Vec<u32> {
-        let buffer = self.terminal.backend().screen.buffer();
+        let buffer = self.terminal.backend().inner().screen.buffer();
         (0..buffer.area.height)
             .map(|y| &buffer[(1, y)])
-            .filter(|cell| cell.symbol().starts_with('\u{10EEEE}'))
+            .filter(|cell| split(cell.symbol()).1.starts_with('\u{10EEEE}'))
             .map(|cell| match cell.fg {
                 Color::Rgb(red, green, blue) => u32::from_be_bytes([0, red, green, blue]),
                 color => panic!("no id: {color}"),
@@ -611,7 +612,7 @@ fn a_dropped_answer_is_asked_again() {
     rig.settle();
     let (shown, deleted) = (rig.ids().len(), rig.written(b"\x1b_Ga=d"));
     let before = rig.asked.len();
-    rig.terminal.backend_mut().screen.resize(80, 40);
+    rig.terminal.backend_mut().inner_mut().screen.resize(80, 40);
     rig.frame_at(1000);
     assert_eq!((running.len(), shown, deleted), (4, 64, 0));
     assert_eq!(&rig.asked[before..], &urls[64..]);
@@ -659,9 +660,9 @@ fn arrange_mode_keeps_the_ids_of_a_picture() {
     }
     rig.client.apply_config(reply);
     let line = |rig: &Rig| {
-        let buffer = rig.terminal.backend().screen.buffer().clone();
+        let buffer = rig.terminal.backend().inner().screen.buffer().clone();
         let y = (0..buffer.area.height)
-            .find(|&y| buffer[(1, y)].symbol().starts_with('\u{10EEEE}'))
+            .find(|&y| split(buffer[(1, y)].symbol()).1.starts_with('\u{10EEEE}'))
             .expect("a picture");
         let end = buffer[(40, y)].clone();
         (y, buffer[(1, y)].underline_color, end)
@@ -688,7 +689,7 @@ fn arrange_mode_keeps_the_ids_of_a_picture() {
         .map(|point| point.cell)
         .expect("an arrow of the output");
     rig.types(format!("\x1b[<35;{};{}M", column + 1, row + 1).as_bytes());
-    let buffer = rig.terminal.backend().screen.buffer();
+    let buffer = rig.terminal.backend().inner().screen.buffer();
     let picture = &buffer[(1, y)];
     assert!(picture.modifier.contains(Modifier::REVERSED));
     assert_eq!(

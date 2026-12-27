@@ -18,6 +18,7 @@ use termina::{Event, EventStream};
 use tokio::sync::{Notify, mpsc};
 use tokio::task::JoinSet;
 
+use crate::links::Links;
 use crate::model::Model;
 use crate::probe::{self, Outcome};
 use crate::screen::{self, Restore, Screen};
@@ -288,14 +289,13 @@ impl Pending {
     /// The errors of [`take`] and [`draw_frame`], or an I/O error of the terminal.
     pub fn settle<B>(
         &mut self,
-        terminal: &mut Terminal<B>,
+        terminal: &mut Terminal<Links<B>>,
         model: &mut Model,
         clock: &impl Fn() -> i64,
         restore: &Restore,
     ) -> io::Result<Option<Vec<(Duration, Timer)>>>
     where
-        B: ratatui::backend::Backend + Write,
-        B::Error: std::error::Error + Send + Sync + 'static,
+        B: ratatui::backend::Backend<Error = io::Error> + Write,
     {
         let mut waits = Vec::new();
         loop {
@@ -390,20 +390,22 @@ pub fn take(
 /// terminal. If the frame and the end of the update both fail, the error of the frame, with the
 /// error of the end in its message.
 pub fn draw_frame<B>(
-    terminal: &mut Terminal<B>,
+    terminal: &mut Terminal<Links<B>>,
     model: &mut Model,
     restore: &Restore,
 ) -> io::Result<()>
 where
-    B: ratatui::backend::Backend + Write,
-    B::Error: std::error::Error + Send + Sync + 'static,
+    B: ratatui::backend::Backend<Error = io::Error> + Write,
 {
     restore.check()?;
+    let table = terminal.backend().table();
     let drawn = screen::synchronize(terminal.backend_mut(), true).and_then(|()| {
-        terminal
-            .draw(|frame| view(model, frame))
-            .map(drop)
-            .map_err(io::Error::other)
+        // The backend draws the cells after the closure, so it needs the links before that.
+        let shown = terminal.draw(|frame| {
+            view(model, frame);
+            table.set(std::mem::take(&mut model.links));
+        });
+        shown.map(drop)
     });
     let ended = screen::synchronize(terminal.backend_mut(), false);
     screen::finish(drawn, ended)

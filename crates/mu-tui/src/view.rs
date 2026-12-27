@@ -117,6 +117,7 @@ pub fn view(model: &mut Model, frame: &mut Frame) {
     let area = frame.area();
     model.resize(area.width, area.height);
     model.album.start_frame();
+    model.links.clear();
     model.at_newest.clear();
     if model.too_small() {
         draw_too_small(model, frame);
@@ -1159,6 +1160,7 @@ fn draw_output(model: &mut Model, pane: &Placed, frame: &mut Frame) {
             draw_status(frame, (column, y), status, source_bar);
         }
         model.album.saw(state.images_on_screen());
+        model.links.extend(state.take_links());
         // The render drops the anchor of a pane that shows its newest row again.
         if state.anchor().is_none() && !area.is_empty() {
             model.at_newest.push(pane);

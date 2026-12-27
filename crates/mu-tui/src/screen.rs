@@ -20,10 +20,11 @@ use termina::{EventReader, PlatformTerminal, Terminal as _};
 use mu_model::{Call, Panic};
 
 use crate::kitty;
+use crate::links::{self, Links};
 use crate::pane::Image;
 
-/// The ratatui terminal on the Termina backend.
-pub type Screen = Terminal<TerminaBackend<PlatformTerminal>>;
+/// The ratatui terminal on the Termina backend, with links.
+pub type Screen = Terminal<Links<TerminaBackend<PlatformTerminal>>>;
 
 fn private_mode(code: DecPrivateModeCode, on: bool) -> Csi {
     let mode = DecPrivateMode::Code(code);
@@ -219,7 +220,7 @@ pub fn synchronize(out: &mut impl Write, on: bool) -> io::Result<()> {
     out.flush()
 }
 
-/// Ends any synchronized update and deletes each image of `restore`, then turns off mouse
+/// Ends any synchronized update and any link, and deletes each image of `restore`, then turns off mouse
 /// capture, the reports of the focus and bracketed paste, and each mode of `restore`, then leaves the alternate screen and shows the
 /// cursor. After one leave wrote each sequence, a later leave with `restore` writes nothing: after
 /// the panic hook left the screen, the leave of the loop writes nothing to the main screen. A leave
@@ -232,12 +233,13 @@ pub fn leave(out: &mut impl Write, restore: &Restore) -> io::Result<()> {
     if restore.left.load(Ordering::Acquire) {
         return Ok(());
     }
-    // A frame can end in a panic before its update ends. The end comes first, so a failed write
-    // later in the leave does not keep the update.
+    // A frame can end in a panic before its update or its link ends. The ends come first, so a
+    // failed write later in the leave does not keep them.
     write!(
         out,
-        "{}",
-        private_mode(DecPrivateModeCode::SynchronizedOutput, false)
+        "{}{}",
+        private_mode(DecPrivateModeCode::SynchronizedOutput, false),
+        links::CLOSE,
     )?;
     let images: Vec<u32> = restore.images().iter().copied().collect();
     for id in images {
@@ -313,7 +315,7 @@ pub fn open(restore: &Arc<Restore>) -> io::Result<(Screen, EventReader)> {
     chain_panic_hook(restore);
     let reader = platform.event_reader();
     // The ratatui terminal reads the size, so it comes before the first mode.
-    let mut screen = Terminal::new(TerminaBackend::new(platform))?;
+    let mut screen = Terminal::new(Links::new(TerminaBackend::new(platform)))?;
     let out = screen.backend_mut();
     let entered = enter(out, restore);
     // A refusal after a panic wrote nothing, so it has nothing to leave.
