@@ -11,7 +11,7 @@ use std::sync::{Arc, PoisonError};
 use mu_core::secret::SecretRef;
 use mu_core::tls::Fingerprint;
 use mu_core::world::{DirSnapshot, SCRIPTS_DIR, character_path, character_scripts_path, game_path};
-use mu_core::{Portal, ResolvedWorld, Secret, Seq, WorldName, WorldState, load_password};
+use mu_core::{Portal, ResolvedWorld, Secret, Seq, Ulid, WorldName, WorldState, load_password};
 
 use super::worlds::{blocking, only_character, resolved, task_failed};
 use super::{Notice, Served, Store, WorldChange, WorldEdit, WorldNotices, WriteError, layer_rule};
@@ -28,6 +28,9 @@ pub struct WorldRenamed {
     /// The game file that the rename wrote for a new game, relative to the configuration
     /// directory.
     pub written: Vec<String>,
+    /// The id of the world, which it keeps under its new name, or none when the journal cannot
+    /// give it. The rename reads the id while it holds the lock of the store.
+    pub id: Option<Ulid>,
     /// One notice for each last step that failed after the journal took the new name: the delete
     /// of the old character file, the apply of the world, the read of the directory and the
     /// delete of the old item. The rename stays.
@@ -203,8 +206,11 @@ impl Store {
                 .unwrap_or_else(PoisonError::into_inner)
                 .remove(&old);
             let failures = rename.finish(&root, &mut applied, &plan, old_item).await;
+            // The journal holds the id under the new name, and no other rename runs now.
+            let id = portal.ids().held(&new);
             Ok(WorldRenamed {
                 written: plan.game.into_iter().map(|game| game.path).collect(),
+                id,
                 failures,
             })
         })

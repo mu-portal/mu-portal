@@ -23,8 +23,8 @@ use mu_core::world::{
     WorldLoad, merge_layers, parse_toml, resolve_with_global,
 };
 use mu_core::{
-    Hook, IdCell, LuaHost, Note, Portal, PortalError, Quote, ResolvedWorld, Retired, WorldSetup,
-    WorldState,
+    Hook, IdCell, LuaHost, Note, Portal, PortalError, Quote, ResolvedWorld, Retired, Ulid,
+    WorldSetup, WorldState,
 };
 use sha2::{Digest as _, Sha256};
 use tokio::sync::{Mutex, watch};
@@ -997,6 +997,9 @@ pub struct Reloaded {
     pub restart: Vec<String>,
     /// Each world that the reload changed in the engine, in the order of the names.
     pub worlds: Vec<(WorldName, WorldChange)>,
+    /// The id of each world of `worlds`, by the name of the world. A world that the journal
+    /// does not know has none. The reload reads each id while it holds the lock of the store.
+    pub ids: BTreeMap<WorldName, Ulid>,
     /// One notice for each change of a world that the engine could not make: a refused connect
     /// or a failed retire.
     pub failures: Vec<Notice>,
@@ -1011,9 +1014,16 @@ impl Reloaded {
             notices: vec![notice],
             restart: Vec::new(),
             worlds: Vec::new(),
+            ids: BTreeMap::new(),
             failures: Vec::new(),
             read: false,
         }
+    }
+
+    /// Adds the change `change` of `world`, which has the id `id`.
+    fn push(&mut self, world: WorldName, id: Option<Ulid>, change: WorldChange) {
+        self.ids.extend(id.map(|id| (world.clone(), id)));
+        self.worlds.push((world, change));
     }
 }
 
@@ -1580,11 +1590,16 @@ impl Store {
             }
             reloaded.notices.extend(notices);
             let (swapped, mut script_notices) = store.swap_scripts(&applied, &load, &portal);
-            let swapped = swapped.into_iter();
-            reloaded
-                .worlds
-                .extend(swapped.map(|name| (name, WorldChange::ScriptsApplied)));
+            let ids = portal.ids();
+            for name in swapped {
+                let id = ids.held(&name);
+                reloaded.push(name, id, WorldChange::ScriptsApplied);
+            }
             for edit in edits {
+                // A world that leaves has its cell only until the edit, so its id is read
+                // before. Each other world is listed after the edit, and its id is read then.
+                let leaves = matches!(edit, WorldEdit::Remove(_));
+                let before = if leaves { ids.held(edit.name()) } else { None };
                 let done = edit.apply(&portal, &recipe, &store).await;
                 if done.not_added {
                     // The next reload finds the world as new, and tries the add again.
@@ -1601,7 +1616,12 @@ impl Store {
                         .insert(done.world.clone(), world);
                 }
                 if let Some(change) = done.change {
-                    reloaded.worlds.push((done.world, change));
+                    let id = if leaves {
+                        before
+                    } else {
+                        ids.held(&done.world)
+                    };
+                    reloaded.push(done.world, id, change);
                 }
                 reloaded.failures.extend(done.failure);
                 script_notices.extend(done.scripts);
@@ -1741,6 +1761,7 @@ impl Store {
             notices,
             restart: changed_server_file(&self.start, snapshot),
             worlds: Vec::new(),
+            ids: BTreeMap::new(),
             failures: Vec::new(),
             read: true,
         }

@@ -13,8 +13,8 @@ use mu_config::{DeviceName, Echo, Kind, Os};
 use mu_core::world::{DirSnapshot, SnapEntry};
 use mu_server::service::add_request;
 use mu_server::store::{
-    AddWorld, ClientConfig, ClientPart, ConflictKind, Content, LayoutVersion, SaveFrom, Store,
-    WriteError, framed,
+    AddChange, AddWorld, ClientConfig, ClientPart, ConflictKind, Content, LayoutVersion, SaveFrom,
+    Store, WorldChange, WriteError, framed,
 };
 use proptest::prelude::*;
 
@@ -2194,4 +2194,137 @@ async fn a_journal_that_works_again() {
         portal.worlds().into_iter().map(|(name, _)| name).collect();
     assert_eq!(listed, std::slice::from_ref(&aria));
     assert_eq!(portal.ids().get(&aria).unwrap().to_string().len(), 26);
+}
+
+/// A directory with the game `alpha` and its store, and an engine that has each world of
+/// `names` from a reload.
+async fn listed(
+    names: &[&str],
+) -> (
+    tempfile::TempDir,
+    Arc<Store>,
+    mu_core::Portal,
+    Arc<mu_server::WorldRecipe>,
+) {
+    let dir = tempfile::tempdir().unwrap();
+    write(
+        dir.path(),
+        "games/alpha.toml",
+        "extends = \"tinymux\"\nhost = \"localhost\"\nport = 4201\n",
+    );
+    let store = open(dir.path());
+    let (portal, recipe) = engine();
+    for name in names {
+        write(dir.path(), &format!("characters/{name}.toml"), "");
+    }
+    store.apply(portal.clone(), Arc::clone(&recipe)).await;
+    (dir, store, portal, recipe)
+}
+
+#[tokio::test]
+async fn a_remove_gives_the_id_that_the_world_had() {
+    let (_dir, store, portal, recipe) = listed(&["alpha/aria", "alpha/bryn"]).await;
+    let [aria, bryn] = ["alpha/aria", "alpha/bryn"].map(|name| name.parse().unwrap());
+    let aria_id = portal.ids().get(&aria).unwrap();
+    let bryn_id = portal.ids().get(&bryn).unwrap();
+    assert_ne!(aria_id, bryn_id);
+    let removed = store
+        .remove_world(
+            portal.clone(),
+            Arc::clone(&recipe),
+            no_store(),
+            bryn.clone(),
+        )
+        .await
+        .unwrap();
+    // The name `alpha/bryn` now gets the id of the other world.
+    store
+        .rename_world(
+            portal.clone(),
+            recipe,
+            no_secrets(),
+            (aria, bryn.clone()),
+            false,
+            || {},
+        )
+        .await
+        .unwrap();
+    assert_eq!(portal.ids().held(&bryn), Some(aria_id));
+    assert_eq!(removed.id, Some(bryn_id));
+}
+
+#[tokio::test]
+async fn a_rename_gives_the_id_that_the_world_keeps() {
+    let (_dir, store, portal, recipe) = listed(&["alpha/aria"]).await;
+    let [aria, bryn, cass] =
+        ["alpha/aria", "alpha/bryn", "alpha/cass"].map(|name| name.parse().unwrap());
+    let id = portal.ids().get(&aria).unwrap();
+    let first = store
+        .rename_world(
+            portal.clone(),
+            Arc::clone(&recipe),
+            no_secrets(),
+            (aria, bryn.clone()),
+            false,
+            || {},
+        )
+        .await
+        .unwrap();
+    // The name `alpha/bryn` now has no id.
+    let second = store
+        .rename_world(
+            portal.clone(),
+            recipe,
+            no_secrets(),
+            (bryn.clone(), cass),
+            false,
+            || {},
+        )
+        .await
+        .unwrap();
+    assert_eq!(portal.ids().held(&bryn), None);
+    assert_eq!(first.id, Some(id));
+    assert_eq!(second.id, Some(id));
+}
+
+#[tokio::test]
+async fn an_add_gives_the_id_of_the_new_world() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = open(dir.path());
+    let (portal, recipe) = engine();
+    let added = store
+        .add_world(
+            portal.clone(),
+            recipe,
+            no_store(),
+            add_of("alpha/aria", Some("tinymux")),
+        )
+        .await
+        .unwrap();
+    assert_eq!(added.change, Some(AddChange::Added));
+    let aria = "alpha/aria".parse().unwrap();
+    assert_eq!(added.id, Some(portal.journal().world_id(&aria).unwrap()));
+}
+
+#[tokio::test]
+async fn a_reload_gives_the_id_of_each_changed_world() {
+    let (dir, store, portal, recipe) = listed(&["alpha/aria"]).await;
+    let [aria, bryn]: [mu_core::WorldName; 2] =
+        ["alpha/aria", "alpha/bryn"].map(|name| name.parse().unwrap());
+    let aria_id = portal.ids().get(&aria).unwrap();
+    fs::remove_file(dir.path().join("characters/alpha/aria.toml")).unwrap();
+    write(dir.path(), "characters/alpha/bryn.toml", "");
+    let reloaded = store.apply(portal.clone(), recipe).await;
+    assert_eq!(
+        reloaded.worlds,
+        [
+            (aria.clone(), WorldChange::Removed),
+            (bryn.clone(), WorldChange::Added)
+        ]
+    );
+    let bryn_id = portal.journal().world_id(&bryn).unwrap();
+    assert_eq!(
+        reloaded.ids,
+        std::collections::BTreeMap::from([(aria, aria_id), (bryn, bryn_id)])
+    );
 }

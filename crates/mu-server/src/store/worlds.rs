@@ -12,7 +12,7 @@ use mu_core::world::{
     BUILT_IN_TYPES, Changes, CharacterSettings, DirSnapshot, NewGame, NewLogin, WorldLoad,
     character_path, character_scripts_path, character_text, game_path,
 };
-use mu_core::{Charset, Portal, ResolvedWorld, Secret, WorldIds, WorldName, WorldState};
+use mu_core::{Charset, Portal, ResolvedWorld, Secret, Ulid, WorldIds, WorldName, WorldState};
 
 use super::{Notice, Retry, Store, WorldChange, WorldEdit, WorldNotices, WriteError, waiting};
 use crate::host::WorldRecipe;
@@ -154,6 +154,9 @@ pub struct WorldAdded {
     pub written: Vec<String>,
     /// The change of the world, or none when the server did not apply it.
     pub change: Option<AddChange>,
+    /// The id of the world, or none when the server did not apply it. The add reads the id
+    /// while it holds the lock of the store.
+    pub id: Option<Ulid>,
     /// A notice for a connect that the world refused after the engine took it, for a directory
     /// that the server could not read again after the write, and for a world that the files hold
     /// but that does not resolve after the write.
@@ -165,6 +168,9 @@ pub struct WorldAdded {
 pub struct WorldRemoved {
     /// The change of the world, or none when the engine could not retire it.
     pub change: Option<RemoveChange>,
+    /// The id that the world had before the remove, or none for a world that the journal does
+    /// not know. The remove reads the id while it holds the lock of the store.
+    pub id: Option<Ulid>,
     /// A notice for a retire that failed, and for a directory that the server could not read
     /// again after the delete.
     pub failures: Vec<Notice>,
@@ -259,9 +265,12 @@ impl Store {
             let (change, failures) = store
                 .apply_added(&mut applied, &portal, &recipe, &world, WorldNotices::Keep)
                 .await;
+            // The applied world is listed, and no other write of the store runs now.
+            let id = change.and_then(|_| portal.ids().held(&world));
             Ok(WorldAdded {
                 written,
                 change,
+                id,
                 failures,
             })
         })
@@ -307,6 +316,9 @@ impl Store {
             // the engine under the same lock as the delete, whatever the other files hold.
             let (reloaded, snapshot) = store.reload_locked(WorldNotices::KeepBut(&path)).await;
             let mut failures = Vec::new();
+            // The name still has the id of this world: a listed world has its cell until it
+            // leaves, and no rename moves an id of the journal now.
+            let id = portal.ids().held(&name);
             let change = match applied.remove(&name) {
                 Some(world) => {
                     let done = WorldEdit::Remove(name.clone())
@@ -372,7 +384,11 @@ impl Store {
             if let Some(reference) = secret {
                 failures.extend(delete_made_item(passwords.as_ref(), &reference, &name).await);
             }
-            Ok(WorldRemoved { change, failures })
+            Ok(WorldRemoved {
+                change,
+                id,
+                failures,
+            })
         })
         .await
         .map_err(|error| task_failed(&ids, &task_name, "remove", &error))?

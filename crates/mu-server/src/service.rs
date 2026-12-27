@@ -595,25 +595,25 @@ fn migrated(outcome: &Outcome) -> proto::MigrateConfigResponse {
     }
 }
 
-/// The reply of a reload, with the id that `ids` holds for each changed world.
+/// The reply of a reload, with the id that the reload read for each changed world.
 #[must_use]
-pub fn reloaded(reloaded: &Reloaded, ids: &WorldIds) -> proto::ReloadConfigResponse {
+pub fn reloaded(reloaded: &Reloaded) -> proto::ReloadConfigResponse {
     proto::ReloadConfigResponse {
         notices: reloaded.notices.iter().map(notice).collect(),
         restart: reloaded.restart.clone(),
         worlds: reloaded
             .worlds
             .iter()
-            .map(|(world, change)| world_change(world, ids, *change))
+            .map(|(world, change)| world_change(world, reloaded.ids.get(world).copied(), *change))
             .collect(),
         failures: reloaded.failures.iter().map(notice).collect(),
         ..Default::default()
     }
 }
 
-/// The schema message of `change` of `world`, with the id that `ids` holds for the world. A
-/// world that left the list has the id that the journal keeps for it.
-fn world_change(world: &WorldName, ids: &WorldIds, change: WorldChange) -> proto::WorldChange {
+/// The schema message of `change` of `world`, which has the id `id`. The store read the id
+/// while it held its lock.
+fn world_change(world: &WorldName, id: Option<Ulid>, change: WorldChange) -> proto::WorldChange {
     let kind = match change {
         WorldChange::Added => proto::WorldChangeKind::WORLD_CHANGE_KIND_ADDED,
         WorldChange::Changed(_) => proto::WorldChangeKind::WORLD_CHANGE_KIND_CHANGED,
@@ -630,7 +630,7 @@ fn world_change(world: &WorldName, ids: &WorldIds, change: WorldChange) -> proto
     };
     proto::WorldChange {
         world: world.to_string(),
-        world_id: convert::world_id(ids.held(world)),
+        world_id: convert::world_id(id),
         kind: kind.into(),
         waits: changes
             .waits
@@ -1584,7 +1584,7 @@ impl proto::PlayService for PortalApi {
         traced(&ctx, async {
             let recipe = Arc::clone(&self.recipe);
             let done = self.store.apply(self.portal.clone(), recipe).await;
-            Response::ok(reloaded(&done, self.portal.ids()))
+            Response::ok(reloaded(&done))
         })
         .await
     }
@@ -1730,7 +1730,7 @@ impl proto::WorldService for PortalApi {
                 written: done.written,
                 world: done
                     .change
-                    .map(|change| world_change(&world, self.portal.ids(), change.into()))
+                    .map(|change| world_change(&world, done.id, change.into()))
                     .into(),
                 failures: done.failures.iter().map(notice).collect(),
                 ..Default::default()
@@ -1758,7 +1758,7 @@ impl proto::WorldService for PortalApi {
             Response::ok(proto::RemoveWorldResponse {
                 world: done
                     .change
-                    .map(|change| world_change(&world, self.portal.ids(), change.into()))
+                    .map(|change| world_change(&world, done.id, change.into()))
                     .into(),
                 failures: done.failures.iter().map(notice).collect(),
                 ..Default::default()
@@ -1797,7 +1797,7 @@ impl proto::WorldService for PortalApi {
                 .map_err(|error| write_status(&error))?;
             Response::ok(proto::RenameWorldResponse {
                 written: done.written,
-                world: Some(world_change(&new, self.portal.ids(), WorldChange::Renamed)).into(),
+                world: Some(world_change(&new, done.id, WorldChange::Renamed)).into(),
                 failures: done.failures.iter().map(notice).collect(),
                 ..Default::default()
             })
