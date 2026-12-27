@@ -24,8 +24,8 @@ use tracing::{Dispatch, Subscriber};
 use tracing_subscriber::layer::SubscriberExt as _;
 
 use engine::{
-    BrokenTransport, bare_world, broken_world, id, idle, on, portal, started, wait_event,
-    wait_state, world, world_with_rules,
+    BrokenTransport, bare_world, broken_world, idle, on, portal, started, wait_event, wait_state,
+    world, world_name, world_with_rules,
 };
 
 #[path = "../../mu-core/tests/support/mod.rs"]
@@ -225,7 +225,7 @@ fn crate_with_a_longer_name_makes_no_span() {
 fn line(journal: &MemoryJournal, text: &str) -> Event {
     journal
         .append(&NewEvent {
-            world: id("alpha/aria"),
+            world: world_name("alpha/aria"),
             kind: EventKind::Line,
             source: Source::Game,
             text: text.to_owned(),
@@ -473,7 +473,10 @@ fn command_past_the_depth_limit() {
         });
         let (aria, _game) = world("alpha/aria", PW);
         let portal = started(vec![aria.with_handler(echo)]).await;
-        portal.send(&id("alpha/aria"), "start").await.unwrap();
+        portal
+            .send(&world_name("alpha/aria"), "start")
+            .await
+            .unwrap();
         wait_event(&portal, |event| event.kind == EventKind::ScriptError).await;
         idle(&portal).await;
         let world = ("mu.world", "alpha/aria");
@@ -535,7 +538,7 @@ fn hook_line_break_names_its_kind() {
     run_paused(memory.subscriber(), async {
         let (aria, _game) = world("alpha/aria", PW);
         let portal = started(vec![aria.with_hook(Arc::new(Break))]).await;
-        assert_eq!(portal.send(&id("alpha/aria"), "hi").await, Ok(None));
+        assert_eq!(portal.send(&world_name("alpha/aria"), "hi").await, Ok(None));
         idle(&portal).await;
         assert_eq!(
             memory.value(
@@ -580,7 +583,7 @@ fn each_kind_of_a_lua_script_error() {
     run_paused(memory.subscriber(), async {
         let (aria, _game) = world("alpha/aria", PW);
         let portal = started(vec![aria.with_hook(Arc::new(EachNote))]).await;
-        portal.send(&id("alpha/aria"), "hi").await.unwrap();
+        portal.send(&world_name("alpha/aria"), "hi").await.unwrap();
         idle(&portal).await;
         for kind in ["lua-error", "lua-limit", "lua-slow", "lua-load", "lua-log"] {
             let labels = [("mu.world", "alpha/aria"), ("mu.script.error.kind", kind)];
@@ -637,16 +640,16 @@ fn list_with_no_last_line_names_its_kind() {
         let world = ResolvedWorld {
             names: Names::new(Vec::new(), &[], &fields).unwrap(),
             reconnect: Reconnect::Off,
-            ..ResolvedWorld::new(id("alpha/aria"))
+            ..ResolvedWorld::new(world_name("alpha/aria"))
         };
         let reply = format!("first\r\n{}", "row Bob\r\n".repeat(499));
         let game = ScriptedGame::new(Script::new().wait_for("WHO\r\n").send(reply));
         let setup = WorldSetup::new(world, None, Arc::new(game));
         let portal = engine::portal(vec![setup], Vec::new());
-        portal.connect(&id("alpha/aria")).await.unwrap();
-        wait_state(&portal, &id("alpha/aria"), WorldState::Connected).await;
+        portal.connect(&world_name("alpha/aria")).await.unwrap();
+        wait_state(&portal, &world_name("alpha/aria"), WorldState::Connected).await;
         portal
-            .refresh_player_names(&id("alpha/aria"))
+            .refresh_player_names(&world_name("alpha/aria"))
             .await
             .unwrap();
         wait_event(&portal, |event| event.kind == EventKind::ScriptError).await;
@@ -683,7 +686,7 @@ fn world_without_transport_is_disconnected() {
     let memory = Memory::new();
     run_paused(memory.subscriber(), async {
         let resolved =
-            ResolvedWorld::with_default_login(id("alpha/aria"), "env:PW".parse().unwrap());
+            ResolvedWorld::with_default_login(world_name("alpha/aria"), "env:PW".parse().unwrap());
         let portal = portal(vec![WorldSetup::without_transport(resolved)], Vec::new());
         idle(&portal).await;
         assert_eq!(
@@ -702,7 +705,7 @@ fn world_without_transport_is_disconnected() {
 /// A portal with `alpha/aria` on `game`, with no login and the default reconnect, changed by
 /// `change`.
 fn world_on_game(game: &ScriptedGame, change: impl FnOnce(&mut ResolvedWorld)) -> Portal {
-    let mut world = ResolvedWorld::new(id("alpha/aria"));
+    let mut world = ResolvedWorld::new(world_name("alpha/aria"));
     change(&mut world);
     portal(
         vec![WorldSetup::new(world, None, Arc::new(game.clone()))],
@@ -718,8 +721,8 @@ fn keepalive_lines_are_counted() {
         let portal = world_on_game(&game, |world| {
             world.keepalive = Some(Keepalive::new(60).unwrap());
         });
-        portal.connect(&id("alpha/aria")).await.unwrap();
-        wait_state(&portal, &id("alpha/aria"), WorldState::Connected).await;
+        portal.connect(&world_name("alpha/aria")).await.unwrap();
+        wait_state(&portal, &world_name("alpha/aria"), WorldState::Connected).await;
         // The paused clock moves to 130 seconds, through the keepalives at 60 and 120.
         let until = tokio::time::timeout(Duration::from_secs(130), std::future::pending::<()>());
         assert!(until.await.is_err());
@@ -739,8 +742,8 @@ fn anti_idle_lines_are_counted() {
             world.keepalive = None;
             world.anti_idle = AntiIdle::new(AntiIdleMode::Idle, Some("@@".to_owned()), 60).unwrap();
         });
-        portal.connect(&id("alpha/aria")).await.unwrap();
-        wait_state(&portal, &id("alpha/aria"), WorldState::Connected).await;
+        portal.connect(&world_name("alpha/aria")).await.unwrap();
+        wait_state(&portal, &world_name("alpha/aria"), WorldState::Connected).await;
         // The paused clock moves to 130 seconds, through the anti-idle lines at 60 and 120.
         let until = tokio::time::timeout(Duration::from_secs(130), std::future::pending::<()>());
         assert!(until.await.is_err());
@@ -766,12 +769,12 @@ fn prompts_of(texts: &[&str]) -> (Option<u64>, Option<u64>) {
     let memory = Memory::new();
     run_paused(memory.subscriber(), async {
         let game = ScriptedGame::new(Script::new().send(bytes).send("the end\r\n"));
-        let world = ResolvedWorld::new(id("alpha/aria"));
+        let world = ResolvedWorld::new(world_name("alpha/aria"));
         let setup = WorldSetup::new(world, None, Arc::new(game)).with_framer(Arc::new(|| {
             Box::new(TelnetFramer::new(TelnetSettings::default()))
         }));
         let portal = portal(vec![setup], Vec::new());
-        portal.connect(&id("alpha/aria")).await.unwrap();
+        portal.connect(&world_name("alpha/aria")).await.unwrap();
         wait_event(&portal, |event| event.text == "the end").await;
     });
     let world = ("mu.world", "alpha/aria");
@@ -803,8 +806,8 @@ fn gauge_shows_reconnecting() {
         let portal = world_on_game(&game, |world| {
             world.reconnect = Reconnect::Backoff(Backoff::new(1, 60, 30).unwrap());
         });
-        portal.connect(&id("alpha/aria")).await.unwrap();
-        wait_state(&portal, &id("alpha/aria"), WorldState::Reconnecting).await;
+        portal.connect(&world_name("alpha/aria")).await.unwrap();
+        wait_state(&portal, &world_name("alpha/aria"), WorldState::Reconnecting).await;
         let state = |name| {
             memory.value(
                 "mu.world.state",
@@ -875,14 +878,14 @@ fn tls_drop_span_is_closed() {
             Ok(roots as Arc<dyn ServerCertVerifier>),
             None,
         );
-        let mut world = ResolvedWorld::new(id("alpha/aria"));
+        let mut world = ResolvedWorld::new(world_name("alpha/aria"));
         world.reconnect = Reconnect::Off;
         let portal = portal(
             vec![WorldSetup::new(world, None, Arc::new(transport))],
             Vec::new(),
         );
-        portal.connect(&id("alpha/aria")).await.unwrap();
-        wait_state(&portal, &id("alpha/aria"), WorldState::Disconnected).await;
+        portal.connect(&world_name("alpha/aria")).await.unwrap();
+        wait_state(&portal, &world_name("alpha/aria"), WorldState::Disconnected).await;
     });
     let spans: Vec<_> = memory
         .finished_spans()
@@ -914,7 +917,7 @@ fn journal_halt_span_is_error() {
         let (journal, portal, game) = flaky_world().await;
         journal.fail_after(0);
         game.say("one");
-        wait_state(&portal, &id("alpha/aria"), WorldState::Disconnected).await;
+        wait_state(&portal, &world_name("alpha/aria"), WorldState::Disconnected).await;
     });
     let spans: Vec<_> = memory
         .finished_spans()
@@ -956,7 +959,7 @@ fn a_halted_world_is_counted() {
         let (journal, portal, game) = flaky_world().await;
         journal.fail_after(0);
         game.say("one");
-        wait_state(&portal, &id("alpha/aria"), WorldState::Disconnected).await;
+        wait_state(&portal, &world_name("alpha/aria"), WorldState::Disconnected).await;
         let world = ("mu.world", "alpha/aria");
         assert_eq!(memory.value("mu.journal.halts", &[world]), Some(1));
         // Nine tries of the line and one try of the disconnect.

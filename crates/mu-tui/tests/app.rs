@@ -1026,7 +1026,7 @@ enum Step {
     Lost,
 }
 
-const IDS: [&str; 4] = ["alpha/aria", "beta/bryn", "alpha-2/cy", "alpha/bea"];
+const WORLD_NAMES: [&str; 4] = ["alpha/aria", "beta/bryn", "alpha-2/cy", "alpha/bea"];
 
 fn step() -> impl Strategy<Value = Step> {
     prop_oneof![
@@ -1035,7 +1035,7 @@ fn step() -> impl Strategy<Value = Step> {
         Just(Step::Down),
         Just(Step::Up),
         Just(Step::Enter),
-        (0..IDS.len()).prop_map(Step::Line),
+        (0..WORLD_NAMES.len()).prop_map(Step::Line),
         Just(Step::Reset),
         Just(Step::Lost),
     ]
@@ -1043,8 +1043,8 @@ fn step() -> impl Strategy<Value = Step> {
 
 proptest! {
     #[test]
-    fn focus_is_always_valid(start in 0..=IDS.len(), steps in proptest::collection::vec(step(), 0..40)) {
-        let mut app = app(&IDS[..start]);
+    fn focus_is_always_valid(start in 0..=WORLD_NAMES.len(), steps in proptest::collection::vec(step(), 0..40)) {
+        let mut app = app(&WORLD_NAMES[..start]);
         for step in steps {
             match step {
                 Step::Next => { press(&mut app, alt(KeyCode::Right)); }
@@ -1052,7 +1052,7 @@ proptest! {
                 Step::Down => { press(&mut app, alt(KeyCode::Down)); }
                 Step::Up => { press(&mut app, alt(KeyCode::Up)); }
                 Step::Enter => { press(&mut app, key(KeyCode::Enter)); }
-                Step::Line(n) => on_event(&mut app, game(IDS[n], "line")),
+                Step::Line(n) => on_event(&mut app, game(WORLD_NAMES[n], "line")),
                 Step::Reset => on_event(&mut app, ClientEvent::Reset { journal_id: "i".to_owned().into(), first_seq: 0, last_seq: 0 }),
                 Step::Lost => on_event(&mut app, ClientEvent::Lost(mu_client::LostCause::Ended)),
             }

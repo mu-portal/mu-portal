@@ -1753,7 +1753,7 @@ struct Refusal {
     opened: &'static [(&'static str, &'static str)],
     /// The files that the user writes after the open.
     late: &'static [(&'static str, &'static str)],
-    ids: (&'static str, &'static str),
+    worlds: (&'static str, &'static str),
     /// A part of the error.
     names: &'static str,
 }
@@ -1764,31 +1764,31 @@ const REFUSALS: &[Refusal] = &[
     Refusal {
         opened: &[],
         late: &[],
-        ids: ("alpha/nobody", "alpha/bryn"),
+        worlds: ("alpha/nobody", "alpha/bryn"),
         names: "alpha/nobody",
     },
     Refusal {
         opened: &[],
         late: &[],
-        ids: ("alpha/aria", "alpha/aria"),
+        worlds: ("alpha/aria", "alpha/aria"),
         names: "has this name already",
     },
     Refusal {
         opened: &[("characters/alpha/ann.toml", "")],
         late: &[],
-        ids: ("alpha/aria", "alpha/ann"),
+        worlds: ("alpha/aria", "alpha/ann"),
         names: "alpha/ann: the world exists",
     },
     Refusal {
         opened: &[],
         late: &[("characters/alpha/bryn.toml", "")],
-        ids: ("alpha/aria", "alpha/bryn"),
+        worlds: ("alpha/aria", "alpha/bryn"),
         names: "characters/alpha/bryn.toml",
     },
     Refusal {
         opened: &[],
         late: &[("scripts/characters/alpha/bryn/a.lua", "")],
-        ids: ("alpha/aria", "alpha/bryn"),
+        worlds: ("alpha/aria", "alpha/bryn"),
         names: "scripts/characters/alpha/bryn",
     },
     Refusal {
@@ -1797,25 +1797,25 @@ const REFUSALS: &[Refusal] = &[
             "extends = \"tinymux\"\nhost = \"b.example.org\"\nport = 4201\n",
         )],
         late: &[],
-        ids: ("alpha/aria", "beta/aria"),
+        worlds: ("alpha/aria", "beta/aria"),
         names: "host",
     },
     Refusal {
         opened: &[],
         late: &[("clients/global.toml", "[world-layouts")],
-        ids: ("alpha/aria", "alpha/bryn"),
+        worlds: ("alpha/aria", "alpha/bryn"),
         names: "clients/global.toml",
     },
     Refusal {
         opened: &[("characters/alpha/aria.toml", MADE_ITEM)],
         late: &[],
-        ids: ("alpha/aria", "alpha/bryn"),
+        worlds: ("alpha/aria", "alpha/bryn"),
         names: "no store for passwords",
     },
     Refusal {
         opened: &[],
         late: &[],
-        ids: ("alpha/aria", "alpha/gil"),
+        worlds: ("alpha/aria", "alpha/gil"),
         names: "history",
     },
 ];
@@ -1835,14 +1835,14 @@ async fn a_refused_rename_changes_nothing() {
         let journal = Arc::new(mu_core::MemoryJournal::new(64).unwrap());
         mu_core::Journal::append(&*journal, &event_of("alpha/gil")).unwrap();
         let before = tree(dir.path());
-        let error = renamed(&store, journal, no_secrets(), refusal.ids)
+        let error = renamed(&store, journal, no_secrets(), refusal.worlds)
             .await
             .unwrap_err();
         let WriteError::Refused(text) = &error else {
-            panic!("{:?}: {error:?}", refusal.ids);
+            panic!("{:?}: {error:?}", refusal.worlds);
         };
-        assert!(text.contains(refusal.names), "{:?}: {text}", refusal.ids);
-        assert_eq!(tree(dir.path()), before, "{:?}", refusal.ids);
+        assert!(text.contains(refusal.names), "{:?}: {text}", refusal.worlds);
+        assert_eq!(tree(dir.path()), before, "{:?}", refusal.worlds);
     }
 }
 

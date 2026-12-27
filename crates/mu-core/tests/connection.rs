@@ -39,7 +39,7 @@ const MARK_ANSWER: [u8; 3] = [IAC, WILL, opt::TIMING_MARK];
 /// `alpha/aria` on `game`, which waits for a quiet second before its login. With `login` false,
 /// the world has no login.
 fn quiet_world(game: &ScriptedGame, login: bool) -> WorldSetup {
-    let aria = id("alpha/aria");
+    let aria = world_name("alpha/aria");
     let (world, password) = if login {
         let world = ResolvedWorld::with_default_login(aria, "env:PW".parse().unwrap());
         (world, Some(Secret::new(PW.to_owned())))
@@ -55,7 +55,7 @@ fn quiet_world(game: &ScriptedGame, login: bool) -> WorldSetup {
 async fn connected(game: &ScriptedGame, login: bool) -> (Portal, Instant) {
     let portal = portal(vec![quiet_world(game, login)], Vec::new());
     let start = Instant::now();
-    portal.connect(&id("alpha/aria")).await.unwrap();
+    portal.connect(&world_name("alpha/aria")).await.unwrap();
     (portal, start)
 }
 
@@ -117,7 +117,7 @@ async fn send_during_quiet_second_is_refused() {
     let game = ScriptedGame::new(Script::new().wait_for(LOGIN).send("ready\r\n"));
     let (portal, _) = connected(&game, true).await;
     tokio::time::advance(Duration::from_millis(500)).await;
-    let refused = portal.send(&id("alpha/aria"), "hello").await;
+    let refused = portal.send(&world_name("alpha/aria"), "hello").await;
     assert!(
         matches!(refused, Err(PortalError::NotConnected(_))),
         "{refused:?}"
@@ -135,7 +135,7 @@ async fn send_during_quiet_second_is_refused() {
 async fn no_login_sends_no_line() {
     let game = ScriptedGame::new(Script::new().wait_for(MARK).send(MARK_ANSWER));
     let (portal, start) = connected(&game, false).await;
-    wait_state(&portal, &id("alpha/aria"), WorldState::Connected).await;
+    wait_state(&portal, &world_name("alpha/aria"), WorldState::Connected).await;
     assert_eq!(start.elapsed(), Duration::ZERO);
     tokio::time::advance(Duration::from_secs(20)).await;
     idle(&portal).await;
@@ -210,7 +210,7 @@ async fn idle_world(
     keepalive: Option<Keepalive>,
     anti_idle: AntiIdle,
 ) -> (Portal, Instant) {
-    let mut world = ResolvedWorld::new(id("alpha/aria"));
+    let mut world = ResolvedWorld::new(world_name("alpha/aria"));
     world.keepalive = keepalive;
     world.anti_idle = anti_idle;
     let portal = portal(
@@ -218,8 +218,8 @@ async fn idle_world(
         Vec::new(),
     );
     let start = Instant::now();
-    portal.connect(&id("alpha/aria")).await.unwrap();
-    wait_state(&portal, &id("alpha/aria"), WorldState::Connected).await;
+    portal.connect(&world_name("alpha/aria")).await.unwrap();
+    wait_state(&portal, &world_name("alpha/aria"), WorldState::Connected).await;
     assert_eq!(start.elapsed(), Duration::ZERO);
     (portal, start)
 }
@@ -228,7 +228,10 @@ async fn idle_world(
 /// that no timer of the world ends before it.
 async fn hello_at(portal: &Portal, start: Instant, at: u64) {
     tokio::time::advance(start + Duration::from_secs(at) - Instant::now()).await;
-    portal.send(&id("alpha/aria"), "hello").await.unwrap();
+    portal
+        .send(&world_name("alpha/aria"), "hello")
+        .await
+        .unwrap();
 }
 
 /// Waits until the game read `needle` `count` times, and gives the time of each read.
@@ -319,7 +322,8 @@ async fn first_read_after_noise(
     anti_idle: AntiIdle,
 ) -> (Duration, Vec<u8>) {
     let game = noisy_game();
-    let mut world = ResolvedWorld::with_default_login(id("alpha/aria"), "env:PW".parse().unwrap());
+    let mut world =
+        ResolvedWorld::with_default_login(world_name("alpha/aria"), "env:PW".parse().unwrap());
     world.keepalive = keepalive;
     world.anti_idle = anti_idle;
     let setup = WorldSetup::new(
@@ -330,7 +334,7 @@ async fn first_read_after_noise(
     .with_login_moment(Arc::new(Quiet::default()));
     let portal = portal(vec![setup], Vec::new());
     let start = Instant::now();
-    portal.connect(&id("alpha/aria")).await.unwrap();
+    portal.connect(&world_name("alpha/aria")).await.unwrap();
     let read = game.wait_reads(|reads| reads.first().is_some_and(|reads| !reads.is_empty()));
     tokio::time::timeout(LONG_BOUND, read).await.unwrap();
     let (time, bytes) = game.reads()[0][0].clone();
@@ -405,7 +409,7 @@ impl LayerSource for TinymuxWorld {
                 },
             ),
             layer(
-                LayerKey::Character(id("alpha/aria")),
+                LayerKey::Character(world_name("alpha/aria")),
                 "characters/alpha/aria.toml",
                 None,
                 LayerFields::default(),
@@ -464,7 +468,7 @@ fn backoff(attempts: u32) -> Reconnect {
 fn reconnect_portal(game: &ScriptedGame, reconnect: Reconnect) -> Portal {
     let world = ResolvedWorld {
         reconnect,
-        ..ResolvedWorld::new(id("alpha/aria"))
+        ..ResolvedWorld::new(world_name("alpha/aria"))
     };
     portal(
         vec![WorldSetup::new(world, None, Arc::new(game.clone()))],
@@ -478,9 +482,9 @@ async fn waiting(attempts: u32) -> (Portal, ScriptedGame) {
     let game = ScriptedGame::new(Script::new());
     game.refuse(REFUSE_ALL);
     let portal = reconnect_portal(&game, backoff(attempts));
-    portal.connect(&id("alpha/aria")).await.unwrap();
+    portal.connect(&world_name("alpha/aria")).await.unwrap();
     game.wait_for_refused(1).await;
-    wait_state(&portal, &id("alpha/aria"), WorldState::Reconnecting).await;
+    wait_state(&portal, &world_name("alpha/aria"), WorldState::Reconnecting).await;
     (portal, game)
 }
 
@@ -519,13 +523,13 @@ async fn waits_grow_until_the_last_attempt() {
     game.refuse(REFUSE_ALL);
     let portal = reconnect_portal(&game, backoff(10));
     let start = Instant::now();
-    portal.connect(&id("alpha/aria")).await.unwrap();
+    portal.connect(&world_name("alpha/aria")).await.unwrap();
     let times = refusal_times(&game, start, 11).await;
     for (k, pair) in (1..).zip(times.windows(2)) {
         let wait = pair[1].checked_sub(pair[0]).unwrap();
         assert!(within_bounds(wait, k), "attempt {k} waited {wait:?}");
     }
-    wait_state(&portal, &id("alpha/aria"), WorldState::Disconnected).await;
+    wait_state(&portal, &world_name("alpha/aria"), WorldState::Disconnected).await;
 }
 
 #[tokio::test(start_paused = true)]
@@ -533,10 +537,14 @@ async fn world_stops_after_last_attempt() {
     let game = ScriptedGame::new(Script::new());
     game.refuse(REFUSE_ALL);
     let portal = reconnect_portal(&game, backoff(3));
-    portal.connect(&id("alpha/aria")).await.unwrap();
+    portal.connect(&world_name("alpha/aria")).await.unwrap();
     gave_up(&portal, 3).await;
     assert_eq!(
-        portal.state(&id("alpha/aria")).unwrap().borrow().state,
+        portal
+            .state(&world_name("alpha/aria"))
+            .unwrap()
+            .borrow()
+            .state,
         WorldState::Disconnected
     );
     let more = tokio::time::timeout(Duration::from_secs(120), game.wait_for_refused(5)).await;
@@ -554,7 +562,7 @@ async fn short_connections_count_as_attempts() {
     );
     let world = ResolvedWorld {
         reconnect: backoff(3),
-        ..ResolvedWorld::with_default_login(id("alpha/aria"), "env:PW".parse().unwrap())
+        ..ResolvedWorld::with_default_login(world_name("alpha/aria"), "env:PW".parse().unwrap())
     };
     let setup = WorldSetup::new(
         world,
@@ -562,7 +570,7 @@ async fn short_connections_count_as_attempts() {
         Arc::new(game.clone()),
     );
     let portal = portal(vec![setup], Vec::new());
-    portal.connect(&id("alpha/aria")).await.unwrap();
+    portal.connect(&world_name("alpha/aria")).await.unwrap();
     gave_up(&portal, 3).await;
     assert_eq!(game.connects(), 4);
 }
@@ -573,7 +581,7 @@ async fn attempts_zero_never_stops() {
     tokio::time::timeout(LONG_BOUND, game.wait_for_refused(41))
         .await
         .unwrap();
-    wait_state(&portal, &id("alpha/aria"), WorldState::Reconnecting).await;
+    wait_state(&portal, &world_name("alpha/aria"), WorldState::Reconnecting).await;
 }
 
 /// The wait before the attempt after a connection that stays up for `up`. The world reconnects
@@ -583,7 +591,7 @@ async fn wait_after_up_for(up: Duration) -> Duration {
     // The first connect and 3 attempts.
     game.refuse(4);
     let portal = reconnect_portal(&game, backoff(10));
-    portal.connect(&id("alpha/aria")).await.unwrap();
+    portal.connect(&world_name("alpha/aria")).await.unwrap();
     tokio::time::timeout(LONG_BOUND, game.wait_for_connects(1))
         .await
         .unwrap();
@@ -612,13 +620,13 @@ async fn a_missing_variable_fails_the_call() {
     let reference: SecretRef = "env:PW".parse().unwrap();
     let world = ResolvedWorld {
         reconnect: Reconnect::Off,
-        ..ResolvedWorld::with_default_login(id("alpha/aria"), reference.clone())
+        ..ResolvedWorld::with_default_login(world_name("alpha/aria"), reference.clone())
     };
     let game = ScriptedGame::new(Script::new());
     let setup = WorldSetup::new(world, None, Arc::new(game.clone()))
         .with_secret_source(SecretSource::Store(reference, Arc::new(store)));
     let portal = portal(vec![setup], Vec::new());
-    let refused = portal.connect(&id("alpha/aria")).await.unwrap_err();
+    let refused = portal.connect(&world_name("alpha/aria")).await.unwrap_err();
     assert!(
         matches!(&refused, PortalError::NoSecret(_, reason) if reason.contains("env:PW")),
         "{refused:?}"
@@ -635,19 +643,23 @@ async fn secret_gone_at_reconnect_stops() {
     let reference: SecretRef = "env:PW".parse().unwrap();
     let world = ResolvedWorld {
         reconnect: backoff(10),
-        ..ResolvedWorld::with_default_login(id("alpha/aria"), reference.clone())
+        ..ResolvedWorld::with_default_login(world_name("alpha/aria"), reference.clone())
     };
     let game = ScriptedGame::new(Script::new().wait_for(LOGIN).close());
     let setup = WorldSetup::new(world, None, Arc::new(game.clone()))
         .with_secret_source(SecretSource::Store(reference, Arc::new(store)));
     let portal = portal(vec![setup], Vec::new());
-    portal.connect(&id("alpha/aria")).await.unwrap();
+    portal.connect(&world_name("alpha/aria")).await.unwrap();
     wait_event(&portal, |event| {
         event.kind == EventKind::Disconnected && event.text.contains("env:PW")
     })
     .await;
     assert_eq!(
-        portal.state(&id("alpha/aria")).unwrap().borrow().state,
+        portal
+            .state(&world_name("alpha/aria"))
+            .unwrap()
+            .borrow()
+            .state,
         WorldState::Disconnected
     );
     assert_eq!((game.connects(), game.refused()), (1, 0));
@@ -660,9 +672,9 @@ async fn connect_during_a_wait() {
     tokio::time::timeout(LONG_BOUND, game.wait_for_refused(5))
         .await
         .unwrap();
-    wait_state(&portal, &id("alpha/aria"), WorldState::Reconnecting).await;
+    wait_state(&portal, &world_name("alpha/aria"), WorldState::Reconnecting).await;
     let call = Instant::now();
-    portal.connect(&id("alpha/aria")).await.unwrap();
+    portal.connect(&world_name("alpha/aria")).await.unwrap();
     tokio::time::timeout(LONG_BOUND, game.wait_for_refused(6))
         .await
         .unwrap();
@@ -682,11 +694,15 @@ async fn connect_during_a_wait() {
 #[tokio::test(start_paused = true)]
 async fn disconnect_during_a_wait() {
     let (portal, game) = waiting(10).await;
-    portal.disconnect(&id("alpha/aria")).await.unwrap();
+    portal.disconnect(&world_name("alpha/aria")).await.unwrap();
     let again = tokio::time::timeout(Duration::from_secs(120), game.wait_for_refused(2)).await;
     assert!(again.is_err());
     assert_eq!(
-        portal.state(&id("alpha/aria")).unwrap().borrow().state,
+        portal
+            .state(&world_name("alpha/aria"))
+            .unwrap()
+            .borrow()
+            .state,
         WorldState::Disconnected
     );
 }
@@ -704,7 +720,7 @@ async fn wait_returns_during_reconnect_wait() {
 async fn send_to_reconnecting_world() {
     let (portal, _game) = waiting(10).await;
     let before = events(&portal).len();
-    let refused = portal.send(&id("alpha/aria"), "hello").await;
+    let refused = portal.send(&world_name("alpha/aria"), "hello").await;
     assert!(
         matches!(refused, Err(PortalError::NotConnected(_))),
         "{refused:?}"
@@ -723,14 +739,14 @@ impl Transport for Hanging {
 
 #[tokio::test(start_paused = true)]
 async fn connect_that_hangs() {
-    let mut world = ResolvedWorld::new(id("alpha/aria"));
+    let mut world = ResolvedWorld::new(world_name("alpha/aria"));
     world.reconnect = Reconnect::Off;
     let portal = portal(
         vec![WorldSetup::new(world, None, Arc::new(Hanging))],
         Vec::new(),
     );
     let start = Instant::now();
-    portal.connect(&id("alpha/aria")).await.unwrap();
+    portal.connect(&world_name("alpha/aria")).await.unwrap();
     let down = wait_event(&portal, |event| event.kind == EventKind::Disconnected).await;
     assert_eq!(start.elapsed(), Duration::from_secs(10));
     assert!(
@@ -761,7 +777,7 @@ async fn write_that_hangs() {
 async fn failed_login_write_never_connects() {
     let world = ResolvedWorld {
         reconnect: Reconnect::Off,
-        ..ResolvedWorld::with_default_login(id("alpha/aria"), "env:PW".parse().unwrap())
+        ..ResolvedWorld::with_default_login(world_name("alpha/aria"), "env:PW".parse().unwrap())
     };
     let setup = WorldSetup::new(
         world,
@@ -769,7 +785,7 @@ async fn failed_login_write_never_connects() {
         Arc::new(BrokenTransport::refusing_writes()),
     );
     let portal = portal(vec![setup], Vec::new());
-    portal.connect(&id("alpha/aria")).await.unwrap();
+    portal.connect(&world_name("alpha/aria")).await.unwrap();
     wait_event(&portal, |event| event.kind == EventKind::Disconnected).await;
     let connected = of_kind(&portal, EventKind::Connected);
     assert!(connected.is_empty(), "{:#?}", events(&portal));
@@ -778,7 +794,7 @@ async fn failed_login_write_never_connects() {
 /// Echoes `text` to `alpha/aria` and gives the text of its event.
 async fn echo(portal: &Portal, text: &str) -> String {
     let command = Command::Echo {
-        world: id("alpha/aria"),
+        world: world_name("alpha/aria"),
         text: text.to_owned(),
     };
     let seq = portal
@@ -795,17 +811,17 @@ async fn secret_from_the_store_lasts_one_connection() {
     let reference: SecretRef = "env:PW".parse().unwrap();
     let world = ResolvedWorld {
         reconnect: Reconnect::Off,
-        ..ResolvedWorld::with_default_login(id("alpha/aria"), reference.clone())
+        ..ResolvedWorld::with_default_login(world_name("alpha/aria"), reference.clone())
     };
     let game = ScriptedGame::new(Script::new().wait_for(LOGIN));
     let setup = WorldSetup::new(world, None, Arc::new(game.clone()))
         .with_secret_source(SecretSource::Store(reference, Arc::new(store)));
     let portal = portal(vec![setup], Vec::new());
-    portal.connect(&id("alpha/aria")).await.unwrap();
-    wait_state(&portal, &id("alpha/aria"), WorldState::Connected).await;
+    portal.connect(&world_name("alpha/aria")).await.unwrap();
+    wait_state(&portal, &world_name("alpha/aria"), WorldState::Connected).await;
     assert!(!echo(&portal, PW).await.contains(PW));
-    portal.disconnect(&id("alpha/aria")).await.unwrap();
-    wait_state(&portal, &id("alpha/aria"), WorldState::Disconnected).await;
+    portal.disconnect(&world_name("alpha/aria")).await.unwrap();
+    wait_state(&portal, &world_name("alpha/aria"), WorldState::Disconnected).await;
     // With no connection, the session holds no secret to mask the text with.
     assert_eq!(echo(&portal, PW).await, PW);
 }
@@ -828,14 +844,14 @@ async fn refused_certificate_starts_no_wait() {
     let transport = Refusing::default();
     let world = ResolvedWorld {
         reconnect: backoff(5),
-        ..ResolvedWorld::new(id("alpha/aria"))
+        ..ResolvedWorld::new(world_name("alpha/aria"))
     };
     let portal = portal(
         vec![WorldSetup::new(world, None, Arc::new(transport.clone()))],
         Vec::new(),
     );
-    portal.connect(&id("alpha/aria")).await.unwrap();
-    wait_state(&portal, &id("alpha/aria"), WorldState::Disconnected).await;
+    portal.connect(&world_name("alpha/aria")).await.unwrap();
+    wait_state(&portal, &world_name("alpha/aria"), WorldState::Disconnected).await;
     tokio::time::advance(Duration::from_secs(120)).await;
     idle(&portal).await;
     let texts: Vec<_> = of_kind(&portal, EventKind::Disconnected)
@@ -860,7 +876,7 @@ async fn replaced_at_30(
     let game = ScriptedGame::new(Script::new());
     let (portal, start) = idle_world(&game, keepalive.clone(), anti_idle.clone()).await;
     tokio::time::advance(Duration::from_secs(30)).await;
-    let mut world = ResolvedWorld::new(id("alpha/aria"));
+    let mut world = ResolvedWorld::new(world_name("alpha/aria"));
     world.keepalive = keepalive;
     world.anti_idle = anti_idle;
     change(&mut world);
@@ -869,7 +885,7 @@ async fn replaced_at_30(
         .unwrap();
     // The session takes its requests in order, so the answer to this one follows the replace.
     // A connect of a connected world does nothing.
-    portal.connect(&id("alpha/aria")).await.unwrap();
+    portal.connect(&world_name("alpha/aria")).await.unwrap();
     (portal, game, start)
 }
 
@@ -1000,7 +1016,7 @@ fn stored_setup(
 ) -> WorldSetup {
     let world = ResolvedWorld {
         reconnect,
-        ..ResolvedWorld::with_default_login(id("alpha/aria"), pw())
+        ..ResolvedWorld::with_default_login(world_name("alpha/aria"), pw())
     };
     let store: Arc<dyn SecretStore> = store.clone();
     WorldSetup::new(world, None, Arc::new(game.clone()))
@@ -1015,7 +1031,7 @@ fn closing_game() -> ScriptedGame {
 /// A portal whose world [`stored_setup`] gives, after its first connect to `game`.
 async fn dropped(game: &ScriptedGame, store: &Arc<ScriptedStore>, reconnect: Reconnect) -> Portal {
     let portal = portal(vec![stored_setup(game, store, reconnect)], Vec::new());
-    portal.connect(&id("alpha/aria")).await.unwrap();
+    portal.connect(&world_name("alpha/aria")).await.unwrap();
     game_connects(game, 1).await;
     portal
 }
@@ -1057,7 +1073,11 @@ async fn failed_reads(portal: &Portal, count: usize) -> Vec<String> {
 }
 
 fn state(portal: &Portal) -> WorldState {
-    portal.state(&id("alpha/aria")).unwrap().borrow().state
+    portal
+        .state(&world_name("alpha/aria"))
+        .unwrap()
+        .borrow()
+        .state
 }
 
 /// Whether `wait` starts at `base` seconds, with at most 0.2 of it as the extra time.
@@ -1150,7 +1170,7 @@ async fn the_secret_waits_with_the_defaults() {
     let _portal = dropped(
         &game,
         &store,
-        ResolvedWorld::new(id("alpha/aria")).reconnect,
+        ResolvedWorld::new(world_name("alpha/aria")).reconnect,
     )
     .await;
     for (read, base) in (2..).zip([1, 4, 16, 64, 256, 600, 600]) {
@@ -1196,7 +1216,7 @@ async fn a_failed_read_after_a_connect_call() {
     });
     let portal = dropped(&game, &store, backoff(30)).await;
     failed_reads(&portal, 3).await;
-    portal.connect(&id("alpha/aria")).await.unwrap();
+    portal.connect(&world_name("alpha/aria")).await.unwrap();
     game_connects(&game, 2).await;
     let wait = store.wait_after(6).await;
     assert!(is_first(wait), "{wait:?}");
@@ -1278,7 +1298,7 @@ async fn reading(
 async fn disconnect_during_a_read() {
     let (portal, game, store) = reading(|| Read::Gives(PW)).await;
     let start = Instant::now();
-    portal.disconnect(&id("alpha/aria")).await.unwrap();
+    portal.disconnect(&world_name("alpha/aria")).await.unwrap();
     assert_eq!(start.elapsed(), Duration::ZERO);
     assert_eq!(
         (state(&portal), store.ended()),
@@ -1292,7 +1312,7 @@ async fn disconnect_during_a_read() {
 async fn connect_during_a_read() {
     let (portal, game, store) = reading(|| Read::Gives(PW)).await;
     let start = Instant::now();
-    portal.connect(&id("alpha/aria")).await.unwrap();
+    portal.connect(&world_name("alpha/aria")).await.unwrap();
     game_connects(&game, 2).await;
     assert_eq!((start.elapsed(), store.ended()), (Duration::ZERO, 1));
 }
@@ -1301,7 +1321,7 @@ async fn connect_during_a_read() {
 async fn connect_during_a_read_with_a_store_that_fails() {
     let (portal, game, store) = reading(unreachable).await;
     let start = store.started(2).await;
-    let refused = portal.connect(&id("alpha/aria")).await.unwrap_err();
+    let refused = portal.connect(&world_name("alpha/aria")).await.unwrap_err();
     assert!(
         matches!(&refused, PortalError::NoSecret(_, reason) if reason.contains("env:PW")),
         "{refused:?}"
@@ -1320,7 +1340,7 @@ async fn connect_during_a_read_with_a_store_that_fails() {
 async fn send_during_a_read() {
     let (portal, _game, _store) = reading(|| Read::Gives(PW)).await;
     let start = Instant::now();
-    let refused = portal.send(&id("alpha/aria"), "hello").await;
+    let refused = portal.send(&world_name("alpha/aria"), "hello").await;
     assert!(
         matches!(refused, Err(PortalError::NotConnected(_))),
         "{refused:?}"
@@ -1351,7 +1371,7 @@ async fn new_settings_during_a_read() {
 async fn a_removed_world_during_a_read() {
     let (portal, _game, store) = reading(|| Read::Gives(PW)).await;
     let start = Instant::now();
-    portal.retire(&id("alpha/aria")).await.unwrap();
+    portal.retire(&world_name("alpha/aria")).await.unwrap();
     assert_eq!((start.elapsed(), store.ended()), (Duration::ZERO, 1));
 }
 
@@ -1371,7 +1391,7 @@ async fn reconnect_off_during_a_read() {
     portal
         .replace(stored_setup(&game, &store, Reconnect::Off))
         .unwrap();
-    wait_state(&portal, &id("alpha/aria"), WorldState::Disconnected).await;
+    wait_state(&portal, &world_name("alpha/aria"), WorldState::Disconnected).await;
     assert_eq!((start.elapsed(), store.ended()), (Duration::ZERO, 1));
 }
 
@@ -1384,7 +1404,7 @@ fn quit_world(pattern: Option<&str>) -> ResolvedWorld {
     ResolvedWorld {
         quit_pattern: pattern.map(|pattern| QuitPattern::new(pattern).unwrap()),
         reconnect: backoff(30),
-        ..ResolvedWorld::new(id("alpha/aria"))
+        ..ResolvedWorld::new(world_name("alpha/aria"))
     }
 }
 
@@ -1408,7 +1428,7 @@ async fn quitting_on(script: Script) -> Portal {
 }
 
 async fn type_line(portal: &Portal, text: &str) {
-    portal.send(&id("alpha/aria"), text).await.unwrap();
+    portal.send(&world_name("alpha/aria"), text).await.unwrap();
 }
 
 /// The state of the world after its disconnect event number `count`.
@@ -1482,7 +1502,10 @@ async fn a_line_that_only_holds_quit() {
 #[tokio::test(start_paused = true)]
 async fn a_quit_whose_write_fails() {
     let portal = quitting(quit_world(Some(QUIT)), BrokenTransport::refusing_writes()).await;
-    portal.send(&id("alpha/aria"), "QUIT").await.unwrap_err();
+    portal
+        .send(&world_name("alpha/aria"), "QUIT")
+        .await
+        .unwrap_err();
     assert_eq!(state_after_drop(&portal, 1).await, WorldState::Disconnected);
     let text = &of_kind(&portal, EventKind::Disconnected)[0].text;
     assert!(text.starts_with("the connection failed:"), "{text}");
@@ -1498,7 +1521,7 @@ async fn a_quit_whose_write_hangs() {
         stalled.notified().await;
         tokio::time::advance(Duration::from_secs(11)).await;
     };
-    let aria = id("alpha/aria");
+    let aria = world_name("alpha/aria");
     let (sent, ()) = tokio::join!(portal.send(&aria, "QUIT"), late);
     sent.unwrap_err();
     assert_eq!(state_after_drop(&portal, 1).await, WorldState::Disconnected);
@@ -1554,7 +1577,7 @@ async fn a_quit_on_an_earlier_connection() {
     let portal = quitting_on(Script::new().silent_for(Duration::from_secs(1)).close()).await;
     type_line(&portal, "QUIT").await;
     assert_eq!(state_after_drop(&portal, 1).await, WorldState::Disconnected);
-    portal.connect(&id("alpha/aria")).await.unwrap();
+    portal.connect(&world_name("alpha/aria")).await.unwrap();
     assert_eq!(state_after_drop(&portal, 2).await, WorldState::Reconnecting);
 }
 
@@ -1613,7 +1636,10 @@ async fn the_error_of_a_quit_pattern_follows_the_write() {
         BrokenTransport::refusing_writes(),
     )
     .await;
-    portal.send(&id("alpha/aria"), LONG_LINE).await.unwrap_err();
+    portal
+        .send(&world_name("alpha/aria"), LONG_LINE)
+        .await
+        .unwrap_err();
     // The failed write records the disconnect, so the error after it came after the write.
     let kinds: Vec<_> = events(&portal)
         .into_iter()

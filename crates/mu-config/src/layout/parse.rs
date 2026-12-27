@@ -81,7 +81,7 @@ fn block(input: &mut &str) -> ModalResult<BlockKind> {
         .parse_next(input)
 }
 
-fn id(input: &mut &str) -> ModalResult<BlockName> {
+fn block_name(input: &mut &str) -> ModalResult<BlockName> {
     word.try_map(|text| BlockName::new(text).map_err(Reason))
         .parse_next(input)
 }
@@ -97,12 +97,12 @@ fn side(input: &mut &str) -> ModalResult<Side> {
 }
 
 fn anchors(input: &mut &str) -> ModalResult<Vec<BlockName>> {
-    let mut all = vec![id.parse_next(input)?];
+    let mut all = vec![block_name.parse_next(input)?];
     while opt((space1, keyword("and"), space1))
         .parse_next(input)?
         .is_some()
     {
-        all.push(cut_err(id).parse_next(input)?);
+        all.push(cut_err(block_name).parse_next(input)?);
     }
     Ok(all)
 }
@@ -121,7 +121,7 @@ fn place(input: &mut &str) -> ModalResult<Place> {
     alt((
         (side, space1, cut_err(anchors)).map(|(side, _, anchors)| Place::Beside { side, anchors }),
         preceded((keyword("at"), space1), cut_err(edge)).map(Place::At),
-        preceded((keyword("with"), space1), cut_err(id)).map(Place::With),
+        preceded((keyword("with"), space1), cut_err(block_name)).map(Place::With),
     ))
     .parse_next(input)
 }
@@ -175,7 +175,11 @@ fn comma(input: &mut &str) -> ModalResult<()> {
 fn line(input: &mut &str) -> ModalResult<Step> {
     space0.parse_next(input)?;
     let kind = block.parse_next(input)?;
-    let block = opt(preceded((space1, keyword("as"), space1), cut_err(id))).parse_next(input)?;
+    let block = opt(preceded(
+        (space1, keyword("as"), space1),
+        cut_err(block_name),
+    ))
+    .parse_next(input)?;
     let place = opt(preceded(space1, place)).parse_next(input)?;
     let size = opt(size_tail).parse_next(input)?;
     at_end.parse_next(input)?;

@@ -48,7 +48,7 @@ async fn add(server: &ServerProcess, name: &str, flags: &[&str]) -> Output {
 }
 
 /// The ids of the worlds of the server, in order.
-async fn ids(server: &ServerProcess) -> Vec<String> {
+async fn names(server: &ServerProcess) -> Vec<String> {
     server
         .client()
         .list_worlds()
@@ -226,7 +226,7 @@ async fn a_second_character_on_a_game() {
         (
             stdout(&output),
             read(dir.path(), "games/alpha.toml"),
-            ids(&server).await
+            names(&server).await
         ),
         (
             "characters/alpha/ann.toml\nalpha/ann: added\n".to_owned(),
@@ -491,7 +491,7 @@ async fn remove_a_disconnected_world() {
             stdout(&output),
             exists(dir.path(), "characters/alpha/aria.toml"),
             exists(dir.path(), "games/alpha.toml"),
-            ids(&server).await
+            names(&server).await
         ),
         (
             "alpha/aria: removed\n".to_owned(),
@@ -526,7 +526,7 @@ async fn remove_a_connected_world() {
         )
         .await;
     wait_until(BOUND, "the removal of alpha/aria", async {
-        while !ids(&session.server).await.is_empty() {
+        while !names(&session.server).await.is_empty() {
             tokio::task::yield_now().await;
         }
     })
@@ -628,7 +628,7 @@ async fn remove_a_fake_world() {
         .await;
     let output = world(&server, &["remove", "alpha/aria"]).await;
     exits_naming(&output, 1, &["alpha/aria"]);
-    assert_eq!(ids(&server).await, ["alpha/aria"]);
+    assert_eq!(names(&server).await, ["alpha/aria"]);
 }
 
 /// Writes the good files of `beta/bryn` by hand.
@@ -654,9 +654,12 @@ async fn another_new_file_waits_for_the_reload() {
         "tinymux",
     ];
     ok(&add(&server, "gamma/gil", &flags).await);
-    assert_eq!(ids(&server).await, ["alpha/aria", "gamma/gil"]);
+    assert_eq!(names(&server).await, ["alpha/aria", "gamma/gil"]);
     ok(&reload(server.socket()).await);
-    assert_eq!(ids(&server).await, ["alpha/aria", "beta/bryn", "gamma/gil"]);
+    assert_eq!(
+        names(&server).await,
+        ["alpha/aria", "beta/bryn", "gamma/gil"]
+    );
     drop(dir);
 }
 
@@ -666,9 +669,9 @@ async fn a_remove_leaves_the_other_new_files() {
     let server = serving(dir.path()).start().await;
     let dir = by_hand(dir);
     ok(&world(&server, &["remove", "alpha/aria"]).await);
-    assert_eq!(ids(&server).await, ["alpha/ann"]);
+    assert_eq!(names(&server).await, ["alpha/ann"]);
     ok(&reload(server.socket()).await);
-    assert_eq!(ids(&server).await, ["alpha/ann", "beta/bryn"]);
+    assert_eq!(names(&server).await, ["alpha/ann", "beta/bryn"]);
     drop(dir);
 }
 
@@ -781,7 +784,7 @@ async fn remove_a_world_before_its_reload() {
         (
             stdout(&output),
             exists(dir.path(), "characters/beta/bryn.toml"),
-            ids(&server).await
+            names(&server).await
         ),
         (
             "beta/bryn: removed\n".to_owned(),
@@ -802,7 +805,7 @@ async fn remove_a_world_while_the_global_file_is_bad() {
         (
             stdout(&output),
             exists(dir.path(), "characters/alpha/aria.toml"),
-            ids(&server).await
+            names(&server).await
         ),
         (
             "alpha/aria: removed\n".to_owned(),
@@ -874,7 +877,7 @@ async fn remove_a_world_after_a_hand_delete() {
     let output = world(&server, &["remove", "alpha/aria"]).await;
     ok(&output);
     assert_eq!(
-        (stdout(&output), ids(&server).await),
+        (stdout(&output), names(&server).await),
         ("alpha/aria: removed\n".to_owned(), Vec::<String>::new())
     );
 }

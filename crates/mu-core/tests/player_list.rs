@@ -37,7 +37,7 @@ fn names(auto: bool) -> Names {
 
 /// `alpha/aria` with `names`, with the default login when `login` says so.
 fn resolved(login: bool, names: Names) -> ResolvedWorld {
-    let aria = id("alpha/aria");
+    let aria = world_name("alpha/aria");
     let world = if login {
         ResolvedWorld::with_default_login(aria, "env:PW".parse().unwrap())
     } else {
@@ -55,8 +55,8 @@ async fn connected(world: ResolvedWorld, game: &ScriptedGame) -> Portal {
     let password = world.login.as_ref().map(|_| Secret::new(PW.to_owned()));
     let setup = WorldSetup::new(world, password, Arc::new(game.clone()));
     let portal = portal(vec![setup], Vec::new());
-    portal.connect(&id("alpha/aria")).await.unwrap();
-    wait_state(&portal, &id("alpha/aria"), WorldState::Connected).await;
+    portal.connect(&world_name("alpha/aria")).await.unwrap();
+    wait_state(&portal, &world_name("alpha/aria"), WorldState::Connected).await;
     portal
 }
 
@@ -107,7 +107,10 @@ async fn a_connect_with_no_login_sends_no_command() {
     let game = ScriptedGame::new(Script::new());
     let portal = connected(resolved(false, names(true)), &game).await;
     // The session takes this after the work of the connect.
-    portal.send(&id("alpha/aria"), "look").await.unwrap();
+    portal
+        .send(&world_name("alpha/aria"), "look")
+        .await
+        .unwrap();
     assert_eq!(sent(&portal), 0);
 }
 
@@ -116,7 +119,10 @@ async fn a_list_with_auto_off_sends_no_command_on_connect() {
     let game = ScriptedGame::new(Script::new());
     let portal = connected(resolved(true, names(false)), &game).await;
     // The session takes this after the work of the connect.
-    portal.send(&id("alpha/aria"), "look").await.unwrap();
+    portal
+        .send(&world_name("alpha/aria"), "look")
+        .await
+        .unwrap();
     assert_eq!(sent(&portal), 0);
 }
 
@@ -162,7 +168,7 @@ async fn a_typed_reply_after_the_hidden_one_shows() {
     );
     let portal = connected(resolved(true, names(true)), &game).await;
     line(&portal, "after").await;
-    portal.send(&id("alpha/aria"), "WHO").await.unwrap();
+    portal.send(&world_name("alpha/aria"), "WHO").await.unwrap();
     assert_eq!(streams_of(&portal, &["row Cid"]).await, ["main"]);
 }
 
@@ -175,7 +181,7 @@ async fn a_reply_with_no_last_line_holds_500_lines() {
     let game = ScriptedGame::new(Script::new().wait_for("WHO\r\n").send(reply));
     let portal = connected(resolved(false, names(true)), &game).await;
     portal
-        .refresh_player_names(&id("alpha/aria"))
+        .refresh_player_names(&world_name("alpha/aria"))
         .await
         .unwrap();
     // The first line is line 1, so `o499` is line 500.
@@ -195,7 +201,7 @@ async fn a_late_reply_shows() {
     );
     let portal = connected(resolved(false, names(true)), &game).await;
     portal
-        .refresh_player_names(&id("alpha/aria"))
+        .refresh_player_names(&world_name("alpha/aria"))
         .await
         .unwrap();
     assert_eq!(
@@ -209,7 +215,7 @@ async fn a_request_hides_its_reply() {
     let game = refreshed_game();
     let portal = connected(resolved(false, names(false)), &game).await;
     portal
-        .refresh_player_names(&id("alpha/aria"))
+        .refresh_player_names(&world_name("alpha/aria"))
         .await
         .unwrap();
     assert_eq!(streams_of(&portal, &["row Bob"]).await, ["__player_names"]);
@@ -219,7 +225,7 @@ async fn a_request_hides_its_reply() {
 async fn a_request_of_a_world_with_no_list_is_refused() {
     let game = ScriptedGame::new(Script::new());
     let portal = connected(resolved(false, Names::default()), &game).await;
-    let refused = portal.refresh_player_names(&id("alpha/aria")).await;
+    let refused = portal.refresh_player_names(&world_name("alpha/aria")).await;
     assert_eq!(
         (refused.map_err(|error| error.to_string()), read(&game)),
         (
@@ -233,7 +239,7 @@ async fn a_request_of_a_world_with_no_list_is_refused() {
 async fn a_request_while_a_reply_is_pending_sends_nothing() {
     let game = ScriptedGame::new(Script::new());
     let portal = connected(resolved(false, names(true)), &game).await;
-    let aria = id("alpha/aria");
+    let aria = world_name("alpha/aria");
     portal.refresh_player_names(&aria).await.unwrap();
     tokio::time::advance(Duration::from_secs(10)).await;
     portal.refresh_player_names(&aria).await.unwrap();
@@ -244,7 +250,7 @@ async fn a_request_while_a_reply_is_pending_sends_nothing() {
 async fn a_request_after_a_silent_game_sends_the_command_again() {
     let game = ScriptedGame::new(Script::new());
     let portal = connected(resolved(false, names(true)), &game).await;
-    let aria = id("alpha/aria");
+    let aria = world_name("alpha/aria");
     portal.refresh_player_names(&aria).await.unwrap();
     tokio::time::advance(Duration::from_millis(10_001)).await;
     portal.refresh_player_names(&aria).await.unwrap();
@@ -261,7 +267,7 @@ async fn a_drop_in_a_reply_ends_the_wait() {
             .close(),
     );
     let portal = connected(resolved(false, names(true)), &game).await;
-    let aria = id("alpha/aria");
+    let aria = world_name("alpha/aria");
     line(&portal, "row Early").await;
     portal.refresh_player_names(&aria).await.unwrap();
     wait_state(&portal, &aria, WorldState::Disconnected).await;
@@ -292,7 +298,7 @@ async fn a_request_of_a_world_that_is_not_connected_is_refused() {
         Arc::new(ScriptedGame::new(Script::new())),
     );
     let portal = portal(vec![setup], Vec::new());
-    let refused = portal.refresh_player_names(&id("alpha/aria")).await;
+    let refused = portal.refresh_player_names(&world_name("alpha/aria")).await;
     assert!(
         matches!(refused, Err(PortalError::NotConnected(_))),
         "{refused:?}"
@@ -322,7 +328,7 @@ async fn a_reply_that_runs_out_of_time_is_named_once() {
             .send("two\r\n"),
     );
     let portal = connected(resolved(false, names(true)), &game).await;
-    let aria = id("alpha/aria");
+    let aria = world_name("alpha/aria");
     portal.refresh_player_names(&aria).await.unwrap();
     line(&portal, "one").await;
     portal.refresh_player_names(&aria).await.unwrap();
@@ -343,7 +349,7 @@ async fn a_reply_of_500_lines_is_named() {
     let game = ScriptedGame::new(Script::new().wait_for("WHO\r\n").send(reply));
     let portal = connected(resolved(false, names(true)), &game).await;
     portal
-        .refresh_player_names(&id("alpha/aria"))
+        .refresh_player_names(&world_name("alpha/aria"))
         .await
         .unwrap();
     line(&portal, "o500").await;
@@ -370,7 +376,7 @@ async fn a_pattern_that_is_off_stays_off_for_the_next_request() {
     );
     let world = resolved(false, Names::new(Vec::new(), &[], &fields).unwrap());
     let portal = connected(world, &game).await;
-    let aria = id("alpha/aria");
+    let aria = world_name("alpha/aria");
     portal.refresh_player_names(&aria).await.unwrap();
     line(&portal, &slow).await;
     tokio::time::advance(Duration::from_millis(10_001)).await;

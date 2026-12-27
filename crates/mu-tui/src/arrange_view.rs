@@ -680,14 +680,14 @@ impl Overlay {
         }) else {
             return Hit::Nothing;
         };
-        let pane_id = first.clone();
+        let pane_name = first.clone();
         let point = pane
             .points
             .iter()
             .find(|point| point.cell.1 == row && point.hit.contains(&column));
         if let Some(point) = point {
             return Hit::Point {
-                pane: pane_id,
+                pane: pane_name,
                 kind: point.kind,
                 place: point.place.clone(),
             };
@@ -695,11 +695,11 @@ impl Overlay {
         if pane.title_holds(column, row) {
             let named = pane.names.iter().find(|(_, at)| at.contains(&column));
             return Hit::Title {
-                pane: pane_id,
+                pane: pane_name,
                 block: named.map(|(block, _)| block.clone()),
             };
         }
-        Hit::Pane { pane: pane_id }
+        Hit::Pane { pane: pane_name }
     }
 }
 

@@ -275,8 +275,8 @@ impl State {
             );
             return;
         };
-        let ids = BlockName::new(old).and_then(|block| Ok((block, BlockName::new(name.trim())?)));
-        match ids {
+        let names = BlockName::new(old).and_then(|block| Ok((block, BlockName::new(name.trim())?)));
+        match names {
             Ok((block, name)) => self.change_layout(Change::Rename(block, name)),
             Err(reason) => {
                 self.notice(Level::Warning, &format!("{text}: {reason}"));

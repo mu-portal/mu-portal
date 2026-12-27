@@ -78,7 +78,7 @@ pub(crate) enum Pick {
 
 impl Pick {
     /// The id of the block.
-    pub(crate) const fn id(&self) -> &BlockName {
+    pub(crate) const fn block(&self) -> &BlockName {
         match self {
             Self::Shown(block) | Self::New(_, block) => block,
         }
@@ -359,7 +359,7 @@ fn place_change(layout: &Layout, pick: &Pick, place: Place) -> Option<Change> {
         Pick::New(kind, _) => *kind,
         Pick::Shown(block) => layout.steps().iter().find(|step| &step.name == block)?.kind,
     };
-    let step = Step::new(kind, pick.id().clone(), place, None);
+    let step = Step::new(kind, pick.block().clone(), place, None);
     Some(Change::Place(step))
 }
 
@@ -620,7 +620,7 @@ impl Arrange {
         let Pick::Shown(block) = pick else {
             self.message = Some(format!(
                 "{} is a new block, so name a second block with its mark first",
-                pick.id()
+                pick.block()
             ));
             return None;
         };
@@ -1163,7 +1163,7 @@ impl Model {
                 // A click on a name picks that block. A click on another cell of the title row
                 // is a click on the pane.
                 if let Some(name) = block {
-                    let ends = mode.picked.as_ref().map(Pick::id) == Some(&name);
+                    let ends = mode.picked.as_ref().map(Pick::block) == Some(&name);
                     mode.click(name, ends);
                 } else if let Some(front) = view.front.clone() {
                     let ends = mode.picks_one_of(&view.blocks);

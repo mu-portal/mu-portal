@@ -70,7 +70,7 @@ fn has_line_from(text: &str, start: &str, source: &str) {
 }
 
 /// The ids of the entries of `kind`, `rules` or `scripts`, in the output of `show`.
-fn ids(text: &str, kind: &str) -> Vec<String> {
+fn names(text: &str, kind: &str) -> Vec<String> {
     let table: toml::Table = text.parse().expect("show prints TOML");
     match table.get(kind) {
         Some(toml::Value::Table(rules)) => rules.keys().cloned().collect(),
@@ -1665,7 +1665,7 @@ fn entries_from_each_layer() {
         .file("games/alpha.toml", &game(&[], "[rules.hl-ooc]\n"))
         .file("characters/alpha/aria.toml", "[rules.hl-aria]\n");
     let text = succeeds(&config.show("alpha/aria"));
-    assert_eq!(ids(&text, "rules"), ["hl-aria", "hl-ooc", "hl-page"]);
+    assert_eq!(names(&text, "rules"), ["hl-aria", "hl-ooc", "hl-page"]);
 }
 
 #[test]
@@ -1678,7 +1678,7 @@ fn show_lists_the_rules_in_the_order_of_the_check() {
         .file("games/alpha.toml", &game(&[], "[rules.ooc]\n"))
         .file("characters/alpha/aria.toml", "[rules.aria]\n");
     let text = succeeds(&config.show("alpha/aria"));
-    assert_eq!(ids(&text, "rules"), ["aria", "ooc", "zed", "bob"]);
+    assert_eq!(names(&text, "rules"), ["aria", "ooc", "zed", "bob"]);
     let lines: Vec<&str> = text.lines().collect();
     for (rule, source) in [
         ("[rules.aria]", "# characters/alpha/aria.toml"),
@@ -1705,7 +1705,7 @@ fn layer_disables_an_inherited_rule() {
             "disable.rules = [\"hl-ooc\"]\n",
         );
     let text = succeeds(&config.show("alpha/aria"));
-    assert_eq!(ids(&text, "rules"), ["hl-page"]);
+    assert_eq!(names(&text, "rules"), ["hl-page"]);
 }
 
 #[test]
@@ -1720,7 +1720,7 @@ fn layer_replaces_an_inherited_rule() {
             &game(&[], "[rules.hl-page]\npattern = \"pages you\"\n"),
         );
     let text = succeeds(&config.show("alpha/aria"));
-    assert_eq!(ids(&text, "rules"), ["hl-page", "hl-ooc"]);
+    assert_eq!(names(&text, "rules"), ["hl-page", "hl-ooc"]);
     has_line(&text, "pattern = \"pages you\"");
     assert!(
         !text.lines().any(|line| line == "pattern = \"pages\""),
@@ -1770,9 +1770,9 @@ fn a_disable_of_the_rule_keeps_the_script() {
             "disable.rules = [\"greet\"]\n",
         );
     let text = succeeds(&config.show("alpha/aria"));
-    assert_eq!(ids(&text, "rules"), [] as [&str; 0]);
+    assert_eq!(names(&text, "rules"), [] as [&str; 0]);
     assert!(
-        ids(&text, "scripts").contains(&"greet".to_owned()),
+        names(&text, "scripts").contains(&"greet".to_owned()),
         "{text}"
     );
 }
@@ -1925,7 +1925,7 @@ fn a_game_named_scripts() {
 #[test]
 fn a_script_of_each_layer() {
     let text = succeeds(&a_script_in_each_layer().show("alpha/aria"));
-    let mut scripts = ids(&text, "scripts");
+    let mut scripts = names(&text, "scripts");
     scripts.sort();
     assert_eq!(
         scripts,
@@ -1937,7 +1937,7 @@ fn a_script_of_each_layer() {
 fn the_run_order_and_the_sources() {
     let text = succeeds(&a_script_in_each_layer().show("alpha/aria"));
     assert_eq!(
-        ids(&text, "scripts"),
+        names(&text, "scripts"),
         ["c", "g", "o", "t", "mux-emit", "mux-page", "mux-whisper"]
     );
     let entry = text
@@ -2032,18 +2032,18 @@ fn scripts_of(text: &str) -> Vec<(String, String)> {
 }
 
 /// The ids of the scripts that `mu world show` lists for a game that extends `name`.
-fn script_ids_of_type(name: &str) -> Vec<String> {
+fn script_names_of_type(name: &str) -> Vec<String> {
     let config = Config::base().file(
         "games/alpha.toml",
         &game(&["extends"], &format!("extends = \"{name}\"\n")),
     );
-    ids(&succeeds(&config.show("alpha/aria")), "scripts")
+    names(&succeeds(&config.show("alpha/aria")), "scripts")
 }
 
 #[test]
 fn the_scripts_of_a_pennmush_world() {
     assert_eq!(
-        script_ids_of_type("pennmush"),
+        script_names_of_type("pennmush"),
         ["mux-emit", "mux-page", "mux-whisper"]
     );
 }
@@ -2051,7 +2051,7 @@ fn the_scripts_of_a_pennmush_world() {
 #[test]
 fn the_scripts_of_a_rhostmush_world() {
     assert_eq!(
-        script_ids_of_type("rhostmush"),
+        script_names_of_type("rhostmush"),
         ["mux-emit", "mux-page", "mux-whisper"]
     );
 }
@@ -2172,7 +2172,7 @@ mod parses_back {
                 .map(|(rule_name, rule)| (rule_name.clone(), rule.as_table().unwrap().clone()))
                 .collect();
             prop_assert_eq!(printed, rules);
-            prop_assert_eq!(super::ids(&text, "scripts"), scripts);
+            prop_assert_eq!(super::names(&text, "scripts"), scripts);
         }
     }
 }
@@ -2191,7 +2191,7 @@ fn a_rule_with_a_stream_loads() {
         &rule("chan", "pattern = '^\\[(\\w+)\\] '\nstream = \"chan-$1\""),
     );
     let text = succeeds(&config.show("alpha/aria"));
-    assert_eq!(ids(&text, "rules"), ["chan"]);
+    assert_eq!(names(&text, "rules"), ["chan"]);
 }
 
 #[test]
@@ -3225,7 +3225,7 @@ fn the_rules_of_each_type() {
     });
     for (name, type_) in games {
         let text = succeeds(&config.show(&format!("{name}/aria")));
-        let mut listed = ids(&text, "rules");
+        let mut listed = names(&text, "rules");
         listed.sort();
         assert_eq!(listed, ["mux-channel", "mux-page"], "{text}");
         // RhostMUSH has no channel rule of its own.

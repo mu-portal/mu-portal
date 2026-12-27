@@ -244,14 +244,14 @@ fn script_key_of(path: &str) -> Result<(LayerKey, String), BadScript> {
         }
         _ => return Err(no_layer()),
     };
-    let is_id = |stem: &str| {
+    let is_name = |stem: &str| {
         (1..=SCRIPT_NAME_MAX).contains(&stem.len())
             && stem
                 .bytes()
                 .all(|byte| matches!(byte, b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_'))
     };
     match file.strip_suffix(".lua") {
-        Some(stem) if is_id(stem) => Ok((key, stem.to_owned())),
+        Some(stem) if is_name(stem) => Ok((key, stem.to_owned())),
         _ => Err(BadScript {
             layer: Some(key),
             error: ConfigError::new(

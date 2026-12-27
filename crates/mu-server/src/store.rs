@@ -1203,7 +1203,7 @@ impl WorldEdit {
         }
     }
 
-    fn id(&self) -> &WorldName {
+    fn name(&self) -> &WorldName {
         match self {
             Self::Add(world) | Self::Change(world, _) => &world.name,
             Self::Remove(name) => name,
@@ -1214,7 +1214,7 @@ impl WorldEdit {
     /// gives a notice of the world. An added world loads its scripts as at a start, and a
     /// changed world keeps the scripts that `store` serves for it.
     async fn apply(self, portal: &Portal, recipe: &WorldRecipe, store: &Store) -> EditDone {
-        let name = self.id().clone();
+        let name = self.name().clone();
         let mut scripts = Vec::new();
         let (change, failed) = match self {
             Self::Add(world) => {
@@ -1639,7 +1639,7 @@ impl Store {
             let old = applied.insert(world.name.clone(), world.clone());
             edits.extend(WorldEdit::of(old.as_ref(), world));
         }
-        edits.sort_by(|a, b| a.id().cmp(b.id()));
+        edits.sort_by(|a, b| a.name().cmp(b.name()));
         (edits, notices, removed)
     }
 

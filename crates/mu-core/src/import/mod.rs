@@ -85,11 +85,11 @@ impl Filter {
     }
 
     /// Keeps each item whose id the filter takes, in order.
-    pub fn retain<T>(&self, items: &mut Vec<T>, id: impl Fn(&T) -> String) -> Filtered {
+    pub fn retain<T>(&self, items: &mut Vec<T>, name: impl Fn(&T) -> String) -> Filtered {
         let mut matched = vec![false; self.patterns.len()];
         let mut failed: Vec<Option<String>> = vec![None; self.patterns.len()];
         let before = items.len();
-        items.retain(|item| self.takes(&id(item), &mut matched, &mut failed));
+        items.retain(|item| self.takes(&name(item), &mut matched, &mut failed));
         let unmatched = self
             .patterns
             .iter()

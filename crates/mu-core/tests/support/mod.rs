@@ -25,7 +25,7 @@ pub mod transcript;
 /// The bound of each wait. On the paused clock it passes only when nothing else can run.
 pub const BOUND: Duration = Duration::from_secs(30);
 
-pub fn id(text: &str) -> WorldName {
+pub fn world_name(text: &str) -> WorldName {
     text.parse().unwrap()
 }
 
@@ -34,7 +34,7 @@ pub fn world(text: &str, password: &str) -> (WorldSetup, FakeGame) {
     world_on(
         text,
         password,
-        FakeTransport::new(id(text).character(), password),
+        FakeTransport::new(world_name(text).character(), password),
     )
 }
 
@@ -44,7 +44,7 @@ pub fn world_on(text: &str, password: &str, transport: FakeTransport) -> (WorldS
 
 /// A world as [`world`] gives it, with the line break `line_break`.
 pub fn world_joining(text: &str, password: &str, line_break: &str) -> (WorldSetup, FakeGame) {
-    let transport = FakeTransport::new(id(text).character(), password);
+    let transport = FakeTransport::new(world_name(text).character(), password);
     let line_break = LineBreak::new(line_break).unwrap();
     resolved_on(
         text,
@@ -70,7 +70,7 @@ fn resolved_on(
         reconnect: Reconnect::Off,
         line_break,
         match_kib,
-        ..ResolvedWorld::with_default_login(id(text), "env:PW".parse().unwrap())
+        ..ResolvedWorld::with_default_login(world_name(text), "env:PW".parse().unwrap())
     };
     if let Some(rules) = rules {
         resolved.rules = rules;
@@ -86,7 +86,7 @@ fn resolved_on(
 /// A world as [`world`] gives it, with the line rules of `rules`, a TOML text with a table
 /// `[rules.<id>]` for each rule, and an optional `match_kib`.
 pub fn world_with_rules(text: &str, password: &str, rules: &str) -> (WorldSetup, FakeGame) {
-    let transport = FakeTransport::new(id(text).character(), password);
+    let transport = FakeTransport::new(world_name(text).character(), password);
     let table: toml::Table = rules.parse().unwrap();
     let entries = table
         .get("rules")
@@ -320,14 +320,14 @@ pub fn bare_world(transport: impl Transport) -> WorldSetup {
     let world = ResolvedWorld {
         autoconnect: true,
         reconnect: Reconnect::Off,
-        ..ResolvedWorld::new(id("alpha/aria"))
+        ..ResolvedWorld::new(world_name("alpha/aria"))
     };
     WorldSetup::new(world, None, Arc::new(transport))
 }
 
 /// A started portal whose only world is up on `setup`, and the id of that world.
 pub async fn broken_world(setup: WorldSetup) -> (Portal, WorldName) {
-    let aria = id("alpha/aria");
+    let aria = world_name("alpha/aria");
     let portal = portal(vec![setup], Vec::new());
     portal.connect_at_start().await;
     wait_state(&portal, &aria, WorldState::Connected).await;

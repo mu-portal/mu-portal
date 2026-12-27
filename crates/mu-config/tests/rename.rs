@@ -5,7 +5,7 @@ use mu_config::layout::{
     TableFile, leftover_notice, new_block_name, solve,
 };
 use proptest::prelude::*;
-use support::id_of;
+use support::name_of;
 
 mod support;
 
@@ -36,19 +36,19 @@ fn layout(place: &[&str], tables: &[Table<'_>]) -> Layout {
 
 fn rename(layout: &Layout, old: &str, new: &str) -> Changed {
     layout
-        .apply(Change::Rename(id_of(old), id_of(new)))
+        .apply(Change::Rename(name_of(old), name_of(new)))
         .expect("the rename is good")
 }
 
 fn refused(layout: &Layout, old: &str, new: &str) -> String {
     layout
-        .apply(Change::Rename(id_of(old), id_of(new)))
+        .apply(Change::Rename(name_of(old), name_of(new)))
         .expect_err("the rename is refused")
         .to_string()
 }
 
 fn show(layout: &Layout, name: &str) -> Option<Vec<String>> {
-    layout.table(&id_of(name)).file().show
+    layout.table(&name_of(name)).file().show
 }
 
 const TWO: &[&str] = &[
@@ -76,9 +76,9 @@ fn the_anchors_follow() {
 fn the_table_goes_with_the_name() {
     let plan = layout(TWO, &[("main-2", &[], &["pages"], &[])]);
     let renamed = rename(&plan, "main-2", "channels").layout;
-    let table = renamed.table(&id_of("channels")).file();
+    let table = renamed.table(&name_of("channels")).file();
     assert_eq!(table.omit, ["pages"]);
-    assert!(!renamed.outputs().contains_key(&id_of("main-2")));
+    assert!(!renamed.outputs().contains_key(&name_of("main-2")));
 }
 
 #[test]
@@ -173,7 +173,7 @@ fn a_block_with_a_table() {
         show(&changed.layout, "channels"),
         Some(vec!["pages".to_owned()])
     );
-    let notice = leftover_notice(&id_of("channels"), Leftover::Replaced);
+    let notice = leftover_notice(&name_of("channels"), Leftover::Replaced);
     assert!(notice.contains("channels"), "{notice}");
 }
 
@@ -282,7 +282,7 @@ proptest! {
         prop_assume!(plan.is_ok());
         let plan = plan.expect("checked above");
         let old = renamed.get(&names).clone();
-        let new = id_of("renamed");
+        let new = name_of("renamed");
         let after = rename(&plan, &old, new.as_str()).layout;
 
         let area = Area { x: 0, y: 0, width: 200, height: 60 };

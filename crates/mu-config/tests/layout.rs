@@ -10,7 +10,7 @@ use mu_config::layout::{
 };
 use mu_config::stream::{Patterns, StreamName};
 use proptest::prelude::*;
-use support::{glob, id_of};
+use support::{glob, name_of};
 
 mod support;
 
@@ -33,7 +33,7 @@ fn kind() -> impl Strategy<Value = BlockKind> {
     ]
 }
 
-fn id() -> impl Strategy<Value = BlockName> {
+fn block_name() -> impl Strategy<Value = BlockName> {
     "[a-z][a-z0-9_-]{0,63}"
         .prop_filter("a word of the sentences", |text| {
             !WORDS.contains(&text.as_str())
@@ -46,11 +46,11 @@ fn place() -> impl Strategy<Value = Place> {
         Just(Place::First),
         (
             prop::sample::select(Side::ALL.to_vec()),
-            prop::collection::vec(id(), 1..4)
+            prop::collection::vec(block_name(), 1..4)
         )
             .prop_map(|(side, anchors)| Place::Beside { side, anchors }),
         prop::sample::select(Edge::ALL.to_vec()).prop_map(Place::At),
-        id().prop_map(Place::With),
+        block_name().prop_map(Place::With),
     ]
 }
 
@@ -64,14 +64,16 @@ fn size() -> impl Strategy<Value = Option<Size>> {
 }
 
 fn step() -> impl Strategy<Value = Step> {
-    (kind(), prop::option::of(id()), place(), size()).prop_map(|(kind, block, place, size)| {
-        Step::new(
-            kind,
-            block.unwrap_or_else(|| BlockName::of(kind)),
-            place,
-            size,
-        )
-    })
+    (kind(), prop::option::of(block_name()), place(), size()).prop_map(
+        |(kind, block, place, size)| {
+            Step::new(
+                kind,
+                block.unwrap_or_else(|| BlockName::of(kind)),
+                place,
+                size,
+            )
+        },
+    )
 }
 
 fn globs(sizes: std::ops::Range<usize>) -> impl Strategy<Value = Vec<String>> {
@@ -183,7 +185,7 @@ fn grown_from(moves: &[Move], notices: bool) -> Layout {
     if notices {
         steps.push(Step::new(
             BlockKind::Output,
-            id_of("notices"),
+            name_of("notices"),
             Place::Beside {
                 side: Side::Right,
                 anchors: vec![main],
@@ -253,7 +255,7 @@ proptest! {
             worlds: None,
             group: None,
         };
-        let block = id_of("a");
+        let block = name_of("a");
         let names = |texts: &[String]| -> Vec<StreamName> {
             texts.iter().map(|text| StreamName::new(text).expect("a name")).collect()
         };
@@ -304,7 +306,7 @@ fn step_of(text: &str) -> Step {
     Step::parse(text).unwrap_or_else(|error| panic!("{text}: {error}"))
 }
 
-fn ids(layout: &Layout) -> BTreeSet<String> {
+fn names(layout: &Layout) -> BTreeSet<String> {
     layout
         .tree()
         .blocks()
@@ -670,7 +672,7 @@ fn a_written_plan_keeps_each_id() {
     for each in BUILT_IN {
         let layout = each.layout().expect("valid");
         let written = layout.written().expect("the writer gives a good plan");
-        assert_eq!(ids(&written), ids(&layout), "{}", each.name);
+        assert_eq!(names(&written), names(&layout), "{}", each.name);
         assert_eq!(written.tree(), layout.tree(), "{}", each.name);
     }
 }
@@ -729,17 +731,17 @@ fn a_line_by_its_number_or_its_id() {
             step_of("output as notices right of main, 40%"),
         )
         .expect("good");
-    let by_id = plan
+    let by_name = plan
         .replace(
-            &LineRef::Name(id_of("notices")),
+            &LineRef::Name(name_of("notices")),
             step_of("output as notices right of main, 40%"),
         )
         .expect("good");
-    assert_eq!(by_number, by_id);
+    assert_eq!(by_number, by_name);
     assert_eq!(LineRef::parse("5"), Ok(LineRef::Number(5)));
     assert_eq!(
         LineRef::parse("notices"),
-        Ok(LineRef::Name(id_of("notices")))
+        Ok(LineRef::Name(name_of("notices")))
     );
 }
 
@@ -782,7 +784,7 @@ fn a_delete_of_a_line_past_the_end() {
 #[test]
 fn a_delete_of_an_anchor_names_its_lines() {
     let text = layout(sidebar_lines())
-        .delete(&LineRef::Name(id_of("editor")))
+        .delete(&LineRef::Name(name_of("editor")))
         .expect_err("an anchor")
         .to_string();
     assert!(text.contains("editor") && text.contains("line 4"), "{text}");
@@ -793,7 +795,7 @@ fn a_delete_of_an_anchor_names_its_lines() {
 #[test]
 fn hide_refuses_the_editor() {
     let text = layout(sidebar_lines())
-        .hide(&id_of("editor"))
+        .hide(&name_of("editor"))
         .expect_err("the editor")
         .to_string();
     assert!(text.contains("editor"), "{text}");
@@ -802,7 +804,7 @@ fn hide_refuses_the_editor() {
 #[test]
 fn a_resize_changes_one_line() {
     let changed = layout(sidebar_lines())
-        .resize(&id_of("notices"), Size::Percent(40))
+        .resize(&name_of("notices"), Size::Percent(40))
         .expect("good");
     assert!(!changed.rewritten);
     let mut wanted: Vec<String> = sidebar_lines().iter().map(ToString::to_string).collect();
@@ -813,7 +815,7 @@ fn a_resize_changes_one_line() {
 #[test]
 fn a_resize_out_of_range_is_refused() {
     let text = layout(sidebar_lines())
-        .resize(&id_of("notices"), Size::Percent(95))
+        .resize(&name_of("notices"), Size::Percent(95))
         .expect_err("95%")
         .to_string();
     assert!(text.contains("95%"), "{text}");
@@ -821,7 +823,7 @@ fn a_resize_out_of_range_is_refused() {
     for size in [Size::Percent(9), Size::Percent(91), Size::Cells(0)] {
         assert!(
             layout(sidebar_lines())
-                .resize(&id_of("notices"), size)
+                .resize(&name_of("notices"), size)
                 .is_err(),
             "{size:?}"
         );
@@ -829,7 +831,7 @@ fn a_resize_out_of_range_is_refused() {
     for size in [Size::Max(0), Size::Max(101)] {
         assert!(
             layout(sidebar_lines())
-                .resize(&id_of("editor"), size)
+                .resize(&name_of("editor"), size)
                 .is_err(),
             "{size:?}"
         );
@@ -841,7 +843,7 @@ fn a_resize_at_each_end_of_the_range_is_good() {
     for size in [Size::Percent(10), Size::Percent(90), Size::Cells(1)] {
         assert!(
             layout(sidebar_lines())
-                .resize(&id_of("notices"), size)
+                .resize(&name_of("notices"), size)
                 .is_ok(),
             "{size:?}"
         );
@@ -849,7 +851,7 @@ fn a_resize_at_each_end_of_the_range_is_good() {
     for size in [Size::Max(1), Size::Max(100)] {
         assert!(
             layout(sidebar_lines())
-                .resize(&id_of("editor"), size)
+                .resize(&name_of("editor"), size)
                 .is_ok(),
             "{size:?}"
         );
@@ -860,7 +862,7 @@ fn a_resize_at_each_end_of_the_range_is_good() {
 fn a_size_of_the_first_block_is_refused() {
     assert!(
         layout(sidebar_lines())
-            .resize(&id_of("main"), Size::Percent(60))
+            .resize(&name_of("main"), Size::Percent(60))
             .is_err()
     );
 }
@@ -868,7 +870,7 @@ fn a_size_of_the_first_block_is_refused() {
 #[test]
 fn a_size_of_the_first_block_names_the_sized_blocks() {
     let text = layout(sidebar_lines())
-        .resize(&id_of("main"), Size::Percent(60))
+        .resize(&name_of("main"), Size::Percent(60))
         .expect_err("the first block")
         .to_string();
     assert!(text.contains("notices") && !text.contains("tabs"), "{text}");
@@ -900,10 +902,10 @@ fn a_hide_of_an_anchor_writes_the_plan_again() {
         "output as notices right of main, 30%",
         "output as side below notices",
     ]);
-    let changed = plan.hide(&id_of("notices")).expect("good");
+    let changed = plan.hide(&name_of("notices")).expect("good");
     assert!(changed.rewritten);
     assert_eq!(
-        ids(&changed.layout),
+        names(&changed.layout),
         BTreeSet::from(["main".to_owned(), "editor".to_owned(), "side".to_owned()])
     );
 }
@@ -911,7 +913,7 @@ fn a_hide_of_an_anchor_writes_the_plan_again() {
 #[test]
 fn a_border_gives_a_whole_percent() {
     let changed = layout(sidebar_lines())
-        .resize_border(&id_of("notices"), 40, 80)
+        .resize_border(&name_of("notices"), 40, 80)
         .expect("good");
     assert_eq!(
         changed.layout.lines()[4],
@@ -926,7 +928,9 @@ fn a_border_takes_the_smallest_percent_that_reaches_the_drag() {
         "editor below main",
         "output as notices below main, 50%",
     ]);
-    let changed = plan.resize_border(&id_of("notices"), 8, 24).expect("good");
+    let changed = plan
+        .resize_border(&name_of("notices"), 8, 24)
+        .expect("good");
     assert_eq!(
         changed.layout.lines()[2],
         "output as notices below main, 34%"
@@ -936,7 +940,7 @@ fn a_border_takes_the_smallest_percent_that_reaches_the_drag() {
 #[test]
 fn a_border_stops_at_the_smallest_pane() {
     let changed = layout(sidebar_lines())
-        .resize_border(&id_of("notices"), 2, 80)
+        .resize_border(&name_of("notices"), 2, 80)
         .expect("good");
     assert_eq!(
         changed.layout.lines()[4],
@@ -947,7 +951,7 @@ fn a_border_stops_at_the_smallest_pane() {
 #[test]
 fn a_border_stops_at_ten_percent() {
     let changed = layout(sidebar_lines())
-        .resize_border(&id_of("notices"), 5, 300)
+        .resize_border(&name_of("notices"), 5, 300)
         .expect("good");
     assert_eq!(
         changed.layout.lines()[4],
@@ -960,7 +964,7 @@ fn a_border_in_a_split_of_20_columns() {
     let plan = layout(sidebar_lines());
     // No percent gives both panes 10 columns beside the divider.
     let text = plan
-        .resize_border(&id_of("notices"), 12, 20)
+        .resize_border(&name_of("notices"), 12, 20)
         .expect_err("no room")
         .to_string();
     assert!(
@@ -977,7 +981,7 @@ fn a_border_in_a_split_of_3_rows() {
         "output as notices below main, 50%",
     ]);
     let text = plan
-        .resize_border(&id_of("notices"), 1, 3)
+        .resize_border(&name_of("notices"), 1, 3)
         .expect_err("no room")
         .to_string();
     assert!(
@@ -1039,11 +1043,11 @@ proptest! {
         let again = Layout::parse(&after.lines());
         prop_assert_eq!(again.as_ref().map(Layout::tree), Ok(after.tree()));
         // Each id stays, but for a hidden block.
-        let mut wanted = ids(&before);
+        let mut wanted = names(&before);
         if let Some(block) = &gone {
             wanted.remove(block.as_str());
         }
-        prop_assert_eq!(ids(after), wanted);
+        prop_assert_eq!(names(after), wanted);
         // A change that mu did not write again keeps each other line.
         if !changed.rewritten {
             let touched = gone.as_ref().or(moved.as_ref().map(|step| &step.name));
@@ -1078,7 +1082,7 @@ fn solved(lines: &[&str], width: u16, height: u16) -> mu_config::layout::Solved 
 /// each from 1.
 fn rect(solved: &mu_config::layout::Solved, name: &str) -> (u16, u16, u16, u16) {
     let area = solved
-        .pane_of(&id_of(name))
+        .pane_of(&name_of(name))
         .unwrap_or_else(|| panic!("no pane of {name}"))
         .area;
     (
@@ -1443,12 +1447,16 @@ fn a_save_from_a_built_in_layout_gives_a_new_layout() {
 fn a_border_in_a_split_of_21_columns() {
     // 48 to 52 percent of 21 columns give 10 columns to each side of the divider.
     let plan = layout(sidebar_lines());
-    let low = plan.resize_border(&id_of("notices"), 2, 21).expect("good");
+    let low = plan
+        .resize_border(&name_of("notices"), 2, 21)
+        .expect("good");
     assert_eq!(
         low.layout.lines()[4],
         "output as notices right of main, 48%"
     );
-    let high = plan.resize_border(&id_of("notices"), 20, 21).expect("good");
+    let high = plan
+        .resize_border(&name_of("notices"), 20, 21)
+        .expect("good");
     assert_eq!(
         high.layout.lines()[4],
         "output as notices right of main, 52%"
@@ -1458,7 +1466,9 @@ fn a_border_in_a_split_of_21_columns() {
 #[test]
 fn a_larger_block_in_80_columns_stops_at_87_percent() {
     let plan = layout(sidebar_lines());
-    let changed = plan.resize_by(&id_of("notices"), 20, 24, 80).expect("good");
+    let changed = plan
+        .resize_by(&name_of("notices"), 20, 24, 80)
+        .expect("good");
     assert_eq!(
         changed.layout.lines()[4],
         "output as notices right of main, 87%"
@@ -1466,7 +1476,7 @@ fn a_larger_block_in_80_columns_stops_at_87_percent() {
     // 87 percent of 80 columns is 69 columns, which leaves 10 columns and the divider.
     let solved = solve(&changed.layout, Area::new(80, 24), &|_, _| 1);
     assert_eq!(
-        solved.pane_of(&id_of("main")).expect("a pane").area.width,
+        solved.pane_of(&name_of("main")).expect("a pane").area.width,
         10
     );
 }
@@ -1475,14 +1485,14 @@ fn a_larger_block_in_80_columns_stops_at_87_percent() {
 fn a_size_text_of_fill_removes_the_size() {
     use mu_config::layout::Change;
     assert_eq!(
-        Change::sized(id_of("notices"), "fill"),
-        Ok(Change::Fill(id_of("notices")))
+        Change::sized(name_of("notices"), "fill"),
+        Ok(Change::Fill(name_of("notices")))
     );
     assert_eq!(
-        Change::sized(id_of("notices"), " 40% "),
-        Ok(Change::Size(id_of("notices"), Size::Percent(40)))
+        Change::sized(name_of("notices"), " 40% "),
+        Ok(Change::Size(name_of("notices"), Size::Percent(40)))
     );
-    assert!(Change::sized(id_of("notices"), "wide").is_err());
+    assert!(Change::sized(name_of("notices"), "wide").is_err());
 }
 
 proptest! {
@@ -1523,11 +1533,11 @@ fn two_panes(dir: Dir) -> Layout {
 /// is not good shows other cells than the plan says.
 fn a_good_percent(plan: &Layout, percent: u8, area: Area, dir: Dir, total: u16) -> bool {
     let sized = plan
-        .resize(&id_of("notices"), Size::Percent(percent))
+        .resize(&name_of("notices"), Size::Percent(percent))
         .expect("a percent from 10 to 90");
     let solved = solve(&sized.layout, area, &|_, _| 1);
     let cells = |name: &str| {
-        solved.pane_of(&id_of(name)).map(|pane| match dir {
+        solved.pane_of(&name_of(name)).map(|pane| match dir {
             Dir::Columns => pane.area.width,
             Dir::Rows => pane.area.height,
         })
@@ -1553,7 +1563,7 @@ proptest! {
         let plan = two_panes(dir);
         // The client takes the cells of the split from the border of the block.
         let solved = solve(&plan, area, &|_, _| 1);
-        let Some(border) = solved.borders.iter().find(|border| border.owner == id_of("notices"))
+        let Some(border) = solved.borders.iter().find(|border| border.owner == name_of("notices"))
         else {
             return Ok(());
         };
@@ -1561,7 +1571,7 @@ proptest! {
         let good: Vec<u8> = (10..=90)
             .filter(|percent| a_good_percent(&plan, *percent, area, dir, total))
             .collect();
-        let changed = plan.resize_border(&id_of("notices"), cells, total);
+        let changed = plan.resize_border(&name_of("notices"), cells, total);
         if good.is_empty() {
             // No percent keeps both panes, so the change is refused.
             prop_assert!(changed.is_err(), "{:?}", changed);
@@ -1587,7 +1597,7 @@ fn an_output_line_with_no_as_has_the_id_main() {
     let plan = layout(&["output", "editor below main"]);
     assert_eq!(
         plan.names_of(BlockKind::Output).collect::<Vec<_>>(),
-        [&id_of("main")]
+        [&name_of("main")]
     );
     // The writer gives the line back with no `as`.
     assert_eq!(plan.lines()[0], "output");
@@ -1691,7 +1701,7 @@ fn a_resize_that_makes_a_line_too_long_is_refused() {
     let lines = seven_outputs(", 3");
     assert_eq!(lines[8].chars().count(), 255);
     let layout = Layout::parse(&lines).expect("good");
-    let last = id_of(&format!("g{}", "x".repeat(17)));
+    let last = name_of(&format!("g{}", "x".repeat(17)));
     assert!(layout.resize(&last, Size::Cells(30)).is_ok());
     let text = layout
         .resize(&last, Size::Cells(300))
@@ -1985,7 +1995,7 @@ fn a_list_of_worlds_at_both_limits() {
     let mut patterns: Vec<String> = (0..31).map(|number| format!("g{number}/*")).collect();
     patterns.push(long.clone());
     let layout = good(SIDE, &side_worlds(&patterns));
-    let table = layout.table(&id_of("side"));
+    let table = layout.table(&name_of("side"));
     let worlds = table.worlds.expect("a list");
     assert_eq!((worlds.as_slice().len(), worlds.matches(&long)), (32, true));
 }
@@ -2038,13 +2048,13 @@ fn a_list_of_worlds_takes_only_its_worlds_and_no_world() {
             side(None),
             side(Some("beta/bryn"))
         ),
-        (vec![id_of("side")], vec![id_of("side")], vec![])
+        (vec![name_of("side")], vec![name_of("side")], vec![])
     );
     assert_eq!(layout.unshown(Some("beta/bryn"), &line), [&line[0]]);
 }
 
 fn output(name: &str, change: TableChange) -> mu_config::layout::Change {
-    mu_config::layout::Change::Output(id_of(name), change)
+    mu_config::layout::Change::Output(name_of(name), change)
 }
 
 fn show(text: &str) -> TableChange {
@@ -2115,11 +2125,11 @@ fn a_change_refuses_a_main_with_no_notices() {
 #[test]
 fn a_hidden_output_keeps_its_table() {
     let hidden = good(COMMS, COMMS_TABLE)
-        .hide(&id_of("comms"))
+        .hide(&name_of("comms"))
         .expect("good")
         .layout;
     assert_eq!(
-        hidden.table(&id_of("comms")).worlds,
+        hidden.table(&name_of("comms")).worlds,
         Some(WorldPatterns::every())
     );
     // Its table can still change.
@@ -2142,7 +2152,7 @@ fn a_move_and_a_rewrite_keep_the_tables_and_the_quiet_streams() {
         ],
         "quiet = [\"sent\"]\n[outputs.notices]\nworlds = [\"*\"]\n",
     );
-    let changed = before.hide(&id_of("notices")).expect("good");
+    let changed = before.hide(&name_of("notices")).expect("good");
     assert!(changed.rewritten);
     assert_eq!(changed.layout.tables_text(), before.tables_text());
     let moved = before
@@ -2209,7 +2219,7 @@ proptest! {
             ScreenChange::Fill(index) => before.fill(&pick(index).name),
             ScreenChange::Move(index, each) => before.place(placed(&each, pick(index))),
             ScreenChange::Add(each) => {
-                let new = Step::new(each.kind, id_of("added"), Place::First, None);
+                let new = Step::new(each.kind, name_of("added"), Place::First, None);
                 before.place(placed(&each, new))
             }
         };
@@ -2276,7 +2286,7 @@ fn a_layout_with_only_an_editor() {
 #[test]
 fn hide_refuses_main() {
     let text = layout(&["output", "tabs above main", "editor below main"])
-        .hide(&id_of("main"))
+        .hide(&name_of("main"))
         .expect_err("main stays")
         .to_string();
     assert!(text.contains("main"), "{text}");
@@ -2285,7 +2295,7 @@ fn hide_refuses_main() {
 #[test]
 fn hide_refuses_the_last_output_of_the_notices() {
     let text = good(sidebar_lines(), "[outputs.main]\nshow = [\"main\"]\n")
-        .hide(&id_of("notices"))
+        .hide(&name_of("notices"))
         .expect_err("notices stay")
         .to_string();
     assert!(text.contains("notices"), "{text}");
@@ -2299,7 +2309,7 @@ fn hide_keeps_a_second_output_of_the_notices() {
             "editor below main",
             "output as notices right of main"
         ])
-        .hide(&id_of("notices"))
+        .hide(&name_of("notices"))
         .is_ok()
     );
 }
@@ -2322,8 +2332,8 @@ fn the_two_groups() {
     let text = layout.file_text();
     assert_eq!(
         (
-            layout.table(&id_of("main")).group,
-            layout.table(&id_of("side")).group,
+            layout.table(&name_of("main")).group,
+            layout.table(&name_of("side")).group,
             text.contains("group = \"stream\"") && text.contains("group = \"player\""),
         ),
         (Some(Group::Stream), Some(Group::Player), true),
@@ -2335,7 +2345,7 @@ fn the_two_groups() {
 fn a_table_with_only_a_group_is_kept() {
     let layout = good(SIDE, "[outputs.side]\ngroup = \"player\"\n");
     assert!(
-        layout.outputs().contains_key(&id_of("side")),
+        layout.outputs().contains_key(&name_of("side")),
         "{:?}",
         layout.outputs()
     );
@@ -2363,7 +2373,7 @@ fn the_streams_that_a_table_shows() {
             .map(|text| StreamName::new(text).expect("a name"))
             .collect()
     };
-    let block = id_of("main");
+    let block = name_of("main");
     let shown = names(&["chan-public", "pages", "main"]);
     let omitted = names(&["chan-ooc", "main"]);
     assert_eq!(
@@ -2383,7 +2393,7 @@ fn a_lone_pane_with_a_group_has_a_title_row() {
     let title = |layout: &Layout| {
         let solved = solve(layout, Area::new(80, 24), &|_, _| 1);
         solved
-            .pane_of(&id_of("main"))
+            .pane_of(&name_of("main"))
             .expect("the pane of main")
             .title
     };

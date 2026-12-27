@@ -413,11 +413,11 @@ fn layout_step(step: LayoutStep) -> proto::LayoutStep {
 
 /// The two ids of a rename of a request.
 fn rename_of(rename: &proto::Rename) -> Result<(BlockName, BlockName), ConnectError> {
-    let id = |text: &str| {
+    let block_name = |text: &str| {
         BlockName::new(text)
             .map_err(|error| ConnectError::invalid_argument(format!("{}: {error}", shown(text))))
     };
-    Ok((id(&rename.from)?, id(&rename.to)?))
+    Ok((block_name(&rename.from)?, block_name(&rename.to)?))
 }
 
 /// The text of `version` in a message: an empty text for no file.
@@ -909,14 +909,14 @@ fn change_of(change: Option<EditChange>) -> Result<Change, ConnectError> {
     let named =
         |text: &str, error: &dyn std::fmt::Display| refused(&format!("{}: {error}", shown(text)));
     let line_of = |line: &str| Step::parse(line).map_err(|error| named(line, &error));
-    let id = |text: &str| BlockName::new(text).map_err(|error| named(text, &error));
+    let block_name = |text: &str| BlockName::new(text).map_err(|error| named(text, &error));
     let line_ref = |text: &str| LineRef::parse(text).map_err(|error| named(text, &error));
     match change {
         None => Err(ConnectError::invalid_argument("the request has no change")),
         Some(EditChange::Place(line)) => Change::place(&line).map_err(|error| named(&line, &error)),
-        Some(EditChange::Hide(block)) => Ok(Change::Hide(id(&block)?)),
+        Some(EditChange::Hide(block)) => Ok(Change::Hide(block_name(&block)?)),
         Some(EditChange::Size(size)) => {
-            Change::sized(id(&size.name)?, &size.size).map_err(|error| refused(&error))
+            Change::sized(block_name(&size.name)?, &size.size).map_err(|error| refused(&error))
         }
         Some(EditChange::Insert(insert)) => Ok(Change::Insert(
             usize::try_from(insert.number).unwrap_or(usize::MAX),
@@ -946,7 +946,7 @@ fn change_of(change: Option<EditChange>) -> Result<Change, ConnectError> {
                     .map(|change| group_change(&change))
                     .transpose()?,
             };
-            Ok(Change::Output(id(&output.name)?, change))
+            Ok(Change::Output(block_name(&output.name)?, change))
         }
         Some(EditChange::QuietStreams(list)) => Ok(Change::Quiet(patterns("quiet", &list)?)),
         Some(EditChange::Rename(rename)) => {
@@ -1684,7 +1684,7 @@ impl proto::WorldService for PortalApi {
             if is_from_device {
                 request = request.from_device();
             }
-            let world = request.id().clone();
+            let world = request.name().clone();
             let recipe = Arc::clone(&self.recipe);
             let done = self
                 .store
@@ -1738,14 +1738,14 @@ impl proto::WorldService for PortalApi {
         request: ServiceRequest<'_, proto::RenameWorldRequest>,
     ) -> ServiceResult<proto::RenameWorldResponse> {
         traced(&ctx, async {
-            let id = |text: &str| {
+            let world_name = |text: &str| {
                 text.parse::<WorldName>().map_err(|error| {
                     ConnectError::invalid_argument(format!("{}: {error}", shown(text)))
                 })
             };
-            let old = id(request.world)?;
+            let old = world_name(request.world)?;
             Span::current().record("mu.world", tracing::field::display(&old));
-            let new = id(request.new_world)?;
+            let new = world_name(request.new_world)?;
             if self.portal.is_held() {
                 return Err(convert::status(&PortalError::WaitsForRestore));
             }

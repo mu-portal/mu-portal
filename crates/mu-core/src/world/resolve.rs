@@ -409,14 +409,14 @@ fn rank(chain: &[&Layer], place: usize) -> usize {
 /// layer disables the entries of `off`.
 fn remove<T>(
     items: &mut Vec<T>,
-    id_of: fn(&T) -> &str,
+    name_of: fn(&T) -> &str,
     layer: &Layer,
     field: &str,
     names: &[String],
     off: &[String],
 ) -> Result<(), ConfigError> {
     for name in names {
-        let Some(place) = items.iter().position(|item| id_of(item) == name) else {
+        let Some(place) = items.iter().position(|item| name_of(item) == name) else {
             let reason = if off.contains(name) {
                 ", because global.toml disables it"
             } else {
@@ -829,7 +829,7 @@ mod tests {
     /// The ids of one kind in one layer of the model: the ones that it disables, and the ones
     /// that it holds, in the order of the file.
     #[derive(Clone, Debug)]
-    struct Ids {
+    struct Names {
         disable: Vec<&'static str>,
         held: Vec<&'static str>,
     }
@@ -837,23 +837,24 @@ mod tests {
     /// One layer of the model.
     #[derive(Clone, Debug)]
     struct Step {
-        rules: Ids,
-        scripts: Ids,
+        rules: Names,
+        scripts: Names,
     }
 
-    fn model_ids() -> impl Strategy<Value = Ids> {
+    fn model_names() -> impl Strategy<Value = Names> {
         let names = ["a", "b", "c", "d"];
         let disable = prop_oneof![
             3 => Just(Vec::new()),
             1 => prop::sample::select(names.to_vec()).prop_map(|name| vec![name]),
         ];
         let held = prop::sample::subsequence(names.to_vec(), 0..=3).prop_shuffle();
-        (disable, held).prop_map(|(disable, held)| Ids { disable, held })
+        (disable, held).prop_map(|(disable, held)| Names { disable, held })
     }
 
     /// From `least` to `most` layers of the model.
     fn steps(least: usize, most: usize) -> impl Strategy<Value = Vec<Step>> {
-        let step = (model_ids(), model_ids()).prop_map(|(rules, scripts)| Step { rules, scripts });
+        let step =
+            (model_names(), model_names()).prop_map(|(rules, scripts)| Step { rules, scripts });
         prop::collection::vec(step, least..=most)
     }
 
@@ -902,7 +903,7 @@ mod tests {
     /// The places of the layers that hold each id since its last disable, in the merge order.
     /// The first layer is the global one, and the next `built_in` layers are built-in types. An
     /// id that a layer disables and no earlier layer holds gives `None`.
-    fn holders(layers: &[&Ids], built_in: usize) -> Option<BTreeMap<&'static str, Vec<usize>>> {
+    fn holders(layers: &[&Names], built_in: usize) -> Option<BTreeMap<&'static str, Vec<usize>>> {
         let mut held: BTreeMap<&str, Vec<usize>> = BTreeMap::new();
         for (place, layer) in layers.iter().enumerate() {
             let is_built_in = (1..=built_in).contains(&place);
@@ -1148,10 +1149,10 @@ mod tests {
     }
 
     /// The ids that a layer of the run-order model can hold.
-    const RUN_IDS: [&str; 6] = ["a", "a-x", "b", "10", "9", "z_1"];
+    const RUN_NAMES: [&str; 6] = ["a", "a-x", "b", "10", "9", "z_1"];
 
     fn run_names() -> impl Strategy<Value = Vec<&'static str>> {
-        prop::collection::btree_set(prop::sample::select(RUN_IDS.to_vec()), 0..4)
+        prop::collection::btree_set(prop::sample::select(RUN_NAMES.to_vec()), 0..4)
             .prop_map(|names| names.into_iter().collect())
     }
 
@@ -1179,10 +1180,10 @@ mod tests {
             let run_order = [&aria, &game, &global, &first_type, &last_type];
             let mut want: Vec<&str> = Vec::new();
             for layer in run_order {
-                let mut held: Vec<&str> = RUN_IDS
+                let mut held: Vec<&str> = RUN_NAMES
                     .into_iter()
                     .filter(|name| {
-                        let first = merge_order.iter().find(|ids| ids.contains(name));
+                        let first = merge_order.iter().find(|names| names.contains(name));
                         first.is_some_and(|first| std::ptr::eq(*first, layer))
                     })
                     .collect();
@@ -1232,17 +1233,17 @@ mod tests {
 
             // Each layer gives the ids for which no other holder is before it in the order of
             // the check.
-            let ids: Vec<&Ids> = steps.iter().map(|step| &step.rules).collect();
+            let names: Vec<&Names> = steps.iter().map(|step| &step.rules).collect();
             let check_order: Vec<usize> =
                 (types..steps.len()).rev().chain([0]).chain((1..types).rev()).collect();
-            let want = holders(&ids, built_in.len()).map(|held| {
+            let want = holders(&names, built_in.len()).map(|held| {
                 let first = |script_name: &str| {
                     let holders = held.get(script_name)?;
                     check_order.iter().copied().find(|place| holders.contains(place))
                 };
                 check_order
                     .iter()
-                    .flat_map(|place| ids[*place].held.iter().map(move |script_name| (*script_name, *place)))
+                    .flat_map(|place| names[*place].held.iter().map(move |script_name| (*script_name, *place)))
                     .filter(|(script_name, place)| first(script_name) == Some(*place))
                     .map(|(script_name, place)| (script_name.to_owned(), layers[place].origin.to_string()))
                     .collect::<Vec<_>>()
@@ -1257,9 +1258,9 @@ mod tests {
 
             // A script has the text of its last holder, and the place of its first one. All types
             // run after the global layer.
-            let ids: Vec<&Ids> = steps.iter().map(|step| &step.scripts).collect();
+            let names: Vec<&Names> = steps.iter().map(|step| &step.scripts).collect();
             let run_order = (game..steps.len()).rev().chain([0]).chain((1..game).rev());
-            let want = holders(&ids, built_in.len()).map(|held| {
+            let want = holders(&names, built_in.len()).map(|held| {
                 run_order
                     .flat_map(|place| held.iter().filter(move |(_, holders)| holders[0] == place))
                     .map(|(script_name, holders)| {

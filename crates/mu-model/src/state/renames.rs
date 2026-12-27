@@ -390,8 +390,11 @@ mod tests {
     use super::*;
 
     fn pairs(renames: &[(&str, &str)]) -> Vec<Rename> {
-        let id = |text: &str| BlockName::new(text).expect("an id");
-        renames.iter().map(|(a, b)| (id(a), id(b))).collect()
+        let block_name = |text: &str| BlockName::new(text).expect("an id");
+        renames
+            .iter()
+            .map(|(a, b)| (block_name(a), block_name(b)))
+            .collect()
     }
 
     fn step(before: &str, after: &str, renames: &[(&str, &str)]) -> LayoutStep {

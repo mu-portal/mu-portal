@@ -106,7 +106,7 @@ impl AddWorld {
 
     /// The id of the world.
     #[must_use]
-    pub fn id(&self) -> &WorldName {
+    pub fn name(&self) -> &WorldName {
         &self.name
     }
 }
@@ -288,7 +288,7 @@ impl Store {
         name: WorldName,
     ) -> Result<WorldRemoved, WriteError> {
         let store = Arc::clone(self);
-        let task_id = name.clone();
+        let task_name = name.clone();
         tokio::spawn(async move {
             let mut applied = store.reload.lock().await;
             let secret = applied
@@ -373,7 +373,7 @@ impl Store {
             Ok(WorldRemoved { change, failures })
         })
         .await
-        .map_err(|error| task_failed(&task_id, "remove", &error))?
+        .map_err(|error| task_failed(&task_name, "remove", &error))?
     }
 
     /// The root of the configuration directory for a write of the world `id`. It refuses a fake

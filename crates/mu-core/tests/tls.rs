@@ -66,7 +66,7 @@ fn signed_for_localhost(authority: &Authority) -> Signed {
 
 /// Connects and reads the `hello` of the game.
 async fn connect_and_read(transport: &TlsTransport) {
-    let mut stream = transport.connect(&id("alpha/aria")).await.unwrap();
+    let mut stream = transport.connect(&world_name("alpha/aria")).await.unwrap();
     let mut hello = [0; 5];
     stream.read_exact(&mut hello).await.unwrap();
     assert_eq!(&hello, b"hello");
@@ -106,7 +106,7 @@ async fn trusted_certificate_with_another_pin_is_refused() {
 async fn refusal_text(transport: TlsTransport) -> String {
     let portal = portal(vec![bare_world(transport)], Vec::new());
     portal.connect_at_start().await;
-    wait_state(&portal, &id("alpha/aria"), WorldState::Disconnected).await;
+    wait_state(&portal, &world_name("alpha/aria"), WorldState::Disconnected).await;
     let mut texts: Vec<_> = of_kind(&portal, EventKind::Disconnected)
         .into_iter()
         .map(|event| event.text)
@@ -195,7 +195,7 @@ async fn pinned_then_signed_by_another_key(
     let (_game, listening) =
         game(GameTls::new(&signed).signed_by(&other).versions(&[version])).await;
     transport(&listening, base, pin)
-        .connect(&id("alpha/aria"))
+        .connect(&world_name("alpha/aria"))
         .await
         .map(|_| ())
         .unwrap_err()
@@ -286,7 +286,11 @@ async fn version_1_refusal(base: Arc<dyn ServerCertVerifier>) -> String {
     let pin = Fingerprint::of(&version_1_certificate());
     let (_game, listening) = game(version_1()).await;
     let transport = transport(&listening, base, Some(pin));
-    let error = transport.connect(&id("alpha/aria")).await.err().unwrap();
+    let error = transport
+        .connect(&world_name("alpha/aria"))
+        .await
+        .err()
+        .unwrap();
     refusal(&error)
         .unwrap_or_else(|| panic!("{error}"))
         .0
@@ -315,7 +319,11 @@ async fn no_roots_is_refused() {
         Err("the roots of the system did not load: none".to_owned()),
         Some(Fingerprint::of(&signed.der)),
     );
-    let error = transport.connect(&id("alpha/aria")).await.err().unwrap();
+    let error = transport
+        .connect(&world_name("alpha/aria"))
+        .await
+        .err()
+        .unwrap();
     let refused = error
         .get_ref()
         .and_then(|inner| inner.downcast_ref::<Refused>())
@@ -336,7 +344,11 @@ async fn no_roots_is_refused() {
 async fn bad_host_is_refused() {
     let base = roots(&Authority::new(), Vec::new());
     let transport = TlsTransport::new("bad host", 4201, Ok(base), None);
-    let error = transport.connect(&id("alpha/aria")).await.err().unwrap();
+    let error = transport
+        .connect(&world_name("alpha/aria"))
+        .await
+        .err()
+        .unwrap();
     let text = refusal(&error).map(|refused| refused.0.clone());
     assert!(
         text.as_deref()

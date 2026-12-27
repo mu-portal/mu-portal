@@ -78,7 +78,7 @@ async fn add_with_password(server: &ServerProcess, name: &str, flags: &[&str], p
 }
 
 /// The ids of the worlds of the server, in order.
-async fn ids(server: &ServerProcess) -> Vec<String> {
+async fn names(server: &ServerProcess) -> Vec<String> {
     server
         .client()
         .list_worlds()
@@ -175,7 +175,7 @@ async fn rename_the_character_part() {
         (
             read(dir.path(), "characters/alpha/bryn.toml"),
             exists(dir.path(), "characters/alpha/aria.toml"),
-            ids(&server).await
+            names(&server).await
         ),
         (
             "autoconnect = false\n".to_owned(),
@@ -305,7 +305,7 @@ async fn a_world_that_reconnects_is_refused() {
     in_state(&server, "alpha/aria", WorldState::WORLD_STATE_RECONNECTING).await;
     let output = rename(&server, "alpha/aria", "alpha/bryn").await;
     exits_naming(&output, 1, &["alpha/aria"]);
-    assert_eq!(ids(&server).await, ["alpha/aria"]);
+    assert_eq!(names(&server).await, ["alpha/aria"]);
 }
 
 #[tokio::test]
@@ -324,7 +324,7 @@ async fn a_fake_world_is_refused() {
         .await;
     let output = rename(&server, "alpha/aria", "alpha/bryn").await;
     exits_naming(&output, 1, &["alpha/aria"]);
-    assert_eq!(ids(&server).await, ["alpha/aria"]);
+    assert_eq!(names(&server).await, ["alpha/aria"]);
 }
 
 /// A directory `conf` under `root` with a link at `path` to `target` under `root`. The target
@@ -1059,7 +1059,7 @@ async fn an_old_item_that_stays_is_a_notice() {
     let output = rename(&server, "alpha/aria", "alpha/bryn").await;
     exits_naming(&output, 1, &["op://MUSH/abc123/password"]);
     assert_eq!(stdout(&output), "alpha/aria: renamed to alpha/bryn\n");
-    assert_eq!(ids(&server).await, ["alpha/bryn"]);
+    assert_eq!(names(&server).await, ["alpha/bryn"]);
 }
 
 /// Runs `mu config show` on `server` for the device `laptop`.
@@ -1186,7 +1186,7 @@ async fn a_failed_layer_write_undoes_the_rename() {
             read(dir.path(), "scripts/characters/alpha/aria/a.lua"),
             exists(dir.path(), "characters/alpha/bryn.toml"),
             exists(dir.path(), "scripts/characters/alpha/bryn"),
-            ids(&server).await
+            names(&server).await
         ),
         (
             character,
@@ -1236,8 +1236,8 @@ async fn another_new_file_waits_for_the_reload() {
         )
         .file("characters/gamma/gil.toml", "");
     ok(&rename(&server, "alpha/aria", "alpha/bryn").await);
-    assert_eq!(ids(&server).await, ["alpha/bryn"]);
+    assert_eq!(names(&server).await, ["alpha/bryn"]);
     ok(&reload(server.socket()).await);
-    assert_eq!(ids(&server).await, ["alpha/bryn", "gamma/gil"]);
+    assert_eq!(names(&server).await, ["alpha/bryn", "gamma/gil"]);
     drop(dir);
 }

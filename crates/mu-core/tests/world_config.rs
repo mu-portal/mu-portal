@@ -566,7 +566,7 @@ fn alpha_dir() -> tempfile::TempDir {
     dir
 }
 
-fn id(text: &str) -> WorldName {
+fn world_name(text: &str) -> WorldName {
     text.parse().expect("an id")
 }
 
@@ -612,7 +612,11 @@ fn a_bad_character_keeps_its_id() {
     let snapshot = snapshot(dir.path());
     let load = WorldLoad::of(&snapshot);
     assert_eq!(
-        (loaded(&load), load.keeps(&id("alpha/aria")), paths(&load)),
+        (
+            loaded(&load),
+            load.keeps(&world_name("alpha/aria")),
+            paths(&load)
+        ),
         (
             vec!["alpha/ann".to_owned()],
             true,
@@ -638,7 +642,11 @@ fn a_removed_game_keeps_its_worlds() {
     let snapshot = snapshot(dir.path());
     let load = WorldLoad::of(&snapshot);
     assert_eq!(
-        (loaded(&load), load.keeps(&id("alpha/aria")), paths(&load)),
+        (
+            loaded(&load),
+            load.keeps(&world_name("alpha/aria")),
+            paths(&load)
+        ),
         (vec![], true, vec!["characters/alpha/aria.toml"])
     );
 }
@@ -653,9 +661,9 @@ fn a_bad_global_keeps_each_world() {
     assert_eq!(
         (
             loaded(&load),
-            load.keeps(&id("alpha/aria")),
+            load.keeps(&world_name("alpha/aria")),
             // A world with no character file stays too: it can take values from the file.
-            load.keeps(&id("beta/bryn")),
+            load.keeps(&world_name("beta/bryn")),
             paths(&load)
         ),
         (vec![], true, true, vec!["global.toml"])
@@ -668,7 +676,7 @@ fn an_unreadable_directory_removes_no_world() {
     let snapshot = snapshot_with_locked(dir.path(), "characters/alpha");
     let load = WorldLoad::of(&snapshot);
     assert_eq!(
-        (load.keeps(&id("alpha/aria")), paths(&load)),
+        (load.keeps(&world_name("alpha/aria")), paths(&load)),
         (true, vec!["characters/alpha"])
     );
 }
@@ -679,7 +687,10 @@ fn an_unreadable_characters_directory_keeps_each_world() {
     let snapshot = snapshot_with_locked(dir.path(), "characters");
     let load = WorldLoad::of(&snapshot);
     assert_eq!(
-        (load.keeps(&id("alpha/aria")), load.keeps(&id("beta/bryn"))),
+        (
+            load.keeps(&world_name("alpha/aria")),
+            load.keeps(&world_name("beta/bryn"))
+        ),
         (true, true)
     );
 }
@@ -690,7 +701,7 @@ fn an_unreadable_character_file_keeps_its_world() {
     let snapshot = snapshot_with_locked(dir.path(), "characters/alpha/aria.toml");
     let load = WorldLoad::of(&snapshot);
     assert_eq!(
-        (loaded(&load), load.keeps(&id("alpha/aria"))),
+        (loaded(&load), load.keeps(&world_name("alpha/aria"))),
         (vec![], true)
     );
 }
@@ -702,7 +713,7 @@ fn a_prefix_sibling_does_not_keep_a_removed_world() {
     fs::create_dir(dir.path().join("characters/al")).expect("mkdir");
     let snapshot = snapshot_with_locked(dir.path(), "characters/al");
     let load = WorldLoad::of(&snapshot);
-    assert!(!load.keeps(&id("alpha/aria")));
+    assert!(!load.keeps(&world_name("alpha/aria")));
 }
 
 #[test]
