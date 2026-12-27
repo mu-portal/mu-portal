@@ -340,7 +340,7 @@ Editors with no width share the row in equal parts. To change that, drag the rul
 
 ### Which panes give rows to an editor
 
-An editor that grows takes its rows from the panes above it. In this layout, the editor is as wide as the screen, so `main` and `chat` both get shorter:
+An editor that grows first takes rows from the outputs with no size above and below it. In this layout, the editor is as wide as the screen, so `main` and `chat` both get shorter:
 
 ```toml
 place = [
@@ -360,7 +360,7 @@ place = [
 ]
 ```
 
-A pane with a size above the editor keeps its rows, and so does another editor above it. If too few rows are left, the editor stops growing and scrolls its text.
+A pane with a size below the editor gives rows next. A pane with a size above the editor keeps its rows, and so does another editor above it. If too few rows are left, the editor stops growing and scrolls its text.
 
 If no pane of the column can take the spare rows, the last pane takes them. An editor there can be higher than its `max`.
 
