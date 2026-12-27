@@ -68,7 +68,7 @@ WHERE a line places an editor left or right of its anchor, or at the left or the
 - **THEN** mu writes the plan again, and one line ends with `, 30%, max 3`
 
 ### Requirement: The block of the first line takes no size
-IF `/block-size` or `mu layout block-size` gives the block of the first line a percent, a count, or a `fill` that has nothing to remove, THEN the layout SHALL stay as it is, and mu SHALL show a notice that names that block. The notice SHALL also name the blocks that can take a size and whose line has that block as an anchor, if there are any.
+IF `/block-size` or `mu layout block-size` gives the block of the first line a percent, a count, or a `fill` that has nothing to remove, THEN the layout SHALL stay as it is, and mu SHALL show a notice that names that block. The notice SHALL also name the blocks that can take a size and whose line has that block as an anchor, if there are any. If some of those have a size, it SHALL name only those.
 
 #### Scenario: A fill of the first block
 - **GIVEN** the layout in use holds the lines `output`, `editor below main` and `output as notices right of main, 30%`
@@ -81,6 +81,16 @@ IF `/block-size` or `mu layout block-size` gives the block of the first line a p
 - **WHEN** the user runs the command `/block-size main fill`
 - **THEN** the layout does not change
 - **AND** the screen shows a warning line that contains `main` and `has no size`, and not `tabs`
+
+#### Scenario: A first block beside a block with no size
+- **GIVEN** the layout in use holds the lines `output`, `editor below main` and `output as notices right of main`
+- **WHEN** the user runs the command `/block-size main fill`
+- **THEN** the screen shows a warning line that contains `main` and `notices`
+
+#### Scenario: A first block between a block with a size and one with none
+- **GIVEN** the layout in use holds the lines `output`, `editor below main`, `output as log right of main, 30%` and `output as notices left of main`
+- **WHEN** the user runs the command `/block-size main fill`
+- **THEN** the screen shows a warning line that contains `main` and `log`, and not `notices`
 
 #### Scenario: A fill of a first editor with a max
 - **GIVEN** the layout in use holds the lines `editor, max 3` and `output above editor`

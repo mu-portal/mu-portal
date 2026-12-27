@@ -63,8 +63,9 @@ impl std::error::Error for Reason {}
 
 const UNKNOWN_FORM: &str = "unknown form";
 const BAD_SIZE: &str = "bad size: a size is a percent from 10% to 90%, a count of cells from 1 to 65535, or `max` and 1 to 100";
-const AFTER_PART: &str = "bad size: after a percent or a count comes only `max` and 1 to 100";
-const AFTER_MAX: &str = "bad size: no size comes after `max`. A width comes before it";
+const AFTER_PART: &str =
+    "bad size: after a percent or a count, only an editor takes more: `max` and 1 to 100";
+const AFTER_MAX: &str = "bad size: no size comes after `max`. An editor left or right of a block takes a width, before the `max`";
 
 fn is_word_char(c: char) -> bool {
     !c.is_whitespace() && c != ','
@@ -163,7 +164,8 @@ fn max(input: &mut &str) -> ModalResult<u16> {
     preceded((keyword("max"), space1), cut_err(word.try_map(max_rows))).parse_next(input)
 }
 
-/// The reader of the word after the last size that a line can hold at that point.
+/// A reader that refuses each word with `reason`. It has the output type of [`max`], so that `alt`
+/// takes both.
 fn no_size<'a>(
     reason: &'static str,
 ) -> impl Parser<&'a str, u16, winnow::error::ErrMode<ContextError>> {

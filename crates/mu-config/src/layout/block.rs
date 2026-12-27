@@ -24,7 +24,7 @@ pub enum BlockKind {
 pub enum SizeRule {
     /// Always one row. A line gives it no size.
     OneRow,
-    /// The rows of its text, up to a `max`. Beside another block, a line also gives it a width.
+    /// The rows of its text, up to a `max`. In a split of columns, a line can also give it a width.
     Editor,
     /// A percent, a count of cells, or a share of the rest.
     Free,

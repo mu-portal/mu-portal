@@ -16,7 +16,7 @@ pub const RESIZE_STEP: i32 = 5;
 /// The notice of a change that no edit of one line gives, so that mu wrote the plan again.
 pub const REWRITTEN: &str =
     "no change of one line gives this screen, so mu wrote the whole plan again";
-/// The size text that removes the size of a block.
+/// The size text that removes each size of a block.
 pub const FILL: &str = "fill";
 
 /// The start of a name that mu gives to a new output, before its number.
@@ -100,7 +100,7 @@ pub enum Change {
     Hide(BlockName),
     /// Set the size on the line of this block.
     Size(BlockName, Size),
-    /// Remove each size from the line of this block, so that it shares the rest of its split.
+    /// Remove the size of the part and the `max` from the line of this block.
     Fill(BlockName),
     /// Put this line at the line of this number.
     Insert(usize, Step),
@@ -118,7 +118,7 @@ pub enum Change {
 
 impl Change {
     /// The change that sets the size of the block `block` from the text `size`: a size of a
-    /// sentence, or [`FILL`], which removes the size.
+    /// sentence, or [`FILL`], which removes each size.
     ///
     /// # Errors
     ///
@@ -425,9 +425,9 @@ impl Layout {
         self.settle(&wanted, vec![steps])
     }
 
-    /// The error of a size for the block of the first line. It names the blocks whose size makes
-    /// that block larger or smaller: those that a line places beside it, and first the ones with a
-    /// size.
+    /// The error of a size for the block of the first line. It names the blocks that a line places
+    /// on a side of that block and that can take a size. If some of them have a size, it names only
+    /// those.
     fn first_line_error(&self) -> LayoutError {
         let block = &self.steps[0].name;
         let beside = self.steps.iter().filter(|step| {

@@ -204,7 +204,7 @@ fn made(step: &Step, line: usize) -> Result<Block, LayoutError> {
         && !step.takes_size()
     {
         let reason = if rule == SizeRule::Editor {
-            "bad size: an editor here takes only `max` and a count of rows. It takes a width left or right of a block, or at the left or right edge"
+            "bad size: an editor here takes only a `max`, such as `max 3`. It takes a width left or right of a block, or at the left or right edge"
         } else {
             "bad size: only a block beside another or at an edge takes a size"
         };

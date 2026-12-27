@@ -3853,6 +3853,32 @@ fn a_large_part_with_a_size_above_the_editor() {
 }
 
 #[test]
+fn editors_one_above_the_other() {
+    let mut app = laptop_with(&[
+        "output",
+        "editor below main",
+        "editor as notes below editor",
+        "editor as scratch below notes",
+    ]);
+    for name in ["editor", "notes", "scratch"] {
+        assert_eq!(app.input_block(), block(name));
+        type_lines(&mut app, EIGHT_LINES);
+        press(&mut app, KeyEvent::new(KeyCode::Char('e'), Modifiers::ALT));
+    }
+    assert_eq!(rect_of(&app, "main"), (1, 80, 1, 2));
+    assert_eq!(rect_of(&app, "editor"), (1, 80, 4, 11));
+    assert_eq!(rect_of(&app, "notes"), (1, 80, 13, 20));
+    assert_eq!(rect_of(&app, "scratch"), (1, 80, 22, 24));
+}
+
+#[test]
+fn an_editor_takes_the_rows_left_over() {
+    let app = laptop_with(&["tabs", "output below tabs, 50%", "editor below main"]);
+    assert_eq!(rect_of(&app, "main"), (1, 80, 3, 14));
+    assert_eq!(rect_of(&app, "editor"), (1, 80, 16, 24));
+}
+
+#[test]
 fn a_drag_of_the_rule_between_two_editors() {
     let mut app = scratch_with("");
     drag_from_to(&mut app, (40, 23), (50, 23));
@@ -4252,6 +4278,30 @@ fn a_first_block_with_no_block_beside_it_that_takes_a_size() {
     assert_eq!(app.layout().lines(), before);
     assert!(notice_with(&mut app, &["main", "has no size"]));
     assert!(!notice_with(&mut app, &["tabs"]));
+}
+
+#[test]
+fn a_first_block_beside_a_block_with_no_size() {
+    let mut app = laptop_with(&[
+        "output",
+        "editor below main",
+        "output as notices right of main",
+    ]);
+    run_command(&mut app, "/block-size main fill");
+    assert!(notice_with(&mut app, &["main", "notices"]));
+}
+
+#[test]
+fn a_first_block_between_a_block_with_a_size_and_one_with_none() {
+    let mut app = laptop_with(&[
+        "output",
+        "editor below main",
+        "output as log right of main, 30%",
+        "output as notices left of main",
+    ]);
+    run_command(&mut app, "/block-size main fill");
+    assert!(notice_with(&mut app, &["main", "log"]));
+    assert!(!notice_with(&mut app, &["notices"]));
 }
 
 #[test]

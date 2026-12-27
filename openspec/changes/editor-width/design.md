@@ -76,7 +76,7 @@ A `fill` of another block with no size still changes nothing and says nothing, b
 
 ### D8: The solver of #836 stays
 
-In the layout of #836, the row of editors is as wide as the screen and stands below both columns. Each pane is a rectangle, so a row that grows takes rows from each column above it. The scenario "The editor before the notices" asks for that row. With `output as chat right of main and editor, 37%`, the editor stands in the column of `main` only, and `chat` keeps its rows. A run of the solver at 120 columns and 40 rows gave both results. The solver gives each part with a size its cells in the order of the split, so a part with a size before the editor never gives rows. The new requirement states this order, four tests hold it, and the guide shows the second form.
+In the layout of #836, the row of editors is as wide as the screen and stands below both columns. Each pane is a rectangle, so a row that grows takes rows from each column above it. The scenario "The editor before the notices" asks for that row. With `output as chat right of main and editor, 37%`, the editor stands in the column of `main` only, and `chat` keeps its rows. A run of the solver at 120 columns and 40 rows gave both results. The solver gives rows in the order of the split to each part with a size and to each part that sets its own rows: an editor, `tabs` and `statusline`. So such a part before the editor never gives rows. If no part shares the rest, the last part takes the rows left over, and an editor there can pass its `max`. The requirements state both rules, six tests hold them, and the guide shows the second form.
 
 Alternative: treat two rows of panes as columns if their borders line up. A drag by one column would then change which panes move, and an older layout with halves in both rows would get another screen.
 
@@ -135,14 +135,14 @@ The change adds no entry point, no exit point and no seam, and it builds no plan
 - I1: A plan that mu writes from a tree builds the same tree, with the width and the `max` of each editor. Enforced: `crates/mu-config/src/layout/write.rs`. Test: `any_layout_reads_back`.
 - I2: A line that mu writes reads back to the same step. Enforced: `crates/mu-config/src/layout/step.rs`. Test: `a_step_reads_back`.
 - I3: No two panes share a cell, and each pane is inside the screen. Enforced: `crates/mu-config/src/layout/solve.rs`. Test: `solve_stays_inside_the_area`.
-- I4: An editor in a split of rows owns no border. Enforced: `crates/mu-config/src/layout/step.rs`. Test: `the_rule_above_an_editor_does_not_move`.
+- I4: An editor in a split of rows owns no border. Enforced: `crates/mu-config/src/layout/step.rs`. Test: `an_editor_below_its_anchor_in_arrange_mode`.
 - I5: While the terminal has room, an editor whose line gives a width has at least 10 columns, and each other editor has at least 1. Enforced: `crates/mu-config/src/layout/solve.rs`. Test: `a_text_pane_keeps_its_smallest_size`.
 
 ## Not covered
 
-- An output with a size above or below an editor of the first line. The editor then takes the rows that are left, also after a drag of the rule between them, as today.
+- An output in place of the last part for the rows left over. If each part of a split has a size or sets its own rows, the last part takes them, also after a drag of the rule above it, as today.
 - A first block with a block at an edge beside it, such as `output as notices at right, 30%`. The notice names only blocks whose line has the first block as an anchor, as today.
 - Two sizes in one `/block-size`, such as `37%, max 3`. The notice says what a size is, and two commands do it.
 - An editor with a width that later shares its part with another column inside a row of that part. The width then belongs to the whole part, as for an output, so the editor alone can be narrower than 10 columns.
-- A hide of an output with a count of rows, if only an editor or the tabs are left in its part. No line can carry that size, so mu refuses the hide, as today.
+- A hide of an output with a percent or a count of rows, if only an editor or the tabs are left in its part. No line can carry that size, so mu refuses the hide, as today.
 - A drag of the rule left of an editor whose line gives no size, beside an anchor of the same kind. The block that a line placed owns the rule, as for two outputs, and the anchor has no size.

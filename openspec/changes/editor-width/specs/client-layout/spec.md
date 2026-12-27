@@ -46,7 +46,7 @@ WHERE a line places an editor left or right of its anchor, or at the left or the
 - **THEN** stderr holds one line that contains `line 3` and `95%`
 
 ### Requirement: An editor takes rows only from its own split
-WHEN an editor grows, it SHALL take the rows from the parts of its split of rows that have no size, until each one has its smallest size. A part with a size after the editor SHALL give rows next. A part with a size before the editor SHALL keep its rows, and the editor SHALL stop at the rows that are left. If a part that gives rows holds columns, each column SHALL get shorter. A pane outside that split SHALL keep its rows.
+WHEN an editor grows, it SHALL take the rows from the parts of its split of rows that share the rest, until each has its smallest size. A part with a size, another editor, `tabs` or `statusline` after the editor SHALL give rows next. Such a part before the editor SHALL keep its rows, and the editor SHALL stop at the rows that are left. If a part that gives rows holds columns, each column SHALL get shorter. A pane outside that split SHALL keep its rows.
 
 #### Scenario: A column beside the editor keeps its rows
 - **GIVEN** the layout in use holds the lines `output`, `editor below main` and `output as chat right of main and editor, 37%`, in a terminal of 80 columns and 24 rows
@@ -69,6 +69,12 @@ WHEN an editor grows, it SHALL take the rows from the parts of its split of rows
 - **WHEN** the user types eight lines with Ctrl+J between them
 - **THEN** the pane of `log` takes rows 1 to 14, as before, and the pane of `main` takes rows 16 to 17
 - **AND** the editor takes rows 19 to 24
+
+#### Scenario: Editors one above the other
+- **GIVEN** the layout in use holds the lines `output`, `editor below main`, `editor as notes below editor` and `editor as scratch below notes`, in a terminal of 80 columns and 24 rows
+- **WHEN** the user types eight lines with Ctrl+J between them in `editor`, then in `notes`, then in `scratch`
+- **THEN** the pane of `editor` takes rows 4 to 11, and the pane of `notes` takes rows 13 to 20
+- **AND** the pane of `scratch` takes rows 22 to 24, and the pane of `main` takes rows 1 to 2
 
 ## MODIFIED Requirements
 
@@ -97,7 +103,7 @@ A line that places a block SHALL take a size after a comma: a percent from `10%`
 - **THEN** stderr holds one line that contains `line 1`
 
 ### Requirement: The editor grows with its text
-WHILE its split has the rows, the block `editor` SHALL take one row for each wrapped row of its text. That count SHALL be at least 1, at most its `max`, and at most half the rows of its split. A sentence SHALL set the most rows with `max N` after a comma, from 1 to 100. The default SHALL be 8. An editor above or below its anchor, or at the top or the bottom edge, SHALL refuse another size, and the error SHALL say where an editor takes a width.
+WHILE its split has the rows, an editor SHALL take one row for each wrapped row of its text: at least 1, at most its `max`, and at most half the rows of its split. If no part of the split shares the rest, the last part SHALL also take the rows left over. `max N` after a comma SHALL set the `max`, from 1 to 100. The default SHALL be 8. An editor above or below its anchor, or at the top or the bottom edge, SHALL refuse another size, and the error SHALL say where an editor takes a width.
 
 #### Scenario: The editor stops at its max
 - **GIVEN** the layout in use holds the lines `output` and `editor below main, max 3`, and the current world is the fake world `alpha/aria`
@@ -108,6 +114,11 @@ WHILE its split has the rows, the block `editor` SHALL take one row for each wra
 - **GIVEN** the layout `default` is in use, and the current world is the fake world `alpha/aria`
 - **WHEN** the user types twelve lines with Ctrl+J between them, in a terminal of 80 columns and 24 rows
 - **THEN** the editor takes the 8 rows above the rule over the statusline
+
+#### Scenario: An editor takes the rows left over
+- **GIVEN** the layout in use holds the lines `tabs`, `output below tabs, 50%` and `editor below main`
+- **WHEN** the client draws the layout with an empty editor, in a terminal of 80 columns and 24 rows
+- **THEN** the pane of `main` takes rows 3 to 14, and the editor takes rows 16 to 24
 
 #### Scenario: A count of rows on an editor
 - **GIVEN** `clients/layouts/mine.toml` holds the lines `output` and `editor below main, 5`

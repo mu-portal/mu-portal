@@ -360,7 +360,9 @@ place = [
 ]
 ```
 
-A pane with a size above the editor keeps its rows. If too few rows are left, the editor stops growing and scrolls its text.
+A pane with a size above the editor keeps its rows, and so does another editor above it. If too few rows are left, the editor stops growing and scrolls its text.
+
+If no pane of the column can take the spare rows, the last pane takes them. An editor there can be higher than its `max`.
 
 ## A layout for one world
 

@@ -731,7 +731,7 @@ fn a_width_out_of_range() {
 fn other_bad_sizes_of_an_editor_beside_a_block() {
     for (sizes, word, reason) in [
         (", max 3, max 5", "`max`", "before"),
-        (", 37%, 20", "`20`", "only `max`"),
+        (", 37%, 20", "`20`", "more: `max`"),
         (", 37%, max 0", "`0`", "max"),
         (", 0", "`0`", "from 1"),
     ] {
@@ -1696,7 +1696,7 @@ fn a_size_text_of_fill_removes_the_size() {
     assert!(Change::sized(name_of("notices"), "wide").is_err());
 }
 
-/// The name of each block that is alone in a part with a width.
+/// The name of each block whose pane is a whole part with a width.
 fn with_a_width(node: &Node) -> Vec<&BlockName> {
     let Node::Split { dir, parts } = node else {
         return Vec::new();
