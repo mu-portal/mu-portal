@@ -14,7 +14,7 @@ The rule `mux-page` of `evennia` takes each of the MUSH forms but `To (…): `. 
 
 ### D1: The rule takes `To (…): ` with the sent form `To (…) you paged: `
 
-One alternative of the pattern of `mux-page` covers both: `To \([^)]*\)(?: you paged: '|: )`. A line such as `To (Bob) you bow.` has neither end, so it stays in `main`.
+One alternative of the pattern of `mux-page` covers both: `To \((?:[^()]|\([^()]*\))*\)(?: you paged: '|: )`. A line such as `To (Bob) you bow.` has neither end, so it stays in `main`.
 
 ### D2: The page patterns have the shape of those of `tinymux`
 
@@ -46,6 +46,6 @@ I1: A line of `evennia` that starts with `To (<name>) ` and has neither `: ` nor
 
 - A sender of a pose with a space in the name: no mark ends the name.
 - A name that holds `:`: the forms end the list at this character.
-- An alias in parentheses in the list of `Long distance to ` or of `From afar (…), `: the list ends at its `)`, so the line names nobody.
+- An alias inside an alias, such as `(Ann (A (B)))`: no form of a page nests them.
 - A pose in the form `From afar, ` that holds ` pages: `: it reads as a page with text, as the sender pattern of the type reads it.
 - The other receivers of `From afar, Bob pages (Aria, Carol).`, a page with no text: `tinymux` names only the sender too.

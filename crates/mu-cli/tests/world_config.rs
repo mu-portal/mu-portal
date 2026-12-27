@@ -3381,6 +3381,8 @@ fn mush_forms_of_evennia_are_pages() {
             ("Long distance to Ann: Carl waves.", "pages,main"),
             ("From afar, (To Ann and Bob), Cara pages: hi", "pages,main"),
             ("From afar (to Ann, Bob), Cara waves.", "pages,main"),
+            ("To (Ann (A), Bob): Carl waves.", "pages,main"),
+            ("From afar (to Ann, Bob (B)), Cara waves.", "pages,main"),
         ],
     );
 }
@@ -4155,10 +4157,14 @@ fn mush_pages_of_evennia_name_their_persons() {
         "Long distance to Ann: Carl waves.",
         "Long distance to (Ann, Bob): Carl waves.",
         "You paged Ann with: 'hi'",
+        "To (Ann (A), Bob): Carl waves.",
+        "Long distance to (Ann (A), Bob): Carl waves.",
     ];
     assert_eq!(
         pages_of("evennia", &sent),
-        ["Ann+Bob", "Ann+Bob", "Ann", "Ann+Bob", "Ann"]
+        [
+            "Ann+Bob", "Ann+Bob", "Ann", "Ann+Bob", "Ann", "Ann+Bob", "Ann+Bob"
+        ]
     );
     let received = [
         "From afar, (To Ann and Bob), Cara pages: hi",
@@ -4171,6 +4177,9 @@ fn mush_pages_of_evennia_name_their_persons() {
         "From afar, to (Ann (A), Bob): Cara waves.",
         "From afar, To Ann and Bob: Cara waves.",
         "To (Bob) you bow.",
+        "From afar, Jo Ann (J) pages: hi",
+        "From afar, Cara(C) waves.",
+        "From afar (to Ann, Bob (B)), Cara waves.",
     ];
     assert_eq!(
         pages_of("evennia", &received),
@@ -4184,7 +4193,10 @@ fn mush_pages_of_evennia_name_their_persons() {
             "Cara",
             "Ann+Bob+Cara",
             "Ann+Bob+Cara",
-            ""
+            "",
+            "Jo Ann",
+            "Cara",
+            "Ann+Bob+Cara"
         ]
     );
 }
