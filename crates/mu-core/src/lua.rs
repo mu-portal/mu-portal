@@ -862,6 +862,8 @@ fn mu_table(
     )?;
 
     let world_table = lua.create_table()?;
+    world_table.set("name", world.name.as_str())?;
+    // The old key of the name. It holds the same text as `name`.
     world_table.set("id", world.name.as_str())?;
     world_table.set("game", world.name.game())?;
     world_table.set("character", world.name.character())?;
@@ -1529,13 +1531,13 @@ mod tests {
         for key in pairs(mu.world) do keys[#keys + 1] = key end
         table.sort(keys)
         local world = mu.world
-        return table.concat(keys, ',') .. '|' .. world.id .. '|' .. world.game .. '|'
+        return table.concat(keys, ',') .. '|' .. world.name .. '|' .. world.game .. '|'
             .. world.character .. '|' .. table.concat(world.types, ',') .. '|'
             .. tostring(world.login)
     end)";
 
     #[test]
-    fn the_world_table_holds_its_five_fields() {
+    fn the_world_table_holds_its_six_fields() {
         let world = ResolvedWorld {
             types: vec!["pennmush".to_owned(), "tinymux".to_owned()],
             scripts: vec![file("a", WORLD_FIELDS.as_bytes())],
@@ -1547,7 +1549,9 @@ mod tests {
         let (host, _) = LuaHost::load(&world);
         assert_eq!(
             send(&host, "x").0,
-            change("character,game,id,login,types|alpha/aria|alpha|aria|pennmush,tinymux|aria")
+            change(
+                "character,game,id,login,name,types|alpha/aria|alpha|aria|pennmush,tinymux|aria"
+            )
         );
     }
 
@@ -1555,7 +1559,7 @@ mod tests {
     fn the_login_of_a_world_with_none_is_nil() {
         assert_eq!(
             send(&host(&[("a", WORLD_FIELDS)]), "x").0,
-            change("character,game,id,types|alpha/aria|alpha|aria||nil")
+            change("character,game,id,name,types|alpha/aria|alpha|aria||nil")
         );
     }
 

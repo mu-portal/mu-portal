@@ -76,7 +76,7 @@ fn ids(text: &str, kind: &str) -> Vec<String> {
         Some(toml::Value::Table(rules)) => rules.keys().cloned().collect(),
         Some(toml::Value::Array(scripts)) => scripts
             .iter()
-            .map(|script| script["id"].as_str().unwrap().to_owned())
+            .map(|script| script["name"].as_str().unwrap().to_owned())
             .collect(),
         _ => Vec::new(),
     }
@@ -1939,9 +1939,15 @@ fn the_run_order_and_the_sources() {
     );
     let entry = text
         .split("\n\n")
-        .find(|entry| entry.contains("id = \"g\""))
+        .find(|entry| entry.contains("name = \"g\""))
         .expect("the entry of g");
     assert!(entry.contains("# scripts/games/alpha/g.lua"), "{entry}");
+    let table: toml::Table = text.parse().expect("show prints TOML");
+    let scripts = table["scripts"].as_array().expect("the scripts");
+    assert!(
+        scripts.iter().all(|script| script.get("id").is_none()),
+        "{text}"
+    );
 }
 
 #[test]
@@ -2004,7 +2010,7 @@ fn a_lua_file_for_a_built_in_type() {
 
 // Built-in types.
 
-/// The id and the source of each script in the output of `show`. The source is the comment
+/// The name and the source of each script in the output of `show`. The source is the comment
 /// line before the entry.
 fn scripts_of(text: &str) -> Vec<(String, String)> {
     let mut found = Vec::new();
@@ -2014,8 +2020,8 @@ fn scripts_of(text: &str) -> Vec<(String, String)> {
             source = comment;
         } else if line == "[[scripts]]" {
             entry = true;
-        } else if let (true, Some(id)) = (entry, line.strip_prefix("id = ")) {
-            found.push((id.trim_matches('"').to_owned(), source.to_owned()));
+        } else if let (true, Some(name)) = (entry, line.strip_prefix("name = ")) {
+            found.push((name.trim_matches('"').to_owned(), source.to_owned()));
             entry = false;
         }
     }

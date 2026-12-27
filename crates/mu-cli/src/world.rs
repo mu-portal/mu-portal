@@ -695,9 +695,9 @@ fn render_rule(entry: &Entry) -> Result<String, String> {
     render_entry("rules", &entry.name, rule.into(), &entry.origin)
 }
 
-/// The id of `script` as an entry of the array `[[scripts]]`.
+/// The name of `script` as an entry of the array `[[scripts]]`.
 fn render_script(script: &Script) -> Result<String, String> {
-    let entry = toml::Table::from_iter([("id".to_owned(), script.name.clone().into())]);
+    let entry = toml::Table::from_iter([("name".to_owned(), script.name.clone().into())]);
     render_entry("scripts", &script.name, vec![entry].into(), &script.origin)
 }
 

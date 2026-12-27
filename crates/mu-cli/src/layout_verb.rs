@@ -547,8 +547,8 @@ fn describe(
             .iter()
             .map(|block| {
                 serde_json::json!({
-                    "id": block.name,
-                    "name": block.kind,
+                    "name": block.name,
+                    "kind": block.kind,
                     "line": block.line,
                     "x": block.x,
                     "y": block.y,

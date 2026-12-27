@@ -605,7 +605,7 @@ The verb `mu layout` changes a layout on a running server. A script or an agent 
 | `mu layout plan-delete <layout> <line>` | Removes a line |
 | `mu layout output-set <layout> <block>` | Sets the table of an output with `--show <patterns>`, `--omit <patterns>` and `--worlds`, which takes patterns, `all` or `current`. It needs at least one of them. An empty `--show` or `--omit` resets its field, and an empty `--worlds` is an error |
 | `mu layout quiet-set <layout> <patterns>` | Sets the quiet streams. `-` empties the list |
-| `mu layout block-list <name>` | Each block with its rectangle and what it shows. `--json` prints one JSON document |
+| `mu layout block-list <name>` | Each block with its rectangle and what it shows. `--json` prints one JSON document. Each entry holds the name of its block under `name` and the kind of its block under `kind`. The other keys are `line`, `x`, `y`, `width`, `height`, `front` and `data_source`. `x` and `y` count from 0 |
 
 For example, `mu layout output-set sidebar comms --show 'chan-*,pages'` sets the streams of the output `comms`.
 

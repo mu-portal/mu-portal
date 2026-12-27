@@ -196,7 +196,7 @@ fn a_name_that_is_the_start_of_another_name() {
 
 /// A script that returns the fields of `mu.world` with `|` between them.
 const FIELDS: &str = "local w = mu.world
-    return table.concat({ w.id, w.game, w.character, table.concat(w.types, ','), w.login }, '|')";
+    return table.concat({ w.name, w.game, w.character, table.concat(w.types, ','), w.login }, '|')";
 
 const LOGIN: &str = "[login]\nname = \"Aria\"\nsecret = \"env:MU_TEST_SECRET\"\n";
 
@@ -208,6 +208,12 @@ fn the_fields_of_the_world() {
         .file("characters/alpha/aria.toml", LOGIN);
     let text = clean(&input(&config, &["x"]));
     assert_eq!(text, "alpha/aria|alpha|aria|pennmush,tinymux|Aria\n");
+}
+
+#[test]
+fn the_old_key_of_the_name_of_the_world() {
+    let config = function("return mu.world.id");
+    assert_eq!(clean(&input(&config, &["x"])), "alpha/aria\n");
 }
 
 #[test]
@@ -225,7 +231,7 @@ fn the_keys_of_the_world_table() {
     let config = function(body).file("characters/alpha/aria.toml", LOGIN);
     let env = [("MU_TEST_SECRET", Some("hunter2"))];
     let output = input_raw(&config, WORLD, b"x\n", &env);
-    assert_eq!(clean(&output), "character,game,id,login,types\n");
+    assert_eq!(clean(&output), "character,game,id,login,name,types\n");
 }
 
 #[test]

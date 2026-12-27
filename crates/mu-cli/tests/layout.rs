@@ -1453,17 +1453,25 @@ async fn describe_gives_each_block() {
     .await;
     let blocks: Vec<serde_json::Value> = serde_json::from_str(&stdout(&output))
         .unwrap_or_else(|error| panic!("{error}: {}", stdout(&output)));
-    let ids: Vec<&str> = blocks
+    let names: Vec<&str> = blocks
         .iter()
-        .map(|block| block["id"].as_str().unwrap())
+        .map(|block| block["name"].as_str().unwrap())
         .collect();
-    assert_eq!(ids, ["main", "tabs", "editor", "statusline", "notices"]);
+    assert_eq!(names, ["main", "tabs", "editor", "statusline", "notices"]);
+    assert!(
+        blocks.iter().all(|block| block.get("id").is_none()),
+        "{blocks:?}"
+    );
     let lines: Vec<u64> = blocks
         .iter()
         .map(|block| block["line"].as_u64().unwrap())
         .collect();
     assert_eq!(lines, [1, 2, 3, 4, 5]);
-    let of = |id: &str| blocks.iter().find(|block| block["id"] == id).unwrap();
+    let of = |name: &str| blocks.iter().find(|block| block["name"] == name).unwrap();
+    assert_eq!(
+        (of("main")["kind"].as_str(), of("notices")["kind"].as_str()),
+        (Some("output"), Some("output"))
+    );
     assert_eq!(of("notices")["width"], 24);
     let source = of("main")["data_source"].as_str().unwrap();
     assert!(source.contains("without pages"), "{source}");
