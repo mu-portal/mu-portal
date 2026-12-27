@@ -42,6 +42,11 @@ WHEN the user presses the left button on the tab of a world in the top row and r
 - **WHEN** the user clicks the tab of `beta/bryn`
 - **THEN** `beta/bryn` is the current world
 
+#### Scenario: A change of the world between the press and the release
+- **GIVEN** the top row shows `[alpha/aria] beta/bryn gamma/cy`, and the user pressed the left button on the first cell of `gamma/cy`
+- **WHEN** the user switches to `beta/bryn` with a key and releases the button on the same cell
+- **THEN** `gamma/cy` is the current world
+
 ### Requirement: Any other click in the top row switches no world
 IF the press and the release of the left button are not on the tab of the same world, THEN the client SHALL keep the current world. A cell of the block `tabs` outside each tab SHALL belong to no world. WHILE a modal is open, a click on a tab SHALL switch no world.
 

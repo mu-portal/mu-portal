@@ -24,7 +24,7 @@ See `proposal.md` for the reason. These facts shape the design:
 
 ### D1: The release on the tab of the press is the click
 
-`Edits` gets one more value: the name of the world whose tab took the press. `press_left` sets it for the block `tabs`. Each later press of the left button clears it, also a press that an open modal takes, and so does each event that ends the edits on the screen, such as a screen under the minimum. `release_left` gets the cell of the release. If the tab under that cell is the tab of the kept world, it runs `Command::Focus` with the name.
+`Edits` gets one more value: the name of the world whose tab took the press. `press_left` sets it for the block `tabs`. Each later press of the left button clears it, also a press that an open modal takes, and so does a screen under the minimum or a load of the journal. A change of the current world does not clear it. `release_left` gets the cell of the release. If the tab under that cell is the tab of the kept world, it runs `Command::Focus` with the name.
 
 The comparison is by the name of the world and not by the cell or by the place in the row. So a tab that moved under the mouse switches no wrong world, and a press and a release on two cells of one tab are still a click.
 

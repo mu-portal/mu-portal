@@ -6482,9 +6482,10 @@ fn a_click_on_a_tab_after_a_tab_with_a_count() {
     assert_eq!(world_after_a_click(model, 25).as_deref(), Some("beta/bryn"));
 }
 
-/// The current world after a click on the space before the tab of `beta/bryn`, on the first cell
-/// after `lead` in that tab, and on its last cell. The label of each tab is `lead` and the world.
-fn worlds_with_a_label(lead: &str) -> [Option<String>; 3] {
+/// The current world after a click on the space before the tab of `beta/bryn`, on its first cell,
+/// on the first cell of the name in it, and on its last cell. The label of each tab is `lead` and
+/// the world.
+fn worlds_with_a_label(lead: &str) -> [Option<String>; 4] {
     let labeled = || {
         let mut model = model();
         let mut config = layout_config(NO_STATUSLINE, &[], &["world"], &["idle"]);
@@ -6497,12 +6498,13 @@ fn worlds_with_a_label(lead: &str) -> [Option<String>; 3] {
     let column_of = |symbol: &str| (0..80).find(|&x| buffer[(x, 0)].symbol() == symbol);
     let bracket = column_of("]").expect("the end of the first tab");
     let name = column_of("b").expect("the name `beta/bryn`");
-    [bracket + 1, name, name + 8].map(|column| world_after_a_click(labeled().0, column))
+    [bracket + 1, bracket + 2, name, name + 8]
+        .map(|column| world_after_a_click(labeled().0, column))
 }
 
 /// The worlds that [`worlds_with_a_label`] gives if the click acts on the tab that the user sees.
-fn worlds_of_the_drawn_tab() -> [Option<String>; 3] {
-    ["alpha/aria", "beta/bryn", "beta/bryn"].map(|world| Some(world.to_owned()))
+fn worlds_of_the_drawn_tab() -> [Option<String>; 4] {
+    ["alpha/aria", "beta/bryn", "beta/bryn", "beta/bryn"].map(|world| Some(world.to_owned()))
 }
 
 #[test]
@@ -6540,6 +6542,16 @@ fn a_tabs_block_to_the_right_of_another_block() {
     let (mut model, column, row) = tabs_at_the_right();
     click(&mut model, column, row);
     assert_eq!(model.focused(), Some("beta/bryn"));
+}
+
+#[test]
+fn a_change_of_the_world_between_the_press_and_the_release() {
+    let mut model = three_tabs();
+    mouse(&mut model, MouseEventKind::Down(MouseButton::Left), 23, 0);
+    press(&mut model, KeyCode::Right, Modifiers::ALT);
+    assert_eq!(top_row(&mut model), "alpha/aria [beta/bryn] gamma/cy");
+    mouse(&mut model, MouseEventKind::Up(MouseButton::Left), 23, 0);
+    assert_eq!(model.focused(), Some("gamma/cy"));
 }
 
 #[test]

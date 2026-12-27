@@ -132,10 +132,9 @@ impl Edits {
         self.arrange.take()
     }
 
-    /// Ends arrange mode, the drag of a border and the press on a world tab. The result is what
-    /// ended. A press that moved no border is no edit.
+    /// Ends arrange mode and the drag of a border. The result is what ended. A press that moved no
+    /// border is no edit.
     pub(crate) fn end(&mut self) -> Ended {
-        self.pressed_tab = None;
         let drag = self.drag.take().filter(Drag::moved);
         match (self.arrange.take(), drag) {
             (Some(_), _) => Ended::Arrange,
