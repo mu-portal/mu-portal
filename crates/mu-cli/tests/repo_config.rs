@@ -21,7 +21,14 @@ const GENERATED_WORKFLOW: &str = "release.yml";
 const DECISION_JOB: &str = "affected";
 const FILTER_ACTION: &str = "dorny/paths-filter@";
 /// The output of the decision job: false only for an answer that is false.
-const RUST_DECISION: &str = "${{ steps.filter.outputs.rust != 'false' }}";
+const RUST_DECISION: &str =
+    "${{ steps.filter.outputs.rust != 'false' && steps.earlier.outputs.passed != 'true' }}";
+/// The task that says if the commit already passed the job `rust`, and the only events that ask it.
+const EARLIER_TASK: &str = "mise run ci:earlier-rust";
+const EARLIER_CONDITION: &str = "github.event.action == 'edited' && !github.event.changes.base";
+/// The runs that CI cancels: each one but the run that an edit with the same base follows.
+const CI_CANCEL: &str =
+    "${{ github.event.action != 'edited' || github.event.changes.base != null }}";
 const RUST_CONDITION: &str = "needs.affected.outputs.rust != 'false'";
 /// The job that runs for a pull request only, and the job `rust` after a decision to skip it.
 const ALLOWED_SKIPS: &str =
@@ -572,6 +579,18 @@ fn decision_gaps(workflow: &str) -> Vec<&'static str> {
         || filter.is_some_and(|step| !step["continue-on-error"].is_null())
     {
         gaps.push("an error of the filter does not fail the job affected");
+    }
+    let earlier = job["steps"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .find(|step| step["id"] == "earlier");
+    if earlier.is_none_or(|step| {
+        step["run"] != EARLIER_TASK
+            || step["if"] != EARLIER_CONDITION
+            || step["env"]["HEAD_COMMIT"] != "${{ github.event.pull_request.head.sha }}"
+    }) {
+        gaps.push("the earlier result is not read for an edit with the same base only");
     }
     let rust = &workflow["jobs"]["rust"];
     if rust["needs"] != DECISION_JOB || rust["if"] != RUST_CONDITION {
@@ -1333,7 +1352,7 @@ fn each_commit_on_main_keeps_its_run() {
     let workflow = yaml(&repo_file(".github/workflows/ci.yml"));
     assert_eq!(
         workflow["concurrency"],
-        serde_json::json!({"group": CI_GROUP, "cancel-in-progress": true})
+        serde_json::json!({"group": CI_GROUP, "cancel-in-progress": CI_CANCEL})
     );
 }
 
