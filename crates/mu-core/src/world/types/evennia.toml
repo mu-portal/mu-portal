@@ -16,9 +16,16 @@ patterns = [
     '''^([^,:="()\[\]“”]+?) whispers: "''',
 ]
 reply = "page {names}={text}"
+# The other persons of a page: the list of a received page or pose, its sender, and the
+# receivers of a sent page or pose. A pose holds no mark after its sender, so the sender of a
+# pose is one word.
 pages = [
     '''^Account ([^,:="()\[\]“”]+?) pages: ''',
     '''^You paged (.+?) with: '''',
+    '''^To \(([^)]*)\)(?: you paged)?: ''',
+    '''^Long distance to \(?([^):]+?)\)?: ''',
+    '''^From afar(?:,? \((?:[Tt]o )?([^)]*)\))?, ([^,:="()\[\]“”]+?) pages: ''',
+    '''^From afar(?:,? \((?:[Tt]o )?([^)]*)\))?, (?:to \(?([^):]+?)\)?: )?([^\s,:="()\[\]“”]+?)(?:'s)?(?=[\s,.!?;:]|$)''',
 ]
 
 # The stock table of accounts of the command `who`.
@@ -28,10 +35,10 @@ first = '^Accounts:$'
 row = '^\| (\S(?:.*?\S)??) +\| (?:\d+d )?\d\d:\d\d +\| \d+[dhms] +\|$'
 last = '^(?:One unique account|\d+ unique accounts) logged in\.$'
 
-# A game can use the MUSH forms `From afar, `, `Long distance to ` and `To (…) you paged` in place
-# of the default.
+# A game can use the MUSH forms `From afar, `, `Long distance to `, `To (…): ` and
+# `To (…) you paged: ` in place of the default.
 [rules.mux-page]
-pattern = '''^(?:Account [^,:="()\[\]“”]+? pages: |From afar(?: \([^)]*\))?, |You paged [^:]+? with: '|To \([^)]*\) you paged: '|Long distance to [^:]+: )'''
+pattern = '''^(?:Account [^,:="()\[\]“”]+? pages: |From afar(?: \([^)]*\))?, |You paged [^:]+? with: '|To \([^)]*\)(?: you paged: '|: )|Long distance to [^:]+: )'''
 stream = ["pages", "main"]
 
 # The class and the count take a name that gives a valid stream name after `chan-`, but each

@@ -3372,6 +3372,20 @@ fn pages_of_evennia() {
 }
 
 #[test]
+fn mush_forms_of_evennia_are_pages() {
+    streams_are(
+        "evennia",
+        &[
+            ("To (Ann, Bob): Carl waves.", "pages,main"),
+            ("To (Ann, Bob) you paged: 'hello'", "pages,main"),
+            ("Long distance to Ann: Carl waves.", "pages,main"),
+            ("From afar, (To Ann and Bob), Cara pages: hi", "pages,main"),
+            ("From afar (to Ann, Bob), Cara waves.", "pages,main"),
+        ],
+    );
+}
+
+#[test]
 fn pages_of_aresmush() {
     streams_are(
         "aresmush",
@@ -4130,6 +4144,42 @@ fn pages_of_evennia_name_both_sides() {
     assert_eq!(
         pages_of("evennia", &lines),
         ["Bob", "Bob", "Bob", "Bob+Carol", ""]
+    );
+}
+
+#[test]
+fn mush_pages_of_evennia_name_their_persons() {
+    let sent = [
+        "To (Ann, Bob): Carl waves.",
+        "To (Ann, Bob) you paged: 'hello'",
+        "Long distance to Ann: Carl waves.",
+        "Long distance to (Ann, Bob): Carl waves.",
+        "You paged Ann with: 'hi'",
+    ];
+    assert_eq!(
+        pages_of("evennia", &sent),
+        ["Ann+Bob", "Ann+Bob", "Ann", "Ann+Bob", "Ann"]
+    );
+    let received = [
+        "From afar, (To Ann and Bob), Cara pages: hi",
+        "From afar (to Ann, Bob), Cara waves.",
+        "From afar, to Ann and Bob: Cara waves.",
+        "From afar, to (Ann, Bob): Cara waves.",
+        "From afar, Jo Ann pages: hi",
+        "From afar, Cara waves.",
+        "From afar, Cara's eyes widen",
+    ];
+    assert_eq!(
+        pages_of("evennia", &received),
+        [
+            "Ann+Bob+Cara",
+            "Ann+Bob+Cara",
+            "Ann+Bob+Cara",
+            "Ann+Bob+Cara",
+            "Jo Ann",
+            "Cara",
+            "Cara"
+        ]
     );
 }
 

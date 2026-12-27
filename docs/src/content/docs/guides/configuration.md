@@ -392,7 +392,7 @@ Each built-in type has two rules, `mux-page` and `mux-channel`. They give pages 
 | `tinymux` | `Bob pages: …`, `From afar, …` | `You paged …`, `Long distance to …`, `You page Bob.` |
 | `pennmush` | `Bob pages: …`, `From afar, …` | `You paged …`, `Long distance to …` |
 | `rhostmush` | `Bob(B) pages: …`, `From afar, …`, `You sense that Bob is looking for you in …` | `You paged …`, `Long distance to …`, `You notified Bob of your location.` |
-| `evennia` | `Account Bob pages: …`, `From afar, …` | `You paged …`, `Long distance to …`, `To (Bob, Carol) you paged: …` |
+| `evennia` | `Account Bob pages: …`, `From afar, …` | `You paged …`, `Long distance to …`, `To (Bob, Carol): …`, `To (Bob, Carol) you paged: …` |
 | `aresmush` | `<PM> (to …` | `<PM> (to …` |
 
 A whisper, a message about an idle or absent player and a refused page are no pages.
