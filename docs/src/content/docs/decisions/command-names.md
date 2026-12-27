@@ -12,7 +12,7 @@ Six rules name the commands of `mu client` and the subcommands of `mu layout` an
 1. The name of each entry is a noun, then a verb, then an optional detail, joined with `-`, as in `world-switch-3`. Each noun belongs to one group of the help, and an entry is in the group of its noun.
 2. The dictionary in the code of the client holds the nouns of each group and the list of the verbs. A test of each build checks each entry name against it, so a name that breaks the rule fails the build. The page [The client commands](/guides/commands/) copies the dictionary.
 3. "Focus" means only the place where the keys go. The world in play is "the current world", and the commands that change it start with `world-`.
-4. "Block" and "pane" keep the meanings of the layout model. A block is a thing that a line of a layout places, with an id. A pane is the rectangle that shows one block or a stack of blocks. A command that acts on a block by its id starts with `block-`, and a command that acts on a pane starts with `pane-`. A command that acts on a tab of an output with a group starts with `tab-`, such as `tab-next` and `tab-send`. `pane-next` steps only the blocks of a stack and never a tab of a group.
+4. "Block" and "pane" keep the meanings of the layout model. A block is a thing that a line of a layout places, with a name. A pane is the rectangle that shows one block or a stack of blocks. A command that acts on a block by its name starts with `block-`, and a command that acts on a pane starts with `pane-`. A command that acts on a tab of an output with a group starts with `tab-`, such as `tab-next` and `tab-send`. `pane-next` steps only the blocks of a stack and never a tab of a group.
 5. A subcommand of `mu layout` or `mu world` that does the act of a client command takes the name of that command, such as `mu layout block-hide` for `/block-hide`. The top-level verbs of `mu`, such as `mu client`, are not entries, and the rule does not apply to them.
 6. No old name stays as an alias. An old name in a key binding makes the client layer bad, and the configuration step `command-names` of `mu migrate` writes the new name.
 
@@ -60,7 +60,7 @@ The help and the list of commands sort and filter by the start of the name. With
 
 ### Why are a block and a pane different?
 
-The layout model had the two words before the commands used them. A line of a layout places a block, and the block has an id. Several blocks can share one pane as a stack, and the pane shows one of them at a time. So "hide the block `notices`" and "show the next block of this pane" act on different things. The old commands used "pane" for both, and the names did not tell which one a command changed.
+The layout model had the two words before the commands used them. A line of a layout places a block, and the block has a name. Several blocks can share one pane as a stack, and the pane shows one of them at a time. So "hide the block `notices`" and "show the next block of this pane" act on different things. The old commands used "pane" for both, and the names did not tell which one a command changed.
 
 ### Why does focus mean only the keys?
 

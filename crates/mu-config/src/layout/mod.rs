@@ -378,7 +378,7 @@ impl Layout {
         if !self.holds(BlockKind::Output, id) && !self.outputs.contains_key(id) {
             return Err(LayoutError::whole(
                 id.as_str(),
-                "no output of the layout has this id",
+                "no output of the layout has this name",
             ));
         }
         let table = self.table(id).changed(change);

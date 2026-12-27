@@ -121,7 +121,7 @@ A layer holds only these fields:
 | `[statusline]` | The table of the statusline, with the lists `left` and `right` |
 | `[seen]` | The table of the [rules for a seen line](#when-a-line-counts-as-seen), with the fields `idle-minutes` and `terminal-focus` |
 | `[time-dividers]` | The table of the [time dividers](#time-dividers), with the fields `date` and `reconnect` |
-| `[world-layouts]` | A table from a world id or a game name to the name of a layout |
+| `[world-layouts]` | A table from a world name or a game name to the name of a layout |
 | `[theme]` | A table of the style of each part of the chrome |
 | `[keys]` | A table from a key name to the name of an entry, or to `none` |
 | `[keys.modal]` | The same kind of table, for the keys of a modal |
@@ -171,7 +171,7 @@ If both are true, one row shows both. If the world connected on another day than
 
 The time away has one unit, rounded down: `min`, `h` or `d`. If the server of `mu` stopped without a clean end, the journal holds no time of the loss. The time away then counts from the last event that shows that the world was connected.
 
-Each output compares only the lines that it shows, and so does each tab of a group. So two outputs can show their time dividers above different lines. In an output with `worlds`, a reconnect starts with the id of its world, such as `alpha/aria reconnected 09:41`.
+Each output compares only the lines that it shows, and so does each tab of a group. So two outputs can show their time dividers above different lines. In an output with `worlds`, a reconnect starts with the name of its world, such as `alpha/aria reconnected 09:41`.
 
 If the pane is too narrow for the words, the client first leaves out the time away, and then the reconnect of a row that also has a date.
 
@@ -222,7 +222,7 @@ The terminal holds at most 64 pictures of the client. If more are on the screen,
 
 ## The tab label
 
-The field `label` of the table `[tabs]` sets the text of each world tab. The default is `{world}`, which is the world id. A label has 1 to 64 characters.
+The field `label` of the table `[tabs]` sets the text of each world tab. The default is `{world}`, which is the world name. A label has 1 to 64 characters.
 
 ```toml
 # clients/global.toml
@@ -232,9 +232,9 @@ label = "{number}:{character}"
 
 | Field | Value |
 |---|---|
-| `{world}` | The world id |
-| `{game}` | The part of the id before the `/` |
-| `{character}` | The part of the id after the `/` |
+| `{world}` | The world name |
+| `{game}` | The part of the name before the `/` |
+| `{character}` | The part of the name after the `/` |
 | `{number}` | The place of the world in the tabs, from 1 |
 
 Write `{{` for the character `{`, and `}}` for the character `}`. The client keeps its marks around the label. The marks are square brackets for the current world, `*` for unseen lines, and the count of the sends that wait.
@@ -307,7 +307,7 @@ right = ["idle"]
 
 | Segment | Value |
 |---|---|
-| `world` | The world id |
+| `world` | The world name |
 | `state` | `connecting`, `connected`, `disconnected` or `reconnecting` |
 | `connected` | The time since the world connected, while it is connected |
 | `idle` | The time since the last send to the world from any client |
@@ -395,7 +395,7 @@ The table `[keys.modal]` changes these keys. A mouse click does nothing.
 
 ## Completion of a command
 
-A command is a line that starts with `/`, such as `/world-switch beta/bryn`. While you type a command, the client can complete the name and the argument. The word under the cursor is the name, or the argument if the cursor is after the name. A name matches the entries that run as a command. An argument matches the worlds, the block ids of the layout in use, or the layout names, as the entry takes. The client matches and ranks them as the list of commands does. A name equal to the word comes first, then each name that starts with the word, then each name that holds it at another place. Scattered letters do not match, so `/wcn` does not find `world-connect`.
+A command is a line that starts with `/`, such as `/world-switch beta/bryn`. While you type a command, the client can complete the name and the argument. The word under the cursor is the name, or the argument if the cursor is after the name. A name matches the entries that run as a command. An argument matches the worlds, the block names of the layout in use, or the layout names, as the entry takes. The client matches and ranks them as the list of commands does. A name equal to the word comes first, then each name that starts with the word, then each name that holds it at another place. Scattered letters do not match, so `/wcn` does not find `world-connect`.
 
 ### The ghost text
 

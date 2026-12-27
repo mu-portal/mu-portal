@@ -67,7 +67,8 @@ enum LayoutCommand {
     BlockHide {
         /// The name of the layout
         layout: String,
-        /// The id of the block
+        /// The name of the block
+        #[arg(value_name = "BLOCK")]
         id: String,
         #[command(flatten)]
         edit: EditArgs,
@@ -76,9 +77,10 @@ enum LayoutCommand {
     BlockRename {
         /// The name of the layout
         layout: String,
-        /// The id of the block
+        /// The name of the block
+        #[arg(value_name = "BLOCK")]
         id: String,
-        /// The new id of the block
+        /// The new name of the block
         name: String,
         #[command(flatten)]
         edit: EditArgs,
@@ -87,7 +89,8 @@ enum LayoutCommand {
     BlockSize {
         /// The name of the layout
         layout: String,
-        /// The id of the block
+        /// The name of the block
+        #[arg(value_name = "BLOCK")]
         id: String,
         /// The size
         size: String,
@@ -109,7 +112,7 @@ enum LayoutCommand {
     PlanEdit {
         /// The name of the layout
         layout: String,
-        /// The number of the line, or the id of its block
+        /// The number of the line, or the name of its block
         line: String,
         /// The new sentence
         sentence: String,
@@ -120,7 +123,7 @@ enum LayoutCommand {
     PlanDelete {
         /// The name of the layout
         layout: String,
-        /// The number of the line, or the id of its block
+        /// The number of the line, or the name of its block
         line: String,
         #[command(flatten)]
         edit: EditArgs,
@@ -130,7 +133,8 @@ enum LayoutCommand {
     OutputSet {
         /// The name of the layout
         layout: String,
-        /// The id of the output
+        /// The name of the output
+        #[arg(value_name = "BLOCK")]
         id: String,
         /// The patterns of the streams to show, such as "chan-*,pages". Empty for the default
         #[arg(long, group = "field")]
@@ -262,7 +266,7 @@ fn output_change(id: &str, fields: &OutputFields<'_>) -> Result<EditChange, Stri
 /// The world or the game of a layout choice.
 #[derive(Clone, Debug, Args)]
 struct Target {
-    /// A world id, for the layout of that world
+    /// The name of a world, for the layout of that world
     #[arg(long, conflicts_with = "game")]
     world: Option<String>,
     /// The name of a game, for the layout of each world of that game
@@ -279,7 +283,7 @@ impl Target {
 /// The arguments that each change of a layout takes.
 #[derive(Clone, Debug, Args)]
 struct EditArgs {
-    /// A world id. A change of a built-in layout then sets the layout of that world
+    /// The name of a world. A change of a built-in layout then sets the layout of that world
     #[arg(long)]
     world: Option<String>,
     /// Replace the layout that has the name of the new layout of a built-in one

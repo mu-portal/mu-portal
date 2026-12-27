@@ -47,7 +47,7 @@ The landing page lists more of [what mu does not do yet](/#what-mu-does-not-do-y
 
 ## Move your worlds
 
-For each [`/addworld` line](https://manpages.ubuntu.com/manpages/focal/man1/tf5.1.html) of your `.tfrc`, run `mu world add` one time. The id of a world is the name of the game, a `/` and the name of the character. You choose both names:
+For each [`/addworld` line](https://manpages.ubuntu.com/manpages/focal/man1/tf5.1.html) of your `.tfrc`, run `mu world add` one time. The name of a world is the name of the game, a `/` and the name of the character. You choose both names:
 
 ```bash
 mu world add alpha/aria --host mux.example.org --port 4201 --type tinymux --login-name Aria

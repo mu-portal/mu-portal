@@ -522,7 +522,7 @@ fn check_ids(fields: &LayerFields) -> Result<(), FieldError> {
         if !seen.insert(&script.id) {
             return Err(FieldError::new(
                 "scripts",
-                format!("the id {} repeats in this layer", script.id),
+                format!("the name {} repeats in this layer", script.id),
             ));
         }
     }

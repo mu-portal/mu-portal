@@ -381,7 +381,7 @@ impl Store {
     fn world_root(&self, id: &WorldId) -> Result<PathBuf, WriteError> {
         if self.fake_worlds.contains(id) {
             return Err(WriteError::Refused(format!(
-                "{id}: a fake world has this id, so the server does not write it"
+                "{id}: a fake world has this name, so the server does not write it"
             )));
         }
         self.root.clone().ok_or_else(|| {
@@ -511,7 +511,7 @@ fn delete_character(root: &Path, id: &WorldId, applied_has: bool) -> Result<(), 
         Err(_) if applied_has => false,
         Err(_) => {
             return Err(WriteError::Refused(format!(
-                "{id}: no configured world has this id: {deleted} does not exist"
+                "{id}: no configured world has this name: {deleted} does not exist"
             )));
         }
     };

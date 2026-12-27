@@ -223,8 +223,9 @@ fn script_key_of(path: &str) -> Result<(LayerKey, String), BadScript> {
         layer: None,
         error: ConfigError::new(
             path,
-            "not a script of a layer: scripts/global/<id>.lua, scripts/types/<name>/<id>.lua, \
-             scripts/games/<game>/<id>.lua or scripts/characters/<game>/<character>/<id>.lua",
+            "not a script of a layer: scripts/global/<script>.lua, \
+             scripts/types/<name>/<script>.lua, scripts/games/<game>/<script>.lua or \
+             scripts/characters/<game>/<character>/<script>.lua",
         ),
     };
     let (key, file) = match parts.as_slice() {

@@ -325,13 +325,13 @@ pub enum HostError {
     #[error(transparent)]
     Config(#[from] ConfigError),
     /// A fake world whose id is also a configured world.
-    #[error("{0}: the id is both a fake world and a configured world")]
+    #[error("{0}: the name is both a fake world and a configured world")]
     FakeIsConfigured(WorldId),
     /// A fake world whose id the builder did not get through [`HostBuilder::fake_ids`].
-    #[error("{0}: the fake world was not given to the builder as a fake id")]
+    #[error("{0}: the fake world was not given to the builder as the name of a fake world")]
     UndeclaredFake(WorldId),
     /// A second fake world with the same id.
-    #[error("{0}: the host already has a fake world with this id")]
+    #[error("{0}: the host already has a fake world with this name")]
     FakeAddedTwice(WorldId),
 }
 

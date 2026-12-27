@@ -35,7 +35,7 @@ The directory holds four kinds of files:
 | `games/<game>.toml` | One game: the host, the port and the type |
 | `characters/<game>/<character>.toml` | One world: a character on the game |
 
-Each character file makes one world. Its id is `<game>/<character>`. A name holds 1 to 64 characters of `a` to `z`, `0` to `9` and `-`, and starts with a letter. Any other file that ends in `.toml` is an error. The exceptions are `server.toml` at the top of the directory and the files in `clients/`. If the file system ignores case, the same name in another case is that file too.
+Each character file makes one world. Its name is `<game>/<character>`. The name of a game and the name of a character each hold 1 to 64 characters of `a` to `z`, `0` to `9` and `-`, and each starts with a letter. Any other file that ends in `.toml` is an error. The exceptions are `server.toml` at the top of the directory and the files in `clients/`. If the file system ignores case, the same name in another case is that file too.
 
 This example configures the world `alpha/aria`:
 
@@ -77,8 +77,8 @@ secret = "env:ARIA_PW"
 | `names.who` | How mu asks the game for its players, and how it reads the reply |
 | `quote` | How the world takes a quote of lines of its log: the prefix, the escape table, the size limit, the wait, the header, the footer and the exclude patterns |
 | `images.mode` | Whether mu shows the pictures whose URLs stand in the text of the game |
-| `rules` | The line rules: one table `[rules.<id>]` for each rule |
-| `disable.rules`, `disable.scripts` | The ids of the inherited rules and of the inherited scripts to remove |
+| `rules` | The line rules: one table `[rules.<name>]` for each rule |
+| `disable.rules`, `disable.scripts` | The names of the inherited rules and of the inherited scripts to remove |
 
 A password is never a value in a file. `login.secret` names a place that holds it. The guide [Secrets and passwords](/guides/secrets/) tells the forms of a reference. Each world must set a host and a port. `login.name` and `login.secret` go together. A world with neither of them logs in by hand.
 
@@ -245,7 +245,7 @@ A file in `types/` cannot have the name of a built-in type. A loop in the chain 
 
 ## Rules, scripts and disable
 
-A rule is the table `[rules.<id>]` of a layer, and the name of the table is its id. A script is a Lua file in the directory of a layer, and the name of the file without `.lua` is its id. Rules and scripts do not replace each other. Each layer adds its entries to the entries of the layers before it. An entry with the id of an inherited entry replaces that entry. To remove an inherited entry, put its id in a list of the table `disable`:
+A rule is the table `[rules.<name>]` of a layer, and the name of the table is the name of the rule. A script is a Lua file in the directory of a layer, and the name of the file without `.lua` is the name of the script. Rules and scripts do not replace each other. Each layer adds its entries to the entries of the layers before it. An entry with the name of an inherited entry replaces that entry. To remove an inherited entry, put its name in a list of the table `disable`:
 
 ```toml
 # characters/alpha/aria.toml
@@ -254,7 +254,7 @@ rules = ["hl-ooc"]
 scripts = ["greet"]
 ```
 
-The ids of the rules and the ids of the scripts are separate, so a rule and a script can have the same id. Each id in `disable` must name an inherited entry of its kind.
+The names of the rules and the names of the scripts are separate, so a rule and a script can have the same name. Each name in `disable` must name an inherited entry of its kind.
 
 The table `disable` of `global.toml` acts on the built-in types. This example turns the script `mux-page` of each built-in type off, in all worlds:
 
@@ -264,7 +264,7 @@ The table `disable` of `global.toml` acts on the built-in types. This example tu
 scripts = ["mux-page"]
 ```
 
-An id in this table must name a rule or a script of a built-in type. A world whose type does not have the entry is not changed. An entry with the same id in one of your files still runs.
+A name in this table must name a rule or a script of a built-in type. A world whose type does not have the entry is not changed. An entry with the same name in one of your files still runs.
 
 The rules of a world run in an order of their own. The section [Line rules](#line-rules) gives it.
 
@@ -291,7 +291,7 @@ A rule has a match part and actions:
 
 A rule with no action does nothing, and mu checks none of its fields. A rule with an action must have `pattern`, and another field in it is an error.
 
-If an id holds a dot, put it in quotes, as in `[rules."chan.public"]`. Without the quotes, TOML reads a table `public` inside the rule `chan`, and mu gives an error.
+If a name holds a dot, put it in quotes, as in `[rules."chan.public"]`. Without the quotes, TOML reads a table `public` inside the rule `chan`, and mu gives an error.
 
 The rules run on each line from the game, in this order:
 
@@ -301,7 +301,7 @@ The rules run on each line from the game, in this order:
 4. The rules of `global.toml`.
 5. The rules of the built-in types.
 
-In one file, the rules run in the order of the file. A rule that replaces an inherited rule runs in the place of its own file. If `global.toml` and a built-in type have a rule with the same id, the rule of `global.toml` stays. `mu world show` lists the rules of a world in this order.
+In one file, the rules run in the order of the file. A rule that replaces an inherited rule runs in the place of its own file. If `global.toml` and a built-in type have a rule with the same name, the rule of `global.toml` stays. `mu world show` lists the rules of a world in this order.
 
 This order is for the rules alone. The fields keep the order of the layers, so a field of a built-in type still wins over a field of `global.toml`.
 
@@ -408,7 +408,7 @@ On `aresmush`, `<PM> ` is a page and no channel. A channel name holds 1 to 59 le
 
 A line that only looks like a channel line, such as `[Weather] Rain`, gets a `chan-` stream too. In the same way, a pose that starts like a page can get `pages`. A game can change its formats. Its lines then get no stream from these rules, so write a rule of your own.
 
-To turn a rule off, put its id in `disable.rules`. In `global.toml`, this turns it off for every world:
+To turn a rule off, put its name in `disable.rules`. In `global.toml`, this turns it off for every world:
 
 ```toml
 # global.toml
@@ -416,7 +416,7 @@ To turn a rule off, put its id in `disable.rules`. In `global.toml`, this turns 
 rules = ["mux-channel"]
 ```
 
-A rule of yours with the id `mux-page` or `mux-channel` replaces the whole built-in rule, so give it its own `stream`. With no `stream` and no `stop`, it does nothing, and mu gives no error. A rule of yours with `stop = true` ends the check before the built-in rules, so the line leaves `main` if your rule does not name it. `mu world show` lists the two rules with the source `built-in <type>`.
+A rule of yours with the name `mux-page` or `mux-channel` replaces the whole built-in rule, so give it its own `stream`. With no `stream` and no `stop`, it does nothing, and mu gives no error. A rule of yours with `stop = true` ends the check before the built-in rules, so the line leaves `main` if your rule does not name it. `mu world show` lists the two rules with the source `built-in <type>`.
 
 ### Try the rules
 
@@ -605,7 +605,7 @@ A script is a file of Luau source text. Luau is a dialect of Lua that comes from
 | `scripts/games/<game>/` | The game `games/<game>.toml` |
 | `scripts/characters/<game>/<character>/` | The world `<game>/<character>` |
 
-The name of a script file is its id and then `.lua`. An id holds 1 to 64 characters of `a` to `z`, `0` to `9`, `-` and `_`. The server ignores a file whose name starts with `.` and a file that does not end in `.lua`. A Lua file with any other name is an error, and so is a Lua file of a type, a game or a character that has no TOML file. `scripts/global/` needs no `global.toml`.
+The name of a script file is the name of the script and then `.lua`. A name holds 1 to 64 characters of `a` to `z`, `0` to `9`, `-` and `_`. The server ignores a file whose name starts with `.` and a file that does not end in `.lua`. A Lua file with any other name is an error, and so is a Lua file of a type, a game or a character that has no TOML file. `scripts/global/` needs no `global.toml`.
 
 This script sends each line that starts with `((` as an out-of-character line:
 
@@ -668,7 +668,7 @@ The table `mu` holds the functions of the server:
 | `mu.world` | The world: `id`, `game`, `character`, `types` and `login`. `types` lists the type chain. `login` is the login name, or `nil` |
 | `mu.time()` | The time of the server, in seconds since the Unix epoch |
 | `mu.log.debug(text)`, `mu.log.info(text)` | Writes a line to the log of the server. `print` does what `mu.log.info` does |
-| `mu.log.warn(text)`, `mu.log.error(text)` | Records a script error with the id of the script and the text, which each client shows |
+| `mu.log.warn(text)`, `mu.log.error(text)` | Records a script error with the name of the script and the text, which each client shows |
 
 The server cuts a log text and the text of a refusal at 1024 characters. One call of an input function writes 100 log lines at most. The server then records one warning and drops the rest. A script never gets a password.
 
@@ -744,7 +744,7 @@ You type page, whisper, pose and emit in their TinyMUX form on each game. The bu
 - A pose starts with `:` or `;`.
 - An emit starts with one or two `\`, or with `emit` or `@emit` in any case and a space.
 
-To turn a script of a type off for one game, put its id in `disable.scripts` of the game file. To turn it off for all worlds, use `global.toml`. To change what it does, add a script with the same id to a layer. Your script runs in its place. A script reads the forms with the module `@mu/mux`:
+To turn a script of a type off for one game, put its name in `disable.scripts` of the game file. To turn it off for all worlds, use `global.toml`. To change what it does, add a script with the same name to a layer. Your script runs in its place. A script reads the forms with the module `@mu/mux`:
 
 | Function | What it returns for a clear form |
 |---|---|
@@ -795,7 +795,7 @@ If a file has an error, `mu world list`, `mu world show` and `mu server` print t
 
 ## Add and remove a world
 
-To add a world, run `mu world add` with its id. For a new game, give the host, the port and the type:
+To add a world, run `mu world add` with its name. For a new game, give the host, the port and the type:
 
 ```bash
 mu world add alpha/aria --host mux.example.org --port 4201 --type tinymux --login-name Aria
@@ -819,7 +819,7 @@ If nothing listens on the socket, both commands start a server, as `mu client` d
 
 ## Rename a world
 
-To give a world a new id, disconnect it and run:
+To give a world a new name, disconnect it and run:
 
 ```bash
 mu world rename alpha/aria beta/bryn
@@ -829,30 +829,30 @@ The command prints `alpha/aria: renamed to beta/bryn`. The world keeps these par
 
 - The character file. The server writes `characters/beta/bryn.toml` with the same text, and deletes `characters/alpha/aria.toml`.
 - The scripts of the character. The server moves `scripts/characters/alpha/aria` to `scripts/characters/beta/bryn`.
-- The password that the server stored. The server stores a new item for the new id, writes its reference into the character file, and deletes the old item. A reference to a secret that you keep stays as it is.
+- The password that the server stored. The server stores a new item for the new name, writes its reference into the character file, and deletes the old item. A reference to a secret that you keep stays as it is.
 - The layout entries. In each client layer file, the entry of `alpha/aria` in `[world-layouts]` gets the key `beta/bryn`. The entry replaces an older entry of `beta/bryn`. An entry of a game stays.
-- The history. The journal gives each stored event of the world under the new id.
+- The history. The journal gives each stored event of the world under the new name.
 
-If the game of the new id has no game file, the server copies the game file of the old game. It also copies the directory `scripts/games/alpha` to `scripts/games/beta`. The command then prints the path of the new game file first. The old game file and its scripts stay.
+If the game of the new name has no game file, the server copies the game file of the old game. It also copies the directory `scripts/games/alpha` to `scripts/games/beta`. The command then prints the path of the new game file first. The old game file and its scripts stay.
 
-If the game of the new id has a game file, the server writes no game file and copies no script. The world must then get the same host, the same port and the same TLS value as before.
+If the game of the new name has a game file, the server writes no game file and copies no script. The world must then get the same host, the same port and the same TLS value as before.
 
-The renamed world enters the engine as an added world does, so a world with `autoconnect` connects. A world that you add later with the old id starts with no history.
+The renamed world enters the engine as an added world does, so a world with `autoconnect` connects. A world that you add later with the old name starts with no history.
 
 If nothing listens on the socket, the command starts a server, as `mu world add` does. A rename applies only its own world. A change of another file waits for `mu config reload`.
 
 ### What a rename refuses
 
-A refused rename changes nothing. The command names the id or the path on stderr and exits with status 1. The server refuses a rename in each of these cases:
+A refused rename changes nothing. The command names the world or the path on stderr and exits with status 1. The server refuses a rename in each of these cases:
 
 - The world is connecting or connected, or it waits to connect again. Disconnect it first.
-- The old id is no world of a character file, or it is a fake world.
-- The new id equals the old id, or a world has the new id.
+- The old name is no world of a character file, or it is a fake world.
+- The new name equals the old name, or a world has the new name.
 - A file or a directory is at a path that the rename writes, such as `characters/beta/bryn.toml` or `scripts/characters/beta/bryn`.
 - A path that the rename moves or copies is a symbolic link. These paths are the character file, its scripts directory, the game file and the scripts directory of the game.
-- The game of the new id gives another host, another port or another TLS value. The TLS value is `tls.enabled` and `tls.pin`.
+- The game of the new name gives another host, another port or another TLS value. The TLS value is `tls.enabled` and `tls.pin`.
 - A client layer file does not read as TOML.
-- The journal holds the history of an earlier world with the new id. That history stays with the earlier world.
+- The journal holds the history of an earlier world with the new name. That history stays with the earlier world.
 - The server must move an item of a password, and it has no store for passwords or cannot read the password.
 - The secret is a 1Password reference, and the server cannot ask 1Password whether it made the item. The server asks with `op item get`.
 - The server waits for a restore of the journal.
@@ -866,14 +866,14 @@ The rename runs its steps in this order:
 3. It writes the new character file.
 4. It moves the scripts of the character.
 5. It writes the layout entries.
-6. It gives the journal the new id.
+6. It gives the journal the new name.
 7. It deletes the old character file, applies the new world, and deletes the old item of the password.
 
 If one of the steps 1 to 6 fails, the server undoes each step before it. The error names the step that failed. If an undo also fails, the error names each path and each reference that the server left.
 
 After step 6, the rename stays. If a part of step 7 fails, the command prints the line of the rename, writes a notice to stderr and exits with status 1. The notice names what the server left: the old character file or the old item. Delete it by hand. If the old character file stays, `mu config reload` adds the old world again.
 
-A crash of the server or of the machine runs no undo. This table gives the repair, where `<old>` and `<new>` are the two ids:
+A crash of the server or of the machine runs no undo. This table gives the repair, where `<old>` and `<new>` are the two names:
 
 | The server stopped after | What you find | Repair |
 |---|---|---|
@@ -905,15 +905,15 @@ The server adds each world as `mu world add` does, and stores each password in [
 
 The name of a server gives the game, and the name of a character gives the character. Each is in lowercase, and each run of characters that are not ASCII letters or digits is one `-`. So `Liberation MUSH` gives `liberation-mush`, and `J'onn` gives `j-onn`.
 
-Two names can give the same id part, for example `Aria` and `aria`, or `Ben Reilly` and `ben-reilly`. The first in the order of the file keeps the part, and the next get `-2`, `-3` and so on. This applies to the games of the whole file and to the characters of one server. If you change the order in BeipMU, a character can get another id on a later import.
+Two names can give the same part of a world name, for example `Aria` and `aria`, or `Ben Reilly` and `ben-reilly`. The first in the order of the file keeps the part, and the next get `-2`, `-3` and so on. This applies to the games of the whole file and to the characters of one server. If you change the order in BeipMU, a character can get another name on a later import.
 
-To import only some worlds, give `--include` and `--exclude`. Each takes a regex that matches the world id as the command prints it, such as `alpha-mush/aria`. The regex has the syntax of the [line rules](#line-rules), matches anywhere in the id, and does not look at case. Use `^` and `$` to anchor it. You can give each flag more than once. With no `--include`, the import takes every world. If `--include` and `--exclude` both match a world, `--exclude` wins. For example, BeipMU names a new character `Unnamed`, and this command leaves out each such character:
+To import only some worlds, give `--include` and `--exclude`. Each takes a regex that matches the world name as the command prints it, such as `alpha-mush/aria`. The regex has the syntax of the [line rules](#line-rules), matches anywhere in the name, and does not look at case. Use `^` and `$` to anchor it. You can give each flag more than once. With no `--include`, the import takes every world. If `--include` and `--exclude` both match a world, `--exclude` wins. For example, BeipMU names a new character `Unnamed`, and this command leaves out each such character:
 
 ```bash
 mu world import beipmu Config.txt --exclude '/unnamed$'
 ```
 
-The command prints how many worlds the filter left out, and names each pattern that matches no world. A world that the filter leaves out gets no line of output. The filter changes no id. If the match of a pattern fails, for example because it takes too long, the command says so. The failure counts as no match for `--include` and as a match for `--exclude`. The notes about a server and the counts of triggers and other entries are about the whole file. So they also include the worlds that the filter leaves out.
+The command prints how many worlds the filter left out, and names each pattern that matches no world. A world that the filter leaves out gets no line of output. The filter changes no name. If the match of a pattern fails, for example because it takes too long, the command says so. The failure counts as no match for `--include` and as a match for `--exclude`. The notes about a server and the counts of triggers and other entries are about the whole file. So they also include the worlds that the filter leaves out.
 
 The import takes these settings:
 
@@ -946,13 +946,13 @@ The command applies the client layers and the worlds. It prints one line on stdo
 
 | Line | What happened |
 |---|---|
-| `<id>: added` | The world is new. With `autoconnect = true`, it connects. Otherwise it waits for a client to ask it to connect |
-| `<id>: changed, applied` | No value waits. The world keeps its open session |
-| `<id>: changed, applied, port applies at the next connect` | The open session takes the other new values now. The named values wait for the next connect, which you ask for or which the reconnect makes. Only `host`, `port`, `tls` and `login` can wait |
-| `<id>: changed, port applies at the next connect` | Only values that wait changed |
-| `<id>: scripts changed, applied` | The scripts of the world changed, and each one loaded. The open session runs them from its next line on |
-| `<id>: removed` | The character file is gone, and the world left the list. A connect or a wait of it stopped |
-| `<id>: removed, stays until it disconnects` | The character file is gone, and the world is connected. It does not reconnect, and it leaves the list when it disconnects |
+| `<world>: added` | The world is new. With `autoconnect = true`, it connects. Otherwise it waits for a client to ask it to connect |
+| `<world>: changed, applied` | No value waits. The world keeps its open session |
+| `<world>: changed, applied, port applies at the next connect` | The open session takes the other new values now. The named values wait for the next connect, which you ask for or which the reconnect makes. Only `host`, `port`, `tls` and `login` can wait |
+| `<world>: changed, port applies at the next connect` | Only values that wait changed |
+| `<world>: scripts changed, applied` | The scripts of the world changed, and each one loaded. The open session runs them from its next line on |
+| `<world>: removed` | The character file is gone, and the world left the list. A connect or a wait of it stopped |
+| `<world>: removed, stays until it disconnects` | The character file is gone, and the world is connected. It does not reconnect, and it leaves the list when it disconnects |
 
 A world with the same values and the same scripts gets no line. A value that moves to another file of the same world is no change.
 
@@ -972,7 +972,7 @@ A reload never closes a session. It connects a disconnected world only when a ne
 
 If a file of a world is bad, the world keeps its last good values. The server adds no new world that takes values from that file. The other worlds apply. A bad `global.toml` holds back each world. A file or a directory that the server cannot read removes no world. The command writes one line to stderr for each bad file and exits with status 1. Each client shows a notice for each bad world file, until a reload finds the file good. If a world that the reload connects refuses the connect, for example because its secret is missing, the command writes a line to stderr that names the world. That line does not change the exit status.
 
-A reload does not change a fake world. If a new world has the id of a fake world, the server ignores it, and the command says so.
+A reload does not change a fake world. If a new world has the name of a fake world, the server ignores it, and the command says so.
 
 A save of a layout does not apply a change of a world. Only `mu config reload`, `mu world add`, `mu world remove` and `mu world rename` do, and the last three apply only their own world.
 

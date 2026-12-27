@@ -105,7 +105,7 @@ impl Step {
             Self::Character => "writes the character file",
             Self::Scripts => "moves the scripts",
             Self::Layers => "writes the layout keys",
-            Self::Journal => "gives the journal the new id",
+            Self::Journal => "gives the journal the new name",
         }
     }
 }
@@ -267,15 +267,15 @@ impl Rename<'_> {
         }
         if self.store.fake_worlds.contains(old) {
             return Err(WriteError::Refused(format!(
-                "{old}: a fake world has this id, so the server does not rename it"
+                "{old}: a fake world has this name, so the server does not rename it"
             )));
         }
         let world = applied.get(old).cloned().ok_or_else(|| {
-            WriteError::Refused(format!("{old}: no configured world has this id"))
+            WriteError::Refused(format!("{old}: no configured world has this name"))
         })?;
         if new == old {
             return Err(WriteError::Refused(format!(
-                "{new}: the world has this id already"
+                "{new}: the world has this name already"
             )));
         }
         let taken = self.portal.state(new).is_ok()
@@ -306,8 +306,8 @@ impl Rename<'_> {
         blocking(move || match journal.read_world(&new, Seq(1), 1) {
             Ok(events) if events.is_empty() => Ok(()),
             Ok(_) => Err(WriteError::Refused(format!(
-                "{new}: the journal holds the history of an earlier world with this id, so no \
-                 world can take the id"
+                "{new}: the journal holds the history of an earlier world with this name, so \
+                 no world can take the name"
             ))),
             Err(error) => Err(WriteError::Failed(format!(
                 "the journal could not read the events of {new}: {error}"

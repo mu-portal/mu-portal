@@ -62,8 +62,8 @@ pub struct ServerArgs {
     #[arg(long)]
     wait_for_restore: bool,
 
-    /// A fake world for tests: `<id>=env:<NAME>`. The flag can repeat.
-    #[arg(long = "fake-world", hide = true, value_name = "ID=env:NAME", value_parser = parse_fake_world)]
+    /// A fake world for tests: `<world>=env:<NAME>`. The flag can repeat.
+    #[arg(long = "fake-world", hide = true, value_name = "WORLD=env:NAME", value_parser = parse_fake_world)]
     fake_worlds: Vec<FakeWorld>,
 
     /// Load the start, then exit: the check of a restart.
@@ -99,7 +99,7 @@ pub struct FakeWorld {
 pub fn parse_fake_world(value: &str) -> Result<FakeWorld, String> {
     let (id, secret) = value
         .split_once('=')
-        .ok_or_else(|| format!("{value:?} has no `=`: write <id>=env:<NAME>"))?;
+        .ok_or_else(|| format!("{value:?} has no `=`: write <world>=env:<NAME>"))?;
     Ok(FakeWorld {
         id: id.parse().map_err(|error| format!("{error}"))?,
         secret: secret.parse().map_err(|error| format!("{error}"))?,

@@ -75,7 +75,7 @@ The API has these calls for the configuration:
 | `UseLayout` | Sets the layout of a device, or the layout of one world or one game on that device |
 | `AddWorld` | Checks a new world, writes its game file and its character file, and applies that world alone |
 | `RemoveWorld` | Deletes the character file of a world and the scripts of its character, and takes that world out of the engine |
-| `RenameWorld` | Gives a disconnected world a new id. The world keeps its files, its scripts, its stored password, its layout entries and its history |
+| `RenameWorld` | Gives a disconnected world a new name. The world keeps its files, its scripts, its stored password, its layout entries and its history |
 | `MigrateConfig` | Moves each configuration file in an old form to the current form, and keeps a copy of the file before each step. Then it reloads as `ReloadConfig` does. With `restore`, it puts back each migrated file from its copies |
 
 The revision is a hash of the layer files of one client and of the notices of the bad world files. Only a change to a layer of that client or to those notices changes it. So the revision of a client with good files stays the same across a restart of the server. The store hash is a hash of every file under `clients/`, except the copies that a migration keeps, and of the same notices. Each client compares the store hash with the hash of its configuration. If the two differ, the client calls `GetClientConfig`.
@@ -84,7 +84,7 @@ The revision is a hash of the layer files of one client and of the notices of th
 
 Before the screen opens, `mu client` lists the worlds, opens `WatchConfig`, waits for the first store hash and calls `GetClientConfig`. The three steps share one wait, the `connect_wait` option of the server URL. The client builds its keymaps, its echo setting, its layouts, its tab label and its statusline from the reply. It also takes its rules for a seen line from there, and shows a notice for each bad layer.
 
-`ListWorlds` gives each world with its state, its line break, its name commands and its quote values. The quote values are the prefix, the escape table, the size limit, the wait, the header and the footer of the [table `quote`](/guides/configuration/#quotes-of-the-log). The call does not give the exclude patterns of that table, because only the server reads them.
+`ListWorlds` gives each world with its name, such as `alpha/aria`, its state, its line break, its name commands and its quote values. A client names a world by that name in each other call. The quote values are the prefix, the escape table, the size limit, the wait, the header and the footer of the [table `quote`](/guides/configuration/#quotes-of-the-log). The call does not give the exclude patterns of that table, because only the server reads them.
 
 <LikeC4View viewId="clientStart" />
 

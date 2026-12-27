@@ -31,7 +31,7 @@ impl fmt::Display for BadWorldId {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(
             f,
-            "{:?} is not a world id of the form <game>/<character>: each part {PART_RULE}",
+            "{:?} is not a world name of the form <game>/<character>: each part {PART_RULE}",
             self.text
         )
     }
@@ -164,7 +164,7 @@ impl fmt::Display for BadWorldKey {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(
             f,
-            "{:?} is not a world id of the form <game>/<character>, and not the name of a game: each part {PART_RULE}",
+            "{:?} is not a world name of the form <game>/<character>, and not the name of a game: each part {PART_RULE}",
             self.text
         )
     }
@@ -232,7 +232,7 @@ impl WorldPattern {
         }
         if !glob.contains(['*', '?']) && glob.parse::<WorldId>().is_err() {
             return Err(
-                "a world pattern with no * and no ? is a world id of the form <game>/<character>",
+                "a world pattern with no * and no ? is a world name of the form <game>/<character>",
             );
         }
         Ok(Self {

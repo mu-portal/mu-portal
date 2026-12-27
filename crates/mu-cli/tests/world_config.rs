@@ -1822,11 +1822,23 @@ fn a_global_disable_that_no_built_in_type_holds() {
 }
 
 #[test]
+fn a_world_that_the_configuration_does_not_hold() {
+    fails_naming(
+        &Config::base().show("alpha/zed"),
+        &["alpha/zed: no configured world has this name"],
+    );
+}
+
+#[test]
 fn a_global_disable_of_the_other_kind() {
     let config = global_on("disable.rules = [\"mux-whisper\"]\n", "evennia", "");
     fails_naming(
         &config.list(),
-        &["global.toml", "disable.rules", "mux-whisper"],
+        &[
+            "global.toml",
+            "disable.rules",
+            "no built-in type has an entry of this kind with the name mux-whisper",
+        ],
     );
 }
 

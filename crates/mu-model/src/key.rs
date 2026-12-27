@@ -226,7 +226,7 @@ impl ArgKind {
         match self {
             Self::World => "world",
             Self::Text => "text",
-            Self::Block => "block id",
+            Self::Block => "block name",
             Self::Layout => "layout name",
         }
     }

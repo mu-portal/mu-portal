@@ -301,7 +301,7 @@ fn a_fake_id_that_is_configured_stops_the_open() {
         .expect("the clash stops the open");
     assert_eq!(
         error.to_string(),
-        "alpha/aria: the id is both a fake world and a configured world"
+        "alpha/aria: the name is both a fake world and a configured world"
     );
 }
 
@@ -327,9 +327,9 @@ fn a_fake_world_needs_its_declared_id() {
     assert_eq!(
         results,
         [
-            Some("beta/cato: the fake world was not given to the builder as a fake id".to_owned()),
+            Some("beta/cato: the fake world was not given to the builder as the name of a fake world".to_owned()),
             None,
-            Some("beta/bryn: the host already has a fake world with this id".to_owned()),
+            Some("beta/bryn: the host already has a fake world with this name".to_owned()),
         ]
     );
 }

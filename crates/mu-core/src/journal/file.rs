@@ -1317,7 +1317,7 @@ fn read_worlds(conn: &Connection, path: &Path) -> Result<HashMap<WorldId, Ulid>,
         let key = ulid_of(&key).map_err(|reason| bad(format!("the key of {name}: {reason}")))?;
         let world: WorldId = name
             .parse()
-            .map_err(|error| bad(format!("the id {name:?}: {error}")))?;
+            .map_err(|error| bad(format!("the name {name:?}: {error}")))?;
         worlds.insert(world, key);
     }
     Ok(worlds)

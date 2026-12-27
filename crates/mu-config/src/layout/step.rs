@@ -49,16 +49,16 @@ impl BlockId {
         let id = id.to_ascii_lowercase();
         let mut bytes = id.bytes();
         if !bytes.next().is_some_and(|first| first.is_ascii_lowercase()) {
-            return Err("an id starts with a letter from a to z");
+            return Err("a name starts with a letter from a to z");
         }
         if !bytes.all(is_id_byte) {
-            return Err(concat!("an id holds only ", id_chars!()));
+            return Err(concat!("a name holds only ", id_chars!()));
         }
         if id.len() > ID_MAX {
-            return Err(concat!("an id has at most ", id_max!(), " characters"));
+            return Err(concat!("a name has at most ", id_max!(), " characters"));
         }
         if WORDS.contains(&id.as_str()) {
-            return Err("an id is not a word of the sentences");
+            return Err("a name is not a word of the sentences");
         }
         Ok(Self(id))
     }

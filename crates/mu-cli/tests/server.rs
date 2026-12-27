@@ -298,7 +298,7 @@ fn a_fake_id_that_is_configured_reads_no_secret() {
     assert_eq!(
         (
             output.status.code(),
-            err.contains("alpha/aria: the id is both a fake world and a configured world"),
+            err.contains("alpha/aria: the name is both a fake world and a configured world"),
             err.contains("MU_CLASH_SECRET"),
         ),
         (Some(1), true, false),

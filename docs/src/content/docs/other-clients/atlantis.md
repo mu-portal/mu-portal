@@ -15,7 +15,7 @@ Each statement about Atlantis links to its source: [the site of Atlantis](https:
 | You have | In Atlantis | In `mu` |
 |---|---|---|
 | A view of its own for pages or for a channel | [Spawns](https://www.riverdark.net/atlantis/history.php) | Streams and outputs. A line rule puts a line into a stream, and an output shows one or more streams. Read [An output for each channel](/guides/layouts/#an-output-for-each-channel) |
-| One entry for each character on each game | [A name such as `Jeanne@Firan`](https://www.riverdark.net/atlantis/downloads/userguide.pdf) | An id such as `alpha/aria`: the game, a `/` and the character |
+| One entry for each character on each game | [A name such as `Jeanne@Firan`](https://www.riverdark.net/atlantis/downloads/userguide.pdf) | A name such as `alpha/aria`: the game, a `/` and the character |
 | Tabs | [A tabbed display](https://www.riverdark.net/atlantis/history.php) | The world tab row lists your worlds. A layout can also show [tabs of a group](/guides/layouts/#tabs-of-a-group) |
 | An encrypted connection, also to a game with a certificate that signs itself | [SSL, with support for self-signed certificates](https://www.riverdark.net/atlantis/history.php) | TLS. For a certificate that signs itself, the first connect fails and shows a fingerprint. You compare it and write it as a pin, and again after each renewal. Read [TLS and the pin](/guides/configuration/#tls-and-the-pin) |
 

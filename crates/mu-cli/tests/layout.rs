@@ -271,7 +271,16 @@ async fn an_id_twice() {
             "output as main above editor",
             "output as main at right",
         ],
-        &["line 3", "main"],
+        &["line 3", "main", "give this block its own name"],
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn a_block_name_that_starts_with_a_digit() {
+    bad_layout(
+        &["output", "editor below main", "output as 9x right of main"],
+        &["line 3", "a name starts with a letter from a to z"],
     )
     .await;
 }

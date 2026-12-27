@@ -49,11 +49,11 @@ struct BeipmuArgs {
     /// The type that each new game extends: a built-in type or a file of `types/`
     #[arg(long = "type", value_name = "TYPE", default_value = "tinymux", value_parser = clap::builder::NonEmptyStringValueParser::new())]
     kind: String,
-    /// Import only the worlds whose id, such as `alpha-mush/aria`, matches this regex, with no
+    /// Import only the worlds whose name, such as `alpha-mush/aria`, matches this regex, with no
     /// regard to case. More than one can be given: a world is taken when any of them matches
     #[arg(long, value_name = "REGEX")]
     include: Vec<String>,
-    /// Import no world whose id matches this regex, with no regard to case. It wins over
+    /// Import no world whose name matches this regex, with no regard to case. It wins over
     /// `--include`. More than one can be given: a world is left out when any of them matches
     #[arg(long, value_name = "REGEX")]
     exclude: Vec<String>,

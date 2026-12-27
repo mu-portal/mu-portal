@@ -251,7 +251,7 @@ impl State {
         let Some((id, size)) = text.split_once(' ') else {
             self.notice(
                 Level::Warning,
-                "/block-size needs the id of a block and a size",
+                "/block-size needs the name of a block and a size",
             );
             return;
         };
@@ -271,7 +271,7 @@ impl State {
         let Some((id, name)) = text.trim().split_once(' ') else {
             self.notice(
                 Level::Warning,
-                "/block-rename needs the id of a block and a new name",
+                "/block-rename needs the name of a block and a new name",
             );
             return;
         };
@@ -338,7 +338,7 @@ impl State {
             if !layout.holds(BlockKind::Output, &id) && !layout.outputs().contains_key(&id) {
                 self.notice(
                     Level::Warning,
-                    &format!("{id}: no output of the layout has this id"),
+                    &format!("{id}: no output of the layout has this name"),
                 );
                 return;
             }
@@ -443,7 +443,7 @@ impl State {
         let Ok(key) = world.parse::<WorldKey>() else {
             self.notice(
                 Level::Warning,
-                &format!("{world} is no world id, so the layout of no world changes"),
+                &format!("{world} is no world name, so the layout of no world changes"),
             );
             return;
         };

@@ -24,7 +24,7 @@ No item is **BREAKING**. No command, no verb, no flag, no key of a file and no f
 - The id of a device and `mu device rename`: #906. The glossary entry "device" stays as it is until then.
 - The id of a block: #907.
 - The id and the name of a surface: #751.
-- The titles of 56 scenarios that say "id" for a name. OpenSpec cannot rename a scenario in a delta, so the titles stay. `design.md`, D4, holds the list and the choice for later.
+- The titles of 56 scenarios that say "id" for a name. OpenSpec cannot rename a scenario in a delta, so the titles stay. `design.md`, D4, holds the list.
 - Stored data. This change edits no format, so it ships no migration.
 
 ## Choices that the owner notices

@@ -4,7 +4,7 @@
 
 See `proposal.md` for the reason. `explore.md` holds the facts, the choices and the tests behind this design.
 
-The planning base is the commit `a147db92` of `main`. It holds the archive of `change-divider-rows`, so each delta of this change starts from the specs of that commit.
+The planning base is the commit `a147db92` of `main`. It holds the archive of `change-divider-rows`, so each delta of this change starts from the specs of that commit. Task 1.1 compared the specs with `main` at the commit `0243f535`, and found no difference.
 
 Three facts shape the approach:
 
@@ -83,7 +83,9 @@ Three requirements have such a title and no other "id", so they get no delta: "E
 
 A test has the name of its scenario. A test name is an identifier, so the tests of these scenarios keep their names until #904.
 
-Alternative: REMOVED and ADDED in place of MODIFIED. OpenSpec then lets the scenario get a new title, but each of the 37 requirements with such a title becomes a removal that the proposal must mark as breaking, and none of them breaks anything.
+Alternative: REMOVED and ADDED in place of MODIFIED. OpenSpec refuses a change that removes a requirement and adds it again under the same title. So each of the 37 requirements with such a title would need a new title too, and would be a removal that the proposal must mark as breaking. None of them breaks anything.
+
+Alternative: a direct edit of the titles in `openspec/specs/`. The owner refused it, because a spec changes only through a change.
 
 ### D5: Each text of mu that says "id" for a name gets new words
 
@@ -215,7 +217,7 @@ None. The change ships as one pull request. A revert of the pull request restore
 
 ## Open Questions
 
-- The 56 scenario titles of D4. One way is a direct edit of the titles in `openspec/specs/` in the pull request of the archive, after OpenSpec has written the specs. The other way is to wait until OpenSpec can rename a scenario, and to report the gap to its project. The owner chooses. Neither way changes a spec text, a task or the approach of this change.
+None. The owner decided on 2026-12-26 that a scenario gets a new title only through an OpenSpec change. OpenSpec has no way to do that, so the 56 titles of D4 stay. The project of OpenSpec holds this gap as its issue 1697 (Fission-AI/OpenSpec), and its pull request 1843 proposes a way for a MODIFIED block to declare a renamed scenario. No new report is needed. When a release of OpenSpec holds that way, a later change gives the 56 titles their new word.
 
 ## Requirement map
 
@@ -354,7 +356,9 @@ None. The change ships as one pull request. A revert of the pull request restore
 ## Invariants
 
 - I1: No entry of the command registry holds the word `id` in its help text or in the word of its argument. Enforced: `crates/mu-tui/src/registry.rs`. Test: `the_help_texts_of_the_registry` in `crates/mu-tui/tests/keymap.rs`.
-- I3: The help of no verb under `mu world` and `mu layout` holds the word `id`, in any case of its letters. Enforced: `crates/mu-cli/src/world.rs`. Test: `the_help_of_the_world_and_layout_verbs` in `crates/mu-cli/tests/cli.rs`.
+- I3: The help of no verb under `mu world` holds the word `id`, in any case of its letters. Enforced: `crates/mu-cli/src/world.rs`. Test: `the_help_of_the_world_and_layout_verbs` in `crates/mu-cli/tests/cli.rs`.
+- I4: The help of no verb under `mu layout` holds the word `id`, in any case of its letters. Enforced: `crates/mu-cli/src/layout_verb.rs`. Test: `the_help_of_the_world_and_layout_verbs` in `crates/mu-cli/tests/cli.rs`.
+- I5: The help of no verb under `mu world import` holds the word `id`, in any case of its letters. Enforced: `crates/mu-cli/src/world_import.rs`. Test: `the_help_of_the_world_and_layout_verbs` in `crates/mu-cli/tests/cli.rs`.
 - I2: The change edits no wire format and no format of stored data. Enforced: `crates/mu-proto/proto/mu/v1/portal.proto`. Test: none: the change edits no such file, and the review reads the list of the changed files.
 
 ## Not covered

@@ -192,7 +192,7 @@ impl Layout {
         self.steps
             .iter()
             .position(|step| &step.id == id)
-            .ok_or_else(|| LayoutError::whole(id.as_str(), "no block of the layout has this id"))
+            .ok_or_else(|| LayoutError::whole(id.as_str(), "no block of the layout has this name"))
     }
 
     /// The index of `line` in the lines of the plan. `line` is a number from 1 to the count of
@@ -290,7 +290,7 @@ impl Layout {
         if self.index_of(new).is_ok() {
             return Err(LayoutError::whole(
                 new.as_str(),
-                "another block of the layout has this id",
+                "another block of the layout has this name",
             ));
         }
         let mut outputs = self.outputs.clone();

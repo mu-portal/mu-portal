@@ -77,7 +77,7 @@
         "origin_journal": { "$ref": "#/$defs/ulid" },
         "origin_seq": { "$ref": "#/$defs/seq" },
         "world": {
-          "description": "The world id: the game and the character.",
+          "description": "The name of the world: the game and the character.",
           "type": "string",
           "pattern": "^[^/]+/[^/]+$"
         },

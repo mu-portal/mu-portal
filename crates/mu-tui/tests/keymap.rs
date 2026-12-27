@@ -195,6 +195,26 @@ fn is_kebab(name: &str) -> bool {
 }
 
 #[test]
+fn the_help_texts_of_the_registry() {
+    let says_id = |text: &str| {
+        text.split(|c: char| !c.is_alphanumeric())
+            .any(|word| word.eq_ignore_ascii_case("id") || word.eq_ignore_ascii_case("ids"))
+    };
+    let bad: Vec<&str> = ENTRIES
+        .iter()
+        .filter(|entry| {
+            says_id(entry.description)
+                || entry
+                    .arg
+                    .as_ref()
+                    .is_some_and(|arg| says_id(arg.kind.word()))
+        })
+        .map(|entry| entry.name)
+        .collect();
+    assert_eq!(bad, Vec::<&str>::new());
+}
+
+#[test]
 fn entry_names_are_unique_and_kebab() {
     let mut names: Vec<&str> = ENTRIES.iter().map(|entry| entry.name).collect();
     let bad: Vec<&str> = names

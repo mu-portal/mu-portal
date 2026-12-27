@@ -442,7 +442,7 @@ fn check_global_disable(global: &Layer, built_in: &[Layer]) -> Result<(), Config
         ConfigError::field(
             &global.origin,
             field,
-            format!("no built-in type has an entry of this kind with the id {id}"),
+            format!("no built-in type has an entry of this kind with the name {id}"),
         )
     };
     for id in &disable.rules {

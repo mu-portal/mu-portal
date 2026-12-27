@@ -312,6 +312,20 @@ fn block_rename_of_a_hidden_block_changes_nothing() {
 }
 
 #[test]
+fn a_block_rename_with_no_new_name() {
+    let rig = Rig::new();
+    rig.take();
+    assert!(!saves(&rig, "/block-rename main"));
+    let warnings = rig.notices(ARIA, Level::Warning);
+    assert!(
+        warnings.last().is_some_and(
+            |text| text.contains("/block-rename needs the name of a block and a new name")
+        ),
+        "{warnings:?}"
+    );
+}
+
+#[test]
 fn a_bad_or_taken_name_renames_nothing() {
     let rig = renaming(MAIN_2, &[]);
     let lines = rig.layout().lines();

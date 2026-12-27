@@ -236,7 +236,7 @@ pub(super) fn read(
         if seen.contains(&id) {
             return Err(LayoutError::whole(
                 id.as_str(),
-                "outputs: two tables have this id",
+                "outputs: two tables have this name",
             ));
         }
         seen.push(id.clone());
