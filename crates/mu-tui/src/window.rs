@@ -10,10 +10,11 @@ use std::sync::Arc;
 use jiff::tz::TimeZone;
 use mu_config::TimeDividers;
 use mu_config::theme::{Part, Theme};
+use mu_model::links::{self, links_in};
 use mu_model::{Level, Line, LineKind, Page, Sender, clean};
 use ratatui::style::{Modifier, Style};
 
-use crate::theme::{spans_of, style};
+use crate::theme::{patch, spans_of, style};
 use crate::time_divider::TimeDivider;
 
 /// The most lines that a window holds.
@@ -70,6 +71,8 @@ pub(crate) struct Shown {
     pub(crate) text: String,
     /// Pairs of a byte offset in `text` and the style that starts there, in order.
     pub(crate) spans: Vec<(usize, Style)>,
+    /// The links of `text`, in order.
+    pub(crate) urls: Vec<links::Link>,
     /// The picture of an image line.
     pub(crate) link: Option<Link>,
     /// What the status column shows on each row of the line.
@@ -124,6 +127,11 @@ impl Look {
         style(self.theme.style(part), self.truecolor)
     }
 
+    /// The fields that the part `link` adds under the style of a line.
+    pub(crate) fn link(&self) -> Style {
+        patch(self.theme.style(Part::Link), self.truecolor)
+    }
+
     fn line(&self, line: Line) -> Shown {
         let of_part = |part: Part| vec![(0, self.part(part))];
         let added = match line.kind {
@@ -158,6 +166,7 @@ impl Look {
             }
         };
         let shown = Shown {
+            urls: links_in(&text),
             text,
             spans,
             link: image,
@@ -195,6 +204,7 @@ fn prefixed(owner: &str, shown: Shown) -> Shown {
     let Shown {
         text,
         spans,
+        mut urls,
         link,
         status,
         divider,
@@ -206,9 +216,13 @@ fn prefixed(owner: &str, shown: Shown) -> Shown {
         moved.push((start, Style::default()));
     }
     moved.extend(spans.iter().map(|(offset, style)| (offset + start, *style)));
+    for url in &mut urls {
+        url.range = url.range.start + start..url.range.end + start;
+    }
     Shown {
         text: prefix + &text,
         spans: moved,
+        urls,
         link: link.map(|link| Link {
             start: link.start + start,
             ..link

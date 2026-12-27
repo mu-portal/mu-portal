@@ -130,15 +130,18 @@ fn arrange_values() -> Vec<(Part, Style)> {
     ]
 }
 
-#[test]
-fn the_built_in_values() {
-    let rgb = |red, green, blue| Some(Color::Rgb(red, green, blue));
-    let style = |fg, bold: bool, italic: bool| Style {
+fn style(fg: Option<Color>, bold: bool, italic: bool) -> Style {
+    Style {
         fg,
         bold: bold.then_some(true),
         italic: italic.then_some(true),
         ..Style::default()
-    };
+    }
+}
+
+#[test]
+fn the_built_in_values() {
+    let rgb = |red, green, blue| Some(Color::Rgb(red, green, blue));
     let led = |fg, bold: bool, leader: &str| Style {
         leader: Some(leader.to_owned()),
         ..style(fg, bold, false)
@@ -177,6 +180,13 @@ fn the_built_in_values() {
             style(rgb(0xe5, 0xc0, 0x7b), true, false),
         ),
         (Part::SourceBar, style(rgb(0xc6, 0x78, 0xdd), false, false)),
+        (
+            Part::Link,
+            Style {
+                underline: Some(true),
+                ..style(rgb(0x56, 0xb6, 0xc2), false, false)
+            },
+        ),
         (
             Part::TimeDivider,
             style(rgb(0x7f, 0x84, 0x8e), false, false),

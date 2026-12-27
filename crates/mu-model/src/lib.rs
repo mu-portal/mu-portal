@@ -14,6 +14,7 @@ pub mod history;
 mod input;
 mod key;
 mod layouts;
+pub mod links;
 mod load;
 mod matches;
 mod names;

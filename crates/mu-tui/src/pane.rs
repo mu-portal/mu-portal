@@ -6,11 +6,14 @@
 //! rows to the lines, so a mouse position turns into a line and a byte.
 
 use std::borrow::Cow;
+use std::hash::{BuildHasher as _, RandomState};
 use std::num::NonZeroU16;
-use std::sync::Arc;
+use std::ops::Range;
+use std::sync::{Arc, LazyLock};
 
 use mu_config::ansi::PLACEHOLDER;
 use mu_config::theme::Part;
+use mu_model::links::{Link, Target, links_in};
 use mu_model::{Line, NewLines, StyledText, clean_styled};
 use ratatui::buffer::{Buffer, CellDiffOption};
 use ratatui::layout::Rect;
@@ -20,6 +23,7 @@ use unicode_segmentation::UnicodeSegmentation;
 use unicode_width::UnicodeWidthStr;
 
 use crate::diacritics::DIACRITICS;
+use crate::links::{Targets, marked};
 use crate::pictures::Pictures;
 use crate::probe::Outcome;
 use crate::theme::spans_of;
@@ -184,6 +188,8 @@ pub struct PaneState {
     unfinished: Option<Shown>,
     caps: Arc<Caps>,
     drawn: Vec<DrawnRow>,
+    /// The links of the last render.
+    links: Targets,
     /// The text area at the last render, with no scroll bar column and no unfinished row.
     geometry: Option<Geometry>,
 }
@@ -365,6 +371,11 @@ impl PaneState {
                 Some((link.event, link.url.clone()))
             })
             .collect()
+    }
+
+    /// Takes the links of the last render. Each cell of a link has a mark with the id of the link.
+    pub fn take_links(&mut self) -> Targets {
+        std::mem::take(&mut self.links)
     }
 
     /// The rows of the last render whose line has a status, from top to bottom.
@@ -797,6 +808,7 @@ pub(crate) fn style_of(spans: &[(usize, Style)], byte: usize) -> Style {
 fn shown(text: &StyledText) -> Shown {
     let text = clean_styled(text);
     Shown {
+        urls: links_in(&text.text),
         text: text.text.clone(),
         spans: spans_of(&text.runs),
         link: None,
@@ -821,6 +833,70 @@ fn touches(selection: Option<(Position, Position)>, line: LineId) -> bool {
 /// The mark at the end of the scroll bar of a scrolled pane, after a line came that the pane did not
 /// show at its bottom.
 const UNSEEN: &str = "↓";
+
+/// The start of the id of each link of one line in one pane. The pane is the one whose text area
+/// starts at `at`, and the line is its number, or `u` for the unfinished line.
+fn link_prefix(at: (u16, u16), line: Option<LineId>) -> String {
+    let (x, y) = at;
+    match line {
+        Some(LineId(number)) => format!("{x}-{y}-{number}"),
+        None => format!("{x}-{y}-u"),
+    }
+}
+
+/// The links of one row: the bytes of each one in the text of the row, and its id.
+#[derive(Debug, Default)]
+struct RowLinks(Vec<(Range<usize>, String)>);
+
+impl RowLinks {
+    /// The links of `urls` that the bytes `row` of the line hold, with ids that start with
+    /// `prefix`. Each one goes into `links`.
+    fn new(urls: &[Link], row: Range<usize>, prefix: &str, links: &mut Targets) -> Self {
+        let urls = urls
+            .iter()
+            .filter(|url| url.range.start < row.end && row.start < url.range.end);
+        Self(
+            urls.map(|url| {
+                let id = link_id(prefix, url.range.start, &url.target);
+                links.insert(id.clone(), url.target.clone());
+                let bytes = url.range.start.saturating_sub(row.start)
+                    ..url.range.end.min(row.end) - row.start;
+                (bytes, id)
+            })
+            .collect(),
+        )
+    }
+
+    /// The id of the link at the byte `offset` of the row.
+    fn at(&self, offset: usize) -> Option<&str> {
+        self.0
+            .iter()
+            .find(|(bytes, _)| bytes.contains(&offset))
+            .map(|(_, id)| id.as_str())
+    }
+}
+
+/// The style `own` of a cell of a line on top of the style `link` of a link. A color of the terminal
+/// in `own` is no color of the line.
+fn over(link: Style, own: Style) -> Style {
+    let set = |color: Option<Color>| color.filter(|color| *color != Color::Reset);
+    link.patch(Style {
+        fg: set(own.fg),
+        bg: set(own.bg),
+        underline_color: set(own.underline_color),
+        ..own
+    })
+}
+
+/// The id of the link to `target` that starts at the byte `start` of the line of `prefix`.
+///
+/// The hash gives another id to another URL at the same place, such as in an unfinished line that
+/// grows. So each cell of that URL gets another mark, and the frame draws all of them. The key of
+/// the hash is random, so a game cannot choose two URLs with the same hash.
+fn link_id(prefix: &str, start: usize, target: &Target) -> String {
+    static KEY: LazyLock<RandomState> = LazyLock::new(RandomState::new);
+    format!("{prefix}-{start}-{:x}", KEY.hash_one(target))
+}
 
 /// Draws a [`PaneState`]: its rows from the anchor, or the newest rows at the bottom, a scroll
 /// bar in the last column when the rows do not fit, and the unfinished line on the last row. The
@@ -891,52 +967,71 @@ impl OutputPane {
         line: LineId,
         row: Row,
         at: (u16, u16),
+        prefix: &str,
         width: u16,
         buf: &mut Buffer,
     ) {
+        let link_style = state.window.look().link();
         let Some(shown) = state.window.line(line.0) else {
             return;
         };
         if let Some(image) = image_of(shown, &state.pictures, &state.caps) {
-            draw_placeholders(image, row.start, at, width, buf);
+            let links = RowLinks::new(&shown.urls, 0..shown.text.len(), prefix, &mut state.links);
+            let id = links.0.first().map(|(_, id)| id.as_str());
+            draw_placeholders(image, row.start, id, at, width, buf);
             return;
         }
         let profile = &state.caps.profile;
         if shown.link.is_some() {
             // The copy of an image line is its whole URL, so the whole row shows as selected.
             let reversed = touches(state.selection, line);
+            let text = text_of(shown, &state.pictures, usize::from(width), profile);
+            let links = RowLinks::new(&shown.urls, 0..shown.text.len(), prefix, &mut state.links);
+            // The reason of a failure comes before the URL, which ends the text.
+            let moved = text.len() - shown.text.len();
+            let link_at = |offset: usize| links.at(offset.checked_sub(moved)?);
             let style_at = |offset: usize| {
-                let style = style_of(&shown.spans, offset);
+                let own = style_of(&shown.spans, offset);
+                let style = link_at(offset).map_or(own, |_| over(link_style, own));
                 if reversed {
                     style.add_modifier(Modifier::REVERSED)
                 } else {
                     style
                 }
             };
-            let text = text_of(shown, &state.pictures, usize::from(width), profile);
-            draw_text(&text, style_at, at, width, profile, buf);
+            draw_linked(&text, style_at, link_at, at, width, profile, buf);
             return;
         }
         let Some(row_text) = shown.text.get(row.start..row.end) else {
             return;
         };
+        let links = RowLinks::new(&shown.urls, row.start..row.end, prefix, &mut state.links);
+        let link_at = |offset| links.at(offset);
         let style_at = |offset: usize| {
             let byte = row.start + offset;
-            let style = style_of(&shown.spans, byte);
+            let own = style_of(&shown.spans, byte);
+            let style = link_at(offset).map_or(own, |_| over(link_style, own));
             if selected(state.selection, Position { line, byte }) {
                 style.add_modifier(Modifier::REVERSED)
             } else {
                 style
             }
         };
-        draw_text(row_text, style_at, at, width, profile, buf);
+        draw_linked(row_text, style_at, link_at, at, width, profile, buf);
     }
 }
 
 /// Draws the row `row` of `image` from `at` as kitty placeholders, in at most `width` cells.
 /// Each cell holds the diacritic of its row and of its column, and its foreground color is the
-/// image id.
-fn draw_placeholders(image: Image, row: usize, at: (u16, u16), width: u16, buf: &mut Buffer) {
+/// image id. Each one is in the link `link`, if there is one.
+fn draw_placeholders(
+    image: Image,
+    row: usize,
+    link: Option<&str>,
+    at: (u16, u16),
+    width: u16,
+    buf: &mut Buffer,
+) {
     let (x, y) = at;
     let [_, red, green, blue] = image.id().to_be_bytes();
     let row_mark = DIACRITICS[row.min(DIACRITICS.len() - 1)];
@@ -949,9 +1044,14 @@ fn draw_placeholders(image: Image, row: usize, at: (u16, u16), width: u16, buf: 
         symbol.clear();
         symbol.extend([PLACEHOLDER, row_mark, *column_mark]);
         let cell_x = x + u16::try_from(column).unwrap_or(u16::MAX);
-        buf[(cell_x, y)]
-            .set_symbol(&symbol)
-            .set_style(Style::default().fg(Color::Rgb(red, green, blue)));
+        let cell = &mut buf[(cell_x, y)];
+        cell.set_style(Style::default().fg(Color::Rgb(red, green, blue)));
+        match link {
+            Some(id) => cell
+                .set_symbol(&marked(id, &symbol))
+                .set_diff_option(CellDiffOption::ForcedWidth(NonZeroU16::MIN)),
+            None => cell.set_symbol(&symbol),
+        };
     }
 }
 
@@ -969,6 +1069,21 @@ pub(crate) fn draw_text(
     profile: &Profile,
     buf: &mut Buffer,
 ) {
+    draw_linked(text, style_at, |_| None, at, width, profile, buf);
+}
+
+/// Draws `text` as [`draw_text`] does. `link_at` gives the id of the link at a byte offset of
+/// `text`. A cell of a link holds the mark of that id, and it always has a forced width, because
+/// the mark is not a part of the width of the symbol.
+fn draw_linked<'a>(
+    text: &str,
+    style_at: impl Fn(usize) -> Style,
+    link_at: impl Fn(usize) -> Option<&'a str>,
+    at: (u16, u16),
+    width: u16,
+    profile: &Profile,
+    buf: &mut Buffer,
+) {
     let (x, y) = at;
     let mut cells = 0;
     for (offset, grapheme) in text.grapheme_indices(true) {
@@ -980,18 +1095,22 @@ pub(crate) fn draw_text(
             break;
         }
         let control = grapheme.contains(char::is_control);
-        let (symbol, forced) = if control || profile.width(grapheme) > usize::from(width) {
-            ("\u{fffd}", None)
-        } else if Class::of(grapheme).risky() || grapheme_cells != grapheme.width() {
-            let forced = u16::try_from(grapheme_cells).ok().and_then(NonZeroU16::new);
-            (grapheme, forced)
+        let (symbol, own_width) = if control || profile.width(grapheme) > usize::from(width) {
+            ("\u{fffd}", false)
         } else {
-            (grapheme, None)
+            let differs = Class::of(grapheme).risky() || grapheme_cells != grapheme.width();
+            (grapheme, differs)
         };
         let cell_x = x + u16::try_from(cells).unwrap_or(u16::MAX);
         let cell = &mut buf[(cell_x, y)];
-        cell.set_symbol(symbol).set_style(style_at(offset));
-        if let Some(forced) = forced {
+        let link = link_at(offset);
+        match link {
+            Some(id) => cell.set_symbol(&marked(id, symbol)),
+            None => cell.set_symbol(symbol),
+        };
+        cell.set_style(style_at(offset));
+        let forced = u16::try_from(grapheme_cells).ok().and_then(NonZeroU16::new);
+        if let Some(forced) = forced.filter(|_| own_width || link.is_some()) {
             cell.set_diff_option(CellDiffOption::ForcedWidth(forced));
         }
         for extra in 1..grapheme_cells {
@@ -1006,6 +1125,7 @@ impl StatefulWidget for OutputPane {
 
     fn render(self, area: Rect, buf: &mut Buffer, state: &mut PaneState) {
         state.drawn.clear();
+        state.links.clear();
         let unfinished_row = u16::from(state.unfinished.is_some() && area.height > 0);
         let full = Geometry {
             x: area.x,
@@ -1042,7 +1162,8 @@ impl StatefulWidget for OutputPane {
                     Drawn::Divider
                 }
                 LineRow::Text(row) => {
-                    Self::draw_row(state, line, row, at, geometry.width, buf);
+                    let prefix = link_prefix((area.x, area.y), Some(line));
+                    Self::draw_row(state, line, row, at, &prefix, geometry.width, buf);
                     Drawn::Text { line, row }
                 }
             };
@@ -1050,9 +1171,19 @@ impl StatefulWidget for OutputPane {
         }
         if let Some(unfinished) = state.unfinished.as_ref().filter(|_| unfinished_row == 1) {
             let y = area.y + full.height;
-            draw_text(
-                &unfinished.text,
-                |offset| style_of(&unfinished.spans, offset),
+            let text = &unfinished.text;
+            let prefix = link_prefix((area.x, area.y), None);
+            let links = RowLinks::new(&unfinished.urls, 0..text.len(), &prefix, &mut state.links);
+            let link_at = |offset| links.at(offset);
+            let link_style = state.window.look().link();
+            let style_at = |offset| {
+                let own = style_of(&unfinished.spans, offset);
+                link_at(offset).map_or(own, |_| over(link_style, own))
+            };
+            draw_linked(
+                text,
+                style_at,
+                link_at,
                 (area.x, y),
                 area.width,
                 &state.caps.profile,

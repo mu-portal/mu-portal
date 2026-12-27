@@ -1,0 +1,3 @@
+kind: Added
+body: The terminal client marks each `http` and `https` URL in a line of an output as a link, and each picture as a link to its URL. The terminal opens the link, for example with Cmd and a click in Ghostty and Rex on macOS. The theme part `link` sets the style of a link.
+time: 2026-12-27T14:03:54.548696-05:00

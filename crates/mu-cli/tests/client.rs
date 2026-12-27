@@ -740,9 +740,10 @@ async fn mode_2026_at_exit() {
             .count()
     };
     // Each frame writes one begin and one end. The exit writes one more end, after the last
-    // begin and before the sequences that turn off mouse capture.
+    // begin and before the sequences that turn off mouse capture. The end of a link, which a
+    // failed frame can leave open, comes directly after it.
     let begin = last_at(&output, BEGIN_UPDATE);
-    let reset = last_at(&output, b"\x1b[?2026l\x1b[?1006l");
+    let reset = last_at(&output, b"\x1b[?2026l\x1b]8;;\x1b\\\x1b[?1006l");
     assert_eq!(
         (
             count(END_UPDATE),

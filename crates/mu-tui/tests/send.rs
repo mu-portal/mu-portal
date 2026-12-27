@@ -7,6 +7,7 @@ use std::time::Duration;
 use mu_client::Send;
 use mu_model::{Call, SearchFrom};
 use mu_proto::{Event, EventKind, QuoteValues, SearchLinesResponse, Source, World, WorldState};
+use mu_tui::links::Links;
 use mu_tui::screen::Restore;
 use mu_tui::{Msg, draw_frame, take, view};
 use ratatui::Terminal;
@@ -194,9 +195,9 @@ async fn no_frame_after_the_panic_hook() {
     let restore = Restore::default();
     Call::Send.scope(async { restore.note_panic() }).await;
     let mut model = start("laptop", mu_proto::GetClientConfigResponse::default(), 0);
-    let mut terminal = Terminal::new(Recorder::new(20, 4)).unwrap();
+    let mut terminal = Terminal::new(Links::new(Recorder::new(20, 4))).unwrap();
     let error = draw_frame(&mut terminal, &mut model, &restore).expect_err("no frame");
-    let backend = terminal.backend();
+    let backend = terminal.backend().inner();
     assert_eq!(
         (
             error.to_string(),
@@ -216,9 +217,9 @@ async fn no_frame_after_a_panic_outside_a_call() {
     let restore = Restore::default();
     restore.note_panic();
     let mut model = start("laptop", mu_proto::GetClientConfigResponse::default(), 0);
-    let mut terminal = Terminal::new(Recorder::new(20, 4)).unwrap();
+    let mut terminal = Terminal::new(Links::new(Recorder::new(20, 4))).unwrap();
     let error = draw_frame(&mut terminal, &mut model, &restore).expect_err("no frame");
-    let backend = terminal.backend();
+    let backend = terminal.backend().inner();
     assert_eq!(
         (
             error.to_string(),

@@ -9,6 +9,7 @@ use ratatui::style::Style;
 use crate::completion::{Anchor, Menu};
 use crate::entry_view::{DETAIL_ROWS, EntryView, Row};
 use crate::history_search::{self, Search};
+use crate::links::split;
 use crate::pane::page_step;
 use crate::search_view::SearchView;
 
@@ -486,7 +487,7 @@ pub fn lay_backdrop(buffer: &mut Buffer, style: Style) {
 /// foreground color and its underline color, because the first holds the id of its image and the
 /// second the id of its placement.
 pub fn add_style(cell: &mut Cell, style: Style) {
-    if cell.symbol().starts_with(PLACEHOLDER) {
+    if split(cell.symbol()).1.starts_with(PLACEHOLDER) {
         cell.set_style(Style {
             fg: None,
             underline_color: None,
