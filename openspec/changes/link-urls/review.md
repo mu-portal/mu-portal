@@ -1,9 +1,9 @@
 ---
 verdict: changes-requested
 phase: implementation
-reviewed_at: 2026-12-27T19:32:54+00:00
-head: 269b002d0879d9fd0e4b6647878f57bf3eadf40b
-round: 4
+reviewed_at: 2026-12-27T19:41:54+00:00
+head: 2615b67fbaee42c2641396a941d91b1fa744cb20
+round: 5
 next_id: 19
 lenses:
   spec-lint: not-applicable
@@ -15,12 +15,21 @@ lenses:
 ---
 # Review
 
+## Escalation
+
+Round 5 is retry 2 of 2, and these still fail:
+
+- R-16: the requirement 'A URL in a line is a link' is PARTIAL: The spec says: "Each row that holds a part of the URL SHALL have the link of the whole URL". For the line `12https://example.com#rules`, the link opens `https://example.com/` and `#rules` is in no link. For `'-https://example.com#a','https://example.org/b'`, the second URL opens example.com. All eight scenarios hold and have a test that proves them. The cause is in ver-1.
+- R-18: The second search for a fragment keeps one character in front of the URL, but linkify looks back over each digit, `+`, `-` and `.` there. For `'-https://example.com#a','https://example.org/b'` it loses the quote again: one link to example.com covers `https://example.com#a','https://example.org/b`. For `12https://example.com#rules` it sees `2https`, finds no URL, and the link opens `https://example.com/` with `#rules` in no link. With `/#` in place of `#`, linkify gives the right links for both lines.
+
+For each one, decide whether the spec, the code or the test is wrong. Change the delta spec, which starts a new pass, or fix the code or the test and run a pass with --full --reason.
+
 ## Findings
 
 | id | lens | severity | scope | claim | evidence | action | mark | judge | consequence |
 |---|---|---|---|---|---|---|---|---|---|
-| R-16 | verify | blocker | in-change | the requirement 'A URL in a line is a link' is PARTIAL: The spec says: "The cells around the URL SHALL have no link." For the line `'https://example.com#a','https://example.org/b'`, one link covers both URLs and the `','` between them, and the second URL opens example.com. The search for the end of the fragment does not know the opening quote. The earlier defect of `https://example.com#rules` is fixed, and all eight scenarios hold and have a test that proves them. See ver-1. | review > requirement — "A URL in a line is a link" | change the code or the test so that the requirement is met, or change the delta spec | regression |  | unmet-requirement |
-| R-18 | verify | blocker | in-change | The second search for a fragment loses the single quote in front of the URL, so it does not stop at the closing quote. For the line `'https://example.com#a','https://example.org/b'`, one link covers `https://example.com#a','https://example.org/b`. The second URL then opens example.com, and the cells `','` are in a link. With `https://example.com/#a` in the same line, linkify stops at the quote and gives two links. | crates/mu-model/src/links.rs:68 — ".links(&format!("{BEFORE}{word}"))" | Keep the quote in the second search: if the character in front of the URL is `'`, put it in front of `http://a/` and subtract its byte too. Add this line to the cases of a unit test, with two links as the expected value. |  | severity? should-fix 0.80 | wrong-behaviour |
+| R-16 | verify | blocker | in-change | the requirement 'A URL in a line is a link' is PARTIAL: The spec says: "Each row that holds a part of the URL SHALL have the link of the whole URL". For the line `12https://example.com#rules`, the link opens `https://example.com/` and `#rules` is in no link. For `'-https://example.com#a','https://example.org/b'`, the second URL opens example.com. All eight scenarios hold and have a test that proves them. The cause is in ver-1. | review > requirement — "A URL in a line is a link" | change the code or the test so that the requirement is met, or change the delta spec | regression |  | unmet-requirement |
+| R-18 | verify | blocker | in-change | The second search for a fragment keeps one character in front of the URL, but linkify looks back over each digit, `+`, `-` and `.` there. For `'-https://example.com#a','https://example.org/b'` it loses the quote again: one link to example.com covers `https://example.com#a','https://example.org/b`. For `12https://example.com#rules` it sees `2https`, finds no URL, and the link opens `https://example.com/` with `#rules` in no link. With `/#` in place of `#`, linkify gives the right links for both lines. | crates/mu-model/src/links.rs:67 — "let from = text[..found.start]" | In `end_with_fragment`, move `from` back over the whole run of ASCII digits, `+`, `-` and `.` directly in front of the URL, and then over one more character. Add the rows `("'-", "','https://example.org/b'")` and `("12", " please")` to `a_fragment_after_the_host_ends_as_after_a_path`. | regression | severity? should-fix 0.83 | wrong-behaviour |
 
 ## Repeats
 
@@ -38,6 +47,7 @@ None.
 | 2 | plan | check | 5361cacc3d31b197582f8758f5a7a6d2ad7f2935 | ad2770d1dad2e529af2aa311e15449e54b61072a23e99845576b770a330ee380 | 35c96b785623 | approve | 0 | 0 | 0 | 0 |  |
 | 3 | implementation | pass | 3d7f7f4e36f13bbd225d38a18e819783c97cc11f | e0fae90012a18b3ad387db2802d948536c4a13f44bb7622bae4983d234b9a8df | 35c96b785623 | changes-requested | 4 | 0 | 0 | 13 |  |
 | 4 | implementation | retry | 269b002d0879d9fd0e4b6647878f57bf3eadf40b | c666ff5943d4a659119dbe106a29661eba43c882f5f8ffcfe2348bddfd469972 | 35c96b785623 | changes-requested | 1 | 0 | 1 | 3 |  |
+| 5 | implementation | retry | 2615b67fbaee42c2641396a941d91b1fa744cb20 | 5465b32da2cccc17600842aed62a9f28d5261fb8ebc2527e77d0d6fef694292e | 35c96b785623 | changes-requested | 0 | 0 | 2 | 0 | escalated: the operator picks spec, code or test |
 
 ## Judge
 
@@ -49,7 +59,7 @@ judge: 2 questions, 0.000 USD
 |---|---|---|---|---|
 | Each part of the chrome has a style | MET | crates/mu-tui/src/window.rs:132 — "patch(self.theme.style(Part::Link), self.truecolor)"; crates/mu-tui/src/pane.rs:1013 — "let style = link_at(offset).map_or(own, \|_\| over(link_style, own));"; crates/mu-tui/src/view.rs:60 — "let style = model.part(Part::Rule);"; crates/mu-cli/tests/client.rs:4018 — "look.fg == ACCENT && look.bold"; crates/mu-cli/tests/client.rs:4068 — "rule.iter().all(\|(_, look)\| look.fg == rgb(92, 99, 112))"; crates/mu-cli/tests/client.rs:4092 — "looks.iter().all(\|look\| look.fg == rgb(168, 157, 141)),"; crates/mu-cli/tests/client.rs:4137 — "&& red.iter().all(\|look\| look.fg == vt100::Color::Idx(1))" |  | 3 |
 | A link has a style | MET | crates/mu-config/src/theme.rs:588 — "..style("#56b6c2", false, false)"; crates/mu-config/src/theme.rs:246 — "Self::NoticeInfo \| Self::NoticeWarning \| Self::NoticeError \| Self::System"; crates/mu-tui/src/pane.rs:886 — "link.patch(Style {"; crates/mu-tui/src/pane.rs:1048 — "cell.set_style(Style::default().fg(Color::Rgb(red, green, blue)));"; crates/mu-cli/tests/config_store.rs:1891 — ""theme.link.fg = \\"#56b6c2\\" # default","; crates/mu-cli/tests/config_store.rs:1900 — "bad_theme("[theme.link]\\nleader = \\"x\\"\\n", "theme.link.leader").await;"; crates/mu-tui/tests/links.rs:534 — "assert_eq!(style_of_the_link(&screen), (blue, Modifier::UNDERLINED));"; crates/mu-tui/tests/links.rs:546 — "assert_eq!(style_of_the_link(&screen), (Color::Red, attributes));"; crates/mu-tui/tests/links.rs:555 — "(Color::Green, Modifier::empty())"; crates/mu-tui/tests/links.rs:607 — "(Color::Rgb(0, 0, 7), Modifier::empty())" |  | 3 |
-| A URL in a line is a link | PARTIAL | crates/mu-model/src/links.rs:68 — ".links(&format!("{BEFORE}{word}"))"; crates/mu-tui/src/pane.rs:898 — "format!("{prefix}-{start}-{:x}", KEY.hash_one(target))"; crates/mu-tui/src/links.rs:125 — "Some(format!("\\x1b]8;id={id};{url}\\x1b\\\\"))"; crates/mu-tui/tests/links.rs:359 — "assert!(rows.iter().flatten().all(\|(_, target)\| target == url));"; crates/mu-tui/tests/links.rs:510 — "assert!(ids.len() == 2 && ids[0] != ids[1], "{ids:?}");" | The spec says: "The cells around the URL SHALL have no link." For the line `'https://example.com#a','https://example.org/b'`, one link covers both URLs and the `','` between them, and the second URL opens example.com. The search for the end of the fragment does not know the opening quote. The earlier defect of `https://example.com#rules` is fixed, and all eight scenarios hold and have a test that proves them. See ver-1. | 4 |
+| A URL in a line is a link | PARTIAL | crates/mu-model/src/links.rs:93 — "let end = end_with_fragment(&finder, start, link.start()..link.end());"; crates/mu-tui/src/pane.rs:898 — "format!("{prefix}-{start}-{:x}", KEY.hash_one(target))"; crates/mu-tui/src/links.rs:125 — "Some(format!("\\x1b]8;id={id};{url}\\x1b\\\\"))"; crates/mu-tui/tests/links.rs:359 — "assert!(rows.iter().flatten().all(\|(_, target)\| target == url));"; crates/mu-tui/tests/links.rs:387 — "assert_eq!(screen.urls(0), [pair(two, two)]);" | The spec says: "Each row that holds a part of the URL SHALL have the link of the whole URL". For the line `12https://example.com#rules`, the link opens `https://example.com/` and `#rules` is in no link. For `'-https://example.com#a','https://example.org/b'`, the second URL opens example.com. All eight scenarios hold and have a test that proves them. The cause is in ver-1. | 5 |
 | A link does not change its line | MET | crates/mu-tui/src/pane.rs:1005 — "let Some(row_text) = shown.text.get(row.start..row.end) else {"; crates/mu-tui/src/pane.rs:600 — "wrap(&shown.text, width, &self.caps.profile, &mut rows);"; crates/mu-tui/tests/links.rs:515 — "assert_eq!(pane.release().as_deref(), Some(line));" |  | 3 |
 | Only a safe URL is a link | MET | crates/mu-model/src/links.rs:29 — "let safe = matches!(url.scheme(), "http" \| "https")"; crates/mu-model/src/links.rs:91 — "if is_cut && !rest.contains(char::is_whitespace) {"; crates/mu-model/src/links.rs:94 — "if rest.starts_with(is_lost) {"; crates/mu-model/src/links.rs:208 — "assert_eq!(found(&text), [], "{text:?}");"; crates/mu-tui/tests/links.rs:435 — "assert_eq!(shown(80, 1, &[line]).urls(0), []);"; crates/mu-tui/tests/links.rs:442 — "assert_eq!(screen.urls(0), [pair(url, "https://example.com/caf%C3%A9")]);"; crates/mu-tui/tests/links.rs:451 — "assert_eq!(screen.urls(1), []);"; crates/mu-tui/tests/links.rs:458 — "assert_eq!(screen.urls(0), []);"; crates/mu-tui/tests/links.rs:516 — "assert_eq!(screen.all_urls(), []);"; crates/mu-tui/tests/links.rs:523 — "assert_eq!(screen.all_urls(), [pair(url, url)]);"; crates/mu-tui/tests/links.rs:531 — "assert_eq!((shown, screen.all_urls()), (true, vec![]));" |  | 4 |
 | A picture is a link to its URL | MET | crates/mu-tui/src/pane.rs:981 — "draw_placeholders(image, row.start, id, at, width, buf);"; crates/mu-tui/src/modal.rs:490 — "if split(cell.symbol()).1.starts_with(PLACEHOLDER) {"; crates/mu-tui/tests/links.rs:601 — "assert_eq!(screen.ids(0), screen.ids(1));"; crates/mu-tui/tests/links.rs:617 — "assert_eq!(screen.urls(0), [pair(PICTURE, PICTURE)]);"; crates/mu-tui/tests/links.rs:625 — "assert_eq!(screen.all_urls(), []);"; crates/mu-tui/tests/pictures.rs:660 — "assert_eq!((red, rig.ids()), (true, vec![256]));" |  | 3 |
@@ -78,14 +88,6 @@ judge: 2 questions, 0.000 USD
 | Colors | crates/mu-tui/tests/app.rs: colors | covered | pass | 3 |
 | Other escape sequences | crates/mu-tui/tests/app.rs: other_escape_sequences | covered | pass | 3 |
 | A line of the game that copies a system line | crates/mu-tui/tests/status_column.rs: a_game_copies_a_system_line | covered | pass | 3 |
-| A URL in a line | crates/mu-tui/tests/links.rs: a_url_in_a_line | covered | pass | 4 |
-| A URL that wraps | crates/mu-tui/tests/links.rs: a_url_that_wraps | covered | pass | 4 |
-| Two lines with the same URL | crates/mu-tui/tests/links.rs: two_lines_with_the_same_url | covered | pass | 4 |
-| Another URL in the same cells | crates/mu-tui/tests/links.rs: another_url_in_the_same_cells | covered | pass | 4 |
-| One URL two times in a line | crates/mu-tui/tests/links.rs: one_url_two_times_in_a_line | covered | pass | 4 |
-| Two panes with the same line | crates/mu-tui/tests/links.rs: two_panes_with_the_same_line | covered | pass | 4 |
-| Another URL in the unfinished line | crates/mu-tui/tests/links.rs: another_url_in_the_unfinished_line | covered | pass | 4 |
-| The unfinished line has a link | crates/mu-tui/tests/links.rs: the_unfinished_line_has_a_link | covered | pass | 4 |
 | Another scheme | crates/mu-tui/tests/links.rs: another_scheme | covered | pass | 4 |
 | A letter outside ASCII | crates/mu-tui/tests/links.rs: a_letter_outside_ascii | covered | pass | 4 |
 | A control character in a URL | crates/mu-tui/tests/links.rs: a_control_character_in_a_url | covered | pass | 4 |
@@ -93,6 +95,14 @@ judge: 2 questions, 0.000 USD
 | A link of the game | crates/mu-tui/tests/links.rs: a_link_of_the_game | covered | pass | 4 |
 | The longest link | crates/mu-tui/tests/links.rs: the_longest_link | covered | pass | 4 |
 | A URL at the end of the searched text | crates/mu-tui/tests/links.rs: a_url_at_the_end_of_the_searched_text | covered | pass | 4 |
+| A URL in a line | crates/mu-tui/tests/links.rs: a_url_in_a_line | covered | pass | 5 |
+| A URL that wraps | crates/mu-tui/tests/links.rs: a_url_that_wraps | covered | pass | 5 |
+| Two lines with the same URL | crates/mu-tui/tests/links.rs: two_lines_with_the_same_url | covered | pass | 5 |
+| Another URL in the same cells | crates/mu-tui/tests/links.rs: another_url_in_the_same_cells | covered | pass | 5 |
+| One URL two times in a line | crates/mu-tui/tests/links.rs: one_url_two_times_in_a_line | covered | pass | 5 |
+| Two panes with the same line | crates/mu-tui/tests/links.rs: two_panes_with_the_same_line | covered | pass | 5 |
+| Another URL in the unfinished line | crates/mu-tui/tests/links.rs: another_url_in_the_unfinished_line | covered | pass | 5 |
+| The unfinished line has a link | crates/mu-tui/tests/links.rs: the_unfinished_line_has_a_link | covered | pass | 5 |
 
 ### Not run
 
@@ -100,47 +110,47 @@ None.
 
 ## Verification runs
 
-- exit 0: `cargo nextest run -p mu-model --locked` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test workspace_boundary --locked` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --locked` (round 4)
-- exit 0: `cargo nextest run -p mu-config -p mu-cli --locked` (round 4)
-- exit 0: `mise run lint:changes` (round 4)
-- exit 0: `mise run docs:check` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=the_tab_in_focus)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=the_rules_and_the_statusline)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_title_row)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_game_line_keeps_its_colors)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=the_default_of_a_link)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test links --locked -E 'test(=a_link_in_a_line_with_no_style)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test links --locked -E 'test(=a_link_in_a_colored_line)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test links --locked -E 'test(=a_layer_styles_a_link)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=a_leader_on_a_link)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test links --locked -E 'test(=a_url_in_a_line)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test links --locked -E 'test(=a_url_that_wraps)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test links --locked -E 'test(=two_lines_with_the_same_url)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test links --locked -E 'test(=another_url_in_the_same_cells)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test links --locked -E 'test(=one_url_two_times_in_a_line)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test links --locked -E 'test(=two_panes_with_the_same_line)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test links --locked -E 'test(=another_url_in_the_unfinished_line)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test links --locked -E 'test(=the_unfinished_line_has_a_link)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test links --locked -E 'test(=the_copy_of_a_line_with_a_link)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test links --locked -E 'test(=another_scheme)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test links --locked -E 'test(=a_letter_outside_ascii)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test links --locked -E 'test(=a_control_character_in_a_url)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test links --locked -E 'test(=a_hidden_character_in_a_url)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test links --locked -E 'test(=a_link_of_the_game)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test links --locked -E 'test(=the_longest_link)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test links --locked -E 'test(=a_url_at_the_end_of_the_searched_text)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test links --locked -E 'test(=a_drawn_picture)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test links --locked -E 'test(=a_picture_that_failed)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test pictures --locked -E 'test(=a_drawn_picture_under_a_modal)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test links --locked -E 'test(=a_picture_with_a_long_url)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=line_prefixes)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=control_characters_are_replaced)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=colors)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=other_escape_sequences)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test status_column --locked -E 'test(=a_game_copies_a_system_line)'` (round 4)
-- exit 0: `mise run check` (round 4)
+- exit 0: `cargo nextest run -p mu-model --locked` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test workspace_boundary --locked` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --locked` (round 5)
+- exit 0: `cargo nextest run -p mu-config -p mu-cli --locked` (round 5)
+- exit 0: `mise run lint:changes` (round 5)
+- exit 0: `mise run docs:check` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=the_tab_in_focus)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=the_rules_and_the_statusline)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_title_row)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_game_line_keeps_its_colors)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=the_default_of_a_link)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test links --locked -E 'test(=a_link_in_a_line_with_no_style)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test links --locked -E 'test(=a_link_in_a_colored_line)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test links --locked -E 'test(=a_layer_styles_a_link)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=a_leader_on_a_link)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test links --locked -E 'test(=a_url_in_a_line)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test links --locked -E 'test(=a_url_that_wraps)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test links --locked -E 'test(=two_lines_with_the_same_url)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test links --locked -E 'test(=another_url_in_the_same_cells)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test links --locked -E 'test(=one_url_two_times_in_a_line)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test links --locked -E 'test(=two_panes_with_the_same_line)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test links --locked -E 'test(=another_url_in_the_unfinished_line)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test links --locked -E 'test(=the_unfinished_line_has_a_link)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test links --locked -E 'test(=the_copy_of_a_line_with_a_link)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test links --locked -E 'test(=another_scheme)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test links --locked -E 'test(=a_letter_outside_ascii)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test links --locked -E 'test(=a_control_character_in_a_url)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test links --locked -E 'test(=a_hidden_character_in_a_url)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test links --locked -E 'test(=a_link_of_the_game)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test links --locked -E 'test(=the_longest_link)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test links --locked -E 'test(=a_url_at_the_end_of_the_searched_text)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test links --locked -E 'test(=a_drawn_picture)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test links --locked -E 'test(=a_picture_that_failed)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test pictures --locked -E 'test(=a_drawn_picture_under_a_modal)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test links --locked -E 'test(=a_picture_with_a_long_url)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=line_prefixes)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=control_characters_are_replaced)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=colors)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=other_escape_sequences)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test status_column --locked -E 'test(=a_game_copies_a_system_line)'` (round 5)
+- exit 0: `mise run check` (round 5)
 
 ## Dropped
 
@@ -148,10 +158,9 @@ None.
 
 ## Lens notes
 
-- verify: R-14 is gone: I4 of design.md now names crates/mu-tui/src/pane.rs, where link_prefix and link_id build the id.
-- verify: R-15, R-16 and R-17 are gone for the inputs that they name: the link of `https://example.com#rules` covers the fragment, and a fragment with a lost character or over the limit gives no link.
-- verify: unlisted-edge: linkify also ends a URL in front of a dot or a colon that ends its authority, so `https://example.com./map` and `https://example.com:/map` get a link to `https://example.com/` only. D2 takes the end of a URL from linkify, and Not covered does not list these inputs.
-- verify: The findings come from a read of the code and of linkify 0.12.0. This agent ran no test.
+- verify: The lines that R-16 and R-18 name give the right links at this head: `https://example.com#rules`, and the quote directly in front of the URL. What stays is the same loss of context when a digit, `+`, `-` or `.` stands in front of the URL. Such lines are rare in a game.
+- verify: The two wrong results of ver-1 come from a read of linkify 0.12.0 and of `end_with_fragment`. No test was run for them.
+- verify: In `a_fragment_after_the_host_ends_as_after_a_path`, the row with `x` in front makes the scheme `xhttps`, so both sides have no link and the row does not check the end of a fragment.
 
 ## Ledger
 
@@ -172,9 +181,9 @@ None.
 | R-13 | 1 | 3 | suggestion | in-change |  | ["artifact",["design.md","D2: What makes a link"],"`clean` puts U+FFFD in the place of a control character, and with it the target is not the URL that the game sent."] | resolved | resolved in round 3 from fixed 447f451f8216d466690e2c8772aa3ba260c5c48e | 1 |  | severity? should-fix 0.71 | A URL with a hidden character, such as U+202E, is in no scenario and not under Not covered. The pane removes the character, so a text link goes to a URL that the game did not send, which is the reason D2 gives to refuse U+FFFD. The URL of an image line still holds the character, so a picture and its text row can get different targets. |
 | R-14 | 3 | 4 | blocker | in-change | wrong-behaviour | ["artifact",["design.md","Invariants"],"I4: Two URLs in the lines on the screen never have the same `id`. Enforced: `crates/mu-tui/src/links.rs`."] | resolved | resolved in round 4 from fixed c65f5cc6332a705e4062ee942d2815ee043494b9 | 3 |  | severity? should-fix 0.78 | ver-1.1: I4 names crates/mu-tui/src/links.rs as the place that keeps the ids of two URLs apart. That file takes any id as a string and builds none. The pane, the line, the start byte and the hash go into the id in link_prefix and link_id of crates/mu-tui/src/pane.rs, so the Enforced path of I4 is wrong. The code itself keeps the ids apart.; ver-2.2: I4 names `crates/mu-tui/src/links.rs` as the place that keeps the ids of two URLs apart. That file only reads and writes a given id. `link_prefix` and `link_id` in `crates/mu-tui/src/pane.rs` build the id from the pane, the line, the start byte and the hash.; ver-3.1: I4 names crates/mu-tui/src/links.rs as the place that keeps two URLs from sharing an id, but that file only stores and looks up ids that it is given. link_prefix and link_id in crates/mu-tui/src/pane.rs build the id from the pane, the line, the start byte and the hash. |
 | R-15 | 3 | 4 | blocker | in-change | wrong-behaviour | ["path","crates/mu-model/src/links.rs",70] | resolved | resolved in round 4 from fixed c65f5cc6332a705e4062ee942d2815ee043494b9 | 3 |  | severity? should-fix 0.77 | A URL with a fragment directly after its host loses the fragment. For `https://example.com#rules`, linkify ends the link before `#`, so the cells of `#rules` are in no link and the link opens `https://example.com/`. The checks of D2 then see only the short URL: `https://example.com#a` BEL `b` and a fragment of 2,000 letters also get a link, where the spec asks for plain text. |
-| R-16 | 3 | 4 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"A URL in a line is a link"] | fixed | 632038ebaa998d8e14f3dbdb709ab5f026dc5097 | 4 |  |  | the requirement 'A URL in a line is a link' is PARTIAL: The spec says: "Each row that holds a part of the URL SHALL have the link of the whole URL". For the line `https://example.com#rules`, linkify ends the URL before `#`, so `#rules` is in no link and the link opens `https://example.com/`. All eight scenarios hold and have a test that proves them. See ver-1. |
+| R-16 | 3 | 5 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"A URL in a line is a link"] | fixed | 0d306c74f78bdba708de85850a179a52c749adda | 5 |  |  | the requirement 'A URL in a line is a link' is PARTIAL: The spec says: "Each row that holds a part of the URL SHALL have the link of the whole URL". For the line `https://example.com#rules`, linkify ends the URL before `#`, so `#rules` is in no link and the link opens `https://example.com/`. All eight scenarios hold and have a test that proves them. See ver-1. |
 | R-17 | 3 | 4 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"Only a safe URL is a link"] | resolved | resolved in round 4 from fixed c65f5cc6332a705e4062ee942d2815ee043494b9 | 3 |  |  | the requirement 'Only a safe URL is a link' is PARTIAL: The spec says: "The pane SHALL show these as plain text with no link", and names a URL that holds a control character and one over 1,900 bytes. For the line `https://example.com#a` BEL `b`, the finder checks only `https://example.com`, so that part gets a link. A fragment of 2,000 letters gives the same result. All seven scenarios hold and have a test that proves them. The cause is the one of ver-1. |
-| R-18 | 4 | 4 | blocker | in-change | wrong-behaviour | ["path","crates/mu-model/src/links.rs",68] | fixed | 632038ebaa998d8e14f3dbdb709ab5f026dc5097 | 4 |  | severity? should-fix 0.80 | The second search for a fragment loses the single quote in front of the URL, so it does not stop at the closing quote. For the line `'https://example.com#a','https://example.org/b'`, one link covers `https://example.com#a','https://example.org/b`. The second URL then opens example.com, and the cells `','` are in a link. With `https://example.com/#a` in the same line, linkify stops at the quote and gives two links. |
+| R-18 | 4 | 5 | blocker | in-change | wrong-behaviour | ["path","crates/mu-model/src/links.rs",68] | fixed | 0d306c74f78bdba708de85850a179a52c749adda | 5 |  | severity? should-fix 0.83 | The second search for a fragment loses the single quote in front of the URL, so it does not stop at the closing quote. For the line `'https://example.com#a','https://example.org/b'`, one link covers `https://example.com#a','https://example.org/b`. The second URL then opens example.com, and the cells `','` are in a link. With `https://example.com/#a` in the same line, linkify stops at the quote and gives two links. |
 
 ## Reviewed files
 
@@ -189,7 +198,7 @@ None.
 | crates/mu-config/tests/theme.rs | 0f026058af5ff19f4c814d308b59e277c5fc1f12 | sha256:524e70f9bbd419dd9451a6ae68f7deea1bf4f2a7cbe30a96502c1c14bd1fded0 |
 | crates/mu-model/Cargo.toml | cb711ded2dc5bb2e00fac92574479682edf7eb50 | sha256:29413ddd8b62ac325d76be856aab4f1b69085a3cf74ec083c767cfb4342b2943 |
 | crates/mu-model/src/lib.rs | 7917333a624b11ea3a09596f6920412783be9285 | sha256:6f8058c303ec61569043a9d6838dacc492428bbea20213b5037e1d1d10414e25 |
-| crates/mu-model/src/links.rs | 6d6fa621bc3a9756ee4e43e2b7d588794a048110 | sha256:20ec050a2b9700fbfa3b24984e01ab10707aad831bace7bad1495517141c84da |
+| crates/mu-model/src/links.rs | 6fa4407956fc9917bf2bba47050c4d507584dec3 | sha256:cec4f555f6c189047783b1f8e4e3319f64415d372413a41b1567d009bfa3c98a |
 | crates/mu-tui/src/lib.rs | 68df0cbe12570d6635dec1ae01ec96e81c503514 | sha256:6f8058c303ec61569043a9d6838dacc492428bbea20213b5037e1d1d10414e25 |
 | crates/mu-tui/src/links.rs | 8286d1e47edecd41c4f069f7746b7efe6fb450f1 | sha256:6d0b75b0a818dd379c1798147ed4c14b0fbfcc38bfc20487e2a73e13e7dba771 |
 | crates/mu-tui/src/modal.rs | 4ed35b7037256fe6597900c10c187622d5d511b1 | sha256:bc3bab54a7e7cc60f147fd2cd98d731c735d19db38c4cdf532c411591110a578 |
@@ -212,7 +221,7 @@ None.
 | docs/src/content/docs/guides/client.md | 27be072f0504fd508216534215fe955902026a18 | sha256:43a775d5bdbf65e75e9e06cef62ecaf18b7aa925cc5e0957a62e387693015b8e |
 | openspec/changes/link-urls/.openspec.yaml | 65d2a605fd039f3f6f9e955bfd5a049d7a1671b6 |  |
 | openspec/changes/link-urls/clarify.md | 3d4d9447258fe2db4ae287ab06763bb590196ef4 |  |
-| openspec/changes/link-urls/design.md | ed412cac4281dc6b4c23a12333778a4d846784ea |  |
+| openspec/changes/link-urls/design.md | f26ee6189b95d42b0cf0b5c3d3cd290bcaa120e0 |  |
 | openspec/changes/link-urls/explore.md | d8e33fb58ba6feeec0a5870f872038d1318e729c |  |
 | openspec/changes/link-urls/proposal.md | 83f60c46baee72ef4014bcbed2591ea9a8c7e4f0 |  |
 | openspec/changes/link-urls/specs/client-theme/spec.md | 218847cbcc6a4eb82ea0ea7867538cdbdc64a59a |  |
