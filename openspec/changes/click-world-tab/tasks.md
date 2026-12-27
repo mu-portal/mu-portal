@@ -11,5 +11,5 @@ Load the skill `rust-best-practices` before a task changes Rust code. Each test 
 
 ## 2. The whole change
 
-- [ ] 2.1 Add a change note of the kind Added with `changie new`. Make sure that the check of the notes passes. Verify with `mise run lint:changes`. Covers: none
-- [ ] 2.2 Run every check of the workspace. Make sure that the checks pass. Verify with `mise run check`. Covers: none
+- [x] 2.1 Add a change note of the kind Added with `changie new`. Make sure that the check of the notes passes. Verify with `mise run lint:changes`. Covers: none
+- [x] 2.2 Run every check of the workspace. Make sure that the checks pass. Verify with `mise run check`. Covers: none
