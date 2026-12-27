@@ -1,0 +1,6 @@
+schema: spec-driven-reviewed
+created: 2026-12-27
+goal: An edit of the title or the description of a pull request runs the whole
+  CI workflow again, with the Rust job on two systems. The issue names a trap,
+  a skip of only the job `rust` can hide a red result behind a green `ci-ok`.
+  A fix must not do that (#812).

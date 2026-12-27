@@ -26,7 +26,7 @@ LIMIT = 100
 
 
 class Refused(Exception):
-    """The reason why the release must not go out."""
+    """The reason why the checks of GitHub give no proof."""
 
 
 def gh(path: str) -> object:

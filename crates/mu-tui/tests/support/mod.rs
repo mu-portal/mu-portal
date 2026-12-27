@@ -292,7 +292,7 @@ fn untrimmed(buffer: &ratatui::buffer::Buffer, y: u16, columns: std::ops::Range<
     let mut row = String::new();
     let mut x = columns.start;
     while x < columns.end {
-        let symbol = buffer[(x, y)].symbol();
+        let (_, symbol) = mu_tui::links::split(buffer[(x, y)].symbol());
         row.push_str(symbol);
         x += u16::try_from(unicode_width::UnicodeWidthStr::width(symbol).max(1)).unwrap_or(1);
     }
@@ -451,10 +451,21 @@ pub fn dismiss(model: &mut Client) {
 pub struct Recorder {
     pub screen: TestBackend,
     pub log: Vec<String>,
+    /// Each draw of cells and the bytes around it, in order.
+    pub drawn: Vec<Drawn>,
     /// Whether the cells of a frame fail with an error of the terminal.
     pub refuses_cells: bool,
     /// Whether each `io::Write` flush fails with an error of the terminal.
     pub refuses_flush: bool,
+}
+
+/// What a [`Recorder`] got.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Drawn {
+    /// The bytes of the writes between two draws of cells.
+    Bytes(Vec<u8>),
+    /// One draw: the column, the row and the symbol of each cell.
+    Cells(Vec<(u16, u16, String)>),
 }
 
 impl Recorder {
@@ -462,6 +473,7 @@ impl Recorder {
         Self {
             screen: TestBackend::new(width, height),
             log: Vec::new(),
+            drawn: Vec::new(),
             refuses_cells: false,
             refuses_flush: false,
         }
@@ -474,6 +486,10 @@ impl std::io::Write for Recorder {
         match self.log.last_mut() {
             Some(last) if last.starts_with("write ") => last.push_str(&bytes),
             _ => self.log.push(format!("write {bytes}")),
+        }
+        match self.drawn.last_mut() {
+            Some(Drawn::Bytes(bytes)) => bytes.extend_from_slice(buf),
+            _ => self.drawn.push(Drawn::Bytes(buf.to_vec())),
         }
         Ok(buf.len())
     }
@@ -498,7 +514,12 @@ impl ratatui::backend::Backend for Recorder {
         if self.refuses_cells {
             return Err(std::io::Error::other("the terminal refused the cells"));
         }
-        let Ok(()) = self.screen.draw(content);
+        let cells: Vec<_> = content.collect();
+        let symbols = cells
+            .iter()
+            .map(|(x, y, cell)| (*x, *y, cell.symbol().to_owned()));
+        self.drawn.push(Drawn::Cells(symbols.collect()));
+        let Ok(()) = self.screen.draw(cells.into_iter());
         Ok(())
     }
 

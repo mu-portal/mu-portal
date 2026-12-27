@@ -24,6 +24,7 @@ pub use mu_model::{Level, Owner, PaneId, PaneKey};
 
 use crate::editor::EditorState;
 use crate::keymap::Keymap;
+use crate::links::Targets;
 use crate::modal::Modal;
 use crate::pane::{Caps, PaneState};
 use crate::search_view::LINES_MAX;
@@ -90,6 +91,8 @@ pub struct Model {
     pub(crate) theme: Arc<Theme>,
     /// The pictures of the image lines.
     pub(crate) album: Album,
+    /// The links that the panes drew since the start of the frame.
+    pub(crate) links: Targets,
     /// The panes that the last frame drew with their newest row, without the ones under the search
     /// view.
     pub(crate) at_newest: Vec<PaneId>,
@@ -138,6 +141,7 @@ impl Model {
             core,
             panes: Panes::default(),
             album: Album::default(),
+            links: Targets::default(),
             at_newest: Vec::new(),
             told: Vec::new(),
             editors: Editors::new(&caps),

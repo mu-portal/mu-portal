@@ -207,6 +207,10 @@ description = "Validate the specs of OpenSpec. The draft changes are not specs, 
 env = { OPENSPEC_TELEMETRY = "0" }
 run = "openspec validate --specs --strict --no-interactive"
 
+[tasks."ci:earlier-rust"]
+description = "Say if the Rust check of a commit already passed. For the job affected of ci.yml"
+run = "uv run --script scripts/earlier_rust.py"
+
 [tasks."test:scripts"]
 description = "Run the tests of the scripts in scripts/"
 run = "pytest scripts"

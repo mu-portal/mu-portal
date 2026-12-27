@@ -7,6 +7,7 @@ use std::sync::{Arc, Mutex};
 use futures::FutureExt as _;
 use mu_model::Panic;
 use mu_tui::draw_frame;
+use mu_tui::links::Links;
 use mu_tui::screen::{Restore, cell_pixels, chain_panic_hook, finish};
 use ratatui::Terminal;
 use ratatui::backend::WindowSize;
@@ -228,6 +229,13 @@ fn the_hook_marks_first_and_ends_last() {
 }
 
 #[test]
+fn leave_closes_a_link_before_it_leaves_the_screen() {
+    let left = left(&Restore::default());
+    let (close, screen) = (left.find("\x1b]8;;\x1b\\"), left.find("\x1b[?1049l"));
+    assert!(close.is_some() && close < screen, "{left:?}");
+}
+
+#[test]
 fn leave_turns_off_mode_2026_first() {
     assert!(left(&Restore::default()).starts_with("\x1b[?2026l"));
 }
@@ -239,11 +247,11 @@ fn one_frame(refuse: impl FnOnce(&mut Recorder)) -> (Result<(), String>, Vec<Str
     update(&mut model, Msg::Listed(Ok(vec![world_of("alpha/aria")])));
     let mut recorder = Recorder::new(80, 24);
     refuse(&mut recorder);
-    let mut terminal = Terminal::new(recorder).unwrap();
+    let mut terminal = Terminal::new(Links::new(recorder)).unwrap();
     let drawn = draw_frame(&mut terminal, &mut model, &Restore::default());
     (
         drawn.map_err(|error| error.to_string()),
-        terminal.backend().log.clone(),
+        terminal.backend().inner().log.clone(),
     )
 }
 

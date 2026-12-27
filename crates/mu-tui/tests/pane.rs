@@ -5,6 +5,7 @@ use std::sync::Arc;
 
 use mu_config::theme::Color as TextColor;
 use mu_model::{Divider, Line, LineKind, NewDay, Reconnect, StyleRun, StyledText, TextStyle};
+use mu_tui::links::split;
 use mu_tui::pictures::Pictures;
 use mu_tui::probe::Outcome;
 use mu_tui::width::Profile;
@@ -37,7 +38,7 @@ fn rows(buf: &Buffer) -> Vec<String> {
             let mut row = String::new();
             let mut x = 0;
             while x < width {
-                let symbol = buf[(x, y)].symbol();
+                let (_, symbol) = split(buf[(x, y)].symbol());
                 row.push_str(symbol);
                 x += u16::try_from(symbol.width().max(1)).unwrap();
             }
@@ -468,7 +469,7 @@ fn push_image(pane: &mut PaneState, url: &str, image: Image) {
 }
 
 fn is_placeholder(buf: &Buffer, x: u16, y: u16) -> bool {
-    buf[(x, y)].symbol().starts_with('\u{10EEEE}')
+    split(buf[(x, y)].symbol()).1.starts_with('\u{10EEEE}')
 }
 
 /// The number of rows of `buf` that start with a placeholder, and the number of placeholders
@@ -500,7 +501,7 @@ fn image_placeholder_cells() {
     let buf = render(&mut pane, 40, 10);
     let cell = &buf[(2, 1)];
     assert_eq!(
-        (cell.symbol(), cell.fg),
+        (split(cell.symbol()).1, cell.fg),
         ("\u{10EEEE}\u{030D}\u{030E}", Color::Rgb(0, 0, 7))
     );
 }
@@ -513,6 +514,7 @@ fn a_backdrop_keeps_the_image_id() {
     let backdrop = Style::default()
         .fg(Color::Red)
         .underline_color(Color::Green);
+    assert!(split(buf[(2, 1)].symbol()).0.is_some());
     mu_tui::modal::lay_backdrop(&mut buf, backdrop);
     let ids = |at| (buf[at].fg, buf[at].underline_color);
     assert_eq!(ids((2, 1)), (Color::Rgb(0, 0, 7), Color::Reset));
@@ -551,7 +553,7 @@ fn image_wider_than_the_pane() {
     let buf = render(&mut pane, 5, 4);
     let cells: Vec<String> = (0..2)
         .flat_map(|y| (0..5).map(move |x| (x, y)))
-        .map(|(x, y)| buf[(x, y)].symbol().to_owned())
+        .map(|(x, y)| split(buf[(x, y)].symbol()).1.to_owned())
         .collect();
     let marks = ['\u{0305}', '\u{030D}', '\u{030E}', '\u{0310}', '\u{0312}'];
     let want: Vec<String> = (0..2)
@@ -670,7 +672,7 @@ fn a_pane_at_the_bottom_stays_there() {
     render(&mut pane, 40, 6);
     show(&mut pane, MAP, Image::new(300, 5, 10).unwrap());
     let buf = render(&mut pane, 40, 6);
-    let last = buf[(0, 5)].symbol().to_owned();
+    let last = split(buf[(0, 5)].symbol()).1.to_owned();
     assert_eq!(
         (rows(&buf)[0].as_str(), last.as_str()),
         ("10", "\u{10EEEE}\u{0312}\u{0305}")
@@ -711,11 +713,15 @@ fn the_image_line_at_the_top_stays_at_the_top() {
     show(&mut pane, MAP, Image::new(300, 5, 10).unwrap());
     render(&mut pane, 40, 4);
     pane.scroll_rows(-8);
-    let top = render(&mut pane, 40, 4)[(0, 0)].symbol().to_owned();
+    let top = split(render(&mut pane, 40, 4)[(0, 0)].symbol())
+        .1
+        .to_owned();
     pane.set_pictures(Arc::default());
     let after = rows(&render(&mut pane, 40, 4));
     show(&mut pane, MAP, Image::new(301, 5, 10).unwrap());
-    let back = render(&mut pane, 40, 4)[(0, 0)].symbol().to_owned();
+    let back = split(render(&mut pane, 40, 4)[(0, 0)].symbol())
+        .1
+        .to_owned();
     assert_eq!(
         (top.as_str(), after[0].as_str(), back.as_str()),
         (

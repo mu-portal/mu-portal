@@ -6,6 +6,7 @@ use std::num::NonZeroU16;
 use std::time::Duration;
 
 use mu_model::CAPACITY;
+use mu_tui::links::Links;
 use mu_tui::probe::{Outcome, PENDING_MAX};
 use mu_tui::screen::Restore;
 use mu_tui::width::Profile;
@@ -6023,7 +6024,7 @@ fn an_answer_of_the_terminal_is_no_use() {
 /// A client on a terminal of 40 by 12, and the number of the last event that it got.
 struct Watched {
     model: Client,
-    terminal: Terminal<Recorder>,
+    terminal: Terminal<Links<Recorder>>,
     seq: u64,
 }
 
@@ -6033,7 +6034,7 @@ impl Watched {
         let mut model = model();
         with_layouts(&mut model, lines, &[]);
         update(&mut model, Msg::Client(reset_to(0, 0)));
-        let terminal = Terminal::new(Recorder::new(40, 12)).expect("a terminal");
+        let terminal = Terminal::new(Links::new(Recorder::new(40, 12))).expect("a terminal");
         let mut watched = Self {
             model,
             terminal,

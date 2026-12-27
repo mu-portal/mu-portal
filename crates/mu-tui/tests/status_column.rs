@@ -4,6 +4,7 @@
 use mu_client::ClientEvent;
 use mu_model::{Input, Picture, PictureAnswer, PictureResult};
 use mu_proto::{Event, EventKind, GetClientConfigResponse, Source};
+use mu_tui::links::split;
 use mu_tui::probe::Outcome;
 use mu_tui::view;
 use mu_tui::width::Profile;
@@ -230,7 +231,11 @@ fn a_picture_starts_in_the_second_column() {
     let buffer = draw(&mut app);
     // The line `look` is above its picture of 2 columns.
     let placeholders: Vec<u16> = (0..80)
-        .filter(|&x| buffer[(x, FIRST + 1)].symbol().starts_with('\u{10eeee}'))
+        .filter(|&x| {
+            split(buffer[(x, FIRST + 1)].symbol())
+                .1
+                .starts_with('\u{10eeee}')
+        })
         .collect();
     assert_eq!(placeholders, [1, 2]);
 }

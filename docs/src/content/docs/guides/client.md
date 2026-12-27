@@ -198,6 +198,25 @@ The echo line is in the stream `sent`. The output `main` does not show it, and t
 
 With `show`, the echo line has the normal style. With `dim`, it has the dim style. With `hide`, the client shows no echo line. The game can still show your text in its own words, such as `You say, "hello"`.
 
+## Links
+
+The client marks each URL in a line of an output as a link, and your terminal opens the link. In Ghostty and Rex on macOS, hold Cmd and click the URL. The terminal then opens it in your browser. If a URL covers more than one row, a click on any of its rows opens the whole URL. A [picture](#pictures) is a link to its URL too.
+
+The client itself opens no link and starts no program. A click without Cmd does the same on a link as on other text. If your terminal does not support links, the URL still shows with the style of a link, and you can copy it with the mouse.
+
+Only a URL that starts with `http://` or `https://` is a link. An e-mail address, a name such as `example.com` and a URL with a control character stay plain text. A URL also stays plain text if it does not end in the first 8 KiB of a line, or if its encoded form is longer than 1,900 bytes. In that form, a letter such as `é` takes 6 bytes.
+
+A game can show one address in the text and hide another one behind it. The client drops such a link of a game, so a link always opens the URL that you see.
+
+A link has an underline and a color. If the game gives the text a color, the text keeps it. To change the style, set the part `link` of [the theme](#the-theme):
+
+```toml
+# clients/global.toml
+[theme.link]
+fg = "bright-blue"
+underline = false
+```
+
 ## Pictures
 
 The client can show a picture whose URL stands in a game line. The picture comes under the line.
@@ -605,7 +624,7 @@ When you press Enter, the pane of the world returns to its bottom, and each othe
 
 ## The theme
 
-The chrome is the part of the screen that is not text of a game. It holds the tabs, the rules between panes, the pane tab rows and the statusline. It also holds the hint with no world, the lines of the client, the time dividers and the modal. The table `[theme]` sets the style of each part of the chrome. The lines of a game keep their own colors. Only `modal-backdrop`, `arrange-content` and `arrange-drop` add to them.
+The chrome is the part of the screen that is not text of a game. It holds the tabs, the rules between panes, the pane tab rows and the statusline. It also holds the hint with no world, the lines of the client, the time dividers and the modal. The table `[theme]` sets the style of each part of the chrome. The lines of a game keep their own colors. Only `link`, `modal-backdrop`, `arrange-content` and `arrange-drop` add to them.
 
 ```toml
 # clients/global.toml
@@ -628,6 +647,7 @@ underline = true
 | `pane-tab-row` | Each cell of the [pane tab row](/glossary/#pane-tab-row) of each output pane. The names in the row add their fields to it |
 | `scroll-unseen` | The mark `↓` in the scroll bar of a pane with newer lines below |
 | `source-bar` | The signs `▎` and `�` in [the status column](#the-status-column) of an output and of the search view |
+| `link` | Each cell of a [link](#links) in a line of an output. A color or an attribute of the line stays |
 | `time-divider` | Each cell of a [time divider](#time-dividers), except the sign in the status column |
 | `statusline` | Each cell of the statusline. A notice in it adds its fields to it |
 | `hint` | The hint when the server has no world |
@@ -702,6 +722,7 @@ The built-in theme sets a background color on three kinds of row only: the world
 | `pane-tab-row` | `fg = "#a89d8d"`, `bg = "#342c42"`, `underline = true`, `underline-color = "#5c6370"` |
 | `scroll-unseen` | `fg = "#e5c07b"`, `bold = true` |
 | `source-bar` | `fg = "#c678dd"` |
+| `link` | `fg = "#56b6c2"`, `underline = true` |
 | `time-divider` | `fg = "#7f848e"` |
 | `statusline` | `fg = "#9da5b4"`, `bg = "#342c42"` |
 | `hint` | `fg = "#7f848e"`, `italic = true` |
