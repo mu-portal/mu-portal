@@ -54,26 +54,45 @@ fn place() -> impl Strategy<Value = Place> {
     ]
 }
 
-fn size() -> impl Strategy<Value = Option<Size>> {
+fn percent(percent: u8) -> Size {
+    Size::Part(PartSize::Percent(percent))
+}
+
+fn cells(cells: u16) -> Size {
+    Size::Part(PartSize::Cells(cells))
+}
+
+fn part_size() -> impl Strategy<Value = PartSize> {
     prop_oneof![
-        Just(None),
-        (10_u8..=90).prop_map(|percent| Some(Size::Percent(percent))),
-        (1_u16..=u16::MAX).prop_map(|cells| Some(Size::Cells(cells))),
-        (1_u16..=100).prop_map(|rows| Some(Size::Max(rows))),
+        (10_u8..=90).prop_map(PartSize::Percent),
+        (1_u16..=u16::MAX).prop_map(PartSize::Cells),
+    ]
+}
+
+fn max() -> impl Strategy<Value = Option<u16>> {
+    prop::option::of(1_u16..=100)
+}
+
+fn size() -> impl Strategy<Value = Size> {
+    prop_oneof![
+        3 => part_size().prop_map(Size::Part),
+        1 => (1_u16..=100).prop_map(Size::Max),
     ]
 }
 
 fn step() -> impl Strategy<Value = Step> {
-    (kind(), prop::option::of(block_name()), place(), size()).prop_map(
-        |(kind, block, place, size)| {
-            Step::new(
-                kind,
-                block.unwrap_or_else(|| BlockName::of(kind)),
-                place,
-                size,
-            )
-        },
+    (
+        kind(),
+        prop::option::of(block_name()),
+        place(),
+        prop::option::of(part_size()),
+        max(),
     )
+        .prop_map(|(kind, block, place, size, max)| Step {
+            size,
+            max,
+            ..Step::new(kind, block.unwrap_or_else(|| BlockName::of(kind)), place)
+        })
 }
 
 fn globs(sizes: std::ops::Range<usize>) -> impl Strategy<Value = Vec<String>> {
@@ -139,7 +158,8 @@ struct Move {
     side: Side,
     edge: Edge,
     anchors: Vec<usize>,
-    size: Option<Size>,
+    size: Option<PartSize>,
+    max: Option<u16>,
 }
 
 fn a_move() -> impl Strategy<Value = Move> {
@@ -149,15 +169,18 @@ fn a_move() -> impl Strategy<Value = Move> {
         prop::sample::select(Side::ALL.to_vec()),
         prop::sample::select(Edge::ALL.to_vec()),
         prop::collection::vec(0_usize..64, 1..4),
-        size(),
+        prop::option::of(part_size()),
+        max(),
     )
-        .prop_map(|(kind, form, side, edge, anchors, size)| Move {
+        .prop_map(|(kind, form, side, edge, anchors, size, max)| Move {
             kind,
             form,
             side,
             edge,
             anchors,
             size,
+            // Each other kind refuses a `max`, so it would only throw the move away.
+            max: max.filter(|_| kind == BlockKind::Editor),
         })
 }
 
@@ -171,7 +194,7 @@ fn grown(moves: &[Move]) -> Layout {
 fn grown_from(moves: &[Move], notices: bool) -> Layout {
     let main = BlockName::of(BlockKind::Output);
     let mut steps = vec![
-        Step::new(BlockKind::Output, main.clone(), Place::First, None),
+        Step::new(BlockKind::Output, main.clone(), Place::First),
         Step::new(
             BlockKind::Editor,
             BlockName::of(BlockKind::Editor),
@@ -179,7 +202,6 @@ fn grown_from(moves: &[Move], notices: bool) -> Layout {
                 side: Side::Below,
                 anchors: vec![main.clone()],
             },
-            None,
         ),
     ];
     if notices {
@@ -190,7 +212,6 @@ fn grown_from(moves: &[Move], notices: bool) -> Layout {
                 side: Side::Right,
                 anchors: vec![main],
             },
-            None,
         ));
     }
     for (number, each) in moves.iter().enumerate() {
@@ -209,7 +230,11 @@ fn grown_from(moves: &[Move], notices: bool) -> Layout {
         };
         let mut next = steps.clone();
         let block = BlockName::new(&format!("b{number}")).expect("a name");
-        next.push(Step::new(each.kind, block, place, each.size));
+        next.push(Step {
+            size: each.size,
+            max: each.max,
+            ..Step::new(each.kind, block, place)
+        });
         if Layout::from_steps(next.clone()).is_ok() {
             steps = next;
         }
@@ -637,10 +662,92 @@ fn a_size_on_the_tabs() {
 
 #[test]
 fn a_bad_editor_size() {
-    for size in ["max 0", "max 101", "30%", "4"] {
+    for size in ["max 0", "max 101", "30%", "4", "30%, max 3"] {
         let line = format!("editor below main, {size}");
         let text = error(&["output", line.as_str()]);
         assert!(text.contains("line 2"), "{size}: {text}");
+    }
+}
+
+#[test]
+fn a_count_of_rows_on_an_editor() {
+    let text = error(&["output", "editor below main, 5"]);
+    for part in ["line 2", "`5`", "max", "right"] {
+        assert!(text.contains(part), "{part}: {text}");
+    }
+}
+
+#[test]
+fn a_percent_on_an_editor_at_the_bottom_edge() {
+    let text = error(&[
+        "output",
+        "editor below main",
+        "editor as scratch at bottom, 20%",
+    ]);
+    assert!(text.contains("line 3") && text.contains("20%"), "{text}");
+}
+
+/// The lines of a layout with the editor `scratch` right of `editor`. `sizes` is the text of its
+/// sizes, with each comma.
+fn scratch_lines(sizes: &str) -> [String; 3] {
+    [
+        "output".to_owned(),
+        "editor below main".to_owned(),
+        format!("editor as scratch right of editor{sizes}"),
+    ]
+}
+
+#[test]
+fn both_sizes_read_back() {
+    let layout = Layout::parse(&scratch_lines(",37%,max 3")).expect("good");
+    assert_eq!(layout.lines(), scratch_lines(", 37%, max 3"));
+    assert_eq!(
+        shape(layout.tree()),
+        "rows[main, cols[editor, scratch:max3:37%]]"
+    );
+}
+
+/// Checks that the sizes `sizes` of `scratch` give an error of line 3 that holds each of `parts`.
+fn bad_scratch(sizes: &str, parts: &[&str]) {
+    let text = Layout::parse(&scratch_lines(sizes))
+        .expect_err(sizes)
+        .to_string();
+    for part in ["line 3"].iter().chain(parts) {
+        assert!(text.contains(part), "{sizes}: {part}: {text}");
+    }
+}
+
+#[test]
+fn the_max_before_the_width() {
+    bad_scratch(", max 3, 37%", &["`37%`", "before"]);
+}
+
+#[test]
+fn a_width_out_of_range() {
+    bad_scratch(", 95%", &["`95%`", "90%"]);
+}
+
+#[test]
+fn other_bad_sizes_of_an_editor_beside_a_block() {
+    for (sizes, word, reason) in [
+        (", max 3, max 5", "`max`", "before"),
+        (", 37%, 20", "`20`", "only `max`"),
+        (", 37%, max 0", "`0`", "max"),
+        (", 0", "`0`", "from 1"),
+    ] {
+        bad_scratch(sizes, &[word, reason]);
+    }
+}
+
+#[test]
+fn two_sizes_on_an_output() {
+    let text = error(&[
+        "output",
+        "editor below main",
+        "output as side right of main, 30%, max 3",
+    ]);
+    for part in ["line 3", "max 3", "editor"] {
+        assert!(text.contains(part), "{part}: {text}");
     }
 }
 
@@ -804,7 +911,7 @@ fn hide_refuses_the_editor() {
 #[test]
 fn a_resize_changes_one_line() {
     let changed = layout(sidebar_lines())
-        .resize(&name_of("notices"), Size::Percent(40))
+        .resize(&name_of("notices"), percent(40))
         .expect("good");
     assert!(!changed.rewritten);
     let mut wanted: Vec<String> = sidebar_lines().iter().map(ToString::to_string).collect();
@@ -815,12 +922,12 @@ fn a_resize_changes_one_line() {
 #[test]
 fn a_resize_out_of_range_is_refused() {
     let text = layout(sidebar_lines())
-        .resize(&name_of("notices"), Size::Percent(95))
+        .resize(&name_of("notices"), percent(95))
         .expect_err("95%")
         .to_string();
     assert!(text.contains("95%"), "{text}");
     // The reader of a sentence refuses these sizes too, but a caller can make any size.
-    for size in [Size::Percent(9), Size::Percent(91), Size::Cells(0)] {
+    for size in [percent(9), percent(91), cells(0)] {
         assert!(
             layout(sidebar_lines())
                 .resize(&name_of("notices"), size)
@@ -840,13 +947,17 @@ fn a_resize_out_of_range_is_refused() {
 
 #[test]
 fn a_resize_at_each_end_of_the_range_is_good() {
-    for size in [Size::Percent(10), Size::Percent(90), Size::Cells(1)] {
+    for size in [percent(10), percent(90), cells(1)] {
         assert!(
             layout(sidebar_lines())
                 .resize(&name_of("notices"), size)
                 .is_ok(),
             "{size:?}"
         );
+    }
+    for size in [percent(10), percent(90), cells(1), Size::Max(1)] {
+        let layout = Layout::parse(&scratch_lines(", 30%")).expect("good");
+        assert!(layout.resize(&name_of("scratch"), size).is_ok(), "{size:?}");
     }
     for size in [Size::Max(1), Size::Max(100)] {
         assert!(
@@ -862,7 +973,7 @@ fn a_resize_at_each_end_of_the_range_is_good() {
 fn a_size_of_the_first_block_is_refused() {
     assert!(
         layout(sidebar_lines())
-            .resize(&name_of("main"), Size::Percent(60))
+            .resize(&name_of("main"), percent(60))
             .is_err()
     );
 }
@@ -870,10 +981,29 @@ fn a_size_of_the_first_block_is_refused() {
 #[test]
 fn a_size_of_the_first_block_names_the_sized_blocks() {
     let text = layout(sidebar_lines())
-        .resize(&name_of("main"), Size::Percent(60))
+        .resize(&name_of("main"), percent(60))
         .expect_err("the first block")
         .to_string();
     assert!(text.contains("notices") && !text.contains("tabs"), "{text}");
+}
+
+#[test]
+fn a_change_of_one_size_of_an_editor_keeps_the_other() {
+    let layout = Layout::parse(&scratch_lines(", 37%, max 3")).expect("good");
+    let scratch = name_of("scratch");
+    let sizes = |changed: Result<mu_config::layout::Changed, _>| {
+        let step = changed.expect("good").layout.steps()[2].clone();
+        (step.size, step.max)
+    };
+    assert_eq!(
+        sizes(layout.resize(&scratch, percent(20))),
+        (Some(PartSize::Percent(20)), Some(3))
+    );
+    assert_eq!(
+        sizes(layout.resize(&scratch, Size::Max(5))),
+        (Some(PartSize::Percent(37)), Some(5))
+    );
+    assert_eq!(sizes(layout.fill(&scratch)), (None, None));
 }
 
 #[test]
@@ -994,7 +1124,7 @@ fn a_border_in_a_split_of_3_rows() {
 #[derive(Clone, Debug)]
 enum Change {
     Hide(usize),
-    Resize(usize, Option<Size>),
+    Resize(usize, Size),
     Move(usize, Move),
 }
 
@@ -1023,7 +1153,7 @@ proptest! {
             }
             Change::Resize(index, size) => {
                 let block = pick(index).name;
-                (before.resize(&block, size.unwrap_or(Size::Percent(50))), None, None)
+                (before.resize(&block, size), None, None)
             }
             Change::Move(index, each) => {
                 let old = pick(index);
@@ -1033,7 +1163,7 @@ proptest! {
                     1 => Place::With(anchor),
                     _ => Place::Beside { side: each.side, anchors: vec![anchor] },
                 };
-                let step = Step { place, size: each.size, ..old };
+                let step = Step { place, size: each.size, max: each.max, ..old };
                 (before.place(step.clone()), None, Some(step))
             }
         };
@@ -1110,6 +1240,77 @@ fn the_sidebar_divider_is_in_column_56() {
     );
     assert_eq!(rect(&solved, "tabs"), (1, 80, 1, 1));
     assert_eq!(rect(&solved, "statusline"), (1, 80, 24, 24));
+}
+
+#[test]
+fn a_width_on_a_second_editor() {
+    let lines = [
+        "output",
+        "editor below main",
+        "editor as scratch right of editor, 37%",
+    ];
+    let solved = solved(&lines, 80, 24);
+    assert_eq!(rect(&solved, "editor"), (1, 50, 24, 24));
+    assert_eq!(rect(&solved, "scratch"), (52, 80, 24, 24));
+}
+
+#[test]
+fn a_count_of_columns_on_an_editor() {
+    let lines = [
+        "output",
+        "editor below main",
+        "editor as scratch left of editor, 20",
+    ];
+    let solved = solved(&lines, 80, 24);
+    assert_eq!(rect(&solved, "scratch"), (1, 20, 24, 24));
+    assert_eq!(rect(&solved, "editor"), (22, 80, 24, 24));
+}
+
+#[test]
+fn an_editor_along_the_left_edge() {
+    let lines = [
+        "output",
+        "editor below main",
+        "editor as scratch at left, 25%",
+    ];
+    assert_eq!(rect(&solved(&lines, 80, 24), "scratch"), (1, 20, 1, 24));
+}
+
+#[test]
+fn the_width_of_an_editor_in_a_narrow_terminal() {
+    let lines = [
+        "output",
+        "editor below main",
+        "editor as scratch right of editor, 10%",
+    ];
+    assert_eq!(rect(&solved(&lines, 40, 24), "scratch"), (31, 40, 24, 24));
+}
+
+#[test]
+fn the_width_of_an_editor_inside_a_narrow_column() {
+    let lines = [
+        "output",
+        "editor below main",
+        "editor as scratch right of editor, 10%",
+        "output as chat right of main and editor, 90%",
+    ];
+    let solved = solved(&lines, 40, 24);
+    let columns = |name| {
+        let (first, last, ..) = rect(&solved, name);
+        last + 1 - first
+    };
+    assert_eq!(["editor", "scratch", "chat"].map(columns), [1, 10, 27]);
+}
+
+#[test]
+fn an_editor_with_no_width_in_a_narrow_terminal() {
+    let lines = [
+        "output",
+        "editor below main",
+        "output as side right of editor, 90%",
+    ];
+    let (first, last, ..) = rect(&solved(&lines, 40, 24), "editor");
+    assert_eq!((first, last), (1, 3));
 }
 
 #[test]
@@ -1490,9 +1691,25 @@ fn a_size_text_of_fill_removes_the_size() {
     );
     assert_eq!(
         Change::sized(name_of("notices"), " 40% "),
-        Ok(Change::Size(name_of("notices"), Size::Percent(40)))
+        Ok(Change::Size(name_of("notices"), percent(40)))
     );
     assert!(Change::sized(name_of("notices"), "wide").is_err());
+}
+
+/// The name of each block that is alone in a part with a width.
+fn with_a_width(node: &Node) -> Vec<&BlockName> {
+    let Node::Split { dir, parts } = node else {
+        return Vec::new();
+    };
+    parts
+        .iter()
+        .flat_map(|part| match &part.node {
+            Node::Pane(blocks) if *dir == Dir::Columns && part.size.is_some() => {
+                blocks.iter().map(|block| &block.name).collect()
+            }
+            inner => with_a_width(inner),
+        })
+        .collect()
 }
 
 proptest! {
@@ -1508,6 +1725,12 @@ proptest! {
                     "{:?} in {:?}", pane.area, layout.lines()
                 );
             }
+        }
+        let wide = with_a_width(layout.tree());
+        for editor in layout.names_of(BlockKind::Editor) {
+            let least = if wide.contains(&editor) { 10 } else { 1 };
+            let columns = solved.pane_of(editor).map_or(0, |pane| pane.area.width);
+            prop_assert!(columns >= least, "{editor}: {columns} in {:?}", layout.lines());
         }
     }
 }
@@ -1533,7 +1756,7 @@ fn two_panes(dir: Dir) -> Layout {
 /// is not good shows other cells than the plan says.
 fn a_good_percent(plan: &Layout, percent: u8, area: Area, dir: Dir, total: u16) -> bool {
     let sized = plan
-        .resize(&name_of("notices"), Size::Percent(percent))
+        .resize(&name_of("notices"), Size::Part(PartSize::Percent(percent)))
         .expect("a percent from 10 to 90");
     let solved = solve(&sized.layout, area, &|_, _| 1);
     let cells = |name: &str| {
@@ -1643,6 +1866,7 @@ fn a_step_with_no_anchor_is_an_error() {
             anchors: Vec::new(),
         },
         size: None,
+        max: None,
     };
     let text = Layout::from_steps(vec![step_of("output"), bad])
         .expect_err("no anchor")
@@ -1702,9 +1926,9 @@ fn a_resize_that_makes_a_line_too_long_is_refused() {
     assert_eq!(lines[8].chars().count(), 255);
     let layout = Layout::parse(&lines).expect("good");
     let last = name_of(&format!("g{}", "x".repeat(17)));
-    assert!(layout.resize(&last, Size::Cells(30)).is_ok());
+    assert!(layout.resize(&last, cells(30)).is_ok());
     let text = layout
-        .resize(&last, Size::Cells(300))
+        .resize(&last, cells(300))
         .expect_err("257 characters")
         .to_string();
     assert!(text.contains("256"), "{text}");
@@ -2185,9 +2409,7 @@ enum ScreenChange {
 fn screen_change() -> impl Strategy<Value = ScreenChange> {
     prop_oneof![
         (0_usize..64).prop_map(ScreenChange::Hide),
-        (0_usize..64, size()).prop_map(|(index, size)| {
-            ScreenChange::Resize(index, size.unwrap_or(Size::Percent(50)))
-        }),
+        (0_usize..64, size()).prop_map(|(index, size)| ScreenChange::Resize(index, size)),
         (0_usize..64).prop_map(ScreenChange::Fill),
         (0_usize..64, a_move()).prop_map(|(index, each)| ScreenChange::Move(index, each)),
         a_move().prop_map(ScreenChange::Add),
@@ -2211,7 +2433,7 @@ proptest! {
                 1 => Place::With(anchor),
                 _ => Place::Beside { side: each.side, anchors: vec![anchor] },
             };
-            Step { place, size: each.size, ..old }
+            Step { place, size: each.size, max: each.max, ..old }
         };
         let result = match change {
             ScreenChange::Hide(index) => before.hide(&pick(index).name),
@@ -2219,7 +2441,7 @@ proptest! {
             ScreenChange::Fill(index) => before.fill(&pick(index).name),
             ScreenChange::Move(index, each) => before.place(placed(&each, pick(index))),
             ScreenChange::Add(each) => {
-                let new = Step::new(each.kind, name_of("added"), Place::First, None);
+                let new = Step::new(each.kind, name_of("added"), Place::First);
                 before.place(placed(&each, new))
             }
         };
@@ -2338,6 +2560,21 @@ fn the_two_groups() {
         ),
         (Some(Group::Stream), Some(Group::Player), true),
         "{text}"
+    );
+}
+
+#[test]
+fn each_field_of_a_table() {
+    let text = "[outputs.side]\nshow = [\"pages\"]\nomit = [\"chan-*\"]\nworlds = [\"*\"]\ngroup = \"player\"\n";
+    let table = good(SIDE, text).table(&name_of("side"));
+    assert_eq!(
+        (
+            table.show.is_some(),
+            table.omit == Patterns::new(&["chan-*"]).expect("good"),
+            table.worlds.is_some(),
+            table.group
+        ),
+        (true, true, true, Some(Group::Player))
     );
 }
 

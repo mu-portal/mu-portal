@@ -1,16 +1,16 @@
 //! The writer: from a tree to a plan that builds the same tree.
 
-use super::block::SizeRule;
-use super::step::{BlockName, Dir, Place, Side, Size, Step};
-use super::tree::{Block, Node, Part, PartSize};
+use super::step::{BlockName, Dir, PartSize, Place, Side, Step};
+use super::tree::{Block, Node, Part};
 
-/// Whether a block of `node` can stand for it. A node in a part with a size needs a block
-/// that takes a size, because the line of that block carries the size of the part.
-fn stands(node: &Node, sized: bool) -> bool {
+/// Whether a block of `node` can stand for it. `sized` is the direction of the split in which the
+/// part of `node` has a size, if it has one. The line of the block carries that size, so the block
+/// must take one in that direction.
+fn stands(node: &Node, sized: Option<Dir>) -> bool {
     match node {
         Node::Pane(blocks) => blocks
             .first()
-            .is_some_and(|block| !sized || block.kind.row().size == SizeRule::Free),
+            .is_some_and(|block| sized.is_none_or(|dir| block.kind.row().size.takes_part(dir))),
         Node::Split { parts, .. } => parts
             .iter()
             .any(|part| part.size.is_none() && stands(&part.node, sized)),
@@ -19,7 +19,7 @@ fn stands(node: &Node, sized: bool) -> bool {
 
 /// The part of a split that the other parts are placed beside: the first part with no size
 /// whose block can stand for the split.
-fn anchor_index(parts: &[Part], sized: bool) -> usize {
+fn anchor_index(parts: &[Part], sized: Option<Dir>) -> usize {
     parts
         .iter()
         .position(|part| part.size.is_none() && stands(&part.node, sized))
@@ -27,7 +27,7 @@ fn anchor_index(parts: &[Part], sized: bool) -> usize {
 }
 
 /// The block that stands for a node: the first block of the anchor part, down to a pane.
-fn rep(node: &Node, sized: bool) -> Option<&Block> {
+fn rep(node: &Node, sized: Option<Dir>) -> Option<&Block> {
     match node {
         Node::Pane(blocks) => blocks.first(),
         Node::Split { parts, .. } => rep(&parts[anchor_index(parts, sized)].node, sized),
@@ -35,17 +35,12 @@ fn rep(node: &Node, sized: bool) -> Option<&Block> {
 }
 
 fn step(block: &Block, place: Place, size: Option<PartSize>) -> Step {
-    let size = match (block.max, size) {
-        (Some(rows), _) => Some(Size::Max(rows)),
-        (None, Some(PartSize::Percent(percent))) => Some(Size::Percent(percent)),
-        (None, Some(PartSize::Cells(cells))) => Some(Size::Cells(cells)),
-        (None, None) => None,
-    };
     Step {
         kind: block.kind,
         name: block.name.clone(),
         place,
         size,
+        max: block.max,
     }
 }
 
@@ -57,8 +52,8 @@ fn beside(side: Side, anchor: &BlockName) -> Place {
 }
 
 /// Writes the inside of `node`, whose block `rep(node)` is already placed as one pane. `sized`
-/// says whether the part of `node` has a size.
-fn expand(node: &Node, sized: bool, plan: &mut Vec<Step>) {
+/// is as in [`stands`].
+fn expand(node: &Node, sized: Option<Dir>, plan: &mut Vec<Step>) {
     match node {
         Node::Pane(blocks) => {
             if let [first, rest @ ..] = blocks.as_slice() {
@@ -82,7 +77,7 @@ fn expand(node: &Node, sized: bool, plan: &mut Vec<Step>) {
                 .map(|index| (index, before))
                 .chain((anchor + 1..parts.len()).rev().map(|index| (index, after)));
             for (index, side) in order {
-                let part_sized = parts[index].size.is_some();
+                let part_sized = parts[index].size.map(|_| *dir);
                 if let Some(block) = rep(&parts[index].node, part_sized) {
                     plan.push(step(
                         block,
@@ -95,7 +90,7 @@ fn expand(node: &Node, sized: bool, plan: &mut Vec<Step>) {
                 let part_sized = if index == anchor {
                     sized
                 } else {
-                    part.size.is_some()
+                    part.size.map(|_| *dir)
                 };
                 expand(&part.node, part_sized, plan);
             }
@@ -106,9 +101,9 @@ fn expand(node: &Node, sized: bool, plan: &mut Vec<Step>) {
 /// The plan of `tree`.
 pub(super) fn plan(tree: &Node) -> Vec<Step> {
     let mut plan = Vec::new();
-    if let Some(first) = rep(tree, false) {
+    if let Some(first) = rep(tree, None) {
         plan.push(step(first, Place::First, None));
-        expand(tree, false, &mut plan);
+        expand(tree, None, &mut plan);
     }
     plan
 }

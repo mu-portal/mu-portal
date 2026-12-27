@@ -1,7 +1,9 @@
 //! The tree of a layout, and how a plan builds it.
 
 use super::block::{BlockKind, SizeRule};
-use super::step::{BlockName, Dir, EDITOR_MAX, PERCENT_MAX, PERCENT_MIN, Place, Side, Size, Step};
+use super::step::{
+    BlockName, Dir, EDITOR_MAX, PERCENT_MAX, PERCENT_MIN, PartSize, Place, Side, Size, Step,
+};
 use super::{LEVELS_MAX, LayoutError};
 
 /// One block in a pane.
@@ -13,15 +15,6 @@ pub struct Block {
     pub name: BlockName,
     /// The `max` of an editor whose line gives one.
     pub max: Option<u16>,
-}
-
-/// The size of one part of a split.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum PartSize {
-    /// A percent of the split.
-    Percent(u8),
-    /// A count of cells.
-    Cells(u16),
 }
 
 /// One part of a split.
@@ -173,58 +166,55 @@ pub(super) fn without(node: Node, name: &BlockName) -> Option<Node> {
     }
 }
 
-/// The part and the block that one step makes.
-fn made(step: &Step, line: usize) -> Result<(Block, Option<PartSize>), LayoutError> {
-    let bad = |reason: &str| {
-        Err(LayoutError::at(
-            line,
-            step.size
-                .map_or_else(|| step.kind.name().to_owned(), |size| size.to_string()),
-            reason,
-        ))
-    };
-    let mut block = Block {
-        kind: step.kind,
-        name: step.name.clone(),
-        max: None,
-    };
-    let in_range = match step.size {
-        None => true,
-        Some(Size::Percent(percent)) => (PERCENT_MIN..=PERCENT_MAX).contains(&percent),
-        Some(Size::Cells(cells)) => cells >= 1,
-        Some(Size::Max(rows)) => (1..=EDITOR_MAX).contains(&rows),
-    };
-    if !in_range {
-        return bad(
-            "bad size: a percent is from 10% to 90%, a count is from 1, and `max` is from 1 to 100",
-        );
+/// The block that one step makes, after a check of its sizes.
+fn made(step: &Step, line: usize) -> Result<Block, LayoutError> {
+    let bad = |size: Size, reason: &str| Err(LayoutError::at(line, size.to_string(), reason));
+    let part = step.size.map(Size::Part);
+    let max = step.max.map(Size::Max);
+    for size in [part, max].into_iter().flatten() {
+        let in_range = match size {
+            Size::Part(PartSize::Percent(percent)) => {
+                (PERCENT_MIN..=PERCENT_MAX).contains(&percent)
+            }
+            Size::Part(PartSize::Cells(cells)) => cells >= 1,
+            Size::Max(rows) => (1..=EDITOR_MAX).contains(&rows),
+        };
+        if !in_range {
+            return bad(
+                size,
+                "bad size: a percent is from 10% to 90%, a count is from 1, and `max` is from 1 to 100",
+            );
+        }
     }
     let rule = step.kind.row().size;
-    let size = match (step.size, rule) {
-        (None, _) => None,
-        (Some(Size::Max(rows)), SizeRule::Editor) => {
-            block.max = Some(rows);
-            None
-        }
-        (Some(_), SizeRule::Editor) => {
-            return bad("bad size: an editor takes only `max` and a count of rows");
-        }
-        (Some(_), SizeRule::OneRow) => {
-            return bad(&format!(
-                "bad size: `{}` always takes 1 row",
-                step.kind.name()
-            ));
-        }
-        (Some(Size::Max(_)), SizeRule::Free) => {
-            return bad("bad size: only an editor takes `max`");
-        }
-        (Some(Size::Percent(percent)), SizeRule::Free) => Some(PartSize::Percent(percent)),
-        (Some(Size::Cells(cells)), SizeRule::Free) => Some(PartSize::Cells(cells)),
-    };
-    if size.is_some() && matches!(step.place, Place::First | Place::With(_)) {
-        return bad("bad size: only a block beside another or at an edge takes a size");
+    if let Some(size) = part.or(max)
+        && rule == SizeRule::OneRow
+    {
+        return bad(
+            size,
+            &format!("bad size: `{}` always takes 1 row", step.kind.name()),
+        );
     }
-    Ok((block, size))
+    if let Some(size) = max
+        && rule != SizeRule::Editor
+    {
+        return bad(size, "bad size: only an editor takes `max`");
+    }
+    if let Some(size) = part
+        && !step.takes_size()
+    {
+        let reason = if rule == SizeRule::Editor {
+            "bad size: an editor here takes only `max` and a count of rows. It takes a width left or right of a block, or at the left or right edge"
+        } else {
+            "bad size: only a block beside another or at an edge takes a size"
+        };
+        return bad(size, reason);
+    }
+    Ok(Block {
+        kind: step.kind,
+        name: step.name.clone(),
+        max: step.max,
+    })
 }
 
 fn path_to(root: &Node, anchor: &BlockName, line: usize) -> Result<Vec<usize>, LayoutError> {
@@ -234,7 +224,7 @@ fn path_to(root: &Node, anchor: &BlockName, line: usize) -> Result<Vec<usize>, L
 
 /// Applies the step of line `line` to the tree.
 pub(super) fn apply(root: &mut Option<Node>, step: &Step, line: usize) -> Result<(), LayoutError> {
-    let (block, part_size) = made(step, line)?;
+    let block = made(step, line)?;
     let Some(tree) = root else {
         if step.place != Place::First {
             return Err(LayoutError::at(
@@ -254,7 +244,7 @@ pub(super) fn apply(root: &mut Option<Node>, step: &Step, line: usize) -> Result
         ));
     }
     let new = Part {
-        size: part_size,
+        size: step.size,
         owner: Some(block.name.clone()),
         node: Node::pane(block.clone()),
     };

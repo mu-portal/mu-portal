@@ -51,9 +51,11 @@ A size goes after a comma at the end of a sentence.
 | `12` | A count of columns or rows |
 | `max 3` | For an editor only: the most rows that it grows to. The default is 8 |
 
-Only a placed block takes a size. The side of its anchor shares the rest. The first line takes no size. `tabs` and `statusline` always take one row. An editor takes one row for each row of its text.
+Only a placed block takes a size. The side of its anchor shares the rest. The first line takes no percent and no count. `tabs` and `statusline` always take one row.
 
-A pane of `output` keeps at least 2 rows and 10 columns while the terminal has room. The client needs a screen of at least 40 columns and 8 rows, as the guide [The client configuration](/guides/client/) describes.
+An editor takes one row for each row of its text, so its rows take only a `max`. Left or right of another block, or at the left or right edge, an editor also takes a width. To give it both, write the width first: `editor as scratch right of editor, 37%, max 3`.
+
+A pane of `output` keeps at least 2 rows and 10 columns while the terminal has room. An editor whose line gives a width keeps at least 10 columns too. The client needs a screen of at least 40 columns and 8 rows, as the guide [The client configuration](/guides/client/) describes.
 
 ## The built-in layout
 
@@ -334,6 +336,32 @@ $ mu layout plan-show wide
 
 Each editor keeps one text for each world. Enter sends the text of the editor with the input focus to the current world. The editors of a world share its input history. Editors side by side take the rows of the tallest one.
 
+Editors with no width share the row in equal parts. To change that, drag the rule between them, or write a width, such as `editor as scratch right of editor, 37%`. In arrange mode, pick `scratch` and press `>` or `<`. The editor `editor` stands below `main`, so its line takes no width. It gets the columns that `scratch` leaves.
+
+### Which panes give rows to an editor
+
+An editor that grows takes its rows from the panes above it. In this layout, the editor is as wide as the screen, so `main` and `chat` both get shorter:
+
+```toml
+place = [
+  "output",
+  "editor below main",
+  "output as chat right of main, 37%",
+]
+```
+
+To let `chat` keep its rows, place it beside `main` and the editor together. The editor is then only as wide as `main`:
+
+```toml
+place = [
+  "output",
+  "editor below main",
+  "output as chat right of main and editor, 37%",
+]
+```
+
+A pane with a size above the editor keeps its rows. If too few rows are left, the editor stops growing and scrolls its text.
+
 ## A layout for one world
 
 The table `[world-layouts]` of a client layer gives a world or a game its own layout. The key is a world name or the name of a game.
@@ -418,7 +446,7 @@ You can change the layout while the client runs. The screen shows each change at
 |---|---|
 | `/block-place <sentence>` | Puts a block on the screen. A block that is on the screen moves, and its table stays |
 | `/block-hide <block>` | Takes a block off the screen. The last editor stays |
-| `/block-size <block> <size>` | Sets the size of a block. The size `fill` removes it |
+| `/block-size <block> <size>` | Sets one size of a block: a percent, a count or a `max`. An editor keeps its other size. The size `fill` removes each size of the block |
 | `/block-rename <block> <name>` | Gives a block a new name. See [Name a block](#name-a-block) |
 | `/output-set <block>` | Shows the table of an output |
 | `/output-set <block> show <patterns>` | Sets the streams that the output shows. With no pattern, it gives the default again |

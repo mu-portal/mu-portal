@@ -37,7 +37,7 @@ A table can set `group` to `stream` or `player`. Then the pane of the output has
 
 A sentence says where a block is, and a table says what it shows. So a move of a block never changes its streams, and a change of the streams never changes a line.
 
-A size belongs to one line. Only a placed block takes a size, and the side of its anchor shares the rest. So a resize is an edit of one line.
+A size belongs to one line. Only a placed block takes a size, and the side of its anchor shares the rest. So a resize is an edit of one line. An editor takes a width beside another block, as an output does. Its text decides its rows, so a line gives its rows only a `max`.
 
 Every change of the screen is one operation on the plan: place, hide or resize. The commands, the mouse, arrange mode and the server all call the same operations. A change keeps the other lines of the player where it can:
 
