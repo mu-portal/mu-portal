@@ -52,7 +52,7 @@ impl PaneKey {
     pub const fn new(owner: Owner, id: BlockName) -> Self {
         Self {
             owner,
-            id,
+            block: id,
             tab: None,
         }
     }
@@ -138,18 +138,18 @@ impl Snapshot {
     pub fn seen(&self) -> Seen {
         Seen {
             focus: self.focus.clone(),
-            worlds: self.worlds.iter().map(|world| world.id.clone()).collect(),
+            worlds: self.worlds.iter().map(|world| world.name.clone()).collect(),
             alert: self.alert.as_ref().map(|alert| alert.id),
             layout: self.layout_id,
             tabs: self
                 .panes
                 .iter()
                 // A shared pane of the layout of another world is not on the screen.
-                .filter(|pane| self.pane_of(&pane.key.id) == Some(pane.id))
+                .filter(|pane| self.pane_of(&pane.key.block) == Some(pane.id))
                 .filter_map(|pane| {
                     let front = pane.tabs.iter().find(|tab| tab.front)?;
                     Some(ShownTab {
-                        block: pane.key.id.clone(),
+                        block: pane.key.block.clone(),
                         tab: front.id,
                     })
                 })
@@ -182,7 +182,7 @@ impl Snapshot {
     /// The world `id`, or none for a world that does not show.
     #[must_use]
     pub fn world(&self, id: &str) -> Option<&WorldInfo> {
-        self.worlds.iter().find(|world| world.id == id)
+        self.worlds.iter().find(|world| world.name == id)
     }
 
     /// The current world.

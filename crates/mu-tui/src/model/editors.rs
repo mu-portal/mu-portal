@@ -90,7 +90,7 @@ impl Editors {
         let mut loose = Vec::new();
         for (key, state) in &mut self.states {
             if key.owner == Owner::Client {
-                loose.push((key.id.clone(), state.text()));
+                loose.push((key.block.clone(), state.text()));
                 state.set_text("");
             }
         }
@@ -126,8 +126,8 @@ impl Editors {
         if held {
             self.holds.insert(Some(to.clone()));
         }
-        if focused && self.input == from.id {
-            self.input = to.id.clone();
+        if focused && self.input == from.block {
+            self.input = to.block.clone();
             self.completion.edited();
         }
     }

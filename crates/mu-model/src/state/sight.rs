@@ -404,7 +404,7 @@ pub(crate) fn is_visible(
     visible.iter().any(|pane| {
         let is_routed = routed
             .iter()
-            .any(|key| key.owner == pane.owner && key.id == pane.id);
+            .any(|key| key.owner == pane.owner && key.block == pane.block);
         let in_tab = pane.tab.as_ref().is_none_or(|tab| {
             kind != Kind::Prompt
                 && tab.world.as_deref().is_none_or(|each| each == world)

@@ -1293,8 +1293,8 @@ fn world_tab_row(model: &Model) -> Line<'static> {
 fn tab_spans(model: &Model, place: usize, world: &WorldInfo) -> Vec<Span<'static>> {
     let mark = if world.unseen { "*" } else { "" };
     // An id that is no world id has no game and no character, so it shows as it is.
-    let label = world.id.parse::<WorldName>().map_or_else(
-        |_| clean(&world.id),
+    let label = world.name.parse::<WorldName>().map_or_else(
+        |_| clean(&world.name),
         |id| clean(&model.seen.configuration.label.render(&id, place)),
     );
     let paced = world.paced.map_or_else(String::new, |paced| {
@@ -1306,7 +1306,7 @@ fn tab_spans(model: &Model, place: usize, world: &WorldInfo) -> Vec<Span<'static
         0 => String::new(),
         count => format!(" ({count} waiting)"),
     };
-    let (text, part) = if model.seen.focus.as_ref() == Some(&world.id) {
+    let (text, part) = if model.seen.focus.as_ref() == Some(&world.name) {
         (format!("[{label}]"), Part::TabFocus)
     } else {
         (label, Part::Tab)

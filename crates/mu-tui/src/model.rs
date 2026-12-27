@@ -261,9 +261,9 @@ impl Model {
                 let focused = swap.from.owner == Owner::of(self.seen.focus.as_deref());
                 self.editors.swap(&swap.from, &swap.to, focused);
                 let on_screen = swap.from.owner == Owner::of(before);
-                if on_screen && self.scroll_block.as_ref() == Some(&swap.from.id) {
-                    self.scroll_block = Some(swap.to.id.clone());
-                } else if on_screen && self.scroll_block.as_ref() == Some(&swap.to.id) {
+                if on_screen && self.scroll_block.as_ref() == Some(&swap.from.block) {
+                    self.scroll_block = Some(swap.to.block.clone());
+                } else if on_screen && self.scroll_block.as_ref() == Some(&swap.to.block) {
                     // The id now names another block, which nobody chose.
                     self.scroll_block = None;
                 }
@@ -552,7 +552,7 @@ impl Model {
         self.seen
             .worlds
             .iter()
-            .map(|world| world.id.as_str())
+            .map(|world| world.name.as_str())
             .collect()
     }
 

@@ -179,7 +179,7 @@ impl State {
         // A world that left the list keeps its panes, so it is an owner too.
         let worlds = self.session.worlds();
         let mut owners: Vec<Owner> = std::iter::once(Owner::Client)
-            .chain(worlds.map(|world| Owner::World(world.id().to_owned())))
+            .chain(worlds.map(|world| Owner::World(world.name().to_owned())))
             .collect();
         for (_, key, _) in self.panes.iter() {
             if key.owner.is_shared() && !owners.contains(&key.owner) {
@@ -280,7 +280,7 @@ impl State {
         }
         let key = PaneKey {
             owner: owner.clone(),
-            id: new.clone(),
+            block: new.clone(),
             tab: None,
         };
         let pane = self.panes.id(&key).and_then(|id| self.panes.bounds(id));
@@ -296,7 +296,7 @@ impl State {
         self.notices.swap(owner, old, new);
         let key = |id: &BlockName| PaneKey {
             owner: owner.clone(),
-            id: id.clone(),
+            block: id.clone(),
             tab: None,
         };
         self.layouts.record_swap(key(old), key(new));

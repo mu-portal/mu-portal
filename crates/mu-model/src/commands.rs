@@ -387,7 +387,7 @@ impl State {
                 if let Some(index) = world.and_then(|world| self.session.find(world))
                     && let Some(typed) = self.session.at_mut(index).record(text)
                 {
-                    let id = self.session.at(index).id().to_owned();
+                    let id = self.session.at(index).name().to_owned();
                     self.record_typed(&id, typed);
                 }
                 match checked {
@@ -463,7 +463,7 @@ impl State {
         match kind {
             ArgKind::World => {
                 let shown = self.session.shown();
-                shown.map(|(_, world)| world.id().to_owned()).collect()
+                shown.map(|(_, world)| world.name().to_owned()).collect()
             }
             ArgKind::Text => Vec::new(),
             ArgKind::Block => {

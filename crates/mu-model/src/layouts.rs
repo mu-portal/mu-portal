@@ -86,7 +86,7 @@ impl State {
         } else {
             self.layouts.show_saved(&name, &layout);
         }
-        let world = self.session.focused().map(World::id);
+        let world = self.session.focused().map(World::name);
         self.layouts.show_as(world, name, layout.clone());
         self.layouts.save_in_edit(layout);
         self.send_write();
@@ -134,7 +134,7 @@ impl State {
 
     /// Starts an edit of the layout on the screen, unless one runs.
     pub(crate) fn begin_edit(&mut self, kind: EditKind) -> Option<EditId> {
-        let world = self.session.focused().map(World::id);
+        let world = self.session.focused().map(World::name);
         self.layouts.begin_edit(world, kind)
     }
 
@@ -146,7 +146,7 @@ impl State {
         };
         let name = self.layouts.name_of(self.focused()).to_owned();
         self.screen_renamed(&name, &step, |state| {
-            let world = state.session.focused().map(World::id);
+            let world = state.session.focused().map(World::name);
             state.layouts.show_edit(world, id, layout);
         });
     }
@@ -163,7 +163,7 @@ impl State {
             self.drop_edit();
             return;
         }
-        let world = self.session.focused().map(World::id);
+        let world = self.session.focused().map(World::name);
         if self.layouts.close_edit(world) {
             self.save_shown();
         }
@@ -209,7 +209,7 @@ impl State {
                 // The notice goes to an output of the new layout, so it shows after the change.
                 let name = self.layouts.name_of(self.focused()).to_owned();
                 self.screen_renamed(&name, &renames, |state| {
-                    let world = state.session.focused().map(World::id);
+                    let world = state.session.focused().map(World::name);
                     state.layouts.show(world, changed.layout);
                 });
                 if changed.rewritten {

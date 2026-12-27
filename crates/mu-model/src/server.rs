@@ -235,7 +235,7 @@ impl State {
                 self.outbox.mark(StatePart::Pane(pane));
             }
         }
-        let id = self.session.at(index).id().to_owned();
+        let id = self.session.at(index).name().to_owned();
         let streams = if is_echo(event) {
             Streams::sent()
         } else {
@@ -329,7 +329,7 @@ impl State {
             _ => Kind::Line,
         };
         let news = lost || self.is_news(index, event, streams, keys);
-        let id = self.session.at(index).id().to_owned();
+        let id = self.session.at(index).name().to_owned();
         let before = self.has_mark(&id);
         self.sight
             .record(&id, Counted::new(kind, streams.names(), event.seq, news));
@@ -351,14 +351,14 @@ impl State {
         if !can_be_news(event) || keys.is_empty() {
             return false;
         }
-        let layout = self.layouts.of(Some(world.id()));
+        let layout = self.layouts.of(Some(world.name()));
         let loud: Vec<StreamName> = streams
             .names()
             .iter()
             .filter(|name| !name.is_internal() && !layout.is_quiet(name))
             .cloned()
             .collect();
-        let (loud_keys, _) = self.route(Some(world.id()), &loud);
+        let (loud_keys, _) = self.route(Some(world.name()), &loud);
         keys.iter().any(|key| {
             loud_keys.contains(key) && !(prompt && matches!(key.owner, Owner::Worlds(_)))
         })
@@ -436,11 +436,11 @@ impl State {
         self.session.learn(&worlds);
         let session = &self.session;
         self.searches
-            .keep_worlds(|id| session.shown().any(|(_, world)| world.id() == id));
+            .keep_worlds(|id| session.shown().any(|(_, world)| world.name() == id));
         let gone: Vec<String> = session
             .worlds()
             .filter(|world| world.gone())
-            .map(|world| world.id().to_owned())
+            .map(|world| world.name().to_owned())
             .collect();
         for world in gone {
             self.sight.forget(&world);

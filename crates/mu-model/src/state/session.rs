@@ -16,7 +16,7 @@ use crate::quote::QuoteValues;
 /// One world, with what the events and the lists of the worlds gave.
 #[derive(Debug)]
 pub(crate) struct World {
-    id: String,
+    name: String,
     /// The SGR style at the end of the last game line, which the next game line starts with.
     style: TextStyle,
     /// The text that the game reads as a line break inside one command, from the list of the
@@ -52,7 +52,7 @@ pub(crate) struct World {
 impl World {
     fn new(id: &str) -> Self {
         Self {
-            id: id.to_owned(),
+            name: id.to_owned(),
             style: TextStyle::default(),
             line_break: None,
             quote: QuoteValues::default(),
@@ -68,9 +68,9 @@ impl World {
         }
     }
 
-    /// The id of the world, such as `alpha/aria`.
-    pub(crate) fn id(&self) -> &str {
-        &self.id
+    /// The name of the world, such as `alpha/aria`.
+    pub(crate) fn name(&self) -> &str {
+        &self.name
     }
 
     /// Whether the last list of the worlds did not hold this world.
@@ -370,7 +370,7 @@ impl Session {
     pub(crate) fn find(&self, id: &str) -> Option<usize> {
         self.search(id)
             .ok()
-            .filter(|&index| self.worlds[index].id == id)
+            .filter(|&index| self.worlds[index].name == id)
     }
 
     /// The index of `id`, or `None` if no world with that id shows.
@@ -381,7 +381,7 @@ impl Session {
     /// The index of `id` in the sorted worlds, or the index where it goes.
     fn search(&self, id: &str) -> Result<usize, usize> {
         self.worlds
-            .binary_search_by(|world| order(&world.id).cmp(&order(id)))
+            .binary_search_by(|world| order(&world.name).cmp(&order(id)))
     }
 
     /// Adds the world `id` in its order if it is new. The focus stays on its world.
@@ -457,7 +457,7 @@ impl Session {
     pub(crate) fn learn(&mut self, list: &[ProtoWorld]) {
         let held: HashSet<&str> = list.iter().map(|world| world.name.as_str()).collect();
         for world in &mut self.worlds {
-            world.gone = !held.contains(world.id.as_str());
+            world.gone = !held.contains(world.name.as_str());
         }
     }
 
@@ -602,9 +602,9 @@ impl Session {
         self.worlds
             .iter()
             .filter_map(|world| {
-                let back = lost.remove(&world.id)?;
+                let back = lost.remove(&world.name)?;
                 Some((
-                    world.id.clone(),
+                    world.name.clone(),
                     back.into_iter().map(Send::into_text).collect(),
                 ))
             })

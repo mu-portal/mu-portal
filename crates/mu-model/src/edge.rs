@@ -45,8 +45,8 @@ pub enum Owner {
 pub struct PaneKey {
     /// The owner.
     pub owner: Owner,
-    /// The id of the block.
-    pub id: BlockName,
+    /// The name of the block.
+    pub block: BlockName,
     /// The key of the tab, or none for the pane of the output, which is the tab `all`.
     pub tab: Option<TabKey>,
 }
@@ -470,8 +470,8 @@ pub struct ReturnedFor {
 /// One world.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct WorldInfo {
-    /// The id, such as `alpha/aria`.
-    pub id: String,
+    /// The name, such as `alpha/aria`.
+    pub name: String,
     /// Whether the world has news since its last visit that the person saw on no client, or a text
     /// that came back. The current world never has it.
     pub unseen: bool,

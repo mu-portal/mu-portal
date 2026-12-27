@@ -37,7 +37,7 @@ fn value(model: &Model, segment: Segment) -> Option<String> {
     }
     let world = model.seen.focused()?;
     match segment {
-        Segment::World => Some(clean(&world.id)),
+        Segment::World => Some(clean(&world.name)),
         Segment::State => world.state.name().map(str::to_owned),
         Segment::Connected => world.connected_ms.map(|since| time(model.now_ms - since)),
         Segment::Idle => world.sent_ms.map(|since| time(model.now_ms - since)),

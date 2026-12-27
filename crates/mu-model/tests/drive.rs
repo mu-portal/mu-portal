@@ -261,7 +261,7 @@ async fn talking(report_ends: Vec<&'static str>) -> Talking {
 
 fn has_mark(core: &Core, world: &str) -> bool {
     let worlds = core.snapshot().worlds;
-    worlds.iter().any(|each| each.id == world && each.unseen)
+    worlds.iter().any(|each| each.name == world && each.unseen)
 }
 
 /// The positions of `report`: the world and the number.

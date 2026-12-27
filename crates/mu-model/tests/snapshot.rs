@@ -22,7 +22,7 @@ fn a_world_with_lines() {
     let worlds: Vec<&str> = snapshot
         .worlds
         .iter()
-        .map(|each| each.id.as_str())
+        .map(|each| each.name.as_str())
         .collect();
     assert_eq!(
         (worlds, snapshot.focus.as_deref()),
@@ -60,7 +60,7 @@ fn an_unseen_world() {
         .snapshot()
         .worlds
         .into_iter()
-        .map(|world| (world.id, world.unseen))
+        .map(|world| (world.name, world.unseen))
         .collect();
     assert_eq!(unseen, [(ARIA.to_owned(), false), (BRYN.to_owned(), true)]);
 }

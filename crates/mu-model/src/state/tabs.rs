@@ -180,11 +180,11 @@ impl Tabs {
     pub(crate) fn swap(&mut self, owner: &Owner, old: &BlockName, new: &BlockName) {
         let moved: Vec<_> = self
             .panes
-            .extract_if(|key, _| key.owner == *owner && swapped(&key.id, old, new).is_some())
+            .extract_if(|key, _| key.owner == *owner && swapped(&key.block, old, new).is_some())
             .collect();
         for (mut key, tabs) in moved {
-            if let Some(id) = swapped(&key.id, old, new) {
-                key.id = id.clone();
+            if let Some(id) = swapped(&key.block, old, new) {
+                key.block = id.clone();
             }
             self.panes.insert(key, tabs);
         }
