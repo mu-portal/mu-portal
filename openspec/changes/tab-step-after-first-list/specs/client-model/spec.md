@@ -30,6 +30,39 @@ IF the layout on the screen has another id than the client showed, or if another
 - **WHEN** the client runs `tab-next`, or the command that shows a named tab of the pane of `alpha/aria`, with what it showed
 - **THEN** the tab `all` stays in front in the panes of both worlds, and the listener gets no change from the command
 
+### Requirement: The entry tab-send refuses with a reason
+IF `tab-send` has no text, if no pane on the screen has a block in front with `group = "player"`, if two such panes are on the screen, if the tab `all` is in front, if the world of the tab left the list of the worlds, or if that world has no page form, THEN the core SHALL send nothing and give a warning that names the reason, and the text SHALL stay in the editor.
+
+#### Scenario: The tab all
+- **GIVEN** a configured world `alpha/aria` of the type `tinymux`, whose layout has the output `pages` with `show = ["pages"]` and `group = "player"`, and the tab `all` is in front
+- **WHEN** the user types `/tab-send hi` and presses Enter
+- **THEN** a warning line contains `all`, the server records no player event, and the editor holds `/tab-send hi`
+
+#### Scenario: No pane of persons
+- **GIVEN** the layout `default` is in use with the fake world `alpha/aria`
+- **WHEN** the user types `/tab-send hi` and presses Enter
+- **THEN** a warning line contains `group = "player"`, and the editor holds `/tab-send hi`
+
+#### Scenario: Two panes of persons
+- **GIVEN** the current world is a configured world `alpha/aria` of the type `tinymux`, whose layout holds the outputs `pages` and `talk`, each with `show = ["pages"]` and `group = "player"`
+- **WHEN** the user types `/tab-send hi` and presses Enter
+- **THEN** a warning line contains `pages` and `talk`, and the server records no player event
+
+#### Scenario: A world with no page form
+- **GIVEN** a configured world `alpha/aria` of the type `tinymux` whose game `alpha` sets `names.reply = ""`, whose layout has the output `pages` with `show = ["pages"]` and `group = "player"`, whose game sent `Bob pages: hi`, and the tab `Bob` is in front
+- **WHEN** the user types `/tab-send hi` and presses Enter
+- **THEN** a warning line contains `names.reply`, and the server records no player event
+
+#### Scenario: No text
+- **GIVEN** the tab `Bob` of a pane with `group = "player"` is in front
+- **WHEN** the user types `/tab-send` and presses Enter
+- **THEN** a warning line contains `tab-send`, and the server records no player event
+
+#### Scenario: The world of the tab left the list
+- **GIVEN** the current world is `beta/bryn`, the tab `bryn:Bob` is in front of a pane with `worlds = ["*"]` and `group = "player"`, and then a list of the worlds without `beta/bryn` makes `alpha/aria` the current world
+- **WHEN** the client gives the text `/tab-send hi`, with what it showed before that list or after it
+- **THEN** the core did not take the text, makes no call to send, and gives a warning that contains `beta/bryn`
+
 ### Requirement: The entry tab-send needs the shown tab
 IF the layout on the screen has another id than the client showed, or if another tab is in front of a pane than the client showed, THEN `tab-send` SHALL send nothing. A warning SHALL have the text `the tab on the screen changed first, so this command sent nothing`, and the core SHALL answer that it did not take the text. In each other case the entry SHALL run, also if another world is the current world in the core than the client showed.
 

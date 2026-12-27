@@ -1091,8 +1091,8 @@ fn another_tab_in_front_before_a_reply() {
     );
 }
 
-/// A core whose layout shares the output `comms` between the worlds, with one tab for each person.
-/// The worlds have the page form [`FORM`], and the game of `beta/bryn` sent a page of Bob.
+/// A core whose layout shares the output `comms` with `group = "player"` between the worlds. The
+/// worlds have the page form [`FORM`], and the game of `beta/bryn` sent a page of Bob.
 fn with_shared_pages() -> Rig {
     let rig = Rig::with_groups(COMMS, &[("comms", &["pages"], &["*"], "player")]);
     let worlds = [ARIA, BRYN].map(|name| mu_proto::World {
@@ -1168,6 +1168,27 @@ fn a_reply_for_the_pane_of_another_world() {
         alert.text,
         "the tab on the screen changed first, so this command sent nothing"
     );
+}
+
+#[test]
+fn the_world_of_the_tab_left_the_list() {
+    let rig = with_shared_pages();
+    rig.focus(BRYN);
+    show_tab(&rig, "comms", "bryn:Bob");
+    let before = rig.seen();
+    rig.list(&[ARIA]);
+    let after = rig.seen();
+    assert_eq!(after.focus.as_deref(), Some(ARIA));
+    rig.take();
+    for seen in [before, after] {
+        assert_eq!(rig.send_seen(&seen, "/tab-send hi"), Sent::Refused);
+        assert_eq!(sends(&rig), []);
+        let alert = rig.alert().expect("a warning");
+        assert_eq!(
+            alert.text,
+            "no world is named beta/bryn, so /tab-send sent nothing"
+        );
+    }
 }
 
 #[test]

@@ -9,7 +9,7 @@ use crate::layouts::collect_stacks;
 use crate::state::State;
 use crate::texts::{
     all_in_front, bad_page_form, no_page_form, no_persons, no_tabs, persons_panes,
-    reply_without_text,
+    reply_without_text, tab_world_gone,
 };
 
 impl State {
@@ -137,10 +137,11 @@ impl State {
             .or_else(|| self.focused())
             .ok_or_else(|| crate::texts::no_world("/tab-send sent nothing"))?
             .to_owned();
+        // The tab of a world stays after the world leaves the list.
         let index = self
             .session
-            .find(&world)
-            .ok_or_else(|| crate::texts::unknown_world(&world))?;
+            .find_shown(&world)
+            .ok_or_else(|| tab_world_gone(&world))?;
         let form = self
             .session
             .at(index)

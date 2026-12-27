@@ -1,0 +1,3 @@
+kind: Fixed
+body: /tab-send for the tab of a world that you removed now keeps your text in the editor. Before, it gave a warning, but the text was lost.
+time: 2026-12-27T09:27:27.966408-05:00

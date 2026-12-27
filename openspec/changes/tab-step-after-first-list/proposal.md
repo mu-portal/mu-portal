@@ -9,6 +9,7 @@ Issue #749 tracks this change, in Phase 2. It reports the test `a_reply_goes_to_
 ## What Changes
 
 - `tab-next`, a click on a tab and `tab-send` run if the client showed the layout and the tabs that are still on the screen. They no longer need the same current world.
+- `tab-send` for the tab of a world that left the list keeps the text in the editor. Before, it gave a warning and cleared the text.
 - A new test forces the first list of the worlds between the text and its Enter.
 - The test `a_reply_goes_to_the_world_of_the_tab` waits for the current world before it sends a reply, because the page form of a world comes with the list.
 
@@ -16,9 +17,10 @@ Issue #749 tracks this change, in Phase 2. It reports the test `a_reply_goes_to_
 
 - A tab command that was lost at the start of a client now runs.
 - A pane of one world has other tabs for each world. So a tab command that the player gave for the pane of one world still does nothing in the pane of another world. `tab-next` and a click stay silent there, and `tab-send` gives its warning.
+- In a layout with a pane of several worlds and a pane of one world, both with tabs, a new current world still stops the command, because the tabs of the second pane are other ones.
 - A new current world with another layout still stops the command, because the layout on the screen is another one.
 - If the client knows no world yet, `/tab-next` in a pane with no tab clears the editor after the list arrives, as it does at each other time.
-- No key, default, limit or text of a notice changes.
+- The warning for a tab of a removed world is now `no world is named beta/bryn, so /tab-send sent nothing`. No key, default or limit changes.
 
 Not tested: the race on a real terminal. The test drives the client model with the order of events that the failures had.
 
@@ -35,7 +37,7 @@ None. The change makes one comparison narrower.
 
 ## Documentation
 
-No page changes. The guide of the layouts says that `tab-send` sends nothing if the tab on the screen changed first, and that stays true. No command, no verb and no word of the dictionary changes. The change gets one change note of the kind Fixed.
+The guide of the layouts gets the removed world in its list of the cases in which `tab-send` sends nothing. No command, no verb and no word of the dictionary changes. The change gets one change note of the kind Fixed.
 
 ## Capabilities
 
@@ -45,7 +47,7 @@ None.
 
 ### Modified Capabilities
 
-- `client-model`: the two requirements that say what a tab command needs of the screen.
+- `client-model`: the two requirements that say what a tab command needs of the screen, and the one that says when `tab-send` refuses.
 
 ## Impact
 

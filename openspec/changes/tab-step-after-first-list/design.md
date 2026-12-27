@@ -52,9 +52,13 @@ The test `the_first_list_between_a_command_and_its_enter` in `crates/mu-tui/test
 
 No other test of that file has the fault, by a read of each one. The other tests that type into a pane of tabs use a pane of one world, whose tabs show only after that world is the current one. The other tests wait for a greeting, for a world in the top row or for a text of a pane of one world.
 
+### D4: A reply looks for the world as the send does
+
+`reply_check` looks for the world of the tab with `find_shown`, as `send_text` does. Before, it used `find`, which also gives a world that left the list. The check then passed, the send failed, and the client cleared the text. D1 opens a new way to this loss, because the removal of the current world no longer stops `tab-send` first. The loss was there before for a client with the newest snapshot too.
+
 ### What enforces each rule
 
-The tests of the scenarios enforce both requirements. Review alone enforces that a new test on the built client waits for the state that it needs.
+The tests of the scenarios enforce each requirement. Review alone enforces that a new test on the built client waits for the state that it needs.
 
 ### Telemetry, seams, diagrams and stored data
 
@@ -70,6 +74,7 @@ The change adds no entry point, no exit point and no seam. It builds no planned 
 | Requirement | Decision |
 |---|---|
 | A step of a tab needs the shown tab | D1, D2, D3 |
+| The entry tab-send refuses with a reason | D4 |
 | The entry tab-send needs the shown tab | D1, D2, D3 |
 
 ## Reuse
@@ -85,6 +90,7 @@ The change adds no entry point, no exit point and no seam. It builds no planned 
 
 ## Not covered
 
+- A tab command for a shared pane, if the layout also has a pane of one world with tabs and the current world changed. `has_its_tabs` compares each pane that the client showed, and the second pane has other tabs now. So the command does nothing, which is the careful result.
 - A new current world with another layout. The layout on the screen is then another one, so `tab-next` still does nothing with no notice.
 - `pane-next` and a click on a block of a stack. Issue #926 holds them.
 - A tab command that comes while the journal loads. The client drops each key then, as the spec of the terminal client says.
