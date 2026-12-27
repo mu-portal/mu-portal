@@ -342,6 +342,7 @@ mod tests {
             prop_assert_eq!(targets("https://example.com#a"), targets("https://example.com/#a"));
         }
 
+        #[test]
         fn each_target_is_printable_and_short(
             parts in prop::collection::vec(
                 prop_oneof![
