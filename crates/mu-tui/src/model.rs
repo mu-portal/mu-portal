@@ -264,7 +264,7 @@ impl Model {
                 if on_screen && self.scroll_block.as_ref() == Some(&swap.from.block) {
                     self.scroll_block = Some(swap.to.block.clone());
                 } else if on_screen && self.scroll_block.as_ref() == Some(&swap.to.block) {
-                    // The name now names another block, which nobody chose.
+                    // The name now belongs to another block, which nobody chose.
                     self.scroll_block = None;
                 }
             }

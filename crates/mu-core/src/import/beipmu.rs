@@ -365,7 +365,7 @@ impl Plan {
         let mut taken = HashSet::new();
         for (character_name, character) in characters {
             let character_part = part(character_name, "character", "c-", &mut taken);
-            // Each part follows the rule of a name, so no name is lost here.
+            // Each part follows the rule of a world name, so no character is lost here.
             let Ok(world) = WorldName::from_str(&format!("{game}/{character_part}")) else {
                 continue;
             };

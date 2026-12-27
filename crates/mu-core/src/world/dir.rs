@@ -175,7 +175,7 @@ const CHARACTERS_DIR: &str = "characters";
 /// The file of the server at the top of the directory. It holds no layer.
 pub const SERVER_FILE: &str = "server.toml";
 
-/// The name of the game whose file is at `path`, also a name outside the name rule.
+/// The name of the game whose file is at `path`, also a name outside the rule of a world name.
 fn game_of(path: &str) -> Option<&str> {
     path.strip_prefix("games/")?.strip_suffix(".toml")
 }
@@ -307,10 +307,10 @@ pub struct WorldLoad<'a> {
 
 impl<'a> WorldLoad<'a> {
     /// Loads the worlds of `snapshot`. It reports each entry that cannot be read, each stray file
-    /// and each name outside the name rule, and parses each world file once. It resolves the shared
-    /// files without a character, drops each one that fails, and resolves the next one. Then it
-    /// resolves each character on its own with the good shared files. A character of a bad game
-    /// gives no error of its own. A bad `global.toml` gives no world.
+    /// and each name outside the rule of a world name, and parses each world file once. It resolves
+    /// the shared files without a character, drops each one that fails, and resolves the next one.
+    /// Then it resolves each character on its own with the good shared files. A character of a bad
+    /// game gives no error of its own. A bad `global.toml` gives no world.
     #[must_use]
     pub fn of(snapshot: &'a DirSnapshot) -> Self {
         let mut errors: BTreeMap<String, ConfigError> = BTreeMap::new();

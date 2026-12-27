@@ -192,7 +192,7 @@ impl Rule {
     ///
     /// # Errors
     ///
-    /// A [`FieldError`] that names the name and the field.
+    /// A [`FieldError`] that gives `name` and the field.
     pub fn compile(name: &str, table: &toml::Table) -> Result<Option<Self>, FieldError> {
         if !has_action(table) {
             return match inner_rule(table) {

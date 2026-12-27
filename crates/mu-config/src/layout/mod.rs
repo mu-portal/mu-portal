@@ -137,7 +137,7 @@ impl Layout {
     ///
     /// # Errors
     ///
-    /// A [`LayoutError`] that names the line and the name. An error about the plan as a whole
+    /// A [`LayoutError`] that names the line and its block. An error about the plan as a whole
     /// names no line.
     pub fn from_steps(steps: Vec<Step>) -> Result<Self, LayoutError> {
         Self::from_parts(steps, Patterns::default(), BTreeMap::new())

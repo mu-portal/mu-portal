@@ -751,7 +751,7 @@ pub(super) fn resolved(
     }))
 }
 
-/// Whether `text` names the world name `shown` as a whole name, and not as a part of a longer name.
+/// Whether `text` holds the world name `shown` as a whole name, and not as a part of a longer name.
 fn names(text: &str, shown: &str) -> bool {
     let part = |c: char| c.is_ascii_alphanumeric() || c == '-' || c == '/';
     text.match_indices(shown).any(|(at, _)| {

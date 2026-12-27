@@ -39,7 +39,7 @@ pub enum Owner {
     Worlds(Vec<String>),
 }
 
-/// The name of an output pane or an editor: its owner and the name of its block, and for the pane
+/// The key of an output pane or an editor: its owner and the name of its block, and for the pane
 /// of a tab, the key of the tab.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct PaneKey {

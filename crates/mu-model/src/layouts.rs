@@ -17,7 +17,7 @@ use crate::state::layout_writes::{Start, Write};
 use crate::state::renames::{Rename, net};
 use crate::state::session::World;
 
-/// The change that the words after the name of `/output-set <block>` give.
+/// The change that the words after `<block>` of `/output-set <block> <field> <value>` give.
 fn table_change(field: &str, value: &str) -> Result<TableChange, String> {
     let list = || Patterns::read(value).map_err(|(word, reason)| format!("{word}: {reason}"));
     match (field, value) {

@@ -101,7 +101,7 @@ impl BlockKind {
         &BLOCKS[index]
     }
 
-    /// The name of the block in a sentence.
+    /// The word of the kind in a sentence.
     #[must_use]
     pub fn name(self) -> &'static str {
         self.row().word
@@ -113,7 +113,7 @@ impl BlockKind {
         self.row().default_name
     }
 
-    /// The block named `name`.
+    /// The kind with the word `name`.
     #[must_use]
     pub fn named(name: &str) -> Option<Self> {
         by_name(BLOCKS, |row| row.word, name).map(|row| row.kind)

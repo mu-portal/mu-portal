@@ -595,7 +595,7 @@ fn over_memory() -> String {
     )
 }
 
-/// The name of a script in a load note: the path of its file. A script with no file has the
+/// What a load note calls a script: the path of its file. A script with no file has the
 /// origin of its layer and then its name, such as `built-in`, the type and the name.
 fn name_of(script: &Script) -> String {
     match &script.origin {
@@ -863,7 +863,7 @@ fn mu_table(
 
     let world_table = lua.create_table()?;
     world_table.set("name", world.name.as_str())?;
-    // The old key of the name. It holds the same text as `name`.
+    // Scripts of players read `id`, so the key stays. It holds the same text as `name`.
     world_table.set("id", world.name.as_str())?;
     world_table.set("game", world.name.game())?;
     world_table.set("character", world.name.character())?;

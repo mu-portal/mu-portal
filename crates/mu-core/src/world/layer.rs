@@ -168,7 +168,7 @@ pub struct LayerFields {
 }
 
 /// The fields of the table `disable`: the names of the inherited entries that the layer removes.
-/// The global layer inherits nothing, so its names name entries of the built-in types.
+/// The global layer inherits nothing, so its lists name entries of the built-in types.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct DisableFields {

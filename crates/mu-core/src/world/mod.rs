@@ -737,7 +737,7 @@ pub struct ResolvedWorld {
 
 impl ResolvedWorld {
     /// The login name as a name of a player, or none for a world with no login. The names of
-    /// players leave it out, as they leave out the character part of the name.
+    /// players leave it out, as they leave out the character part of the world name.
     #[must_use]
     pub fn login_name(&self) -> Option<mu_config::PlayerName> {
         self.login
@@ -866,7 +866,7 @@ impl ResolvedWorld {
     /// A world that logs in with the default template and its character part as the name.
     #[must_use]
     pub fn with_default_login(world: WorldName, secret: SecretRef) -> Self {
-        // The default template and the name rule pass the checks of `Login::new`.
+        // The default template and the rule of a world name pass the checks of `Login::new`.
         let login = Login {
             template: WorldDefaults::default().login_template.to_owned(),
             name: world.character().to_owned(),

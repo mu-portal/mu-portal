@@ -114,7 +114,7 @@ pub(crate) struct TitleCell<'a> {
     /// The mark of the block in arrange mode, which shows before the name with [`TITLE_GAP`]
     /// between them.
     pub(crate) mark: Option<String>,
-    /// The name: the name of the block, in square brackets for the block that shows.
+    /// The name of the block, in square brackets for the block that shows.
     pub(crate) name: String,
     /// The columns of the mark and of the name on the screen.
     pub(crate) columns: std::ops::Range<u16>,

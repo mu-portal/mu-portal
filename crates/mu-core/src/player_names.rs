@@ -207,7 +207,8 @@ pub struct NameFinder {
 impl NameFinder {
     /// The names of `event`, by the `settings` of its world: the sender of a line from the game,
     /// or the names in the list of a line of the player. The login name and the character part of
-    /// the name are no such name, in any case. A connect turns each pattern of the world on again.
+    /// the world name are no such name, in any case. A connect turns each pattern of the world on
+    /// again.
     pub fn event(&mut self, event: &Event, settings: &NameSettings) -> Found {
         let mut found = match (event.kind, event.source) {
             (EventKind::Connected, _) => {

@@ -1593,7 +1593,7 @@ impl Store {
         })
     }
 
-    /// The changes from `applied` to the worlds of `snapshot`, in the order of the names, a
+    /// The changes from `applied` to the worlds of `load`, in the order of the names, a
     /// notice for each configured world with the name of a fake world, and the values of each
     /// world that leaves. `applied` then holds the new set.
     fn world_edits(

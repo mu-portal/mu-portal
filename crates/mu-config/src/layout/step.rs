@@ -258,7 +258,7 @@ pub struct Step {
 }
 
 impl Step {
-    /// The step of a block of `kind` with `block`.
+    /// The step of a block of `kind` with the name `block`.
     #[must_use]
     pub fn new(kind: BlockKind, block: BlockName, place: Place, size: Option<Size>) -> Self {
         Self {

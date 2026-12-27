@@ -970,7 +970,8 @@ fn named_world(text: &str) -> Result<WorldName, ConnectError> {
     Ok(world)
 }
 
-/// The world of a request. A text that is not a name names no world, so it is `not_found` too.
+/// The world of a request. A text that is not a world name gives no world, so it is `not_found`
+/// too.
 fn world(text: &str) -> Result<WorldName, ConnectError> {
     text.parse()
         .map_err(|_| ConnectError::not_found(format!("unknown world {text:?}")))
