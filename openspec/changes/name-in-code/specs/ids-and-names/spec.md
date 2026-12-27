@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: The API says name for a name that a person chose
-The schema of the API SHALL hold the name of a world and the name of a block in a field with the name `name`, or in a field with the name of its thing, such as `world`. No field of the schema SHALL hold the name of a world or of a block under the name `id`. The message of one block of a layout SHALL hold the name of the block in the field `name` and the kind of the block in the field `kind`.
+The message `World` of the API SHALL hold the name of the world in the field `name`. The messages `OutputChange`, `SizeChange` and `DescribedBlock` SHALL each hold the name of their block in the field `name`. The message `DescribedBlock` SHALL hold the kind of the block in the field `kind`.
 
 #### Scenario: The name of a world in the list of the worlds
 - **GIVEN** a server with the one world `alpha/aria`

@@ -51,7 +51,7 @@ This change adds no command, no verb and no concept that a player meets, and it 
 
 - Decision page: `docs/src/content/docs/decisions/ids-and-names.md`.
 - Decision page: `docs/src/content/docs/decisions/concurrent-worlds.md`, which names the type `WorldId`.
-- Guide: `docs/src/content/docs/guides/configuration.md`, the row `mu.world` of the Lua table and the text about `mu world show`.
+- Guide: `docs/src/content/docs/guides/configuration.md`, the row `mu.world` of the Lua table.
 - Guide: `docs/src/content/docs/guides/layouts.md`, the row `mu layout block-list`.
 
 ## Capabilities
@@ -62,7 +62,7 @@ None.
 
 ### Modified Capabilities
 
-- `ids-and-names`: a new requirement says that the API names a chosen name `name`.
+- `ids-and-names`: a new requirement says that four messages of the API hold a chosen name in the field `name`.
 - `config-store`: a new requirement states the keys `name` and `kind` of the JSON document that `mu layout block-list --json` prints.
 - `lua-scripts`: the requirement "A script knows its world and the origin of a line" adds the key `name` and keeps `id` with the same text.
 - `world-config`: the requirement "Show lists the scripts of a world in their run order" states the key `name`.

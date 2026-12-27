@@ -52,7 +52,7 @@ A builder applies these rules, and no list of each identifier exists. "A chosen 
 
 Where a function takes an old name and a new name, the parameters are `old` and `new`, or `from` and `to`, as the function has them today for its other parameter.
 
-Enforced by: the compiler for each type, field, function, constant, macro and variant. Review alone for each variable, parameter and comment, with the search of task 6.1.
+Enforced by: the compiler, for each use of an item that the builder renamed. The compiler accepts an item that nobody renamed. So review alone enforces that no item, no variable, no parameter and no comment is left, with the search of task 6.1.
 
 Alternative: one list of each identifier with its new name. The list has more than a thousand lines, and a reviewer cannot read it. The rules give the same result.
 
@@ -75,7 +75,7 @@ Alternative: one list of each identifier with its new name. The list has more th
 
 `mu_config::PlayerName` and `PLAYER_NAME_MAX` exist today. They hold the name of a player on a game, and they do not collide with the new names.
 
-None of the files that get a new name has a proptest regression file, so no such file moves.
+None of the files that get a new name has a proptest regression file, so no such file moves. Two regression files hold the old type names in comments that proptest wrote: `crates/mu-config/tests/layout.proptest-regressions` and `crates/mu-core/proptest-regressions/journal/file.txt`. They stay as they are.
 
 Enforced by: the compiler.
 
@@ -90,19 +90,21 @@ Three structs and one message hold the name of a block in `id` and another text 
 | `BlockRow` of `layout/block.rs` | `kind: BlockKind`, `name` (the word of the kind in a sentence), `id` (the name of a block with no `as`) | `kind: BlockKind`, `word`, `default_name` |
 | `LayoutCommand::BlockRename` of `mu-cli` | `id` (the block), `name` (the new name) | `block`, `name` |
 
-For `Described`, the two fields have different types after the change, so the compiler finds a swap. For `DescribedBlock`, both are strings. One test reads both fields of one entry whose name and kind differ: the block `main` has the kind `output`.
+For `Described`, the two fields have different types after the change, so the compiler finds a swap. For `DescribedBlock`, both are strings, and three places read them: the JSON document, the text output of `mu layout block-list`, and the server that fills the message. A test reads both values of one entry in each place. The block `main` has the kind `output`, so the two values differ.
 
-Enforced by: the tests `the_name_and_the_kind_of_a_block_of_a_layout` and `the_keys_of_an_entry` in `crates/mu-cli/tests/layout.rs`.
+Enforced by: three tests of `crates/mu-cli/tests/layout.rs`. `the_name_and_the_kind_of_a_block_of_a_layout` reads the message. `describe_gives_each_block` reads the JSON document. `the_data_source_of_a_table` reads the text output, whose line of the block `main` starts with `1. main (output): `.
 
 ### D4: The API keeps each number and each type
 
 The five fields of D3 and of the context get a new name in `portal.proto`. No field gets a new number or a new type, and no field is added or removed. Each comment of the schema that says "id" for a name says "name".
 
-The generated Rust code follows the names of the schema, so each use site changes with the field: `crates/mu-server/src/convert.rs`, `crates/mu-server/src/service.rs`, `crates/mu-cli/src/world_import.rs`, `crates/mu-cli/src/layout_verb.rs`, `crates/mu-model/src/server.rs` and `crates/mu-model/src/state/session.rs`.
+Some other fields hold a name and do not say `id`: `Rename.from`, `Rename.to`, the field `hide` of a change, the field `key` of a layout entry, and each field `world`. They keep their names, and only their comments change.
+
+The generated Rust code follows the names of the schema, so each use site changes with the field: `crates/mu-server/src/convert.rs`, `crates/mu-server/src/service.rs`, `crates/mu-cli/src/world_import.rs`, `crates/mu-cli/src/layout_verb.rs`, `crates/mu-model/src/server.rs` and `crates/mu-model/src/state/session.rs`. The spike `spikes/native-log/src/bin/nlog.rs` reads `World.id` too, outside the workspace.
 
 A client of an older build and a server of the new build agree on each byte. The API is binary protobuf, which carries the number of a field and not its name.
 
-Enforced by: review alone for the numbers and the types. The reviewer runs `git diff origin/main -- crates/mu-proto/proto/mu/v1/portal.proto` and reads that each changed line of a field differs only in the name of the field. The compiler enforces each use site.
+Enforced by: the test `the_renamed_fields_keep_their_numbers` in the test module of `crates/mu-proto/src/lib.rs`. It decodes fixed bytes with `decode_from_slice`. The bytes of a `DescribedBlock` hold `main` in field 1 and `output` in field 2, and the test reads `name` and `kind`. The bytes of a `World`, of an `OutputChange` and of a `SizeChange` hold a text in field 1, and the test reads `name`. So a swap of two numbers fails the test, which a client and a server of one build cannot see. The function is `buffa::Message::decode_from_slice`, read in `src/message.rs` of the source of buffa 0.9.2, the version that the workspace pins. The reviewer also runs `git diff origin/main -- crates/mu-proto/proto/mu/v1/portal.proto` and reads that each changed line of a field differs only in the name of the field. The compiler enforces each use site of the workspace.
 
 Alternative: add new fields with new numbers and mark the old fields as deprecated. Then the wire format changes, each side fills two fields, and the word `id` stays in the schema, which the next change needs free.
 
@@ -120,7 +122,7 @@ Enforced by: the compiler.
 
 No release prints both forms. The key `name` of the JSON document changes its meaning, so no output can hold the old form and the new form together. The owner chose the switch at once on 2026-12-26.
 
-Enforced by: the test `the_keys_of_an_entry` in `crates/mu-cli/tests/layout.rs`, and the test `the_run_order_and_the_sources` in `crates/mu-cli/tests/world_config.rs`.
+Enforced by: the test `describe_gives_each_block` in `crates/mu-cli/tests/layout.rs`, and the test `the_run_order_and_the_sources` in `crates/mu-cli/tests/world_config.rs`.
 
 ### D7: Lua gets `name`, and `id` stays
 
@@ -148,7 +150,8 @@ Enforced by: review alone.
 
 - Each value that the system gives: the id of the journal, of an event and of a start of the server, the id of a pairing question, and the types `JournalId`, `InstanceId`, `PaneId`, `TabId`, `AlertId`, `LayoutId`, `EditId`, `StyleId`, `LineId`, `EntryId`, `SendId` and `DirId`.
 - The key `id` of the backup file and of its two schemas, which holds the id of an event.
-- The key `"id"` that mu reads from the output of the 1Password program.
+- The key `"id"` that mu reads from the output of the 1Password program, or writes to it.
+- The two proptest regression files of D2.
 - The Lua key `mu.world.id`, as D7 says.
 - `mu_config::WorldKey`, `BadWorldKey` and `WORLD_KEY_MAX`. They name the key of an entry of `[world-layouts]`, which is a world or a game.
 - The column `world_key` of the journal and the field of the API with that name. The change of the id of a world decides their words.
@@ -183,8 +186,8 @@ Enforced by: review alone.
 - [A script reads the key `name` of the JSON document for the kind of a block, and gets the name of the block with no error] → The owner accepted it. The change note names both keys. A script that reads `id` fails on the missing key.
 - [A variable or a comment keeps the word id for a name] → Task 6.1 searches fixed patterns, and a reader checks each hit. A hit that the search misses stays until a reader reports it.
 - [Another change edits the same files] → D12. The rename is mechanical, so the work can run again on a newer `main`.
-- [A value lands under the wrong one of two text fields] → D3 changes each such struct in one commit, and one test reads both fields.
-- [The spike `spikes/native-log` uses `mu_core::WorldId` and is outside the workspace, so the checks of the workspace do not build it] → Task 2.3 renames the use and builds the spike one time.
+- [A value lands under the wrong one of two text fields] → D3 changes each such struct in one commit, and a test reads both values in each place that prints or fills them.
+- [The spike `spikes/native-log` uses `mu_core::WorldId` and the field `World.id`, and it is outside the workspace, so the checks of the workspace do not build it] → Tasks 2.3 and 3.1 each change their use and build the spike.
 - [A review of about 150 files costs much] → Each commit holds one kind of rename, and the compiler checks most of it.
 
 ## Migration Plan
@@ -207,22 +210,24 @@ None.
 ## Reuse
 
 - The change adds no dependency, no component and no pattern.
-- The test `the_name_of_a_world_in_the_list_of_the_worlds` follows the test `a_client_over_a_transport_of_the_caller` of `crates/mu-cli/tests/client_library.rs`, which starts a server with `ServerBuilder::fake_worlds`.
-- The tests `the_name_and_the_kind_of_a_block_of_a_layout` and `the_keys_of_an_entry` follow the tests `describe_refuses_a_width_over_65535` and `describe_gives_each_block` of `crates/mu-cli/tests/layout.rs`.
+- The scenario "The name of a world in the list of the worlds" needs no new test. The test `a_client_over_a_transport_of_the_caller` of `crates/mu-cli/tests/client_library.rs` lists the one world of its server and reads its name. It reads the field `name` after the change.
+- The scenario "The keys of an entry" needs no new test. The test `describe_gives_each_block` of `crates/mu-cli/tests/layout.rs` has the same layout file and the same command. It reads the key `name`, and it gets the two checks of the kind and the check for no key `id`.
+- The test `the_name_and_the_kind_of_a_block_of_a_layout` follows the test `describe_refuses_a_width_over_65535` of `crates/mu-cli/tests/layout.rs`.
+- The test `the_renamed_fields_keep_their_numbers` goes into the test module that `crates/mu-proto/src/lib.rs` has today.
 - The test `the_old_key_of_the_name_of_the_world` follows the test `a_world_with_no_login` of `crates/mu-cli/tests/world_input.rs`.
 - The change note comes from `changie new`.
 
 ## Invariants
 
-- I1: No field of `portal.proto` changes its number or its type, and no field is added or removed. Enforced: `crates/mu-proto/proto/mu/v1/portal.proto`. Test: none: review alone, with the command of D4.
-- I2: An entry of the JSON document of `mu layout block-list --json` holds the name of its block under `name` and the kind under `kind`, and no key `id`. Enforced: `crates/mu-cli/src/layout_verb.rs`. Test: `the_keys_of_an_entry` in `crates/mu-cli/tests/layout.rs`.
+- I1: No field of `portal.proto` changes its number or its type, and no field is added or removed. Enforced: `crates/mu-proto/proto/mu/v1/portal.proto`. Test: `the_renamed_fields_keep_their_numbers` in `crates/mu-proto/src/lib.rs`.
+- I2: An entry of the JSON document of `mu layout block-list --json` holds the name of its block under `name` and the kind under `kind`, and no key `id`. Enforced: `crates/mu-cli/src/layout_verb.rs`. Test: `describe_gives_each_block` in `crates/mu-cli/tests/layout.rs`.
 - I3: `mu.world.id` and `mu.world.name` hold the same text. Enforced: `crates/mu-core/src/lua.rs`. Test: `the_old_key_of_the_name_of_the_world` and `the_fields_of_the_world` in `crates/mu-cli/tests/world_input.rs`.
+- I5: The text output of `mu layout block-list` prints the name of a block and then its kind in brackets, as before the change. Enforced: `crates/mu-cli/src/layout_verb.rs`. Test: `the_data_source_of_a_table` in `crates/mu-cli/tests/layout.rs`.
 - I4: The change edits no format of stored data. Enforced: `crates/mu-core/src/journal/migrate.rs`. Test: none: the change edits no such file, and the review reads the list of the changed files.
 
 ## Not covered
 
-- A variable, a parameter or a comment that says id for a name and that the search of task 6.1 does not find.
+- A function, a constant, a variable, a parameter or a comment that says id for a name and that the search of task 6.1 does not find.
 - The words of a script that a person wrote. mu does not edit them. A script that reads `mu.world.id` keeps working.
 - A program of a person that reads the API with its own copy of the schema. Its field names are its own, and the bytes stay the same.
-- The sentence "No field of the schema SHALL hold the name of a world or of a block under the name `id`" of the new requirement of `ids-and-names`. Only a test of the schema file could decide it, so review alone enforces it.
 - The titles of 56 scenarios.
