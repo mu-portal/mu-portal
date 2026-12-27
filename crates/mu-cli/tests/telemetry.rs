@@ -1093,7 +1093,10 @@ async fn the_id_on_the_span_of_a_command_and_of_a_connection() {
         .await;
     stop(session.server).await;
     let commands = spans_named(&collector, "command");
-    assert!(!commands.is_empty());
+    let sends = commands
+        .iter()
+        .filter(|command| attribute(command, "mu.command").as_deref() == Some("send"));
+    assert_eq!(sends.count(), 1, "{commands:?}");
     for command in &commands {
         assert_eq!(
             attribute(command, "mu.world.id").as_ref(),
