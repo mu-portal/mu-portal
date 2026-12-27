@@ -2,8 +2,8 @@
 
 use super::block::{BlockKind, SizeRule};
 use super::change::{PANE_COLUMNS_MIN, PANE_ROWS_MIN};
-use super::step::{BlockName, Dir, EDITOR_MAX_DEFAULT};
-use super::tree::{Block, Node, Part, PartSize};
+use super::step::{BlockName, Dir, EDITOR_MAX_DEFAULT, PartSize};
+use super::tree::{Block, Node, Part};
 use super::{Layout, OutputTable};
 use crate::stream::{MAIN, NOTICES};
 use std::fmt::Write as _;
@@ -178,16 +178,31 @@ impl Solver<'_> {
             },
             Node::Pane(_) => 1,
             Node::Split { dir: own, parts } => {
-                let each = parts.iter().map(|part| self.least(&part.node, dir));
                 if *own == dir {
+                    let each = parts.iter().map(|part| self.least_part(part, dir));
                     let gaps = self
                         .gap(dir)
                         .saturating_mul(Self::count(parts).saturating_sub(1));
                     sum(each).saturating_add(gaps)
                 } else {
-                    each.max().unwrap_or(0)
+                    parts
+                        .iter()
+                        .map(|part| self.least(&part.node, dir))
+                        .max()
+                        .unwrap_or(0)
                 }
             }
+        }
+    }
+
+    /// The fewest cells of `part` in its split in the direction `dir`. A part whose line gives a
+    /// width keeps the columns of a pane of text, also if it holds only an editor.
+    fn least_part(&self, part: &Part, dir: Dir) -> u16 {
+        let least = self.least(&part.node, dir);
+        if part.size.is_some() && dir == Dir::Columns {
+            least.max(PANE_COLUMNS_MIN)
+        } else {
+            least
         }
     }
 
@@ -272,7 +287,7 @@ impl Solver<'_> {
             .collect();
         let least: Vec<u16> = parts
             .iter()
-            .map(|part| self.least(&part.node, dir))
+            .map(|part| self.least_part(part, dir))
             .collect();
         let sharing = asked.iter().filter(|size| size.is_none()).count();
         // Each part with a size takes it in order, raised to its smallest size. It takes no
@@ -344,11 +359,11 @@ impl Solver<'_> {
     /// The block that owns the border between the parts `index` and `index + 1`, and whether
     /// its part is the first of the two.
     fn border_owner(&self, parts: &[Part], index: usize) -> Option<(BlockName, bool)> {
-        let free = |block: &BlockName| {
+        let takes_size = |block: &BlockName| {
             self.layout
                 .steps()
                 .iter()
-                .any(|step| &step.name == block && step.kind.row().size == SizeRule::Free)
+                .any(|step| &step.name == block && step.takes_size())
         };
         let (first, second) = (&parts[index], &parts[index + 1]);
         [
@@ -360,7 +375,7 @@ impl Solver<'_> {
         .into_iter()
         .filter(|(part, _, sized)| !sized || part.size.is_some())
         .find_map(|(part, is_first, _)| {
-            let owner = part.owner.as_ref().filter(|block| free(block))?;
+            let owner = part.owner.as_ref().filter(|block| takes_size(block))?;
             Some((owner.clone(), is_first))
         })
     }

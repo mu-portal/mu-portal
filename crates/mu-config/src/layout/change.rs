@@ -1,6 +1,6 @@
 //! The changes of a plan: the edits of one line, and the changes of the screen.
 
-use super::step::{BlockName, Dir, PERCENT_MAX, PERCENT_MIN, Place, Size, Step};
+use super::step::{BlockName, Dir, PERCENT_MAX, PERCENT_MIN, PartSize, Place, Size, Step};
 use super::table::{self, OutputTable, TableChange};
 use super::tree::{self, Node};
 use super::{BlockKind, Layout, LayoutError, write};
@@ -16,7 +16,7 @@ pub const RESIZE_STEP: i32 = 5;
 /// The notice of a change that no edit of one line gives, so that mu wrote the plan again.
 pub const REWRITTEN: &str =
     "no change of one line gives this screen, so mu wrote the whole plan again";
-/// The size text that removes the size of a block.
+/// The size text that removes each size of a block.
 pub const FILL: &str = "fill";
 
 /// The start of a name that mu gives to a new output, before its number.
@@ -100,7 +100,7 @@ pub enum Change {
     Hide(BlockName),
     /// Set the size on the line of this block.
     Size(BlockName, Size),
-    /// Remove the size from the line of this block, so that it shares the rest of its split.
+    /// Remove the size of the part and the `max` from the line of this block.
     Fill(BlockName),
     /// Put this line at the line of this number.
     Insert(usize, Step),
@@ -118,7 +118,7 @@ pub enum Change {
 
 impl Change {
     /// The change that sets the size of the block `block` from the text `size`: a size of a
-    /// sentence, or [`FILL`], which removes the size.
+    /// sentence, or [`FILL`], which removes each size.
     ///
     /// # Errors
     ///
@@ -425,7 +425,32 @@ impl Layout {
         self.settle(&wanted, vec![steps])
     }
 
-    /// Sets the size on the line of the block `block`.
+    /// The error of a size for the block of the first line. It names the blocks that a line places
+    /// on a side of that block and that can take a size. If some of them have a size, it names only
+    /// those.
+    fn first_line_error(&self) -> LayoutError {
+        let block = &self.steps[0].name;
+        let beside = self.steps.iter().filter(|step| {
+            step.takes_size()
+                && matches!(&step.place, Place::Beside { anchors, .. } if anchors.contains(block))
+        });
+        let (sized, others): (Vec<&Step>, Vec<&Step>) =
+            beside.partition(|step| step.size.is_some());
+        let shown = if sized.is_empty() { others } else { sized };
+        let names: Vec<&BlockName> = shown.iter().map(|step| &step.name).collect();
+        let reason = if names.is_empty() {
+            "the block of the first line takes the rest of the screen, and has no size".to_owned()
+        } else {
+            format!(
+                "the block of the first line takes the rest of its split: set the size of {}",
+                listed(&names)
+            )
+        };
+        LayoutError::at(1, block.as_str(), reason)
+    }
+
+    /// Sets the size on the line of the block `block`. A change of the size of the part keeps the
+    /// `max`, and a change of the `max` keeps the size of the part.
     ///
     /// # Errors
     ///
@@ -433,37 +458,14 @@ impl Layout {
     /// cells on the block of the first line, and for a size that the block refuses.
     pub fn resize(&self, block: &BlockName, size: Size) -> Result<Changed, LayoutError> {
         let index = self.index_of(block)?;
-        if index == 0 && !matches!(size, Size::Max(_)) {
-            let beside: Vec<&Step> = self
-                .steps
-                .iter()
-                .filter(|step| {
-                    matches!(&step.place, Place::Beside { anchors, .. } if anchors.contains(block))
-                })
-                .collect();
-            let sized: Vec<&BlockName> = beside
-                .iter()
-                .filter(|step| step.size.is_some())
-                .map(|step| &step.name)
-                .collect();
-            let names: Vec<&BlockName> = if sized.is_empty() {
-                beside.iter().map(|step| &step.name).collect()
-            } else {
-                sized
-            };
-            let reason = if names.is_empty() {
-                "the block of the first line takes the rest of the screen, and has no size"
-                    .to_owned()
-            } else {
-                format!(
-                    "the block of the first line takes the rest of its split: set the size of {}",
-                    listed(&names)
-                )
-            };
-            return Err(LayoutError::at(1, block.as_str(), reason));
+        if index == 0 && matches!(size, Size::Part(_)) {
+            return Err(self.first_line_error());
         }
         let mut steps = self.steps.clone();
-        steps[index].size = Some(size);
+        match size {
+            Size::Part(size) => steps[index].size = Some(size),
+            Size::Max(rows) => steps[index].max = Some(rows),
+        }
         Ok(Changed {
             layout: self.with_steps(steps)?,
             rewritten: false,
@@ -471,15 +473,20 @@ impl Layout {
         })
     }
 
-    /// Removes the size from the line of the block `block`.
+    /// Removes each size from the line of the block `block`.
     ///
     /// # Errors
     ///
-    /// A [`LayoutError`] for a name that the layout does not have.
+    /// A [`LayoutError`] for a name that the layout does not have, and for the block of the first
+    /// line if it has no `max` to remove.
     pub fn fill(&self, block: &BlockName) -> Result<Changed, LayoutError> {
         let index = self.index_of(block)?;
+        if index == 0 && self.steps[index].max.is_none() {
+            return Err(self.first_line_error());
+        }
         let mut steps = self.steps.clone();
         steps[index].size = None;
+        steps[index].max = None;
         Ok(Changed {
             layout: self.with_steps(steps)?,
             rewritten: false,
@@ -489,15 +496,14 @@ impl Layout {
 
     /// The direction of the split that the line `index` adds a part to.
     fn dir_of(&self, index: usize) -> Result<Dir, LayoutError> {
-        match &self.steps[index].place {
-            Place::Beside { side, .. } => Ok(side.dir()),
-            Place::At(edge) => Ok(edge.side().dir()),
-            Place::First | Place::With(_) => Err(LayoutError::at(
+        let step = &self.steps[index];
+        step.place.dir().ok_or_else(|| {
+            LayoutError::at(
                 index + 1,
-                self.steps[index].name.as_str(),
+                step.name.as_str(),
                 "only a block beside another or at an edge takes a size",
-            )),
-        }
+            )
+        })
     }
 
     /// Sets the size of `block` to `percent`, kept in the range that [`percent_range`] gives. With
@@ -517,7 +523,7 @@ impl Layout {
             ));
         };
         let percent = u8::try_from(percent.clamp(low, high)).unwrap_or(PERCENT_MAX);
-        self.resize(block, Size::Percent(percent))
+        self.resize(block, Size::Part(PartSize::Percent(percent)))
     }
 
     /// Makes the block `block` larger or smaller by `steps` of 5 percent. The block has `cells`
@@ -537,7 +543,7 @@ impl Layout {
     ) -> Result<Changed, LayoutError> {
         let index = self.index_of(block)?;
         let now = match self.steps[index].size {
-            Some(Size::Percent(percent)) => i32::from(percent),
+            Some(PartSize::Percent(percent)) => i32::from(percent),
             _ if total == 0 => 0,
             _ => i32::from(cells) * 100 / i32::from(total),
         };

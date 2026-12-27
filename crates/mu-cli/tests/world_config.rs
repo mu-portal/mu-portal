@@ -3372,6 +3372,22 @@ fn pages_of_evennia() {
 }
 
 #[test]
+fn mush_forms_of_evennia_are_pages() {
+    streams_are(
+        "evennia",
+        &[
+            ("To (Ann, Bob): Carl waves.", "pages,main"),
+            ("To (Ann, Bob) you paged: 'hello'", "pages,main"),
+            ("Long distance to Ann: Carl waves.", "pages,main"),
+            ("From afar, (To Ann and Bob), Cara pages: hi", "pages,main"),
+            ("From afar (to Ann, Bob), Cara waves.", "pages,main"),
+            ("To (Ann (A), Bob): Carl waves.", "pages,main"),
+            ("From afar (to Ann, Bob (B)), Cara waves.", "pages,main"),
+        ],
+    );
+}
+
+#[test]
 fn pages_of_aresmush() {
     streams_are(
         "aresmush",
@@ -3380,6 +3396,24 @@ fn pages_of_aresmush() {
             ("<PM> (to Aria, Carol) Bob waves.", "pages,main"),
             ("<PM> (to Bob) Aria says, \"hi\"", "pages,main"),
             ("<PM> (to Aria<5h>) Bob (Bobby) waves.", "pages,main"),
+        ],
+    );
+}
+
+#[test]
+fn room_and_system_lines_of_aresmush() {
+    streams_are(
+        "aresmush",
+        &[
+            ("<OOC> Bob says, \"hi\"", "main"),
+            ("<FS3> Bob rolls Alertness: Good (8 3 2)", "main"),
+            ("<FS3Combat> Bob attacks Carol.", "main"),
+            (
+                "<Chat> <FS3> Bob rolls Alertness: Good (8 3 2)",
+                "chan-chat,main",
+            ),
+            ("<Ooc> Bob says, \"hi\"", "chan-ooc,main"),
+            ("<OOC-Help> hi", "chan-ooc-help,main"),
         ],
     );
 }
@@ -4130,6 +4164,58 @@ fn pages_of_evennia_name_both_sides() {
     assert_eq!(
         pages_of("evennia", &lines),
         ["Bob", "Bob", "Bob", "Bob+Carol", ""]
+    );
+}
+
+#[test]
+fn mush_pages_of_evennia_name_their_persons() {
+    let sent = [
+        "To (Ann, Bob): Carl waves.",
+        "To (Ann, Bob) you paged: 'hello'",
+        "Long distance to Ann: Carl waves.",
+        "Long distance to (Ann, Bob): Carl waves.",
+        "You paged Ann with: 'hi'",
+        "To (Ann (A), Bob): Carl waves.",
+        "Long distance to (Ann (A), Bob): Carl waves.",
+    ];
+    assert_eq!(
+        pages_of("evennia", &sent),
+        [
+            "Ann+Bob", "Ann+Bob", "Ann", "Ann+Bob", "Ann", "Ann+Bob", "Ann+Bob"
+        ]
+    );
+    let received = [
+        "From afar, (To Ann and Bob), Cara pages: hi",
+        "From afar (to Ann, Bob), Cara waves.",
+        "From afar, to Ann and Bob: Cara waves.",
+        "From afar, to (Ann, Bob): Cara waves.",
+        "From afar, Jo Ann pages: hi",
+        "From afar, Cara waves.",
+        "From afar, Cara's eyes widen",
+        "From afar, to (Ann (A), Bob): Cara waves.",
+        "From afar, To Ann and Bob: Cara waves.",
+        "To (Bob) you bow.",
+        "From afar, Jo Ann (J) pages: hi",
+        "From afar, Cara(C) waves.",
+        "From afar (to Ann, Bob (B)), Cara waves.",
+    ];
+    assert_eq!(
+        pages_of("evennia", &received),
+        [
+            "Ann+Bob+Cara",
+            "Ann+Bob+Cara",
+            "Ann+Bob+Cara",
+            "Ann+Bob+Cara",
+            "Jo Ann",
+            "Cara",
+            "Cara",
+            "Ann+Bob+Cara",
+            "Ann+Bob+Cara",
+            "",
+            "Jo Ann",
+            "Cara",
+            "Ann+Bob+Cara"
+        ]
     );
 }
 

@@ -1066,7 +1066,7 @@ The rule `mux-page` of each built-in type SHALL give the streams `pages` and `ma
 - **THEN** the first fields of the lines on stdout are, in order: `main`, `main`
 
 ### Requirement: A default rule finds each channel line
-The rule `mux-channel` SHALL give the streams `chan-<name>` and `main` to a line that starts with `[<name>] ` on `tinymux`, `rhostmush` and `evennia`, or with `<<name>> ` on `pennmush` and `aresmush`. `<name>` SHALL be 1 to 59 letters, digits, `-`, `_` and spaces, with no space first or last. A stream of more than 64 characters is a bad name. Any other line SHALL get no stream from this rule and no script error. On `aresmush`, `<PM> ` SHALL NOT be a channel.
+The rule `mux-channel` SHALL give the streams `chan-<name>` and `main` to a line that starts with `[<name>] ` on `tinymux`, `rhostmush` and `evennia`, or with `<<name>> ` on `pennmush` and `aresmush`. `<name>` SHALL be 1 to 59 letters, digits, `-`, `_` and spaces, with no space first or last. A stream of more than 64 characters is a bad name. Any other line SHALL get no stream from this rule and no script error. On `aresmush`, `PM`, `OOC`, `FS3` and `FS3Combat` SHALL NOT be a `<name>`.
 
 #### Scenario: Channels of TinyMUX
 - **GIVEN** the game `alpha` extends `tinymux`
@@ -1121,6 +1121,16 @@ The rule `mux-channel` SHALL give the streams `chan-<name>` and `main` to a line
 - **AND** each line is `[<name>] hi` for `alpha` and `beta`, and `<<name>> hi` for `gamma` and `delta`
 - **THEN** for each game, the first fields are `main`, `chan-a,main`, `chan-rp-help,main`, `chan-rp_request,main`, `chan-rp__requests,main`, `chan-` with the 59 letters and `,main`, and then `main` five times
 - **AND** stderr is empty
+
+#### Scenario: Lines of AresMUSH that are no channel
+- **GIVEN** the game `alpha` extends `aresmush`
+- **WHEN** the user runs `mu world match alpha/aria --config <dir>` with these stdin lines
+  - `<OOC> Bob says, "hi"`
+  - `<FS3> Bob rolls Alertness: Good (8 3 2)`
+  - `<FS3Combat> Bob attacks Carol.`
+  - `<Chat> <FS3> Bob rolls Alertness: Good (8 3 2)`
+  - `<Ooc> Bob says, "hi"`
+- **THEN** the first fields of the lines on stdout are, in order: `main`, `main`, `main`, `chan-chat,main`, `chan-ooc,main`
 
 ### Requirement: The images of a world are off by default
 The table `images` of a layer SHALL have the one field `mode`, with the value `"off"` or `"fetch"`. A world that no layer gives the field SHALL have `images.mode = "off"`, and `mu world show` SHALL name the source `default` for it. No built-in type SHALL set the field.
@@ -1408,3 +1418,48 @@ The types `tinymux`, `aresmush` and `evennia` SHALL set `quit_pattern = "(?i)^qu
 - **WHEN** the user runs `mu world list --config <dir>`
 - **THEN** the exit status is 0 for the first three texts
 - **AND** for each other text, stderr names `games/alpha.toml` and the field, and the exit status is 1
+
+### Requirement: The type evennia takes each page in a MUSH form
+The type `evennia` SHALL give the streams `pages` and `main` to a page in a MUSH form: a line that starts with `From afar, `, `From afar (<names>), `, `Long distance to <names>: `, `To (<names>): ` or `To (<names>) you paged: '`. Its `names.pages` SHALL find in each of these forms the listed persons, and the sender of a received one.
+
+#### Scenario: Streams of the MUSH forms
+- **GIVEN** the game `alpha` extends `evennia`
+- **WHEN** the user runs `mu world match alpha/aria --config <dir>` with these stdin lines
+  - `To (Ann, Bob): Carl waves.`
+  - `To (Ann, Bob) you paged: 'hello'`
+  - `Long distance to Ann: Carl waves.`
+  - `From afar, (To Ann and Bob), Cara pages: hi`
+  - `From afar (to Ann, Bob), Cara waves.`
+  - `To (Ann (A), Bob): Carl waves.`
+  - `From afar (to Ann, Bob (B)), Cara waves.`
+- **THEN** the first fields of the lines on stdout are, in order: `pages,main`, `pages,main`, `pages,main`, `pages,main`, `pages,main`, `pages,main`, `pages,main`
+
+#### Scenario: Persons of the sent MUSH forms
+- **GIVEN** the game `alpha` extends `evennia`
+- **WHEN** the user runs `mu world match alpha/aria --pages --config <dir>` with these stdin lines
+  - `To (Ann, Bob): Carl waves.`
+  - `To (Ann, Bob) you paged: 'hello'`
+  - `Long distance to Ann: Carl waves.`
+  - `Long distance to (Ann, Bob): Carl waves.`
+  - `You paged Ann with: 'hi'`
+  - `To (Ann (A), Bob): Carl waves.`
+  - `Long distance to (Ann (A), Bob): Carl waves.`
+- **THEN** the first fields of the lines on stdout are, in order: `Ann+Bob`, `Ann+Bob`, `Ann`, `Ann+Bob`, `Ann`, `Ann+Bob`, `Ann+Bob`
+
+#### Scenario: Persons of the received MUSH forms
+- **GIVEN** the game `alpha` extends `evennia`
+- **WHEN** the user runs `mu world match alpha/aria --pages --config <dir>` with these stdin lines
+  - `From afar, (To Ann and Bob), Cara pages: hi`
+  - `From afar (to Ann, Bob), Cara waves.`
+  - `From afar, to Ann and Bob: Cara waves.`
+  - `From afar, to (Ann, Bob): Cara waves.`
+  - `From afar, Jo Ann pages: hi`
+  - `From afar, Cara waves.`
+  - `From afar, Cara's eyes widen`
+  - `From afar, to (Ann (A), Bob): Cara waves.`
+  - `From afar, To Ann and Bob: Cara waves.`
+  - `To (Bob) you bow.`
+  - `From afar, Jo Ann (J) pages: hi`
+  - `From afar, Cara(C) waves.`
+  - `From afar (to Ann, Bob (B)), Cara waves.`
+- **THEN** the first fields of the lines on stdout are, in order: `Ann+Bob+Cara`, `Ann+Bob+Cara`, `Ann+Bob+Cara`, `Ann+Bob+Cara`, `Jo Ann`, `Cara`, `Cara`, `Ann+Bob+Cara`, `Ann+Bob+Cara`, an empty field, `Jo Ann`, `Cara`, `Ann+Bob+Cara`

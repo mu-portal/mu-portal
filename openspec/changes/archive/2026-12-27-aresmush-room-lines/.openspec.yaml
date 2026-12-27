@@ -1,0 +1,7 @@
+schema: spec-driven-reviewed
+created: 2026-12-27
+goal: "The rule `mux-channel` of `crates/mu-core/src/world/types/aresmush.toml`
+  does not match a line that starts with `<OOC> `, as it does not match `<PM> `.
+  The line keeps only the stream `main`. Check the source of AresMUSH for other
+  line starts of the form `<Name> ` that are no channel, and exclude them in the
+  same change."

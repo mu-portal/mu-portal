@@ -392,8 +392,10 @@ Each built-in type has two rules, `mux-page` and `mux-channel`. They give pages 
 | `tinymux` | `Bob pages: …`, `From afar, …` | `You paged …`, `Long distance to …`, `You page Bob.` |
 | `pennmush` | `Bob pages: …`, `From afar, …` | `You paged …`, `Long distance to …` |
 | `rhostmush` | `Bob(B) pages: …`, `From afar, …`, `You sense that Bob is looking for you in …` | `You paged …`, `Long distance to …`, `You notified Bob of your location.` |
-| `evennia` | `Account Bob pages: …`, `From afar, …` | `You paged …`, `Long distance to …`, `To (Bob, Carol) you paged: …` |
+| `evennia` | `Account Bob pages: …`, `From afar, …` | `You paged …`, `Long distance to …`, `To (Bob, Carol): …`, `To (Bob, Carol) you paged: …` |
 | `aresmush` | `<PM> (to …` | `<PM> (to …` |
+
+An Evennia server itself writes only `Account … pages: ` and `You paged …`. The other forms of `evennia` come from the code of a game.
 
 A whisper, a message about an idle or absent player and a refused page are no pages.
 
@@ -404,7 +406,11 @@ A whisper, a message about an idle or absent player and a refused page are no pa
 | `tinymux`, `rhostmush`, `evennia` | `[Public] ` |
 | `pennmush`, `aresmush` | `<Public> ` |
 
-On `aresmush`, `<PM> ` is a page and no channel. A channel name holds 1 to 59 letters, digits, `-`, `_` and spaces, with no space first or last. Another name gets no `chan-` stream, so a connect line that names several channels stays in `main` alone. Each space adds one character to the stream. If the stream is then longer than 64 characters, the line gets none and the server records a script error.
+On `aresmush`, some lines start in this way and are no channel. `<PM> ` is a page. `<OOC> ` is the OOC talk of a room, `<FS3> ` is a roll and `<FS3Combat> ` is a combat message. Each of these last three stays in `main` alone, so it counts as an [IC line](#quotes-of-the-log). To leave such lines out of the IC lines, name them in `quote.exclude`.
+
+The game writes a channel with the name `OOC`, `FS3` or `FS3Combat` in the same form. So such a channel needs a rule of your own, and that rule also takes the lines of the room.
+
+A channel name holds 1 to 59 letters, digits, `-`, `_` and spaces, with no space first or last. Another name gets no `chan-` stream, so a connect line that names several channels stays in `main` alone. Each space adds one character to the stream. If the stream is then longer than 64 characters, the line gets none and the server records a script error.
 
 A line that only looks like a channel line, such as `[Weather] Rain`, gets a `chan-` stream too. In the same way, a pose that starts like a page can get `pages`. A game can change its formats. Its lines then get no stream from these rules, so write a rule of your own.
 
