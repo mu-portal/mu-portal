@@ -1386,7 +1386,7 @@ fn hint_does_not_come_back_after_a_reset() {
 fn line_break_that_the_editor_cannot_hold_is_no_line_break() {
     for line_break in ["", "\u{1b}[2J", "a\nb"] {
         let world = World {
-            id: "alpha/aria".to_owned(),
+            name: "alpha/aria".to_owned(),
             line_break: Some(line_break.to_owned()),
             ..Default::default()
         };
@@ -1401,7 +1401,7 @@ fn line_break_that_the_editor_cannot_hold_is_no_line_break() {
 /// none.
 fn listed() -> Client {
     let world = |id: &str, line_break: Option<&str>| World {
-        id: id.to_owned(),
+        name: id.to_owned(),
         line_break: line_break.map(str::to_owned),
         ..Default::default()
     };
@@ -1842,7 +1842,7 @@ fn unlisted_world() -> Client {
 
 fn alpha_with_line_break() -> Vec<World> {
     vec![World {
-        id: "alpha/aria".to_owned(),
+        name: "alpha/aria".to_owned(),
         line_break: Some("%r".to_owned()),
         ..Default::default()
     }]
@@ -2013,7 +2013,7 @@ fn failed_list_names_its_reason_at_alt_r() {
 fn list_adds_a_world_that_the_client_did_not_hold() {
     let mut app = failed_listing();
     let beta = World {
-        id: "beta/bryn".to_owned(),
+        name: "beta/bryn".to_owned(),
         ..Default::default()
     };
     assert_eq!(update(&mut app, Msg::Listed(Ok(vec![beta]))), []);
@@ -9457,7 +9457,7 @@ fn a_dropped_rename(beta: Option<&[&str]>) -> Client {
     let shown = ["dm", "pages"].map(|id| solved.pane_of(&block(id)).is_some());
     assert_eq!((app.arranges(), shown), (true, [false, true]));
     let bryn = World {
-        id: "beta/bryn".to_owned(),
+        name: "beta/bryn".to_owned(),
         ..Default::default()
     };
     update(&mut app, Msg::Listed(Ok(vec![bryn])));

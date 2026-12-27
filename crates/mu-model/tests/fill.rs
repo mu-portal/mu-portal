@@ -71,7 +71,7 @@ fn step(world: &str, kind: FillKind, before: u64) -> Effect {
 /// `alpha/aria` as the server lists it, with the line break `%r`.
 fn aria_with_a_line_break() -> World {
     World {
-        id: ARIA.to_owned(),
+        name: ARIA.to_owned(),
         line_break: Some("%r".to_owned()),
         ..Default::default()
     }

@@ -409,7 +409,7 @@ impl State {
         // A reply that can be older than a Reset starts no fill, because the next reply gives
         // the worlds of the new journal.
         let ids: Vec<String> = match &listed {
-            Ok(worlds) if !again => worlds.iter().map(|world| world.id.clone()).collect(),
+            Ok(worlds) if !again => worlds.iter().map(|world| world.name.clone()).collect(),
             _ => Vec::new(),
         };
         match listed {
@@ -447,7 +447,7 @@ impl State {
             self.fill_unlisted(&world);
         }
         for listed in worlds {
-            let index = self.world(&listed.id).index();
+            let index = self.world(&listed.name).index();
             self.session.at_mut(index).learn(listed);
         }
         self.follow_shown();

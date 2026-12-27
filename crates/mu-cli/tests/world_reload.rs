@@ -28,7 +28,7 @@ async fn states(server: &ServerProcess) -> Vec<(String, WorldState)> {
         .into_iter()
         .map(|world| {
             let state = world.state.as_known().expect("a state");
-            (world.id, state)
+            (world.name, state)
         })
         .collect()
 }
@@ -246,7 +246,7 @@ async fn the_watch_tells_each_change_of_the_list() {
 /// The prefix of a quote that `ListWorlds` gives for `alpha/aria`.
 async fn prefix(server: &ServerProcess) -> String {
     let worlds = server.client().list_worlds().await.unwrap();
-    let world = worlds.iter().find(|world| world.id == "alpha/aria");
+    let world = worlds.iter().find(|world| world.name == "alpha/aria");
     let quote = world.expect("a world").quote.as_option();
     quote.expect("the quote values").prefix.clone()
 }
@@ -293,7 +293,7 @@ async fn a_client_learns_the_new_header() {
     let server = serving(&dir).start().await;
     let header = async || {
         let worlds = server.client().list_worlds().await.unwrap();
-        let world = worlds.into_iter().find(|world| world.id == "alpha/aria");
+        let world = worlds.into_iter().find(|world| world.name == "alpha/aria");
         let quote = world.expect("a world").quote.into_option();
         quote.expect("the quote values").header
     };

@@ -1487,7 +1487,7 @@ async fn the_data_source_of_a_table() {
     let text = stdout(&output);
     let main = text
         .lines()
-        .find(|line| line.starts_with("1. main "))
+        .find(|line| line.starts_with("1. main (output): "))
         .unwrap_or_else(|| panic!("no line of main: {text}"));
     assert!(main.contains("without") && main.contains("pages"), "{main}");
 }
@@ -1654,6 +1654,24 @@ async fn describe_of_a_bad_layout_file_says_what_is_wrong() {
     let text = stderr(&output);
     assert!(text.contains("clients/layouts/mine.toml"), "{text}");
     assert!(text.contains("editor"), "{text}");
+}
+
+#[tokio::test]
+async fn the_name_and_the_kind_of_a_block_of_a_layout() {
+    let dir = ConfigDir::empty();
+    let server = start(dir.path()).await;
+    let reply = server
+        .client()
+        .describe_layout("default", 80, 24)
+        .await
+        .expect("the built-in layout");
+    let kinds: Vec<&str> = reply
+        .blocks
+        .iter()
+        .filter(|block| block.name == "main")
+        .map(|block| block.kind.as_str())
+        .collect();
+    assert_eq!(kinds, ["output"]);
 }
 
 #[tokio::test]

@@ -455,7 +455,7 @@ impl Session {
     /// Takes the ids of a new list of the worlds: a world that `list` does not hold is gone until
     /// a later list holds it. The facts of each world go to [`World::learn`].
     pub(crate) fn learn(&mut self, list: &[ProtoWorld]) {
-        let held: HashSet<&str> = list.iter().map(|world| world.id.as_str()).collect();
+        let held: HashSet<&str> = list.iter().map(|world| world.name.as_str()).collect();
         for world in &mut self.worlds {
             world.gone = !held.contains(world.id.as_str());
         }

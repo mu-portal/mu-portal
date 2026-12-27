@@ -989,7 +989,7 @@ fn with_pages(form: &str) -> Rig {
         &[("pages", &["pages"], &[], "player")],
     );
     let worlds = [ARIA, BRYN].map(|id| mu_proto::World {
-        id: id.to_owned(),
+        name: id.to_owned(),
         reply_form: form.to_owned(),
         ..Default::default()
     });
@@ -1125,7 +1125,7 @@ fn a_reply_to_two_persons() {
 fn a_reply_goes_to_the_world_of_the_tab() {
     let rig = Rig::with_groups(COMMS, &[("comms", &["pages"], &["*"], "player")]);
     let worlds = [ARIA, BRYN].map(|id| mu_proto::World {
-        id: id.to_owned(),
+        name: id.to_owned(),
         reply_form: FORM.to_owned(),
         ..Default::default()
     });
@@ -1148,7 +1148,7 @@ fn a_reply_with_a_seen_from_before_the_first_tab() {
         &[("pages", &["pages"], &[], "player")],
     );
     let worlds = [ARIA].map(|id| mu_proto::World {
-        id: id.to_owned(),
+        name: id.to_owned(),
         reply_form: FORM.to_owned(),
         ..Default::default()
     });

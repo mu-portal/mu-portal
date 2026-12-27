@@ -118,7 +118,7 @@ async fn connect(client: &mu_client::PortalClient, world: &str) {
     for _ in 0..200 {
         let worlds = client.list_worlds().await.expect("the server answers");
         if worlds.iter().any(|w| {
-            w.id == world && w.state.as_known() == Some(mu_proto::WorldState::WORLD_STATE_CONNECTED)
+            w.name == world && w.state.as_known() == Some(mu_proto::WorldState::WORLD_STATE_CONNECTED)
         }) {
             return;
         }

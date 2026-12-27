@@ -909,7 +909,7 @@ fn change_of(change: Option<EditChange>) -> Result<Change, ConnectError> {
         Some(EditChange::Place(line)) => Change::place(&line).map_err(|error| named(&line, &error)),
         Some(EditChange::Hide(block)) => Ok(Change::Hide(id(&block)?)),
         Some(EditChange::Size(size)) => {
-            Change::sized(id(&size.id)?, &size.size).map_err(|error| refused(&error))
+            Change::sized(id(&size.name)?, &size.size).map_err(|error| refused(&error))
         }
         Some(EditChange::Insert(insert)) => Ok(Change::Insert(
             usize::try_from(insert.number).unwrap_or(usize::MAX),
@@ -939,7 +939,7 @@ fn change_of(change: Option<EditChange>) -> Result<Change, ConnectError> {
                     .map(|change| group_change(&change))
                     .transpose()?,
             };
-            Ok(Change::Output(id(&output.id)?, change))
+            Ok(Change::Output(id(&output.name)?, change))
         }
         Some(EditChange::QuietStreams(list)) => Ok(Change::Quiet(patterns("quiet", &list)?)),
         Some(EditChange::Rename(rename)) => {
@@ -1423,8 +1423,8 @@ impl proto::ViewService for PortalApi {
             let blocks = describe(&layout, width, height)
                 .into_iter()
                 .map(|block| proto::DescribedBlock {
-                    id: block.name.to_string(),
-                    name: block.kind.to_owned(),
+                    name: block.name.to_string(),
+                    kind: block.kind.to_owned(),
                     line: u32::try_from(block.line).unwrap_or(u32::MAX),
                     x: u32::from(block.area.x),
                     y: u32::from(block.area.y),

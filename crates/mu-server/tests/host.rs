@@ -658,7 +658,7 @@ async fn a_held_server_skips_an_autoconnect_reload() {
     let states: Vec<_> = worlds
         .worlds
         .iter()
-        .map(|world| (world.id.as_str(), world.state))
+        .map(|world| (world.name.as_str(), world.state))
         .collect();
     assert_eq!(
         states,

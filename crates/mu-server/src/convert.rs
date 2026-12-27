@@ -84,7 +84,7 @@ pub fn world(
     quote: &Quote,
 ) -> proto::World {
     proto::World {
-        id: id.to_string(),
+        name: id.to_string(),
         state: state(status.state).into(),
         next_attempt_ms: status.next_attempt.map(time_ms),
         line_break: line_break.map(|line_break| line_break.as_str().to_owned()),

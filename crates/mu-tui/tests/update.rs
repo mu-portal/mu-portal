@@ -1493,7 +1493,7 @@ fn a_list_that_says_disconnected_clears_the_connect_time() {
     assert_eq!(status_row(&model), "connected | 1:00");
     // The list says that the world is not connected, and no disconnect event came.
     let world = |id: &str| mu_proto::World {
-        id: id.to_owned(),
+        name: id.to_owned(),
         state: mu_proto::WorldState::WORLD_STATE_DISCONNECTED.into(),
         ..Default::default()
     };

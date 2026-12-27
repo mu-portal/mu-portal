@@ -196,7 +196,7 @@ fn import(
             // A file that cannot be checked counts as there, so the import changes nothing of it.
             .is_some_and(|dir: &Path| dir.join(path).try_exists().unwrap_or(true))
     };
-    let listed: BTreeSet<String> = listed.into_iter().map(|world| world.id).collect();
+    let listed: BTreeSet<String> = listed.into_iter().map(|world| world.name).collect();
     let listed_games: BTreeSet<&str> = listed
         .iter()
         .filter_map(|id| id.split_once('/'))

@@ -303,7 +303,7 @@ impl Rig {
     /// The server lists `worlds`.
     pub fn list(&self, worlds: &[&str]) {
         let worlds = worlds.iter().map(|id| World {
-            id: (*id).to_owned(),
+            name: (*id).to_owned(),
             ..Default::default()
         });
         self.port.feed(Input::Listed(Ok(worlds.collect())));
@@ -312,7 +312,7 @@ impl Rig {
     /// The server lists `worlds`, each in the state `connected`.
     pub fn list_connected(&self, worlds: &[&str]) {
         let worlds = worlds.iter().map(|id| World {
-            id: (*id).to_owned(),
+            name: (*id).to_owned(),
             state: WorldState::WORLD_STATE_CONNECTED.into(),
             ..Default::default()
         });
@@ -322,7 +322,7 @@ impl Rig {
     /// The server lists `worlds`, each in its state.
     pub fn list_states(&self, worlds: &[(&str, WorldState)]) {
         let worlds = worlds.iter().map(|(id, state)| World {
-            id: (*id).to_owned(),
+            name: (*id).to_owned(),
             state: (*state).into(),
             ..Default::default()
         });
@@ -558,7 +558,7 @@ pub fn sent_event(world: &str, seq: u64, text: &str) -> Event {
 /// The world `id` as the server lists it.
 pub fn listed(id: &str) -> World {
     World {
-        id: id.to_owned(),
+        name: id.to_owned(),
         ..Default::default()
     }
 }

@@ -33,7 +33,7 @@ fn limit(max_bytes: u32) -> QuoteValues {
 fn aria(line_break: Option<&str>, quote: Option<QuoteValues>) -> Rig {
     let rig = Rig::new();
     let connected = |id: &str| World {
-        id: id.to_owned(),
+        name: id.to_owned(),
         state: WorldState::WORLD_STATE_CONNECTED.into(),
         ..Default::default()
     };

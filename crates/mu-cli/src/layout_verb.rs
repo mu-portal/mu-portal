@@ -229,7 +229,7 @@ fn rename_change(id: &str, name: &str) -> EditChange {
 /// The change of `mu layout block-size`.
 fn size_change(id: &str, size: &str) -> EditChange {
     EditChange::Size(Box::new(proto::SizeChange {
-        id: id.to_owned(),
+        name: id.to_owned(),
         size: size.to_owned(),
         ..Default::default()
     }))
@@ -256,7 +256,7 @@ fn output_change(id: &str, fields: &OutputFields<'_>) -> Result<EditChange, Stri
     let worlds = fields.worlds.map(world_patterns).transpose()?;
     let group = fields.group.map(group_change).transpose()?;
     Ok(EditChange::Output(Box::new(proto::OutputChange {
-        id: id.to_owned(),
+        name: id.to_owned(),
         show: show.into(),
         omit: omit.into(),
         worlds: worlds.into(),
@@ -547,8 +547,8 @@ fn describe(
             .iter()
             .map(|block| {
                 serde_json::json!({
-                    "id": block.id,
-                    "name": block.name,
+                    "id": block.name,
+                    "name": block.kind,
                     "line": block.line,
                     "x": block.x,
                     "y": block.y,
@@ -568,8 +568,8 @@ fn describe(
                 text,
                 "{}. {} ({}): column {}, row {}, {} by {}{}: {}",
                 block.line,
-                filter(&block.id, &STORE),
                 filter(&block.name, &STORE),
+                filter(&block.kind, &STORE),
                 block.x + 1,
                 block.y + 1,
                 block.width,

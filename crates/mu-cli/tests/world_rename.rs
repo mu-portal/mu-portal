@@ -85,7 +85,7 @@ async fn ids(server: &ServerProcess) -> Vec<String> {
         .await
         .unwrap()
         .into_iter()
-        .map(|world| world.id)
+        .map(|world| world.name)
         .collect()
 }
 
@@ -142,7 +142,7 @@ async fn in_state(server: &ServerProcess, world: &str, state: WorldState) {
             .await
             .unwrap()
             .iter()
-            .any(|entry| entry.id == world && entry.state == state)
+            .any(|entry| entry.name == world && entry.state == state)
         {
             tokio::task::yield_now().await;
         }
@@ -233,7 +233,7 @@ async fn no_server_listens() {
         .await
         .unwrap()
         .into_iter()
-        .map(|world| world.id)
+        .map(|world| world.name)
         .collect();
     assert_eq!(listed, ["alpha/bryn"]);
 }

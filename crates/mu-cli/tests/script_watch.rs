@@ -362,7 +362,7 @@ async fn a_new_world_waits_for_the_reload() {
     save(&dir, A, &adds("?"));
     applied(&mut session, ARIA).await;
     let worlds = session.client.list_worlds().await.unwrap();
-    let ids: Vec<&str> = worlds.iter().map(|world| world.id.as_str()).collect();
+    let ids: Vec<&str> = worlds.iter().map(|world| world.name.as_str()).collect();
     assert_eq!(ids, [ARIA]);
 }
 

@@ -17,7 +17,7 @@ fn world_name(n: u8) -> String {
 /// The good list of the worlds `worlds`.
 fn list_of(worlds: &[u8]) -> Input {
     let worlds = worlds.iter().map(|n| ProtoWorld {
-        id: world_name(*n),
+        name: world_name(*n),
         ..Default::default()
     });
     Input::Listed(Ok(worlds.collect()))

@@ -516,7 +516,7 @@ async fn an_old_client_layer_at_start() {
     let ids: Vec<&str> = worlds
         .worlds
         .iter()
-        .map(|world| world.id.as_str())
+        .map(|world| world.name.as_str())
         .collect();
     assert_eq!(ids, ["alpha/aria"]);
 }

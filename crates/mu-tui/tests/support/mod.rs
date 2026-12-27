@@ -138,7 +138,7 @@ pub fn clocked(mut model: Client) -> Client {
 /// The world `id` as the server lists it.
 pub fn world_of(id: &str) -> World {
     World {
-        id: id.to_owned(),
+        name: id.to_owned(),
         ..Default::default()
     }
 }

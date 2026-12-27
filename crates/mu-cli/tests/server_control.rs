@@ -86,7 +86,7 @@ async fn state_of(socket: &Path, world: &str) -> Option<WorldState> {
     let worlds = PortalClient::unix(socket).list_worlds().await.ok()?;
     worlds
         .into_iter()
-        .find(|entry| entry.id == world)
+        .find(|entry| entry.name == world)
         .and_then(|entry| entry.state.as_known())
 }
 

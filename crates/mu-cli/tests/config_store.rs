@@ -66,7 +66,7 @@ async fn a_bad_device_layer_at_start() {
         server.stderr()
     );
     let worlds = server.client().list_worlds().await.unwrap();
-    assert!(worlds.iter().any(|world| world.id == "alpha/aria"));
+    assert!(worlds.iter().any(|world| world.name == "alpha/aria"));
 }
 
 #[tokio::test]
@@ -879,7 +879,7 @@ async fn a_reload_applies_a_new_world() {
         .file("characters/beta/bryn.toml", "");
     let reloaded = reload(server.socket()).await;
     let worlds = server.client().list_worlds().await.unwrap();
-    let ids: Vec<&str> = worlds.iter().map(|world| world.id.as_str()).collect();
+    let ids: Vec<&str> = worlds.iter().map(|world| world.name.as_str()).collect();
     assert_eq!(
         (reloaded.status.code(), ids),
         (Some(0), vec!["alpha/aria", "beta/bryn"])
@@ -899,7 +899,7 @@ async fn a_reload_with_a_bad_world_file() {
             && stderr(&reloaded)
                 .lines()
                 .any(|line| line.contains("characters/alpha/aria.toml") && line.contains("port"))
-            && worlds.iter().any(|world| world.id == "alpha/aria"),
+            && worlds.iter().any(|world| world.name == "alpha/aria"),
         "{}",
         stderr(&reloaded)
     );

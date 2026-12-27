@@ -393,13 +393,9 @@ impl ServerProcess {
     pub async fn up(&self, world: &str) {
         let client = self.client();
         wait_until(BOUND, format_args!("connect of {world}"), async {
-            while !client
-                .list_worlds()
-                .await
-                .unwrap()
-                .iter()
-                .any(|entry| entry.id == world && entry.state == WorldState::WORLD_STATE_CONNECTED)
-            {
+            while !client.list_worlds().await.unwrap().iter().any(|entry| {
+                entry.name == world && entry.state == WorldState::WORLD_STATE_CONNECTED
+            }) {
                 tokio::task::yield_now().await;
             }
         })

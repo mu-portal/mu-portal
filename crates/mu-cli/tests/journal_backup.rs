@@ -802,7 +802,7 @@ async fn an_autoconnect_world_waits() {
         .await
         .unwrap()
         .into_iter()
-        .map(|world| (world.id, world.state))
+        .map(|world| (world.name, world.state))
         .collect();
     assert_eq!(
         states,

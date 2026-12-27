@@ -97,7 +97,7 @@ async fn two_worlds_connect() {
         .iter()
         .map(|world| {
             (
-                world.id.clone(),
+                world.name.clone(),
                 world.state == WorldState::WORLD_STATE_CONNECTED,
             )
         })
@@ -264,7 +264,7 @@ async fn configured_world_waits() {
         .iter()
         .map(|world| {
             (
-                world.id.as_str(),
+                world.name.as_str(),
                 world.state == WorldState::WORLD_STATE_DISCONNECTED,
                 world.state == WorldState::WORLD_STATE_CONNECTED,
             )
@@ -333,7 +333,7 @@ async fn autoconnect_world_with_a_missing_secret() {
         .iter()
         .map(|world| {
             let down = world.state == WorldState::WORLD_STATE_DISCONNECTED;
-            (world.id.as_str(), down)
+            (world.name.as_str(), down)
         })
         .collect();
     assert_eq!(states, [("alpha/aria", true)]);
@@ -386,7 +386,7 @@ async fn failed_autoconnect_does_not_stop_start() {
         .iter()
         .map(|world| {
             (
-                world.id.as_str(),
+                world.name.as_str(),
                 world.state == WorldState::WORLD_STATE_DISCONNECTED,
                 world.state == WorldState::WORLD_STATE_CONNECTED,
             )
@@ -463,7 +463,7 @@ async fn list_worlds_shows_the_line_break() {
     let worlds = session.client.list_worlds().await.unwrap();
     let line_breaks: Vec<(&str, Option<&str>)> = worlds
         .iter()
-        .map(|world| (world.id.as_str(), world.line_break.as_deref()))
+        .map(|world| (world.name.as_str(), world.line_break.as_deref()))
         .collect();
     assert_eq!(
         line_breaks,
@@ -492,7 +492,7 @@ async fn list_worlds_shows_the_name_commands() {
         .iter()
         .map(|world| {
             let commands = world.name_commands.iter().map(String::as_str).collect();
-            (world.id.as_str(), commands)
+            (world.name.as_str(), commands)
         })
         .collect();
     assert_eq!(
@@ -509,7 +509,10 @@ async fn list_worlds_shows_the_name_commands() {
 async fn quote_of(builder: ServerBuilder, id: &str) -> ((String, usize, u32, u32), Option<String>) {
     let server = builder.start().await;
     let worlds = server.client().list_worlds().await.unwrap();
-    let world = worlds.iter().find(|world| world.id == id).expect("a world");
+    let world = worlds
+        .iter()
+        .find(|world| world.name == id)
+        .expect("a world");
     let quote = world.quote.as_option().expect("the quote values");
     (
         (
@@ -527,7 +530,10 @@ async fn quote_of(builder: ServerBuilder, id: &str) -> ((String, usize, u32, u32
 async fn ends_of(builder: ServerBuilder, id: &str) -> (String, String) {
     let server = builder.start().await;
     let worlds = server.client().list_worlds().await.unwrap();
-    let world = worlds.iter().find(|world| world.id == id).expect("a world");
+    let world = worlds
+        .iter()
+        .find(|world| world.name == id)
+        .expect("a world");
     let quote = world.quote.as_option().expect("the quote values");
     (quote.header.clone(), quote.footer.clone())
 }

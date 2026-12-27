@@ -55,7 +55,7 @@ async fn ids(server: &ServerProcess) -> Vec<String> {
         .await
         .unwrap()
         .into_iter()
-        .map(|world| world.id)
+        .map(|world| world.name)
         .collect()
 }
 
@@ -199,7 +199,7 @@ async fn the_new_world_joins_the_list() {
     let worlds = server.client().list_worlds().await.unwrap();
     let states: Vec<(String, Option<WorldState>)> = worlds
         .into_iter()
-        .map(|world| (world.id, world.state.as_known()))
+        .map(|world| (world.name, world.state.as_known()))
         .collect();
     assert_eq!(
         states,
@@ -691,7 +691,7 @@ async fn no_server_listens() {
         .await
         .unwrap()
         .into_iter()
-        .map(|world| world.id)
+        .map(|world| world.name)
         .collect();
     assert_eq!(listed, ["alpha/aria"]);
 }

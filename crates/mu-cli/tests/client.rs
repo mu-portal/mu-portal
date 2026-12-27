@@ -1038,7 +1038,7 @@ async fn connected(session: &Session, world: &str) -> bool {
         .await
         .unwrap()
         .into_iter()
-        .find(|each| each.id == world)
+        .find(|each| each.name == world)
         .expect("the world exists")
         .state
         == WorldState::WORLD_STATE_CONNECTED
