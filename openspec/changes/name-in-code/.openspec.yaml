@@ -1,0 +1,13 @@
+schema: spec-driven-reviewed
+created: 2026-12-26
+goal: The types become `WorldName` and `BlockName`, with their modules, their
+  error types and the variables that hold them. The API fields get the name
+  `name`. Each field keeps its number and its type, so the bytes on the wire
+  stay the same. `DescribedBlock.name` becomes `kind`. `WorldInfo.id` of the
+  client model interface becomes `name`. `mu layout block-list --json` prints
+  the name under `name` and the kind under `kind`. `mu world show` prints the
+  name of a script under `name`. Lua gets `mu.world.name`. `mu.world.id` keeps
+  the name for now, so no script breaks. No stored data changes (issue 904, its
+  ask. On 2026-12-26 the owner also chose that the keys of the JSON switch at
+  once, and that the names of a line rule and of a script change in the code
+  too).
