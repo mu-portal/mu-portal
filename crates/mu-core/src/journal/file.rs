@@ -1474,6 +1474,9 @@ impl Journal for FileJournal {
             if has_events {
                 return Err(JournalError::WorldHasEvents(new.clone()));
             }
+            if old == new {
+                return Ok(());
+            }
             // The row of a world with no event gives its name away.
             tx.execute(
                 "DELETE FROM worlds WHERE key = ?1",

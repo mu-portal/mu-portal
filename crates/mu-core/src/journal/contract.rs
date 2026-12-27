@@ -64,6 +64,7 @@ macro_rules! journal_contract {
             a_rename_takes_the_name_of_a_world_with_no_event,
             an_event_holds_the_id_of_its_world,
             a_renamed_event_keeps_the_id_of_its_world,
+            a_rename_to_the_same_name_keeps_the_id,
             a_search_gives_what_the_match_rule_gives,
             a_search_stops_at_its_step,
             a_search_changes_no_event,
@@ -483,6 +484,17 @@ pub fn a_renamed_event_keeps_the_id_of_its_world(make: Make<'_>) {
     assert_eq!(again.world_id, Some(journal.world_id(&alpha()).unwrap()));
     assert_ne!(again.world_id, Some(id));
     assert_eq!(journal.read(Seq(1), 10).unwrap().events, [renamed, again]);
+}
+
+/// A rename of a world with no event to the name that it has changes nothing: the world keeps
+/// its id.
+pub fn a_rename_to_the_same_name_keeps_the_id(make: Make<'_>) {
+    let journal = make();
+    let id = journal.world_id(&alpha()).unwrap();
+    rename(&*journal, "alpha/aria", "alpha/aria").unwrap();
+    assert_eq!(journal.world_id(&alpha()).unwrap(), id);
+    let worlds: Vec<_> = journal.worlds().unwrap().into_iter().collect();
+    assert_eq!(worlds, [(id, alpha())]);
 }
 
 /// A read past the last number gives no event.

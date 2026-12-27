@@ -494,7 +494,8 @@ pub trait Journal: Send + Sync + 'static {
 
     /// Gives the events and the id of the world `old` to the name `new`, so a read of `new` gives
     /// them and a read of `old` gives none. A world with no event is a success. A world with no
-    /// event that had the name `new` loses its id. No event is recorded.
+    /// event that had the name `new` loses its id. With two equal names, a world with no event
+    /// keeps its id. No event is recorded.
     ///
     /// # Errors
     ///
@@ -757,6 +758,9 @@ impl Journal for MemoryJournal {
         let mut inner = self.lock();
         if inner.events.iter().any(|event| event.world == *new) {
             return Err(JournalError::WorldHasEvents(new.clone()));
+        }
+        if old == new {
+            return Ok(());
         }
         for event in inner.events.iter_mut().filter(|event| event.world == *old) {
             event.world = new.clone();
