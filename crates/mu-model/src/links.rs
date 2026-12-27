@@ -54,25 +54,25 @@ fn is_lost(c: char) -> bool {
     c == char::REPLACEMENT_CHARACTER || c.is_control()
 }
 
-/// The end of the URL that `finder` found at `found` in `text`. A finder ends a URL in front of a
-/// fragment that follows its host at once. So a second search reads the same text with a `/` in
-/// front of the fragment, and the rules of the finder give the end.
-fn end_with_fragment(finder: &LinkFinder, text: &str, found: Range<usize>) -> usize {
-    let rest = &text[found.end..];
+/// The bytes of the first URL that `finder` finds in `text` from the byte `from` on.
+///
+/// A finder ends a URL in front of a fragment that follows its host at once. So a second search
+/// reads the same text with a `/` in front of the fragment, and the rules of the finder give the
+/// end.
+fn next_url(finder: &LinkFinder, text: &str, from: usize) -> Option<Range<usize>> {
+    let found = finder.links(&text[from..]).next()?;
+    let range = from + found.start()..from + found.end();
+    let rest = &text[range.end..];
     if !rest.starts_with('#') {
-        return found.end;
+        return Some(range);
     }
     let fragment = rest.split(char::is_whitespace).next().unwrap_or_default();
-    // The character in front of the URL can be a quote, which also ends it.
-    let from = text[..found.start]
-        .char_indices()
-        .next_back()
-        .map_or(0, |(at, _)| at);
-    let with_slash = format!("{}/{fragment}", &text[from..found.end]);
-    finder
+    let with_slash = format!("{}/{fragment}", &text[from..range.end]);
+    let end = finder
         .links(&with_slash)
         .next()
-        .map_or(found.end, |link| (from + link.end() - 1).max(found.end))
+        .map_or(range.end, |whole| range.end.max(from + whole.end() - 1));
+    Some(range.start..end)
 }
 
 /// The links in the first 8 KiB of `text`, in order. A URL that this limit can cut is no link, and
@@ -84,15 +84,9 @@ pub fn links_in(text: &str) -> Vec<Link> {
     let mut finder = LinkFinder::new();
     finder.kinds(&[LinkKind::Url]);
     let mut links = Vec::new();
-    let mut searched = 0;
-    for link in finder.links(start) {
-        // A fragment can hold another URL.
-        if link.start() < searched {
-            continue;
-        }
-        let end = end_with_fragment(&finder, start, link.start()..link.end());
-        let range = link.start()..end;
-        searched = range.end;
+    let mut from = 0;
+    while let Some(range) = next_url(&finder, start, from) {
+        from = range.end;
         let rest = &start[range.end..];
         if is_cut && !rest.contains(char::is_whitespace) {
             break;
@@ -282,8 +276,72 @@ mod tests {
         assert_eq!(found(&text), same("https://example.com/map"));
     }
 
+    /// Texts of the characters that change where the finder starts or ends a URL.
+    fn around() -> impl Strategy<Value = String> {
+        let part = prop::sample::select(vec![
+            "'",
+            "\"",
+            "`",
+            "(",
+            ")",
+            "[",
+            "]",
+            "{",
+            "}",
+            "<",
+            ">",
+            "|",
+            "+",
+            "-",
+            ".",
+            ",",
+            ":",
+            ";",
+            "!",
+            "?",
+            "*",
+            "1",
+            "a",
+            "é",
+            "日",
+            " ",
+            "/",
+            "#",
+            "https://example.org/b",
+            "http://b.example",
+        ]);
+        prop::collection::vec(part, 0..8).prop_map(|parts| parts.concat())
+    }
+
     proptest! {
         #[test]
+        fn a_text_with_no_fragment_has_the_links_of_the_finder(text in around()) {
+            let text = text.replace('#', "");
+            let of_the_finder: Vec<Target> = LinkFinder::new()
+                .kinds(&[LinkKind::Url])
+                .links(&text)
+                .filter_map(|link| Target::new(link.as_str()))
+                .collect();
+            let targets: Vec<Target> = links_in(&text).into_iter().map(|link| link.target).collect();
+            prop_assert_eq!(targets, of_the_finder);
+        }
+
+        #[test]
+        fn a_fragment_after_the_host_ends_as_one_after_a_path(
+            before in around(),
+            after in around(),
+        ) {
+            let targets = |url: &str| -> Vec<String> {
+                found(&format!("{before}{url}{after}"))
+                    .into_iter()
+                    // A URL that is a part of a longer one gets no `/` for its path.
+                    .map(|(_, target)| target.replace("example.com/#a", "example.com#a"))
+                    .collect()
+            };
+            // The finder reads the second URL without help.
+            prop_assert_eq!(targets("https://example.com#a"), targets("https://example.com/#a"));
+        }
+
         fn each_target_is_printable_and_short(
             parts in prop::collection::vec(
                 prop_oneof![
