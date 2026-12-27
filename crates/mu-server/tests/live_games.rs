@@ -277,7 +277,7 @@ async fn play(game: &Game) {
         .unwrap_or_else(|error| panic!("{}: the world does not resolve: {error}", game.family));
     assert_eq!(worlds.len(), 1, "{}: one world", game.family);
     let world = worlds.remove(0);
-    let id = world.name.clone();
+    let name = world.name.clone();
     let quote = world.quote.clone();
     let line_break = world.line_break.clone();
     let anti_idle = world
@@ -286,8 +286,8 @@ async fn play(game: &Game) {
         .unwrap_or_else(|| panic!("{}: the type sets no anti-idle command", game.family))
         .to_owned();
     let password = game.password;
-    let secrets: Secrets = Arc::new(EnvSecretStore::with_lookup(move |name: &str| {
-        (name == PASSWORD_VAR).then(|| OsString::from(password))
+    let secrets: Secrets = Arc::new(EnvSecretStore::with_lookup(move |variable: &str| {
+        (variable == PASSWORD_VAR).then(|| OsString::from(password))
     }));
     let (host, notes) = LuaHost::load(&world);
     assert_eq!(notes, [], "{}: the scripts load", game.family);
@@ -297,9 +297,9 @@ async fn play(game: &Game) {
         .with_notes(notes);
     let journal = Arc::new(MemoryJournal::new(DEFAULT_CAPACITY).expect("the capacity is valid"));
     let portal = Portal::start(journal, vec![setup], Vec::new());
-    let mut watch = Watch::new(&portal, game.family, id.clone());
+    let mut watch = Watch::new(&portal, game.family, name.clone());
     portal
-        .connect(&id)
+        .connect(&name)
         .await
         .unwrap_or_else(|error| panic!("{}: the world does not connect: {error}", game.family));
 
@@ -318,28 +318,30 @@ async fn play(game: &Game) {
         .wait("the answer to the login", login.seq, shows(game.logged_in))
         .await;
     for (command, reply) in game.before_look {
-        let sent = send(&portal, game.family, &id, command).await;
+        let sent = send(&portal, game.family, &name, command).await;
         watch.wait(command, sent, shows(reply)).await;
     }
-    let look = send(&portal, game.family, &id, "look").await;
+    let look = send(&portal, game.family, &name, "look").await;
     watch
         .wait("the start room after look", look, shows(game.room))
         .await;
-    let echo = send(&portal, game.family, &id, &format!("{} {TEXT}", game.echo)).await;
+    let line = format!("{} {TEXT}", game.echo);
+    let echo = send(&portal, game.family, &name, &line).await;
     watch
         .wait("the text", echo, |event| {
             event.kind == EventKind::Line && visible(&event.text).contains(game.echoed)
         })
         .await;
-    commands(&portal, &mut watch, game, &id).await;
-    pages(&portal, &mut watch, game, &id).await;
+    commands(&portal, &mut watch, game, &name).await;
+    pages(&portal, &mut watch, game, &name).await;
     if game.quote {
         let line_break =
             line_break.unwrap_or_else(|| panic!("{}: the type sets no line break", game.family));
-        quote_groups(&portal, &mut watch, game, &id, &quote, line_break.as_str()).await;
+        let line_break = line_break.as_str();
+        quote_groups(&portal, &mut watch, game, &name, &quote, line_break).await;
     }
-    no_answer_to_anti_idle(&portal, &mut watch, game, &id, &anti_idle).await;
-    let quit = send(&portal, game.family, &id, game.quit).await;
+    no_answer_to_anti_idle(&portal, &mut watch, game, &name, &anti_idle).await;
+    let quit = send(&portal, game.family, &name, game.quit).await;
     watch
         .wait("the close after the quit", quit, |event| {
             event.kind == EventKind::Disconnected && event.text.starts_with(CLOSED)

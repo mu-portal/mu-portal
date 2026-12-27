@@ -69,7 +69,7 @@ mod tests {
         ) {
             let worlds: BTreeMap<WorldName, bool> = worlds
                 .into_iter()
-                .map(|(id, up)| (id.parse().unwrap(), up))
+                .map(|(name, up)| (name.parse().unwrap(), up))
                 .collect();
             let listed: Vec<(WorldName, bool)> =
                 worlds.iter().map(|(world, up)| (world.clone(), *up)).collect();

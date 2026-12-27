@@ -6027,8 +6027,8 @@ fn pane_rows(rows: &[String], title: &str) -> Option<Vec<String>> {
 }
 
 /// Waits until the title row of the pane `id` is `title`, and gives the rows of the pane.
-async fn title_is(client: &PtyClient, id: &str, title: &str) -> Vec<String> {
-    let start = format!("{id}]");
+async fn title_is(client: &PtyClient, name: &str, title: &str) -> Vec<String> {
+    let start = format!("{name}]");
     let found = |rows: &[String]| {
         let pane = pane_rows(rows, &format!("[{start}")).or_else(|| pane_rows(rows, &start));
         pane.filter(|pane| pane.first().is_some_and(|row| row.ends_with(title)))

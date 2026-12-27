@@ -72,9 +72,9 @@ async fn import(server: &ServerProcess, file: &Path, flags: &[&str], input: &str
 }
 
 /// `mu world show <id>` on the files of `dir`, with no server.
-fn show(dir: &Path, id: &str) -> String {
+fn show(dir: &Path, name: &str) -> String {
     let output = mu_with(
-        &["world", "show", id, "--config", dir.to_str().unwrap()],
+        &["world", "show", name, "--config", dir.to_str().unwrap()],
         &[],
     );
     assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
@@ -229,7 +229,7 @@ async fn each_setting_of_a_server_and_a_character() {
     let server = serving(dir.path()).start().await;
     let output = import(&server, &file, &["--type", "pennmush"], "").await;
     ok(&output);
-    for id in [
+    for name in [
         "alpha-mush/aria",
         "alpha-mush/bryn",
         "alpha-mush/guest",
@@ -237,7 +237,7 @@ async fn each_setting_of_a_server_and_a_character() {
         "alpha-mush-2/aria",
         "g-4-winds/aria",
     ] {
-        holds(&stdout(&output), &[&format!("{id}: added")]);
+        holds(&stdout(&output), &[&format!("{name}: added")]);
     }
     holds(
         &stderr(&output),

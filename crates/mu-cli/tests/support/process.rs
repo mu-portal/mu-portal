@@ -169,9 +169,9 @@ impl ServerBuilder {
     }
 
     /// Adds `--fake-world <id>=env:<variable>` and sets the variable to `password`.
-    pub fn fake_world(self, id: &str, variable: &str, password: &str) -> Self {
+    pub fn fake_world(self, name: &str, variable: &str, password: &str) -> Self {
         self.arg("--fake-world")
-            .arg(format!("{id}=env:{variable}"))
+            .arg(format!("{name}=env:{variable}"))
             .env(variable, Some(password))
     }
 

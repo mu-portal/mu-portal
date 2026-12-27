@@ -13,9 +13,9 @@ mod support;
 const WORLD: &str = "alpha/aria";
 
 /// Runs `mu world input id --config <dir>` with stdin of exactly `input`.
-fn input_raw(config: &Config, id: &str, input: &[u8], env: &[(&str, Option<&str>)]) -> Output {
+fn input_raw(config: &Config, name: &str, input: &[u8], env: &[(&str, Option<&str>)]) -> Output {
     let dir = config.path().to_str().unwrap();
-    mu_stdin(&["world", "input", id, "--config", dir], env, input)
+    mu_stdin(&["world", "input", name, "--config", dir], env, input)
 }
 
 /// Runs `mu world input alpha/aria` with the stdin lines `lines`.
@@ -25,8 +25,8 @@ fn input(config: &Config, lines: &[&str]) -> Output {
 }
 
 /// The base directory with the global script `id` of `text`.
-fn global(id: &str, text: &str) -> Config {
-    Config::base().file(&format!("scripts/global/{id}.lua"), text)
+fn global(name: &str, text: &str) -> Config {
+    Config::base().file(&format!("scripts/global/{name}.lua"), text)
 }
 
 /// The base directory with the global script `a`, whose input function has the body `body`.
@@ -345,7 +345,8 @@ fn a_loop_on_each_side_of_the_limit() {
 
 #[test]
 fn two_scripts_on_one_line_each_have_the_whole_limit() {
-    let script = |id: &str| on_input(&format!("for i = 1, 600000 do end return line .. '{id}'"));
+    let script =
+        |name: &str| on_input(&format!("for i = 1, 600000 do end return line .. '{name}'"));
     let config = global("a", &script("a")).file("scripts/global/b.lua", &script("b"));
     assert_eq!(clean(&input(&config, &["x"])), "xab\n");
 }

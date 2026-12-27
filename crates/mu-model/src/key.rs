@@ -15,7 +15,7 @@ impl Owner {
     /// The owner `World` of `world`, or `Client` for no world.
     #[must_use]
     pub fn of(world: Option<&str>) -> Self {
-        world.map_or(Self::Client, |id| Self::World(id.to_owned()))
+        world.map_or(Self::Client, |name| Self::World(name.to_owned()))
     }
 
     /// The owner of the pane of an output in the layout of `world`: `Worlds` with the list of
@@ -40,7 +40,7 @@ impl Owner {
     #[must_use]
     pub fn world(&self) -> Option<&str> {
         match self {
-            Self::World(id) => Some(id),
+            Self::World(name) => Some(name),
             Self::Client | Self::Worlds(_) => None,
         }
     }
@@ -52,7 +52,7 @@ impl PaneKey {
     pub const fn new(owner: Owner, block: BlockName) -> Self {
         Self {
             owner,
-            block: block,
+            block,
             tab: None,
         }
     }
@@ -184,8 +184,8 @@ impl Snapshot {
 
     /// The world `id`, or none for a world that does not show.
     #[must_use]
-    pub fn world(&self, id: &str) -> Option<&WorldInfo> {
-        self.worlds.iter().find(|world| world.name == id)
+    pub fn world(&self, name: &str) -> Option<&WorldInfo> {
+        self.worlds.iter().find(|world| world.name == name)
     }
 
     /// The current world.

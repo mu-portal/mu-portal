@@ -97,11 +97,11 @@ pub struct FakeWorld {
 ///
 /// A text that names the bad part.
 pub fn parse_fake_world(value: &str) -> Result<FakeWorld, String> {
-    let (id, secret) = value
+    let (name, secret) = value
         .split_once('=')
         .ok_or_else(|| format!("{value:?} has no `=`: write <world>=env:<NAME>"))?;
     Ok(FakeWorld {
-        name: id.parse().map_err(|error| format!("{error}"))?,
+        name: name.parse().map_err(|error| format!("{error}"))?,
         secret: secret.parse().map_err(|error| format!("{error}"))?,
     })
 }

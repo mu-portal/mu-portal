@@ -55,11 +55,11 @@ async fn rename(server: &ServerProcess, old: &str, new: &str) -> Output {
 }
 
 /// Runs `mu world add <id>` with `flags` on the server, with the password `password` on stdin.
-async fn add_with_password(server: &ServerProcess, id: &str, flags: &[&str], password: &str) {
+async fn add_with_password(server: &ServerProcess, name: &str, flags: &[&str], password: &str) {
     use tokio::io::AsyncWriteExt as _;
 
     let url = server_url(server.socket());
-    let mut all = vec!["world", "add", id];
+    let mut all = vec!["world", "add", name];
     all.extend(flags);
     all.extend(["--server", url.as_str()]);
     let mut command = tokio::process::Command::from(mu_command(&all, &[]));
@@ -98,9 +98,9 @@ fn exists(dir: &Path, path: &str) -> bool {
 }
 
 /// `mu world show <id>` on the files of `dir`, with no server.
-fn show(dir: &Path, id: &str) -> String {
+fn show(dir: &Path, name: &str) -> String {
     let output = mu_with(
-        &["world", "show", id, "--config", dir.to_str().unwrap()],
+        &["world", "show", name, "--config", dir.to_str().unwrap()],
         &[],
     );
     assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));

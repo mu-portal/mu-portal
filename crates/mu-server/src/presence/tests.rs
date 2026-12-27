@@ -12,8 +12,8 @@ const BRYN: &str = "beta/bryn";
 /// 14:02:10 on a day of 2026, in milliseconds since the Unix epoch.
 const NOW: i64 = 1_798_034_530_000;
 
-fn world(id: &str) -> WorldName {
-    id.parse().unwrap()
+fn world(name: &str) -> WorldName {
+    name.parse().unwrap()
 }
 
 fn stream(name: &str) -> StreamName {
@@ -82,7 +82,7 @@ impl Rig {
             current_world: None,
             positions: positions
                 .into_iter()
-                .map(|(id, name, seq)| (world(id), stream(name), seq))
+                .map(|(world_name, name, seq)| (world(world_name), stream(name), seq))
                 .collect(),
         }
     }
@@ -111,9 +111,9 @@ impl Rig {
     }
 
     /// The position of `owner` for the stream `name` of the world `id`.
-    fn position(&self, owner: &Owner, id: &str, name: &str) -> Option<u64> {
+    fn position(&self, owner: &Owner, world_name: &str, name: &str) -> Option<u64> {
         let mut inner = self.presence.lock();
-        let streams = inner.positions_of(owner)?.get(&world(id))?;
+        let streams = inner.positions_of(owner)?.get(&world(world_name))?;
         streams.get(&stream(name)).map(|position| position.seq)
     }
 

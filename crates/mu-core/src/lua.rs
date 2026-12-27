@@ -501,18 +501,18 @@ impl LuaHost {
 
     /// What the result of one call of the function of `kind` of the script `id` on `line` does.
     /// For an idle function, a refusal is a held line.
-    fn outcome(&self, kind: Kind, id: &str, line: &str, result: mlua::Result<Value>) -> Outcome {
+    fn outcome(&self, kind: Kind, name: &str, line: &str, result: mlua::Result<Value>) -> Outcome {
         let held = |what: &str| {
             Outcome::Held(Note::Error {
                 kind: NoteKind::Error,
-                text: format!("script {id}: {what}, so the engine held the line: {line}"),
+                text: format!("script {name}: {what}, so the engine held the line: {line}"),
             })
         };
         let limit = |what: &str| {
             Outcome::Limit(Note::Error {
                 kind: NoteKind::Limit,
                 text: format!(
-                    "script {id}: one call {what}, so the engine held the line and the script is off until the world connects again: {line}"
+                    "script {name}: one call {what}, so the engine held the line and the script is off until the world connects again: {line}"
                 ),
             })
         };
@@ -773,7 +773,7 @@ fn load_script(
     environment.set("mu", mu_table(lua, shared, world, &script.name, slot)?)?;
     environment.set("require", require_function(lua, base, modules)?)?;
     let print = {
-        let (shared, id) = (Arc::clone(shared), script.name.clone());
+        let (shared, script_name) = (Arc::clone(shared), script.name.clone());
         let tostring: Function = lua.globals().get("tostring")?;
         lua.create_function(move |_, values: Variadic<Value>| {
             let mut text = Vec::new();
@@ -787,7 +787,7 @@ fn load_script(
                 }
                 text.extend_from_slice(&tostring.call::<LuaString>(value)?.as_bytes());
             }
-            shared.log(&id, LogLevel::Info, &text);
+            shared.log(&script_name, LogLevel::Info, &text);
             Ok(())
         })?
     };
@@ -839,7 +839,7 @@ fn mu_table(
     lua: &Lua,
     shared: &Arc<Shared>,
     world: &ResolvedWorld,
-    id: &str,
+    script: &str,
     slot: &Slot,
 ) -> mlua::Result<Table> {
     let mu = lua.create_table()?;
@@ -878,11 +878,11 @@ fn mu_table(
         LogLevel::Warn,
         LogLevel::Error,
     ] {
-        let (shared, id) = (Arc::clone(shared), id.to_owned());
+        let (shared, script) = (Arc::clone(shared), script.to_owned());
         let name = format!("mu.log.{}", level.name());
         let write = lua.create_function(move |lua, value: Value| {
             let text = text_of(lua, &name, value)?;
-            shared.log(&id, level, &text.as_bytes());
+            shared.log(&script, level, &text.as_bytes());
             Ok(())
         })?;
         log.set(level.name(), write)?;
@@ -898,10 +898,10 @@ mod tests {
 
     const PATH: &str = "scripts/global";
 
-    fn file(id: &str, text: &[u8]) -> Script {
+    fn file(name: &str, text: &[u8]) -> Script {
         Script {
-            name: id.to_owned(),
-            origin: LayerOrigin::File(format!("{PATH}/{id}.lua")),
+            name: name.to_owned(),
+            origin: LayerOrigin::File(format!("{PATH}/{name}.lua")),
             text: text.to_vec(),
         }
     }
@@ -910,7 +910,7 @@ mod tests {
         ResolvedWorld {
             scripts: scripts
                 .iter()
-                .map(|(id, text)| file(id, text.as_bytes()))
+                .map(|(name, text)| file(name, text.as_bytes()))
                 .collect(),
             ..ResolvedWorld::new("alpha/aria".parse().unwrap())
         }
@@ -974,9 +974,9 @@ mod tests {
     fn ticking_host(bodies: &[(&str, &str)]) -> LuaHost {
         let scripts = bodies
             .iter()
-            .map(|(id, body)| {
+            .map(|(name, body)| {
                 let text = format!("mu.on_input(function(line, origin) {body} end)");
-                file(id, text.as_bytes())
+                file(name, text.as_bytes())
             })
             .collect();
         let world = ResolvedWorld {
@@ -1655,9 +1655,9 @@ mod tests {
 
     #[test]
     fn two_scripts_on_one_line_each_get_the_limit() {
-        let script = |id: &str| {
+        let script = |name: &str| {
             format!(
-                "mu.on_input(function(line) for i = 1, 600000 do end return line .. '{id}' end)"
+                "mu.on_input(function(line) for i = 1, 600000 do end return line .. '{name}' end)"
             )
         };
         let host = host(&[("a", &script("a")), ("b", &script("b"))]);
@@ -1960,8 +1960,8 @@ mod tests {
             let scripts = built_in
                 .scripts
                 .iter()
-                .map(|(id, text)| Script {
-                    name: (*id).to_owned(),
+                .map(|(name, text)| Script {
+                    name: (*name).to_owned(),
                     origin: LayerOrigin::BuiltIn(built_in.name.to_owned()),
                     text: text.as_bytes().to_vec(),
                 })

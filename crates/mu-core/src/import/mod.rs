@@ -112,14 +112,14 @@ impl Filter {
 
     /// Whether the filter takes `id`. It marks each pattern that matches, and each pattern whose
     /// match fails.
-    fn takes(&self, id: &str, matched: &mut [bool], failed: &mut [Option<String>]) -> bool {
+    fn takes(&self, name: &str, matched: &mut [bool], failed: &mut [Option<String>]) -> bool {
         let mut included = !self
             .patterns
             .iter()
             .any(|(side, ..)| *side == Side::Include);
         let mut excluded = false;
         for (index, (side, _, regex)) in self.patterns.iter().enumerate() {
-            let hit = match regex.is_match(id) {
+            let hit = match regex.is_match(name) {
                 Ok(hit) => {
                     matched[index] |= hit;
                     hit

@@ -47,10 +47,10 @@ pub(crate) fn persons_panes(panes: &[BlockName]) -> String {
         return "no pane on the screen has group = \"player\", so /tab-send sent nothing"
             .to_owned();
     }
-    let ids: Vec<String> = panes.iter().map(ToString::to_string).collect();
+    let names: Vec<String> = panes.iter().map(ToString::to_string).collect();
     format!(
         "the panes {} each have group = \"player\", so /tab-send sent nothing",
-        ids.join(" and ")
+        names.join(" and ")
     )
 }
 
@@ -88,11 +88,11 @@ impl State {
         mode: SendMode,
     ) -> Result<(), String> {
         let nowhere = "the line goes nowhere";
-        let id = world.ok_or_else(|| no_world(nowhere))?.to_owned();
-        let index = self.session.find_shown(&id);
-        let index = index.ok_or_else(|| format!("{}, so {nowhere}", unknown_world(&id)))?;
+        let name = world.ok_or_else(|| no_world(nowhere))?.to_owned();
+        let index = self.session.find_shown(&name);
+        let index = index.ok_or_else(|| format!("{}, so {nowhere}", unknown_world(&name)))?;
         if let Some(typed) = self.session.at_mut(index).record(text) {
-            self.record_typed(&id, typed);
+            self.record_typed(&name, typed);
         }
         let text = match text.strip_prefix('/') {
             Some(rest) if rest.starts_with('/') && !text.contains('\n') => rest,
@@ -102,9 +102,9 @@ impl State {
             SendMode::Whole => vec![text.to_owned()],
             SendMode::EachLine => text.split('\n').map(str::to_owned).collect(),
         };
-        if self.paced.runs(&id) {
-            self.paced.keep(&id, texts);
-        } else if let Some(send) = self.session.send(&id, texts) {
+        if self.paced.runs(&name) {
+            self.paced.keep(&name, texts);
+        } else if let Some(send) = self.session.send(&name, texts) {
             self.outbox.effect(Effect::Send(send));
         }
         Ok(())

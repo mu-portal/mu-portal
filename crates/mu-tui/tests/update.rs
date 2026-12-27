@@ -1492,8 +1492,8 @@ fn a_list_that_says_disconnected_clears_the_connect_time() {
     update(&mut model, Msg::Tick(100_000));
     assert_eq!(status_row(&model), "connected | 1:00");
     // The list says that the world is not connected, and no disconnect event came.
-    let world = |id: &str| mu_proto::World {
-        name: id.to_owned(),
+    let world = |name: &str| mu_proto::World {
+        name: name.to_owned(),
         state: mu_proto::WorldState::WORLD_STATE_DISCONNECTED.into(),
         ..Default::default()
     };
@@ -1562,9 +1562,9 @@ fn send_line(model: &mut Client, world: &str, text: &str, streams: &[&str]) {
 }
 
 /// The rows of the pane of `id` by [`block_rows`], with no title row.
-fn rows_of(model: &mut Client, id: &str) -> Vec<String> {
-    let title = format!("[{id}]");
-    block_rows(model, id)
+fn rows_of(model: &mut Client, name: &str) -> Vec<String> {
+    let title = format!("[{name}]");
+    block_rows(model, name)
         .into_iter()
         .filter(|row| !row.starts_with(&title))
         .collect()
@@ -1626,7 +1626,8 @@ fn a_line_goes_to_each_matching_output() {
         &[],
     );
     send_line(&mut model, "alpha/aria", "Bob pages: hi", &["pages"]);
-    let shown = |model: &mut Client, id| count(&rows_of(model, id), |row| row == "Bob pages: hi");
+    let shown =
+        |model: &mut Client, name| count(&rows_of(model, name), |row| row == "Bob pages: hi");
     assert_eq!(
         (
             shown(&mut model, "comms"),
@@ -1675,7 +1676,8 @@ fn two_outputs_show_main() {
         &[],
     );
     send_line(&mut model, "alpha/aria", "A bell rings.", &["main"]);
-    let shown = |model: &mut Client, id| count(&rows_of(model, id), |row| row == "A bell rings.");
+    let shown =
+        |model: &mut Client, name| count(&rows_of(model, name), |row| row == "A bell rings.");
     assert_eq!(
         (shown(&mut model, "main"), shown(&mut model, "log")),
         (1, 1)
@@ -1857,7 +1859,7 @@ fn a_prompt_goes_to_each_output_that_shows_its_stream() {
         "[outputs.chat]",
         r#"show = ["chan-*"]"#,
     ]);
-    let shown = |model: &mut Client, id| count(&rows_of(model, id), |row| row == "HP 10>");
+    let shown = |model: &mut Client, name| count(&rows_of(model, name), |row| row == "HP 10>");
     assert_eq!(
         (
             shown(&mut model, "main"),
@@ -4957,7 +4959,8 @@ fn a_page_stays_out_of_main() {
         "Bob pages: hi",
         &["pages", "main"],
     );
-    let shown = |model: &mut Client, id| count(&rows_of(model, id), |row| row == "Bob pages: hi");
+    let shown =
+        |model: &mut Client, name| count(&rows_of(model, name), |row| row == "Bob pages: hi");
     assert_eq!(
         (shown(&mut model, "pages"), shown(&mut model, "main")),
         (1, 0)
@@ -5132,10 +5135,10 @@ fn a_hidden_output_keeps_its_table() {
 }
 
 /// The table of the output `id` of the layout on the screen.
-fn table_of(model: &Client, id: &str) -> mu_config::layout::OutputTable {
+fn table_of(model: &Client, name: &str) -> mu_config::layout::OutputTable {
     model
         .layout()
-        .table(&mu_config::layout::BlockName::new(id).expect("an id"))
+        .table(&mu_config::layout::BlockName::new(name).expect("an id"))
 }
 
 #[test]
@@ -5630,8 +5633,8 @@ fn with_comms() -> Client {
 }
 
 /// The title row of the pane of `id`.
-fn title_row(model: &mut Client, id: &str) -> String {
-    block_rows(model, id).first().cloned().unwrap_or_default()
+fn title_row(model: &mut Client, name: &str) -> String {
+    block_rows(model, name).first().cloned().unwrap_or_default()
 }
 
 /// The line `text` of a page of the game of `world` with the other persons `persons`.
@@ -5644,8 +5647,8 @@ fn page_line(model: &mut Client, world: &str, text: &str, persons: &[&str]) {
 }
 
 /// Whether a row of the pane of `id` contains `text`.
-fn pane_shows(model: &mut Client, id: &str, text: &str) -> bool {
-    block_rows(model, id).iter().any(|row| row.contains(text))
+fn pane_shows(model: &mut Client, name: &str, text: &str) -> bool {
+    block_rows(model, name).iter().any(|row| row.contains(text))
 }
 
 #[test]
@@ -6178,7 +6181,7 @@ fn moved(model: &Client, before: &[(String, Option<Position>)]) -> Vec<String> {
         .into_iter()
         .zip(before)
         .filter(|(now, then)| now != *then)
-        .map(|((id, _), _)| id)
+        .map(|((name, _), _)| name)
         .collect()
 }
 
@@ -6274,8 +6277,8 @@ proptest! {
         if is_back {
             prop_assert_eq!(moved.len() == 1, has_lines, "{:?}", moved);
         }
-        for id in &moved {
-            prop_assert!(wanted.blocks.iter().any(|block| block.name.as_str() == id), "{}", id);
+        for name in &moved {
+            prop_assert!(wanted.blocks.iter().any(|block| block.name.as_str() == name), "{}", name);
         }
         prop_assert_eq!(reversed(&drawn(&mut model, 80, 24)), titles);
     }

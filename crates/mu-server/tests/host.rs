@@ -312,8 +312,8 @@ fn a_fake_world_needs_its_declared_id() {
         .fake_names(["beta/bryn".parse().unwrap()])
         .open()
         .unwrap();
-    let fake = |id: &str| {
-        mu_core::ResolvedWorld::with_default_login(id.parse().unwrap(), "env:PW".parse().unwrap())
+    let fake = |name: &str| {
+        mu_core::ResolvedWorld::with_default_login(name.parse().unwrap(), "env:PW".parse().unwrap())
     };
     let transport = || -> Arc<dyn mu_core::Transport> {
         Arc::new(mu_core::TcpTransport::new("127.0.0.1".to_owned(), 1))

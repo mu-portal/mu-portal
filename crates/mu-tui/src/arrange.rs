@@ -230,12 +230,12 @@ pub(crate) fn addable(layout: &Layout) -> Vec<(BlockKind, BlockName)> {
         .iter()
         .filter(|row| layout.names_of(row.kind).count() < row.max)
         .filter_map(|row| {
-            let taken = |id: &str| layout.steps().iter().any(|step| step.name.as_str() == id);
+            let taken = |name: &str| layout.steps().iter().any(|step| step.name.as_str() == name);
             // A plan has at most `LINES_MAX` ids, so one of these candidates is free.
-            let id = (1..=LINES_MAX + 2)
+            let name = (1..=LINES_MAX + 2)
                 .map(|number| new_block_name(row.kind, number))
-                .find(|id| !taken(id))?;
-            BlockName::new(&id).ok().map(|block| (row.kind, block))
+                .find(|name| !taken(name))?;
+            BlockName::new(&name).ok().map(|block| (row.kind, block))
         })
         .collect()
 }

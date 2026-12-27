@@ -445,7 +445,7 @@ fn plan(file: LayoutFile) -> proto::Plan {
         outputs: file
             .outputs
             .into_iter()
-            .map(|(id, table)| {
+            .map(|(name, table)| {
                 let table = proto::OutputTable {
                     show: table.show.unwrap_or_default(),
                     omit: table.omit,
@@ -453,7 +453,7 @@ fn plan(file: LayoutFile) -> proto::Plan {
                     group: output_group(table.group.as_deref()).into(),
                     ..Default::default()
                 };
-                (id, table)
+                (name, table)
             })
             .collect(),
         ..Default::default()
@@ -469,14 +469,14 @@ fn layout_file(plan: proto::Plan) -> LayoutFile {
         outputs: plan
             .outputs
             .into_iter()
-            .map(|(id, table)| {
+            .map(|(name, table)| {
                 let table = TableFile {
                     show: (!table.show.is_empty()).then_some(table.show),
                     omit: table.omit,
                     worlds: (!table.worlds.is_empty()).then_some(table.worlds),
                     group: group_text(table.group.as_known()),
                 };
-                (id, table)
+                (name, table)
             })
             .collect(),
     }

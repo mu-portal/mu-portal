@@ -58,7 +58,7 @@ async fn a_new_world_connects_or_waits() {
     let waits = states(&server)
         .await
         .into_iter()
-        .find(|(id, _)| id == "beta/ben");
+        .find(|(name, _)| name == "beta/ben");
     assert_eq!((waits, game.connects()), (Some(down("beta/ben")), 1));
     drop(dir);
 }
@@ -174,7 +174,7 @@ async fn a_fake_world_stays() {
     let worlds: Vec<String> = states(&server)
         .await
         .into_iter()
-        .map(|(id, _)| id)
+        .map(|(name, _)| name)
         .collect();
     assert_eq!(
         (names(&first), names(&second), worlds),

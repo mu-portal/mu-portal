@@ -505,11 +505,11 @@ fn check_fields(fields: &LayerFields) -> Result<(), FieldError> {
 /// Checks that each rule is a table and compiles it, so a bad rule fails at the load even if a
 /// later layer overrides it.
 fn check_rules(fields: &LayerFields) -> Result<(), FieldError> {
-    for (id, rule) in &fields.rules {
+    for (name, rule) in &fields.rules {
         let table = rule
             .as_table()
-            .ok_or_else(|| FieldError::new(format!("rules.{id}"), "must be a table"))?;
-        crate::rules::Rule::compile(id, table)?;
+            .ok_or_else(|| FieldError::new(format!("rules.{name}"), "must be a table"))?;
+        crate::rules::Rule::compile(name, table)?;
     }
     Ok(())
 }

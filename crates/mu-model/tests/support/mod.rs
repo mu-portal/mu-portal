@@ -302,8 +302,8 @@ impl Rig {
 
     /// The server lists `worlds`.
     pub fn list(&self, worlds: &[&str]) {
-        let worlds = worlds.iter().map(|id| World {
-            name: (*id).to_owned(),
+        let worlds = worlds.iter().map(|name| World {
+            name: (*name).to_owned(),
             ..Default::default()
         });
         self.port.feed(Input::Listed(Ok(worlds.collect())));
@@ -311,8 +311,8 @@ impl Rig {
 
     /// The server lists `worlds`, each in the state `connected`.
     pub fn list_connected(&self, worlds: &[&str]) {
-        let worlds = worlds.iter().map(|id| World {
-            name: (*id).to_owned(),
+        let worlds = worlds.iter().map(|name| World {
+            name: (*name).to_owned(),
             state: WorldState::WORLD_STATE_CONNECTED.into(),
             ..Default::default()
         });
@@ -321,8 +321,8 @@ impl Rig {
 
     /// The server lists `worlds`, each in its state.
     pub fn list_states(&self, worlds: &[(&str, WorldState)]) {
-        let worlds = worlds.iter().map(|(id, state)| World {
-            name: (*id).to_owned(),
+        let worlds = worlds.iter().map(|(name, state)| World {
+            name: (*name).to_owned(),
             state: (*state).into(),
             ..Default::default()
         });
@@ -408,8 +408,8 @@ impl Rig {
     }
 
     /// The pane of the output `id` of the layout on the screen.
-    pub fn pane(&self, id: &str) -> PaneId {
-        self.snapshot().pane_of(&block(id)).expect("a pane")
+    pub fn pane(&self, name: &str) -> PaneId {
+        self.snapshot().pane_of(&block(name)).expect("a pane")
     }
 
     /// The number and the text of each line of `pane`.
@@ -506,8 +506,8 @@ pub fn failure(reason: &str, can_retry: bool) -> PictureResult {
     })
 }
 
-pub fn block(id: &str) -> BlockName {
-    BlockName::new(id).expect("the id of a block")
+pub fn block(name: &str) -> BlockName {
+    BlockName::new(name).expect("the id of a block")
 }
 
 /// `layout` with the output `side` on the right of its first output.
@@ -556,9 +556,9 @@ pub fn sent_event(world: &str, seq: u64, text: &str) -> Event {
 }
 
 /// The world `id` as the server lists it.
-pub fn listed(id: &str) -> World {
+pub fn listed(name: &str) -> World {
     World {
-        name: id.to_owned(),
+        name: name.to_owned(),
         ..Default::default()
     }
 }
@@ -581,8 +581,8 @@ pub fn plan(lines: &[&str], outputs: &[(&str, &[&str], &[&str])]) -> mu_proto::P
         place: owned(lines),
         ..Default::default()
     };
-    for (id, show, worlds) in outputs {
-        let table = file.outputs.entry((*id).to_owned()).or_default();
+    for (name, show, worlds) in outputs {
+        let table = file.outputs.entry((*name).to_owned()).or_default();
         table.show = Some(owned(show));
         table.worlds = (!worlds.is_empty()).then(|| owned(worlds));
     }
@@ -600,8 +600,8 @@ pub fn grouped(lines: &[&str], outputs: &[Grouped<'_>]) -> mu_proto::Plan {
         place: owned(lines),
         ..Default::default()
     };
-    for (id, show, worlds, group) in outputs {
-        let table = file.outputs.entry((*id).to_owned()).or_default();
+    for (name, show, worlds, group) in outputs {
+        let table = file.outputs.entry((*name).to_owned()).or_default();
         table.show = Some(owned(show));
         table.worlds = (!worlds.is_empty()).then(|| owned(worlds));
         table.group = (!group.is_empty()).then(|| (*group).to_owned());

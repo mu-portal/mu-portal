@@ -45,22 +45,22 @@ impl BlockName {
     /// # Errors
     ///
     /// The reason that `id` is no id.
-    pub fn new(id: &str) -> Result<Self, &'static str> {
-        let id = id.to_ascii_lowercase();
-        let mut bytes = id.bytes();
+    pub fn new(name: &str) -> Result<Self, &'static str> {
+        let name = name.to_ascii_lowercase();
+        let mut bytes = name.bytes();
         if !bytes.next().is_some_and(|first| first.is_ascii_lowercase()) {
             return Err("a name starts with a letter from a to z");
         }
         if !bytes.all(is_name_byte) {
             return Err(concat!("a name holds only ", name_chars!()));
         }
-        if id.len() > NAME_MAX {
+        if name.len() > NAME_MAX {
             return Err(concat!("a name has at most ", name_max!(), " characters"));
         }
-        if WORDS.contains(&id.as_str()) {
+        if WORDS.contains(&name.as_str()) {
             return Err("a name is not a word of the sentences");
         }
-        Ok(Self(id))
+        Ok(Self(name))
     }
 
     /// The id of a block of `kind` whose line has no `as`.

@@ -218,8 +218,8 @@ mod tests {
 
     use super::*;
 
-    fn world(id: &str) -> WorldName {
-        id.parse().unwrap()
+    fn world(name: &str) -> WorldName {
+        name.parse().unwrap()
     }
 
     fn none() -> BTreeSet<WorldName> {

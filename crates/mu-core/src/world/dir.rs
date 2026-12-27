@@ -267,7 +267,7 @@ fn script_key_of(path: &str) -> Result<(LayerKey, String), BadScript> {
 
 /// The layer and the script of the Lua file at `path`.
 fn script_of(path: &str, entry: &SnapEntry) -> Result<(LayerKey, ScriptFile), BadScript> {
-    let (key, id) = script_key_of(path)?;
+    let (key, name) = script_key_of(path)?;
     let text = match entry {
         SnapEntry::File(bytes) => bytes.clone(),
         other => {
@@ -279,7 +279,7 @@ fn script_of(path: &str, entry: &SnapEntry) -> Result<(LayerKey, ScriptFile), Ba
         }
     };
     let script = ScriptFile {
-        name: id,
+        name,
         path: path.to_owned(),
         text,
     };

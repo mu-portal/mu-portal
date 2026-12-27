@@ -1076,10 +1076,10 @@ fn solved(lines: &[&str], width: u16, height: u16) -> mu_config::layout::Solved 
 
 /// The rectangle of the pane of `id` as `(first column, last column, first row, last row)`,
 /// each from 1.
-fn rect(solved: &mu_config::layout::Solved, id: &str) -> (u16, u16, u16, u16) {
+fn rect(solved: &mu_config::layout::Solved, name: &str) -> (u16, u16, u16, u16) {
     let area = solved
-        .pane_of(&id_of(id))
-        .unwrap_or_else(|| panic!("no pane of {id}"))
+        .pane_of(&id_of(name))
+        .unwrap_or_else(|| panic!("no pane of {name}"))
         .area;
     (
         area.x + 1,
@@ -1526,8 +1526,8 @@ fn a_good_percent(plan: &Layout, percent: u8, area: Area, dir: Dir, total: u16) 
         .resize(&id_of("notices"), Size::Percent(percent))
         .expect("a percent from 10 to 90");
     let solved = solve(&sized.layout, area, &|_, _| 1);
-    let cells = |id: &str| {
-        solved.pane_of(&id_of(id)).map(|pane| match dir {
+    let cells = |name: &str| {
+        solved.pane_of(&id_of(name)).map(|pane| match dir {
             Dir::Columns => pane.area.width,
             Dir::Rows => pane.area.height,
         })
@@ -1648,16 +1648,20 @@ fn a_save_from_a_built_in_layout_with_no_device_is_an_error() {
 /// A plan of `main`, the editor, six outputs with ids of 32 characters above the editor, and
 /// then the line `last` with a seventh output above all six. `size` is the text of its size, with its comma.
 fn seven_outputs(size: &str) -> Vec<String> {
-    let ids: Vec<String> = "abcdef"
+    let names: Vec<String> = "abcdef"
         .chars()
         .map(|first| format!("{first}{}", "x".repeat(31)))
         .collect();
     let mut lines = vec!["output".to_owned(), "editor below main".to_owned()];
-    lines.extend(ids.iter().map(|id| format!("output as {id} above editor")));
+    lines.extend(
+        names
+            .iter()
+            .map(|name| format!("output as {name} above editor")),
+    );
     let last = format!("g{}", "x".repeat(17));
     lines.push(format!(
         "output as {last} above {}{size}",
-        ids.join(" and ")
+        names.join(" and ")
     ));
     lines
 }
@@ -2039,8 +2043,8 @@ fn a_list_of_worlds_takes_only_its_worlds_and_no_world() {
     assert_eq!(layout.unshown(Some("beta/bryn"), &line), [&line[0]]);
 }
 
-fn output(id: &str, change: TableChange) -> mu_config::layout::Change {
-    mu_config::layout::Change::Output(id_of(id), change)
+fn output(name: &str, change: TableChange) -> mu_config::layout::Change {
+    mu_config::layout::Change::Output(id_of(name), change)
 }
 
 fn show(text: &str) -> TableChange {
@@ -2084,12 +2088,12 @@ fn a_change_back_to_the_default_drops_the_table() {
 
 #[test]
 fn a_change_refuses_a_mistyped_id_and_the_editor() {
-    for id in ["comm", "editor"] {
+    for name in ["comm", "editor"] {
         let text = layout(COMMS)
-            .apply(output(id, show("chan-*")))
+            .apply(output(name, show("chan-*")))
             .expect_err("no output")
             .to_string();
-        assert!(text.contains(id), "{text}");
+        assert!(text.contains(name), "{text}");
     }
 }
 

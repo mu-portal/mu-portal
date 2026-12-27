@@ -26,11 +26,11 @@ const NEW_OUTPUT: &str = "main-";
 /// and the id with the number after it from 2.
 #[must_use]
 pub fn new_block_name(kind: BlockKind, number: usize) -> String {
-    let id = kind.default_name();
+    let name = kind.default_name();
     if number < 2 {
-        id.to_owned()
+        name.to_owned()
     } else {
-        format!("{id}-{number}")
+        format!("{name}-{number}")
     }
 }
 

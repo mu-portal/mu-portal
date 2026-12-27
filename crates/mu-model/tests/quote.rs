@@ -32,8 +32,8 @@ fn limit(max_bytes: u32) -> QuoteValues {
 /// is connected too, with no line break and no quote value.
 fn aria(line_break: Option<&str>, quote: Option<QuoteValues>) -> Rig {
     let rig = Rig::new();
-    let connected = |id: &str| World {
-        name: id.to_owned(),
+    let connected = |name: &str| World {
+        name: name.to_owned(),
         state: WorldState::WORLD_STATE_CONNECTED.into(),
         ..Default::default()
     };

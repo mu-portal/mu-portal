@@ -73,15 +73,15 @@ fn in_the_view(app: &mut Client, code: KeyCode, modifiers: Modifiers) {
 fn quoted(worlds: &[&str]) -> (Client, Send) {
     let mut app = support::clocked(Client::new(worlds.iter().map(ToString::to_string)));
     top(&mut app);
-    let listed = worlds.iter().map(|id| World {
+    let listed = worlds.iter().map(|name| World {
         state: WorldState::WORLD_STATE_CONNECTED.into(),
-        quote: (*id == ARIA)
+        quote: (*name == ARIA)
             .then(|| QuoteValues {
                 wait_ms: 500,
                 ..Default::default()
             })
             .into(),
-        ..world_of(id)
+        ..world_of(name)
     });
     support::update(&mut app, support::Msg::Listed(Ok(listed.collect())));
     in_the_view(&mut app, KeyCode::Char('f'), Modifiers::CONTROL);

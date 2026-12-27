@@ -131,7 +131,7 @@ impl Layouts {
     }
 
     fn choice(&self, world: Option<&str>) -> Choice {
-        let world = world.and_then(|id| id.parse::<WorldName>().ok());
+        let world = world.and_then(|name| name.parse::<WorldName>().ok());
         layout_for(world.as_ref(), &self.worlds)
     }
 

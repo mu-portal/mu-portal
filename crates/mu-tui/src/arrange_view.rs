@@ -475,10 +475,8 @@ fn row_parts(scene: &Scene, order: &[Block]) -> (String, Vec<Option<RowPart>>) {
     };
     let picked = match pick {
         Pick::Shown(block) => named(mark(block), block.as_str()),
-        Pick::New(kind, block) => {
-            let at = addable(scene.layout)
-                .iter()
-                .position(|(_, new)| new == block);
+        Pick::New(kind, name) => {
+            let at = addable(scene.layout).iter().position(|new| &new.1 == name);
             let slot = at.and_then(|at| Slot::at(order.len() + at));
             let mark = slot.and_then(|slot| pick_key(keymap, slot));
             named(mark.map(|mark| mark.to_uppercase()), kind.name())
@@ -938,7 +936,7 @@ fn pane_view(scene: &Scene, order: &[Block], pane: &Placed, part: Part) -> PaneV
     };
     let second = scene.mode.second();
     let holds = |name: Option<&BlockName>| {
-        name.is_some_and(|id| pane.blocks.iter().any(|block| &block.name == id))
+        name.is_some_and(|wanted| pane.blocks.iter().any(|block| &block.name == wanted))
     };
     let state = if holds(picked) {
         PaneState::Picked

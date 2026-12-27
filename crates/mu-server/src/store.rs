@@ -1422,7 +1422,10 @@ impl Store {
         served.retain(|name, _| applied.contains_key(name));
         let mut swapped = Vec::new();
         let mut notices = Vec::new();
-        for (name, world) in applied.iter().filter(|(id, _)| !load.keeps(id)) {
+        for (name, world) in applied
+            .iter()
+            .filter(|(world_name, _)| !load.keeps(world_name))
+        {
             match served
                 .get_mut(name)
                 .and_then(|old| old.swap(world, portal, Retry::Again))

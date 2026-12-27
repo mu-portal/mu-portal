@@ -70,11 +70,11 @@ pub fn layout_file(lines: &[&str]) -> LayoutFile {
             .collect()
     };
     let mut file = LayoutFile::default();
-    let mut id = String::new();
+    let mut name = String::new();
     for line in tables {
         if let Some(header) = line.strip_prefix("[outputs.") {
-            header.trim_end_matches(']').clone_into(&mut id);
-            file.outputs.entry(id.clone()).or_default();
+            header.trim_end_matches(']').clone_into(&mut name);
+            file.outputs.entry(name.clone()).or_default();
             continue;
         }
         let (key, value) = line.split_once(" = ").expect("a field and a value");
@@ -82,7 +82,7 @@ pub fn layout_file(lines: &[&str]) -> LayoutFile {
             file.quiet = list(value);
             continue;
         }
-        let table = file.outputs.get_mut(&id).expect("a field of a table");
+        let table = file.outputs.get_mut(&name).expect("a field of a table");
         match key {
             "show" => table.show = Some(list(value)),
             "omit" => table.omit = list(value),
@@ -136,9 +136,9 @@ pub fn clocked(mut model: Client) -> Client {
 }
 
 /// The world `id` as the server lists it.
-pub fn world_of(id: &str) -> World {
+pub fn world_of(name: &str) -> World {
     World {
-        name: id.to_owned(),
+        name: name.to_owned(),
         ..Default::default()
     }
 }
@@ -203,17 +203,17 @@ pub fn refuse_a_line(model: &mut Client, world: &str, reason: &str) -> Vec<Effec
 }
 
 /// The block id `id`.
-pub fn block(id: &str) -> BlockName {
-    BlockName::new(id).expect("an id")
+pub fn block(name: &str) -> BlockName {
+    BlockName::new(name).expect("an id")
 }
 
 /// The rectangle of the pane of `id` on an 80 by 24 screen, as `(first column, last column,
 /// first row, last row)`, each from 1.
-pub fn rect_of(app: &Client, id: &str) -> (u16, u16, u16, u16) {
+pub fn rect_of(app: &Client, name: &str) -> (u16, u16, u16, u16) {
     let solved = mu_tui::solved(app, 80, 24);
     let area = solved
-        .pane_of(&block(id))
-        .unwrap_or_else(|| panic!("no pane of {id}"))
+        .pane_of(&block(name))
+        .unwrap_or_else(|| panic!("no pane of {name}"))
         .area;
     (
         area.x + 1,
@@ -231,11 +231,11 @@ pub fn xterm(red: u8, green: u8, blue: u8) -> Color {
 
 /// The rows of the pane of `id` on an 80 by 24 screen, with no status column, no trailing spaces
 /// and no empty row.
-pub fn block_rows(app: &mut Client, id: &str) -> Vec<String> {
+pub fn block_rows(app: &mut Client, name: &str) -> Vec<String> {
     let mut terminal = Terminal::new(TestBackend::new(80, 24)).unwrap();
     terminal.draw(|frame| view(app, frame)).unwrap();
     let buffer = terminal.backend().buffer();
-    let (left, right, top, bottom) = rect_of(app, id);
+    let (left, right, top, bottom) = rect_of(app, name);
     (top - 1..bottom)
         .map(|y| text_row(app, buffer, y, left - 1..right))
         .filter(|row| !row.is_empty())

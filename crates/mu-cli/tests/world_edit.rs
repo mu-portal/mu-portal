@@ -41,8 +41,8 @@ async fn world(server: &ServerProcess, args: &[&str]) -> Output {
 }
 
 /// Runs `mu world add <id>` with `flags` on the server.
-async fn add(server: &ServerProcess, id: &str, flags: &[&str]) -> Output {
-    let mut args = vec!["add", id];
+async fn add(server: &ServerProcess, name: &str, flags: &[&str]) -> Output {
+    let mut args = vec!["add", name];
     args.extend(flags);
     world(server, &args).await
 }
@@ -68,9 +68,9 @@ fn exists(dir: &Path, path: &str) -> bool {
 }
 
 /// `mu world show <id>` on the files of `dir`, with no server.
-fn show(dir: &Path, id: &str) -> String {
+fn show(dir: &Path, name: &str) -> String {
     let output = mu_with(
-        &["world", "show", id, "--config", dir.to_str().unwrap()],
+        &["world", "show", name, "--config", dir.to_str().unwrap()],
         &[],
     );
     assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
@@ -373,9 +373,9 @@ async fn a_bad_global_file_writes_nothing() {
 async fn a_bad_id_is_a_usage_error() {
     let dir = ConfigDir::empty();
     let server = serving(dir.path()).start().await;
-    for id in ["Alpha/aria", "alpha"] {
-        let output = add(&server, id, NEW_GAME).await;
-        exits_naming(&output, 2, &[id]);
+    for name in ["Alpha/aria", "alpha"] {
+        let output = add(&server, name, NEW_GAME).await;
+        exits_naming(&output, 2, &[name]);
     }
     assert!(!exists(dir.path(), "games") && !exists(dir.path(), "characters"));
 }
@@ -1083,8 +1083,8 @@ async fn world_stdin(server: &ServerProcess, args: &[&str], input: &str) -> Outp
 }
 
 /// Runs `mu world add <id>` with `flags` on the server, with stdin of exactly `input`.
-async fn add_stdin(server: &ServerProcess, id: &str, flags: &[&str], input: &str) -> Output {
-    let mut args = vec!["add", id];
+async fn add_stdin(server: &ServerProcess, name: &str, flags: &[&str], input: &str) -> Output {
+    let mut args = vec!["add", name];
     args.extend(flags);
     world_stdin(server, &args, input).await
 }
@@ -1097,7 +1097,7 @@ async fn reads(session: &mut Session, game: &str, reference: &str, value: &str) 
     let fake = ScriptedGame::new(Script::new().wait_for(&login).send("welcome\r\n"));
     let listening = fake.listen().await.unwrap();
     let port = listening.addr().port().to_string();
-    let id = format!("{game}/aria");
+    let name = format!("{game}/aria");
     let flags = [
         "--host",
         "127.0.0.1",
@@ -1111,9 +1111,9 @@ async fn reads(session: &mut Session, game: &str, reference: &str, value: &str) 
         "--secret",
         reference,
     ];
-    ok(&add(&session.server, &id, &flags).await);
-    session.client.connect(&id).await.unwrap();
-    session.line(&id, "welcome").await;
+    ok(&add(&session.server, &name, &flags).await);
+    session.client.connect(&name).await.unwrap();
+    session.line(&name, "welcome").await;
 }
 
 /// Asserts that the server cannot read `reference`.

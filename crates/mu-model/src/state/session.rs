@@ -50,9 +50,9 @@ pub(crate) struct World {
 }
 
 impl World {
-    fn new(id: &str) -> Self {
+    fn new(name: &str) -> Self {
         Self {
-            name: id.to_owned(),
+            name: name.to_owned(),
             style: TextStyle::default(),
             line_break: None,
             quote: QuoteValues::default(),
@@ -255,10 +255,10 @@ enum JournalLines {
 
 /// The order of the worlds: the order of [`WorldName`], by the game part and then by the
 /// character part. A text that is no world id comes first, in the order of its text.
-fn order(id: &str) -> (Option<WorldName>, &str) {
-    match id.parse::<WorldName>() {
+fn order(name: &str) -> (Option<WorldName>, &str) {
+    match name.parse::<WorldName>() {
         Ok(world) => (Some(world), ""),
-        Err(_) => (None, id),
+        Err(_) => (None, name),
     }
 }
 
@@ -367,29 +367,29 @@ impl Session {
     }
 
     /// The index of `id`, or `None` if the session does not hold that world.
-    pub(crate) fn find(&self, id: &str) -> Option<usize> {
-        self.search(id)
+    pub(crate) fn find(&self, name: &str) -> Option<usize> {
+        self.search(name)
             .ok()
-            .filter(|&index| self.worlds[index].name == id)
+            .filter(|&index| self.worlds[index].name == name)
     }
 
     /// The index of `id`, or `None` if no world with that id shows.
-    pub(crate) fn find_shown(&self, id: &str) -> Option<usize> {
-        self.find(id).filter(|&index| !self.worlds[index].gone)
+    pub(crate) fn find_shown(&self, name: &str) -> Option<usize> {
+        self.find(name).filter(|&index| !self.worlds[index].gone)
     }
 
     /// The index of `id` in the sorted worlds, or the index where it goes.
-    fn search(&self, id: &str) -> Result<usize, usize> {
+    fn search(&self, name: &str) -> Result<usize, usize> {
         self.worlds
-            .binary_search_by(|world| order(&world.name).cmp(&order(id)))
+            .binary_search_by(|world| order(&world.name).cmp(&order(name)))
     }
 
     /// Adds the world `id` in its order if it is new. The focus stays on its world.
-    pub(crate) fn insert(&mut self, id: &str) -> Inserted {
-        match self.search(id) {
+    pub(crate) fn insert(&mut self, name: &str) -> Inserted {
+        match self.search(name) {
             Ok(index) => Inserted::Held(index),
             Err(index) => {
-                self.worlds.insert(index, World::new(id));
+                self.worlds.insert(index, World::new(name));
                 if let Some(focus) = self.focus.as_mut().filter(|focus| **focus >= index) {
                     *focus += 1;
                 }

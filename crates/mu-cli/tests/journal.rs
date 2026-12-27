@@ -452,10 +452,10 @@ async fn streams_around_a_drop(rules: &str) -> (Vec<String>, Vec<String>) {
 }
 
 /// The rule `id`, which captures from the line of `WHO` to the stream `id`.
-fn capture_rule(id: &str) -> String {
+fn capture_rule(name: &str) -> String {
     rule(
-        id,
-        &format!("pattern = '^You say, \"WHO'\nuntil = '^End'\nstream = \"{id}\""),
+        name,
+        &format!("pattern = '^You say, \"WHO'\nuntil = '^End'\nstream = \"{name}\""),
     )
 }
 

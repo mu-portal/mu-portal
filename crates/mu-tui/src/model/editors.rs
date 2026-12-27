@@ -162,7 +162,7 @@ mod tests {
     #[test]
     fn a_held_send_follows_its_renamed_editor() {
         let mut editors = Editors::new(&Arc::default());
-        let key = |id| PaneKey::new(Owner::of(None), BlockName::new(id).expect("an id"));
+        let key = |name| PaneKey::new(Owner::of(None), BlockName::new(name).expect("an id"));
         let (input, say) = (key("input"), key("say"));
         editors.hold(Some(input.clone()));
         editors.swap(&input, &say, true);

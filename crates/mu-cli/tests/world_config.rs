@@ -18,8 +18,8 @@ impl Config {
     }
 
     /// `mu world show <id> --config <dir>`.
-    fn show(&self, id: &str) -> Output {
-        mu_with(&["world", "show", id, "--config", self.arg()], &[])
+    fn show(&self, name: &str) -> Output {
+        mu_with(&["world", "show", name, "--config", self.arg()], &[])
     }
 
     fn arg(&self) -> &str {
@@ -1193,10 +1193,13 @@ fn the_values_of_tinymux() {
 fn the_family_of_tinymux() {
     let config = with_game(Config::empty(), "beta", "pennmush", "bryn");
     let config = with_game(config, "gamma", "rhostmush", "gil");
-    for id in ["beta/bryn", "gamma/gil"] {
-        let text = succeeds(&config.show(id));
+    for name in ["beta/bryn", "gamma/gil"] {
+        let text = succeeds(&config.show(name));
         let line = "prefix = \"@emit \" # built-in tinymux";
-        assert!(lines_under(&text, "quote").contains(&line), "{id}: {text}");
+        assert!(
+            lines_under(&text, "quote").contains(&line),
+            "{name}: {text}"
+        );
     }
 }
 
@@ -1204,11 +1207,11 @@ fn the_family_of_tinymux() {
 fn a_type_with_no_quote_value() {
     let config = with_game(Config::empty(), "alpha", "aresmush", "aria");
     let config = with_game(config, "beta", "evennia", "bryn");
-    for id in ["alpha/aria", "beta/bryn"] {
-        let text = succeeds(&config.show(id));
+    for name in ["alpha/aria", "beta/bryn"] {
+        let text = succeeds(&config.show(name));
         let quote = lines_under(&text, "quote");
         for line in ["prefix = \"\" # default", "max_bytes = 0 # default"] {
-            assert!(quote.contains(&line), "{id} {line}: {text}");
+            assert!(quote.contains(&line), "{name} {line}: {text}");
         }
     }
 }
@@ -1229,12 +1232,12 @@ fn with_game(config: Config, game_name: &str, type_: &str, character: &str) -> C
 fn line_break_of_each_built_in_type() {
     let config = with_game(Config::base(), "beta", "aresmush", "bryn");
     let config = with_game(config, "gamma", "evennia", "gil");
-    for (id, line) in [
+    for (name, line) in [
         ("alpha/aria", "line_break = \"%r\""),
         ("beta/bryn", "line_break = \"%r\""),
         ("gamma/gil", "line_break = \"|/\""),
     ] {
-        has_line(&succeeds(&config.show(id)), line);
+        has_line(&succeeds(&config.show(name)), line);
     }
 }
 
@@ -1306,8 +1309,8 @@ fn the_quit_pattern_of_each_built_in_type() {
 fn built_in_type_that_extends_another() {
     let config = with_game(Config::base(), "beta", "pennmush", "bryn");
     let config = with_game(config, "gamma", "rhostmush", "gil");
-    for id in ["beta/bryn", "gamma/gil"] {
-        let text = succeeds(&config.show(id));
+    for name in ["beta/bryn", "gamma/gil"] {
+        let text = succeeds(&config.show(name));
         has_line(&text, "charset = \"utf-8\"");
         has_line(&text, "line_break = \"%r\"");
     }
@@ -1317,8 +1320,8 @@ fn built_in_type_that_extends_another() {
 fn character_set_of_the_tinymux_family() {
     let config = with_game(Config::base(), "beta", "pennmush", "bryn");
     let config = with_game(config, "gamma", "rhostmush", "gil");
-    for id in ["alpha/aria", "beta/bryn", "gamma/gil"] {
-        let text = succeeds(&config.show(id));
+    for name in ["alpha/aria", "beta/bryn", "gamma/gil"] {
+        let text = succeeds(&config.show(name));
         has_line_from(&text, "charset = \"utf-8\"", "built-in tinymux");
     }
 }
@@ -1648,8 +1651,8 @@ fn the_edges_of_match_kib() {
 
 #[test]
 fn unknown_world() {
-    for id in ["alpha/nobody", "Alpha/x"] {
-        fails_naming(&Config::base().show(id), &[id]);
+    for name in ["alpha/nobody", "Alpha/x"] {
+        fails_naming(&Config::base().show(name), &[name]);
     }
 }
 
@@ -1960,14 +1963,14 @@ fn files_that_are_not_lua_files() {
     assert_eq!(
         scripts_of(&text),
         ["mux-emit", "mux-page", "mux-whisper"]
-            .map(|id| (id.to_owned(), "built-in tinymux".to_owned()))
+            .map(|script| (script.to_owned(), "built-in tinymux".to_owned()))
     );
 }
 
 #[test]
 fn the_edges_of_an_id() {
-    for id in ["10-a_b".to_owned(), "a".repeat(64)] {
-        let config = Config::base().file(&format!("scripts/global/{id}.lua"), "");
+    for name in ["10-a_b".to_owned(), "a".repeat(64)] {
+        let config = Config::base().file(&format!("scripts/global/{name}.lua"), "");
         succeeds(&config.list());
     }
 }
@@ -2118,8 +2121,8 @@ mod parses_back {
     fn entries(rules: Vec<(String, toml::Table)>) -> Vec<Entry> {
         rules
             .into_iter()
-            .map(|(id, table)| Entry {
-                name: id,
+            .map(|(name, table)| Entry {
+                name,
                 table,
                 origin: LayerOrigin::File("games/alpha.toml".to_owned()),
             })
@@ -2144,8 +2147,8 @@ mod parses_back {
                 rules: mu_core::rules::Rules::new(entries(rules.clone())).unwrap(),
                 scripts: scripts
                     .iter()
-                    .map(|id| Script {
-                        name: id.clone(),
+                    .map(|script| Script {
+                        name: script.clone(),
                         origin: LayerOrigin::File("scripts/global/a.lua".to_owned()),
                         text: Vec::new(),
                     })
@@ -2166,7 +2169,7 @@ mod parses_back {
                 .and_then(toml::Value::as_table)
                 .into_iter()
                 .flatten()
-                .map(|(id, rule)| (id.clone(), rule.as_table().unwrap().clone()))
+                .map(|(rule_name, rule)| (rule_name.clone(), rule.as_table().unwrap().clone()))
                 .collect();
             prop_assert_eq!(printed, rules);
             prop_assert_eq!(super::ids(&text, "scripts"), scripts);
@@ -2199,7 +2202,7 @@ fn a_rule_with_an_unknown_field() {
 
 #[test]
 fn an_id_with_a_dot() {
-    let config = |id: &str| with_rules(&rule(id, "pattern = \"hi\"\nstream = \"chat\""));
+    let config = |name: &str| with_rules(&rule(name, "pattern = \"hi\"\nstream = \"chat\""));
     fails_naming(
         &config("chan.public").list(),
         &["global.toml", "rules.chan.public"],
@@ -2330,19 +2333,19 @@ fn an_overridden_rule_is_still_checked() {
 // The verb `mu world match`.
 
 /// `mu world match <id> --config <dir>` with `lines` on stdin, each with a line break.
-fn matched(config: &Config, id: &str, lines: &[&str]) -> Output {
+fn matched(config: &Config, name: &str, lines: &[&str]) -> Output {
     let mut input = String::new();
     for line in lines {
         input.push_str(line);
         input.push('\n');
     }
-    matched_raw(config, id, input.as_bytes())
+    matched_raw(config, name, input.as_bytes())
 }
 
 /// Runs `mu world match id` with stdin of exactly `input`.
-fn matched_raw(config: &Config, id: &str, input: &[u8]) -> Output {
+fn matched_raw(config: &Config, name: &str, input: &[u8]) -> Output {
     mu_stdin(
-        &["world", "match", id, "--config", config.arg()],
+        &["world", "match", name, "--config", config.arg()],
         &[],
         input,
     )
@@ -2492,7 +2495,7 @@ fn a_rule_that_names_main() {
 fn rules_on(pattern: &str, rules: &[(&str, &str)]) -> String {
     rules
         .iter()
-        .map(|(id, fields)| rule(id, &format!("pattern = '{pattern}'\n{fields}")))
+        .map(|(name, fields)| rule(name, &format!("pattern = '{pattern}'\n{fields}")))
         .collect()
 }
 

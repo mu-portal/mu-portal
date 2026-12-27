@@ -125,8 +125,8 @@ fn world_pane(rig: &Rig) -> PaneKey {
     pane.expect("the pane of the world is in the list").key
 }
 
-fn key(world: Option<&str>, id: &str) -> PaneKey {
-    PaneKey::new(Owner::of(world), block(id))
+fn key(world: Option<&str>, name: &str) -> PaneKey {
+    PaneKey::new(Owner::of(world), block(name))
 }
 
 const NO_MAIN: &[&str] = &["output as side", "editor below side"];

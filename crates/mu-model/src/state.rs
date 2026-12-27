@@ -197,8 +197,8 @@ impl State {
         match known {
             None => state.outbox.effect(Effect::ListWorlds),
             Some(worlds) => {
-                for id in worlds {
-                    state.world(&id);
+                for name in worlds {
+                    state.world(&name);
                 }
                 // The first world that came in took the focus, and a later one can go before it.
                 let first = state.session.shown().map(|(index, _)| index).next();
@@ -536,11 +536,11 @@ impl State {
     /// The index of `id`, which this adds in its order, with the pane of the world, if it is
     /// new. A new world takes the focus when no world has it, with the notices in its panes,
     /// and the focus stays on its world.
-    pub(crate) fn world(&mut self, id: &str) -> Inserted {
-        let inserted = self.session.insert(id);
+    pub(crate) fn world(&mut self, name: &str) -> Inserted {
+        let inserted = self.session.insert(name);
         if let Inserted::New(index) = inserted {
             self.outbox.mark(StatePart::Worlds);
-            let key = self.world_key(Some(id));
+            let key = self.world_key(Some(name));
             self.pane_at(&key);
             if self.session.focus().is_none() {
                 self.set_focus(index);
@@ -577,8 +577,8 @@ impl State {
         self.visit_focused();
         self.mark_focus();
         if focus.is_none() {
-            let id = self.session.at(index).name().to_owned();
-            self.notices.give_to(&id);
+            let name = self.session.at(index).name().to_owned();
+            self.notices.give_to(&name);
             self.replay_notices();
         }
         // The player now reads the notices of this world, so the line goes there.

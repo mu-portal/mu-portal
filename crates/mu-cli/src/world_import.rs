@@ -199,7 +199,7 @@ fn import(
     let listed: BTreeSet<String> = listed.into_iter().map(|world| world.name).collect();
     let listed_games: BTreeSet<&str> = listed
         .iter()
-        .filter_map(|id| id.split_once('/'))
+        .filter_map(|name| name.split_once('/'))
         .map(|(game, _)| game)
         .collect();
     let (skipped, added) = split(worlds, &store, |world| {
@@ -207,8 +207,8 @@ fn import(
     });
     let added = added?;
     report(notes, left, &skipped);
-    let mut lines = skipped.iter().fold(String::new(), |mut text, id| {
-        let _ = writeln!(text, "{id}: exists, not changed");
+    let mut lines = skipped.iter().fold(String::new(), |mut text, name| {
+        let _ = writeln!(text, "{name}: exists, not changed");
         text
     });
     let printed = crate::print_filtered("world", &lines);
@@ -223,7 +223,7 @@ fn import(
     let pins = pins(&added, &new)?;
     let mut failed = false;
     for world in added {
-        let id = world.name.to_string();
+        let name = world.name.to_string();
         let new = new.contains(world.name.game());
         let pin = pins.get(world.name.game()).copied();
         let request = request(world, new.then_some(args.kind.as_str()), pin);
@@ -236,18 +236,18 @@ fn import(
         });
         match added {
             Ok(None) => {
-                lines = format!("{id}: exists, not changed\n");
+                lines = format!("{name}: exists, not changed\n");
                 failed |= crate::print_filtered("world", &lines) != ExitCode::SUCCESS;
             }
             Ok(Some(reply)) => {
                 failed |= !reply.failures.is_empty();
                 warn_failures(&reply.failures);
-                lines = format!("{id}: added\n");
+                lines = format!("{name}: added\n");
                 failed |= crate::print_filtered("world", &lines) != ExitCode::SUCCESS;
             }
             Err(error) => {
                 failed = true;
-                warn(&format!("{id}: {error}"));
+                warn(&format!("{name}: {error}"));
             }
         }
     }

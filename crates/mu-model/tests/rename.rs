@@ -149,9 +149,9 @@ fn a_tab_stays_over_a_rename_and_its_undo() {
         &[("comms", &["chan-*"], &[], "stream")],
     );
     rig.line_in(ARIA, "[Public] Bob: hi", &["chan-public"]);
-    let tabs = |id: &str| {
+    let tabs = |name: &str| {
         let snapshot = rig.snapshot();
-        let pane = snapshot.pane_of(&block(id)).expect("a pane");
+        let pane = snapshot.pane_of(&block(name)).expect("a pane");
         let info = snapshot.panes.iter().find(|info| info.id == pane);
         info.map_or_else(Vec::new, |info| info.tabs.clone())
     };

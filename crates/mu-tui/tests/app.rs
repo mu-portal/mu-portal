@@ -135,9 +135,9 @@ fn with_sent(app: &mut Client, echo: &str) {
 
 /// The rows of the pane of `id` below its title row, with no empty row. A layout of two
 /// outputs gives each pane a title row.
-fn pane_lines(app: &mut Client, id: &str) -> Vec<String> {
-    let title = format!("[{id}]");
-    support::block_rows(app, id)
+fn pane_lines(app: &mut Client, name: &str) -> Vec<String> {
+    let title = format!("[{name}]");
+    support::block_rows(app, name)
         .into_iter()
         .skip_while(|row| *row == title)
         .collect()
@@ -1056,10 +1056,10 @@ proptest! {
                 Step::Reset => on_event(&mut app, ClientEvent::Reset { journal_id: "i".to_owned().into(), first_seq: 0, last_seq: 0 }),
                 Step::Lost => on_event(&mut app, ClientEvent::Lost(mu_client::LostCause::Ended)),
             }
-            let ids = app.world_names();
+            let names = app.world_names();
             match app.focused() {
-                Some(focus) => prop_assert!(ids.contains(&focus)),
-                None => prop_assert!(ids.is_empty()),
+                Some(focus) => prop_assert!(names.contains(&focus)),
+                None => prop_assert!(names.is_empty()),
             }
         }
     }
@@ -1400,8 +1400,8 @@ fn line_break_that_the_editor_cannot_hold_is_no_line_break() {
 /// A model from a list of worlds: `alpha/aria` with the line break `%r`, and `beta/bryn` with
 /// none.
 fn listed() -> Client {
-    let world = |id: &str, line_break: Option<&str>| World {
-        name: id.to_owned(),
+    let world = |name: &str, line_break: Option<&str>| World {
+        name: name.to_owned(),
         line_break: line_break.map(str::to_owned),
         ..Default::default()
     };
@@ -2787,11 +2787,11 @@ proptest! {
         let mut app = two_worlds();
         // The search opens only on a screen with a size.
         draw(&mut app);
-        let ids = ["alpha/aria", "beta/bryn"];
+        let names = ["alpha/aria", "beta/bryn"];
         // The sends with the server, as world and text.
         let mut with_server: Vec<(String, String)> = Vec::new();
         for step in steps {
-            let before: Vec<Option<String>> = ids.iter().map(|id| app.input_of(id)).collect();
+            let before: Vec<Option<String>> = names.iter().map(|name| app.input_of(name)).collect();
             let focused = app.focused().map(str::to_owned);
             let mut put_back = None;
             match &step {
@@ -2823,16 +2823,16 @@ proptest! {
                 }
                 HistoryStep::Accept(_) | HistoryStep::Refuse(_) => {}
             }
-            for (id, before) in ids.iter().zip(before) {
-                let history = app.history(id).unwrap();
+            for (name, before) in names.iter().zip(before) {
+                let history = app.history(name).unwrap();
                 prop_assert!(history.iter().all(|entry| !entry.is_empty()));
                 prop_assert!(history.windows(2).all(|pair| pair[0] != pair[1]), "{history:?}");
-                if let Some((place, len)) = app.walk(id) {
+                if let Some((place, len)) = app.walk(name) {
                     prop_assert!(place < len);
                 }
-                let typed_here = step.edits() && focused.as_deref() == Some(*id);
-                if !typed_here && put_back.as_deref() != Some(*id) {
-                    prop_assert_eq!(app.input_of(id), before, "{:?} changed {}", step, id);
+                let typed_here = step.edits() && focused.as_deref() == Some(*name);
+                if !typed_here && put_back.as_deref() != Some(*name) {
+                    prop_assert_eq!(app.input_of(name), before, "{:?} changed {}", step, name);
                 }
             }
         }
@@ -3669,8 +3669,8 @@ fn cursor_of(app: &mut Client) -> (u16, u16) {
 }
 
 /// Whether the 0-based `column` and `row` are inside the pane of `id`.
-fn inside(app: &Client, id: &str, (column, row): (u16, u16)) -> bool {
-    let (left, right, top, bottom) = rect_of(app, id);
+fn inside(app: &Client, name: &str, (column, row): (u16, u16)) -> bool {
+    let (left, right, top, bottom) = rect_of(app, name);
     (left - 1..right).contains(&column) && (top - 1..bottom).contains(&row)
 }
 
@@ -4084,14 +4084,14 @@ fn a_hide_of_an_anchor_shows_a_notice() {
         "editor at bottom",
     ]);
     run_command(&mut app, "/block-hide notices");
-    let ids: Vec<String> = app
+    let names: Vec<String> = app
         .layout()
         .steps()
         .iter()
         .map(|step| step.name.to_string())
         .collect();
-    assert_eq!(ids.len(), 3);
-    assert!(!ids.contains(&"notices".to_owned()), "{ids:?}");
+    assert_eq!(names.len(), 3);
+    assert!(!names.contains(&"notices".to_owned()), "{names:?}");
     assert!(
         app.notices_of(Level::Info)
             .iter()
@@ -4319,8 +4319,8 @@ const NOTICES_BELOW: &[&str] = &[
     "output as notices below main, 50%",
 ];
 
-fn rows_of(app: &Client, id: &str) -> u16 {
-    let (_, _, top, bottom) = rect_of(app, id);
+fn rows_of(app: &Client, name: &str) -> u16 {
+    let (_, _, top, bottom) = rect_of(app, name);
     bottom - top + 1
 }
 
@@ -4400,8 +4400,8 @@ fn a_drag_does_not_drift() {
 }
 
 /// Whether a row of the block `id` starts a notice.
-fn has_a_notice_row(app: &mut Client, id: &str) -> bool {
-    block_rows(app, id)
+fn has_a_notice_row(app: &mut Client, name: &str) -> bool {
+    block_rows(app, name)
         .iter()
         .any(|row| support::is_notice(row))
 }
@@ -4931,11 +4931,11 @@ fn top_of_main(app: &mut Client) -> (String, bool) {
 /// The first row of the lines of the pane of `id` on an 80 by 24 screen, below its title row if
 /// it has one, and whether its first and its last cell are reversed. The cell after a wide
 /// grapheme is hidden, and takes no style.
-fn top_of(app: &mut Client, id: &str) -> (String, bool) {
+fn top_of(app: &mut Client, name: &str) -> (String, bool) {
     let buffer = draw(app);
-    let (left, right, top, _) = support::rect_of(app, id);
+    let (left, right, top, _) = support::rect_of(app, name);
     let titled = mu_tui::solved(app, 80, 24)
-        .pane_of(&block(id))
+        .pane_of(&block(name))
         .is_some_and(|pane| pane.title);
     let y = top - 1 + u16::from(titled);
     let reversed = [left - 1, right - 1]
@@ -4950,7 +4950,7 @@ fn top_of(app: &mut Client, id: &str) -> (String, bool) {
 /// The place of each block of the default layout on an 80 by 24 screen.
 fn places(app: &Client) -> Vec<(u16, u16, u16, u16)> {
     ["main", "tabs", "editor", "statusline"]
-        .map(|id| support::rect_of(app, id))
+        .map(|name| support::rect_of(app, name))
         .to_vec()
 }
 
@@ -5029,11 +5029,11 @@ fn an_error_stays() {
 #[test]
 fn the_alert_bar_moves_no_pane() {
     let mut app = laptop_with(sidebar_lines());
-    let ids = ["main", "notices", "editor"];
-    let before = ids.map(|id| support::rect_of(&app, id));
+    let names = ["main", "notices", "editor"];
+    let before = names.map(|name| support::rect_of(&app, name));
     an_error(&mut app);
     assert!(app.shows_an_alert());
-    assert_eq!(ids.map(|id| support::rect_of(&app, id)), before);
+    assert_eq!(names.map(|name| support::rect_of(&app, name)), before);
 }
 
 #[test]
@@ -5204,10 +5204,10 @@ fn a_warning_of_another_world_keeps_an_error() {
 }
 
 /// The list of the worlds changes to `ids`.
-fn list_as(app: &mut Client, ids: &[&str]) {
+fn list_as(app: &mut Client, names: &[&str]) {
     update(
         app,
-        Msg::Listed(Ok(ids.iter().map(|id| world_of(id)).collect())),
+        Msg::Listed(Ok(names.iter().map(|name| world_of(name)).collect())),
     );
 }
 
@@ -6305,8 +6305,8 @@ fn every_pause(app: &mut Client) {
 
 /// The first row of the editor with the input focus, with no trailing spaces.
 fn editor_row(app: &mut Client) -> String {
-    let id = app.input_block().to_string();
-    support::block_rows(app, &id)
+    let name = app.input_block().to_string();
+    support::block_rows(app, &name)
         .first()
         .cloned()
         .unwrap_or_default()
@@ -6489,8 +6489,8 @@ fn no_ghost_text_on_several_lines() {
     let mut app = app(&["alpha/aria"]);
     type_lines(&mut app, &["x", "/disc"]);
     every_pause(&mut app);
-    let id = app.input_block().to_string();
-    assert_eq!(support::block_rows(&mut app, &id), ["x", "/disc"]);
+    let name = app.input_block().to_string();
+    assert_eq!(support::block_rows(&mut app, &name), ["x", "/disc"]);
 }
 
 #[test]
@@ -7625,7 +7625,7 @@ fn the_menu_closes_when_its_world_leaves_the_list() {
         type_text(&mut app, "page ");
         ctrl_space(&mut app);
         assert_eq!(menu_rows(&app), Some(vec!["Bob".to_owned()]));
-        let worlds = left.iter().map(|id| world_of(id)).collect();
+        let worlds = left.iter().map(|name| world_of(name)).collect();
         update(&mut app, Msg::Listed(Ok(worlds)));
         assert_eq!(
             (app.focused(), menu_rows(&app)),
@@ -8931,8 +8931,8 @@ const NO_MAIN_SCROLL: &[&str] = &[
 ];
 
 /// The texts of the rows of the pane of `id` below its title row, with no scroll bar.
-fn pane_texts(app: &mut Client, id: &str) -> Vec<String> {
-    pane_lines(app, id)
+fn pane_texts(app: &mut Client, name: &str) -> Vec<String> {
+    pane_lines(app, name)
         .into_iter()
         .map(|row| row.split("  ").next().unwrap_or_default().to_owned())
         .collect()
@@ -9031,13 +9031,13 @@ const STACKED_MAIN: &[&str] = &[
 ];
 
 /// The number on the last row of the pane of `id`.
-fn newest(app: &mut Client, id: &str) -> String {
-    pane_texts(app, id).pop().unwrap_or_default()
+fn newest(app: &mut Client, name: &str) -> String {
+    pane_texts(app, name).pop().unwrap_or_default()
 }
 
 /// Turns the wheel one step of `kind` over the row `row` of the pane of `id`, from its title row.
-fn wheel_over(app: &mut Client, kind: MouseEventKind, id: &str, row: u16) -> Vec<Effect> {
-    let (left, _, top, _) = rect_of(app, id);
+fn wheel_over(app: &mut Client, kind: MouseEventKind, name: &str, row: u16) -> Vec<Effect> {
+    let (left, _, top, _) = rect_of(app, name);
     let mouse = MouseEvent {
         kind,
         column: left,
@@ -9081,7 +9081,7 @@ fn the_wheel_over_another_pane() {
     let mut app = numbered_in(THREE_OUTPUTS, 40);
     assert_eq!(wheel_over(&mut app, MouseEventKind::ScrollUp, "dm", 3), []);
     assert_eq!(
-        ["main", "chat", "dm"].map(|id| newest(&mut app, id)),
+        ["main", "chat", "dm"].map(|name| newest(&mut app, name)),
         ["40", "40", "37"]
     );
 }
@@ -9091,7 +9091,7 @@ fn the_wheel_over_a_title_row() {
     let mut app = numbered_in(THREE_OUTPUTS, 40);
     wheel_over(&mut app, MouseEventKind::ScrollUp, "dm", 0);
     assert_eq!(
-        ["main", "chat", "dm"].map(|id| newest(&mut app, id)),
+        ["main", "chat", "dm"].map(|name| newest(&mut app, name)),
         ["40", "40", "37"]
     );
 }
@@ -9142,7 +9142,7 @@ fn the_wheel_over_the_editor() {
     assert_eq!(reversed_titles(&mut app), ["[dm]"]);
     wheel_over(&mut app, MouseEventKind::ScrollUp, "editor", 0);
     assert_eq!(
-        ["main", "chat", "dm"].map(|id| newest(&mut app, id)),
+        ["main", "chat", "dm"].map(|name| newest(&mut app, name)),
         ["37", "40", "40"]
     );
 }
@@ -9152,7 +9152,7 @@ fn the_wheel_over_an_output_with_no_line() {
     let mut app = numbered_in(EMPTY_DM, 40);
     wheel_over(&mut app, MouseEventKind::ScrollUp, "dm", 3);
     assert_eq!(
-        ["main", "chat"].map(|id| newest(&mut app, id)),
+        ["main", "chat"].map(|name| newest(&mut app, name)),
         ["40", "40"]
     );
 }
@@ -9200,7 +9200,10 @@ fn the_scroll_keys_move_the_chosen_pane() {
     let mut app = numbered_in(THREE_OUTPUTS, 40);
     press(&mut app, alt(KeyCode::Char('s')));
     press(&mut app, key(KeyCode::PageUp));
-    assert_eq!(["main", "dm"].map(|id| newest(&mut app, id)), ["40", "40"]);
+    assert_eq!(
+        ["main", "dm"].map(|name| newest(&mut app, name)),
+        ["40", "40"]
+    );
     assert_ne!(newest(&mut app, "chat"), "40");
 }
 
@@ -9226,7 +9229,7 @@ fn the_chosen_pane_has_no_line() {
     assert_eq!(reversed_titles(&mut app), ["[dm]"]);
     press(&mut app, key(KeyCode::PageUp));
     assert_eq!(
-        ["main", "chat"].map(|id| newest(&mut app, id)),
+        ["main", "chat"].map(|name| newest(&mut app, name)),
         ["40", "40"]
     );
 }
@@ -9268,7 +9271,7 @@ fn the_screen_has_no_room_for_main() {
     }
     draw_sized(&mut app, MIN_ROWS);
     let solved = mu_tui::solved(&app, 80, MIN_ROWS);
-    let shown = |id: &str| solved.pane_of(&block(id)).is_some();
+    let shown = |name: &str| solved.pane_of(&block(name)).is_some();
     assert_eq!((shown("chat"), shown("main")), (true, false), "{solved:#?}");
     let newest = |app: &mut Client| {
         let buffer = draw_sized(app, MIN_ROWS);
@@ -9378,13 +9381,13 @@ const LATE_MAIN: &[&str] = &[
 fn the_choice_of_the_default_pane() {
     let mut app = numbered_in(LATE_MAIN, 40);
     draw_sized(&mut app, MIN_ROWS);
-    let shown = |app: &Client, height: u16, id: &str| {
+    let shown = |app: &Client, height: u16, name: &str| {
         mu_tui::solved(app, 80, height)
-            .pane_of(&block(id))
+            .pane_of(&block(name))
             .is_some()
     };
     assert_eq!(
-        ["chat", "dm", "main"].map(|id| shown(&app, MIN_ROWS, id)),
+        ["chat", "dm", "main"].map(|name| shown(&app, MIN_ROWS, name)),
         [true, true, false]
     );
     // The first step gives the scroll keys to `dm`, and the second one gives them back to `chat`.
@@ -9454,7 +9457,7 @@ fn a_dropped_rename(beta: Option<&[&str]>) -> Client {
     }
     press(&mut app, key(KeyCode::Enter));
     let solved = mu_tui::solved(&app, 80, 24);
-    let shown = ["dm", "pages"].map(|id| solved.pane_of(&block(id)).is_some());
+    let shown = ["dm", "pages"].map(|name| solved.pane_of(&block(name)).is_some());
     assert_eq!((app.arranges(), shown), (true, [false, true]));
     let bryn = World {
         name: "beta/bryn".to_owned(),
@@ -9719,10 +9722,16 @@ fn enter_keeps_the_place_of_another_pane() {
     let mut app = numbered_in(THREE_OUTPUTS, 40);
     wheel_over(&mut app, MouseEventKind::ScrollUp, "dm", 3);
     wheel_over(&mut app, MouseEventKind::ScrollUp, "main", 3);
-    assert_eq!(["main", "dm"].map(|id| newest(&mut app, id)), ["37", "37"]);
+    assert_eq!(
+        ["main", "dm"].map(|name| newest(&mut app, name)),
+        ["37", "37"]
+    );
     type_text(&mut app, "hi");
     press(&mut app, key(KeyCode::Enter));
-    assert_eq!(["main", "dm"].map(|id| newest(&mut app, id)), ["40", "37"]);
+    assert_eq!(
+        ["main", "dm"].map(|name| newest(&mut app, name)),
+        ["40", "37"]
+    );
 }
 
 #[test]
@@ -9787,8 +9796,8 @@ fn the_hint_in_a_layout_with_no_main() {
         ],
     );
     let buffer = draw(&mut app);
-    let has_hint = |id: &str| {
-        let (left, right, top, bottom) = rect_of(&app, id);
+    let has_hint = |name: &str| {
+        let (left, right, top, bottom) = rect_of(&app, name);
         (top - 1..bottom)
             .any(|y| support::row_of(&buffer, y, left - 1..right).contains("No worlds yet"))
     };
@@ -9985,9 +9994,9 @@ fn a_layer_sets_one_row() {
     let mut app = banded(&["alpha/aria"], sidebar_lines(), &theme);
     let buffer = draw(&mut app);
     assert_eq!(grounds(&buffer, 0, 0..80), [Color::Blue]);
-    for id in ["main", "notices"] {
-        let (left, right, top, _) = rect_of(&app, id);
-        assert_eq!(grounds(&buffer, top - 1, left - 1..right), [BAND], "{id}");
+    for name in ["main", "notices"] {
+        let (left, right, top, _) = rect_of(&app, name);
+        assert_eq!(grounds(&buffer, top - 1, left - 1..right), [BAND], "{name}");
     }
 }
 
@@ -10234,7 +10243,7 @@ proptest! {
         run_command(&mut app, "/block-hide notices");
         support::dismiss(&mut app);
         let buffer = draw(&mut app);
-        let top = |id| rect_of(&app, id).2 - 1;
+        let top = |name| rect_of(&app, name).2 - 1;
         let empty = Style::default();
         let rows = [
             (top("tabs"), Part::WorldTabRow, vec![
@@ -10252,9 +10261,9 @@ proptest! {
             ]),
         ];
         // The text of the notice fills the statusline, so only a tab row ends in an empty cell.
-        for (id, row) in [("tabs", Part::WorldTabRow), ("main", Part::PaneTabRow)] {
-            let last = &buffer[(rect_of(&app, id).1 - 1, top(id))];
-            prop_assert_eq!(look_of(last), layered(theme.style(row), &empty), "{}", id);
+        for (name, row) in [("tabs", Part::WorldTabRow), ("main", Part::PaneTabRow)] {
+            let last = &buffer[(rect_of(&app, name).1 - 1, top(name))];
+            prop_assert_eq!(look_of(last), layered(theme.style(row), &empty), "{}", name);
         }
         for (y, row, names) in rows {
             let row = theme.style(row);

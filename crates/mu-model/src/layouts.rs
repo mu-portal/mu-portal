@@ -237,25 +237,25 @@ impl State {
     }
 
     /// The change of `/block-hide <id>`.
-    pub(crate) fn pane_hide(&mut self, id: &str) {
-        match BlockName::new(id) {
+    pub(crate) fn pane_hide(&mut self, name: &str) {
+        match BlockName::new(name) {
             Ok(block) => self.change_layout(Change::Hide(block)),
             Err(reason) => {
-                self.notice(Level::Warning, &format!("{id}: {reason}"));
+                self.notice(Level::Warning, &format!("{name}: {reason}"));
             }
         }
     }
 
     /// The change of `/block-size <id> <size>`. The size `fill` removes the size.
     pub(crate) fn pane_size(&mut self, text: &str) {
-        let Some((id, size)) = text.split_once(' ') else {
+        let Some((name, size)) = text.split_once(' ') else {
             self.notice(
                 Level::Warning,
                 "/block-size needs the name of a block and a size",
             );
             return;
         };
-        let change = BlockName::new(id)
+        let change = BlockName::new(name)
             .map_err(str::to_owned)
             .and_then(|block| Change::sized(block, size).map_err(|error| error.to_string()));
         match change {
@@ -268,14 +268,14 @@ impl State {
 
     /// The change of `/block-rename <id> <name>`.
     pub(crate) fn block_rename(&mut self, text: &str) {
-        let Some((id, name)) = text.trim().split_once(' ') else {
+        let Some((old, name)) = text.trim().split_once(' ') else {
             self.notice(
                 Level::Warning,
                 "/block-rename needs the name of a block and a new name",
             );
             return;
         };
-        let ids = BlockName::new(id).and_then(|block| Ok((block, BlockName::new(name.trim())?)));
+        let ids = BlockName::new(old).and_then(|block| Ok((block, BlockName::new(name.trim())?)));
         match ids {
             Ok((block, name)) => self.change_layout(Change::Rename(block, name)),
             Err(reason) => {
@@ -323,10 +323,10 @@ impl State {
     /// changes one field of it.
     pub(crate) fn output(&mut self, text: &str) {
         let mut words = text.trim().splitn(3, char::is_whitespace);
-        let id = words.next().unwrap_or_default();
+        let name = words.next().unwrap_or_default();
         let field = words.next();
         let value = words.next().unwrap_or_default().trim();
-        let block = match BlockName::new(id) {
+        let block = match BlockName::new(name) {
             Ok(block) => block,
             Err(reason) => {
                 self.notice(Level::Warning, &format!("{text}: {reason}"));
@@ -338,7 +338,7 @@ impl State {
             if !layout.holds(BlockKind::Output, &block) && !layout.outputs().contains_key(&block) {
                 self.notice(
                     Level::Warning,
-                    &format!("{id}: no output of the layout has this name"),
+                    &format!("{name}: no output of the layout has this name"),
                 );
                 return;
             }

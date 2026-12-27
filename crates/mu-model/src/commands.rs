@@ -129,7 +129,7 @@ pub const SHARED_ENTRIES: &[SharedEntry] = &[
         "take a block off the screen",
         ArgKind::Block,
         true,
-        |id| Command::PaneHide(id.unwrap_or_default()),
+        |block_name| Command::PaneHide(block_name.unwrap_or_default()),
     ),
     with_arg(
         "block-size",
@@ -387,8 +387,8 @@ impl State {
                 if let Some(index) = world.and_then(|world| self.session.find(world))
                     && let Some(typed) = self.session.at_mut(index).record(text)
                 {
-                    let id = self.session.at(index).name().to_owned();
-                    self.record_typed(&id, typed);
+                    let name = self.session.at(index).name().to_owned();
+                    self.record_typed(&name, typed);
                 }
                 match checked {
                     Checked::Run(command) => {
@@ -538,7 +538,7 @@ impl State {
             Command::SendStop => self.stop_paced(seen.focus.as_deref()),
             Command::ListWorlds => self.list_worlds(),
             Command::Place(sentence) => self.place(&sentence),
-            Command::PaneHide(id) => self.pane_hide(&id),
+            Command::PaneHide(block_name) => self.pane_hide(&block_name),
             Command::PaneSize(text) => self.pane_size(&text),
             Command::BlockRename(text) => self.block_rename(&text),
             Command::Output(text) => self.output(&text),

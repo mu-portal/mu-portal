@@ -165,19 +165,20 @@ pub fn run(args: &WorldArgs) -> ExitCode {
             ),
             Err(error) => fail(&error),
         },
-        WorldCommand::Show { world: id, config } => {
-            match world_of(config, id).map(|world| render(&world)) {
-                Ok(Ok(text)) => crate::print("world", &text),
-                Ok(Err(error)) => fail(&error),
-                Err(code) => code,
-            }
-        }
+        WorldCommand::Show {
+            world: world_name,
+            config,
+        } => match world_of(config, world_name).map(|world| render(&world)) {
+            Ok(Ok(text)) => crate::print("world", &text),
+            Ok(Err(error)) => fail(&error),
+            Err(code) => code,
+        },
         WorldCommand::Match {
-            world: id,
+            world: world_name,
             names,
             pages,
             config,
-        } => match world_of(config, id) {
+        } => match world_of(config, world_name) {
             Ok(world) if *names => run_match_names(&world, |found| {
                 found
                     .names
@@ -202,24 +203,18 @@ pub fn run(args: &WorldArgs) -> ExitCode {
             Err(code) => code,
         },
         WorldCommand::Input {
-            world: id,
+            world: world_name,
             idle,
             config,
-        } => match world_of(config, id) {
+        } => match world_of(config, world_name) {
             Ok(world) if *idle => run_idle_input(&world),
             Ok(world) => run_input(&world),
             Err(code) => code,
         },
         WorldCommand::Add(args) => add(args),
         WorldCommand::Import(args) => world_import::run(args),
-        WorldCommand::PasswordSet {
-            world: id,
-            bootstrap,
-        } => password(id, bootstrap),
-        WorldCommand::Remove {
-            world: id,
-            bootstrap,
-        } => remove(id, bootstrap),
+        WorldCommand::PasswordSet { world, bootstrap } => password(world, bootstrap),
+        WorldCommand::Remove { world, bootstrap } => remove(world, bootstrap),
         WorldCommand::Rename {
             old,
             new,
@@ -410,12 +405,12 @@ fn finished(printed: ExitCode, failures: &[proto::Notice]) -> ExitCode {
 }
 
 /// The configured world `id`, or the exit code after the failure is reported.
-fn world_of(config: &ConfigArgs, id: &str) -> Result<ResolvedWorld, ExitCode> {
+fn world_of(config: &ConfigArgs, name: &str) -> Result<ResolvedWorld, ExitCode> {
     let worlds = config.worlds("world").map_err(|error| fail(&error))?;
     worlds
         .into_iter()
-        .find(|world| world.name.as_str() == id)
-        .ok_or_else(|| fail(&format!("{id}: no configured world has this name")))
+        .find(|world| world.name.as_str() == name)
+        .ok_or_else(|| fail(&format!("{name}: no configured world has this name")))
 }
 
 /// The lines of the whole of stdin, or the exit code after the failure is reported. The last
@@ -704,12 +699,12 @@ fn render_script(script: &Script) -> Result<String, String> {
 /// `value` under the key `kind` as its own document, under a comment with its source.
 fn render_entry(
     kind: &str,
-    id: &str,
+    name: &str,
     value: toml::Value,
     origin: &LayerOrigin,
 ) -> Result<String, String> {
     let document = toml::Table::from_iter([(kind.to_owned(), value)]);
-    let body = toml::to_string(&document).map_err(|error| format!("{kind} {id}: {error}"))?;
+    let body = toml::to_string(&document).map_err(|error| format!("{kind} {name}: {error}"))?;
     Ok(format!("\n# {origin}\n{body}"))
 }
 

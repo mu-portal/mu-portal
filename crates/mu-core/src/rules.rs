@@ -74,11 +74,11 @@ pub struct Rule {
     stop: bool,
 }
 
-fn regex(id: &str, field: &str, value: &toml::Value) -> Result<Regex, FieldError> {
+fn regex(name: &str, field: &str, value: &toml::Value) -> Result<Regex, FieldError> {
     let text = value
         .as_str()
-        .ok_or_else(|| field_error(id, field, "must be a string"))?;
-    compile(text).map_err(|error| field_error(id, field, format!("does not compile: {error}")))
+        .ok_or_else(|| field_error(name, field, "must be a string"))?;
+    compile(text).map_err(|error| field_error(name, field, format!("does not compile: {error}")))
 }
 
 /// The regex of `text` with the limits of a pattern.
@@ -98,18 +98,18 @@ fn build(text: &str, folded: bool) -> Result<Regex, fancy_regex::Error> {
         .build()
 }
 
-fn field_error(id: &str, field: &str, message: impl Into<String>) -> FieldError {
-    FieldError::new(format!("rules.{id}.{field}"), message)
+fn field_error(name: &str, field: &str, message: impl Into<String>) -> FieldError {
+    FieldError::new(format!("rules.{name}.{field}"), message)
 }
 
-fn lines(id: &str, value: &toml::Value) -> Result<u16, FieldError> {
+fn lines(name: &str, value: &toml::Value) -> Result<u16, FieldError> {
     value
         .as_integer()
         .and_then(|count| u16::try_from(count).ok())
         .filter(|count| (1..=LINES_MAX).contains(count))
         .ok_or_else(|| {
             field_error(
-                id,
+                name,
                 "lines",
                 format!("must be an integer from 1 to {LINES_MAX}"),
             )
@@ -145,32 +145,32 @@ fn game_stream(text: &str) -> Result<StreamName, &'static str> {
     StreamName::new(text)
 }
 
-fn template(id: &str, text: &str) -> Result<Template, FieldError> {
+fn template(name: &str, text: &str) -> Result<Template, FieldError> {
     if text.contains('$') {
         return Ok(Template::Expand(text.to_owned()));
     }
     game_stream(text).map(Template::Fixed).map_err(|reason| {
         field_error(
-            id,
+            name,
             "stream",
             format!("the stream `{text}` is refused: {reason}"),
         )
     })
 }
 
-fn templates(id: &str, value: &toml::Value) -> Result<Vec<Template>, FieldError> {
+fn templates(name: &str, value: &toml::Value) -> Result<Vec<Template>, FieldError> {
     let texts: Vec<&str> = match value {
         toml::Value::String(text) => vec![text.as_str()],
         toml::Value::Array(items) => items
             .iter()
             .map(|item| {
                 item.as_str()
-                    .ok_or_else(|| field_error(id, "stream", "each entry must be a string"))
+                    .ok_or_else(|| field_error(name, "stream", "each entry must be a string"))
             })
             .collect::<Result<_, _>>()?,
         _ => {
             return Err(field_error(
-                id,
+                name,
                 "stream",
                 "must be a string or a list of strings",
             ));
@@ -178,12 +178,12 @@ fn templates(id: &str, value: &toml::Value) -> Result<Vec<Template>, FieldError>
     };
     if texts.is_empty() || texts.len() > STREAMS_MAX {
         return Err(field_error(
-            id,
+            name,
             "stream",
             format!("must hold 1 to {STREAMS_MAX} names"),
         ));
     }
-    texts.into_iter().map(|text| template(id, text)).collect()
+    texts.into_iter().map(|text| template(name, text)).collect()
 }
 
 impl Rule {
@@ -193,11 +193,11 @@ impl Rule {
     /// # Errors
     ///
     /// A [`FieldError`] that names the id and the field.
-    pub fn compile(id: &str, table: &toml::Table) -> Result<Option<Self>, FieldError> {
+    pub fn compile(name: &str, table: &toml::Table) -> Result<Option<Self>, FieldError> {
         if !has_action(table) {
             return match inner_rule(table) {
                 Some(path) => Err(field_error(
-                    id,
+                    name,
                     &path,
                     "is a rule inside a rule. Put a name with a dot in quotes",
                 )),
@@ -205,36 +205,36 @@ impl Rule {
             };
         }
         if let Some(key) = table.keys().find(|key| !FIELDS.contains(&key.as_str())) {
-            return Err(field_error(id, key, "is not a field of a rule"));
+            return Err(field_error(name, key, "is not a field of a rule"));
         }
         let pattern = table
             .get("pattern")
-            .ok_or_else(|| field_error(id, "pattern", "a rule with an action must have it"))?;
+            .ok_or_else(|| field_error(name, "pattern", "a rule with an action must have it"))?;
         let matcher = Match {
-            pattern: regex(id, "pattern", pattern)?,
+            pattern: regex(name, "pattern", pattern)?,
             until: table
                 .get("until")
-                .map(|until| regex(id, "until", until))
+                .map(|until| regex(name, "until", until))
                 .transpose()?,
             lines: table
                 .get("lines")
-                .map(|count| lines(id, count))
+                .map(|count| lines(name, count))
                 .transpose()?
                 .unwrap_or(LINES_DEFAULT),
         };
         if table.contains_key("lines") && matcher.until.is_none() {
-            return Err(field_error(id, "lines", "takes effect only with until"));
+            return Err(field_error(name, "lines", "takes effect only with until"));
         }
         let streams = table
             .get("stream")
-            .map_or_else(|| Ok(Vec::new()), |stream| templates(id, stream))?;
+            .map_or_else(|| Ok(Vec::new()), |stream| templates(name, stream))?;
         let stop = table.get("stop").map_or(Ok(false), |stop| {
             stop.as_bool()
-                .ok_or_else(|| field_error(id, "stop", "must be true or false"))
+                .ok_or_else(|| field_error(name, "stop", "must be true or false"))
         })?;
         // A rule with only `stop = false` has no action.
         Ok((stop || !streams.is_empty()).then(|| Self {
-            name: id.to_owned(),
+            name: name.to_owned(),
             matcher,
             streams,
             stop,
@@ -302,9 +302,9 @@ impl Rules {
     /// an earlier entry has. The open captures have the id of the rule as the key.
     pub fn new(entries: Vec<Entry>) -> Result<Self, ConfigError> {
         let mut compiled = Vec::new();
-        let mut ids = BTreeSet::new();
+        let mut names = BTreeSet::new();
         for entry in &entries {
-            if !ids.insert(&entry.name) {
+            if !names.insert(&entry.name) {
                 return Err(ConfigError::field(
                     &entry.origin,
                     format!("rules.{}", entry.name),
@@ -916,8 +916,8 @@ mod tests {
     fn rules(texts: &[(&str, &str)]) -> Rules {
         let entries = texts
             .iter()
-            .map(|(id, text)| Entry {
-                name: (*id).to_owned(),
+            .map(|(name, text)| Entry {
+                name: (*name).to_owned(),
                 table: table(text),
                 origin: LayerOrigin::File("global.toml".to_owned()),
             })
@@ -2143,7 +2143,7 @@ mod tests {
                 .map(|(index, rule)| (format!("r{index}"), rule.table()))
                 .collect();
             let tables: Vec<(&str, &str)> =
-                tables.iter().map(|(id, text)| (id.as_str(), text.as_str())).collect();
+                tables.iter().map(|(rule_name, text)| (rule_name.as_str(), text.as_str())).collect();
             let rules = rules(&tables);
             let mut state = RuleState::default();
             // The count of lines that the capture of each rule still takes.

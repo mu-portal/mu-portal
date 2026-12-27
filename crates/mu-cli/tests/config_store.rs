@@ -879,9 +879,9 @@ async fn a_reload_applies_a_new_world() {
         .file("characters/beta/bryn.toml", "");
     let reloaded = reload(server.socket()).await;
     let worlds = server.client().list_worlds().await.unwrap();
-    let ids: Vec<&str> = worlds.iter().map(|world| world.name.as_str()).collect();
+    let names: Vec<&str> = worlds.iter().map(|world| world.name.as_str()).collect();
     assert_eq!(
-        (reloaded.status.code(), ids),
+        (reloaded.status.code(), names),
         (Some(0), vec!["alpha/aria", "beta/bryn"])
     );
     drop(dir);
@@ -2415,12 +2415,12 @@ async fn the_oldest_step_goes() {
     let (_dir, server, mut base) = server_with_mine().await;
     let first = steps_of_mine(&server).await[0].version.clone();
     for number in 0..32 {
-        let id = if number % 2 == 0 {
+        let name = if number % 2 == 0 {
             "channels"
         } else {
             "main-2"
         };
-        let line = format!("output as {id} right of main");
+        let line = format!("output as {name} right of main");
         base = server
             .client()
             .save_layout(

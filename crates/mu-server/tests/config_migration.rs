@@ -513,12 +513,12 @@ async fn an_old_client_layer_at_start() {
         .await
         .unwrap()
         .into_owned();
-    let ids: Vec<&str> = worlds
+    let names: Vec<&str> = worlds
         .worlds
         .iter()
         .map(|world| world.name.as_str())
         .collect();
-    assert_eq!(ids, ["alpha/aria"]);
+    assert_eq!(names, ["alpha/aria"]);
 }
 
 #[test]

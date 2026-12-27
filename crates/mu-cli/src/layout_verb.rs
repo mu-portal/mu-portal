@@ -218,18 +218,18 @@ fn group_change(text: &str) -> Result<proto::GroupChange, String> {
 }
 
 /// The change of `mu layout block-rename`.
-fn rename_change(id: &str, name: &str) -> EditChange {
+fn rename_change(block: &str, name: &str) -> EditChange {
     EditChange::Rename(Box::new(proto::Rename {
-        from: id.to_owned(),
+        from: block.to_owned(),
         to: name.to_owned(),
         ..Default::default()
     }))
 }
 
 /// The change of `mu layout block-size`.
-fn size_change(id: &str, size: &str) -> EditChange {
+fn size_change(name: &str, size: &str) -> EditChange {
     EditChange::Size(Box::new(proto::SizeChange {
-        name: id.to_owned(),
+        name: name.to_owned(),
         size: size.to_owned(),
         ..Default::default()
     }))
@@ -244,7 +244,7 @@ struct OutputFields<'a> {
 }
 
 /// The change of `mu layout output-set`.
-fn output_change(id: &str, fields: &OutputFields<'_>) -> Result<EditChange, String> {
+fn output_change(name: &str, fields: &OutputFields<'_>) -> Result<EditChange, String> {
     let show = fields
         .show
         .map(|text| patterns("--show", text))
@@ -256,7 +256,7 @@ fn output_change(id: &str, fields: &OutputFields<'_>) -> Result<EditChange, Stri
     let worlds = fields.worlds.map(world_patterns).transpose()?;
     let group = fields.group.map(group_change).transpose()?;
     Ok(EditChange::Output(Box::new(proto::OutputChange {
-        name: id.to_owned(),
+        name: name.to_owned(),
         show: show.into(),
         omit: omit.into(),
         worlds: worlds.into(),
@@ -325,21 +325,21 @@ pub fn run(args: &LayoutArgs) -> ExitCode {
         } => change(layout, edit, EditChange::Place(sentence.clone())),
         LayoutCommand::BlockHide {
             layout,
-            block: id,
+            block,
             edit,
-        } => change(layout, edit, EditChange::Hide(id.clone())),
+        } => change(layout, edit, EditChange::Hide(block.clone())),
         LayoutCommand::BlockRename {
             layout,
-            block: id,
+            block,
             name,
             edit,
-        } => change(layout, edit, rename_change(id, name)),
+        } => change(layout, edit, rename_change(block, name)),
         LayoutCommand::BlockSize {
             layout,
-            block: id,
+            block,
             size,
             edit,
-        } => change(layout, edit, size_change(id, size)),
+        } => change(layout, edit, size_change(block, size)),
         LayoutCommand::PlanInsert {
             layout,
             number,
@@ -373,14 +373,14 @@ pub fn run(args: &LayoutArgs) -> ExitCode {
         }
         LayoutCommand::OutputSet {
             layout,
-            block: id,
+            block,
             show,
             omit,
             worlds,
             group,
             edit,
         } => output_change(
-            id,
+            block,
             &OutputFields {
                 show: show.as_deref(),
                 omit: omit.as_deref(),

@@ -506,12 +506,15 @@ async fn list_worlds_shows_the_name_commands() {
 
 /// The prefix, the count of the escape entries, `max_bytes` and `wait_ms` that `ListWorlds` of
 /// the server of `builder` gives for the world `id`, and its escape of `%`.
-async fn quote_of(builder: ServerBuilder, id: &str) -> ((String, usize, u32, u32), Option<String>) {
+async fn quote_of(
+    builder: ServerBuilder,
+    name: &str,
+) -> ((String, usize, u32, u32), Option<String>) {
     let server = builder.start().await;
     let worlds = server.client().list_worlds().await.unwrap();
     let world = worlds
         .iter()
-        .find(|world| world.name == id)
+        .find(|world| world.name == name)
         .expect("a world");
     let quote = world.quote.as_option().expect("the quote values");
     (
@@ -527,12 +530,12 @@ async fn quote_of(builder: ServerBuilder, id: &str) -> ((String, usize, u32, u32
 
 /// The header and the footer of a quote that `ListWorlds` of the server of `builder` gives for the
 /// world `id`.
-async fn ends_of(builder: ServerBuilder, id: &str) -> (String, String) {
+async fn ends_of(builder: ServerBuilder, name: &str) -> (String, String) {
     let server = builder.start().await;
     let worlds = server.client().list_worlds().await.unwrap();
     let world = worlds
         .iter()
-        .find(|world| world.name == id)
+        .find(|world| world.name == name)
         .expect("a world");
     let quote = world.quote.as_option().expect("the quote values");
     (quote.header.clone(), quote.footer.clone())

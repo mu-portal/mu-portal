@@ -16,14 +16,14 @@ fn layout(place: &[&str], tables: &[Table<'_>]) -> Layout {
     let texts = |list: &[&str]| -> Vec<String> { list.iter().map(ToString::to_string).collect() };
     let outputs = tables
         .iter()
-        .map(|(id, show, omit, worlds)| {
+        .map(|(name, show, omit, worlds)| {
             let table = TableFile {
                 show: (!show.is_empty()).then(|| texts(show)),
                 omit: texts(omit),
                 worlds: (!worlds.is_empty()).then(|| texts(worlds)),
                 group: None,
             };
-            ((*id).to_owned(), table)
+            ((*name).to_owned(), table)
         })
         .collect();
     let file = LayoutFile {
@@ -47,8 +47,8 @@ fn refused(layout: &Layout, old: &str, new: &str) -> String {
         .to_string()
 }
 
-fn show(layout: &Layout, id: &str) -> Option<Vec<String>> {
-    layout.table(&id_of(id)).file().show
+fn show(layout: &Layout, name: &str) -> Option<Vec<String>> {
+    layout.table(&id_of(name)).file().show
 }
 
 const TWO: &[&str] = &[
@@ -267,21 +267,21 @@ proptest! {
         renamed in any::<prop::sample::Index>(),
     ) {
         let mut lines = vec!["output".to_owned(), "editor below main".to_owned()];
-        let mut ids = vec!["main".to_owned(), "editor".to_owned()];
+        let mut names = vec!["main".to_owned(), "editor".to_owned()];
         let output = BLOCKS
             .iter()
             .find(|row| row.kind == BlockKind::Output)
             .expect("a row");
         for (number, (anchor, side)) in further.iter().enumerate().take(output.max - 1) {
-            let id = format!("o{number}");
-            let line = format!("output as {id} {} {}", side.words(), anchor.get(&ids));
+            let name = format!("o{number}");
+            let line = format!("output as {name} {} {}", side.words(), anchor.get(&names));
             lines.push(Step::parse(&line).expect("a step").to_string());
-            ids.push(id);
+            names.push(name);
         }
         let plan = Layout::parse(&lines);
         prop_assume!(plan.is_ok());
         let plan = plan.expect("checked above");
-        let old = renamed.get(&ids).clone();
+        let old = renamed.get(&names).clone();
         let new = id_of("renamed");
         let after = rename(&plan, &old, new.as_str()).layout;
 
@@ -292,15 +292,15 @@ proptest! {
                 .panes
                 .iter()
                 .map(|pane| {
-                    let ids = pane
+                    let names = pane
                         .blocks
                         .iter()
                         .map(|block| {
-                            let id = block.name.as_str();
-                            if id == from { new.to_string() } else { id.to_owned() }
+                            let name = block.name.as_str();
+                            if name == from { new.to_string() } else { name.to_owned() }
                         })
                         .collect();
-                    (pane.area, ids)
+                    (pane.area, names)
                 })
                 .collect()
         };

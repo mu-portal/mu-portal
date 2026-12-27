@@ -2174,9 +2174,9 @@ async fn a_rename_to_the_same_name_writes_nothing() {
     let commented = format!("# mine\n{}", std::fs::read_to_string(&file).unwrap());
     std::fs::write(&file, &commented).unwrap();
     let server = start(dir.path()).await;
-    for (name, id) in [("mine", "side"), ("default", "main")] {
-        let new = id.to_uppercase();
-        let args = ["block-rename", name, id, &new, "--device", "laptop"];
+    for (name, block) in [("mine", "side"), ("default", "main")] {
+        let new = block.to_uppercase();
+        let args = ["block-rename", name, block, &new, "--device", "laptop"];
         let output = layout(&server, &args).await;
         assert!(output.status.success(), "{}", stderr(&output));
     }
