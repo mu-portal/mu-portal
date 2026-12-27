@@ -1,9 +1,9 @@
 ---
-verdict: changes-requested
+verdict: approve
 phase: implementation
-reviewed_at: 2026-12-27T20:38:15+00:00
-head: a52a9cd8b0c53a45b71113012cc58ce3a1e7a820
-round: 6
+reviewed_at: 2026-12-27T20:58:54+00:00
+head: 5659e30147d11c8ad9c46a87d71630501297353f
+round: 7
 next_id: 20
 lenses:
   spec-lint: not-applicable
@@ -19,7 +19,6 @@ lenses:
 
 | id | lens | severity | scope | claim | evidence | action | mark | judge | consequence |
 |---|---|---|---|---|---|---|---|---|---|
-| R-19 | verify | blocker | in-change | ver-1.1: The property test `each_target_is_printable_and_short` never runs. It has no `#[test]` attribute, and `proptest!` only copies the attributes that a function has. So it compiles as a plain function that nothing calls, and invariant I1, which names it as its test, has no property test. The two other functions of the same block have the attribute.; ver-2.1: The property test `each_target_is_printable_and_short` never runs, because it has no `#[test]` attribute. The macro `proptest!` copies only the attributes that the function has, so this one becomes a plain function that nothing calls. It is the test that I1 of the design names, so no run checks I1 on any text.; ver-3.1: The property test `each_target_is_printable_and_short` has no `#[test]` attribute, so no test run executes it. The macro `proptest!` copies only the attributes that a function has, and the two functions above it in the block have `#[test]`. The function is the only test that design.md names for I1, so nothing checks I1 on any text, and task 1.1 asks for it. | crates/mu-model/src/links.rs:345 — "fn each_target_is_printable_and_short(" | ver-1.1: Put `#[test]` above `fn each_target_is_printable_and_short` in the `proptest!` block of `crates/mu-model/src/links.rs`. Then make sure that the output of `cargo nextest run -p mu-model --locked` names the test and that it passes.; ver-2.1: Put `#[test]` on the line above `fn each_target_is_printable_and_short(` in crates/mu-model/src/links.rs. Then run `cargo nextest run -p mu-model --locked` and make sure that its output lists the test.; ver-3.1: Put `#[test]` above `fn each_target_is_printable_and_short` in crates/mu-model/src/links.rs, run `cargo nextest run -p mu-model --locked`, and make sure that the list of the run names the test and that it passes. |  |  | false-test |
 
 ## Repeats
 
@@ -39,10 +38,11 @@ None.
 | 4 | implementation | retry | 269b002d0879d9fd0e4b6647878f57bf3eadf40b | c666ff5943d4a659119dbe106a29661eba43c882f5f8ffcfe2348bddfd469972 | 35c96b785623 | changes-requested | 1 | 0 | 1 | 3 |  |
 | 5 | implementation | retry | 2615b67fbaee42c2641396a941d91b1fa744cb20 | 5465b32da2cccc17600842aed62a9f28d5261fb8ebc2527e77d0d6fef694292e | 35c96b785623 | changes-requested | 0 | 0 | 2 | 0 | escalated: the operator picks spec, code or test |
 | 6 | implementation | pass | a52a9cd8b0c53a45b71113012cc58ce3a1e7a820 | 831e24ea7c2b3459494f4cfdd535a417207728f2bbc5f2781fd79440e5145b18 | 35c96b785623 | changes-requested | 1 | 0 | 0 | 2 | The operator approved a sixth round after the fix of R-16 and R-18 |
+| 7 | implementation | retry | 5659e30147d11c8ad9c46a87d71630501297353f | 831e24ea7c2b3459494f4cfdd535a417207728f2bbc5f2781fd79440e5145b18 | 35c96b785623 | approve | 0 | 0 | 0 | 1 |  |
 
 ## Judge
 
-judge: 2 questions, 0.000 USD
+judge: 0 questions, 0.000 USD
 
 ## Requirements
 
@@ -101,81 +101,47 @@ None.
 
 ## Verification runs
 
-- exit 0: `cargo nextest run -p mu-model --locked` (round 6)
-- exit 0: `cargo nextest run -p mu-cli --test workspace_boundary --locked` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --locked` (round 6)
-- exit 0: `cargo nextest run -p mu-config -p mu-cli --locked` (round 6)
-- exit 0: `mise run lint:changes` (round 6)
-- exit 0: `mise run docs:check` (round 6)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=the_tab_in_focus)'` (round 6)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=the_rules_and_the_statusline)'` (round 6)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_title_row)'` (round 6)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_game_line_keeps_its_colors)'` (round 6)
-- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=the_default_of_a_link)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test links --locked -E 'test(=a_link_in_a_line_with_no_style)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test links --locked -E 'test(=a_link_in_a_colored_line)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test links --locked -E 'test(=a_layer_styles_a_link)'` (round 6)
-- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=a_leader_on_a_link)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test links --locked -E 'test(=a_url_in_a_line)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test links --locked -E 'test(=a_url_that_wraps)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test links --locked -E 'test(=two_lines_with_the_same_url)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test links --locked -E 'test(=another_url_in_the_same_cells)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test links --locked -E 'test(=one_url_two_times_in_a_line)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test links --locked -E 'test(=two_panes_with_the_same_line)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test links --locked -E 'test(=another_url_in_the_unfinished_line)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test links --locked -E 'test(=the_unfinished_line_has_a_link)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test links --locked -E 'test(=the_copy_of_a_line_with_a_link)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test links --locked -E 'test(=another_scheme)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test links --locked -E 'test(=a_letter_outside_ascii)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test links --locked -E 'test(=a_control_character_in_a_url)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test links --locked -E 'test(=a_hidden_character_in_a_url)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test links --locked -E 'test(=a_link_of_the_game)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test links --locked -E 'test(=the_longest_link)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test links --locked -E 'test(=a_url_at_the_end_of_the_searched_text)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test links --locked -E 'test(=a_drawn_picture)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test links --locked -E 'test(=a_picture_that_failed)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test pictures --locked -E 'test(=a_drawn_picture_under_a_modal)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test links --locked -E 'test(=a_picture_with_a_long_url)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=line_prefixes)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=control_characters_are_replaced)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=colors)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=other_escape_sequences)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test status_column --locked -E 'test(=a_game_copies_a_system_line)'` (round 6)
-- exit 0: `mise run check` (round 6)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=the_tab_in_focus)'` (round 6)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=the_rules_and_the_statusline)'` (round 6)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_title_row)'` (round 6)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_game_line_keeps_its_colors)'` (round 6)
-- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=the_default_of_a_link)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test links --locked -E 'test(=a_link_in_a_line_with_no_style)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test links --locked -E 'test(=a_link_in_a_colored_line)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test links --locked -E 'test(=a_layer_styles_a_link)'` (round 6)
-- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=a_leader_on_a_link)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test links --locked -E 'test(=a_url_in_a_line)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test links --locked -E 'test(=a_url_that_wraps)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test links --locked -E 'test(=two_lines_with_the_same_url)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test links --locked -E 'test(=another_url_in_the_same_cells)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test links --locked -E 'test(=one_url_two_times_in_a_line)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test links --locked -E 'test(=two_panes_with_the_same_line)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test links --locked -E 'test(=another_url_in_the_unfinished_line)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test links --locked -E 'test(=the_unfinished_line_has_a_link)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test links --locked -E 'test(=the_copy_of_a_line_with_a_link)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test links --locked -E 'test(=another_scheme)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test links --locked -E 'test(=a_letter_outside_ascii)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test links --locked -E 'test(=a_control_character_in_a_url)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test links --locked -E 'test(=a_hidden_character_in_a_url)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test links --locked -E 'test(=a_link_of_the_game)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test links --locked -E 'test(=the_longest_link)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test links --locked -E 'test(=a_url_at_the_end_of_the_searched_text)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test links --locked -E 'test(=a_drawn_picture)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test links --locked -E 'test(=a_picture_that_failed)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test pictures --locked -E 'test(=a_drawn_picture_under_a_modal)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test links --locked -E 'test(=a_picture_with_a_long_url)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=line_prefixes)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=control_characters_are_replaced)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=colors)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=other_escape_sequences)'` (round 6)
-- exit 0: `cargo nextest run -p mu-tui --test status_column --locked -E 'test(=a_game_copies_a_system_line)'` (round 6)
+- exit 0: `cargo nextest run -p mu-model --locked` (round 7)
+- exit 0: `cargo nextest run -p mu-cli --test workspace_boundary --locked` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --locked` (round 7)
+- exit 0: `cargo nextest run -p mu-config -p mu-cli --locked` (round 7)
+- exit 0: `mise run lint:changes` (round 7)
+- exit 0: `mise run docs:check` (round 7)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=the_tab_in_focus)'` (round 7)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=the_rules_and_the_statusline)'` (round 7)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_title_row)'` (round 7)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_game_line_keeps_its_colors)'` (round 7)
+- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=the_default_of_a_link)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test links --locked -E 'test(=a_link_in_a_line_with_no_style)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test links --locked -E 'test(=a_link_in_a_colored_line)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test links --locked -E 'test(=a_layer_styles_a_link)'` (round 7)
+- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=a_leader_on_a_link)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test links --locked -E 'test(=a_url_in_a_line)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test links --locked -E 'test(=a_url_that_wraps)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test links --locked -E 'test(=two_lines_with_the_same_url)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test links --locked -E 'test(=another_url_in_the_same_cells)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test links --locked -E 'test(=one_url_two_times_in_a_line)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test links --locked -E 'test(=two_panes_with_the_same_line)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test links --locked -E 'test(=another_url_in_the_unfinished_line)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test links --locked -E 'test(=the_unfinished_line_has_a_link)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test links --locked -E 'test(=the_copy_of_a_line_with_a_link)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test links --locked -E 'test(=another_scheme)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test links --locked -E 'test(=a_letter_outside_ascii)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test links --locked -E 'test(=a_control_character_in_a_url)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test links --locked -E 'test(=a_hidden_character_in_a_url)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test links --locked -E 'test(=a_link_of_the_game)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test links --locked -E 'test(=the_longest_link)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test links --locked -E 'test(=a_url_at_the_end_of_the_searched_text)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test links --locked -E 'test(=a_drawn_picture)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test links --locked -E 'test(=a_picture_that_failed)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test pictures --locked -E 'test(=a_drawn_picture_under_a_modal)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test links --locked -E 'test(=a_picture_with_a_long_url)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=line_prefixes)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=control_characters_are_replaced)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=colors)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=other_escape_sequences)'` (round 7)
+- exit 0: `cargo nextest run -p mu-tui --test status_column --locked -E 'test(=a_game_copies_a_system_line)'` (round 7)
+- exit 0: `mise run check` (round 7)
 
 ## Dropped
 
@@ -183,15 +149,8 @@ None.
 
 ## Lens notes
 
-- verify: The sentence "only `modal-backdrop` and `link` add to them" leaves out `arrange-content` and `arrange-drop`. Another requirement of the current client-theme spec says that these two add to each cell that they cover, and the guide names all four. The gap is older than this change, so it lowers no grade.
-- verify: The read check of task 4.1 holds. The part Links of the guide says that the terminal opens a link, names Cmd and a click for Ghostty and Rex on macOS, limits links to http and https, and shows the table [theme.link].
-- verify: ver-1 is about the test of a requirement of batch 2. It lowers no grade of this batch.
-- verify: unlisted-edge: a layer that sets `fg = "default"` for the part `system` gives a link in a system line the color of the part `link`, because the code takes the color of the terminal as no color of the line.
-- verify: ver-1 lowers no grade: each scenario of 'Only a safe URL is a link' has another test that runs and fails without its behavior. The code of the finder enforces I1.
-- verify: verification-runs.txt gives exit codes only, so it does not show that each_target_is_printable_and_short was left out. The missing attribute at head and the source of proptest 1.12.0 show it. Clippy with -D warnings can be expected to report an unused function, but the run of `mise run check` has exit code 0. This review did not find out why.
-- verify: unlisted-edge: a whole URL inside the first 8 KiB gets no link if the limit cuts the text and no whitespace follows the URL before the limit. D2 step 1 decides this for the last word.
-- verify: unlisted-edge: linkify ends a URL with a path at an ASCII space or U+00A0, but not at another space such as U+3000, so the text after U+3000 goes into the link.
-- verify: ver-1 does not lower the grade of this batch: no scenario of 'Lines show their source' relies on that test. It bears on I1 and on the requirement 'Only a safe URL is a link', which another batch grades.
+- verify: R-19 is gone: `each_target_is_printable_and_short` in crates/mu-model/src/links.rs has `#[test]` at line 345, so the passed run `cargo nextest run -p mu-model --locked` executes it. It checks the length and the bytes of each target that `links_in` gives, as I1 asks.
+- verify: The retry names no requirement, so this envelope holds no grade and no matrix row.
 
 ## Ledger
 
@@ -215,7 +174,7 @@ None.
 | R-16 | 3 | 6 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"A URL in a line is a link"] | resolved | resolved in round 6 from fixed 0d306c74f78bdba708de85850a179a52c749adda | 5 |  |  | the requirement 'A URL in a line is a link' is PARTIAL: The spec says: "Each row that holds a part of the URL SHALL have the link of the whole URL". For the line `https://example.com#rules`, linkify ends the URL before `#`, so `#rules` is in no link and the link opens `https://example.com/`. All eight scenarios hold and have a test that proves them. See ver-1. |
 | R-17 | 3 | 4 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"Only a safe URL is a link"] | resolved | resolved in round 4 from fixed c65f5cc6332a705e4062ee942d2815ee043494b9 | 3 |  |  | the requirement 'Only a safe URL is a link' is PARTIAL: The spec says: "The pane SHALL show these as plain text with no link", and names a URL that holds a control character and one over 1,900 bytes. For the line `https://example.com#a` BEL `b`, the finder checks only `https://example.com`, so that part gets a link. A fragment of 2,000 letters gives the same result. All seven scenarios hold and have a test that proves them. The cause is the one of ver-1. |
 | R-18 | 4 | 6 | blocker | in-change | wrong-behaviour | ["path","crates/mu-model/src/links.rs",68] | resolved | resolved in round 6 from fixed 0d306c74f78bdba708de85850a179a52c749adda | 5 |  | severity? should-fix 0.83 | The second search for a fragment loses the single quote in front of the URL, so it does not stop at the closing quote. For the line `'https://example.com#a','https://example.org/b'`, one link covers `https://example.com#a','https://example.org/b`. The second URL then opens example.com, and the cells `','` are in a link. With `https://example.com/#a` in the same line, linkify stops at the quote and gives two links. |
-| R-19 | 6 | 6 | blocker | in-change | false-test | ["path","crates/mu-model/src/links.rs",345] | fixed | 357283c864ebbf15af7785536c33ab1bd5ba8954 | 6 |  |  | ver-1.1: The property test `each_target_is_printable_and_short` never runs. It has no `#[test]` attribute, and `proptest!` only copies the attributes that a function has. So it compiles as a plain function that nothing calls, and invariant I1, which names it as its test, has no property test. The two other functions of the same block have the attribute.; ver-2.1: The property test `each_target_is_printable_and_short` never runs, because it has no `#[test]` attribute. The macro `proptest!` copies only the attributes that the function has, so this one becomes a plain function that nothing calls. It is the test that I1 of the design names, so no run checks I1 on any text.; ver-3.1: The property test `each_target_is_printable_and_short` has no `#[test]` attribute, so no test run executes it. The macro `proptest!` copies only the attributes that a function has, and the two functions above it in the block have `#[test]`. The function is the only test that design.md names for I1, so nothing checks I1 on any text, and task 1.1 asks for it. |
+| R-19 | 6 | 7 | blocker | in-change | false-test | ["path","crates/mu-model/src/links.rs",345] | resolved | resolved in round 7 from fixed 357283c864ebbf15af7785536c33ab1bd5ba8954 | 6 |  |  | ver-1.1: The property test `each_target_is_printable_and_short` never runs. It has no `#[test]` attribute, and `proptest!` only copies the attributes that a function has. So it compiles as a plain function that nothing calls, and invariant I1, which names it as its test, has no property test. The two other functions of the same block have the attribute.; ver-2.1: The property test `each_target_is_printable_and_short` never runs, because it has no `#[test]` attribute. The macro `proptest!` copies only the attributes that the function has, so this one becomes a plain function that nothing calls. It is the test that I1 of the design names, so no run checks I1 on any text.; ver-3.1: The property test `each_target_is_printable_and_short` has no `#[test]` attribute, so no test run executes it. The macro `proptest!` copies only the attributes that a function has, and the two functions above it in the block have `#[test]`. The function is the only test that design.md names for I1, so nothing checks I1 on any text, and task 1.1 asks for it. |
 
 ## Reviewed files
 
@@ -231,7 +190,7 @@ None.
 | crates/mu-model/Cargo.toml | cb711ded2dc5bb2e00fac92574479682edf7eb50 | sha256:29413ddd8b62ac325d76be856aab4f1b69085a3cf74ec083c767cfb4342b2943 |
 | crates/mu-model/proptest-regressions/links.txt | 3406443fdbe0e4000e777f91c53519b702494754 | sha256:0f51786fba5adf17aa922c2434a2449601b6e45dcc2952244c1feb48fc879509 |
 | crates/mu-model/src/lib.rs | 7917333a624b11ea3a09596f6920412783be9285 | sha256:6f8058c303ec61569043a9d6838dacc492428bbea20213b5037e1d1d10414e25 |
-| crates/mu-model/src/links.rs | 10d1d0bc626bb0ff694bddd96b2c257acfe15926 | sha256:86efc2fbb59fb77d77c7f614732882b7fbab4cb9eb17c65e233ef36b48db300a |
+| crates/mu-model/src/links.rs | dfe4164ea2bf42533a595b35d0b939cac4f5c5da | sha256:3a91c341bcdcc7b34c1e28d7707cf774a6ebffbc0dfb8627b3721829d65bfa7a |
 | crates/mu-tui/src/lib.rs | 68df0cbe12570d6635dec1ae01ec96e81c503514 | sha256:6f8058c303ec61569043a9d6838dacc492428bbea20213b5037e1d1d10414e25 |
 | crates/mu-tui/src/links.rs | 8286d1e47edecd41c4f069f7746b7efe6fb450f1 | sha256:6d0b75b0a818dd379c1798147ed4c14b0fbfcc38bfc20487e2a73e13e7dba771 |
 | crates/mu-tui/src/modal.rs | 4ed35b7037256fe6597900c10c187622d5d511b1 | sha256:bc3bab54a7e7cc60f147fd2cd98d731c735d19db38c4cdf532c411591110a578 |
