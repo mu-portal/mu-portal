@@ -3,7 +3,7 @@
 ## ADDED Requirements
 
 ### Requirement: The width of an editor has the controls of each other pane
-WHERE a line places an editor left or right of its anchor, or at the left or the right edge, a drag of the rule beside it, the keys of `arrange-grow` and `arrange-shrink`, `/block-size` and `mu layout block-size` SHALL set its width, by the rules and the limits for an output there. A change of the width SHALL keep the `max` of the line, and a change of the `max` SHALL keep the width. No drag and no key SHALL set the rows of an editor.
+WHERE a line places an editor left or right of its anchor, or at the left or the right edge, a drag of the rule beside it, the keys of `arrange-grow` and `arrange-shrink`, `/block-size` and `mu layout block-size` SHALL set its width, by the rules and the limits for an output there. A change of the width SHALL keep the `max` of the line, and a change of the `max` SHALL keep the width. No drag and no key SHALL write a count of rows or a percent of the rows on the line of an editor.
 
 #### Scenario: A smaller editor in arrange mode
 - **GIVEN** the layout in use holds the lines `output`, `editor below main` and `editor as scratch right of editor, 40%, max 3`, and arrange mode is on
@@ -68,7 +68,7 @@ WHERE a line places an editor left or right of its anchor, or at the left or the
 - **THEN** mu writes the plan again, and one line ends with `, 30%, max 3`
 
 ### Requirement: The block of the first line takes no size
-IF `/block-size` or `mu layout block-size` gives the block of the first line a percent, a count, or a `fill` that has nothing to remove, THEN the layout SHALL stay as it is, and mu SHALL show a notice that names that block. The notice SHALL also name the blocks beside it that can take a size, if there are any.
+IF `/block-size` or `mu layout block-size` gives the block of the first line a percent, a count, or a `fill` that has nothing to remove, THEN the layout SHALL stay as it is, and mu SHALL show a notice that names that block. The notice SHALL also name the blocks that can take a size and whose line has that block as an anchor, if there are any.
 
 #### Scenario: A fill of the first block
 - **GIVEN** the layout in use holds the lines `output`, `editor below main` and `output as notices right of main, 30%`

@@ -38,7 +38,9 @@ Alternative: a variant of `Size` with both values. Then each reader of a size mu
 
 ### D2: The place decides which sizes an editor takes
 
-`SizeRule` stays as it is. A new function of `Step`, `takes_size`, says whether the line can carry a part size: a `Free` block beside an anchor or at an edge, and an editor there if the direction of the split is `Columns`. `made`, `resize` and `border_owner` ask this one function. `made` refuses another size with a reason that names `max` and the places that take a width.
+`SizeRule` stays as it is and gets one function, which says whether a block takes the size of a part in a split of a given direction: a `Free` block does in both directions, and an editor does in `Columns`. This is the one place that holds the rule. The writer asks it for a block and a direction.
+
+A new function of `Place` in `crates/mu-config/src/layout/step.rs`, `dir`, gives the direction of the split of a line, or nothing for a place with no split of its own. `Layout::dir_of` calls it and keeps only its error. `Step::takes_size` joins the two functions, and `made`, `resize` and `border_owner` ask it. `made` refuses another size with a reason that names `max` and the places that take a width.
 
 A size on an editor in a split of rows would fight the text, which decides the rows.
 
@@ -46,7 +48,9 @@ A size on an editor in a split of rows would fight the text, which decides the r
 
 `border_owner` takes the blocks for which `takes_size` is true. The order of its four choices stays: a part with a size before one without, and the second part before the first. So `>`, `<`, the drag, the accent of the active rule and the limits of `percent_range` work for an editor with no new code in `mu-tui`.
 
-An editor has no border in a split of rows, so the rule above it stays where it is, and `takes no size` stays the answer for an editor below its anchor.
+An editor owns no border in a split of rows, so `takes no size` stays the answer for an editor below its anchor. An output can still own the rule beside such an editor, if its own line places it above or below the editor. That is so today, and it stays.
+
+An output with no size can lose a rule to an editor that a line places after it, as it does to another output. In `output`, `output as side left of main` and `editor left of main`, the editor owns the rules on both of its sides. The owner of the project accepts this. The alternative is that an output wins each rule against an editor with no size. Then an editor to the right of such an output has no rule, and `>` refuses it.
 
 ### D4: A width keeps 10 columns
 
@@ -58,21 +62,21 @@ Alternative: 10 columns for each editor. In a narrow terminal, an older layout w
 
 `resize` sets `size` or `max` of the step, by the kind of the given size. `resize_by` and `resize_border` go through it, so they keep the `max`. `fill` clears both fields.
 
-Alternative: `fill` clears only the width. Then no command removes a `max`, which `fill` does today.
+Alternative: `fill` clears only the width. Then `/block-size` cannot remove a `max`, which `fill` does today.
 
 ### D6: The writer carries both sizes
 
-`stands` gets the direction of the part with the size, in place of a yes or no. An editor can stand for a part with a size in a split of columns. `step` in the same file writes the size of the part and the `max` of the block.
+`stands` gets the direction of the part with the size, in place of a yes or no. It asks the function of `SizeRule` from D2, so an editor can stand for a part with a size in a split of columns. `step` in the same file writes the size of the part and the `max` of the block.
 
 ### D7: The first line refuses fill
 
-`resize` and `fill` share one function for the reason of the first line. `fill` refuses if the first line has no `max` to remove. The reason names the blocks beside it for which `takes_size` is true, and first those with a size. If there are none, it says that the block has no size. `change_layout` in `mu-model` already shows the error, and the server already sends it.
+`resize` and `fill` share one function for the reason of the first line. `fill` refuses if the first line has no `max` to remove. The reason names the blocks for which `takes_size` is true and whose line has the first block as an anchor. If some of them have a size, it names only those. If there are none, it says that the block has no size. `change_layout` in `mu-model` already shows the error, and the server already sends it.
 
 A `fill` of another block with no size still changes nothing and says nothing, because the block already has what the player asked for.
 
 ### D8: The solver of #836 stays
 
-In the layout of #836, the row of editors is as wide as the screen and stands below both columns. Each pane is a rectangle, so a row that grows takes rows from each column above it. The scenario "The editor before the notices" asks for that row. With `output as chat right of main and editor, 37%`, the editor stands in the column of `main` only, and `chat` keeps its rows. A run of the solver at 120 columns and 40 rows gave both results. The new requirement states the rule, three tests hold it, and the guide shows the second form.
+In the layout of #836, the row of editors is as wide as the screen and stands below both columns. Each pane is a rectangle, so a row that grows takes rows from each column above it. The scenario "The editor before the notices" asks for that row. With `output as chat right of main and editor, 37%`, the editor stands in the column of `main` only, and `chat` keeps its rows. A run of the solver at 120 columns and 40 rows gave both results. The solver gives each part with a size its cells in the order of the split, so a part with a size before the editor never gives rows. The new requirement states this order, four tests hold it, and the guide shows the second form.
 
 Alternative: treat two rows of panes as columns if their borders line up. A drag by one column would then change which panes move, and an older layout with halves in both rows would get another screen.
 
@@ -98,7 +102,7 @@ The change adds no entry point, no exit point and no seam, and it builds no plan
 ## Risks / Trade-offs
 
 - [A press on the rule beside an editor now starts a drag] → A press with no move changes nothing, as for each other rule.
-- [Between an editor and an output with no size, the drag can now set the size of the editor and not of the output] → Both move the same rule, and the choice follows the order that two outputs have.
+- [Between an editor and an output with no size, the drag can now set the size of the editor and not of the output] → Both move the same rule, and the choice follows the order that two outputs have. D3 says what the output loses.
 
 ## Requirement map
 
@@ -119,6 +123,7 @@ The change adds no entry point, no exit point and no seam, and it builds no plan
 
 - The reader of a size: `size_tail`, `max_rows` and `part_size` in `crates/mu-config/src/layout/parse.rs`.
 - The borders and the limits: `border_owner` in `crates/mu-config/src/layout/solve.rs`, and `percent_range` in `crates/mu-config/src/layout/change.rs`.
+- The direction of the split of a line: `dir_of` in `crates/mu-config/src/layout/change.rs`, which gives its match to `Place::dir`.
 - The reason of the first line: `resize` in `crates/mu-config/src/layout/change.rs`.
 - The tests of the solver, with `solved`, `rect`, `error` and the generators `a_move` and `grown`: `crates/mu-config/tests/layout.rs`.
 - The tests of the commands and the drags, with `laptop_with`, `drag_from_to` and `rect_of`: `crates/mu-tui/tests/app.rs`.
@@ -131,9 +136,12 @@ The change adds no entry point, no exit point and no seam, and it builds no plan
 - I2: A line that mu writes reads back to the same step. Enforced: `crates/mu-config/src/layout/step.rs`. Test: `a_step_reads_back`.
 - I3: No two panes share a cell, and each pane is inside the screen. Enforced: `crates/mu-config/src/layout/solve.rs`. Test: `solve_stays_inside_the_area`.
 - I4: An editor in a split of rows owns no border. Enforced: `crates/mu-config/src/layout/step.rs`. Test: `the_rule_above_an_editor_does_not_move`.
+- I5: While the terminal has room, an editor whose line gives a width has at least 10 columns, and each other editor has at least 1. Enforced: `crates/mu-config/src/layout/solve.rs`. Test: `a_text_pane_keeps_its_smallest_size`.
 
 ## Not covered
 
+- An output with a size above or below an editor of the first line. The editor then takes the rows that are left, also after a drag of the rule between them, as today.
+- A first block with a block at an edge beside it, such as `output as notices at right, 30%`. The notice names only blocks whose line has the first block as an anchor, as today.
 - Two sizes in one `/block-size`, such as `37%, max 3`. The notice says what a size is, and two commands do it.
 - An editor with a width that later shares its part with another column inside a row of that part. The width then belongs to the whole part, as for an output, so the editor alone can be narrower than 10 columns.
 - A hide of an output with a count of rows, if only an editor or the tabs are left in its part. No line can carry that size, so mu refuses the hide, as today.

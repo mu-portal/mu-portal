@@ -46,7 +46,7 @@ WHERE a line places an editor left or right of its anchor, or at the left or the
 - **THEN** stderr holds one line that contains `line 3` and `95%`
 
 ### Requirement: An editor takes rows only from its own split
-WHEN an editor grows, it SHALL take the rows from the other parts of its split of rows, and first from the parts with no size. If such a part holds columns, each column SHALL get shorter. A pane outside that split SHALL keep its rows.
+WHEN an editor grows, it SHALL take the rows from the parts of its split of rows that have no size, until each one has its smallest size. A part with a size after the editor SHALL give rows next. A part with a size before the editor SHALL keep its rows, and the editor SHALL stop at the rows that are left. If a part that gives rows holds columns, each column SHALL get shorter. A pane outside that split SHALL keep its rows.
 
 #### Scenario: A column beside the editor keeps its rows
 - **GIVEN** the layout in use holds the lines `output`, `editor below main` and `output as chat right of main and editor, 37%`, in a terminal of 80 columns and 24 rows
@@ -63,6 +63,12 @@ WHEN an editor grows, it SHALL take the rows from the other parts of its split o
 - **GIVEN** the layout in use holds the lines `output`, `editor below main` and `output as log above main, 25%`, in a terminal of 80 columns and 24 rows
 - **WHEN** the user types eight lines with Ctrl+J between them
 - **THEN** the pane of `log` takes rows 1 to 6, as before, and the pane of `main` takes rows 8 to 15
+
+#### Scenario: A large part with a size above the editor
+- **GIVEN** the layout in use holds the lines `output`, `editor below main` and `output as log above main, 60%`, in a terminal of 80 columns and 24 rows
+- **WHEN** the user types eight lines with Ctrl+J between them
+- **THEN** the pane of `log` takes rows 1 to 14, as before, and the pane of `main` takes rows 16 to 17
+- **AND** the editor takes rows 19 to 24
 
 ## MODIFIED Requirements
 
@@ -91,7 +97,7 @@ A line that places a block SHALL take a size after a comma: a percent from `10%`
 - **THEN** stderr holds one line that contains `line 1`
 
 ### Requirement: The editor grows with its text
-The block `editor` SHALL take one row for each wrapped row of its text. That count SHALL be at least 1, at most its `max`, and at most half the rows of its split. A sentence SHALL set the most rows with `max N` after a comma, from 1 to 100. The default SHALL be 8. An editor above or below its anchor, or at the top or the bottom edge, SHALL refuse any other size, and the error SHALL say where an editor takes a width.
+The block `editor` SHALL take one row for each wrapped row of its text. That count SHALL be at least 1, at most its `max`, and at most half the rows of its split. A sentence SHALL set the most rows with `max N` after a comma, from 1 to 100. The default SHALL be 8. An editor above or below its anchor, or at the top or the bottom edge, SHALL refuse any other size, and the error SHALL say where an editor takes a width. The requirement "An editor takes rows only from its own split" says where the rows come from, and when the editor gets fewer.
 
 #### Scenario: The editor stops at its max
 - **GIVEN** the layout in use holds the lines `output` and `editor below main, max 3`, and the current world is the fake world `alpha/aria`
@@ -143,6 +149,11 @@ A pane of `output` SHALL keep at least 2 rows and 10 columns while the terminal 
 - **GIVEN** the layout in use holds the lines `output`, `editor below main` and `editor as scratch right of editor, 10%`
 - **WHEN** the user starts `mu client` in a terminal of 40 columns
 - **THEN** the pane of `scratch` is 10 columns wide
+
+#### Scenario: The width of an editor inside a narrow column
+- **GIVEN** the layout in use holds the lines `output`, `editor below main`, `editor as scratch right of editor, 10%` and `output as chat right of main and editor, 90%`
+- **WHEN** the user starts `mu client` in a terminal of 40 columns
+- **THEN** the pane of `editor` is 1 column wide, the pane of `scratch` is 10 columns wide, and the pane of `chat` is 27 columns wide
 
 #### Scenario: An editor with no width in a narrow terminal
 - **GIVEN** the layout in use holds the lines `output`, `editor below main` and `output as side right of editor, 90%`

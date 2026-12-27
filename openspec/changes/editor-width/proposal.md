@@ -26,6 +26,8 @@ Issue #908 tracks this change, in Phase 2. The change also closes #836, #910 and
 - A drag and the keys keep 10 columns on both sides of the rule, as for two outputs. An editor whose line gives no width can still get narrower than that, as today.
 - The left one of two editors has no width of its own if its line places it below `main`. The pick of that editor and `>` still say `takes no size`, as for `main` beside an output.
 - The rule between two editors, or between an output and an editor, now follows a drag. Before, a drag there did nothing if only an editor could carry the size.
+- An editor stops before the rows of its text if a pane with a size above it leaves too few rows, as today.
+- An output with no size gives up the rule between it and an editor that a line places after it, as it does beside another output. With `output as side left of main` and `editor left of main`, the key `>` then resizes the editor, and says `takes no size` for `side`. `/block-size side 30%` still works, and gives the rule back to `side`.
 - The notice for a size of the first block names only blocks that can take a size. For the layout `default` it named `tabs` and `editor`, which take none.
 - An editor in a row that is as wide as the screen still takes rows from each column above it. That is the layout of #836, and the answer is another order of the lines.
 
