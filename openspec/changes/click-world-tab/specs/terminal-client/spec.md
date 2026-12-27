@@ -5,7 +5,7 @@
 ### Requirement: A click on a world tab switches to its world
 WHEN the user presses the left button on the tab of a world in the top row and releases it on the tab of the same world, the client SHALL make that world the current world, as the entry `world-switch` does with its name. The label, its square brackets, the mark `*` and the counts of a world SHALL be its tab. The press alone SHALL switch no world.
 
-#### Scenario: A click on a tab
+#### Scenario: A click on a world tab
 - **GIVEN** the top row shows `[alpha/aria] beta/bryn`
 - **WHEN** the user presses the left button on the first cell of `beta/bryn`
 - **THEN** the top row still shows `[alpha/aria] beta/bryn`

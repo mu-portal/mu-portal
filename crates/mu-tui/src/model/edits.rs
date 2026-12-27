@@ -104,6 +104,8 @@ pub(crate) struct Edits {
     hover: Option<(u16, u16)>,
     /// The pane that took the last press of the mouse, for its drag and its release.
     pressed_pane: Option<PaneId>,
+    /// The world whose tab took the last press of the mouse, for its release.
+    pressed_tab: Option<String>,
     /// The edit that a screen under the minimum ended, to say at the next frame that is big
     /// enough.
     ended_small: Ended,
@@ -156,10 +158,11 @@ impl Edits {
         self.hover
     }
 
-    /// Forgets the press before a new one: its drag and its pane.
+    /// Forgets the press before a new one: its drag, its pane and its world tab.
     pub(crate) fn forget_press(&mut self) {
         self.drag = None;
         self.pressed_pane = None;
+        self.pressed_tab = None;
     }
 
     /// Starts a drag of `border` on `layout` by a press at the cell, so the press is on no pane.
@@ -216,6 +219,16 @@ impl Edits {
     /// Ends the press on a pane, and gives that pane.
     pub(crate) const fn take_pressed_pane(&mut self) -> Option<PaneId> {
         self.pressed_pane.take()
+    }
+
+    /// Keeps `world` as the world whose tab took the press.
+    pub(crate) fn press_tab(&mut self, world: String) {
+        self.pressed_tab = Some(world);
+    }
+
+    /// Ends the press on a world tab, and gives its world.
+    pub(crate) const fn take_pressed_tab(&mut self) -> Option<String> {
+        self.pressed_tab.take()
     }
 
     /// Keeps `ended`, the edit that a screen under the minimum ended, for

@@ -239,6 +239,8 @@ label = "{number}:{character}"
 
 Write `{{` for the character `{`, and `}}` for the character `}`. The client keeps its marks around the label. The marks are square brackets for the current world, `*` for unseen lines, and the count of the sends that wait.
 
+To switch to a world with the mouse, click its tab. The client switches when you release the button. If you release it anywhere else than on the same tab, the client keeps the current world.
+
 ### The unseen mark
 
 A world that is not the current world gets `*` after its label for news that you did not see. The mark goes when the world becomes the current world, or when you see the news on another client. These events give the mark:

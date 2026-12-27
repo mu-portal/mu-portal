@@ -923,8 +923,9 @@ fn fit_modal(model: &mut Model) {
 }
 
 /// Each report records the cell of the mouse in `hover`. A wheel step acts as [`wheel`] says. A
-/// press of the left button on a rule or on a title row starts a drag of the border or a click on a name, and a press on an editor gives it the
-/// input focus. Any other drag of the left button selects in the pane of the press, and its
+/// press of the left button on a rule or on a title row starts a drag of the border or a click on a
+/// name, a press on a world tab starts a click on it, and a press on an editor gives it the input
+/// focus. Any other drag of the left button selects in the pane of the press, and its
 /// release copies the selection. A press on no position clears the selection.
 ///
 /// An open modal takes each report first: a step of the wheel runs its entry in the keymap of the
@@ -992,14 +993,14 @@ fn mouse_event(model: &mut Model, mouse: MouseEvent) -> Vec<Effect> {
             drag_left(model, mouse.column, mouse.row);
             Vec::new()
         }
-        MouseEventKind::Up(MouseButton::Left) => release_left(model),
+        MouseEventKind::Up(MouseButton::Left) => release_left(model, mouse.column, mouse.row),
         _ => Vec::new(),
     }
 }
 
 /// A press of the left button. On a rule that a border owns, or on the title row of a pane below
-/// another, it starts the drag of that border. On another title row, it starts a click. In an editor, it
-/// gives the input focus. In a pane of output, it starts a selection.
+/// another, it starts the drag of that border. On another title row or on a world tab, it starts a
+/// click. In an editor, it gives the input focus. In a pane of output, it starts a selection.
 fn press_left(model: &mut Model, column: u16, row: u16) {
     model.edits.forget_press();
     let solved = crate::geometry::solved_now(model);
@@ -1037,8 +1038,26 @@ fn press_left(model: &mut Model, column: u16, row: u16) {
                 }
             }
         }
-        BlockKind::Tabs | BlockKind::Statusline => {}
+        BlockKind::Tabs => {
+            if let Some(world) = world_tab_at(model, column, row) {
+                model.edits.press_tab(world);
+            }
+        }
+        BlockKind::Statusline => {}
     }
+}
+
+/// The world whose tab is at the cell. Only the first row of the block `tabs` shows tabs.
+fn world_tab_at(model: &Model, column: u16, row: u16) -> Option<String> {
+    let solved = geometry::solved_now(model);
+    let pane = solved.pane_at(column, row)?;
+    if pane.area.y != row || geometry::front(model, pane)?.kind != BlockKind::Tabs {
+        return None;
+    }
+    geometry::world_tab_cells(model, pane)
+        .into_iter()
+        .find(|cell| cell.columns.contains(&column))
+        .map(|cell| cell.world.to_owned())
 }
 
 /// A move of the mouse with the left button down: the border follows it, or the selection of
@@ -1064,9 +1083,16 @@ fn drag_left(model: &mut Model, column: u16, row: u16) {
     }
 }
 
-/// The release of the left button: a moved border saves the layout, a press on a title with no
-/// move is a click on its name, and a selection goes to the clipboard.
-fn release_left(model: &mut Model) -> Vec<Effect> {
+/// The release of the left button at the cell: a moved border saves the layout, a press on a title
+/// with no move is a click on its name, and a selection goes to the clipboard. A press on a world
+/// tab is a click if the release is on the tab of the same world, and makes that world current.
+fn release_left(model: &mut Model, column: u16, row: u16) -> Vec<Effect> {
+    if let Some(world) = model.edits.take_pressed_tab() {
+        if world_tab_at(model, column, row).as_ref() == Some(&world) {
+            model.run(Command::Focus(world));
+        }
+        return Vec::new();
+    }
     match model.edits.release(&model.seen.layout.layout) {
         Some(Release::Moved(refused)) => {
             // A drag that ends on the plan of its start changed nothing, so the core saves nothing.
