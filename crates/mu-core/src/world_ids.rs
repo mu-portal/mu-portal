@@ -39,6 +39,10 @@ pub struct WorldIds {
     /// The id of each name of the journal, from one read of the journal, or none when the next
     /// call of `held` must read the journal again. Only a name with no cell is read there.
     stored: Mutex<Option<HashMap<WorldName, Ulid>>>,
+    /// Held from the read of the journal to the insert of a new cell, and for a whole refresh.
+    /// So a refresh after a restore reads each cell that an add made with an id of before the
+    /// restore.
+    adding: Mutex<()>,
 }
 
 impl WorldIds {
@@ -49,6 +53,7 @@ impl WorldIds {
             journal,
             cells: Mutex::default(),
             stored: Mutex::default(),
+            adding: Mutex::default(),
         }
     }
 
@@ -72,7 +77,9 @@ impl WorldIds {
         if let Some(cell) = self.known(world) {
             return Ok(cell);
         }
-        // The journal can write to the disk here, so the lock is not held.
+        // The journal can write to the disk here, so the lock of the cells is not held. The
+        // lock of an add is: a refresh then runs before this read or after the insert.
+        let _adding = self.adding.lock().unwrap_or_else(PoisonError::into_inner);
         let id = self.journal.world_id(world)?;
         let mut cells = self.lock();
         let cell = cells
@@ -140,6 +147,7 @@ impl WorldIds {
     /// journal. It gives each name whose id changed, in the order of the names. A name whose id
     /// the journal cannot give keeps its id, with one error in the log.
     pub(crate) fn refresh(&self) -> Vec<WorldName> {
+        let _adding = self.adding.lock().unwrap_or_else(PoisonError::into_inner);
         let cells: Vec<(WorldName, Arc<IdCell>)> = self
             .lock()
             .iter()
@@ -265,11 +273,12 @@ mod tests {
     }
 
     /// A journal in memory that notes, in each rename, whether its registry holds the lock of
-    /// the kept read.
+    /// the kept read, and in each read of an id, whether it holds the lock of an add.
     struct Watched {
         journal: MemoryJournal,
         ids: OnceLock<Weak<WorldIds>>,
         was_locked: AtomicBool,
+        was_adding: AtomicBool,
     }
 
     impl Journal for Watched {
@@ -302,6 +311,11 @@ mod tests {
         }
 
         fn world_id(&self, world: &WorldName) -> Result<Ulid, JournalError> {
+            // No registry yet: the test itself asks for an id.
+            if let Some(ids) = self.ids.get().and_then(Weak::upgrade) {
+                self.was_adding
+                    .store(ids.adding.try_lock().is_err(), Ordering::SeqCst);
+            }
             self.journal.world_id(world)
         }
 
@@ -322,15 +336,38 @@ mod tests {
         }
     }
 
-    #[test]
-    fn a_rename_holds_the_kept_read_while_the_journal_moves_the_id() {
+    /// A registry on a watched journal.
+    fn watched() -> (Arc<Watched>, Arc<WorldIds>) {
         let journal = Arc::new(Watched {
             journal: MemoryJournal::new(DEFAULT_CAPACITY).unwrap(),
             ids: OnceLock::new(),
             was_locked: AtomicBool::new(false),
+            was_adding: AtomicBool::new(false),
         });
         let ids = Arc::new(WorldIds::new(Arc::clone(&journal) as Arc<dyn Journal>));
         journal.ids.set(Arc::downgrade(&ids)).unwrap();
+        (journal, ids)
+    }
+
+    #[test]
+    fn a_new_cell_keeps_a_refresh_out_while_it_asks_the_journal() {
+        let (journal, ids) = watched();
+        ids.cell(&name("alpha/aria")).unwrap();
+        assert!(journal.was_adding.load(Ordering::SeqCst));
+    }
+
+    #[test]
+    fn a_refresh_keeps_a_new_cell_out_while_it_asks_the_journal() {
+        let (journal, ids) = watched();
+        ids.cell(&name("alpha/aria")).unwrap();
+        journal.was_adding.store(false, Ordering::SeqCst);
+        assert_eq!(ids.refresh(), []);
+        assert!(journal.was_adding.load(Ordering::SeqCst));
+    }
+
+    #[test]
+    fn a_rename_holds_the_kept_read_while_the_journal_moves_the_id() {
+        let (journal, ids) = watched();
         let (aria, ann) = (name("alpha/aria"), name("alpha/ann"));
         let id = ids.journal().world_id(&aria).unwrap();
         assert_eq!(ids.held(&aria), Some(id));
