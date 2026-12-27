@@ -271,10 +271,22 @@ async fn stream_of(
     (stop, stream)
 }
 
-/// A journal that counts the calls of `last`.
+/// A journal that counts the calls of `last`. When a test sets `id`, the journal gives that id
+/// for each world, as a journal does after a restore.
 struct Counted {
     journal: MemoryJournal,
     lasts: std::sync::atomic::AtomicUsize,
+    id: Mutex<Option<mu_core::Ulid>>,
+}
+
+impl Counted {
+    fn new(capacity: usize) -> Self {
+        Self {
+            journal: MemoryJournal::new(capacity).unwrap(),
+            lasts: std::sync::atomic::AtomicUsize::new(0),
+            id: Mutex::new(None),
+        }
+    }
 }
 
 impl Journal for Counted {
@@ -304,7 +316,8 @@ impl Journal for Counted {
     }
 
     fn world_id(&self, world: &WorldName) -> Result<mu_core::Ulid, JournalError> {
-        self.journal.world_id(world)
+        let id = *self.id.lock().unwrap_or_else(PoisonError::into_inner);
+        id.map_or_else(|| self.journal.world_id(world), Ok)
     }
 
     fn worlds(&self) -> Result<std::collections::BTreeMap<mu_core::Ulid, WorldName>, JournalError> {
@@ -327,10 +340,7 @@ impl Journal for Counted {
 
 /// The number of reads of the journal head while a stream sends one event.
 async fn lasts_for_one_event() -> usize {
-    let journal = Arc::new(Counted {
-        journal: MemoryJournal::new(4).unwrap(),
-        lasts: std::sync::atomic::AtomicUsize::new(0),
-    });
+    let journal = Arc::new(Counted::new(4));
     let (_stop, mut stream) = stream_of(journal.clone()).await;
     line(&journal.journal, "a line");
     stream.next().await.unwrap().unwrap();
@@ -716,6 +726,34 @@ fn world_without_transport_is_disconnected() {
             ),
             Some(1)
         );
+    });
+}
+
+#[test]
+fn the_gauge_after_a_restore() {
+    let memory = Memory::new();
+    run_paused(memory.subscriber(), async {
+        let aria = world_name("alpha/aria");
+        let journal = Arc::new(Counted::new(64));
+        let resolved = ResolvedWorld::with_default_login(aria.clone(), "env:PW".parse().unwrap());
+        let worlds = vec![WorldSetup::without_transport(resolved)];
+        let portal = Portal::start(journal.clone(), worlds, Vec::new());
+        idle(&portal).await;
+        let disconnected = |id: mu_core::Ulid| {
+            let id = id.to_string();
+            let point = [
+                ("mu.world.id", id.as_str()),
+                ("mu.world.state.name", "disconnected"),
+            ];
+            memory.value("mu.world.state", &point)
+        };
+        let old = portal.ids().get(&aria).unwrap();
+        assert_eq!(disconnected(old), Some(1));
+
+        let new = mu_core::Ulid::from_parts(7, 7);
+        *journal.id.lock().unwrap() = Some(new);
+        assert_eq!(portal.refresh_ids().await, [aria]);
+        assert_eq!((disconnected(old), disconnected(new)), (Some(0), Some(1)));
     });
 }
 

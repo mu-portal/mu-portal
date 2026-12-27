@@ -1138,6 +1138,104 @@ async fn a_restore_clears_the_positions() {
     assert_eq!(named(&message), [position(ARIA, "main", 10)]);
 }
 
+/// The current world of the record of `device` in `message`, and the id of that world. Both
+/// are empty for a record with no current world.
+fn current_of(message: &WatchPresenceResponse, device: &str) -> Option<(String, String)> {
+    let record = message
+        .records
+        .iter()
+        .find(|record| record.name == device)?;
+    let world = record.current_world.clone().unwrap_or_default();
+    Some((world, record.current_world_id.clone()))
+}
+
+/// A server that waits for a restore, with a journal file and the world `alpha/aria`.
+fn waiting(home: &Home) -> (Server, Arc<FileJournal>) {
+    let journal = Arc::new(home.journal());
+    let host = home.host(journal.clone()).wait_for_restore(true);
+    (Server::start(home.0.path(), host), journal)
+}
+
+/// Restores a backup that holds `alpha/aria` with another id, and gives its journal id.
+async fn restore_another(server: &Server) -> String {
+    let (requests, id) = backup_of(60);
+    let host = server.client(proto::ServerServiceClient::new);
+    let restore = host.restore_journal(connectrpc::stream_iter(requests));
+    bounded("the restore", restore).await.unwrap();
+    id
+}
+
+#[tokio::test]
+async fn a_current_world_after_a_restore() {
+    let home = Home::new();
+    let (server, journal) = waiting(&home);
+    let old = server.id_of(ARIA).await;
+    let desk = server.report(a_report(journal.as_ref(), "desk", &[]));
+    let mut reader = server.watch().await;
+    let reported = Some((ARIA.to_owned(), old.clone()));
+    reader
+        .until(|message| current_of(message, "desk") == reported)
+        .await;
+
+    let id = restore_another(&server).await;
+    let message = reader.next().await;
+    assert!(message.whole);
+    assert!(holds(&message, "desk", true));
+    assert_eq!(
+        current_of(&message, "desk"),
+        Some((String::new(), String::new()))
+    );
+    let new = server.id_of(ARIA).await;
+    assert_ne!(new, old);
+
+    desk.send(ReportPresenceRequest {
+        journal_id: id,
+        ..a_report(journal.as_ref(), "desk", &[])
+    });
+    let message = reader.next().await;
+    assert_eq!(current_of(&message, "desk"), Some((ARIA.to_owned(), new)));
+}
+
+#[tokio::test]
+async fn two_clients_of_a_device_after_a_restore() {
+    let home = Home::new();
+    let (server, journal) = waiting(&home);
+    let old = server.id_of(ARIA).await;
+    let reported = Some((ARIA.to_owned(), old));
+    let none = Some((String::new(), String::new()));
+    let mut reader = server.watch().await;
+    let first = server.report(a_report(journal.as_ref(), "desk", &[]));
+    reader
+        .until(|message| current_of(message, "desk") == reported)
+        .await;
+    // The record follows each report of the second client, so the server holds both clients
+    // before the restore.
+    let second = server.report(ReportPresenceRequest {
+        current_world: None,
+        ..a_report(journal.as_ref(), "desk", &[])
+    });
+    reader
+        .until(|message| current_of(message, "desk") == none)
+        .await;
+    second.send(a_report(journal.as_ref(), "desk", &[]));
+    reader
+        .until(|message| current_of(message, "desk") == reported)
+        .await;
+
+    restore_another(&server).await;
+    first.leave().await.unwrap();
+    let state = server.state().await;
+    let desk = state.record("desk").unwrap();
+    assert_eq!(
+        (
+            desk.current_world.as_deref(),
+            desk.current_world_id.as_str()
+        ),
+        (None, "")
+    );
+    assert!(desk.attached);
+}
+
 #[tokio::test]
 async fn a_device_file_that_does_not_open_keeps_the_records() {
     const RECORDS: &str = "SELECT count(*) FROM records WHERE kind = 'paired'";

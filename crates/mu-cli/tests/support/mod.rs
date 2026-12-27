@@ -710,3 +710,76 @@ pub fn is_notice(row: &str) -> bool {
         .iter()
         .any(|leader| row.starts_with(leader))
 }
+
+/// A handler of the server that sends `x` to the world of each game line `go`.
+pub struct Go;
+
+impl mu_core::Handler for Go {
+    fn on_event(&self, event: &mu_core::Event) -> Vec<mu_core::Command> {
+        if event.kind != mu_core::EventKind::Line || event.text != "go" {
+            return Vec::new();
+        }
+        vec![mu_core::Command::Send {
+            world: event.world.clone(),
+            text: "x".to_owned(),
+        }]
+    }
+}
+
+/// A script whose input function gives the value of `mu.world.id` for each line.
+pub const ID_SCRIPT: &str = "mu.on_input(function() return mu.world.id end)";
+
+/// A server that runs in the test, for a test that needs a handler. The built binary takes
+/// none.
+pub struct InTest {
+    socket: PathBuf,
+    _dir: tempfile::TempDir,
+    task: tokio::task::JoinHandle<()>,
+}
+
+impl InTest {
+    /// Opens the host of `builder`, and serves it on a socket in a private directory.
+    pub fn start(builder: mu_server::HostBuilder) -> Self {
+        let host = builder.open().unwrap();
+        let dir = process::private_tempdir();
+        let socket = dir.path().join("s.sock");
+        let served = mu_server::UnixSocket::bind(&socket).unwrap();
+        let identity = mu_server::Identity {
+            version: "test".to_owned(),
+            binary_size: 0,
+            binary_modified_ns: 0,
+        };
+        let control = mu_server::Control::new(identity, Box::new(|| Box::pin(async { Ok(()) })));
+        let task = tokio::spawn(async move {
+            host.serve(served, control, std::future::pending())
+                .await
+                .expect("the server of the test serves");
+        });
+        Self {
+            socket,
+            _dir: dir,
+            task,
+        }
+    }
+
+    pub fn socket(&self) -> &Path {
+        &self.socket
+    }
+
+    pub fn client(&self) -> PortalClient {
+        PortalClient::unix(&self.socket)
+    }
+}
+
+impl Drop for InTest {
+    fn drop(&mut self) {
+        self.task.abort();
+    }
+}
+
+/// Waits until `game` got `count` whole lines, and gives each line that it got.
+pub async fn lines_at(game: &ScriptedGame, count: usize) -> Vec<String> {
+    let enough = game.wait_reads(|reads| lines_of(reads).len() >= count);
+    process::wait_until(process::BOUND, "the lines at the game", enough).await;
+    lines_of(&game.reads())
+}
