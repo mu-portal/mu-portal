@@ -103,7 +103,7 @@ fn a_hidden_pane_keeps_its_id() {
         !rig.layout()
             .steps()
             .iter()
-            .any(|step| step.id.as_str() == "side")
+            .any(|step| step.name.as_str() == "side")
     );
     rig.run(Command::Place("output as side right of main".to_owned()));
     let snapshot = rig.snapshot();

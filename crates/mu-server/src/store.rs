@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, PoisonError};
 
 use mu_config::layout::{
-    BUILT_IN, BlockId, BuiltIn, Change, DEFAULT_LAYOUT, Layout, LayoutFile, Leftover,
+    BUILT_IN, BlockName, BuiltIn, Change, DEFAULT_LAYOUT, Layout, LayoutFile, Leftover,
 };
 use mu_config::theme::{THEME_TABLE, Theme, ThemeTable};
 use mu_config::{
@@ -114,7 +114,7 @@ pub struct LayoutStep {
     /// The version of the file that the save wrote.
     pub after: LayoutVersion,
     /// The ids that the save changed, old and new, in their order.
-    pub renames: Vec<(BlockId, BlockId)>,
+    pub renames: Vec<(BlockName, BlockName)>,
 }
 
 /// The saves of each layout name, the oldest first.
@@ -144,7 +144,7 @@ pub struct SaveFrom {
     /// The name of the layout that the player changed. Empty for the name of the save.
     pub started_from: String,
     /// The ids that the change renamed, old and new, in their order.
-    pub renames: Vec<(BlockId, BlockId)>,
+    pub renames: Vec<(BlockName, BlockName)>,
 }
 
 /// The configuration of one client.

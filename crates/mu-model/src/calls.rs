@@ -4,7 +4,7 @@ use std::fmt;
 use std::io;
 
 use mu_client::{ClientError, LayoutVersion, PortalClient, SaveError, SaveFrom};
-use mu_config::layout::BlockId;
+use mu_config::layout::BlockName;
 use mu_config::{Choice, Kind, Os};
 use mu_proto::__buffa::oneof::search_lines_request::Start;
 use mu_proto::{LineKind, SearchLinesRequest};
@@ -283,7 +283,7 @@ impl Calls {
 }
 
 /// What the server learns about the change of a save.
-fn save_from(started_from: String, renames: Vec<(BlockId, BlockId)>) -> SaveFrom {
+fn save_from(started_from: String, renames: Vec<(BlockName, BlockName)>) -> SaveFrom {
     let renames = renames.into_iter().map(|(from, to)| mu_proto::Rename {
         from: from.to_string(),
         to: to.to_string(),

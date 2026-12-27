@@ -19,16 +19,16 @@ pub use block::{BLOCKS, BlockKind, BlockRow, SizeRule};
 pub use builtin::{BUILT_IN, BuiltIn, DEFAULT_LAYOUT, LayoutFile};
 pub use change::{
     Change, Changed, FILL, Leftover, LineRef, PANE_COLUMNS_MIN, PANE_ROWS_MIN, RESIZE_STEP,
-    REWRITTEN, leftover_notice, new_block_id,
+    REWRITTEN, leftover_notice, new_block_name,
 };
 pub use parse::{LINE_MAX, LineError};
 pub use solve::{Area, Border, Placed, RuleCell, Solved, preview, rule_cells, solve};
 pub use solve::{Described, describe};
 pub use step::{
-    BlockId, Dir, EDITOR_MAX, EDITOR_MAX_DEFAULT, Edge, ID_MAX, PERCENT_MAX, PERCENT_MIN, Place,
-    Side, Size, Step, WORDS,
+    BlockName, Dir, EDITOR_MAX, EDITOR_MAX_DEFAULT, Edge, NAME_MAX, PERCENT_MAX, PERCENT_MIN,
+    Place, Side, Size, Step, WORDS,
 };
-pub(crate) use step::{id_chars, is_id_byte};
+pub(crate) use step::{is_name_byte, name_chars};
 pub use table::{
     GROUP_NONE, Group, OutputTable, TABLES_MAX, TableChange, TableFile, group_value, list_text,
 };
@@ -105,7 +105,7 @@ impl std::error::Error for LayoutError {}
 pub struct Layout {
     steps: Vec<Step>,
     quiet: Patterns,
-    outputs: BTreeMap<BlockId, OutputTable>,
+    outputs: BTreeMap<BlockName, OutputTable>,
     tree: Node,
 }
 
@@ -147,7 +147,7 @@ impl Layout {
     fn from_parts(
         steps: Vec<Step>,
         quiet: Patterns,
-        outputs: BTreeMap<BlockId, OutputTable>,
+        outputs: BTreeMap<BlockName, OutputTable>,
     ) -> Result<Self, LayoutError> {
         count_lines(steps.len())?;
         let mut root = None;
@@ -161,8 +161,8 @@ impl Layout {
             if held >= row.max {
                 return Err(LayoutError::at(
                     line,
-                    row.name,
-                    format!("a layout holds `{}` at most {} times", row.name, row.max),
+                    row.word,
+                    format!("a layout holds `{}` at most {} times", row.word, row.max),
                 ));
             }
             // The limit is on the line as mu writes it, so each plan reads back.
@@ -170,7 +170,7 @@ impl Layout {
             if written.chars().count() > LINE_MAX {
                 return Err(LayoutError::at(
                     line,
-                    step.id.as_str(),
+                    step.name.as_str(),
                     format!(
                         "a line has at most {LINE_MAX} characters, and mu writes this one with more"
                     ),
@@ -184,8 +184,8 @@ impl Layout {
             let held = steps.iter().filter(|step| step.kind == row.kind).count();
             if held < row.min {
                 return Err(LayoutError::whole(
-                    row.name,
-                    format!("a layout holds `{}` at least {} times", row.name, row.min),
+                    row.word,
+                    format!("a layout holds `{}` at least {} times", row.word, row.min),
                 ));
             }
         }
@@ -217,13 +217,13 @@ impl Layout {
 
     /// The tables of the outputs, by id. A table can name an output that no line places.
     #[must_use]
-    pub fn outputs(&self) -> &BTreeMap<BlockId, OutputTable> {
+    pub fn outputs(&self) -> &BTreeMap<BlockName, OutputTable> {
         &self.outputs
     }
 
     /// The table of the output `id`, which is the default one if the layout holds none.
     #[must_use]
-    pub fn table(&self, id: &BlockId) -> OutputTable {
+    pub fn table(&self, id: &BlockName) -> OutputTable {
         self.outputs.get(id).cloned().unwrap_or_default()
     }
 
@@ -233,8 +233,8 @@ impl Layout {
         &'a self,
         world: Option<&'a str>,
         streams: &'a [StreamName],
-    ) -> impl Iterator<Item = &'a BlockId> + 'a {
-        self.ids_of(BlockKind::Output).filter(move |id| {
+    ) -> impl Iterator<Item = &'a BlockName> + 'a {
+        self.names_of(BlockKind::Output).filter(move |id| {
             let table = self.table(id);
             table.admits(world) && table.shows(id, streams)
         })
@@ -249,8 +249,8 @@ impl Layout {
         world: Option<&str>,
         streams: &'a [StreamName],
     ) -> Vec<&'a StreamName> {
-        let outputs: Vec<(&BlockId, OutputTable)> = self
-            .ids_of(BlockKind::Output)
+        let outputs: Vec<(&BlockName, OutputTable)> = self
+            .names_of(BlockKind::Output)
             .map(|id| (id, self.table(id)))
             .filter(|(_, table)| table.admits(world))
             .collect();
@@ -325,17 +325,17 @@ impl Layout {
     }
 
     /// The id of each block of `kind`, in the order of the plan.
-    pub fn ids_of(&self, kind: BlockKind) -> impl Iterator<Item = &BlockId> {
+    pub fn names_of(&self, kind: BlockKind) -> impl Iterator<Item = &BlockName> {
         self.steps
             .iter()
             .filter(move |step| step.kind == kind)
-            .map(|step| &step.id)
+            .map(|step| &step.name)
     }
 
     /// Whether the layout holds a block `id` of `kind`.
     #[must_use]
-    pub fn holds(&self, kind: BlockKind, id: &BlockId) -> bool {
-        self.ids_of(kind).any(|each| each == id)
+    pub fn holds(&self, kind: BlockKind, id: &BlockName) -> bool {
+        self.names_of(kind).any(|each| each == id)
     }
 
     /// The lines of the plan with their numbers, as each listing of a plan shows them.
@@ -374,7 +374,11 @@ impl Layout {
     ///
     /// A [`LayoutError`] for an id that no line places as an output and that has no table, and
     /// for tables that the layout rules refuse.
-    pub(crate) fn set_table(&self, id: &BlockId, change: TableChange) -> Result<Self, LayoutError> {
+    pub(crate) fn set_table(
+        &self,
+        id: &BlockName,
+        change: TableChange,
+    ) -> Result<Self, LayoutError> {
         if !self.holds(BlockKind::Output, id) && !self.outputs.contains_key(id) {
             return Err(LayoutError::whole(
                 id.as_str(),

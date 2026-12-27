@@ -2033,7 +2033,7 @@ proptest! {
     #[test]
     fn the_last_row_fits_each_width(
         width in mu_tui::MIN_COLUMNS..=200,
-        tail in prop::collection::vec(prop::sample::select(vec!['a', 'm', 'z', '0', '9']), 0..mu_config::layout::ID_MAX),
+        tail in prop::collection::vec(prop::sample::select(vec!['a', 'm', 'z', '0', '9']), 0..mu_config::layout::NAME_MAX),
         // The keys give each form of the row: no pick, a pick, a second block, the list of
         // blocks, a new block, and the undo part.
         form in prop::sample::select(vec!["", "a", "c", "ac", "ca", "+", "+d", "+dc", "a-", "c-"]),
@@ -3350,7 +3350,7 @@ fn the_text_stays() {
     }
     run(&mut app, "block-rename", Some("scratch notes"));
     key(&mut app, KeyCode::Char('!'), Modifiers::NONE);
-    let notes = mu_config::layout::BlockId::new("notes").expect("an id");
+    let notes = mu_config::layout::BlockName::new("notes").expect("an id");
     let text = app.editor(&notes).map(mu_tui::EditorState::text);
     assert_eq!(text.as_deref(), Some("draft!"));
 }

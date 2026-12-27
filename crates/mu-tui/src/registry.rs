@@ -757,7 +757,7 @@ pub fn candidates(model: &Model, kind: ArgKind) -> Vec<String> {
             .layout()
             .steps()
             .iter()
-            .map(|step| step.id.to_string())
+            .map(|step| step.name.to_string())
             .collect(),
         ArgKind::Layout => model.layout_names().to_vec(),
     }

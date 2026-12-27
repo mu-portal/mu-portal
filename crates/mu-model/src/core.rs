@@ -5,7 +5,7 @@
 
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use mu_config::layout::BlockId;
+use mu_config::layout::BlockName;
 use mu_config::layout::Layout;
 use tokio::sync::Notify;
 
@@ -408,7 +408,7 @@ impl Core {
     /// Shows `layout`, a step of `edit`, and saves nothing. `renames` holds the renames of blocks
     /// from the start of the edit to this step, old and new, so the panes go with their blocks. A step of an edit that ended changes
     /// nothing.
-    pub fn show_edit(&self, edit: EditId, layout: Layout, renames: Vec<(BlockId, BlockId)>) {
+    pub fn show_edit(&self, edit: EditId, layout: Layout, renames: Vec<(BlockName, BlockName)>) {
         self.act(|state| state.show_edit(edit, layout, renames));
     }
 

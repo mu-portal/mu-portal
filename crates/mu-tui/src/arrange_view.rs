@@ -5,7 +5,7 @@
 use std::ops::Range;
 
 use mu_config::KeyContext;
-use mu_config::layout::{Area, Block, BlockId, BlockKind, Layout, Place, Placed, Side, Solved};
+use mu_config::layout::{Area, Block, BlockKind, BlockName, Layout, Place, Placed, Side, Solved};
 use mu_config::theme::Part;
 use unicode_width::UnicodeWidthStr;
 
@@ -125,12 +125,12 @@ const ARROWS_COLUMNS: u16 = 18;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PaneView {
     /// The blocks of the pane, the first block of its stack first.
-    pub blocks: Vec<BlockId>,
+    pub blocks: Vec<BlockName>,
     /// The block in front.
-    pub front: Option<BlockId>,
+    pub front: Option<BlockName>,
     /// Each block of the title row, with the columns of its mark and its name. A pane with no
     /// title row has none.
-    pub names: Vec<(BlockId, Range<u16>)>,
+    pub names: Vec<(BlockName, Range<u16>)>,
     /// The touch points, while a block is picked.
     pub points: Vec<Point>,
     /// The rectangle of the pane, its title row included.
@@ -182,7 +182,7 @@ pub enum Hit {
     /// A hit cell of a touch point.
     Point {
         /// The first block of the pane of the point.
-        pane: BlockId,
+        pane: BlockName,
         /// What the point does.
         kind: PointKind,
         /// Where the point puts the picked block.
@@ -193,14 +193,14 @@ pub enum Hit {
     /// A title row.
     Title {
         /// The first block of the pane.
-        pane: BlockId,
+        pane: BlockName,
         /// The block whose mark or name is in the cell.
-        block: Option<BlockId>,
+        block: Option<BlockName>,
     },
     /// A pane, off its touch points and its title row.
     Pane {
         /// The first block of the pane.
-        pane: BlockId,
+        pane: BlockName,
     },
     /// A rule, a divider, or a cell outside the screen.
     Nothing,
@@ -424,7 +424,7 @@ fn named(mark: Option<String>, name: &str) -> String {
 /// holds the blocks of the screen in the order of their slots.
 fn row_parts(scene: &Scene, order: &[Block]) -> (String, Vec<Option<RowPart>>) {
     let (mode, keymap) = (scene.mode, scene.keymap);
-    let mark = |id: &BlockId| mark_of(order, id, keymap);
+    let mark = |id: &BlockName| mark_of(order, id, keymap);
     if mode.adding() {
         let blocks = addable(scene.layout).into_iter().enumerate();
         let mut parts: Vec<Option<RowPart>> = blocks
@@ -661,7 +661,7 @@ pub struct Overlay {
 impl Overlay {
     /// The pane whose first block is `first`.
     #[must_use]
-    pub fn pane(&self, first: &BlockId) -> Option<&PaneView> {
+    pub fn pane(&self, first: &BlockName) -> Option<&PaneView> {
         self.panes
             .iter()
             .find(|pane| pane.blocks.first() == Some(first))
@@ -759,7 +759,7 @@ fn with_hits(mut points: Vec<Point>, inner: Area, mouse: Option<(u16, u16)>) -> 
 /// side with a neighbor, which moves the pick past that neighbor. Each other pane has four
 /// arrows, which place the pick beside its block in front, and the stack point after its mark.
 fn points_of(scene: &Scene, order: &[Block], pane: &Placed, view: &PaneView) -> Vec<Point> {
-    let beside = |side, anchor: BlockId, area: Area| {
+    let beside = |side, anchor: BlockName, area: Area| {
         let place = Place::Beside {
             side,
             anchors: vec![anchor],
@@ -914,7 +914,7 @@ pub(crate) struct Scene<'a> {
     /// The cell of the mouse, while no button is down.
     pub(crate) mouse: Option<(u16, u16)>,
     /// The block in front of a pane.
-    pub(crate) front: &'a dyn Fn(&Placed) -> Option<BlockId>,
+    pub(crate) front: &'a dyn Fn(&Placed) -> Option<BlockName>,
 }
 
 /// The part of the first row of `pane`, if it has one.
@@ -935,8 +935,9 @@ fn pane_view(scene: &Scene, order: &[Block], pane: &Placed, part: Part) -> PaneV
         _ => None,
     };
     let second = scene.mode.second();
-    let holds =
-        |id: Option<&BlockId>| id.is_some_and(|id| pane.blocks.iter().any(|block| &block.id == id));
+    let holds = |id: Option<&BlockName>| {
+        id.is_some_and(|id| pane.blocks.iter().any(|block| &block.name == id))
+    };
     let state = if holds(picked) {
         PaneState::Picked
     } else if holds(second) {
@@ -966,7 +967,7 @@ fn pane_view(scene: &Scene, order: &[Block], pane: &Placed, part: Part) -> PaneV
     };
     let names = cells
         .iter()
-        .map(|cell| (cell.block.id.clone(), cell.columns.clone()))
+        .map(|cell| (cell.block.name.clone(), cell.columns.clone()))
         .collect();
     let titles = cells
         .into_iter()
@@ -983,13 +984,13 @@ fn pane_view(scene: &Scene, order: &[Block], pane: &Placed, part: Part) -> PaneV
                     height: 1,
                 },
                 form: Form::Badge,
-                picked: picked == Some(&cell.block.id),
-                second: second == Some(&cell.block.id),
+                picked: picked == Some(&cell.block.name),
+                second: second == Some(&cell.block.name),
             })
         })
         .collect();
     let mut view = PaneView {
-        blocks: pane.blocks.iter().map(|block| block.id.clone()).collect(),
+        blocks: pane.blocks.iter().map(|block| block.name.clone()).collect(),
         front,
         names,
         points: Vec::new(),
@@ -1017,7 +1018,7 @@ pub(crate) fn build(scene: &Scene) -> Overlay {
     let order = shown(scene.layout);
     let slot = |pane: &Placed| {
         let first = pane.blocks.first()?;
-        order.iter().position(|block| block.id == first.id)
+        order.iter().position(|block| block.name == first.name)
     };
     let mut placed: Vec<&Placed> = scene.solved.panes.iter().collect();
     placed.sort_by_key(|pane| slot(pane));
@@ -1061,7 +1062,7 @@ pub fn overlay(model: &Model) -> Option<Overlay> {
         keymap: model.keys.keymap(KeyContext::Arrange),
         screen: model.screen.unwrap_or_default(),
         mouse: mode.mouse(),
-        front: &|pane| crate::geometry::front(model, pane).map(|block| block.id.clone()),
+        front: &|pane| crate::geometry::front(model, pane).map(|block| block.name.clone()),
     }))
 }
 

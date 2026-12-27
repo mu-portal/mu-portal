@@ -4,8 +4,9 @@ use std::collections::BTreeSet;
 
 use mu_config::WorldPatterns;
 use mu_config::layout::{
-    BLOCKS, BUILT_IN, BlockId, BlockKind, Dir, Edge, Group, LINE_MAX, Layout, LayoutFile, LineRef,
-    Node, OutputTable, PartSize, Place, Side, Size, SizeRule, Step, TableChange, TableFile, WORDS,
+    BLOCKS, BUILT_IN, BlockKind, BlockName, Dir, Edge, Group, LINE_MAX, Layout, LayoutFile,
+    LineRef, Node, OutputTable, PartSize, Place, Side, Size, SizeRule, Step, TableChange,
+    TableFile, WORDS,
 };
 use mu_config::stream::{Patterns, StreamName};
 use proptest::prelude::*;
@@ -32,12 +33,12 @@ fn kind() -> impl Strategy<Value = BlockKind> {
     ]
 }
 
-fn id() -> impl Strategy<Value = BlockId> {
+fn id() -> impl Strategy<Value = BlockName> {
     "[a-z][a-z0-9_-]{0,63}"
         .prop_filter("a word of the sentences", |text| {
             !WORDS.contains(&text.as_str())
         })
-        .prop_map(|text| BlockId::new(&text).expect("the pattern gives an id"))
+        .prop_map(|text| BlockName::new(&text).expect("the pattern gives an id"))
 }
 
 fn place() -> impl Strategy<Value = Place> {
@@ -64,7 +65,7 @@ fn size() -> impl Strategy<Value = Option<Size>> {
 
 fn step() -> impl Strategy<Value = Step> {
     (kind(), prop::option::of(id()), place(), size()).prop_map(|(kind, id, place, size)| {
-        Step::new(kind, id.unwrap_or_else(|| BlockId::of(kind)), place, size)
+        Step::new(kind, id.unwrap_or_else(|| BlockName::of(kind)), place, size)
     })
 }
 
@@ -107,7 +108,7 @@ fn with_tables(
     let mut file = layout.file();
     file.quiet = quiet;
     let others = layout
-        .ids_of(BlockKind::Output)
+        .names_of(BlockKind::Output)
         .filter(|id| id.as_str() != "main");
     for (id, table) in others.zip(tables) {
         if let Some(table) = table {
@@ -161,12 +162,12 @@ fn grown(moves: &[Move]) -> Layout {
 /// As `grown`, and with `notices` the plan also places the output `notices` right of `main`, so
 /// a change can hide `main`.
 fn grown_from(moves: &[Move], notices: bool) -> Layout {
-    let main = BlockId::of(BlockKind::Output);
+    let main = BlockName::of(BlockKind::Output);
     let mut steps = vec![
         Step::new(BlockKind::Output, main.clone(), Place::First, None),
         Step::new(
             BlockKind::Editor,
-            BlockId::of(BlockKind::Editor),
+            BlockName::of(BlockKind::Editor),
             Place::Beside {
                 side: Side::Below,
                 anchors: vec![main.clone()],
@@ -186,7 +187,7 @@ fn grown_from(moves: &[Move], notices: bool) -> Layout {
         ));
     }
     for (number, each) in moves.iter().enumerate() {
-        let pick = |index: usize| steps[index % steps.len()].id.clone();
+        let pick = |index: usize| steps[index % steps.len()].name.clone();
         let place = match each.form {
             0 => Place::At(each.edge),
             1 => Place::With(pick(each.anchors[0])),
@@ -200,7 +201,7 @@ fn grown_from(moves: &[Move], notices: bool) -> Layout {
             },
         };
         let mut next = steps.clone();
-        let id = BlockId::new(&format!("b{number}")).expect("an id");
+        let id = BlockName::new(&format!("b{number}")).expect("an id");
         next.push(Step::new(each.kind, id, place, each.size));
         if Layout::from_steps(next.clone()).is_ok() {
             steps = next;
@@ -267,8 +268,8 @@ fn shape(node: &Node) -> String {
         Node::Pane(blocks) => blocks
             .iter()
             .map(|block| match block.max {
-                Some(rows) => format!("{}:max{rows}", block.id),
-                None => block.id.to_string(),
+                Some(rows) => format!("{}:max{rows}", block.name),
+                None => block.name.to_string(),
             })
             .collect::<Vec<_>>()
             .join("+"),
@@ -302,7 +303,7 @@ fn ids(layout: &Layout) -> BTreeSet<String> {
     layout
         .tree()
         .blocks()
-        .map(|block| block.id.to_string())
+        .map(|block| block.name.to_string())
         .collect()
 }
 
@@ -382,7 +383,7 @@ fn only_outputs_stack() {
     let stacking: Vec<&str> = BLOCKS
         .iter()
         .filter(|row| row.stacks)
-        .map(|row| row.name)
+        .map(|row| row.word)
         .collect();
     assert_eq!(stacking, ["output"]);
 }
@@ -392,7 +393,7 @@ fn tabs_and_statusline_are_one_row() {
     let one_row: Vec<&str> = BLOCKS
         .iter()
         .filter(|row| row.size == SizeRule::OneRow)
-        .map(|row| row.name)
+        .map(|row| row.word)
         .collect();
     assert_eq!(one_row, ["tabs", "statusline"]);
 }
@@ -725,13 +726,16 @@ fn a_line_by_its_number_or_its_id() {
         .expect("good");
     let by_id = plan
         .replace(
-            &LineRef::Id(id_of("notices")),
+            &LineRef::Name(id_of("notices")),
             step_of("output as notices right of main, 40%"),
         )
         .expect("good");
     assert_eq!(by_number, by_id);
     assert_eq!(LineRef::parse("5"), Ok(LineRef::Number(5)));
-    assert_eq!(LineRef::parse("notices"), Ok(LineRef::Id(id_of("notices"))));
+    assert_eq!(
+        LineRef::parse("notices"),
+        Ok(LineRef::Name(id_of("notices")))
+    );
 }
 
 #[test]
@@ -773,7 +777,7 @@ fn a_delete_of_a_line_past_the_end() {
 #[test]
 fn a_delete_of_an_anchor_names_its_lines() {
     let text = layout(sidebar_lines())
-        .delete(&LineRef::Id(id_of("editor")))
+        .delete(&LineRef::Name(id_of("editor")))
         .expect_err("an anchor")
         .to_string();
     assert!(text.contains("editor") && text.contains("line 4"), "{text}");
@@ -1005,16 +1009,16 @@ proptest! {
         let pick = |index: usize| steps[index % steps.len()].clone();
         let (result, gone, moved) = match change {
             Change::Hide(index) => {
-                let id = pick(index).id;
+                let id = pick(index).name;
                 (before.hide(&id), Some(id), None)
             }
             Change::Resize(index, size) => {
-                let id = pick(index).id;
+                let id = pick(index).name;
                 (before.resize(&id, size.unwrap_or(Size::Percent(50))), None, None)
             }
             Change::Move(index, each) => {
                 let old = pick(index);
-                let anchor = pick(each.anchors[0]).id;
+                let anchor = pick(each.anchors[0]).name;
                 let place = match each.form {
                     0 => Place::At(each.edge),
                     1 => Place::With(anchor),
@@ -1037,12 +1041,12 @@ proptest! {
         prop_assert_eq!(ids(after), wanted);
         // A change that mu did not write again keeps each other line.
         if !changed.rewritten {
-            let touched = gone.as_ref().or(moved.as_ref().map(|step| &step.id));
+            let touched = gone.as_ref().or(moved.as_ref().map(|step| &step.name));
             let other = |layout: &Layout| -> BTreeSet<String> {
                 layout
                     .steps()
                     .iter()
-                    .filter(|step| Some(&step.id) != touched)
+                    .filter(|step| Some(&step.name) != touched)
                     .map(ToString::to_string)
                     .collect()
             };
@@ -1272,7 +1276,7 @@ fn no_empty_row_in_a_short_terminal() {
 fn the_editor_keeps_its_row_at_a_height_of_2() {
     let solved = solved(BUILT_IN[0].lines, 80, 2);
     let editor = solved
-        .pane_of(&BlockId::new("editor").unwrap())
+        .pane_of(&BlockName::new("editor").unwrap())
         .expect("a pane of the editor")
         .area;
     assert_eq!((editor.y, editor.height), (1, 1));
@@ -1577,7 +1581,7 @@ proptest! {
 fn an_output_line_with_no_as_has_the_id_main() {
     let plan = layout(&["output", "editor below main"]);
     assert_eq!(
-        plan.ids_of(BlockKind::Output).collect::<Vec<_>>(),
+        plan.names_of(BlockKind::Output).collect::<Vec<_>>(),
         [&id_of("main")]
     );
     // The writer gives the line back with no `as`.
@@ -1618,7 +1622,7 @@ fn an_anchor_twice_in_one_line_is_refused() {
 fn a_step_with_no_anchor_is_an_error() {
     let bad = Step {
         kind: BlockKind::Editor,
-        id: BlockId::of(BlockKind::Editor),
+        name: BlockName::of(BlockKind::Editor),
         place: Place::Beside {
             side: Side::Below,
             anchors: Vec::new(),
@@ -2182,7 +2186,7 @@ proptest! {
         let steps = before.steps();
         let pick = |index: usize| steps[index % steps.len()].clone();
         let placed = |each: &Move, old: Step| {
-            let anchor = pick(each.anchors[0]).id;
+            let anchor = pick(each.anchors[0]).name;
             let place = match each.form {
                 0 => Place::At(each.edge),
                 1 => Place::With(anchor),
@@ -2191,9 +2195,9 @@ proptest! {
             Step { place, size: each.size, ..old }
         };
         let result = match change {
-            ScreenChange::Hide(index) => before.hide(&pick(index).id),
-            ScreenChange::Resize(index, size) => before.resize(&pick(index).id, size),
-            ScreenChange::Fill(index) => before.fill(&pick(index).id),
+            ScreenChange::Hide(index) => before.hide(&pick(index).name),
+            ScreenChange::Resize(index, size) => before.resize(&pick(index).name, size),
+            ScreenChange::Fill(index) => before.fill(&pick(index).name),
             ScreenChange::Move(index, each) => before.place(placed(&each, pick(index))),
             ScreenChange::Add(each) => {
                 let new = Step::new(each.kind, id_of("added"), Place::First, None);

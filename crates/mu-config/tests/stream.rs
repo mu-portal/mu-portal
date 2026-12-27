@@ -1,6 +1,6 @@
 //! The names of streams and the lists of patterns over them.
 
-use mu_config::layout::{BlockId, OutputTable};
+use mu_config::layout::{BlockName, OutputTable};
 use mu_config::stream::{MAIN, NOTICES, Pattern, Patterns, StreamName, Streams};
 use proptest::prelude::*;
 use support::{glob, id_of};
@@ -28,7 +28,7 @@ fn a_stream_name_in_upper_case() {
 #[test]
 fn an_id_in_upper_case() {
     assert_eq!(
-        BlockId::new("Comms").map(|id| id.to_string()),
+        BlockName::new("Comms").map(|id| id.to_string()),
         Ok("comms".to_owned())
     );
 }

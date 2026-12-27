@@ -4,7 +4,7 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
-use mu_config::layout::{BlockId, BlockKind};
+use mu_config::layout::{BlockKind, BlockName};
 
 use super::{Owner, PaneKey};
 use crate::completion::Completion;
@@ -19,7 +19,7 @@ pub(crate) struct Editors {
     states: HashMap<PaneKey, EditorState>,
     /// The editor that took the input focus last. [`Editors::input_in`] gives the editor of a
     /// layout that it stands for.
-    input: BlockId,
+    input: BlockName,
     /// The ghost text and the undo steps of completion.
     completion: Completion,
     /// The editors whose next send does not go, because a load dropped text. None is for
@@ -32,7 +32,7 @@ impl Editors {
     pub(crate) fn new(caps: &Arc<Caps>) -> Self {
         let mut editors = Self {
             states: HashMap::new(),
-            input: BlockId::of(BlockKind::Editor),
+            input: BlockName::of(BlockKind::Editor),
             completion: Completion::default(),
             holds: HashSet::new(),
         };
@@ -43,7 +43,10 @@ impl Editors {
 
     /// The editor of `editors`, the editors of a layout, that has the input focus: the stored one if
     /// the layout holds it, and the first one if not.
-    pub(crate) fn input_in<'a>(&self, editors: impl IntoIterator<Item = &'a BlockId>) -> BlockId {
+    pub(crate) fn input_in<'a>(
+        &self,
+        editors: impl IntoIterator<Item = &'a BlockName>,
+    ) -> BlockName {
         let mut first = None;
         for id in editors {
             if *id == self.input {
@@ -56,7 +59,7 @@ impl Editors {
 
     /// Gives the input focus to the editor `next`. `now` is the editor that has it in the layout
     /// on the screen. Another editor makes the completion wrong, so it goes then.
-    pub(crate) fn focus_on(&mut self, now: &BlockId, next: BlockId) {
+    pub(crate) fn focus_on(&mut self, now: &BlockName, next: BlockName) {
         if next != *now {
             self.completion.edited();
         }
@@ -159,7 +162,7 @@ mod tests {
     #[test]
     fn a_held_send_follows_its_renamed_editor() {
         let mut editors = Editors::new(&Arc::default());
-        let key = |id| PaneKey::new(Owner::of(None), BlockId::new(id).expect("an id"));
+        let key = |id| PaneKey::new(Owner::of(None), BlockName::new(id).expect("an id"));
         let (input, say) = (key("input"), key("say"));
         editors.hold(Some(input.clone()));
         editors.swap(&input, &say, true);

@@ -3,8 +3,8 @@
 //! next configuration.
 
 use mu_config::layout::{
-    Block, BlockId, BlockKind, Change, Layout, LineRef, REWRITTEN, Step, TableChange, group_value,
-    leftover_notice, list_text,
+    Block, BlockKind, BlockName, Change, Layout, LineRef, REWRITTEN, Step, TableChange,
+    group_value, leftover_notice, list_text,
 };
 use mu_config::stream::Patterns;
 use mu_config::{Choice, LayoutName, SaveTarget, WorldKey, save_target, worlds_value};
@@ -238,7 +238,7 @@ impl State {
 
     /// The change of `/block-hide <id>`.
     pub(crate) fn pane_hide(&mut self, id: &str) {
-        match BlockId::new(id) {
+        match BlockName::new(id) {
             Ok(id) => self.change_layout(Change::Hide(id)),
             Err(reason) => {
                 self.notice(Level::Warning, &format!("{id}: {reason}"));
@@ -255,7 +255,7 @@ impl State {
             );
             return;
         };
-        let change = BlockId::new(id)
+        let change = BlockName::new(id)
             .map_err(str::to_owned)
             .and_then(|id| Change::sized(id, size).map_err(|error| error.to_string()));
         match change {
@@ -275,7 +275,7 @@ impl State {
             );
             return;
         };
-        let ids = BlockId::new(id).and_then(|id| Ok((id, BlockId::new(name.trim())?)));
+        let ids = BlockName::new(id).and_then(|id| Ok((id, BlockName::new(name.trim())?)));
         match ids {
             Ok((id, name)) => self.change_layout(Change::Rename(id, name)),
             Err(reason) => {
@@ -292,16 +292,16 @@ impl State {
             self.hint(Level::Warning, "the layout has no stack");
             return;
         };
-        let first = stack[0].id.clone();
+        let first = stack[0].name.clone();
         let front = self
             .layouts
             .front_of(stack)
-            .map_or(&first, |block| &block.id);
+            .map_or(&first, |block| &block.name);
         let place = stack
             .iter()
-            .position(|block| &block.id == front)
+            .position(|block| &block.name == front)
             .unwrap_or(0);
-        let next = stack[(place + 1) % stack.len()].id.clone();
+        let next = stack[(place + 1) % stack.len()].name.clone();
         self.layouts.bring_to_front(first, next);
     }
 
@@ -326,7 +326,7 @@ impl State {
         let id = words.next().unwrap_or_default();
         let field = words.next();
         let value = words.next().unwrap_or_default().trim();
-        let id = match BlockId::new(id) {
+        let id = match BlockName::new(id) {
             Ok(id) => id,
             Err(reason) => {
                 self.notice(Level::Warning, &format!("{text}: {reason}"));

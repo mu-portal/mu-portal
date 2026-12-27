@@ -9,7 +9,7 @@
 use mu_client::{ClientError, ClientEvent, Refusal, Send, SendAnswer};
 use mu_config::KeyContext;
 use mu_config::layout::LayoutFile;
-use mu_config::layout::{BlockId, BlockKind};
+use mu_config::layout::{BlockKind, BlockName};
 use mu_proto::{Binding, Event, EventKind, GetClientConfigResponse, Source, World};
 use mu_tui::view;
 use ratatui::Terminal;
@@ -203,8 +203,8 @@ pub fn refuse_a_line(model: &mut Client, world: &str, reason: &str) -> Vec<Effec
 }
 
 /// The block id `id`.
-pub fn block(id: &str) -> BlockId {
-    BlockId::new(id).expect("an id")
+pub fn block(id: &str) -> BlockName {
+    BlockName::new(id).expect("an id")
 }
 
 /// The rectangle of the pane of `id` on an 80 by 24 screen, as `(first column, last column,

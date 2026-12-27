@@ -8,7 +8,7 @@ use std::cell::{Cell, RefCell};
 
 use mu_client::{ClientError, ClientEvent, Code, LostCause, Refusal, Send, SendAnswer};
 use mu_config::Kind;
-use mu_config::layout::{BlockId, BlockKind, Change as LayoutChange, Layout, LayoutFile};
+use mu_config::layout::{BlockKind, BlockName, Change as LayoutChange, Layout, LayoutFile};
 use mu_model::{
     Change, Changed, Command, Core, Effect, Held, Input, Level, LineKind, NoticeInfo, PaneId,
     PaneKey, PictureAnswer, PictureFailure, PictureResult, Port, Returned, Seen, SendMode, Sent,
@@ -506,8 +506,8 @@ pub fn failure(reason: &str, can_retry: bool) -> PictureResult {
     })
 }
 
-pub fn block(id: &str) -> BlockId {
-    BlockId::new(id).expect("the id of a block")
+pub fn block(id: &str) -> BlockName {
+    BlockName::new(id).expect("the id of a block")
 }
 
 /// `layout` with the output `side` on the right of its first output.
@@ -517,7 +517,7 @@ pub fn with_side(layout: &Layout) -> Layout {
         .iter()
         .find(|step| step.kind == BlockKind::Output)
         .expect("an output");
-    let sentence = format!("output as side right of {}, 30%", first.id);
+    let sentence = format!("output as side right of {}, 30%", first.name);
     let change = LayoutChange::place(&sentence).expect("a sentence");
     layout.apply(change).expect("a layout with side").layout
 }

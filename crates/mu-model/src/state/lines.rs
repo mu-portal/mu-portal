@@ -7,7 +7,7 @@
 use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::sync::Arc;
 
-use mu_config::layout::BlockId;
+use mu_config::layout::BlockName;
 
 use crate::edge::{
     Bounds, Divider, Line, LineKind, Owner, Page, PaneId, PaneKey, StyleRun, StyledText, TextStyle,
@@ -334,7 +334,7 @@ impl Panes {
     }
 
     /// Exchanges the keys of the panes of `owner` with the ids `old` and `new`, tabs too.
-    pub(crate) fn swap(&mut self, owner: &Owner, old: &BlockId, new: &BlockId) {
+    pub(crate) fn swap(&mut self, owner: &Owner, old: &BlockName, new: &BlockName) {
         let mut moved = Vec::new();
         for (index, pane) in self.panes.iter_mut().enumerate() {
             let Some(pane) = pane.as_mut().filter(|pane| pane.key.owner == *owner) else {

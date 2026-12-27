@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 use std::time::Duration;
 
-use mu_config::layout::BlockId;
+use mu_config::layout::BlockName;
 
 use crate::edge::{
     FoundLine, Held, Level, Owner, QuoteEnds, QuotePlan, Returned, SendMode, WorldStatus,
@@ -42,7 +42,7 @@ pub(crate) fn reply_without_text() -> String {
 
 /// The warning of `/tab-send` with the panes of persons `panes` on the screen, none or more than
 /// one.
-pub(crate) fn persons_panes(panes: &[BlockId]) -> String {
+pub(crate) fn persons_panes(panes: &[BlockName]) -> String {
     if panes.is_empty() {
         return "no pane on the screen has group = \"player\", so /tab-send sent nothing"
             .to_owned();

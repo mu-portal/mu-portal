@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, HashMap, VecDeque};
 
 use mu_client::LayoutVersion;
 use mu_config::layout::{
-    BUILT_IN, Block, BlockId, BlockKind, BuiltIn, DEFAULT_LAYOUT, Layout, LayoutFile,
+    BUILT_IN, Block, BlockKind, BlockName, BuiltIn, DEFAULT_LAYOUT, Layout, LayoutFile,
 };
 use mu_config::{Choice, WorldId, layout_for};
 
@@ -51,7 +51,7 @@ pub(crate) struct LayoutSet {
     /// shows another layout for a while keeps it, so it still takes the renames since then.
     followed: HashMap<(Owner, String), LayoutVersion>,
     /// The block that shows in each stack of blocks, by the first block of the stack.
-    fronts: HashMap<BlockId, BlockId>,
+    fronts: HashMap<BlockName, BlockName>,
     /// The renames that the screen holds of each layout, by its name, and that the server did not
     /// take yet, the oldest first.
     ahead: HashMap<String, Vec<Rename>>,
@@ -220,7 +220,7 @@ impl LayoutSet {
 
     /// Whether a layout in use other than `name` has the output `id` with the list of worlds
     /// `worlds`.
-    pub(crate) fn another_has(&self, name: &str, worlds: &[String], id: &BlockId) -> bool {
+    pub(crate) fn another_has(&self, name: &str, worlds: &[String], id: &BlockName) -> bool {
         self.used.all().any(|(each, layout)| {
             let shared = layout.table(id).worlds;
             each != name
@@ -390,15 +390,15 @@ impl LayoutSet {
     /// The block of `blocks`, the blocks of one pane, that shows: the one in front of the stack.
     pub(crate) fn front_of<'a>(&self, blocks: &'a [Block]) -> Option<&'a Block> {
         let first = blocks.first()?;
-        let wanted = self.fronts.get(&first.id);
+        let wanted = self.fronts.get(&first.name);
         blocks
             .iter()
-            .find(|block| Some(&block.id) == wanted)
+            .find(|block| Some(&block.name) == wanted)
             .or(Some(first))
     }
 
     /// Makes `block` the block that shows in the stack whose first block is `first`.
-    pub(crate) fn bring_to_front(&mut self, first: BlockId, block: BlockId) {
+    pub(crate) fn bring_to_front(&mut self, first: BlockName, block: BlockName) {
         self.fronts.insert(first, block);
     }
 
@@ -519,8 +519,8 @@ impl LayoutSet {
         &self,
         owner: &Owner,
         name: &str,
-        old: &BlockId,
-        new: &BlockId,
+        old: &BlockName,
+        new: &BlockName,
     ) -> Option<bool> {
         let taken_back = self.swapped_ahead.iter().rev().find(|each| {
             each.owner == *owner
@@ -546,8 +546,8 @@ impl LayoutSet {
     }
 
     /// Exchanges `old` and `new` in the blocks in front of the stacks.
-    pub(crate) fn swap_fronts(&mut self, old: &BlockId, new: &BlockId) {
-        let moved = |id: BlockId| swapped(&id, old, new).cloned().unwrap_or(id);
+    pub(crate) fn swap_fronts(&mut self, old: &BlockName, new: &BlockName) {
+        let moved = |id: BlockName| swapped(&id, old, new).cloned().unwrap_or(id);
         self.fronts = std::mem::take(&mut self.fronts)
             .into_iter()
             .map(|(stack, shown)| (moved(stack), moved(shown)))

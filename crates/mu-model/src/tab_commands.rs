@@ -1,7 +1,7 @@
 //! The commands of the tabs: a step to the next tab, a tab to show, and a reply to the persons of
 //! the tab in front.
 
-use mu_config::layout::{BlockId, BlockKind, Group};
+use mu_config::layout::{BlockKind, BlockName, Group};
 
 use crate::edge::{Command, Level, PaneKey, Seen, SendMode, StatePart, TabId};
 use crate::key::key_of;
@@ -15,35 +15,35 @@ use crate::texts::{
 impl State {
     /// The output blocks on the screen whose table has a group, each in front of its pane, in the
     /// order of the lines of the plan, with their groups.
-    fn grouped_blocks(&self) -> Vec<(BlockId, Group)> {
+    fn grouped_blocks(&self) -> Vec<(BlockName, Group)> {
         let layout = self.layout();
         let mut stacks = Vec::new();
         collect_stacks(layout.tree(), &mut stacks);
-        let behind = |id: &BlockId| {
+        let behind = |id: &BlockName| {
             stacks.iter().any(|stack| {
-                stack.iter().any(|block| block.id == *id)
-                    && self.layouts.front_of(stack).map(|block| &block.id) != Some(id)
+                stack.iter().any(|block| block.name == *id)
+                    && self.layouts.front_of(stack).map(|block| &block.name) != Some(id)
             })
         };
         layout
             .steps()
             .iter()
-            .filter(|step| step.kind == BlockKind::Output && !behind(&step.id))
+            .filter(|step| step.kind == BlockKind::Output && !behind(&step.name))
             .filter_map(|step| {
-                let group = layout.table(&step.id).group?;
-                Some((step.id.clone(), group))
+                let group = layout.table(&step.name).group?;
+                Some((step.name.clone(), group))
             })
             .collect()
     }
 
     /// The key of the pane of the block `id` on the screen.
-    fn screen_key(&self, id: &BlockId) -> PaneKey {
+    fn screen_key(&self, id: &BlockName) -> PaneKey {
         key_of(self.layout(), self.focused(), id)
     }
 
     /// The tab in front of the pane of the block `id` on the screen, or none for a pane with no
     /// tabs yet.
-    fn front_tab(&self, id: &BlockId) -> Option<TabId> {
+    fn front_tab(&self, id: &BlockName) -> Option<TabId> {
         self.tabs
             .get(&self.screen_key(id))
             .map(super::state::tabs::PaneTabs::front)
@@ -55,7 +55,7 @@ impl State {
     /// no tabs, and matches a `seen` that does not name it.
     pub(crate) fn has_its_tabs(&self, seen: &Seen, command: &Command) -> bool {
         let grouped = self.grouped_blocks();
-        let acted: Vec<BlockId> = match command {
+        let acted: Vec<BlockName> = match command {
             Command::TabNext => grouped.iter().take(1).map(|(id, _)| id.clone()).collect(),
             Command::TabFront(front) => vec![front.block.clone()],
             Command::TabSend(_) => grouped
@@ -86,7 +86,7 @@ impl State {
     }
 
     /// Shows the tab `tab` of the pane of the block `id`.
-    pub(crate) fn tab_front(&mut self, id: &BlockId, tab: TabId) {
+    pub(crate) fn tab_front(&mut self, id: &BlockName, tab: TabId) {
         let key = self.screen_key(id);
         let Some(all) = self.panes.id(&key) else {
             return;
@@ -108,7 +108,7 @@ impl State {
         if text.trim().is_empty() {
             return Err(reply_without_text());
         }
-        let panes: Vec<BlockId> = self
+        let panes: Vec<BlockName> = self
             .grouped_blocks()
             .into_iter()
             .filter(|(_, group)| *group == Group::Player)

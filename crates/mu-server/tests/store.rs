@@ -787,7 +787,7 @@ async fn a_refused_save_keeps_the_old_layout_file() {
 
 #[tokio::test]
 async fn an_edit_of_a_file_with_a_bad_name_gives_its_notice() {
-    use mu_config::layout::{BlockId, Change};
+    use mu_config::layout::{BlockName, Change};
     let dir = world_dir();
     write(
         dir.path(),
@@ -800,7 +800,7 @@ async fn an_edit_of_a_file_with_a_bad_name_gives_its_notice() {
         .find(|notice| notice.path == "clients/layouts/Mine.toml")
         .expect("a notice of the file");
     let store = open(dir.path());
-    let hide = Change::Hide(BlockId::new("tabs").expect("an id"));
+    let hide = Change::Hide(BlockName::new("tabs").expect("an id"));
     let error = store
         .edit_layout("Mine", hide, None, None, false)
         .await
@@ -811,11 +811,11 @@ async fn an_edit_of_a_file_with_a_bad_name_gives_its_notice() {
 
 #[tokio::test]
 async fn a_refused_edit_of_a_built_in_layout_writes_no_layout_file() {
-    use mu_config::layout::{BlockId, Change};
+    use mu_config::layout::{BlockName, Change};
     let dir = world_dir();
     write(dir.path(), "clients/devices/laptop.toml", BAD_LAYER);
     let store = open(dir.path());
-    let hide = Change::Hide(BlockId::new("tabs").expect("an id"));
+    let hide = Change::Hide(BlockName::new("tabs").expect("an id"));
     store
         .edit_layout("default", hide, Some("laptop"), None, false)
         .await

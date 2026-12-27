@@ -1,7 +1,7 @@
 //! The writer: from a tree to a plan that builds the same tree.
 
 use super::block::SizeRule;
-use super::step::{BlockId, Dir, Place, Side, Size, Step};
+use super::step::{BlockName, Dir, Place, Side, Size, Step};
 use super::tree::{Block, Node, Part, PartSize};
 
 /// Whether a block of `node` can stand for it. A node in a part with a size needs a block
@@ -43,13 +43,13 @@ fn step(block: &Block, place: Place, size: Option<PartSize>) -> Step {
     };
     Step {
         kind: block.kind,
-        id: block.id.clone(),
+        name: block.name.clone(),
         place,
         size,
     }
 }
 
-fn beside(side: Side, anchor: &BlockId) -> Place {
+fn beside(side: Side, anchor: &BlockName) -> Place {
     Place::Beside {
         side,
         anchors: vec![anchor.clone()],
@@ -63,7 +63,7 @@ fn expand(node: &Node, sized: bool, plan: &mut Vec<Step>) {
         Node::Pane(blocks) => {
             if let [first, rest @ ..] = blocks.as_slice() {
                 for block in rest {
-                    plan.push(step(block, Place::With(first.id.clone()), None));
+                    plan.push(step(block, Place::With(first.name.clone()), None));
                 }
             }
         }
@@ -86,7 +86,7 @@ fn expand(node: &Node, sized: bool, plan: &mut Vec<Step>) {
                 if let Some(block) = rep(&parts[index].node, part_sized) {
                     plan.push(step(
                         block,
-                        beside(side, &anchor_block.id),
+                        beside(side, &anchor_block.name),
                         parts[index].size,
                     ));
                 }

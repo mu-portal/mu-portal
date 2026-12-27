@@ -148,7 +148,7 @@ fn places_main(rig: &Rig) -> bool {
     rig.layout()
         .steps()
         .iter()
-        .any(|step| step.id == block("main"))
+        .any(|step| step.name == block("main"))
 }
 
 #[test]

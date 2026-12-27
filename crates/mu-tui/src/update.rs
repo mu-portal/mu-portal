@@ -5,7 +5,7 @@
 use std::time::Duration;
 
 use mu_config::KeyContext;
-use mu_config::layout::{BlockId, BlockKind, Placed};
+use mu_config::layout::{BlockKind, BlockName, Placed};
 use mu_model::command;
 use mu_model::{
     Change, Command, Core, Front, Level, Owner, PaneId, PaneKey, QuoteEnds, SearchKinds, SendMode,
@@ -1022,11 +1022,11 @@ fn press_left(model: &mut Model, column: u16, row: u16) {
     };
     match block.kind {
         BlockKind::Editor => {
-            let now = model.input_id();
-            model.editors.focus_on(&now, block.id);
+            let now = model.input_block();
+            model.editors.focus_on(&now, block.name);
         }
         BlockKind::Output => {
-            let Some(id) = model.pane_of_block(&block.id) else {
+            let Some(id) = model.pane_of_block(&block.name) else {
                 return;
             };
             model.edits.press_pane(id);
@@ -1110,7 +1110,7 @@ fn click_title(model: &mut Model, column: u16, row: u16) {
         && let Some(block) = crate::geometry::front(model, pane)
     {
         model.run(Command::TabFront(TabFront {
-            block: block.id.clone(),
+            block: block.name.clone(),
             tab,
         }));
         return;
@@ -1118,10 +1118,10 @@ fn click_title(model: &mut Model, column: u16, row: u16) {
     let picked = crate::geometry::title_cells(model, pane)
         .into_iter()
         .find(|cell| cell.columns.contains(&column))
-        .map(|cell| cell.block.id.clone());
+        .map(|cell| cell.block.name.clone());
     if let (Some(picked), Some(first)) = (picked, pane.blocks.first()) {
         model.run(Command::PaneFront(Front {
-            stack: first.id.clone(),
+            stack: first.name.clone(),
             shown: picked,
         }));
     }
@@ -1139,7 +1139,7 @@ fn wheel(model: &mut Model, step: Wheel, column: u16, row: u16) -> Vec<Effect> {
         .filter(|pane| geometry::holds_output(pane))
         .or_else(|| geometry::default_place(model, &solved))
         .and_then(|pane| geometry::front(model, pane))
-        .map(|block| block.id.clone());
+        .map(|block| block.name.clone());
     if UNTRACKED.contains(&entry.entry().name) {
         return run_entry_in(model, entry, None, over);
     }
@@ -1164,7 +1164,7 @@ fn run_entry_in(
     model: &mut Model,
     entry: EntryId,
     arg: Option<String>,
-    over: Option<BlockId>,
+    over: Option<BlockName>,
 ) -> Vec<Effect> {
     let press = model.keys.take_press();
     let name = entry.entry().name;
@@ -1226,8 +1226,8 @@ fn quit_command(model: &mut Model) -> Vec<Effect> {
 
 /// Gives the input focus to the next editor of the plan, after the last one the first.
 fn editor_next(model: &mut Model) {
-    let now = model.input_id();
-    let editors: Vec<&BlockId> = model.layout().ids_of(BlockKind::Editor).collect();
+    let now = model.input_block();
+    let editors: Vec<&BlockName> = model.layout().names_of(BlockKind::Editor).collect();
     let place = editors.iter().position(|id| **id == now).unwrap_or(0);
     if let Some(next) = editors.get((place + 1) % editors.len().max(1)) {
         let next = (*next).clone();
@@ -1386,7 +1386,7 @@ fn act(
     model: &mut Model,
     action: Action,
     press: Option<&str>,
-    over: Option<BlockId>,
+    over: Option<BlockName>,
 ) -> Vec<Effect> {
     match action {
         Action::Quit => quit_command(model),
@@ -1539,13 +1539,13 @@ fn in_pane(model: &mut Model, pane: Option<PaneId>, change: impl FnOnce(&mut Pan
 /// keys. An output with no line has no pane yet, so nothing changes.
 fn scroll(
     model: &mut Model,
-    over: Option<BlockId>,
+    over: Option<BlockName>,
     change: impl FnOnce(&mut PaneState),
 ) -> Vec<Effect> {
     let block = over.or_else(|| {
         let solved = geometry::solved_now(model);
         let place = geometry::scroll_place(model, &solved)?;
-        geometry::front(model, place).map(|block| block.id.clone())
+        geometry::front(model, place).map(|block| block.name.clone())
     });
     let pane = block.and_then(|block| model.pane_of_block(&block));
     in_pane(model, pane, change);
@@ -1569,7 +1569,7 @@ fn scroll_next(model: &mut Model) {
     model.scroll_block = if Some(next) == geometry::default_place(model, &solved) {
         None
     } else {
-        geometry::front(model, next).map(|block| block.id.clone())
+        geometry::front(model, next).map(|block| block.name.clone())
     };
 }
 
@@ -1621,7 +1621,7 @@ fn submit(model: &mut Model, lines: bool, press: Option<&str>) -> (Vec<Effect>, 
     let text = model.input();
     let sends = command::parse(&text, text.len()).is_none();
     if sends && let Some(world) = model.focused() {
-        let editor = PaneKey::new(Owner::of(Some(world)), model.input_id());
+        let editor = PaneKey::new(Owner::of(Some(world)), model.input_block());
         if model.editors.take_hold(editor) {
             model.keys.disarm();
             let again = press.map_or_else(|| "send it".to_owned(), |key| format!("press {key}"));

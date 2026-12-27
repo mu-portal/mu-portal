@@ -1,13 +1,13 @@
 //! The renames of blocks: the panes that swap with each one, and the renames of a configuration.
 
-use mu_config::layout::{BlockId, Change, Layout};
+use mu_config::layout::{BlockName, Change, Layout};
 use mu_proto::LayoutStep;
 
 use crate::edge::{Owner, PaneKey};
 use crate::state::State;
 
 /// The old and the new id of a rename.
-pub(crate) type Rename = (BlockId, BlockId);
+pub(crate) type Rename = (BlockName, BlockName);
 
 /// A rename for the panes of one owner.
 pub(crate) struct Move {
@@ -53,7 +53,7 @@ pub(crate) fn between(from: &[Rename], to: &[Rename]) -> Vec<Rename> {
 /// pair. Blocks that change places go through a free id, as a swap does.
 pub(crate) fn net(renames: &[Rename]) -> Vec<Rename> {
     // Each id of the renames, with the first id of the block that it holds now.
-    let mut held: Vec<(&BlockId, Option<&BlockId>)> = Vec::new();
+    let mut held: Vec<(&BlockName, Option<&BlockName>)> = Vec::new();
     for (old, new) in renames {
         if !held.iter().any(|(id, _)| *id == old) {
             held.push((old, Some(old)));
@@ -69,16 +69,16 @@ pub(crate) fn net(renames: &[Rename]) -> Vec<Rename> {
             *place = block;
         }
     }
-    let mut moves: Vec<(&BlockId, &BlockId)> = held
+    let mut moves: Vec<(&BlockName, &BlockName)> = held
         .iter()
         .filter_map(|(id, block)| block.map(|first| (first, *id)))
         .filter(|(first, last)| first != last)
         .collect();
-    let first_place = |id: &BlockId| held.iter().position(|(each, _)| *each == id);
+    let first_place = |id: &BlockName| held.iter().position(|(each, _)| *each == id);
     moves.sort_by_key(|(first, _)| first_place(first));
     let mut net = Vec::new();
     while !moves.is_empty() {
-        let free = |id: &BlockId| !moves.iter().any(|(from, _)| *from == id);
+        let free = |id: &BlockName| !moves.iter().any(|(from, _)| *from == id);
         if let Some(at) = moves.iter().position(|(_, to)| free(to)) {
             let (from, to) = moves.remove(at);
             net.push((from.clone(), to.clone()));
@@ -136,7 +136,12 @@ pub(crate) fn path(
         .filter(|step| step.started_from == name || shown.contains(&step.started_from))
         .flat_map(|step| &step.renames);
     renames
-        .filter_map(|each| Some((BlockId::new(&each.from).ok()?, BlockId::new(&each.to).ok()?)))
+        .filter_map(|each| {
+            Some((
+                BlockName::new(&each.from).ok()?,
+                BlockName::new(&each.to).ok()?,
+            ))
+        })
         .collect()
 }
 
@@ -266,7 +271,7 @@ impl State {
     /// `new` as it is. That is so for a shared pane with lines that another layout has under the
     /// name `new`, because a swap would take those lines from it. A rename that takes back one that
     /// the server does not have does what that one did.
-    fn joins(&self, owner: &Owner, layout: &str, old: &BlockId, new: &BlockId) -> bool {
+    fn joins(&self, owner: &Owner, layout: &str, old: &BlockName, new: &BlockName) -> bool {
         let Owner::Worlds(worlds) = owner else {
             return false;
         };
@@ -285,11 +290,11 @@ impl State {
 
     /// Gives the panes, the tabs and the notices of the block `old` of `owner` to the block `new`,
     /// and those of `new` to `old`.
-    fn swap_block(&mut self, owner: &Owner, old: &BlockId, new: &BlockId) {
+    fn swap_block(&mut self, owner: &Owner, old: &BlockName, new: &BlockName) {
         self.panes.swap(owner, old, new);
         self.tabs.swap(owner, old, new);
         self.notices.swap(owner, old, new);
-        let key = |id: &BlockId| PaneKey {
+        let key = |id: &BlockName| PaneKey {
             owner: owner.clone(),
             id: id.clone(),
             tab: None,
@@ -362,7 +367,11 @@ impl State {
 }
 
 /// The id with `old` and `new` exchanged, or none for a third id.
-pub(crate) fn swapped<'a>(id: &BlockId, old: &'a BlockId, new: &'a BlockId) -> Option<&'a BlockId> {
+pub(crate) fn swapped<'a>(
+    id: &BlockName,
+    old: &'a BlockName,
+    new: &'a BlockName,
+) -> Option<&'a BlockName> {
     if id == old {
         Some(new)
     } else if id == new {
@@ -379,7 +388,7 @@ mod tests {
     use super::*;
 
     fn pairs(renames: &[(&str, &str)]) -> Vec<Rename> {
-        let id = |text: &str| BlockId::new(text).expect("an id");
+        let id = |text: &str| BlockName::new(text).expect("an id");
         renames.iter().map(|(a, b)| (id(a), id(b))).collect()
     }
 

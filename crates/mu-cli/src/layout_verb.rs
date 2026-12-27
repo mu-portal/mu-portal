@@ -6,7 +6,9 @@ use std::process::ExitCode;
 
 use clap::{ArgGroup, Args, Subcommand};
 use mu_client::{ClientError, Refusal};
-use mu_config::layout::{BlockId, Layout, Leftover, REWRITTEN, leftover_notice, numbered, preview};
+use mu_config::layout::{
+    BlockName, Layout, Leftover, REWRITTEN, leftover_notice, numbered, preview,
+};
 use mu_config::layout::{Group, group_value};
 use mu_config::stream::Patterns;
 use mu_config::{STORE, WorldPatterns, filter, worlds_value};
@@ -497,7 +499,7 @@ fn change(layout: &str, edit: &EditArgs, change: EditChange) -> Result<ExitCode,
         ..Default::default()
     };
     let renamed = match &request.change {
-        Some(EditChange::Rename(rename)) => BlockId::new(&rename.to).ok(),
+        Some(EditChange::Rename(rename)) => BlockName::new(&rename.to).ok(),
         _ => None,
     };
     let reply = call(&server, |client| async move {

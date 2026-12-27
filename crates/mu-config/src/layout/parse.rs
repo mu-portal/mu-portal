@@ -10,7 +10,7 @@ use winnow::{ModalResult, Parser};
 
 use super::block::BlockKind;
 use super::change::Change;
-use super::step::{BlockId, EDITOR_MAX, Edge, PERCENT_MAX, PERCENT_MIN, Place, Side, Size, Step};
+use super::step::{BlockName, EDITOR_MAX, Edge, PERCENT_MAX, PERCENT_MIN, Place, Side, Size, Step};
 
 /// What is wrong with one line, before the line has a number.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -81,8 +81,8 @@ fn block(input: &mut &str) -> ModalResult<BlockKind> {
         .parse_next(input)
 }
 
-fn id(input: &mut &str) -> ModalResult<BlockId> {
-    word.try_map(|text| BlockId::new(text).map_err(Reason))
+fn id(input: &mut &str) -> ModalResult<BlockName> {
+    word.try_map(|text| BlockName::new(text).map_err(Reason))
         .parse_next(input)
 }
 
@@ -96,7 +96,7 @@ fn side(input: &mut &str) -> ModalResult<Side> {
     .parse_next(input)
 }
 
-fn anchors(input: &mut &str) -> ModalResult<Vec<BlockId>> {
+fn anchors(input: &mut &str) -> ModalResult<Vec<BlockName>> {
     let mut all = vec![id.parse_next(input)?];
     while opt((space1, keyword("and"), space1))
         .parse_next(input)?
@@ -181,7 +181,7 @@ fn line(input: &mut &str) -> ModalResult<Step> {
     at_end.parse_next(input)?;
     Ok(Step {
         kind,
-        id: id.unwrap_or_else(|| BlockId::of(kind)),
+        name: id.unwrap_or_else(|| BlockName::of(kind)),
         place: place.unwrap_or(Place::First),
         size,
     })

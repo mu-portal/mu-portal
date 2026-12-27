@@ -3677,16 +3677,16 @@ fn inside(app: &Client, id: &str, (column, row): (u16, u16)) -> bool {
 #[test]
 fn the_key_moves_the_input_focus() {
     let mut app = two_editors();
-    assert_eq!(app.input_id(), block("editor"));
+    assert_eq!(app.input_block(), block("editor"));
     press(&mut app, alt(KeyCode::Char('e')));
-    assert_eq!(app.input_id(), block("scratch"));
+    assert_eq!(app.input_block(), block("scratch"));
     type_text(&mut app, "x");
     assert_eq!(text_of(&app, "alpha/aria", "scratch"), "x");
     assert_eq!(text_of(&app, "alpha/aria", "editor"), "");
     let cursor = cursor_of(&mut app);
     assert!(inside(&app, "scratch", cursor), "{cursor:?}");
     press(&mut app, alt(KeyCode::Char('e')));
-    assert_eq!(app.input_id(), block("editor"));
+    assert_eq!(app.input_block(), block("editor"));
     let cursor = cursor_of(&mut app);
     assert!(inside(&app, "editor", cursor), "{cursor:?}");
 }
@@ -3703,7 +3703,7 @@ fn a_click_moves_the_input_focus() {
         modifiers: Modifiers::NONE,
     };
     assert_eq!(update(&mut app, Msg::Terminal(TermEvent::Mouse(click))), []);
-    assert_eq!(app.input_id(), block("scratch"));
+    assert_eq!(app.input_block(), block("scratch"));
     type_text(&mut app, "x");
     assert_eq!(text_of(&app, "alpha/aria", "scratch"), "x");
     assert_eq!(text_of(&app, "alpha/aria", "editor"), "");
@@ -3713,7 +3713,7 @@ fn a_click_moves_the_input_focus() {
 fn one_editor() {
     let mut app = two_worlds();
     assert_eq!(press(&mut app, alt(KeyCode::Char('e'))), []);
-    assert_eq!(app.input_id(), block("editor"));
+    assert_eq!(app.input_block(), block("editor"));
     type_text(&mut app, "x");
     assert_eq!(app.input(), "x");
 }
@@ -3724,7 +3724,7 @@ fn a_hidden_editor_keeps_its_text() {
     press(&mut app, alt(KeyCode::Char('e')));
     type_text(&mut app, "two");
     with_layout(&mut app, &["output", "editor below main"]);
-    assert_eq!(app.input_id(), block("editor"));
+    assert_eq!(app.input_block(), block("editor"));
     with_layout(&mut app, TWO_EDITORS);
     assert_eq!(text_of(&app, "alpha/aria", "scratch"), "two");
 }
@@ -4036,10 +4036,10 @@ fn the_editor_stays() {
 fn hide_a_second_editor() {
     let mut app = laptop_with(TWO_EDITORS);
     press(&mut app, alt(KeyCode::Char('e')));
-    assert_eq!(app.input_id(), block("scratch"));
+    assert_eq!(app.input_block(), block("scratch"));
     run_command(&mut app, "/block-hide scratch");
     type_text(&mut app, "x");
-    assert_eq!(app.input_id(), block("editor"));
+    assert_eq!(app.input_block(), block("editor"));
     assert_eq!(text_of(&app, "alpha/aria", "editor"), "x");
     assert_eq!(app.layout().lines(), ["output", "editor below main"]);
 }
@@ -4088,7 +4088,7 @@ fn a_hide_of_an_anchor_shows_a_notice() {
         .layout()
         .steps()
         .iter()
-        .map(|step| step.id.to_string())
+        .map(|step| step.name.to_string())
         .collect();
     assert_eq!(ids.len(), 3);
     assert!(!ids.contains(&"notices".to_owned()), "{ids:?}");
@@ -6305,7 +6305,7 @@ fn every_pause(app: &mut Client) {
 
 /// The first row of the editor with the input focus, with no trailing spaces.
 fn editor_row(app: &mut Client) -> String {
-    let id = app.input_id().to_string();
+    let id = app.input_block().to_string();
     support::block_rows(app, &id)
         .first()
         .cloned()
@@ -6489,7 +6489,7 @@ fn no_ghost_text_on_several_lines() {
     let mut app = app(&["alpha/aria"]);
     type_lines(&mut app, &["x", "/disc"]);
     every_pause(&mut app);
-    let id = app.input_id().to_string();
+    let id = app.input_block().to_string();
     assert_eq!(support::block_rows(&mut app, &id), ["x", "/disc"]);
 }
 
@@ -6750,7 +6750,7 @@ fn menu_and_editor(app: &mut Client, terminal: &mut Terminal<TestBackend>) -> (R
     let size = terminal.backend().buffer().area;
     let solved = mu_tui::solved(app, size.width, size.height);
     let editor = solved
-        .pane_of(&app.input_id())
+        .pane_of(&app.input_block())
         .expect("the editor pane")
         .area;
     (
@@ -6921,7 +6921,7 @@ fn menu_after_draw(app: &mut Client, width: u16, height: u16) -> Option<(Rect, O
     let area = app.modal()?.area(screen);
     let solved = mu_tui::solved(app, width, height);
     let editor = solved
-        .pane_of(&app.input_id())
+        .pane_of(&app.input_block())
         .map(|pane| Rect::new(pane.area.x, pane.area.y, pane.area.width, pane.area.height));
     Some((area, editor))
 }

@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-use super::{BlockId, BlockKind, LayoutError, Step};
+use super::{BlockKind, BlockName, LayoutError, Step};
 use crate::stream::{MAIN, NOTICES, Patterns, StreamName};
 use crate::world_id::WorldPatterns;
 
@@ -111,7 +111,7 @@ impl OutputTable {
     /// Whether the output `id` with this table shows a line of `streams`: one stream matches
     /// `show`, and none matches `omit`.
     #[must_use]
-    pub fn shows(&self, id: &BlockId, streams: &[StreamName]) -> bool {
+    pub fn shows(&self, id: &BlockName, streams: &[StreamName]) -> bool {
         streams.iter().any(|name| self.takes(id, name))
             && !streams.iter().any(|name| self.omit.matches(name))
     }
@@ -121,7 +121,7 @@ impl OutputTable {
     #[must_use]
     pub fn shown_streams<'a>(
         &self,
-        id: &BlockId,
+        id: &BlockName,
         streams: &'a [StreamName],
     ) -> Vec<&'a StreamName> {
         if !self.shows(id, streams) {
@@ -143,7 +143,7 @@ impl OutputTable {
 
     /// Whether the `show` of the output `id`, or its default, matches `name`.
     #[must_use]
-    pub fn takes(&self, id: &BlockId, name: &StreamName) -> bool {
+    pub fn takes(&self, id: &BlockName, name: &StreamName) -> bool {
         match &self.show {
             Some(show) => show.matches(name),
             None => default_streams(id).contains(&name.as_str()),
@@ -175,7 +175,7 @@ impl OutputTable {
 
     /// The lines of this table of the output `id`, as a layout file writes them.
     #[must_use]
-    pub fn text(&self, id: &BlockId) -> Vec<String> {
+    pub fn text(&self, id: &BlockName) -> Vec<String> {
         let mut lines = vec![format!("[outputs.{id}]")];
         if let Some(show) = &self.show {
             lines.push(list_text("show", show));
@@ -194,7 +194,7 @@ impl OutputTable {
 }
 
 /// The streams that an output with the id `id` and no `show` shows.
-pub(super) fn default_streams(id: &BlockId) -> Vec<&str> {
+pub(super) fn default_streams(id: &BlockName) -> Vec<&str> {
     if id.as_str() == MAIN {
         vec![MAIN, NOTICES]
     } else {
@@ -224,14 +224,14 @@ pub(super) fn list(field: &str, texts: &[String]) -> Result<Patterns, LayoutErro
 /// default is not kept, but its id still has a part in [`check_kinds`].
 pub(super) fn read(
     files: &BTreeMap<String, TableFile>,
-) -> Result<(BTreeMap<BlockId, OutputTable>, Vec<BlockId>), LayoutError> {
+) -> Result<(BTreeMap<BlockName, OutputTable>, Vec<BlockName>), LayoutError> {
     if files.len() > TABLES_MAX {
         return Err(too_many(files.len()));
     }
     let mut tables = BTreeMap::new();
     let mut seen = Vec::with_capacity(files.len());
     for (key, file) in files {
-        let id = BlockId::new(key)
+        let id = BlockName::new(key)
             .map_err(|reason| LayoutError::whole(key, format!("outputs: {reason}")))?;
         if seen.contains(&id) {
             return Err(LayoutError::whole(
@@ -283,12 +283,12 @@ pub(super) fn read(
 /// Refuses a table of `ids` that names a block of `steps` that is no `output`.
 pub(super) fn check_kinds<'a>(
     steps: &[Step],
-    mut ids: impl Iterator<Item = &'a BlockId>,
+    mut ids: impl Iterator<Item = &'a BlockName>,
 ) -> Result<(), LayoutError> {
     match ids.find(|id| {
         steps
             .iter()
-            .any(|step| step.id == **id && step.kind != BlockKind::Output)
+            .any(|step| step.name == **id && step.kind != BlockKind::Output)
     }) {
         Some(id) => Err(LayoutError::whole(
             id.as_str(),
@@ -312,7 +312,7 @@ fn too_many(count: usize) -> LayoutError {
 /// already refuses a second one.
 pub(super) fn check(
     steps: &[Step],
-    tables: &BTreeMap<BlockId, OutputTable>,
+    tables: &BTreeMap<BlockName, OutputTable>,
 ) -> Result<(), LayoutError> {
     if tables.len() > TABLES_MAX {
         return Err(too_many(tables.len()));
@@ -331,8 +331,8 @@ pub(super) fn check(
     let notices = [StreamName::notices()];
     let none = OutputTable::default();
     if !outputs().any(|step| {
-        let table = tables.get(&step.id).unwrap_or(&none);
-        table.shows(&step.id, &notices)
+        let table = tables.get(&step.name).unwrap_or(&none);
+        table.shows(&step.name, &notices)
             && table.worlds.as_ref().is_none_or(WorldPatterns::has_every)
     }) {
         return Err(LayoutError::whole(

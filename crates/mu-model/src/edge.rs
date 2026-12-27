@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 
-use mu_config::layout::{BlockId, Layout};
+use mu_config::layout::{BlockName, Layout};
 use mu_config::theme::Color;
 use mu_config::{KeyContext, Label, Segment, TimeDividers};
 
@@ -46,7 +46,7 @@ pub struct PaneKey {
     /// The owner.
     pub owner: Owner,
     /// The id of the block.
-    pub id: BlockId,
+    pub id: BlockName,
     /// The key of the tab, or none for the pane of the output, which is the tab `all`.
     pub tab: Option<TabKey>,
 }
@@ -278,7 +278,7 @@ pub struct Snapshot {
     pub layout_id: LayoutId,
     /// The block of the pane of the current world, or of no world, in the layout on the screen.
     /// A client finds that pane with [`Snapshot::world_pane`].
-    pub world_block: BlockId,
+    pub world_block: BlockName,
     /// The edit of the layout that runs.
     pub edit: Option<EditInfo>,
     /// Each output pane, also a pane that no layout shows now.
@@ -452,7 +452,7 @@ pub struct Seen {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ShownTab {
     /// The output block of the pane.
-    pub block: BlockId,
+    pub block: BlockName,
     /// The tab in front.
     pub tab: TabId,
 }
@@ -464,7 +464,7 @@ pub struct ReturnedFor {
     /// The id of the world.
     pub world: String,
     /// The editors of the layout of the world, in the order of the plan.
-    pub editors: Vec<BlockId>,
+    pub editors: Vec<BlockName>,
 }
 
 /// One world.
@@ -492,7 +492,7 @@ pub struct WorldInfo {
     /// The text that the game reads as a line break inside one command, if the world has one.
     pub line_break: Option<String>,
     /// The editors of the layout of the world, in the order of the plan.
-    pub editors: Vec<BlockId>,
+    pub editors: Vec<BlockName>,
 }
 
 /// The paced send of a world: several texts that go to the server one after the other, with a
@@ -553,9 +553,9 @@ pub struct LayoutInfo {
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Front {
     /// The first block of the stack, which names it.
-    pub stack: BlockId,
+    pub stack: BlockName,
     /// The block that shows.
-    pub shown: BlockId,
+    pub shown: BlockName,
 }
 
 /// An output pane.
@@ -893,7 +893,7 @@ pub enum Command {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TabFront {
     /// The block in front of the pane.
-    pub block: BlockId,
+    pub block: BlockName,
     /// The tab.
     pub tab: TabId,
 }

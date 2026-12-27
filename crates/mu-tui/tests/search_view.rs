@@ -1299,7 +1299,7 @@ fn above_the_editor() {
     let area = box_of(&app, &buffer);
     assert_eq!((area.x, area.y, area.width), (0, 0, 80));
     let solved = mu_tui::solved(&app, 80, 24);
-    let editor = solved.pane_of(&app.input_id()).expect("the editor").area;
+    let editor = solved.pane_of(&app.input_block()).expect("the editor").area;
     assert_eq!(area.bottom() + 1, editor.y);
     assert_eq!(buffer[(0, area.bottom())].symbol(), "─");
     assert_eq!(buffer[(0, 0)].symbol(), "╭");

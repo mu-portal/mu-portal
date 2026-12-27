@@ -2,7 +2,7 @@
 
 use std::fmt;
 
-use crate::layout::{BlockId, ID_MAX, WORDS, id_chars, is_id_byte};
+use crate::layout::{BlockName, NAME_MAX, WORDS, is_name_byte, name_chars};
 
 /// The stream of each line that no rule sends elsewhere. It is also the id of an `output` whose
 /// line has no `as`.
@@ -26,7 +26,7 @@ pub const STREAMS_MAX: usize = 8;
 /// The name of a stream. It follows the rule of a block id, so it is always lower case. An
 /// internal stream is the one exception: its name starts with `__`.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub struct StreamName(BlockId);
+pub struct StreamName(BlockName);
 
 impl StreamName {
     /// Checks `name`, after it turns each upper-case letter to lower case.
@@ -35,31 +35,31 @@ impl StreamName {
     ///
     /// The reason that `name` is no stream name.
     pub fn new(name: &str) -> Result<Self, &'static str> {
-        BlockId::new(name).map(Self)
+        BlockName::new(name).map(Self)
     }
 
     /// The stream [`MAIN`].
     #[must_use]
     pub fn main() -> Self {
-        Self(BlockId::of(crate::layout::BlockKind::Output))
+        Self(BlockName::of(crate::layout::BlockKind::Output))
     }
 
     /// The stream [`NOTICES`].
     #[must_use]
     pub fn notices() -> Self {
-        Self(BlockId::notices())
+        Self(BlockName::notices())
     }
 
     /// The stream [`SENT`].
     #[must_use]
     pub fn sent() -> Self {
-        Self(BlockId::sent())
+        Self(BlockName::sent())
     }
 
     /// The stream [`PLAYER_NAMES`].
     #[must_use]
     pub fn player_names() -> Self {
-        Self(BlockId::player_names())
+        Self(BlockName::player_names())
     }
 
     /// A name as the wire or the journal holds it: a name of [`StreamName::new`], or the name of
@@ -88,8 +88,8 @@ impl StreamName {
     }
 }
 
-impl From<BlockId> for StreamName {
-    fn from(id: BlockId) -> Self {
+impl From<BlockName> for StreamName {
+    fn from(id: BlockName) -> Self {
         Self(id)
     }
 }
@@ -235,15 +235,15 @@ impl Pattern {
         }
         if !glob
             .bytes()
-            .all(|byte| is_id_byte(byte) || byte == b'*' || byte == b'?')
+            .all(|byte| is_name_byte(byte) || byte == b'*' || byte == b'?')
         {
             return Err(concat!(
                 "a pattern holds only *, ? and the characters of a name (",
-                id_chars!(),
+                name_chars!(),
                 ")"
             ));
         }
-        if glob.len() > ID_MAX {
+        if glob.len() > NAME_MAX {
             return Err("a pattern has at most 64 characters");
         }
         if glob.starts_with(|c: char| c.is_ascii_digit()) || WORDS.contains(&glob.as_str()) {

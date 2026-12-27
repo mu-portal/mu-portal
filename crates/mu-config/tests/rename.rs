@@ -1,8 +1,8 @@
 //! The rename of a block: its line, its anchors, its table and what the output shows.
 
 use mu_config::layout::{
-    Area, BLOCKS, BlockId, BlockKind, Change, Changed, Layout, LayoutFile, Leftover, Side, Step,
-    TableFile, leftover_notice, new_block_id, solve,
+    Area, BLOCKS, BlockKind, BlockName, Change, Changed, Layout, LayoutFile, Leftover, Side, Step,
+    TableFile, leftover_notice, new_block_name, solve,
 };
 use proptest::prelude::*;
 use support::id_of;
@@ -215,7 +215,7 @@ fn a_taken_name() {
 
 #[test]
 fn a_word_of_the_sentences() {
-    let reason = BlockId::new("with").expect_err("no id");
+    let reason = BlockName::new("with").expect_err("no id");
     assert!(reason.contains("word"), "{reason}");
 }
 
@@ -252,8 +252,8 @@ fn the_same_name_that_the_player_chose() {
 
 #[test]
 fn the_new_id_of_a_block_counts_from_2() {
-    assert_eq!(new_block_id(BlockKind::Output, 1), "main");
-    assert_eq!(new_block_id(BlockKind::Output, 2), "main-2");
+    assert_eq!(new_block_name(BlockKind::Output, 1), "main");
+    assert_eq!(new_block_name(BlockKind::Output, 2), "main-2");
 }
 
 proptest! {
@@ -286,7 +286,7 @@ proptest! {
         let after = rename(&plan, &old, new.as_str()).layout;
 
         let area = Area { x: 0, y: 0, width: 200, height: 60 };
-        let rows = |_: &BlockId, _: u16| 3;
+        let rows = |_: &BlockName, _: u16| 3;
         let panes = |layout: &Layout, from: &str| -> Vec<(Area, Vec<String>)> {
             solve(layout, area, &rows)
                 .panes
@@ -296,7 +296,7 @@ proptest! {
                         .blocks
                         .iter()
                         .map(|block| {
-                            let id = block.id.as_str();
+                            let id = block.name.as_str();
                             if id == from { new.to_string() } else { id.to_owned() }
                         })
                         .collect();

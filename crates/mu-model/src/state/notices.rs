@@ -4,7 +4,7 @@
 //! line.
 
 use crate::state::renames::swapped;
-use mu_config::layout::BlockId;
+use mu_config::layout::BlockName;
 use std::collections::{HashMap, HashSet, VecDeque};
 
 use crate::edge::{AlertId, Level, Owner, PaneKey};
@@ -172,7 +172,7 @@ impl Notices {
     }
 
     /// Exchanges the ids `old` and `new` in the keys of `owner` that hold a kept notice.
-    pub(crate) fn swap(&mut self, owner: &Owner, old: &BlockId, new: &BlockId) {
+    pub(crate) fn swap(&mut self, owner: &Owner, old: &BlockName, new: &BlockName) {
         for kept in &mut self.kept {
             kept.panes = std::mem::take(&mut kept.panes)
                 .into_iter()

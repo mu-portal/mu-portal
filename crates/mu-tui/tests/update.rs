@@ -1203,7 +1203,7 @@ proptest! {
                     press(&mut model, KeyCode::Left, Modifiers::ALT);
                 }
             }
-            let input = model.input_id();
+            let input = model.input_block();
             prop_assert!(
                 model
                     .layout()
@@ -2992,7 +2992,7 @@ fn a_click_under_the_modal() {
         &[],
     ));
     draw_at(&mut model, 80, 24);
-    let first = model.input_id();
+    let first = model.input_block();
     let (left, _, top, _) = support::rect_of(&model, "scratch");
     open_help(&mut model);
     draw_at(&mut model, 80, 24);
@@ -3004,7 +3004,7 @@ fn a_click_under_the_modal() {
     );
     let open = model.modal().is_some();
     press(&mut model, KeyCode::Escape, Modifiers::NONE);
-    assert_eq!((effects, open, model.input_id()), (vec![], true, first));
+    assert_eq!((effects, open, model.input_block()), (vec![], true, first));
 }
 
 #[test]
@@ -3935,7 +3935,7 @@ fn a_click_into_another_editor_forgets_the_completion() {
             left - 1,
             top - 1,
         );
-        assert_eq!(model.input_id().to_string(), "scratch");
+        assert_eq!(model.input_block().to_string(), "scratch");
         press(&mut model, KeyCode::Tab, Modifiers::NONE);
         (model.input(), block_rows(&mut model, "scratch"))
     };
@@ -3974,7 +3974,7 @@ fn editor_next_forgets_the_completion() {
         }
         assert_eq!(model.input(), "/world-disconnect ");
         editor_next(&mut model);
-        assert_eq!(model.input_id().to_string(), "scratch");
+        assert_eq!(model.input_block().to_string(), "scratch");
         press(&mut model, KeyCode::Char('z'), Modifiers::CONTROL);
         model.input()
     };
@@ -3999,7 +3999,7 @@ fn a_click_into_an_editor_with_the_same_text_forgets_the_completion() {
         let (left, _, top, _) = support::rect_of(&model, "scratch");
         let down = MouseEventKind::Down(MouseButton::Left);
         mouse(&mut model, down, left - 1, top - 1);
-        assert_eq!(model.input_id().to_string(), "scratch");
+        assert_eq!(model.input_block().to_string(), "scratch");
         block_rows(&mut model, "scratch")
     };
     assert_eq!(after_click(true), after_click(false));
@@ -4015,7 +4015,7 @@ fn a_click_into_the_same_editor_keeps_the_completion() {
     let third = format!("/{}", matches.found[2].text);
     press(&mut model, KeyCode::BackTab, Modifiers::SHIFT);
     draw_at(&mut model, 80, 24);
-    let editor = model.input_id().to_string();
+    let editor = model.input_block().to_string();
     let (left, _, top, _) = support::rect_of(&model, &editor);
     mouse(
         &mut model,
@@ -4902,7 +4902,7 @@ proptest::proptest! {
         replay(&mut model, 57..=60);
         proptest::prop_assert_eq!(model.layout().lines(), quiet.layout().lines());
         proptest::prop_assert_eq!(model.input(), quiet.input());
-        proptest::prop_assert_eq!(model.input_id(), quiet.input_id());
+        proptest::prop_assert_eq!(model.input_block(), quiet.input_block());
         // The frame shows the current world and the scroll position.
         proptest::prop_assert_eq!(draw_at(&mut model, 80, 24), draw_at(&mut quiet, 80, 24));
     }
@@ -5132,7 +5132,7 @@ fn a_hidden_output_keeps_its_table() {
 fn table_of(model: &Client, id: &str) -> mu_config::layout::OutputTable {
     model
         .layout()
-        .table(&mu_config::layout::BlockId::new(id).expect("an id"))
+        .table(&mu_config::layout::BlockName::new(id).expect("an id"))
 }
 
 #[test]
@@ -6161,7 +6161,7 @@ fn reversed(buffer: &ratatui::buffer::Buffer) -> String {
 fn anchors(model: &Client) -> Vec<(String, Option<Position>)> {
     model
         .layout()
-        .ids_of(mu_config::layout::BlockKind::Output)
+        .names_of(mu_config::layout::BlockKind::Output)
         .map(|id| {
             let pane = model.pane_of_block(id).and_then(|pane| model.pane(pane));
             (id.to_string(), pane.and_then(mu_tui::PaneState::anchor))
@@ -6266,13 +6266,13 @@ proptest! {
             .expect("a pane");
         prop_assert!(moved.len() <= 1, "{:?}", moved);
         // Each pane is above its newest line or at it, and never at its oldest one.
-        let has_lines = wanted.blocks[0].id.as_str() != "empty";
+        let has_lines = wanted.blocks[0].name.as_str() != "empty";
         let is_back = ["scroll-up", "scroll-page-up", "scroll-top"].contains(&entry);
         if is_back {
             prop_assert_eq!(moved.len() == 1, has_lines, "{:?}", moved);
         }
         for id in &moved {
-            prop_assert!(wanted.blocks.iter().any(|block| block.id.as_str() == id), "{}", id);
+            prop_assert!(wanted.blocks.iter().any(|block| block.name.as_str() == id), "{}", id);
         }
         prop_assert_eq!(reversed(&drawn(&mut model, 80, 24)), titles);
     }

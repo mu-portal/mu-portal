@@ -2,7 +2,7 @@
 
 use super::block::{BlockKind, SizeRule};
 use super::change::{PANE_COLUMNS_MIN, PANE_ROWS_MIN};
-use super::step::{BlockId, Dir, EDITOR_MAX_DEFAULT};
+use super::step::{BlockName, Dir, EDITOR_MAX_DEFAULT};
 use super::tree::{Block, Node, Part, PartSize};
 use super::{Layout, OutputTable};
 use crate::stream::{MAIN, NOTICES};
@@ -91,7 +91,7 @@ pub struct Border {
     /// The cells of the divider between the two parts, which a press hits.
     pub line: Area,
     /// The block whose line carries the size of the part beside the border.
-    pub owner: BlockId,
+    pub owner: BlockName,
     /// The first cell of the part of the owner, in the direction of the split.
     pub owner_start: u16,
     /// The cell after the last cell of the part of the owner.
@@ -130,10 +130,10 @@ pub struct Solved {
 impl Solved {
     /// The pane that holds the block `id`.
     #[must_use]
-    pub fn pane_of(&self, id: &BlockId) -> Option<&Placed> {
+    pub fn pane_of(&self, id: &BlockName) -> Option<&Placed> {
         self.panes
             .iter()
-            .find(|pane| pane.blocks.iter().any(|block| &block.id == id))
+            .find(|pane| pane.blocks.iter().any(|block| &block.name == id))
     }
 
     /// The pane at column `x` and row `y`.
@@ -144,7 +144,7 @@ impl Solved {
 }
 
 struct Solver<'a> {
-    rows_of: &'a dyn Fn(&BlockId, u16) -> u16,
+    rows_of: &'a dyn Fn(&BlockName, u16) -> u16,
     /// Whether the layout holds more than one `output`, so each pane of outputs has a title.
     titles: bool,
     /// The count of rows between two parts of a split of rows.
@@ -210,7 +210,7 @@ impl Solver<'_> {
                             .unwrap_or(EDITOR_MAX_DEFAULT)
                             .min(total / 2)
                             .max(1);
-                        Some((self.rows_of)(&block.id, width).clamp(1, limit))
+                        Some((self.rows_of)(&block.name, width).clamp(1, limit))
                     }
                 }
             }
@@ -327,7 +327,8 @@ impl Solver<'_> {
                 }
                 // An output with a group shows its tabs in the title row, also alone.
                 let grouped = blocks.iter().any(|block| {
-                    block.kind == BlockKind::Output && self.layout.table(&block.id).group.is_some()
+                    block.kind == BlockKind::Output
+                        && self.layout.table(&block.name).group.is_some()
                 });
                 let title = is_text(node) && (blocks.len() > 1 || self.titles || grouped);
                 self.solved.panes.push(Placed {
@@ -342,12 +343,12 @@ impl Solver<'_> {
 
     /// The block that owns the border between the parts `index` and `index + 1`, and whether
     /// its part is the first of the two.
-    fn border_owner(&self, parts: &[Part], index: usize) -> Option<(BlockId, bool)> {
-        let free = |id: &BlockId| {
+    fn border_owner(&self, parts: &[Part], index: usize) -> Option<(BlockName, bool)> {
+        let free = |id: &BlockName| {
             self.layout
                 .steps()
                 .iter()
-                .any(|step| &step.id == id && step.kind.row().size == SizeRule::Free)
+                .any(|step| &step.name == id && step.kind.row().size == SizeRule::Free)
         };
         let (first, second) = (&parts[index], &parts[index + 1]);
         [
@@ -425,7 +426,7 @@ impl Solver<'_> {
 fn solve_with(
     layout: &Layout,
     area: Area,
-    rows_of: &dyn Fn(&BlockId, u16) -> u16,
+    rows_of: &dyn Fn(&BlockName, u16) -> u16,
     row_gap: u16,
     titles: bool,
 ) -> Solved {
@@ -443,7 +444,7 @@ fn solve_with(
 /// The rectangle of each pane of `layout` in `area`. `rows_of` gives the wrapped rows of the
 /// text of an editor at a width.
 #[must_use]
-pub fn solve(layout: &Layout, area: Area, rows_of: &dyn Fn(&BlockId, u16) -> u16) -> Solved {
+pub fn solve(layout: &Layout, area: Area, rows_of: &dyn Fn(&BlockName, u16) -> u16) -> Solved {
     let outputs = layout
         .steps()
         .iter()
@@ -580,7 +581,11 @@ pub fn preview(layout: &Layout, width: u16, height: u16) -> Vec<String> {
         picture[usize::from(cell.y)][usize::from(cell.x)] = cell.mark;
     }
     for pane in &solved.panes {
-        let names: Vec<&str> = pane.blocks.iter().map(|block| block.id.as_str()).collect();
+        let names: Vec<&str> = pane
+            .blocks
+            .iter()
+            .map(|block| block.name.as_str())
+            .collect();
         let text = names.join(" + ");
         let room = usize::from(pane.area.width.saturating_sub(1));
         for (offset, character) in text.chars().take(room).enumerate() {
@@ -603,10 +608,10 @@ pub fn preview(layout: &Layout, width: u16, height: u16) -> Vec<String> {
 /// shows.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Described {
-    /// The id of the block.
-    pub id: BlockId,
-    /// The name of the block in a sentence.
-    pub name: &'static str,
+    /// The name of the block.
+    pub name: BlockName,
+    /// The kind of the block, as the word of a sentence.
+    pub kind: &'static str,
     /// The number of its line, from 1.
     pub line: usize,
     /// The rectangle of its pane. A block with no room has an empty rectangle.
@@ -618,7 +623,7 @@ pub struct Described {
 }
 
 /// What the output `id` with `table` shows, in words.
-fn shown(id: &BlockId, table: &OutputTable) -> String {
+fn shown(id: &BlockName, table: &OutputTable) -> String {
     let patterns: Vec<String> = match &table.show {
         Some(show) => show.to_texts(),
         None if id.as_str() == MAIN => vec![MAIN.to_owned(), NOTICES.to_owned()],
@@ -650,22 +655,24 @@ pub fn describe(layout: &Layout, width: u16, height: u16) -> Vec<Described> {
         .iter()
         .enumerate()
         .map(|(index, step)| {
-            let pane = solved.pane_of(&step.id);
+            let pane = solved.pane_of(&step.name);
             let source = match step.kind {
                 BlockKind::Tabs => "one tab for each world of the server".to_owned(),
                 BlockKind::Editor => {
                     "the text that the player types for the current world".to_owned()
                 }
                 BlockKind::Statusline => "the segments of the current world".to_owned(),
-                BlockKind::Output => shown(&step.id, &layout.table(&step.id)),
+                BlockKind::Output => shown(&step.name, &layout.table(&step.name)),
             };
             Described {
-                id: step.id.clone(),
-                name: step.kind.name(),
+                name: step.name.clone(),
+                kind: step.kind.name(),
                 line: index + 1,
                 area: pane.map_or_else(Area::default, |pane| pane.area),
                 front: pane.is_none_or(|pane| {
-                    pane.blocks.first().is_some_and(|block| block.id == step.id)
+                    pane.blocks
+                        .first()
+                        .is_some_and(|block| block.name == step.name)
                 }),
                 source,
             }

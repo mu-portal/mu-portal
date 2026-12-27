@@ -3,7 +3,7 @@
 
 use std::collections::HashMap;
 
-use mu_config::layout::BlockId;
+use mu_config::layout::BlockName;
 
 use crate::edge::{LayoutId, Owner, PaneId, PaneKey, TabId, TabInfo, TabKey};
 use crate::key::tab_key_of;
@@ -177,7 +177,7 @@ impl Tabs {
     }
 
     /// Exchanges the panes of `owner` with the ids `old` and `new`, with their tabs.
-    pub(crate) fn swap(&mut self, owner: &Owner, old: &BlockId, new: &BlockId) {
+    pub(crate) fn swap(&mut self, owner: &Owner, old: &BlockName, new: &BlockName) {
         let moved: Vec<_> = self
             .panes
             .extract_if(|key, _| key.owner == *owner && swapped(&key.id, old, new).is_some())

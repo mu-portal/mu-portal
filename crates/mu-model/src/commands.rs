@@ -468,7 +468,7 @@ impl State {
             ArgKind::Text => Vec::new(),
             ArgKind::Block => {
                 let steps = self.layout().steps();
-                steps.iter().map(|step| step.id.to_string()).collect()
+                steps.iter().map(|step| step.name.to_string()).collect()
             }
             ArgKind::Layout => self.layouts.names().to_vec(),
         }

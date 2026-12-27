@@ -10,7 +10,7 @@ use std::collections::HashSet;
 use jiff::tz::TimeZone;
 use mu_client::{ClientEvent, ConfigFollow, PresenceState};
 use mu_config::Echo;
-use mu_config::layout::{BlockId, BlockKind, Group, Layout};
+use mu_config::layout::{BlockKind, BlockName, Group, Layout};
 use mu_config::stream::StreamName;
 use mu_proto::GetClientConfigResponse;
 
@@ -479,9 +479,9 @@ impl State {
     }
 
     /// The editors of the layout of `world`, in the order of the plan.
-    fn editors_of(&self, world: &str) -> Vec<BlockId> {
+    fn editors_of(&self, world: &str) -> Vec<BlockName> {
         let layout = self.layouts.of(Some(world));
-        layout.ids_of(BlockKind::Editor).cloned().collect()
+        layout.names_of(BlockKind::Editor).cloned().collect()
     }
 
     /// Takes out the effects, and the next change.
@@ -675,7 +675,7 @@ impl State {
     }
 
     /// The block of the pane of `world`, or of no world, by [`crate::key::world_block`].
-    fn world_block(&self, world: Option<&str>) -> BlockId {
+    fn world_block(&self, world: Option<&str>) -> BlockName {
         world_block(self.layouts.of(world), |blocks| {
             self.layouts.front_of(blocks)
         })

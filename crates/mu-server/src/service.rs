@@ -41,7 +41,7 @@ use crate::store::{
 };
 use mu_config::WorldPatterns;
 use mu_config::layout::{
-    BlockId, Change, Group, Layout, LayoutFile, Leftover, LineRef, Step, TableChange, TableFile,
+    BlockName, Change, Group, Layout, LayoutFile, Leftover, LineRef, Step, TableChange, TableFile,
     describe,
 };
 use mu_config::stream::Patterns;
@@ -412,9 +412,9 @@ fn layout_step(step: LayoutStep) -> proto::LayoutStep {
 }
 
 /// The two ids of a rename of a request.
-fn rename_of(rename: &proto::Rename) -> Result<(BlockId, BlockId), ConnectError> {
+fn rename_of(rename: &proto::Rename) -> Result<(BlockName, BlockName), ConnectError> {
     let id = |text: &str| {
-        BlockId::new(text)
+        BlockName::new(text)
             .map_err(|error| ConnectError::invalid_argument(format!("{}: {error}", shown(text))))
     };
     Ok((id(&rename.from)?, id(&rename.to)?))
@@ -902,7 +902,7 @@ fn change_of(change: Option<EditChange>) -> Result<Change, ConnectError> {
     let named =
         |text: &str, error: &dyn std::fmt::Display| refused(&format!("{}: {error}", shown(text)));
     let line_of = |line: &str| Step::parse(line).map_err(|error| named(line, &error));
-    let id = |text: &str| BlockId::new(text).map_err(|error| named(text, &error));
+    let id = |text: &str| BlockName::new(text).map_err(|error| named(text, &error));
     let line_ref = |text: &str| LineRef::parse(text).map_err(|error| named(text, &error));
     match change {
         None => Err(ConnectError::invalid_argument("the request has no change")),
@@ -1423,8 +1423,8 @@ impl proto::ViewService for PortalApi {
             let blocks = describe(&layout, width, height)
                 .into_iter()
                 .map(|block| proto::DescribedBlock {
-                    id: block.id.to_string(),
-                    name: block.name.to_owned(),
+                    id: block.name.to_string(),
+                    name: block.kind.to_owned(),
                     line: u32::try_from(block.line).unwrap_or(u32::MAX),
                     x: u32::from(block.area.x),
                     y: u32::from(block.area.y),

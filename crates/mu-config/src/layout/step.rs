@@ -6,40 +6,40 @@ use super::block::BlockKind;
 use crate::stream::{NOTICES, PLAYER_NAMES, SENT};
 
 /// Whether `byte` can be in an id after its first letter: a to z, 0 to 9, `-` or `_`.
-pub(crate) fn is_id_byte(byte: u8) -> bool {
+pub(crate) fn is_name_byte(byte: u8) -> bool {
     matches!(byte, b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_')
 }
 
-/// The bytes that [`is_id_byte`] takes, as the text of an error.
-macro_rules! id_chars {
+/// The bytes that [`is_name_byte`] takes, as the text of an error.
+macro_rules! name_chars {
     () => {
         "a to z, 0 to 9, - and _"
     };
 }
-pub(crate) use id_chars;
+pub(crate) use name_chars;
 
-/// The number of [`ID_MAX`], which an error text also holds.
-macro_rules! id_max {
+/// The number of [`NAME_MAX`], which an error text also holds.
+macro_rules! name_max {
     () => {
         64
     };
 }
 
 /// The longest id of a block, in characters.
-pub const ID_MAX: usize = id_max!();
+pub const NAME_MAX: usize = name_max!();
 
 /// The words of a sentence. No id is one of them.
 pub const WORDS: &[&str] = &[
     "as", "above", "below", "left", "right", "of", "at", "top", "bottom", "with", "and", "max",
 ];
 
-/// The id of a block: 1 to [`ID_MAX`] characters from `a` to `z`, `0` to `9`, `-` and `_`. It
+/// The id of a block: 1 to [`NAME_MAX`] characters from `a` to `z`, `0` to `9`, `-` and `_`. It
 /// starts with a letter, and is no word of [`WORDS`]. It is always lower case. The name of the
 /// internal stream of mu is the one exception.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub struct BlockId(String);
+pub struct BlockName(String);
 
-impl BlockId {
+impl BlockName {
     /// Checks `id`, after it turns each upper-case letter to lower case.
     ///
     /// # Errors
@@ -51,11 +51,11 @@ impl BlockId {
         if !bytes.next().is_some_and(|first| first.is_ascii_lowercase()) {
             return Err("a name starts with a letter from a to z");
         }
-        if !bytes.all(is_id_byte) {
-            return Err(concat!("a name holds only ", id_chars!()));
+        if !bytes.all(is_name_byte) {
+            return Err(concat!("a name holds only ", name_chars!()));
         }
-        if id.len() > ID_MAX {
-            return Err(concat!("a name has at most ", id_max!(), " characters"));
+        if id.len() > NAME_MAX {
+            return Err(concat!("a name has at most ", name_max!(), " characters"));
         }
         if WORDS.contains(&id.as_str()) {
             return Err("a name is not a word of the sentences");
@@ -66,7 +66,7 @@ impl BlockId {
     /// The id of a block of `kind` whose line has no `as`.
     #[must_use]
     pub fn of(kind: BlockKind) -> Self {
-        Self(kind.default_id().to_owned())
+        Self(kind.default_name().to_owned())
     }
 
     /// The id [`NOTICES`].
@@ -91,13 +91,13 @@ impl BlockId {
     }
 }
 
-impl AsRef<str> for BlockId {
+impl AsRef<str> for BlockName {
     fn as_ref(&self) -> &str {
         &self.0
     }
 }
 
-impl fmt::Display for BlockId {
+impl fmt::Display for BlockName {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(&self.0)
     }
@@ -206,12 +206,12 @@ pub enum Place {
         /// The side.
         side: Side,
         /// The anchors, one or more.
-        anchors: Vec<BlockId>,
+        anchors: Vec<BlockName>,
     },
     /// Along a whole edge of the screen.
     At(Edge),
     /// In the pane of an anchor, as a stack.
-    With(BlockId),
+    With(BlockName),
 }
 
 /// The size on a line.
@@ -249,8 +249,8 @@ impl fmt::Display for Size {
 pub struct Step {
     /// The block.
     pub kind: BlockKind,
-    /// The id of the block: the default id of its kind, or the word after `as`.
-    pub id: BlockId,
+    /// The name of the block: the default name of its kind, or the word after `as`.
+    pub name: BlockName,
     /// Where the block goes.
     pub place: Place,
     /// The size after the comma.
@@ -260,10 +260,10 @@ pub struct Step {
 impl Step {
     /// The step of a block of `kind` with `id`.
     #[must_use]
-    pub fn new(kind: BlockKind, id: BlockId, place: Place, size: Option<Size>) -> Self {
+    pub fn new(kind: BlockKind, id: BlockName, place: Place, size: Option<Size>) -> Self {
         Self {
             kind,
-            id,
+            name: id,
             place,
             size,
         }
@@ -273,8 +273,8 @@ impl Step {
 impl fmt::Display for Step {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(self.kind.name())?;
-        if self.id.as_str() != self.kind.default_id() {
-            write!(f, " as {}", self.id)?;
+        if self.name.as_str() != self.kind.default_name() {
+            write!(f, " as {}", self.name)?;
         }
         match &self.place {
             Place::First => {}
