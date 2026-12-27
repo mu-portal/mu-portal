@@ -16,6 +16,7 @@ use mu_config::matching::Query;
 use mu_config::stream::{StreamName, Streams};
 use proptest::prelude::*;
 use proptest::test_runner::TestRunner;
+use ulid::Ulid;
 
 use super::{
     Journal, Judged, LineKinds, SearchPage, SearchRequest, SearchStart, Subscription,
@@ -61,6 +62,8 @@ macro_rules! journal_contract {
             the_names_by_their_ids,
             a_rename_keeps_the_id,
             a_rename_takes_the_name_of_a_world_with_no_event,
+            an_event_holds_the_id_of_its_world,
+            a_renamed_event_keeps_the_id_of_its_world,
             a_search_gives_what_the_match_rule_gives,
             a_search_stops_at_its_step,
             a_search_changes_no_event,
@@ -403,6 +406,83 @@ pub fn a_rename_takes_the_name_of_a_world_with_no_event(make: Make<'_>) {
     assert_ne!(journal.world_id(&bryn).unwrap(), removed);
     assert_eq!(texts_of(&*journal, "beta/bryn"), [pair("beta/bryn", "a1")]);
     assert_eq!(texts_of(&*journal, "alpha/aria"), []);
+}
+
+/// The id of the world that each event of `events` holds.
+fn world_ids(events: &[Event]) -> Vec<Option<Ulid>> {
+    events.iter().map(|event| event.world_id).collect()
+}
+
+/// Every event of `subscription` that is ready now.
+fn ready_events(subscription: &mut Subscription) -> Vec<Event> {
+    std::iter::from_fn(|| subscription.try_next())
+        .map(|item| item.expect("no error"))
+        .collect()
+}
+
+/// An event holds the id of its world: the event that an append gives, the live event, and the
+/// same event from each read, from the backlog of a subscription and from a search.
+pub fn an_event_holds_the_id_of_its_world(make: Make<'_>) {
+    let journal = make();
+    let bryn: WorldName = "beta/bryn".parse().unwrap();
+    // The first world gets its id at a question, and the second one at its first event.
+    let aria_id = journal.world_id(&alpha()).unwrap();
+    let mut live = Subscription::open(&journal, Seq(1)).unwrap();
+    let appended = [
+        journal
+            .append(&new_event("alpha/aria", "a dragon"))
+            .unwrap(),
+        journal
+            .append(&new_event("beta/bryn", "two dragons"))
+            .unwrap(),
+    ];
+    let bryn_id = journal.world_id(&bryn).unwrap();
+    assert_ne!(aria_id, bryn_id);
+    let ids = [Some(aria_id), Some(bryn_id)];
+    assert_eq!(world_ids(&appended), ids);
+    assert_eq!(world_ids(&ready_events(&mut live)), ids);
+    assert_eq!(world_ids(&journal.read(Seq(1), 10).unwrap().events), ids);
+    assert_eq!(
+        world_ids(&journal.read_world(&bryn, Seq(1), 10).unwrap()),
+        [Some(bryn_id)]
+    );
+    let mut backlog = Subscription::open(&journal, Seq(1)).unwrap();
+    assert_eq!(world_ids(&ready_events(&mut backlog)), ids);
+    // A journal file reads its index for a word of 3 characters, and each row for a shorter one.
+    // A search gives the newest line first.
+    for query in ["dragon", "dr"] {
+        let found = journal.search(&search_for(None, query)).unwrap().events;
+        assert_eq!(world_ids(&found), [Some(bryn_id), Some(aria_id)], "{query}");
+        let found = journal.search(&search_for(Some("beta/bryn"), query));
+        assert_eq!(
+            world_ids(&found.unwrap().events),
+            [Some(bryn_id)],
+            "{query}"
+        );
+    }
+}
+
+/// A rename gives each event of the world the new name and keeps the id that the event holds. An
+/// event that the journal records for the old name after the rename holds another id.
+pub fn a_renamed_event_keeps_the_id_of_its_world(make: Make<'_>) {
+    let journal = make();
+    let gil: WorldName = "gamma/gil".parse().unwrap();
+    let id = journal.world_id(&alpha()).unwrap();
+    let recorded = journal.append(&new_event("alpha/aria", "a1")).unwrap();
+    assert_eq!(recorded.world_id, Some(id));
+    rename(&*journal, "alpha/aria", "gamma/gil").unwrap();
+    let renamed = Event {
+        world: gil.clone(),
+        ..recorded
+    };
+    assert_eq!(
+        journal.read_world(&gil, Seq(1), 10).unwrap(),
+        std::slice::from_ref(&renamed)
+    );
+    let again = journal.append(&new_event("alpha/aria", "a2")).unwrap();
+    assert_eq!(again.world_id, Some(journal.world_id(&alpha()).unwrap()));
+    assert_ne!(again.world_id, Some(id));
+    assert_eq!(journal.read(Seq(1), 10).unwrap().events, [renamed, again]);
 }
 
 /// A read past the last number gives no event.

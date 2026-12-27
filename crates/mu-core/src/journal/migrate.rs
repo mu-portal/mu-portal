@@ -21,7 +21,7 @@ use ulid::Ulid;
 use super::file::{
     self, APPLICATION_ID, COLUMNS, FORMAT, Hash, OpenError, Origin, TABLES, beside, genesis,
     hash_of, is_empty_prompt, leftover, link, link_v1, open_flags, plain_file, pragma, private,
-    remove, remove_new, sql_seq, sync_dir, ulid_of,
+    remove, remove_new, sql_seq, sync_dir,
 };
 use crate::event::{Event, Seq};
 use crate::lock::FileLock;
@@ -512,8 +512,10 @@ pub(super) fn remove_events(
         let mut rows = select.query(params![sql_seq(read), limit])?;
         while let Some(row) = rows.next()? {
             let (event, origin, _) = file::stored_of(row)?.map_err(bad)?;
-            let key: Vec<u8> = row.get(12)?;
-            events.push((event, origin, ulid_of(&key).map_err(bad)?));
+            let key = event
+                .world_id
+                .ok_or_else(|| bad(format!("event {} has no key of its world", event.seq)))?;
+            events.push((event, origin, key));
         }
         drop(rows);
         let Some((end, ..)) = events.last() else {
@@ -650,6 +652,20 @@ mod tests {
         events: Vec<Event>,
     }
 
+    /// The events `events` of a file of the format 1, each with the id that its world has in
+    /// `journal` after the move of the file.
+    fn with_ids(journal: &FileJournal, events: &[Event]) -> Vec<Event> {
+        let worlds = journal.worlds().unwrap();
+        let id_of = |world: &WorldName| worlds.iter().find(|(_, name)| *name == world);
+        events
+            .iter()
+            .map(|event| Event {
+                world_id: id_of(&event.world).map(|(id, _)| *id),
+                ..event.clone()
+            })
+            .collect()
+    }
+
     /// A journal file of the format 1 with one event for each world and text of `events`,
     /// after the anchor `anchor_seq`. The file comes from the first migration alone and from
     /// the hash of the format 1. The events from the index `in_wal` on stay in the `-wal` file.
@@ -714,6 +730,7 @@ mod tests {
                 seq,
                 id: Ulid::generate(),
                 world: new.world,
+                world_id: None,
                 kind: *kind,
                 source: Source::Game,
                 text: new.text,
@@ -816,7 +833,10 @@ mod tests {
         );
         let journal = FileJournal::open(&old.path).unwrap();
         assert_eq!(journal.journal_id(), old.id);
-        assert_eq!(journal.read(Seq(1), 100).unwrap().events, old.events);
+        assert_eq!(
+            journal.read(Seq(1), 100).unwrap().events,
+            with_ids(&journal, &old.events)
+        );
         let alpha = journal
             .read_world(&"alpha/aria".parse().unwrap(), Seq(1), 100)
             .unwrap();
@@ -841,7 +861,10 @@ mod tests {
         let journal = FileJournal::open(&old.path).unwrap();
         let head = journal.head().unwrap();
         assert_eq!((head.anchor_seq, head.anchor_hash), (Seq(3), [7; 64]));
-        assert_eq!(journal.read(Seq(1), 100).unwrap().events, old.events);
+        assert_eq!(
+            journal.read(Seq(1), 100).unwrap().events,
+            with_ids(&journal, &old.events)
+        );
         assert_eq!((head.last_seq, journal.last()), (Seq(8), Seq(8)));
     }
 
@@ -851,7 +874,10 @@ mod tests {
         let wal = beside(&old.path, "-wal");
         assert!(fs::metadata(&wal).unwrap().len() > 0);
         let journal = FileJournal::open(&old.path).unwrap();
-        assert_eq!(journal.read(Seq(1), 100).unwrap().events, old.events);
+        assert_eq!(
+            journal.read(Seq(1), 100).unwrap().events,
+            with_ids(&journal, &old.events)
+        );
         drop(journal);
         let copy = Connection::open(format_copy::copy_path(&old.path, 1)).unwrap();
         let kept: i64 = copy
@@ -1109,7 +1135,7 @@ mod tests {
         last.seq = Seq(2);
         assert_eq!(
             journal.read(Seq(1), 10).unwrap().events,
-            [old.events[0].clone(), last]
+            with_ids(&journal, &[old.events[0].clone(), last])
         );
         assert_ne!(journal.journal_id(), old.id);
     }

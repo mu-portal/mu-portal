@@ -134,19 +134,14 @@ fn quote_values(quote: &Quote) -> proto::QuoteValues {
 }
 
 /// The schema message of an event with the names of players and the other persons of a page that
-/// `found` holds, the URLs of its pictures, and `id`, the id of its world.
+/// `found` holds, the URLs of its pictures, and the id of its world that the event holds.
 #[must_use]
-pub fn event(
-    event: &Event,
-    id: Option<Ulid>,
-    found: &Found,
-    image_urls: Vec<String>,
-) -> proto::Event {
+pub fn event(event: &Event, found: &Found, image_urls: Vec<String>) -> proto::Event {
     let time_ms = time_ms(event.time);
     proto::Event {
         seq: event.seq.0,
         world: event.world.to_string(),
-        world_id: world_id(id),
+        world_id: world_id(event.world_id),
         kind: kind(event.kind).into(),
         source: source(event.source).into(),
         text: event.text.clone(),

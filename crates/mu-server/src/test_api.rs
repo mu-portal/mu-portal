@@ -81,13 +81,23 @@ impl Parts {
     /// An API for a world with the mode `images`, and a journal that keeps the last `limit`
     /// events.
     pub(crate) fn new(images: ImagesMode, limit: usize) -> Self {
+        Self::over(images, limit, |journal| journal)
+    }
+
+    /// As [`Parts::new`], with an API that reads and writes through the journal that `wrap`
+    /// makes of the journal of the parts.
+    pub(crate) fn over(
+        images: ImagesMode,
+        limit: usize,
+        wrap: impl FnOnce(Arc<MemoryJournal>) -> Arc<dyn Journal>,
+    ) -> Self {
         let journal = Arc::new(MemoryJournal::with_limit(16, limit).unwrap());
         let world = ResolvedWorld {
             images,
             ..ResolvedWorld::with_default_login(aria(), "env:UNUSED".parse().unwrap())
         };
         let portal = Portal::start(
-            Arc::clone(&journal) as Arc<dyn Journal>,
+            wrap(Arc::clone(&journal)),
             vec![WorldSetup::without_transport(world)],
             Vec::new(),
         );

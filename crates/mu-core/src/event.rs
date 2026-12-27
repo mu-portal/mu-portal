@@ -189,6 +189,10 @@ pub struct Event {
     pub id: Ulid,
     /// The world of the event.
     pub world: WorldName,
+    /// The id of the world of the event. Each event that a journal gives has one. Only an event
+    /// that no journal of this format stored yet has none: an event of a backup of the version 1,
+    /// or of a journal file of the format 1.
+    pub world_id: Option<Ulid>,
     /// What the event records.
     pub kind: EventKind,
     /// Who the event comes from.

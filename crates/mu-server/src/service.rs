@@ -249,20 +249,19 @@ fn hello(instance_id: &str, journal_id: Ulid, first: Seq, last: Seq) -> proto::S
 
 fn event_message(
     event: &mu_core::Event,
-    id: Option<Ulid>,
     found: &Found,
     image_urls: Vec<String>,
 ) -> proto::SubscribeResponse {
     proto::SubscribeResponse {
         message: Some(Message::Event(Box::new(convert::event(
-            event, id, found, image_urls,
+            event, found, image_urls,
         )))),
         ..Default::default()
     }
 }
 
-/// The stream of one subscriber: the `Hello`, then each event of the journal of `ids`, with the id
-/// that `ids` holds for its world. A lag or a gap ends it with
+/// The stream of one subscriber: the `Hello` of `journal`, then each event of `subscription`, with
+/// the id of its world that the event holds. A lag or a gap ends it with
 /// `resource_exhausted`, a journal failure ends it with `unavailable`, and `stopping` ends it with
 /// no error. For each event, it records the
 /// gap to the last event of the journal in `mu.subscriber.lag`, and it counts each lag in
@@ -271,13 +270,12 @@ fn event_message(
 /// no names of players. `image_urls` gives the URLs of the pictures of an event.
 pub fn event_stream(
     subscription: Subscription,
-    ids: Arc<WorldIds>,
+    journal: Arc<dyn Journal>,
     instance_id: &str,
     stopping: watch::Receiver<bool>,
     names: impl Fn(&WorldName) -> Option<Arc<NameSettings>> + Send + 'static,
     image_urls: impl Fn(&mu_core::Event) -> Vec<String> + Send + 'static,
 ) -> ServiceStream<proto::SubscribeResponse> {
-    let journal = Arc::clone(ids.journal());
     let mut finder = NameFinder::default();
     let head = futures::stream::once(ready(Ok(hello(
         instance_id,
@@ -300,8 +298,7 @@ pub fn event_stream(
             for error in &found.errors {
                 tracing::warn!("{}: {error}", event.world);
             }
-            let id = ids.held(&event.world);
-            Ok(event_message(&event, id, &found, image_urls(&event)))
+            Ok(event_message(&event, &found, image_urls(&event)))
         }
         Err(StreamError::Lagged(n)) => {
             tracing::event!(
@@ -1183,7 +1180,7 @@ impl proto::ViewService for PortalApi {
                     let images = Arc::clone(&self.images);
                     Response::stream_ok(event_stream(
                         subscription,
-                        Arc::clone(self.portal.ids()),
+                        Arc::clone(self.portal.journal()),
                         &self.instance_id,
                         self.stopping.clone(),
                         {
@@ -1348,12 +1345,7 @@ impl proto::ViewService for PortalApi {
                         Some(ImagesMode::Fetch) => self.images.of_event(event),
                         Some(ImagesMode::Off) | None => Vec::new(),
                     };
-                    convert::event(
-                        event,
-                        self.portal.ids().held(&event.world),
-                        &found,
-                        image_urls,
-                    )
+                    convert::event(event, &found, image_urls)
                 })
                 .collect();
             Response::ok(proto::SearchLinesResponse {
@@ -2145,7 +2137,7 @@ mod tests {
             stop,
             event_stream(
                 subscription,
-                Arc::new(WorldIds::new(journal.clone())),
+                journal.clone(),
                 "id",
                 stopping,
                 |_| None,
@@ -2181,13 +2173,42 @@ mod tests {
         }
     }
 
+    /// The name and the id of the world of the event of `item`.
+    fn world_of(item: &Result<proto::SubscribeResponse, ConnectError>) -> (&str, &str) {
+        match &item.as_ref().unwrap().message {
+            Some(Message::Event(event)) => (&event.world, &event.world_id),
+            other => panic!("not an event: {other:?}"),
+        }
+    }
+
+    #[tokio::test]
+    async fn an_event_from_before_a_rename_goes_out_with_the_id_of_its_world() {
+        let journal = Arc::new(MemoryJournal::new(4).unwrap());
+        append(&journal, "line 1");
+        let id = journal.world_id(&aria()).unwrap().to_string();
+        // The subscription holds the first event when its world gets another name.
+        let (_stop, mut stream) = stream_of(open(&journal), &journal);
+        journal
+            .rename_world(&aria(), &"gamma/gil".parse().unwrap())
+            .unwrap();
+        // A new world takes the old name.
+        append(&journal, "line 2");
+        let new = journal.world_id(&aria()).unwrap().to_string();
+        assert_ne!(new, id);
+        stream.next().await.unwrap().unwrap();
+        let first = stream.next().await.unwrap();
+        assert_eq!(world_of(&first), ("alpha/aria", id.as_str()));
+        let second = stream.next().await.unwrap();
+        assert_eq!(world_of(&second), ("alpha/aria", new.as_str()));
+    }
+
     #[tokio::test]
     async fn lagged_stream_ends_with_resource_exhausted() {
         let journal = Arc::new(MemoryJournal::new(4).unwrap());
         let (_stop, stopping) = watch::channel(false);
         let mut slow = event_stream(
             open(&journal),
-            Arc::new(WorldIds::new(journal.clone())),
+            journal.clone(),
             "id",
             stopping.clone(),
             |_| None,
@@ -2195,7 +2216,7 @@ mod tests {
         );
         let mut fast = event_stream(
             open(&journal),
-            Arc::new(WorldIds::new(journal.clone())),
+            journal.clone(),
             "id",
             stopping,
             |_| None,
@@ -2224,7 +2245,7 @@ mod tests {
         let (stop, stopping) = watch::channel(false);
         let mut stream = event_stream(
             open(&journal),
-            Arc::new(WorldIds::new(journal.clone())),
+            journal.clone(),
             "id",
             stopping,
             |_| None,
@@ -2243,7 +2264,7 @@ mod tests {
         let (stop, stopping) = watch::channel(false);
         let mut stream = event_stream(
             open(&journal),
-            Arc::new(WorldIds::new(journal.clone())),
+            journal.clone(),
             "id",
             stopping,
             |_| None,
@@ -2393,7 +2414,7 @@ mod tests {
         let (_stop, stopping) = watch::channel(false);
         let mut stream = event_stream(
             subscription,
-            Arc::new(WorldIds::new(journal)),
+            journal,
             "id",
             stopping,
             |_| None,
@@ -2410,6 +2431,108 @@ mod tests {
                 .unwrap_or("")
                 .contains("the disk is full")
         );
+    }
+
+    /// A journal that gives the world `old` the name `new` after it read the page of a search, as
+    /// a rename does between the read of a search and its reply.
+    struct RenamedAfterSearch {
+        journal: Arc<MemoryJournal>,
+        old: WorldName,
+        new: WorldName,
+    }
+
+    impl Journal for RenamedAfterSearch {
+        fn append(&self, event: &NewEvent) -> Result<mu_core::Event, mu_core::JournalError> {
+            self.journal.append(event)
+        }
+
+        fn read(&self, from: Seq, limit: usize) -> Result<mu_core::Page, mu_core::JournalError> {
+            self.journal.read(from, limit)
+        }
+
+        fn read_world(
+            &self,
+            world: &WorldName,
+            from: Seq,
+            limit: usize,
+        ) -> Result<Vec<mu_core::Event>, mu_core::JournalError> {
+            self.journal.read_world(world, from, limit)
+        }
+
+        fn search(
+            &self,
+            request: &mu_core::SearchRequest,
+        ) -> Result<mu_core::SearchPage, mu_core::JournalError> {
+            let page = self.journal.search(request)?;
+            self.journal.rename_world(&self.old, &self.new)?;
+            Ok(page)
+        }
+
+        fn rename_world(
+            &self,
+            old: &WorldName,
+            new: &WorldName,
+        ) -> Result<(), mu_core::JournalError> {
+            self.journal.rename_world(old, new)
+        }
+
+        fn world_id(&self, world: &WorldName) -> Result<mu_core::Ulid, mu_core::JournalError> {
+            self.journal.world_id(world)
+        }
+
+        fn worlds(
+            &self,
+        ) -> Result<std::collections::BTreeMap<mu_core::Ulid, WorldName>, mu_core::JournalError>
+        {
+            self.journal.worlds()
+        }
+
+        fn open(&self, from: Seq, limit: usize) -> Result<mu_core::Opened, mu_core::JournalError> {
+            self.journal.open(from, limit)
+        }
+
+        fn last(&self) -> Seq {
+            self.journal.last()
+        }
+
+        fn journal_id(&self) -> mu_core::Ulid {
+            self.journal.journal_id()
+        }
+    }
+
+    #[tokio::test]
+    async fn a_found_line_goes_out_with_the_id_of_its_event() {
+        // The server lists only `alpha/aria`, so it holds no id for the name of this world.
+        let bryn: WorldName = "beta/bryn".parse().unwrap();
+        let gil: WorldName = "gamma/gil".parse().unwrap();
+        let (old, new) = (bryn.clone(), gil.clone());
+        let parts = Parts::over(ImagesMode::Off, 16, |journal| {
+            Arc::new(RenamedAfterSearch { journal, old, new })
+        });
+        let api = TestApi::serve(parts, Images::new(None), Some(Scope::Owner));
+        api.record(&NewEvent {
+            world: bryn.clone(),
+            ..line("a dragon")
+        });
+        let id = api.journal.world_id(&bryn).unwrap();
+        let request = proto::SearchLinesRequest {
+            query: "dragon".to_owned(),
+            ..Default::default()
+        };
+        let reply = api
+            .client(proto::ViewServiceClient::new)
+            .search_lines(request)
+            .await
+            .unwrap()
+            .into_owned();
+        // The journal read the line under the old name, and the name moved before the reply.
+        assert_eq!(api.journal.worlds().unwrap().get(&id), Some(&gil));
+        let found: Vec<_> = reply
+            .events
+            .iter()
+            .map(|event| (event.world.as_str(), event.world_id.as_str()))
+            .collect();
+        assert_eq!(found, [("beta/bryn", id.to_string().as_str())]);
     }
 
     /// The one line of `logs` for the end of the span of `call`.

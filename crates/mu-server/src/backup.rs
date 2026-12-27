@@ -106,6 +106,12 @@ fn event_of(event: &proto::StoredEvent) -> Result<StoredEvent, String> {
         .iter()
         .map(|name| StreamName::stored(name).map_err(|error| format!("streams: {error}")))
         .collect::<Result<Vec<_>, _>>()?;
+    let world_id = match event.world_id.as_slice() {
+        [] => None,
+        bytes => Some(Ulid::from_bytes(bytes.try_into().map_err(|_| {
+            format!("world_id has {} bytes, and an id has 16", bytes.len())
+        })?)),
+    };
     Ok(StoredEvent {
         event: Event {
             seq: Seq(event.seq),
@@ -114,6 +120,7 @@ fn event_of(event: &proto::StoredEvent) -> Result<StoredEvent, String> {
                 .world
                 .parse()
                 .map_err(|error| format!("world: {error}"))?,
+            world_id,
             kind: EventKind::from_name(&event.kind)
                 .ok_or_else(|| format!("kind: no kind {:?}", event.kind))?,
             source: Source::from_name(&event.source)
@@ -127,12 +134,7 @@ fn event_of(event: &proto::StoredEvent) -> Result<StoredEvent, String> {
         origin_journal: ulid("origin_journal", &event.origin_journal)?,
         origin_seq: Seq(event.origin_seq),
         hash: hash("hash", &event.hash)?,
-        world_id: match event.world_id.as_slice() {
-            [] => None,
-            bytes => Some(Ulid::from_bytes(bytes.try_into().map_err(|_| {
-                format!("world_id has {} bytes, and an id has 16", bytes.len())
-            })?)),
-        },
+        world_id,
     })
 }
 

@@ -690,7 +690,7 @@ impl Journal for MemoryJournal {
             Ok(id) => id,
             Err(overflow) => overflow.commit_overflow_increment(),
         };
-        inner
+        let world_id = *inner
             .worlds
             .entry(event.world.clone())
             .or_insert_with(Ulid::generate);
@@ -698,6 +698,7 @@ impl Journal for MemoryJournal {
             seq: inner.last().next(),
             id,
             world: event.world.clone(),
+            world_id: Some(world_id),
             kind: event.kind,
             source: event.source,
             text: event.text.clone(),

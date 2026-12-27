@@ -261,7 +261,7 @@ async fn stream_of(
     let subscription = Subscription::open(&journal, Seq(1)).unwrap();
     let mut stream = mu_server::service::event_stream(
         subscription,
-        Arc::new(mu_core::WorldIds::new(journal)),
+        journal,
         "id",
         stopping,
         |_| None,
