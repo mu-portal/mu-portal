@@ -891,7 +891,7 @@ fn encode(row: &rusqlite::Row<'_>) -> Vec<u8> {
     out.extend(blob("id"));
     out.extend(blob("origin_journal"));
     out.extend(be(integer("origin_seq")));
-    // The 16 bytes of the key of the world, with no length before them.
+    // The 16 bytes of the id of the world, with no length before them.
     out.extend(blob("world_key"));
     for name in ["kind", "source", "text"] {
         out.extend(with_length(text(name).as_bytes()));
@@ -937,10 +937,11 @@ async fn a_test_recomputes_the_chain() {
     assert_eq!(checked_chain(&path), RECORDED);
 }
 
-// Each world of the file has a world key
+// Each world of the journal has an id
 
-/// The key and the name of each world in the journal file at `path`, in the order of the names.
-fn world_keys(path: &Path) -> Vec<(Vec<u8>, String)> {
+/// The id and the name of each world in the journal file at `path`, in the order of the names.
+/// The column `key` holds the id.
+fn world_ids(path: &Path) -> Vec<(Vec<u8>, String)> {
     let conn = Connection::open(path).unwrap();
     let mut statement = conn
         .prepare("SELECT key, name FROM worlds ORDER BY name")
@@ -975,7 +976,7 @@ async fn a_loaded_world_with_no_event() {
     let id = listed_id(&server).await;
     stop(server).await;
 
-    let keys = world_keys(&path);
+    let keys = world_ids(&path);
     let [(key, name)] = keys.as_slice() else {
         panic!("not one world: {keys:?}");
     };
@@ -994,7 +995,7 @@ async fn a_loaded_world_with_no_event() {
     assert_eq!((events, format), (0, 4));
 }
 
-/// The key of the world of the event `seq` in the journal file at `path`.
+/// The id of the world of the event `seq` in the journal file at `path`.
 fn key_of_event(path: &Path, seq: i64) -> Vec<u8> {
     Connection::open(path)
         .unwrap()
@@ -1022,7 +1023,7 @@ async fn the_keys_of_two_worlds() {
     }
     let seen = session.seen().to_vec();
     stop(session.server).await;
-    let keys = world_keys(&path);
+    let keys = world_ids(&path);
     let names: Vec<&str> = keys.iter().map(|(_, name)| name.as_str()).collect();
     assert_eq!(names, ["alpha/aria", "beta/bryn"]);
     assert_eq!((keys[0].0.len(), keys[1].0.len()), (16, 16));
@@ -1055,7 +1056,7 @@ async fn a_key_outlives_a_restart() {
         key_of_event(&path, i64::try_from(again.seq).unwrap()),
         key_of_event(&path, 1)
     );
-    assert_eq!(world_keys(&path).len(), 1);
+    assert_eq!(world_ids(&path).len(), 1);
 }
 
 #[tokio::test]
@@ -1216,7 +1217,7 @@ fn fixture(dir: &TempDir, name: &str) -> PathBuf {
 async fn a_journal_file_of_an_older_build() {
     let dir = shared_dir();
     let path = fixture(&dir, "journal-format-4.db");
-    let keys = world_keys(&path);
+    let keys = world_ids(&path);
     let [(key, name)] = keys.as_slice() else {
         panic!("not one world: {keys:?}");
     };
@@ -1233,7 +1234,7 @@ async fn a_journal_file_of_an_older_build() {
         })
         .await;
     stop(session.server).await;
-    assert_eq!(world_keys(&path), keys);
+    assert_eq!(world_ids(&path), keys);
     assert!(checked_chain(&path) > old_events);
 }
 
