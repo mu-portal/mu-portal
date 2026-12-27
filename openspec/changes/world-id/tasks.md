@@ -47,7 +47,7 @@ Each trial and each test uses a temporary home. No task reads or writes a file u
 
 ## 9. The change note
 
-- [ ] 9.1 Add one change note of the kind "Changed" with `changie new`, as D15 says. Make sure that the note names the two keys that break and the new flag. Verify with `mise run lint:changes`. Verify by a read of `.changes/unreleased/`: a reader of the new note learns that `mu.world.id` of a script holds the id of the world and held the name before, that the telemetry field `mu.world` is now `mu.world.name` with `mu.world.id` beside it, that `mu world list --json` prints the id, and that the server keeps a copy of the old presence file as `<journal>.presence.format-1`. Covers: none
+- [x] 9.1 Add one change note of the kind "Changed" with `changie new`, as D15 says. Make sure that the note names the two keys that break and the new flag. Verify with `mise run lint:changes`. Verify by a read of `.changes/unreleased/`: a reader of the new note learns that `mu.world.id` of a script holds the id of the world and held the name before, that the telemetry field `mu.world` is now `mu.world.name` with `mu.world.id` beside it, that `mu world list --json` prints the id, and that the server keeps a copy of the old presence file as `<journal>.presence.format-1`. Covers: none
 
 ## 10. The whole change
 
