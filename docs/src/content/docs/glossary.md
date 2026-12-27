@@ -86,7 +86,7 @@ A world type is the kind of server software of a [game](#game), such as `tinymux
 
 ## name
 
-A name is a word that a person chose for a thing, and the person can change it. A [game](#game), a [character](#character), a [world](#world), a [block](#block), a [stream](#stream), a [layout](#layout), a [line rule](#line-rule), a script and a [device](#device) each have a name. Each command takes a name, and the screen shows a name. A rename, such as `mu world rename` or `block-rename`, changes the name, and the thing stays the same thing.
+A name is a word that a person chose for a thing, and the person can change it. A [game](#game), a [character](#character), a [world](#world), a [block](#block), a [stream](#stream), a [layout](#layout), a [line rule](#line-rule), a script and a [device](#device) each have a name. A command that acts on one of these things takes its name, and the screen shows the name. A rename, such as `mu world rename` or `block-rename`, changes the name, and the thing stays the same thing.
 
 - Not: an [id](#id), which `mu` gave and which never changes.
 - Do not say: "id" for a name.
