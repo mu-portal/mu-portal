@@ -64,6 +64,11 @@ pub(crate) fn no_persons() -> String {
     "the tab in front names no person, so /tab-send sent nothing".to_owned()
 }
 
+/// The warning of `/tab-send` for a tab of the world `world`, which does not show.
+pub(crate) fn tab_world_gone(world: &str) -> String {
+    format!("{}, so /tab-send sent nothing", unknown_world(world))
+}
+
 /// The warning of `/tab-send` for the world `world` with no page form.
 pub(crate) fn no_page_form(world: &str) -> String {
     format!("{world} has no page form in names.reply, so /tab-send sent nothing")

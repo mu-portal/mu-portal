@@ -269,6 +269,7 @@ A pane keeps at most 32 tabs beside `all`. A line whose key gets no tab past tha
 - It has no text.
 - No pane on the screen has an output with `group = "player"` in front, or two such panes are on the screen.
 - The tab `all` is in front.
+- The world of the tab is no longer in the list of the worlds.
 - The world of the tab has no page form, because its `names.reply` is empty.
 - The tab on the screen changed before the command arrived.
 

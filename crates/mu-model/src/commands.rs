@@ -297,17 +297,17 @@ pub fn arity(
 enum Needs {
     /// The command runs with each layout.
     Nothing,
-    /// The command runs only on the layout that the client showed. If it does not run, it says
-    /// nothing.
+    /// The command runs only on the layout and with the current world that the client showed. If
+    /// it does not run, it says nothing.
     Layout,
-    /// The command runs only on the layout that the client showed. If it does not run, a warning
-    /// says so.
+    /// The command runs only on the layout and with the current world that the client showed. If
+    /// it does not run, a warning says so.
     LayoutOrWarning,
-    /// The command runs only on the layout and the tabs that the client showed. If it does not
-    /// run, it says nothing.
+    /// The command runs only on the layout that the client showed, with the same tabs in front.
+    /// The current world can be another one. If the command does not run, it says nothing.
     Tab,
-    /// The command runs only on the layout and the tabs that the client showed. If it does not
-    /// run, a warning says so.
+    /// The command runs only on the layout that the client showed, with the same tabs in front.
+    /// The current world can be another one. If the command does not run, a warning says so.
     TabOrWarning,
 }
 
@@ -481,8 +481,8 @@ impl State {
         }
     }
 
-    /// Whether the layout that `command` needs is still on the screen: the focus and the id of the
-    /// layout are the ones of `seen`. If not, a warning can say so.
+    /// Whether what `command` needs, as [`Needs`] says, is still on the screen as `seen` holds it.
+    /// If not, a warning can say so.
     fn has_its_layout(&mut self, seen: &Seen, command: &Command) -> bool {
         let needs = Needs::of(command);
         if needs == Needs::Nothing {
@@ -491,10 +491,15 @@ impl State {
         // The check stamps no new id, because a new id drops the tabs, and a refused command
         // changes nothing.
         let focused = self.focused();
-        let layout = focused == seen.focus.as_deref() && self.layouts.has_id(focused, seen.layout);
-        let tabs = !matches!(needs, Needs::Tab | Needs::TabOrWarning)
-            || (layout && self.has_its_tabs(seen, command));
-        if layout && tabs {
+        let holds = self.layouts.has_id(focused, seen.layout)
+            && match needs {
+                // The id of a tab names one tab of one pane. So a shown tab that is still in front
+                // is what the client showed, also with another current world. With no tab before
+                // and now, there is no tab to act on.
+                Needs::Tab | Needs::TabOrWarning => self.has_its_tabs(seen, command),
+                _ => focused == seen.focus.as_deref(),
+            };
+        if holds {
             return true;
         }
         match needs {
