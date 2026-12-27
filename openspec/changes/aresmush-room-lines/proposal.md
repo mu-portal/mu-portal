@@ -12,6 +12,7 @@ On AresMUSH, the OOC talk of a room has the form `<OOC> Name says, "…"`. The r
 ## Choices that the owner notices
 
 - A game can have a channel named `OOC`. Its lines have the same form as the OOC talk of a room, so the room wins. A person with such a channel writes a rule. The same holds for a channel named `FS3` or `FS3Combat`.
+- The lines that are left alone now count as IC lines, because they are in `main` only. So the search for IC lines and `/search-quote-open` show them, until `quote.exclude` names them.
 - Only these exact forms are left alone. A channel `Ooc` still gets `chan-ooc`.
 - Rolls and combat messages no longer go to `chan-fs3` and `chan-fs3combat`. A roll that the game also sends to a channel stays a line of that channel.
 - A stored line keeps its streams, so old OOC lines stay in `chan-ooc`.
@@ -29,7 +30,7 @@ None.
 
 ## Documentation
 
-The guide `guides/configuration.md` changes in the part on the rules `mux-page` and `mux-channel`. No command, verb or word changes. The change gets one change note of the kind Fixed.
+The guide `guides/configuration.md` changes in the part on the rules `mux-page` and `mux-channel`, and the page `games/aresmush.md` points to that part. No command, verb or word changes. The change gets one change note of the kind Fixed.
 
 ## Capabilities
 
