@@ -1,9 +1,9 @@
 ---
 verdict: approve
 phase: implementation
-reviewed_at: 2026-12-27T02:33:44+00:00
-head: 16d9fe95f00875324e9ec1aa26fd85215054fe0e
-round: 3
+reviewed_at: 2026-12-27T03:00:58+00:00
+head: 9d5269e246f2c37df6e6f900909dba6745282417
+round: 4
 next_id: 16
 lenses:
   spec-lint: not-applicable
@@ -38,6 +38,7 @@ None.
 | 1 | plan | pass | 6ec38288a001b2f2381d93000601a342c7284f32 | 92282911774b57fc5e565839d5dfb4715825686b5a2b1bee062a07f7fb9c7557 | 53da0cb5a151 | changes-requested | 15 | 0 | 0 | 0 |  |
 | 2 | plan | check | 348a7f6bd75019fbd7f9f98e389b62377d078b18 | 968c3e2257a11145aa6de51f95f99ec2c293809fefacb9009696ad302eea820c | 4c5fdbdcc323 | approve | 0 | 0 | 0 | 0 |  |
 | 3 | implementation | pass | 16d9fe95f00875324e9ec1aa26fd85215054fe0e | ff18aca31186588725d468ed67f3656450e2d9801a52af5ce1123b184740c425 | 4c5fdbdcc323 | approve | 0 | 0 | 0 | 13 |  |
+| 4 | implementation | pass | 9d5269e246f2c37df6e6f900909dba6745282417 | ff18aca31186588725d468ed67f3656450e2d9801a52af5ce1123b184740c425 | 4c5fdbdcc323 | approve | 0 | 0 | 0 | 0 |  |
 
 ## Judge
 
@@ -47,25 +48,25 @@ judge: 0 questions, 0.000 USD
 
 | requirement | grade | evidence | reason | round |
 |---|---|---|---|---|
-| The JSON of a layout holds the name and the kind of each block | MET | crates/mu-cli/src/layout_verb.rs:550 — ""name": block.name,"; crates/mu-cli/src/layout_verb.rs:551 — ""kind": block.kind,"; crates/mu-server/src/service.rs:1434 — "kind: block.kind.to_owned(),"; crates/mu-config/src/layout/solve.rs:669 — "kind: step.kind.name(),"; crates/mu-cli/tests/layout.rs:1460 — "assert_eq!(names, ["main", "tabs", "editor", "statusline", "notices"]);"; crates/mu-cli/tests/layout.rs:1462 — "blocks.iter().all(\|block\| block.get("id").is_none()),"; crates/mu-cli/tests/layout.rs:1472 — "(of("main")["kind"].as_str(), of("notices")["kind"].as_str())," |  | 3 |
-| The API says name for a name that a person chose | MET | crates/mu-proto/proto/mu/v1/portal.proto:278 — "string name = 1;"; crates/mu-proto/proto/mu/v1/portal.proto:500 — "string name = 1;"; crates/mu-proto/proto/mu/v1/portal.proto:581 — "string name = 1;"; crates/mu-proto/proto/mu/v1/portal.proto:583 — "string kind = 2;"; crates/mu-proto/proto/mu/v1/portal.proto:676 — "string name = 1;"; crates/mu-server/src/convert.rs:87 — "name: world.to_string(),"; crates/mu-server/src/service.rs:1433 — "name: block.name.to_string(),"; crates/mu-server/src/service.rs:1434 — "kind: block.kind.to_owned(),"; crates/mu-cli/tests/client_library.rs:132 — "(vec!["alpha/aria"], 1)"; crates/mu-cli/tests/layout.rs:1682 — "assert_eq!(kinds, ["output"]);"; crates/mu-proto/src/lib.rs:78 — "(block.name, block.kind, world.name, output.name, size.name)," |  | 3 |
-| A script knows its world and the origin of a line | MET | crates/mu-core/src/lua.rs:865 — "world_table.set("name", world.name.as_str())?;"; crates/mu-core/src/lua.rs:867 — "world_table.set("id", world.name.as_str())?;"; crates/mu-core/src/lua.rs:870 — "world_table.set("types", world.types.as_slice())?;"; crates/mu-core/src/lua.rs:871 — "world_table.set("login", world.login.as_ref().map(crate::world::Login::name))?;"; crates/mu-core/src/lua.rs:172 — "Self::Input(line) => function.call::<Value>((text, line.origin.name())),"; crates/mu-cli/tests/world_input.rs:210 — "assert_eq!(text, "alpha/aria\|alpha\|aria\|pennmush,tinymux\|Aria\\n");"; crates/mu-cli/tests/world_input.rs:216 — "assert_eq!(clean(&input(&config, &["x"])), "alpha/aria\\n");"; crates/mu-cli/tests/world_input.rs:222 — "assert_eq!(clean(&input(&config, &["x"])), "nil\\n");"; crates/mu-cli/tests/world_input.rs:234 — "assert_eq!(clean(&output), "character,game,id,login,name,types\\n");"; crates/mu-cli/tests/world_input.rs:241 — ""player\\n""; crates/mu-core/tests/scripts.rs:1192 — "assert_eq!(game.wait_for_lines(2).await[1], "script");"; crates/mu-core/src/lua.rs:1524 — "assert_eq!(host.run(line, &mut Vec::new()), change(origin.name()));" |  | 3 |
-| Show lists the scripts of a world in their run order | MET | crates/mu-cli/src/world.rs:695 — "let entry = toml::Table::from_iter([("name".to_owned(), script.name.clone().into())]);"; crates/mu-cli/src/world.rs:708 — "Ok(format!("\\n# {origin}\\n{body}"))"; crates/mu-core/src/world/resolve.rs:567 — ".sort_by(\|(a_rank, a), (b_rank, b)\| a_rank.cmp(b_rank).then_with(\|\| name(a).cmp(&name(b))));"; crates/mu-cli/tests/world_config.rs:1941 — "["c", "g", "o", "t", "mux-emit", "mux-page", "mux-whisper"]"; crates/mu-cli/tests/world_config.rs:1947 — "assert!(entry.contains("# scripts/games/alpha/g.lua"), "{entry}");"; crates/mu-cli/tests/world_config.rs:1951 — "scripts.iter().all(\|script\| script.get("id").is_none()),"; crates/mu-cli/tests/world_config.rs:2070 — "("mux-emit".to_owned(), source.clone())," |  | 3 |
+| The JSON of a layout holds the name and the kind of each block | MET | crates/mu-cli/src/layout_verb.rs:550 — ""name": block.name,"; crates/mu-cli/src/layout_verb.rs:551 — ""kind": block.kind,"; crates/mu-server/src/service.rs:1434 — "name: block.name.to_string(),"; crates/mu-config/src/layout/solve.rs:669 — "kind: step.kind.name(),"; crates/mu-cli/tests/layout.rs:1460 — "assert_eq!(names, ["main", "tabs", "editor", "statusline", "notices"]);"; crates/mu-cli/tests/layout.rs:1462 — "blocks.iter().all(\|block\| block.get("id").is_none()),"; crates/mu-cli/tests/layout.rs:1472 — "(of("main")["kind"].as_str(), of("notices")["kind"].as_str())," |  | 4 |
+| The API says name for a name that a person chose | MET | crates/mu-proto/proto/mu/v1/portal.proto:278 — "string name = 1;"; crates/mu-proto/proto/mu/v1/portal.proto:500 — "string name = 1;"; crates/mu-proto/proto/mu/v1/portal.proto:581 — "string name = 1;"; crates/mu-proto/proto/mu/v1/portal.proto:583 — "string kind = 2;"; crates/mu-proto/proto/mu/v1/portal.proto:676 — "string name = 1;"; crates/mu-server/src/convert.rs:87 — "name: world.to_string(),"; crates/mu-server/src/service.rs:1434 — "name: block.name.to_string(),"; crates/mu-server/src/service.rs:1435 — "kind: block.kind.to_owned(),"; crates/mu-server/src/service.rs:919 — "Change::sized(block_name(&size.name)?, &size.size).map_err(\|error\| refused(&error))"; crates/mu-server/src/service.rs:949 — "Ok(Change::Output(block_name(&output.name)?, change))"; crates/mu-cli/tests/client_library.rs:132 — "(vec!["alpha/aria"], 1)"; crates/mu-cli/tests/layout.rs:1682 — "assert_eq!(kinds, ["output"]);"; crates/mu-proto/src/lib.rs:78 — "(block.name, block.kind, world.name, output.name, size.name)," |  | 4 |
+| A script knows its world and the origin of a line | MET | crates/mu-core/src/lua.rs:865 — "world_table.set("name", world.name.as_str())?;"; crates/mu-core/src/lua.rs:867 — "world_table.set("id", world.name.as_str())?;"; crates/mu-core/src/lua.rs:871 — "world_table.set("login", world.login.as_ref().map(crate::world::Login::name))?;"; crates/mu-core/src/lua.rs:172 — "Self::Input(line) => function.call::<Value>((text, line.origin.name())),"; crates/mu-cli/tests/world_input.rs:210 — "assert_eq!(text, "alpha/aria\|alpha\|aria\|pennmush,tinymux\|Aria\\n");"; crates/mu-cli/tests/world_input.rs:216 — "assert_eq!(clean(&input(&config, &["x"])), "alpha/aria\\n");"; crates/mu-cli/tests/world_input.rs:222 — "assert_eq!(clean(&input(&config, &["x"])), "nil\\n");"; crates/mu-cli/tests/world_input.rs:234 — "assert_eq!(clean(&output), "character,game,id,login,name,types\\n");"; crates/mu-cli/tests/world_input.rs:241 — ""player\\n""; crates/mu-core/tests/scripts.rs:1192 — "assert_eq!(game.wait_for_lines(2).await[1], "script");"; crates/mu-core/src/lua.rs:1524 — "assert_eq!(host.run(line, &mut Vec::new()), change(origin.name()));" |  | 4 |
+| Show lists the scripts of a world in their run order | MET | crates/mu-cli/src/world.rs:695 — "let entry = toml::Table::from_iter([("name".to_owned(), script.name.clone().into())]);"; crates/mu-cli/src/world.rs:593 — "for script in &world.scripts {"; crates/mu-cli/src/world.rs:708 — "Ok(format!("\\n# {origin}\\n{body}"))"; crates/mu-core/src/world/resolve.rs:567 — ".sort_by(\|(a_rank, a), (b_rank, b)\| a_rank.cmp(b_rank).then_with(\|\| name(a).cmp(&name(b))));"; crates/mu-core/src/world/layer.rs:57 — "Self::BuiltIn(name) => write!(f, "built-in {name}"),"; crates/mu-cli/tests/world_config.rs:1941 — "["c", "g", "o", "t", "mux-emit", "mux-page", "mux-whisper"]"; crates/mu-cli/tests/world_config.rs:1947 — "assert!(entry.contains("# scripts/games/alpha/g.lua"), "{entry}");"; crates/mu-cli/tests/world_config.rs:1951 — "scripts.iter().all(\|script\| script.get("id").is_none()),"; crates/mu-cli/tests/world_config.rs:2070 — "("mux-emit".to_owned(), source.clone())," |  | 4 |
 
 ## Coverage matrix
 
 | scenario | covered by | status | verified | added |
 |---|---|---|---|---|
-| The keys of an entry | crates/mu-cli/tests/layout.rs: describe_gives_each_block | covered | pass | 3 |
-| The name of a world in the list of the worlds | crates/mu-cli/tests/client_library.rs: a_client_over_a_transport_of_the_caller | covered | pass | 3 |
-| The name and the kind of a block of a layout | crates/mu-cli/tests/layout.rs: the_name_and_the_kind_of_a_block_of_a_layout | covered | pass | 3 |
-| The fields of the world | crates/mu-cli/tests/world_input.rs: the_fields_of_the_world | covered | pass | 3 |
-| The old key of the name of the world | crates/mu-cli/tests/world_input.rs: the_old_key_of_the_name_of_the_world | covered | pass | 3 |
-| A world with no login | crates/mu-cli/tests/world_input.rs: a_world_with_no_login | covered | pass | 3 |
-| The keys of the world table | crates/mu-cli/tests/world_input.rs: the_keys_of_the_world_table | covered | pass | 3 |
-| The origin of a line from a client | crates/mu-cli/tests/world_input.rs: the_origin_of_a_line_from_a_client | covered | pass | 3 |
-| The origin of a line from a handler | crates/mu-core/tests/scripts.rs: a_script_sees_the_origin_of_a_handler_line | covered | pass | 3 |
-| The run order and the sources | crates/mu-cli/tests/world_config.rs: the_run_order_and_the_sources | covered | pass | 3 |
+| The keys of an entry | crates/mu-cli/tests/layout.rs: describe_gives_each_block | covered | pass | 4 |
+| The name of a world in the list of the worlds | crates/mu-cli/tests/client_library.rs: a_client_over_a_transport_of_the_caller | covered | pass | 4 |
+| The name and the kind of a block of a layout | crates/mu-cli/tests/layout.rs: the_name_and_the_kind_of_a_block_of_a_layout | covered | pass | 4 |
+| The fields of the world | crates/mu-cli/tests/world_input.rs: the_fields_of_the_world | covered | pass | 4 |
+| The old key of the name of the world | crates/mu-cli/tests/world_input.rs: the_old_key_of_the_name_of_the_world | covered | pass | 4 |
+| A world with no login | crates/mu-cli/tests/world_input.rs: a_world_with_no_login | covered | pass | 4 |
+| The keys of the world table | crates/mu-cli/tests/world_input.rs: the_keys_of_the_world_table | covered | pass | 4 |
+| The origin of a line from a client | crates/mu-cli/tests/world_input.rs: the_origin_of_a_line_from_a_client | covered | pass | 4 |
+| The origin of a line from a handler | crates/mu-core/tests/scripts.rs: a_script_sees_the_origin_of_a_handler_line | covered | pass | 4 |
+| The run order and the sources | crates/mu-cli/tests/world_config.rs: the_run_order_and_the_sources | covered | pass | 4 |
 
 ### Not run
 
@@ -73,29 +74,29 @@ None.
 
 ## Verification runs
 
-- exit 0: `git merge-base --is-ancestor origin/main HEAD` (round 3)
-- exit 0: `cargo nextest run -p mu-config -p mu-model -p mu-tui --locked` (round 3)
-- exit 0: `cargo nextest run -p mu-config -p mu-core -p mu-server --locked` (round 3)
-- exit 0: `cargo build --manifest-path spikes/native-log/Cargo.toml --locked` (round 3)
-- exit 0: `cargo nextest run -p mu-core --locked` (round 3)
-- exit 0: `cargo nextest run -p mu-proto --locked && cargo nextest run -p mu-cli --test client_library --test layout --locked && cargo build --manifest-path spikes/native-log/Cargo.toml --locked` (round 3)
-- exit 0: `cargo nextest run -p mu-model -p mu-tui --locked` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test layout --locked` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test world_config --locked` (round 3)
-- exit 0: `cargo nextest run -p mu-core -p mu-cli --locked -E 'test(world) | test(lua) | test(origin)'` (round 3)
-- exit 0: `mise run lint:changes` (round 3)
-- exit 0: `cargo clippy --workspace --all-targets --locked -- -D warnings` (round 3)
-- exit 0: `mise run check && mise run docs:check` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test layout --locked -E 'test(=describe_gives_each_block)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test client_library --locked -E 'test(=a_client_over_a_transport_of_the_caller)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test layout --locked -E 'test(=the_name_and_the_kind_of_a_block_of_a_layout)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test world_input --locked -E 'test(=the_fields_of_the_world)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test world_input --locked -E 'test(=the_old_key_of_the_name_of_the_world)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test world_input --locked -E 'test(=a_world_with_no_login)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test world_input --locked -E 'test(=the_keys_of_the_world_table)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test world_input --locked -E 'test(=the_origin_of_a_line_from_a_client)'` (round 3)
-- exit 0: `cargo nextest run -p mu-core --test scripts --locked -E 'test(=a_script_sees_the_origin_of_a_handler_line)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=the_run_order_and_the_sources)'` (round 3)
+- exit 0: `git merge-base --is-ancestor origin/main HEAD` (round 4)
+- exit 0: `cargo nextest run -p mu-config -p mu-model -p mu-tui --locked` (round 4)
+- exit 0: `cargo nextest run -p mu-config -p mu-core -p mu-server --locked` (round 4)
+- exit 0: `cargo build --manifest-path spikes/native-log/Cargo.toml --locked` (round 4)
+- exit 0: `cargo nextest run -p mu-core --locked` (round 4)
+- exit 0: `cargo nextest run -p mu-proto --locked && cargo nextest run -p mu-cli --test client_library --test layout --locked && cargo build --manifest-path spikes/native-log/Cargo.toml --locked` (round 4)
+- exit 0: `cargo nextest run -p mu-model -p mu-tui --locked` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test layout --locked` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test world_config --locked` (round 4)
+- exit 0: `cargo nextest run -p mu-core -p mu-cli --locked -E 'test(world) | test(lua) | test(origin)'` (round 4)
+- exit 0: `mise run lint:changes` (round 4)
+- exit 0: `cargo clippy --workspace --all-targets --locked -- -D warnings` (round 4)
+- exit 0: `mise run check && mise run docs:check` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test client_library --locked -E 'test(=a_client_over_a_transport_of_the_caller)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test layout --locked -E 'test(=describe_gives_each_block)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test layout --locked -E 'test(=the_name_and_the_kind_of_a_block_of_a_layout)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test world_config --locked -E 'test(=the_run_order_and_the_sources)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test world_input --locked -E 'test(=a_world_with_no_login)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test world_input --locked -E 'test(=the_fields_of_the_world)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test world_input --locked -E 'test(=the_keys_of_the_world_table)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test world_input --locked -E 'test(=the_old_key_of_the_name_of_the_world)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test world_input --locked -E 'test(=the_origin_of_a_line_from_a_client)'` (round 4)
+- exit 0: `cargo nextest run -p mu-core --test scripts --locked -E 'test(=a_script_sees_the_origin_of_a_handler_line)'` (round 4)
 
 ## Dropped
 
@@ -103,14 +104,16 @@ None.
 
 ## Lens notes
 
-- verify: The read checks of tasks 2.3, 4.1, 4.3, 5.1 and 5.2 hold at head.
-- verify: The Test text of I4 in design.md says that the change edits no such file, but crates/mu-core/src/journal/migrate.rs is in the diff. Its changed lines hold only the type WorldName (lines 27 and 571) and a comment (line 50). The SQL of each format reads as unedited, so the invariant itself holds.
-- verify: The hits of the search of task 6.1 that were read in this batch are values of the system, titles of scenarios, or items of the list of D10. The hits in crates/mu-core/src/journal/file.rs and in some files of system ids, such as crates/mu-client/src/events.rs, were read by count only.
-- verify: The coherence checks of this batch are for the API: D3, D4, I1 and the use sites of the five fields. D1, D2 and D5 got a search of the sources and of the test names. D6 to D8 and D11 belong to the requirements and the read checks of the other batches.
-- verify: The unchanged numbers of the five fields rest on the schema at head and on the test the_renamed_fields_keep_their_numbers. This agent has no Git tool, so it did not read the diff against origin/main that D4 asks of a reviewer.
-- verify: This batch read the code and the tests of its one requirement, with decision D7 and invariant I3. The other batches hold the other requirements.
-- verify: This batch read the code and the tests of its one requirement: crates/mu-cli/src/world.rs, crates/mu-cli/tests/world_config.rs and crates/mu-core/src/world/. It did not judge the code of the other batches.
-- verify: In accumulation_matches_a_model of crates/mu-core/src/world/resolve.rs, lines 1240 to 1248 call the name of a rule script_name. It has no effect on the test.
+- verify: The read checks of tasks 2.3, 4.1, 4.3, 5.1 and 5.2 hold: each named document makes its statement at head.
+- verify: I4 says that the change edits no file such as crates/mu-core/src/journal/migrate.rs, but the diff does touch that file. The hits there are the import and one map type with the new name WorldName, and no table or key of the format changed.
+- verify: The tests outside this requirement were sampled, not read one by one. The samples in update.rs, worlds.rs, seen.rs, world_config.rs, world_input.rs and client_library.rs hold real assertions on the output of the code.
+- verify: The wait of describe_gives_each_block holds: the server writes its serving line after UnixListener::bind, so the socket takes the connection of the verb.
+- verify: This agent has no git command, so it did not read the diff of portal.proto against origin/main. I1 rests on the field numbers at head and on the passing test the_renamed_fields_keep_their_numbers, which decodes fixed bytes for the five renamed fields.
+- verify: The renames of the line rules, the scripts, the Lua table and the output of mu world show were read only through searches for leftover ids. The other batches grade their requirements.
+- verify: This batch read lua.rs, world_input.rs, the test of the handler origin in scripts.rs with its helpers, and the row `mu.world` of guides/configuration.md. The other batches hold the rest of the diff.
+- verify: The unit tests the_world_table_holds_its_six_fields and each_origin_reaches_the_function of crates/mu-core/src/lua.rs also check the six keys and the three origins, `system` included.
+- verify: This batch read the code and the tests of its one requirement, and D6 and D8 where they touch the scripts and the rules. The read checks belong to batch 1, and the other requirements and their decisions to batches 1 to 3.
+- verify: In the test accumulation_matches_a_model of crates/mu-core/src/world/resolve.rs, lines 1240 to 1248 call the name of a rule script_name. The result of the test is right.
 
 ## Ledger
 
@@ -136,7 +139,7 @@ None.
 
 | path | content | patch |
 |---|---|---|
-| .changes/unreleased/Changed-20261226-203818.788.yaml | 7f6409d2b664d676c6fb2739c2239915c22ff40e | sha256:876acd9f01ffd02b00802e7659eb863acd00cb6bfe6265c3795ed2b2809c7ea0 |
+| .changes/unreleased/Changed-20261226-203818.788.yaml | d295120c9dd60ecc7ef5931308fd96d9df189f02 | sha256:c214b5a331a865eba0c6711624c76fa0c6744da35b4342df96a4b04b42e05e81 |
 | crates/mu-cli/src/layout_verb.rs | 37a62207cb9587f035b049320f505b1cb82a6d10 | sha256:2755576a1b93b279c8d7bb30f7e367287d0cac971deed0b60e0ab8dc63cb10ed |
 | crates/mu-cli/src/restart.rs | 8c8ca977622e38e964e87b00ea5c5f9ef3385d9d | sha256:70e31b4402648d3210f1f783223de0b692a0aed38026a87cc1b2b088f646ceeb |
 | crates/mu-cli/src/server.rs | b6602ce58ef9b62b4b843ef7c2dd87a012a1036d | sha256:42162175dafafccd142c9861a88cfd9d98a95f8482ee9dcb0cd5da705bf9fc44 |
@@ -158,23 +161,23 @@ None.
 | crates/mu-cli/tests/support/process.rs | 6d5fe2489c305f98a391500453dfca12f13af836 | sha256:786b7c6983709b4e3ee248c16ce2673308a972eb583efff371bfa9a27407d96e |
 | crates/mu-cli/tests/telemetry_engine.rs | 74091c5e0c300efd628bdaa43948b07d44c5aa16 | sha256:96c47826d5229c8eed98a406884e57f5281bd5f70cfa398f60e51d9771f24d32 |
 | crates/mu-cli/tests/tls.rs | 6779c19e04c8a21cecaac644a10ddd82bdc501b7 | sha256:36c94fc0451ea0c394e8d4da44592c5fa5d689b210785344a411907c7b9a5c72 |
-| crates/mu-cli/tests/world_config.rs | 570e6ff7ade95e25e86ec938aa0e13e6455a7b77 | sha256:2816d8134592d0c71febc5ac0edbb7bc9b9e896b22ef41d691119110a8ecf110 |
+| crates/mu-cli/tests/world_config.rs | d60b2db2d13cd612439bb7e8ef67addabf1607ad | sha256:523f91ef7ab84a60cb0657bd2fd89c57d1e0b855234b2a70c5f4fddf405f1d3d |
 | crates/mu-cli/tests/world_edit.rs | 83b220bc2003b0a0818ed4b84a88eeea719ed736 | sha256:0639c289f35e132091342e311256c4f5719c5ad91bf02c1e58c68a450b317fe9 |
 | crates/mu-cli/tests/world_import.rs | c72b1a1cc5fae852d2fcf2e954d5e3db0a871ed7 | sha256:5a5e88ff48549d09f5bd6abd4069f84eb1f8ea415680862f38444a36e894f7be |
 | crates/mu-cli/tests/world_input.rs | 41f85b8066a2537e6c3ee93137b0c6ef2313864f | sha256:70c749036288f5d858138b57b80678c00b31819895ea47385509b1fcdcb4e5d8 |
 | crates/mu-cli/tests/world_reload.rs | 9ebe7c87457cbf2b82bdbdfbd9ff68cc9f92935f | sha256:201766eb1ac3ef396a9036cc9ec896a0c3c2334e8234a53fbaa38e04d3f67890 |
 | crates/mu-cli/tests/world_rename.rs | db4c28e936abbf2a12972c9c14aa4fbee19f9626 | sha256:f09c3d56875531e4be9aa1b9d754cdd5bc3fab54f4e6156ff95a28842ed22633 |
-| crates/mu-cli/tests/worlds.rs | d0360d224356f1bb4730398c099380fc442b0857 | sha256:b9a575a56eda8ed396df342f537230f95ec3869b31cf2b0e0024a6264e4b8c92 |
+| crates/mu-cli/tests/worlds.rs | b1da0b7b9f970fbe41dd0038754b2d7bad3b792a | sha256:b49724a8c269730cf6d3d848fef70ea7dcf6ee90eb33e7d6192b77af91e9f79f |
 | crates/mu-client/src/client.rs | 46213001819e92170d43421a182148618f2eb0b1 | sha256:eb7dc66bb567846014b9e3c084fb37b24fdcbc01dac4f93c5cc10f8e7bce906f |
 | crates/mu-config/src/label.rs | 155c7fdd76682039b58ef268b013d29e3645a52a | sha256:bf9f5495efe344bea5ac650fc7930e9ee98d9000d04c639d47344ebec9abdbfe |
 | crates/mu-config/src/layer.rs | 76f1faa69e0dc6e0889b5aa38f0ddf2fd2f1ef86 | sha256:a2e76bcae9c9dfea37852ee7efc87bf7bc1a11b7ac18b89070d54c06abd9955d |
-| crates/mu-config/src/layout/block.rs | 6a369f3d2354a2547ec3182d8f2ac8e3107a84a6 | sha256:a3c7d7453830576d92ccaa20448c1e1ee96372e342f48236e5149688928db2c5 |
+| crates/mu-config/src/layout/block.rs | 96b6ebba35eea38572c77f02b81e32be2ec4347f | sha256:cf19dc84f27cc99a8c0a9414a3a1bdaa8751d6bf88038f134347348c3c8a0c9a |
 | crates/mu-config/src/layout/builtin.rs | 237d58d4ea0b68c3a15b3ae889aabc92c2a04fe2 | sha256:ba52ab2fd6eae41f27c1ba6a061cc6999db0b0d3cf79cbb715b846c89fbf63b7 |
 | crates/mu-config/src/layout/change.rs | 8901a32509f4193f78534c44a597de174fe12eea | sha256:cd2c95e2ea11ba767c04b7d02f873ab07d26876067f2fc84a85fa779ae6d0461 |
-| crates/mu-config/src/layout/mod.rs | 606523070fcbf179c244badf595e4693b021f13c | sha256:f666d1fcb7e4fd2e9033a4b8a406709eee00f5d69319fde6399a2b77f12b25e7 |
+| crates/mu-config/src/layout/mod.rs | 5b43435f09c22de30c0b6aec61c68db659a3b6f1 | sha256:0e2265d80ddcbba36eb4c8673061dfcdf2524222e2507a1266d788c1c8fb7062 |
 | crates/mu-config/src/layout/parse.rs | 1374fc2507035e78e23a3a98a07252bda5ffecc1 | sha256:c337466fa331c4ed56c83e82353d2429e7f1a8bf21c4ba6bc510dfb768493576 |
 | crates/mu-config/src/layout/solve.rs | 87f2373feb7163363acc7cf81200788ca9a8c836 | sha256:ad7f3a095a65855c25fb3792cba770779bb6e573e3b2b452d5ef2d7067a32d73 |
-| crates/mu-config/src/layout/step.rs | ad942ccb05ce6e3ce978784991aa8b0fd5530829 | sha256:4bcef741266df4d5d8cc65f437f615f40050ea56367a042276eaabeb6b021011 |
+| crates/mu-config/src/layout/step.rs | 036cf2ea42dea17604b330e369792523497f243d | sha256:0391143a402e8b4b51a8bbc962700ab4903387a577dfc2d388404c3db8ce6108 |
 | crates/mu-config/src/layout/table.rs | 486e60479a86a108b375e0c7b07503e1f215de7f | sha256:a0959fb84d86db85b07b6c160cb609a7d805803687b45cd114985bd7280294eb |
 | crates/mu-config/src/layout/tree.rs | 892ab7d3917105c93ccb40b93292f6bee3f3763f | sha256:30e4a7887acdae0d6fd8d8518f2baf06d148c61c3f56cff40afea8d2fdb85f69 |
 | crates/mu-config/src/layout/write.rs | c6664a7f33991860f8a58a6cabe5223a3a63f3a1 | sha256:1ce154a4b0d864e6a828d11bf3e70ade6ce4fb43e88e668224491f265594104d |
@@ -193,7 +196,7 @@ None.
 | crates/mu-core/src/error.rs | 8a7fdeed488ec9c65e9cba3d578bc821a76fdc61 | sha256:9e81da47a5a1b0e770207d744eabbe57a8cbdad5e52c7a46139bcfb71d0e4eac |
 | crates/mu-core/src/event.rs | c4a64c91464257dbc4e5b7de83c8460d13a26163 | sha256:1424246d559e8c4b5bbf67dc05d4c8fc40c99b72ecfbeab73f2b8359360a33ea |
 | crates/mu-core/src/id.rs | absent | sha256:c5a21989899cfe6bdf743516ef47cc1b0e4214968b166522802b8d27d2563adf |
-| crates/mu-core/src/import/beipmu.rs | b7c4c1d551fdc627638d98f01f2292b8fb80e5bf | sha256:088f7367d3b198c9c89495aaad9356330986b8d5877e9e76be8ebac39a39ae2e |
+| crates/mu-core/src/import/beipmu.rs | 2bdf3d4e7e8948ffa397f630e4a1c6e4953f3d2c | sha256:b0d08012bdb574ff83f3bf74977cd9a940340caac621d29d41f3c3107c4c4430 |
 | crates/mu-core/src/import/beipmu/tests.rs | 957378cdfc9c1c43da34cdaee491d02e24630b6c | sha256:6a3435c1ecddda15726f9edf8f672298107e2e5188c83b43303d053591e8cc49 |
 | crates/mu-core/src/import/mod.rs | 019cfb1ba560dd32e8c12690538ecb09e14d1d07 | sha256:2baae1ac3348e75bb3b6a716214f47ecf9e04267a3e83fe098e687ff9370595f |
 | crates/mu-core/src/journal.rs | f6d1925d60b09752b4ebdd40c1f14891cea4882c | sha256:3d4f79ceaf66e0ee381530307a52529c2332f2ffbb78d77756dbee88c9bba9ce |
@@ -201,20 +204,20 @@ None.
 | crates/mu-core/src/journal/file.rs | 1289ca36f4a8ce2bda1a749208dfe836448a52cf | sha256:3ac34132ff03c21ba8685df535a514c208e926d6ab2128644cc8b1002dd7503f |
 | crates/mu-core/src/journal/migrate.rs | 54bfe8ec48815d224ae2989ad16f6be89e445d43 | sha256:7aae50477b7af08279759513ba4640d7d1e46e8ca4ff2a035573e96eb4900c9a |
 | crates/mu-core/src/lib.rs | 1f6d7a224f2ee9a4e14d63a2a673a3441e825cb1 | sha256:344baf78ebf02ecf3130d9c83b2b1593134616034b19562010a05d4b2cf2de86 |
-| crates/mu-core/src/lua.rs | 1d15c86162517f9c5c6d8165438918620d145c55 | sha256:9a484e4a3a126fe3c828f1f8828ceefbb99bd6e8c0aef251cc39d45a580a570d |
-| crates/mu-core/src/player_names.rs | bd61d15806d8843e7e01c8fd24d27aa6f0990aa4 | sha256:bfef4dce99d1fa76f94f120326826fce289cae2eb2040a6674c6835554674d82 |
+| crates/mu-core/src/lua.rs | f746b292af2163511487edc664dfc264e2d4bc34 | sha256:a7e77d33a4060e66e7010c06d41fa958ed04de02a8807c57d0d8e138661d18f4 |
+| crates/mu-core/src/player_names.rs | acb5610c52f5f646465515746fd460c62f3341dc | sha256:44889032ad459c506f370e2ce3551ad1f245319f953f1ad7fca1b89d90bae3ef |
 | crates/mu-core/src/portal.rs | 9906581dd1037b41c0e4c8b64b0fc0d96f3fd928 | sha256:561cb9d7e8c5c54cbc08a5fef359f0dd0e5c13f20fbbffa4a4d85d2234587637 |
 | crates/mu-core/src/registry.rs | 8fd49766288c5f9c1c62d2eb6818efc30b11ab31 | sha256:32ba5e8b6111ffcd239c929e73d42e36bf3e85d73ecc70573ed0f10f0c763dcb |
-| crates/mu-core/src/rules.rs | 8560b12411db037e7b0682d32c2b5d6161fdf230 | sha256:5fdf7fcc832b1fee62769153c1e494b4a980db9c3ef7916a4623b42928421839 |
+| crates/mu-core/src/rules.rs | ca8fa92a01fb8bd81891c5f9343991a7cfe64404 | sha256:6f1927aabece03efd6e0ba6898ab22d995d35d67ab02cd2336e6bcd2973abf27 |
 | crates/mu-core/src/script.rs | 8b7e2569e19a1fccd78076d61f2c4021098dc1fe | sha256:ddeceb9a09334f716bfdcee8a43f7b280d591fa03acfaa8fa39ecab402b8d6df |
 | crates/mu-core/src/session.rs | b42d727a71477260553c8c95601c0ba684fb2551 | sha256:45c8401b4a64f7eb7eb7513d47c305a367b230eacd8de341bbd9dac63015e12e |
 | crates/mu-core/src/tls.rs | 5c35c393d972a96ff4206ffd37ca58339b2a3a50 | sha256:d83eebe38e88dd113653e2058939106099b9667f49c0746049444ea5292e646d |
 | crates/mu-core/src/transport.rs | 0e218d1c155b5a28c4920227cabe8fa9d9f957f6 | sha256:4013dcf18de7728e0e76025c4736ecbfaadc395b0f54f8398bedd3585140a891 |
 | crates/mu-core/src/world/builtin.rs | d7d41a6aaa2fb7f6dc731bac27947ef81e64d753 | sha256:c47f5f9edfee4633b131b590a8fc58b5e8337d5add59639889584e2fa6241241 |
 | crates/mu-core/src/world/check.rs | c5f077efd68a83af34622847f5fcc2558d58f4ac | sha256:65d5121c8ad687762ba31a99d7585497dff2995082694f5c3da3cd6cefa13b4a |
-| crates/mu-core/src/world/dir.rs | 1323488fb6f99bc5106448c738fc57f26341efdd | sha256:271a6ca21ba508e479565a56e5233da204494f8d2d6312b968da7efd4fb3cdc3 |
-| crates/mu-core/src/world/layer.rs | bab53a45dc6f290345fc66a866dba4992cf386b5 | sha256:1ae1aefa50b33eaba38a740671328f566c07458addf83705b44b54e01ff6835e |
-| crates/mu-core/src/world/mod.rs | a332d2835017187d2a1ccdcd78397de35d6fc06d | sha256:d50546424d406b33eb51a81b697754802e1937b528a50a3797e88b0e4a30880a |
+| crates/mu-core/src/world/dir.rs | 827d6f44e2235939d4cd5aa81469c36ab85765d3 | sha256:84a1bceddff83818b4cf13514b8172336e4eac0c7725b2a2f7ff0c902dfe6558 |
+| crates/mu-core/src/world/layer.rs | a38b98b3b542aa11f67b2d60a98ba352c0bf23c2 | sha256:574e195ae673aa3f4c869f19dd2eb070f3215883fcc0f591a8332b79af422bfb |
+| crates/mu-core/src/world/mod.rs | 0179baf6f558e4bf1d1d544ef7ff754e41d7ec10 | sha256:a7e3598044057b1b62ef6b7d34b7b75944588167bace05dba6caa4fa911be7f7 |
 | crates/mu-core/src/world/new_files.rs | b6c689bcd0dc6ce6908fc79feb7db8a75affb849 | sha256:f7d72ad563939a88cd5e1d60afa435dc6a69e2862386b88226aa72ff779f083a |
 | crates/mu-core/src/world/resolve.rs | c2b219210c76f7fa3dc4d67a55d1d4d441f80271 | sha256:8af54fc4683a4bd75e0e0491158c51c17ae5d0c390da500a34d0263c9aae22e9 |
 | crates/mu-core/src/world_name.rs | 92b2e474adb734be301749d8e0aa24d59161d18a | sha256:16b29cb6e4e2b153772d847fdb6b24dd78c39d4ed11d8d204b013845b4b1f3c7 |
@@ -232,12 +235,12 @@ None.
 | crates/mu-fake-server/src/memory.rs | 3f00de8e095650a31a436b0f0855363b55934155 | sha256:7c562232ce4cb2487d7aa786b38fe4f58366c0ce058ce75b13e760429e841429 |
 | crates/mu-fake-server/src/scripted.rs | d88fdad9f68f95f3336464f14d77ee31dafce559 | sha256:681d0bc21662bc3e0abc98162ac62c4611855494d4e4b40981734aee7097ed4d |
 | crates/mu-model/src/calls.rs | 5e5b0b31a514eec27bbfae624f4e4bbbaedd23da | sha256:343c4744a27f562d7323f3fba999731e026a4a4c0d189b70571efe2117a792ce |
-| crates/mu-model/src/commands.rs | ba92a4ea3d83825811a3c26c92556e52a68a9069 | sha256:6f5545949f0ce1d073b933592b0ee07d065bc5bf788301ffc8290f92f2353919 |
+| crates/mu-model/src/commands.rs | 65f1a0e9c939ffe46b5268e153d3bde1b580b55b | sha256:cadf9d7177e0e47e0852126c9a7e265bd0816876a248f19d7b2e59e71dc15d98 |
 | crates/mu-model/src/core.rs | 29678b14596b635c313c57e8678ebe392fef6858 | sha256:c2f9de1c22c5cf26407c768598090e105259ce11807c507166564f4be78d5763 |
-| crates/mu-model/src/edge.rs | 65debf863e53b40e4736c1b78bdd2b62061feb42 | sha256:a53fa4a356106627175097e2db75fbb24343763357a93a9b07c8775d642dbfbc |
+| crates/mu-model/src/edge.rs | 44a198a0e0b8578c7440256f99b17a3aaf2e33aa | sha256:c817b5c633e1b1cc07f3756e54d9cd12a42e24a1abb8cd0333bfc103de700306 |
 | crates/mu-model/src/input.rs | a02dc0da4c4f41818eade697c6fb36c46d0413e4 | sha256:f135d2bdd2d7ebf08a0a8efd7bdcede635e9381865972fd958243cbf31cf1960 |
 | crates/mu-model/src/key.rs | 8135d7a53700e2bab3defa060c60a8b108c8173e | sha256:13eb66c70f9552c53b957c5f5e58ed4b8daadfbfdeb48df1a8b9192b0b831c18 |
-| crates/mu-model/src/layouts.rs | 01dfb789556535fa99cc53d40f50d84215d965e0 | sha256:9fd583faa9db085f784b2e5e665a57ff8e210939465abddf400899a0abe2c1f4 |
+| crates/mu-model/src/layouts.rs | 78f3e3255175db0be3387d6ab019d10aa64f6a2c | sha256:694b24dfb472c91f77a1d48a3c647f67924f674bb7de06c0acb679f1eb721c30 |
 | crates/mu-model/src/plan.rs | 0bd1a29b7e2b65df29f1f82e5aa17e60aa635e8c | sha256:f89986957225356c367eb94b3bfd82909e20b06bd38a0ed8501c30af71e62f4b |
 | crates/mu-model/src/quote.rs | beb464faf8b1055c9a237a765699bff187f46872 | sha256:87a1c5902c74967276837b8f014894c65009dff93c7edaa0dda0e33ae819d7db |
 | crates/mu-model/src/server.rs | f7d30b479717c57ef89930d7aab265e3a802c623 | sha256:8b0cfc21318416d015e6cc01fa0eef2a6041997ef3a2b51d969b685e24ad51df |
@@ -270,7 +273,7 @@ None.
 | crates/mu-model/tests/snapshot.rs | f28381cc4cb43b38d8ed2db40b1920e6c753773a | sha256:ebd16348e450504a5b4099c8665a9064568c61cc3fc46e4853ebf61933b59082 |
 | crates/mu-model/tests/support/mod.rs | a9afabca50eb800028e0f346a29b9ce543f6bf34 | sha256:f104c03db58568dcb35bfdbdaaec170dae2a4a836a62494aa5f6a2358346f677 |
 | crates/mu-model/tests/unseen.rs | cfe166975affed5b49bddaf0aab2dfea0d96b586 | sha256:9aa32ec54f5bb0738f1ff03f2193e73721bf9d16811a4d074f2b6c77dbd73f6c |
-| crates/mu-proto/proto/mu/v1/portal.proto | 69d58e51e3cc942b013e1f9d98a3e697bf2eb75f | sha256:c776219c806aa2b83455d2e5499343355419953632eb889265da6d7b99cf8e22 |
+| crates/mu-proto/proto/mu/v1/portal.proto | 5e9de6e4c53dde0c5ec7d6b6f1a458347904b1d6 | sha256:d4facb9abdb076fc7ce713dcd5ce41899425c387c992cd10f5836c60e3982e0d |
 | crates/mu-proto/src/lib.rs | 66f3ee59cc1cfdb2fb9a39a93c9e37e998e7f5ef | sha256:6abb28b8c6011f247bb868a30a8b8f10a7b86ceda18167aada14014bb583b814 |
 | crates/mu-server/src/backup.rs | ac96b1cc0f188db045009e404edbd1a73029ef32 | sha256:2c28a39fbacb572fd3b209e8160aed7c5ff5e15ba9d9cd96e445cd43b5c5c5b3 |
 | crates/mu-server/src/control.rs | 913c4832e0d2356d8328d27a66c0409c4e9160e8 | sha256:f5ccda8542da8daceb042fbeb474f2cf9ac909850179c7831f1d6f283d039413 |
@@ -285,10 +288,10 @@ None.
 | crates/mu-server/src/presence/tests.rs | c2b1d46a3358f434928e1bf78d588d2cddc6bc70 | sha256:5c7a9d8b4db936208b70ecd4deee8736bd11ee64f2a800bd298896eb4ee3ac4a |
 | crates/mu-server/src/secrets.rs | a1f749f3086bc438e299040bd20d5c4286a6fe26 | sha256:18be0d460a23672d514b69a8b5c4e8c3f0a27730298050221954a27c6c61cc4d |
 | crates/mu-server/src/serve.rs | 3bf1f7d11c9bde911db227b5d4fc1a9967aa7a55 | sha256:abfc6450ed2a39ad68fb85dfada46711d20b5fb61e1836bd6d57228ca225b606 |
-| crates/mu-server/src/service.rs | 292e44be7159c801a2fbb5bb7d49672f750ab5b9 | sha256:51ab202e88204493b0e0a0b3e658af257984941b034a520a7dba66e8d39e4cd4 |
-| crates/mu-server/src/store.rs | 88218c6e12a4e2e50de70f8345a3ebfbe34cca00 | sha256:e10ae5add3cf3d9c6e63b4c17c4873f655bdcfd8cd67cd6115f34783b94cffc8 |
+| crates/mu-server/src/service.rs | 6a9c103e1e2fec7fd3e4fb10ee05dfa9bfea0490 | sha256:95dbaa1fb876a9a69598977c68b9f2155968e4616ad8a5fad7f564a5712b2d4d |
+| crates/mu-server/src/store.rs | 99ba807583a57e2b889fd0bfaa08c255e673495e | sha256:b2c36dcd5b35123bfe629aae2016113616712a9fd61ea82e0ac4cb491af82c26 |
 | crates/mu-server/src/store/rename.rs | c89a0602b753b64936240a788c793b4edd02fb5c | sha256:ea39952cbe034ab36c861cdd30380c0d6e6843dde3ee5280f5f431ce22a90432 |
-| crates/mu-server/src/store/worlds.rs | 429af0d75bd7df141a1f7c946fca760500cf4a1f | sha256:dbec2d810e337a1a89e00f94dd8aab8151639c4b50c2244ef12e248059323a9a |
+| crates/mu-server/src/store/worlds.rs | 40fa34da93f2d2c8c9acb8d34d48e34b48bad7ed | sha256:cf7d61bdc4cb083e926f1d4fe638399f90fad66c494e25f694fb93f0d2dbd3e7 |
 | crates/mu-server/src/test_api.rs | d2f4524f04356bdae5408907decc5f64dbb23e3a | sha256:464b2b7110d7bd6ac2df49dc6cb3a5c7bf92f35dad5ed944ed550075908fd356 |
 | crates/mu-server/tests/config_migration.rs | d8807535e9ec19374b90a74f67660157481062b9 | sha256:14ceae9d4bf24e08880852c8d61147fa02abcd480156e0dae46541d4c427eef7 |
 | crates/mu-server/tests/host.rs | 1c6f2623980fc1f44a125b734566088ecb676d55 | sha256:e0d0e7a90fe98de9dcb22ebe61c7398628c32c6ab6b2dabf8367397f5f8e3a13 |
@@ -296,10 +299,10 @@ None.
 | crates/mu-server/tests/store.rs | 5506d00c398ea79cf41f3aaf72ea576f30da85fb | sha256:1ab6f16646a2b2d60e0fd037345150229207ffd497c342f34fc2043d46d6e79f |
 | crates/mu-tui/src/arrange.rs | c24b28852bab647d6efc0e8529c5b6a29204390c | sha256:223247eec8cb5b9d0c0b32fbf645a5b02fc271c6cfd04b0d03cf8f5895f5e643 |
 | crates/mu-tui/src/arrange_view.rs | b8b2f9ea017279b120c80041dc3ed81ae3b20c02 | sha256:18307a466d7ca12c6176d85d00b9e097aa2166a75e131659cdb576a31cdb062b |
-| crates/mu-tui/src/geometry.rs | 319309a4e9aebca54ab7cef370c65ddea867334f | sha256:d19ee920a10d7c20b9adc6f3b4c8be6132476a5660e232fc00ac97fb8558a525 |
-| crates/mu-tui/src/model.rs | 03750525587112b842a899f2f6edf1730aa25e5b | sha256:fbe9de6659e11696ef8f5ad5411f2671b719f8cc3418cffe9e48e36484b5907e |
+| crates/mu-tui/src/geometry.rs | a43693c5d30e6a582d426b677c18ee7bb9c2c1cd | sha256:e0a74faa7b6ac536fe44ba0a1a08ed7810b48e695a28f4fb8c2ebc6f9e29b9dd |
+| crates/mu-tui/src/model.rs | 992352bb6a569cbc44867fc692449ca35de8d00f | sha256:114905a78014ad976a02a91ca059b1b7b002bc6bd3ee5e0102017d6e4562640c |
 | crates/mu-tui/src/model/editors.rs | 8052061b8d7fc489c216005278462ebf327aabbf | sha256:9550c5f8f8f733d704afc3c933bec4eea98545abb7b85973bab1d09db659d17e |
-| crates/mu-tui/src/registry.rs | 9cfc68d0771a8d550d15ee224bc2cde8ea8019e7 | sha256:a2464849976379ac2b175b9effa6447f2dc0693816c6ec725a58f5b51676bf84 |
+| crates/mu-tui/src/registry.rs | 7d8f3dc1dc19789ed010be642ff5916ea91b140e | sha256:13e9723c7ad5900caf7ef24a26551adfad9adf50b8b44e9916d4a0fa01f03ace |
 | crates/mu-tui/src/statusline.rs | 780fdb3ddb8006b76745fce5bd7d445f98c63aee | sha256:d9ee1b7ba53fb529c29ef1c5f9f0e4c24db5a2b274358630e8e97701e4191458 |
 | crates/mu-tui/src/update.rs | 7fb35693b6574b8765aad68709fbceebc7211a91 | sha256:725a313099c07efd1ee486dc8a763cae6f85785628d336fe36a977ef7281bbeb |
 | crates/mu-tui/src/view.rs | 27b13d86657224860557c804669c9dd5ae033012 | sha256:a22d95438be6cffe653ae31cd571d6a8fde91431407dd184d59831d6d5aacf65 |
@@ -310,7 +313,7 @@ None.
 | crates/mu-tui/tests/send.rs | b3f656afd38886eb90833f47663699ecc7c6f6df | sha256:0048c05e9006631ddda647365af2e9650b6f75a690cf6cdb9b343801f1c08b84 |
 | crates/mu-tui/tests/status_column.rs | 762b8be1e430637289606dedaa8d5af745bdf033 | sha256:74e3eab1703d3fef8db6cc6851f7ab108fbe44aa050d409542c3d322a3c3a4c6 |
 | crates/mu-tui/tests/support/mod.rs | ba9dd49b085f52e50cccb17134931da1ade8dcdb | sha256:29c83bb2b55180eb1d951bd9f463187dbde764bc345d5bfd788b5121b42b8f02 |
-| crates/mu-tui/tests/update.rs | e8ff49aa0a3c9f1fc090fb606728e39f7d4f34db | sha256:9674c84265c3cea0d92cb6b9706830406ac59b0d01d8975f8e2fe653d1e45a63 |
+| crates/mu-tui/tests/update.rs | 9567bf831131dcf0c36dd9632f600b80548c37d8 | sha256:03845464241de172aaa9e8740c8b87536d4eb2651d07660cac097ddc25863fcc |
 | docs/src/content/docs/decisions/concurrent-worlds.md | bdb8402d18d17b67a99396a1395cf483662addd8 | sha256:faf39088fd6a538dab02626e01816e75303e543a5435ed9d8f086973570b2df1 |
 | docs/src/content/docs/decisions/ids-and-names.md | 749279abad5f250a83ebabac2c5c33d7ce75139d | sha256:93fc95b688a10f566ec4cbd6ab9a1c73e528b692dd73eed3fe538a803892b98b |
 | docs/src/content/docs/guides/configuration.md | acda806d7b43609e7f2cdadbc3fcf5e9e793c408 | sha256:c9223f8c5230eb0bf1a65492cff2aba299214bbc81bf5bbb471b7bbceda3d540 |
