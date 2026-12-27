@@ -96,10 +96,16 @@ impl Setup {
     /// Starts the server and waits until `alpha/aria` takes a line. The greeting alone does not
     /// prove that, because a journal file can hold the greeting of an earlier server.
     async fn start(self) -> Session {
+        self.start_with_config().await.0
+    }
+
+    /// Starts the server as [`Setup::start`] does, and gives the configuration directory too.
+    /// A test whose server writes to that directory keeps it until the server stopped.
+    async fn start_with_config(self) -> (Session, ConfigDir) {
         let mut session = Session::start(self.builder).await;
         session.welcome("alpha/aria").await;
         session.server.up("alpha/aria").await;
-        session
+        (session, self.config)
     }
 
     /// Starts the server, sends each of `lines` to `alpha/aria`, and stops it with SIGTERM.
@@ -1111,7 +1117,8 @@ async fn the_id_on_the_span_of_a_command_and_of_a_connection() {
 #[tokio::test]
 async fn the_id_on_the_span_of_an_add() {
     let collector = Collector::start(Mode::Http).await;
-    let session = Setup::endpoint(&collector.url()).start().await;
+    // The add writes the files of the world, so the directory stays until the server stopped.
+    let (session, _config) = Setup::endpoint(&collector.url()).start_with_config().await;
     // No game listens: the world is added and not connected.
     let add = mu_proto::AddWorldRequest {
         world: "beta/bryn".to_owned(),
