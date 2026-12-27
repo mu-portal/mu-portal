@@ -337,6 +337,81 @@ fn a_rename_onto_old_positions() {
     assert_eq!((person("main"), person("chat")), (Some(10), None));
 }
 
+/// A journal in memory that notes, at each read of its worlds, whether `presence` is locked.
+struct Watched {
+    journal: MemoryJournal,
+    presence: Arc<Presence>,
+    was_locked: std::sync::atomic::AtomicBool,
+}
+
+impl Journal for Watched {
+    fn append(&self, event: &NewEvent) -> Result<mu_core::Event, mu_core::JournalError> {
+        self.journal.append(event)
+    }
+
+    fn read(&self, from: Seq, limit: usize) -> Result<mu_core::Page, mu_core::JournalError> {
+        self.journal.read(from, limit)
+    }
+
+    fn read_world(
+        &self,
+        world: &WorldName,
+        from: Seq,
+        limit: usize,
+    ) -> Result<Vec<mu_core::Event>, mu_core::JournalError> {
+        self.journal.read_world(world, from, limit)
+    }
+
+    fn search(
+        &self,
+        request: &mu_core::SearchRequest,
+    ) -> Result<mu_core::SearchPage, mu_core::JournalError> {
+        self.journal.search(request)
+    }
+
+    fn rename_world(&self, old: &WorldName, new: &WorldName) -> Result<(), mu_core::JournalError> {
+        self.journal.rename_world(old, new)
+    }
+
+    fn world_id(&self, world: &WorldName) -> Result<Ulid, mu_core::JournalError> {
+        self.journal.world_id(world)
+    }
+
+    fn worlds(&self) -> Result<BTreeMap<Ulid, WorldName>, mu_core::JournalError> {
+        self.was_locked.store(
+            self.presence.inner.try_lock().is_err(),
+            std::sync::atomic::Ordering::SeqCst,
+        );
+        self.journal.worlds()
+    }
+
+    fn open(&self, from: Seq, limit: usize) -> Result<mu_core::Opened, mu_core::JournalError> {
+        self.journal.open(from, limit)
+    }
+
+    fn last(&self) -> Seq {
+        self.journal.last()
+    }
+
+    fn journal_id(&self) -> Ulid {
+        self.journal.journal_id()
+    }
+}
+
+#[test]
+fn a_snapshot_reads_the_names_under_its_lock() {
+    let journal = journal(1);
+    let presence = Arc::new(Presence::in_memory(&journal));
+    let watched = Watched {
+        journal,
+        presence: Arc::clone(&presence),
+        was_locked: std::sync::atomic::AtomicBool::new(false),
+    };
+    let snapshot = presence.snapshot(None, &watched);
+    assert!(snapshot.is_whole);
+    assert!(watched.was_locked.load(std::sync::atomic::Ordering::SeqCst));
+}
+
 /// A presence with a file in `dir` for `journal`, and what writes the file.
 fn opened(dir: &std::path::Path, journal: &MemoryJournal) -> (Arc<Presence>, Saver) {
     let (presence, saver) = Presence::open(Some(dir.join("j.presence")), journal, None);

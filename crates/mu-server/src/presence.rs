@@ -481,7 +481,8 @@ fn rows(positions: &Positions) -> impl Iterator<Item = (Ulid, &StreamName, Posit
 fn held_by(journal: &dyn Journal) -> Held {
     journal.worlds().unwrap_or_else(|error| {
         tracing::warn!(
-            "the presence names no world, because the journal cannot give its worlds: {error}"
+            "the presence names no world, because the journal cannot give its worlds: {}",
+            error.cause()
         );
         Held::default()
     })
@@ -636,7 +637,10 @@ impl Inner {
         let held = journal
             .worlds()
             .inspect_err(|error| {
-                tracing::warn!("the presence keeps each id, because the journal cannot give its worlds: {error}");
+                tracing::warn!(
+                    "the presence keeps each id, because the journal cannot give its worlds: {}",
+                    error.cause()
+                );
             })
             .ok();
         let is_held = |world: Ulid| held.as_ref().is_none_or(|held| held.contains_key(&world));

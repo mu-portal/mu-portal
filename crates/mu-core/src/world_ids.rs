@@ -123,15 +123,16 @@ impl WorldIds {
     }
 
     /// Moves the id of `old` to the name `new` in the journal, as [`Journal::rename_world`] does.
-    /// The next call of `held` reads the journal again, so no name keeps an id of before the
-    /// move.
+    /// A call of `held` for a name with no cell waits for the move and then reads the journal
+    /// again, so no name keeps an id of before the move.
     ///
     /// # Errors
     ///
     /// The error of the journal. The journal then holds each id as before.
     pub fn rename(&self, old: &WorldName, new: &WorldName) -> Result<(), JournalError> {
+        let mut stored = self.stored.lock().unwrap_or_else(PoisonError::into_inner);
         let renamed = self.journal.rename_world(old, new);
-        self.forget_stored();
+        *stored = None;
         renamed
     }
 
@@ -177,8 +178,15 @@ impl WorldIds {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeMap;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::{OnceLock, Weak};
+
     use super::*;
-    use crate::journal::{DEFAULT_CAPACITY, MemoryJournal};
+    use crate::event::{Event, NewEvent, Seq};
+    use crate::journal::{
+        DEFAULT_CAPACITY, MemoryJournal, Opened, Page, SearchPage, SearchRequest,
+    };
 
     fn name(text: &str) -> WorldName {
         text.parse().unwrap()
@@ -253,6 +261,81 @@ mod tests {
         assert_eq!(ids.held(&aria), Some(id));
         ids.rename(&aria, &ann).unwrap();
         assert_eq!(ids.held(&aria), None);
+        assert_eq!(ids.held(&ann), Some(id));
+    }
+
+    /// A journal in memory that notes, in each rename, whether its registry holds the lock of
+    /// the kept read.
+    struct Watched {
+        journal: MemoryJournal,
+        ids: OnceLock<Weak<WorldIds>>,
+        was_locked: AtomicBool,
+    }
+
+    impl Journal for Watched {
+        fn append(&self, event: &NewEvent) -> Result<Event, JournalError> {
+            self.journal.append(event)
+        }
+
+        fn read(&self, from: Seq, limit: usize) -> Result<Page, JournalError> {
+            self.journal.read(from, limit)
+        }
+
+        fn read_world(
+            &self,
+            world: &WorldName,
+            from: Seq,
+            limit: usize,
+        ) -> Result<Vec<Event>, JournalError> {
+            self.journal.read_world(world, from, limit)
+        }
+
+        fn search(&self, request: &SearchRequest) -> Result<SearchPage, JournalError> {
+            self.journal.search(request)
+        }
+
+        fn rename_world(&self, old: &WorldName, new: &WorldName) -> Result<(), JournalError> {
+            let ids = self.ids.get().and_then(Weak::upgrade).unwrap();
+            self.was_locked
+                .store(ids.stored.try_lock().is_err(), Ordering::SeqCst);
+            self.journal.rename_world(old, new)
+        }
+
+        fn world_id(&self, world: &WorldName) -> Result<Ulid, JournalError> {
+            self.journal.world_id(world)
+        }
+
+        fn worlds(&self) -> Result<BTreeMap<Ulid, WorldName>, JournalError> {
+            self.journal.worlds()
+        }
+
+        fn open(&self, from: Seq, limit: usize) -> Result<Opened, JournalError> {
+            self.journal.open(from, limit)
+        }
+
+        fn last(&self) -> Seq {
+            self.journal.last()
+        }
+
+        fn journal_id(&self) -> Ulid {
+            self.journal.journal_id()
+        }
+    }
+
+    #[test]
+    fn a_rename_holds_the_kept_read_while_the_journal_moves_the_id() {
+        let journal = Arc::new(Watched {
+            journal: MemoryJournal::new(DEFAULT_CAPACITY).unwrap(),
+            ids: OnceLock::new(),
+            was_locked: AtomicBool::new(false),
+        });
+        let ids = Arc::new(WorldIds::new(Arc::clone(&journal) as Arc<dyn Journal>));
+        journal.ids.set(Arc::downgrade(&ids)).unwrap();
+        let (aria, ann) = (name("alpha/aria"), name("alpha/ann"));
+        let id = ids.journal().world_id(&aria).unwrap();
+        assert_eq!(ids.held(&aria), Some(id));
+        ids.rename(&aria, &ann).unwrap();
+        assert!(journal.was_locked.load(Ordering::SeqCst));
         assert_eq!(ids.held(&ann), Some(id));
     }
 
