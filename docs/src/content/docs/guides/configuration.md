@@ -802,8 +802,8 @@ With this flag the verb does not read the files. It asks the running server, so 
 ```json
 [
   {
-    "id": "01JG3ZK0A1B2C3D4E5F6G7H8J9",
     "name": "alpha/aria",
+    "id": "01JG3ZK0A1B2C3D4E5F6G7H8J9",
     "state": "connected"
   }
 ]
