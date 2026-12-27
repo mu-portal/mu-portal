@@ -1,0 +1,6 @@
+schema: spec-driven-reviewed
+created: 2026-12-27
+goal: "Find the cause of issue #749, a lost Enter after typed text. If the cause
+  is in the client, fix the client and keep the new test. Make the failure happen
+  on purpose with a test that forces the order of events each time. Do not change
+  a wait time and do not add a sleep or a retry to hide the failure."
