@@ -6165,9 +6165,9 @@ fn anchors(model: &Client) -> Vec<(String, Option<Position>)> {
     model
         .layout()
         .names_of(mu_config::layout::BlockKind::Output)
-        .map(|id| {
-            let pane = model.pane_of_block(id).and_then(|pane| model.pane(pane));
-            (id.to_string(), pane.and_then(mu_tui::PaneState::anchor))
+        .map(|block| {
+            let pane = model.pane_of_block(block).and_then(|pane| model.pane(pane));
+            (block.to_string(), pane.and_then(mu_tui::PaneState::anchor))
         })
         .collect()
 }

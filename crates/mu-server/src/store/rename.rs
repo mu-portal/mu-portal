@@ -251,9 +251,9 @@ impl Rename<'_> {
         let root = self.store.root.clone().ok_or_else(|| {
             WriteError::Refused("the server has no configuration directory".to_owned())
         })?;
-        let up = |id: &WorldName| {
+        let up = |name: &WorldName| {
             self.portal
-                .state(id)
+                .state(name)
                 .is_ok_and(|status| status.borrow().state != WorldState::Disconnected)
         };
         let leaves = self
@@ -703,8 +703,8 @@ fn free(root: &Path, path: &str) -> Result<(), WriteError> {
 }
 
 /// The directory of the scripts of the game of `id`, relative to the configuration directory.
-fn game_scripts_path(id: &WorldName) -> String {
-    format!("{SCRIPTS_DIR}/games/{}", id.game())
+fn game_scripts_path(world: &WorldName) -> String {
+    format!("{SCRIPTS_DIR}/games/{}", world.game())
 }
 
 /// The paths that a rename moves and copies, after the checks of the links and of the paths

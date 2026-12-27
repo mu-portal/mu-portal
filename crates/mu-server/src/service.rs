@@ -171,14 +171,14 @@ impl PortalApi {
 
     /// The world `text` as the engine has it from the directory, and its login.
     async fn login_of(&self, text: &str) -> Result<(ResolvedWorld, Login), ConnectError> {
-        let id = named_world(text)?;
+        let name = named_world(text)?;
         let world = self
             .store
-            .applied_world(&id)
+            .applied_world(&name)
             .await
             .ok_or_else(|| ConnectError::not_found(format!("unknown world {text:?}")))?;
         let login = world.login.clone().ok_or_else(|| {
-            ConnectError::failed_precondition(format!("{id}: the world has no login"))
+            ConnectError::failed_precondition(format!("{name}: the world has no login"))
         })?;
         Ok((world, login))
     }
@@ -189,7 +189,7 @@ impl PortalApi {
             .portal
             .worlds()
             .into_iter()
-            .map(|(id, status)| (id, status.state))
+            .map(|(world, status)| (world, status.state))
             .collect();
         up_worlds(&worlds)
     }
@@ -777,10 +777,10 @@ fn secret_name(name: &str) -> Result<(), ConnectError> {
 
 /// The id that a reference names before the add stores its password. The store gives the
 /// reference that the character file gets.
-fn pending(id: &WorldName) -> SecretRef {
+fn pending(world: &WorldName) -> SecretRef {
     SecretRef::Keychain {
         service: secrets::WORLD_SERVICE.to_owned(),
-        account: id.to_string(),
+        account: world.to_string(),
     }
 }
 
@@ -794,7 +794,7 @@ fn pending(id: &WorldName) -> SecretRef {
 /// reference, or a password that the server does not store.
 pub fn add_request(request: proto::AddWorldRequest) -> Result<AddWorld, ConnectError> {
     let refused = |text: String| ConnectError::invalid_argument(text);
-    let id: WorldName = request
+    let world: WorldName = request
         .world
         .parse()
         .map_err(|error| refused(format!("{}: {error}", shown(&request.world))))?;
@@ -816,7 +816,7 @@ pub fn add_request(request: proto::AddWorldRequest) -> Result<AddWorld, ConnectE
                 }
                 Some(LoginPassword::Given(password)) if !login.name.is_empty() => {
                     check_new_password(&password).map_err(|error| refused(error.to_string()))?;
-                    (pending(&id), Some(Secret::new(password)))
+                    (pending(&world), Some(Secret::new(password)))
                 }
                 _ => {
                     return Err(refused(
@@ -830,7 +830,7 @@ pub fn add_request(request: proto::AddWorldRequest) -> Result<AddWorld, ConnectE
                     Some(template) => new.with_template(template),
                     None => Ok(new),
                 })
-                .map_err(|error| refused(format!("{}: {error}", character_path(&id))))?;
+                .map_err(|error| refused(format!("{}: {error}", character_path(&world))))?;
             (Some(login), password)
         }
     };
@@ -853,11 +853,18 @@ pub fn add_request(request: proto::AddWorldRequest) -> Result<AddWorld, ConnectE
         .into_option()
         .map(|line| (line.command, line.seconds));
     let settings = CharacterSettings::new(request.autoconnect, anti_idle)
-        .map_err(|error| refused(format!("{}: {error}", character_path(&id))))?;
-    let add = AddWorld::new(id, request.host, port, request.tls, request.extends, login)
-        .map_err(|error| refused(error.to_string()))?
-        .with_game(pin, charset)
-        .with_settings(settings);
+        .map_err(|error| refused(format!("{}: {error}", character_path(&world))))?;
+    let add = AddWorld::new(
+        world,
+        request.host,
+        port,
+        request.tls,
+        request.extends,
+        login,
+    )
+    .map_err(|error| refused(error.to_string()))?
+    .with_game(pin, charset)
+    .with_settings(settings);
     Ok(match password {
         Some(password) => add.with_password(password),
         None => add,
@@ -1184,17 +1191,17 @@ impl proto::ViewService for PortalApi {
             .portal
             .worlds()
             .into_iter()
-            .map(|(id, status)| {
-                let names = self.portal.names(&id);
+            .map(|(world, status)| {
+                let names = self.portal.names(&world);
                 convert::world(
-                    &id,
+                    &world,
                     status,
-                    self.portal.line_break(&id).as_ref(),
+                    self.portal.line_break(&world).as_ref(),
                     names.as_deref().map_or(&[], |names| names.names.commands()),
                     names
                         .as_deref()
                         .map_or("", |names| names.names.reply().as_str()),
-                    &self.portal.quote(&id).unwrap_or_default(),
+                    &self.portal.quote(&world).unwrap_or_default(),
                 )
             })
             .collect();

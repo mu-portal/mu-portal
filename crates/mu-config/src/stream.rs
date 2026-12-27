@@ -89,8 +89,8 @@ impl StreamName {
 }
 
 impl From<BlockName> for StreamName {
-    fn from(id: BlockName) -> Self {
-        Self(id)
+    fn from(block: BlockName) -> Self {
+        Self(block)
     }
 }
 

@@ -64,8 +64,13 @@ fn size() -> impl Strategy<Value = Option<Size>> {
 }
 
 fn step() -> impl Strategy<Value = Step> {
-    (kind(), prop::option::of(id()), place(), size()).prop_map(|(kind, id, place, size)| {
-        Step::new(kind, id.unwrap_or_else(|| BlockName::of(kind)), place, size)
+    (kind(), prop::option::of(id()), place(), size()).prop_map(|(kind, block, place, size)| {
+        Step::new(
+            kind,
+            block.unwrap_or_else(|| BlockName::of(kind)),
+            place,
+            size,
+        )
     })
 }
 
@@ -109,10 +114,10 @@ fn with_tables(
     file.quiet = quiet;
     let others = layout
         .names_of(BlockKind::Output)
-        .filter(|id| id.as_str() != "main");
-    for (id, table) in others.zip(tables) {
+        .filter(|block| block.as_str() != "main");
+    for (block, table) in others.zip(tables) {
         if let Some(table) = table {
-            file.outputs.insert(id.to_string(), table);
+            file.outputs.insert(block.to_string(), table);
         }
     }
     let main = TableFile {
@@ -201,8 +206,8 @@ fn grown_from(moves: &[Move], notices: bool) -> Layout {
             },
         };
         let mut next = steps.clone();
-        let id = BlockName::new(&format!("b{number}")).expect("an id");
-        next.push(Step::new(each.kind, id, place, each.size));
+        let block = BlockName::new(&format!("b{number}")).expect("an id");
+        next.push(Step::new(each.kind, block, place, each.size));
         if Layout::from_steps(next.clone()).is_ok() {
             steps = next;
         }
@@ -248,17 +253,17 @@ proptest! {
             worlds: None,
             group: None,
         };
-        let id = id_of("a");
+        let block = id_of("a");
         let names = |texts: &[String]| -> Vec<StreamName> {
             texts.iter().map(|text| StreamName::new(text).expect("a name")).collect()
         };
         let line = names(&streams);
-        let shown = table.shows(&id, &line);
+        let shown = table.shows(&block, &line);
         if line.iter().any(|name| table.omit.matches(name)) {
             prop_assert!(!shown);
         }
         streams.reverse();
-        prop_assert_eq!(table.shows(&id, &names(&streams)), shown);
+        prop_assert_eq!(table.shows(&block, &names(&streams)), shown);
     }
 }
 
@@ -1009,12 +1014,12 @@ proptest! {
         let pick = |index: usize| steps[index % steps.len()].clone();
         let (result, gone, moved) = match change {
             Change::Hide(index) => {
-                let id = pick(index).name;
-                (before.hide(&id), Some(id), None)
+                let block = pick(index).name;
+                (before.hide(&block), Some(block), None)
             }
             Change::Resize(index, size) => {
-                let id = pick(index).name;
-                (before.resize(&id, size.unwrap_or(Size::Percent(50))), None, None)
+                let block = pick(index).name;
+                (before.resize(&block, size.unwrap_or(Size::Percent(50))), None, None)
             }
             Change::Move(index, each) => {
                 let old = pick(index);
@@ -1035,8 +1040,8 @@ proptest! {
         prop_assert_eq!(again.as_ref().map(Layout::tree), Ok(after.tree()));
         // Each id stays, but for a hidden block.
         let mut wanted = ids(&before);
-        if let Some(id) = &gone {
-            wanted.remove(id.as_str());
+        if let Some(block) = &gone {
+            wanted.remove(block.as_str());
         }
         prop_assert_eq!(ids(after), wanted);
         // A change that mu did not write again keeps each other line.
@@ -2354,13 +2359,13 @@ fn the_streams_that_a_table_shows() {
             .map(|text| StreamName::new(text).expect("a name"))
             .collect()
     };
-    let id = id_of("main");
+    let block = id_of("main");
     let shown = names(&["chan-public", "pages", "main"]);
     let omitted = names(&["chan-ooc", "main"]);
     assert_eq!(
         (
-            table.shown_streams(&id, &shown),
-            table.shown_streams(&id, &omitted)
+            table.shown_streams(&block, &shown),
+            table.shown_streams(&block, &omitted)
         ),
         (vec![&shown[0], &shown[2]], Vec::<&StreamName>::new())
     );

@@ -14,8 +14,8 @@ use crate::model::Model;
 /// `height` rows.
 #[must_use]
 pub fn solved(model: &Model, width: u16, height: u16) -> Solved {
-    let rows_of = |id: &BlockName, columns: u16| {
-        model.editor(id).map_or(1, |state| {
+    let rows_of = |block: &BlockName, columns: u16| {
+        model.editor(block).map_or(1, |state| {
             u16::try_from(state.rows(columns)).unwrap_or(u16::MAX)
         })
     };
@@ -99,7 +99,7 @@ pub(crate) fn scroll_place<'a>(model: &Model, solved: &'a Solved) -> Option<&'a 
     model
         .scroll_block
         .as_ref()
-        .and_then(|id| solved.pane_of(id))
+        .and_then(|block| solved.pane_of(block))
         .filter(|pane| holds_output(pane))
         .or_else(|| default_place(model, solved))
 }
@@ -163,8 +163,8 @@ pub(crate) fn title_cells<'a>(model: &Model, pane: &'a Placed) -> Vec<TitleCell<
     if model.arranges() && pane.blocks.len() > 1 {
         let order = crate::arrange::shown(model.layout());
         let keymap = model.keys.keymap(mu_config::KeyContext::Arrange);
-        title_cells_of(pane, shown, &|id| {
-            crate::arrange::mark_of(&order, id, keymap)
+        title_cells_of(pane, shown, &|name| {
+            crate::arrange::mark_of(&order, name, keymap)
         })
     } else {
         title_cells_of(pane, shown, &|_| None)
@@ -228,11 +228,11 @@ pub(crate) fn tab_cells(model: &Model, pane: &Placed) -> Vec<TabCell> {
 }
 
 /// The area of the pane whose first block is `id` in `solved`.
-pub(crate) fn model_input(solved: &Solved, id: &BlockName) -> Option<Area> {
+pub(crate) fn model_input(solved: &Solved, name: &BlockName) -> Option<Area> {
     solved
         .panes
         .iter()
-        .find(|pane| pane.blocks.first().is_some_and(|block| block.name == *id))
+        .find(|pane| pane.blocks.first().is_some_and(|block| block.name == *name))
         .map(|pane| pane.area)
 }
 

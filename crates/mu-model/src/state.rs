@@ -952,7 +952,7 @@ fn route(
     let layout = layouts.of(world);
     let keys: Vec<PaneKey> = layout
         .showing(world, names)
-        .map(|id| key_of(layout, world, id))
+        .map(|block| key_of(layout, world, block))
         .collect();
     let missing = if keys.is_empty() {
         layout.unshown(world, names).into_iter().cloned().collect()

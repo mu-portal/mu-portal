@@ -515,8 +515,8 @@ fn change(layout: &str, edit: &EditArgs, change: EditChange) -> Result<ExitCode,
         Some(proto::LeftoverTable::LEFTOVER_TABLE_REPLACED) => Some(Leftover::Replaced),
         Some(proto::LeftoverTable::LEFTOVER_TABLE_UNSPECIFIED) | None => None,
     };
-    if let (Some(id), Some(leftover)) = (renamed, leftover) {
-        crate::warn(VERB, &leftover_notice(&id, leftover));
+    if let (Some(block), Some(leftover)) = (renamed, leftover) {
+        crate::warn(VERB, &leftover_notice(&block, leftover));
     }
     let saved = proto::NamedLayout {
         name: reply.name.clone(),

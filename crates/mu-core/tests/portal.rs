@@ -740,7 +740,7 @@ fn state_of(portal: &Portal, world: &str) -> WorldState {
     portal
         .worlds()
         .into_iter()
-        .find(|(id, _)| *id == world)
+        .find(|(name, _)| *name == world)
         .unwrap()
         .1
         .state

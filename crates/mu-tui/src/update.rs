@@ -1228,7 +1228,7 @@ fn quit_command(model: &mut Model) -> Vec<Effect> {
 fn editor_next(model: &mut Model) {
     let now = model.input_block();
     let editors: Vec<&BlockName> = model.layout().names_of(BlockKind::Editor).collect();
-    let place = editors.iter().position(|id| **id == now).unwrap_or(0);
+    let place = editors.iter().position(|block| **block == now).unwrap_or(0);
     if let Some(next) = editors.get((place + 1) % editors.len().max(1)) {
         let next = (*next).clone();
         model.editors.focus_on(&now, next);

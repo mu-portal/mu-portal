@@ -448,7 +448,7 @@ impl Portal {
         self.router
             .read()
             .iter()
-            .map(|(id, entry)| (id.clone(), *entry.status.borrow()))
+            .map(|(world, entry)| (world.clone(), *entry.status.borrow()))
             .collect()
     }
 

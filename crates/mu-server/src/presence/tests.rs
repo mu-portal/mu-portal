@@ -205,7 +205,7 @@ fn a_first_report_after_a_revoke() {
 fn an_unknown_current_world() {
     let (mut rig, desk) = (Rig::new(0), host("desk"));
     let client = rig.attach(desk.clone(), used(0, ARIA));
-    rig.worlds.retain(|id| *id != world(BRYN));
+    rig.worlds.retain(|name| *name != world(BRYN));
     rig.again(&client, used(0, BRYN));
     assert_eq!(rig.current_world(&desk), None);
     assert!(rig.record(&desk).unwrap().is_attached);
@@ -233,7 +233,7 @@ fn a_lower_report_of_one_device() {
 #[test]
 fn a_world_that_another_client_removed() {
     let mut rig = Rig::new(50);
-    rig.worlds.retain(|id| *id != world(BRYN));
+    rig.worlds.retain(|name| *name != world(BRYN));
     let report = rig.report_of([(BRYN, "main", 10), (ARIA, "main", 10)]);
     let _client = rig.attach(host("desk"), report);
     assert_eq!(rig.person("main"), Some(10));

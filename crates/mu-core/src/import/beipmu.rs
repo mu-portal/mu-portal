@@ -227,7 +227,7 @@ impl Plan {
         let before: Vec<WorldName> = self.worlds.iter().map(|world| world.name.clone()).collect();
         let filtered = filter.retain(&mut self.worlds, |world| world.name.to_string());
         let kept: HashSet<&WorldName> = self.worlds.iter().map(|world| &world.name).collect();
-        let gone: HashSet<&WorldName> = before.iter().filter(|id| !kept.contains(id)).collect();
+        let gone: HashSet<&WorldName> = before.iter().filter(|name| !kept.contains(name)).collect();
         self.notes
             .retain(|note| note.world().is_none_or(|world| !gone.contains(world)));
         filtered
@@ -366,13 +366,13 @@ impl Plan {
         for (character_name, character) in characters {
             let character_part = part(character_name, "character", "c-", &mut taken);
             // Each part follows the rule of an id, so no name is lost here.
-            let Ok(id) = WorldName::from_str(&format!("{game}/{character_part}")) else {
+            let Ok(world) = WorldName::from_str(&format!("{game}/{character_part}")) else {
                 continue;
             };
-            let login = self.login(&id, character_name, character);
-            let anti_idle = self.anti_idle(&id, character, login.as_ref());
+            let login = self.login(&world, character_name, character);
+            let anti_idle = self.anti_idle(&world, character, login.as_ref());
             self.worlds.push(PlannedWorld {
-                name: id,
+                name: world,
                 host: host.clone(),
                 port,
                 tls,
@@ -384,7 +384,7 @@ impl Plan {
         }
     }
 
-    fn login(&mut self, id: &WorldName, name: &str, character: &Scope) -> Option<PlannedLogin> {
+    fn login(&mut self, world: &WorldName, name: &str, character: &Scope) -> Option<PlannedLogin> {
         let password = character
             .raw("Password")
             .and_then(tree::text)
@@ -415,11 +415,13 @@ impl Plan {
                 continue;
             }
             if delayed {
-                self.notes.push(Note::Delay { world: id.clone() });
+                self.notes.push(Note::Delay {
+                    world: world.clone(),
+                });
             }
             if lines.len() > 1 {
                 self.notes.push(Note::Lines {
-                    world: id.clone(),
+                    world: world.clone(),
                     count: lines.len() - 1,
                 });
             }
@@ -446,7 +448,7 @@ impl Plan {
             NoLoginReason::Form
         };
         self.notes.push(Note::NoLogin {
-            world: id.clone(),
+            world: world.clone(),
             reason,
         });
         None
@@ -454,7 +456,7 @@ impl Plan {
 
     fn anti_idle(
         &mut self,
-        id: &WorldName,
+        world: &WorldName,
         character: &Scope,
         login: Option<&PlannedLogin>,
     ) -> Option<PlannedAntiIdle> {
@@ -504,7 +506,7 @@ impl Plan {
             AntiIdleReason::Time
         };
         self.notes.push(Note::AntiIdle {
-            world: id.clone(),
+            world: world.clone(),
             reason,
         });
         None

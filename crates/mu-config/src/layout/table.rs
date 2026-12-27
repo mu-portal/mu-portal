@@ -111,8 +111,8 @@ impl OutputTable {
     /// Whether the output `id` with this table shows a line of `streams`: one stream matches
     /// `show`, and none matches `omit`.
     #[must_use]
-    pub fn shows(&self, id: &BlockName, streams: &[StreamName]) -> bool {
-        streams.iter().any(|name| self.takes(id, name))
+    pub fn shows(&self, block: &BlockName, streams: &[StreamName]) -> bool {
+        streams.iter().any(|name| self.takes(block, name))
             && !streams.iter().any(|name| self.omit.matches(name))
     }
 
@@ -121,13 +121,16 @@ impl OutputTable {
     #[must_use]
     pub fn shown_streams<'a>(
         &self,
-        id: &BlockName,
+        block: &BlockName,
         streams: &'a [StreamName],
     ) -> Vec<&'a StreamName> {
-        if !self.shows(id, streams) {
+        if !self.shows(block, streams) {
             return Vec::new();
         }
-        streams.iter().filter(|name| self.takes(id, name)).collect()
+        streams
+            .iter()
+            .filter(|name| self.takes(block, name))
+            .collect()
     }
 
     /// Whether the output takes a line of `world`: an output with `worlds` takes a line of a
@@ -143,10 +146,10 @@ impl OutputTable {
 
     /// Whether the `show` of the output `id`, or its default, matches `name`.
     #[must_use]
-    pub fn takes(&self, id: &BlockName, name: &StreamName) -> bool {
+    pub fn takes(&self, block: &BlockName, name: &StreamName) -> bool {
         match &self.show {
             Some(show) => show.matches(name),
-            None => default_streams(id).contains(&name.as_str()),
+            None => default_streams(block).contains(&name.as_str()),
         }
     }
 
@@ -175,8 +178,8 @@ impl OutputTable {
 
     /// The lines of this table of the output `id`, as a layout file writes them.
     #[must_use]
-    pub fn text(&self, id: &BlockName) -> Vec<String> {
-        let mut lines = vec![format!("[outputs.{id}]")];
+    pub fn text(&self, block: &BlockName) -> Vec<String> {
+        let mut lines = vec![format!("[outputs.{block}]")];
         if let Some(show) = &self.show {
             lines.push(list_text("show", show));
         }
@@ -194,11 +197,11 @@ impl OutputTable {
 }
 
 /// The streams that an output with the id `id` and no `show` shows.
-pub(super) fn default_streams(id: &BlockName) -> Vec<&str> {
-    if id.as_str() == MAIN {
+pub(super) fn default_streams(block: &BlockName) -> Vec<&str> {
+    if block.as_str() == MAIN {
         vec![MAIN, NOTICES]
     } else {
-        vec![id.as_str()]
+        vec![block.as_str()]
     }
 }
 
@@ -231,19 +234,19 @@ pub(super) fn read(
     let mut tables = BTreeMap::new();
     let mut seen = Vec::with_capacity(files.len());
     for (key, file) in files {
-        let id = BlockName::new(key)
+        let block = BlockName::new(key)
             .map_err(|reason| LayoutError::whole(key, format!("outputs: {reason}")))?;
-        if seen.contains(&id) {
+        if seen.contains(&block) {
             return Err(LayoutError::whole(
-                id.as_str(),
+                block.as_str(),
                 "outputs: two tables have this name",
             ));
         }
-        seen.push(id.clone());
+        seen.push(block.clone());
         let show = match &file.show {
             None => None,
             Some(texts) => {
-                let field = format!("outputs.{id}.show");
+                let field = format!("outputs.{block}.show");
                 let show = list(&field, texts)?;
                 if show.is_empty() {
                     return Err(LayoutError::whole(
@@ -256,11 +259,11 @@ pub(super) fn read(
         };
         let table = OutputTable {
             show,
-            omit: list(&format!("outputs.{id}.omit"), &file.omit)?,
+            omit: list(&format!("outputs.{block}.omit"), &file.omit)?,
             worlds: match &file.worlds {
                 None => None,
                 Some(texts) => Some(WorldPatterns::new(texts).map_err(|(word, reason)| {
-                    LayoutError::whole(word, format!("outputs.{id}.worlds: {reason}"))
+                    LayoutError::whole(word, format!("outputs.{block}.worlds: {reason}"))
                 })?),
             },
             group: match &file.group {
@@ -268,13 +271,13 @@ pub(super) fn read(
                 Some(text) => Some(Group::parse(text).ok_or_else(|| {
                     LayoutError::whole(
                         text,
-                        format!("outputs.{id}.group: the value is `stream` or `player`"),
+                        format!("outputs.{block}.group: the value is `stream` or `player`"),
                     )
                 })?),
             },
         };
         if table != OutputTable::default() {
-            tables.insert(id, table);
+            tables.insert(block, table);
         }
     }
     Ok((tables, seen))
@@ -283,16 +286,16 @@ pub(super) fn read(
 /// Refuses a table of `ids` that names a block of `steps` that is no `output`.
 pub(super) fn check_kinds<'a>(
     steps: &[Step],
-    mut ids: impl Iterator<Item = &'a BlockName>,
+    mut blocks: impl Iterator<Item = &'a BlockName>,
 ) -> Result<(), LayoutError> {
-    match ids.find(|id| {
+    match blocks.find(|block| {
         steps
             .iter()
-            .any(|step| step.name == **id && step.kind != BlockKind::Output)
+            .any(|step| step.name == **block && step.kind != BlockKind::Output)
     }) {
-        Some(id) => Err(LayoutError::whole(
-            id.as_str(),
-            format!("outputs.{id}: this block is no `output`"),
+        Some(block) => Err(LayoutError::whole(
+            block.as_str(),
+            format!("outputs.{block}: this block is no `output`"),
         )),
         None => Ok(()),
     }
@@ -321,7 +324,7 @@ pub(super) fn check(
     let outputs = || steps.iter().filter(|step| step.kind == BlockKind::Output);
     if tables
         .iter()
-        .any(|(id, table)| id.as_str() == MAIN && table.worlds.is_some())
+        .any(|(block, table)| block.as_str() == MAIN && table.worlds.is_some())
     {
         return Err(LayoutError::whole(
             MAIN,

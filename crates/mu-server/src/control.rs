@@ -301,7 +301,7 @@ mod tests {
         let down: Vec<WorldName> = records(&worlds)
             .into_iter()
             .filter(|(_, up)| !up)
-            .map(|(id, _)| id)
+            .map(|(world, _)| world)
             .collect();
         assert_eq!(down, [world("alpha/disconnected")]);
     }

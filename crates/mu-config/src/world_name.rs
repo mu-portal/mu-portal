@@ -148,7 +148,7 @@ impl WorldKey {
     #[must_use]
     pub fn as_str(&self) -> &str {
         match self {
-            Self::World(id) => id.as_str(),
+            Self::World(world) => world.as_str(),
             Self::Game(game) => game.as_str(),
         }
     }
@@ -470,19 +470,19 @@ mod tests {
     #[test]
     fn ids_inside_the_rule() {
         for text in ["alpha/aria", "alpha-2/bea", "a/b-9"] {
-            let id: WorldName = text.parse().expect("the id parses");
-            assert_eq!(id.to_string(), text);
+            let world: WorldName = text.parse().expect("the id parses");
+            assert_eq!(world.to_string(), text);
         }
     }
 
     #[test]
     fn ids_sort_by_game_then_character() {
-        let mut ids: Vec<WorldName> = ["alpha-2/cy", "alpha/bea", "alpha/aria"]
+        let mut worlds: Vec<WorldName> = ["alpha-2/cy", "alpha/bea", "alpha/aria"]
             .iter()
             .map(|text| text.parse().unwrap())
             .collect();
-        ids.sort();
-        let sorted: Vec<&str> = ids.iter().map(WorldName::as_str).collect();
+        worlds.sort();
+        let sorted: Vec<&str> = worlds.iter().map(WorldName::as_str).collect();
         assert_eq!(sorted, ["alpha/aria", "alpha/bea", "alpha-2/cy"]);
     }
 
@@ -500,10 +500,10 @@ mod tests {
         #[test]
         fn world_id_round_trip(game in PART, character in PART) {
             let text = format!("{game}/{character}");
-            let id: WorldName = text.parse().unwrap();
-            prop_assert_eq!(id.to_string(), text);
-            prop_assert_eq!(id.game(), game.as_str());
-            prop_assert_eq!(id.character(), character.as_str());
+            let world: WorldName = text.parse().unwrap();
+            prop_assert_eq!(world.to_string(), text);
+            prop_assert_eq!(world.game(), game.as_str());
+            prop_assert_eq!(world.character(), character.as_str());
         }
 
         #[test]

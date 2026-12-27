@@ -740,11 +740,11 @@ fn a_game_file_round_trips() {
         Some(true),
     )
     .unwrap();
-    let id: WorldName = "alpha/aria".parse().unwrap();
+    let name: WorldName = "alpha/aria".parse().unwrap();
     let (worlds, errors) = load_files(&[
-        (&game_path(&id), game.text()),
+        (&game_path(&name), game.text()),
         (
-            &character_path(&id),
+            &character_path(&name),
             character_text(None, &CharacterSettings::default()),
         ),
     ]);
@@ -757,7 +757,7 @@ fn a_game_file_round_trips() {
             world.port,
             world.tls.enabled
         ),
-        (id, "mux.example.org", 4201, true)
+        (name, "mux.example.org", 4201, true)
     );
     assert_eq!(
         world.sources["host"],
@@ -775,12 +775,12 @@ fn a_character_file_with_a_login_round_trips() {
         None,
     )
     .unwrap();
-    let id: WorldName = "alpha/aria".parse().unwrap();
+    let world: WorldName = "alpha/aria".parse().unwrap();
     let secret: SecretRef = "env:ARIA_PW".parse().unwrap();
     let (worlds, errors) = load_files(&[
-        (&game_path(&id), game.text()),
+        (&game_path(&world), game.text()),
         (
-            &character_path(&id),
+            &character_path(&world),
             character_text(
                 Some(&NewLogin::new("Aria".to_owned(), secret.clone()).unwrap()),
                 &CharacterSettings::default(),
@@ -842,13 +842,13 @@ fn a_quote_in_a_value_stays_one_string() {
         None,
     )
     .unwrap();
-    let id: WorldName = "alpha/aria".parse().unwrap();
+    let world: WorldName = "alpha/aria".parse().unwrap();
     let secret: SecretRef = "env:ARIA_PW".parse().unwrap();
     let login = NewLogin::new("A\"ria = 'x'".to_owned(), secret).unwrap();
     let (worlds, errors) = load_files(&[
-        (&game_path(&id), game.text()),
+        (&game_path(&world), game.text()),
         (
-            &character_path(&id),
+            &character_path(&world),
             character_text(Some(&login), &CharacterSettings::default()),
         ),
     ]);

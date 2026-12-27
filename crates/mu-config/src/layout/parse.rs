@@ -175,13 +175,13 @@ fn comma(input: &mut &str) -> ModalResult<()> {
 fn line(input: &mut &str) -> ModalResult<Step> {
     space0.parse_next(input)?;
     let kind = block.parse_next(input)?;
-    let id = opt(preceded((space1, keyword("as"), space1), cut_err(id))).parse_next(input)?;
+    let block = opt(preceded((space1, keyword("as"), space1), cut_err(id))).parse_next(input)?;
     let place = opt(preceded(space1, place)).parse_next(input)?;
     let size = opt(size_tail).parse_next(input)?;
     at_end.parse_next(input)?;
     Ok(Step {
         kind,
-        name: id.unwrap_or_else(|| BlockName::of(kind)),
+        name: block.unwrap_or_else(|| BlockName::of(kind)),
         place: place.unwrap_or(Place::First),
         size,
     })

@@ -28,7 +28,7 @@ fn a_stream_name_in_upper_case() {
 #[test]
 fn an_id_in_upper_case() {
     assert_eq!(
-        BlockName::new("Comms").map(|id| id.to_string()),
+        BlockName::new("Comms").map(|block| block.to_string()),
         Ok("comms".to_owned())
     );
 }

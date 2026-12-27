@@ -76,7 +76,7 @@ pub fn time_ms(time: SystemTime) -> i64 {
 /// The schema message of a world and its status.
 #[must_use]
 pub fn world(
-    id: &WorldName,
+    world: &WorldName,
     status: WorldStatus,
     line_break: Option<&LineBreak>,
     name_commands: &[String],
@@ -84,7 +84,7 @@ pub fn world(
     quote: &Quote,
 ) -> proto::World {
     proto::World {
-        name: id.to_string(),
+        name: world.to_string(),
         state: state(status.state).into(),
         next_attempt_ms: status.next_attempt.map(time_ms),
         line_break: line_break.map(|line_break| line_break.as_str().to_owned()),

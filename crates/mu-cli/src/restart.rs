@@ -72,7 +72,7 @@ mod tests {
                 .map(|(id, up)| (id.parse().unwrap(), up))
                 .collect();
             let listed: Vec<(WorldName, bool)> =
-                worlds.iter().map(|(id, up)| (id.clone(), *up)).collect();
+                worlds.iter().map(|(world, up)| (world.clone(), *up)).collect();
             prop_assert_eq!(decode(&encode(&listed)), Ok(worlds));
         }
     }

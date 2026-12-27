@@ -340,9 +340,9 @@ impl Panes {
             let Some(pane) = pane.as_mut().filter(|pane| pane.key.owner == *owner) else {
                 continue;
             };
-            if let Some(id) = swapped(&pane.key.block, old, new) {
+            if let Some(block) = swapped(&pane.key.block, old, new) {
                 self.ids.remove(&pane.key);
-                pane.key.block = id.clone();
+                pane.key.block = block.clone();
                 moved.push((pane.key.clone(), PaneId::at(index)));
             }
         }

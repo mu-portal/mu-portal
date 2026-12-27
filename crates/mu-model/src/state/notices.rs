@@ -178,9 +178,9 @@ impl Notices {
                 .into_iter()
                 .map(|mut key| {
                     if key.owner == *owner
-                        && let Some(id) = swapped(&key.block, old, new)
+                        && let Some(block) = swapped(&key.block, old, new)
                     {
-                        key.block = id.clone();
+                        key.block = block.clone();
                     }
                     key
                 })

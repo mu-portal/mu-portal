@@ -362,9 +362,9 @@ async fn play(game: &Game) {
 }
 
 /// Sends `text` to the world and gives the number of its input event.
-async fn send(portal: &Portal, family: &str, id: &WorldName, text: &str) -> Seq {
+async fn send(portal: &Portal, family: &str, world: &WorldName, text: &str) -> Seq {
     portal
-        .send(id, text)
+        .send(world, text)
         .await
         .unwrap_or_else(|error| panic!("{family}: {text:?} is not sent: {error}"))
         .unwrap_or_else(|| panic!("{family}: {text:?} has no input event"))
@@ -372,7 +372,7 @@ async fn send(portal: &Portal, family: &str, id: &WorldName, text: &str) -> Seq 
 
 /// Sends the commands of `game` and waits for the answer to each one. Then it sends the refused
 /// line of `game` and the command after it, and checks that only the refusal answers that line.
-async fn commands(portal: &Portal, watch: &mut Watch, game: &Game, id: &WorldName) {
+async fn commands(portal: &Portal, watch: &mut Watch, game: &Game, world: &WorldName) {
     let answers = |command: &Command| {
         let (shows, line) = (command.shows, command.line);
         move |event: &Event| {
@@ -381,14 +381,14 @@ async fn commands(portal: &Portal, watch: &mut Watch, game: &Game, id: &WorldNam
         }
     };
     for command in game.commands {
-        let sent = send(portal, game.family, id, command.line).await;
+        let sent = send(portal, game.family, world, command.line).await;
         watch.wait(command.line, sent, answers(command)).await;
     }
     if let Some(refused) = &game.refused {
         assert!(refused.line.contains(refused.mark), "{}", game.family);
-        send_refused(portal, game.family, id, refused.line).await;
+        send_refused(portal, game.family, world, refused.line).await;
         let then = &refused.then;
-        let sent = send(portal, game.family, id, then.line).await;
+        let sent = send(portal, game.family, world, then.line).await;
         let answer = watch.wait(then.line, sent, answers(then)).await;
         let before = watch.seen.iter().filter(|event| event.seq < answer.seq);
         let echoes = before
@@ -456,7 +456,7 @@ async fn quote_groups(
     portal: &Portal,
     watch: &mut Watch,
     game: &Game,
-    id: &WorldName,
+    world: &WorldName,
     quote: &Quote,
     line_break: &str,
 ) {
@@ -467,7 +467,7 @@ async fn quote_groups(
         game.family
     );
     let lines = [QUOTE_FIRST.to_owned(), QUOTE_SECOND.to_owned()];
-    let sent = send(portal, game.family, id, &quote_text(quote, &lines)).await;
+    let sent = send(portal, game.family, world, &quote_text(quote, &lines)).await;
     let first = watch
         .wait("the first line of the quote", sent, |event| {
             line(event) && visible(&event.text).contains("mux-quote-1")
@@ -495,7 +495,7 @@ async fn quote_groups(
         "{}: the group has the size of the limit",
         game.family
     );
-    let mut after = send(portal, game.family, id, &text).await;
+    let mut after = send(portal, game.family, world, &text).await;
     for expected in &lines {
         let what = format!("the line {} of the group of the limit", &expected[..2]);
         let event = watch
@@ -509,15 +509,15 @@ async fn quote_groups(
 
 /// Sends the pages of `game`, and waits for a line from the game with the mark of each one whose
 /// sender is the account, by the patterns of the world.
-async fn pages(portal: &Portal, watch: &mut Watch, game: &Game, id: &WorldName) {
-    let settings = portal.names(id).expect("the portal holds the world");
+async fn pages(portal: &Portal, watch: &mut Watch, game: &Game, world: &WorldName) {
+    let settings = portal.names(world).expect("the portal holds the world");
     let from_the_account = |event: &Event| {
         let found =
-            NameFinder::default().line(id, &settings.names, settings.match_kib, &event.text);
+            NameFinder::default().line(world, &settings.names, settings.match_kib, &event.text);
         found.names.len() == 1 && found.names[0].as_str().eq_ignore_ascii_case(game.login)
     };
     for (line, mark) in game.pages {
-        let sent = send(portal, game.family, id, line).await;
+        let sent = send(portal, game.family, world, line).await;
         watch
             .wait(&format!("{line:?} with its sender"), sent, |event| {
                 event.kind == EventKind::Line
@@ -558,7 +558,7 @@ async fn no_answer_to_anti_idle(
     portal: &Portal,
     watch: &mut Watch,
     game: &Game,
-    id: &WorldName,
+    world: &WorldName,
     command: &str,
 ) {
     let after = watch.seen.last().map_or(Seq(0), |event| event.seq);
@@ -572,7 +572,7 @@ async fn no_answer_to_anti_idle(
     let sent = send(
         portal,
         game.family,
-        id,
+        world,
         &format!("{} {IDLE_MARK}", game.echo),
     )
     .await;
@@ -601,9 +601,9 @@ async fn no_answer_to_anti_idle(
 }
 
 /// Sends `text` to the world, which the scripts of the world refuse, so it has no input event.
-async fn send_refused(portal: &Portal, family: &str, id: &WorldName, text: &str) {
+async fn send_refused(portal: &Portal, family: &str, world: &WorldName, text: &str) {
     let sent = portal
-        .send(id, text)
+        .send(world, text)
         .await
         .unwrap_or_else(|error| panic!("{family}: {text:?} is not sent: {error}"));
     assert_eq!(sent, None, "{family}: {text:?} has an input event");

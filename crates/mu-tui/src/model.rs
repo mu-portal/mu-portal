@@ -377,9 +377,9 @@ impl Model {
             .collect();
         let held: Vec<Held> = editors
             .iter()
-            .map(|(world, id)| Held {
+            .map(|(world, block)| Held {
                 world: world.clone(),
-                text: self.text_of(Some(world), id).unwrap_or_default(),
+                text: self.text_of(Some(world), block).unwrap_or_default(),
             })
             .collect();
         let returned = self.core.take_returned(held);
@@ -387,8 +387,8 @@ impl Model {
             return;
         }
         for back in &returned {
-            if let Some(id) = editors.get(&back.world) {
-                self.editor_of(Some(&back.world), id)
+            if let Some(block) = editors.get(&back.world) {
+                self.editor_of(Some(&back.world), block)
                     .set_text_at_start(&back.text);
             }
         }
@@ -633,23 +633,23 @@ impl Model {
     /// The state of the editor `id` of the current world, or of no world when there is no current
     /// world.
     #[must_use]
-    pub fn editor(&self, id: &BlockName) -> Option<&EditorState> {
+    pub fn editor(&self, block: &BlockName) -> Option<&EditorState> {
         self.editors
-            .get(&PaneKey::new(Owner::of(self.focused()), id.clone()))
+            .get(&PaneKey::new(Owner::of(self.focused()), block.clone()))
     }
 
     /// The editor `id` of `world`, made if it does not exist yet.
-    pub(crate) fn editor_of(&mut self, world: Option<&str>, id: &BlockName) -> &mut EditorState {
+    pub(crate) fn editor_of(&mut self, world: Option<&str>, block: &BlockName) -> &mut EditorState {
         self.editors
-            .at(PaneKey::new(Owner::of(world), id.clone()), &self.caps)
+            .at(PaneKey::new(Owner::of(world), block.clone()), &self.caps)
     }
 
     /// The editor with the input focus: of the current world, or of no world when there is no
     /// current world.
     pub(crate) fn pose(&mut self) -> &mut EditorState {
         let world = self.focused().map(str::to_owned);
-        let id = self.input_block();
-        self.editor_of(world.as_deref(), &id)
+        let block = self.input_block();
+        self.editor_of(world.as_deref(), &block)
     }
 
     /// The text of the editor of `world` that has the input focus in the layout of that world,
@@ -663,24 +663,24 @@ impl Model {
 
     /// The text of the editor `id` of `world`, or `None` for an editor with no state yet.
     #[must_use]
-    pub fn text_of(&self, world: Option<&str>, id: &BlockName) -> Option<String> {
+    pub fn text_of(&self, world: Option<&str>, block: &BlockName) -> Option<String> {
         self.editors
-            .get(&PaneKey::new(Owner::of(world), id.clone()))
+            .get(&PaneKey::new(Owner::of(world), block.clone()))
             .map(EditorState::text)
     }
 
     /// The pane whose lines show for the `output` `id` of the current world: the pane of the tab
     /// in front, or the pane of the output when it has no tabs.
     #[must_use]
-    pub fn pane_of_block(&self, id: &BlockName) -> Option<PaneId> {
-        self.seen.pane_of(id).map(|pane| self.shown(pane))
+    pub fn pane_of_block(&self, block: &BlockName) -> Option<PaneId> {
+        self.seen.pane_of(block).map(|pane| self.shown(pane))
     }
 
     /// The tabs of the pane of the `output` `id` of the current world, with the tab `all` first,
     /// or none for an output with no group or with no line yet.
     #[must_use]
-    pub fn tabs_of_block(&self, id: &BlockName) -> &[TabInfo] {
-        let pane = self.seen.pane_of(id);
+    pub fn tabs_of_block(&self, block: &BlockName) -> &[TabInfo] {
+        let pane = self.seen.pane_of(block);
         let info = self.seen.panes.iter().find(|info| Some(info.id) == pane);
         info.map_or(&[], |info| &info.tabs)
     }

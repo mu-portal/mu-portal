@@ -123,8 +123,12 @@ fn file_of(key: &LayerKey) -> String {
         LayerKey::Global => GLOBAL_FILE.to_owned(),
         LayerKey::Type(name) | LayerKey::Plugin(name) => format!("types/{name}.toml"),
         LayerKey::Game(game) => format!("games/{game}.toml"),
-        LayerKey::Character(id) => {
-            format!("{CHARACTERS_DIR}/{}/{}.toml", id.game(), id.character())
+        LayerKey::Character(world) => {
+            format!(
+                "{CHARACTERS_DIR}/{}/{}.toml",
+                world.game(),
+                world.character()
+            )
         }
     }
 }
@@ -193,10 +197,10 @@ fn key_of(path: &str) -> Result<LayerKey, ConfigError> {
         [directory, file] if *directory == "games" => Ok(LayerKey::Game(stem(file)?)),
         [directory, game, file] if *directory == CHARACTERS_DIR => {
             let character = stem(file)?;
-            let id: WorldName = format!("{game}/{character}")
+            let world: WorldName = format!("{game}/{character}")
                 .parse()
                 .map_err(|_| ConfigError::new(path, format!("the game {PART_RULE}")))?;
-            Ok(LayerKey::Character(id))
+            Ok(LayerKey::Character(world))
         }
         _ => Err(ConfigError::new(
             path,
@@ -233,10 +237,10 @@ fn script_key_of(path: &str) -> Result<(LayerKey, String), BadScript> {
         [_, "types", name, file] => (LayerKey::Type((*name).to_owned()), *file),
         [_, "games", game, file] => (LayerKey::Game((*game).to_owned()), *file),
         [_, "characters", game, character, file] => {
-            let id = format!("{game}/{character}")
+            let world = format!("{game}/{character}")
                 .parse()
                 .map_err(|_| no_layer())?;
-            (LayerKey::Character(id), *file)
+            (LayerKey::Character(world), *file)
         }
         _ => return Err(no_layer()),
     };
@@ -387,8 +391,8 @@ impl<'a> WorldLoad<'a> {
         }
         let mut worlds = Vec::new();
         for character in characters {
-            if let LayerKey::Character(id) = &character.key
-                && bad_games.contains(id.game())
+            if let LayerKey::Character(world) = &character.key
+                && bad_games.contains(world.game())
             {
                 continue;
             }
@@ -428,16 +432,16 @@ impl<'a> WorldLoad<'a> {
     /// hold it and the directory does not show that it is gone: `global.toml` is bad, its
     /// character file is there, or a directory above that file cannot be read.
     #[must_use]
-    pub fn keeps(&self, id: &WorldName) -> bool {
+    pub fn keeps(&self, name: &WorldName) -> bool {
         if self
             .worlds
-            .binary_search_by(|world| world.name.cmp(id))
+            .binary_search_by(|world| world.name.cmp(name))
             .is_ok()
         {
             return false;
         }
-        let game = format!("{CHARACTERS_DIR}/{}", id.game());
-        let file = format!("{game}/{}.toml", id.character());
+        let game = format!("{CHARACTERS_DIR}/{}", name.game());
+        let file = format!("{game}/{}.toml", name.character());
         self.bad_global
             || self.snapshot.get(&file).is_some()
             || [CHARACTERS_DIR, &game]

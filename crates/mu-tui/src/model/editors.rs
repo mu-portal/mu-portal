@@ -48,11 +48,11 @@ impl Editors {
         editors: impl IntoIterator<Item = &'a BlockName>,
     ) -> BlockName {
         let mut first = None;
-        for id in editors {
-            if *id == self.input {
-                return id.clone();
+        for block in editors {
+            if *block == self.input {
+                return block.clone();
             }
-            first = first.or(Some(id));
+            first = first.or(Some(block));
         }
         first.unwrap_or(&self.input).clone()
     }
@@ -94,10 +94,10 @@ impl Editors {
                 state.set_text("");
             }
         }
-        for (id, text) in loose {
+        for (block, text) in loose {
             if !text.is_empty() {
                 // The editor of the world can already hold text. The loose text goes below it.
-                let own = self.at(PaneKey::new(Owner::of(Some(world)), id), caps);
+                let own = self.at(PaneKey::new(Owner::of(Some(world)), block), caps);
                 let kept = own.text();
                 if kept.is_empty() {
                     own.set_text(&text);

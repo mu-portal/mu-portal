@@ -260,10 +260,10 @@ pub struct Step {
 impl Step {
     /// The step of a block of `kind` with `id`.
     #[must_use]
-    pub fn new(kind: BlockKind, id: BlockName, place: Place, size: Option<Size>) -> Self {
+    pub fn new(kind: BlockKind, block: BlockName, place: Place, size: Option<Size>) -> Self {
         Self {
             kind,
-            name: id,
+            name: block,
             place,
             size,
         }

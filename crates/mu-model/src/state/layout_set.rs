@@ -220,11 +220,11 @@ impl LayoutSet {
 
     /// Whether a layout in use other than `name` has the output `id` with the list of worlds
     /// `worlds`.
-    pub(crate) fn another_has(&self, name: &str, worlds: &[String], id: &BlockName) -> bool {
+    pub(crate) fn another_has(&self, name: &str, worlds: &[String], block: &BlockName) -> bool {
         self.used.all().any(|(each, layout)| {
-            let shared = layout.table(id).worlds;
+            let shared = layout.table(block).worlds;
             each != name
-                && layout.holds(BlockKind::Output, id)
+                && layout.holds(BlockKind::Output, block)
                 && shared.is_some_and(|shared| shared.to_texts() == worlds)
         })
     }
@@ -547,7 +547,7 @@ impl LayoutSet {
 
     /// Exchanges `old` and `new` in the blocks in front of the stacks.
     pub(crate) fn swap_fronts(&mut self, old: &BlockName, new: &BlockName) {
-        let moved = |id: BlockName| swapped(&id, old, new).cloned().unwrap_or(id);
+        let moved = |block: BlockName| swapped(&block, old, new).cloned().unwrap_or(block);
         self.fronts = std::mem::take(&mut self.fronts)
             .into_iter()
             .map(|(stack, shown)| (moved(stack), moved(shown)))

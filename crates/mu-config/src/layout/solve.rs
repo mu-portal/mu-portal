@@ -130,10 +130,10 @@ pub struct Solved {
 impl Solved {
     /// The pane that holds the block `id`.
     #[must_use]
-    pub fn pane_of(&self, id: &BlockName) -> Option<&Placed> {
+    pub fn pane_of(&self, name: &BlockName) -> Option<&Placed> {
         self.panes
             .iter()
-            .find(|pane| pane.blocks.iter().any(|block| &block.name == id))
+            .find(|pane| pane.blocks.iter().any(|block| &block.name == name))
     }
 
     /// The pane at column `x` and row `y`.
@@ -344,11 +344,11 @@ impl Solver<'_> {
     /// The block that owns the border between the parts `index` and `index + 1`, and whether
     /// its part is the first of the two.
     fn border_owner(&self, parts: &[Part], index: usize) -> Option<(BlockName, bool)> {
-        let free = |id: &BlockName| {
+        let free = |block: &BlockName| {
             self.layout
                 .steps()
                 .iter()
-                .any(|step| &step.name == id && step.kind.row().size == SizeRule::Free)
+                .any(|step| &step.name == block && step.kind.row().size == SizeRule::Free)
         };
         let (first, second) = (&parts[index], &parts[index + 1]);
         [
@@ -360,7 +360,7 @@ impl Solver<'_> {
         .into_iter()
         .filter(|(part, _, sized)| !sized || part.size.is_some())
         .find_map(|(part, is_first, _)| {
-            let owner = part.owner.as_ref().filter(|id| free(id))?;
+            let owner = part.owner.as_ref().filter(|block| free(block))?;
             Some((owner.clone(), is_first))
         })
     }
@@ -623,11 +623,11 @@ pub struct Described {
 }
 
 /// What the output `id` with `table` shows, in words.
-fn shown(id: &BlockName, table: &OutputTable) -> String {
+fn shown(block: &BlockName, table: &OutputTable) -> String {
     let patterns: Vec<String> = match &table.show {
         Some(show) => show.to_texts(),
-        None if id.as_str() == MAIN => vec![MAIN.to_owned(), NOTICES.to_owned()],
-        None => vec![id.to_string()],
+        None if block.as_str() == MAIN => vec![MAIN.to_owned(), NOTICES.to_owned()],
+        None => vec![block.to_string()],
     };
     let worlds = match &table.worlds {
         Some(worlds) => format!("the worlds {worlds}"),

@@ -36,10 +36,13 @@ pub fn new_block_name(kind: BlockKind, number: usize) -> String {
 
 /// Whether `id` has the form of an id that mu gives to a further output. mu then takes it that
 /// the player did not choose it.
-fn mu_gave(id: &BlockName) -> bool {
-    id.as_str().strip_prefix(NEW_OUTPUT).is_some_and(|number| {
-        !number.starts_with('0') && number.parse::<usize>().is_ok_and(|number| number >= 2)
-    })
+fn mu_gave(block: &BlockName) -> bool {
+    block
+        .as_str()
+        .strip_prefix(NEW_OUTPUT)
+        .is_some_and(|number| {
+            !number.starts_with('0') && number.parse::<usize>().is_ok_and(|number| number >= 2)
+        })
 }
 
 /// What a rename did with a table of the new id that no line placed.
@@ -53,11 +56,11 @@ pub enum Leftover {
 
 /// The notice of a rename to `id` that met a leftover table.
 #[must_use]
-pub fn leftover_notice(id: &BlockName, leftover: Leftover) -> String {
+pub fn leftover_notice(block: &BlockName, leftover: Leftover) -> String {
     match leftover {
-        Leftover::Taken => format!("{id} took the table [outputs.{id}] that no block used"),
+        Leftover::Taken => format!("{block} took the table [outputs.{block}] that no block used"),
         Leftover::Replaced => {
-            format!("the table of {id} replaced a table [outputs.{id}] that no block used")
+            format!("the table of {block} replaced a table [outputs.{block}] that no block used")
         }
     }
 }
@@ -120,12 +123,12 @@ impl Change {
     /// # Errors
     ///
     /// The [`super::LineError`] of a text that is no size.
-    pub fn sized(id: BlockName, size: &str) -> Result<Self, super::LineError> {
+    pub fn sized(block: BlockName, size: &str) -> Result<Self, super::LineError> {
         let size = size.trim();
         if size == FILL {
-            Ok(Self::Fill(id))
+            Ok(Self::Fill(block))
         } else {
-            Size::parse(size).map(|size| Self::Size(id, size))
+            Size::parse(size).map(|size| Self::Size(block, size))
         }
     }
 }
@@ -176,23 +179,25 @@ impl Layout {
         };
         match change {
             Change::Place(step) => self.place(step),
-            Change::Hide(id) => self.hide(&id),
-            Change::Size(id, size) => self.resize(&id, size),
-            Change::Fill(id) => self.fill(&id),
+            Change::Hide(block) => self.hide(&block),
+            Change::Size(block, size) => self.resize(&block, size),
+            Change::Fill(block) => self.fill(&block),
             Change::Insert(number, new) => self.insert(number, new).map(edited),
             Change::Replace(line, new) => self.replace(&line, new).map(edited),
             Change::Delete(line) => self.delete(&line).map(edited),
-            Change::Output(id, change) => self.set_table(&id, change).map(edited),
+            Change::Output(block, change) => self.set_table(&block, change).map(edited),
             Change::Quiet(quiet) => self.set_quiet(quiet).map(edited),
             Change::Rename(old, new) => self.rename(&old, &new),
         }
     }
 
-    fn index_of(&self, id: &BlockName) -> Result<usize, LayoutError> {
+    fn index_of(&self, block: &BlockName) -> Result<usize, LayoutError> {
         self.steps
             .iter()
-            .position(|step| &step.name == id)
-            .ok_or_else(|| LayoutError::whole(id.as_str(), "no block of the layout has this name"))
+            .position(|step| &step.name == block)
+            .ok_or_else(|| {
+                LayoutError::whole(block.as_str(), "no block of the layout has this name")
+            })
     }
 
     /// The index of `line` in the lines of the plan. `line` is a number from 1 to the count of
@@ -200,7 +205,7 @@ impl Layout {
     fn index(&self, line: &LineRef) -> Result<usize, LayoutError> {
         let count = self.steps.len();
         match line {
-            LineRef::Name(id) => self.index_of(id),
+            LineRef::Name(block) => self.index_of(block),
             LineRef::Number(number) if (1..=count).contains(number) => Ok(number - 1),
             LineRef::Number(number) => Err(LayoutError::whole(
                 number.to_string(),
@@ -247,21 +252,21 @@ impl Layout {
     /// names as an anchor, and for a plan that does not build.
     pub fn delete(&self, line: &LineRef) -> Result<Self, LayoutError> {
         let index = self.index(line)?;
-        let id = &self.steps[index].name;
+        let block = &self.steps[index].name;
         let users: Vec<String> = self
             .steps
             .iter()
             .enumerate()
             .filter(|(_, step)| match &step.place {
-                Place::Beside { anchors, .. } => anchors.contains(id),
-                Place::With(anchor) => anchor == id,
+                Place::Beside { anchors, .. } => anchors.contains(block),
+                Place::With(anchor) => anchor == block,
                 Place::First | Place::At(_) => false,
             })
             .map(|(user, _)| (user + 1).to_string())
             .collect();
         if !users.is_empty() {
             return Err(LayoutError::whole(
-                id.as_str(),
+                block.as_str(),
                 format!("line {} names this block as an anchor", listed(&users)),
             ));
         }
@@ -309,9 +314,9 @@ impl Layout {
                 .insert(new.clone(), table)
                 .map(|_| Leftover::Replaced)
         };
-        let renamed = |id: &mut BlockName| {
-            if id == old {
-                id.clone_from(new);
+        let renamed = |block: &mut BlockName| {
+            if block == old {
+                block.clone_from(new);
             }
         };
         let mut steps = self.steps.clone();
@@ -395,13 +400,13 @@ impl Layout {
     ///
     /// A [`LayoutError`] for an id that the layout does not have, and for a layout that needs
     /// the block.
-    pub fn hide(&self, id: &BlockName) -> Result<Changed, LayoutError> {
-        let index = self.index_of(id)?;
+    pub fn hide(&self, block: &BlockName) -> Result<Changed, LayoutError> {
+        let index = self.index_of(block)?;
         let kind = self.steps[index].kind;
         let held = self.steps.iter().filter(|step| step.kind == kind).count();
         if held <= kind.row().min {
             return Err(LayoutError::whole(
-                id.as_str(),
+                block.as_str(),
                 format!(
                     "a layout holds `{}` at least {} times",
                     kind.name(),
@@ -409,9 +414,9 @@ impl Layout {
                 ),
             ));
         }
-        let Some(wanted) = tree::without(self.tree.clone(), id) else {
+        let Some(wanted) = tree::without(self.tree.clone(), block) else {
             return Err(LayoutError::whole(
-                id.as_str(),
+                block.as_str(),
                 "the layout has no other block",
             ));
         };
@@ -426,14 +431,14 @@ impl Layout {
     ///
     /// A [`LayoutError`] for an id that the layout does not have, for a percent or a count of
     /// cells on the block of the first line, and for a size that the block refuses.
-    pub fn resize(&self, id: &BlockName, size: Size) -> Result<Changed, LayoutError> {
-        let index = self.index_of(id)?;
+    pub fn resize(&self, block: &BlockName, size: Size) -> Result<Changed, LayoutError> {
+        let index = self.index_of(block)?;
         if index == 0 && !matches!(size, Size::Max(_)) {
             let beside: Vec<&Step> = self
                 .steps
                 .iter()
                 .filter(|step| {
-                    matches!(&step.place, Place::Beside { anchors, .. } if anchors.contains(id))
+                    matches!(&step.place, Place::Beside { anchors, .. } if anchors.contains(block))
                 })
                 .collect();
             let sized: Vec<&BlockName> = beside
@@ -455,7 +460,7 @@ impl Layout {
                     listed(&names)
                 )
             };
-            return Err(LayoutError::at(1, id.as_str(), reason));
+            return Err(LayoutError::at(1, block.as_str(), reason));
         }
         let mut steps = self.steps.clone();
         steps[index].size = Some(size);
@@ -471,8 +476,8 @@ impl Layout {
     /// # Errors
     ///
     /// A [`LayoutError`] for an id that the layout does not have.
-    pub fn fill(&self, id: &BlockName) -> Result<Changed, LayoutError> {
-        let index = self.index_of(id)?;
+    pub fn fill(&self, block: &BlockName) -> Result<Changed, LayoutError> {
+        let index = self.index_of(block)?;
         let mut steps = self.steps.clone();
         steps[index].size = None;
         Ok(Changed {
@@ -499,20 +504,20 @@ impl Layout {
     /// no such range, the split has no room for another size, which is an error.
     fn resize_within(
         &self,
-        id: &BlockName,
+        block: &BlockName,
         percent: u32,
         total: u16,
     ) -> Result<Changed, LayoutError> {
-        let index = self.index_of(id)?;
+        let index = self.index_of(block)?;
         let Some((low, high)) = percent_range(total, self.dir_of(index)?) else {
             return Err(LayoutError::at(
                 index + 1,
-                id.as_str(),
+                block.as_str(),
                 "the split has no room for another size",
             ));
         };
         let percent = u8::try_from(percent.clamp(low, high)).unwrap_or(PERCENT_MAX);
-        self.resize(id, Size::Percent(percent))
+        self.resize(block, Size::Percent(percent))
     }
 
     /// Makes the block `id` larger or smaller by `steps` of 5 percent. The block has `cells`
@@ -525,19 +530,19 @@ impl Layout {
     /// size, and for a split with no room for another size.
     pub fn resize_by(
         &self,
-        id: &BlockName,
+        block: &BlockName,
         steps: i32,
         cells: u16,
         total: u16,
     ) -> Result<Changed, LayoutError> {
-        let index = self.index_of(id)?;
+        let index = self.index_of(block)?;
         let now = match self.steps[index].size {
             Some(Size::Percent(percent)) => i32::from(percent),
             _ if total == 0 => 0,
             _ => i32::from(cells) * 100 / i32::from(total),
         };
         let wanted = now.saturating_add(steps.saturating_mul(RESIZE_STEP)).max(0);
-        self.resize_within(id, u32::try_from(wanted).unwrap_or(0), total)
+        self.resize_within(block, u32::try_from(wanted).unwrap_or(0), total)
     }
 
     /// Sets the size of the block `id` to the smallest whole percent that gives `cells` of the
@@ -550,7 +555,7 @@ impl Layout {
     /// size, and for a split with no room for another size.
     pub fn resize_border(
         &self,
-        id: &BlockName,
+        block: &BlockName,
         cells: u16,
         total: u16,
     ) -> Result<Changed, LayoutError> {
@@ -559,6 +564,6 @@ impl Layout {
         } else {
             (u32::from(cells) * 100).div_ceil(u32::from(total))
         };
-        self.resize_within(id, percent, total)
+        self.resize_within(block, percent, total)
     }
 }

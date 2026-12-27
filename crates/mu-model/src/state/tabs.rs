@@ -183,8 +183,8 @@ impl Tabs {
             .extract_if(|key, _| key.owner == *owner && swapped(&key.block, old, new).is_some())
             .collect();
         for (mut key, tabs) in moved {
-            if let Some(id) = swapped(&key.block, old, new) {
-                key.block = id.clone();
+            if let Some(block) = swapped(&key.block, old, new) {
+                key.block = block.clone();
             }
             self.panes.insert(key, tabs);
         }

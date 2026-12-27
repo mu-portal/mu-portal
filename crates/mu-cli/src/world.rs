@@ -302,8 +302,8 @@ fn new_login(name: String, password: LoginPassword) -> proto::NewLogin {
     }
 }
 
-fn password(id: &WorldName, bootstrap: &BootstrapArgs) -> ExitCode {
-    let world = id.to_string();
+fn password(name: &WorldName, bootstrap: &BootstrapArgs) -> ExitCode {
+    let world = name.to_string();
     // The server reads the item of the world to answer, so the answer waits as a store call.
     let (server, ()) = match Reached::first(bootstrap, async |_| Ok(())) {
         Ok(reached) => reached,
@@ -362,8 +362,8 @@ fn added(reply: Result<proto::AddWorldResponse, String>) -> ExitCode {
     }
 }
 
-fn remove(id: &WorldName, bootstrap: &BootstrapArgs) -> ExitCode {
-    let world = id.to_string();
+fn remove(name: &WorldName, bootstrap: &BootstrapArgs) -> ExitCode {
+    let world = name.to_string();
     match store_reached(bootstrap, async |client| client.remove_world(&world).await) {
         Ok(reply) => {
             warn_failures(&reply.failures);

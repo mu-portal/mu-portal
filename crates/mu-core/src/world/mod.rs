@@ -749,10 +749,10 @@ impl ResolvedWorld {
     /// A world with the values of [`WorldDefaults`], no host, no login, no keepalive and no
     /// source.
     #[must_use]
-    pub fn new(id: WorldName) -> Self {
+    pub fn new(world: WorldName) -> Self {
         let defaults = WorldDefaults::default();
         Self {
-            name: id,
+            name: world,
             host: String::new(),
             port: 0,
             tls: TlsSettings {
@@ -865,16 +865,16 @@ impl ResolvedWorld {
 
     /// A world that logs in with the default template and its character part as the name.
     #[must_use]
-    pub fn with_default_login(id: WorldName, secret: SecretRef) -> Self {
+    pub fn with_default_login(world: WorldName, secret: SecretRef) -> Self {
         // The default template and the id rule pass the checks of `Login::new`.
         let login = Login {
             template: WorldDefaults::default().login_template.to_owned(),
-            name: id.character().to_owned(),
+            name: world.character().to_owned(),
             secret,
         };
         Self {
             login: Some(login),
-            ..Self::new(id)
+            ..Self::new(world)
         }
     }
 }

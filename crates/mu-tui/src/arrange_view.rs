@@ -424,7 +424,7 @@ fn named(mark: Option<String>, name: &str) -> String {
 /// holds the blocks of the screen in the order of their slots.
 fn row_parts(scene: &Scene, order: &[Block]) -> (String, Vec<Option<RowPart>>) {
     let (mode, keymap) = (scene.mode, scene.keymap);
-    let mark = |id: &BlockName| mark_of(order, id, keymap);
+    let mark = |block: &BlockName| mark_of(order, block, keymap);
     if mode.adding() {
         let blocks = addable(scene.layout).into_iter().enumerate();
         let mut parts: Vec<Option<RowPart>> = blocks
@@ -474,9 +474,11 @@ fn row_parts(scene: &Scene, order: &[Block]) -> (String, Vec<Option<RowPart>>) {
         return (format!("ARRANGE {}", scene.name), parts);
     };
     let picked = match pick {
-        Pick::Shown(id) => named(mark(id), id.as_str()),
-        Pick::New(kind, id) => {
-            let at = addable(scene.layout).iter().position(|(_, new)| new == id);
+        Pick::Shown(block) => named(mark(block), block.as_str()),
+        Pick::New(kind, block) => {
+            let at = addable(scene.layout)
+                .iter()
+                .position(|(_, new)| new == block);
             let slot = at.and_then(|at| Slot::at(order.len() + at));
             let mark = slot.and_then(|slot| pick_key(keymap, slot));
             named(mark.map(|mark| mark.to_uppercase()), kind.name())
@@ -496,8 +498,8 @@ fn row_parts(scene: &Scene, order: &[Block]) -> (String, Vec<Option<RowPart>>) {
     }
     let parts = match pick {
         Pick::New(..) => vec![onto, drop],
-        Pick::Shown(id) => {
-            let output = scene.layout.holds(BlockKind::Output, id);
+        Pick::Shown(block) => {
+            let output = scene.layout.holds(BlockKind::Output, block);
             let shows = output.then(|| {
                 let entries = [("arrange-show", ArrangeAct::Show)];
                 part_of(keymap, &entries, "shows", false)
@@ -931,12 +933,12 @@ fn row_part(pane: &Placed) -> Option<Part> {
 /// screen in the order of their slots.
 fn pane_view(scene: &Scene, order: &[Block], pane: &Placed, part: Part) -> PaneView {
     let picked = match scene.mode.picked() {
-        Some(Pick::Shown(id)) => Some(id),
+        Some(Pick::Shown(name)) => Some(name),
         _ => None,
     };
     let second = scene.mode.second();
-    let holds = |id: Option<&BlockName>| {
-        id.is_some_and(|id| pane.blocks.iter().any(|block| &block.name == id))
+    let holds = |name: Option<&BlockName>| {
+        name.is_some_and(|id| pane.blocks.iter().any(|block| &block.name == id))
     };
     let state = if holds(picked) {
         PaneState::Picked
@@ -950,7 +952,7 @@ fn pane_view(scene: &Scene, order: &[Block], pane: &Placed, part: Part) -> PaneV
     let front = (scene.front)(pane);
     let mark = front
         .as_ref()
-        .and_then(|id| mark_of(order, id, scene.keymap))
+        .and_then(|name| mark_of(order, name, scene.keymap))
         .and_then(|text| mark_in(inner, framed, text))
         .map(|mark| Mark {
             picked: picked.is_some() && front.as_ref() == picked,
@@ -959,8 +961,8 @@ fn pane_view(scene: &Scene, order: &[Block], pane: &Placed, part: Part) -> PaneV
         });
     let stack = pane.blocks.len() > 1;
     let cells = if pane.title {
-        title_cells_of(pane, front.as_ref(), &|id| {
-            stack.then(|| mark_of(order, id, scene.keymap)).flatten()
+        title_cells_of(pane, front.as_ref(), &|name| {
+            stack.then(|| mark_of(order, name, scene.keymap)).flatten()
         })
     } else {
         Vec::new()

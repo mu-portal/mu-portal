@@ -55,30 +55,30 @@ pub(crate) fn net(renames: &[Rename]) -> Vec<Rename> {
     // Each id of the renames, with the first id of the block that it holds now.
     let mut held: Vec<(&BlockName, Option<&BlockName>)> = Vec::new();
     for (old, new) in renames {
-        if !held.iter().any(|(id, _)| *id == old) {
+        if !held.iter().any(|(name, _)| *name == old) {
             held.push((old, Some(old)));
         }
-        if !held.iter().any(|(id, _)| *id == new) {
+        if !held.iter().any(|(name, _)| *name == new) {
             held.push((new, None));
         }
         let block = held
             .iter_mut()
-            .find(|(id, _)| *id == old)
+            .find(|(name, _)| *name == old)
             .and_then(|(_, block)| block.take());
-        if let Some((_, place)) = held.iter_mut().find(|(id, _)| *id == new) {
+        if let Some((_, place)) = held.iter_mut().find(|(name, _)| *name == new) {
             *place = block;
         }
     }
     let mut moves: Vec<(&BlockName, &BlockName)> = held
         .iter()
-        .filter_map(|(id, block)| block.map(|first| (first, *id)))
+        .filter_map(|(name, block)| block.map(|first| (first, *name)))
         .filter(|(first, last)| first != last)
         .collect();
-    let first_place = |id: &BlockName| held.iter().position(|(each, _)| *each == id);
+    let first_place = |name: &BlockName| held.iter().position(|(each, _)| *each == name);
     moves.sort_by_key(|(first, _)| first_place(first));
     let mut net = Vec::new();
     while !moves.is_empty() {
-        let free = |id: &BlockName| !moves.iter().any(|(from, _)| *from == id);
+        let free = |name: &BlockName| !moves.iter().any(|(from, _)| *from == name);
         if let Some(at) = moves.iter().position(|(_, to)| free(to)) {
             let (from, to) = moves.remove(at);
             net.push((from.clone(), to.clone()));
@@ -86,7 +86,9 @@ pub(crate) fn net(renames: &[Rename]) -> Vec<Rename> {
         }
         // Each move waits for another one, so one block steps aside, to an id that ends with no
         // block. An id of a block that stays is never free.
-        let empty = held.iter().find(|(id, block)| block.is_none() && free(id));
+        let empty = held
+            .iter()
+            .find(|(name, block)| block.is_none() && free(name));
         let Some((aside, _)) = empty else {
             break;
         };
@@ -294,9 +296,9 @@ impl State {
         self.panes.swap(owner, old, new);
         self.tabs.swap(owner, old, new);
         self.notices.swap(owner, old, new);
-        let key = |id: &BlockName| PaneKey {
+        let key = |block: &BlockName| PaneKey {
             owner: owner.clone(),
-            block: id.clone(),
+            block: block.clone(),
             tab: None,
         };
         self.layouts.record_swap(key(old), key(new));
@@ -368,13 +370,13 @@ impl State {
 
 /// The id with `old` and `new` exchanged, or none for a third id.
 pub(crate) fn swapped<'a>(
-    id: &BlockName,
+    block: &BlockName,
     old: &'a BlockName,
     new: &'a BlockName,
 ) -> Option<&'a BlockName> {
-    if id == old {
+    if block == old {
         Some(new)
-    } else if id == new {
+    } else if block == new {
         Some(old)
     } else {
         None

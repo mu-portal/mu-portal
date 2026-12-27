@@ -49,10 +49,10 @@ impl Owner {
 impl PaneKey {
     /// The key of the block `id` of `owner`.
     #[must_use]
-    pub const fn new(owner: Owner, id: BlockName) -> Self {
+    pub const fn new(owner: Owner, block: BlockName) -> Self {
         Self {
             owner,
-            block: id,
+            block: block,
             tab: None,
         }
     }
@@ -89,9 +89,12 @@ impl From<&str> for StyledText {
 
 /// The key of the pane of the `output` `id` in `layout`, the layout of `world`, by
 /// [`Owner::of_output`].
-pub(crate) fn key_of(layout: &Layout, world: Option<&str>, id: &BlockName) -> PaneKey {
-    let table = layout.table(id);
-    PaneKey::new(Owner::of_output(table.worlds.as_ref(), world), id.clone())
+pub(crate) fn key_of(layout: &Layout, world: Option<&str>, block: &BlockName) -> PaneKey {
+    let table = layout.table(block);
+    PaneKey::new(
+        Owner::of_output(table.worlds.as_ref(), world),
+        block.clone(),
+    )
 }
 
 /// The key of the pane of the tab `tab` of the pane `key`.
@@ -116,7 +119,7 @@ pub(crate) fn world_block(
         .iter()
         .filter(|step| step.kind == BlockKind::Output)
         .map(|step| &step.name);
-    if outputs.clone().any(|id| *id == main) {
+    if outputs.clone().any(|name| *name == main) {
         return main;
     }
     // The layout check refuses a layout with no output, so this return only guards a bad one.
@@ -160,8 +163,8 @@ impl Snapshot {
     /// The pane of the `output` `id` of the layout on the screen, or none for a pane that does not
     /// exist yet.
     #[must_use]
-    pub fn pane_of(&self, id: &BlockName) -> Option<PaneId> {
-        self.pane(&key_of(&self.layout.layout, self.focus.as_deref(), id))
+    pub fn pane_of(&self, block: &BlockName) -> Option<PaneId> {
+        self.pane(&key_of(&self.layout.layout, self.focus.as_deref(), block))
     }
 
     /// The pane of the current world, or of no world: the pane of [`Self::world_block`].

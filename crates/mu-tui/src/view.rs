@@ -1120,7 +1120,7 @@ fn draw_output(model: &mut Model, pane: &Placed, frame: &mut Frame) {
         let names = Paragraph::new(pane_tab_row(model, pane)).style(model.part(Part::PaneTabRow));
         frame.render_widget(names, rect(row));
     }
-    let Some(id) = front(model, pane).map(|block| block.name.clone()) else {
+    let Some(name) = front(model, pane).map(|block| block.name.clone()) else {
         return;
     };
     let mut area = content(pane);
@@ -1146,7 +1146,7 @@ fn draw_output(model: &mut Model, pane: &Placed, frame: &mut Frame) {
         };
     }
     let source_bar = model.part(Part::SourceBar);
-    if let Some(pane) = model.pane_of_block(&id)
+    if let Some(pane) = model.pane_of_block(&name)
         && let Some(state) = model.panes.get_mut(pane)
     {
         let column = area.x;
@@ -1205,14 +1205,14 @@ fn hint_rows(width: u16) -> Vec<String> {
 }
 
 fn draw_editor(model: &mut Model, pane: &Placed, frame: &mut Frame) {
-    let Some(id) = pane.blocks.first().map(|block| block.name.clone()) else {
+    let Some(name) = pane.blocks.first().map(|block| block.name.clone()) else {
         return;
     };
-    let has_input = model.input_block() == id;
+    let has_input = model.input_block() == name;
     let ghost = if has_input { ghost_text(model) } else { None };
     let style = model.part(Part::CompletionGhost);
     let world = model.focused().map(str::to_owned);
-    let state = model.editor_of(world.as_deref(), &id);
+    let state = model.editor_of(world.as_deref(), &name);
     frame.render_stateful_widget(Editor, rect(pane.area), state);
     if let Some((back, text)) = ghost {
         state.draw_ghost(frame.buffer_mut(), back, &text, style);
@@ -1295,7 +1295,7 @@ fn tab_spans(model: &Model, place: usize, world: &WorldInfo) -> Vec<Span<'static
     // An id that is no world id has no game and no character, so it shows as it is.
     let label = world.name.parse::<WorldName>().map_or_else(
         |_| clean(&world.name),
-        |id| clean(&model.seen.configuration.label.render(&id, place)),
+        |name| clean(&model.seen.configuration.label.render(&name, place)),
     );
     let paced = world.paced.map_or_else(String::new, |paced| {
         format!(" (sending {}/{})", paced.current, paced.total)

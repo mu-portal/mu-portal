@@ -146,9 +146,9 @@ fn resolve_layers(
     }
     let mut worlds = Vec::new();
     for layer in layers {
-        if let LayerKey::Character(id) = &layer.key {
-            let chain = index.chain(id, layer)?;
-            worlds.push(world(id.clone(), &chain)?);
+        if let LayerKey::Character(name) = &layer.key {
+            let chain = index.chain(name, layer)?;
+            worlds.push(world(name.clone(), &chain)?);
         }
     }
     worlds.sort_by(|a, b| a.name.cmp(&b.name));
@@ -238,11 +238,15 @@ impl<'a> Index<'a> {
     }
 
     /// The layers of the world `id`, from the most general to the character.
-    fn chain(&self, id: &WorldName, character: &'a Layer) -> Result<Vec<&'a Layer>, ConfigError> {
-        let game = self.games.get(id.game()).ok_or_else(|| {
+    fn chain(
+        &self,
+        world: &WorldName,
+        character: &'a Layer,
+    ) -> Result<Vec<&'a Layer>, ConfigError> {
+        let game = self.games.get(world.game()).ok_or_else(|| {
             ConfigError::new(
                 &character.origin,
-                format!("the game has no file games/{}.toml", id.game()),
+                format!("the game has no file games/{}.toml", world.game()),
             )
         })?;
         let mut chain: Vec<&Layer> = self.global.into_iter().collect();
@@ -258,15 +262,18 @@ impl<'a> Index<'a> {
 /// never goes with a plain TCP connection that sends the password in clear text. The source
 /// of `tls.enabled` is then the source of the pin, and the server logs a warning.
 fn tls(
-    id: &WorldName,
+    world: &WorldName,
     fields: TlsFields,
     sources: &mut BTreeMap<String, LayerOrigin>,
 ) -> Result<TlsSettings, ConfigError> {
-    let pin = fields
-        .pin
-        .map(|pin| pin.parse())
-        .transpose()
-        .map_err(|error: FingerprintError| ConfigError::field(id, "tls.pin", error.to_string()))?;
+    let pin =
+        fields
+            .pin
+            .map(|pin| pin.parse())
+            .transpose()
+            .map_err(|error: FingerprintError| {
+                ConfigError::field(world, "tls.pin", error.to_string())
+            })?;
     let mut enabled = fields.enabled.unwrap_or(WorldDefaults::default().tls);
     if pin.is_some() && !enabled {
         let set_by = sources
@@ -274,12 +281,12 @@ fn tls(
             .filter(|origin| **origin != LayerOrigin::Default);
         if let Some(origin) = set_by {
             return Err(ConfigError::field(
-                id,
+                world,
                 "tls.pin",
                 format!("needs TLS, but {origin} sets tls.enabled = false"),
             ));
         }
-        tracing::warn!("{id}: the pin turns TLS on. Add `enabled = true` to the table `tls`.");
+        tracing::warn!("{world}: the pin turns TLS on. Add `enabled = true` to the table `tls`.");
         enabled = true;
         if let Some(origin) = sources.get("tls.pin").cloned() {
             sources.insert("tls.enabled".to_owned(), origin);
@@ -349,7 +356,7 @@ fn defaults() -> LayerFields {
 }
 
 /// Merges `chain` into the world `id`.
-fn world(id: WorldName, chain: &[&Layer]) -> Result<ResolvedWorld, ConfigError> {
+fn world(world: WorldName, chain: &[&Layer]) -> Result<ResolvedWorld, ConfigError> {
     let defaults = defaults();
     let mut origins = vec![LayerOrigin::Default];
     let mut layers = vec![&defaults];
@@ -359,7 +366,7 @@ fn world(id: WorldName, chain: &[&Layer]) -> Result<ResolvedWorld, ConfigError> 
     }
     let paths: Vec<String> = FIELD_PATHS.iter().map(|path| (*path).to_owned()).collect();
     let (merged, places) =
-        merge_layers(&layers, &paths).map_err(|error| ConfigError::new(&id, error))?;
+        merge_layers(&layers, &paths).map_err(|error| ConfigError::new(&world, error))?;
     let sources = places
         .into_iter()
         .filter_map(|(path, place)| origins.get(place).map(|origin| (path, origin.clone())))
@@ -375,7 +382,7 @@ fn world(id: WorldName, chain: &[&Layer]) -> Result<ResolvedWorld, ConfigError> 
             _ => None,
         })
         .collect();
-    finish(id, merged, sources, rules, scripts, types)
+    finish(world, merged, sources, rules, scripts, types)
 }
 
 /// The rank of the layer at `place` of `chain` in the run order of the scripts. The character
@@ -564,23 +571,23 @@ fn is_built_in(layer: &Layer) -> bool {
 }
 
 /// The quit pattern of the world `id`. An empty text turns the pattern of an earlier layer off.
-fn quit_pattern(id: &WorldName, text: Option<&str>) -> Result<Option<QuitPattern>, ConfigError> {
+fn quit_pattern(world: &WorldName, text: Option<&str>) -> Result<Option<QuitPattern>, ConfigError> {
     text.filter(|text| !text.is_empty())
         .map(QuitPattern::new)
         .transpose()
-        .map_err(|error| ConfigError::of_field(id, &error))
+        .map_err(|error| ConfigError::of_field(world, &error))
 }
 
 /// Checks the merged fields of the world `id`, and builds the world.
 fn finish(
-    id: WorldName,
+    world: WorldName,
     merged: LayerFields,
     sources: BTreeMap<String, LayerOrigin>,
     rules: Vec<Entry>,
     scripts: Vec<Script>,
     types: Vec<String>,
 ) -> Result<ResolvedWorld, ConfigError> {
-    let missing = |field: &str| ConfigError::field(&id, field, "no layer sets it");
+    let missing = |field: &str| ConfigError::field(&world, field, "no layer sets it");
     let host = merged
         .host
         .filter(|host| !host.is_empty())
@@ -595,28 +602,28 @@ fn finish(
         .line_break
         .map(LineBreak::new)
         .transpose()
-        .map_err(|error| ConfigError::of_field(&id, &error))?;
-    let quit_pattern = quit_pattern(&id, merged.quit_pattern.as_deref())?;
+        .map_err(|error| ConfigError::of_field(&world, &error))?;
+    let quit_pattern = quit_pattern(&world, merged.quit_pattern.as_deref())?;
     let defaults = WorldDefaults::default();
     let match_kib = merged
         .match_kib
         .map(MatchKib::new)
         .transpose()
-        .map_err(|error| ConfigError::of_field(&id, &error))?
+        .map_err(|error| ConfigError::of_field(&world, &error))?
         .unwrap_or(defaults.match_kib);
     let login = merged.login.unwrap_or_default();
     let login = match (login.name, login.secret) {
         (Some(name), Some(secret)) => {
             let template = login.template.ok_or_else(|| missing("login.template"))?;
             let secret = secret.parse::<SecretRef>().map_err(|_| {
-                ConfigError::field(&id, "login.secret", "is not a secret reference")
+                ConfigError::field(&world, "login.secret", "is not a secret reference")
             })?;
             if secret.is_of_the_server() {
-                return Err(ConfigError::field(&id, "login.secret", SERVER_SECRET));
+                return Err(ConfigError::field(&world, "login.secret", SERVER_SECRET));
             }
             Some(
                 Login::new(template, name, secret)
-                    .map_err(|error| ConfigError::of_field(&id, &error))?,
+                    .map_err(|error| ConfigError::of_field(&world, &error))?,
             )
         }
         (Some(_), None) => return Err(missing("login.secret")),
@@ -624,9 +631,9 @@ fn finish(
         (None, None) => None,
     };
     let keepalive_fields = merged.keepalive.unwrap_or_default();
-    let keepalive = keepalive(&id, &keepalive_fields)?;
-    let anti_idle = anti_idle(&id, merged.anti_idle.unwrap_or_default())?;
-    let reconnect = reconnect(&id, &merged.reconnect.unwrap_or_default())?;
+    let keepalive = keepalive(&world, &keepalive_fields)?;
+    let anti_idle = anti_idle(&world, merged.anti_idle.unwrap_or_default())?;
+    let reconnect = reconnect(&world, &merged.reconnect.unwrap_or_default())?;
     let names = merged.names.unwrap_or_default();
     let names = Names::new(
         names.commands.unwrap_or_default(),
@@ -639,11 +646,11 @@ fn finish(
             &names.pages.unwrap_or_default(),
         )
     })
-    .map_err(|error| ConfigError::of_field(&id, &error))?;
+    .map_err(|error| ConfigError::of_field(&world, &error))?;
     let quote = Quote::new(&merged.quote.unwrap_or_default())
-        .map_err(|error| ConfigError::of_field(&id, &error))?;
+        .map_err(|error| ConfigError::of_field(&world, &error))?;
     let mut sources = sources;
-    let tls = tls(&id, merged.tls.unwrap_or_default(), &mut sources)?;
+    let tls = tls(&world, merged.tls.unwrap_or_default(), &mut sources)?;
     if login.is_none() {
         sources.retain(|path, _| !path.starts_with("login."));
     }
@@ -652,7 +659,7 @@ fn finish(
     }
     let rules = Rules::new(rules)?;
     Ok(ResolvedWorld {
-        name: id,
+        name: world,
         host,
         port,
         tls,
@@ -681,7 +688,10 @@ fn finish(
 }
 
 /// The keepalive of the world `id` from its merged table. The mode `off` has no keepalive.
-fn keepalive(id: &WorldName, fields: &KeepaliveFields) -> Result<Option<Keepalive>, ConfigError> {
+fn keepalive(
+    world: &WorldName,
+    fields: &KeepaliveFields,
+) -> Result<Option<Keepalive>, ConfigError> {
     if fields.mode == Some(KeepaliveMode::Off) {
         return Ok(None);
     }
@@ -690,27 +700,27 @@ fn keepalive(id: &WorldName, fields: &KeepaliveFields) -> Result<Option<Keepaliv
         .unwrap_or(WorldDefaults::default().keepalive_seconds);
     Keepalive::new(seconds)
         .map(Some)
-        .map_err(|error| ConfigError::of_field(id, &error))
+        .map_err(|error| ConfigError::of_field(world, &error))
 }
 
 /// The anti-idle line of the world `id` from its merged table. The mode `idle` needs a command.
-fn anti_idle(id: &WorldName, fields: AntiIdleFields) -> Result<AntiIdle, ConfigError> {
+fn anti_idle(world: &WorldName, fields: AntiIdleFields) -> Result<AntiIdle, ConfigError> {
     let defaults = WorldDefaults::default();
     AntiIdle::new(
         fields.mode.unwrap_or(defaults.anti_idle_mode),
         fields.command,
         fields.seconds.unwrap_or(defaults.anti_idle_seconds),
     )
-    .map_err(|error| ConfigError::of_field(id, &error))
+    .map_err(|error| ConfigError::of_field(world, &error))
 }
 
 /// The reconnect of the world `id` from its merged table.
-fn reconnect(id: &WorldName, fields: &ReconnectFields) -> Result<Reconnect, ConfigError> {
+fn reconnect(world: &WorldName, fields: &ReconnectFields) -> Result<Reconnect, ConfigError> {
     let defaults = WorldDefaults::default().reconnect;
     let initial = fields.initial.unwrap_or(defaults.initial());
     let max = fields.max.unwrap_or(defaults.max());
     // The rule holds for the merged values whatever the mode.
-    check_first_wait(initial, max).map_err(|error| ConfigError::of_field(id, &error))?;
+    check_first_wait(initial, max).map_err(|error| ConfigError::of_field(world, &error))?;
     if fields.mode == Some(ReconnectMode::Off) {
         return Ok(Reconnect::Off);
     }
@@ -722,7 +732,7 @@ fn reconnect(id: &WorldName, fields: &ReconnectFields) -> Result<Reconnect, Conf
             )
         })
         .map(Reconnect::Backoff)
-        .map_err(|error| ConfigError::of_field(id, &error))
+        .map_err(|error| ConfigError::of_field(world, &error))
 }
 
 #[cfg(test)]
@@ -917,9 +927,9 @@ mod tests {
                 format!("games/{game}.toml"),
                 format!("scripts/games/{game}"),
             ),
-            LayerKey::Character(id) => (
-                format!("characters/{id}.toml"),
-                format!("scripts/characters/{id}"),
+            LayerKey::Character(world) => (
+                format!("characters/{world}.toml"),
+                format!("scripts/characters/{world}"),
             ),
         };
         let fields = match &key {

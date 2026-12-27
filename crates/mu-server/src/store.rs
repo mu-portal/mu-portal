@@ -1036,8 +1036,8 @@ pub enum WorldChange {
 
 /// `changes` with no waiting setting when the world `id` has no connection and no connect, so
 /// that its next connect takes each of them.
-fn waiting(changes: Changes, portal: &Portal, id: &WorldName) -> Changes {
-    let idle = portal.state(id).is_ok_and(|status| {
+fn waiting(changes: Changes, portal: &Portal, world: &WorldName) -> Changes {
+    let idle = portal.state(world).is_ok_and(|status| {
         matches!(
             status.borrow().state,
             WorldState::Disconnected | WorldState::Reconnecting
@@ -1206,7 +1206,7 @@ impl WorldEdit {
     fn id(&self) -> &WorldName {
         match self {
             Self::Add(world) | Self::Change(world, _) => &world.name,
-            Self::Remove(id) => id,
+            Self::Remove(name) => name,
         }
     }
 
@@ -1214,7 +1214,7 @@ impl WorldEdit {
     /// gives a notice of the world. An added world loads its scripts as at a start, and a
     /// changed world keeps the scripts that `store` serves for it.
     async fn apply(self, portal: &Portal, recipe: &WorldRecipe, store: &Store) -> EditDone {
-        let id = self.id().clone();
+        let name = self.id().clone();
         let mut scripts = Vec::new();
         let (change, failed) = match self {
             Self::Add(world) => {
@@ -1223,43 +1223,43 @@ impl WorldEdit {
                 let connected = portal.add(setup).await;
                 // A listed world that was to leave has an open session, which takes the hooks
                 // now. A world that left in the meantime takes none.
-                let _ = portal.set_hooks(&id, Some(hooks), Vec::new(), false);
+                let _ = portal.set_hooks(&name, Some(hooks), Vec::new(), false);
                 (Some(WorldChange::Added), connected.err())
             }
             Self::Change(world, changes) => {
                 let connect = changes.autoconnect && world.autoconnect;
-                let changes = waiting(changes, portal, &id);
+                let changes = waiting(changes, portal, &name);
                 // `add` gives a listed world its new settings.
                 let _ = portal.add(store.setup_served(recipe, world)).await;
                 let down = portal
-                    .state(&id)
+                    .state(&name)
                     .is_ok_and(|status| status.borrow().state == WorldState::Disconnected);
                 let connected = if connect && down {
-                    portal.connect_as_server(&id).await
+                    portal.connect_as_server(&name).await
                 } else {
                     Ok(())
                 };
                 (Some(WorldChange::Changed(changes)), connected.err())
             }
-            Self::Remove(_) => match portal.retire(&id).await {
+            Self::Remove(_) => match portal.retire(&name).await {
                 Ok(Retired::Stays) => {
-                    store.served().remove(&id);
+                    store.served().remove(&name);
                     (Some(WorldChange::RemovedAfterDisconnect), None)
                 }
                 // A world that is not listed left before.
                 Ok(Retired::Left) | Err(PortalError::UnknownWorld(_)) => {
-                    store.served().remove(&id);
+                    store.served().remove(&name);
                     (Some(WorldChange::Removed), None)
                 }
                 Err(error) => {
-                    tracing::error!(mu.world = %id, "the retire failed: {error}");
+                    tracing::error!(mu.world = %name, "the retire failed: {error}");
                     (None, Some(error))
                 }
             },
         };
-        let failure = failed.map(|error| Notice::new(&id.to_string(), &error.to_string()));
+        let failure = failed.map(|error| Notice::new(&name.to_string(), &error.to_string()));
         EditDone {
-            world: id,
+            world: name,
             change,
             failure,
             scripts,
@@ -1419,16 +1419,16 @@ impl Store {
         portal: &Portal,
     ) -> (Vec<WorldName>, Vec<Notice>) {
         let mut served = self.served();
-        served.retain(|id, _| applied.contains_key(id));
+        served.retain(|name, _| applied.contains_key(name));
         let mut swapped = Vec::new();
         let mut notices = Vec::new();
-        for (id, world) in applied.iter().filter(|(id, _)| !load.keeps(id)) {
+        for (name, world) in applied.iter().filter(|(id, _)| !load.keeps(id)) {
             match served
-                .get_mut(id)
+                .get_mut(name)
                 .and_then(|old| old.swap(world, portal, Retry::Again))
             {
                 None => {}
-                Some(failed) if failed.is_empty() => swapped.push(id.clone()),
+                Some(failed) if failed.is_empty() => swapped.push(name.clone()),
                 Some(failed) => notices.extend(failed),
             }
         }
@@ -1452,8 +1452,8 @@ impl Store {
     }
 
     /// The world `id` as the engine has it from the directory, if it has it.
-    pub async fn applied_world(&self, id: &WorldName) -> Option<ResolvedWorld> {
-        self.reload.lock().await.get(id).cloned()
+    pub async fn applied_world(&self, world: &WorldName) -> Option<ResolvedWorld> {
+        self.reload.lock().await.get(world).cloned()
     }
 
     /// A pass of the watcher of the scripts. It reads the directory, and swaps the scripts of
@@ -1508,8 +1508,8 @@ impl Store {
     }
 
     /// Keeps each id of `ids`, the fake worlds of the server, from the configured worlds.
-    pub fn reserve(&mut self, ids: impl IntoIterator<Item = WorldName>) {
-        self.fake_worlds.extend(ids);
+    pub fn reserve(&mut self, worlds: impl IntoIterator<Item = WorldName>) {
+        self.fake_worlds.extend(worlds);
     }
 
     /// The current client part.
@@ -1557,7 +1557,7 @@ impl Store {
             let swapped = swapped.into_iter();
             reloaded
                 .worlds
-                .extend(swapped.map(|id| (id, WorldChange::ScriptsApplied)));
+                .extend(swapped.map(|name| (name, WorldChange::ScriptsApplied)));
             for edit in edits {
                 let done = edit.apply(&portal, &recipe, &store).await;
                 // A later add compares its values with the values of the session.
@@ -1606,7 +1606,9 @@ impl Store {
         let mut notices = Vec::new();
         let gone: Vec<WorldName> = applied
             .keys()
-            .filter(|id| !load.keeps(id) && !load.worlds().iter().any(|world| world.name == **id))
+            .filter(|name| {
+                !load.keeps(name) && !load.worlds().iter().any(|world| world.name == **name)
+            })
             .cloned()
             .collect();
         let mut leaving = self.leaving.lock().unwrap_or_else(PoisonError::into_inner);
@@ -1615,19 +1617,19 @@ impl Store {
         }
         drop(leaving);
         let mut removed = BTreeMap::new();
-        for id in gone {
-            if let Some(world) = applied.remove(&id) {
-                removed.insert(id.clone(), world);
+        for name in gone {
+            if let Some(world) = applied.remove(&name) {
+                removed.insert(name.clone(), world);
             }
-            edits.push(WorldEdit::Remove(id));
+            edits.push(WorldEdit::Remove(name));
         }
         for world in load.worlds() {
             if self.fake_worlds.contains(&world.name) {
-                let id = &world.name;
-                let path = format!("characters/{}/{}.toml", id.game(), id.character());
+                let name = &world.name;
+                let path = format!("characters/{}/{}.toml", name.game(), name.character());
                 notices.push(Notice::new(
                     &path,
-                    &format!("a fake world has the name {id}, so the server ignores this world"),
+                    &format!("a fake world has the name {name}, so the server ignores this world"),
                 ));
                 continue;
             }

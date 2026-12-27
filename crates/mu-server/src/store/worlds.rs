@@ -45,7 +45,7 @@ impl AddWorld {
     ///
     /// A [`WriteError::Refused`] when `extends` is empty.
     pub fn new(
-        id: WorldName,
+        world: WorldName,
         host: Option<String>,
         port: Option<u16>,
         tls: Option<bool>,
@@ -58,7 +58,7 @@ impl AddWorld {
             ));
         }
         Ok(Self {
-            name: id,
+            name: world,
             host,
             port,
             tls,
@@ -218,7 +218,7 @@ impl Store {
         tokio::spawn(async move {
             let mut applied = store.reload.lock().await;
             let root = store.world_root(&request.name)?;
-            let id = request.name.clone();
+            let world = request.name.clone();
             let password = request.password.take();
             let login = request.login.clone();
             let settings = request.settings.clone();
@@ -247,7 +247,7 @@ impl Store {
                     let Some(reference) = stored else {
                         return Err(error);
                     };
-                    return Err(match passwords.delete(&reference, &id).await {
+                    return Err(match passwords.delete(&reference, &world).await {
                         Ok(()) => error,
                         Err(undo) => WriteError::Failed(format!(
                             "{error}; the server could not delete the item of {reference} that it stored: {undo}"
@@ -256,7 +256,7 @@ impl Store {
                 }
             };
             let (change, failures) = store
-                .apply_added(&mut applied, &portal, &recipe, &id, WorldNotices::Keep)
+                .apply_added(&mut applied, &portal, &recipe, &world, WorldNotices::Keep)
                 .await;
             Ok(WorldAdded {
                 written,
@@ -285,29 +285,29 @@ impl Store {
         portal: Portal,
         recipe: Arc<WorldRecipe>,
         passwords: Arc<dyn PasswordStore>,
-        id: WorldName,
+        name: WorldName,
     ) -> Result<WorldRemoved, WriteError> {
         let store = Arc::clone(self);
-        let task_id = id.clone();
+        let task_id = name.clone();
         tokio::spawn(async move {
             let mut applied = store.reload.lock().await;
             let secret = applied
-                .get(&id)
+                .get(&name)
                 .and_then(|world| world.login.as_ref())
                 .map(|login| login.secret().clone());
-            let root = store.world_root(&id)?;
-            let path = character_path(&id);
-            let applied_has = applied.contains_key(&id);
-            let deleted = id.clone();
+            let root = store.world_root(&name)?;
+            let path = character_path(&name);
+            let applied_has = applied.contains_key(&name);
+            let deleted = name.clone();
             blocking(move || delete_character(&root, &deleted, applied_has))
             .await?;
             // The client part reads the directory again, as after any write. The world leaves
             // the engine under the same lock as the delete, whatever the other files hold.
             let (reloaded, snapshot) = store.reload_locked(WorldNotices::KeepBut(&path)).await;
             let mut failures = Vec::new();
-            let change = match applied.remove(&id) {
+            let change = match applied.remove(&name) {
                 Some(world) => {
-                    let done = WorldEdit::Remove(id.clone())
+                    let done = WorldEdit::Remove(name.clone())
                         .apply(&portal, &recipe, &store)
                         .await;
                     let change = done.change;
@@ -315,7 +315,7 @@ impl Store {
                         Notice::new(
                             &notice.path,
                             &format!(
-                                "{id}: the file is gone, but the engine could not remove the world: {}; run the remove again or mu config reload",
+                                "{name}: the file is gone, but the engine could not remove the world: {}; run the remove again or mu config reload",
                                 notice.text
                             ),
                         )
@@ -324,14 +324,14 @@ impl Store {
                     match &change {
                         // The engine still has the world, so a retry or a reload removes it.
                         None => {
-                            applied.insert(id.clone(), world);
+                            applied.insert(name.clone(), world);
                         }
                         // A later add compares its values with the values of the session.
                         Some(WorldChange::RemovedAfterDisconnect) => {
-                            leaving.insert(id.clone(), world);
+                            leaving.insert(name.clone(), world);
                         }
                         Some(_) => {
-                            leaving.remove(&id);
+                            leaving.remove(&name);
                         }
                     }
                     drop(leaving);
@@ -342,14 +342,14 @@ impl Store {
                         | WorldChange::Changed(_)
                         | WorldChange::ScriptsApplied
                         | WorldChange::Renamed => {
-                            unreachable!("a remove of {id} gave {change:?}")
+                            unreachable!("a remove of {name} gave {change:?}")
                         }
                     })
                 }
                 // A remove or a reload took the world out before, and the engine keeps its
                 // session until it disconnects, such as after a hand recreate of the file.
                 None if portal
-                    .state(&id)
+                    .state(&name)
                     .is_ok_and(|status| status.borrow().state != WorldState::Disconnected) =>
                 {
                     Some(RemoveChange::RemovedAfterDisconnect)
@@ -360,15 +360,15 @@ impl Store {
             };
             if snapshot.is_none() {
                 failures.push(Notice::whole(
-                    &id.to_string(),
+                    &name.to_string(),
                     &format!(
-                        "{id}: the file is gone, but the server could not read the configuration directory again: {}",
+                        "{name}: the file is gone, but the server could not read the configuration directory again: {}",
                         reasons(&reloaded)
                     ),
                 ));
             }
             if let Some(reference) = secret {
-                failures.extend(delete_made_item(passwords.as_ref(), &reference, &id).await);
+                failures.extend(delete_made_item(passwords.as_ref(), &reference, &name).await);
             }
             Ok(WorldRemoved { change, failures })
         })
@@ -378,10 +378,10 @@ impl Store {
 
     /// The root of the configuration directory for a write of the world `id`. It refuses a fake
     /// world, and a server with no configuration directory.
-    fn world_root(&self, id: &WorldName) -> Result<PathBuf, WriteError> {
-        if self.fake_worlds.contains(id) {
+    fn world_root(&self, world: &WorldName) -> Result<PathBuf, WriteError> {
+        if self.fake_worlds.contains(world) {
             return Err(WriteError::Refused(format!(
-                "{id}: a fake world has this name, so the server does not write it"
+                "{world}: a fake world has this name, so the server does not write it"
             )));
         }
         self.root.clone().ok_or_else(|| {
@@ -397,32 +397,32 @@ impl Store {
         applied: &mut BTreeMap<WorldName, ResolvedWorld>,
         portal: &Portal,
         recipe: &WorldRecipe,
-        id: &WorldName,
+        name: &WorldName,
         kept: WorldNotices<'_>,
     ) -> (Option<AddChange>, Vec<Notice>) {
         let (reloaded, snapshot) = self.reload_locked(kept).await;
         let Some(snapshot) = snapshot else {
             // The files stay, and the world waits for the next reload.
             let notice = Notice::whole(
-                &id.to_string(),
+                &name.to_string(),
                 &format!(
-                    "{id}: the files hold the world, but the server could not read the configuration directory again: {}",
+                    "{name}: the files hold the world, but the server could not read the configuration directory again: {}",
                     reasons(&reloaded)
                 ),
             );
             return (None, vec![notice]);
         };
         let load = WorldLoad::of(&snapshot);
-        let Some(world) = load.worlds().iter().find(|world| world.name == *id) else {
+        let Some(world) = load.worlds().iter().find(|world| world.name == *name) else {
             // The check passed on a copy of the snapshot with the new files, so the files on the
             // disk differ from that copy, as after a hand edit between the read of the check and
             // this read.
-            let reason = resolved(&snapshot, id, &[])
+            let reason = resolved(&snapshot, name, &[])
                 .err()
                 .map_or_else(String::new, |error| error.to_string());
             let notice = Notice::whole(
-                &id.to_string(),
-                &format!("{id}: the files hold the world, but it does not resolve: {reason}"),
+                &name.to_string(),
+                &format!("{name}: the files hold the world, but it does not resolve: {reason}"),
             );
             return (None, vec![notice]);
         };
@@ -431,14 +431,14 @@ impl Store {
         // world has its old values, so the add reports `Changed` if the new values differ from
         // them.
         let connected = portal
-            .state(id)
+            .state(name)
             .is_ok_and(|status| status.borrow().state != WorldState::Disconnected);
         let leaving = self
             .leaving
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
-            .remove(id);
-        let old = applied.insert(id.clone(), world.clone());
+            .remove(name);
+        let old = applied.insert(name.clone(), world.clone());
         // The store serves the scripts of the old world, which the session runs.
         let scripts = if old.is_some() {
             self.swap_scripts_of(world, portal, Retry::Again)
@@ -460,7 +460,7 @@ impl Store {
             .map_or(unknown, |old| world.changes_from(old));
         // A world with a change reports it, also when nothing of it waits.
         let differs = changes != Changes::default();
-        let changes = waiting(changes, portal, id);
+        let changes = waiting(changes, portal, name);
         let done = edit.apply(portal, recipe, self).await;
         let change = done.change.map(|_| {
             if connected && differs {
@@ -495,13 +495,13 @@ fn remove_scripts(root: &Path, scripts: &str) -> Result<(), WriteError> {
 
 /// Deletes the scripts of the character of `id` under `root`, then its character file. A
 /// missing file is no error when `applied_has` is set, because the engine still has the world.
-fn delete_character(root: &Path, id: &WorldName, applied_has: bool) -> Result<(), WriteError> {
-    let deleted = character_path(id);
+fn delete_character(root: &Path, world: &WorldName, applied_has: bool) -> Result<(), WriteError> {
+    let deleted = character_path(world);
     let target = root.join(&deleted);
     let found = match fs::symlink_metadata(&target) {
         Ok(found) if found.is_dir() => {
             return Err(WriteError::Refused(format!(
-                "{id}: {deleted} is a directory, not a character file"
+                "{world}: {deleted} is a directory, not a character file"
             )));
         }
         Ok(_) => true,
@@ -511,13 +511,13 @@ fn delete_character(root: &Path, id: &WorldName, applied_has: bool) -> Result<()
         Err(_) if applied_has => false,
         Err(_) => {
             return Err(WriteError::Refused(format!(
-                "{id}: no configured world has this name: {deleted} does not exist"
+                "{world}: no configured world has this name: {deleted} does not exist"
             )));
         }
     };
     // The scripts go first: a script whose character has no file is an error of the
     // directory, and a character file with no script is not.
-    remove_scripts(root, &character_scripts_path(id))?;
+    remove_scripts(root, &character_scripts_path(world))?;
     if found {
         fs::remove_file(&target)
             .map_err(|error| WriteError::Failed(format!("{deleted}: {error}")))?;
@@ -530,18 +530,18 @@ fn delete_character(root: &Path, id: &WorldName, applied_has: bool) -> Result<()
 async fn delete_made_item(
     passwords: &dyn PasswordStore,
     reference: &mu_core::SecretRef,
-    id: &WorldName,
+    world: &WorldName,
 ) -> Option<Notice> {
-    let deleted = match passwords.owns(reference, id).await {
+    let deleted = match passwords.owns(reference, world).await {
         Ok(false) => Ok(()),
-        Ok(true) => passwords.delete(reference, id).await,
+        Ok(true) => passwords.delete(reference, world).await,
         Err(error) => Err(error),
     };
     deleted.err().map(|error| {
         Notice::whole(
-            &id.to_string(),
+            &world.to_string(),
             &format!(
-                "{id}: the file is gone, but the server could not delete the item of {reference}: {error}"
+                "{world}: the file is gone, but the server could not delete the item of {reference}: {error}"
             ),
         )
     })
@@ -587,13 +587,13 @@ fn reasons(reloaded: &super::Reloaded) -> String {
 /// The error of an add or a remove of `id` whose task failed, such as by a panic. The files can
 /// already hold the change, so the text says how to apply it.
 pub(super) fn task_failed(
-    id: &WorldName,
+    world: &WorldName,
     verb: &str,
     error: &tokio::task::JoinError,
 ) -> WriteError {
-    tracing::error!(mu.world = %id, "the {verb} failed: {error}");
+    tracing::error!(mu.world = %world, "the {verb} failed: {error}");
     WriteError::Failed(format!(
-        "{id}: the {verb} failed: {error}; the configuration directory can hold the change, and mu config reload applies it"
+        "{world}: the {verb} failed: {error}; the configuration directory can hold the change, and mu config reload applies it"
     ))
 }
 
@@ -611,9 +611,9 @@ pub(super) async fn blocking<T: Send + 'static>(
 /// ignores case. The snapshot holds no directories, so it also asks the file system whether each
 /// directory of the add is a directory or missing. A game file name in another case is not found.
 fn plan_add(root: &Path, snapshot: &DirSnapshot, request: &AddWorld) -> Result<Plan, WriteError> {
-    let id = &request.name;
-    let character = character_path(id);
-    let character_dir = format!("characters/{}", id.game());
+    let name = &request.name;
+    let character = character_path(name);
+    let character_dir = format!("characters/{}", name.game());
     for dir in ["games", "characters", character_dir.as_str()] {
         match fs::metadata(root.join(dir)) {
             Ok(found) if !found.is_dir() => {
@@ -632,14 +632,14 @@ fn plan_add(root: &Path, snapshot: &DirSnapshot, request: &AddWorld) -> Result<P
     };
     if there || snapshot.get(&character).is_some() {
         return Err(WriteError::Exists(format!(
-            "{id}: the world exists: {character} is there"
+            "{name}: the world exists: {character} is there"
         )));
     }
     let character = NewFile {
         text: character_text(request.login.as_ref(), &request.settings),
         path: character,
     };
-    let game = game_path(id);
+    let game = game_path(name);
     let with_character = |snapshot: &DirSnapshot| {
         snapshot.with_file(&character.path, character.text.clone().into_bytes())
     };
@@ -677,14 +677,14 @@ fn plan_add(root: &Path, snapshot: &DirSnapshot, request: &AddWorld) -> Result<P
         .map(|extends| format!("types/{extends}.toml"));
     let mut paths = vec![game.as_str(), character.path.as_str()];
     paths.extend(type_file.as_deref());
-    let world = resolved(&full, id, &paths)?;
+    let world = resolved(&full, name, &paths)?;
     if request.is_from_device && new_game.is_some() {
-        only_character(&full, id)?;
+        only_character(&full, name)?;
         let bare = character_text(None, &request.settings).into_bytes();
         let bare = full.with_file(&character.path, bare);
         let load = WorldLoad::of(&bare);
         let mut worlds = load.worlds().iter();
-        if !worlds.any(|world| world.name == *id && world.login.is_none()) {
+        if !worlds.any(|world| world.name == *name && world.login.is_none()) {
             return Err(WriteError::OnlyOnHost(format!(
                 "{game}: the type or global.toml sets a login for this new game: add the game on \
                  the host, because this works only on the host of the server"
@@ -702,16 +702,16 @@ fn plan_add(root: &Path, snapshot: &DirSnapshot, request: &AddWorld) -> Result<P
 /// Refuses the new game of `id` for a device if `snapshot` has another entry in the directory of
 /// its characters. The device chose the host of the game, and that character could send its
 /// secret there.
-pub(super) fn only_character(snapshot: &DirSnapshot, id: &WorldName) -> Result<(), WriteError> {
-    let dir = Path::new("characters").join(id.game());
-    let character = character_path(id);
+pub(super) fn only_character(snapshot: &DirSnapshot, world: &WorldName) -> Result<(), WriteError> {
+    let dir = Path::new("characters").join(world.game());
+    let character = character_path(world);
     let mut entries = snapshot.entries();
     match entries.find(|(path, _)| Path::new(path).starts_with(&dir) && *path != character) {
         None => Ok(()),
         Some((path, _)) => Err(WriteError::OnlyOnHost(format!(
             "{}: {path} is there and belongs to this new game: make the game on the host, because \
              this works only on the host of the server",
-            game_path(id)
+            game_path(world)
         ))),
     }
 }
@@ -720,14 +720,14 @@ pub(super) fn only_character(snapshot: &DirSnapshot, id: &WorldName) -> Result<(
 /// `paths`, of `global.toml`, or that names the world, and else each error.
 pub(super) fn resolved(
     snapshot: &DirSnapshot,
-    id: &WorldName,
+    name: &WorldName,
     paths: &[&str],
 ) -> Result<ResolvedWorld, WriteError> {
     let load = WorldLoad::of(snapshot);
-    if let Some(world) = load.worlds().iter().find(|world| world.name == *id) {
+    if let Some(world) = load.worlds().iter().find(|world| world.name == *name) {
         return Ok(world.clone());
     }
-    let shown = id.to_string();
+    let shown = name.to_string();
     let errors: Vec<String> = load.errors().iter().map(ToString::to_string).collect();
     let near: Vec<&String> = load
         .errors()
@@ -745,7 +745,7 @@ pub(super) fn resolved(
     };
     let reasons: Vec<&str> = reasons.iter().map(|text| text.as_str()).collect();
     Err(WriteError::Refused(if reasons.is_empty() {
-        format!("{id}: the world does not resolve")
+        format!("{name}: the world does not resolve")
     } else {
         reasons.join("; ")
     }))

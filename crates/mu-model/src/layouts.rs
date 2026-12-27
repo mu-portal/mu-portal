@@ -239,7 +239,7 @@ impl State {
     /// The change of `/block-hide <id>`.
     pub(crate) fn pane_hide(&mut self, id: &str) {
         match BlockName::new(id) {
-            Ok(id) => self.change_layout(Change::Hide(id)),
+            Ok(block) => self.change_layout(Change::Hide(block)),
             Err(reason) => {
                 self.notice(Level::Warning, &format!("{id}: {reason}"));
             }
@@ -257,7 +257,7 @@ impl State {
         };
         let change = BlockName::new(id)
             .map_err(str::to_owned)
-            .and_then(|id| Change::sized(id, size).map_err(|error| error.to_string()));
+            .and_then(|block| Change::sized(block, size).map_err(|error| error.to_string()));
         match change {
             Ok(change) => self.change_layout(change),
             Err(reason) => {
@@ -275,9 +275,9 @@ impl State {
             );
             return;
         };
-        let ids = BlockName::new(id).and_then(|id| Ok((id, BlockName::new(name.trim())?)));
+        let ids = BlockName::new(id).and_then(|block| Ok((block, BlockName::new(name.trim())?)));
         match ids {
-            Ok((id, name)) => self.change_layout(Change::Rename(id, name)),
+            Ok((block, name)) => self.change_layout(Change::Rename(block, name)),
             Err(reason) => {
                 self.notice(Level::Warning, &format!("{text}: {reason}"));
             }
@@ -326,8 +326,8 @@ impl State {
         let id = words.next().unwrap_or_default();
         let field = words.next();
         let value = words.next().unwrap_or_default().trim();
-        let id = match BlockName::new(id) {
-            Ok(id) => id,
+        let block = match BlockName::new(id) {
+            Ok(block) => block,
             Err(reason) => {
                 self.notice(Level::Warning, &format!("{text}: {reason}"));
                 return;
@@ -335,20 +335,20 @@ impl State {
         };
         let Some(field) = field else {
             let layout = self.layout();
-            if !layout.holds(BlockKind::Output, &id) && !layout.outputs().contains_key(&id) {
+            if !layout.holds(BlockKind::Output, &block) && !layout.outputs().contains_key(&block) {
                 self.notice(
                     Level::Warning,
                     &format!("{id}: no output of the layout has this name"),
                 );
                 return;
             }
-            for line in layout.table(&id).text(&id) {
+            for line in layout.table(&block).text(&block) {
                 self.reply(&line);
             }
             return;
         };
         match table_change(field, value) {
-            Ok(change) => self.change_layout(Change::Output(id, change)),
+            Ok(change) => self.change_layout(Change::Output(block, change)),
             Err(reason) => {
                 self.notice(Level::Warning, &format!("{text}: {reason}"));
             }

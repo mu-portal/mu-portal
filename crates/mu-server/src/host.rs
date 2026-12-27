@@ -209,8 +209,8 @@ impl HostBuilder {
     /// a configured world has one of these ids. After the start, a reload ignores a world file
     /// with one of them, and the store refuses a write to one. `add_world` refuses any other id.
     #[must_use]
-    pub fn fake_names(mut self, ids: impl IntoIterator<Item = WorldName>) -> Self {
-        self.fake_names.extend(ids);
+    pub fn fake_names(mut self, worlds: impl IntoIterator<Item = WorldName>) -> Self {
+        self.fake_names.extend(worlds);
         self
     }
 
@@ -283,12 +283,12 @@ impl HostBuilder {
             self.notices,
             self.steps,
         )?;
-        if let Some(id) = self
+        if let Some(name) = self
             .fake_names
             .iter()
-            .find(|id| worlds.iter().any(|world| world.name == **id))
+            .find(|name| worlds.iter().any(|world| world.name == **name))
         {
-            return Err(HostError::FakeIsConfigured(id.clone()));
+            return Err(HostError::FakeIsConfigured(name.clone()));
         }
         let declared: BTreeSet<WorldName> = self.fake_names.iter().cloned().collect();
         store.reserve(self.fake_names);

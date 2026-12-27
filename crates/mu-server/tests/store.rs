@@ -1913,9 +1913,9 @@ async fn a_rename_calls_back_before_the_new_world_is_there() {
     let (portal, recipe) = engine_on(journal);
     let (old, new): (mu_core::WorldName, mu_core::WorldName) =
         ("alpha/aria".parse().unwrap(), "beta/bryn".parse().unwrap());
-    let (engine, id) = (portal.clone(), new.clone());
+    let (engine, world) = (portal.clone(), new.clone());
     let (tell, told) = tokio::sync::oneshot::channel();
-    let renamed = move || tell.send(engine.state(&id).is_ok()).unwrap();
+    let renamed = move || tell.send(engine.state(&world).is_ok()).unwrap();
     store
         .rename_world(
             portal.clone(),

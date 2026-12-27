@@ -85,11 +85,14 @@ impl Node {
     }
 
     /// The path to the pane that holds `id`: the index of a part at each split.
-    pub(super) fn path_of(&self, id: &BlockName) -> Option<Vec<usize>> {
+    pub(super) fn path_of(&self, name: &BlockName) -> Option<Vec<usize>> {
         match self {
-            Self::Pane(blocks) => blocks.iter().any(|block| &block.name == id).then(Vec::new),
+            Self::Pane(blocks) => blocks
+                .iter()
+                .any(|block| &block.name == name)
+                .then(Vec::new),
             Self::Split { parts, .. } => parts.iter().enumerate().find_map(|(index, part)| {
-                let mut path = part.node.path_of(id)?;
+                let mut path = part.node.path_of(name)?;
                 path.insert(0, index);
                 Some(path)
             }),
@@ -137,16 +140,16 @@ impl Node {
 
 /// The tree with no block `id`. An empty pane and a split of one part go away, and a split never
 /// holds a split of its own direction. The result is `None` if `id` was the only block.
-pub(super) fn without(node: Node, id: &BlockName) -> Option<Node> {
+pub(super) fn without(node: Node, name: &BlockName) -> Option<Node> {
     match node {
         Node::Pane(mut blocks) => {
-            blocks.retain(|block| &block.name != id);
+            blocks.retain(|block| &block.name != name);
             (!blocks.is_empty()).then_some(Node::Pane(blocks))
         }
         Node::Split { dir, parts } => {
             let mut kept: Vec<Part> = Vec::new();
             for part in parts {
-                match without(part.node, id) {
+                match without(part.node, name) {
                     None => {}
                     Some(Node::Split {
                         dir: inner_dir,
