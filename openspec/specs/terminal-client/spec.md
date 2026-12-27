@@ -794,7 +794,7 @@ The client SHALL open the screen before its first list of the worlds for the scr
 - **AND** the screen shows an error line that contains `boom`
 
 ### Requirement: The top row is the tabs block
-In this spec, the top row SHALL be the block `tabs` of the layout. With the layout `default`, it SHALL be the first row of the screen. The text of each world in it SHALL be the tab label of the world, which is the world id by default.
+In this spec, the top row SHALL be the block `tabs` of the layout. With the layout `default`, it SHALL be the first row of the screen. The text of each world in it SHALL be the tab label of the world, which is the world name by default.
 
 #### Scenario: The default layout puts the tabs first
 - **GIVEN** the configuration directory of the server holds no `clients` directory, and the server has the fake world `alpha/aria`
@@ -1540,7 +1540,7 @@ Alt+Right and Alt+Down SHALL make the next world the current world, and Alt+Left
 - **THEN** the top row shows `[alpha/aria]`
 
 ### Requirement: The tab of a world marks unseen news
-WHILE a world is not the current world and has news that the user did not see, the client SHALL show `*` after its id in the top row. The core decides which events are news, as the capability client-model states. An anti-idle line and the echo of a send SHALL NOT give that mark, whatever the layout shows. WHEN that world becomes the current world, the mark SHALL go.
+WHILE a world is not the current world and has news that the user did not see, the client SHALL show `*` after its name in the top row. The core decides which events are news, as the capability client-model states. An anti-idle line and the echo of a send SHALL NOT give that mark, whatever the layout shows. WHEN that world becomes the current world, the mark SHALL go.
 
 #### Scenario: Activity mark
 - **GIVEN** the current world is `alpha/aria`
@@ -1783,7 +1783,7 @@ The scroll keys SHALL stay with the block that `scroll-next` chose, also after a
 - **AND** the pane of `dm` of `alpha/aria` has the scroll keys
 
 ### Requirement: The choice of a pane for the scroll keys ends
-WHEN `scroll-next` comes to the default pane, the client SHALL end the choice, so the scroll keys then follow the default pane when it changes. WHEN a rename gives the id of the chosen block to another block, the client SHALL end the choice too.
+WHEN `scroll-next` comes to the default pane, the client SHALL end the choice, so the scroll keys then follow the default pane when it changes. WHEN a rename gives the name of the chosen block to another block, the client SHALL end the choice too.
 
 #### Scenario: Another block takes the name
 - **GIVEN** the layout of the scenario "The wheel over another pane", and the pane of `chat` has the scroll keys

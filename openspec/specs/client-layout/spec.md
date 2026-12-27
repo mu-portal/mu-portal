@@ -22,12 +22,12 @@ The blocks SHALL be `tabs`, `output`, `editor` and `statusline`. `tabs` shows th
 - **THEN** stderr holds one line that contains `clients/layouts/mine.toml` and `notices`
 
 #### Scenario: Nine outputs
-- **GIVEN** `clients/layouts/mine.toml` holds `editor` and nine lines that each place an `output` with its own id
+- **GIVEN** `clients/layouts/mine.toml` holds `editor` and nine lines that each place an `output` with its own name
 - **WHEN** the user runs `mu layout plan-show mine`
 - **THEN** stderr holds one line that contains `clients/layouts/mine.toml` and `output`
 
-### Requirement: An output shows the lines of its id
-Each line of text SHALL have one or more streams. The client SHALL take the streams of a line of a world from its event. The notices of the client SHALL be in the stream `notices`. An `output` with no `show` in its table SHALL show the stream with the same name as its id. The output `main` with no `show` SHALL show the streams `main` and `notices`. It SHALL NOT show the stream `sent` of the echo.
+### Requirement: An output shows the lines of its name
+Each line of text SHALL have one or more streams. The client SHALL take the streams of a line of a world from its event. The notices of the client SHALL be in the stream `notices`. An `output` with no `show` in its table SHALL show the stream with the same name as its name. The output `main` with no `show` SHALL show the streams `main` and `notices`. It SHALL NOT show the stream `sent` of the echo.
 
 #### Scenario: One output shows the notices too
 - **GIVEN** the layout `default` is in use, and the current world is the fake world `alpha/aria`
@@ -53,7 +53,7 @@ Each line of text SHALL have one or more streams. The client SHALL take the stre
 - **THEN** the pane of `main` shows no row that starts with `> `
 
 ### Requirement: At most one output is the main output
-A layout SHALL hold at most one `output` with the id `main`, and a layout with none SHALL be good. A line `output` with no `as` SHALL make the block `main`, so each other `output` SHALL set its own id with `as`. The id `main` SHALL give the block no other role than its default `show`, and than the pane of a world that the requirement "The pane of a world" gives it.
+A layout SHALL hold at most one `output` with the name `main`, and a layout with none SHALL be good. A line `output` with no `as` SHALL make the block `main`, so each other `output` SHALL set its own name with `as`. The name `main` SHALL give the block no other role than its default `show`, and than the pane of a world that the requirement "The pane of a world" gives it.
 
 #### Scenario: The main output is not the first output line
 - **GIVEN** a layout holds the lines `editor`, `output as notices above editor` and `output left of notices`
@@ -135,7 +135,7 @@ At the arrival of a line, the client SHALL put it into each `output` that shows 
 - **AND** the pane of `main` shows a warning line that contains `nowhere/nobody`
 
 ### Requirement: A layout can hold several editors
-Each `editor` after the first SHALL set its own id with `as`. Each editor SHALL keep its own text for each world, and one more text while there is no current world. A key that sends SHALL send the text of the editor with the input focus to the current world, and SHALL clear only that editor. The editors of a world SHALL share the input history of that world.
+Each `editor` after the first SHALL set its own name with `as`. Each editor SHALL keep its own text for each world, and one more text while there is no current world. A key that sends SHALL send the text of the editor with the input focus to the current world, and SHALL clear only that editor. The editors of a world SHALL share the input history of that world.
 
 #### Scenario: Two editors keep two texts
 - **GIVEN** the layout in use holds the lines `output`, `editor below main` and `editor as scratch right of editor`
@@ -162,7 +162,7 @@ Each `editor` after the first SHALL set its own id with `as`. Each editor SHALL 
 - **THEN** stderr holds one line that contains `line 2` and `editor`
 
 #### Scenario: Five editors
-- **GIVEN** `clients/layouts/mine.toml` holds `editor` and four more lines that each place an editor with its own id
+- **GIVEN** `clients/layouts/mine.toml` holds `editor` and four more lines that each place an editor with its own name
 - **WHEN** the user runs `mu layout plan-show mine`
 - **THEN** stderr holds one line that contains `clients/layouts/mine.toml` and `editor`
 
@@ -279,8 +279,8 @@ A line SHALL take two or more anchors joined with `and`, such as `output as noti
 - **WHEN** the user runs `mu layout plan-show mine`
 - **THEN** stderr holds one line that contains `line 4`, `tabs` and `editor`
 
-### Requirement: Each block has a stable id
-Each block of a layout SHALL have an id that is unique in the layout. The default id SHALL be the name of the block, but the default id of `output` SHALL be `main`. A line SHALL set another id with `as`, such as `output as side right of main`. An id SHALL be 1 to 64 characters from `a` to `z`, `0` to `9`, `-` and `_`. It SHALL start with a letter, and SHALL NOT be a word of the sentences. An anchor, a command and a call SHALL name a block by its id. No change to another line SHALL change an id.
+### Requirement: Each block has a stable name
+Each block of a layout SHALL have a name that is unique in the layout. The default name SHALL be the kind of the block, but `main` for an `output`. A line SHALL set another name with `as`, such as `output as side right of main`. A name SHALL be 1 to 64 characters from `a` to `z`, `0` to `9`, `-` and `_`. It SHALL start with a letter, and SHALL NOT be a word of the sentences. An anchor, a command and a call SHALL name a block by its name. No change to another line SHALL change a name.
 
 #### Scenario: An id in a later line
 - **GIVEN** the layout in use holds the lines `output`, `editor below main`, `output as side right of main` and `tabs above side`
@@ -299,8 +299,8 @@ Each block of a layout SHALL have an id that is unique in the layout. The defaul
 - **THEN** stderr holds one line that contains `line 2` and `above`
 
 #### Scenario: The length of an id
-- **GIVEN** `clients/layouts/mine.toml` holds the lines `output`, `editor below main` and `output as <id> right of main`
-- **WHEN** the user runs `mu layout plan-show mine` with an `<id>` of 64 letters `a`, and then with one of 65 letters `a`
+- **GIVEN** `clients/layouts/mine.toml` holds the lines `output`, `editor below main` and `output as <block> right of main`
+- **WHEN** the user runs `mu layout plan-show mine` with a `<block>` of 64 letters `a`, and then with one of 65 letters `a`
 - **THEN** the first run has the exit status 0
 - **AND** the stderr of the second run holds one line that contains `line 3` and `64`
 
@@ -381,7 +381,7 @@ A part of the screen that holds only editors side by side SHALL take the rows of
 A layout SHALL be bad in each of these cases, and its notice SHALL name the line number and the word:
 
 - an unknown block, an unknown form, or a bad size
-- a block or an id that an earlier line placed
+- a block or a name that an earlier line placed
 - an anchor that is not on an earlier line
 - no `editor`
 - no `output` that shows the stream `notices`
@@ -423,12 +423,12 @@ A layout SHALL be bad in each of these cases, and its notice SHALL name the line
 - **THEN** stderr holds one line that contains `clients/layouts/mine.toml` and `32`
 
 ### Requirement: A plan that mu writes again gives the same screen
-When mu writes a plan again from a screen, the new plan SHALL give the same screen at each terminal size. It SHALL keep the id of each block, and the quiet streams and the tables of the layout.
+When mu writes a plan again from a screen, the new plan SHALL give the same screen at each terminal size. It SHALL keep the name of each block, and the quiet streams and the tables of the layout.
 
 #### Scenario: Any layout reads back
 - **GIVEN** any valid layout, with or without quiet streams and tables
 - **WHEN** mu writes a plan from it and reads that plan
-- **THEN** the second layout equals the first, and each block has the same id
+- **THEN** the second layout equals the first, and each block has the same name
 - **AND** the second layout has the same quiet streams and tables as the first
 
 ### Requirement: The built-in layouts
@@ -467,7 +467,7 @@ mu SHALL have one built-in layout, `default`, with the lines `output`, `tabs abo
 - **THEN** stdout holds the lines of `default`, and stderr holds one line that contains `clients/global.toml` and `classic`
 
 ### Requirement: The client draws dividers and title rows
-Between two panes, the client SHALL draw a rule. A pane of `output` SHALL show a title row in two cases: its pane is a stack, or the layout holds more than one `output`. The title row SHALL show the id of each block of the pane. The title row SHALL be the first row of the pane.
+Between two panes, the client SHALL draw a rule. A pane of `output` SHALL show a title row in two cases: its pane is a stack, or the layout holds more than one `output`. The title row SHALL show the name of each block of the pane. The title row SHALL be the first row of the pane.
 
 #### Scenario: Two text panes
 - **GIVEN** the layout in use holds the lines `output`, `tabs above main`, `editor below main`, `statusline below editor` and `output as notices right of main, 30%`
@@ -513,7 +513,7 @@ The client SHALL check the lines, the quiet streams and the tables of each layou
 - **AND** the screen shows an error line that contains `layout`
 
 ### Requirement: The tab label
-The table `[tabs]` SHALL hold `label`, a template of 1 to 64 characters. Its default SHALL be `{world}`. The tab SHALL show the label in place of the world id. The marks of the focus, of unseen lines and of the sends that wait SHALL stay around it.
+The table `[tabs]` SHALL hold `label`, a template of 1 to 64 characters. Its default SHALL be `{world}`. The tab SHALL show the label in place of the world name. The marks of the focus, of unseen lines and of the sends that wait SHALL stay around it.
 
 #### Scenario: A label with the number
 - **GIVEN** `clients/global.toml` holds `[tabs]` with `label = "{number}:{character}"`, and a server has the fake worlds `alpha/aria` and `beta/bryn`
@@ -528,9 +528,9 @@ The table `[tabs]` SHALL hold `label`, a template of 1 to 64 characters. Its def
 ### Requirement: The fields of a tab label
 The label SHALL replace each field with its value. `{{` SHALL give `{`, and `}}` SHALL give `}`. The fields SHALL be these:
 
-- `{world}`: the world id
-- `{game}`: the part of the id before the first `/`
-- `{character}`: the part of the id after the first `/`
+- `{world}`: the world name
+- `{game}`: the part of the name before the first `/`
+- `{character}`: the part of the name after the first `/`
 - `{number}`: the place of the world in the tabs, from 1
 
 #### Scenario: The game and the character
@@ -566,7 +566,7 @@ The layer SHALL be bad, and its notice SHALL name the file and `tabs.label`, in 
 - **THEN** stderr holds one line that contains `clients/global.toml` and `tabs.label`
 
 ### Requirement: The client draws the layout of the current world
-The client SHALL draw the layout of the current world. That SHALL be the layout of the `[world-layouts]` entry of its world id. With no such entry, it SHALL be the layout of the entry of its game. With neither, and with no current world, it SHALL be the layout of the field `layout`. The entry or the field that gives the layout on the screen is the choice in use.
+The client SHALL draw the layout of the current world. That SHALL be the layout of the `[world-layouts]` entry of its world name. With no such entry, it SHALL be the layout of the entry of its game. With neither, and with no current world, it SHALL be the layout of the field `layout`. The entry or the field that gives the layout on the screen is the choice in use.
 
 #### Scenario: A world with its own layout
 - **GIVEN** `clients/global.toml` holds `[world-layouts]` with `"alpha/aria" = "bare"`, `clients/layouts/bare.toml` holds `place = ["output", "editor below main"]`, and a server has the fake worlds `alpha/aria` and `beta/bryn`
@@ -765,7 +765,7 @@ IF a change leaves the layout with no output that shows `notices`, THEN the clie
 - **THEN** the pane of `main` shows, and its table has `show = ["main"]`
 
 ### Requirement: An output can show the streams of a set of worlds
-An `output` whose table has `worlds` SHALL show its streams for each world that one of its patterns matches, in one pane. If the current world changes, it SHALL keep its lines. A pattern SHALL be a glob with `*` and `?` that matches the whole id of a world, and `*` SHALL also match `/`. A pattern that matches no world SHALL be no error. The table of `main` SHALL NOT set `worlds`.
+An `output` whose table has `worlds` SHALL show its streams for each world that one of its patterns matches, in one pane. If the current world changes, it SHALL keep its lines. A pattern SHALL be a glob with `*` and `?` that matches the whole name of a world, and `*` SHALL also match `/`. A pattern that matches no world SHALL be no error. The table of `main` SHALL NOT set `worlds`.
 
 #### Scenario: A page from another world
 - **GIVEN** `global.toml` has the rule `chan` with `pattern = '^You say, "\['` and `stream = "chat"`
@@ -838,7 +838,7 @@ A prompt of a world SHALL be the unfinished line of each `output` of that world 
 - **AND** the pane of `main` shows `HP 10>` as its unfinished line
 
 ### Requirement: A line in an output of a set of worlds names its owner
-Each line in an output with `worlds` SHALL start with its owner and `: `. This SHALL hold for a list that matches one world too. The owner of a line of a world SHALL be the id of the world. The owner of a notice of the client SHALL be the world that the notice belongs to. A notice that belongs to no world SHALL show in each output with `worlds` that shows the stream `notices`, whatever its patterns, with the owner `client`. The prefix SHALL be dim.
+Each line in an output with `worlds` SHALL start with its owner and `: `. This SHALL hold for a list that matches one world too. The owner of a line of a world SHALL be the name of the world. The owner of a notice of the client SHALL be the world that the notice belongs to. A notice that belongs to no world SHALL show in each output with `worlds` that shows the stream `notices`, whatever its patterns, with the owner `client`. The prefix SHALL be dim.
 
 #### Scenario: Two worlds in one pane
 - **GIVEN** `global.toml` has the rule `chan` with `pattern = '^You say, "\['` and `stream = "chat"`
@@ -863,7 +863,7 @@ Each line in an output with `worlds` SHALL start with its owner and `: `. This S
 - **THEN** the pane of `notices` shows a line that starts with `client: 🔶 `
 
 ### Requirement: A world sends a line by its own layout
-A line of a world SHALL go to the panes that the layout of that world names for its streams. A pane of an output with `worlds` SHALL show the lines of each world whose layout has an output with that id and the same list of patterns, and that the list matches. Two outputs with the same id and different lists SHALL have two panes. If the current world changes to a world whose layout has no such output, that pane SHALL NOT show.
+A line of a world SHALL go to the panes that the layout of that world names for its streams. A pane of an output with `worlds` SHALL show the lines of each world whose layout has an output with that name and the same list of patterns, and that the list matches. Two outputs with the same name and different lists SHALL have two panes. If the current world changes to a world whose layout has no such output, that pane SHALL NOT show.
 
 #### Scenario: A world with another layout
 - **GIVEN** `global.toml` has the rule `chan` with `pattern = '^You say, "\['` and `stream = "chat"`
@@ -878,8 +878,8 @@ A line of a world SHALL go to the panes that the layout of that world names for 
 - **WHEN** the user sends `[Public] two` to `beta/bryn`, and runs `/world-switch alpha/aria`
 - **THEN** the pane of `chat` does not show `beta/bryn: You say, "[Public] two"`
 
-### Requirement: Ids and stream names are lower case
-The id of a block, each key of `outputs` and each pattern SHALL be lower case. Before mu checks one of them, it SHALL turn each upper-case letter to lower case. A plan SHALL show the lower-case form.
+### Requirement: Block names and stream names are lower case
+The name of a block, each key of `outputs` and each pattern SHALL be lower case. Before mu checks one of them, it SHALL turn each upper-case letter to lower case. A plan SHALL show the lower-case form.
 
 #### Scenario: An id in upper case
 - **GIVEN** `clients/layouts/mine.toml` holds `place` with the lines `output`, `editor below main`, `output as Comms right of main` and `[outputs.COMMS]` with `show = ["Chan-*"]`
@@ -1034,7 +1034,7 @@ A quiet stream of the layout of its world SHALL give no notice of a stream with 
 - **AND** after the command `/world-switch beta/bob`, the pane of `main` shows one warning line that contains `sent` and `beta/bob`
 
 ### Requirement: A place changes no table
-A `/block-place` SHALL change no table. A table SHALL stay when its output is hidden, and SHALL apply again when a line places that id. A table of an id that no line places SHALL have no effect.
+A `/block-place` SHALL change no table. A table SHALL stay when its output is hidden, and SHALL apply again when a line places that name. A table of a name that no line places SHALL have no effect.
 
 #### Scenario: A move keeps the table
 - **GIVEN** the layout in use holds the lines `output`, `editor below main` and `output as comms below main`, with `[outputs.comms]` `show = ["chan-*"]` and `worlds = ["*"]`
@@ -1061,7 +1061,7 @@ A layout SHALL have a list `quiet` of patterns, which is empty when the field is
 - **THEN** stdout holds `quiet = ["sent", "chan-*"]` after the numbered lines
 
 ### Requirement: An output shows the streams of its table
-The `show` of `[outputs.<id>]` SHALL set the streams of the output `<id>`. A pattern SHALL be a glob with `*` and `?`. An output SHALL show a stream that matches at least one pattern. The order SHALL NOT matter. With no `show`, the output SHALL show its default streams.
+The `show` of `[outputs.<block>]` SHALL set the streams of the output `<block>`. A pattern SHALL be a glob with `*` and `?`. An output SHALL show a stream that matches at least one pattern. The order SHALL NOT matter. With no `show`, the output SHALL show its default streams.
 
 #### Scenario: One output for all channels
 - **GIVEN** `global.toml` has the rule `chan` with `pattern = '^You say, "\[(\w+)\] '` and `stream = "chan-$1"`
@@ -1102,7 +1102,7 @@ An `output` SHALL NOT show a line that has a stream which its `omit` matches, al
 - **THEN** stderr holds one line that contains `clients/layouts/mine.toml` and `notices`
 
 ### Requirement: The tables of a layout are checked
-A layout SHALL be bad if a key of `outputs` is no id, if a table holds a field other than `show`, `omit` and `worlds`, if a table names a block that the plan places and that is no `output`, or if the layout holds more than 32 tables.
+A layout SHALL be bad if a key of `outputs` is no block name, if a table holds a field other than `show`, `omit` and `worlds`, if a table names a block that the plan places and that is no `output`, or if the layout holds more than 32 tables.
 
 #### Scenario: A table of the editor
 - **GIVEN** `clients/layouts/mine.toml` holds `place` with the lines `output`, `editor below main` and `[outputs.editor]` with `show = ["pages"]`
@@ -1140,7 +1140,7 @@ A layout SHALL be bad if a key of `outputs` is no id, if a table holds a field o
 - **THEN** the error holds `32`
 
 ### Requirement: The guide of the layouts describes the tables
-The guide `docs/src/content/docs/guides/layouts.md` SHALL describe `[outputs.<id>]` and `quiet`, and SHALL list the four lines of the layout `default`. It SHALL show a table that shows the stream `sent`.
+The guide `docs/src/content/docs/guides/layouts.md` SHALL describe `[outputs.<block>]` and `quiet`, and SHALL list the four lines of the layout `default`. It SHALL show a table that shows the stream `sent`.
 
 #### Scenario: The tables in the guide
 - **GIVEN** the file `docs/src/content/docs/guides/layouts.md` of the repository
@@ -1190,7 +1190,7 @@ WHILE no output of the layout of a world shows the stream `main`, a line of that
 - **THEN** the screen shows no warning line
 
 ### Requirement: A bad list of worlds is refused
-IF the list `worlds` of a table is empty, holds more than 32 patterns, or holds a pattern that is empty, longer than 129 characters, or has a character other than `a` to `z`, `0` to `9`, `-`, `/`, `*` and `?`, THEN the layout SHALL be bad. A pattern with no `*` and no `?` SHALL be a world id. Before mu checks a pattern, it SHALL turn each upper-case letter to lower case. The error SHALL name the field `outputs.<id>.worlds`.
+IF the list `worlds` of a table is empty, holds more than 32 patterns, or holds a pattern that is empty, longer than 129 characters, or has a character other than `a` to `z`, `0` to `9`, `-`, `/`, `*` and `?`, THEN the layout SHALL be bad. A pattern with no `*` and no `?` SHALL be a world name. Before mu checks a pattern, it SHALL turn each upper-case letter to lower case. The error SHALL name the field `outputs.<block>.worlds`.
 
 #### Scenario: An empty list of worlds
 - **GIVEN** `clients/layouts/mine.toml` holds `place` with the lines `output`, `editor below main`, `output as side right of main` and `[outputs.side]` with `worlds = []`
@@ -1252,7 +1252,7 @@ IF the list of an output with `worlds` holds no pattern `*`, THEN that output SH
 - **AND** `/output-set side` shows `worlds = ["*"]`
 
 ### Requirement: A pane with a group shows its tabs in the title row
-WHEN the block in front of a pane of `output` has a `group`, the pane SHALL show a title row, also with one output on the screen. The title row SHALL show the ids of the blocks of the pane, then ` | `, then the name of each tab of that block. The name of the tab in front SHALL be in square brackets.
+WHEN the block in front of a pane of `output` has a `group`, the pane SHALL show a title row, also with one output on the screen. The title row SHALL show the names of the blocks of the pane, then ` | `, then the name of each tab of that block. The name of the tab in front SHALL be in square brackets.
 
 #### Scenario: One text pane with a group
 - **GIVEN** the layout in use holds the lines `output` and `editor below main`, with `[outputs.main]` `group = "stream"`, and a server has the fake world `alpha/aria`
@@ -1307,7 +1307,7 @@ WHERE an output has `group = "player"`, the set of the names of `page_names` of 
 - **THEN** the title row of `pages` shows `[pages] | [all]` and no other name
 
 ### Requirement: A tab of an output with worlds belongs to one world
-WHERE an output has both `worlds` and `group`, the world of a line SHALL be part of the key of its tab. The name of such a tab SHALL start with the character part of the world id and `:`, such as `aria:Bob` or `aria:chan-public`. A notice of the client SHALL key no tab.
+WHERE an output has both `worlds` and `group`, the world of a line SHALL be part of the key of its tab. The name of such a tab SHALL start with the character part of the world name and `:`, such as `aria:Bob` or `aria:chan-public`. A notice of the client SHALL key no tab.
 
 #### Scenario: A notice of the client
 - **GIVEN** the layout in use holds the output `main` with `show = ["*"]`, `worlds = ["*"]` and `group = "stream"`
@@ -1416,7 +1416,7 @@ WHEN a client takes a configuration in which the server names renames of its lay
 - **THEN** no pane of `mine` loses its lines
 
 ### Requirement: A renamed block joins a shared pane
-The layouts in use that have an output with the same id and the same list of `worlds` share one pane. WHEN one of these layouts renames that output, the lines of the pane SHALL move to the new name. IF another layout in use already has the new name with the same list, and that pane holds a line, THEN no lines SHALL move, and the renamed block SHALL show that pane as it is. A rename that arrange mode or a failed save takes back SHALL undo what that rename did.
+The layouts in use that have an output with the same name and the same list of `worlds` share one pane. WHEN one of these layouts renames that output, the lines of the pane SHALL move to the new name. IF another layout in use already has the new name with the same list, and that pane holds a line, THEN no lines SHALL move, and the renamed block SHALL show that pane as it is. A rename that arrange mode or a failed save takes back SHALL undo what that rename did.
 
 #### Scenario: The same rename in two layouts
 - **GIVEN** `alpha/aria` uses `mine` and `beta/bryn` uses `other`, both have the output `main-2` with `worlds = ["*"]`, and its pane holds a line

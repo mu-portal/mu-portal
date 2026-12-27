@@ -31,7 +31,7 @@ WHEN the user imports a BeipMU file, the import SHALL add one world for each cha
 
 #### Scenario: A long name and a name with no letter
 - **WHEN** a server name has 80 letters, and a server is named `!!!`
-- **THEN** the first game id is its first 64 letters, and the second is `game`
+- **THEN** the first game name is its first 64 letters, and the second is `game`
 
 #### Scenario: A server with no character
 - **WHEN** a server has no character
@@ -179,7 +179,7 @@ WHERE a TLS game shows a certificate that the roots reject and a pin can accept,
 - **THEN** the import adds the world with no pin, and stderr says that it did not check the certificate
 
 ### Requirement: The import changes no world that exists
-IF a world of an imported id exists, THEN the import SHALL leave it as it is and report it.
+IF a world of an imported name exists, THEN the import SHALL leave it as it is and report it.
 
 #### Scenario: A second import
 - **WHEN** the user runs the import two times
@@ -210,8 +210,8 @@ WHERE the user gives `--dry-run`, the import SHALL print each world that it can 
 - **THEN** stdout has the line `alpha-mush/aria: mux.example.org:4201, iso-8859-1, login`
 - **AND** no server starts, no file is written and the output does not hold `made-up-pw`
 
-### Requirement: A filter chooses the worlds by their id
-WHERE the user gives `--include <REGEX>` or `--exclude <REGEX>`, the import SHALL take only each world whose id matches an include pattern, or each world when no include pattern is given, and whose id matches no exclude pattern. A pattern SHALL match anywhere in the id, with no regard to case. The filter SHALL change no id.
+### Requirement: A filter chooses the worlds by their name
+WHERE the user gives `--include <REGEX>` or `--exclude <REGEX>`, the import SHALL take only each world whose name matches an include pattern, or each world when no include pattern is given, and whose name matches no exclude pattern. A pattern SHALL match anywhere in the name, with no regard to case. The filter SHALL change no name.
 
 #### Scenario: Exclude
 - **WHEN** the file holds the characters `Aria` and `Unnamed` of `Alpha MUSH`, and the user runs the import with `--exclude unnamed`
@@ -253,7 +253,7 @@ WHERE the user gives `--include <REGEX>` or `--exclude <REGEX>`, the import SHAL
 WHEN the match of a filter pattern fails at run time, the import SHALL count it as no match for an include pattern and as a match for an exclude pattern, and stderr SHALL say that the match failed.
 
 #### Scenario: A match that fails
-- **WHEN** the name of a server is 60 `a` letters, and the user gives `--exclude '^(a|aa)+\1b'`, whose match on that id passes the backtrack limit
+- **WHEN** the name of a server is 60 `a` letters, and the user gives `--exclude '^(a|aa)+\1b'`, whose match on that name passes the backtrack limit
 - **THEN** the import leaves out the world of that server, and stderr says that the match failed and does not say that the pattern matches no world
 
 #### Scenario: A failed include

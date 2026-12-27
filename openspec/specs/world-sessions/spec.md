@@ -5,8 +5,8 @@ Defines how the server keeps several worlds connected at once and how a command 
 
 ## Requirements
 
-### Requirement: A world id names one character on one game
-Each world SHALL have an id of the form `<game>/<character>`. Each id SHALL have exactly one slash. Each part SHALL hold 1 to 64 characters, only the ASCII letters `a` to `z`, the digits and hyphens, and SHALL start with a letter. Each command to a world SHALL name its id, and each event SHALL carry one.
+### Requirement: The name of a world names one character on one game
+Each world SHALL have a name of the form `<game>/<character>`. Each name SHALL have exactly one slash. Each part SHALL hold 1 to 64 characters, only the ASCII letters `a` to `z`, the digits and hyphens, and SHALL start with a letter. Each command to a world SHALL give its name, and each event SHALL carry one.
 
 #### Scenario: A bad world id is refused
 - **WHEN** the user runs `mu server --socket <dir>/s.sock --fake-world Alpha_1=env:PW`
@@ -19,14 +19,14 @@ Each world SHALL have an id of the form `<game>/<character>`. Each id SHALL have
 
 #### Scenario: Ids inside the rule
 - **WHEN** the engine parses `alpha/aria`, `alpha-2/bea` and `a/b-9`
-- **THEN** each parse succeeds, and the display of each id is the text it came from
+- **THEN** each parse succeeds, and the display of each name is the text it came from
 
 #### Scenario: A part of 65 characters
-- **WHEN** the engine parses an id whose game part has 65 characters, and an id whose two parts have 64 characters each
+- **WHEN** the engine parses a name whose game part has 65 characters, and a name whose two parts have 64 characters each
 - **THEN** the first parse fails, and the second succeeds
 
 ### Requirement: The fake world stands in for a game
-The hidden flag `--fake-world <id>=env:<NAME>` of `mu server` SHALL add a fake world. The flag can repeat. The fake world SHALL take the password from the environment variable `<NAME>` and the login name from the character part of the id. A fake world SHALL send its login as soon as it connects. It SHALL have no keepalive, SHALL NOT reconnect, and SHALL have `line_break = "%r"` and the `names` of the type `tinymux`. `mu server --help` SHALL NOT list the flag.
+The hidden flag `--fake-world <world>=env:<NAME>` of `mu server` SHALL add a fake world. The flag can repeat. The fake world SHALL take the password from the environment variable `<NAME>` and the login name from the character part of the name. A fake world SHALL send its login as soon as it connects. It SHALL have no keepalive, SHALL NOT reconnect, and SHALL have `line_break = "%r"` and the `names` of the type `tinymux`. `mu server --help` SHALL NOT list the flag.
 
 #### Scenario: The flag is hidden
 - **WHEN** the user runs `mu server --help`
@@ -322,7 +322,7 @@ At the start of the server, each fake world and each configured world with `auto
 - **AND** the reply holds `alpha/aria` in the state `disconnected` and `beta/bryn` in the state `connected`
 
 ### Requirement: ListWorlds gives the state of each world
-The API call `ListWorlds` SHALL return each world with its id and its state, one of `connecting`, `connected`, `reconnecting` and `disconnected`. A world in the state `reconnecting` SHALL also carry the time of its next attempt. A world with a `line_break` SHALL also carry that text, and a world with none SHALL carry no such field. Each world SHALL also carry its `names.commands`. **BREAKING**: the state `reconnecting` is new, so a client that refuses an unknown state fails on it.
+The API call `ListWorlds` SHALL return each world with its name and its state, one of `connecting`, `connected`, `reconnecting` and `disconnected`. A world in the state `reconnecting` SHALL also carry the time of its next attempt. A world with a `line_break` SHALL also carry that text, and a world with none SHALL carry no such field. Each world SHALL also carry its `names.commands`. **BREAKING**: the state `reconnecting` is new, so a client that refuses an unknown state fails on it.
 
 #### Scenario: A world that waits to reconnect
 - **GIVEN** a configured world `alpha/aria` in the state `reconnecting`
@@ -484,7 +484,7 @@ WHEN a reload no longer finds the character file of a world, the server SHALL re
 - **THEN** `ListWorlds` still holds `alpha/aria`
 
 ### Requirement: A reload leaves a fake world alone
-A reload SHALL NOT change or remove a fake world. IF a new configured world has the id of a fake world, THEN the server SHALL ignore that world, and the command SHALL print a line to stderr that names the id and exit with status 1.
+A reload SHALL NOT change or remove a fake world. IF a new configured world has the name of a fake world, THEN the server SHALL ignore that world, and the command SHALL print a line to stderr that names the world and exit with status 1.
 
 #### Scenario: A configured world with a fake id
 - **GIVEN** a server runs with `--fake-world alpha/aria=env:PW`

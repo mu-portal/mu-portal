@@ -312,7 +312,7 @@ WHILE the search text is not empty, the matched characters of each line that the
 - **THEN** no cell of `a dragon` has the color `#61afef`
 
 ### Requirement: The top row of the frame names the world, the kinds and the time
-The top row of the frame SHALL hold the title `Search`, the id of the world, the kinds, and the date and the time of the selected line. The kinds SHALL be `all lines`, `game lines`, `IC lines` or `sent lines`. The date and the time SHALL be in the time zone of the system of the client, as `YYYY-MM-DD HH:MM`. With no selected line, the top row SHALL hold no date.
+The top row of the frame SHALL hold the title `Search`, the name of the world, the kinds, and the date and the time of the selected line. The kinds SHALL be `all lines`, `game lines`, `IC lines` or `sent lines`. The date and the time SHALL be in the time zone of the system of the client, as `YYYY-MM-DD HH:MM`. With no selected line, the top row SHALL hold no date.
 
 #### Scenario: The world and the kinds
 - **GIVEN** the client runs with the fake world `alpha/aria` as the current world
@@ -570,7 +570,7 @@ WHEN the user runs `search-quote-preview` with at least one marked line, the sea
 - **THEN** a warning line holds `no line is marked`, and the view shows the same rows as before
 
 ### Requirement: The review step names what goes to the game
-The top row of the frame of the review step SHALL hold `Quote`, the id of the world, the count of the lines that go, the count of the sends, and the wait in milliseconds. The counts SHALL be those that the core gives for the marked lines, the prefix, the header and the footer of the review step. One line SHALL show as `1 line`, and one send as `1 send`.
+The top row of the frame of the review step SHALL hold `Quote`, the name of the world, the count of the lines that go, the count of the sends, and the wait in milliseconds. The counts SHALL be those that the core gives for the marked lines, the prefix, the header and the footer of the review step. One line SHALL show as `1 line`, and one send as `1 send`.
 
 #### Scenario: Two groups
 - **GIVEN** `global.toml` sets `quote.prefix = "@emit "`, `quote.max_bytes = 20` and `quote.wait_ms = 500`, and the user marked the lines `aaaa`, `bbbb` and `cccc` of the fake world `alpha/aria`

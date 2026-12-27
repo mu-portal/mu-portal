@@ -57,7 +57,7 @@ Each event line SHALL hold these fields:
 - `time_ns` and `depth`
 - `streams`, as a list of names
 - `hash`
- `time_ns` SHALL be a JSON string that holds a decimal integer, so that a reader does not round it. `world` SHALL be the id that the world has at the start of the backup.
+ `time_ns` SHALL be a JSON string that holds a decimal integer, so that a reader does not round it. `world` SHALL be the name that the world has at the start of the backup.
 
 #### Scenario: The time of an event
 - **GIVEN** a backup of a journal file whose event 1 has the time 1765000000123456789 nanoseconds after the Unix epoch
@@ -145,7 +145,7 @@ IF one of these conditions is true, THEN the server SHALL refuse the backup and 
 - The header names another `format`, or a `version` that the server does not read.
 - A hash does not match the chain from the anchor.
 - The last event does not equal `last_seq` and `last_hash` of the header.
-- Two lines give one `world_key` two world ids, or one world id two keys.
+- Two lines give one `world_key` two world names, or one world name two keys.
  The verb SHALL exit with status 1.
 
 #### Scenario: A changed text
@@ -246,7 +246,7 @@ After a restore, the server SHALL end each stream that was open before it. A cli
 - **THEN** the stream of the client ends, and the first message of its next stream carries the journal id of the backup
 
 ### Requirement: A restore reads a backup of the version 1
-`mu journal restore` SHALL read a backup whose header has `version` 1. The server SHALL check each line of it against the hash chain of the journal format 1. It SHALL then write a journal of the current format, with a new world key for each world id of the backup. IF a line does not check, THEN the server SHALL refuse the backup, as for the version 2.
+`mu journal restore` SHALL read a backup whose header has `version` 1. The server SHALL check each line of it against the hash chain of the journal format 1. It SHALL then write a journal of the current format, with a new world key for each world name of the backup. IF a line does not check, THEN the server SHALL refuse the backup, as for the version 2.
 
 #### Scenario: A restore of a version 1 backup
 - **GIVEN** a version 1 backup `<dir>/b1.jsonl` of a journal with the journal id `<id>` and events 1 to 5 of `alpha/aria` and `beta/bryn`

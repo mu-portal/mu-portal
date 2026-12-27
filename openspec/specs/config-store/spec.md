@@ -296,7 +296,7 @@ When `mu client` attaches, it SHALL show one notice for each bad layer that appl
 - **AND** the screen shows `> hello`, and its cells are not dim
 
 ### Requirement: The layout files
-A layout file SHALL be `clients/layouts/<name>.toml`, where the name follows the rule of a device name. It SHALL hold the field `place`, a list of placement sentences, and can hold `quiet` and the tables `[outputs.<id>]`, and no other field. The server SHALL check each layout file at start and at reload. A bad layout file SHALL be skipped, with one notice that names the file and the reason. A file with the name of a built-in layout SHALL be bad.
+A layout file SHALL be `clients/layouts/<name>.toml`, where the name follows the rule of a device name. It SHALL hold the field `place`, a list of placement sentences, and can hold `quiet` and the tables `[outputs.<block>]`, and no other field. The server SHALL check each layout file at start and at reload. A bad layout file SHALL be skipped, with one notice that names the file and the reason. A file with the name of a built-in layout SHALL be bad.
 
 #### Scenario: A layout file in use
 - **GIVEN** `clients/layouts/mine.toml` holds `place` with the lines `output` and `editor below main`
@@ -470,7 +470,7 @@ A write call SHALL finish its files and the reload after it, also if its caller 
 - **THEN** `<dir>/clients/layouts/mine.toml` exists, and the store hash of the server changed
 
 ### Requirement: SaveLayout with a key sets the entry of a world
-The call `SaveLayout` SHALL also take an optional key, which is a world id or the name of a game. With a device name and a key, the server SHALL set the entry of that key in `[world-layouts]` of the device layer, in the same write as the layout file, and SHALL NOT set the field `layout`. A key with no device name SHALL be an error, and SHALL write nothing.
+The call `SaveLayout` SHALL also take an optional key, which is a world name or the name of a game. With a device name and a key, the server SHALL set the entry of that key in `[world-layouts]` of the device layer, in the same write as the layout file, and SHALL NOT set the field `layout`. A key with no device name SHALL be an error, and SHALL write nothing.
 
 #### Scenario: A save with a key
 - **GIVEN** a server serves an empty configuration directory `<dir>`
@@ -611,14 +611,14 @@ For a built-in layout, `EditLayout` SHALL need the device name, and SHALL save u
 - **AND** the file still holds two lines
 
 ### Requirement: DescribeLayout gives the panes of a layout
-The call `DescribeLayout` SHALL take the name of a layout, a width and a height. It SHALL return one entry for each block of the layout: its id, its name, the number of its line, the rectangle that it takes on a screen of that size, whether it is in front of its stack, and a text that names its data source. `mu layout block-list <name>` SHALL print the entries, and with `--json` it SHALL print them as one JSON document.
+The call `DescribeLayout` SHALL take the name of a layout, a width and a height. It SHALL return one entry for each block of the layout: its name, its kind, the number of its line, the rectangle that it takes on a screen of that size, whether it is in front of its stack, and a text that names its data source. `mu layout block-list <name>` SHALL print the entries, and with `--json` it SHALL print them as one JSON document.
 
 #### Scenario: Describe gives each block
 - **GIVEN** `clients/layouts/side.toml` holds `place` with the lines `output`, `tabs above main`, `editor below main`, `statusline below editor` and `output as notices right of main, 30%`, and a server serves `<dir>`
 - **AND** the layout also has the table `outputs.main` with `show = ["main"]`
 - **WHEN** the user runs `mu layout block-list side --width 80 --height 24 --json`
 - **THEN** stdout is JSON with five entries, one for each of `tabs`, `output`, `notices`, `editor` and `statusline`
-- **AND** each entry has an id and a line number
+- **AND** each entry has the name of its block and a line number
 - **AND** the entry of `notices` has the width 24, and the entry of `tabs` has the width 80 and the height 1
 
 #### Scenario: Describe of an unknown layout
@@ -632,7 +632,7 @@ The call `DescribeLayout` SHALL take the name of a layout, a width and a height.
 - **THEN** the line of `main` contains `without` and `pages`
 
 ### Requirement: The world layouts table names a layout for a world
-The table `[world-layouts]` of a client layer SHALL map a world id or the name of a game to the name of a layout. An entry SHALL replace the entry of an earlier layer with the same key, and the other entries SHALL stay. `GetClientConfig` SHALL return each entry with its key, the name and the lines of its layout, and its source. An entry for a world that the server does not have SHALL give no notice.
+The table `[world-layouts]` of a client layer SHALL map a world name or the name of a game to the name of a layout. An entry SHALL replace the entry of an earlier layer with the same key, and the other entries SHALL stay. `GetClientConfig` SHALL return each entry with its key, the name and the lines of its layout, and its source. An entry for a world that the server does not have SHALL give no notice.
 
 #### Scenario: A device adds an entry
 - **GIVEN** `clients/layouts/bare.toml` holds `place = ["output", "editor below main"]`, `clients/global.toml` holds `[world-layouts]` with `alpha = "bare"`
@@ -660,7 +660,7 @@ The table `[world-layouts]` of a client layer SHALL map a world id or the name o
 - **THEN** the two first lines differ
 
 ### Requirement: A bad world layouts entry
-A key of `[world-layouts]` SHALL be a world id or the name of a game. Any other key SHALL make its layer bad, and the notice SHALL name the file and the key. An entry whose name is of no good layout SHALL NOT be in the reply of `GetClientConfig`. The reply SHALL hold a notice that names the layer, the key and the layout.
+A key of `[world-layouts]` SHALL be a world name or the name of a game. Any other key SHALL make its layer bad, and the notice SHALL name the file and the key. An entry whose name is of no good layout SHALL NOT be in the reply of `GetClientConfig`. The reply SHALL hold a notice that names the layer, the key and the layout.
 
 #### Scenario: A key with two slashes
 - **GIVEN** `clients/layouts/bare.toml` holds `place = ["output", "editor below main"]`, `clients/global.toml` holds `[world-layouts]` with `"a/b/c" = "bare"`, and a server serves that directory on `<dir>/s.sock`
@@ -674,7 +674,7 @@ A key of `[world-layouts]` SHALL be a world id or the name of a game. Any other 
 - **AND** stdout does not hold `world-layouts.alpha`
 
 ### Requirement: UseLayout can set the layout of one world
-`UseLayout` SHALL also take a world id or the name of a game. The server SHALL then set that entry of `[world-layouts]` in the device file, and SHALL NOT change the field `layout`. With an empty layout name, it SHALL remove the entry. `mu layout use <name>` with `--world <world>` or `--game <game>` SHALL set the entry. `mu layout forget` with one of the two flags SHALL remove it. A bad key, and a removal of an entry that the device file does not hold, SHALL be an error, and SHALL write nothing.
+`UseLayout` SHALL also take the name of a world or of a game. The server SHALL then set that entry of `[world-layouts]` in the device file, and SHALL NOT change the field `layout`. With an empty layout name, it SHALL remove the entry. `mu layout use <name>` with `--world <world>` or `--game <game>` SHALL set the entry. `mu layout forget` with one of the two flags SHALL remove it. A bad key, and a removal of an entry that the device file does not hold, SHALL be an error, and SHALL write nothing.
 
 #### Scenario: A use for one world
 - **GIVEN** `clients/layouts/bare.toml` holds `place = ["output", "editor below main"]`, `<dir>/clients/devices/laptop.toml` holds the comment `# my laptop` and `layout = "default"`, and a server serves `<dir>`
@@ -709,7 +709,7 @@ A key of `[world-layouts]` SHALL be a world id or the name of a game. Any other 
 - **AND** no file `<dir>/clients/devices/laptop.toml` exists
 
 ### Requirement: EditLayout of a built-in layout can name a world
-`EditLayout` SHALL also take a world id. For a built-in layout, the server SHALL then save by the rules of the client for the current world: the same name, and the same entry or field of the device file.
+`EditLayout` SHALL also take a world name. For a built-in layout, the server SHALL then save by the rules of the client for the current world: the same name, and the same entry or field of the device file.
 
 #### Scenario: An edit of the built-in layout of one world
 - **GIVEN** `<dir>/clients/global.toml` holds `[world-layouts]` with `"alpha/aria" = "default"`, and a server serves `<dir>`
@@ -789,7 +789,7 @@ A key of `[world-layouts]` SHALL be a world id or the name of a game. Any other 
 - **AND** no file `<dir>/server.log` exists
 
 ### Requirement: A reload prints each change of a world
-The command SHALL print one line on stdout for each world that the reload changed: `<id>: added`, `<id>: changed, applied`, `<id>: scripts changed, applied`, `<id>: removed` or `<id>: removed, stays until it disconnects`. A change line SHALL name each of `host`, `port`, `tls` and `login` that waits for the next connect. A world with the same values and scripts, and a script that the watcher already applied, SHALL get no line.
+The command SHALL print one line on stdout for each world that the reload changed: `<world>: added`, `<world>: changed, applied`, `<world>: scripts changed, applied`, `<world>: removed` or `<world>: removed, stays until it disconnects`. A change line SHALL name each of `host`, `port`, `tls` and `login` that waits for the next connect. A world with the same values and scripts, and a script that the watcher already applied, SHALL get no line.
 
 #### Scenario: Each kind of change
 - **GIVEN** a server serves `<dir>` with the disconnected worlds `alpha/aria` and `alpha/ann`
@@ -1208,7 +1208,7 @@ The flag `--group` of `mu layout output-set` SHALL take the values of the argume
 - **THEN** the world `alpha/aria` has an empty reply form
 
 ### Requirement: The server passes the renames of a save
-`SaveLayout` SHALL take an optional list of renames, each an old and a new block id, at most 64. The server SHALL keep a step for each of the last 32 saves and edits of each layout in memory, also one with no rename, and `GetClientConfig` SHALL give them with the layout, with the versions before and after each save. IF an entry is no block id, THEN the save SHALL fail and write nothing.
+`SaveLayout` SHALL take an optional list of renames, each an old and a new block name, at most 64. The server SHALL keep a step for each of the last 32 saves and edits of each layout in memory, also one with no rename, and `GetClientConfig` SHALL give them with the layout, with the versions before and after each save. IF an entry is no block name, THEN the save SHALL fail and write nothing.
 
 #### Scenario: The renames come back
 - **GIVEN** a server with the player layout `mine`
@@ -1236,7 +1236,7 @@ The flag `--group` of `mu layout output-set` SHALL take the values of the argume
 - **THEN** it holds 32 steps, and not the first
 
 ### Requirement: mu layout block-rename renames a block
-`mu layout block-rename <layout> <id> <name>` SHALL call `EditLayout` with a rename. The server SHALL apply it with the rules of `/block-rename`, keep the rename as for `SaveLayout`, and reply with the new plan. The verb SHALL print the line about a leftover table, if there is one, to stderr.
+`mu layout block-rename <layout> <block> <name>` SHALL call `EditLayout` with a rename. The server SHALL apply it with the rules of `/block-rename`, keep the rename as for `SaveLayout`, and reply with the new plan. The verb SHALL print the line about a leftover table, if there is one, to stderr.
 
 #### Scenario: Rename from the shell
 - **GIVEN** `mine` holds the lines `output` and `output as side right of main`

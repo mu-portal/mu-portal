@@ -101,7 +101,7 @@ An emit starts with one or two `\`, or with `emit` or `@emit` in any case and a 
 - **THEN** stdout is three lines `nil`
 
 ### Requirement: Each built-in type holds its command scripts
-Each built-in type SHALL hold these scripts, with these ids: `tinymux` holds `mux-emit`, `mux-page` and `mux-whisper`. `pennmush` holds none, and uses those of `tinymux`. `rhostmush` holds `mux-emit` and `mux-page`. `aresmush` holds `mux-page`. `evennia` holds `mux-pose`, `mux-page` and `mux-whisper`.
+Each built-in type SHALL hold these scripts, with these names: `tinymux` holds `mux-emit`, `mux-page` and `mux-whisper`. `pennmush` holds none, and uses those of `tinymux`. `rhostmush` holds `mux-emit` and `mux-page`. `aresmush` holds `mux-page`. `evennia` holds `mux-pose`, `mux-page` and `mux-whisper`.
 
 #### Scenario: The scripts of a PennMUSH world
 - **GIVEN** `games/alpha.toml` sets `extends = "pennmush"`
@@ -232,7 +232,7 @@ WHEN a line that is not a clear form reaches the scripts of a built-in type, the
 - **AND** stderr is empty
 
 ### Requirement: A layer turns a command script off or replaces it
-WHERE a layer puts the id of a command script in `disable.scripts`, the scripts SHALL pass the lines of that command as typed. WHERE a layer holds a script with the id of a command script, that script SHALL run in its place. The command script SHALL NOT run.
+WHERE a layer puts the name of a command script in `disable.scripts`, the scripts SHALL pass the lines of that command as typed. WHERE a layer holds a script with the name of a command script, that script SHALL run in its place. The command script SHALL NOT run.
 
 #### Scenario: A game turns the page script off
 - **GIVEN** `games/alpha.toml` sets `extends = "evennia"` and `disable.scripts = ["mux-page"]`

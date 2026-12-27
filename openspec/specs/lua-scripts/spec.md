@@ -99,12 +99,12 @@ WHEN a line of input goes to a world, the scripts of the character SHALL run fir
 
 #### Scenario: One script in each layer
 - **GIVEN** the game `alpha` extends the user type `rp`, and `rp` extends `tinymux`
-- **AND** the scripts `scripts/characters/alpha/aria/c.lua`, `scripts/games/alpha/g.lua`, `scripts/global/o.lua` and `scripts/types/rp/t.lua` each add a space and their own id to the end of the line
+- **AND** the scripts `scripts/characters/alpha/aria/c.lua`, `scripts/games/alpha/g.lua`, `scripts/global/o.lua` and `scripts/types/rp/t.lua` each add a space and their own name to the end of the line
 - **WHEN** the user runs `mu world input alpha/aria --config <dir>` with the stdin line `x`
 - **THEN** stdout is the line `x c g o t`
 
 #### Scenario: Two scripts in one layer
-- **GIVEN** `scripts/global/9-b.lua` and `scripts/global/10-a.lua` each add a space and their own id to the end of the line
+- **GIVEN** `scripts/global/9-b.lua` and `scripts/global/10-a.lua` each add a space and their own name to the end of the line
 - **WHEN** the user runs `mu world input alpha/aria --config <dir>` with the stdin line `x`
 - **THEN** stdout is the line `x 10-a 9-b`
 
@@ -120,7 +120,7 @@ WHEN a line of input goes to a world, the scripts of the character SHALL run fir
 - **THEN** stdout is empty and stderr is empty
 
 #### Scenario: A name that is the start of another name
-- **GIVEN** `scripts/global/a.lua` and `scripts/global/a-x.lua` each add a space and their own id to the end of the line
+- **GIVEN** `scripts/global/a.lua` and `scripts/global/a-x.lua` each add a space and their own name to the end of the line
 - **WHEN** the user runs `mu world input alpha/aria --config <dir>` with the stdin line `x`
 - **THEN** stdout is the line `x a-x a`
 
@@ -247,7 +247,7 @@ IF one call of an input function runs more than 1,000,000 steps, THEN the server
 - **AND** stderr holds one line that names `a` and the step limit
 
 #### Scenario: Two scripts on one line each have the whole limit
-- **GIVEN** `scripts/global/a.lua` and `scripts/global/b.lua` each run a loop of 600,000 steps, and then add their own id to the line
+- **GIVEN** `scripts/global/a.lua` and `scripts/global/b.lua` each run a loop of 600,000 steps, and then add their own name to the line
 - **WHEN** the user runs `mu world input alpha/aria --config <dir>` with the stdin line `x`
 - **THEN** stdout is the line `xab`
 - **AND** stderr is empty
@@ -330,7 +330,7 @@ WHILE a script is off, the server SHALL skip its input function, and the other s
 - **THEN** the journal holds a second script error that names `a` and the step limit
 
 ### Requirement: A script writes to the log through mu.log
-A script SHALL call `mu.log.debug`, `mu.log.info`, `mu.log.warn` and `mu.log.error` with one text. `print` SHALL do what `mu.log.info` does. WHEN a script calls `warn` or `error`, the server SHALL record one script error with the id of the script and the text. A `debug` or `info` call SHALL make no event. The server SHALL cut a text at 1024 characters. A log call SHALL NOT change what the line does.
+A script SHALL call `mu.log.debug`, `mu.log.info`, `mu.log.warn` and `mu.log.error` with one text. `print` SHALL do what `mu.log.info` does. WHEN a script calls `warn` or `error`, the server SHALL record one script error with the name of the script and the text. A `debug` or `info` call SHALL make no event. The server SHALL cut a text at 1024 characters. A log call SHALL NOT change what the line does.
 
 #### Scenario: A warning is a script error
 - **GIVEN** a connected world whose script `a` calls `mu.log.warn("careful")` and then returns nothing

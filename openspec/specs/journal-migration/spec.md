@@ -7,7 +7,7 @@ Defines the move of a journal file of an older format to the format that the bui
 ## Requirements
 
 ### Requirement: The server moves an older journal file to the current format
-The current format of a journal file SHALL be the format 4. WHEN the server opens a journal file of the format 1, 2 or 3, it SHALL move the file to the format 4 before it serves. The creation time SHALL stay. Each event but a prompt with no visible text SHALL keep its id, its origin, its world id and each other field. IF the file holds no such prompt, THEN the journal id and each sequence number SHALL stay. The move SHALL need no flag and no question.
+The current format of a journal file SHALL be the format 4. WHEN the server opens a journal file of the format 1, 2 or 3, it SHALL move the file to the format 4 before it serves. The creation time SHALL stay. Each event but a prompt with no visible text SHALL keep its id, its origin, its world name and each other field. IF the file holds no such prompt, THEN the journal id and each sequence number SHALL stay. The move SHALL need no flag and no question.
 
 #### Scenario: A journal of the format 1
 - **GIVEN** `<dir>/j.db` is a journal file of the format 1 with the journal id `<id>` and events 1 to 5 of `alpha/aria` and `beta/bryn`
@@ -186,7 +186,7 @@ IF a move removes a prompt with no visible text, THEN the server SHALL give the 
 - **AND** the origin of the old event 3 is `<id>` with the number 3
 
 ### Requirement: A move that loses another event fails
-Before the new file takes the place of the journal file, the server SHALL compare the events of the two files. The new file SHALL hold each event of the old file but the prompts with no visible text, in the same order and with the same id, origin, world id, kind, source, text, time, depth and streams. IF it does not, THEN the move SHALL fail, and the journal file SHALL hold the bytes of the old file.
+Before the new file takes the place of the journal file, the server SHALL compare the events of the two files. The new file SHALL hold each event of the old file but the prompts with no visible text, in the same order and with the same id, origin, world name, kind, source, text, time, depth and streams. IF it does not, THEN the move SHALL fail, and the journal file SHALL hold the bytes of the old file.
 
 #### Scenario: A new file that lacks a line
 - **GIVEN** an old journal file with five lines, and a new file that holds four of them with a valid hash chain
