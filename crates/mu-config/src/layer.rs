@@ -11,7 +11,7 @@ use crate::key::KeySequence;
 use crate::label::{FieldError, LABEL_DEFAULT, Label, Segment};
 use crate::layout::DEFAULT_LAYOUT;
 use crate::theme::{Theme, ThemeTable};
-use crate::world_id::WorldKey;
+use crate::world_name::WorldKey;
 
 /// How the client shows the echo line of a send.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]

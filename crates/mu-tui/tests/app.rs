@@ -1056,7 +1056,7 @@ proptest! {
                 Step::Reset => on_event(&mut app, ClientEvent::Reset { journal_id: "i".to_owned().into(), first_seq: 0, last_seq: 0 }),
                 Step::Lost => on_event(&mut app, ClientEvent::Lost(mu_client::LostCause::Ended)),
             }
-            let ids = app.world_ids();
+            let ids = app.world_names();
             match app.focused() {
                 Some(focus) => prop_assert!(ids.contains(&focus)),
                 None => prop_assert!(ids.is_empty()),

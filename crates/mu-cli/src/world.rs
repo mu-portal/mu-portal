@@ -17,7 +17,7 @@ use mu_core::{
 };
 
 use clap::CommandFactory as _;
-use mu_config::{PlayerName, STORE, WorldId, filter};
+use mu_config::{PlayerName, STORE, WorldName, filter};
 use mu_core::secret::SecretRef;
 use mu_proto as proto;
 
@@ -44,7 +44,7 @@ enum WorldCommand {
     Show {
         /// The name of the world, `<game>/<character>`
         #[arg(value_name = "WORLD")]
-        id: String,
+        world: String,
         #[command(flatten)]
         config: ConfigArgs,
     },
@@ -52,7 +52,7 @@ enum WorldCommand {
     Match {
         /// The name of the world, `<game>/<character>`
         #[arg(value_name = "WORLD")]
-        id: String,
+        world: String,
         /// Run no line rule: print the name of the player that `names.patterns` or a row of `names.who`
         /// finds in each line
         #[arg(long)]
@@ -69,7 +69,7 @@ enum WorldCommand {
     Input {
         /// The name of the world, `<game>/<character>`
         #[arg(value_name = "WORLD")]
-        id: String,
+        world: String,
         /// Read no stdin: run the idle functions once on `anti_idle.command`, and print the
         /// anti-idle line that the game gets
         #[arg(long)]
@@ -86,7 +86,7 @@ enum WorldCommand {
     PasswordSet {
         /// The name of the world, `<game>/<character>`
         #[arg(value_name = "WORLD")]
-        id: WorldId,
+        world: WorldName,
         #[command(flatten)]
         bootstrap: BootstrapArgs,
     },
@@ -95,7 +95,7 @@ enum WorldCommand {
     Remove {
         /// The name of the world, `<game>/<character>`
         #[arg(value_name = "WORLD")]
-        id: WorldId,
+        world: WorldName,
         #[command(flatten)]
         bootstrap: BootstrapArgs,
     },
@@ -103,9 +103,9 @@ enum WorldCommand {
     /// item of its password that the server made, its layout entries and its history
     Rename {
         /// The name of the world, `<game>/<character>`
-        old: WorldId,
+        old: WorldName,
         /// The new name of the world, `<game>/<character>`
-        new: WorldId,
+        new: WorldName,
         #[command(flatten)]
         bootstrap: BootstrapArgs,
     },
@@ -116,7 +116,7 @@ enum WorldCommand {
 struct AddArgs {
     /// The name of the world, `<game>/<character>`
     #[arg(value_name = "WORLD")]
-    id: WorldId,
+    world: WorldName,
     /// The host of a new game. For a game that exists, it must equal the host of the world
     #[arg(long)]
     host: Option<String>,
@@ -159,20 +159,21 @@ pub fn run(args: &WorldArgs) -> ExitCode {
             Ok(worlds) => crate::print(
                 "world",
                 &worlds.iter().fold(String::new(), |mut text, world| {
-                    let _ = writeln!(text, "{}", world.id);
+                    let _ = writeln!(text, "{}", world.name);
                     text
                 }),
             ),
             Err(error) => fail(&error),
         },
-        WorldCommand::Show { id, config } => match world_of(config, id).map(|world| render(&world))
-        {
-            Ok(Ok(text)) => crate::print("world", &text),
-            Ok(Err(error)) => fail(&error),
-            Err(code) => code,
-        },
+        WorldCommand::Show { world: id, config } => {
+            match world_of(config, id).map(|world| render(&world)) {
+                Ok(Ok(text)) => crate::print("world", &text),
+                Ok(Err(error)) => fail(&error),
+                Err(code) => code,
+            }
+        }
         WorldCommand::Match {
-            id,
+            world: id,
             names,
             pages,
             config,
@@ -200,15 +201,25 @@ pub fn run(args: &WorldArgs) -> ExitCode {
             Ok(world) => run_match(&world),
             Err(code) => code,
         },
-        WorldCommand::Input { id, idle, config } => match world_of(config, id) {
+        WorldCommand::Input {
+            world: id,
+            idle,
+            config,
+        } => match world_of(config, id) {
             Ok(world) if *idle => run_idle_input(&world),
             Ok(world) => run_input(&world),
             Err(code) => code,
         },
         WorldCommand::Add(args) => add(args),
         WorldCommand::Import(args) => world_import::run(args),
-        WorldCommand::PasswordSet { id, bootstrap } => password(id, bootstrap),
-        WorldCommand::Remove { id, bootstrap } => remove(id, bootstrap),
+        WorldCommand::PasswordSet {
+            world: id,
+            bootstrap,
+        } => password(id, bootstrap),
+        WorldCommand::Remove {
+            world: id,
+            bootstrap,
+        } => remove(id, bootstrap),
         WorldCommand::Rename {
             old,
             new,
@@ -240,7 +251,7 @@ fn add(args: &AddArgs) -> ExitCode {
         );
     }
     let mut request = proto::AddWorldRequest {
-        world: args.id.to_string(),
+        world: args.world.to_string(),
         host: args.host.clone(),
         port: args.port.map(u32::from),
         tls: args.tls,
@@ -270,7 +281,7 @@ fn add(args: &AddArgs) -> ExitCode {
             "{reason}; give --secret with a secret reference instead"
         ));
     }
-    let password = match password::ask("password", args.id.as_str()) {
+    let password = match password::ask("password", args.world.as_str()) {
         Ok(password) => password,
         Err(PromptError::Empty(_)) => {
             return add_usage(
@@ -291,7 +302,7 @@ fn new_login(name: String, password: LoginPassword) -> proto::NewLogin {
     }
 }
 
-fn password(id: &WorldId, bootstrap: &BootstrapArgs) -> ExitCode {
+fn password(id: &WorldName, bootstrap: &BootstrapArgs) -> ExitCode {
     let world = id.to_string();
     // The server reads the item of the world to answer, so the answer waits as a store call.
     let (server, ()) = match Reached::first(bootstrap, async |_| Ok(())) {
@@ -351,7 +362,7 @@ fn added(reply: Result<proto::AddWorldResponse, String>) -> ExitCode {
     }
 }
 
-fn remove(id: &WorldId, bootstrap: &BootstrapArgs) -> ExitCode {
+fn remove(id: &WorldName, bootstrap: &BootstrapArgs) -> ExitCode {
     let world = id.to_string();
     match store_reached(bootstrap, async |client| client.remove_world(&world).await) {
         Ok(reply) => {
@@ -368,7 +379,7 @@ fn remove(id: &WorldId, bootstrap: &BootstrapArgs) -> ExitCode {
     }
 }
 
-fn rename(old: &WorldId, new: &WorldId, bootstrap: &BootstrapArgs) -> ExitCode {
+fn rename(old: &WorldName, new: &WorldName, bootstrap: &BootstrapArgs) -> ExitCode {
     let (world, new_world) = (old.to_string(), new.to_string());
     let reply = store_reached(bootstrap, async |client| {
         client.rename_world(&world, &new_world).await
@@ -403,7 +414,7 @@ fn world_of(config: &ConfigArgs, id: &str) -> Result<ResolvedWorld, ExitCode> {
     let worlds = config.worlds("world").map_err(|error| fail(&error))?;
     worlds
         .into_iter()
-        .find(|world| world.id.as_str() == id)
+        .find(|world| world.name.as_str() == id)
         .ok_or_else(|| fail(&format!("{id}: no configured world has this name")))
 }
 
@@ -491,7 +502,7 @@ fn run_idle_input(world: &ResolvedWorld) -> ExitCode {
     let Some(command) = world.anti_idle.command() else {
         crate::warn(
             "world",
-            &format_args!("{}: anti_idle.command: no layer sets it", world.id),
+            &format_args!("{}: anti_idle.command: no layer sets it", world.name),
         );
         return ExitCode::from(1);
     };
@@ -546,7 +557,7 @@ fn run_match_names(world: &ResolvedWorld, field: impl Fn(&Found) -> String) -> E
     let mut finder = NameFinder::default();
     let mut text = String::new();
     for line in lines {
-        let found = finder.line(&world.id, &world.names, world.match_kib, &line);
+        let found = finder.line(&world.name, &world.names, world.match_kib, &line);
         for error in &found.errors {
             crate::warn("world", error);
         }

@@ -8,7 +8,7 @@ use mu_client::LayoutVersion;
 use mu_config::layout::{
     BUILT_IN, Block, BlockKind, BlockName, BuiltIn, DEFAULT_LAYOUT, Layout, LayoutFile,
 };
-use mu_config::{Choice, WorldId, layout_for};
+use mu_config::{Choice, WorldName, layout_for};
 
 use crate::edge::{EditId, EditInfo, EditKind, Front, LayoutId, Owner, PaneKey, PaneSwap};
 use crate::state::renames::{Rename, between, swapped};
@@ -131,7 +131,7 @@ impl Layouts {
     }
 
     fn choice(&self, world: Option<&str>) -> Choice {
-        let world = world.and_then(|id| id.parse::<WorldId>().ok());
+        let world = world.and_then(|id| id.parse::<WorldName>().ok());
         layout_for(world.as_ref(), &self.worlds)
     }
 

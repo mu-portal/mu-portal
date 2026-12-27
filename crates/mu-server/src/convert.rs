@@ -5,7 +5,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use connectrpc::ConnectError;
 use mu_config::PlayerName;
 use mu_core::{
-    Event, EventKind, Found, LineBreak, PortalError, Quote, Source, WorldId, WorldState,
+    Event, EventKind, Found, LineBreak, PortalError, Quote, Source, WorldName, WorldState,
     WorldStatus,
 };
 use mu_proto as proto;
@@ -76,7 +76,7 @@ pub fn time_ms(time: SystemTime) -> i64 {
 /// The schema message of a world and its status.
 #[must_use]
 pub fn world(
-    id: &WorldId,
+    id: &WorldName,
     status: WorldStatus,
     line_break: Option<&LineBreak>,
     name_commands: &[String],
@@ -142,13 +142,13 @@ fn texts(names: &[PlayerName]) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use connectrpc::ErrorCode;
-    use mu_core::{LineBreakError, Seq, WorldId};
+    use mu_core::{LineBreakError, Seq, WorldName};
 
     use super::*;
 
     #[test]
     fn portal_errors_map_to_codes() {
-        let world: WorldId = "alpha/aria".parse().unwrap();
+        let world: WorldName = "alpha/aria".parse().unwrap();
         let cases = [
             (
                 PortalError::UnknownWorld(world.clone()),

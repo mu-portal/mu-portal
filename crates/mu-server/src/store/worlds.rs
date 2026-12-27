@@ -12,7 +12,7 @@ use mu_core::world::{
     BUILT_IN_TYPES, Changes, CharacterSettings, DirSnapshot, NewGame, NewLogin, WorldLoad,
     character_path, character_scripts_path, character_text, game_path,
 };
-use mu_core::{Charset, Portal, ResolvedWorld, Secret, WorldId, WorldState};
+use mu_core::{Charset, Portal, ResolvedWorld, Secret, WorldName, WorldState};
 
 use super::{Notice, Retry, Store, WorldChange, WorldEdit, WorldNotices, WriteError, waiting};
 use crate::host::WorldRecipe;
@@ -24,7 +24,7 @@ use crate::write;
 /// layers, and the type must equal the `extends` of the game file.
 #[derive(Clone, Debug)]
 pub struct AddWorld {
-    id: WorldId,
+    name: WorldName,
     host: Option<String>,
     port: Option<u16>,
     tls: Option<bool>,
@@ -45,7 +45,7 @@ impl AddWorld {
     ///
     /// A [`WriteError::Refused`] when `extends` is empty.
     pub fn new(
-        id: WorldId,
+        id: WorldName,
         host: Option<String>,
         port: Option<u16>,
         tls: Option<bool>,
@@ -58,7 +58,7 @@ impl AddWorld {
             ));
         }
         Ok(Self {
-            id,
+            name: id,
             host,
             port,
             tls,
@@ -106,8 +106,8 @@ impl AddWorld {
 
     /// The id of the world.
     #[must_use]
-    pub fn id(&self) -> &WorldId {
-        &self.id
+    pub fn id(&self) -> &WorldName {
+        &self.name
     }
 }
 
@@ -214,11 +214,11 @@ impl Store {
         mut request: AddWorld,
     ) -> Result<WorldAdded, WriteError> {
         let store = Arc::clone(self);
-        let shown = request.id.clone();
+        let shown = request.name.clone();
         tokio::spawn(async move {
             let mut applied = store.reload.lock().await;
-            let root = store.world_root(&request.id)?;
-            let id = request.id.clone();
+            let root = store.world_root(&request.name)?;
+            let id = request.name.clone();
             let password = request.password.take();
             let login = request.login.clone();
             let settings = request.settings.clone();
@@ -285,7 +285,7 @@ impl Store {
         portal: Portal,
         recipe: Arc<WorldRecipe>,
         passwords: Arc<dyn PasswordStore>,
-        id: WorldId,
+        id: WorldName,
     ) -> Result<WorldRemoved, WriteError> {
         let store = Arc::clone(self);
         let task_id = id.clone();
@@ -378,7 +378,7 @@ impl Store {
 
     /// The root of the configuration directory for a write of the world `id`. It refuses a fake
     /// world, and a server with no configuration directory.
-    fn world_root(&self, id: &WorldId) -> Result<PathBuf, WriteError> {
+    fn world_root(&self, id: &WorldName) -> Result<PathBuf, WriteError> {
         if self.fake_worlds.contains(id) {
             return Err(WriteError::Refused(format!(
                 "{id}: a fake world has this name, so the server does not write it"
@@ -394,10 +394,10 @@ impl Store {
     /// `kept` says which notices of bad world files the client part has after the read.
     pub(super) async fn apply_added(
         &self,
-        applied: &mut BTreeMap<WorldId, ResolvedWorld>,
+        applied: &mut BTreeMap<WorldName, ResolvedWorld>,
         portal: &Portal,
         recipe: &WorldRecipe,
-        id: &WorldId,
+        id: &WorldName,
         kept: WorldNotices<'_>,
     ) -> (Option<AddChange>, Vec<Notice>) {
         let (reloaded, snapshot) = self.reload_locked(kept).await;
@@ -413,7 +413,7 @@ impl Store {
             return (None, vec![notice]);
         };
         let load = WorldLoad::of(&snapshot);
-        let Some(world) = load.worlds().iter().find(|world| world.id == *id) else {
+        let Some(world) = load.worlds().iter().find(|world| world.name == *id) else {
             // The check passed on a copy of the snapshot with the new files, so the files on the
             // disk differ from that copy, as after a hand edit between the read of the check and
             // this read.
@@ -495,7 +495,7 @@ fn remove_scripts(root: &Path, scripts: &str) -> Result<(), WriteError> {
 
 /// Deletes the scripts of the character of `id` under `root`, then its character file. A
 /// missing file is no error when `applied_has` is set, because the engine still has the world.
-fn delete_character(root: &Path, id: &WorldId, applied_has: bool) -> Result<(), WriteError> {
+fn delete_character(root: &Path, id: &WorldName, applied_has: bool) -> Result<(), WriteError> {
     let deleted = character_path(id);
     let target = root.join(&deleted);
     let found = match fs::symlink_metadata(&target) {
@@ -530,7 +530,7 @@ fn delete_character(root: &Path, id: &WorldId, applied_has: bool) -> Result<(), 
 async fn delete_made_item(
     passwords: &dyn PasswordStore,
     reference: &mu_core::SecretRef,
-    id: &WorldId,
+    id: &WorldName,
 ) -> Option<Notice> {
     let deleted = match passwords.owns(reference, id).await {
         Ok(false) => Ok(()),
@@ -556,7 +556,7 @@ async fn store_password(
     password: Secret,
 ) -> Result<mu_core::SecretRef, WriteError> {
     let item = ItemInfo {
-        world: world.id.clone(),
+        world: world.name.clone(),
         kind: world.types.first().cloned().unwrap_or_default(),
         login: login.name().to_owned(),
         host: world.host.clone(),
@@ -586,7 +586,11 @@ fn reasons(reloaded: &super::Reloaded) -> String {
 
 /// The error of an add or a remove of `id` whose task failed, such as by a panic. The files can
 /// already hold the change, so the text says how to apply it.
-pub(super) fn task_failed(id: &WorldId, verb: &str, error: &tokio::task::JoinError) -> WriteError {
+pub(super) fn task_failed(
+    id: &WorldName,
+    verb: &str,
+    error: &tokio::task::JoinError,
+) -> WriteError {
     tracing::error!(mu.world = %id, "the {verb} failed: {error}");
     WriteError::Failed(format!(
         "{id}: the {verb} failed: {error}; the configuration directory can hold the change, and mu config reload applies it"
@@ -607,7 +611,7 @@ pub(super) async fn blocking<T: Send + 'static>(
 /// ignores case. The snapshot holds no directories, so it also asks the file system whether each
 /// directory of the add is a directory or missing. A game file name in another case is not found.
 fn plan_add(root: &Path, snapshot: &DirSnapshot, request: &AddWorld) -> Result<Plan, WriteError> {
-    let id = &request.id;
+    let id = &request.name;
     let character = character_path(id);
     let character_dir = format!("characters/{}", id.game());
     for dir in ["games", "characters", character_dir.as_str()] {
@@ -680,7 +684,7 @@ fn plan_add(root: &Path, snapshot: &DirSnapshot, request: &AddWorld) -> Result<P
         let bare = full.with_file(&character.path, bare);
         let load = WorldLoad::of(&bare);
         let mut worlds = load.worlds().iter();
-        if !worlds.any(|world| world.id == *id && world.login.is_none()) {
+        if !worlds.any(|world| world.name == *id && world.login.is_none()) {
             return Err(WriteError::OnlyOnHost(format!(
                 "{game}: the type or global.toml sets a login for this new game: add the game on \
                  the host, because this works only on the host of the server"
@@ -698,7 +702,7 @@ fn plan_add(root: &Path, snapshot: &DirSnapshot, request: &AddWorld) -> Result<P
 /// Refuses the new game of `id` for a device if `snapshot` has another entry in the directory of
 /// its characters. The device chose the host of the game, and that character could send its
 /// secret there.
-pub(super) fn only_character(snapshot: &DirSnapshot, id: &WorldId) -> Result<(), WriteError> {
+pub(super) fn only_character(snapshot: &DirSnapshot, id: &WorldName) -> Result<(), WriteError> {
     let dir = Path::new("characters").join(id.game());
     let character = character_path(id);
     let mut entries = snapshot.entries();
@@ -716,11 +720,11 @@ pub(super) fn only_character(snapshot: &DirSnapshot, id: &WorldId) -> Result<(),
 /// `paths`, of `global.toml`, or that names the world, and else each error.
 pub(super) fn resolved(
     snapshot: &DirSnapshot,
-    id: &WorldId,
+    id: &WorldName,
     paths: &[&str],
 ) -> Result<ResolvedWorld, WriteError> {
     let load = WorldLoad::of(snapshot);
-    if let Some(world) = load.worlds().iter().find(|world| world.id == *id) {
+    if let Some(world) = load.worlds().iter().find(|world| world.name == *id) {
         return Ok(world.clone());
     }
     let shown = id.to_string();
@@ -773,7 +777,7 @@ fn check_game_flags(
         .map(|extends| format!("types/{extends}.toml"));
     let mut paths = vec![game];
     paths.extend(type_file.as_deref());
-    let world = resolved(with_character, &request.id, &paths)?;
+    let world = resolved(with_character, &request.name, &paths)?;
     let differs = |field: &str, old: &dyn std::fmt::Display, new: &dyn std::fmt::Display| {
         WriteError::Refused(format!(
             "{game}: {field} is {old}, not {new}: edit the game file to change it"

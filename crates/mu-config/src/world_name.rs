@@ -16,18 +16,18 @@ use crate::stream::{PATTERNS_MAX, split_list};
 /// Each part holds only `a` to `z`, digits and hyphens, and starts with a letter.
 /// Ids sort by their game part and then by their character part.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
-pub struct WorldId {
+pub struct WorldName {
     text: String,
     slash: usize,
 }
 
 /// The error for a text that is not a world id.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct BadWorldId {
+pub struct BadWorldName {
     text: String,
 }
 
-impl fmt::Display for BadWorldId {
+impl fmt::Display for BadWorldName {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(
             f,
@@ -37,9 +37,9 @@ impl fmt::Display for BadWorldId {
     }
 }
 
-impl std::error::Error for BadWorldId {}
+impl std::error::Error for BadWorldName {}
 
-impl WorldId {
+impl WorldName {
     /// The game part, before the slash.
     #[must_use]
     pub fn game(&self) -> &str {
@@ -76,11 +76,11 @@ pub fn is_part(part: &str) -> bool {
         && chars.all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
 }
 
-impl FromStr for WorldId {
-    type Err = BadWorldId;
+impl FromStr for WorldName {
+    type Err = BadWorldName;
 
     fn from_str(text: &str) -> Result<Self, Self::Err> {
-        let bad = || BadWorldId {
+        let bad = || BadWorldName {
             text: text.to_owned(),
         };
         let (game, character) = text.split_once('/').ok_or_else(bad)?;
@@ -94,19 +94,19 @@ impl FromStr for WorldId {
     }
 }
 
-impl fmt::Display for WorldId {
+impl fmt::Display for WorldName {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(&self.text)
     }
 }
 
-impl Ord for WorldId {
+impl Ord for WorldName {
     fn cmp(&self, other: &Self) -> Ordering {
         (self.game(), self.character()).cmp(&(other.game(), other.character()))
     }
 }
 
-impl PartialOrd for WorldId {
+impl PartialOrd for WorldName {
     fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
         Some(self.cmp(other))
     }
@@ -116,7 +116,7 @@ impl PartialOrd for WorldId {
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum WorldKey {
     /// One world.
-    World(WorldId),
+    World(WorldName),
     /// Each world of the game of this name.
     Game(GameName),
 }
@@ -230,7 +230,7 @@ impl WorldPattern {
         if glob.len() > WORLD_KEY_MAX {
             return Err("a world pattern has at most 129 characters");
         }
-        if !glob.contains(['*', '?']) && glob.parse::<WorldId>().is_err() {
+        if !glob.contains(['*', '?']) && glob.parse::<WorldName>().is_err() {
             return Err(
                 "a world pattern with no * and no ? is a world name of the form <game>/<character>",
             );
@@ -385,7 +385,7 @@ pub enum Choice {
 /// The choice of the layout of `world`: the entry of its world id, then the entry of its game,
 /// then the field `layout`. No world gives the field `layout`.
 #[must_use]
-pub fn layout_for<V>(world: Option<&WorldId>, entries: &BTreeMap<String, V>) -> Choice {
+pub fn layout_for<V>(world: Option<&WorldName>, entries: &BTreeMap<String, V>) -> Choice {
     let Some(world) = world else {
         return Choice::Default;
     };
@@ -463,26 +463,26 @@ mod tests {
             "Alpha/aria",
             "alpha/a_b",
         ] {
-            assert!(text.parse::<WorldId>().is_err(), "{text:?} is refused");
+            assert!(text.parse::<WorldName>().is_err(), "{text:?} is refused");
         }
     }
 
     #[test]
     fn ids_inside_the_rule() {
         for text in ["alpha/aria", "alpha-2/bea", "a/b-9"] {
-            let id: WorldId = text.parse().expect("the id parses");
+            let id: WorldName = text.parse().expect("the id parses");
             assert_eq!(id.to_string(), text);
         }
     }
 
     #[test]
     fn ids_sort_by_game_then_character() {
-        let mut ids: Vec<WorldId> = ["alpha-2/cy", "alpha/bea", "alpha/aria"]
+        let mut ids: Vec<WorldName> = ["alpha-2/cy", "alpha/bea", "alpha/aria"]
             .iter()
             .map(|text| text.parse().unwrap())
             .collect();
         ids.sort();
-        let sorted: Vec<&str> = ids.iter().map(WorldId::as_str).collect();
+        let sorted: Vec<&str> = ids.iter().map(WorldName::as_str).collect();
         assert_eq!(sorted, ["alpha/aria", "alpha/bea", "alpha-2/cy"]);
     }
 
@@ -500,7 +500,7 @@ mod tests {
         #[test]
         fn world_id_round_trip(game in PART, character in PART) {
             let text = format!("{game}/{character}");
-            let id: WorldId = text.parse().unwrap();
+            let id: WorldName = text.parse().unwrap();
             prop_assert_eq!(id.to_string(), text);
             prop_assert_eq!(id.game(), game.as_str());
             prop_assert_eq!(id.character(), character.as_str());
@@ -511,7 +511,7 @@ mod tests {
             let list = WorldPatterns::new(&texts).unwrap();
             prop_assert_eq!(&list.to_texts(), &texts);
             for text in &texts {
-                if text.parse::<WorldId>().is_ok() {
+                if text.parse::<WorldName>().is_ok() {
                     prop_assert!(list.as_slice().iter().any(|pattern| pattern.matches(text)));
                 }
             }
@@ -530,7 +530,7 @@ mod tests {
             let index = at.index(text.len() + 1);
             text.insert(index, foreign);
             let text: String = text.into_iter().collect();
-            prop_assert!(text.parse::<WorldId>().is_err(), "{:?} is refused", text);
+            prop_assert!(text.parse::<WorldName>().is_err(), "{:?} is refused", text);
         }
     }
 }

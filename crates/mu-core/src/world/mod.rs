@@ -10,9 +10,9 @@ use serde::{Deserialize, Serialize};
 use tokio::time::Instant;
 
 use crate::framer::{Charset, TelnetSettings, Tune};
-use crate::id::WorldId;
 use crate::secret::SecretRef;
 use crate::tls::Fingerprint;
+use crate::world_name::WorldName;
 
 mod builtin;
 mod check;
@@ -681,7 +681,7 @@ pub struct Changes {
 #[derive(Clone, Debug, PartialEq)]
 pub struct ResolvedWorld {
     /// The id of the world.
-    pub id: WorldId,
+    pub name: WorldName,
     /// The host of the game. The resolver never gives an empty host, but
     /// [`ResolvedWorld::new`] does.
     pub host: String,
@@ -749,10 +749,10 @@ impl ResolvedWorld {
     /// A world with the values of [`WorldDefaults`], no host, no login, no keepalive and no
     /// source.
     #[must_use]
-    pub fn new(id: WorldId) -> Self {
+    pub fn new(id: WorldName) -> Self {
         let defaults = WorldDefaults::default();
         Self {
-            id,
+            name: id,
             host: String::new(),
             port: 0,
             tls: TlsSettings {
@@ -797,7 +797,7 @@ impl ResolvedWorld {
     pub fn changes_from(&self, old: &Self) -> Changes {
         // Each field is named, so a new one cannot be left out.
         let Self {
-            id: _,
+            name: _,
             host,
             port,
             tls,
@@ -865,7 +865,7 @@ impl ResolvedWorld {
 
     /// A world that logs in with the default template and its character part as the name.
     #[must_use]
-    pub fn with_default_login(id: WorldId, secret: SecretRef) -> Self {
+    pub fn with_default_login(id: WorldName, secret: SecretRef) -> Self {
         // The default template and the id rule pass the checks of `Login::new`.
         let login = Login {
             template: WorldDefaults::default().login_template.to_owned(),

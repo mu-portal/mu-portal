@@ -295,7 +295,7 @@ async fn the_recipe_of_the_start_is_the_recipe_of_an_add() {
 fn a_fake_id_that_is_configured_stops_the_open() {
     let dir = config(1, "");
     let error = builder(dir.path())
-        .fake_ids(["alpha/aria".parse().unwrap()])
+        .fake_names(["alpha/aria".parse().unwrap()])
         .open()
         .err()
         .expect("the clash stops the open");
@@ -309,7 +309,7 @@ fn a_fake_id_that_is_configured_stops_the_open() {
 fn a_fake_world_needs_its_declared_id() {
     let dir = config(1, "");
     let mut host = builder(dir.path())
-        .fake_ids(["beta/bryn".parse().unwrap()])
+        .fake_names(["beta/bryn".parse().unwrap()])
         .open()
         .unwrap();
     let fake = |id: &str| {

@@ -11,8 +11,8 @@
 use std::any::Any;
 
 use futures::future::BoxFuture;
-use mu_core::id::WorldId;
 use mu_core::transport::{Refused, Transport};
+use mu_core::world_name::WorldName;
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 
 use crate::Script;
@@ -54,7 +54,7 @@ macro_rules! transport_contract {
     };
 }
 
-fn world() -> WorldId {
+fn world() -> WorldName {
     "alpha/aria".parse().unwrap()
 }
 

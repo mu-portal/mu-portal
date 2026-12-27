@@ -17,7 +17,7 @@ use mu_core::world::{
 use mu_core::{
     AntiIdle, AntiIdleMode, Backoff, ByteStream, Command, EnvSecretStore, Envelope, Event,
     EventKind, Keepalive, LineBreak, Portal, PortalError, QuitPattern, Reconnect, ResolvedWorld,
-    Secret, SecretError, SecretRef, SecretSource, SecretStore, Source, Transport, WorldId,
+    Secret, SecretError, SecretRef, SecretSource, SecretStore, Source, Transport, WorldName,
     WorldSetup, WorldState,
 };
 use mu_fake_server::{Script, ScriptedGame};
@@ -716,7 +716,7 @@ async fn send_to_reconnecting_world() {
 struct Hanging;
 
 impl Transport for Hanging {
-    fn connect(&self, _: &WorldId) -> BoxFuture<'static, io::Result<Box<dyn ByteStream>>> {
+    fn connect(&self, _: &WorldName) -> BoxFuture<'static, io::Result<Box<dyn ByteStream>>> {
         Box::pin(std::future::pending())
     }
 }
@@ -817,7 +817,7 @@ struct Refusing(Arc<AtomicUsize>);
 const REFUSAL: &str = "game.example.org:4201: the certificate is revoked";
 
 impl Transport for Refusing {
-    fn connect(&self, _: &WorldId) -> BoxFuture<'static, io::Result<Box<dyn ByteStream>>> {
+    fn connect(&self, _: &WorldName) -> BoxFuture<'static, io::Result<Box<dyn ByteStream>>> {
         self.0.fetch_add(1, Ordering::SeqCst);
         Box::pin(async { Err(io::Error::other(Refused(REFUSAL.to_owned()))) })
     }

@@ -14,7 +14,7 @@ use std::time::Duration;
 
 use mu_config::DeviceName;
 use mu_config::stream::StreamName;
-use mu_core::{Journal, Seq, Ulid, WorldId};
+use mu_core::{Journal, Seq, Ulid, WorldName};
 use mu_identity::key::KeyHash;
 use tokio::sync::watch;
 use tokio_util::sync::CancellationToken;
@@ -53,13 +53,13 @@ struct Position {
 }
 
 /// The positions of the streams of each world.
-type Positions = HashMap<WorldId, HashMap<StreamName, Position>>;
+type Positions = HashMap<WorldName, HashMap<StreamName, Position>>;
 
 /// What the server keeps about one device.
 #[derive(Clone, Debug, Default)]
 struct Record {
     last_used_ms: i64,
-    current_world: Option<WorldId>,
+    current_world: Option<WorldName>,
     positions: Positions,
 }
 
@@ -67,7 +67,7 @@ struct Record {
 struct Client {
     key: Key,
     last_used_ms: i64,
-    current_world: Option<WorldId>,
+    current_world: Option<WorldName>,
 }
 
 /// One report of a client, without the values that no server can use.
@@ -76,15 +76,15 @@ pub(crate) struct Report {
     /// The journal of the positions.
     pub(crate) journal: Option<Ulid>,
     pub(crate) used_ago_ms: u64,
-    pub(crate) current_world: Option<WorldId>,
-    pub(crate) positions: Vec<(WorldId, StreamName, u64)>,
+    pub(crate) current_world: Option<WorldName>,
+    pub(crate) positions: Vec<(WorldName, StreamName, u64)>,
 }
 
 /// What the server compares a report with.
 pub(crate) struct Known<'a> {
     pub(crate) now_ms: i64,
     pub(crate) journal: &'a dyn Journal,
-    pub(crate) has_world: &'a dyn Fn(&WorldId) -> bool,
+    pub(crate) has_world: &'a dyn Fn(&WorldName) -> bool,
 }
 
 /// The part of a record that a reader gets.
@@ -92,7 +92,7 @@ pub(crate) struct Known<'a> {
 pub(crate) struct Seen {
     pub(crate) is_attached: bool,
     pub(crate) last_used_ms: i64,
-    pub(crate) current_world: Option<WorldId>,
+    pub(crate) current_world: Option<WorldName>,
 }
 
 /// The state for one reader.
@@ -102,7 +102,7 @@ pub(crate) struct Snapshot {
     /// The positions are all positions of the person, and not only the changed ones.
     pub(crate) is_whole: bool,
     pub(crate) records: Vec<(Key, Seen)>,
-    pub(crate) positions: Vec<(WorldId, StreamName, u64)>,
+    pub(crate) positions: Vec<(WorldName, StreamName, u64)>,
 }
 
 /// The last change of the state.
@@ -117,7 +117,7 @@ struct Change {
 #[derive(Default)]
 struct Unsaved {
     records: HashSet<Key>,
-    positions: HashSet<(Owner, WorldId, StreamName)>,
+    positions: HashSet<(Owner, WorldName, StreamName)>,
     /// The file has the id of another journal, or none.
     journal: bool,
 }
@@ -302,7 +302,7 @@ impl Presence {
     }
 
     /// Moves the positions and the current worlds of `old` to `new`.
-    pub(crate) fn rename(&self, old: &WorldId, new: &WorldId) {
+    pub(crate) fn rename(&self, old: &WorldName, new: &WorldName) {
         self.change(|inner, revision| {
             inner.rename(old, new);
             inner.change.whole = revision;
@@ -418,7 +418,7 @@ fn count_report() {
 }
 
 /// Each position of `positions`.
-fn rows(positions: &Positions) -> impl Iterator<Item = (&WorldId, &StreamName, Position)> {
+fn rows(positions: &Positions) -> impl Iterator<Item = (&WorldName, &StreamName, Position)> {
     positions.iter().flat_map(|(world, streams)| {
         streams
             .iter()
@@ -478,7 +478,7 @@ impl Inner {
         }
     }
 
-    fn mark_position(&mut self, owner: &Owner, world: &WorldId, stream: &StreamName) {
+    fn mark_position(&mut self, owner: &Owner, world: &WorldName, stream: &StreamName) {
         if let Some(unsaved) = &mut self.unsaved {
             unsaved
                 .positions
@@ -522,7 +522,13 @@ impl Inner {
     }
 
     /// Raises one position of `owner`, and gives whether it went up.
-    fn raise(&mut self, owner: &Owner, world: &WorldId, stream: &StreamName, to: Position) -> bool {
+    fn raise(
+        &mut self,
+        owner: &Owner,
+        world: &WorldName,
+        stream: &StreamName,
+        to: Position,
+    ) -> bool {
         let Some(positions) = self.positions_of(owner) else {
             return false;
         };
@@ -600,7 +606,7 @@ impl Inner {
         is_changed
     }
 
-    fn rename(&mut self, old: &WorldId, new: &WorldId) {
+    fn rename(&mut self, old: &WorldName, new: &WorldName) {
         for owner in self.owners() {
             let Some(positions) = self.positions_of(&owner) else {
                 continue;

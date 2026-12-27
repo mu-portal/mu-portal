@@ -37,7 +37,7 @@ fn the_defaults_pass_the_check() {
     assert_eq!(mu_config::check_fields(&ClientLayer::defaults()), Ok(()));
 }
 
-fn aria() -> mu_config::WorldId {
+fn aria() -> mu_config::WorldName {
     "alpha/aria".parse().expect("a world id")
 }
 

@@ -7,7 +7,7 @@ use std::marker::PhantomData;
 use serde::de::{MapAccess, Visitor, value::MapAccessDeserializer};
 use serde::{Deserialize, Deserializer, Serialize};
 
-use crate::id::WorldId;
+use crate::world_name::WorldName;
 
 use super::error::ConfigError;
 use super::{AntiIdleMode, ImagesMode, KeepaliveMode, ReconnectMode};
@@ -22,7 +22,7 @@ pub enum LayerKey {
     /// A game, from `games/<game>.toml`.
     Game(String),
     /// A character, which makes one world.
-    Character(WorldId),
+    Character(WorldName),
     /// A layer of a plugin, which sits between the game and the character.
     Plugin(String),
 }

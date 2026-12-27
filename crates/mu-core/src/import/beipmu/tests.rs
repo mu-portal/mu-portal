@@ -90,7 +90,7 @@ fn a_delay_around_the_login_is_noted() {
         ("Aria", DEFAULT_LOGIN_TEMPLATE)
     );
     assert!(plan.notes.contains(&Note::Delay {
-        world: plan.worlds[0].id.clone()
+        world: plan.worlds[0].name.clone()
     }));
 }
 
@@ -100,7 +100,7 @@ fn a_line_after_the_login_is_counted() {
     assert_eq!(
         plan.notes,
         [Note::Lines {
-            world: plan.worlds[0].id.clone(),
+            world: plan.worlds[0].name.clone(),
             count: 1
         }]
     );
@@ -429,7 +429,7 @@ fn the_settings_of_a_server_and_a_character() {
         .iter()
         .map(|world| {
             (
-                world.id.as_str(),
+                world.name.as_str(),
                 world.host.as_str(),
                 world.port,
                 world.tls,
@@ -551,7 +551,7 @@ fn servers(servers: &[(&str, &[&str])]) -> Plan {
 fn ids(plan: &Plan) -> Vec<String> {
     plan.worlds
         .iter()
-        .map(|world| world.id.to_string())
+        .map(|world| world.name.to_string())
         .collect()
 }
 

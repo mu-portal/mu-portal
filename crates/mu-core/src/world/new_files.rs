@@ -7,26 +7,26 @@ use super::FieldError;
 use super::check::{check_anti_idle, check_login};
 use super::snapshot::SCRIPTS_DIR;
 use crate::framer::Charset;
-use crate::id::{PART_RULE, WorldId, is_part};
 use crate::secret::SecretRef;
 use crate::tls::Fingerprint;
+use crate::world_name::{PART_RULE, WorldName, is_part};
 
 /// The path of the game file of the world `id`, relative to the configuration directory.
 #[must_use]
-pub fn game_path(id: &WorldId) -> String {
+pub fn game_path(id: &WorldName) -> String {
     format!("games/{}.toml", id.game())
 }
 
 /// The path of the character file of `id`, relative to the configuration directory.
 #[must_use]
-pub fn character_path(id: &WorldId) -> String {
+pub fn character_path(id: &WorldName) -> String {
     format!("characters/{}/{}.toml", id.game(), id.character())
 }
 
 /// The path of the directory of the scripts of the character `id`, relative to the
 /// configuration directory.
 #[must_use]
-pub fn character_scripts_path(id: &WorldId) -> String {
+pub fn character_scripts_path(id: &WorldName) -> String {
     format!("{SCRIPTS_DIR}/characters/{}/{}", id.game(), id.character())
 }
 

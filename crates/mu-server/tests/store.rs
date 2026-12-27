@@ -1864,7 +1864,7 @@ impl mu_core::Journal for NoRename {
 
     fn read_world(
         &self,
-        world: &mu_core::WorldId,
+        world: &mu_core::WorldName,
         from: mu_core::Seq,
         limit: usize,
     ) -> Result<Vec<mu_core::Event>, mu_core::JournalError> {
@@ -1880,8 +1880,8 @@ impl mu_core::Journal for NoRename {
 
     fn rename_world(
         &self,
-        _old: &mu_core::WorldId,
-        _new: &mu_core::WorldId,
+        _old: &mu_core::WorldName,
+        _new: &mu_core::WorldName,
     ) -> Result<(), mu_core::JournalError> {
         Err(mu_core::JournalError::Failed(Box::new(
             std::io::Error::other("the disk is full"),
@@ -1911,7 +1911,7 @@ async fn a_rename_calls_back_before_the_new_world_is_there() {
     let store = open(dir.path());
     let journal = Arc::new(mu_core::MemoryJournal::new(64).unwrap());
     let (portal, recipe) = engine_on(journal);
-    let (old, new): (mu_core::WorldId, mu_core::WorldId) =
+    let (old, new): (mu_core::WorldName, mu_core::WorldName) =
         ("alpha/aria".parse().unwrap(), "beta/bryn".parse().unwrap());
     let (engine, id) = (portal.clone(), new.clone());
     let (tell, told) = tokio::sync::oneshot::channel();

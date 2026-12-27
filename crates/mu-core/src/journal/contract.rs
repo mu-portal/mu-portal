@@ -23,7 +23,7 @@ use super::{
 };
 use crate::error::PortalError;
 use crate::event::{Event, EventKind, NewEvent, Seq, Source};
-use crate::id::WorldId;
+use crate::world_name::WorldName;
 
 /// A function that makes a fresh, empty journal.
 pub type Make<'a> = &'a dyn Fn() -> Arc<dyn Journal>;
@@ -92,7 +92,7 @@ macro_rules! journal_contract {
 #[must_use]
 pub fn new_event(world: &str, text: &str) -> NewEvent {
     NewEvent {
-        world: world.parse::<WorldId>().unwrap(),
+        world: world.parse::<WorldName>().unwrap(),
         kind: EventKind::Line,
         source: Source::Game,
         text: text.to_owned(),
@@ -101,7 +101,7 @@ pub fn new_event(world: &str, text: &str) -> NewEvent {
     }
 }
 
-fn alpha() -> WorldId {
+fn alpha() -> WorldName {
     "alpha/aria".parse().unwrap()
 }
 
@@ -735,7 +735,7 @@ pub fn a_search_gives_what_the_match_rule_gives(make: Make<'_>) {
                     journal.append(&event).unwrap();
                 }
                 let query = Query::new(&cut_words(&events, &cuts));
-                let world: Option<WorldId> = world.map(|world| WORLDS[world].parse().unwrap());
+                let world: Option<WorldName> = world.map(|world| WORLDS[world].parse().unwrap());
                 let request = SearchRequest {
                     world: world.clone(),
                     query: query.clone(),

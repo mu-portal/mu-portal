@@ -27,8 +27,8 @@ use super::{
     RestoreError, Restored, SearchPage, SearchRequest, SearchRun, SearchStart, StoredEvent,
 };
 use crate::event::{Event, EventKind, NewEvent, Seq, Source};
-use crate::id::WorldId;
 use crate::lock::{FileLock, LockError, lock_file};
+use crate::world_name::WorldName;
 
 /// The `application_id` of a journal file: the bytes `mujl`.
 pub const APPLICATION_ID: i64 = 0x6d75_6a6c;
@@ -501,7 +501,7 @@ fn build(
         seq: Seq(u64::try_from(seq).map_err(|_| format!("the number {seq}"))?),
         id: ulid_of(id)?,
         world: world
-            .parse::<WorldId>()
+            .parse::<WorldName>()
             .map_err(|error| error.to_string())?,
         kind: EventKind::from_name(kind).ok_or_else(|| format!("the kind {kind}"))?,
         source: Source::from_name(source).ok_or_else(|| format!("the source {source}"))?,
@@ -524,7 +524,7 @@ struct Inner {
     last_hash: Hash,
     last_id: Option<Ulid>,
     /// The key of each world that has a row in the table `worlds`, by its current id.
-    worlds: HashMap<WorldId, Ulid>,
+    worlds: HashMap<WorldName, Ulid>,
     /// The last number of the latest restore, or none with no restore.
     restored_last: Option<Seq>,
 }
@@ -712,7 +712,7 @@ struct Checked {
     last_hash: Hash,
     last_id: Option<Ulid>,
     /// The key of each world of the table `worlds`. A file of the format 1 has none.
-    worlds: HashMap<WorldId, Ulid>,
+    worlds: HashMap<WorldName, Ulid>,
 }
 
 /// The flags of each connection to a journal file. The open refuses a link at the file
@@ -1297,7 +1297,7 @@ pub(super) fn compare(before: &Content, after: &Content, new: &Path) -> Result<u
 }
 
 /// Reads the table `worlds`: the key of each world by its current id.
-fn read_worlds(conn: &Connection, path: &Path) -> Result<HashMap<WorldId, Ulid>, OpenError> {
+fn read_worlds(conn: &Connection, path: &Path) -> Result<HashMap<WorldName, Ulid>, OpenError> {
     let sqlite = |source| OpenError::Sqlite {
         path: path.to_owned(),
         source,
@@ -1315,7 +1315,7 @@ fn read_worlds(conn: &Connection, path: &Path) -> Result<HashMap<WorldId, Ulid>,
         let key: Vec<u8> = row.get(0).map_err(sqlite)?;
         let name: String = row.get(1).map_err(sqlite)?;
         let key = ulid_of(&key).map_err(|reason| bad(format!("the key of {name}: {reason}")))?;
-        let world: WorldId = name
+        let world: WorldName = name
             .parse()
             .map_err(|error| bad(format!("the name {name:?}: {error}")))?;
         worlds.insert(world, key);
@@ -1380,7 +1380,7 @@ impl Journal for FileJournal {
 
     fn read_world(
         &self,
-        world: &WorldId,
+        world: &WorldName,
         from: Seq,
         limit: usize,
     ) -> Result<Vec<Event>, JournalError> {
@@ -1431,7 +1431,7 @@ impl Journal for FileJournal {
         Ok(run.finish(ran_out))
     }
 
-    fn rename_world(&self, old: &WorldId, new: &WorldId) -> Result<(), JournalError> {
+    fn rename_world(&self, old: &WorldName, new: &WorldName) -> Result<(), JournalError> {
         let failed = at_file(&self.path);
         let mut inner = self.lock();
         if inner.worlds.contains_key(new) {
@@ -1693,9 +1693,9 @@ enum Mode {
         /// The hash of the last event that the restore took.
         hash: Hash,
         /// The key of each world that the backup named so far.
-        keys: HashMap<WorldId, Ulid>,
+        keys: HashMap<WorldName, Ulid>,
         /// The world of each key.
-        names: HashMap<Ulid, WorldId>,
+        names: HashMap<Ulid, WorldName>,
     },
 }
 
@@ -1938,7 +1938,7 @@ mod tests {
 
         fn read_world(
             &self,
-            world: &WorldId,
+            world: &WorldName,
             from: Seq,
             limit: usize,
         ) -> Result<Vec<Event>, JournalError> {
@@ -1949,7 +1949,7 @@ mod tests {
             self.journal.search(request)
         }
 
-        fn rename_world(&self, old: &WorldId, new: &WorldId) -> Result<(), JournalError> {
+        fn rename_world(&self, old: &WorldName, new: &WorldName) -> Result<(), JournalError> {
             self.journal.rename_world(old, new)
         }
 

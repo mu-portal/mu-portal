@@ -3,7 +3,7 @@
 use thiserror::Error;
 
 use crate::event::Seq;
-use crate::id::WorldId;
+use crate::world_name::WorldName;
 
 /// Why a text with a line break cannot go to its world.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Error)]
@@ -21,20 +21,20 @@ pub enum LineBreakError {
 pub enum PortalError {
     /// No world has this id.
     #[error("unknown world {0}")]
-    UnknownWorld(WorldId),
+    UnknownWorld(WorldName),
     /// The world sets no `names.who`.
     #[error("{0} has no list of players: set names.who for its game")]
-    NoPlayerList(WorldId),
+    NoPlayerList(WorldName),
     /// The world is connecting, reconnecting or disconnected.
     #[error("{0} is not connected")]
-    NotConnected(WorldId),
+    NotConnected(WorldName),
     /// The world has no transport, because this engine has no connection to a game.
     #[error("{0} has no connection to a game in this engine")]
-    NoTransport(WorldId),
+    NoTransport(WorldName),
     /// The world has a login, and its secret cannot be read. The reason says why, and names the
     /// secret reference when there is one.
     #[error("{0} cannot read the secret of its login: {1}")]
-    NoSecret(WorldId, String),
+    NoSecret(WorldName, String),
     /// The text holds a line break that the world cannot send.
     #[error("{0}")]
     LineBreak(LineBreakError),

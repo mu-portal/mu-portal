@@ -4,14 +4,14 @@
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
 
-use mu_core::WorldId;
+use mu_core::WorldName;
 
 /// The variable that holds the record of a restart.
 pub const RESTART_ENV: &str = "MU_RESTART_WORLDS";
 
 /// One line `<id>=up` or `<id>=down` for each world.
 #[must_use]
-pub fn encode(worlds: &[(WorldId, bool)]) -> String {
+pub fn encode(worlds: &[(WorldName, bool)]) -> String {
     worlds
         .iter()
         .fold(String::new(), |mut record, (world, up)| {
@@ -27,7 +27,7 @@ pub fn encode(worlds: &[(WorldId, bool)]) -> String {
 /// # Errors
 ///
 /// A text that names the first bad line.
-pub fn decode(record: &str) -> Result<BTreeMap<WorldId, bool>, String> {
+pub fn decode(record: &str) -> Result<BTreeMap<WorldName, bool>, String> {
     record
         .lines()
         .map(|line| {
@@ -67,11 +67,11 @@ mod tests {
                 0..8,
             )
         ) {
-            let worlds: BTreeMap<WorldId, bool> = worlds
+            let worlds: BTreeMap<WorldName, bool> = worlds
                 .into_iter()
                 .map(|(id, up)| (id.parse().unwrap(), up))
                 .collect();
-            let listed: Vec<(WorldId, bool)> =
+            let listed: Vec<(WorldName, bool)> =
                 worlds.iter().map(|(id, up)| (id.clone(), *up)).collect();
             prop_assert_eq!(decode(&encode(&listed)), Ok(worlds));
         }

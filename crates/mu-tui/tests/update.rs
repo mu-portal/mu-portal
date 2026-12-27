@@ -4083,7 +4083,10 @@ fn a_removed_world_loses_its_tab_and_focus() {
     let mut model = model();
     press(&mut model, KeyCode::Right, Modifiers::ALT);
     update(&mut model, listed(&["alpha/aria"]));
-    let after_list = (model.focused().map(str::to_owned), model.world_ids().len());
+    let after_list = (
+        model.focused().map(str::to_owned),
+        model.world_names().len(),
+    );
     press(&mut model, KeyCode::Right, Modifiers::ALT);
     let tabs = support::row_of(&draw_at(&mut model, 80, 24), 0, 0..80);
     assert_eq!(
@@ -4156,7 +4159,7 @@ fn old_events_show_no_removed_world() {
     update(&mut model, listed(&["alpha/aria"]));
     send_line(&mut model, "beta/bryn", "older", &[]);
     assert_eq!(
-        (model.world_ids(), model.focused()),
+        (model.world_names(), model.focused()),
         (vec!["alpha/aria"], Some("alpha/aria"))
     );
 }
@@ -4165,7 +4168,7 @@ fn old_events_show_no_removed_world() {
 fn a_failed_list_hides_no_world() {
     let mut model = model();
     update(&mut model, Msg::Listed(Err("down".to_owned())));
-    assert_eq!(model.world_ids(), ["alpha/aria", "beta/bryn"]);
+    assert_eq!(model.world_names(), ["alpha/aria", "beta/bryn"]);
 }
 
 #[test]

@@ -8,7 +8,7 @@ use mu_core::world::Backoff;
 use mu_core::{
     Command, Envelope, EventKind, Journal, LineBreak, LineBreakError, MemoryJournal, NewEvent,
     Origin, Portal, PortalError, Reconnect, ResolvedWorld, Retired, SETTINGS_APPLIED, Secret, Seq,
-    Source, WorldId, WorldSetup, WorldState, WorldStatus,
+    Source, WorldName, WorldSetup, WorldState, WorldStatus,
 };
 use mu_fake_server::{ConnectGate, FakeGame, FakeTransport};
 
@@ -303,7 +303,7 @@ async fn stop_disconnects_every_world_and_refuses_connect() {
             (id("beta/bryn"), WorldStatus::of(WorldState::Disconnected))
         ]
     );
-    let gone: Vec<(WorldId, Source)> = of_kind(&portal, EventKind::Disconnected)
+    let gone: Vec<(WorldName, Source)> = of_kind(&portal, EventKind::Disconnected)
         .into_iter()
         .map(|event| (event.world, event.source))
         .collect();
@@ -353,7 +353,7 @@ async fn login_with_no_secret_is_refused() {
 
 /// Returns after the session of `world` handled each request sent before it. While the connect
 /// of `world` is held, a send gets `NotConnected`.
-async fn queue_barrier(portal: &Portal, world: &WorldId) {
+async fn queue_barrier(portal: &Portal, world: &WorldName) {
     assert_eq!(
         portal.send(world, "barrier").await,
         Err(PortalError::NotConnected(world.clone()))

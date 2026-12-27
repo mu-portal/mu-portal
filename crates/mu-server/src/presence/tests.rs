@@ -12,7 +12,7 @@ const BRYN: &str = "beta/bryn";
 /// 14:02:10 on a day of 2026, in milliseconds since the Unix epoch.
 const NOW: i64 = 1_798_034_530_000;
 
-fn world(id: &str) -> WorldId {
+fn world(id: &str) -> WorldName {
     id.parse().unwrap()
 }
 
@@ -46,7 +46,7 @@ fn journal(count: usize) -> MemoryJournal {
 struct Rig {
     presence: Arc<Presence>,
     journal: MemoryJournal,
-    worlds: Vec<WorldId>,
+    worlds: Vec<WorldName>,
 }
 
 impl Rig {

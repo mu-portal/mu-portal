@@ -10,7 +10,6 @@ use crate::connection::{Immediate, LoginMoment};
 use crate::error::PortalError;
 use crate::event::Seq;
 use crate::framer::{LineFramer, NewFramer};
-use crate::id::WorldId;
 use crate::journal::{Journal, RETRY, StreamError, Subscription};
 use crate::player_names::NameSettings;
 use crate::registry::{Entry, Router};
@@ -20,6 +19,7 @@ use crate::secret::{Secret, SecretSource};
 use crate::session::{self, Reply, Request, SessionParts, Settings, WorldState, WorldStatus};
 use crate::transport::Transport;
 use crate::world::{ImagesMode, LineBreak, Quote, ResolvedWorld};
+use crate::world_name::WorldName;
 
 /// One world with the source of its password, its transport and its scripts.
 pub struct WorldSetup {
@@ -115,7 +115,7 @@ impl WorldSetup {
 
     /// The id of the world, and the settings that its session takes at a start and at a
     /// replace.
-    fn into_settings(self) -> (WorldId, Settings) {
+    fn into_settings(self) -> (WorldName, Settings) {
         let world = Arc::new(self.world.clone());
         let login = self.world.login_name();
         let names = NameSettings {
@@ -143,7 +143,7 @@ impl WorldSetup {
             images: self.world.images,
             handlers: self.handlers,
         };
-        (self.world.id, settings)
+        (self.world.name, settings)
     }
 }
 
@@ -167,7 +167,7 @@ pub struct Portal {
     /// The last event that the server handlers handled. None with no server handlers.
     handled: Option<watch::Receiver<Seq>>,
     /// The worlds that connect at the start, in the order of the ids.
-    at_start: Arc<Vec<WorldId>>,
+    at_start: Arc<Vec<WorldName>>,
 }
 
 impl Portal {
@@ -203,10 +203,10 @@ impl Portal {
         server_handlers: Vec<Arc<dyn Handler>>,
         held: bool,
     ) -> Self {
-        let mut at_start: Vec<WorldId> = worlds
+        let mut at_start: Vec<WorldName> = worlds
             .iter()
             .filter(|setup| setup.world.autoconnect)
-            .map(|setup| setup.world.id.clone())
+            .map(|setup| setup.world.name.clone())
             .collect();
         at_start.sort();
         let mut portal = Self {
@@ -257,7 +257,7 @@ impl Portal {
     }
 
     /// Starts the session of `world`, and gives its entry of the registry.
-    fn spawn(&self, world: WorldId, settings: Settings) -> Entry {
+    fn spawn(&self, world: WorldName, settings: Settings) -> Entry {
         let (requests, queue) = mpsc::unbounded_channel();
         let (state, status) = watch::channel(WorldStatus::of(WorldState::Disconnected));
         let (publish, published) = watch::channel(settings.published());
@@ -336,7 +336,7 @@ impl Portal {
     /// [`PortalError::UnknownWorld`] for a world that is not listed.
     pub fn set_hooks(
         &self,
-        world: &WorldId,
+        world: &WorldName,
         hooks: Option<Vec<Arc<dyn Hook>>>,
         notes: Vec<Note>,
         applied: bool,
@@ -357,7 +357,7 @@ impl Portal {
     ///
     /// [`PortalError::UnknownWorld`] for a world that is not listed, or
     /// [`PortalError::Stopped`].
-    pub async fn retire(&self, world: &WorldId) -> Result<Retired, PortalError> {
+    pub async fn retire(&self, world: &WorldName) -> Result<Retired, PortalError> {
         let (reply, answer) = oneshot::channel();
         {
             let mut entries = self.router.write();
@@ -387,7 +387,7 @@ impl Portal {
     /// The line break that the session of `world` uses, or none for a world that has none or
     /// is not listed.
     #[must_use]
-    pub fn line_break(&self, world: &WorldId) -> Option<LineBreak> {
+    pub fn line_break(&self, world: &WorldName) -> Option<LineBreak> {
         self.router
             .read()
             .get(world)
@@ -396,7 +396,7 @@ impl Portal {
 
     /// What the session of `world` says about names, or none for a world that is not listed.
     #[must_use]
-    pub fn names(&self, world: &WorldId) -> Option<Arc<NameSettings>> {
+    pub fn names(&self, world: &WorldName) -> Option<Arc<NameSettings>> {
         self.router
             .read()
             .get(world)
@@ -406,7 +406,7 @@ impl Portal {
     /// Whether the session of `world` gives the pictures of its lines, or none for a world that
     /// is not listed.
     #[must_use]
-    pub fn images(&self, world: &WorldId) -> Option<ImagesMode> {
+    pub fn images(&self, world: &WorldName) -> Option<ImagesMode> {
         self.router
             .read()
             .get(world)
@@ -416,7 +416,7 @@ impl Portal {
     /// The quote values that the session of `world` holds, or none for a world that is not
     /// listed.
     #[must_use]
-    pub fn quote(&self, world: &WorldId) -> Option<Quote> {
+    pub fn quote(&self, world: &WorldName) -> Option<Quote> {
         self.router
             .read()
             .get(world)
@@ -426,7 +426,7 @@ impl Portal {
     /// The exclude patterns that the session of `world` holds and the count of KiB of a line
     /// that they see, or none for a world that is not listed.
     #[must_use]
-    pub fn exclude(&self, world: &WorldId) -> Option<Exclude> {
+    pub fn exclude(&self, world: &WorldName) -> Option<Exclude> {
         self.router.read().get(world).map(|entry| {
             let published = entry.published.borrow();
             Exclude {
@@ -444,7 +444,7 @@ impl Portal {
 
     /// Each world with its status, in the order of the ids.
     #[must_use]
-    pub fn worlds(&self) -> Vec<(WorldId, WorldStatus)> {
+    pub fn worlds(&self) -> Vec<(WorldName, WorldStatus)> {
         self.router
             .read()
             .iter()
@@ -457,7 +457,7 @@ impl Portal {
     /// # Errors
     ///
     /// [`PortalError::UnknownWorld`] for a world that does not exist.
-    pub fn state(&self, world: &WorldId) -> Result<watch::Receiver<WorldStatus>, PortalError> {
+    pub fn state(&self, world: &WorldName) -> Result<watch::Receiver<WorldStatus>, PortalError> {
         self.router
             .read()
             .get(world)
@@ -492,7 +492,7 @@ impl Portal {
     /// answer. A frame answers with no number.
     async fn ask(
         &self,
-        world: &WorldId,
+        world: &WorldName,
         make: impl FnOnce(oneshot::Sender<Reply>) -> Request,
     ) -> Reply {
         let unknown = || PortalError::UnknownWorld(world.clone());
@@ -515,7 +515,7 @@ impl Portal {
     /// # Errors
     ///
     /// See [`Portal::submit`].
-    pub async fn send(&self, world: &WorldId, text: &str) -> Result<Option<Seq>, PortalError> {
+    pub async fn send(&self, world: &WorldName, text: &str) -> Result<Option<Seq>, PortalError> {
         self.submit(Envelope::player(Command::Send {
             world: world.clone(),
             text: text.to_owned(),
@@ -531,7 +531,7 @@ impl Portal {
     /// See [`Portal::submit`].
     pub async fn record_typed(
         &self,
-        world: &WorldId,
+        world: &WorldName,
         text: &str,
     ) -> Result<Option<Seq>, PortalError> {
         self.submit(Envelope::player(Command::Typed {
@@ -546,7 +546,7 @@ impl Portal {
     /// # Errors
     ///
     /// See [`Portal::submit`].
-    pub async fn connect(&self, world: &WorldId) -> Result<(), PortalError> {
+    pub async fn connect(&self, world: &WorldName) -> Result<(), PortalError> {
         self.submit(Envelope::player(Command::Connect {
             world: world.clone(),
         }))
@@ -559,7 +559,7 @@ impl Portal {
     /// # Errors
     ///
     /// See [`Portal::submit`].
-    pub async fn disconnect(&self, world: &WorldId) -> Result<(), PortalError> {
+    pub async fn disconnect(&self, world: &WorldName) -> Result<(), PortalError> {
         self.submit(Envelope::player(Command::Disconnect {
             world: world.clone(),
         }))
@@ -575,7 +575,7 @@ impl Portal {
     /// [`PortalError::UnknownWorld`], [`PortalError::NotConnected`] for a world that is not
     /// connected, [`PortalError::NoPlayerList`] for a world with no `names.who`, and the errors
     /// of the journal.
-    pub async fn refresh_player_names(&self, world: &WorldId) -> Result<(), PortalError> {
+    pub async fn refresh_player_names(&self, world: &WorldName) -> Result<(), PortalError> {
         self.submit(Envelope::player(Command::RefreshPlayerNames {
             world: world.clone(),
         }))
@@ -615,7 +615,7 @@ impl Portal {
     /// # Errors
     ///
     /// The refusal of the connect, as the log has it.
-    pub async fn connect_as_server(&self, world: &WorldId) -> Result<(), PortalError> {
+    pub async fn connect_as_server(&self, world: &WorldName) -> Result<(), PortalError> {
         let connected = self
             .ask(world, |reply| {
                 let command = Command::Connect {
@@ -646,7 +646,7 @@ impl Portal {
         if !self.held.swap(false, Ordering::AcqRel) {
             return;
         }
-        let worlds: Vec<WorldId> = self.router.read().keys().cloned().collect();
+        let worlds: Vec<WorldName> = self.router.read().keys().cloned().collect();
         let mut autoconnect = Vec::new();
         for world in worlds {
             let Some(sender) = self.router.sender(&world) else {
@@ -701,9 +701,9 @@ impl Portal {
     /// Sends one request to each world, in the order of the ids, and returns each result.
     async fn to_every_world(
         &self,
-        make: fn(WorldId, oneshot::Sender<Reply>) -> Request,
+        make: fn(WorldName, oneshot::Sender<Reply>) -> Request,
     ) -> Vec<Reply> {
-        let worlds: Vec<WorldId> = self.router.read().keys().cloned().collect();
+        let worlds: Vec<WorldName> = self.router.read().keys().cloned().collect();
         let mut results = Vec::with_capacity(worlds.len());
         for world in &worlds {
             results.push(self.ask(world, |reply| make(world.clone(), reply)).await);

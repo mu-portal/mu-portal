@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 
 use super::{BlockKind, BlockName, LayoutError, Step};
 use crate::stream::{MAIN, NOTICES, Patterns, StreamName};
-use crate::world_id::WorldPatterns;
+use crate::world_name::WorldPatterns;
 
 /// The most tables of a layout.
 pub const TABLES_MAX: usize = 32;

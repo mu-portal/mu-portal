@@ -10,7 +10,7 @@ use mu_config::stream::{StreamName, Streams};
 use mu_core::journal::file::{Hash, time_ns, time_of};
 use mu_core::{
     Chain, Event, EventKind, Head, Journal, RestoreError, Restored, Seq, Source, StoredEvent, Ulid,
-    WorldId,
+    WorldName,
 };
 use mu_proto as proto;
 use proto::__buffa::oneof::backup_journal_response::Part as BackupPart;
@@ -39,7 +39,7 @@ fn header(head: &Head, mu: &str) -> proto::JournalHeader {
 
 /// The message of the stored event `row`. The id of its world comes from `worlds`, the ids
 /// at the start of the backup, so a rename during the backup changes no line.
-fn stored_event(row: &StoredEvent, worlds: &BTreeMap<Ulid, WorldId>) -> proto::StoredEvent {
+fn stored_event(row: &StoredEvent, worlds: &BTreeMap<Ulid, WorldName>) -> proto::StoredEvent {
     let event = &row.event;
     let world = row
         .world_key

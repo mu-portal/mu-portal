@@ -23,7 +23,6 @@ use crate::connection::{Cause, LoginMoment};
 use crate::error::{LineBreakError, PortalError};
 use crate::event::{Event, EventKind, NewEvent, Seq, Source};
 use crate::framer::{Framer, Inbound, NewFramer};
-use crate::id::WorldId;
 use crate::journal::{Journal, RETRY, RETRY_TOTAL};
 use crate::player_names::{NameSettings, guarded_captures};
 use crate::registry::Router;
@@ -44,6 +43,7 @@ use crate::world::{
     AntiIdle, Backoff, ImagesMode, Keepalive, LineBreak, Login, MatchKib, QuitPattern, Quote,
     Reconnect, ResolvedWorld, idle_deadline,
 };
+use crate::world_name::WorldName;
 
 /// The state of a world.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -100,7 +100,7 @@ impl WorldStatus {
 }
 
 /// Records `value` in the gauge `mu.world.state` of `world` for `state`.
-fn state_gauge(world: &WorldId, state: WorldState, value: u64) {
+fn state_gauge(world: &WorldName, state: WorldState, value: u64) {
     tracing::event!(
         target: crate::METRICS_TARGET,
         tracing::Level::INFO,
@@ -393,7 +393,7 @@ impl Settings {
 
 /// Everything else that a session needs, given by the `Portal`.
 pub(crate) struct SessionParts {
-    pub(crate) world: WorldId,
+    pub(crate) world: WorldName,
     pub(crate) journal: Arc<dyn Journal>,
     pub(crate) router: Router,
     pub(crate) state: watch::Sender<WorldStatus>,
@@ -798,7 +798,7 @@ async fn progress(
 }
 
 impl Session {
-    fn world(&self) -> &WorldId {
+    fn world(&self) -> &WorldName {
         &self.parts.world
     }
 

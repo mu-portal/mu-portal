@@ -5,9 +5,9 @@ use std::sync::{Arc, PoisonError, RwLock, RwLockReadGuard, RwLockWriteGuard};
 
 use tokio::sync::{mpsc, watch};
 
-use crate::id::WorldId;
 use crate::script::{Hook, Note};
 use crate::session::{NewHooks, Published, Request, Settings, WorldStatus};
+use crate::world_name::WorldName;
 
 /// What the engine holds of one listed world.
 pub(crate) struct Entry {
@@ -44,7 +44,7 @@ impl Entry {
 /// a world removes its entry, and it does so only while the entry is retired, so one id never
 /// has two sessions. No lock is held across an await.
 pub(crate) struct Registry {
-    worlds: RwLock<BTreeMap<WorldId, Entry>>,
+    worlds: RwLock<BTreeMap<WorldName, Entry>>,
     changes: watch::Sender<u64>,
 }
 
@@ -61,26 +61,26 @@ impl Default for Registry {
 pub(crate) type Router = Arc<Registry>;
 
 impl Registry {
-    pub(crate) fn read(&self) -> RwLockReadGuard<'_, BTreeMap<WorldId, Entry>> {
+    pub(crate) fn read(&self) -> RwLockReadGuard<'_, BTreeMap<WorldName, Entry>> {
         self.worlds.read().unwrap_or_else(PoisonError::into_inner)
     }
 
-    pub(crate) fn write(&self) -> RwLockWriteGuard<'_, BTreeMap<WorldId, Entry>> {
+    pub(crate) fn write(&self) -> RwLockWriteGuard<'_, BTreeMap<WorldName, Entry>> {
         self.worlds.write().unwrap_or_else(PoisonError::into_inner)
     }
 
     /// The command channel of `world`, or none for a world that is not listed.
-    pub(crate) fn sender(&self, world: &WorldId) -> Option<mpsc::UnboundedSender<Request>> {
+    pub(crate) fn sender(&self, world: &WorldName) -> Option<mpsc::UnboundedSender<Request>> {
         self.read().get(world).map(|entry| entry.requests.clone())
     }
 
     /// Whether `world` is listed and retired.
-    pub(crate) fn is_retired(&self, world: &WorldId) -> bool {
+    pub(crate) fn is_retired(&self, world: &WorldName) -> bool {
         self.read().get(world).is_some_and(|entry| entry.retired)
     }
 
     /// Removes the entry of `world` if it is retired, and tells whether it did.
-    pub(crate) fn leave(&self, world: &WorldId) -> bool {
+    pub(crate) fn leave(&self, world: &WorldName) -> bool {
         let mut worlds = self.write();
         let retired = worlds.get(world).is_some_and(|entry| entry.retired);
         if retired {

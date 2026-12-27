@@ -11,7 +11,7 @@ use mu_core::{
     AntiIdle, AntiIdleMode, Backoff, Command, Event, EventKind, Hook, HookAction, Journal,
     JournalError, Keepalive, LogLevel, MemoryJournal, NewEvent, Note, NoteKind, Opened, Page,
     PlayerLine, Portal, Reconnect, ResolvedWorld, SearchPage, SearchRequest, Seq, Source,
-    Subscription, TelnetFramer, TelnetSettings, WorldId, WorldSetup, WorldState,
+    Subscription, TelnetFramer, TelnetSettings, WorldName, WorldSetup, WorldState,
 };
 use mu_fake_server::{Script, ScriptedGame};
 use opentelemetry::KeyValue;
@@ -288,7 +288,7 @@ impl Journal for Counted {
 
     fn read_world(
         &self,
-        world: &WorldId,
+        world: &WorldName,
         from: Seq,
         limit: usize,
     ) -> Result<Vec<Event>, JournalError> {
@@ -299,7 +299,7 @@ impl Journal for Counted {
         self.journal.search(request)
     }
 
-    fn rename_world(&self, old: &WorldId, new: &WorldId) -> Result<(), JournalError> {
+    fn rename_world(&self, old: &WorldName, new: &WorldName) -> Result<(), JournalError> {
         self.journal.rename_world(old, new)
     }
 

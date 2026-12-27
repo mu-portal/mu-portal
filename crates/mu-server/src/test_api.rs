@@ -11,7 +11,7 @@ use mu_config::stream::Streams;
 use mu_core::world::DirSnapshot;
 use mu_core::{
     EventKind, ImagesMode, Journal, MemoryJournal, NewEvent, Portal, ResolvedWorld, Source,
-    WorldId, WorldSetup,
+    WorldName, WorldSetup,
 };
 use tempfile::TempDir;
 use tokio::net::{UnixListener, UnixStream};
@@ -27,7 +27,7 @@ use crate::service::Shown;
 use crate::{Control, Identity, Opened, PortalApi, Store, WorldRecipe};
 
 /// The world of the served API.
-pub(crate) fn aria() -> WorldId {
+pub(crate) fn aria() -> WorldName {
     "alpha/aria".parse().unwrap()
 }
 

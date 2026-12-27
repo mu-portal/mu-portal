@@ -14,8 +14,8 @@ use mu_config::theme::{THEME_TABLE, Theme, ThemeTable};
 use mu_config::{
     Choice, ClientLayer, DeviceName, Echo, FIELD_PATHS, KeyContext, KeyError, KeyTables, KeyValue,
     Kind, LABEL_DEFAULT, LayoutName, NameError, Os, STORE, SaveTarget, SeenRules, Segment,
-    TimeDividers, WORLD_LAYOUTS_TABLE, WorldId, WorldKey, check_fields, check_keys, drop_shadowed,
-    filter, key_tables, keyed_path, layout_for, save_target,
+    TimeDividers, WORLD_LAYOUTS_TABLE, WorldKey, WorldName, check_fields, check_keys,
+    drop_shadowed, filter, key_tables, keyed_path, layout_for, save_target,
 };
 use mu_core::rules::Rules;
 use mu_core::world::{
@@ -995,7 +995,7 @@ pub struct Reloaded {
     /// applies at the next start.
     pub restart: Vec<String>,
     /// Each world that the reload changed in the engine, in the order of the ids.
-    pub worlds: Vec<(WorldId, WorldChange)>,
+    pub worlds: Vec<(WorldName, WorldChange)>,
     /// One notice for each change of a world that the engine could not make: a refused connect
     /// or a failed retire.
     pub failures: Vec<Notice>,
@@ -1036,7 +1036,7 @@ pub enum WorldChange {
 
 /// `changes` with no waiting setting when the world `id` has no connection and no connect, so
 /// that its next connect takes each of them.
-fn waiting(changes: Changes, portal: &Portal, id: &WorldId) -> Changes {
+fn waiting(changes: Changes, portal: &Portal, id: &WorldName) -> Changes {
     let idle = portal.state(id).is_ok_and(|status| {
         matches!(
             status.borrow().state,
@@ -1109,10 +1109,10 @@ impl Served {
         let load = load_scripts(world);
         // A world that left the list in the meantime takes no request.
         if load.notices.is_empty() {
-            let _ = portal.set_hooks(&world.id, Some(load.hooks.clone()), load.notes, true);
+            let _ = portal.set_hooks(&world.name, Some(load.hooks.clone()), load.notes, true);
             *self = Self::new(world.clone(), load.hooks);
         } else {
-            let _ = portal.set_hooks(&world.id, None, load.notes, false);
+            let _ = portal.set_hooks(&world.name, None, load.notes, false);
             self.failed = Some(world.clone());
         }
         Some(load.notices)
@@ -1149,7 +1149,7 @@ pub(crate) fn load_scripts(world: &ResolvedWorld) -> ScriptLoad {
         .zip(texts)
         .map(|(script, text)| {
             let path = script.origin.to_string();
-            Notice::whole(&path, &format!("{}: {text}", world.id))
+            Notice::whole(&path, &format!("{}: {text}", world.name))
         })
         .collect();
     ScriptLoad {
@@ -1173,7 +1173,7 @@ pub(crate) fn with_hooks(
 
 /// What one edit of a world did.
 struct EditDone {
-    id: WorldId,
+    world: WorldName,
     /// The change, or none for an edit that the engine could not make.
     change: Option<WorldChange>,
     /// The notice of a refused connect or a failed retire.
@@ -1187,7 +1187,7 @@ enum WorldEdit {
     Add(ResolvedWorld),
     /// New settings, and what differs from the applied ones.
     Change(ResolvedWorld, Changes),
-    Remove(WorldId),
+    Remove(WorldName),
 }
 
 impl WorldEdit {
@@ -1203,9 +1203,9 @@ impl WorldEdit {
         }
     }
 
-    fn id(&self) -> &WorldId {
+    fn id(&self) -> &WorldName {
         match self {
-            Self::Add(world) | Self::Change(world, _) => &world.id,
+            Self::Add(world) | Self::Change(world, _) => &world.name,
             Self::Remove(id) => id,
         }
     }
@@ -1259,7 +1259,7 @@ impl WorldEdit {
         };
         let failure = failed.map(|error| Notice::new(&id.to_string(), &error.to_string()));
         EditDone {
-            id,
+            world: id,
             change,
             failure,
             scripts,
@@ -1274,19 +1274,19 @@ pub struct Store {
     client: watch::Sender<Arc<ClientPart>>,
     /// The lock of the reloads, the writes and the passes of the watcher of the scripts. It
     /// holds the worlds that the engine has from the directory, with the values of the files.
-    reload: Mutex<BTreeMap<WorldId, ResolvedWorld>>,
+    reload: Mutex<BTreeMap<WorldName, ResolvedWorld>>,
     /// The values of each world that a remove or a reload took out of the applied set while the
     /// engine keeps it until it disconnects. An entry can stay after the disconnect, so a reader
     /// checks the state of the engine first. Only a holder of the `reload` lock changes it.
-    leaving: std::sync::Mutex<BTreeMap<WorldId, ResolvedWorld>>,
+    leaving: std::sync::Mutex<BTreeMap<WorldName, ResolvedWorld>>,
     /// The scripts that the store serves for each world of the engine from the directory. After
     /// the start, only a holder of the `reload` lock changes it.
-    scripts: std::sync::Mutex<BTreeMap<WorldId, Served>>,
+    scripts: std::sync::Mutex<BTreeMap<WorldName, Served>>,
     /// The texts of the errors of the files under `scripts/` that the last pass of the watcher
     /// reported. Only a holder of the `reload` lock changes it.
     script_file_errors: std::sync::Mutex<BTreeSet<String>>,
     /// The ids of the fake worlds, which no configured world can take.
-    fake_worlds: BTreeSet<WorldId>,
+    fake_worlds: BTreeSet<WorldName>,
     server_check: ServerCheck,
     report: NoticeSink,
     /// The saves of the layouts since the start. Only a holder of the `reload` lock changes it.
@@ -1340,7 +1340,7 @@ impl Store {
         }
         let applied = worlds
             .iter()
-            .map(|world| (world.id.clone(), world.clone()))
+            .map(|world| (world.name.clone(), world.clone()))
             .collect();
         let store = Self {
             root: root.map(Path::to_path_buf),
@@ -1387,7 +1387,7 @@ impl Store {
     ) -> (WorldSetup, Vec<Arc<dyn Hook>>, Vec<Notice>) {
         let load = load_scripts(&world);
         let served = Served::new(world.clone(), load.hooks.clone());
-        self.served().insert(world.id.clone(), served);
+        self.served().insert(world.name.clone(), served);
         let setup = with_hooks(recipe.setup(world), load.hooks.clone(), load.notes);
         (setup, load.hooks, load.notices)
     }
@@ -1396,12 +1396,12 @@ impl Store {
     fn setup_served(&self, recipe: &WorldRecipe, world: ResolvedWorld) -> WorldSetup {
         let hooks = self
             .served()
-            .get(&world.id)
+            .get(&world.name)
             .map_or_else(Vec::new, |served| served.hooks.clone());
         with_hooks(recipe.setup(world), hooks, Vec::new())
     }
 
-    fn served(&self) -> std::sync::MutexGuard<'_, BTreeMap<WorldId, Served>> {
+    fn served(&self) -> std::sync::MutexGuard<'_, BTreeMap<WorldName, Served>> {
         self.scripts.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
@@ -1414,10 +1414,10 @@ impl Store {
     /// one notice for each script that did not load.
     fn swap_scripts(
         &self,
-        applied: &BTreeMap<WorldId, ResolvedWorld>,
+        applied: &BTreeMap<WorldName, ResolvedWorld>,
         load: &WorldLoad,
         portal: &Portal,
-    ) -> (Vec<WorldId>, Vec<Notice>) {
+    ) -> (Vec<WorldName>, Vec<Notice>) {
         let mut served = self.served();
         served.retain(|id, _| applied.contains_key(id));
         let mut swapped = Vec::new();
@@ -1440,7 +1440,7 @@ impl Store {
     /// script that did not load.
     fn swap_scripts_of(&self, world: &ResolvedWorld, portal: &Portal, retry: Retry) -> Vec<Notice> {
         self.served()
-            .get_mut(&world.id)
+            .get_mut(&world.name)
             .and_then(|old| old.swap(world, portal, retry))
             .unwrap_or_default()
     }
@@ -1452,7 +1452,7 @@ impl Store {
     }
 
     /// The world `id` as the engine has it from the directory, if it has it.
-    pub async fn applied_world(&self, id: &WorldId) -> Option<ResolvedWorld> {
+    pub async fn applied_world(&self, id: &WorldName) -> Option<ResolvedWorld> {
         self.reload.lock().await.get(id).cloned()
     }
 
@@ -1499,7 +1499,7 @@ impl Store {
         let notices: Vec<Notice> = load
             .worlds()
             .iter()
-            .filter(|world| applied.contains_key(&world.id))
+            .filter(|world| applied.contains_key(&world.name))
             .flat_map(|world| self.swap_scripts_of(world, portal, Retry::Skip))
             .collect();
         for notice in &notices {
@@ -1508,7 +1508,7 @@ impl Store {
     }
 
     /// Keeps each id of `ids`, the fake worlds of the server, from the configured worlds.
-    pub fn reserve(&mut self, ids: impl IntoIterator<Item = WorldId>) {
+    pub fn reserve(&mut self, ids: impl IntoIterator<Item = WorldName>) {
         self.fake_worlds.extend(ids);
     }
 
@@ -1562,16 +1562,16 @@ impl Store {
                 let done = edit.apply(&portal, &recipe, &store).await;
                 // A later add compares its values with the values of the session.
                 if let (Some(WorldChange::RemovedAfterDisconnect), Some(world)) =
-                    (&done.change, gone.remove(&done.id))
+                    (&done.change, gone.remove(&done.world))
                 {
                     store
                         .leaving
                         .lock()
                         .unwrap_or_else(PoisonError::into_inner)
-                        .insert(done.id.clone(), world);
+                        .insert(done.world.clone(), world);
                 }
                 if let Some(change) = done.change {
-                    reloaded.worlds.push((done.id, change));
+                    reloaded.worlds.push((done.world, change));
                 }
                 reloaded.failures.extend(done.failure);
                 script_notices.extend(done.scripts);
@@ -1595,23 +1595,23 @@ impl Store {
     /// world that leaves. `applied` then holds the new set.
     fn world_edits(
         &self,
-        applied: &mut BTreeMap<WorldId, ResolvedWorld>,
+        applied: &mut BTreeMap<WorldName, ResolvedWorld>,
         load: &WorldLoad,
     ) -> (
         Vec<WorldEdit>,
         Vec<Notice>,
-        BTreeMap<WorldId, ResolvedWorld>,
+        BTreeMap<WorldName, ResolvedWorld>,
     ) {
         let mut edits = Vec::new();
         let mut notices = Vec::new();
-        let gone: Vec<WorldId> = applied
+        let gone: Vec<WorldName> = applied
             .keys()
-            .filter(|id| !load.keeps(id) && !load.worlds().iter().any(|world| world.id == **id))
+            .filter(|id| !load.keeps(id) && !load.worlds().iter().any(|world| world.name == **id))
             .cloned()
             .collect();
         let mut leaving = self.leaving.lock().unwrap_or_else(PoisonError::into_inner);
         for world in load.worlds() {
-            leaving.remove(&world.id);
+            leaving.remove(&world.name);
         }
         drop(leaving);
         let mut removed = BTreeMap::new();
@@ -1622,8 +1622,8 @@ impl Store {
             edits.push(WorldEdit::Remove(id));
         }
         for world in load.worlds() {
-            if self.fake_worlds.contains(&world.id) {
-                let id = &world.id;
+            if self.fake_worlds.contains(&world.name) {
+                let id = &world.name;
                 let path = format!("characters/{}/{}.toml", id.game(), id.character());
                 notices.push(Notice::new(
                     &path,
@@ -1631,7 +1631,7 @@ impl Store {
                 ));
                 continue;
             }
-            let old = applied.insert(world.id.clone(), world.clone());
+            let old = applied.insert(world.name.clone(), world.clone());
             edits.extend(WorldEdit::of(old.as_ref(), world));
         }
         edits.sort_by(|a, b| a.id().cmp(b.id()));
@@ -2180,7 +2180,7 @@ impl Store {
             .transpose()
             .map_err(|error| refused(&error))?;
         let world = world
-            .map(str::parse::<WorldId>)
+            .map(str::parse::<WorldName>)
             .transpose()
             .map_err(|error| refused(&error))?;
         let name = name.to_owned();

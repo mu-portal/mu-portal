@@ -71,7 +71,7 @@ enum LayoutCommand {
         layout: String,
         /// The name of the block
         #[arg(value_name = "BLOCK")]
-        id: String,
+        block: String,
         #[command(flatten)]
         edit: EditArgs,
     },
@@ -81,7 +81,7 @@ enum LayoutCommand {
         layout: String,
         /// The name of the block
         #[arg(value_name = "BLOCK")]
-        id: String,
+        block: String,
         /// The new name of the block
         name: String,
         #[command(flatten)]
@@ -93,7 +93,7 @@ enum LayoutCommand {
         layout: String,
         /// The name of the block
         #[arg(value_name = "BLOCK")]
-        id: String,
+        block: String,
         /// The size
         size: String,
         #[command(flatten)]
@@ -137,7 +137,7 @@ enum LayoutCommand {
         layout: String,
         /// The name of the output
         #[arg(value_name = "BLOCK")]
-        id: String,
+        block: String,
         /// The patterns of the streams to show, such as "chan-*,pages". Empty for the default
         #[arg(long, group = "field")]
         show: Option<String>,
@@ -323,18 +323,20 @@ pub fn run(args: &LayoutArgs) -> ExitCode {
             sentence,
             edit,
         } => change(layout, edit, EditChange::Place(sentence.clone())),
-        LayoutCommand::BlockHide { layout, id, edit } => {
-            change(layout, edit, EditChange::Hide(id.clone()))
-        }
+        LayoutCommand::BlockHide {
+            layout,
+            block: id,
+            edit,
+        } => change(layout, edit, EditChange::Hide(id.clone())),
         LayoutCommand::BlockRename {
             layout,
-            id,
+            block: id,
             name,
             edit,
         } => change(layout, edit, rename_change(id, name)),
         LayoutCommand::BlockSize {
             layout,
-            id,
+            block: id,
             size,
             edit,
         } => change(layout, edit, size_change(id, size)),
@@ -371,7 +373,7 @@ pub fn run(args: &LayoutArgs) -> ExitCode {
         }
         LayoutCommand::OutputSet {
             layout,
-            id,
+            block: id,
             show,
             omit,
             worlds,

@@ -862,9 +862,9 @@ fn mu_table(
     )?;
 
     let world_table = lua.create_table()?;
-    world_table.set("id", world.id.as_str())?;
-    world_table.set("game", world.id.game())?;
-    world_table.set("character", world.id.character())?;
+    world_table.set("id", world.name.as_str())?;
+    world_table.set("game", world.name.game())?;
+    world_table.set("character", world.name.character())?;
     world_table.set("types", world.types.as_slice())?;
     world_table.set("login", world.login.as_ref().map(crate::world::Login::name))?;
     mu.set("world", world_table)?;

@@ -5,7 +5,7 @@
 use std::collections::{HashMap, HashSet};
 
 use mu_client::{Answered, InstanceId, Send, SendAnswer, SendId, Sends};
-use mu_config::{ReplyForm, WorldId};
+use mu_config::{ReplyForm, WorldName};
 use mu_proto::{EventKind, Source, World as ProtoWorld, WorldState};
 
 use crate::edge::{TextStyle, WorldStatus};
@@ -253,10 +253,10 @@ enum JournalLines {
     Possible,
 }
 
-/// The order of the worlds: the order of [`WorldId`], by the game part and then by the
+/// The order of the worlds: the order of [`WorldName`], by the game part and then by the
 /// character part. A text that is no world id comes first, in the order of its text.
-fn order(id: &str) -> (Option<WorldId>, &str) {
-    match id.parse::<WorldId>() {
+fn order(id: &str) -> (Option<WorldName>, &str) {
+    match id.parse::<WorldName>() {
         Ok(world) => (Some(world), ""),
         Err(_) => (None, id),
     }

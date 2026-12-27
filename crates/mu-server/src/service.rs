@@ -12,7 +12,7 @@ use futures::StreamExt as _;
 use mu_config::matching::Query;
 use mu_core::{
     Found, ImagesMode, Journal, LineKinds, NameFinder, NameSettings, Portal, PortalError,
-    SearchRequest, SearchStart, Seq, StreamError, Subscription, WorldId,
+    SearchRequest, SearchStart, Seq, StreamError, Subscription, WorldName,
 };
 use mu_identity::endpoint::Sockets;
 use mu_proto as proto;
@@ -184,7 +184,7 @@ impl PortalApi {
     }
 
     /// The worlds that are not disconnected.
-    fn up(&self) -> std::collections::BTreeSet<WorldId> {
+    fn up(&self) -> std::collections::BTreeSet<WorldName> {
         let worlds: Vec<_> = self
             .portal
             .worlds()
@@ -257,7 +257,7 @@ pub fn event_stream(
     journal: Arc<dyn Journal>,
     instance_id: &str,
     stopping: watch::Receiver<bool>,
-    names: impl Fn(&WorldId) -> Option<Arc<NameSettings>> + Send + 'static,
+    names: impl Fn(&WorldName) -> Option<Arc<NameSettings>> + Send + 'static,
     image_urls: impl Fn(&mu_core::Event) -> Vec<String> + Send + 'static,
 ) -> ServiceStream<proto::SubscribeResponse> {
     let mut finder = NameFinder::default();
@@ -595,7 +595,7 @@ pub fn reloaded(reloaded: &Reloaded) -> proto::ReloadConfigResponse {
     }
 }
 
-fn world_change(world: &WorldId, change: WorldChange) -> proto::WorldChange {
+fn world_change(world: &WorldName, change: WorldChange) -> proto::WorldChange {
     let kind = match change {
         WorldChange::Added => proto::WorldChangeKind::WORLD_CHANGE_KIND_ADDED,
         WorldChange::Changed(_) => proto::WorldChangeKind::WORLD_CHANGE_KIND_CHANGED,
@@ -777,7 +777,7 @@ fn secret_name(name: &str) -> Result<(), ConnectError> {
 
 /// The id that a reference names before the add stores its password. The store gives the
 /// reference that the character file gets.
-fn pending(id: &WorldId) -> SecretRef {
+fn pending(id: &WorldName) -> SecretRef {
     SecretRef::Keychain {
         service: secrets::WORLD_SERVICE.to_owned(),
         account: id.to_string(),
@@ -794,7 +794,7 @@ fn pending(id: &WorldId) -> SecretRef {
 /// reference, or a password that the server does not store.
 pub fn add_request(request: proto::AddWorldRequest) -> Result<AddWorld, ConnectError> {
     let refused = |text: String| ConnectError::invalid_argument(text);
-    let id: WorldId = request
+    let id: WorldName = request
         .world
         .parse()
         .map_err(|error| refused(format!("{}: {error}", shown(&request.world))))?;
@@ -951,20 +951,20 @@ fn change_of(change: Option<EditChange>) -> Result<Change, ConnectError> {
 /// Records the world `text` in the current span. A text that is no world id, such as the name of a
 /// game, records nothing.
 fn mark_world(text: &str) {
-    if let Ok(world) = text.parse::<WorldId>() {
+    if let Ok(world) = text.parse::<WorldName>() {
         Span::current().record("mu.world", tracing::field::display(&world));
     }
 }
 
 /// The world of a request, recorded in the current span.
-fn named_world(text: &str) -> Result<WorldId, ConnectError> {
+fn named_world(text: &str) -> Result<WorldName, ConnectError> {
     let world = world(text)?;
     Span::current().record("mu.world", tracing::field::display(&world));
     Ok(world)
 }
 
 /// The world of a request. A text that is not an id names no world, so it is `not_found` too.
-fn world(text: &str) -> Result<WorldId, ConnectError> {
+fn world(text: &str) -> Result<WorldName, ConnectError> {
     text.parse()
         .map_err(|_| ConnectError::not_found(format!("unknown world {text:?}")))
 }
@@ -1703,7 +1703,7 @@ impl proto::WorldService for PortalApi {
         request: ServiceRequest<'_, proto::RemoveWorldRequest>,
     ) -> ServiceResult<proto::RemoveWorldResponse> {
         traced(&ctx, async {
-            let world: WorldId = request.world.parse().map_err(|error| {
+            let world: WorldName = request.world.parse().map_err(|error| {
                 ConnectError::invalid_argument(format!("{}: {error}", shown(request.world)))
             })?;
             Span::current().record("mu.world", tracing::field::display(&world));
@@ -1732,7 +1732,7 @@ impl proto::WorldService for PortalApi {
     ) -> ServiceResult<proto::RenameWorldResponse> {
         traced(&ctx, async {
             let id = |text: &str| {
-                text.parse::<WorldId>().map_err(|error| {
+                text.parse::<WorldName>().map_err(|error| {
                     ConnectError::invalid_argument(format!("{}: {error}", shown(text)))
                 })
             };
@@ -1784,7 +1784,7 @@ impl proto::SecretService for PortalApi {
                 Some(text) => {
                     let (world, login) = self.login_of(text).await?;
                     let reference = login.secret();
-                    match self.secrets.owns(reference, &world.id).await {
+                    match self.secrets.owns(reference, &world.name).await {
                         Ok(true) => (Some(store_name_of(reference).to_owned()), None),
                         Ok(false) => (
                             None,
@@ -1817,7 +1817,7 @@ impl proto::SecretService for PortalApi {
             let request = request.to_owned_message();
             let (world, login) = self.login_of(&request.world).await?;
             let item = ItemInfo {
-                world: world.id.clone(),
+                world: world.name.clone(),
                 kind: world.types.first().cloned().unwrap_or_default(),
                 login: login.name().to_owned(),
                 host: world.host.clone(),
@@ -2273,7 +2273,7 @@ mod tests {
 
         fn read_world(
             &self,
-            _: &WorldId,
+            _: &WorldName,
             _: Seq,
             _: usize,
         ) -> Result<Vec<mu_core::Event>, mu_core::JournalError> {
@@ -2287,7 +2287,11 @@ mod tests {
             Err(disk_full())
         }
 
-        fn rename_world(&self, old: &WorldId, new: &WorldId) -> Result<(), mu_core::JournalError> {
+        fn rename_world(
+            &self,
+            old: &WorldName,
+            new: &WorldName,
+        ) -> Result<(), mu_core::JournalError> {
             self.0.rename_world(old, new)
         }
 

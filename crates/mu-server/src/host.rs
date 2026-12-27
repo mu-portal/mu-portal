@@ -12,7 +12,7 @@ use mu_core::tls::{Roots, TlsTransport, platform_verifier};
 use mu_core::world::{ConfigError, DirSnapshot, Script};
 use mu_core::{
     Handler, Journal, Quote, ResolvedWorld, Secret, SecretSource, SecretStore, TcpTransport,
-    TelnetFramer, TelnetSettings, Transport, WorldId, WorldSetup,
+    TelnetFramer, TelnetSettings, Transport, WorldName, WorldSetup,
 };
 use mu_identity::endpoint::Sockets;
 use thiserror::Error;
@@ -128,7 +128,7 @@ pub struct HostBuilder {
     server_check: ServerCheck,
     notices: NoticeSink,
     shown_dir: Option<String>,
-    fake_ids: Vec<WorldId>,
+    fake_names: Vec<WorldName>,
     script_watch: bool,
     wait_for_restore: bool,
     picture_file: Option<PathBuf>,
@@ -150,7 +150,7 @@ impl HostBuilder {
             server_check: Box::new(|_| Ok(())),
             notices: Box::new(|notice| tracing::warn!("{notice}")),
             shown_dir: None,
-            fake_ids: Vec::new(),
+            fake_names: Vec::new(),
             script_watch: false,
             wait_for_restore: false,
             picture_file: None,
@@ -209,8 +209,8 @@ impl HostBuilder {
     /// a configured world has one of these ids. After the start, a reload ignores a world file
     /// with one of them, and the store refuses a write to one. `add_world` refuses any other id.
     #[must_use]
-    pub fn fake_ids(mut self, ids: impl IntoIterator<Item = WorldId>) -> Self {
-        self.fake_ids.extend(ids);
+    pub fn fake_names(mut self, ids: impl IntoIterator<Item = WorldName>) -> Self {
+        self.fake_names.extend(ids);
         self
     }
 
@@ -284,14 +284,14 @@ impl HostBuilder {
             self.steps,
         )?;
         if let Some(id) = self
-            .fake_ids
+            .fake_names
             .iter()
-            .find(|id| worlds.iter().any(|world| world.id == **id))
+            .find(|id| worlds.iter().any(|world| world.name == **id))
         {
             return Err(HostError::FakeIsConfigured(id.clone()));
         }
-        let declared: BTreeSet<WorldId> = self.fake_ids.iter().cloned().collect();
-        store.reserve(self.fake_ids);
+        let declared: BTreeSet<WorldName> = self.fake_names.iter().cloned().collect();
+        store.reserve(self.fake_names);
         let secrets = self
             .secrets
             .unwrap_or_else(|| Arc::new(SecretRouter::env_only()));
@@ -326,13 +326,13 @@ pub enum HostError {
     Config(#[from] ConfigError),
     /// A fake world whose id is also a configured world.
     #[error("{0}: the name is both a fake world and a configured world")]
-    FakeIsConfigured(WorldId),
-    /// A fake world whose id the builder did not get through [`HostBuilder::fake_ids`].
+    FakeIsConfigured(WorldName),
+    /// A fake world whose id the builder did not get through [`HostBuilder::fake_names`].
     #[error("{0}: the fake world was not given to the builder as the name of a fake world")]
-    UndeclaredFake(WorldId),
+    UndeclaredFake(WorldName),
     /// A second fake world with the same id.
     #[error("{0}: the host already has a fake world with this name")]
-    FakeAddedTwice(WorldId),
+    FakeAddedTwice(WorldName),
 }
 
 /// A fake world that waits for [`Host::serve`].
@@ -347,7 +347,7 @@ pub struct Host {
     store: Store,
     configured: Vec<ResolvedWorld>,
     /// The ids that the builder got as fake ids.
-    declared: BTreeSet<WorldId>,
+    declared: BTreeSet<WorldName>,
     fakes: Vec<Fake>,
     global_rules: Rules,
     global_scripts: Vec<Script>,
@@ -357,7 +357,7 @@ pub struct Host {
     journal: Option<Arc<dyn Journal>>,
     handlers: Vec<Arc<dyn Handler>>,
     shown_dir: Option<String>,
-    record: BTreeMap<WorldId, bool>,
+    record: BTreeMap<WorldName, bool>,
     script_watch: bool,
     wait_for_restore: bool,
     picture_file: Option<PathBuf>,
@@ -392,12 +392,12 @@ impl Host {
 
     /// The record of a restart: for each world in it, whether it connects at this start. A
     /// world that it does not name follows its own autoconnect.
-    pub fn autoconnect(&mut self, record: BTreeMap<WorldId, bool>) {
+    pub fn autoconnect(&mut self, record: BTreeMap<WorldName, bool>) {
         self.record = record;
     }
 
     /// Adds a fake world, which connects through `transport` with `password`. Its id must be
-    /// one that the builder got through [`HostBuilder::fake_ids`], so that `open` checked it
+    /// one that the builder got through [`HostBuilder::fake_names`], so that `open` checked it
     /// against the configured worlds and the store protects it.
     ///
     /// # Errors
@@ -410,11 +410,11 @@ impl Host {
         password: Option<Secret>,
         transport: Arc<dyn Transport>,
     ) -> Result<(), HostError> {
-        if !self.declared.contains(&world.id) {
-            return Err(HostError::UndeclaredFake(world.id));
+        if !self.declared.contains(&world.name) {
+            return Err(HostError::UndeclaredFake(world.name));
         }
-        if self.fakes.iter().any(|fake| fake.world.id == world.id) {
-            return Err(HostError::FakeAddedTwice(world.id));
+        if self.fakes.iter().any(|fake| fake.world.name == world.name) {
+            return Err(HostError::FakeAddedTwice(world.name));
         }
         self.fakes.push(Fake {
             world,
@@ -440,7 +440,7 @@ impl Host {
     ) -> Result<Ending, ServeError> {
         let record = self.record;
         let as_before = |world: &mut ResolvedWorld| {
-            if let Some(up) = record.get(&world.id) {
+            if let Some(up) = record.get(&world.name) {
                 world.autoconnect = *up;
             }
         };

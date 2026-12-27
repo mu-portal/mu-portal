@@ -19,7 +19,7 @@ use linkify::{LinkFinder, LinkKind};
 use moka::future::Cache;
 use moka::policy::EvictionPolicy;
 use mu_core::tls::{self, Roots};
-use mu_core::{Event, EventKind, Source, TokioClock, WorldId};
+use mu_core::{Event, EventKind, Source, TokioClock, WorldName};
 use reqwest::dns::{Name, Resolve, Resolving};
 use reqwest::redirect::Policy;
 use reqwest_ssrf_guard::{Acl, AclError};
@@ -470,13 +470,13 @@ fn is_lost_connection(error: &io::Error) -> bool {
 /// The span and the metric of one fetch. They hold no URL and no host. A fetch whose caller goes
 /// away counts as `failed`.
 struct Record<'world> {
-    world: &'world WorldId,
+    world: &'world WorldName,
     span: Span,
     result: &'static str,
 }
 
 impl<'world> Record<'world> {
-    fn start(world: &'world WorldId) -> Self {
+    fn start(world: &'world WorldName) -> Self {
         let span = tracing::info_span!(
             "image.fetch",
             mu.world = %world,
@@ -575,8 +575,8 @@ impl Kept {
 }
 
 type WorldLimiter = RateLimiter<
-    WorldId,
-    HashMapStateStore<WorldId>,
+    WorldName,
+    HashMapStateStore<WorldName>,
     TokioClock,
     governor::middleware::NoOpMiddleware<std::time::Instant>,
 >;
@@ -646,13 +646,13 @@ impl Images {
     /// # Errors
     ///
     /// The [`Failure`] of the fetch, or the one that the server keeps from an earlier fetch.
-    pub(crate) async fn get(&self, world: &WorldId, url: &str) -> Result<Arc<Picture>, Failure> {
+    pub(crate) async fn get(&self, world: &WorldName, url: &str) -> Result<Arc<Picture>, Failure> {
         self.get_at(world, url, time_ms(SystemTime::now())).await
     }
 
     async fn get_at(
         &self,
-        world: &WorldId,
+        world: &WorldName,
         url: &str,
         now_ms: i64,
     ) -> Result<Arc<Picture>, Failure> {
@@ -679,7 +679,7 @@ impl Images {
     }
 
     /// What the memory keeps for `url`: the picture of the file, or else the result of a fetch.
-    async fn load(&self, world: &WorldId, url: &str, now_ms: i64) -> Kept {
+    async fn load(&self, world: &WorldName, url: &str, now_ms: i64) -> Kept {
         let key = url.to_owned();
         let stored = self.in_file(move |file| file.get(&key, now_ms)).await;
         if let Some(stored) = stored.flatten() {
@@ -718,7 +718,7 @@ impl Images {
     /// Fetches the picture at `url` for `world`, if there is a place for one more fetch and the
     /// world did not reach its limit. The place comes first, so a fetch that gets none takes
     /// nothing from the limit.
-    async fn fetch_for(&self, world: &WorldId, url: &str) -> Result<Picture, Failure> {
+    async fn fetch_for(&self, world: &WorldName, url: &str) -> Result<Picture, Failure> {
         let Ok(Ok(_place)) = timeout(PLACE_TIME, self.places.acquire()).await else {
             return Err(Failure::Busy);
         };

@@ -1,7 +1,7 @@
 //! [`view`]: draws the model. The solver of `mu-config` gives the rectangle of each pane of the
 //! layout, and one function draws each kind of block.
 
-use mu_config::WorldId;
+use mu_config::WorldName;
 use mu_config::layout::{Area, BLOCKS, BlockKind, Border, Dir, Placed, Solved};
 use mu_config::theme::Part;
 use ratatui::Frame;
@@ -1293,7 +1293,7 @@ fn world_tab_row(model: &Model) -> Line<'static> {
 fn tab_spans(model: &Model, place: usize, world: &WorldInfo) -> Vec<Span<'static>> {
     let mark = if world.unseen { "*" } else { "" };
     // An id that is no world id has no game and no character, so it shows as it is.
-    let label = world.id.parse::<WorldId>().map_or_else(
+    let label = world.id.parse::<WorldName>().map_or_else(
         |_| clean(&world.id),
         |id| clean(&model.seen.configuration.label.render(&id, place)),
     );

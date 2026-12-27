@@ -7,7 +7,6 @@ pub mod connection;
 pub mod error;
 pub mod event;
 pub mod framer;
-pub mod id;
 pub mod import;
 pub mod journal;
 pub mod lock;
@@ -24,6 +23,7 @@ pub mod tls;
 pub mod transport;
 mod who;
 pub mod world;
+pub mod world_name;
 
 /// The target of the metric events of the engine and the API, which the layer of the metrics
 /// reads.
@@ -35,7 +35,6 @@ pub use event::{Event, EventKind, NewEvent, Seq, Source};
 pub use framer::{
     Charset, Framer, Inbound, LineFramer, NewFramer, TelnetFramer, TelnetSettings, Tune,
 };
-pub use id::{BadWorldId, WorldId};
 pub use journal::{
     BadJournal, Chain, FileJournal, Head, Journal, JournalError, LineKinds, MemoryJournal, Opened,
     Page, Restore, RestoreError, Restored, SearchPage, SearchRequest, SearchStart, StoredEvent,
@@ -61,3 +60,4 @@ pub use world::{
     Login, MatchKib, Names, QuitPattern, Quote, Reconnect, ReconnectMode, ResolvedWorld,
     TlsSettings, WhoFields, WhoList,
 };
+pub use world_name::{BadWorldName, WorldName};

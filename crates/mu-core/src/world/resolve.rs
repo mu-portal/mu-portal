@@ -5,10 +5,10 @@ use std::cmp::Reverse;
 use std::collections::BTreeMap;
 
 use crate::framer::Charset;
-use crate::id::WorldId;
 use crate::rules::Rules;
 use crate::secret::SecretRef;
 use crate::tls::FingerprintError;
+use crate::world_name::WorldName;
 
 use super::builtin::built_in_layers;
 use super::check::{SERVER_SECRET, check_first_wait, check_layer};
@@ -151,7 +151,7 @@ fn resolve_layers(
             worlds.push(world(id.clone(), &chain)?);
         }
     }
-    worlds.sort_by(|a, b| a.id.cmp(&b.id));
+    worlds.sort_by(|a, b| a.name.cmp(&b.name));
     let global: Vec<&Layer> = index.global.into_iter().collect();
     let quote = match index
         .global
@@ -238,7 +238,7 @@ impl<'a> Index<'a> {
     }
 
     /// The layers of the world `id`, from the most general to the character.
-    fn chain(&self, id: &WorldId, character: &'a Layer) -> Result<Vec<&'a Layer>, ConfigError> {
+    fn chain(&self, id: &WorldName, character: &'a Layer) -> Result<Vec<&'a Layer>, ConfigError> {
         let game = self.games.get(id.game()).ok_or_else(|| {
             ConfigError::new(
                 &character.origin,
@@ -258,7 +258,7 @@ impl<'a> Index<'a> {
 /// never goes with a plain TCP connection that sends the password in clear text. The source
 /// of `tls.enabled` is then the source of the pin, and the server logs a warning.
 fn tls(
-    id: &WorldId,
+    id: &WorldName,
     fields: TlsFields,
     sources: &mut BTreeMap<String, LayerOrigin>,
 ) -> Result<TlsSettings, ConfigError> {
@@ -349,7 +349,7 @@ fn defaults() -> LayerFields {
 }
 
 /// Merges `chain` into the world `id`.
-fn world(id: WorldId, chain: &[&Layer]) -> Result<ResolvedWorld, ConfigError> {
+fn world(id: WorldName, chain: &[&Layer]) -> Result<ResolvedWorld, ConfigError> {
     let defaults = defaults();
     let mut origins = vec![LayerOrigin::Default];
     let mut layers = vec![&defaults];
@@ -564,7 +564,7 @@ fn is_built_in(layer: &Layer) -> bool {
 }
 
 /// The quit pattern of the world `id`. An empty text turns the pattern of an earlier layer off.
-fn quit_pattern(id: &WorldId, text: Option<&str>) -> Result<Option<QuitPattern>, ConfigError> {
+fn quit_pattern(id: &WorldName, text: Option<&str>) -> Result<Option<QuitPattern>, ConfigError> {
     text.filter(|text| !text.is_empty())
         .map(QuitPattern::new)
         .transpose()
@@ -573,7 +573,7 @@ fn quit_pattern(id: &WorldId, text: Option<&str>) -> Result<Option<QuitPattern>,
 
 /// Checks the merged fields of the world `id`, and builds the world.
 fn finish(
-    id: WorldId,
+    id: WorldName,
     merged: LayerFields,
     sources: BTreeMap<String, LayerOrigin>,
     rules: Vec<Entry>,
@@ -652,7 +652,7 @@ fn finish(
     }
     let rules = Rules::new(rules)?;
     Ok(ResolvedWorld {
-        id,
+        name: id,
         host,
         port,
         tls,
@@ -681,7 +681,7 @@ fn finish(
 }
 
 /// The keepalive of the world `id` from its merged table. The mode `off` has no keepalive.
-fn keepalive(id: &WorldId, fields: &KeepaliveFields) -> Result<Option<Keepalive>, ConfigError> {
+fn keepalive(id: &WorldName, fields: &KeepaliveFields) -> Result<Option<Keepalive>, ConfigError> {
     if fields.mode == Some(KeepaliveMode::Off) {
         return Ok(None);
     }
@@ -694,7 +694,7 @@ fn keepalive(id: &WorldId, fields: &KeepaliveFields) -> Result<Option<Keepalive>
 }
 
 /// The anti-idle line of the world `id` from its merged table. The mode `idle` needs a command.
-fn anti_idle(id: &WorldId, fields: AntiIdleFields) -> Result<AntiIdle, ConfigError> {
+fn anti_idle(id: &WorldName, fields: AntiIdleFields) -> Result<AntiIdle, ConfigError> {
     let defaults = WorldDefaults::default();
     AntiIdle::new(
         fields.mode.unwrap_or(defaults.anti_idle_mode),
@@ -705,7 +705,7 @@ fn anti_idle(id: &WorldId, fields: AntiIdleFields) -> Result<AntiIdle, ConfigErr
 }
 
 /// The reconnect of the world `id` from its merged table.
-fn reconnect(id: &WorldId, fields: &ReconnectFields) -> Result<Reconnect, ConfigError> {
+fn reconnect(id: &WorldName, fields: &ReconnectFields) -> Result<Reconnect, ConfigError> {
     let defaults = WorldDefaults::default().reconnect;
     let initial = fields.initial.unwrap_or(defaults.initial());
     let max = fields.max.unwrap_or(defaults.max());

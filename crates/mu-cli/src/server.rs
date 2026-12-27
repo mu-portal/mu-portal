@@ -12,7 +12,7 @@ use std::time::{Duration, Instant};
 use clap::CommandFactory as _;
 use clap::{Args, ValueEnum};
 use mu_core::world::{DirSnapshot, built_in_names};
-use mu_core::{LineBreak, Reconnect, ResolvedWorld, SecretRef, WorldId, load_password};
+use mu_core::{LineBreak, Reconnect, ResolvedWorld, SecretRef, WorldName, load_password};
 use mu_fake_server::FakeTransport;
 use mu_identity::endpoint::Sockets;
 use mu_identity::relays::Relays;
@@ -87,7 +87,7 @@ pub enum ScriptWatch {
 /// One `--fake-world` value.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct FakeWorld {
-    id: WorldId,
+    name: WorldName,
     secret: SecretRef,
 }
 
@@ -101,7 +101,7 @@ pub fn parse_fake_world(value: &str) -> Result<FakeWorld, String> {
         .split_once('=')
         .ok_or_else(|| format!("{value:?} has no `=`: write <world>=env:<NAME>"))?;
     Ok(FakeWorld {
-        id: id.parse().map_err(|error| format!("{error}"))?,
+        name: id.parse().map_err(|error| format!("{error}"))?,
         secret: secret.parse().map_err(|error| format!("{error}"))?,
     })
 }
@@ -411,7 +411,7 @@ fn load_worlds(
         .server_check(check)
         .migration_steps(STEPS)
         .notices(Box::new(|notice| crate::warn("server", notice)))
-        .fake_ids(args.fake_worlds.iter().map(|fake| fake.id.clone()))
+        .fake_names(args.fake_worlds.iter().map(|fake| fake.name.clone()))
         .script_watch(args.script_watch == ScriptWatch::On)
         .picture_file(default_pictures(
             std::env::var_os("XDG_CACHE_HOME"),
@@ -473,8 +473,8 @@ fn load_worlds(
     for fake in &args.fake_worlds {
         let password = reads
             .block_on(load_password(host.secrets().as_ref(), &fake.secret))
-            .map_err(|error| format!("{}: {error}", fake.id))?;
-        let transport = FakeTransport::with_secret(fake.id.character(), &password);
+            .map_err(|error| format!("{}: {error}", fake.name))?;
+        let transport = FakeTransport::with_secret(fake.name.character(), &password);
         let world = ResolvedWorld {
             autoconnect: true,
             reconnect: Reconnect::Off,
@@ -483,7 +483,7 @@ fn load_worlds(
             quote: host.global_quote().clone(),
             rules: host.global_rules().clone(),
             scripts: host.global_scripts().to_vec(),
-            ..ResolvedWorld::with_default_login(fake.id.clone(), fake.secret.clone())
+            ..ResolvedWorld::with_default_login(fake.name.clone(), fake.secret.clone())
         };
         host.add_world(world, Some(password), Arc::new(transport))
             .map_err(|error| error.to_string())?;
@@ -508,7 +508,7 @@ fn beside(journal: &Path, suffix: &str) -> PathBuf {
 
 /// The record in `value`, the variable of a restart. A value that does not parse is ignored
 /// with a warning.
-fn restart_record(value: Option<OsString>) -> BTreeMap<WorldId, bool> {
+fn restart_record(value: Option<OsString>) -> BTreeMap<WorldName, bool> {
     let Some(value) = value else {
         return BTreeMap::new();
     };

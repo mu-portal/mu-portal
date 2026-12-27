@@ -548,7 +548,7 @@ impl Model {
 
     /// The ids of the worlds that are not gone, in their order.
     #[must_use]
-    pub fn world_ids(&self) -> Vec<&str> {
+    pub fn world_names(&self) -> Vec<&str> {
         self.seen
             .worlds
             .iter()

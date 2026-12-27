@@ -159,7 +159,7 @@ fn preview(worlds: &[PlannedWorld]) -> String {
         let _ = writeln!(
             text,
             "{}: {}{}, {}, {}",
-            world.id,
+            world.name,
             host_port(&world.host, world.port),
             if world.tls { ", tls" } else { "" },
             world.charset,
@@ -203,7 +203,7 @@ fn import(
         .map(|(game, _)| game)
         .collect();
     let (skipped, added) = split(worlds, &store, |world| {
-        listed.contains(world.id.as_str()) || there(&character_path(&world.id))
+        listed.contains(world.name.as_str()) || there(&character_path(&world.name))
     });
     let added = added?;
     report(notes, left, &skipped);
@@ -213,19 +213,19 @@ fn import(
     });
     let printed = crate::print_filtered("world", &lines);
     let new_game = |world: &PlannedWorld| {
-        !listed_games.contains(world.id.game()) && !there(&game_path(&world.id))
+        !listed_games.contains(world.name.game()) && !there(&game_path(&world.name))
     };
     let new: BTreeSet<String> = added
         .iter()
         .filter(|world| new_game(world))
-        .map(|world| world.id.game().to_owned())
+        .map(|world| world.name.game().to_owned())
         .collect();
     let pins = pins(&added, &new)?;
     let mut failed = false;
     for world in added {
-        let id = world.id.to_string();
-        let new = new.contains(world.id.game());
-        let pin = pins.get(world.id.game()).copied();
+        let id = world.name.to_string();
+        let new = new.contains(world.name.game());
+        let pin = pins.get(world.name.game()).copied();
         let request = request(world, new.then_some(args.kind.as_str()), pin);
         let added = server.store_call(async |client| match client.add_world(request).await {
             Err(ClientError::Refused {
@@ -262,7 +262,7 @@ fn split(
     exists: impl Fn(&PlannedWorld) -> bool,
 ) -> (BTreeSet<String>, Result<Vec<PlannedWorld>, String>) {
     let (skipped, added): (Vec<_>, Vec<_>) = worlds.into_iter().partition(|world| exists(world));
-    let skipped = skipped.iter().map(|world| world.id.to_string()).collect();
+    let skipped = skipped.iter().map(|world| world.name.to_string()).collect();
     let refusal = cannot_store(store).filter(|_| added.iter().any(|world| world.login.is_some()));
     let added = match refusal {
         Some(reason) => Err(format!("{reason}; nothing is imported")),
@@ -278,8 +278,8 @@ fn pins(
 ) -> Result<BTreeMap<String, Fingerprint>, String> {
     let games: BTreeMap<&str, (&str, u16)> = added
         .iter()
-        .filter(|world| world.tls && new.contains(world.id.game()))
-        .map(|world| (world.id.game(), (world.host.as_str(), world.port)))
+        .filter(|world| world.tls && new.contains(world.name.game()))
+        .map(|world| (world.name.game(), (world.host.as_str(), world.port)))
         .collect();
     let mut pins = BTreeMap::new();
     if games.is_empty() {
@@ -351,7 +351,7 @@ fn request(
     pin: Option<Fingerprint>,
 ) -> proto::AddWorldRequest {
     proto::AddWorldRequest {
-        world: world.id.to_string(),
+        world: world.name.to_string(),
         host: Some(world.host),
         port: Some(u32::from(world.port)),
         tls: Some(world.tls),

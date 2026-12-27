@@ -3,7 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 
-use crate::id::{PART_RULE, WorldId, is_part};
+use crate::world_name::{PART_RULE, WorldName, is_part};
 
 use super::ResolvedWorld;
 use super::builtin::BUILT_IN_TYPES;
@@ -193,7 +193,7 @@ fn key_of(path: &str) -> Result<LayerKey, ConfigError> {
         [directory, file] if *directory == "games" => Ok(LayerKey::Game(stem(file)?)),
         [directory, game, file] if *directory == CHARACTERS_DIR => {
             let character = stem(file)?;
-            let id: WorldId = format!("{game}/{character}")
+            let id: WorldName = format!("{game}/{character}")
                 .parse()
                 .map_err(|_| ConfigError::new(path, format!("the game {PART_RULE}")))?;
             Ok(LayerKey::Character(id))
@@ -403,7 +403,7 @@ impl<'a> WorldLoad<'a> {
         if bad_global {
             worlds.clear();
         }
-        worlds.sort_by(|a, b| a.id.cmp(&b.id));
+        worlds.sort_by(|a, b| a.name.cmp(&b.name));
         Self {
             snapshot,
             worlds,
@@ -428,10 +428,10 @@ impl<'a> WorldLoad<'a> {
     /// hold it and the directory does not show that it is gone: `global.toml` is bad, its
     /// character file is there, or a directory above that file cannot be read.
     #[must_use]
-    pub fn keeps(&self, id: &WorldId) -> bool {
+    pub fn keeps(&self, id: &WorldName) -> bool {
         if self
             .worlds
-            .binary_search_by(|world| world.id.cmp(id))
+            .binary_search_by(|world| world.name.cmp(id))
             .is_ok()
         {
             return false;

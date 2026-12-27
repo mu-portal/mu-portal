@@ -20,7 +20,7 @@ use mu_core::world::{
 };
 use mu_core::{
     AntiIdleMode, Event, EventKind, Framer as _, Inbound, LuaHost, MemoryJournal, NameFinder,
-    Portal, Quote, Seq, Source, Subscription, TelnetFramer, TelnetSettings, WorldId,
+    Portal, Quote, Seq, Source, Subscription, TelnetFramer, TelnetSettings, WorldName,
 };
 use mu_server::{Secrets, WorldRecipe};
 use testcontainers::bollard::models::PortBinding;
@@ -277,7 +277,7 @@ async fn play(game: &Game) {
         .unwrap_or_else(|error| panic!("{}: the world does not resolve: {error}", game.family));
     assert_eq!(worlds.len(), 1, "{}: one world", game.family);
     let world = worlds.remove(0);
-    let id = world.id.clone();
+    let id = world.name.clone();
     let quote = world.quote.clone();
     let line_break = world.line_break.clone();
     let anti_idle = world
@@ -362,7 +362,7 @@ async fn play(game: &Game) {
 }
 
 /// Sends `text` to the world and gives the number of its input event.
-async fn send(portal: &Portal, family: &str, id: &WorldId, text: &str) -> Seq {
+async fn send(portal: &Portal, family: &str, id: &WorldName, text: &str) -> Seq {
     portal
         .send(id, text)
         .await
@@ -372,7 +372,7 @@ async fn send(portal: &Portal, family: &str, id: &WorldId, text: &str) -> Seq {
 
 /// Sends the commands of `game` and waits for the answer to each one. Then it sends the refused
 /// line of `game` and the command after it, and checks that only the refusal answers that line.
-async fn commands(portal: &Portal, watch: &mut Watch, game: &Game, id: &WorldId) {
+async fn commands(portal: &Portal, watch: &mut Watch, game: &Game, id: &WorldName) {
     let answers = |command: &Command| {
         let (shows, line) = (command.shows, command.line);
         move |event: &Event| {
@@ -456,7 +456,7 @@ async fn quote_groups(
     portal: &Portal,
     watch: &mut Watch,
     game: &Game,
-    id: &WorldId,
+    id: &WorldName,
     quote: &Quote,
     line_break: &str,
 ) {
@@ -509,7 +509,7 @@ async fn quote_groups(
 
 /// Sends the pages of `game`, and waits for a line from the game with the mark of each one whose
 /// sender is the account, by the patterns of the world.
-async fn pages(portal: &Portal, watch: &mut Watch, game: &Game, id: &WorldId) {
+async fn pages(portal: &Portal, watch: &mut Watch, game: &Game, id: &WorldName) {
     let settings = portal.names(id).expect("the portal holds the world");
     let from_the_account = |event: &Event| {
         let found =
@@ -558,7 +558,7 @@ async fn no_answer_to_anti_idle(
     portal: &Portal,
     watch: &mut Watch,
     game: &Game,
-    id: &WorldId,
+    id: &WorldName,
     command: &str,
 ) {
     let after = watch.seen.last().map_or(Seq(0), |event| event.seq);
@@ -601,7 +601,7 @@ async fn no_answer_to_anti_idle(
 }
 
 /// Sends `text` to the world, which the scripts of the world refuse, so it has no input event.
-async fn send_refused(portal: &Portal, family: &str, id: &WorldId, text: &str) {
+async fn send_refused(portal: &Portal, family: &str, id: &WorldName, text: &str) {
     let sent = portal
         .send(id, text)
         .await
@@ -823,13 +823,13 @@ fn visible(text: &str) -> String {
 /// The events of one world, read in order, with each event that a wait read.
 struct Watch {
     family: &'static str,
-    world: WorldId,
+    world: WorldName,
     subscription: Subscription,
     seen: Vec<Event>,
 }
 
 impl Watch {
-    fn new(portal: &Portal, family: &'static str, world: WorldId) -> Self {
+    fn new(portal: &Portal, family: &'static str, world: WorldName) -> Self {
         let subscription = portal
             .subscribe(Seq(1))
             .unwrap_or_else(|error| panic!("{family}: no subscription: {error}"));

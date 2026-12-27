@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use mu_config::DeviceName;
 use mu_config::stream::StreamName;
-use mu_core::{Ulid, WorldId};
+use mu_core::{Ulid, WorldName};
 use mu_identity::key::KeyHash;
 use mu_identity::private_file::{self, Kind, PrivateFileError};
 use rusqlite::{Connection, OptionalExtension as _, params};
@@ -50,15 +50,15 @@ const KIND: Kind = Kind {
 };
 
 /// The time of the last use and the current world of a device.
-pub(super) type RecordRow = (i64, Option<WorldId>);
+pub(super) type RecordRow = (i64, Option<WorldName>);
 
 /// The state that a file holds.
 #[derive(Debug, Default)]
 pub(super) struct Saved {
     /// The journal of the positions, or none for a file with no write.
     pub(super) journal: Option<Ulid>,
-    pub(super) records: Vec<(Key, i64, Option<WorldId>)>,
-    pub(super) positions: Vec<(Owner, WorldId, StreamName, u64)>,
+    pub(super) records: Vec<(Key, i64, Option<WorldName>)>,
+    pub(super) positions: Vec<(Owner, WorldName, StreamName, u64)>,
 }
 
 /// The rows of one write. A row with no value goes.
@@ -66,7 +66,7 @@ pub(super) struct Saved {
 pub(super) struct Changes {
     pub(super) journal: Ulid,
     pub(super) records: Vec<(Key, Option<RecordRow>)>,
-    pub(super) positions: Vec<(Owner, WorldId, StreamName, Option<u64>)>,
+    pub(super) positions: Vec<(Owner, WorldName, StreamName, Option<u64>)>,
 }
 
 /// The open file.
@@ -201,7 +201,12 @@ impl PresenceFile {
                 Some((last_used_ms, world)) => transaction.execute(
                     "INSERT OR REPLACE INTO records (kind, key, last_used_ms, current_world)
                      VALUES (?1, ?2, ?3, ?4)",
-                    params![kind, key, last_used_ms, world.as_ref().map(WorldId::as_str)],
+                    params![
+                        kind,
+                        key,
+                        last_used_ms,
+                        world.as_ref().map(WorldName::as_str)
+                    ],
                 )?,
                 None => transaction.execute(
                     "DELETE FROM records WHERE kind = ?1 AND key = ?2",

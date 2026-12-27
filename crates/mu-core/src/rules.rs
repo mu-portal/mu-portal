@@ -15,9 +15,9 @@ use mu_config::ansi::plain;
 use mu_config::stream::{NOTICES, SENT, STREAMS_MAX, StreamName, Streams};
 
 use crate::event::Event;
-use crate::id::WorldId;
 use crate::journal::Judged;
 use crate::world::{ConfigError, Entry, FieldError, MatchKib, Quote};
+use crate::world_name::WorldName;
 
 /// The name in the errors of the streams that a hook set.
 const HOOK: &str = "hook";
@@ -772,7 +772,7 @@ pub struct Exclude {
 }
 
 /// The function that gives a drop test the exclude patterns of a world.
-type PatternsOf<'a> = Box<dyn FnMut(&WorldId) -> Option<Exclude> + 'a>;
+type PatternsOf<'a> = Box<dyn FnMut(&WorldName) -> Option<Exclude> + 'a>;
 
 /// The patterns of one world in a drop test, and the guard of their matches.
 struct Excluded {
@@ -786,16 +786,16 @@ struct Excluded {
 pub struct DropTest<'a> {
     patterns: PatternsOf<'a>,
     /// The patterns of each world that the test asked for. A world with no pattern has none.
-    worlds: BTreeMap<WorldId, Option<Excluded>>,
+    worlds: BTreeMap<WorldName, Option<Excluded>>,
     /// The time of each match so far.
     spent: Duration,
-    errors: Vec<(WorldId, RuleError)>,
+    errors: Vec<(WorldName, RuleError)>,
 }
 
 /// A drop test that asks `patterns` one time for the exclude patterns of each world. A world
 /// for which `patterns` gives none has no pattern, so the test keeps each of its lines.
 #[must_use]
-pub fn drop_test<'a>(patterns: impl FnMut(&WorldId) -> Option<Exclude> + 'a) -> DropTest<'a> {
+pub fn drop_test<'a>(patterns: impl FnMut(&WorldName) -> Option<Exclude> + 'a) -> DropTest<'a> {
     DropTest {
         patterns: Box::new(patterns),
         worlds: BTreeMap::new(),
@@ -863,7 +863,7 @@ impl DropTest<'_> {
 
     /// The errors of the patterns since the last call of this function, each with its world. An
     /// error names its pattern by its place in `quote.exclude`, and holds no text of a line.
-    pub fn take_errors(&mut self) -> Vec<(WorldId, RuleError)> {
+    pub fn take_errors(&mut self) -> Vec<(WorldName, RuleError)> {
         std::mem::take(&mut self.errors)
     }
 }

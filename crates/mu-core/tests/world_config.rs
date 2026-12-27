@@ -7,7 +7,6 @@ use std::path::Path;
 use std::sync::LazyLock;
 
 use mu_config::stream::StreamName;
-use mu_core::id::WorldId;
 use mu_core::rules::{ErrorKind, RuleState, Rules};
 use mu_core::secret::SecretRef;
 use mu_core::world::{
@@ -17,6 +16,7 @@ use mu_core::world::{
     ResolvedWorld, TlsFields, Trust, WhoFields, WorldLoad, built_in_layers, character_path,
     character_text, game_path, parse_quirks, resolve,
 };
+use mu_core::world_name::WorldName;
 use mu_core::{AntiIdleMode, ImagesMode, Reconnect, TlsSettings};
 use proptest::prelude::*;
 
@@ -566,7 +566,7 @@ fn alpha_dir() -> tempfile::TempDir {
     dir
 }
 
-fn id(text: &str) -> WorldId {
+fn id(text: &str) -> WorldName {
     text.parse().expect("an id")
 }
 
@@ -596,7 +596,7 @@ fn snapshot_with_locked(root: &Path, locked: &str) -> DirSnapshot {
 fn loaded(load: &WorldLoad<'_>) -> Vec<String> {
     load.worlds()
         .iter()
-        .map(|world| world.id.to_string())
+        .map(|world| world.name.to_string())
         .collect()
 }
 
@@ -740,7 +740,7 @@ fn a_game_file_round_trips() {
         Some(true),
     )
     .unwrap();
-    let id: WorldId = "alpha/aria".parse().unwrap();
+    let id: WorldName = "alpha/aria".parse().unwrap();
     let (worlds, errors) = load_files(&[
         (&game_path(&id), game.text()),
         (
@@ -752,7 +752,7 @@ fn a_game_file_round_trips() {
     let world = &worlds[0];
     assert_eq!(
         (
-            world.id.clone(),
+            world.name.clone(),
             world.host.as_str(),
             world.port,
             world.tls.enabled
@@ -775,7 +775,7 @@ fn a_character_file_with_a_login_round_trips() {
         None,
     )
     .unwrap();
-    let id: WorldId = "alpha/aria".parse().unwrap();
+    let id: WorldName = "alpha/aria".parse().unwrap();
     let secret: SecretRef = "env:ARIA_PW".parse().unwrap();
     let (worlds, errors) = load_files(&[
         (&game_path(&id), game.text()),
@@ -842,7 +842,7 @@ fn a_quote_in_a_value_stays_one_string() {
         None,
     )
     .unwrap();
-    let id: WorldId = "alpha/aria".parse().unwrap();
+    let id: WorldName = "alpha/aria".parse().unwrap();
     let secret: SecretRef = "env:ARIA_PW".parse().unwrap();
     let login = NewLogin::new("A\"ria = 'x'".to_owned(), secret).unwrap();
     let (worlds, errors) = load_files(&[

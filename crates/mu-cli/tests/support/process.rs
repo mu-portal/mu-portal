@@ -26,7 +26,7 @@ pub use mu_server::SERVING;
 
 /// The line that the fake game sends after the login of `world`.
 pub fn greeting(world: &str) -> String {
-    let world: mu_core::WorldId = world.parse().unwrap();
+    let world: mu_core::WorldName = world.parse().unwrap();
     format!("Welcome, {}.", world.character())
 }
 

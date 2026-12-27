@@ -3,7 +3,7 @@
 use std::fmt;
 
 use crate::names::listed;
-use crate::world_id::WorldId;
+use crate::world_name::WorldName;
 
 /// The longest label, in characters.
 pub const LABEL_MAX: usize = 64;
@@ -128,7 +128,7 @@ impl Label {
 
     /// The label of the world `world`, which is tab `number` from 1.
     #[must_use]
-    pub fn render(&self, world: &WorldId, number: usize) -> String {
+    pub fn render(&self, world: &WorldName, number: usize) -> String {
         let (game, character) = (world.game(), world.character());
         let world = world.as_str();
         let mut text = String::new();

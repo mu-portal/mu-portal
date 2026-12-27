@@ -11,7 +11,7 @@ use std::sync::{Arc, PoisonError};
 use mu_core::secret::SecretRef;
 use mu_core::tls::Fingerprint;
 use mu_core::world::{DirSnapshot, SCRIPTS_DIR, character_path, character_scripts_path, game_path};
-use mu_core::{Portal, ResolvedWorld, Secret, Seq, WorldId, WorldState, load_password};
+use mu_core::{Portal, ResolvedWorld, Secret, Seq, WorldName, WorldState, load_password};
 
 use super::worlds::{blocking, only_character, resolved, task_failed};
 use super::{Notice, Served, Store, WorldChange, WorldEdit, WorldNotices, WriteError, layer_rule};
@@ -132,7 +132,7 @@ enum Undo {
 }
 
 /// The refusal of a world that is not disconnected.
-fn busy(old: &WorldId) -> WriteError {
+fn busy(old: &WorldName) -> WriteError {
     WriteError::Refused(format!(
         "{old}: the world is not disconnected: disconnect it first"
     ))
@@ -165,7 +165,7 @@ impl Store {
         portal: Portal,
         recipe: Arc<WorldRecipe>,
         secrets: Arc<SecretRouter>,
-        (old, new): (WorldId, WorldId),
+        (old, new): (WorldName, WorldName),
         is_from_device: bool,
         renamed: impl FnOnce() + Send + 'static,
     ) -> Result<WorldRenamed, WriteError> {
@@ -214,7 +214,7 @@ impl Store {
 
 /// The error of a rename of `old` that stopped at `step` for `reason`, after an undo that
 /// left `left`.
-fn stopped(old: &WorldId, step: Step, reason: &str, left: &[String]) -> WriteError {
+fn stopped(old: &WorldName, step: Step, reason: &str, left: &[String]) -> WriteError {
     let mut text = format!(
         "{old}: the rename failed at the step that {}: {reason}",
         step.does()
@@ -234,8 +234,8 @@ struct Rename<'a> {
     portal: &'a Portal,
     recipe: &'a WorldRecipe,
     secrets: &'a Arc<SecretRouter>,
-    old: &'a WorldId,
-    new: &'a WorldId,
+    old: &'a WorldName,
+    new: &'a WorldName,
     is_from_device: bool,
 }
 
@@ -245,13 +245,13 @@ impl Rename<'_> {
     /// not disconnected.
     fn engine_checks(
         &self,
-        applied: &BTreeMap<WorldId, ResolvedWorld>,
+        applied: &BTreeMap<WorldName, ResolvedWorld>,
     ) -> Result<(PathBuf, ResolvedWorld, bool), WriteError> {
         let (old, new) = (self.old, self.new);
         let root = self.store.root.clone().ok_or_else(|| {
             WriteError::Refused("the server has no configuration directory".to_owned())
         })?;
-        let up = |id: &WorldId| {
+        let up = |id: &WorldName| {
             self.portal
                 .state(id)
                 .is_ok_and(|status| status.borrow().state != WorldState::Disconnected)
@@ -473,7 +473,7 @@ impl Rename<'_> {
     async fn store_item(&self, plan: &Plan, item: &MadeItem) -> Result<SecretRef, Stopped> {
         let world = &plan.world;
         let info = ItemInfo {
-            world: world.id.clone(),
+            world: world.name.clone(),
             kind: world.types.first().cloned().unwrap_or_default(),
             login: item.login.clone(),
             host: world.host.clone(),
@@ -563,11 +563,11 @@ impl Rename<'_> {
         };
         let (setup, hooks, _) = self.store.setup_added(self.recipe, quiet);
         if let Err(error) = self.portal.add(setup).await {
-            tracing::error!(mu.world = %world.id, "the add after a rename failed: {error}");
+            tracing::error!(mu.world = %world.name, "the add after a rename failed: {error}");
         }
         self.store
             .served()
-            .insert(world.id.clone(), Served::new(world.clone(), hooks));
+            .insert(world.name.clone(), Served::new(world.clone(), hooks));
         // The world gets its own settings again. A listed world does not connect here.
         let _ = self
             .portal
@@ -580,7 +580,7 @@ impl Rename<'_> {
     async fn finish(
         &self,
         root: &Path,
-        applied: &mut BTreeMap<WorldId, ResolvedWorld>,
+        applied: &mut BTreeMap<WorldName, ResolvedWorld>,
         plan: &Plan,
         old_item: Option<SecretRef>,
     ) -> Vec<Notice> {
@@ -703,7 +703,7 @@ fn free(root: &Path, path: &str) -> Result<(), WriteError> {
 }
 
 /// The directory of the scripts of the game of `id`, relative to the configuration directory.
-fn game_scripts_path(id: &WorldId) -> String {
+fn game_scripts_path(id: &WorldName) -> String {
     format!("{SCRIPTS_DIR}/games/{}", id.game())
 }
 
@@ -721,8 +721,8 @@ struct Places {
 fn places(
     root: &Path,
     snapshot: &DirSnapshot,
-    old: &WorldId,
-    new: &WorldId,
+    old: &WorldName,
+    new: &WorldName,
 ) -> Result<Places, WriteError> {
     let other_game = old.game() != new.game();
     let new_game = other_game && snapshot.get(&game_path(new)).is_none();
@@ -790,7 +790,7 @@ fn same_connection(game: &str, old: &ResolvedWorld, new: &ResolvedWorld) -> Resu
         WriteError::Refused(format!(
             "{game}: {field} is {theirs}, and {} has {ours}: a rename keeps the connection of \
              the world",
-            old.id
+            old.name
         ))
     };
     if new.host != old.host {
@@ -819,8 +819,8 @@ fn same_connection(game: &str, old: &ResolvedWorld, new: &ResolvedWorld) -> Resu
 /// of `new`. A layer file that does not read as TOML is refused.
 fn layer_edits(
     snapshot: &DirSnapshot,
-    old: &WorldId,
-    new: &WorldId,
+    old: &WorldName,
+    new: &WorldName,
 ) -> Result<Vec<LayerEdit>, WriteError> {
     let mut edits = Vec::new();
     for (path, entry) in snapshot.clients() {
@@ -848,10 +848,10 @@ fn plan_rename(
     root: &Path,
     snapshot: &DirSnapshot,
     world: &ResolvedWorld,
-    new: &WorldId,
+    new: &WorldName,
     up: bool,
 ) -> Result<Plan, WriteError> {
-    let old = &world.id;
+    let old = &world.name;
     let old_character = character_path(old);
     let character = character_path(new);
     let there = |path: &str| match fs::symlink_metadata(root.join(path)) {

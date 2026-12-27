@@ -751,7 +751,7 @@ pub static ENTRIES: &[Entry] = &[
 #[must_use]
 pub fn candidates(model: &Model, kind: ArgKind) -> Vec<String> {
     match kind {
-        ArgKind::World => model.world_ids().into_iter().map(str::to_owned).collect(),
+        ArgKind::World => model.world_names().into_iter().map(str::to_owned).collect(),
         ArgKind::Text => Vec::new(),
         ArgKind::Block => model
             .layout()
