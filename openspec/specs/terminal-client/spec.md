@@ -28,7 +28,7 @@ The client SHALL use the alternate screen. With the layout `default`, the top ro
 - **AND** the main output shows the hint of no worlds
 
 ### Requirement: Lines show their source
-The client SHALL show a line from the game with the styles of its SGR sequences, and drop each other escape sequence. It SHALL show a line from the player with the prefix `> `. It SHALL show an event of the system or a credential as a system line. After that, the client SHALL show a tab as a space and each other control character as U+FFFD. Thus no text sends a sequence to the terminal. Only the status column proves the source, because a game can send each prefix.
+The client SHALL show a line from the game with the styles of its SGR sequences, and drop each other escape sequence. It SHALL show a line from the player with the prefix `> `. It SHALL show an event of the system or a credential as a system line. After that, the client SHALL show a tab as a space and each other control character as U+FFFD. Thus only the client sends a sequence to the terminal. Only the status column proves the source, because a game can send each prefix.
 
 #### Scenario: Prefixes
 - **GIVEN** the layout in use holds the lines `output`, `editor below main` and `output as sent right of main`, and the client shows `alpha/aria`
