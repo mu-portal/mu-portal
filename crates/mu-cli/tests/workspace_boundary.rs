@@ -222,10 +222,12 @@ const ALLOWED_CRATES: &[(&str, &[&str])] = &[
             "futures",
             "hex",
             "jiff",
+            "linkify",
             "proptest",
             "tokio",
             "tracing",
             "tracing-subscriber",
+            "url",
         ],
     ),
     (

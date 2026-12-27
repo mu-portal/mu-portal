@@ -4441,6 +4441,7 @@ dependencies = [
  "futures",
  "hex",
  "jiff 1.1.1",
+ "linkify",
  "mu-client",
  "mu-config",
  "mu-proto",
@@ -4448,6 +4449,7 @@ dependencies = [
  "tokio",
  "tracing",
  "tracing-subscriber",
+ "url",
 ]
 
 [[package]]

@@ -4,8 +4,8 @@ Load the skill `rust-best-practices` before a task changes Rust code. Each test 
 
 ## 1. The finder
 
-- [ ] 1.1 Read the current documentation of `linkify` and `url`. If a fact in D2 is wrong, correct it. Then add `crates/mu-model/src/links.rs`, as D1 and D2 say, with `linkify` and `url` as dependencies of `mu-model`, and add both to its row of `ALLOWED_CRATES`. Add the tests of the scenarios of the requirement "Only a safe URL is a link" that need no screen, and the property test `each_target_is_printable_and_short`, whose URLs are also long and hold letters outside ASCII. Add tests of the limits: a character of two bytes across byte 8,192, a cut directly after a `.` in a URL, a URL that ends inside the limit with a space after it, and a URL with fewer than 1,900 bytes whose encoded form has 1,901. Make sure that the tests pass. Verify with `cargo nextest run -p mu-model --locked`. Covers: Only a safe URL is a link
-- [ ] 1.2 Make sure that the workspace still has only the edges and crates that it allows. Verify with `cargo nextest run -p mu-cli --test workspace_boundary --locked`. Covers: none
+- [x] 1.1 Read the current documentation of `linkify` and `url`. If a fact in D2 is wrong, correct it. Then add `crates/mu-model/src/links.rs`, as D1 and D2 say, with `linkify` and `url` as dependencies of `mu-model`, and add both to its row of `ALLOWED_CRATES`. Add the tests of the scenarios of the requirement "Only a safe URL is a link" that need no screen, and the property test `each_target_is_printable_and_short`, whose URLs are also long and hold letters outside ASCII. Add tests of the limits: a character of two bytes across byte 8,192, a cut directly after a `.` in a URL, a URL that ends inside the limit with a space after it, and a URL with fewer than 1,900 bytes whose encoded form has 1,901. Make sure that the tests pass. Verify with `cargo nextest run -p mu-model --locked`. Covers: Only a safe URL is a link
+- [x] 1.2 Make sure that the workspace still has only the edges and crates that it allows. Verify with `cargo nextest run -p mu-cli --test workspace_boundary --locked`. Covers: none
 
 ## 2. The link on the screen
 
