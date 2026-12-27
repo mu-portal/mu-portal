@@ -1,7 +1,0 @@
-schema: spec-driven-reviewed
-created: 2026-12-27
-goal: |
-  a click of the left button on a world tab gives that world the focus, as
-  `/focus <world>` does. Today `press_left` in `crates/mu-tui/src/update.rs`
-  ignores a press in the block `tabs`. Issue 449 later adds a drag of a world
-  tab. Choose the press or the release for 450 so that a drag stays possible.

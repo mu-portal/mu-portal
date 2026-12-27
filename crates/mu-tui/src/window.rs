@@ -14,7 +14,7 @@ use mu_model::links::{self, links_in};
 use mu_model::{Level, Line, LineKind, Page, Sender, clean};
 use ratatui::style::{Modifier, Style};
 
-use crate::theme::{spans_of, style};
+use crate::theme::{patch, spans_of, style};
 use crate::time_divider::TimeDivider;
 
 /// The most lines that a window holds.
@@ -125,6 +125,11 @@ impl Look {
     /// The style of `part` on the screen.
     pub(crate) fn part(&self, part: Part) -> Style {
         style(self.theme.style(part), self.truecolor)
+    }
+
+    /// The fields that the part `link` adds under the style of a line.
+    pub(crate) fn link(&self) -> Style {
+        patch(self.theme.style(Part::Link), self.truecolor)
     }
 
     fn line(&self, line: Line) -> Shown {

@@ -1885,6 +1885,22 @@ async fn the_source_bar_shows_with_its_source() {
 }
 
 #[tokio::test]
+async fn the_default_of_a_link() {
+    let output = show_dir(&ConfigDir::empty()).await;
+    for line in [
+        "theme.link.fg = \"#56b6c2\" # default",
+        "theme.link.underline = true # default",
+    ] {
+        assert!(has_line(&output, line), "{line}: {}", stdout(&output));
+    }
+}
+
+#[tokio::test]
+async fn a_leader_on_a_link() {
+    bad_theme("[theme.link]\nleader = \"x\"\n", "theme.link.leader").await;
+}
+
+#[tokio::test]
 async fn the_default_of_the_time_divider() {
     let output = show_dir(&ConfigDir::empty()).await;
     let line = "theme.time-divider.fg = \"#7f848e\" # default";

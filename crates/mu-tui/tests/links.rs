@@ -10,6 +10,7 @@ use mu_model::{Line, LineKind};
 use mu_proto::GetClientConfigResponse;
 use mu_tui::links::{CLOSE, Links, Targets, marked};
 use mu_tui::pictures::Pictures;
+use mu_tui::probe::Outcome;
 use mu_tui::screen::Restore;
 use mu_tui::{Caps, Image, OutputPane, PaneState, draw_frame};
 use proptest::prelude::*;
@@ -19,7 +20,7 @@ use ratatui::buffer::{Buffer, Cell};
 use ratatui::layout::Rect;
 use ratatui::style::{Color, Modifier};
 use ratatui::widgets::StatefulWidget as _;
-use support::{Client, Drawn, Recorder, game_line, update};
+use support::{Client, Drawn, Msg, Recorder, game_line, update};
 use unicode_width::UnicodeWidthStr as _;
 
 mod support;
@@ -432,14 +433,32 @@ fn a_url_at_the_end_of_the_searched_text() {
 /// A client that shows `alpha/aria` in the layout `lines`, after the game sent `text` in the
 /// streams `streams`, and its screen.
 fn client(lines: &[&str], text: &str, streams: &[&str]) -> Screen {
+    themed(lines, text, streams, &[])
+}
+
+/// The screen of [`client`] on a terminal with 24-bit colors. The theme has the fields `fields`.
+fn themed(lines: &[&str], text: &str, streams: &[&str], fields: &[(&str, &str)]) -> Screen {
     let mut client = Client::new(["alpha/aria".to_owned()]);
-    client.apply_config(GetClientConfigResponse {
+    let outcome = Outcome {
+        truecolor: true,
+        complete: true,
+        measured: true,
+        ..Outcome::default()
+    };
+    update(&mut client, Msg::Probe(outcome));
+    let mut config = GetClientConfigResponse {
         revision: "links".to_owned(),
         theme: support::builtin_theme(),
         layout_name: "test".to_owned(),
         layout: support::plan(lines).into(),
         ..Default::default()
-    });
+    };
+    for (field, value) in fields {
+        config
+            .theme
+            .insert((*field).to_owned(), (*value).to_owned());
+    }
+    client.apply_config(config);
     update(&mut client, game_line("alpha/aria", text, streams));
     let mut screen = Screen::new(80, 24);
     draw_frame(&mut screen.terminal, &mut client, &Restore::default()).unwrap();
@@ -494,6 +513,47 @@ fn the_copy_of_a_line_with_a_link() {
     pane.press(ends[0]);
     pane.drag(ends[1]);
     assert_eq!(pane.release().as_deref(), Some(line));
+}
+
+/// The color and the attributes of the cells of the one link on `screen`, which all have the same.
+fn style_of_the_link(screen: &Screen) -> (Color, Modifier) {
+    let buffer = screen.terminal.backend().inner().screen.buffer();
+    let cells = screen.cells().into_iter();
+    let styles: Vec<(Color, Modifier)> = cells
+        .filter(|(_, cell)| cell.link.is_some())
+        .map(|(at, _)| (buffer[at].fg, buffer[at].modifier))
+        .collect();
+    assert_eq!(styles, vec![styles[0]; MAP.len()]);
+    styles[0]
+}
+
+#[test]
+fn a_link_in_a_line_with_no_style() {
+    let screen = client(&LAYOUT, "See https://example.com/map", &["main"]);
+    let blue = Color::Rgb(86, 182, 194);
+    assert_eq!(style_of_the_link(&screen), (blue, Modifier::UNDERLINED));
+    let buffer = screen.terminal.backend().inner().screen.buffer();
+    let y = (0..24).find(|&y| !screen.urls(y).is_empty()).unwrap();
+    for x in 1..5 {
+        assert_eq!(buffer[(x, y)].style(), Cell::default().style());
+    }
+}
+
+#[test]
+fn a_link_in_a_colored_line() {
+    let screen = client(&LAYOUT, &format!("\x1b[1;31m{MAP}"), &["main"]);
+    let attributes = Modifier::BOLD | Modifier::UNDERLINED;
+    assert_eq!(style_of_the_link(&screen), (Color::Red, attributes));
+}
+
+#[test]
+fn a_layer_styles_a_link() {
+    let fields = [("link.fg", "\"green\""), ("link.underline", "false")];
+    let screen = themed(&LAYOUT, MAP, &["main"], &fields);
+    assert_eq!(
+        style_of_the_link(&screen),
+        (Color::Green, Modifier::empty())
+    );
 }
 
 const PICTURE: &str = "https://example.com/map.png";

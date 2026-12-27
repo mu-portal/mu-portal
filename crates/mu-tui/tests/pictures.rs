@@ -644,6 +644,23 @@ fn the_end_deletes_each_picture() {
 /// The colors of a placeholder name its image and its placement, so no part of arrange mode
 /// changes them.
 #[test]
+fn a_drawn_picture_under_a_modal() {
+    let mut rig = with_picture();
+    let mut reply = mu_proto::GetClientConfigResponse {
+        revision: "backdrop".to_owned(),
+        theme: support::builtin_theme(),
+        ..Default::default()
+    };
+    let red = ("modal-backdrop.fg".to_owned(), "\"red\"".to_owned());
+    reply.theme.extend([red]);
+    rig.client.apply_config(reply);
+    rig.run("help-toggle");
+    let buffer = rig.terminal.backend().inner().screen.buffer();
+    let red = buffer.content.iter().any(|cell| cell.fg == Color::Red);
+    assert_eq!((red, rig.ids()), (true, vec![256]));
+}
+
+#[test]
 fn arrange_mode_keeps_the_ids_of_a_picture() {
     let mut rig = with_picture();
     let mut reply = mu_proto::GetClientConfigResponse {

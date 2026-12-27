@@ -15,11 +15,11 @@ Load the skill `rust-best-practices` before a task changes Rust code. Each test 
 
 ## 3. The style
 
-- [ ] 3.1 Add the part `link` to the theme, with its built-in value and with no leader. Add the tests of the scenarios "The default of a link" and "A leader on a link". Make sure that the tests pass. Verify with `cargo nextest run -p mu-config -p mu-cli --locked`. Covers: A link has a style
-- [ ] 3.2 Put the style of the part under the style of the line, as D5 says. Add the tests of the other scenarios of the requirement "A link has a style". Make sure that the tests pass, with the tests of the requirement "Each part of the chrome has a style". Verify with `cargo nextest run -p mu-tui --locked`. Covers: A link has a style; Each part of the chrome has a style
+- [x] 3.1 Add the part `link` to the theme, with its built-in value and with no leader. Add the tests of the scenarios "The default of a link" and "A leader on a link". Make sure that the tests pass. Verify with `cargo nextest run -p mu-config -p mu-cli --locked`. Covers: A link has a style
+- [x] 3.2 Put the style of the part under the style of the line, as D5 says. Add the tests of the other scenarios of the requirement "A link has a style". Make sure that the tests pass, with the tests of the requirement "Each part of the chrome has a style". Verify with `cargo nextest run -p mu-tui --locked`. Covers: A link has a style; Each part of the chrome has a style
 
 ## 4. The whole change
 
-- [ ] 4.1 Say in the guide of the client how a player opens a link, add the part `link` to the theme table, and add it to the sentence that names the parts that add to the lines of a game. Make sure that a reader finds both. Verify by a read of `docs/src/content/docs/guides/client.md`: a reader learns that the terminal opens a link, which key Ghostty and Rex use on macOS, that only `http` and `https` make a link, and how to change the style of a link. Covers: none
-- [ ] 4.2 Add a change note of the kind Added with `changie new`. Make sure that the check of the notes passes. Verify with `mise run lint:changes`. Covers: none
-- [ ] 4.3 Make sure that every check of the workspace and of the pages passes. Verify with `mise run check` and `mise run docs:check`. Covers: none
+- [x] 4.1 Say in the guide of the client how a player opens a link, add the part `link` to the theme table, and add it to the sentence that names the parts that add to the lines of a game. Make sure that a reader finds both. Verify by a read of `docs/src/content/docs/guides/client.md`: a reader learns that the terminal opens a link, which key Ghostty and Rex use on macOS, that only `http` and `https` make a link, and how to change the style of a link. Covers: none
+- [x] 4.2 Add a change note of the kind Added with `changie new`. Make sure that the check of the notes passes. Verify with `mise run lint:changes`. Covers: none
+- [x] 4.3 Make sure that every check of the workspace and of the pages passes. Verify with `mise run check` and `mise run docs:check`. Covers: none

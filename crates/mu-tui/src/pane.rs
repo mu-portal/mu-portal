@@ -879,6 +879,18 @@ impl RowLinks {
     }
 }
 
+/// The style `own` of a cell of a line on top of the style `link` of a link. A color of the terminal
+/// in `own` is no color of the line.
+fn over(link: Style, own: Style) -> Style {
+    let set = |color: Option<Color>| color.filter(|color| *color != Color::Reset);
+    link.patch(Style {
+        fg: set(own.fg),
+        bg: set(own.bg),
+        underline_color: set(own.underline_color),
+        ..own
+    })
+}
+
 /// The id of the link to `target` that starts at the byte `start` of the line of `prefix`.
 fn link_id(prefix: &str, start: usize, target: &Target) -> String {
     let mut hasher = DefaultHasher::new();
@@ -959,6 +971,7 @@ impl OutputPane {
         width: u16,
         buf: &mut Buffer,
     ) {
+        let link_style = state.window.look().link();
         let Some(shown) = state.window.line(line.0) else {
             return;
         };
@@ -972,44 +985,39 @@ impl OutputPane {
         if shown.link.is_some() {
             // The copy of an image line is its whole URL, so the whole row shows as selected.
             let reversed = touches(state.selection, line);
+            let text = text_of(shown, &state.pictures, usize::from(width), profile);
+            let links = RowLinks::new(&shown.urls, 0..shown.text.len(), prefix, &mut state.links);
+            // The reason of a failure comes before the URL, which ends the text.
+            let moved = text.len() - shown.text.len();
+            let link_at = |offset: usize| links.at(offset.checked_sub(moved)?);
             let style_at = |offset: usize| {
-                let style = style_of(&shown.spans, offset);
+                let own = style_of(&shown.spans, offset);
+                let style = link_at(offset).map_or(own, |_| over(link_style, own));
                 if reversed {
                     style.add_modifier(Modifier::REVERSED)
                 } else {
                     style
                 }
             };
-            let text = text_of(shown, &state.pictures, usize::from(width), profile);
-            let links = RowLinks::new(&shown.urls, 0..shown.text.len(), prefix, &mut state.links);
-            // The reason of a failure comes before the URL, which ends the text.
-            let moved = text.len() - shown.text.len();
-            let link_at = |offset: usize| links.at(offset.checked_sub(moved)?);
             draw_linked(&text, style_at, link_at, at, width, profile, buf);
             return;
         }
         let Some(row_text) = shown.text.get(row.start..row.end) else {
             return;
         };
+        let links = RowLinks::new(&shown.urls, row.start..row.end, prefix, &mut state.links);
+        let link_at = |offset| links.at(offset);
         let style_at = |offset: usize| {
             let byte = row.start + offset;
-            let style = style_of(&shown.spans, byte);
+            let own = style_of(&shown.spans, byte);
+            let style = link_at(offset).map_or(own, |_| over(link_style, own));
             if selected(state.selection, Position { line, byte }) {
                 style.add_modifier(Modifier::REVERSED)
             } else {
                 style
             }
         };
-        let links = RowLinks::new(&shown.urls, row.start..row.end, prefix, &mut state.links);
-        draw_linked(
-            row_text,
-            style_at,
-            |offset| links.at(offset),
-            at,
-            width,
-            profile,
-            buf,
-        );
+        draw_linked(row_text, style_at, link_at, at, width, profile, buf);
     }
 }
 
@@ -1166,10 +1174,16 @@ impl StatefulWidget for OutputPane {
             let text = &unfinished.text;
             let prefix = link_prefix((area.x, area.y), None);
             let links = RowLinks::new(&unfinished.urls, 0..text.len(), &prefix, &mut state.links);
+            let link_at = |offset| links.at(offset);
+            let link_style = state.window.look().link();
+            let style_at = |offset| {
+                let own = style_of(&unfinished.spans, offset);
+                link_at(offset).map_or(own, |_| over(link_style, own))
+            };
             draw_linked(
                 text,
-                |offset| style_of(&unfinished.spans, offset),
-                |offset| links.at(offset),
+                style_at,
+                link_at,
                 (area.x, y),
                 area.width,
                 &state.caps.profile,
