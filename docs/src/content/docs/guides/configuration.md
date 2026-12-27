@@ -404,7 +404,7 @@ A whisper, a message about an idle or absent player and a refused page are no pa
 | `tinymux`, `rhostmush`, `evennia` | `[Public] ` |
 | `pennmush`, `aresmush` | `<Public> ` |
 
-On `aresmush`, `<PM> ` is a page and no channel. A channel name holds 1 to 59 letters, digits, `-`, `_` and spaces, with no space first or last. Another name gets no `chan-` stream, so a connect line that names several channels stays in `main` alone. Each space adds one character to the stream. If the stream is then longer than 64 characters, the line gets none and the server records a script error.
+On `aresmush`, some lines start in this way and are no channel: `<PM> ` is a page, `<OOC> ` is the OOC talk of a room, `<FS3> ` is a roll and `<FS3Combat> ` is a combat message. Each of the last three stays in `main` alone. The game writes a channel with one of these names in the same form, so such a channel needs a rule of your own. A channel name holds 1 to 59 letters, digits, `-`, `_` and spaces, with no space first or last. Another name gets no `chan-` stream, so a connect line that names several channels stays in `main` alone. Each space adds one character to the stream. If the stream is then longer than 64 characters, the line gets none and the server records a script error.
 
 A line that only looks like a channel line, such as `[Weather] Rain`, gets a `chan-` stream too. In the same way, a pose that starts like a page can get `pages`. A game can change its formats. Its lines then get no stream from these rules, so write a rule of your own.
 
