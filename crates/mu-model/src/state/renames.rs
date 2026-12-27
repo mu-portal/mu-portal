@@ -415,7 +415,7 @@ mod tests {
     }
 
     #[test]
-    fn a_chain_is_one_pair_and_a_swap_keeps_its_temporary_id() {
+    fn a_chain_is_one_pair_and_a_swap_keeps_its_temporary_name() {
         assert_eq!(net(&pairs(&[("a", "b"), ("b", "c")])), pairs(&[("a", "c")]));
         assert_eq!(net(&pairs(&[("a", "b"), ("b", "a")])), pairs(&[]));
         let swap = pairs(&[("a", "t"), ("b", "a"), ("t", "b")]);
@@ -432,7 +432,7 @@ mod tests {
     }
 
     #[test]
-    fn a_swap_steps_aside_to_an_id_that_holds_no_block() {
+    fn a_swap_steps_aside_to_a_name_that_holds_no_block() {
         // The block of `x` ends where it started, so `x` is not free for the swap of `a` and `b`.
         let renames = [("x", "q"), ("q", "x"), ("a", "t"), ("b", "a"), ("t", "b")];
         let expected = pairs(&[("a", "q"), ("b", "a"), ("q", "b")]);

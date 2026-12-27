@@ -545,7 +545,7 @@ mod tests {
     }
 
     #[test]
-    fn a_script_id_twice_in_one_layer_is_refused() {
+    fn a_script_name_twice_in_one_layer_is_refused() {
         let script = ScriptFile {
             name: "page".to_owned(),
             path: String::new(),

@@ -251,7 +251,7 @@ fn the_same_name_that_the_player_chose() {
 }
 
 #[test]
-fn the_new_id_of_a_block_counts_from_2() {
+fn the_new_name_of_a_block_counts_from_2() {
     assert_eq!(new_block_name(BlockKind::Output, 1), "main");
     assert_eq!(new_block_name(BlockKind::Output, 2), "main-2");
 }

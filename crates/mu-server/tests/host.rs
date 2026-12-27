@@ -292,7 +292,7 @@ async fn the_recipe_of_the_start_is_the_recipe_of_an_add() {
 }
 
 #[test]
-fn a_fake_id_that_is_configured_stops_the_open() {
+fn a_fake_name_that_is_configured_stops_the_open() {
     let dir = config(1, "");
     let error = builder(dir.path())
         .fake_names(["alpha/aria".parse().unwrap()])
@@ -306,7 +306,7 @@ fn a_fake_id_that_is_configured_stops_the_open() {
 }
 
 #[test]
-fn a_fake_world_needs_its_declared_id() {
+fn a_fake_world_needs_its_declared_name() {
     let dir = config(1, "");
     let mut host = builder(dir.path())
         .fake_names(["beta/bryn".parse().unwrap()])

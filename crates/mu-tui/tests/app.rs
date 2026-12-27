@@ -3780,7 +3780,7 @@ fn a_label_keeps_the_unseen_mark() {
 }
 
 #[test]
-fn a_label_drops_a_control_character_of_the_id() {
+fn a_label_drops_a_control_character_of_the_name() {
     let mut app = app(&["alpha/ar\u{7}ia"]);
     let top = top(&mut app);
     assert!(
@@ -6317,7 +6317,7 @@ fn shift_tab(app: &mut Client) {
 }
 
 #[test]
-fn tab_completes_a_block_id() {
+fn tab_completes_a_block_name() {
     let mut app = app(&["alpha/aria"]);
     with_layout(&mut app, TWO_EDITORS);
     type_text(&mut app, "/block-hide scr");

@@ -476,7 +476,7 @@ mod tests {
     }
 
     #[test]
-    fn ids_sort_by_game_then_character() {
+    fn names_sort_by_game_then_character() {
         let mut worlds: Vec<WorldName> = ["alpha-2/cy", "alpha/bea", "alpha/aria"]
             .iter()
             .map(|text| text.parse().unwrap())
@@ -498,7 +498,7 @@ mod tests {
 
     proptest! {
         #[test]
-        fn world_id_round_trip(game in PART, character in PART) {
+        fn world_name_round_trip(game in PART, character in PART) {
             let text = format!("{game}/{character}");
             let world: WorldName = text.parse().unwrap();
             prop_assert_eq!(world.to_string(), text);
@@ -518,7 +518,7 @@ mod tests {
         }
 
         #[test]
-        fn world_id_refuses_a_foreign_char(
+        fn world_name_refuses_a_foreign_char(
             game in PART,
             character in PART,
             foreign in any::<char>().prop_filter("outside the rule", |c| {

@@ -616,7 +616,7 @@ fn an_added_world_marks_its_span() {
 }
 
 #[test]
-fn a_renamed_world_marks_its_span_with_the_old_id() {
+fn a_renamed_world_marks_its_span_with_the_old_name() {
     let (memory, ()) = Memory::run(async {
         let server = server_with_config().await;
         let _ = server

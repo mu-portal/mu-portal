@@ -605,7 +605,7 @@ fn paths<'a>(load: &'a WorldLoad<'_>) -> Vec<&'a str> {
 }
 
 #[test]
-fn a_bad_character_keeps_its_id() {
+fn a_bad_character_keeps_its_name() {
     let dir = alpha_dir();
     write(dir.path(), "characters/alpha/aria.toml", "port = 0\n");
     write(dir.path(), "characters/alpha/ann.toml", "");

@@ -442,13 +442,13 @@ fn an_id_that_is_a_word_of_the_sentences() {
 }
 
 #[test]
-fn an_id_of_64_characters() {
+fn a_name_of_64_characters() {
     let line = format!("output as {} above editor", "a".repeat(64));
     assert!(Layout::parse(&["output", "editor below main", line.as_str()]).is_ok());
 }
 
 #[test]
-fn an_id_of_65_characters() {
+fn a_name_of_65_characters() {
     let line = format!("output as {} above editor", "a".repeat(65));
     let text = error(&["editor", line.as_str()]);
     // The error shows the first 64 characters of a word, so it does not hold the whole id.
@@ -668,7 +668,7 @@ fn each_built_in_layout_is_valid() {
 }
 
 #[test]
-fn a_written_plan_keeps_each_id() {
+fn a_written_plan_keeps_each_name() {
     for each in BUILT_IN {
         let layout = each.layout().expect("valid");
         let written = layout.written().expect("the writer gives a good plan");
@@ -723,7 +723,7 @@ fn an_insert_past_the_end() {
 }
 
 #[test]
-fn a_line_by_its_number_or_its_id() {
+fn a_line_by_its_number_or_its_name() {
     let plan = layout(sidebar_lines());
     let by_number = plan
         .replace(
@@ -1593,7 +1593,7 @@ proptest! {
 }
 
 #[test]
-fn an_output_line_with_no_as_has_the_id_main() {
+fn an_output_line_with_no_as_has_the_name_main() {
     let plan = layout(&["output", "editor below main"]);
     assert_eq!(
         plan.names_of(BlockKind::Output).collect::<Vec<_>>(),
@@ -1776,7 +1776,7 @@ fn an_unknown_field_of_a_table() {
 }
 
 #[test]
-fn a_key_that_is_no_id() {
+fn a_key_that_is_no_name() {
     let text = bad(&COMMS[..2], "[outputs.\"a.b\"]\n");
     assert!(text.contains("a.b"), "{text}");
 }
@@ -1895,7 +1895,7 @@ fn a_sentence_names_no_scope() {
 }
 
 #[test]
-fn the_words_of_the_old_sentences_are_ids() {
+fn the_words_of_the_old_sentences_are_names() {
     for word in ["all", "worlds", "showing"] {
         let line = format!("output as {word} right of main");
         assert_eq!(step_of(&line).to_string(), line);
@@ -2097,7 +2097,7 @@ fn a_change_back_to_the_default_drops_the_table() {
 }
 
 #[test]
-fn a_change_refuses_a_mistyped_id_and_the_editor() {
+fn a_change_refuses_a_mistyped_name_and_the_editor() {
     for name in ["comm", "editor"] {
         let text = layout(COMMS)
             .apply(output(name, show("chan-*")))

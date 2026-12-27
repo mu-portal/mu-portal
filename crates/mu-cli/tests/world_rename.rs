@@ -239,7 +239,7 @@ async fn no_server_listens() {
 }
 
 #[test]
-fn a_bad_id_is_a_usage_error() {
+fn a_bad_name_is_a_usage_error() {
     let output = mu_with(&["world", "rename", "alpha/aria", "Alpha/Bryn"], &[]);
     exits_naming(
         &output,
@@ -410,7 +410,7 @@ async fn a_linked_game_scripts_directory_is_refused() {
 }
 
 #[tokio::test]
-async fn the_same_id_is_refused() {
+async fn the_same_name_is_refused() {
     let dir = ConfigDir::base();
     let server = serving(dir.path()).start().await;
     let output = rename(&server, "alpha/aria", "alpha/aria").await;
@@ -863,7 +863,7 @@ async fn the_history_outlives_a_restart() {
 }
 
 #[tokio::test]
-async fn a_new_world_with_the_old_id_has_no_history() {
+async fn a_new_world_with_the_old_name_has_no_history() {
     let journal = private_tempdir();
     let (mut session, _before, _kept) = renamed_with_history(journal.path()).await;
     ok(&world(&session.server, &["add", "alpha/aria"]).await);
@@ -1122,7 +1122,7 @@ async fn an_entry_of_each_layer_moves() {
 }
 
 #[tokio::test]
-async fn an_old_entry_of_the_new_id_is_replaced() {
+async fn an_old_entry_of_the_new_name_is_replaced() {
     let dir = with_layouts(&["bare", "side", "wide"])
         .file(
             "clients/global.toml",

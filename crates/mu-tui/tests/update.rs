@@ -1231,7 +1231,7 @@ fn laptop() -> Client {
 }
 
 #[test]
-fn a_block_argument_lists_the_ids_of_the_plan() {
+fn a_block_argument_lists_the_names_of_the_plan() {
     let mut model = laptop();
     configure(
         &mut model,

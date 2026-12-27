@@ -16,7 +16,7 @@ fn texts(streams: &Streams) -> Vec<&str> {
 }
 
 #[test]
-fn a_stream_name_is_an_id() {
+fn a_stream_name_follows_the_name_rule() {
     assert_eq!(name("chan-public").as_str(), "chan-public");
 }
 
@@ -158,7 +158,7 @@ fn an_empty_list_matches_nothing() {
 }
 
 #[test]
-fn the_default_is_the_id() {
+fn the_default_is_the_name_of_the_block() {
     let table = OutputTable::default();
     assert_eq!(
         ["comms", "main"].map(|text| table.takes(&name_of("comms"), &name(text))),

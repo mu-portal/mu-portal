@@ -395,7 +395,7 @@ fn the_host_and_port_at_the_limits() {
 }
 
 #[test]
-fn ids_at_the_limits() {
+fn names_at_the_limits() {
     let long = "a".repeat(65);
     let exact = "b".repeat(64);
     let mut taken = HashSet::new();
@@ -618,7 +618,7 @@ fn the_filter_ignores_case() {
 }
 
 #[test]
-fn the_filter_changes_no_id() {
+fn the_filter_changes_no_name() {
     let mut plan = servers(&[("Alpha MUSH", &["Aria"]), ("alpha-mush", &["Aria"])]);
     plan.retain(&filter(&[], &["^alpha-mush/"]));
     assert_eq!(names(&plan), ["alpha-mush-2/aria"]);

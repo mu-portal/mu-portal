@@ -985,7 +985,7 @@ mod tests {
     // The order of the rules.
 
     #[test]
-    fn a_repeated_id_is_refused() {
+    fn a_repeated_name_is_refused() {
         let entry = Entry {
             name: "who".to_owned(),
             table: toml::Table::new(),

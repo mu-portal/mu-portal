@@ -370,7 +370,7 @@ async fn a_bad_global_file_writes_nothing() {
 }
 
 #[tokio::test]
-async fn a_bad_id_is_a_usage_error() {
+async fn a_bad_name_is_a_usage_error() {
     let dir = ConfigDir::empty();
     let server = serving(dir.path()).start().await;
     for name in ["Alpha/aria", "alpha"] {
@@ -954,7 +954,7 @@ async fn remove_a_directory_at_the_character_path() {
 }
 
 #[tokio::test]
-async fn the_api_refuses_a_remove_of_a_bad_id() {
+async fn the_api_refuses_a_remove_of_a_bad_name() {
     let dir = ConfigDir::base();
     let session = Session::start(serving(dir.path())).await;
     let error = session.client.remove_world("Alpha/Aria").await.unwrap_err();

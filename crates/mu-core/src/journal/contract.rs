@@ -52,8 +52,8 @@ macro_rules! journal_contract {
             a_read_under_the_new_id,
             the_old_id_starts_again,
             an_id_with_events_is_refused,
-            a_world_with_no_event_into_an_id_with_events_is_refused,
-            an_append_under_the_new_id_after_a_rename,
+            a_world_with_no_event_into_a_name_with_events_is_refused,
+            an_append_under_the_new_name_after_a_rename,
             a_world_with_no_event_renames,
             a_search_gives_what_the_match_rule_gives,
             a_search_stops_at_its_step,
@@ -301,7 +301,7 @@ pub fn an_id_with_events_is_refused(make: Make<'_>) {
 }
 
 /// A rename of a world with no event to an id with events fails too.
-pub fn a_world_with_no_event_into_an_id_with_events_is_refused(make: Make<'_>) {
+pub fn a_world_with_no_event_into_a_name_with_events_is_refused(make: Make<'_>) {
     let journal = make();
     journal.append(&new_event("beta/bryn", "b1")).unwrap();
     let error = rename(&*journal, "alpha/aria", "beta/bryn").unwrap_err();
@@ -313,7 +313,7 @@ pub fn a_world_with_no_event_into_an_id_with_events_is_refused(make: Make<'_>) {
 }
 
 /// An event that the journal records for the new id after a rename joins the renamed events.
-pub fn an_append_under_the_new_id_after_a_rename(make: Make<'_>) {
+pub fn an_append_under_the_new_name_after_a_rename(make: Make<'_>) {
     let journal = make();
     journal.append(&new_event("alpha/aria", "a1")).unwrap();
     rename(&*journal, "alpha/aria", "gamma/gil").unwrap();

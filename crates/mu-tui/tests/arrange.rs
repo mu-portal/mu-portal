@@ -3274,7 +3274,7 @@ fn a_long_text_leaves_room_for_the_reason() {
 }
 
 #[test]
-fn a_long_id_leaves_the_text_line_its_text() {
+fn a_long_name_leaves_the_text_line_its_text() {
     let name = "a".repeat(40);
     let second = format!("output as {name} right of main");
     let mut app = laptop_set(Some(&["output", "editor below main", &second]), &[], &[]);
@@ -3456,7 +3456,7 @@ fn save_as_ends_the_mode() {
 }
 
 #[test]
-fn two_long_ids_fit_a_narrow_screen() {
+fn two_long_names_fit_a_narrow_screen() {
     let (one, two) = ("a".repeat(40), "b".repeat(40));
     let lines = [
         "output".to_owned(),

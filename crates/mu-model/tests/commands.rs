@@ -386,7 +386,7 @@ fn block_rename_onto_a_leftover_table_says_so() {
 }
 
 #[test]
-fn block_rename_completes_the_id_of_a_block() {
+fn block_rename_completes_the_name_of_a_block() {
     let rig = renaming(MAIN_2, &[]);
     let text = "/block-rename main-";
     let found = matches(&rig, text, 19).expect("matches");

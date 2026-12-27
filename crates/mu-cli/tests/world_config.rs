@@ -253,7 +253,7 @@ fn character_with_no_game() {
 }
 
 #[test]
-fn file_name_outside_the_id_rule() {
+fn file_name_outside_the_name_rule() {
     let config = Config::base().file("games/Beta.toml", BASE_GAME);
     fails_naming(&config.list(), &["games/Beta.toml"]);
 }
@@ -1729,7 +1729,7 @@ fn layer_replaces_an_inherited_rule() {
 }
 
 #[test]
-fn entry_with_no_id() {
+fn entry_with_no_name() {
     let config = Config::base().file(
         "games/alpha.toml",
         &game(&[], "[rules]\npattern = \"hunter2\"\n"),
@@ -1860,7 +1860,7 @@ fn a_second_disable_of_a_built_in_script() {
 }
 
 #[test]
-fn id_twice_in_one_layer() {
+fn name_twice_in_one_layer() {
     let config = Config::base().file(
         "games/alpha.toml",
         &game(&[], "[rules.hl-page]\n[rules.hl-page]\n"),
@@ -2201,7 +2201,7 @@ fn a_rule_with_an_unknown_field() {
 }
 
 #[test]
-fn an_id_with_a_dot() {
+fn a_name_with_a_dot() {
     let config = |name: &str| with_rules(&rule(name, "pattern = \"hi\"\nstream = \"chat\""));
     fails_naming(
         &config("chan.public").list(),

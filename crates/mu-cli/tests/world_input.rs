@@ -1031,7 +1031,7 @@ fn a_built_in_script_off_for_each_world() {
 }
 
 #[test]
-fn a_game_script_with_the_disabled_id() {
+fn a_game_script_with_the_disabled_name() {
     let config = no_page_script().file("scripts/games/alpha/mux-page.lua", &adds("!"));
     assert_eq!(lines_of(&config, &["p Bob=hi"]), ["p Bob=hi!"]);
 }
