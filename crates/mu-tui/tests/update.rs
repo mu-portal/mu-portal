@@ -1203,7 +1203,7 @@ proptest! {
                     press(&mut model, KeyCode::Left, Modifiers::ALT);
                 }
             }
-            let input = model.input_id();
+            let input = model.input_block();
             prop_assert!(
                 model
                     .layout()
@@ -1231,7 +1231,7 @@ fn laptop() -> Client {
 }
 
 #[test]
-fn a_block_argument_lists_the_ids_of_the_plan() {
+fn a_block_argument_lists_the_names_of_the_plan() {
     let mut model = laptop();
     configure(
         &mut model,
@@ -1492,8 +1492,8 @@ fn a_list_that_says_disconnected_clears_the_connect_time() {
     update(&mut model, Msg::Tick(100_000));
     assert_eq!(status_row(&model), "connected | 1:00");
     // The list says that the world is not connected, and no disconnect event came.
-    let world = |id: &str| mu_proto::World {
-        id: id.to_owned(),
+    let world = |name: &str| mu_proto::World {
+        name: name.to_owned(),
         state: mu_proto::WorldState::WORLD_STATE_DISCONNECTED.into(),
         ..Default::default()
     };
@@ -1561,10 +1561,10 @@ fn send_line(model: &mut Client, world: &str, text: &str, streams: &[&str]) {
     update(model, game_line(world, text, streams));
 }
 
-/// The rows of the pane of `id` by [`block_rows`], with no title row.
-fn rows_of(model: &mut Client, id: &str) -> Vec<String> {
-    let title = format!("[{id}]");
-    block_rows(model, id)
+/// The rows of the pane of `name` by [`block_rows`], with no title row.
+fn rows_of(model: &mut Client, name: &str) -> Vec<String> {
+    let title = format!("[{name}]");
+    block_rows(model, name)
         .into_iter()
         .filter(|row| !row.starts_with(&title))
         .collect()
@@ -1626,7 +1626,8 @@ fn a_line_goes_to_each_matching_output() {
         &[],
     );
     send_line(&mut model, "alpha/aria", "Bob pages: hi", &["pages"]);
-    let shown = |model: &mut Client, id| count(&rows_of(model, id), |row| row == "Bob pages: hi");
+    let shown =
+        |model: &mut Client, name| count(&rows_of(model, name), |row| row == "Bob pages: hi");
     assert_eq!(
         (
             shown(&mut model, "comms"),
@@ -1675,7 +1676,8 @@ fn two_outputs_show_main() {
         &[],
     );
     send_line(&mut model, "alpha/aria", "A bell rings.", &["main"]);
-    let shown = |model: &mut Client, id| count(&rows_of(model, id), |row| row == "A bell rings.");
+    let shown =
+        |model: &mut Client, name| count(&rows_of(model, name), |row| row == "A bell rings.");
     assert_eq!(
         (shown(&mut model, "main"), shown(&mut model, "log")),
         (1, 1)
@@ -1857,7 +1859,7 @@ fn a_prompt_goes_to_each_output_that_shows_its_stream() {
         "[outputs.chat]",
         r#"show = ["chan-*"]"#,
     ]);
-    let shown = |model: &mut Client, id| count(&rows_of(model, id), |row| row == "HP 10>");
+    let shown = |model: &mut Client, name| count(&rows_of(model, name), |row| row == "HP 10>");
     assert_eq!(
         (
             shown(&mut model, "main"),
@@ -2992,7 +2994,7 @@ fn a_click_under_the_modal() {
         &[],
     ));
     draw_at(&mut model, 80, 24);
-    let first = model.input_id();
+    let first = model.input_block();
     let (left, _, top, _) = support::rect_of(&model, "scratch");
     open_help(&mut model);
     draw_at(&mut model, 80, 24);
@@ -3004,7 +3006,7 @@ fn a_click_under_the_modal() {
     );
     let open = model.modal().is_some();
     press(&mut model, KeyCode::Escape, Modifiers::NONE);
-    assert_eq!((effects, open, model.input_id()), (vec![], true, first));
+    assert_eq!((effects, open, model.input_block()), (vec![], true, first));
 }
 
 #[test]
@@ -3935,7 +3937,7 @@ fn a_click_into_another_editor_forgets_the_completion() {
             left - 1,
             top - 1,
         );
-        assert_eq!(model.input_id().to_string(), "scratch");
+        assert_eq!(model.input_block().to_string(), "scratch");
         press(&mut model, KeyCode::Tab, Modifiers::NONE);
         (model.input(), block_rows(&mut model, "scratch"))
     };
@@ -3974,7 +3976,7 @@ fn editor_next_forgets_the_completion() {
         }
         assert_eq!(model.input(), "/world-disconnect ");
         editor_next(&mut model);
-        assert_eq!(model.input_id().to_string(), "scratch");
+        assert_eq!(model.input_block().to_string(), "scratch");
         press(&mut model, KeyCode::Char('z'), Modifiers::CONTROL);
         model.input()
     };
@@ -3999,7 +4001,7 @@ fn a_click_into_an_editor_with_the_same_text_forgets_the_completion() {
         let (left, _, top, _) = support::rect_of(&model, "scratch");
         let down = MouseEventKind::Down(MouseButton::Left);
         mouse(&mut model, down, left - 1, top - 1);
-        assert_eq!(model.input_id().to_string(), "scratch");
+        assert_eq!(model.input_block().to_string(), "scratch");
         block_rows(&mut model, "scratch")
     };
     assert_eq!(after_click(true), after_click(false));
@@ -4015,7 +4017,7 @@ fn a_click_into_the_same_editor_keeps_the_completion() {
     let third = format!("/{}", matches.found[2].text);
     press(&mut model, KeyCode::BackTab, Modifiers::SHIFT);
     draw_at(&mut model, 80, 24);
-    let editor = model.input_id().to_string();
+    let editor = model.input_block().to_string();
     let (left, _, top, _) = support::rect_of(&model, &editor);
     mouse(
         &mut model,
@@ -4083,7 +4085,10 @@ fn a_removed_world_loses_its_tab_and_focus() {
     let mut model = model();
     press(&mut model, KeyCode::Right, Modifiers::ALT);
     update(&mut model, listed(&["alpha/aria"]));
-    let after_list = (model.focused().map(str::to_owned), model.world_ids().len());
+    let after_list = (
+        model.focused().map(str::to_owned),
+        model.world_names().len(),
+    );
     press(&mut model, KeyCode::Right, Modifiers::ALT);
     let tabs = support::row_of(&draw_at(&mut model, 80, 24), 0, 0..80);
     assert_eq!(
@@ -4156,7 +4161,7 @@ fn old_events_show_no_removed_world() {
     update(&mut model, listed(&["alpha/aria"]));
     send_line(&mut model, "beta/bryn", "older", &[]);
     assert_eq!(
-        (model.world_ids(), model.focused()),
+        (model.world_names(), model.focused()),
         (vec!["alpha/aria"], Some("alpha/aria"))
     );
 }
@@ -4165,7 +4170,7 @@ fn old_events_show_no_removed_world() {
 fn a_failed_list_hides_no_world() {
     let mut model = model();
     update(&mut model, Msg::Listed(Err("down".to_owned())));
-    assert_eq!(model.world_ids(), ["alpha/aria", "beta/bryn"]);
+    assert_eq!(model.world_names(), ["alpha/aria", "beta/bryn"]);
 }
 
 #[test]
@@ -4902,7 +4907,7 @@ proptest::proptest! {
         replay(&mut model, 57..=60);
         proptest::prop_assert_eq!(model.layout().lines(), quiet.layout().lines());
         proptest::prop_assert_eq!(model.input(), quiet.input());
-        proptest::prop_assert_eq!(model.input_id(), quiet.input_id());
+        proptest::prop_assert_eq!(model.input_block(), quiet.input_block());
         // The frame shows the current world and the scroll position.
         proptest::prop_assert_eq!(draw_at(&mut model, 80, 24), draw_at(&mut quiet, 80, 24));
     }
@@ -4954,7 +4959,8 @@ fn a_page_stays_out_of_main() {
         "Bob pages: hi",
         &["pages", "main"],
     );
-    let shown = |model: &mut Client, id| count(&rows_of(model, id), |row| row == "Bob pages: hi");
+    let shown =
+        |model: &mut Client, name| count(&rows_of(model, name), |row| row == "Bob pages: hi");
     assert_eq!(
         (shown(&mut model, "pages"), shown(&mut model, "main")),
         (1, 0)
@@ -5093,6 +5099,17 @@ fn back_to_the_default_drops_the_table() {
 }
 
 #[test]
+fn the_table_of_an_absent_output_is_refused_with_its_checked_name() {
+    let mut model = laptop();
+    run_command(&mut model, "/output-set COMMS");
+    let warnings = model.notices_of(Level::Warning);
+    assert!(
+        warnings.contains(&"comms: no output of the layout has this name"),
+        "{warnings:?}"
+    );
+}
+
+#[test]
 fn a_table_change_that_is_refused_changes_nothing() {
     for (command, word) in [
         ("/output-set comm show chan-*", "comm"),
@@ -5128,11 +5145,11 @@ fn a_hidden_output_keeps_its_table() {
     assert_eq!(model.layout().outputs(), &table);
 }
 
-/// The table of the output `id` of the layout on the screen.
-fn table_of(model: &Client, id: &str) -> mu_config::layout::OutputTable {
+/// The table of the output `name` of the layout on the screen.
+fn table_of(model: &Client, name: &str) -> mu_config::layout::OutputTable {
     model
         .layout()
-        .table(&mu_config::layout::BlockId::new(id).expect("an id"))
+        .table(&mu_config::layout::BlockName::new(name).expect("a name"))
 }
 
 #[test]
@@ -5626,9 +5643,9 @@ fn with_comms() -> Client {
     model
 }
 
-/// The title row of the pane of `id`.
-fn title_row(model: &mut Client, id: &str) -> String {
-    block_rows(model, id).first().cloned().unwrap_or_default()
+/// The title row of the pane of `name`.
+fn title_row(model: &mut Client, name: &str) -> String {
+    block_rows(model, name).first().cloned().unwrap_or_default()
 }
 
 /// The line `text` of a page of the game of `world` with the other persons `persons`.
@@ -5640,9 +5657,9 @@ fn page_line(model: &mut Client, world: &str, text: &str, persons: &[&str]) {
     update(model, Msg::Client(ClientEvent::Event(event)));
 }
 
-/// Whether a row of the pane of `id` contains `text`.
-fn pane_shows(model: &mut Client, id: &str, text: &str) -> bool {
-    block_rows(model, id).iter().any(|row| row.contains(text))
+/// Whether a row of the pane of `name` contains `text`.
+fn pane_shows(model: &mut Client, name: &str, text: &str) -> bool {
+    block_rows(model, name).iter().any(|row| row.contains(text))
 }
 
 #[test]
@@ -6161,10 +6178,10 @@ fn reversed(buffer: &ratatui::buffer::Buffer) -> String {
 fn anchors(model: &Client) -> Vec<(String, Option<Position>)> {
     model
         .layout()
-        .ids_of(mu_config::layout::BlockKind::Output)
-        .map(|id| {
-            let pane = model.pane_of_block(id).and_then(|pane| model.pane(pane));
-            (id.to_string(), pane.and_then(mu_tui::PaneState::anchor))
+        .names_of(mu_config::layout::BlockKind::Output)
+        .map(|block| {
+            let pane = model.pane_of_block(block).and_then(|pane| model.pane(pane));
+            (block.to_string(), pane.and_then(mu_tui::PaneState::anchor))
         })
         .collect()
 }
@@ -6175,7 +6192,7 @@ fn moved(model: &Client, before: &[(String, Option<Position>)]) -> Vec<String> {
         .into_iter()
         .zip(before)
         .filter(|(now, then)| now != *then)
-        .map(|((id, _), _)| id)
+        .map(|((name, _), _)| name)
         .collect()
 }
 
@@ -6266,13 +6283,13 @@ proptest! {
             .expect("a pane");
         prop_assert!(moved.len() <= 1, "{:?}", moved);
         // Each pane is above its newest line or at it, and never at its oldest one.
-        let has_lines = wanted.blocks[0].id.as_str() != "empty";
+        let has_lines = wanted.blocks[0].name.as_str() != "empty";
         let is_back = ["scroll-up", "scroll-page-up", "scroll-top"].contains(&entry);
         if is_back {
             prop_assert_eq!(moved.len() == 1, has_lines, "{:?}", moved);
         }
-        for id in &moved {
-            prop_assert!(wanted.blocks.iter().any(|block| block.id.as_str() == id), "{}", id);
+        for name in &moved {
+            prop_assert!(wanted.blocks.iter().any(|block| block.name.as_str() == name), "{}", name);
         }
         prop_assert_eq!(reversed(&drawn(&mut model, 80, 24)), titles);
     }

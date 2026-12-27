@@ -9,15 +9,15 @@ use super::State;
 use crate::edge::Command;
 use crate::input::{Effect, Input};
 
-/// The id of the world `n`, whose order is the order of `n`.
-fn world_id(n: u8) -> String {
+/// The name of the world `n`, whose order is the order of `n`.
+fn world_name(n: u8) -> String {
     format!("game{n}/ann")
 }
 
 /// The good list of the worlds `worlds`.
 fn list_of(worlds: &[u8]) -> Input {
     let worlds = worlds.iter().map(|n| ProtoWorld {
-        id: world_id(*n),
+        name: world_name(*n),
         ..Default::default()
     });
     Input::Listed(Ok(worlds.collect()))
@@ -26,7 +26,7 @@ fn list_of(worlds: &[u8]) -> Input {
 /// An event of `kind` of the world `n`.
 fn event_of(n: u8, kind: EventKind) -> Input {
     Input::Event(ClientEvent::Event(Event {
-        world: world_id(n),
+        world: world_name(n),
         kind: kind.into(),
         source: Source::SOURCE_GAME.into(),
         ..Default::default()

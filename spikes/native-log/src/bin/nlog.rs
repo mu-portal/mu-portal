@@ -12,7 +12,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use mu_client::{SendAnswer, Sends};
-use mu_core::{EventKind, FileJournal, Journal as _, NewEvent, Source, WorldId};
+use mu_core::{EventKind, FileJournal, Journal as _, NewEvent, Source, WorldName};
 use native_log::{Change, Listener, LogCore, Options, PANE, corpus};
 
 fn main() {
@@ -41,7 +41,7 @@ fn main() {
 }
 
 fn fill(journal: &Path, world: &str, n: usize) {
-    let world: WorldId = world.parse().expect("a world id");
+    let world: WorldName = world.parse().expect("a world name");
     let file = FileJournal::open(journal).expect("the journal opens");
     let started = Instant::now();
     for text in corpus::journal(n) {
@@ -118,7 +118,7 @@ async fn connect(client: &mu_client::PortalClient, world: &str) {
     for _ in 0..200 {
         let worlds = client.list_worlds().await.expect("the server answers");
         if worlds.iter().any(|w| {
-            w.id == world && w.state.as_known() == Some(mu_proto::WorldState::WORLD_STATE_CONNECTED)
+            w.name == world && w.state.as_known() == Some(mu_proto::WorldState::WORLD_STATE_CONNECTED)
         }) {
             return;
         }

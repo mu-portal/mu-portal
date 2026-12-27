@@ -14,7 +14,7 @@ use futures::future::BoxFuture;
 use mu_core::{
     ByteStream, Command, Event, EventKind, Handler, Journal, JournalError, LineBreak, MatchKib,
     MemoryJournal, NewEvent, Opened, Page, Portal, PortalError, Reconnect, ResolvedWorld,
-    SearchPage, SearchRequest, Secret, Seq, Transport, WorldId, WorldSetup, WorldState,
+    SearchPage, SearchRequest, Secret, Seq, Transport, WorldName, WorldSetup, WorldState,
 };
 use mu_fake_server::{FakeGame, FakeTransport};
 use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
@@ -25,7 +25,7 @@ pub mod transcript;
 /// The bound of each wait. On the paused clock it passes only when nothing else can run.
 pub const BOUND: Duration = Duration::from_secs(30);
 
-pub fn id(text: &str) -> WorldId {
+pub fn world_name(text: &str) -> WorldName {
     text.parse().unwrap()
 }
 
@@ -34,7 +34,7 @@ pub fn world(text: &str, password: &str) -> (WorldSetup, FakeGame) {
     world_on(
         text,
         password,
-        FakeTransport::new(id(text).character(), password),
+        FakeTransport::new(world_name(text).character(), password),
     )
 }
 
@@ -44,7 +44,7 @@ pub fn world_on(text: &str, password: &str, transport: FakeTransport) -> (WorldS
 
 /// A world as [`world`] gives it, with the line break `line_break`.
 pub fn world_joining(text: &str, password: &str, line_break: &str) -> (WorldSetup, FakeGame) {
-    let transport = FakeTransport::new(id(text).character(), password);
+    let transport = FakeTransport::new(world_name(text).character(), password);
     let line_break = LineBreak::new(line_break).unwrap();
     resolved_on(
         text,
@@ -70,7 +70,7 @@ fn resolved_on(
         reconnect: Reconnect::Off,
         line_break,
         match_kib,
-        ..ResolvedWorld::with_default_login(id(text), "env:PW".parse().unwrap())
+        ..ResolvedWorld::with_default_login(world_name(text), "env:PW".parse().unwrap())
     };
     if let Some(rules) = rules {
         resolved.rules = rules;
@@ -84,9 +84,9 @@ fn resolved_on(
 }
 
 /// A world as [`world`] gives it, with the line rules of `rules`, a TOML text with a table
-/// `[rules.<id>]` for each rule, and an optional `match_kib`.
+/// `[rules.<name>]` for each rule, and an optional `match_kib`.
 pub fn world_with_rules(text: &str, password: &str, rules: &str) -> (WorldSetup, FakeGame) {
-    let transport = FakeTransport::new(id(text).character(), password);
+    let transport = FakeTransport::new(world_name(text).character(), password);
     let table: toml::Table = rules.parse().unwrap();
     let entries = table
         .get("rules")
@@ -94,8 +94,8 @@ pub fn world_with_rules(text: &str, password: &str, rules: &str) -> (WorldSetup,
         .map_or_default(|rules| {
             rules
                 .iter()
-                .map(|(id, rule)| mu_core::world::Entry {
-                    id: id.clone(),
+                .map(|(name, rule)| mu_core::world::Entry {
+                    name: name.clone(),
                     table: rule.as_table().unwrap().clone(),
                     origin: mu_core::world::LayerOrigin::Default,
                 })
@@ -158,7 +158,7 @@ pub async fn wait_event(portal: &Portal, check: impl Fn(&Event) -> bool) -> Even
 }
 
 /// Waits until `world` is in `state`.
-pub async fn wait_state(portal: &Portal, world: &WorldId, state: WorldState) {
+pub async fn wait_state(portal: &Portal, world: &WorldName, state: WorldState) {
     let mut receiver = portal.state(world).unwrap();
     tokio::time::timeout(BOUND, receiver.wait_for(|now| now.state == state))
         .await
@@ -248,7 +248,7 @@ impl BrokenTransport {
 }
 
 impl Transport for BrokenTransport {
-    fn connect(&self, _: &WorldId) -> BoxFuture<'static, io::Result<Box<dyn ByteStream>>> {
+    fn connect(&self, _: &WorldName) -> BoxFuture<'static, io::Result<Box<dyn ByteStream>>> {
         let stream = BrokenStream {
             writes_left: self.writes_allowed,
             incoming: self.incoming,
@@ -320,14 +320,14 @@ pub fn bare_world(transport: impl Transport) -> WorldSetup {
     let world = ResolvedWorld {
         autoconnect: true,
         reconnect: Reconnect::Off,
-        ..ResolvedWorld::new(id("alpha/aria"))
+        ..ResolvedWorld::new(world_name("alpha/aria"))
     };
     WorldSetup::new(world, None, Arc::new(transport))
 }
 
-/// A started portal whose only world is up on `setup`, and the id of that world.
-pub async fn broken_world(setup: WorldSetup) -> (Portal, WorldId) {
-    let aria = id("alpha/aria");
+/// A started portal whose only world is up on `setup`, and the name of that world.
+pub async fn broken_world(setup: WorldSetup) -> (Portal, WorldName) {
+    let aria = world_name("alpha/aria");
     let portal = portal(vec![setup], Vec::new());
     portal.connect_at_start().await;
     wait_state(&portal, &aria, WorldState::Connected).await;
@@ -409,7 +409,7 @@ enum Failing {
     /// `ok` appends work, then `fail` appends fail, and then each works.
     Window { ok: u32, fail: u32 },
     /// Each append of this world.
-    World(WorldId),
+    World(WorldName),
 }
 
 /// A journal that fails on command, over a memory journal.
@@ -428,7 +428,7 @@ pub struct FlakyJournal {
 #[derive(Clone, Debug)]
 pub struct Try {
     pub at: tokio::time::Instant,
-    pub world: WorldId,
+    pub world: WorldName,
     pub text: String,
     pub worked: bool,
 }
@@ -460,7 +460,7 @@ impl FlakyJournal {
     }
 
     /// Each append of `world` fails.
-    pub fn fail_world(&self, world: &WorldId) {
+    pub fn fail_world(&self, world: &WorldName) {
         *self.appends.lock().unwrap_or_else(PoisonError::into_inner) =
             Failing::World(world.clone());
     }
@@ -493,7 +493,7 @@ impl FlakyJournal {
         self.inner.read(Seq(0), usize::MAX).unwrap().events
     }
 
-    fn failing(&self, world: &WorldId) -> bool {
+    fn failing(&self, world: &WorldName) -> bool {
         let mut appends = self.appends.lock().unwrap_or_else(PoisonError::into_inner);
         match &mut *appends {
             Failing::Window { ok, .. } if *ok > 0 => {
@@ -548,7 +548,7 @@ impl Journal for FlakyJournal {
 
     fn read_world(
         &self,
-        world: &WorldId,
+        world: &WorldName,
         from: Seq,
         limit: usize,
     ) -> Result<Vec<Event>, JournalError> {
@@ -561,7 +561,7 @@ impl Journal for FlakyJournal {
         self.inner.search(request)
     }
 
-    fn rename_world(&self, old: &WorldId, new: &WorldId) -> Result<(), JournalError> {
+    fn rename_world(&self, old: &WorldName, new: &WorldName) -> Result<(), JournalError> {
         self.inner.rename_world(old, new)
     }
 

@@ -1,7 +1,7 @@
 //! The tree of a layout, and how a plan builds it.
 
 use super::block::{BlockKind, SizeRule};
-use super::step::{BlockId, Dir, EDITOR_MAX, PERCENT_MAX, PERCENT_MIN, Place, Side, Size, Step};
+use super::step::{BlockName, Dir, EDITOR_MAX, PERCENT_MAX, PERCENT_MIN, Place, Side, Size, Step};
 use super::{LEVELS_MAX, LayoutError};
 
 /// One block in a pane.
@@ -9,8 +9,8 @@ use super::{LEVELS_MAX, LayoutError};
 pub struct Block {
     /// The kind of the block.
     pub kind: BlockKind,
-    /// Its id.
-    pub id: BlockId,
+    /// Its name.
+    pub name: BlockName,
     /// The `max` of an editor whose line gives one.
     pub max: Option<u16>,
 }
@@ -31,7 +31,7 @@ pub struct Part {
     pub size: Option<PartSize>,
     /// The block whose line made the part, and so carries its size. The part of an anchor has
     /// none.
-    pub owner: Option<BlockId>,
+    pub owner: Option<BlockName>,
     /// What the part holds.
     pub node: Node,
 }
@@ -84,12 +84,15 @@ impl Node {
         }
     }
 
-    /// The path to the pane that holds `id`: the index of a part at each split.
-    pub(super) fn path_of(&self, id: &BlockId) -> Option<Vec<usize>> {
+    /// The path to the pane that holds `name`: the index of a part at each split.
+    pub(super) fn path_of(&self, name: &BlockName) -> Option<Vec<usize>> {
         match self {
-            Self::Pane(blocks) => blocks.iter().any(|block| &block.id == id).then(Vec::new),
+            Self::Pane(blocks) => blocks
+                .iter()
+                .any(|block| &block.name == name)
+                .then(Vec::new),
             Self::Split { parts, .. } => parts.iter().enumerate().find_map(|(index, part)| {
-                let mut path = part.node.path_of(id)?;
+                let mut path = part.node.path_of(name)?;
                 path.insert(0, index);
                 Some(path)
             }),
@@ -135,18 +138,18 @@ impl Node {
     }
 }
 
-/// The tree with no block `id`. An empty pane and a split of one part go away, and a split never
-/// holds a split of its own direction. The result is `None` if `id` was the only block.
-pub(super) fn without(node: Node, id: &BlockId) -> Option<Node> {
+/// The tree with no block `name`. An empty pane and a split of one part go away, and a split never
+/// holds a split of its own direction. The result is `None` if `name` was the only block.
+pub(super) fn without(node: Node, name: &BlockName) -> Option<Node> {
     match node {
         Node::Pane(mut blocks) => {
-            blocks.retain(|block| &block.id != id);
+            blocks.retain(|block| &block.name != name);
             (!blocks.is_empty()).then_some(Node::Pane(blocks))
         }
         Node::Split { dir, parts } => {
             let mut kept: Vec<Part> = Vec::new();
             for part in parts {
-                match without(part.node, id) {
+                match without(part.node, name) {
                     None => {}
                     Some(Node::Split {
                         dir: inner_dir,
@@ -182,7 +185,7 @@ fn made(step: &Step, line: usize) -> Result<(Block, Option<PartSize>), LayoutErr
     };
     let mut block = Block {
         kind: step.kind,
-        id: step.id.clone(),
+        name: step.name.clone(),
         max: None,
     };
     let in_range = match step.size {
@@ -224,7 +227,7 @@ fn made(step: &Step, line: usize) -> Result<(Block, Option<PartSize>), LayoutErr
     Ok((block, size))
 }
 
-fn path_to(root: &Node, anchor: &BlockId, line: usize) -> Result<Vec<usize>, LayoutError> {
+fn path_to(root: &Node, anchor: &BlockName, line: usize) -> Result<Vec<usize>, LayoutError> {
     root.path_of(anchor)
         .ok_or_else(|| LayoutError::at(line, anchor.as_str(), "no earlier line places this anchor"))
 }
@@ -243,16 +246,16 @@ pub(super) fn apply(root: &mut Option<Node>, step: &Step, line: usize) -> Result
         *root = Some(Node::pane(block));
         return Ok(());
     };
-    if tree.blocks().any(|each| each.id == step.id) {
+    if tree.blocks().any(|each| each.name == step.name) {
         return Err(LayoutError::at(
             line,
-            step.id.as_str(),
+            step.name.as_str(),
             "an earlier line places a block with this name, so give this block its own name with `as`",
         ));
     }
     let new = Part {
         size: part_size,
-        owner: Some(block.id.clone()),
+        owner: Some(block.name.clone()),
         node: Node::pane(block.clone()),
     };
     match &step.place {
@@ -297,7 +300,7 @@ pub(super) fn apply(root: &mut Option<Node>, step: &Step, line: usize) -> Result
     if tree.levels() > LEVELS_MAX {
         return Err(LayoutError::at(
             line,
-            step.id.as_str(),
+            step.name.as_str(),
             format!("a layout has at most {LEVELS_MAX} levels of splits"),
         ));
     }
@@ -307,7 +310,7 @@ pub(super) fn apply(root: &mut Option<Node>, step: &Step, line: usize) -> Result
 fn beside(
     tree: &mut Node,
     side: Side,
-    anchors: &[BlockId],
+    anchors: &[BlockName],
     new: Part,
     line: usize,
 ) -> Result<(), LayoutError> {
@@ -330,7 +333,7 @@ fn beside(
     let Some(first) = paths.first() else {
         return Err(LayoutError::at(
             line,
-            new.owner.as_ref().map_or("", BlockId::as_str),
+            new.owner.as_ref().map_or("", BlockName::as_str),
             "a place beside needs an anchor",
         ));
     };

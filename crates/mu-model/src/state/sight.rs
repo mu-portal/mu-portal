@@ -258,12 +258,12 @@ impl Sight {
         only: Option<&str>,
         shows: impl Fn(&str, Kind, &[StreamName]) -> bool,
     ) {
-        for (id, world) in &mut self.worlds {
-            if only.is_some_and(|only| only != id) {
+        for (name, world) in &mut self.worlds {
+            if only.is_some_and(|only| only != name) {
                 continue;
             }
             for entry in &mut world.entries {
-                if shows(id, entry.kind, &entry.streams) {
+                if shows(name, entry.kind, &entry.streams) {
                     entry.unseen.clear();
                     entry.shown = true;
                 }
@@ -275,15 +275,15 @@ impl Sight {
     /// this client showed one of its events. A line that another client showed can be the one that
     /// held a position back, so this does not depend on what the panes show now.
     pub(crate) fn raise(&mut self, only: Option<&str>) {
-        for (id, world) in &self.worlds {
-            if only.is_some_and(|only| only != id) {
+        for (name, world) in &self.worlds {
+            if only.is_some_and(|only| only != name) {
                 continue;
             }
             let shown = world.entries.iter().filter(|entry| entry.shown);
             let streams: BTreeSet<&StreamName> = shown.flat_map(|entry| &entry.streams).collect();
             for stream in streams {
                 let read = world.position(stream);
-                let key = (id.clone(), stream.as_str().to_owned());
+                let key = (name.clone(), stream.as_str().to_owned());
                 if read > self.positions.get(&key).copied().unwrap_or(0) {
                     Arc::make_mut(&mut self.positions).insert(key, read);
                 }
@@ -310,7 +310,8 @@ impl Sight {
     }
 
     /// Forgets the events and the positions of `world`, which left the list of the worlds. Another
-    /// world can take its id, and an old position would hide the lines of that one. The mark stays.
+    /// world can take its name, and an old position would hide the lines of that one. The mark
+    /// stays.
     pub(crate) fn forget(&mut self, world: &str) {
         if let Some(sight) = self.worlds.get_mut(world) {
             *sight = WorldSight {
@@ -318,8 +319,8 @@ impl Sight {
                 ..Default::default()
             };
         }
-        if self.positions.keys().any(|(id, _)| id == world) {
-            Arc::make_mut(&mut self.positions).retain(|(id, _), _| id != world);
+        if self.positions.keys().any(|(name, _)| name == world) {
+            Arc::make_mut(&mut self.positions).retain(|(name, _), _| name != world);
         }
     }
 
@@ -366,9 +367,9 @@ impl Sight {
         if self.person.journal != self.journal {
             return;
         }
-        for (id, world) in &mut self.worlds {
+        for (name, world) in &mut self.worlds {
             for entry in &mut world.entries {
-                entry.cover(self.person.read(id, &entry.streams));
+                entry.cover(self.person.read(name, &entry.streams));
             }
         }
     }
@@ -404,7 +405,7 @@ pub(crate) fn is_visible(
     visible.iter().any(|pane| {
         let is_routed = routed
             .iter()
-            .any(|key| key.owner == pane.owner && key.id == pane.id);
+            .any(|key| key.owner == pane.owner && key.block == pane.block);
         let in_tab = pane.tab.as_ref().is_none_or(|tab| {
             kind != Kind::Prompt
                 && tab.world.as_deref().is_none_or(|each| each == world)

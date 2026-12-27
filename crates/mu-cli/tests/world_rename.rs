@@ -54,12 +54,12 @@ async fn rename(server: &ServerProcess, old: &str, new: &str) -> Output {
     world(server, &["rename", old, new]).await
 }
 
-/// Runs `mu world add <id>` with `flags` on the server, with the password `password` on stdin.
-async fn add_with_password(server: &ServerProcess, id: &str, flags: &[&str], password: &str) {
+/// Runs `mu world add <world>` with `flags` on the server, with the password `password` on stdin.
+async fn add_with_password(server: &ServerProcess, name: &str, flags: &[&str], password: &str) {
     use tokio::io::AsyncWriteExt as _;
 
     let url = server_url(server.socket());
-    let mut all = vec!["world", "add", id];
+    let mut all = vec!["world", "add", name];
     all.extend(flags);
     all.extend(["--server", url.as_str()]);
     let mut command = tokio::process::Command::from(mu_command(&all, &[]));
@@ -77,15 +77,15 @@ async fn add_with_password(server: &ServerProcess, id: &str, flags: &[&str], pas
     ok(&child.wait_with_output().await.unwrap());
 }
 
-/// The ids of the worlds of the server, in order.
-async fn ids(server: &ServerProcess) -> Vec<String> {
+/// The names of the worlds of the server, in order.
+async fn names(server: &ServerProcess) -> Vec<String> {
     server
         .client()
         .list_worlds()
         .await
         .unwrap()
         .into_iter()
-        .map(|world| world.id)
+        .map(|world| world.name)
         .collect()
 }
 
@@ -97,10 +97,10 @@ fn exists(dir: &Path, path: &str) -> bool {
     fs::symlink_metadata(dir.join(path)).is_ok()
 }
 
-/// `mu world show <id>` on the files of `dir`, with no server.
-fn show(dir: &Path, id: &str) -> String {
+/// `mu world show <world>` on the files of `dir`, with no server.
+fn show(dir: &Path, name: &str) -> String {
     let output = mu_with(
-        &["world", "show", id, "--config", dir.to_str().unwrap()],
+        &["world", "show", name, "--config", dir.to_str().unwrap()],
         &[],
     );
     assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
@@ -142,7 +142,7 @@ async fn in_state(server: &ServerProcess, world: &str, state: WorldState) {
             .await
             .unwrap()
             .iter()
-            .any(|entry| entry.id == world && entry.state == state)
+            .any(|entry| entry.name == world && entry.state == state)
         {
             tokio::task::yield_now().await;
         }
@@ -175,7 +175,7 @@ async fn rename_the_character_part() {
         (
             read(dir.path(), "characters/alpha/bryn.toml"),
             exists(dir.path(), "characters/alpha/aria.toml"),
-            ids(&server).await
+            names(&server).await
         ),
         (
             "autoconnect = false\n".to_owned(),
@@ -233,13 +233,13 @@ async fn no_server_listens() {
         .await
         .unwrap()
         .into_iter()
-        .map(|world| world.id)
+        .map(|world| world.name)
         .collect();
     assert_eq!(listed, ["alpha/bryn"]);
 }
 
 #[test]
-fn a_bad_id_is_a_usage_error() {
+fn a_bad_name_is_a_usage_error() {
     let output = mu_with(&["world", "rename", "alpha/aria", "Alpha/Bryn"], &[]);
     exits_naming(
         &output,
@@ -305,7 +305,7 @@ async fn a_world_that_reconnects_is_refused() {
     in_state(&server, "alpha/aria", WorldState::WORLD_STATE_RECONNECTING).await;
     let output = rename(&server, "alpha/aria", "alpha/bryn").await;
     exits_naming(&output, 1, &["alpha/aria"]);
-    assert_eq!(ids(&server).await, ["alpha/aria"]);
+    assert_eq!(names(&server).await, ["alpha/aria"]);
 }
 
 #[tokio::test]
@@ -324,7 +324,7 @@ async fn a_fake_world_is_refused() {
         .await;
     let output = rename(&server, "alpha/aria", "alpha/bryn").await;
     exits_naming(&output, 1, &["alpha/aria"]);
-    assert_eq!(ids(&server).await, ["alpha/aria"]);
+    assert_eq!(names(&server).await, ["alpha/aria"]);
 }
 
 /// A directory `conf` under `root` with a link at `path` to `target` under `root`. The target
@@ -410,7 +410,7 @@ async fn a_linked_game_scripts_directory_is_refused() {
 }
 
 #[tokio::test]
-async fn the_same_id_is_refused() {
+async fn the_same_name_is_refused() {
     let dir = ConfigDir::base();
     let server = serving(dir.path()).start().await;
     let output = rename(&server, "alpha/aria", "alpha/aria").await;
@@ -863,7 +863,7 @@ async fn the_history_outlives_a_restart() {
 }
 
 #[tokio::test]
-async fn a_new_world_with_the_old_id_has_no_history() {
+async fn a_new_world_with_the_old_name_has_no_history() {
     let journal = private_tempdir();
     let (mut session, _before, _kept) = renamed_with_history(journal.path()).await;
     ok(&world(&session.server, &["add", "alpha/aria"]).await);
@@ -1059,7 +1059,7 @@ async fn an_old_item_that_stays_is_a_notice() {
     let output = rename(&server, "alpha/aria", "alpha/bryn").await;
     exits_naming(&output, 1, &["op://MUSH/abc123/password"]);
     assert_eq!(stdout(&output), "alpha/aria: renamed to alpha/bryn\n");
-    assert_eq!(ids(&server).await, ["alpha/bryn"]);
+    assert_eq!(names(&server).await, ["alpha/bryn"]);
 }
 
 /// Runs `mu config show` on `server` for the device `laptop`.
@@ -1122,7 +1122,7 @@ async fn an_entry_of_each_layer_moves() {
 }
 
 #[tokio::test]
-async fn an_old_entry_of_the_new_id_is_replaced() {
+async fn an_old_entry_of_the_new_name_is_replaced() {
     let dir = with_layouts(&["bare", "side", "wide"])
         .file(
             "clients/global.toml",
@@ -1186,7 +1186,7 @@ async fn a_failed_layer_write_undoes_the_rename() {
             read(dir.path(), "scripts/characters/alpha/aria/a.lua"),
             exists(dir.path(), "characters/alpha/bryn.toml"),
             exists(dir.path(), "scripts/characters/alpha/bryn"),
-            ids(&server).await
+            names(&server).await
         ),
         (
             character,
@@ -1236,8 +1236,8 @@ async fn another_new_file_waits_for_the_reload() {
         )
         .file("characters/gamma/gil.toml", "");
     ok(&rename(&server, "alpha/aria", "alpha/bryn").await);
-    assert_eq!(ids(&server).await, ["alpha/bryn"]);
+    assert_eq!(names(&server).await, ["alpha/bryn"]);
     ok(&reload(server.socket()).await);
-    assert_eq!(ids(&server).await, ["alpha/bryn", "gamma/gil"]);
+    assert_eq!(names(&server).await, ["alpha/bryn", "gamma/gil"]);
     drop(dir);
 }

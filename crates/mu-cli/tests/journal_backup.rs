@@ -678,8 +678,8 @@ async fn a_version_2_line_without_a_world_key_is_refused() {
 }
 
 #[tokio::test]
-async fn a_key_with_two_world_ids_is_refused() {
-    // The hash covers the key and not the id, so only the check of the keys finds this line.
+async fn a_key_with_two_world_names_is_refused() {
+    // The hash covers the key and not the name, so only the check of the keys finds this line.
     let output = refused("twoids.jsonl", |values| {
         values[3]["world"] = "beta/bryn".into();
     })
@@ -802,7 +802,7 @@ async fn an_autoconnect_world_waits() {
         .await
         .unwrap()
         .into_iter()
-        .map(|world| (world.id, world.state))
+        .map(|world| (world.name, world.state))
         .collect();
     assert_eq!(
         states,

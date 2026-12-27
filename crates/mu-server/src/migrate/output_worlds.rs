@@ -71,7 +71,7 @@ fn move_all_worlds(file: &mut DocumentMut) {
     let Some(outputs) = file.get_mut(OUTPUTS).and_then(Item::as_table_like_mut) else {
         return;
     };
-    for (id, item) in outputs.iter_mut() {
+    for (name, item) in outputs.iter_mut() {
         let Some(table) = item.as_table_like_mut() else {
             continue;
         };
@@ -79,7 +79,7 @@ fn move_all_worlds(file: &mut DocumentMut) {
             continue;
         };
         match every {
-            Some(_) if id.get() == MAIN => {
+            Some(_) if name.get() == MAIN => {
                 table.remove(ALL_WORLDS);
             }
             Some(true) if !table.contains_key(WORLDS) => replace_with_every(table),

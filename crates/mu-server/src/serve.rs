@@ -180,7 +180,7 @@ pub(crate) async fn serve(
                 let worlds: Vec<_> = portal
                     .worlds()
                     .into_iter()
-                    .map(|(id, status)| (id, status.state))
+                    .map(|(world, status)| (world, status.state))
                     .collect();
                 Ending::Restart(records(&worlds))
             }

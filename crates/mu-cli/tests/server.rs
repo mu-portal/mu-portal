@@ -278,7 +278,7 @@ async fn a_server_with_no_directory_names_none() {
 }
 
 #[test]
-fn a_fake_id_that_is_configured_reads_no_secret() {
+fn a_fake_name_that_is_configured_reads_no_secret() {
     let conf = ConfigDir::empty().with_base();
     let dir = private_tempdir();
     let socket = dir.path().join("s.sock");

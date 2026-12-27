@@ -11,10 +11,10 @@ use mu_config::ansi::plain;
 use mu_config::{NameList, PlayerName};
 
 use crate::event::{Event, EventKind, Source};
-use crate::id::WorldId;
 use crate::rules::{ErrorKind, Guard, MatchGuard, RuleError, UNTIL_CONNECT, Watch, cut};
 use crate::who::ListReader;
 use crate::world::{MatchKib, Names};
+use crate::world_name::WorldName;
 
 /// What a session says about the names of its world.
 #[derive(Clone, Debug, PartialEq)]
@@ -201,13 +201,14 @@ pub(crate) fn guarded_captures<'t>(
 /// world, so one finder reads one stream.
 #[derive(Debug, Default)]
 pub struct NameFinder {
-    worlds: BTreeMap<WorldId, Patterns>,
+    worlds: BTreeMap<WorldName, Patterns>,
 }
 
 impl NameFinder {
     /// The names of `event`, by the `settings` of its world: the sender of a line from the game,
     /// or the names in the list of a line of the player. The login name and the character part of
-    /// the id are no such name, in any case. A connect turns each pattern of the world on again.
+    /// the world name are no such name, in any case. A connect turns each pattern of the world on
+    /// again.
     pub fn event(&mut self, event: &Event, settings: &NameSettings) -> Found {
         let mut found = match (event.kind, event.source) {
             (EventKind::Connected, _) => {
@@ -250,7 +251,7 @@ impl NameFinder {
     /// time, so the time limit ends no list: its last line or the count of lines does.
     pub fn line(
         &mut self,
-        world: &WorldId,
+        world: &WorldName,
         names: &Names,
         match_kib: MatchKib,
         text: &str,
@@ -268,7 +269,7 @@ impl NameFinder {
     fn line_with(
         &mut self,
         matches: &mut impl Guard,
-        world: &WorldId,
+        world: &WorldName,
         names: &Names,
         match_kib: MatchKib,
         text: &str,
@@ -371,7 +372,7 @@ mod tests {
         }
     }
 
-    fn aria() -> WorldId {
+    fn aria() -> WorldName {
         "alpha/aria".parse().unwrap()
     }
 

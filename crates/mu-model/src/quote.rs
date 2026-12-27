@@ -101,7 +101,7 @@ impl QuoteValues {
 pub(crate) enum Refusal {
     /// A line is one that the player sent.
     SentLine,
-    /// A line is of the world of this id, and not of the world of the quote.
+    /// A line is of the world of this name, and not of the world of the quote.
     OtherWorld(String),
     /// The quote has this count of lines, which is too high.
     Lines(usize),

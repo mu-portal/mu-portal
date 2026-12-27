@@ -44,7 +44,7 @@ pub fn genesis(journal_id: &str) -> Vec<u8> {
 }
 
 /// The hash of `row` after `previous`, by the byte layout of the journal format 1: the hash
-/// covers the id of the world as a text with its length.
+/// covers the name of the world as a text with its length.
 pub fn hash_of_format_1(previous: &[u8], row: &OldRow) -> Vec<u8> {
     fn be(value: i64) -> [u8; 8] {
         value.to_be_bytes()

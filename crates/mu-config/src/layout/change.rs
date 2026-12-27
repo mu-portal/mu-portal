@@ -1,6 +1,6 @@
 //! The changes of a plan: the edits of one line, and the changes of the screen.
 
-use super::step::{BlockId, Dir, PERCENT_MAX, PERCENT_MIN, Place, Size, Step};
+use super::step::{BlockName, Dir, PERCENT_MAX, PERCENT_MIN, Place, Size, Step};
 use super::table::{self, OutputTable, TableChange};
 use super::tree::{self, Node};
 use super::{BlockKind, Layout, LayoutError, write};
@@ -19,30 +19,33 @@ pub const REWRITTEN: &str =
 /// The size text that removes the size of a block.
 pub const FILL: &str = "fill";
 
-/// The start of an id that mu gives to a new output, before its number.
+/// The start of a name that mu gives to a new output, before its number.
 const NEW_OUTPUT: &str = "main-";
 
-/// The id of the new block of `kind` that has the `number`: the id of the kind itself for 1,
-/// and the id with the number after it from 2.
+/// The name of the new block of `kind` that has the `number`: the name of the kind itself for 1,
+/// and the name with the number after it from 2.
 #[must_use]
-pub fn new_block_id(kind: BlockKind, number: usize) -> String {
-    let id = kind.default_id();
+pub fn new_block_name(kind: BlockKind, number: usize) -> String {
+    let name = kind.default_name();
     if number < 2 {
-        id.to_owned()
+        name.to_owned()
     } else {
-        format!("{id}-{number}")
+        format!("{name}-{number}")
     }
 }
 
-/// Whether `id` has the form of an id that mu gives to a further output. mu then takes it that
+/// Whether `block` has the form of a name that mu gives to a further output. mu then takes it that
 /// the player did not choose it.
-fn mu_gave(id: &BlockId) -> bool {
-    id.as_str().strip_prefix(NEW_OUTPUT).is_some_and(|number| {
-        !number.starts_with('0') && number.parse::<usize>().is_ok_and(|number| number >= 2)
-    })
+fn mu_gave(block: &BlockName) -> bool {
+    block
+        .as_str()
+        .strip_prefix(NEW_OUTPUT)
+        .is_some_and(|number| {
+            !number.starts_with('0') && number.parse::<usize>().is_ok_and(|number| number >= 2)
+        })
 }
 
-/// What a rename did with a table of the new id that no line placed.
+/// What a rename did with a table of the new name that no line placed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Leftover {
     /// The block had no table, so it took this one.
@@ -51,28 +54,28 @@ pub enum Leftover {
     Replaced,
 }
 
-/// The notice of a rename to `id` that met a leftover table.
+/// The notice of a rename to `block` that met a leftover table.
 #[must_use]
-pub fn leftover_notice(id: &BlockId, leftover: Leftover) -> String {
+pub fn leftover_notice(block: &BlockName, leftover: Leftover) -> String {
     match leftover {
-        Leftover::Taken => format!("{id} took the table [outputs.{id}] that no block used"),
+        Leftover::Taken => format!("{block} took the table [outputs.{block}] that no block used"),
         Leftover::Replaced => {
-            format!("the table of {id} replaced a table [outputs.{id}] that no block used")
+            format!("the table of {block} replaced a table [outputs.{block}] that no block used")
         }
     }
 }
 
-/// One line of a plan, by its number or by the id of its block.
+/// One line of a plan, by its number or by the name of its block.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum LineRef {
     /// The number of the line, from 1.
     Number(usize),
-    /// The id of the block of the line.
-    Id(BlockId),
+    /// The name of the block of the line.
+    Name(BlockName),
 }
 
 impl LineRef {
-    /// Reads a number or an id.
+    /// Reads a number or a name.
     ///
     /// # Errors
     ///
@@ -84,7 +87,7 @@ impl LineRef {
                 .map(Self::Number)
                 .map_err(|_| "the number of a line is too large");
         }
-        BlockId::new(text).map(Self::Id)
+        BlockName::new(text).map(Self::Name)
     }
 }
 
@@ -94,11 +97,11 @@ pub enum Change {
     /// Put the block of this step on the screen. A block that is on the screen moves.
     Place(Step),
     /// Take this block off the screen.
-    Hide(BlockId),
+    Hide(BlockName),
     /// Set the size on the line of this block.
-    Size(BlockId, Size),
+    Size(BlockName, Size),
     /// Remove the size from the line of this block, so that it shares the rest of its split.
-    Fill(BlockId),
+    Fill(BlockName),
     /// Put this line at the line of this number.
     Insert(usize, Step),
     /// Replace this line with that line.
@@ -106,26 +109,26 @@ pub enum Change {
     /// Remove this line.
     Delete(LineRef),
     /// Change the table of this output.
-    Output(BlockId, TableChange),
+    Output(BlockName, TableChange),
     /// Set the quiet streams.
     Quiet(Patterns),
-    /// Give the block of the first id the second id.
-    Rename(BlockId, BlockId),
+    /// Give the block of the first name the second name.
+    Rename(BlockName, BlockName),
 }
 
 impl Change {
-    /// The change that sets the size of the block `id` from the text `size`: a size of a
+    /// The change that sets the size of the block `block` from the text `size`: a size of a
     /// sentence, or [`FILL`], which removes the size.
     ///
     /// # Errors
     ///
     /// The [`super::LineError`] of a text that is no size.
-    pub fn sized(id: BlockId, size: &str) -> Result<Self, super::LineError> {
+    pub fn sized(block: BlockName, size: &str) -> Result<Self, super::LineError> {
         let size = size.trim();
         if size == FILL {
-            Ok(Self::Fill(id))
+            Ok(Self::Fill(block))
         } else {
-            Size::parse(size).map(|size| Self::Size(id, size))
+            Size::parse(size).map(|size| Self::Size(block, size))
         }
     }
 }
@@ -137,7 +140,7 @@ pub struct Changed {
     pub layout: Layout,
     /// Whether mu wrote the whole plan again, because no edit of one line gave the screen.
     pub rewritten: bool,
-    /// What a rename did with a leftover table of the new id.
+    /// What a rename did with a leftover table of the new name.
     pub leftover: Option<Leftover>,
 }
 
@@ -176,31 +179,33 @@ impl Layout {
         };
         match change {
             Change::Place(step) => self.place(step),
-            Change::Hide(id) => self.hide(&id),
-            Change::Size(id, size) => self.resize(&id, size),
-            Change::Fill(id) => self.fill(&id),
+            Change::Hide(block) => self.hide(&block),
+            Change::Size(block, size) => self.resize(&block, size),
+            Change::Fill(block) => self.fill(&block),
             Change::Insert(number, new) => self.insert(number, new).map(edited),
             Change::Replace(line, new) => self.replace(&line, new).map(edited),
             Change::Delete(line) => self.delete(&line).map(edited),
-            Change::Output(id, change) => self.set_table(&id, change).map(edited),
+            Change::Output(block, change) => self.set_table(&block, change).map(edited),
             Change::Quiet(quiet) => self.set_quiet(quiet).map(edited),
             Change::Rename(old, new) => self.rename(&old, &new),
         }
     }
 
-    fn index_of(&self, id: &BlockId) -> Result<usize, LayoutError> {
+    fn index_of(&self, block: &BlockName) -> Result<usize, LayoutError> {
         self.steps
             .iter()
-            .position(|step| &step.id == id)
-            .ok_or_else(|| LayoutError::whole(id.as_str(), "no block of the layout has this name"))
+            .position(|step| &step.name == block)
+            .ok_or_else(|| {
+                LayoutError::whole(block.as_str(), "no block of the layout has this name")
+            })
     }
 
     /// The index of `line` in the lines of the plan. `line` is a number from 1 to the count of
-    /// the lines, or the id of a block.
+    /// the lines, or the name of a block.
     fn index(&self, line: &LineRef) -> Result<usize, LayoutError> {
         let count = self.steps.len();
         match line {
-            LineRef::Id(id) => self.index_of(id),
+            LineRef::Name(block) => self.index_of(block),
             LineRef::Number(number) if (1..=count).contains(number) => Ok(number - 1),
             LineRef::Number(number) => Err(LayoutError::whole(
                 number.to_string(),
@@ -247,21 +252,21 @@ impl Layout {
     /// names as an anchor, and for a plan that does not build.
     pub fn delete(&self, line: &LineRef) -> Result<Self, LayoutError> {
         let index = self.index(line)?;
-        let id = &self.steps[index].id;
+        let block = &self.steps[index].name;
         let users: Vec<String> = self
             .steps
             .iter()
             .enumerate()
             .filter(|(_, step)| match &step.place {
-                Place::Beside { anchors, .. } => anchors.contains(id),
-                Place::With(anchor) => anchor == id,
+                Place::Beside { anchors, .. } => anchors.contains(block),
+                Place::With(anchor) => anchor == block,
                 Place::First | Place::At(_) => false,
             })
             .map(|(user, _)| (user + 1).to_string())
             .collect();
         if !users.is_empty() {
             return Err(LayoutError::whole(
-                id.as_str(),
+                block.as_str(),
                 format!("line {} names this block as an anchor", listed(&users)),
             ));
         }
@@ -270,15 +275,15 @@ impl Layout {
         self.with_steps(lines)
     }
 
-    /// Gives the block `old` the id `new`: on its line, in each anchor and for its table. The
+    /// Gives the block `old` the name `new`: on its line, in each anchor and for its table. The
     /// order of the lines stays. An output keeps what it shows: unless mu gave `old`, a table
     /// with no `show` gets the streams that `old` gave.
     ///
     /// # Errors
     ///
-    /// A [`LayoutError`] for an id that the layout does not have, for a new id that another
+    /// A [`LayoutError`] for a name that the layout does not have, for a new name that another
     /// block has, and for a result that the layout rules refuse.
-    pub fn rename(&self, old: &BlockId, new: &BlockId) -> Result<Changed, LayoutError> {
+    pub fn rename(&self, old: &BlockName, new: &BlockName) -> Result<Changed, LayoutError> {
         let index = self.index_of(old)?;
         if old == new {
             return Ok(Changed {
@@ -309,14 +314,14 @@ impl Layout {
                 .insert(new.clone(), table)
                 .map(|_| Leftover::Replaced)
         };
-        let renamed = |id: &mut BlockId| {
-            if id == old {
-                id.clone_from(new);
+        let renamed = |block: &mut BlockName| {
+            if block == old {
+                block.clone_from(new);
             }
         };
         let mut steps = self.steps.clone();
         for step in &mut steps {
-            renamed(&mut step.id);
+            renamed(&mut step.name);
             match &mut step.place {
                 Place::Beside { anchors, .. } => anchors.iter_mut().for_each(renamed),
                 Place::With(anchor) => renamed(anchor),
@@ -364,7 +369,7 @@ impl Layout {
     ///
     /// A [`LayoutError`] for a step that the layout rules refuse.
     pub fn place(&self, step: Step) -> Result<Changed, LayoutError> {
-        let Some(index) = self.steps.iter().position(|each| each.id == step.id) else {
+        let Some(index) = self.steps.iter().position(|each| each.name == step.name) else {
             let mut steps = self.steps.clone();
             steps.push(step);
             return Ok(Changed {
@@ -373,11 +378,11 @@ impl Layout {
                 leftover: None,
             });
         };
-        let mut wanted = tree::without(self.tree.clone(), &step.id);
+        let mut wanted = tree::without(self.tree.clone(), &step.name);
         tree::apply(&mut wanted, &step, index + 1)?;
         let Some(wanted) = wanted else {
             return Err(LayoutError::whole(
-                step.id.as_str(),
+                step.name.as_str(),
                 "the layout has no block",
             ));
         };
@@ -389,19 +394,19 @@ impl Layout {
         self.settle(&wanted, vec![in_place, at_end])
     }
 
-    /// Takes the block `id` off the screen.
+    /// Takes the block `block` off the screen.
     ///
     /// # Errors
     ///
-    /// A [`LayoutError`] for an id that the layout does not have, and for a layout that needs
+    /// A [`LayoutError`] for a name that the layout does not have, and for a layout that needs
     /// the block.
-    pub fn hide(&self, id: &BlockId) -> Result<Changed, LayoutError> {
-        let index = self.index_of(id)?;
+    pub fn hide(&self, block: &BlockName) -> Result<Changed, LayoutError> {
+        let index = self.index_of(block)?;
         let kind = self.steps[index].kind;
         let held = self.steps.iter().filter(|step| step.kind == kind).count();
         if held <= kind.row().min {
             return Err(LayoutError::whole(
-                id.as_str(),
+                block.as_str(),
                 format!(
                     "a layout holds `{}` at least {} times",
                     kind.name(),
@@ -409,9 +414,9 @@ impl Layout {
                 ),
             ));
         }
-        let Some(wanted) = tree::without(self.tree.clone(), id) else {
+        let Some(wanted) = tree::without(self.tree.clone(), block) else {
             return Err(LayoutError::whole(
-                id.as_str(),
+                block.as_str(),
                 "the layout has no other block",
             ));
         };
@@ -420,29 +425,29 @@ impl Layout {
         self.settle(&wanted, vec![steps])
     }
 
-    /// Sets the size on the line of the block `id`.
+    /// Sets the size on the line of the block `block`.
     ///
     /// # Errors
     ///
-    /// A [`LayoutError`] for an id that the layout does not have, for a percent or a count of
+    /// A [`LayoutError`] for a name that the layout does not have, for a percent or a count of
     /// cells on the block of the first line, and for a size that the block refuses.
-    pub fn resize(&self, id: &BlockId, size: Size) -> Result<Changed, LayoutError> {
-        let index = self.index_of(id)?;
+    pub fn resize(&self, block: &BlockName, size: Size) -> Result<Changed, LayoutError> {
+        let index = self.index_of(block)?;
         if index == 0 && !matches!(size, Size::Max(_)) {
             let beside: Vec<&Step> = self
                 .steps
                 .iter()
                 .filter(|step| {
-                    matches!(&step.place, Place::Beside { anchors, .. } if anchors.contains(id))
+                    matches!(&step.place, Place::Beside { anchors, .. } if anchors.contains(block))
                 })
                 .collect();
-            let sized: Vec<&BlockId> = beside
+            let sized: Vec<&BlockName> = beside
                 .iter()
                 .filter(|step| step.size.is_some())
-                .map(|step| &step.id)
+                .map(|step| &step.name)
                 .collect();
-            let names: Vec<&BlockId> = if sized.is_empty() {
-                beside.iter().map(|step| &step.id).collect()
+            let names: Vec<&BlockName> = if sized.is_empty() {
+                beside.iter().map(|step| &step.name).collect()
             } else {
                 sized
             };
@@ -455,7 +460,7 @@ impl Layout {
                     listed(&names)
                 )
             };
-            return Err(LayoutError::at(1, id.as_str(), reason));
+            return Err(LayoutError::at(1, block.as_str(), reason));
         }
         let mut steps = self.steps.clone();
         steps[index].size = Some(size);
@@ -466,13 +471,13 @@ impl Layout {
         })
     }
 
-    /// Removes the size from the line of the block `id`.
+    /// Removes the size from the line of the block `block`.
     ///
     /// # Errors
     ///
-    /// A [`LayoutError`] for an id that the layout does not have.
-    pub fn fill(&self, id: &BlockId) -> Result<Changed, LayoutError> {
-        let index = self.index_of(id)?;
+    /// A [`LayoutError`] for a name that the layout does not have.
+    pub fn fill(&self, block: &BlockName) -> Result<Changed, LayoutError> {
+        let index = self.index_of(block)?;
         let mut steps = self.steps.clone();
         steps[index].size = None;
         Ok(Changed {
@@ -489,68 +494,68 @@ impl Layout {
             Place::At(edge) => Ok(edge.side().dir()),
             Place::First | Place::With(_) => Err(LayoutError::at(
                 index + 1,
-                self.steps[index].id.as_str(),
+                self.steps[index].name.as_str(),
                 "only a block beside another or at an edge takes a size",
             )),
         }
     }
 
-    /// Sets the size of `id` to `percent`, kept in the range that [`percent_range`] gives. With
+    /// Sets the size of `block` to `percent`, kept in the range that [`percent_range`] gives. With
     /// no such range, the split has no room for another size, which is an error.
     fn resize_within(
         &self,
-        id: &BlockId,
+        block: &BlockName,
         percent: u32,
         total: u16,
     ) -> Result<Changed, LayoutError> {
-        let index = self.index_of(id)?;
+        let index = self.index_of(block)?;
         let Some((low, high)) = percent_range(total, self.dir_of(index)?) else {
             return Err(LayoutError::at(
                 index + 1,
-                id.as_str(),
+                block.as_str(),
                 "the split has no room for another size",
             ));
         };
         let percent = u8::try_from(percent.clamp(low, high)).unwrap_or(PERCENT_MAX);
-        self.resize(id, Size::Percent(percent))
+        self.resize(block, Size::Percent(percent))
     }
 
-    /// Makes the block `id` larger or smaller by `steps` of 5 percent. The block has `cells`
+    /// Makes the block `block` larger or smaller by `steps` of 5 percent. The block has `cells`
     /// of the `total` cells of its split now. The percent stays from 10 to 90, and both sides
     /// keep the smallest size of a pane.
     ///
     /// # Errors
     ///
-    /// A [`LayoutError`] for an id that the layout does not have, for a block that takes no
+    /// A [`LayoutError`] for a name that the layout does not have, for a block that takes no
     /// size, and for a split with no room for another size.
     pub fn resize_by(
         &self,
-        id: &BlockId,
+        block: &BlockName,
         steps: i32,
         cells: u16,
         total: u16,
     ) -> Result<Changed, LayoutError> {
-        let index = self.index_of(id)?;
+        let index = self.index_of(block)?;
         let now = match self.steps[index].size {
             Some(Size::Percent(percent)) => i32::from(percent),
             _ if total == 0 => 0,
             _ => i32::from(cells) * 100 / i32::from(total),
         };
         let wanted = now.saturating_add(steps.saturating_mul(RESIZE_STEP)).max(0);
-        self.resize_within(id, u32::try_from(wanted).unwrap_or(0), total)
+        self.resize_within(block, u32::try_from(wanted).unwrap_or(0), total)
     }
 
-    /// Sets the size of the block `id` to the smallest whole percent that gives `cells` of the
+    /// Sets the size of the block `block` to the smallest whole percent that gives `cells` of the
     /// `total` cells of its split. The percent stays from 10 to 90, and both sides keep the
     /// smallest size of a pane.
     ///
     /// # Errors
     ///
-    /// A [`LayoutError`] for an id that the layout does not have, for a block that takes no
+    /// A [`LayoutError`] for a name that the layout does not have, for a block that takes no
     /// size, and for a split with no room for another size.
     pub fn resize_border(
         &self,
-        id: &BlockId,
+        block: &BlockName,
         cells: u16,
         total: u16,
     ) -> Result<Changed, LayoutError> {
@@ -559,6 +564,6 @@ impl Layout {
         } else {
             (u32::from(cells) * 100).div_ceil(u32::from(total))
         };
-        self.resize_within(id, percent, total)
+        self.resize_within(block, percent, total)
     }
 }

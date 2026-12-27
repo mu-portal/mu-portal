@@ -2,7 +2,7 @@
 //! callers in Rust, so they are apart from the types that a generated binding can carry.
 
 use mu_config::WorldPatterns;
-use mu_config::layout::{Block, BlockId, BlockKind, Layout};
+use mu_config::layout::{Block, BlockKind, BlockName, Layout};
 
 use crate::layouts::collect_stacks;
 
@@ -15,7 +15,7 @@ impl Owner {
     /// The owner `World` of `world`, or `Client` for no world.
     #[must_use]
     pub fn of(world: Option<&str>) -> Self {
-        world.map_or(Self::Client, |id| Self::World(id.to_owned()))
+        world.map_or(Self::Client, |name| Self::World(name.to_owned()))
     }
 
     /// The owner of the pane of an output in the layout of `world`: `Worlds` with the list of
@@ -40,19 +40,19 @@ impl Owner {
     #[must_use]
     pub fn world(&self) -> Option<&str> {
         match self {
-            Self::World(id) => Some(id),
+            Self::World(name) => Some(name),
             Self::Client | Self::Worlds(_) => None,
         }
     }
 }
 
 impl PaneKey {
-    /// The key of the block `id` of `owner`.
+    /// The key of the block `block` of `owner`.
     #[must_use]
-    pub const fn new(owner: Owner, id: BlockId) -> Self {
+    pub const fn new(owner: Owner, block: BlockName) -> Self {
         Self {
             owner,
-            id,
+            block,
             tab: None,
         }
     }
@@ -60,7 +60,7 @@ impl PaneKey {
     /// The key of the output `main` of `world`, or of no world.
     #[must_use]
     pub fn main(world: Option<&str>) -> Self {
-        Self::new(Owner::of(world), BlockId::of(BlockKind::Output))
+        Self::new(Owner::of(world), BlockName::of(BlockKind::Output))
     }
 }
 
@@ -87,11 +87,14 @@ impl From<&str> for StyledText {
     }
 }
 
-/// The key of the pane of the `output` `id` in `layout`, the layout of `world`, by
+/// The key of the pane of the `output` `block` in `layout`, the layout of `world`, by
 /// [`Owner::of_output`].
-pub(crate) fn key_of(layout: &Layout, world: Option<&str>, id: &BlockId) -> PaneKey {
-    let table = layout.table(id);
-    PaneKey::new(Owner::of_output(table.worlds.as_ref(), world), id.clone())
+pub(crate) fn key_of(layout: &Layout, world: Option<&str>, block: &BlockName) -> PaneKey {
+    let table = layout.table(block);
+    PaneKey::new(
+        Owner::of_output(table.worlds.as_ref(), world),
+        block.clone(),
+    )
 }
 
 /// The key of the pane of the tab `tab` of the pane `key`.
@@ -109,14 +112,14 @@ pub(crate) fn tab_key_of(key: &PaneKey, tab: TabKey) -> PaneKey {
 pub(crate) fn world_block(
     layout: &Layout,
     front_of: impl Fn(&[Block]) -> Option<&Block>,
-) -> BlockId {
-    let main = BlockId::of(BlockKind::Output);
+) -> BlockName {
+    let main = BlockName::of(BlockKind::Output);
     let mut outputs = layout
         .steps()
         .iter()
         .filter(|step| step.kind == BlockKind::Output)
-        .map(|step| &step.id);
-    if outputs.clone().any(|id| *id == main) {
+        .map(|step| &step.name);
+    if outputs.clone().any(|name| *name == main) {
         return main;
     }
     // The layout check refuses a layout with no output, so this return only guards a bad one.
@@ -127,9 +130,9 @@ pub(crate) fn world_block(
     collect_stacks(layout.tree(), &mut stacks);
     stacks
         .iter()
-        .find(|stack| stack.iter().any(|block| block.id == *first))
+        .find(|stack| stack.iter().any(|block| block.name == *first))
         .and_then(|stack| front_of(stack))
-        .map_or_else(|| first.clone(), |block| block.id.clone())
+        .map_or_else(|| first.clone(), |block| block.name.clone())
 }
 
 impl Snapshot {
@@ -138,18 +141,18 @@ impl Snapshot {
     pub fn seen(&self) -> Seen {
         Seen {
             focus: self.focus.clone(),
-            worlds: self.worlds.iter().map(|world| world.id.clone()).collect(),
+            worlds: self.worlds.iter().map(|world| world.name.clone()).collect(),
             alert: self.alert.as_ref().map(|alert| alert.id),
             layout: self.layout_id,
             tabs: self
                 .panes
                 .iter()
                 // A shared pane of the layout of another world is not on the screen.
-                .filter(|pane| self.pane_of(&pane.key.id) == Some(pane.id))
+                .filter(|pane| self.pane_of(&pane.key.block) == Some(pane.id))
                 .filter_map(|pane| {
                     let front = pane.tabs.iter().find(|tab| tab.front)?;
                     Some(ShownTab {
-                        block: pane.key.id.clone(),
+                        block: pane.key.block.clone(),
                         tab: front.id,
                     })
                 })
@@ -157,11 +160,11 @@ impl Snapshot {
         }
     }
 
-    /// The pane of the `output` `id` of the layout on the screen, or none for a pane that does not
-    /// exist yet.
+    /// The pane of the `output` `block` of the layout on the screen, or none for a pane that does
+    /// not exist yet.
     #[must_use]
-    pub fn pane_of(&self, id: &BlockId) -> Option<PaneId> {
-        self.pane(&key_of(&self.layout.layout, self.focus.as_deref(), id))
+    pub fn pane_of(&self, block: &BlockName) -> Option<PaneId> {
+        self.pane(&key_of(&self.layout.layout, self.focus.as_deref(), block))
     }
 
     /// The pane of the current world, or of no world: the pane of [`Self::world_block`].
@@ -179,10 +182,10 @@ impl Snapshot {
             .map(|pane| pane.id)
     }
 
-    /// The world `id`, or none for a world that does not show.
+    /// The world `name`, or none for a world that does not show.
     #[must_use]
-    pub fn world(&self, id: &str) -> Option<&WorldInfo> {
-        self.worlds.iter().find(|world| world.id == id)
+    pub fn world(&self, name: &str) -> Option<&WorldInfo> {
+        self.worlds.iter().find(|world| world.name == name)
     }
 
     /// The current world.
@@ -197,10 +200,10 @@ impl LayoutInfo {
     #[must_use]
     pub fn front_of<'a>(&self, blocks: &'a [Block]) -> Option<&'a Block> {
         let first = blocks.first()?;
-        let front = self.fronts.iter().find(|front| front.stack == first.id);
+        let front = self.fronts.iter().find(|front| front.stack == first.name);
         blocks
             .iter()
-            .find(|block| front.is_some_and(|front| front.shown == block.id))
+            .find(|block| front.is_some_and(|front| front.shown == block.name))
             .or(Some(first))
     }
 }

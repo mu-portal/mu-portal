@@ -159,15 +159,15 @@ impl Links {
             ms: event.time_ms,
             date: self.zone.to_datetime(time).date(),
         };
-        let id = match self.worlds.get_key_value(event.world.as_str()) {
-            Some((id, _)) => Arc::clone(id),
+        let name = match self.worlds.get_key_value(event.world.as_str()) {
+            Some((name, _)) => Arc::clone(name),
             None => event.world.as_str().into(),
         };
-        let world = self.worlds.entry(Arc::clone(&id)).or_default();
+        let world = self.worlds.entry(Arc::clone(&name)).or_default();
         world.follow(event.kind.as_known(), at);
         Some(Stamp {
             at,
-            world: id,
+            world: name,
             away_ms: world.away_ms,
             connected: world.connected,
         })

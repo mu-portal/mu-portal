@@ -498,31 +498,31 @@ fn check_fields(fields: &LayerFields) -> Result<(), FieldError> {
     if let Some(quote) = &fields.quote {
         Quote::new(quote)?;
     }
-    check_ids(fields)?;
+    check_names(fields)?;
     check_rules(fields)
 }
 
 /// Checks that each rule is a table and compiles it, so a bad rule fails at the load even if a
 /// later layer overrides it.
 fn check_rules(fields: &LayerFields) -> Result<(), FieldError> {
-    for (id, rule) in &fields.rules {
+    for (name, rule) in &fields.rules {
         let table = rule
             .as_table()
-            .ok_or_else(|| FieldError::new(format!("rules.{id}"), "must be a table"))?;
-        crate::rules::Rule::compile(id, table)?;
+            .ok_or_else(|| FieldError::new(format!("rules.{name}"), "must be a table"))?;
+        crate::rules::Rule::compile(name, table)?;
     }
     Ok(())
 }
 
-/// Checks that no id repeats among the scripts of the layer. The scripts of a built-in type
-/// come from a list in the code, and nothing else checks their ids.
-fn check_ids(fields: &LayerFields) -> Result<(), FieldError> {
+/// Checks that no name repeats among the scripts of the layer. The scripts of a built-in type
+/// come from a list in the code, and nothing else checks their names.
+fn check_names(fields: &LayerFields) -> Result<(), FieldError> {
     let mut seen = BTreeSet::new();
     for script in &fields.scripts {
-        if !seen.insert(&script.id) {
+        if !seen.insert(&script.name) {
             return Err(FieldError::new(
                 "scripts",
-                format!("the name {} repeats in this layer", script.id),
+                format!("the name {} repeats in this layer", script.name),
             ));
         }
     }
@@ -545,9 +545,9 @@ mod tests {
     }
 
     #[test]
-    fn a_script_id_twice_in_one_layer_is_refused() {
+    fn a_script_name_twice_in_one_layer_is_refused() {
         let script = ScriptFile {
-            id: "page".to_owned(),
+            name: "page".to_owned(),
             path: String::new(),
             text: Vec::new(),
         };

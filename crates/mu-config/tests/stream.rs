@@ -1,9 +1,9 @@
 //! The names of streams and the lists of patterns over them.
 
-use mu_config::layout::{BlockId, OutputTable};
+use mu_config::layout::{BlockName, OutputTable};
 use mu_config::stream::{MAIN, NOTICES, Pattern, Patterns, StreamName, Streams};
 use proptest::prelude::*;
-use support::{glob, id_of};
+use support::{glob, name_of};
 
 mod support;
 
@@ -16,7 +16,7 @@ fn texts(streams: &Streams) -> Vec<&str> {
 }
 
 #[test]
-fn a_stream_name_is_an_id() {
+fn a_stream_name_follows_the_name_rule() {
     assert_eq!(name("chan-public").as_str(), "chan-public");
 }
 
@@ -28,7 +28,7 @@ fn a_stream_name_in_upper_case() {
 #[test]
 fn an_id_in_upper_case() {
     assert_eq!(
-        BlockId::new("Comms").map(|id| id.to_string()),
+        BlockName::new("Comms").map(|block| block.to_string()),
         Ok("comms".to_owned())
     );
 }
@@ -158,10 +158,10 @@ fn an_empty_list_matches_nothing() {
 }
 
 #[test]
-fn the_default_is_the_id() {
+fn the_default_is_the_name_of_the_block() {
     let table = OutputTable::default();
     assert_eq!(
-        ["comms", "main"].map(|text| table.takes(&id_of("comms"), &name(text))),
+        ["comms", "main"].map(|text| table.takes(&name_of("comms"), &name(text))),
         [true, false]
     );
 }
@@ -170,7 +170,7 @@ fn the_default_is_the_id() {
 fn the_default_of_main() {
     let table = OutputTable::default();
     assert_eq!(
-        ["main", NOTICES, "pages"].map(|text| table.takes(&id_of(MAIN), &name(text))),
+        ["main", NOTICES, "pages"].map(|text| table.takes(&name_of(MAIN), &name(text))),
         [true, true, false]
     );
 }

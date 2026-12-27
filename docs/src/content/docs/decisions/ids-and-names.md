@@ -46,18 +46,19 @@ Today the journal, each event and each start of the server have an id.
 - A person sees an id only on request. mu shows a name in each other place. Machine output and a backup file hold an id, and no command takes an id.
 - A thing with no name, such as a surface that the person gave none, shows the short form of its id.
 
-### The machine keys that keep `id`
+### The code and the keys that a program reads
 
-Some keys that a program reads still say `id` for a name:
+The code and each key that a program reads say `name` for a name:
 
+- the types, the fields and the comments of the code
 - the fields of the API
-- the keys of each `--json` output
-- the key `id` of a script in the TOML that `mu world show` prints
-- the key `id` of the Lua table `mu.world`
-- the field names of the logs and of the spans
-- the types, the variables and the comments of the code
+- the keys of each `--json` output. The output of `mu layout block-list --json` holds the kind of a block under `kind`
+- the key `name` of a script in the TOML that `mu world show` prints
+- the key `name` of the Lua table `mu.world`
 
-Each of them needs a plan for the code that reads it, so they change later and together. Until then, a guide that shows such a key keeps `id` in the code text, and it says "name" in the prose beside it.
+One old key stays. The Lua table `mu.world` also holds the key `id`, with the same text as `name`, so a script that reads `id` keeps working. A later version changes or removes that key.
+
+No field of a log or of a span says `id` for a name. There, the field `mu.world` holds the name of a world.
 
 ## Reason
 
@@ -75,5 +76,5 @@ Each of them needs a plan for the code that reads it, so they change later and t
 
 - The help, the notices and the errors of mu say "name" for the name of a world, of a block, of a line rule and of a script.
 - The usage line of a verb shows what the argument names, such as `<WORLD>` or `<BLOCK>`.
-- The machine keys keep `id` for a name until they change together.
+- The code and each key that a program reads say `name` for a name. The Lua key `mu.world.id` is the one old key.
 - Each later thing with an id uses the form of this page.

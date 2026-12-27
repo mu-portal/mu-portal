@@ -5,7 +5,7 @@
 use std::collections::{HashMap, HashSet};
 
 use mu_client::{Answered, InstanceId, Send, SendAnswer, SendId, Sends};
-use mu_config::{ReplyForm, WorldId};
+use mu_config::{ReplyForm, WorldName};
 use mu_proto::{EventKind, Source, World as ProtoWorld, WorldState};
 
 use crate::edge::{TextStyle, WorldStatus};
@@ -16,7 +16,7 @@ use crate::quote::QuoteValues;
 /// One world, with what the events and the lists of the worlds gave.
 #[derive(Debug)]
 pub(crate) struct World {
-    id: String,
+    name: String,
     /// The SGR style at the end of the last game line, which the next game line starts with.
     style: TextStyle,
     /// The text that the game reads as a line break inside one command, from the list of the
@@ -50,9 +50,9 @@ pub(crate) struct World {
 }
 
 impl World {
-    fn new(id: &str) -> Self {
+    fn new(name: &str) -> Self {
         Self {
-            id: id.to_owned(),
+            name: name.to_owned(),
             style: TextStyle::default(),
             line_break: None,
             quote: QuoteValues::default(),
@@ -68,9 +68,9 @@ impl World {
         }
     }
 
-    /// The id of the world, such as `alpha/aria`.
-    pub(crate) fn id(&self) -> &str {
-        &self.id
+    /// The name of the world, such as `alpha/aria`.
+    pub(crate) fn name(&self) -> &str {
+        &self.name
     }
 
     /// Whether the last list of the worlds did not hold this world.
@@ -169,7 +169,7 @@ impl World {
     }
 
     /// Takes the line break, the quote values, the name commands and the state of `listed`, the
-    /// world of this id in a list of the worlds.
+    /// world of this name in a list of the worlds.
     pub(crate) fn learn(&mut self, listed: ProtoWorld) {
         // The editor holds no control character, and an empty text joins nothing.
         self.line_break = listed
@@ -253,12 +253,12 @@ enum JournalLines {
     Possible,
 }
 
-/// The order of the worlds: the order of [`WorldId`], by the game part and then by the
-/// character part. A text that is no world id comes first, in the order of its text.
-fn order(id: &str) -> (Option<WorldId>, &str) {
-    match id.parse::<WorldId>() {
+/// The order of the worlds: the order of [`WorldName`], by the game part and then by the
+/// character part. A text that is no world name comes first, in the order of its text.
+fn order(name: &str) -> (Option<WorldName>, &str) {
+    match name.parse::<WorldName>() {
         Ok(world) => (Some(world), ""),
-        Err(_) => (None, id),
+        Err(_) => (None, name),
     }
 }
 
@@ -366,30 +366,30 @@ impl Session {
         &mut self.worlds[index]
     }
 
-    /// The index of `id`, or `None` if the session does not hold that world.
-    pub(crate) fn find(&self, id: &str) -> Option<usize> {
-        self.search(id)
+    /// The index of `name`, or `None` if the session does not hold that world.
+    pub(crate) fn find(&self, name: &str) -> Option<usize> {
+        self.search(name)
             .ok()
-            .filter(|&index| self.worlds[index].id == id)
+            .filter(|&index| self.worlds[index].name == name)
     }
 
-    /// The index of `id`, or `None` if no world with that id shows.
-    pub(crate) fn find_shown(&self, id: &str) -> Option<usize> {
-        self.find(id).filter(|&index| !self.worlds[index].gone)
+    /// The index of `name`, or `None` if no world with that name shows.
+    pub(crate) fn find_shown(&self, name: &str) -> Option<usize> {
+        self.find(name).filter(|&index| !self.worlds[index].gone)
     }
 
-    /// The index of `id` in the sorted worlds, or the index where it goes.
-    fn search(&self, id: &str) -> Result<usize, usize> {
+    /// The index of `name` in the sorted worlds, or the index where it goes.
+    fn search(&self, name: &str) -> Result<usize, usize> {
         self.worlds
-            .binary_search_by(|world| order(&world.id).cmp(&order(id)))
+            .binary_search_by(|world| order(&world.name).cmp(&order(name)))
     }
 
-    /// Adds the world `id` in its order if it is new. The focus stays on its world.
-    pub(crate) fn insert(&mut self, id: &str) -> Inserted {
-        match self.search(id) {
+    /// Adds the world `name` in its order if it is new. The focus stays on its world.
+    pub(crate) fn insert(&mut self, name: &str) -> Inserted {
+        match self.search(name) {
             Ok(index) => Inserted::Held(index),
             Err(index) => {
-                self.worlds.insert(index, World::new(id));
+                self.worlds.insert(index, World::new(name));
                 if let Some(focus) = self.focus.as_mut().filter(|focus| **focus >= index) {
                     *focus += 1;
                 }
@@ -452,12 +452,12 @@ impl Session {
             .map(|(index, _)| index)
     }
 
-    /// Takes the ids of a new list of the worlds: a world that `list` does not hold is gone until
+    /// Takes the names of a new list of the worlds: a world that `list` does not hold is gone until
     /// a later list holds it. The facts of each world go to [`World::learn`].
     pub(crate) fn learn(&mut self, list: &[ProtoWorld]) {
-        let held: HashSet<&str> = list.iter().map(|world| world.id.as_str()).collect();
+        let held: HashSet<&str> = list.iter().map(|world| world.name.as_str()).collect();
         for world in &mut self.worlds {
-            world.gone = !held.contains(world.id.as_str());
+            world.gone = !held.contains(world.name.as_str());
         }
     }
 
@@ -602,9 +602,9 @@ impl Session {
         self.worlds
             .iter()
             .filter_map(|world| {
-                let back = lost.remove(&world.id)?;
+                let back = lost.remove(&world.name)?;
                 Some((
-                    world.id.clone(),
+                    world.name.clone(),
                     back.into_iter().map(Send::into_text).collect(),
                 ))
             })

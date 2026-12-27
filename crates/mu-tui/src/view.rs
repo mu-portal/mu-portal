@@ -1,7 +1,7 @@
 //! [`view`]: draws the model. The solver of `mu-config` gives the rectangle of each pane of the
 //! layout, and one function draws each kind of block.
 
-use mu_config::WorldId;
+use mu_config::WorldName;
 use mu_config::layout::{Area, BLOCKS, BlockKind, Border, Dir, Placed, Solved};
 use mu_config::theme::Part;
 use ratatui::Frame;
@@ -48,7 +48,7 @@ pub fn drawn_blocks() -> Vec<&'static str> {
 /// The name of each block of the catalog, in its order.
 #[must_use]
 pub fn catalog_blocks() -> Vec<&'static str> {
-    BLOCKS.iter().map(|row| row.name).collect()
+    BLOCKS.iter().map(|row| row.word).collect()
 }
 
 const fn rect(area: Area) -> Rect {
@@ -146,7 +146,7 @@ pub fn view(model: &mut Model, frame: &mut Frame) {
     if model.arranges() {
         draw_arrange(model, frame);
     }
-    let anchor = anchor_in(model_input(&solved, &model.input_id()), &solved, area);
+    let anchor = anchor_in(model_input(&solved, &model.input_block()), &solved, area);
     if let Some(open) = model.modal.as_mut() {
         open.set_anchor(anchor);
     }
@@ -178,7 +178,7 @@ fn drop_covered(model: &mut Model, solved: &Solved, screen: Rect) {
         .panes
         .iter()
         .filter(|pane| rect(pane.area).intersects(cover))
-        .filter_map(|pane| model.pane_of_block(&front(model, pane)?.id))
+        .filter_map(|pane| model.pane_of_block(&front(model, pane)?.name))
         .collect();
     model.at_newest.retain(|pane| !covered.contains(pane));
 }
@@ -725,7 +725,7 @@ fn draw_detail(
 /// Whether the block in front of `pane` is the block of the pane of a world that the snapshot
 /// names.
 fn is_world_pane(model: &Model, pane: &Placed) -> bool {
-    front(model, pane).is_some_and(|block| block.id == model.seen.world_block)
+    front(model, pane).is_some_and(|block| block.name == model.seen.world_block)
 }
 
 /// The alert bar: the hint or the notice that `Model::alert_bar` gives, over the top row of the
@@ -762,10 +762,10 @@ fn draw_scroll_title(model: &Model, solved: &Solved, frame: &mut Frame) {
     if Some(pane) == default_place(model, solved) {
         return;
     }
-    let shown = front(model, pane).map(|block| &block.id);
+    let shown = front(model, pane).map(|block| &block.name);
     let Some(cell) = title_cells(model, pane)
         .into_iter()
-        .find(|cell| Some(&cell.block.id) == shown)
+        .find(|cell| Some(&cell.block.name) == shown)
     else {
         return;
     };
@@ -1075,17 +1075,17 @@ fn draw_row(model: &Model, row: &Row, frame: &mut Frame) {
     frame.render_widget(Paragraph::new(Line::from(spans)).style(base), rect(last));
 }
 
-/// The names of the pane tab row of `pane`: the id of each block, with the one that shows in square
-/// brackets and with `title-front`, and each other id with `title`. For a block with a group, the
-/// names of its tabs follow after ` | `, with the same parts.
+/// The names of the pane tab row of `pane`: the name of each block, with the one that shows in
+/// square brackets and with `title-front`, and each other name with `title`. For a block with a
+/// group, the names of its tabs follow after ` | `, with the same parts.
 fn pane_tab_row(model: &Model, pane: &Placed) -> Line<'static> {
-    let shown = front(model, pane).map(|block| &block.id);
+    let shown = front(model, pane).map(|block| &block.name);
     let mut spans = Vec::new();
     for cell in title_cells(model, pane) {
         if !spans.is_empty() {
             spans.push(Span::raw(TITLE_GAP));
         }
-        let part = if Some(&cell.block.id) == shown {
+        let part = if Some(&cell.block.name) == shown {
             Part::TitleFront
         } else {
             Part::Title
@@ -1120,7 +1120,7 @@ fn draw_output(model: &mut Model, pane: &Placed, frame: &mut Frame) {
         let names = Paragraph::new(pane_tab_row(model, pane)).style(model.part(Part::PaneTabRow));
         frame.render_widget(names, rect(row));
     }
-    let Some(id) = front(model, pane).map(|block| block.id.clone()) else {
+    let Some(name) = front(model, pane).map(|block| block.name.clone()) else {
         return;
     };
     let mut area = content(pane);
@@ -1146,7 +1146,7 @@ fn draw_output(model: &mut Model, pane: &Placed, frame: &mut Frame) {
         };
     }
     let source_bar = model.part(Part::SourceBar);
-    if let Some(pane) = model.pane_of_block(&id)
+    if let Some(pane) = model.pane_of_block(&name)
         && let Some(state) = model.panes.get_mut(pane)
     {
         let column = area.x;
@@ -1205,14 +1205,14 @@ fn hint_rows(width: u16) -> Vec<String> {
 }
 
 fn draw_editor(model: &mut Model, pane: &Placed, frame: &mut Frame) {
-    let Some(id) = pane.blocks.first().map(|block| block.id.clone()) else {
+    let Some(name) = pane.blocks.first().map(|block| block.name.clone()) else {
         return;
     };
-    let has_input = model.input_id() == id;
+    let has_input = model.input_block() == name;
     let ghost = if has_input { ghost_text(model) } else { None };
     let style = model.part(Part::CompletionGhost);
     let world = model.focused().map(str::to_owned);
-    let state = model.editor_of(world.as_deref(), &id);
+    let state = model.editor_of(world.as_deref(), &name);
     frame.render_stateful_widget(Editor, rect(pane.area), state);
     if let Some((back, text)) = ghost {
         state.draw_ghost(frame.buffer_mut(), back, &text, style);
@@ -1292,10 +1292,10 @@ fn world_tab_row(model: &Model) -> Line<'static> {
 /// The spans of the tab of `world`, which is the tab at `place`, from 1.
 fn tab_spans(model: &Model, place: usize, world: &WorldInfo) -> Vec<Span<'static>> {
     let mark = if world.unseen { "*" } else { "" };
-    // An id that is no world id has no game and no character, so it shows as it is.
-    let label = world.id.parse::<WorldId>().map_or_else(
-        |_| clean(&world.id),
-        |id| clean(&model.seen.configuration.label.render(&id, place)),
+    // A name that is no world name has no game and no character, so it shows as it is.
+    let label = world.name.parse::<WorldName>().map_or_else(
+        |_| clean(&world.name),
+        |name| clean(&model.seen.configuration.label.render(&name, place)),
     );
     let paced = world.paced.map_or_else(String::new, |paced| {
         format!(" (sending {}/{})", paced.current, paced.total)
@@ -1306,7 +1306,7 @@ fn tab_spans(model: &Model, place: usize, world: &WorldInfo) -> Vec<Span<'static
         0 => String::new(),
         count => format!(" ({count} waiting)"),
     };
-    let (text, part) = if model.seen.focus.as_ref() == Some(&world.id) {
+    let (text, part) = if model.seen.focus.as_ref() == Some(&world.name) {
         (format!("[{label}]"), Part::TabFocus)
     } else {
         (label, Part::Tab)

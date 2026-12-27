@@ -1260,8 +1260,8 @@ proptest! {
             rig.page(ARIA, &format!("l{at}"), streams, persons);
         }
         let snapshot = rig.snapshot();
-        for (id, stream_tabs) in [("comms", true), ("talk", false)] {
-            let pane = snapshot.pane_of(&mu_config::layout::BlockId::new(id).expect("an id"));
+        for (block, stream_tabs) in [("comms", true), ("talk", false)] {
+            let pane = snapshot.pane_of(&mu_config::layout::BlockName::new(block).expect("a name"));
             let Some(pane) = pane else { continue };
             let info = snapshot.panes.iter().find(|info| info.id == pane).expect("the pane");
             let keyed: BTreeSet<Vec<String>> = lines
@@ -1289,7 +1289,7 @@ proptest! {
                     names
                 })
                 .collect();
-            prop_assert_eq!(&tabbed, &keyed, "the tabs of {}", id);
+            prop_assert_eq!(&tabbed, &keyed, "the tabs of {}", block);
             for tab in &info.tabs {
                 let counts = text_counts(&rig, tab.pane);
                 for (at, (streams, persons)) in lines.iter().enumerate() {
@@ -1315,7 +1315,7 @@ proptest! {
                         shown && key == tab_key
                     };
                     let count = counts.get(&format!("l{at}")).copied().unwrap_or_default();
-                    prop_assert_eq!(count, usize::from(wanted), "l{} in {} of {}", at, &tab.name, id);
+                    prop_assert_eq!(count, usize::from(wanted), "l{} in {} of {}", at, &tab.name, block);
                 }
             }
         }

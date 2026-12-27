@@ -766,7 +766,7 @@ impl Around {
     }
 }
 
-/// The line break of a world by its id, if the core knows one.
+/// The line break of a world by its name, if the core knows one.
 pub(super) type LineBreaks<'a> = &'a dyn Fn(&str) -> Option<&'a str>;
 
 /// What the state says about the lines of an answer.

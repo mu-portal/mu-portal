@@ -1,6 +1,6 @@
 //! Commands: the only way to act on a world.
 
-use crate::id::WorldId;
+use crate::world_name::WorldName;
 
 /// Who made a command.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -19,48 +19,48 @@ pub enum Command {
     /// Sends one line to the game.
     Send {
         /// The world.
-        world: WorldId,
+        world: WorldName,
         /// The line, with no line end.
         text: String,
     },
     /// Connects the world.
     Connect {
         /// The world.
-        world: WorldId,
+        world: WorldName,
     },
     /// Disconnects the world.
     Disconnect {
         /// The world.
-        world: WorldId,
+        world: WorldName,
     },
     /// Sends the login line of the world.
     Login {
         /// The world.
-        world: WorldId,
+        world: WorldName,
     },
     /// Asks the game for the list of its players, and hides the reply.
     RefreshPlayerNames {
         /// The world.
-        world: WorldId,
+        world: WorldName,
     },
     /// Records a line for the player, and sends nothing to the game.
     Echo {
         /// The world.
-        world: WorldId,
+        world: WorldName,
         /// The line.
         text: String,
     },
     /// Records a text that the player typed, and sends nothing to the game.
     Typed {
         /// The world.
-        world: WorldId,
+        world: WorldName,
         /// The text, as the editor of the client held it.
         text: String,
     },
     /// Records a custom event.
     Emit {
         /// The world.
-        world: WorldId,
+        world: WorldName,
         /// The text of the event.
         text: String,
     },
@@ -69,7 +69,7 @@ pub enum Command {
 impl Command {
     /// The world that the command acts on.
     #[must_use]
-    pub fn world(&self) -> &WorldId {
+    pub fn world(&self) -> &WorldName {
         match self {
             Self::Send { world, .. }
             | Self::Connect { world }
@@ -152,7 +152,7 @@ mod tests {
 
     #[test]
     fn each_command_has_a_name() {
-        let world: WorldId = "alpha/aria".parse().unwrap();
+        let world: WorldName = "alpha/aria".parse().unwrap();
         let text = String::new();
         let commands = [
             Command::Send {

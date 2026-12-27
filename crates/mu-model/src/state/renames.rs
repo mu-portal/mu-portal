@@ -1,13 +1,13 @@
 //! The renames of blocks: the panes that swap with each one, and the renames of a configuration.
 
-use mu_config::layout::{BlockId, Change, Layout};
+use mu_config::layout::{BlockName, Change, Layout};
 use mu_proto::LayoutStep;
 
 use crate::edge::{Owner, PaneKey};
 use crate::state::State;
 
-/// The old and the new id of a rename.
-pub(crate) type Rename = (BlockId, BlockId);
+/// The old and the new name of a rename.
+pub(crate) type Rename = (BlockName, BlockName);
 
 /// A rename for the panes of one owner.
 pub(crate) struct Move {
@@ -49,44 +49,46 @@ pub(crate) fn between(from: &[Rename], to: &[Rename]) -> Vec<Rename> {
         .collect()
 }
 
-/// The fewest renames that move each block from its first id to its last one. A chain is one
-/// pair. Blocks that change places go through a free id, as a swap does.
+/// The fewest renames that move each block from its first name to its last one. A chain is one
+/// pair. Blocks that change places go through a free name, as a swap does.
 pub(crate) fn net(renames: &[Rename]) -> Vec<Rename> {
-    // Each id of the renames, with the first id of the block that it holds now.
-    let mut held: Vec<(&BlockId, Option<&BlockId>)> = Vec::new();
+    // Each name of the renames, with the first name of the block that it holds now.
+    let mut held: Vec<(&BlockName, Option<&BlockName>)> = Vec::new();
     for (old, new) in renames {
-        if !held.iter().any(|(id, _)| *id == old) {
+        if !held.iter().any(|(name, _)| *name == old) {
             held.push((old, Some(old)));
         }
-        if !held.iter().any(|(id, _)| *id == new) {
+        if !held.iter().any(|(name, _)| *name == new) {
             held.push((new, None));
         }
         let block = held
             .iter_mut()
-            .find(|(id, _)| *id == old)
+            .find(|(name, _)| *name == old)
             .and_then(|(_, block)| block.take());
-        if let Some((_, place)) = held.iter_mut().find(|(id, _)| *id == new) {
+        if let Some((_, place)) = held.iter_mut().find(|(name, _)| *name == new) {
             *place = block;
         }
     }
-    let mut moves: Vec<(&BlockId, &BlockId)> = held
+    let mut moves: Vec<(&BlockName, &BlockName)> = held
         .iter()
-        .filter_map(|(id, block)| block.map(|first| (first, *id)))
+        .filter_map(|(name, block)| block.map(|first| (first, *name)))
         .filter(|(first, last)| first != last)
         .collect();
-    let first_place = |id: &BlockId| held.iter().position(|(each, _)| *each == id);
+    let first_place = |name: &BlockName| held.iter().position(|(each, _)| *each == name);
     moves.sort_by_key(|(first, _)| first_place(first));
     let mut net = Vec::new();
     while !moves.is_empty() {
-        let free = |id: &BlockId| !moves.iter().any(|(from, _)| *from == id);
+        let free = |name: &BlockName| !moves.iter().any(|(from, _)| *from == name);
         if let Some(at) = moves.iter().position(|(_, to)| free(to)) {
             let (from, to) = moves.remove(at);
             net.push((from.clone(), to.clone()));
             continue;
         }
-        // Each move waits for another one, so one block steps aside, to an id that ends with no
-        // block. An id of a block that stays is never free.
-        let empty = held.iter().find(|(id, block)| block.is_none() && free(id));
+        // Each move waits for another one, so one block steps aside, to a name that ends with no
+        // block. A name of a block that stays is never free.
+        let empty = held
+            .iter()
+            .find(|(name, block)| block.is_none() && free(name));
         let Some((aside, _)) = empty else {
             break;
         };
@@ -136,7 +138,12 @@ pub(crate) fn path(
         .filter(|step| step.started_from == name || shown.contains(&step.started_from))
         .flat_map(|step| &step.renames);
     renames
-        .filter_map(|each| Some((BlockId::new(&each.from).ok()?, BlockId::new(&each.to).ok()?)))
+        .filter_map(|each| {
+            Some((
+                BlockName::new(&each.from).ok()?,
+                BlockName::new(&each.to).ok()?,
+            ))
+        })
         .collect()
 }
 
@@ -174,7 +181,7 @@ impl State {
         // A world that left the list keeps its panes, so it is an owner too.
         let worlds = self.session.worlds();
         let mut owners: Vec<Owner> = std::iter::once(Owner::Client)
-            .chain(worlds.map(|world| Owner::World(world.id().to_owned())))
+            .chain(worlds.map(|world| Owner::World(world.name().to_owned())))
             .collect();
         for (_, key, _) in self.panes.iter() {
             if key.owner.is_shared() && !owners.contains(&key.owner) {
@@ -266,7 +273,7 @@ impl State {
     /// `new` as it is. That is so for a shared pane with lines that another layout has under the
     /// name `new`, because a swap would take those lines from it. A rename that takes back one that
     /// the server does not have does what that one did.
-    fn joins(&self, owner: &Owner, layout: &str, old: &BlockId, new: &BlockId) -> bool {
+    fn joins(&self, owner: &Owner, layout: &str, old: &BlockName, new: &BlockName) -> bool {
         let Owner::Worlds(worlds) = owner else {
             return false;
         };
@@ -275,7 +282,7 @@ impl State {
         }
         let key = PaneKey {
             owner: owner.clone(),
-            id: new.clone(),
+            block: new.clone(),
             tab: None,
         };
         let pane = self.panes.id(&key).and_then(|id| self.panes.bounds(id));
@@ -285,13 +292,13 @@ impl State {
 
     /// Gives the panes, the tabs and the notices of the block `old` of `owner` to the block `new`,
     /// and those of `new` to `old`.
-    fn swap_block(&mut self, owner: &Owner, old: &BlockId, new: &BlockId) {
+    fn swap_block(&mut self, owner: &Owner, old: &BlockName, new: &BlockName) {
         self.panes.swap(owner, old, new);
         self.tabs.swap(owner, old, new);
         self.notices.swap(owner, old, new);
-        let key = |id: &BlockId| PaneKey {
+        let key = |block: &BlockName| PaneKey {
             owner: owner.clone(),
-            id: id.clone(),
+            block: block.clone(),
             tab: None,
         };
         self.layouts.record_swap(key(old), key(new));
@@ -361,11 +368,15 @@ impl State {
     }
 }
 
-/// The id with `old` and `new` exchanged, or none for a third id.
-pub(crate) fn swapped<'a>(id: &BlockId, old: &'a BlockId, new: &'a BlockId) -> Option<&'a BlockId> {
-    if id == old {
+/// The name with `old` and `new` exchanged, or none for a third name.
+pub(crate) fn swapped<'a>(
+    block: &BlockName,
+    old: &'a BlockName,
+    new: &'a BlockName,
+) -> Option<&'a BlockName> {
+    if block == old {
         Some(new)
-    } else if id == new {
+    } else if block == new {
         Some(old)
     } else {
         None
@@ -379,8 +390,11 @@ mod tests {
     use super::*;
 
     fn pairs(renames: &[(&str, &str)]) -> Vec<Rename> {
-        let id = |text: &str| BlockId::new(text).expect("an id");
-        renames.iter().map(|(a, b)| (id(a), id(b))).collect()
+        let block_name = |text: &str| BlockName::new(text).expect("a name");
+        renames
+            .iter()
+            .map(|(a, b)| (block_name(a), block_name(b)))
+            .collect()
     }
 
     fn step(before: &str, after: &str, renames: &[(&str, &str)]) -> LayoutStep {
@@ -401,7 +415,7 @@ mod tests {
     }
 
     #[test]
-    fn a_chain_is_one_pair_and_a_swap_keeps_its_temporary_id() {
+    fn a_chain_is_one_pair_and_a_swap_keeps_its_temporary_name() {
         assert_eq!(net(&pairs(&[("a", "b"), ("b", "c")])), pairs(&[("a", "c")]));
         assert_eq!(net(&pairs(&[("a", "b"), ("b", "a")])), pairs(&[]));
         let swap = pairs(&[("a", "t"), ("b", "a"), ("t", "b")]);
@@ -418,7 +432,7 @@ mod tests {
     }
 
     #[test]
-    fn a_swap_steps_aside_to_an_id_that_holds_no_block() {
+    fn a_swap_steps_aside_to_a_name_that_holds_no_block() {
         // The block of `x` ends where it started, so `x` is not free for the swap of `a` and `b`.
         let renames = [("x", "q"), ("q", "x"), ("a", "t"), ("b", "a"), ("t", "b")];
         let expected = pairs(&[("a", "q"), ("b", "a"), ("q", "b")]);

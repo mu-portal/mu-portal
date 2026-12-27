@@ -7,7 +7,6 @@ use std::path::Path;
 use std::sync::LazyLock;
 
 use mu_config::stream::StreamName;
-use mu_core::id::WorldId;
 use mu_core::rules::{ErrorKind, RuleState, Rules};
 use mu_core::secret::SecretRef;
 use mu_core::world::{
@@ -17,6 +16,7 @@ use mu_core::world::{
     ResolvedWorld, TlsFields, Trust, WhoFields, WorldLoad, built_in_layers, character_path,
     character_text, game_path, parse_quirks, resolve,
 };
+use mu_core::world_name::WorldName;
 use mu_core::{AntiIdleMode, ImagesMode, Reconnect, TlsSettings};
 use proptest::prelude::*;
 
@@ -459,7 +459,7 @@ fn built_in_types_hold_only_quirks_rules_and_scripts() {
 #[test]
 fn the_built_in_rules_keep_main() {
     for layer in built_in_layers().unwrap() {
-        for (id, rule) in &layer.fields.rules {
+        for (rule_name, rule) in &layer.fields.rules {
             let streams: Vec<&str> = match rule.get("stream") {
                 Some(toml::Value::String(name)) => vec![name],
                 Some(toml::Value::Array(names)) => {
@@ -469,7 +469,7 @@ fn the_built_in_rules_keep_main() {
             };
             assert!(
                 streams.contains(&"main") && rule.get("stop").is_none(),
-                "{}: {id}",
+                "{}: {rule_name}",
                 layer.origin
             );
         }
@@ -566,8 +566,8 @@ fn alpha_dir() -> tempfile::TempDir {
     dir
 }
 
-fn id(text: &str) -> WorldId {
-    text.parse().expect("an id")
+fn world_name(text: &str) -> WorldName {
+    text.parse().expect("a name")
 }
 
 fn snapshot(root: &Path) -> DirSnapshot {
@@ -596,7 +596,7 @@ fn snapshot_with_locked(root: &Path, locked: &str) -> DirSnapshot {
 fn loaded(load: &WorldLoad<'_>) -> Vec<String> {
     load.worlds()
         .iter()
-        .map(|world| world.id.to_string())
+        .map(|world| world.name.to_string())
         .collect()
 }
 
@@ -605,14 +605,18 @@ fn paths<'a>(load: &'a WorldLoad<'_>) -> Vec<&'a str> {
 }
 
 #[test]
-fn a_bad_character_keeps_its_id() {
+fn a_bad_character_keeps_its_name() {
     let dir = alpha_dir();
     write(dir.path(), "characters/alpha/aria.toml", "port = 0\n");
     write(dir.path(), "characters/alpha/ann.toml", "");
     let snapshot = snapshot(dir.path());
     let load = WorldLoad::of(&snapshot);
     assert_eq!(
-        (loaded(&load), load.keeps(&id("alpha/aria")), paths(&load)),
+        (
+            loaded(&load),
+            load.keeps(&world_name("alpha/aria")),
+            paths(&load)
+        ),
         (
             vec!["alpha/ann".to_owned()],
             true,
@@ -638,7 +642,11 @@ fn a_removed_game_keeps_its_worlds() {
     let snapshot = snapshot(dir.path());
     let load = WorldLoad::of(&snapshot);
     assert_eq!(
-        (loaded(&load), load.keeps(&id("alpha/aria")), paths(&load)),
+        (
+            loaded(&load),
+            load.keeps(&world_name("alpha/aria")),
+            paths(&load)
+        ),
         (vec![], true, vec!["characters/alpha/aria.toml"])
     );
 }
@@ -653,9 +661,9 @@ fn a_bad_global_keeps_each_world() {
     assert_eq!(
         (
             loaded(&load),
-            load.keeps(&id("alpha/aria")),
+            load.keeps(&world_name("alpha/aria")),
             // A world with no character file stays too: it can take values from the file.
-            load.keeps(&id("beta/bryn")),
+            load.keeps(&world_name("beta/bryn")),
             paths(&load)
         ),
         (vec![], true, true, vec!["global.toml"])
@@ -668,7 +676,7 @@ fn an_unreadable_directory_removes_no_world() {
     let snapshot = snapshot_with_locked(dir.path(), "characters/alpha");
     let load = WorldLoad::of(&snapshot);
     assert_eq!(
-        (load.keeps(&id("alpha/aria")), paths(&load)),
+        (load.keeps(&world_name("alpha/aria")), paths(&load)),
         (true, vec!["characters/alpha"])
     );
 }
@@ -679,7 +687,10 @@ fn an_unreadable_characters_directory_keeps_each_world() {
     let snapshot = snapshot_with_locked(dir.path(), "characters");
     let load = WorldLoad::of(&snapshot);
     assert_eq!(
-        (load.keeps(&id("alpha/aria")), load.keeps(&id("beta/bryn"))),
+        (
+            load.keeps(&world_name("alpha/aria")),
+            load.keeps(&world_name("beta/bryn"))
+        ),
         (true, true)
     );
 }
@@ -690,7 +701,7 @@ fn an_unreadable_character_file_keeps_its_world() {
     let snapshot = snapshot_with_locked(dir.path(), "characters/alpha/aria.toml");
     let load = WorldLoad::of(&snapshot);
     assert_eq!(
-        (loaded(&load), load.keeps(&id("alpha/aria"))),
+        (loaded(&load), load.keeps(&world_name("alpha/aria"))),
         (vec![], true)
     );
 }
@@ -702,7 +713,7 @@ fn a_prefix_sibling_does_not_keep_a_removed_world() {
     fs::create_dir(dir.path().join("characters/al")).expect("mkdir");
     let snapshot = snapshot_with_locked(dir.path(), "characters/al");
     let load = WorldLoad::of(&snapshot);
-    assert!(!load.keeps(&id("alpha/aria")));
+    assert!(!load.keeps(&world_name("alpha/aria")));
 }
 
 #[test]
@@ -740,11 +751,11 @@ fn a_game_file_round_trips() {
         Some(true),
     )
     .unwrap();
-    let id: WorldId = "alpha/aria".parse().unwrap();
+    let name: WorldName = "alpha/aria".parse().unwrap();
     let (worlds, errors) = load_files(&[
-        (&game_path(&id), game.text()),
+        (&game_path(&name), game.text()),
         (
-            &character_path(&id),
+            &character_path(&name),
             character_text(None, &CharacterSettings::default()),
         ),
     ]);
@@ -752,12 +763,12 @@ fn a_game_file_round_trips() {
     let world = &worlds[0];
     assert_eq!(
         (
-            world.id.clone(),
+            world.name.clone(),
             world.host.as_str(),
             world.port,
             world.tls.enabled
         ),
-        (id, "mux.example.org", 4201, true)
+        (name, "mux.example.org", 4201, true)
     );
     assert_eq!(
         world.sources["host"],
@@ -775,12 +786,12 @@ fn a_character_file_with_a_login_round_trips() {
         None,
     )
     .unwrap();
-    let id: WorldId = "alpha/aria".parse().unwrap();
+    let world: WorldName = "alpha/aria".parse().unwrap();
     let secret: SecretRef = "env:ARIA_PW".parse().unwrap();
     let (worlds, errors) = load_files(&[
-        (&game_path(&id), game.text()),
+        (&game_path(&world), game.text()),
         (
-            &character_path(&id),
+            &character_path(&world),
             character_text(
                 Some(&NewLogin::new("Aria".to_owned(), secret.clone()).unwrap()),
                 &CharacterSettings::default(),
@@ -842,13 +853,13 @@ fn a_quote_in_a_value_stays_one_string() {
         None,
     )
     .unwrap();
-    let id: WorldId = "alpha/aria".parse().unwrap();
+    let world: WorldName = "alpha/aria".parse().unwrap();
     let secret: SecretRef = "env:ARIA_PW".parse().unwrap();
     let login = NewLogin::new("A\"ria = 'x'".to_owned(), secret).unwrap();
     let (worlds, errors) = load_files(&[
-        (&game_path(&id), game.text()),
+        (&game_path(&world), game.text()),
         (
-            &character_path(&id),
+            &character_path(&world),
             character_text(Some(&login), &CharacterSettings::default()),
         ),
     ]);

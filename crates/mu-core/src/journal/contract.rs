@@ -23,7 +23,7 @@ use super::{
 };
 use crate::error::PortalError;
 use crate::event::{Event, EventKind, NewEvent, Seq, Source};
-use crate::id::WorldId;
+use crate::world_name::WorldName;
 
 /// A function that makes a fresh, empty journal.
 pub type Make<'a> = &'a dyn Fn() -> Arc<dyn Journal>;
@@ -52,8 +52,8 @@ macro_rules! journal_contract {
             a_read_under_the_new_id,
             the_old_id_starts_again,
             an_id_with_events_is_refused,
-            a_world_with_no_event_into_an_id_with_events_is_refused,
-            an_append_under_the_new_id_after_a_rename,
+            a_world_with_no_event_into_a_name_with_events_is_refused,
+            an_append_under_the_new_name_after_a_rename,
             a_world_with_no_event_renames,
             a_search_gives_what_the_match_rule_gives,
             a_search_stops_at_its_step,
@@ -92,7 +92,7 @@ macro_rules! journal_contract {
 #[must_use]
 pub fn new_event(world: &str, text: &str) -> NewEvent {
     NewEvent {
-        world: world.parse::<WorldId>().unwrap(),
+        world: world.parse::<WorldName>().unwrap(),
         kind: EventKind::Line,
         source: Source::Game,
         text: text.to_owned(),
@@ -101,7 +101,7 @@ pub fn new_event(world: &str, text: &str) -> NewEvent {
     }
 }
 
-fn alpha() -> WorldId {
+fn alpha() -> WorldName {
     "alpha/aria".parse().unwrap()
 }
 
@@ -249,8 +249,8 @@ fn rename(journal: &dyn Journal, old: &str, new: &str) -> Result<(), super::Jour
     journal.rename_world(&old.parse().unwrap(), &new.parse().unwrap())
 }
 
-/// After a rename, a read under the new id gives the events with their numbers, and a read
-/// under the old id gives none.
+/// After a rename, a read under the new name gives the events with their numbers, and a read
+/// under the old name gives none.
 pub fn a_read_under_the_new_id(make: Make<'_>) {
     let journal = make();
     journal.append(&new_event("alpha/aria", "a1")).unwrap();
@@ -271,7 +271,7 @@ pub fn a_read_under_the_new_id(make: Make<'_>) {
     );
 }
 
-/// An event that the journal records for the old id after a rename belongs to another world.
+/// An event that the journal records for the old name after a rename belongs to another world.
 pub fn the_old_id_starts_again(make: Make<'_>) {
     let journal = make();
     journal.append(&new_event("alpha/aria", "a1")).unwrap();
@@ -284,7 +284,7 @@ pub fn the_old_id_starts_again(make: Make<'_>) {
     assert_eq!(texts_of(&*journal, "gamma/gil"), [pair("gamma/gil", "a1")]);
 }
 
-/// A rename to an id with events fails and changes nothing.
+/// A rename to a name with events fails and changes nothing.
 pub fn an_id_with_events_is_refused(make: Make<'_>) {
     let journal = make();
     journal.append(&new_event("alpha/aria", "a1")).unwrap();
@@ -300,8 +300,8 @@ pub fn an_id_with_events_is_refused(make: Make<'_>) {
     );
 }
 
-/// A rename of a world with no event to an id with events fails too.
-pub fn a_world_with_no_event_into_an_id_with_events_is_refused(make: Make<'_>) {
+/// A rename of a world with no event to a name with events fails too.
+pub fn a_world_with_no_event_into_a_name_with_events_is_refused(make: Make<'_>) {
     let journal = make();
     journal.append(&new_event("beta/bryn", "b1")).unwrap();
     let error = rename(&*journal, "alpha/aria", "beta/bryn").unwrap_err();
@@ -312,8 +312,8 @@ pub fn a_world_with_no_event_into_an_id_with_events_is_refused(make: Make<'_>) {
     assert_eq!(texts_of(&*journal, "beta/bryn"), [pair("beta/bryn", "b1")]);
 }
 
-/// An event that the journal records for the new id after a rename joins the renamed events.
-pub fn an_append_under_the_new_id_after_a_rename(make: Make<'_>) {
+/// An event that the journal records for the new name after a rename joins the renamed events.
+pub fn an_append_under_the_new_name_after_a_rename(make: Make<'_>) {
     let journal = make();
     journal.append(&new_event("alpha/aria", "a1")).unwrap();
     rename(&*journal, "alpha/aria", "gamma/gil").unwrap();
@@ -564,7 +564,7 @@ pub fn streams_never_skip_with(make: Make<'_>, page: NonZeroUsize, operations: &
 ///
 /// # Panics
 ///
-/// If `world` is not a world id.
+/// If `world` is not a world name.
 #[must_use]
 pub fn sent(world: &str, text: &str) -> NewEvent {
     NewEvent {
@@ -579,7 +579,7 @@ pub fn sent(world: &str, text: &str) -> NewEvent {
 ///
 /// # Panics
 ///
-/// If `world` is not a world id.
+/// If `world` is not a world name.
 #[must_use]
 pub fn search_for(world: Option<&str>, query: &str) -> SearchRequest {
     SearchRequest {
@@ -735,7 +735,7 @@ pub fn a_search_gives_what_the_match_rule_gives(make: Make<'_>) {
                     journal.append(&event).unwrap();
                 }
                 let query = Query::new(&cut_words(&events, &cuts));
-                let world: Option<WorldId> = world.map(|world| WORLDS[world].parse().unwrap());
+                let world: Option<WorldName> = world.map(|world| WORLDS[world].parse().unwrap());
                 let request = SearchRequest {
                     world: world.clone(),
                     query: query.clone(),
@@ -889,7 +889,7 @@ pub fn a_search_filters_the_kinds(make: Make<'_>) {
 ///
 /// # Panics
 ///
-/// If `world` is not a world id.
+/// If `world` is not a world name.
 #[must_use]
 pub fn typed(world: &str, text: &str) -> NewEvent {
     NewEvent {

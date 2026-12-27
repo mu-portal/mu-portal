@@ -12,8 +12,8 @@ const BRYN: &str = "beta/bryn";
 /// 14:02:10 on a day of 2026, in milliseconds since the Unix epoch.
 const NOW: i64 = 1_798_034_530_000;
 
-fn world(id: &str) -> WorldId {
-    id.parse().unwrap()
+fn world(name: &str) -> WorldName {
+    name.parse().unwrap()
 }
 
 fn stream(name: &str) -> StreamName {
@@ -46,7 +46,7 @@ fn journal(count: usize) -> MemoryJournal {
 struct Rig {
     presence: Arc<Presence>,
     journal: MemoryJournal,
-    worlds: Vec<WorldId>,
+    worlds: Vec<WorldName>,
 }
 
 impl Rig {
@@ -82,7 +82,7 @@ impl Rig {
             current_world: None,
             positions: positions
                 .into_iter()
-                .map(|(id, name, seq)| (world(id), stream(name), seq))
+                .map(|(world_name, name, seq)| (world(world_name), stream(name), seq))
                 .collect(),
         }
     }
@@ -110,10 +110,10 @@ impl Rig {
         world.map(|world| world.to_string())
     }
 
-    /// The position of `owner` for the stream `name` of the world `id`.
-    fn position(&self, owner: &Owner, id: &str, name: &str) -> Option<u64> {
+    /// The position of `owner` for the stream `name` of the world `world_name`.
+    fn position(&self, owner: &Owner, world_name: &str, name: &str) -> Option<u64> {
         let mut inner = self.presence.lock();
-        let streams = inner.positions_of(owner)?.get(&world(id))?;
+        let streams = inner.positions_of(owner)?.get(&world(world_name))?;
         streams.get(&stream(name)).map(|position| position.seq)
     }
 
@@ -205,7 +205,7 @@ fn a_first_report_after_a_revoke() {
 fn an_unknown_current_world() {
     let (mut rig, desk) = (Rig::new(0), host("desk"));
     let client = rig.attach(desk.clone(), used(0, ARIA));
-    rig.worlds.retain(|id| *id != world(BRYN));
+    rig.worlds.retain(|name| *name != world(BRYN));
     rig.again(&client, used(0, BRYN));
     assert_eq!(rig.current_world(&desk), None);
     assert!(rig.record(&desk).unwrap().is_attached);
@@ -233,7 +233,7 @@ fn a_lower_report_of_one_device() {
 #[test]
 fn a_world_that_another_client_removed() {
     let mut rig = Rig::new(50);
-    rig.worlds.retain(|id| *id != world(BRYN));
+    rig.worlds.retain(|name| *name != world(BRYN));
     let report = rig.report_of([(BRYN, "main", 10), (ARIA, "main", 10)]);
     let _client = rig.attach(host("desk"), report);
     assert_eq!(rig.person("main"), Some(10));

@@ -22,7 +22,7 @@ fn a_world_with_lines() {
     let worlds: Vec<&str> = snapshot
         .worlds
         .iter()
-        .map(|each| each.id.as_str())
+        .map(|each| each.name.as_str())
         .collect();
     assert_eq!(
         (worlds, snapshot.focus.as_deref()),
@@ -60,7 +60,7 @@ fn an_unseen_world() {
         .snapshot()
         .worlds
         .into_iter()
-        .map(|world| (world.id, world.unseen))
+        .map(|world| (world.name, world.unseen))
         .collect();
     assert_eq!(unseen, [(ARIA.to_owned(), false), (BRYN.to_owned(), true)]);
 }
@@ -103,7 +103,7 @@ fn a_hidden_pane_keeps_its_id() {
         !rig.layout()
             .steps()
             .iter()
-            .any(|step| step.id.as_str() == "side")
+            .any(|step| step.name.as_str() == "side")
     );
     rig.run(Command::Place("output as side right of main".to_owned()));
     let snapshot = rig.snapshot();
@@ -125,8 +125,8 @@ fn world_pane(rig: &Rig) -> PaneKey {
     pane.expect("the pane of the world is in the list").key
 }
 
-fn key(world: Option<&str>, id: &str) -> PaneKey {
-    PaneKey::new(Owner::of(world), block(id))
+fn key(world: Option<&str>, name: &str) -> PaneKey {
+    PaneKey::new(Owner::of(world), block(name))
 }
 
 const NO_MAIN: &[&str] = &["output as side", "editor below side"];

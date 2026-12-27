@@ -8,7 +8,7 @@ use std::cell::{Cell, RefCell};
 
 use mu_client::{ClientError, ClientEvent, Code, LostCause, Refusal, Send, SendAnswer};
 use mu_config::Kind;
-use mu_config::layout::{BlockId, BlockKind, Change as LayoutChange, Layout, LayoutFile};
+use mu_config::layout::{BlockKind, BlockName, Change as LayoutChange, Layout, LayoutFile};
 use mu_model::{
     Change, Changed, Command, Core, Effect, Held, Input, Level, LineKind, NoticeInfo, PaneId,
     PaneKey, PictureAnswer, PictureFailure, PictureResult, Port, Returned, Seen, SendMode, Sent,
@@ -302,8 +302,8 @@ impl Rig {
 
     /// The server lists `worlds`.
     pub fn list(&self, worlds: &[&str]) {
-        let worlds = worlds.iter().map(|id| World {
-            id: (*id).to_owned(),
+        let worlds = worlds.iter().map(|name| World {
+            name: (*name).to_owned(),
             ..Default::default()
         });
         self.port.feed(Input::Listed(Ok(worlds.collect())));
@@ -311,8 +311,8 @@ impl Rig {
 
     /// The server lists `worlds`, each in the state `connected`.
     pub fn list_connected(&self, worlds: &[&str]) {
-        let worlds = worlds.iter().map(|id| World {
-            id: (*id).to_owned(),
+        let worlds = worlds.iter().map(|name| World {
+            name: (*name).to_owned(),
             state: WorldState::WORLD_STATE_CONNECTED.into(),
             ..Default::default()
         });
@@ -321,8 +321,8 @@ impl Rig {
 
     /// The server lists `worlds`, each in its state.
     pub fn list_states(&self, worlds: &[(&str, WorldState)]) {
-        let worlds = worlds.iter().map(|(id, state)| World {
-            id: (*id).to_owned(),
+        let worlds = worlds.iter().map(|(name, state)| World {
+            name: (*name).to_owned(),
             state: (*state).into(),
             ..Default::default()
         });
@@ -407,9 +407,9 @@ impl Rig {
         self.snapshot().pane(&key).expect("the pane of main")
     }
 
-    /// The pane of the output `id` of the layout on the screen.
-    pub fn pane(&self, id: &str) -> PaneId {
-        self.snapshot().pane_of(&block(id)).expect("a pane")
+    /// The pane of the output `name` of the layout on the screen.
+    pub fn pane(&self, name: &str) -> PaneId {
+        self.snapshot().pane_of(&block(name)).expect("a pane")
     }
 
     /// The number and the text of each line of `pane`.
@@ -506,8 +506,8 @@ pub fn failure(reason: &str, can_retry: bool) -> PictureResult {
     })
 }
 
-pub fn block(id: &str) -> BlockId {
-    BlockId::new(id).expect("the id of a block")
+pub fn block(name: &str) -> BlockName {
+    BlockName::new(name).expect("the name of a block")
 }
 
 /// `layout` with the output `side` on the right of its first output.
@@ -517,7 +517,7 @@ pub fn with_side(layout: &Layout) -> Layout {
         .iter()
         .find(|step| step.kind == BlockKind::Output)
         .expect("an output");
-    let sentence = format!("output as side right of {}, 30%", first.id);
+    let sentence = format!("output as side right of {}, 30%", first.name);
     let change = LayoutChange::place(&sentence).expect("a sentence");
     layout.apply(change).expect("a layout with side").layout
 }
@@ -555,10 +555,10 @@ pub fn sent_event(world: &str, seq: u64, text: &str) -> Event {
     }
 }
 
-/// The world `id` as the server lists it.
-pub fn listed(id: &str) -> World {
+/// The world `name` as the server lists it.
+pub fn listed(name: &str) -> World {
     World {
-        id: id.to_owned(),
+        name: name.to_owned(),
         ..Default::default()
     }
 }
@@ -573,7 +573,7 @@ pub fn reply(revision: &str) -> GetClientConfigResponse {
     }
 }
 
-/// The plan of the sentences `lines`, with the table of each output: its id, its streams, and
+/// The plan of the sentences `lines`, with the table of each output: its name, its streams, and
 /// the patterns of its worlds, none for the current world.
 pub fn plan(lines: &[&str], outputs: &[(&str, &[&str], &[&str])]) -> mu_proto::Plan {
     let owned = |texts: &[&str]| texts.iter().map(ToString::to_string).collect::<Vec<_>>();
@@ -581,15 +581,15 @@ pub fn plan(lines: &[&str], outputs: &[(&str, &[&str], &[&str])]) -> mu_proto::P
         place: owned(lines),
         ..Default::default()
     };
-    for (id, show, worlds) in outputs {
-        let table = file.outputs.entry((*id).to_owned()).or_default();
+    for (name, show, worlds) in outputs {
+        let table = file.outputs.entry((*name).to_owned()).or_default();
         table.show = Some(owned(show));
         table.worlds = (!worlds.is_empty()).then(|| owned(worlds));
     }
     mu_model::plan_message(file)
 }
 
-/// The table of an output for [`grouped`]: its id, its streams, the patterns of its worlds, none
+/// The table of an output for [`grouped`]: its name, its streams, the patterns of its worlds, none
 /// for the current world, and its group, empty for none.
 pub type Grouped<'a> = (&'a str, &'a [&'a str], &'a [&'a str], &'a str);
 
@@ -600,8 +600,8 @@ pub fn grouped(lines: &[&str], outputs: &[Grouped<'_>]) -> mu_proto::Plan {
         place: owned(lines),
         ..Default::default()
     };
-    for (id, show, worlds, group) in outputs {
-        let table = file.outputs.entry((*id).to_owned()).or_default();
+    for (name, show, worlds, group) in outputs {
+        let table = file.outputs.entry((*name).to_owned()).or_default();
         table.show = Some(owned(show));
         table.worlds = (!worlds.is_empty()).then(|| owned(worlds));
         table.group = (!group.is_empty()).then(|| (*group).to_owned());

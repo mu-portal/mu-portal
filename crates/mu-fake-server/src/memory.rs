@@ -10,8 +10,8 @@ use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _, DuplexStream};
 use tokio::sync::{mpsc, watch};
 
 use mu_core::framer::{Framer as _, Inbound, LineFramer};
-use mu_core::id::WorldId;
 use mu_core::transport::{ByteStream, Transport};
+use mu_core::world_name::WorldName;
 
 /// The answer of the fake game to a wrong login.
 pub const WRONG_LOGIN: &str = "Either that player does not exist, or has a different password.";
@@ -179,7 +179,7 @@ impl FakeTransport {
 }
 
 impl Transport for FakeTransport {
-    fn connect(&self, _world: &WorldId) -> BoxFuture<'static, io::Result<Box<dyn ByteStream>>> {
+    fn connect(&self, _world: &WorldName) -> BoxFuture<'static, io::Result<Box<dyn ByteStream>>> {
         let account = self.account.clone();
         let game = self.game.clone();
         let held = self.gate.clone();

@@ -24,11 +24,15 @@ async fn a_held_portal_refuses_a_connect() {
     let portal = Portal::start_held(memory(), vec![aria], Vec::new());
     portal.connect_at_start().await;
     assert_eq!(
-        portal.connect(&id("alpha/aria")).await,
+        portal.connect(&world_name("alpha/aria")).await,
         Err(PortalError::WaitsForRestore)
     );
     assert_eq!(
-        portal.state(&id("alpha/aria")).unwrap().borrow().state,
+        portal
+            .state(&world_name("alpha/aria"))
+            .unwrap()
+            .borrow()
+            .state,
         WorldState::Disconnected
     );
     assert_eq!(game.lines(), Vec::<String>::new());
@@ -40,7 +44,11 @@ async fn a_held_portal_skips_an_autoconnect_add() {
     let portal = Portal::start_held(memory(), Vec::new(), Vec::new());
     assert_eq!(portal.add(aria).await, Ok(()));
     assert_eq!(
-        portal.state(&id("alpha/aria")).unwrap().borrow().state,
+        portal
+            .state(&world_name("alpha/aria"))
+            .unwrap()
+            .borrow()
+            .state,
         WorldState::Disconnected
     );
     assert_eq!(game.lines(), Vec::<String>::new());
@@ -66,7 +74,7 @@ async fn a_held_session_records_nothing() {
     };
     let aria = aria.with_notes(vec![note()]);
     let portal = Portal::start_held(memory(), vec![aria], Vec::new());
-    let world = id("alpha/aria");
+    let world = world_name("alpha/aria");
     portal
         .set_hooks(&world, Some(Vec::new()), vec![note()], true)
         .unwrap();
@@ -90,7 +98,7 @@ async fn a_held_session_records_nothing() {
 
 fn new_event(text: &str) -> NewEvent {
     NewEvent {
-        world: id("alpha/aria"),
+        world: world_name("alpha/aria"),
         kind: EventKind::Line,
         source: Source::Game,
         text: text.to_owned(),

@@ -40,22 +40,22 @@ async fn world(server: &ServerProcess, args: &[&str]) -> Output {
     mu_async(&all, &[]).await
 }
 
-/// Runs `mu world add <id>` with `flags` on the server.
-async fn add(server: &ServerProcess, id: &str, flags: &[&str]) -> Output {
-    let mut args = vec!["add", id];
+/// Runs `mu world add <world>` with `flags` on the server.
+async fn add(server: &ServerProcess, name: &str, flags: &[&str]) -> Output {
+    let mut args = vec!["add", name];
     args.extend(flags);
     world(server, &args).await
 }
 
-/// The ids of the worlds of the server, in order.
-async fn ids(server: &ServerProcess) -> Vec<String> {
+/// The names of the worlds of the server, in order.
+async fn names(server: &ServerProcess) -> Vec<String> {
     server
         .client()
         .list_worlds()
         .await
         .unwrap()
         .into_iter()
-        .map(|world| world.id)
+        .map(|world| world.name)
         .collect()
 }
 
@@ -67,10 +67,10 @@ fn exists(dir: &Path, path: &str) -> bool {
     fs::symlink_metadata(dir.join(path)).is_ok()
 }
 
-/// `mu world show <id>` on the files of `dir`, with no server.
-fn show(dir: &Path, id: &str) -> String {
+/// `mu world show <world>` on the files of `dir`, with no server.
+fn show(dir: &Path, name: &str) -> String {
     let output = mu_with(
-        &["world", "show", id, "--config", dir.to_str().unwrap()],
+        &["world", "show", name, "--config", dir.to_str().unwrap()],
         &[],
     );
     assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
@@ -199,7 +199,7 @@ async fn the_new_world_joins_the_list() {
     let worlds = server.client().list_worlds().await.unwrap();
     let states: Vec<(String, Option<WorldState>)> = worlds
         .into_iter()
-        .map(|world| (world.id, world.state.as_known()))
+        .map(|world| (world.name, world.state.as_known()))
         .collect();
     assert_eq!(
         states,
@@ -226,7 +226,7 @@ async fn a_second_character_on_a_game() {
         (
             stdout(&output),
             read(dir.path(), "games/alpha.toml"),
-            ids(&server).await
+            names(&server).await
         ),
         (
             "characters/alpha/ann.toml\nalpha/ann: added\n".to_owned(),
@@ -370,12 +370,12 @@ async fn a_bad_global_file_writes_nothing() {
 }
 
 #[tokio::test]
-async fn a_bad_id_is_a_usage_error() {
+async fn a_bad_name_is_a_usage_error() {
     let dir = ConfigDir::empty();
     let server = serving(dir.path()).start().await;
-    for id in ["Alpha/aria", "alpha"] {
-        let output = add(&server, id, NEW_GAME).await;
-        exits_naming(&output, 2, &[id]);
+    for name in ["Alpha/aria", "alpha"] {
+        let output = add(&server, name, NEW_GAME).await;
+        exits_naming(&output, 2, &[name]);
     }
     assert!(!exists(dir.path(), "games") && !exists(dir.path(), "characters"));
 }
@@ -491,7 +491,7 @@ async fn remove_a_disconnected_world() {
             stdout(&output),
             exists(dir.path(), "characters/alpha/aria.toml"),
             exists(dir.path(), "games/alpha.toml"),
-            ids(&server).await
+            names(&server).await
         ),
         (
             "alpha/aria: removed\n".to_owned(),
@@ -526,7 +526,7 @@ async fn remove_a_connected_world() {
         )
         .await;
     wait_until(BOUND, "the removal of alpha/aria", async {
-        while !ids(&session.server).await.is_empty() {
+        while !names(&session.server).await.is_empty() {
             tokio::task::yield_now().await;
         }
     })
@@ -628,7 +628,7 @@ async fn remove_a_fake_world() {
         .await;
     let output = world(&server, &["remove", "alpha/aria"]).await;
     exits_naming(&output, 1, &["alpha/aria"]);
-    assert_eq!(ids(&server).await, ["alpha/aria"]);
+    assert_eq!(names(&server).await, ["alpha/aria"]);
 }
 
 /// Writes the good files of `beta/bryn` by hand.
@@ -654,9 +654,12 @@ async fn another_new_file_waits_for_the_reload() {
         "tinymux",
     ];
     ok(&add(&server, "gamma/gil", &flags).await);
-    assert_eq!(ids(&server).await, ["alpha/aria", "gamma/gil"]);
+    assert_eq!(names(&server).await, ["alpha/aria", "gamma/gil"]);
     ok(&reload(server.socket()).await);
-    assert_eq!(ids(&server).await, ["alpha/aria", "beta/bryn", "gamma/gil"]);
+    assert_eq!(
+        names(&server).await,
+        ["alpha/aria", "beta/bryn", "gamma/gil"]
+    );
     drop(dir);
 }
 
@@ -666,9 +669,9 @@ async fn a_remove_leaves_the_other_new_files() {
     let server = serving(dir.path()).start().await;
     let dir = by_hand(dir);
     ok(&world(&server, &["remove", "alpha/aria"]).await);
-    assert_eq!(ids(&server).await, ["alpha/ann"]);
+    assert_eq!(names(&server).await, ["alpha/ann"]);
     ok(&reload(server.socket()).await);
-    assert_eq!(ids(&server).await, ["alpha/ann", "beta/bryn"]);
+    assert_eq!(names(&server).await, ["alpha/ann", "beta/bryn"]);
     drop(dir);
 }
 
@@ -691,7 +694,7 @@ async fn no_server_listens() {
         .await
         .unwrap()
         .into_iter()
-        .map(|world| world.id)
+        .map(|world| world.name)
         .collect();
     assert_eq!(listed, ["alpha/aria"]);
 }
@@ -781,7 +784,7 @@ async fn remove_a_world_before_its_reload() {
         (
             stdout(&output),
             exists(dir.path(), "characters/beta/bryn.toml"),
-            ids(&server).await
+            names(&server).await
         ),
         (
             "beta/bryn: removed\n".to_owned(),
@@ -802,7 +805,7 @@ async fn remove_a_world_while_the_global_file_is_bad() {
         (
             stdout(&output),
             exists(dir.path(), "characters/alpha/aria.toml"),
-            ids(&server).await
+            names(&server).await
         ),
         (
             "alpha/aria: removed\n".to_owned(),
@@ -874,7 +877,7 @@ async fn remove_a_world_after_a_hand_delete() {
     let output = world(&server, &["remove", "alpha/aria"]).await;
     ok(&output);
     assert_eq!(
-        (stdout(&output), ids(&server).await),
+        (stdout(&output), names(&server).await),
         ("alpha/aria: removed\n".to_owned(), Vec::<String>::new())
     );
 }
@@ -951,7 +954,7 @@ async fn remove_a_directory_at_the_character_path() {
 }
 
 #[tokio::test]
-async fn the_api_refuses_a_remove_of_a_bad_id() {
+async fn the_api_refuses_a_remove_of_a_bad_name() {
     let dir = ConfigDir::base();
     let session = Session::start(serving(dir.path())).await;
     let error = session.client.remove_world("Alpha/Aria").await.unwrap_err();
@@ -1082,9 +1085,9 @@ async fn world_stdin(server: &ServerProcess, args: &[&str], input: &str) -> Outp
     child.wait_with_output().await.unwrap()
 }
 
-/// Runs `mu world add <id>` with `flags` on the server, with stdin of exactly `input`.
-async fn add_stdin(server: &ServerProcess, id: &str, flags: &[&str], input: &str) -> Output {
-    let mut args = vec!["add", id];
+/// Runs `mu world add <world>` with `flags` on the server, with stdin of exactly `input`.
+async fn add_stdin(server: &ServerProcess, name: &str, flags: &[&str], input: &str) -> Output {
+    let mut args = vec!["add", name];
     args.extend(flags);
     world_stdin(server, &args, input).await
 }
@@ -1097,7 +1100,7 @@ async fn reads(session: &mut Session, game: &str, reference: &str, value: &str) 
     let fake = ScriptedGame::new(Script::new().wait_for(&login).send("welcome\r\n"));
     let listening = fake.listen().await.unwrap();
     let port = listening.addr().port().to_string();
-    let id = format!("{game}/aria");
+    let name = format!("{game}/aria");
     let flags = [
         "--host",
         "127.0.0.1",
@@ -1111,9 +1114,9 @@ async fn reads(session: &mut Session, game: &str, reference: &str, value: &str) 
         "--secret",
         reference,
     ];
-    ok(&add(&session.server, &id, &flags).await);
-    session.client.connect(&id).await.unwrap();
-    session.line(&id, "welcome").await;
+    ok(&add(&session.server, &name, &flags).await);
+    session.client.connect(&name).await.unwrap();
+    session.line(&name, "welcome").await;
 }
 
 /// Asserts that the server cannot read `reference`.

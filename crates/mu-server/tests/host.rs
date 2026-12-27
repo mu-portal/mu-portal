@@ -292,10 +292,10 @@ async fn the_recipe_of_the_start_is_the_recipe_of_an_add() {
 }
 
 #[test]
-fn a_fake_id_that_is_configured_stops_the_open() {
+fn a_fake_name_that_is_configured_stops_the_open() {
     let dir = config(1, "");
     let error = builder(dir.path())
-        .fake_ids(["alpha/aria".parse().unwrap()])
+        .fake_names(["alpha/aria".parse().unwrap()])
         .open()
         .err()
         .expect("the clash stops the open");
@@ -306,14 +306,14 @@ fn a_fake_id_that_is_configured_stops_the_open() {
 }
 
 #[test]
-fn a_fake_world_needs_its_declared_id() {
+fn a_fake_world_needs_its_declared_name() {
     let dir = config(1, "");
     let mut host = builder(dir.path())
-        .fake_ids(["beta/bryn".parse().unwrap()])
+        .fake_names(["beta/bryn".parse().unwrap()])
         .open()
         .unwrap();
-    let fake = |id: &str| {
-        mu_core::ResolvedWorld::with_default_login(id.parse().unwrap(), "env:PW".parse().unwrap())
+    let fake = |name: &str| {
+        mu_core::ResolvedWorld::with_default_login(name.parse().unwrap(), "env:PW".parse().unwrap())
     };
     let transport = || -> Arc<dyn mu_core::Transport> {
         Arc::new(mu_core::TcpTransport::new("127.0.0.1".to_owned(), 1))
@@ -658,7 +658,7 @@ async fn a_held_server_skips_an_autoconnect_reload() {
     let states: Vec<_> = worlds
         .worlds
         .iter()
-        .map(|world| (world.id.as_str(), world.state))
+        .map(|world| (world.name.as_str(), world.state))
         .collect();
     assert_eq!(
         states,

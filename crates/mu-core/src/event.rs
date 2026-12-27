@@ -6,7 +6,7 @@ use std::time::SystemTime;
 use ulid::Ulid;
 
 use crate::command::Origin;
-use crate::id::WorldId;
+use crate::world_name::WorldName;
 
 /// The sequence number of an event. The journal starts at 1 and has no gap.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
@@ -165,7 +165,7 @@ impl Source {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct NewEvent {
     /// The world of the event.
-    pub world: WorldId,
+    pub world: WorldName,
     /// What the event records.
     pub kind: EventKind,
     /// Who the event comes from.
@@ -188,7 +188,7 @@ pub struct Event {
     /// restart of the server.
     pub id: Ulid,
     /// The world of the event.
-    pub world: WorldId,
+    pub world: WorldName,
     /// What the event records.
     pub kind: EventKind,
     /// Who the event comes from.

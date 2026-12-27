@@ -5,10 +5,10 @@ use std::cmp::Reverse;
 use std::collections::BTreeMap;
 
 use crate::framer::Charset;
-use crate::id::WorldId;
 use crate::rules::Rules;
 use crate::secret::SecretRef;
 use crate::tls::FingerprintError;
+use crate::world_name::WorldName;
 
 use super::builtin::built_in_layers;
 use super::check::{SERVER_SECRET, check_first_wait, check_layer};
@@ -72,13 +72,13 @@ pub const FIELD_PATHS: &[&str] = &[
     "quote.exclude",
 ];
 
-/// The field of the ids of the rules that a layer disables.
+/// The field of the names of the rules that a layer disables.
 const DISABLE_RULES: &str = "disable.rules";
 
-/// The field of the ids of the scripts that a layer disables.
+/// The field of the names of the scripts that a layer disables.
 const DISABLE_SCRIPTS: &str = "disable.scripts";
 
-/// Resolves each world of the layers of `sources`, in the order of their ids.
+/// Resolves each world of the layers of `sources`, in the order of their names.
 ///
 /// The resolver reads no secret.
 ///
@@ -146,12 +146,12 @@ fn resolve_layers(
     }
     let mut worlds = Vec::new();
     for layer in layers {
-        if let LayerKey::Character(id) = &layer.key {
-            let chain = index.chain(id, layer)?;
-            worlds.push(world(id.clone(), &chain)?);
+        if let LayerKey::Character(name) = &layer.key {
+            let chain = index.chain(name, layer)?;
+            worlds.push(world(name.clone(), &chain)?);
         }
     }
-    worlds.sort_by(|a, b| a.id.cmp(&b.id));
+    worlds.sort_by(|a, b| a.name.cmp(&b.name));
     let global: Vec<&Layer> = index.global.into_iter().collect();
     let quote = match index
         .global
@@ -237,12 +237,16 @@ impl<'a> Index<'a> {
         Ok(seen)
     }
 
-    /// The layers of the world `id`, from the most general to the character.
-    fn chain(&self, id: &WorldId, character: &'a Layer) -> Result<Vec<&'a Layer>, ConfigError> {
-        let game = self.games.get(id.game()).ok_or_else(|| {
+    /// The layers of the world `world`, from the most general to the character.
+    fn chain(
+        &self,
+        world: &WorldName,
+        character: &'a Layer,
+    ) -> Result<Vec<&'a Layer>, ConfigError> {
+        let game = self.games.get(world.game()).ok_or_else(|| {
             ConfigError::new(
                 &character.origin,
-                format!("the game has no file games/{}.toml", id.game()),
+                format!("the game has no file games/{}.toml", world.game()),
             )
         })?;
         let mut chain: Vec<&Layer> = self.global.into_iter().collect();
@@ -254,19 +258,22 @@ impl<'a> Index<'a> {
     }
 }
 
-/// The TLS of the world `id`. A pin turns TLS on when no layer sets `tls.enabled`, so a pin
+/// The TLS of the world `world`. A pin turns TLS on when no layer sets `tls.enabled`, so a pin
 /// never goes with a plain TCP connection that sends the password in clear text. The source
 /// of `tls.enabled` is then the source of the pin, and the server logs a warning.
 fn tls(
-    id: &WorldId,
+    world: &WorldName,
     fields: TlsFields,
     sources: &mut BTreeMap<String, LayerOrigin>,
 ) -> Result<TlsSettings, ConfigError> {
-    let pin = fields
-        .pin
-        .map(|pin| pin.parse())
-        .transpose()
-        .map_err(|error: FingerprintError| ConfigError::field(id, "tls.pin", error.to_string()))?;
+    let pin =
+        fields
+            .pin
+            .map(|pin| pin.parse())
+            .transpose()
+            .map_err(|error: FingerprintError| {
+                ConfigError::field(world, "tls.pin", error.to_string())
+            })?;
     let mut enabled = fields.enabled.unwrap_or(WorldDefaults::default().tls);
     if pin.is_some() && !enabled {
         let set_by = sources
@@ -274,12 +281,12 @@ fn tls(
             .filter(|origin| **origin != LayerOrigin::Default);
         if let Some(origin) = set_by {
             return Err(ConfigError::field(
-                id,
+                world,
                 "tls.pin",
                 format!("needs TLS, but {origin} sets tls.enabled = false"),
             ));
         }
-        tracing::warn!("{id}: the pin turns TLS on. Add `enabled = true` to the table `tls`.");
+        tracing::warn!("{world}: the pin turns TLS on. Add `enabled = true` to the table `tls`.");
         enabled = true;
         if let Some(origin) = sources.get("tls.pin").cloned() {
             sources.insert("tls.enabled".to_owned(), origin);
@@ -348,8 +355,8 @@ fn defaults() -> LayerFields {
     }
 }
 
-/// Merges `chain` into the world `id`.
-fn world(id: WorldId, chain: &[&Layer]) -> Result<ResolvedWorld, ConfigError> {
+/// Merges `chain` into the world `world`.
+fn world(world: WorldName, chain: &[&Layer]) -> Result<ResolvedWorld, ConfigError> {
     let defaults = defaults();
     let mut origins = vec![LayerOrigin::Default];
     let mut layers = vec![&defaults];
@@ -359,7 +366,7 @@ fn world(id: WorldId, chain: &[&Layer]) -> Result<ResolvedWorld, ConfigError> {
     }
     let paths: Vec<String> = FIELD_PATHS.iter().map(|path| (*path).to_owned()).collect();
     let (merged, places) =
-        merge_layers(&layers, &paths).map_err(|error| ConfigError::new(&id, error))?;
+        merge_layers(&layers, &paths).map_err(|error| ConfigError::new(&world, error))?;
     let sources = places
         .into_iter()
         .filter_map(|(path, place)| origins.get(place).map(|origin| (path, origin.clone())))
@@ -375,7 +382,7 @@ fn world(id: WorldId, chain: &[&Layer]) -> Result<ResolvedWorld, ConfigError> {
             _ => None,
         })
         .collect();
-    finish(id, merged, sources, rules, scripts, types)
+    finish(world, merged, sources, rules, scripts, types)
 }
 
 /// The rank of the layer at `place` of `chain` in the run order of the scripts. The character
@@ -398,19 +405,19 @@ fn rank(chain: &[&Layer], place: usize) -> usize {
     }
 }
 
-/// Removes the inherited entries of `ids`, which `layer` lists in the field `field`. The global
+/// Removes the inherited entries of `names`, which `layer` lists in the field `field`. The global
 /// layer disables the entries of `off`.
 fn remove<T>(
     items: &mut Vec<T>,
-    id_of: fn(&T) -> &str,
+    name_of: fn(&T) -> &str,
     layer: &Layer,
     field: &str,
-    ids: &[String],
+    names: &[String],
     off: &[String],
 ) -> Result<(), ConfigError> {
-    for id in ids {
-        let Some(place) = items.iter().position(|item| id_of(item) == id) else {
-            let reason = if off.contains(id) {
+    for name in names {
+        let Some(place) = items.iter().position(|item| name_of(item) == name) else {
+            let reason = if off.contains(name) {
                 ", because global.toml disables it"
             } else {
                 ""
@@ -418,7 +425,7 @@ fn remove<T>(
             return Err(ConfigError::field(
                 &layer.origin,
                 field,
-                format!("{id} names no inherited entry of this kind{reason}"),
+                format!("{name} names no inherited entry of this kind{reason}"),
             ));
         };
         items.remove(place);
@@ -434,31 +441,34 @@ fn global_disable(chain: &[&Layer]) -> DisableFields {
         .map_or_default(|layer| layer.fields.disable.clone())
 }
 
-/// Checks that some type of `built_in` holds each id that the layer `global` disables. The
+/// Checks that some type of `built_in` holds each name that the layer `global` disables. The
 /// global layer inherits nothing, so its lists name the entries of those types.
 fn check_global_disable(global: &Layer, built_in: &[Layer]) -> Result<(), ConfigError> {
     let disable = &global.fields.disable;
-    let unknown = |field: &str, id: &str| {
+    let unknown = |field: &str, name: &str| {
         ConfigError::field(
             &global.origin,
             field,
-            format!("no built-in type has an entry of this kind with the name {id}"),
+            format!("no built-in type has an entry of this kind with the name {name}"),
         )
     };
-    for id in &disable.rules {
+    for name in &disable.rules {
         if !built_in
             .iter()
-            .any(|layer| layer.fields.rules.contains_key(id))
+            .any(|layer| layer.fields.rules.contains_key(name))
         {
-            return Err(unknown(DISABLE_RULES, id));
+            return Err(unknown(DISABLE_RULES, name));
         }
     }
-    for id in &disable.scripts {
-        if !built_in
-            .iter()
-            .any(|layer| layer.fields.scripts.iter().any(|script| script.id == *id))
-        {
-            return Err(unknown(DISABLE_SCRIPTS, id));
+    for name in &disable.scripts {
+        if !built_in.iter().any(|layer| {
+            layer
+                .fields
+                .scripts
+                .iter()
+                .any(|script| script.name == *name)
+        }) {
+            return Err(unknown(DISABLE_SCRIPTS, name));
         }
     }
     Ok(())
@@ -474,7 +484,7 @@ fn check_place(layer: &Layer, place: usize) -> (bool, Reverse<usize>) {
 }
 
 /// The rules of `chain` in the order of the check. The rules of one layer keep the order of
-/// its file. Of two rules with one id, the rule that is first in the order of the check stays.
+/// its file. Of two rules with one name, the rule that is first in the order of the check stays.
 fn accumulate_rules(chain: &[&Layer]) -> Result<Vec<Entry>, ConfigError> {
     let off = global_disable(chain).rules;
     let mut rules: Vec<((bool, Reverse<usize>), Entry)> = Vec::new();
@@ -484,26 +494,26 @@ fn accumulate_rules(chain: &[&Layer]) -> Result<Vec<Entry>, ConfigError> {
         if layer.key != LayerKey::Global {
             remove(
                 &mut rules,
-                |(_, rule)| &rule.id,
+                |(_, rule)| &rule.name,
                 layer,
                 DISABLE_RULES,
                 &fields.disable.rules,
                 &off,
             )?;
         }
-        for (id, rule) in &fields.rules {
-            if is_built_in(layer) && off.contains(id) {
+        for (name, rule) in &fields.rules {
+            if is_built_in(layer) && off.contains(name) {
                 continue;
             }
             let table = rule.as_table().ok_or_else(|| {
-                ConfigError::field(&layer.origin, format!("rules.{id}"), "must be a table")
+                ConfigError::field(&layer.origin, format!("rules.{name}"), "must be a table")
             })?;
             let entry = Entry {
-                id: id.clone(),
+                name: name.clone(),
                 table: table.clone(),
                 origin: layer.origin.clone(),
             };
-            if let Some(old) = rules.iter().position(|(_, old)| old.id == entry.id) {
+            if let Some(old) = rules.iter().position(|(_, old)| old.name == entry.name) {
                 if rules[old].0 < check_place {
                     continue;
                 }
@@ -526,7 +536,7 @@ fn accumulate_scripts(chain: &[&Layer]) -> Result<Vec<Script>, ConfigError> {
         if layer.key != LayerKey::Global {
             remove(
                 &mut scripts,
-                |(_, script)| &script.id,
+                |(_, script)| &script.name,
                 layer,
                 DISABLE_SCRIPTS,
                 &fields.disable.scripts,
@@ -534,25 +544,25 @@ fn accumulate_scripts(chain: &[&Layer]) -> Result<Vec<Script>, ConfigError> {
             )?;
         }
         for file in &fields.scripts {
-            if is_built_in(layer) && off.contains(&file.id) {
+            if is_built_in(layer) && off.contains(&file.name) {
                 continue;
             }
             let script = Script {
-                id: file.id.clone(),
+                name: file.name.clone(),
                 origin: match &layer.origin {
                     LayerOrigin::File(_) => LayerOrigin::File(file.path.clone()),
                     origin => origin.clone(),
                 },
                 text: file.text.clone(),
             };
-            match scripts.iter_mut().find(|(_, old)| old.id == script.id) {
+            match scripts.iter_mut().find(|(_, old)| old.name == script.name) {
                 Some((_, old)) => *old = script,
                 None => scripts.push((rank(chain, place), script)),
             }
         }
     }
-    // The file name is the id and then `.lua`, so `a-x` is before `a`.
-    let name = |script: &Script| format!("{}.lua", script.id).into_bytes();
+    // The file name is the name and then `.lua`, so `a-x` is before `a`.
+    let name = |script: &Script| format!("{}.lua", script.name).into_bytes();
     scripts
         .sort_by(|(a_rank, a), (b_rank, b)| a_rank.cmp(b_rank).then_with(|| name(a).cmp(&name(b))));
     Ok(scripts.into_iter().map(|(_, script)| script).collect())
@@ -563,24 +573,24 @@ fn is_built_in(layer: &Layer) -> bool {
     matches!(layer.origin, LayerOrigin::BuiltIn(_))
 }
 
-/// The quit pattern of the world `id`. An empty text turns the pattern of an earlier layer off.
-fn quit_pattern(id: &WorldId, text: Option<&str>) -> Result<Option<QuitPattern>, ConfigError> {
+/// The quit pattern of the world `world`. An empty text turns the pattern of an earlier layer off.
+fn quit_pattern(world: &WorldName, text: Option<&str>) -> Result<Option<QuitPattern>, ConfigError> {
     text.filter(|text| !text.is_empty())
         .map(QuitPattern::new)
         .transpose()
-        .map_err(|error| ConfigError::of_field(id, &error))
+        .map_err(|error| ConfigError::of_field(world, &error))
 }
 
-/// Checks the merged fields of the world `id`, and builds the world.
+/// Checks the merged fields of the world `world`, and builds the world.
 fn finish(
-    id: WorldId,
+    world: WorldName,
     merged: LayerFields,
     sources: BTreeMap<String, LayerOrigin>,
     rules: Vec<Entry>,
     scripts: Vec<Script>,
     types: Vec<String>,
 ) -> Result<ResolvedWorld, ConfigError> {
-    let missing = |field: &str| ConfigError::field(&id, field, "no layer sets it");
+    let missing = |field: &str| ConfigError::field(&world, field, "no layer sets it");
     let host = merged
         .host
         .filter(|host| !host.is_empty())
@@ -595,28 +605,28 @@ fn finish(
         .line_break
         .map(LineBreak::new)
         .transpose()
-        .map_err(|error| ConfigError::of_field(&id, &error))?;
-    let quit_pattern = quit_pattern(&id, merged.quit_pattern.as_deref())?;
+        .map_err(|error| ConfigError::of_field(&world, &error))?;
+    let quit_pattern = quit_pattern(&world, merged.quit_pattern.as_deref())?;
     let defaults = WorldDefaults::default();
     let match_kib = merged
         .match_kib
         .map(MatchKib::new)
         .transpose()
-        .map_err(|error| ConfigError::of_field(&id, &error))?
+        .map_err(|error| ConfigError::of_field(&world, &error))?
         .unwrap_or(defaults.match_kib);
     let login = merged.login.unwrap_or_default();
     let login = match (login.name, login.secret) {
         (Some(name), Some(secret)) => {
             let template = login.template.ok_or_else(|| missing("login.template"))?;
             let secret = secret.parse::<SecretRef>().map_err(|_| {
-                ConfigError::field(&id, "login.secret", "is not a secret reference")
+                ConfigError::field(&world, "login.secret", "is not a secret reference")
             })?;
             if secret.is_of_the_server() {
-                return Err(ConfigError::field(&id, "login.secret", SERVER_SECRET));
+                return Err(ConfigError::field(&world, "login.secret", SERVER_SECRET));
             }
             Some(
                 Login::new(template, name, secret)
-                    .map_err(|error| ConfigError::of_field(&id, &error))?,
+                    .map_err(|error| ConfigError::of_field(&world, &error))?,
             )
         }
         (Some(_), None) => return Err(missing("login.secret")),
@@ -624,9 +634,9 @@ fn finish(
         (None, None) => None,
     };
     let keepalive_fields = merged.keepalive.unwrap_or_default();
-    let keepalive = keepalive(&id, &keepalive_fields)?;
-    let anti_idle = anti_idle(&id, merged.anti_idle.unwrap_or_default())?;
-    let reconnect = reconnect(&id, &merged.reconnect.unwrap_or_default())?;
+    let keepalive = keepalive(&world, &keepalive_fields)?;
+    let anti_idle = anti_idle(&world, merged.anti_idle.unwrap_or_default())?;
+    let reconnect = reconnect(&world, &merged.reconnect.unwrap_or_default())?;
     let names = merged.names.unwrap_or_default();
     let names = Names::new(
         names.commands.unwrap_or_default(),
@@ -639,11 +649,11 @@ fn finish(
             &names.pages.unwrap_or_default(),
         )
     })
-    .map_err(|error| ConfigError::of_field(&id, &error))?;
+    .map_err(|error| ConfigError::of_field(&world, &error))?;
     let quote = Quote::new(&merged.quote.unwrap_or_default())
-        .map_err(|error| ConfigError::of_field(&id, &error))?;
+        .map_err(|error| ConfigError::of_field(&world, &error))?;
     let mut sources = sources;
-    let tls = tls(&id, merged.tls.unwrap_or_default(), &mut sources)?;
+    let tls = tls(&world, merged.tls.unwrap_or_default(), &mut sources)?;
     if login.is_none() {
         sources.retain(|path, _| !path.starts_with("login."));
     }
@@ -652,7 +662,7 @@ fn finish(
     }
     let rules = Rules::new(rules)?;
     Ok(ResolvedWorld {
-        id,
+        name: world,
         host,
         port,
         tls,
@@ -680,8 +690,11 @@ fn finish(
     })
 }
 
-/// The keepalive of the world `id` from its merged table. The mode `off` has no keepalive.
-fn keepalive(id: &WorldId, fields: &KeepaliveFields) -> Result<Option<Keepalive>, ConfigError> {
+/// The keepalive of the world `world` from its merged table. The mode `off` has no keepalive.
+fn keepalive(
+    world: &WorldName,
+    fields: &KeepaliveFields,
+) -> Result<Option<Keepalive>, ConfigError> {
     if fields.mode == Some(KeepaliveMode::Off) {
         return Ok(None);
     }
@@ -690,27 +703,27 @@ fn keepalive(id: &WorldId, fields: &KeepaliveFields) -> Result<Option<Keepalive>
         .unwrap_or(WorldDefaults::default().keepalive_seconds);
     Keepalive::new(seconds)
         .map(Some)
-        .map_err(|error| ConfigError::of_field(id, &error))
+        .map_err(|error| ConfigError::of_field(world, &error))
 }
 
-/// The anti-idle line of the world `id` from its merged table. The mode `idle` needs a command.
-fn anti_idle(id: &WorldId, fields: AntiIdleFields) -> Result<AntiIdle, ConfigError> {
+/// The anti-idle line of the world `world` from its merged table. The mode `idle` needs a command.
+fn anti_idle(world: &WorldName, fields: AntiIdleFields) -> Result<AntiIdle, ConfigError> {
     let defaults = WorldDefaults::default();
     AntiIdle::new(
         fields.mode.unwrap_or(defaults.anti_idle_mode),
         fields.command,
         fields.seconds.unwrap_or(defaults.anti_idle_seconds),
     )
-    .map_err(|error| ConfigError::of_field(id, &error))
+    .map_err(|error| ConfigError::of_field(world, &error))
 }
 
-/// The reconnect of the world `id` from its merged table.
-fn reconnect(id: &WorldId, fields: &ReconnectFields) -> Result<Reconnect, ConfigError> {
+/// The reconnect of the world `world` from its merged table.
+fn reconnect(world: &WorldName, fields: &ReconnectFields) -> Result<Reconnect, ConfigError> {
     let defaults = WorldDefaults::default().reconnect;
     let initial = fields.initial.unwrap_or(defaults.initial());
     let max = fields.max.unwrap_or(defaults.max());
     // The rule holds for the merged values whatever the mode.
-    check_first_wait(initial, max).map_err(|error| ConfigError::of_field(id, &error))?;
+    check_first_wait(initial, max).map_err(|error| ConfigError::of_field(world, &error))?;
     if fields.mode == Some(ReconnectMode::Off) {
         return Ok(Reconnect::Off);
     }
@@ -722,7 +735,7 @@ fn reconnect(id: &WorldId, fields: &ReconnectFields) -> Result<Reconnect, Config
             )
         })
         .map(Reconnect::Backoff)
-        .map_err(|error| ConfigError::of_field(id, &error))
+        .map_err(|error| ConfigError::of_field(world, &error))
 }
 
 #[cfg(test)]
@@ -813,10 +826,10 @@ mod tests {
         }
     }
 
-    /// The ids of one kind in one layer of the model: the ones that it disables, and the ones
+    /// The names of one kind in one layer of the model: the ones that it disables, and the ones
     /// that it holds, in the order of the file.
     #[derive(Clone, Debug)]
-    struct Ids {
+    struct Names {
         disable: Vec<&'static str>,
         held: Vec<&'static str>,
     }
@@ -824,31 +837,32 @@ mod tests {
     /// One layer of the model.
     #[derive(Clone, Debug)]
     struct Step {
-        rules: Ids,
-        scripts: Ids,
+        rules: Names,
+        scripts: Names,
     }
 
-    fn model_ids() -> impl Strategy<Value = Ids> {
-        let ids = ["a", "b", "c", "d"];
+    fn model_names() -> impl Strategy<Value = Names> {
+        let names = ["a", "b", "c", "d"];
         let disable = prop_oneof![
             3 => Just(Vec::new()),
-            1 => prop::sample::select(ids.to_vec()).prop_map(|id| vec![id]),
+            1 => prop::sample::select(names.to_vec()).prop_map(|name| vec![name]),
         ];
-        let held = prop::sample::subsequence(ids.to_vec(), 0..=3).prop_shuffle();
-        (disable, held).prop_map(|(disable, held)| Ids { disable, held })
+        let held = prop::sample::subsequence(names.to_vec(), 0..=3).prop_shuffle();
+        (disable, held).prop_map(|(disable, held)| Names { disable, held })
     }
 
     /// From `least` to `most` layers of the model.
     fn steps(least: usize, most: usize) -> impl Strategy<Value = Vec<Step>> {
-        let step = (model_ids(), model_ids()).prop_map(|(rules, scripts)| Step { rules, scripts });
+        let step =
+            (model_names(), model_names()).prop_map(|(rules, scripts)| Step { rules, scripts });
         prop::collection::vec(step, least..=most)
     }
 
     /// The layer `key` with the entries of `step`. The origin of its scripts is
-    /// `<origin>/<id>.lua`, or the origin alone for a built-in type.
+    /// `<origin>/<name>.lua`, or the origin alone for a built-in type.
     fn layer(key: LayerKey, origin: LayerOrigin, step: &Step) -> Layer {
         let directory = origin.to_string();
-        let own = |ids: &[&str]| ids.iter().map(|id| (*id).to_owned()).collect();
+        let own = |names: &[&str]| names.iter().map(|name| (*name).to_owned()).collect();
         Layer {
             key,
             origin,
@@ -866,47 +880,49 @@ mod tests {
         }
     }
 
-    /// An empty rule for each id of `ids`.
-    fn rule_tables(ids: &[impl AsRef<str>]) -> toml::Table {
-        ids.iter()
-            .map(|id| (id.as_ref().to_owned(), toml::Table::new().into()))
+    /// An empty rule for each name of `names`.
+    fn rule_tables(names: &[impl AsRef<str>]) -> toml::Table {
+        names
+            .iter()
+            .map(|name| (name.as_ref().to_owned(), toml::Table::new().into()))
             .collect()
     }
 
-    /// An empty script in `directory` for each id of `ids`.
-    fn script_files(directory: &str, ids: &[impl AsRef<str>]) -> Vec<ScriptFile> {
-        ids.iter()
-            .map(|id| ScriptFile {
-                id: id.as_ref().to_owned(),
-                path: format!("{directory}/{}.lua", id.as_ref()),
+    /// An empty script in `directory` for each name of `names`.
+    fn script_files(directory: &str, names: &[impl AsRef<str>]) -> Vec<ScriptFile> {
+        names
+            .iter()
+            .map(|name| ScriptFile {
+                name: name.as_ref().to_owned(),
+                path: format!("{directory}/{}.lua", name.as_ref()),
                 text: Vec::new(),
             })
             .collect()
     }
 
-    /// The places of the layers that hold each id since its last disable, in the merge order.
-    /// The first layer is the global one, and the next `built_in` layers are built-in types. An
-    /// id that a layer disables and no earlier layer holds gives `None`.
-    fn holders(layers: &[&Ids], built_in: usize) -> Option<BTreeMap<&'static str, Vec<usize>>> {
+    /// The places of the layers that hold each name since its last disable, in the merge order.
+    /// The first layer is the global one, and the next `built_in` layers are built-in types. A
+    /// name that a layer disables and no earlier layer holds gives `None`.
+    fn holders(layers: &[&Names], built_in: usize) -> Option<BTreeMap<&'static str, Vec<usize>>> {
         let mut held: BTreeMap<&str, Vec<usize>> = BTreeMap::new();
         for (place, layer) in layers.iter().enumerate() {
             let is_built_in = (1..=built_in).contains(&place);
             if place > 0 {
-                for id in &layer.disable {
-                    held.remove(id)?;
+                for name in &layer.disable {
+                    held.remove(name)?;
                 }
             }
-            for id in &layer.held {
-                if !(is_built_in && layers[0].disable.contains(id)) {
-                    held.entry(id).or_default().push(place);
+            for name in &layer.held {
+                if !(is_built_in && layers[0].disable.contains(name)) {
+                    held.entry(name).or_default().push(place);
                 }
             }
         }
         Some(held)
     }
 
-    /// A layer with the key `key`, the parent `extends`, and one script for each id of `ids`.
-    fn scripted(key: LayerKey, extends: Option<&str>, ids: &[&str]) -> Layer {
+    /// A layer with the key `key`, the parent `extends`, and one script for each name of `names`.
+    fn scripted(key: LayerKey, extends: Option<&str>, names: &[&str]) -> Layer {
         let (origin, directory) = match &key {
             LayerKey::Global => ("global.toml".to_owned(), "scripts/global".to_owned()),
             LayerKey::Type(name) | LayerKey::Plugin(name) => (
@@ -917,9 +933,9 @@ mod tests {
                 format!("games/{game}.toml"),
                 format!("scripts/games/{game}"),
             ),
-            LayerKey::Character(id) => (
-                format!("characters/{id}.toml"),
-                format!("scripts/characters/{id}"),
+            LayerKey::Character(world) => (
+                format!("characters/{world}.toml"),
+                format!("scripts/characters/{world}"),
             ),
         };
         let fields = match &key {
@@ -936,25 +952,25 @@ mod tests {
             trust: Trust::Owner,
             extends: extends.map(str::to_owned),
             fields: LayerFields {
-                scripts: script_files(&directory, ids),
+                scripts: script_files(&directory, names),
                 ..fields
             },
         }
     }
 
-    fn character(ids: &[&str]) -> Layer {
+    fn character(names: &[&str]) -> Layer {
         scripted(
             LayerKey::Character("alpha/aria".parse().unwrap()),
             None,
-            ids,
+            names,
         )
     }
 
-    /// The built-in type `tinymux` with one script for each id of `ids`.
-    fn tinymux(ids: &[&str]) -> Layer {
+    /// The built-in type `tinymux` with one script for each name of `names`.
+    fn tinymux(names: &[&str]) -> Layer {
         Layer {
             origin: LayerOrigin::BuiltIn("tinymux".to_owned()),
-            ..scripted(LayerKey::Type("tinymux".to_owned()), None, ids)
+            ..scripted(LayerKey::Type("tinymux".to_owned()), None, names)
         }
     }
 
@@ -965,11 +981,11 @@ mod tests {
         worlds.remove(0)
     }
 
-    fn script_ids(world: &ResolvedWorld) -> Vec<&str> {
+    fn script_names(world: &ResolvedWorld) -> Vec<&str> {
         world
             .scripts
             .iter()
-            .map(|script| script.id.as_str())
+            .map(|script| script.name.as_str())
             .collect()
     }
 
@@ -991,7 +1007,7 @@ mod tests {
             character(&[]),
         ];
         let world = one_world(&layers, &[tinymux(&[])]);
-        assert_eq!(script_ids(&world), ["a-x", "a"]);
+        assert_eq!(script_names(&world), ["a-x", "a"]);
     }
 
     #[test]
@@ -1014,7 +1030,7 @@ mod tests {
             character(&[]),
         ];
         let world = one_world(&layers, &[tinymux(&["t"])]);
-        assert_eq!(script_ids(&world), ["t"]);
+        assert_eq!(script_names(&world), ["t"]);
         assert_eq!(world.scripts[0].origin.to_string(), "built-in tinymux");
     }
 
@@ -1027,7 +1043,7 @@ mod tests {
             aria,
         ];
         let world = one_world(&layers, &[tinymux(&["t"])]);
-        assert_eq!(script_ids(&world), Vec::<&str>::new());
+        assert_eq!(script_names(&world), Vec::<&str>::new());
     }
 
     /// The global layer with the rules `rules`, which disables `disable`.
@@ -1038,10 +1054,10 @@ mod tests {
         layer
     }
 
-    /// A `disable` of the rules `ids`.
-    fn no_rules(ids: &[&str]) -> DisableFields {
+    /// A `disable` of the rules `names`.
+    fn no_rules(names: &[&str]) -> DisableFields {
         DisableFields {
-            rules: ids.iter().map(|id| (*id).to_owned()).collect(),
+            rules: names.iter().map(|name| (*name).to_owned()).collect(),
             scripts: Vec::new(),
         }
     }
@@ -1062,12 +1078,12 @@ mod tests {
         ]
     }
 
-    /// The id and the source of each rule of `rules`.
+    /// The name and the source of each rule of `rules`.
     fn rule_sources(rules: &Rules) -> Vec<(String, String)> {
         rules
             .entries()
             .iter()
-            .map(|rule| (rule.id.clone(), rule.origin.to_string()))
+            .map(|rule| (rule.name.clone(), rule.origin.to_string()))
             .collect()
     }
 
@@ -1083,13 +1099,13 @@ mod tests {
         let mut layers = on_tinymux(global(&["g"], DisableFields::default()));
         layers[2].fields.rules = rule_tables(&["c"]);
         let world = one_world(&layers, &[tinymux_with_rules(&["t"], &[])]);
-        let ids: Vec<&str> = world
+        let names: Vec<&str> = world
             .rules
             .entries()
             .iter()
-            .map(|rule| rule.id.as_str())
+            .map(|rule| rule.name.as_str())
             .collect();
-        assert_eq!(ids, ["c", "g", "t"]);
+        assert_eq!(names, ["c", "g", "t"]);
     }
 
     #[test]
@@ -1115,7 +1131,7 @@ mod tests {
         let layers = on_tinymux(global(&[], no_rules(&["page"])));
         let world = one_world(&layers, &[tinymux_with_rules(&["page"], &["page"])]);
         assert_eq!(
-            (rule_sources(&world.rules), script_ids(&world)),
+            (rule_sources(&world.rules), script_names(&world)),
             (vec![], vec!["page"])
         );
     }
@@ -1132,22 +1148,22 @@ mod tests {
         );
     }
 
-    /// The ids that a layer of the run-order model can hold.
-    const RUN_IDS: [&str; 6] = ["a", "a-x", "b", "10", "9", "z_1"];
+    /// The names that a layer of the run-order model can hold.
+    const RUN_NAMES: [&str; 6] = ["a", "a-x", "b", "10", "9", "z_1"];
 
-    fn run_ids() -> impl Strategy<Value = Vec<&'static str>> {
-        prop::collection::btree_set(prop::sample::select(RUN_IDS.to_vec()), 0..4)
-            .prop_map(|ids| ids.into_iter().collect())
+    fn run_names() -> impl Strategy<Value = Vec<&'static str>> {
+        prop::collection::btree_set(prop::sample::select(RUN_NAMES.to_vec()), 0..4)
+            .prop_map(|names| names.into_iter().collect())
     }
 
     proptest! {
         #[test]
         fn the_run_order_holds_for_any_layers(
-            global in run_ids(),
-            last_type in run_ids(),
-            first_type in run_ids(),
-            game in run_ids(),
-            aria in run_ids(),
+            global in run_names(),
+            last_type in run_names(),
+            first_type in run_names(),
+            game in run_names(),
+            aria in run_names(),
         ) {
             // The chain of the game: `one`, which extends `two`, which extends `tinymux`.
             let layers = [
@@ -1158,23 +1174,23 @@ mod tests {
                 character(&aria),
             ];
             let world = one_world(&layers, &[tinymux(&[])]);
-            // The model: an id runs in the place of the layer that held it first in the
+            // The model: a name runs in the place of the layer that held it first in the
             // merge order. Inside a layer, the file names are in byte order.
             let merge_order = [&global, &last_type, &first_type, &game, &aria];
             let run_order = [&aria, &game, &global, &first_type, &last_type];
             let mut want: Vec<&str> = Vec::new();
             for layer in run_order {
-                let mut held: Vec<&str> = RUN_IDS
+                let mut held: Vec<&str> = RUN_NAMES
                     .into_iter()
-                    .filter(|id| {
-                        let first = merge_order.iter().find(|ids| ids.contains(id));
+                    .filter(|name| {
+                        let first = merge_order.iter().find(|names| names.contains(name));
                         first.is_some_and(|first| std::ptr::eq(*first, layer))
                     })
                     .collect();
-                held.sort_by_key(|id| format!("{id}.lua"));
+                held.sort_by_key(|name| format!("{name}.lua"));
                 want.extend(held);
             }
-            prop_assert_eq!(script_ids(&world), want);
+            prop_assert_eq!(script_names(&world), want);
         }
     }
 
@@ -1215,52 +1231,52 @@ mod tests {
                 .collect();
             let chain: Vec<&Layer> = layers.iter().collect();
 
-            // Each layer gives the ids for which no other holder is before it in the order of
+            // Each layer gives the names for which no other holder is before it in the order of
             // the check.
-            let ids: Vec<&Ids> = steps.iter().map(|step| &step.rules).collect();
+            let names: Vec<&Names> = steps.iter().map(|step| &step.rules).collect();
             let check_order: Vec<usize> =
                 (types..steps.len()).rev().chain([0]).chain((1..types).rev()).collect();
-            let want = holders(&ids, built_in.len()).map(|held| {
-                let first = |id: &str| {
-                    let holders = held.get(id)?;
+            let want = holders(&names, built_in.len()).map(|held| {
+                let first = |script_name: &str| {
+                    let holders = held.get(script_name)?;
                     check_order.iter().copied().find(|place| holders.contains(place))
                 };
                 check_order
                     .iter()
-                    .flat_map(|place| ids[*place].held.iter().map(move |id| (*id, *place)))
-                    .filter(|(id, place)| first(id) == Some(*place))
-                    .map(|(id, place)| (id.to_owned(), layers[place].origin.to_string()))
+                    .flat_map(|place| names[*place].held.iter().map(move |script_name| (*script_name, *place)))
+                    .filter(|(script_name, place)| first(script_name) == Some(*place))
+                    .map(|(script_name, place)| (script_name.to_owned(), layers[place].origin.to_string()))
                     .collect::<Vec<_>>()
             });
             let got = accumulate_rules(&chain).ok().map(|rules| {
                 rules
                     .into_iter()
-                    .map(|rule| (rule.id, rule.origin.to_string()))
+                    .map(|rule| (rule.name, rule.origin.to_string()))
                     .collect::<Vec<_>>()
             });
             prop_assert_eq!(got, want);
 
             // A script has the text of its last holder, and the place of its first one. All types
             // run after the global layer.
-            let ids: Vec<&Ids> = steps.iter().map(|step| &step.scripts).collect();
+            let names: Vec<&Names> = steps.iter().map(|step| &step.scripts).collect();
             let run_order = (game..steps.len()).rev().chain([0]).chain((1..game).rev());
-            let want = holders(&ids, built_in.len()).map(|held| {
+            let want = holders(&names, built_in.len()).map(|held| {
                 run_order
                     .flat_map(|place| held.iter().filter(move |(_, holders)| holders[0] == place))
-                    .map(|(id, holders)| {
+                    .map(|(script_name, holders)| {
                         let last = &layers[holders[holders.len() - 1]].origin;
                         let origin = match last {
-                            LayerOrigin::File(name) => format!("{name}/{id}.lua"),
+                            LayerOrigin::File(name) => format!("{name}/{script_name}.lua"),
                             origin => origin.to_string(),
                         };
-                        ((*id).to_owned(), origin)
+                        ((*script_name).to_owned(), origin)
                     })
                     .collect::<Vec<_>>()
             });
             let got = accumulate_scripts(&chain).ok().map(|scripts| {
                 scripts
                     .into_iter()
-                    .map(|script| (script.id, script.origin.to_string()))
+                    .map(|script| (script.name, script.origin.to_string()))
                     .collect::<Vec<_>>()
             });
             prop_assert_eq!(got, want);

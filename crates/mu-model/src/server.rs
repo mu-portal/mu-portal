@@ -235,7 +235,7 @@ impl State {
                 self.outbox.mark(StatePart::Pane(pane));
             }
         }
-        let id = self.session.at(index).id().to_owned();
+        let name = self.session.at(index).name().to_owned();
         let streams = if is_echo(event) {
             Streams::sent()
         } else {
@@ -245,9 +245,9 @@ impl State {
         // The layout gets its id before the line finds its tabs, so a new id drops the old tabs
         // before the line arrives, and never after it.
         self.layout_id();
-        let (keys, missing) = self.route(Some(&id), streams.names());
+        let (keys, missing) = self.route(Some(&name), streams.names());
         self.see(index, event, &streams, &keys, lost);
-        let owner = Owner::World(id.clone());
+        let owner = Owner::World(name.clone());
         if event.kind.as_known() == Some(EventKind::EVENT_KIND_PROMPT) && is_game(event) {
             // A prompt is the unfinished line of each pane of its world that shows one of its
             // streams. A pane of an output with `worlds` is shared, so it shows no prompt. A
@@ -280,7 +280,7 @@ impl State {
             };
             for key in &keys {
                 let all = self.pane_at(key);
-                let tabs = self.tab_panes(key, &id, streams.names(), &event.page_names);
+                let tabs = self.tab_panes(key, &name, streams.names(), &event.page_names);
                 for pane in std::iter::once(all).chain(tabs) {
                     for text in &rows {
                         self.push_at(pane, &owner, kind, text, stamp.as_ref());
@@ -298,12 +298,12 @@ impl State {
         for stream in missing.into_iter().filter(|stream| !stream.is_internal()) {
             // Not a kept notice, so a game that makes many stream names cannot grow the kept
             // notices.
-            if self.notices.first_no_output(stream.as_str(), &id) {
+            if self.notices.first_no_output(stream.as_str(), &name) {
                 self.show_notice(
                     &owner,
                     Level::Warning,
                     &format!(
-                        "no output of the layout of {id} shows the stream {stream}, so its lines do not show"
+                        "no output of the layout of {name} shows the stream {stream}, so its lines do not show"
                     ),
                 );
             }
@@ -329,12 +329,12 @@ impl State {
             _ => Kind::Line,
         };
         let news = lost || self.is_news(index, event, streams, keys);
-        let id = self.session.at(index).id().to_owned();
-        let before = self.has_mark(&id);
+        let name = self.session.at(index).name().to_owned();
+        let before = self.has_mark(&name);
         self.sight
-            .record(&id, Counted::new(kind, streams.names(), event.seq, news));
-        self.look(Some(&id));
-        if self.has_mark(&id) != before {
+            .record(&name, Counted::new(kind, streams.names(), event.seq, news));
+        self.look(Some(&name));
+        if self.has_mark(&name) != before {
             self.outbox.mark(StatePart::Worlds);
         }
     }
@@ -351,14 +351,14 @@ impl State {
         if !can_be_news(event) || keys.is_empty() {
             return false;
         }
-        let layout = self.layouts.of(Some(world.id()));
+        let layout = self.layouts.of(Some(world.name()));
         let loud: Vec<StreamName> = streams
             .names()
             .iter()
             .filter(|name| !name.is_internal() && !layout.is_quiet(name))
             .cloned()
             .collect();
-        let (loud_keys, _) = self.route(Some(world.id()), &loud);
+        let (loud_keys, _) = self.route(Some(world.name()), &loud);
         keys.iter().any(|key| {
             loud_keys.contains(key) && !(prompt && matches!(key.owner, Owner::Worlds(_)))
         })
@@ -408,8 +408,8 @@ impl State {
         let again = self.session.listed(failure);
         // A reply that can be older than a Reset starts no fill, because the next reply gives
         // the worlds of the new journal.
-        let ids: Vec<String> = match &listed {
-            Ok(worlds) if !again => worlds.iter().map(|world| world.id.clone()).collect(),
+        let names: Vec<String> = match &listed {
+            Ok(worlds) if !again => worlds.iter().map(|world| world.name.clone()).collect(),
             _ => Vec::new(),
         };
         match listed {
@@ -426,7 +426,7 @@ impl State {
         } else if let Some(first) = self.session.end_first_list() {
             self.set_focus(first);
         }
-        self.fill_listed(&ids);
+        self.fill_listed(&names);
     }
 
     /// Takes the line break and the name commands of each world of a list of the worlds. A listed
@@ -436,18 +436,18 @@ impl State {
         self.session.learn(&worlds);
         let session = &self.session;
         self.searches
-            .keep_worlds(|id| session.shown().any(|(_, world)| world.id() == id));
+            .keep_worlds(|name| session.shown().any(|(_, world)| world.name() == name));
         let gone: Vec<String> = session
             .worlds()
             .filter(|world| world.gone())
-            .map(|world| world.id().to_owned())
+            .map(|world| world.name().to_owned())
             .collect();
         for world in gone {
             self.sight.forget(&world);
             self.fill_unlisted(&world);
         }
         for listed in worlds {
-            let index = self.world(&listed.id).index();
+            let index = self.world(&listed.name).index();
             self.session.at_mut(index).learn(listed);
         }
         self.follow_shown();

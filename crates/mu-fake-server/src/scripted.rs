@@ -8,8 +8,8 @@ use std::time::Duration;
 
 use futures::FutureExt as _;
 use futures::future::BoxFuture;
-use mu_core::id::WorldId;
 use mu_core::transport::{ByteStream, Transport};
+use mu_core::world_name::WorldName;
 use rustls::{NamedGroup, ServerConfig};
 use tokio::io::{AsyncRead, AsyncReadExt as _, AsyncWrite, AsyncWriteExt as _, ReadHalf};
 use tokio::net::TcpListener;
@@ -370,7 +370,7 @@ impl ScriptedGame {
 }
 
 impl Transport for ScriptedGame {
-    fn connect(&self, _world: &WorldId) -> BoxFuture<'static, io::Result<Box<dyn ByteStream>>> {
+    fn connect(&self, _world: &WorldName) -> BoxFuture<'static, io::Result<Box<dyn ByteStream>>> {
         let game = self.clone();
         async move {
             if game.take_refusal() {
@@ -528,7 +528,7 @@ mod tests {
     use super::*;
     use mu_core::transport::ByteStream;
 
-    fn world() -> WorldId {
+    fn world() -> WorldName {
         "alpha/aria".parse().unwrap()
     }
 

@@ -90,7 +90,7 @@ fn a_delay_around_the_login_is_noted() {
         ("Aria", DEFAULT_LOGIN_TEMPLATE)
     );
     assert!(plan.notes.contains(&Note::Delay {
-        world: plan.worlds[0].id.clone()
+        world: plan.worlds[0].name.clone()
     }));
 }
 
@@ -100,7 +100,7 @@ fn a_line_after_the_login_is_counted() {
     assert_eq!(
         plan.notes,
         [Note::Lines {
-            world: plan.worlds[0].id.clone(),
+            world: plan.worlds[0].name.clone(),
             count: 1
         }]
     );
@@ -395,19 +395,19 @@ fn the_host_and_port_at_the_limits() {
 }
 
 #[test]
-fn ids_at_the_limits() {
+fn names_at_the_limits() {
     let long = "a".repeat(65);
     let exact = "b".repeat(64);
     let mut taken = HashSet::new();
-    let mut id = |name: &str| part(name, "game", "g-", &mut taken);
-    assert_eq!(id(&long), "a".repeat(64));
-    assert_eq!(id(&exact), exact);
-    assert_eq!(id(&exact), format!("{}-2", "b".repeat(62)));
-    assert_eq!(id("!!!"), "game");
-    assert_eq!(id("Ærø"), "r");
-    assert_eq!(id(" Alpha MUSH"), "alpha-mush");
-    assert_eq!(id("alpha--mush"), "alpha-mush-2");
-    assert_eq!(id("4 Winds"), "g-4-winds");
+    let mut game = |name: &str| part(name, "game", "g-", &mut taken);
+    assert_eq!(game(&long), "a".repeat(64));
+    assert_eq!(game(&exact), exact);
+    assert_eq!(game(&exact), format!("{}-2", "b".repeat(62)));
+    assert_eq!(game("!!!"), "game");
+    assert_eq!(game("Ærø"), "r");
+    assert_eq!(game(" Alpha MUSH"), "alpha-mush");
+    assert_eq!(game("alpha--mush"), "alpha-mush-2");
+    assert_eq!(game("4 Winds"), "g-4-winds");
     assert!(
         taken.iter().all(|part| mu_config::is_part(part)),
         "{taken:?}"
@@ -429,7 +429,7 @@ fn the_settings_of_a_server_and_a_character() {
         .iter()
         .map(|world| {
             (
-                world.id.as_str(),
+                world.name.as_str(),
                 world.host.as_str(),
                 world.port,
                 world.tls,
@@ -548,10 +548,10 @@ fn servers(servers: &[(&str, &[&str])]) -> Plan {
     plan(text.as_bytes()).expect("a plan")
 }
 
-fn ids(plan: &Plan) -> Vec<String> {
+fn names(plan: &Plan) -> Vec<String> {
     plan.worlds
         .iter()
-        .map(|world| world.id.to_string())
+        .map(|world| world.name.to_string())
         .collect()
 }
 
@@ -568,7 +568,7 @@ fn filter(include: &[&str], exclude: &[&str]) -> Filter {
 #[test]
 fn equal_names_of_one_server() {
     let plan = servers(&[("Alpha MUSH", &["Aria", "aria"])]);
-    assert_eq!(ids(&plan), ["alpha-mush/aria", "alpha-mush/aria-2"]);
+    assert_eq!(names(&plan), ["alpha-mush/aria", "alpha-mush/aria-2"]);
 }
 
 #[test]
@@ -600,12 +600,12 @@ fn the_filter_with_include_and_exclude() {
             &["^alpha"][..],
             &["beta-mush/aria", "beta-mush/bryn"][..],
         ),
-        // An empty pattern matches every id.
+        // An empty pattern matches every name.
         (&[][..], &[""][..], &[][..]),
     ] {
         let mut plan = servers(all);
         let filtered = plan.retain(&filter(include, exclude));
-        assert_eq!(ids(&plan), kept, "{include:?} {exclude:?}");
+        assert_eq!(names(&plan), kept, "{include:?} {exclude:?}");
         assert_eq!(filtered.left_out, 4 - kept.len(), "{include:?} {exclude:?}");
     }
 }
@@ -614,14 +614,14 @@ fn the_filter_with_include_and_exclude() {
 fn the_filter_ignores_case() {
     let mut plan = servers(&[("Alpha MUSH", &["Aria", "Unnamed"])]);
     plan.retain(&filter(&[], &["/UNNAMED$"]));
-    assert_eq!(ids(&plan), ["alpha-mush/aria"]);
+    assert_eq!(names(&plan), ["alpha-mush/aria"]);
 }
 
 #[test]
-fn the_filter_changes_no_id() {
+fn the_filter_changes_no_name() {
     let mut plan = servers(&[("Alpha MUSH", &["Aria"]), ("alpha-mush", &["Aria"])]);
     plan.retain(&filter(&[], &["^alpha-mush/"]));
-    assert_eq!(ids(&plan), ["alpha-mush-2/aria"]);
+    assert_eq!(names(&plan), ["alpha-mush-2/aria"]);
 }
 
 #[test]
@@ -684,7 +684,7 @@ fn a_match_past_the_limit_leaves_the_world_out() {
     let mut plan = servers(&[(&long, &["Aria"]), ("Beta MUSH", &["Aria"])]);
     // The match of many `a` with no `b` passes the backtrack limit.
     let filtered = plan.retain(&filter(&[], &[r"^(a|aa)+\1b"]));
-    assert_eq!(ids(&plan), ["beta-mush/aria"]);
+    assert_eq!(names(&plan), ["beta-mush/aria"]);
     assert_eq!(failed(&filtered), [(Side::Exclude, r"^(a|aa)+\1b")]);
     // The failed pattern counts as a match, so it is not reported as matching no world.
     assert_eq!(filtered.unmatched, []);
@@ -692,7 +692,7 @@ fn a_match_past_the_limit_leaves_the_world_out() {
     // A failed include is no match: another include can still take the world.
     let mut plan = servers(&[(&long, &["Aria", "Bryn"])]);
     let filtered = plan.retain(&filter(&["aria", r"^(a|aa)+\1b"], &[]));
-    assert_eq!(ids(&plan), [format!("{long}/aria")]);
+    assert_eq!(names(&plan), [format!("{long}/aria")]);
     assert_eq!(failed(&filtered), [(Side::Include, r"^(a|aa)+\1b")]);
     assert_eq!(filtered.unmatched, []);
 }

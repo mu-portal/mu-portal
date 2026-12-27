@@ -7,8 +7,8 @@ use futures::future::BoxFuture;
 use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::net::TcpStream;
 
-use crate::id::WorldId;
 use crate::tls::host_port;
+use crate::world_name::WorldName;
 
 /// The byte stream of one connection to a game.
 pub trait ByteStream: AsyncRead + AsyncWrite + Send + Unpin + 'static {}
@@ -20,7 +20,7 @@ pub trait Transport: Send + Sync + 'static {
     /// Connects to the game of `world`. A failed connect that a reconnect cannot fix, such as a
     /// refused certificate, has a [`Refused`] as the direct inner error of the `io::Error`. The
     /// session then does not connect again by itself.
-    fn connect(&self, world: &WorldId) -> BoxFuture<'static, io::Result<Box<dyn ByteStream>>>;
+    fn connect(&self, world: &WorldName) -> BoxFuture<'static, io::Result<Box<dyn ByteStream>>>;
 }
 
 /// A failed connect that fails the same way each time, such as a refused certificate or a host
@@ -56,7 +56,7 @@ impl TcpTransport {
 }
 
 impl Transport for TcpTransport {
-    fn connect(&self, _world: &WorldId) -> BoxFuture<'static, io::Result<Box<dyn ByteStream>>> {
+    fn connect(&self, _world: &WorldName) -> BoxFuture<'static, io::Result<Box<dyn ByteStream>>> {
         let host = self.host.clone();
         let port = self.port;
         Box::pin(async move { Ok(Box::new(open_tcp(&host, port).await?) as Box<dyn ByteStream>) })

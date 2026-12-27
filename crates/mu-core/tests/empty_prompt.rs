@@ -30,7 +30,7 @@ fn then_answered(script: Script) -> Script {
 async fn played(script: Script, answers: usize) -> Portal {
     let game = ScriptedGame::new(script);
     let setup = WorldSetup::new(
-        ResolvedWorld::new(id("alpha/aria")),
+        ResolvedWorld::new(world_name("alpha/aria")),
         None,
         Arc::new(game.clone()),
     )
@@ -38,7 +38,7 @@ async fn played(script: Script, answers: usize) -> Portal {
         Box::new(TelnetFramer::new(TelnetSettings::default()))
     }));
     let portal = portal(vec![setup], Vec::new());
-    portal.connect(&id("alpha/aria")).await.unwrap();
+    portal.connect(&world_name("alpha/aria")).await.unwrap();
     game.wait_reads(|connections| {
         connections.iter().any(|reads| {
             let bytes: Vec<u8> = reads.iter().flat_map(|(_, read)| read.clone()).collect();

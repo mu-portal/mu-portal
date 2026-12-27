@@ -603,7 +603,7 @@ fn a_world_that_left_the_list() {
     assert_eq!(reported(&rig), [("main".to_owned(), 100)]);
     rig.list(&[ARIA]);
     assert_eq!(reported(&rig), []);
-    // Another world can have the id now, so the old position says nothing about its lines.
+    // Another world can have the name now, so the old position says nothing about its lines.
     rig.list(&[ARIA, BRYN]);
     rig.focus(BRYN);
     rig.core.shows(vec![rig.main(BRYN)]);

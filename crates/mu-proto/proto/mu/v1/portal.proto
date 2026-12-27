@@ -97,7 +97,7 @@ service WorldService {
   // made for the world.
   rpc RemoveWorld(RemoveWorldRequest) returns (RemoveWorldResponse);
 
-  // Gives a disconnected world a new id. The world keeps its character file, the scripts of
+  // Gives a disconnected world a new name. The world keeps its character file, the scripts of
   // its character, the item of its password that the server made, its layout entries and its
   // history. A new game gets a copy of the game file and of the scripts of the old game.
   rpc RenameWorld(RenameWorldRequest) returns (RenameWorldResponse);
@@ -275,7 +275,7 @@ message ListWorldsResponse {
 }
 
 message World {
-  string id = 1;
+  string name = 1;
   WorldState state = 2;
   // In the state WORLD_STATE_RECONNECTING, the time of the next attempt, in milliseconds since
   // the Unix epoch.
@@ -429,11 +429,11 @@ message TimeDividers {
   bool reconnect = 2;
 }
 
-// A block id that a save changed to another one.
+// A block name that a save changed to another one.
 message Rename {
-  // The id before the save.
+  // The name before the save.
   string from = 1;
-  // The id after the save.
+  // The name after the save.
   string to = 2;
 }
 
@@ -456,13 +456,13 @@ message Plan {
   repeated string lines = 1;
   // The patterns of the quiet streams.
   repeated string quiet = 2;
-  // The table of each output that has one, by its id.
+  // The table of each output that has one, by its name.
   map<string, OutputTable> outputs = 3;
 }
 
 // The table of one output.
 message OutputTable {
-  // The patterns of the streams that the output shows. None gives the default of its id.
+  // The patterns of the streams that the output shows. None gives the default of its name.
   repeated string show = 1;
   // The patterns of the streams whose lines the output leaves out.
   repeated string omit = 2;
@@ -496,8 +496,8 @@ message PatternList {
 
 // The fields of the table of an output that a change sets. A field that is absent stays.
 message OutputChange {
-  // The id of the output.
-  string id = 1;
+  // The name of the output.
+  string name = 1;
   // An empty list goes back to the default.
   PatternList show = 2;
   PatternList omit = 3;
@@ -512,7 +512,7 @@ message OutputChange {
 
 // One layout with its plan.
 message NamedLayout {
-  // The key of a `[world-layouts]` entry: a world id or the name of a game. Empty in a list of
+  // The key of a `[world-layouts]` entry: a world name or the name of a game. Empty in a list of
   // layouts.
   string key = 1;
   // The name of the layout.
@@ -577,10 +577,10 @@ message DescribeLayoutResponse {
 
 // One block of a layout on a screen of one size.
 message DescribedBlock {
-  // The id of the block.
-  string id = 1;
-  // The name of the block in a sentence, such as `output`.
-  string name = 2;
+  // The name of the block.
+  string name = 1;
+  // The kind of the block, as the word of a sentence, such as `output`.
+  string kind = 2;
   // The number of its line, from 1.
   uint32 line = 3;
   // The rectangle of its pane: the first column and the first row, from 0, and the counts of
@@ -602,7 +602,7 @@ message SaveLayoutRequest {
   Plan plan = 2;
   // The device whose layer then names the layout. Empty for no device.
   string device = 3;
-  // A world id or the name of a game. With a device, the entry of this key of `[world-layouts]`
+  // A world name or the name of a game. With a device, the entry of this key of `[world-layouts]`
   // then names the layout. Empty for the field `layout`.
   string key = 4;
   // The version of the layout file that the save started from. Empty for a new layout: no file
@@ -632,7 +632,7 @@ message UseLayoutRequest {
   string device = 1;
   // The name of the layout. Empty with a key removes the entry of that key.
   string name = 2;
-  // A world id or the name of a game, for an entry of `[world-layouts]`. Empty for the field
+  // A world name or the name of a game, for an entry of `[world-layouts]`. Empty for the field
   // `layout`.
   string key = 3;
 }
@@ -644,13 +644,13 @@ message EditLayoutRequest {
   string name = 1;
   // The device, which a change of a built-in layout needs. Empty for no device.
   string device = 2;
-  // A world id. A change of a built-in layout then sets the choice that gives the layout of
+  // A world name. A change of a built-in layout then sets the choice that gives the layout of
   // that world. Empty for the field `layout`.
   string world = 3;
   oneof change {
     // Put the block of this sentence on the screen.
     string place = 4;
-    // Take the block with this id off the screen.
+    // Take the block with this name off the screen.
     string hide = 5;
     // Set the size of a block.
     SizeChange size = 6;
@@ -658,13 +658,13 @@ message EditLayoutRequest {
     InsertLine insert = 7;
     // Replace a line of the plan.
     ReplaceLine replace = 8;
-    // Remove the line with this number or this id.
+    // Remove the line with this number, or the line of the block with this name.
     string delete = 9;
     // Set the table of an output.
     OutputChange output = 10;
     // Set the quiet streams. An empty list leaves none.
     PatternList quiet_streams = 11;
-    // Give a block another id.
+    // Give a block another name.
     Rename rename = 13;
   }
   // Whether a change of a built-in layout may replace a layout file that has the new name.
@@ -672,8 +672,8 @@ message EditLayoutRequest {
 }
 
 message SizeChange {
-  // The id of the block.
-  string id = 1;
+  // The name of the block.
+  string name = 1;
   // The size, such as `30%`, `12` or `max 3`, or `fill` for no size.
   string size = 2;
 }
@@ -686,7 +686,7 @@ message InsertLine {
 }
 
 message ReplaceLine {
-  // The number or the id of the line.
+  // The number of the line, or the name of its block.
   string line = 1;
   // The new sentence.
   string sentence = 2;
@@ -702,7 +702,7 @@ message EditLayoutResponse {
   // The version of the layout file that the edit wrote, or that it left as it is. Empty for a
   // rename to the same name in a built-in layout, which writes nothing.
   string version = 4;
-  // What a rename did with a table of the new id that no line placed.
+  // What a rename did with a table of the new name that no line placed.
   LeftoverTable leftover = 5;
 }
 
@@ -744,7 +744,7 @@ message ReloadConfigResponse {
   // The path `server.toml`, if the file differs from the snapshot of the start of the server.
   // The change applies at the next start.
   repeated string restart = 2;
-  // Each world that the reload changed, in the order of the ids.
+  // Each world that the reload changed, in the order of the names.
   repeated WorldChange worlds = 3;
   // One notice for each change of a world that the engine could not make: a refused connect or
   // a failed retire. Each file can be good.
@@ -761,7 +761,7 @@ enum WorldChangeKind {
   WORLD_CHANGE_KIND_REMOVED_AFTER_DISCONNECT = 4;
   // The changed scripts of the world run from its next line on.
   WORLD_CHANGE_KIND_SCRIPTS_APPLIED = 5;
-  // The world has this id from a rename. Only `RenameWorld` gives it.
+  // The world has this name from a rename. Only `RenameWorld` gives it.
   WORLD_CHANGE_KIND_RENAMED = 6;
 }
 
@@ -1000,7 +1000,7 @@ message RestartServerResponse {
 }
 
 message AddWorldRequest {
-  // The id of the world, `<game>/<character>`.
+  // The name of the world, `<game>/<character>`.
   string world = 1;
   // The fields of a new game. For a game that exists, each given field must equal the value
   // that the world gets from its layers.
@@ -1063,7 +1063,7 @@ message AddWorldResponse {
 }
 
 message RemoveWorldRequest {
-  // The id of the world, `<game>/<character>`.
+  // The name of the world, `<game>/<character>`.
   string world = 1;
 }
 
@@ -1078,9 +1078,9 @@ message RemoveWorldResponse {
 }
 
 message RenameWorldRequest {
-  // The id of the world, `<game>/<character>`.
+  // The name of the world, `<game>/<character>`.
   string world = 1;
-  // The new id of the world.
+  // The new name of the world.
   string new_world = 2;
 }
 
@@ -1088,7 +1088,7 @@ message RenameWorldResponse {
   // The game file that the call wrote for a new game, relative to the configuration directory.
   // The copied scripts of the game are not listed.
   repeated string written = 1;
-  // The change, which names the new id and has the kind `renamed`.
+  // The change, which holds the new name and has the kind `renamed`.
   optional WorldChange world = 2;
   // One notice for each last step that the server could not do after the rename: the delete
   // of the old character file, the apply of the world, the read of the configuration
@@ -1110,7 +1110,7 @@ message GetSecretStoreResponse {
 }
 
 message SetWorldPasswordRequest {
-  // The id of the world, `<game>/<character>`.
+  // The name of the world, `<game>/<character>`.
   string world = 1;
   string password = 2 [debug_redact = true];
 }
@@ -1176,7 +1176,7 @@ enum LineKind {
 // above 200 and a kind that is not `LINE_KIND_GAME`, `LINE_KIND_SENT` or `LINE_KIND_TYPED` are
 // `invalid_argument`.
 message SearchLinesRequest {
-  // The id of the world to read. Empty means each world of the journal.
+  // The name of the world to read. Empty means each world of the journal.
   string world = 1;
   // The words to find. A line matches if it holds each word, in the order of the query, with
   // any text between them. A word in lowercase matches each case, and a word with an uppercase

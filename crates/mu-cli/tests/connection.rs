@@ -52,7 +52,7 @@ async fn assert_state(session: &Session, state: WorldState) {
     let worlds = session.client.list_worlds().await.unwrap();
     let aria = worlds
         .into_iter()
-        .find(|entry| entry.id == "alpha/aria")
+        .find(|entry| entry.name == "alpha/aria")
         .unwrap();
     assert!(aria.state == state, "{:?}", aria.state);
 }

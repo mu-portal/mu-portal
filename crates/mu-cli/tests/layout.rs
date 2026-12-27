@@ -1453,17 +1453,35 @@ async fn describe_gives_each_block() {
     .await;
     let blocks: Vec<serde_json::Value> = serde_json::from_str(&stdout(&output))
         .unwrap_or_else(|error| panic!("{error}: {}", stdout(&output)));
-    let ids: Vec<&str> = blocks
+    let kinds: Vec<(&str, &str)> = blocks
         .iter()
-        .map(|block| block["id"].as_str().unwrap())
+        .map(|block| {
+            (
+                block["name"].as_str().unwrap(),
+                block["kind"].as_str().unwrap(),
+            )
+        })
         .collect();
-    assert_eq!(ids, ["main", "tabs", "editor", "statusline", "notices"]);
+    assert_eq!(
+        kinds,
+        [
+            ("main", "output"),
+            ("tabs", "tabs"),
+            ("editor", "editor"),
+            ("statusline", "statusline"),
+            ("notices", "output"),
+        ]
+    );
+    assert!(
+        blocks.iter().all(|block| block.get("id").is_none()),
+        "{blocks:?}"
+    );
     let lines: Vec<u64> = blocks
         .iter()
         .map(|block| block["line"].as_u64().unwrap())
         .collect();
     assert_eq!(lines, [1, 2, 3, 4, 5]);
-    let of = |id: &str| blocks.iter().find(|block| block["id"] == id).unwrap();
+    let of = |name: &str| blocks.iter().find(|block| block["name"] == name).unwrap();
     assert_eq!(of("notices")["width"], 24);
     let source = of("main")["data_source"].as_str().unwrap();
     assert!(source.contains("without pages"), "{source}");
@@ -1487,7 +1505,7 @@ async fn the_data_source_of_a_table() {
     let text = stdout(&output);
     let main = text
         .lines()
-        .find(|line| line.starts_with("1. main "))
+        .find(|line| line.starts_with("1. main (output): "))
         .unwrap_or_else(|| panic!("no line of main: {text}"));
     assert!(main.contains("without") && main.contains("pages"), "{main}");
 }
@@ -1654,6 +1672,24 @@ async fn describe_of_a_bad_layout_file_says_what_is_wrong() {
     let text = stderr(&output);
     assert!(text.contains("clients/layouts/mine.toml"), "{text}");
     assert!(text.contains("editor"), "{text}");
+}
+
+#[tokio::test]
+async fn the_name_and_the_kind_of_a_block_of_a_layout() {
+    let dir = ConfigDir::empty();
+    let server = start(dir.path()).await;
+    let reply = server
+        .client()
+        .describe_layout("default", 80, 24)
+        .await
+        .expect("the built-in layout");
+    let kinds: Vec<&str> = reply
+        .blocks
+        .iter()
+        .filter(|block| block.name == "main")
+        .map(|block| block.kind.as_str())
+        .collect();
+    assert_eq!(kinds, ["output"]);
 }
 
 #[tokio::test]
@@ -2148,9 +2184,9 @@ async fn a_rename_to_the_same_name_writes_nothing() {
     let commented = format!("# mine\n{}", std::fs::read_to_string(&file).unwrap());
     std::fs::write(&file, &commented).unwrap();
     let server = start(dir.path()).await;
-    for (name, id) in [("mine", "side"), ("default", "main")] {
-        let new = id.to_uppercase();
-        let args = ["block-rename", name, id, &new, "--device", "laptop"];
+    for (name, block) in [("mine", "side"), ("default", "main")] {
+        let new = block.to_uppercase();
+        let args = ["block-rename", name, block, &new, "--device", "laptop"];
         let output = layout(&server, &args).await;
         assert!(output.status.success(), "{}", stderr(&output));
     }

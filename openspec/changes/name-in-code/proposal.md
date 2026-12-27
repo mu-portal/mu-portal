@@ -16,7 +16,6 @@ Issue #904 tracks the work. It is the second of the five changes of issue #883. 
 - **BREAKING**: `mu world show` prints the name of a script under the key `name` of its entry in `scripts`. Before, the key was `id`.
 - The Lua table `mu.world` gets the key `name`. The key `id` stays and holds the same text, so no script breaks.
 - The decision page "Ids and names" loses the part "The machine keys that keep `id`". It says that the code and each machine key say name, and it names `mu.world.id` as the one old key.
-- Two change notes that are not released yet say "id" for the name of a world. They get the word "name".
 
 ## Not in this change
 

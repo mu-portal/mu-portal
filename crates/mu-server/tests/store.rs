@@ -787,7 +787,7 @@ async fn a_refused_save_keeps_the_old_layout_file() {
 
 #[tokio::test]
 async fn an_edit_of_a_file_with_a_bad_name_gives_its_notice() {
-    use mu_config::layout::{BlockId, Change};
+    use mu_config::layout::{BlockName, Change};
     let dir = world_dir();
     write(
         dir.path(),
@@ -800,7 +800,7 @@ async fn an_edit_of_a_file_with_a_bad_name_gives_its_notice() {
         .find(|notice| notice.path == "clients/layouts/Mine.toml")
         .expect("a notice of the file");
     let store = open(dir.path());
-    let hide = Change::Hide(BlockId::new("tabs").expect("an id"));
+    let hide = Change::Hide(BlockName::new("tabs").expect("a name"));
     let error = store
         .edit_layout("Mine", hide, None, None, false)
         .await
@@ -811,11 +811,11 @@ async fn an_edit_of_a_file_with_a_bad_name_gives_its_notice() {
 
 #[tokio::test]
 async fn a_refused_edit_of_a_built_in_layout_writes_no_layout_file() {
-    use mu_config::layout::{BlockId, Change};
+    use mu_config::layout::{BlockName, Change};
     let dir = world_dir();
     write(dir.path(), "clients/devices/laptop.toml", BAD_LAYER);
     let store = open(dir.path());
-    let hide = Change::Hide(BlockId::new("tabs").expect("an id"));
+    let hide = Change::Hide(BlockName::new("tabs").expect("a name"));
     store
         .edit_layout("default", hide, Some("laptop"), None, false)
         .await
@@ -1753,7 +1753,7 @@ struct Refusal {
     opened: &'static [(&'static str, &'static str)],
     /// The files that the user writes after the open.
     late: &'static [(&'static str, &'static str)],
-    ids: (&'static str, &'static str),
+    worlds: (&'static str, &'static str),
     /// A part of the error.
     names: &'static str,
 }
@@ -1764,31 +1764,31 @@ const REFUSALS: &[Refusal] = &[
     Refusal {
         opened: &[],
         late: &[],
-        ids: ("alpha/nobody", "alpha/bryn"),
+        worlds: ("alpha/nobody", "alpha/bryn"),
         names: "alpha/nobody",
     },
     Refusal {
         opened: &[],
         late: &[],
-        ids: ("alpha/aria", "alpha/aria"),
+        worlds: ("alpha/aria", "alpha/aria"),
         names: "has this name already",
     },
     Refusal {
         opened: &[("characters/alpha/ann.toml", "")],
         late: &[],
-        ids: ("alpha/aria", "alpha/ann"),
+        worlds: ("alpha/aria", "alpha/ann"),
         names: "alpha/ann: the world exists",
     },
     Refusal {
         opened: &[],
         late: &[("characters/alpha/bryn.toml", "")],
-        ids: ("alpha/aria", "alpha/bryn"),
+        worlds: ("alpha/aria", "alpha/bryn"),
         names: "characters/alpha/bryn.toml",
     },
     Refusal {
         opened: &[],
         late: &[("scripts/characters/alpha/bryn/a.lua", "")],
-        ids: ("alpha/aria", "alpha/bryn"),
+        worlds: ("alpha/aria", "alpha/bryn"),
         names: "scripts/characters/alpha/bryn",
     },
     Refusal {
@@ -1797,25 +1797,25 @@ const REFUSALS: &[Refusal] = &[
             "extends = \"tinymux\"\nhost = \"b.example.org\"\nport = 4201\n",
         )],
         late: &[],
-        ids: ("alpha/aria", "beta/aria"),
+        worlds: ("alpha/aria", "beta/aria"),
         names: "host",
     },
     Refusal {
         opened: &[],
         late: &[("clients/global.toml", "[world-layouts")],
-        ids: ("alpha/aria", "alpha/bryn"),
+        worlds: ("alpha/aria", "alpha/bryn"),
         names: "clients/global.toml",
     },
     Refusal {
         opened: &[("characters/alpha/aria.toml", MADE_ITEM)],
         late: &[],
-        ids: ("alpha/aria", "alpha/bryn"),
+        worlds: ("alpha/aria", "alpha/bryn"),
         names: "no store for passwords",
     },
     Refusal {
         opened: &[],
         late: &[],
-        ids: ("alpha/aria", "alpha/gil"),
+        worlds: ("alpha/aria", "alpha/gil"),
         names: "history",
     },
 ];
@@ -1835,14 +1835,14 @@ async fn a_refused_rename_changes_nothing() {
         let journal = Arc::new(mu_core::MemoryJournal::new(64).unwrap());
         mu_core::Journal::append(&*journal, &event_of("alpha/gil")).unwrap();
         let before = tree(dir.path());
-        let error = renamed(&store, journal, no_secrets(), refusal.ids)
+        let error = renamed(&store, journal, no_secrets(), refusal.worlds)
             .await
             .unwrap_err();
         let WriteError::Refused(text) = &error else {
-            panic!("{:?}: {error:?}", refusal.ids);
+            panic!("{:?}: {error:?}", refusal.worlds);
         };
-        assert!(text.contains(refusal.names), "{:?}: {text}", refusal.ids);
-        assert_eq!(tree(dir.path()), before, "{:?}", refusal.ids);
+        assert!(text.contains(refusal.names), "{:?}: {text}", refusal.worlds);
+        assert_eq!(tree(dir.path()), before, "{:?}", refusal.worlds);
     }
 }
 
@@ -1864,7 +1864,7 @@ impl mu_core::Journal for NoRename {
 
     fn read_world(
         &self,
-        world: &mu_core::WorldId,
+        world: &mu_core::WorldName,
         from: mu_core::Seq,
         limit: usize,
     ) -> Result<Vec<mu_core::Event>, mu_core::JournalError> {
@@ -1880,8 +1880,8 @@ impl mu_core::Journal for NoRename {
 
     fn rename_world(
         &self,
-        _old: &mu_core::WorldId,
-        _new: &mu_core::WorldId,
+        _old: &mu_core::WorldName,
+        _new: &mu_core::WorldName,
     ) -> Result<(), mu_core::JournalError> {
         Err(mu_core::JournalError::Failed(Box::new(
             std::io::Error::other("the disk is full"),
@@ -1911,11 +1911,11 @@ async fn a_rename_calls_back_before_the_new_world_is_there() {
     let store = open(dir.path());
     let journal = Arc::new(mu_core::MemoryJournal::new(64).unwrap());
     let (portal, recipe) = engine_on(journal);
-    let (old, new): (mu_core::WorldId, mu_core::WorldId) =
+    let (old, new): (mu_core::WorldName, mu_core::WorldName) =
         ("alpha/aria".parse().unwrap(), "beta/bryn".parse().unwrap());
-    let (engine, id) = (portal.clone(), new.clone());
+    let (engine, world) = (portal.clone(), new.clone());
     let (tell, told) = tokio::sync::oneshot::channel();
-    let renamed = move || tell.send(engine.state(&id).is_ok()).unwrap();
+    let renamed = move || tell.send(engine.state(&world).is_ok()).unwrap();
     store
         .rename_world(
             portal.clone(),

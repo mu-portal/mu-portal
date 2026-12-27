@@ -11,7 +11,7 @@ use std::sync::{Arc, PoisonError};
 use mu_core::secret::SecretRef;
 use mu_core::tls::Fingerprint;
 use mu_core::world::{DirSnapshot, SCRIPTS_DIR, character_path, character_scripts_path, game_path};
-use mu_core::{Portal, ResolvedWorld, Secret, Seq, WorldId, WorldState, load_password};
+use mu_core::{Portal, ResolvedWorld, Secret, Seq, WorldName, WorldState, load_password};
 
 use super::worlds::{blocking, only_character, resolved, task_failed};
 use super::{Notice, Served, Store, WorldChange, WorldEdit, WorldNotices, WriteError, layer_rule};
@@ -28,7 +28,7 @@ pub struct WorldRenamed {
     /// The game file that the rename wrote for a new game, relative to the configuration
     /// directory.
     pub written: Vec<String>,
-    /// One notice for each last step that failed after the journal took the new id: the delete
+    /// One notice for each last step that failed after the journal took the new name: the delete
     /// of the old character file, the apply of the world, the read of the directory and the
     /// delete of the old item. The rename stays.
     pub failures: Vec<Notice>,
@@ -58,9 +58,9 @@ struct LayerEdit {
 
 /// What a rename writes, after its checks.
 struct Plan {
-    /// The character file of the old id.
+    /// The character file of the old name.
     old_character: String,
-    /// The character file of the new id, with the text of the old file.
+    /// The character file of the new name, with the text of the old file.
     character: NewFile,
     /// The directory of the new character file.
     character_dir: String,
@@ -70,15 +70,15 @@ struct Plan {
     game_scripts: Option<Dirs>,
     /// The scripts of the character.
     scripts: Option<Dirs>,
-    /// Each client layer file with an entry of the old id or of the new id.
+    /// Each client layer file with an entry of the old name or of the new name.
     layers: Vec<LayerEdit>,
     /// The secret reference of the character file.
     secret: Option<SecretRef>,
-    /// The world of the new id, as the files resolve it after the rename.
+    /// The world of the new name, as the files resolve it after the rename.
     world: ResolvedWorld,
 }
 
-/// The item of a password that the server made for the old id, and its password.
+/// The item of a password that the server made for the old name, and its password.
 struct MadeItem {
     reference: SecretRef,
     password: Secret,
@@ -132,22 +132,22 @@ enum Undo {
 }
 
 /// The refusal of a world that is not disconnected.
-fn busy(old: &WorldId) -> WriteError {
+fn busy(old: &WorldName) -> WriteError {
     WriteError::Refused(format!(
         "{old}: the world is not disconnected: disconnect it first"
     ))
 }
 
 impl Store {
-    /// Gives the world `old` the id `new`. It moves the character file, the scripts of the
+    /// Gives the world `old` the name `new`. It moves the character file, the scripts of the
     /// character and each layout entry of the world, and the journal gives the history of the
-    /// world the new id. An item of the password that the server made moves to a new item in
+    /// world the new name. An item of the password that the server made moves to a new item in
     /// the store of `secrets`. A new game gets a copy of the game file and of the scripts of the
     /// old game. The world then enters `portal` as an added world does. `is_from_device` says that
     /// the caller is on another machine.
     ///
-    /// `renamed` runs after the journal took the new id and before the world enters `portal`. So
-    /// what it moves is there before the first event of the world with the new id.
+    /// `renamed` runs after the journal took the new name and before the world enters `portal`. So
+    /// what it moves is there before the first event of the world with the new name.
     ///
     /// The lock, the writes and the apply run in a task of their own, as [`Store::apply`] does.
     ///
@@ -158,14 +158,14 @@ impl Store {
     /// is written.
     /// A [`WriteError::Failed`] for a step that failed. The rename then undoes each step
     /// before it, and the error names the step and each path or reference that the undo left.
-    /// A step that fails after the journal took the new id is a notice in
+    /// A step that fails after the journal took the new name is a notice in
     /// [`WorldRenamed::failures`], and the rename stays.
     pub async fn rename_world(
         self: &Arc<Self>,
         portal: Portal,
         recipe: Arc<WorldRecipe>,
         secrets: Arc<SecretRouter>,
-        (old, new): (WorldId, WorldId),
+        (old, new): (WorldName, WorldName),
         is_from_device: bool,
         renamed: impl FnOnce() + Send + 'static,
     ) -> Result<WorldRenamed, WriteError> {
@@ -214,7 +214,7 @@ impl Store {
 
 /// The error of a rename of `old` that stopped at `step` for `reason`, after an undo that
 /// left `left`.
-fn stopped(old: &WorldId, step: Step, reason: &str, left: &[String]) -> WriteError {
+fn stopped(old: &WorldName, step: Step, reason: &str, left: &[String]) -> WriteError {
     let mut text = format!(
         "{old}: the rename failed at the step that {}: {reason}",
         step.does()
@@ -234,26 +234,26 @@ struct Rename<'a> {
     portal: &'a Portal,
     recipe: &'a WorldRecipe,
     secrets: &'a Arc<SecretRouter>,
-    old: &'a WorldId,
-    new: &'a WorldId,
+    old: &'a WorldName,
+    new: &'a WorldName,
     is_from_device: bool,
 }
 
 impl Rename<'_> {
     /// The checks that ask the engine and the applied set. It gives the root of the
-    /// configuration directory, the applied world of the old id, and whether that world is
+    /// configuration directory, the applied world of the old name, and whether that world is
     /// not disconnected.
     fn engine_checks(
         &self,
-        applied: &BTreeMap<WorldId, ResolvedWorld>,
+        applied: &BTreeMap<WorldName, ResolvedWorld>,
     ) -> Result<(PathBuf, ResolvedWorld, bool), WriteError> {
         let (old, new) = (self.old, self.new);
         let root = self.store.root.clone().ok_or_else(|| {
             WriteError::Refused("the server has no configuration directory".to_owned())
         })?;
-        let up = |id: &WorldId| {
+        let up = |name: &WorldName| {
             self.portal
-                .state(id)
+                .state(name)
                 .is_ok_and(|status| status.borrow().state != WorldState::Disconnected)
         };
         let leaves = self
@@ -317,7 +317,7 @@ impl Rename<'_> {
         Ok(plan)
     }
 
-    /// The item of the password of the old id, if the server made it. The check reads the
+    /// The item of the password of the old name, if the server made it. The check reads the
     /// password, so a store that cannot give it refuses the rename before the first write.
     async fn made_item(&self, plan: &Plan) -> Result<Option<MadeItem>, WriteError> {
         let (Some(reference), Some(login)) = (&plan.secret, &plan.world.login) else {
@@ -469,11 +469,11 @@ impl Rename<'_> {
         Ok(old_item)
     }
 
-    /// Stores the password of `item` in a new item for the new id, and gives its reference.
+    /// Stores the password of `item` in a new item for the new name, and gives its reference.
     async fn store_item(&self, plan: &Plan, item: &MadeItem) -> Result<SecretRef, Stopped> {
         let world = &plan.world;
         let info = ItemInfo {
-            world: world.id.clone(),
+            world: world.name.clone(),
             kind: world.types.first().cloned().unwrap_or_default(),
             login: item.login.clone(),
             host: world.host.clone(),
@@ -563,24 +563,24 @@ impl Rename<'_> {
         };
         let (setup, hooks, _) = self.store.setup_added(self.recipe, quiet);
         if let Err(error) = self.portal.add(setup).await {
-            tracing::error!(mu.world = %world.id, "the add after a rename failed: {error}");
+            tracing::error!(mu.world = %world.name, "the add after a rename failed: {error}");
         }
         self.store
             .served()
-            .insert(world.id.clone(), Served::new(world.clone(), hooks));
+            .insert(world.name.clone(), Served::new(world.clone(), hooks));
         // The world gets its own settings again. A listed world does not connect here.
         let _ = self
             .portal
             .replace(self.store.setup_served(self.recipe, world));
     }
 
-    /// The last steps, after the journal took the new id: the delete of the old character
+    /// The last steps, after the journal took the new name: the delete of the old character
     /// file, the apply of the new world and the delete of the old item. It gives one notice
     /// for each step that failed.
     async fn finish(
         &self,
         root: &Path,
-        applied: &mut BTreeMap<WorldId, ResolvedWorld>,
+        applied: &mut BTreeMap<WorldName, ResolvedWorld>,
         plan: &Plan,
         old_item: Option<SecretRef>,
     ) -> Vec<Notice> {
@@ -702,9 +702,9 @@ fn free(root: &Path, path: &str) -> Result<(), WriteError> {
     }
 }
 
-/// The directory of the scripts of the game of `id`, relative to the configuration directory.
-fn game_scripts_path(id: &WorldId) -> String {
-    format!("{SCRIPTS_DIR}/games/{}", id.game())
+/// The directory of the scripts of the game of `world`, relative to the configuration directory.
+fn game_scripts_path(world: &WorldName) -> String {
+    format!("{SCRIPTS_DIR}/games/{}", world.game())
 }
 
 /// The paths that a rename moves and copies, after the checks of the links and of the paths
@@ -713,7 +713,7 @@ struct Places {
     game: Option<NewFile>,
     game_scripts: Option<Dirs>,
     scripts: Option<Dirs>,
-    /// Whether the new id has another game, which has a game file.
+    /// Whether the new name has another game, which has a game file.
     joins_game: bool,
 }
 
@@ -721,8 +721,8 @@ struct Places {
 fn places(
     root: &Path,
     snapshot: &DirSnapshot,
-    old: &WorldId,
-    new: &WorldId,
+    old: &WorldName,
+    new: &WorldName,
 ) -> Result<Places, WriteError> {
     let other_game = old.game() != new.game();
     let new_game = other_game && snapshot.get(&game_path(new)).is_none();
@@ -790,7 +790,7 @@ fn same_connection(game: &str, old: &ResolvedWorld, new: &ResolvedWorld) -> Resu
         WriteError::Refused(format!(
             "{game}: {field} is {theirs}, and {} has {ours}: a rename keeps the connection of \
              the world",
-            old.id
+            old.name
         ))
     };
     if new.host != old.host {
@@ -819,8 +819,8 @@ fn same_connection(game: &str, old: &ResolvedWorld, new: &ResolvedWorld) -> Resu
 /// of `new`. A layer file that does not read as TOML is refused.
 fn layer_edits(
     snapshot: &DirSnapshot,
-    old: &WorldId,
-    new: &WorldId,
+    old: &WorldName,
+    new: &WorldName,
 ) -> Result<Vec<LayerEdit>, WriteError> {
     let mut edits = Vec::new();
     for (path, entry) in snapshot.clients() {
@@ -848,10 +848,10 @@ fn plan_rename(
     root: &Path,
     snapshot: &DirSnapshot,
     world: &ResolvedWorld,
-    new: &WorldId,
+    new: &WorldName,
     up: bool,
 ) -> Result<Plan, WriteError> {
-    let old = &world.id;
+    let old = &world.name;
     let old_character = character_path(old);
     let character = character_path(new);
     let there = |path: &str| match fs::symlink_metadata(root.join(path)) {

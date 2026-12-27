@@ -56,4 +56,33 @@ mod tests {
             assert!(!text.contains(VALUE), "{text}");
         }
     }
+
+    /// The bytes of a message whose text field `number` holds `text`.
+    fn text_field(number: u8, text: &str) -> Vec<u8> {
+        let length = u8::try_from(text.len()).expect("a short text");
+        let mut bytes = vec![(number << 3) | 2, length];
+        bytes.extend_from_slice(text.as_bytes());
+        bytes
+    }
+
+    #[test]
+    fn the_renamed_fields_keep_their_numbers() {
+        use buffa::Message as _;
+
+        let block = [text_field(1, "main"), text_field(2, "output")].concat();
+        let block = DescribedBlock::decode_from_slice(&block).expect("a block");
+        let world = World::decode_from_slice(&text_field(1, "alpha/aria")).expect("a world");
+        let output = OutputChange::decode_from_slice(&text_field(1, "main")).expect("an output");
+        let size = SizeChange::decode_from_slice(&text_field(1, "editor")).expect("a size");
+        assert_eq!(
+            (block.name, block.kind, world.name, output.name, size.name),
+            (
+                "main".to_owned(),
+                "output".to_owned(),
+                "alpha/aria".to_owned(),
+                "main".to_owned(),
+                "editor".to_owned()
+            )
+        );
+    }
 }

@@ -66,7 +66,7 @@ async fn a_bad_device_layer_at_start() {
         server.stderr()
     );
     let worlds = server.client().list_worlds().await.unwrap();
-    assert!(worlds.iter().any(|world| world.id == "alpha/aria"));
+    assert!(worlds.iter().any(|world| world.name == "alpha/aria"));
 }
 
 #[tokio::test]
@@ -879,9 +879,9 @@ async fn a_reload_applies_a_new_world() {
         .file("characters/beta/bryn.toml", "");
     let reloaded = reload(server.socket()).await;
     let worlds = server.client().list_worlds().await.unwrap();
-    let ids: Vec<&str> = worlds.iter().map(|world| world.id.as_str()).collect();
+    let names: Vec<&str> = worlds.iter().map(|world| world.name.as_str()).collect();
     assert_eq!(
-        (reloaded.status.code(), ids),
+        (reloaded.status.code(), names),
         (Some(0), vec!["alpha/aria", "beta/bryn"])
     );
     drop(dir);
@@ -899,7 +899,7 @@ async fn a_reload_with_a_bad_world_file() {
             && stderr(&reloaded)
                 .lines()
                 .any(|line| line.contains("characters/alpha/aria.toml") && line.contains("port"))
-            && worlds.iter().any(|world| world.id == "alpha/aria"),
+            && worlds.iter().any(|world| world.name == "alpha/aria"),
         "{}",
         stderr(&reloaded)
     );
@@ -2335,7 +2335,7 @@ async fn a_bad_id() {
             },
         )
         .await
-        .expect_err("no id")
+        .expect_err("no name")
         .to_string();
     assert!(error.contains("with"), "{error}");
     let after = fs::read_to_string(dir.path().join("clients/layouts/mine.toml")).unwrap();
@@ -2415,12 +2415,12 @@ async fn the_oldest_step_goes() {
     let (_dir, server, mut base) = server_with_mine().await;
     let first = steps_of_mine(&server).await[0].version.clone();
     for number in 0..32 {
-        let id = if number % 2 == 0 {
+        let name = if number % 2 == 0 {
             "channels"
         } else {
             "main-2"
         };
-        let line = format!("output as {id} right of main");
+        let line = format!("output as {name} right of main");
         base = server
             .client()
             .save_layout(

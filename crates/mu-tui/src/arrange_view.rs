@@ -5,7 +5,7 @@
 use std::ops::Range;
 
 use mu_config::KeyContext;
-use mu_config::layout::{Area, Block, BlockId, BlockKind, Layout, Place, Placed, Side, Solved};
+use mu_config::layout::{Area, Block, BlockKind, BlockName, Layout, Place, Placed, Side, Solved};
 use mu_config::theme::Part;
 use unicode_width::UnicodeWidthStr;
 
@@ -125,12 +125,12 @@ const ARROWS_COLUMNS: u16 = 18;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PaneView {
     /// The blocks of the pane, the first block of its stack first.
-    pub blocks: Vec<BlockId>,
+    pub blocks: Vec<BlockName>,
     /// The block in front.
-    pub front: Option<BlockId>,
+    pub front: Option<BlockName>,
     /// Each block of the title row, with the columns of its mark and its name. A pane with no
     /// title row has none.
-    pub names: Vec<(BlockId, Range<u16>)>,
+    pub names: Vec<(BlockName, Range<u16>)>,
     /// The touch points, while a block is picked.
     pub points: Vec<Point>,
     /// The rectangle of the pane, its title row included.
@@ -182,7 +182,7 @@ pub enum Hit {
     /// A hit cell of a touch point.
     Point {
         /// The first block of the pane of the point.
-        pane: BlockId,
+        pane: BlockName,
         /// What the point does.
         kind: PointKind,
         /// Where the point puts the picked block.
@@ -193,14 +193,14 @@ pub enum Hit {
     /// A title row.
     Title {
         /// The first block of the pane.
-        pane: BlockId,
+        pane: BlockName,
         /// The block whose mark or name is in the cell.
-        block: Option<BlockId>,
+        block: Option<BlockName>,
     },
     /// A pane, off its touch points and its title row.
     Pane {
         /// The first block of the pane.
-        pane: BlockId,
+        pane: BlockName,
     },
     /// A rule, a divider, or a cell outside the screen.
     Nothing,
@@ -424,7 +424,7 @@ fn named(mark: Option<String>, name: &str) -> String {
 /// holds the blocks of the screen in the order of their slots.
 fn row_parts(scene: &Scene, order: &[Block]) -> (String, Vec<Option<RowPart>>) {
     let (mode, keymap) = (scene.mode, scene.keymap);
-    let mark = |id: &BlockId| mark_of(order, id, keymap);
+    let mark = |block: &BlockName| mark_of(order, block, keymap);
     if mode.adding() {
         let blocks = addable(scene.layout).into_iter().enumerate();
         let mut parts: Vec<Option<RowPart>> = blocks
@@ -474,9 +474,9 @@ fn row_parts(scene: &Scene, order: &[Block]) -> (String, Vec<Option<RowPart>>) {
         return (format!("ARRANGE {}", scene.name), parts);
     };
     let picked = match pick {
-        Pick::Shown(id) => named(mark(id), id.as_str()),
-        Pick::New(kind, id) => {
-            let at = addable(scene.layout).iter().position(|(_, new)| new == id);
+        Pick::Shown(block) => named(mark(block), block.as_str()),
+        Pick::New(kind, name) => {
+            let at = addable(scene.layout).iter().position(|new| &new.1 == name);
             let slot = at.and_then(|at| Slot::at(order.len() + at));
             let mark = slot.and_then(|slot| pick_key(keymap, slot));
             named(mark.map(|mark| mark.to_uppercase()), kind.name())
@@ -496,8 +496,8 @@ fn row_parts(scene: &Scene, order: &[Block]) -> (String, Vec<Option<RowPart>>) {
     }
     let parts = match pick {
         Pick::New(..) => vec![onto, drop],
-        Pick::Shown(id) => {
-            let output = scene.layout.holds(BlockKind::Output, id);
+        Pick::Shown(block) => {
+            let output = scene.layout.holds(BlockKind::Output, block);
             let shows = output.then(|| {
                 let entries = [("arrange-show", ArrangeAct::Show)];
                 part_of(keymap, &entries, "shows", false)
@@ -532,7 +532,7 @@ fn row_of(scene: &Scene, order: &[Block], label_part: Part) -> Row {
     // The text line takes the row. Its text is drawn after the label.
     if let Some(line) = scene.mode.line() {
         let mut label = line.kind.label();
-        // A long id gets shorter, so the text keeps columns.
+        // A long name gets shorter, so the text keeps columns.
         let needed = columns_of(&label).saturating_add(LINE_ROOM);
         shorten(&mut label, needed, scene.screen.0);
         return Row {
@@ -582,8 +582,8 @@ fn row_of(scene: &Scene, order: &[Block], label_part: Part) -> Row {
 const LINE_ROOM: u16 = 16;
 
 /// Drops parts of the last row until it fits the screen, and gives them in that order. With no
-/// pick, the undo part goes first and the name of the layout second. With a pick, `mark onto`
-/// goes first. After that, the last part that can go goes first. If no part can go, the ids of the
+/// pick, the undo part goes first and the name of the layout second. With a pick, `mark onto` goes
+/// first. After that, the last part that can go goes first. If no part can go, the names of the
 /// label get shorter.
 fn fit(scene: &Scene, label: &mut String, parts: &mut Vec<RowPart>) -> Vec<RowPart> {
     let undo = |part: &RowPart| part.act == Some(ArrangeAct::Undo);
@@ -614,7 +614,7 @@ fn fit(scene: &Scene, label: &mut String, parts: &mut Vec<RowPart>) -> Vec<RowPa
     dropped
 }
 
-/// Cuts the longest words of `label`, most often the ids, until a row of `width` columns fits
+/// Cuts the longest words of `label`, most often the names, until a row of `width` columns fits
 /// `screen` columns. Each word that it cuts ends with `…`.
 fn shorten(label: &mut String, width: u16, screen: u16) {
     let mut over = width.saturating_sub(screen);
@@ -661,7 +661,7 @@ pub struct Overlay {
 impl Overlay {
     /// The pane whose first block is `first`.
     #[must_use]
-    pub fn pane(&self, first: &BlockId) -> Option<&PaneView> {
+    pub fn pane(&self, first: &BlockName) -> Option<&PaneView> {
         self.panes
             .iter()
             .find(|pane| pane.blocks.first() == Some(first))
@@ -680,14 +680,14 @@ impl Overlay {
         }) else {
             return Hit::Nothing;
         };
-        let pane_id = first.clone();
+        let pane_name = first.clone();
         let point = pane
             .points
             .iter()
             .find(|point| point.cell.1 == row && point.hit.contains(&column));
         if let Some(point) = point {
             return Hit::Point {
-                pane: pane_id,
+                pane: pane_name,
                 kind: point.kind,
                 place: point.place.clone(),
             };
@@ -695,11 +695,11 @@ impl Overlay {
         if pane.title_holds(column, row) {
             let named = pane.names.iter().find(|(_, at)| at.contains(&column));
             return Hit::Title {
-                pane: pane_id,
+                pane: pane_name,
                 block: named.map(|(block, _)| block.clone()),
             };
         }
-        Hit::Pane { pane: pane_id }
+        Hit::Pane { pane: pane_name }
     }
 }
 
@@ -759,7 +759,7 @@ fn with_hits(mut points: Vec<Point>, inner: Area, mouse: Option<(u16, u16)>) -> 
 /// side with a neighbor, which moves the pick past that neighbor. Each other pane has four
 /// arrows, which place the pick beside its block in front, and the stack point after its mark.
 fn points_of(scene: &Scene, order: &[Block], pane: &Placed, view: &PaneView) -> Vec<Point> {
-    let beside = |side, anchor: BlockId, area: Area| {
+    let beside = |side, anchor: BlockName, area: Area| {
         let place = Place::Beside {
             side,
             anchors: vec![anchor],
@@ -914,7 +914,7 @@ pub(crate) struct Scene<'a> {
     /// The cell of the mouse, while no button is down.
     pub(crate) mouse: Option<(u16, u16)>,
     /// The block in front of a pane.
-    pub(crate) front: &'a dyn Fn(&Placed) -> Option<BlockId>,
+    pub(crate) front: &'a dyn Fn(&Placed) -> Option<BlockName>,
 }
 
 /// The part of the first row of `pane`, if it has one.
@@ -931,12 +931,13 @@ fn row_part(pane: &Placed) -> Option<Part> {
 /// screen in the order of their slots.
 fn pane_view(scene: &Scene, order: &[Block], pane: &Placed, part: Part) -> PaneView {
     let picked = match scene.mode.picked() {
-        Some(Pick::Shown(id)) => Some(id),
+        Some(Pick::Shown(name)) => Some(name),
         _ => None,
     };
     let second = scene.mode.second();
-    let holds =
-        |id: Option<&BlockId>| id.is_some_and(|id| pane.blocks.iter().any(|block| &block.id == id));
+    let holds = |name: Option<&BlockName>| {
+        name.is_some_and(|wanted| pane.blocks.iter().any(|block| &block.name == wanted))
+    };
     let state = if holds(picked) {
         PaneState::Picked
     } else if holds(second) {
@@ -949,7 +950,7 @@ fn pane_view(scene: &Scene, order: &[Block], pane: &Placed, part: Part) -> PaneV
     let front = (scene.front)(pane);
     let mark = front
         .as_ref()
-        .and_then(|id| mark_of(order, id, scene.keymap))
+        .and_then(|name| mark_of(order, name, scene.keymap))
         .and_then(|text| mark_in(inner, framed, text))
         .map(|mark| Mark {
             picked: picked.is_some() && front.as_ref() == picked,
@@ -958,15 +959,15 @@ fn pane_view(scene: &Scene, order: &[Block], pane: &Placed, part: Part) -> PaneV
         });
     let stack = pane.blocks.len() > 1;
     let cells = if pane.title {
-        title_cells_of(pane, front.as_ref(), &|id| {
-            stack.then(|| mark_of(order, id, scene.keymap)).flatten()
+        title_cells_of(pane, front.as_ref(), &|name| {
+            stack.then(|| mark_of(order, name, scene.keymap)).flatten()
         })
     } else {
         Vec::new()
     };
     let names = cells
         .iter()
-        .map(|cell| (cell.block.id.clone(), cell.columns.clone()))
+        .map(|cell| (cell.block.name.clone(), cell.columns.clone()))
         .collect();
     let titles = cells
         .into_iter()
@@ -983,13 +984,13 @@ fn pane_view(scene: &Scene, order: &[Block], pane: &Placed, part: Part) -> PaneV
                     height: 1,
                 },
                 form: Form::Badge,
-                picked: picked == Some(&cell.block.id),
-                second: second == Some(&cell.block.id),
+                picked: picked == Some(&cell.block.name),
+                second: second == Some(&cell.block.name),
             })
         })
         .collect();
     let mut view = PaneView {
-        blocks: pane.blocks.iter().map(|block| block.id.clone()).collect(),
+        blocks: pane.blocks.iter().map(|block| block.name.clone()).collect(),
         front,
         names,
         points: Vec::new(),
@@ -1017,7 +1018,7 @@ pub(crate) fn build(scene: &Scene) -> Overlay {
     let order = shown(scene.layout);
     let slot = |pane: &Placed| {
         let first = pane.blocks.first()?;
-        order.iter().position(|block| block.id == first.id)
+        order.iter().position(|block| block.name == first.name)
     };
     let mut placed: Vec<&Placed> = scene.solved.panes.iter().collect();
     placed.sort_by_key(|pane| slot(pane));
@@ -1061,7 +1062,7 @@ pub fn overlay(model: &Model) -> Option<Overlay> {
         keymap: model.keys.keymap(KeyContext::Arrange),
         screen: model.screen.unwrap_or_default(),
         mouse: mode.mouse(),
-        front: &|pane| crate::geometry::front(model, pane).map(|block| block.id.clone()),
+        front: &|pane| crate::geometry::front(model, pane).map(|block| block.name.clone()),
     }))
 }
 

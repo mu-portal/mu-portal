@@ -23,8 +23,8 @@ use super::file::{
     remove, remove_new, sql_seq, sync_dir, ulid_of,
 };
 use crate::event::{Event, Seq};
-use crate::id::WorldId;
 use crate::lock::FileLock;
+use crate::world_name::WorldName;
 
 /// The schema of the format 1.
 const FORMAT_1: &str = "
@@ -47,7 +47,7 @@ CREATE INDEX events_world ON events (world, seq);
 ";
 
 /// The tables of the format 2, before the hook moves the rows: the worlds, and the events with
-/// the key of their world in the place of its id.
+/// the key of their world in the place of its name.
 const FORMAT_2: &str = "
 CREATE TABLE worlds (
     key BLOB PRIMARY KEY NOT NULL CHECK (length(key) = 16),
@@ -568,7 +568,7 @@ fn holds(conn: &Connection, gone: fn(&Event) -> bool) -> Result<bool, HookError>
 /// event against the old chain, gives each world one new key, and computes the new chain. The
 /// migration of a journal file and the restore of a backup of the version 1 both use it.
 pub(super) struct Rekey {
-    keys: HashMap<WorldId, Ulid>,
+    keys: HashMap<WorldName, Ulid>,
     old: Hash,
     new: Hash,
 }

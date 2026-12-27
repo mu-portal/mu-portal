@@ -903,7 +903,7 @@ const MINUTE: i64 = 60 * 1000;
 const DAY: i64 = 24 * 60 * MINUTE;
 
 /// Uses up the fetches that `world` can start at once.
-fn reach_limit(images: &Images, world: &WorldId) {
+fn reach_limit(images: &Images, world: &WorldName) {
     for _ in 0..30 {
         images.limiter.check_key(world).unwrap();
     }

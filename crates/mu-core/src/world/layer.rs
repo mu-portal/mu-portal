@@ -7,7 +7,7 @@ use std::marker::PhantomData;
 use serde::de::{MapAccess, Visitor, value::MapAccessDeserializer};
 use serde::{Deserialize, Deserializer, Serialize};
 
-use crate::id::WorldId;
+use crate::world_name::WorldName;
 
 use super::error::ConfigError;
 use super::{AntiIdleMode, ImagesMode, KeepaliveMode, ReconnectMode};
@@ -22,7 +22,7 @@ pub enum LayerKey {
     /// A game, from `games/<game>.toml`.
     Game(String),
     /// A character, which makes one world.
-    Character(WorldId),
+    Character(WorldName),
     /// A layer of a plugin, which sits between the game and the character.
     Plugin(String),
 }
@@ -89,8 +89,8 @@ pub trait LayerSource {
 /// One Lua script of a layer.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ScriptFile {
-    /// The id: the name of the file without `.lua`.
-    pub id: String,
+    /// The name: the name of the file without `.lua`.
+    pub name: String,
     /// The path of the file, relative to the configuration directory, with `/` between parts.
     /// A script of a built-in type has no file, and its path is empty.
     pub path: String,
@@ -156,7 +156,7 @@ pub struct LayerFields {
     /// The table `quote`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub quote: Option<QuoteFields>,
-    /// The table `rules`: the table of each rule by its id, in the order of the file.
+    /// The table `rules`: the table of each rule by its name, in the order of the file.
     #[serde(skip)]
     pub rules: toml::Table,
     /// The Lua scripts of the layer, which are no field of the TOML text.
@@ -167,15 +167,15 @@ pub struct LayerFields {
     pub disable: DisableFields,
 }
 
-/// The fields of the table `disable`: the ids of the inherited entries that the layer removes. The
-/// global layer inherits nothing, so its ids name entries of the built-in types.
+/// The fields of the table `disable`: the names of the inherited entries that the layer removes.
+/// The global layer inherits nothing, so its lists name entries of the built-in types.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct DisableFields {
-    /// The ids of the rules.
+    /// The names of the rules.
     #[serde(default)]
     pub rules: Vec<String>,
-    /// The ids of the scripts.
+    /// The names of the scripts.
     #[serde(default)]
     pub scripts: Vec<String>,
 }

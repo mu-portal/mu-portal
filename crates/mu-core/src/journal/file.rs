@@ -27,8 +27,8 @@ use super::{
     RestoreError, Restored, SearchPage, SearchRequest, SearchRun, SearchStart, StoredEvent,
 };
 use crate::event::{Event, EventKind, NewEvent, Seq, Source};
-use crate::id::WorldId;
 use crate::lock::{FileLock, LockError, lock_file};
+use crate::world_name::WorldName;
 
 /// The `application_id` of a journal file: the bytes `mujl`.
 pub const APPLICATION_ID: i64 = 0x6d75_6a6c;
@@ -48,11 +48,11 @@ pub type Hash = [u8; 64];
 /// The most windows of 3 characters in one statement of the index.
 const WINDOWS: usize = 32;
 
-/// The columns of an event in a read of [`TABLES`]. The world is its current id.
+/// The columns of an event in a read of [`TABLES`]. The world is its current name.
 pub(super) const COLUMNS: &str =
     "e.seq, e.id, w.name, e.kind, e.source, e.text, e.time_ns, e.depth, e.streams";
 
-/// The events with the id of their world.
+/// The events with the name of their world.
 pub(super) const TABLES: &str = "events e JOIN worlds w ON w.key = e.world_key";
 
 /// Each event of a file of the format 1 with its origin and its hash, in order.
@@ -268,14 +268,14 @@ fn bytes(hasher: &mut Sha3_512, value: &[u8]) {
 }
 
 /// The hash of `event` of the world with the key `key` and with the origin `origin`, after
-/// the hash `previous`. The hash covers the key of the world, and not its id.
+/// the hash `previous`. The hash covers the key of the world, and not its name.
 pub(super) fn link(previous: &Hash, event: &Event, key: Ulid, origin: Origin) -> Hash {
     link_with(previous, event, origin, |hasher| {
         hasher.update(key.to_bytes());
     })
 }
 
-/// The hash of `event` in the chain of the format 1, which covers the id of the world.
+/// The hash of `event` in the chain of the format 1, which covers the name of the world.
 pub(super) fn link_v1(previous: &Hash, event: &Event, origin: Origin) -> Hash {
     link_with(previous, event, origin, |hasher| {
         bytes(hasher, event.world.to_string().as_bytes());
@@ -501,7 +501,7 @@ fn build(
         seq: Seq(u64::try_from(seq).map_err(|_| format!("the number {seq}"))?),
         id: ulid_of(id)?,
         world: world
-            .parse::<WorldId>()
+            .parse::<WorldName>()
             .map_err(|error| error.to_string())?,
         kind: EventKind::from_name(kind).ok_or_else(|| format!("the kind {kind}"))?,
         source: Source::from_name(source).ok_or_else(|| format!("the source {source}"))?,
@@ -523,8 +523,8 @@ struct Inner {
     last: Seq,
     last_hash: Hash,
     last_id: Option<Ulid>,
-    /// The key of each world that has a row in the table `worlds`, by its current id.
-    worlds: HashMap<WorldId, Ulid>,
+    /// The key of each world that has a row in the table `worlds`, by its current name.
+    worlds: HashMap<WorldName, Ulid>,
     /// The last number of the latest restore, or none with no restore.
     restored_last: Option<Seq>,
 }
@@ -712,7 +712,7 @@ struct Checked {
     last_hash: Hash,
     last_id: Option<Ulid>,
     /// The key of each world of the table `worlds`. A file of the format 1 has none.
-    worlds: HashMap<WorldId, Ulid>,
+    worlds: HashMap<WorldName, Ulid>,
 }
 
 /// The flags of each connection to a journal file. The open refuses a link at the file
@@ -1296,8 +1296,8 @@ pub(super) fn compare(before: &Content, after: &Content, new: &Path) -> Result<u
     })
 }
 
-/// Reads the table `worlds`: the key of each world by its current id.
-fn read_worlds(conn: &Connection, path: &Path) -> Result<HashMap<WorldId, Ulid>, OpenError> {
+/// Reads the table `worlds`: the key of each world by its current name.
+fn read_worlds(conn: &Connection, path: &Path) -> Result<HashMap<WorldName, Ulid>, OpenError> {
     let sqlite = |source| OpenError::Sqlite {
         path: path.to_owned(),
         source,
@@ -1315,7 +1315,7 @@ fn read_worlds(conn: &Connection, path: &Path) -> Result<HashMap<WorldId, Ulid>,
         let key: Vec<u8> = row.get(0).map_err(sqlite)?;
         let name: String = row.get(1).map_err(sqlite)?;
         let key = ulid_of(&key).map_err(|reason| bad(format!("the key of {name}: {reason}")))?;
-        let world: WorldId = name
+        let world: WorldName = name
             .parse()
             .map_err(|error| bad(format!("the name {name:?}: {error}")))?;
         worlds.insert(world, key);
@@ -1380,7 +1380,7 @@ impl Journal for FileJournal {
 
     fn read_world(
         &self,
-        world: &WorldId,
+        world: &WorldName,
         from: Seq,
         limit: usize,
     ) -> Result<Vec<Event>, JournalError> {
@@ -1431,7 +1431,7 @@ impl Journal for FileJournal {
         Ok(run.finish(ran_out))
     }
 
-    fn rename_world(&self, old: &WorldId, new: &WorldId) -> Result<(), JournalError> {
+    fn rename_world(&self, old: &WorldName, new: &WorldName) -> Result<(), JournalError> {
         let failed = at_file(&self.path);
         let mut inner = self.lock();
         if inner.worlds.contains_key(new) {
@@ -1693,9 +1693,9 @@ enum Mode {
         /// The hash of the last event that the restore took.
         hash: Hash,
         /// The key of each world that the backup named so far.
-        keys: HashMap<WorldId, Ulid>,
+        keys: HashMap<WorldName, Ulid>,
         /// The world of each key.
-        names: HashMap<Ulid, WorldId>,
+        names: HashMap<Ulid, WorldName>,
     },
 }
 
@@ -1938,7 +1938,7 @@ mod tests {
 
         fn read_world(
             &self,
-            world: &WorldId,
+            world: &WorldName,
             from: Seq,
             limit: usize,
         ) -> Result<Vec<Event>, JournalError> {
@@ -1949,7 +1949,7 @@ mod tests {
             self.journal.search(request)
         }
 
-        fn rename_world(&self, old: &WorldId, new: &WorldId) -> Result<(), JournalError> {
+        fn rename_world(&self, old: &WorldName, new: &WorldName) -> Result<(), JournalError> {
             self.journal.rename_world(old, new)
         }
 
@@ -2145,7 +2145,7 @@ mod tests {
         assert_eq!(fs::read(&path).unwrap(), before);
     }
 
-    /// The key and the id of each row of the table `worlds` of the file at `path`.
+    /// The key and the name of each row of the table `worlds` of the file at `path`.
     fn world_rows(path: &Path) -> Vec<(Vec<u8>, String)> {
         let conn = Connection::open(path).unwrap();
         let mut statement = conn

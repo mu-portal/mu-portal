@@ -28,7 +28,7 @@ use mu_core::rules::{EXCLUDE_BUDGET, Exclude, drop_test};
 use mu_core::world::QuoteFields;
 use mu_core::{
     EventKind, FileJournal, Journal, LineKinds, MatchKib, NewEvent, Quote, SearchPage,
-    SearchRequest, SearchStart, Source, WorldId,
+    SearchRequest, SearchStart, Source, WorldName,
 };
 
 /// The lines of each journal file.
@@ -47,7 +47,7 @@ const WORDS: &[&str] = &[
 
 fn line(text: String) -> NewEvent {
     NewEvent {
-        world: WORLD.parse().expect("an id"),
+        world: WORLD.parse().expect("a name"),
         kind: EventKind::Line,
         source: Source::Game,
         text,
@@ -141,7 +141,7 @@ fn call(
     exclude: &Exclude,
     limit: usize,
 ) -> Result<(SearchPage, usize, Duration, Duration), Box<dyn Error>> {
-    let world: WorldId = WORLD.parse()?;
+    let world: WorldName = WORLD.parse()?;
     let request = SearchRequest {
         world: Some(world),
         query: Query::new(""),

@@ -4,7 +4,7 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
-use mu_config::layout::{BlockId, BlockKind};
+use mu_config::layout::{BlockKind, BlockName};
 
 use super::{Owner, PaneKey};
 use crate::completion::Completion;
@@ -19,7 +19,7 @@ pub(crate) struct Editors {
     states: HashMap<PaneKey, EditorState>,
     /// The editor that took the input focus last. [`Editors::input_in`] gives the editor of a
     /// layout that it stands for.
-    input: BlockId,
+    input: BlockName,
     /// The ghost text and the undo steps of completion.
     completion: Completion,
     /// The editors whose next send does not go, because a load dropped text. None is for
@@ -32,7 +32,7 @@ impl Editors {
     pub(crate) fn new(caps: &Arc<Caps>) -> Self {
         let mut editors = Self {
             states: HashMap::new(),
-            input: BlockId::of(BlockKind::Editor),
+            input: BlockName::of(BlockKind::Editor),
             completion: Completion::default(),
             holds: HashSet::new(),
         };
@@ -43,20 +43,23 @@ impl Editors {
 
     /// The editor of `editors`, the editors of a layout, that has the input focus: the stored one if
     /// the layout holds it, and the first one if not.
-    pub(crate) fn input_in<'a>(&self, editors: impl IntoIterator<Item = &'a BlockId>) -> BlockId {
+    pub(crate) fn input_in<'a>(
+        &self,
+        editors: impl IntoIterator<Item = &'a BlockName>,
+    ) -> BlockName {
         let mut first = None;
-        for id in editors {
-            if *id == self.input {
-                return id.clone();
+        for block in editors {
+            if *block == self.input {
+                return block.clone();
             }
-            first = first.or(Some(id));
+            first = first.or(Some(block));
         }
         first.unwrap_or(&self.input).clone()
     }
 
     /// Gives the input focus to the editor `next`. `now` is the editor that has it in the layout
     /// on the screen. Another editor makes the completion wrong, so it goes then.
-    pub(crate) fn focus_on(&mut self, now: &BlockId, next: BlockId) {
+    pub(crate) fn focus_on(&mut self, now: &BlockName, next: BlockName) {
         if next != *now {
             self.completion.edited();
         }
@@ -82,19 +85,19 @@ impl Editors {
         }
     }
 
-    /// Moves each text of no world into the editor with the same id of `world`.
+    /// Moves each text of no world into the editor with the same name of `world`.
     pub(crate) fn give_to(&mut self, world: &str, caps: &Arc<Caps>) {
         let mut loose = Vec::new();
         for (key, state) in &mut self.states {
             if key.owner == Owner::Client {
-                loose.push((key.id.clone(), state.text()));
+                loose.push((key.block.clone(), state.text()));
                 state.set_text("");
             }
         }
-        for (id, text) in loose {
+        for (block, text) in loose {
             if !text.is_empty() {
                 // The editor of the world can already hold text. The loose text goes below it.
-                let own = self.at(PaneKey::new(Owner::of(Some(world)), id), caps);
+                let own = self.at(PaneKey::new(Owner::of(Some(world)), block), caps);
                 let kept = own.text();
                 if kept.is_empty() {
                     own.set_text(&text);
@@ -123,8 +126,8 @@ impl Editors {
         if held {
             self.holds.insert(Some(to.clone()));
         }
-        if focused && self.input == from.id {
-            self.input = to.id.clone();
+        if focused && self.input == from.block {
+            self.input = to.block.clone();
             self.completion.edited();
         }
     }
@@ -159,7 +162,7 @@ mod tests {
     #[test]
     fn a_held_send_follows_its_renamed_editor() {
         let mut editors = Editors::new(&Arc::default());
-        let key = |id| PaneKey::new(Owner::of(None), BlockId::new(id).expect("an id"));
+        let key = |name| PaneKey::new(Owner::of(None), BlockName::new(name).expect("a name"));
         let (input, say) = (key("input"), key("say"));
         editors.hold(Some(input.clone()));
         editors.swap(&input, &say, true);

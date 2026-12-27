@@ -34,10 +34,10 @@ pub enum SizeRule {
 pub struct BlockRow {
     /// The block.
     pub kind: BlockKind,
-    /// The name of the block in a sentence.
-    pub name: &'static str,
-    /// The id of a block whose line has no `as`.
-    pub id: &'static str,
+    /// The word of the block in a sentence.
+    pub word: &'static str,
+    /// The name of a block whose line has no `as`.
+    pub default_name: &'static str,
     /// The fewest times a layout holds the block.
     pub min: usize,
     /// The most times a layout holds the block.
@@ -52,8 +52,8 @@ pub struct BlockRow {
 pub const BLOCKS: &[BlockRow] = &[
     BlockRow {
         kind: BlockKind::Tabs,
-        name: "tabs",
-        id: "tabs",
+        word: "tabs",
+        default_name: "tabs",
         min: 0,
         max: 1,
         size: SizeRule::OneRow,
@@ -61,8 +61,8 @@ pub const BLOCKS: &[BlockRow] = &[
     },
     BlockRow {
         kind: BlockKind::Output,
-        name: "output",
-        id: MAIN,
+        word: "output",
+        default_name: MAIN,
         min: 1,
         max: 8,
         size: SizeRule::Free,
@@ -70,8 +70,8 @@ pub const BLOCKS: &[BlockRow] = &[
     },
     BlockRow {
         kind: BlockKind::Editor,
-        name: "editor",
-        id: "editor",
+        word: "editor",
+        default_name: "editor",
         min: 1,
         max: 4,
         size: SizeRule::Editor,
@@ -79,8 +79,8 @@ pub const BLOCKS: &[BlockRow] = &[
     },
     BlockRow {
         kind: BlockKind::Statusline,
-        name: "statusline",
-        id: "statusline",
+        word: "statusline",
+        default_name: "statusline",
         min: 0,
         max: 1,
         size: SizeRule::OneRow,
@@ -101,22 +101,22 @@ impl BlockKind {
         &BLOCKS[index]
     }
 
-    /// The name of the block in a sentence.
+    /// The word of the kind in a sentence.
     #[must_use]
     pub fn name(self) -> &'static str {
-        self.row().name
+        self.row().word
     }
 
-    /// The id of a block of this kind whose line has no `as`.
+    /// The name of a block of this kind whose line has no `as`.
     #[must_use]
-    pub fn default_id(self) -> &'static str {
-        self.row().id
+    pub fn default_name(self) -> &'static str {
+        self.row().default_name
     }
 
-    /// The block named `name`.
+    /// The kind with the word `name`.
     #[must_use]
     pub fn named(name: &str) -> Option<Self> {
-        by_name(BLOCKS, |row| row.name, name).map(|row| row.kind)
+        by_name(BLOCKS, |row| row.word, name).map(|row| row.kind)
     }
 }
 

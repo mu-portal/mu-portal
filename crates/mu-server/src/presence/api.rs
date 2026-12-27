@@ -13,7 +13,7 @@ use connectrpc::{
 use futures::StreamExt as _;
 use mu_config::DeviceName;
 use mu_config::stream::StreamName;
-use mu_core::WorldId;
+use mu_core::WorldName;
 use mu_proto as proto;
 use tokio::sync::watch;
 use tokio::time::Instant;
@@ -125,7 +125,7 @@ fn report_of(request: proto::ReportPresenceRequest) -> Report {
             .positions
             .into_iter()
             .filter_map(|position| {
-                let world: WorldId = position.world.parse().ok()?;
+                let world: WorldName = position.world.parse().ok()?;
                 let stream = StreamName::new(&position.stream).ok()?;
                 Some((world, stream, position.seq))
             })

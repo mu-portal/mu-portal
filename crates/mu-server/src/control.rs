@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use futures::future::BoxFuture;
-use mu_core::{WorldId, WorldState};
+use mu_core::{WorldName, WorldState};
 use tokio::sync::watch;
 
 /// The bound of the check of a restart.
@@ -32,7 +32,7 @@ pub enum Ending {
     /// The server stopped for good.
     Exit,
     /// The command runs again. Each world is up or down, as it was before the stop.
-    Restart(Vec<(WorldId, bool)>),
+    Restart(Vec<(WorldName, bool)>),
 }
 
 /// An accepted request.
@@ -48,7 +48,7 @@ pub enum Answer {
     /// The server stops.
     Accepted,
     /// Refused without force: these worlds are not disconnected.
-    Live(Vec<WorldId>),
+    Live(Vec<WorldName>),
     /// Refused: the check of the restart failed.
     CheckFailed(String),
 }
@@ -59,7 +59,7 @@ pub struct Busy;
 
 /// The worlds in any state but disconnected. The force rule and the record of a restart use it.
 #[must_use]
-pub fn up_worlds(worlds: &[(WorldId, WorldState)]) -> BTreeSet<WorldId> {
+pub fn up_worlds(worlds: &[(WorldName, WorldState)]) -> BTreeSet<WorldName> {
     worlds
         .iter()
         .filter(|(_, state)| *state != WorldState::Disconnected)
@@ -68,7 +68,7 @@ pub fn up_worlds(worlds: &[(WorldId, WorldState)]) -> BTreeSet<WorldId> {
 }
 
 /// Each world, with whether it is up.
-pub(crate) fn records(worlds: &[(WorldId, WorldState)]) -> Vec<(WorldId, bool)> {
+pub(crate) fn records(worlds: &[(WorldName, WorldState)]) -> Vec<(WorldName, bool)> {
     let up = up_worlds(worlds);
     worlds
         .iter()
@@ -147,7 +147,7 @@ impl Control {
     /// # Errors
     ///
     /// [`Busy`] while another request holds the slot.
-    pub fn stop(&self, force: bool, up: impl Fn() -> BTreeSet<WorldId>) -> Result<Answer, Busy> {
+    pub fn stop(&self, force: bool, up: impl Fn() -> BTreeSet<WorldName>) -> Result<Answer, Busy> {
         let claim = self.claim()?;
         Ok(match refusal(force, &up) {
             Some(refused) => refused,
@@ -164,7 +164,7 @@ impl Control {
     pub async fn restart(
         &self,
         force: bool,
-        up: impl Fn() -> BTreeSet<WorldId> + Send,
+        up: impl Fn() -> BTreeSet<WorldName> + Send,
     ) -> Result<Answer, Busy> {
         let claim = self.claim()?;
         if let Some(refused) = refusal(force, &up) {
@@ -202,7 +202,7 @@ impl Control {
     }
 }
 
-fn refusal(force: bool, up: &impl Fn() -> BTreeSet<WorldId>) -> Option<Answer> {
+fn refusal(force: bool, up: &impl Fn() -> BTreeSet<WorldName>) -> Option<Answer> {
     if force {
         return None;
     }
@@ -218,15 +218,15 @@ mod tests {
 
     use super::*;
 
-    fn world(id: &str) -> WorldId {
-        id.parse().unwrap()
+    fn world(name: &str) -> WorldName {
+        name.parse().unwrap()
     }
 
-    fn none() -> BTreeSet<WorldId> {
+    fn none() -> BTreeSet<WorldName> {
         BTreeSet::new()
     }
 
-    fn one() -> BTreeSet<WorldId> {
+    fn one() -> BTreeSet<WorldName> {
         BTreeSet::from([world("alpha/aria")])
     }
 
@@ -294,14 +294,14 @@ mod tests {
 
     #[test]
     fn only_disconnected_records_down() {
-        let worlds: Vec<(WorldId, WorldState)> = WorldState::ALL
+        let worlds: Vec<(WorldName, WorldState)> = WorldState::ALL
             .into_iter()
             .map(|state| (world(&format!("alpha/{}", state.name())), state))
             .collect();
-        let down: Vec<WorldId> = records(&worlds)
+        let down: Vec<WorldName> = records(&worlds)
             .into_iter()
             .filter(|(_, up)| !up)
-            .map(|(id, _)| id)
+            .map(|(world, _)| world)
             .collect();
         assert_eq!(down, [world("alpha/disconnected")]);
     }

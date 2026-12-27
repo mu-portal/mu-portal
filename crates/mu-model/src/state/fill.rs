@@ -434,8 +434,8 @@ impl State {
     /// Takes the answer of a step of the fill of `world`.
     fn fill_step(&mut self, world: &str, answer: &SearchLinesResponse) {
         let session = &self.session;
-        let line_break = |id: &str| {
-            let world = session.find(id).map(|index| session.at(index));
+        let line_break = |name: &str| {
+            let world = session.find(name).map(|index| session.at(index));
             world.and_then(|world| world.line_break())
         };
         let convert = |event: &Event| {
@@ -476,8 +476,8 @@ impl State {
     /// The answer of the call of the search or of the fill.
     pub(crate) fn on_searched(&mut self, result: Result<Box<SearchLinesResponse>, String>) {
         let session = &self.session;
-        let line_break = |id: &str| {
-            let world = session.find(id).map(|index| session.at(index));
+        let line_break = |name: &str| {
+            let world = session.find(name).map(|index| session.at(index));
             world.and_then(|world| world.line_break())
         };
         let rules = LineRules::new(&line_break, self.game_blink);

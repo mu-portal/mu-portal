@@ -1,4 +1,4 @@
-//! The id of a world: one character on one game.
+//! The name of a world: one character on one game.
 
 use std::cmp::Ordering;
 use std::collections::BTreeMap;
@@ -11,23 +11,23 @@ use crate::names::{DeviceName, LayoutName, NameError};
 use crate::stream::Patterns;
 use crate::stream::{PATTERNS_MAX, split_list};
 
-/// The id `<game>/<character>` of a world.
+/// The name `<game>/<character>` of a world.
 ///
 /// Each part holds only `a` to `z`, digits and hyphens, and starts with a letter.
-/// Ids sort by their game part and then by their character part.
+/// Names sort by their game part and then by their character part.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
-pub struct WorldId {
+pub struct WorldName {
     text: String,
     slash: usize,
 }
 
-/// The error for a text that is not a world id.
+/// The error for a text that is not a world name.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct BadWorldId {
+pub struct BadWorldName {
     text: String,
 }
 
-impl fmt::Display for BadWorldId {
+impl fmt::Display for BadWorldName {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(
             f,
@@ -37,9 +37,9 @@ impl fmt::Display for BadWorldId {
     }
 }
 
-impl std::error::Error for BadWorldId {}
+impl std::error::Error for BadWorldName {}
 
-impl WorldId {
+impl WorldName {
     /// The game part, before the slash.
     #[must_use]
     pub fn game(&self) -> &str {
@@ -52,21 +52,21 @@ impl WorldId {
         &self.text[self.slash + 1..]
     }
 
-    /// The id as text.
+    /// The name as text.
     #[must_use]
     pub fn as_str(&self) -> &str {
         &self.text
     }
 }
 
-/// The rule of one part of a world id, as the end of a sentence.
+/// The rule of one part of a world name, as the end of a sentence.
 pub const PART_RULE: &str =
     "holds 1 to 64 characters of a-z, 0-9 and '-', and starts with a letter";
 
-/// The most characters of one part of a world id.
+/// The most characters of one part of a world name.
 pub const PART_MAX: usize = 64;
 
-/// Whether `part` is one part of a world id. [`PART_RULE`] states the rule.
+/// Whether `part` is one part of a world name. [`PART_RULE`] states the rule.
 #[must_use]
 pub fn is_part(part: &str) -> bool {
     let mut chars = part.chars();
@@ -76,11 +76,11 @@ pub fn is_part(part: &str) -> bool {
         && chars.all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
 }
 
-impl FromStr for WorldId {
-    type Err = BadWorldId;
+impl FromStr for WorldName {
+    type Err = BadWorldName;
 
     fn from_str(text: &str) -> Result<Self, Self::Err> {
-        let bad = || BadWorldId {
+        let bad = || BadWorldName {
             text: text.to_owned(),
         };
         let (game, character) = text.split_once('/').ok_or_else(bad)?;
@@ -94,19 +94,19 @@ impl FromStr for WorldId {
     }
 }
 
-impl fmt::Display for WorldId {
+impl fmt::Display for WorldName {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(&self.text)
     }
 }
 
-impl Ord for WorldId {
+impl Ord for WorldName {
     fn cmp(&self, other: &Self) -> Ordering {
         (self.game(), self.character()).cmp(&(other.game(), other.character()))
     }
 }
 
-impl PartialOrd for WorldId {
+impl PartialOrd for WorldName {
     fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
         Some(self.cmp(other))
     }
@@ -116,12 +116,12 @@ impl PartialOrd for WorldId {
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum WorldKey {
     /// One world.
-    World(WorldId),
+    World(WorldName),
     /// Each world of the game of this name.
     Game(GameName),
 }
 
-/// The name of a game: the first part of a world id.
+/// The name of a game: the first part of a world name.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct GameName(String);
 
@@ -139,7 +139,7 @@ impl GameName {
     }
 }
 
-/// The most characters of a world key: two parts of a world id and the `/`. Each key holds
+/// The most characters of a world key: two parts of a world name and the `/`. Each key holds
 /// it, because each part holds [`PART_MAX`].
 pub const WORLD_KEY_MAX: usize = 2 * PART_MAX + 1;
 
@@ -148,7 +148,7 @@ impl WorldKey {
     #[must_use]
     pub fn as_str(&self) -> &str {
         match self {
-            Self::World(id) => id.as_str(),
+            Self::World(world) => world.as_str(),
             Self::Game(game) => game.as_str(),
         }
     }
@@ -192,7 +192,7 @@ impl fmt::Display for WorldKey {
     }
 }
 
-/// One pattern of a list of worlds: a glob with `*` and `?` that matches the whole id of a
+/// One pattern of a list of worlds: a glob with `*` and `?` that matches the whole name of a
 /// world. `*` also matches the `/`.
 #[derive(Clone, Debug)]
 pub struct WorldPattern {
@@ -230,7 +230,7 @@ impl WorldPattern {
         if glob.len() > WORLD_KEY_MAX {
             return Err("a world pattern has at most 129 characters");
         }
-        if !glob.contains(['*', '?']) && glob.parse::<WorldId>().is_err() {
+        if !glob.contains(['*', '?']) && glob.parse::<WorldName>().is_err() {
             return Err(
                 "a world pattern with no * and no ? is a world name of the form <game>/<character>",
             );
@@ -247,7 +247,7 @@ impl WorldPattern {
         &self.text
     }
 
-    /// Whether the pattern matches the whole id `world`.
+    /// Whether the pattern matches the whole name `world`.
     #[must_use]
     pub fn matches(&self, world: &str) -> bool {
         self.glob.matches(world)
@@ -320,7 +320,7 @@ impl WorldPatterns {
         self.0.iter().map(|pattern| pattern.text.clone()).collect()
     }
 
-    /// Whether one pattern matches the id `world`.
+    /// Whether one pattern matches the name `world`.
     #[must_use]
     pub fn matches(&self, world: &str) -> bool {
         self.0.iter().any(|pattern| pattern.matches(world))
@@ -382,10 +382,10 @@ pub enum Choice {
     Default,
 }
 
-/// The choice of the layout of `world`: the entry of its world id, then the entry of its game,
+/// The choice of the layout of `world`: the entry of its world name, then the entry of its game,
 /// then the field `layout`. No world gives the field `layout`.
 #[must_use]
-pub fn layout_for<V>(world: Option<&WorldId>, entries: &BTreeMap<String, V>) -> Choice {
+pub fn layout_for<V>(world: Option<&WorldName>, entries: &BTreeMap<String, V>) -> Choice {
     let Some(world) = world else {
         return Choice::Default;
     };
@@ -463,32 +463,32 @@ mod tests {
             "Alpha/aria",
             "alpha/a_b",
         ] {
-            assert!(text.parse::<WorldId>().is_err(), "{text:?} is refused");
+            assert!(text.parse::<WorldName>().is_err(), "{text:?} is refused");
         }
     }
 
     #[test]
     fn ids_inside_the_rule() {
         for text in ["alpha/aria", "alpha-2/bea", "a/b-9"] {
-            let id: WorldId = text.parse().expect("the id parses");
-            assert_eq!(id.to_string(), text);
+            let world: WorldName = text.parse().expect("the name parses");
+            assert_eq!(world.to_string(), text);
         }
     }
 
     #[test]
-    fn ids_sort_by_game_then_character() {
-        let mut ids: Vec<WorldId> = ["alpha-2/cy", "alpha/bea", "alpha/aria"]
+    fn names_sort_by_game_then_character() {
+        let mut worlds: Vec<WorldName> = ["alpha-2/cy", "alpha/bea", "alpha/aria"]
             .iter()
             .map(|text| text.parse().unwrap())
             .collect();
-        ids.sort();
-        let sorted: Vec<&str> = ids.iter().map(WorldId::as_str).collect();
+        worlds.sort();
+        let sorted: Vec<&str> = worlds.iter().map(WorldName::as_str).collect();
         assert_eq!(sorted, ["alpha/aria", "alpha/bea", "alpha-2/cy"]);
     }
 
     const PART: &str = "[a-z][a-z0-9-]{0,12}";
 
-    /// A world id, or a text of the allowed characters with at least one wildcard.
+    /// A world name, or a text of the allowed characters with at least one wildcard.
     fn world_pattern() -> impl Strategy<Value = String> {
         prop_oneof![
             (PART, PART).prop_map(|(game, character)| format!("{game}/{character}")),
@@ -498,12 +498,12 @@ mod tests {
 
     proptest! {
         #[test]
-        fn world_id_round_trip(game in PART, character in PART) {
+        fn world_name_round_trip(game in PART, character in PART) {
             let text = format!("{game}/{character}");
-            let id: WorldId = text.parse().unwrap();
-            prop_assert_eq!(id.to_string(), text);
-            prop_assert_eq!(id.game(), game.as_str());
-            prop_assert_eq!(id.character(), character.as_str());
+            let world: WorldName = text.parse().unwrap();
+            prop_assert_eq!(world.to_string(), text);
+            prop_assert_eq!(world.game(), game.as_str());
+            prop_assert_eq!(world.character(), character.as_str());
         }
 
         #[test]
@@ -511,14 +511,14 @@ mod tests {
             let list = WorldPatterns::new(&texts).unwrap();
             prop_assert_eq!(&list.to_texts(), &texts);
             for text in &texts {
-                if text.parse::<WorldId>().is_ok() {
+                if text.parse::<WorldName>().is_ok() {
                     prop_assert!(list.as_slice().iter().any(|pattern| pattern.matches(text)));
                 }
             }
         }
 
         #[test]
-        fn world_id_refuses_a_foreign_char(
+        fn world_name_refuses_a_foreign_char(
             game in PART,
             character in PART,
             foreign in any::<char>().prop_filter("outside the rule", |c| {
@@ -530,7 +530,7 @@ mod tests {
             let index = at.index(text.len() + 1);
             text.insert(index, foreign);
             let text: String = text.into_iter().collect();
-            prop_assert!(text.parse::<WorldId>().is_err(), "{:?} is refused", text);
+            prop_assert!(text.parse::<WorldName>().is_err(), "{:?} is refused", text);
         }
     }
 }

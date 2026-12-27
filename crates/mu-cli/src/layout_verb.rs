@@ -6,7 +6,9 @@ use std::process::ExitCode;
 
 use clap::{ArgGroup, Args, Subcommand};
 use mu_client::{ClientError, Refusal};
-use mu_config::layout::{BlockId, Layout, Leftover, REWRITTEN, leftover_notice, numbered, preview};
+use mu_config::layout::{
+    BlockName, Layout, Leftover, REWRITTEN, leftover_notice, numbered, preview,
+};
 use mu_config::layout::{Group, group_value};
 use mu_config::stream::Patterns;
 use mu_config::{STORE, WorldPatterns, filter, worlds_value};
@@ -69,7 +71,7 @@ enum LayoutCommand {
         layout: String,
         /// The name of the block
         #[arg(value_name = "BLOCK")]
-        id: String,
+        block: String,
         #[command(flatten)]
         edit: EditArgs,
     },
@@ -79,7 +81,7 @@ enum LayoutCommand {
         layout: String,
         /// The name of the block
         #[arg(value_name = "BLOCK")]
-        id: String,
+        block: String,
         /// The new name of the block
         name: String,
         #[command(flatten)]
@@ -91,7 +93,7 @@ enum LayoutCommand {
         layout: String,
         /// The name of the block
         #[arg(value_name = "BLOCK")]
-        id: String,
+        block: String,
         /// The size
         size: String,
         #[command(flatten)]
@@ -135,7 +137,7 @@ enum LayoutCommand {
         layout: String,
         /// The name of the output
         #[arg(value_name = "BLOCK")]
-        id: String,
+        block: String,
         /// The patterns of the streams to show, such as "chan-*,pages". Empty for the default
         #[arg(long, group = "field")]
         show: Option<String>,
@@ -216,18 +218,18 @@ fn group_change(text: &str) -> Result<proto::GroupChange, String> {
 }
 
 /// The change of `mu layout block-rename`.
-fn rename_change(id: &str, name: &str) -> EditChange {
+fn rename_change(block: &str, name: &str) -> EditChange {
     EditChange::Rename(Box::new(proto::Rename {
-        from: id.to_owned(),
+        from: block.to_owned(),
         to: name.to_owned(),
         ..Default::default()
     }))
 }
 
 /// The change of `mu layout block-size`.
-fn size_change(id: &str, size: &str) -> EditChange {
+fn size_change(name: &str, size: &str) -> EditChange {
     EditChange::Size(Box::new(proto::SizeChange {
-        id: id.to_owned(),
+        name: name.to_owned(),
         size: size.to_owned(),
         ..Default::default()
     }))
@@ -242,7 +244,7 @@ struct OutputFields<'a> {
 }
 
 /// The change of `mu layout output-set`.
-fn output_change(id: &str, fields: &OutputFields<'_>) -> Result<EditChange, String> {
+fn output_change(name: &str, fields: &OutputFields<'_>) -> Result<EditChange, String> {
     let show = fields
         .show
         .map(|text| patterns("--show", text))
@@ -254,7 +256,7 @@ fn output_change(id: &str, fields: &OutputFields<'_>) -> Result<EditChange, Stri
     let worlds = fields.worlds.map(world_patterns).transpose()?;
     let group = fields.group.map(group_change).transpose()?;
     Ok(EditChange::Output(Box::new(proto::OutputChange {
-        id: id.to_owned(),
+        name: name.to_owned(),
         show: show.into(),
         omit: omit.into(),
         worlds: worlds.into(),
@@ -321,21 +323,23 @@ pub fn run(args: &LayoutArgs) -> ExitCode {
             sentence,
             edit,
         } => change(layout, edit, EditChange::Place(sentence.clone())),
-        LayoutCommand::BlockHide { layout, id, edit } => {
-            change(layout, edit, EditChange::Hide(id.clone()))
-        }
+        LayoutCommand::BlockHide {
+            layout,
+            block,
+            edit,
+        } => change(layout, edit, EditChange::Hide(block.clone())),
         LayoutCommand::BlockRename {
             layout,
-            id,
+            block,
             name,
             edit,
-        } => change(layout, edit, rename_change(id, name)),
+        } => change(layout, edit, rename_change(block, name)),
         LayoutCommand::BlockSize {
             layout,
-            id,
+            block,
             size,
             edit,
-        } => change(layout, edit, size_change(id, size)),
+        } => change(layout, edit, size_change(block, size)),
         LayoutCommand::PlanInsert {
             layout,
             number,
@@ -369,14 +373,14 @@ pub fn run(args: &LayoutArgs) -> ExitCode {
         }
         LayoutCommand::OutputSet {
             layout,
-            id,
+            block,
             show,
             omit,
             worlds,
             group,
             edit,
         } => output_change(
-            id,
+            block,
             &OutputFields {
                 show: show.as_deref(),
                 omit: omit.as_deref(),
@@ -497,7 +501,7 @@ fn change(layout: &str, edit: &EditArgs, change: EditChange) -> Result<ExitCode,
         ..Default::default()
     };
     let renamed = match &request.change {
-        Some(EditChange::Rename(rename)) => BlockId::new(&rename.to).ok(),
+        Some(EditChange::Rename(rename)) => BlockName::new(&rename.to).ok(),
         _ => None,
     };
     let reply = call(&server, |client| async move {
@@ -511,8 +515,8 @@ fn change(layout: &str, edit: &EditArgs, change: EditChange) -> Result<ExitCode,
         Some(proto::LeftoverTable::LEFTOVER_TABLE_REPLACED) => Some(Leftover::Replaced),
         Some(proto::LeftoverTable::LEFTOVER_TABLE_UNSPECIFIED) | None => None,
     };
-    if let (Some(id), Some(leftover)) = (renamed, leftover) {
-        crate::warn(VERB, &leftover_notice(&id, leftover));
+    if let (Some(block), Some(leftover)) = (renamed, leftover) {
+        crate::warn(VERB, &leftover_notice(&block, leftover));
     }
     let saved = proto::NamedLayout {
         name: reply.name.clone(),
@@ -543,8 +547,8 @@ fn describe(
             .iter()
             .map(|block| {
                 serde_json::json!({
-                    "id": block.id,
                     "name": block.name,
+                    "kind": block.kind,
                     "line": block.line,
                     "x": block.x,
                     "y": block.y,
@@ -564,8 +568,8 @@ fn describe(
                 text,
                 "{}. {} ({}): column {}, row {}, {} by {}{}: {}",
                 block.line,
-                filter(&block.id, &STORE),
                 filter(&block.name, &STORE),
+                filter(&block.kind, &STORE),
                 block.x + 1,
                 block.y + 1,
                 block.width,

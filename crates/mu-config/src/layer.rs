@@ -11,7 +11,7 @@ use crate::key::KeySequence;
 use crate::label::{FieldError, LABEL_DEFAULT, Label, Segment};
 use crate::layout::DEFAULT_LAYOUT;
 use crate::theme::{Theme, ThemeTable};
-use crate::world_id::WorldKey;
+use crate::world_name::WorldKey;
 
 /// How the client shows the echo line of a send.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -145,7 +145,7 @@ pub struct ClientLayer {
     /// keys of a modal.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub keys: Option<BTreeMap<String, KeyValue>>,
-    /// Each world id or game name, and the name of the layout of those worlds.
+    /// Each world name or game name, and the name of the layout of those worlds.
     #[serde(
         default,
         rename = "world-layouts",

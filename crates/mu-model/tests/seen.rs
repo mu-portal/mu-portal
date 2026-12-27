@@ -715,16 +715,16 @@ fn with_comms() -> Rig {
     Rig::with_groups(COMMS, &[("comms", &["chan-*"], &[], "stream")])
 }
 
-/// The tabs of the pane of the output `id` on the screen.
-fn tabs(rig: &Rig, id: &str) -> Vec<TabInfo> {
+/// The tabs of the pane of the output `name` on the screen.
+fn tabs(rig: &Rig, name: &str) -> Vec<TabInfo> {
     let snapshot = rig.snapshot();
-    let pane = snapshot.pane_of(&block(id)).expect("a pane");
+    let pane = snapshot.pane_of(&block(name)).expect("a pane");
     let info = snapshot.panes.into_iter().find(|info| info.id == pane);
     info.map_or_else(Vec::new, |info| info.tabs)
 }
 
-/// The name of each tab of the pane of `id`, the one in front in square brackets.
-fn tab_names(rig: &Rig, id: &str) -> Vec<String> {
+/// The name of each tab of the pane of `block`, the one in front in square brackets.
+fn tab_names(rig: &Rig, block: &str) -> Vec<String> {
     let name = |tab: TabInfo| {
         if tab.front {
             format!("[{}]", tab.name)
@@ -732,18 +732,18 @@ fn tab_names(rig: &Rig, id: &str) -> Vec<String> {
             tab.name
         }
     };
-    tabs(rig, id).into_iter().map(name).collect()
+    tabs(rig, block).into_iter().map(name).collect()
 }
 
-/// The tab `name` of the pane of `id`.
-fn tab(rig: &Rig, id: &str, name: &str) -> TabInfo {
-    let found = tabs(rig, id).into_iter().find(|tab| tab.name == name);
+/// The tab `name` of the pane of `block`.
+fn tab(rig: &Rig, block: &str, name: &str) -> TabInfo {
+    let found = tabs(rig, block).into_iter().find(|tab| tab.name == name);
     found.expect("the tab")
 }
 
-/// The text of each line of the tab `name` of the pane of `id`.
-fn tab_texts(rig: &Rig, id: &str, name: &str) -> Vec<String> {
-    let lines = rig.lines(tab(rig, id, name).pane);
+/// The text of each line of the tab `name` of the pane of `block`.
+fn tab_texts(rig: &Rig, block: &str, name: &str) -> Vec<String> {
+    let lines = rig.lines(tab(rig, block, name).pane);
     lines.into_iter().map(|(_, text)| text).collect()
 }
 
@@ -988,8 +988,8 @@ fn with_pages(form: &str) -> Rig {
         ],
         &[("pages", &["pages"], &[], "player")],
     );
-    let worlds = [ARIA, BRYN].map(|id| mu_proto::World {
-        id: id.to_owned(),
+    let worlds = [ARIA, BRYN].map(|name| mu_proto::World {
+        name: name.to_owned(),
         reply_form: form.to_owned(),
         ..Default::default()
     });
@@ -999,11 +999,11 @@ fn with_pages(form: &str) -> Rig {
     rig
 }
 
-/// Shows the tab `name` of the pane of `id`.
-fn show_tab(rig: &Rig, id: &str, name: &str) {
+/// Shows the tab `name` of the pane of `block_name`.
+fn show_tab(rig: &Rig, block_name: &str, name: &str) {
     let front = TabFront {
-        block: block(id),
-        tab: tab(rig, id, name).id,
+        block: block(block_name),
+        tab: tab(rig, block_name, name).id,
     };
     rig.run(Command::TabFront(front));
 }
@@ -1124,8 +1124,8 @@ fn a_reply_to_two_persons() {
 #[test]
 fn a_reply_goes_to_the_world_of_the_tab() {
     let rig = Rig::with_groups(COMMS, &[("comms", &["pages"], &["*"], "player")]);
-    let worlds = [ARIA, BRYN].map(|id| mu_proto::World {
-        id: id.to_owned(),
+    let worlds = [ARIA, BRYN].map(|name| mu_proto::World {
+        name: name.to_owned(),
         reply_form: FORM.to_owned(),
         ..Default::default()
     });
@@ -1147,8 +1147,8 @@ fn a_reply_with_a_seen_from_before_the_first_tab() {
         ],
         &[("pages", &["pages"], &[], "player")],
     );
-    let worlds = [ARIA].map(|id| mu_proto::World {
-        id: id.to_owned(),
+    let worlds = [ARIA].map(|name| mu_proto::World {
+        name: name.to_owned(),
         reply_form: FORM.to_owned(),
         ..Default::default()
     });

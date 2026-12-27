@@ -136,9 +136,9 @@ fn cells(
         .collect()
 }
 
-/// The cells of the pane of `id` in arrange mode.
-fn pane_cells<'a>(app: &Client, buffer: &'a Buffer, id: &str) -> Vec<&'a Cell> {
-    let (x, y, width, height) = area_of(app, id);
+/// The cells of the pane of `name` in arrange mode.
+fn pane_cells<'a>(app: &Client, buffer: &'a Buffer, name: &str) -> Vec<&'a Cell> {
+    let (x, y, width, height) = area_of(app, name);
     cells(buffer, y + 1..=y + height, x + 1..=x + width)
 }
 
@@ -154,9 +154,9 @@ const GREEN: Color = Color::Rgb(152, 195, 121);
 const CYAN: Color = Color::Rgb(86, 182, 194);
 const RED: Color = Color::Rgb(224, 108, 117);
 
-/// The first cell of a badge in the pane of `id`: the cell before the mark `mark`.
-fn badge<'a>(app: &Client, buffer: &'a Buffer, id: &str, mark: &str) -> &'a Cell {
-    let (x, y, width, height) = area_of(app, id);
+/// The first cell of a badge in the pane of `name`: the cell before the mark `mark`.
+fn badge<'a>(app: &Client, buffer: &'a Buffer, name: &str, mark: &str) -> &'a Cell {
+    let (x, y, width, height) = area_of(app, name);
     let text = format!(" {mark} ");
     (y + 1..=y + height)
         .find_map(|row| {
@@ -166,7 +166,7 @@ fn badge<'a>(app: &Client, buffer: &'a Buffer, id: &str, mark: &str) -> &'a Cell
                 .count();
             Some(at(buffer, x + 1 + u16::try_from(column).unwrap(), row))
         })
-        .unwrap_or_else(|| panic!("no badge {mark} in {id}: {:#?}", rows_of(buffer)))
+        .unwrap_or_else(|| panic!("no badge {mark} in {name}: {:#?}", rows_of(buffer)))
 }
 
 /// A screen of `width` columns and `height` rows.
@@ -239,12 +239,12 @@ fn mouse(app: &mut Client, kind: MouseEventKind, column: u16, row: u16) -> Vec<E
     update(app, Msg::Terminal(TermEvent::Mouse(event)))
 }
 
-/// The rectangle of the pane of `id` in arrange mode: the first column, the first row, the
+/// The rectangle of the pane of `name` in arrange mode: the first column, the first row, the
 /// count of columns and the count of rows, the first two from 0.
-fn area_of(app: &Client, id: &str) -> (u16, u16, u16, u16) {
+fn area_of(app: &Client, name: &str) -> (u16, u16, u16, u16) {
     let area = mu_tui::solved_now(app)
-        .pane_of(&block(id))
-        .unwrap_or_else(|| panic!("no pane of {id}"))
+        .pane_of(&block(name))
+        .unwrap_or_else(|| panic!("no pane of {name}"))
         .area;
     (area.x, area.y, area.width, area.height)
 }
@@ -1444,18 +1444,18 @@ fn a_large_mark_in_twelve_columns() {
     );
 }
 
-/// Makes sure that the pane of `id` shows a frame and the badge `mark`, and no large mark. The
+/// Makes sure that the pane of `name` shows a frame and the badge `mark`, and no large mark. The
 /// pane has a title row.
-fn assert_framed_badge(app: &Client, buffer: &Buffer, id: &str, mark: &str) {
-    let (x, y, _, _) = area_of(app, id);
+fn assert_framed_badge(app: &Client, buffer: &Buffer, name: &str, mark: &str) {
+    let (x, y, _, _) = area_of(app, name);
     assert_eq!(
         at(buffer, x + 1, y + 2).symbol(),
         "┌",
         "{:#?}",
         rows_of(buffer)
     );
-    badge(app, buffer, id, mark);
-    assert!(!pane_cells(app, buffer, id).into_iter().any(is_block));
+    badge(app, buffer, name, mark);
+    assert!(!pane_cells(app, buffer, name).into_iter().any(is_block));
 }
 
 #[test]
@@ -1606,9 +1606,9 @@ fn five_panes() {
     assert_eq!(colors, [BLUE, YELLOW, PURPLE, GREEN, CYAN]);
 }
 
-/// The color of the frame of the pane of `id`, which has a title row.
-fn frame_color(app: &Client, buffer: &Buffer, id: &str) -> Color {
-    let (x, y, _, _) = area_of(app, id);
+/// The color of the frame of the pane of `name`, which has a title row.
+fn frame_color(app: &Client, buffer: &Buffer, name: &str) -> Color {
+    let (x, y, _, _) = area_of(app, name);
     let corner = at(buffer, x + 1, y + 2);
     assert!(corner.symbol().contains(CORNERS), "{corner:?}");
     corner.fg
@@ -2033,13 +2033,13 @@ proptest! {
     #[test]
     fn the_last_row_fits_each_width(
         width in mu_tui::MIN_COLUMNS..=200,
-        tail in prop::collection::vec(prop::sample::select(vec!['a', 'm', 'z', '0', '9']), 0..mu_config::layout::ID_MAX),
+        tail in prop::collection::vec(prop::sample::select(vec!['a', 'm', 'z', '0', '9']), 0..mu_config::layout::NAME_MAX),
         // The keys give each form of the row: no pick, a pick, a second block, the list of
         // blocks, a new block, and the undo part.
         form in prop::sample::select(vec!["", "a", "c", "ac", "ca", "+", "+d", "+dc", "a-", "c-"]),
     ) {
-        let id: String = std::iter::once('x').chain(tail).collect();
-        let third = format!("output as {id} below main");
+        let name: String = std::iter::once('x').chain(tail).collect();
+        let third = format!("output as {name} below main");
         let mut app = laptop_with(&["output", "editor below main", &third]);
         arrange_at(&mut app, width, 24);
         keys(&mut app, form);
@@ -2081,12 +2081,12 @@ fn hover(app: &mut Client, column: u16, row: u16) {
     assert_eq!(mouse(app, MouseEventKind::Moved, column - 1, row - 1), []);
 }
 
-/// Clicks in the pane of `id`, on a cell below its title row that is a hit cell of no touch
+/// Clicks in the pane of `name`, on a cell below its title row that is a hit cell of no touch
 /// point.
-fn click_pane(app: &mut Client, id: &str) {
+fn click_pane(app: &mut Client, name: &str) {
     draw(app);
     let shown = overlay(app).expect("the mode is on");
-    let (x, y, width, height) = area_of(app, id);
+    let (x, y, width, height) = area_of(app, name);
     let cell = (y..y + height)
         .flat_map(|row| (x..x + width).map(move |column| (column, row)))
         .find(|(column, row)| matches!(shown.hit(*column, *row), Hit::Pane { .. }))
@@ -2094,9 +2094,9 @@ fn click_pane(app: &mut Client, id: &str) {
     assert_eq!(click(app, cell.0 + 1, cell.1 + 1), []);
 }
 
-/// The column and the row, both from 1, of the first cell of `text` in the pane of `id`.
-fn find_in(app: &Client, buffer: &Buffer, id: &str, text: &str) -> Option<(u16, u16)> {
-    let (x, y, width, height) = area_of(app, id);
+/// The column and the row, both from 1, of the first cell of `text` in the pane of `name`.
+fn find_in(app: &Client, buffer: &Buffer, name: &str, text: &str) -> Option<(u16, u16)> {
+    let (x, y, width, height) = area_of(app, name);
     (y + 1..=y + height).find_map(|row| {
         let line = text_at(buffer, row, x + 1..=x + width);
         let before = line[..line.find(text)?].chars().count();
@@ -2104,11 +2104,11 @@ fn find_in(app: &Client, buffer: &Buffer, id: &str, text: &str) -> Option<(u16, 
     })
 }
 
-/// Clicks the touch point `symbol` of the pane of `id`.
-fn click_point(app: &mut Client, id: &str, symbol: &str) -> Vec<Effect> {
+/// Clicks the touch point `symbol` of the pane of `name`.
+fn click_point(app: &mut Client, name: &str, symbol: &str) -> Vec<Effect> {
     let buffer = draw(app);
-    let (column, row) = find_in(app, &buffer, id, symbol)
-        .unwrap_or_else(|| panic!("no {symbol} in {id}: {:#?}", rows_of(&buffer)));
+    let (column, row) = find_in(app, &buffer, name, symbol)
+        .unwrap_or_else(|| panic!("no {symbol} in {name}: {:#?}", rows_of(&buffer)));
     click(app, column, row)
 }
 
@@ -2219,14 +2219,14 @@ fn a_pane_with_no_room_for_the_point() {
     assert!(!has_stack_point(&app, "side"));
 }
 
-/// Whether the pane of `id` has a stack point in the overlay of arrange mode.
-fn has_stack_point(app: &Client, id: &str) -> bool {
+/// Whether the pane of `name` has a stack point in the overlay of arrange mode.
+fn has_stack_point(app: &Client, name: &str) -> bool {
     let shown = overlay(app).expect("the mode is on");
     let pane = shown
         .panes
         .iter()
-        .find(|pane| pane.blocks.contains(&block(id)))
-        .unwrap_or_else(|| panic!("no pane of {id}"));
+        .find(|pane| pane.blocks.contains(&block(name)))
+        .unwrap_or_else(|| panic!("no pane of {name}"));
     pane.points
         .iter()
         .any(|point| point.kind == PointKind::Stack)
@@ -2936,10 +2936,10 @@ fn the_badge_in_front_of_the_picked_block_of_a_stack() {
     assert_eq!(find_in(&app, &buffer, "side", "┃B┃"), None);
 }
 
-/// The first cell of the pane of `id` whose hit `wanted` accepts.
-fn cell_where(app: &Client, id: &str, wanted: impl Fn(&Hit) -> bool) -> (u16, u16) {
+/// The first cell of the pane of `name` whose hit `wanted` accepts.
+fn cell_where(app: &Client, name: &str, wanted: impl Fn(&Hit) -> bool) -> (u16, u16) {
     let shown = overlay(app).expect("the mode is on");
-    let (x, y, width, height) = area_of(app, id);
+    let (x, y, width, height) = area_of(app, name);
     (y..y + height)
         .flat_map(|row| (x..x + width).map(move |column| (column, row)))
         .find(|(column, row)| wanted(&shown.hit(*column, *row)))
@@ -3274,12 +3274,12 @@ fn a_long_text_leaves_room_for_the_reason() {
 }
 
 #[test]
-fn a_long_id_leaves_the_text_line_its_text() {
-    let id = "a".repeat(40);
-    let second = format!("output as {id} right of main");
+fn a_long_name_leaves_the_text_line_its_text() {
+    let name = "a".repeat(40);
+    let second = format!("output as {name} right of main");
     let mut app = laptop_set(Some(&["output", "editor below main", &second]), &[], &[]);
     arrange_at(&mut app, 40, 24);
-    click_pane(&mut app, &id);
+    click_pane(&mut app, &name);
     keys(&mut app, ",xy");
     let row = last_row_at(&mut app, 40);
     assert!(row.contains("xy"), "{row}");
@@ -3350,7 +3350,7 @@ fn the_text_stays() {
     }
     run(&mut app, "block-rename", Some("scratch notes"));
     key(&mut app, KeyCode::Char('!'), Modifiers::NONE);
-    let notes = mu_config::layout::BlockId::new("notes").expect("an id");
+    let notes = mu_config::layout::BlockName::new("notes").expect("a name");
     let text = app.editor(&notes).map(mu_tui::EditorState::text);
     assert_eq!(text.as_deref(), Some("draft!"));
 }
@@ -3456,7 +3456,7 @@ fn save_as_ends_the_mode() {
 }
 
 #[test]
-fn two_long_ids_fit_a_narrow_screen() {
+fn two_long_names_fit_a_narrow_screen() {
     let (one, two) = ("a".repeat(40), "b".repeat(40));
     let lines = [
         "output".to_owned(),

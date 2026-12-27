@@ -126,8 +126,11 @@ async fn a_client_over_a_transport_of_the_caller() {
         opens: Arc::clone(&opens),
     });
     let worlds = client.list_worlds().await.unwrap();
-    let ids: Vec<&str> = worlds.iter().map(|world| world.id.as_str()).collect();
-    assert_eq!((ids, opens.load(Ordering::SeqCst)), (vec!["alpha/aria"], 1));
+    let names: Vec<&str> = worlds.iter().map(|world| world.name.as_str()).collect();
+    assert_eq!(
+        (names, opens.load(Ordering::SeqCst)),
+        (vec!["alpha/aria"], 1)
+    );
 }
 
 /// The lock that runs the tests of the telemetry one at a time. tracing builds the interest of
@@ -613,7 +616,7 @@ fn an_added_world_marks_its_span() {
 }
 
 #[test]
-fn a_renamed_world_marks_its_span_with_the_old_id() {
+fn a_renamed_world_marks_its_span_with_the_old_name() {
     let (memory, ()) = Memory::run(async {
         let server = server_with_config().await;
         let _ = server
@@ -744,7 +747,7 @@ async fn changed_comms(show: bool, worlds: Option<&[&str]>) -> String {
         ..Default::default()
     };
     let change = mu_proto::OutputChange {
-        id: "comms".to_owned(),
+        name: "comms".to_owned(),
         show: show.then(|| list(&["pages"])).into(),
         worlds: worlds.map(list).into(),
         ..Default::default()
@@ -818,7 +821,7 @@ async fn changed_group(
     let (server, file) = server_with_layout(&lines).await;
     let before = std::fs::read_to_string(&file).unwrap();
     let change = mu_proto::OutputChange {
-        id: "comms".to_owned(),
+        name: "comms".to_owned(),
         show: show
             .then(|| mu_proto::PatternList {
                 patterns: vec!["pages".to_owned()],
@@ -895,7 +898,7 @@ async fn reply_form_of(extra: &str) -> String {
     let worlds = server.client().list_worlds().await.unwrap();
     worlds
         .into_iter()
-        .find(|world| world.id == "alpha/aria")
+        .find(|world| world.name == "alpha/aria")
         .expect("the world alpha/aria")
         .reply_form
 }

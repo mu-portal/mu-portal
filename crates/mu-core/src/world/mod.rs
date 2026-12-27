@@ -10,9 +10,9 @@ use serde::{Deserialize, Serialize};
 use tokio::time::Instant;
 
 use crate::framer::{Charset, TelnetSettings, Tune};
-use crate::id::WorldId;
 use crate::secret::SecretRef;
 use crate::tls::Fingerprint;
+use crate::world_name::WorldName;
 
 mod builtin;
 mod check;
@@ -634,12 +634,12 @@ impl Reconnect {
     }
 }
 
-/// One rule: its id, its table, and the layer that added it.
+/// One rule: its name, its table, and the layer that added it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Entry {
-    /// The id, unique among the rules of a world.
-    pub id: String,
-    /// The table of the rule, without its id.
+    /// The name, unique among the rules of a world.
+    pub name: String,
+    /// The table of the rule, without its name.
     pub table: toml::Table,
     /// The layer that added the entry.
     pub origin: LayerOrigin,
@@ -648,8 +648,8 @@ pub struct Entry {
 /// One Lua script of a world.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Script {
-    /// The id, unique among the scripts of a world.
-    pub id: String,
+    /// The name, unique among the scripts of a world.
+    pub name: String,
     /// The origin of the layer that holds the script: its file, a built-in type or a plugin.
     pub origin: LayerOrigin,
     /// The bytes of the script. A script that is not UTF-8 text fails at its load.
@@ -680,8 +680,8 @@ pub struct Changes {
 /// One world after the merge of its configuration layers.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ResolvedWorld {
-    /// The id of the world.
-    pub id: WorldId,
+    /// The name of the world.
+    pub name: WorldName,
     /// The host of the game. The resolver never gives an empty host, but
     /// [`ResolvedWorld::new`] does.
     pub host: String,
@@ -727,7 +727,7 @@ pub struct ResolvedWorld {
     /// The scripts, in their run order: the character, a plugin, the game, the global layer,
     /// and then each type from the type of the game to the last type. Inside a layer, they are
     /// in the byte order of their file names. A script that replaces an inherited script runs
-    /// in the place of the layer that first held its id.
+    /// in the place of the layer that first held its name.
     pub scripts: Vec<Script>,
     /// The names of the type chain, from the type of the game to the last type.
     pub types: Vec<String>,
@@ -737,7 +737,7 @@ pub struct ResolvedWorld {
 
 impl ResolvedWorld {
     /// The login name as a name of a player, or none for a world with no login. The names of
-    /// players leave it out, as they leave out the character part of the id.
+    /// players leave it out, as they leave out the character part of the world name.
     #[must_use]
     pub fn login_name(&self) -> Option<mu_config::PlayerName> {
         self.login
@@ -749,10 +749,10 @@ impl ResolvedWorld {
     /// A world with the values of [`WorldDefaults`], no host, no login, no keepalive and no
     /// source.
     #[must_use]
-    pub fn new(id: WorldId) -> Self {
+    pub fn new(world: WorldName) -> Self {
         let defaults = WorldDefaults::default();
         Self {
-            id,
+            name: world,
             host: String::new(),
             port: 0,
             tls: TlsSettings {
@@ -791,13 +791,13 @@ impl ResolvedWorld {
     }
 
     /// What differs from `old` to this world, sorted by what a reload does with it. It counts
-    /// no difference of the id, the scripts, the type chain or the source of a value, and none of
+    /// no difference of the name, the scripts, the type chain or the source of a value, and none of
     /// the layer of a rule.
     #[must_use]
     pub fn changes_from(&self, old: &Self) -> Changes {
         // Each field is named, so a new one cannot be left out.
         let Self {
-            id: _,
+            name: _,
             host,
             port,
             tls,
@@ -845,7 +845,7 @@ impl ResolvedWorld {
         }
     }
 
-    /// Whether the scripts of `other` are the same and see the same world: the ids and the
+    /// Whether the scripts of `other` are the same and see the same world: the names and the
     /// texts in the run order, the type chain and the login name. The file of a script does
     /// not count. Two worlds with no script are the same.
     #[must_use]
@@ -854,7 +854,7 @@ impl ResolvedWorld {
             world
                 .scripts
                 .iter()
-                .map(|script| (script.id.as_str(), script.text.as_slice()))
+                .map(|script| (script.name.as_str(), script.text.as_slice()))
         }
         let login = |world: &Self| world.login.as_ref().map(|login| login.name().to_owned());
         if self.scripts.is_empty() && other.scripts.is_empty() {
@@ -865,16 +865,16 @@ impl ResolvedWorld {
 
     /// A world that logs in with the default template and its character part as the name.
     #[must_use]
-    pub fn with_default_login(id: WorldId, secret: SecretRef) -> Self {
-        // The default template and the id rule pass the checks of `Login::new`.
+    pub fn with_default_login(world: WorldName, secret: SecretRef) -> Self {
+        // The default template and the rule of a world name pass the checks of `Login::new`.
         let login = Login {
             template: WorldDefaults::default().login_template.to_owned(),
-            name: id.character().to_owned(),
+            name: world.character().to_owned(),
             secret,
         };
         Self {
             login: Some(login),
-            ..Self::new(id)
+            ..Self::new(world)
         }
     }
 }

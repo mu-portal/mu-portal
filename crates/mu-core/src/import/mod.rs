@@ -12,9 +12,9 @@ use crate::rules::compile_folded;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Side {
     /// When a pattern of this side is given, a world is taken only when one of them matches its
-    /// id, and no exclude pattern does.
+    /// name, and no exclude pattern does.
     Include,
-    /// A world is not taken when a pattern of this side matches its id.
+    /// A world is not taken when a pattern of this side matches its name.
     Exclude,
 }
 
@@ -39,8 +39,8 @@ pub struct FilterError {
     pub error: String,
 }
 
-/// The patterns that choose the worlds of an import by their id. A pattern matches anywhere in
-/// the id, with no regard to case.
+/// The patterns that choose the worlds of an import by their name. A pattern matches anywhere in
+/// the name, with no regard to case.
 #[derive(Debug, Default)]
 pub struct Filter {
     patterns: Vec<(Side, String, Regex)>,
@@ -84,12 +84,12 @@ impl Filter {
         Ok(Self { patterns })
     }
 
-    /// Keeps each item whose id the filter takes, in order.
-    pub fn retain<T>(&self, items: &mut Vec<T>, id: impl Fn(&T) -> String) -> Filtered {
+    /// Keeps each item whose name the filter takes, in order.
+    pub fn retain<T>(&self, items: &mut Vec<T>, name: impl Fn(&T) -> String) -> Filtered {
         let mut matched = vec![false; self.patterns.len()];
         let mut failed: Vec<Option<String>> = vec![None; self.patterns.len()];
         let before = items.len();
-        items.retain(|item| self.takes(&id(item), &mut matched, &mut failed));
+        items.retain(|item| self.takes(&name(item), &mut matched, &mut failed));
         let unmatched = self
             .patterns
             .iter()
@@ -110,16 +110,16 @@ impl Filter {
         }
     }
 
-    /// Whether the filter takes `id`. It marks each pattern that matches, and each pattern whose
+    /// Whether the filter takes `name`. It marks each pattern that matches, and each pattern whose
     /// match fails.
-    fn takes(&self, id: &str, matched: &mut [bool], failed: &mut [Option<String>]) -> bool {
+    fn takes(&self, name: &str, matched: &mut [bool], failed: &mut [Option<String>]) -> bool {
         let mut included = !self
             .patterns
             .iter()
             .any(|(side, ..)| *side == Side::Include);
         let mut excluded = false;
         for (index, (side, _, regex)) in self.patterns.iter().enumerate() {
-            let hit = match regex.is_match(id) {
+            let hit = match regex.is_match(name) {
                 Ok(hit) => {
                     matched[index] |= hit;
                     hit

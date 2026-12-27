@@ -13,14 +13,14 @@ pub fn layout_file(plan: &proto::Plan) -> LayoutFile {
         outputs: plan
             .outputs
             .iter()
-            .map(|(id, table)| {
+            .map(|(name, table)| {
                 let file = TableFile {
                     show: (!table.show.is_empty()).then(|| table.show.clone()),
                     omit: table.omit.clone(),
                     worlds: (!table.worlds.is_empty()).then(|| table.worlds.clone()),
                     group: group_text(table.group.as_known()),
                 };
-                (id.clone(), file)
+                (name.clone(), file)
             })
             .collect(),
     }
@@ -35,7 +35,7 @@ pub fn plan_message(file: LayoutFile) -> proto::Plan {
         outputs: file
             .outputs
             .into_iter()
-            .map(|(id, table)| {
+            .map(|(name, table)| {
                 let table = proto::OutputTable {
                     show: table.show.unwrap_or_default(),
                     omit: table.omit,
@@ -43,7 +43,7 @@ pub fn plan_message(file: LayoutFile) -> proto::Plan {
                     group: output_group(table.group.as_deref()).into(),
                     ..Default::default()
                 };
-                (id, table)
+                (name, table)
             })
             .collect(),
         ..Default::default()

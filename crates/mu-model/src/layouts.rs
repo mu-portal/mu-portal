@@ -3,8 +3,8 @@
 //! next configuration.
 
 use mu_config::layout::{
-    Block, BlockId, BlockKind, Change, Layout, LineRef, REWRITTEN, Step, TableChange, group_value,
-    leftover_notice, list_text,
+    Block, BlockKind, BlockName, Change, Layout, LineRef, REWRITTEN, Step, TableChange,
+    group_value, leftover_notice, list_text,
 };
 use mu_config::stream::Patterns;
 use mu_config::{Choice, LayoutName, SaveTarget, WorldKey, save_target, worlds_value};
@@ -17,7 +17,7 @@ use crate::state::layout_writes::{Start, Write};
 use crate::state::renames::{Rename, net};
 use crate::state::session::World;
 
-/// The change that the words after the id of `/output-set <id>` give.
+/// The change that the words after `<block>` of `/output-set <block> <field> <value>` give.
 fn table_change(field: &str, value: &str) -> Result<TableChange, String> {
     let list = || Patterns::read(value).map_err(|(word, reason)| format!("{word}: {reason}"));
     match (field, value) {
@@ -86,7 +86,7 @@ impl State {
         } else {
             self.layouts.show_saved(&name, &layout);
         }
-        let world = self.session.focused().map(World::id);
+        let world = self.session.focused().map(World::name);
         self.layouts.show_as(world, name, layout.clone());
         self.layouts.save_in_edit(layout);
         self.send_write();
@@ -134,7 +134,7 @@ impl State {
 
     /// Starts an edit of the layout on the screen, unless one runs.
     pub(crate) fn begin_edit(&mut self, kind: EditKind) -> Option<EditId> {
-        let world = self.session.focused().map(World::id);
+        let world = self.session.focused().map(World::name);
         self.layouts.begin_edit(world, kind)
     }
 
@@ -146,7 +146,7 @@ impl State {
         };
         let name = self.layouts.name_of(self.focused()).to_owned();
         self.screen_renamed(&name, &step, |state| {
-            let world = state.session.focused().map(World::id);
+            let world = state.session.focused().map(World::name);
             state.layouts.show_edit(world, id, layout);
         });
     }
@@ -163,7 +163,7 @@ impl State {
             self.drop_edit();
             return;
         }
-        let world = self.session.focused().map(World::id);
+        let world = self.session.focused().map(World::name);
         if self.layouts.close_edit(world) {
             self.save_shown();
         }
@@ -209,7 +209,7 @@ impl State {
                 // The notice goes to an output of the new layout, so it shows after the change.
                 let name = self.layouts.name_of(self.focused()).to_owned();
                 self.screen_renamed(&name, &renames, |state| {
-                    let world = state.session.focused().map(World::id);
+                    let world = state.session.focused().map(World::name);
                     state.layouts.show(world, changed.layout);
                 });
                 if changed.rewritten {
@@ -236,28 +236,28 @@ impl State {
         }
     }
 
-    /// The change of `/block-hide <id>`.
-    pub(crate) fn pane_hide(&mut self, id: &str) {
-        match BlockId::new(id) {
-            Ok(id) => self.change_layout(Change::Hide(id)),
+    /// The change of `/block-hide <block>`.
+    pub(crate) fn pane_hide(&mut self, name: &str) {
+        match BlockName::new(name) {
+            Ok(block) => self.change_layout(Change::Hide(block)),
             Err(reason) => {
-                self.notice(Level::Warning, &format!("{id}: {reason}"));
+                self.notice(Level::Warning, &format!("{name}: {reason}"));
             }
         }
     }
 
-    /// The change of `/block-size <id> <size>`. The size `fill` removes the size.
+    /// The change of `/block-size <block> <size>`. The size `fill` removes the size.
     pub(crate) fn pane_size(&mut self, text: &str) {
-        let Some((id, size)) = text.split_once(' ') else {
+        let Some((name, size)) = text.split_once(' ') else {
             self.notice(
                 Level::Warning,
                 "/block-size needs the name of a block and a size",
             );
             return;
         };
-        let change = BlockId::new(id)
+        let change = BlockName::new(name)
             .map_err(str::to_owned)
-            .and_then(|id| Change::sized(id, size).map_err(|error| error.to_string()));
+            .and_then(|block| Change::sized(block, size).map_err(|error| error.to_string()));
         match change {
             Ok(change) => self.change_layout(change),
             Err(reason) => {
@@ -266,18 +266,18 @@ impl State {
         }
     }
 
-    /// The change of `/block-rename <id> <name>`.
+    /// The change of `/block-rename <block> <name>`.
     pub(crate) fn block_rename(&mut self, text: &str) {
-        let Some((id, name)) = text.trim().split_once(' ') else {
+        let Some((old, name)) = text.trim().split_once(' ') else {
             self.notice(
                 Level::Warning,
                 "/block-rename needs the name of a block and a new name",
             );
             return;
         };
-        let ids = BlockId::new(id).and_then(|id| Ok((id, BlockId::new(name.trim())?)));
-        match ids {
-            Ok((id, name)) => self.change_layout(Change::Rename(id, name)),
+        let names = BlockName::new(old).and_then(|block| Ok((block, BlockName::new(name.trim())?)));
+        match names {
+            Ok((block, name)) => self.change_layout(Change::Rename(block, name)),
             Err(reason) => {
                 self.notice(Level::Warning, &format!("{text}: {reason}"));
             }
@@ -292,16 +292,16 @@ impl State {
             self.hint(Level::Warning, "the layout has no stack");
             return;
         };
-        let first = stack[0].id.clone();
+        let first = stack[0].name.clone();
         let front = self
             .layouts
             .front_of(stack)
-            .map_or(&first, |block| &block.id);
+            .map_or(&first, |block| &block.name);
         let place = stack
             .iter()
-            .position(|block| &block.id == front)
+            .position(|block| &block.name == front)
             .unwrap_or(0);
-        let next = stack[(place + 1) % stack.len()].id.clone();
+        let next = stack[(place + 1) % stack.len()].name.clone();
         self.layouts.bring_to_front(first, next);
     }
 
@@ -319,15 +319,15 @@ impl State {
         }
     }
 
-    /// `/output-set <id>`, which prints the table, or `/output-set <id> <field> <value>`, which
-    /// changes one field of it.
+    /// `/output-set <block>`, which prints the table, or `/output-set <block> <field> <value>`,
+    /// which changes one field of it.
     pub(crate) fn output(&mut self, text: &str) {
         let mut words = text.trim().splitn(3, char::is_whitespace);
-        let id = words.next().unwrap_or_default();
+        let name = words.next().unwrap_or_default();
         let field = words.next();
         let value = words.next().unwrap_or_default().trim();
-        let id = match BlockId::new(id) {
-            Ok(id) => id,
+        let block = match BlockName::new(name) {
+            Ok(block) => block,
             Err(reason) => {
                 self.notice(Level::Warning, &format!("{text}: {reason}"));
                 return;
@@ -335,20 +335,20 @@ impl State {
         };
         let Some(field) = field else {
             let layout = self.layout();
-            if !layout.holds(BlockKind::Output, &id) && !layout.outputs().contains_key(&id) {
+            if !layout.holds(BlockKind::Output, &block) && !layout.outputs().contains_key(&block) {
                 self.notice(
                     Level::Warning,
-                    &format!("{id}: no output of the layout has this name"),
+                    &format!("{block}: no output of the layout has this name"),
                 );
                 return;
             }
-            for line in layout.table(&id).text(&id) {
+            for line in layout.table(&block).text(&block) {
                 self.reply(&line);
             }
             return;
         };
         match table_change(field, value) {
-            Ok(change) => self.change_layout(Change::Output(id, change)),
+            Ok(change) => self.change_layout(Change::Output(block, change)),
             Err(reason) => {
                 self.notice(Level::Warning, &format!("{text}: {reason}"));
             }

@@ -27,16 +27,16 @@ fn position(rig: &Rig, world: &str, stream: &str) -> Option<u64> {
     rig.port.presence().positions.get(&key).copied()
 }
 
-/// The pane of the output `id` of `world`, if the core made it.
-fn find_pane(rig: &Rig, world: &str, id: &str) -> Option<PaneId> {
-    let key = PaneKey::new(Owner::of(Some(world)), block(id));
+/// The pane of the output `name` of `world`, if the core made it.
+fn find_pane(rig: &Rig, world: &str, name: &str) -> Option<PaneId> {
+    let key = PaneKey::new(Owner::of(Some(world)), block(name));
     rig.snapshot().pane(&key)
 }
 
-/// The pane of the tab `name` of the output `id` on the screen.
-fn tab(rig: &Rig, id: &str, name: &str) -> PaneId {
+/// The pane of the tab `name` of the output `block_name` on the screen.
+fn tab(rig: &Rig, block_name: &str, name: &str) -> PaneId {
     let snapshot = rig.snapshot();
-    let pane = snapshot.pane_of(&block(id)).expect("the pane");
+    let pane = snapshot.pane_of(&block(block_name)).expect("the pane");
     let panes = snapshot.panes.iter();
     let tabs = panes.filter(|each| each.id == pane).flat_map(|p| &p.tabs);
     tabs.into_iter()

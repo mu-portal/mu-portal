@@ -3,7 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 
-use crate::id::{PART_RULE, WorldId, is_part};
+use crate::world_name::{PART_RULE, WorldName, is_part};
 
 use super::ResolvedWorld;
 use super::builtin::BUILT_IN_TYPES;
@@ -123,8 +123,12 @@ fn file_of(key: &LayerKey) -> String {
         LayerKey::Global => GLOBAL_FILE.to_owned(),
         LayerKey::Type(name) | LayerKey::Plugin(name) => format!("types/{name}.toml"),
         LayerKey::Game(game) => format!("games/{game}.toml"),
-        LayerKey::Character(id) => {
-            format!("{CHARACTERS_DIR}/{}/{}.toml", id.game(), id.character())
+        LayerKey::Character(world) => {
+            format!(
+                "{CHARACTERS_DIR}/{}/{}.toml",
+                world.game(),
+                world.character()
+            )
         }
     }
 }
@@ -171,7 +175,7 @@ const CHARACTERS_DIR: &str = "characters";
 /// The file of the server at the top of the directory. It holds no layer.
 pub const SERVER_FILE: &str = "server.toml";
 
-/// The name of the game whose file is at `path`, also a name outside the id rule.
+/// The name of the game whose file is at `path`, also a name outside the rule of a world name.
 fn game_of(path: &str) -> Option<&str> {
     path.strip_prefix("games/")?.strip_suffix(".toml")
 }
@@ -193,10 +197,10 @@ fn key_of(path: &str) -> Result<LayerKey, ConfigError> {
         [directory, file] if *directory == "games" => Ok(LayerKey::Game(stem(file)?)),
         [directory, game, file] if *directory == CHARACTERS_DIR => {
             let character = stem(file)?;
-            let id: WorldId = format!("{game}/{character}")
+            let world: WorldName = format!("{game}/{character}")
                 .parse()
                 .map_err(|_| ConfigError::new(path, format!("the game {PART_RULE}")))?;
-            Ok(LayerKey::Character(id))
+            Ok(LayerKey::Character(world))
         }
         _ => Err(ConfigError::new(
             path,
@@ -206,8 +210,8 @@ fn key_of(path: &str) -> Result<LayerKey, ConfigError> {
     }
 }
 
-/// The most characters of the id of a script.
-const SCRIPT_ID_MAX: usize = 64;
+/// The most characters of the name of a script.
+const SCRIPT_NAME_MAX: usize = 64;
 
 /// A script file that the configuration cannot take.
 struct BadScript {
@@ -216,7 +220,7 @@ struct BadScript {
     error: ConfigError,
 }
 
-/// The layer and the id of the Lua file at `path`.
+/// The layer and the name of the Lua file at `path`.
 fn script_key_of(path: &str) -> Result<(LayerKey, String), BadScript> {
     let parts: Vec<&str> = path.split('/').collect();
     let no_layer = || BadScript {
@@ -233,27 +237,27 @@ fn script_key_of(path: &str) -> Result<(LayerKey, String), BadScript> {
         [_, "types", name, file] => (LayerKey::Type((*name).to_owned()), *file),
         [_, "games", game, file] => (LayerKey::Game((*game).to_owned()), *file),
         [_, "characters", game, character, file] => {
-            let id = format!("{game}/{character}")
+            let world = format!("{game}/{character}")
                 .parse()
                 .map_err(|_| no_layer())?;
-            (LayerKey::Character(id), *file)
+            (LayerKey::Character(world), *file)
         }
         _ => return Err(no_layer()),
     };
-    let is_id = |stem: &str| {
-        (1..=SCRIPT_ID_MAX).contains(&stem.len())
+    let is_name = |stem: &str| {
+        (1..=SCRIPT_NAME_MAX).contains(&stem.len())
             && stem
                 .bytes()
                 .all(|byte| matches!(byte, b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_'))
     };
     match file.strip_suffix(".lua") {
-        Some(stem) if is_id(stem) => Ok((key, stem.to_owned())),
+        Some(stem) if is_name(stem) => Ok((key, stem.to_owned())),
         _ => Err(BadScript {
             layer: Some(key),
             error: ConfigError::new(
                 path,
                 format!(
-                    "the name of a script is 1 to {SCRIPT_ID_MAX} characters from a to z, \
+                    "the name of a script is 1 to {SCRIPT_NAME_MAX} characters from a to z, \
                      0 to 9, - and _, and then .lua"
                 ),
             ),
@@ -263,7 +267,7 @@ fn script_key_of(path: &str) -> Result<(LayerKey, String), BadScript> {
 
 /// The layer and the script of the Lua file at `path`.
 fn script_of(path: &str, entry: &SnapEntry) -> Result<(LayerKey, ScriptFile), BadScript> {
-    let (key, id) = script_key_of(path)?;
+    let (key, name) = script_key_of(path)?;
     let text = match entry {
         SnapEntry::File(bytes) => bytes.clone(),
         other => {
@@ -275,7 +279,7 @@ fn script_of(path: &str, entry: &SnapEntry) -> Result<(LayerKey, ScriptFile), Ba
         }
     };
     let script = ScriptFile {
-        id,
+        name,
         path: path.to_owned(),
         text,
     };
@@ -303,10 +307,10 @@ pub struct WorldLoad<'a> {
 
 impl<'a> WorldLoad<'a> {
     /// Loads the worlds of `snapshot`. It reports each entry that cannot be read, each stray file
-    /// and each name outside the id rule, and parses each world file once. It resolves the shared
-    /// files without a character, drops each one that fails, and resolves the next one. Then it
-    /// resolves each character on its own with the good shared files. A character of a bad game
-    /// gives no error of its own. A bad `global.toml` gives no world.
+    /// and each name outside the rule of a world name, and parses each world file once. It resolves
+    /// the shared files without a character, drops each one that fails, and resolves the next one.
+    /// Then it resolves each character on its own with the good shared files. A character of a bad
+    /// game gives no error of its own. A bad `global.toml` gives no world.
     #[must_use]
     pub fn of(snapshot: &'a DirSnapshot) -> Self {
         let mut errors: BTreeMap<String, ConfigError> = BTreeMap::new();
@@ -387,8 +391,8 @@ impl<'a> WorldLoad<'a> {
         }
         let mut worlds = Vec::new();
         for character in characters {
-            if let LayerKey::Character(id) = &character.key
-                && bad_games.contains(id.game())
+            if let LayerKey::Character(world) = &character.key
+                && bad_games.contains(world.game())
             {
                 continue;
             }
@@ -403,7 +407,7 @@ impl<'a> WorldLoad<'a> {
         if bad_global {
             worlds.clear();
         }
-        worlds.sort_by(|a, b| a.id.cmp(&b.id));
+        worlds.sort_by(|a, b| a.name.cmp(&b.name));
         Self {
             snapshot,
             worlds,
@@ -412,7 +416,7 @@ impl<'a> WorldLoad<'a> {
         }
     }
 
-    /// The good worlds, in the order of their ids.
+    /// The good worlds, in the order of their names.
     #[must_use]
     pub fn worlds(&self) -> &[ResolvedWorld] {
         &self.worlds
@@ -424,20 +428,20 @@ impl<'a> WorldLoad<'a> {
         &self.errors
     }
 
-    /// Whether a world with the id `id` stays as it is, because [`WorldLoad::worlds`] does not
+    /// Whether a world with the name `name` stays as it is, because [`WorldLoad::worlds`] does not
     /// hold it and the directory does not show that it is gone: `global.toml` is bad, its
     /// character file is there, or a directory above that file cannot be read.
     #[must_use]
-    pub fn keeps(&self, id: &WorldId) -> bool {
+    pub fn keeps(&self, name: &WorldName) -> bool {
         if self
             .worlds
-            .binary_search_by(|world| world.id.cmp(id))
+            .binary_search_by(|world| world.name.cmp(name))
             .is_ok()
         {
             return false;
         }
-        let game = format!("{CHARACTERS_DIR}/{}", id.game());
-        let file = format!("{game}/{}.toml", id.character());
+        let game = format!("{CHARACTERS_DIR}/{}", name.game());
+        let file = format!("{game}/{}.toml", name.character());
         self.bad_global
             || self.snapshot.get(&file).is_some()
             || [CHARACTERS_DIR, &game]

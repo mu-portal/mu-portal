@@ -1,29 +1,29 @@
 //! The rename of a block: its line, its anchors, its table and what the output shows.
 
 use mu_config::layout::{
-    Area, BLOCKS, BlockId, BlockKind, Change, Changed, Layout, LayoutFile, Leftover, Side, Step,
-    TableFile, leftover_notice, new_block_id, solve,
+    Area, BLOCKS, BlockKind, BlockName, Change, Changed, Layout, LayoutFile, Leftover, Side, Step,
+    TableFile, leftover_notice, new_block_name, solve,
 };
 use proptest::prelude::*;
-use support::id_of;
+use support::name_of;
 
 mod support;
 
 type Table<'a> = (&'a str, &'a [&'a str], &'a [&'a str], &'a [&'a str]);
 
-/// The layout of the lines `place` with the tables `(id, show, omit, worlds)`.
+/// The layout of the lines `place` with the tables `(name, show, omit, worlds)`.
 fn layout(place: &[&str], tables: &[Table<'_>]) -> Layout {
     let texts = |list: &[&str]| -> Vec<String> { list.iter().map(ToString::to_string).collect() };
     let outputs = tables
         .iter()
-        .map(|(id, show, omit, worlds)| {
+        .map(|(name, show, omit, worlds)| {
             let table = TableFile {
                 show: (!show.is_empty()).then(|| texts(show)),
                 omit: texts(omit),
                 worlds: (!worlds.is_empty()).then(|| texts(worlds)),
                 group: None,
             };
-            ((*id).to_owned(), table)
+            ((*name).to_owned(), table)
         })
         .collect();
     let file = LayoutFile {
@@ -36,19 +36,19 @@ fn layout(place: &[&str], tables: &[Table<'_>]) -> Layout {
 
 fn rename(layout: &Layout, old: &str, new: &str) -> Changed {
     layout
-        .apply(Change::Rename(id_of(old), id_of(new)))
+        .apply(Change::Rename(name_of(old), name_of(new)))
         .expect("the rename is good")
 }
 
 fn refused(layout: &Layout, old: &str, new: &str) -> String {
     layout
-        .apply(Change::Rename(id_of(old), id_of(new)))
+        .apply(Change::Rename(name_of(old), name_of(new)))
         .expect_err("the rename is refused")
         .to_string()
 }
 
-fn show(layout: &Layout, id: &str) -> Option<Vec<String>> {
-    layout.table(&id_of(id)).file().show
+fn show(layout: &Layout, name: &str) -> Option<Vec<String>> {
+    layout.table(&name_of(name)).file().show
 }
 
 const TWO: &[&str] = &[
@@ -76,9 +76,9 @@ fn the_anchors_follow() {
 fn the_table_goes_with_the_name() {
     let plan = layout(TWO, &[("main-2", &[], &["pages"], &[])]);
     let renamed = rename(&plan, "main-2", "channels").layout;
-    let table = renamed.table(&id_of("channels")).file();
+    let table = renamed.table(&name_of("channels")).file();
     assert_eq!(table.omit, ["pages"]);
-    assert!(!renamed.outputs().contains_key(&id_of("main-2")));
+    assert!(!renamed.outputs().contains_key(&name_of("main-2")));
 }
 
 #[test]
@@ -173,7 +173,7 @@ fn a_block_with_a_table() {
         show(&changed.layout, "channels"),
         Some(vec!["pages".to_owned()])
     );
-    let notice = leftover_notice(&id_of("channels"), Leftover::Replaced);
+    let notice = leftover_notice(&name_of("channels"), Leftover::Replaced);
     assert!(notice.contains("channels"), "{notice}");
 }
 
@@ -215,7 +215,7 @@ fn a_taken_name() {
 
 #[test]
 fn a_word_of_the_sentences() {
-    let reason = BlockId::new("with").expect_err("no id");
+    let reason = BlockName::new("with").expect_err("no name");
     assert!(reason.contains("word"), "{reason}");
 }
 
@@ -251,9 +251,9 @@ fn the_same_name_that_the_player_chose() {
 }
 
 #[test]
-fn the_new_id_of_a_block_counts_from_2() {
-    assert_eq!(new_block_id(BlockKind::Output, 1), "main");
-    assert_eq!(new_block_id(BlockKind::Output, 2), "main-2");
+fn the_new_name_of_a_block_counts_from_2() {
+    assert_eq!(new_block_name(BlockKind::Output, 1), "main");
+    assert_eq!(new_block_name(BlockKind::Output, 2), "main-2");
 }
 
 proptest! {
@@ -267,40 +267,40 @@ proptest! {
         renamed in any::<prop::sample::Index>(),
     ) {
         let mut lines = vec!["output".to_owned(), "editor below main".to_owned()];
-        let mut ids = vec!["main".to_owned(), "editor".to_owned()];
+        let mut names = vec!["main".to_owned(), "editor".to_owned()];
         let output = BLOCKS
             .iter()
             .find(|row| row.kind == BlockKind::Output)
             .expect("a row");
         for (number, (anchor, side)) in further.iter().enumerate().take(output.max - 1) {
-            let id = format!("o{number}");
-            let line = format!("output as {id} {} {}", side.words(), anchor.get(&ids));
+            let name = format!("o{number}");
+            let line = format!("output as {name} {} {}", side.words(), anchor.get(&names));
             lines.push(Step::parse(&line).expect("a step").to_string());
-            ids.push(id);
+            names.push(name);
         }
         let plan = Layout::parse(&lines);
         prop_assume!(plan.is_ok());
         let plan = plan.expect("checked above");
-        let old = renamed.get(&ids).clone();
-        let new = id_of("renamed");
+        let old = renamed.get(&names).clone();
+        let new = name_of("renamed");
         let after = rename(&plan, &old, new.as_str()).layout;
 
         let area = Area { x: 0, y: 0, width: 200, height: 60 };
-        let rows = |_: &BlockId, _: u16| 3;
+        let rows = |_: &BlockName, _: u16| 3;
         let panes = |layout: &Layout, from: &str| -> Vec<(Area, Vec<String>)> {
             solve(layout, area, &rows)
                 .panes
                 .iter()
                 .map(|pane| {
-                    let ids = pane
+                    let names = pane
                         .blocks
                         .iter()
                         .map(|block| {
-                            let id = block.id.as_str();
-                            if id == from { new.to_string() } else { id.to_owned() }
+                            let name = block.name.as_str();
+                            if name == from { new.to_string() } else { name.to_owned() }
                         })
                         .collect();
-                    (pane.area, ids)
+                    (pane.area, names)
                 })
                 .collect()
         };

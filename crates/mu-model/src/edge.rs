@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 
-use mu_config::layout::{BlockId, Layout};
+use mu_config::layout::{BlockName, Layout};
 use mu_config::theme::Color;
 use mu_config::{KeyContext, Label, Segment, TimeDividers};
 
@@ -23,14 +23,14 @@ macro_rules! counts_up {
     };
 }
 
-/// The owner of a line of no world in a shared pane. No world id is this word, because a world
-/// id holds a `/`.
+/// The owner of a line of no world in a shared pane. No world name is this word, because a world
+/// name holds a `/`.
 pub const CLIENT_OWNER: &str = "client";
 
 /// Who a pane or a line belongs to.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum Owner {
-    /// One world, by its id.
+    /// One world, by its name.
     World(String),
     /// No world.
     Client,
@@ -39,14 +39,14 @@ pub enum Owner {
     Worlds(Vec<String>),
 }
 
-/// The name of an output pane or an editor: its owner and the id of its block, and for the pane of
-/// a tab, the key of the tab.
+/// The key of an output pane or an editor: its owner and the name of its block, and for the pane
+/// of a tab, the key of the tab.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct PaneKey {
     /// The owner.
     pub owner: Owner,
-    /// The id of the block.
-    pub id: BlockId,
+    /// The name of the block.
+    pub block: BlockName,
     /// The key of the tab, or none for the pane of the output, which is the tab `all`.
     pub tab: Option<TabKey>,
 }
@@ -226,7 +226,7 @@ pub struct Reconnect {
 pub struct Line {
     /// The number of the line in its pane.
     pub number: u64,
-    /// The owner of the line, in the shared pane of an output with `worlds`: the id of its world,
+    /// The owner of the line, in the shared pane of an output with `worlds`: the name of its world,
     /// or `client` for a line of no world. None in each other pane.
     pub owner: Option<String>,
     /// What the line is.
@@ -270,7 +270,7 @@ pub struct Snapshot {
     /// typed texts that wait for the end of a paced send, and the texts of a paced send that did
     /// not go yet.
     pub unsent: u32,
-    /// The id of the current world.
+    /// The name of the current world.
     pub focus: Option<String>,
     /// The layout on the screen: the layout of the current world.
     pub layout: LayoutInfo,
@@ -278,7 +278,7 @@ pub struct Snapshot {
     pub layout_id: LayoutId,
     /// The block of the pane of the current world, or of no world, in the layout on the screen.
     /// A client finds that pane with [`Snapshot::world_pane`].
-    pub world_block: BlockId,
+    pub world_block: BlockName,
     /// The edit of the layout that runs.
     pub edit: Option<EditInfo>,
     /// Each output pane, also a pane that no layout shows now.
@@ -436,9 +436,9 @@ pub enum Toward {
 /// showed, and never from a new one. In Rust, [`Snapshot::seen`] gives it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Seen {
-    /// The id of the current world.
+    /// The name of the current world.
     pub focus: Option<String>,
-    /// The ids of the worlds, in their order.
+    /// The names of the worlds, in their order.
     pub worlds: Vec<String>,
     /// The id of the warning or the error.
     pub alert: Option<AlertId>,
@@ -452,7 +452,7 @@ pub struct Seen {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ShownTab {
     /// The output block of the pane.
-    pub block: BlockId,
+    pub block: BlockName,
     /// The tab in front.
     pub tab: TabId,
 }
@@ -461,17 +461,17 @@ pub struct ShownTab {
 /// [`Snapshot::worlds`] does not hold it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ReturnedFor {
-    /// The id of the world.
+    /// The name of the world.
     pub world: String,
     /// The editors of the layout of the world, in the order of the plan.
-    pub editors: Vec<BlockId>,
+    pub editors: Vec<BlockName>,
 }
 
 /// One world.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct WorldInfo {
-    /// The id, such as `alpha/aria`.
-    pub id: String,
+    /// The name, such as `alpha/aria`.
+    pub name: String,
     /// Whether the world has news since its last visit that the person saw on no client, or a text
     /// that came back. The current world never has it.
     pub unseen: bool,
@@ -492,7 +492,7 @@ pub struct WorldInfo {
     /// The text that the game reads as a line break inside one command, if the world has one.
     pub line_break: Option<String>,
     /// The editors of the layout of the world, in the order of the plan.
-    pub editors: Vec<BlockId>,
+    pub editors: Vec<BlockName>,
 }
 
 /// The paced send of a world: several texts that go to the server one after the other, with a
@@ -526,9 +526,9 @@ pub enum WorldStatus {
 pub struct PaneSwap {
     /// The number of the swap, one more than the one before it.
     pub number: u64,
-    /// The key with the old id.
+    /// The key with the old name.
     pub from: PaneKey,
-    /// The key with the new id.
+    /// The key with the new name.
     pub to: PaneKey,
 }
 
@@ -553,9 +553,9 @@ pub struct LayoutInfo {
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Front {
     /// The first block of the stack, which names it.
-    pub stack: BlockId,
+    pub stack: BlockName,
     /// The block that shows.
-    pub shown: BlockId,
+    pub shown: BlockName,
 }
 
 /// An output pane.
@@ -563,7 +563,7 @@ pub struct Front {
 pub struct PaneInfo {
     /// The id of the pane.
     pub id: PaneId,
-    /// The owner of the pane and the id of its block.
+    /// The owner of the pane and the name of its block.
     pub key: PaneKey,
     /// The numbers of its lines.
     pub bounds: Bounds,
@@ -785,11 +785,11 @@ pub struct EntryCall {
 /// The kind of value that an argument takes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ArgKind {
-    /// The id of a world, such as `alpha/aria`.
+    /// The name of a world, such as `alpha/aria`.
     World,
     /// Free text, such as a placement sentence.
     Text,
-    /// The id of a block of the layout on the screen.
+    /// The name of a block of the layout on the screen.
     Block,
     /// The name of a layout.
     Layout,
@@ -846,13 +846,13 @@ pub enum Command {
     ListWorlds,
     /// Put the block of this sentence on the screen.
     Place(String),
-    /// Take the block with this id off the screen.
+    /// Take the block with this name off the screen.
     PaneHide(String),
-    /// Set the size of a block: its id, then the size.
+    /// Set the size of a block: its name, then the size.
     PaneSize(String),
-    /// Rename a block: its id, then the new name.
+    /// Rename a block: its name, then the new name.
     BlockRename(String),
-    /// Print or change the table of an output: its id, then a field and a value.
+    /// Print or change the table of an output: its name, then a field and a value.
     Output(String),
     /// Print or set the quiet streams.
     Quiet(Option<String>),
@@ -893,7 +893,7 @@ pub enum Command {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TabFront {
     /// The block in front of the pane.
-    pub block: BlockId,
+    pub block: BlockName,
     /// The tab.
     pub tab: TabId,
 }

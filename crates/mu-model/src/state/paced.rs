@@ -268,7 +268,7 @@ impl PacedSends {
         })
     }
 
-    /// Ends each paced send, in the order of the ids of the worlds.
+    /// Ends each paced send, in the order of the names of the worlds.
     pub(crate) fn end_each(&mut self) -> Vec<Ended> {
         let worlds: Vec<String> = self.worlds.keys().cloned().collect();
         worlds.iter().filter_map(|world| self.end(world)).collect()

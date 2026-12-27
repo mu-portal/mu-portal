@@ -451,11 +451,11 @@ async fn streams_around_a_drop(rules: &str) -> (Vec<String>, Vec<String>) {
     (owned(streams_of(&who)), owned(streams_of(&hi)))
 }
 
-/// The rule `id`, which captures from the line of `WHO` to the stream `id`.
-fn capture_rule(id: &str) -> String {
+/// The rule `name`, which captures from the line of `WHO` to the stream `name`.
+fn capture_rule(name: &str) -> String {
     rule(
-        id,
-        &format!("pattern = '^You say, \"WHO'\nuntil = '^End'\nstream = \"{id}\""),
+        name,
+        &format!("pattern = '^You say, \"WHO'\nuntil = '^End'\nstream = \"{name}\""),
     )
 }
 
@@ -932,7 +932,7 @@ async fn a_test_recomputes_the_chain() {
 
 // Each world of the file has a world key
 
-/// The key and the id of each world in the journal file at `path`, in the order of the ids.
+/// The key and the name of each world in the journal file at `path`, in the order of the names.
 fn world_keys(path: &Path) -> Vec<(Vec<u8>, String)> {
     let conn = Connection::open(path).unwrap();
     let mut statement = conn

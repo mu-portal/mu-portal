@@ -75,8 +75,8 @@ fn asked(rig: &Rig) -> Vec<Asked> {
         .collect()
 }
 
-fn hide(rig: &Rig, id: &str) {
-    rig.run(Command::PaneHide(id.to_owned()));
+fn hide(rig: &Rig, name: &str) {
+    rig.run(Command::PaneHide(name.to_owned()));
 }
 
 fn place(rig: &Rig, sentence: &str) {

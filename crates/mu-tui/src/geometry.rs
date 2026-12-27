@@ -2,7 +2,7 @@
 //! of its title row and the anchor of a modal next to the editor. No function keeps an answer or
 //! draws.
 
-use mu_config::layout::{Area, Block, BlockId, BlockKind, Border, Dir, Placed, Solved, solve};
+use mu_config::layout::{Area, Block, BlockKind, BlockName, Border, Dir, Placed, Solved, solve};
 use mu_model::TabId;
 use ratatui::layout::Rect;
 use unicode_width::UnicodeWidthStr;
@@ -14,8 +14,8 @@ use crate::model::Model;
 /// `height` rows.
 #[must_use]
 pub fn solved(model: &Model, width: u16, height: u16) -> Solved {
-    let rows_of = |id: &BlockId, columns: u16| {
-        model.editor(id).map_or(1, |state| {
+    let rows_of = |block: &BlockName, columns: u16| {
+        model.editor(block).map_or(1, |state| {
             u16::try_from(state.rows(columns)).unwrap_or(u16::MAX)
         })
     };
@@ -94,12 +94,12 @@ pub(crate) fn default_place<'a>(model: &Model, solved: &'a Solved) -> Option<&'a
 
 /// The pane that has the scroll keys: the pane whose stack holds the block that `scroll-next`
 /// chose, or [`default_place`] if no output pane on the screen holds it. Another layout can give the
-/// id to an editor.
+/// name to an editor.
 pub(crate) fn scroll_place<'a>(model: &Model, solved: &'a Solved) -> Option<&'a Placed> {
     model
         .scroll_block
         .as_ref()
-        .and_then(|id| solved.pane_of(id))
+        .and_then(|block| solved.pane_of(block))
         .filter(|pane| holds_output(pane))
         .or_else(|| default_place(model, solved))
 }
@@ -114,19 +114,19 @@ pub(crate) struct TitleCell<'a> {
     /// The mark of the block in arrange mode, which shows before the name with [`TITLE_GAP`]
     /// between them.
     pub(crate) mark: Option<String>,
-    /// The name: the id of the block, in square brackets for the block that shows.
+    /// The name of the block, in square brackets for the block that shows.
     pub(crate) name: String,
     /// The columns of the mark and of the name on the screen.
     pub(crate) columns: std::ops::Range<u16>,
 }
 
 /// Each block of the title row of `pane`, with its text and its columns on the screen. The
-/// block `shown` has its id in square brackets. `mark` gives the mark of a block, which arrange
+/// block `shown` has its name in square brackets. `mark` gives the mark of a block, which arrange
 /// mode shows for each block of a stack.
 pub(crate) fn title_cells_of<'a>(
     pane: &'a Placed,
-    shown: Option<&BlockId>,
-    mark: &dyn Fn(&BlockId) -> Option<String>,
+    shown: Option<&BlockName>,
+    mark: &dyn Fn(&BlockName) -> Option<String>,
 ) -> Vec<TitleCell<'a>> {
     let width = |text: &str| u16::try_from(text.width()).unwrap_or(u16::MAX);
     let gap = width(TITLE_GAP);
@@ -134,12 +134,12 @@ pub(crate) fn title_cells_of<'a>(
     pane.blocks
         .iter()
         .map(|block| {
-            let name = if Some(&block.id) == shown {
-                format!("[{}]", block.id)
+            let name = if Some(&block.name) == shown {
+                format!("[{}]", block.name)
             } else {
-                block.id.to_string()
+                block.name.to_string()
             };
-            let mark = mark(&block.id);
+            let mark = mark(&block.name);
             let lead = mark
                 .as_deref()
                 .map_or(0, |mark| width(mark).saturating_add(gap));
@@ -159,19 +159,19 @@ pub(crate) fn title_cells_of<'a>(
 /// Each block of the title row of `pane`, as [`title_cells_of`] gives it for `model`. In
 /// arrange mode, each block of a stack has its mark.
 pub(crate) fn title_cells<'a>(model: &Model, pane: &'a Placed) -> Vec<TitleCell<'a>> {
-    let shown = front(model, pane).map(|block| &block.id);
+    let shown = front(model, pane).map(|block| &block.name);
     if model.arranges() && pane.blocks.len() > 1 {
         let order = crate::arrange::shown(model.layout());
         let keymap = model.keys.keymap(mu_config::KeyContext::Arrange);
-        title_cells_of(pane, shown, &|id| {
-            crate::arrange::mark_of(&order, id, keymap)
+        title_cells_of(pane, shown, &|name| {
+            crate::arrange::mark_of(&order, name, keymap)
         })
     } else {
         title_cells_of(pane, shown, &|_| None)
     }
 }
 
-/// The text between the ids of the blocks and the names of the tabs in a title row.
+/// The text between the names of the blocks and the names of the tabs in a title row.
 pub(crate) const TAB_DIVIDER: &str = " | ";
 
 /// A tab of a title row: its id, none for the tab `all` of a pane with no line yet, its text,
@@ -183,14 +183,14 @@ pub(crate) struct TabCell {
     pub(crate) columns: std::ops::Range<u16>,
 }
 
-/// Each tab of the block in front of `pane`, after the ids of the blocks and [`TAB_DIVIDER`]. The
+/// Each tab of the block in front of `pane`, after the names of the blocks and [`TAB_DIVIDER`]. The
 /// tab in front has its name in square brackets. A block with a group and no line yet shows only
 /// the tab `all`. A block with no group has none.
 pub(crate) fn tab_cells(model: &Model, pane: &Placed) -> Vec<TabCell> {
     let Some(block) = front(model, pane) else {
         return Vec::new();
     };
-    if model.layout().table(&block.id).group.is_none() {
+    if model.layout().table(&block.name).group.is_none() {
         return Vec::new();
     }
     // A name can hold a character of more than one byte, so a cell takes the columns that the
@@ -200,7 +200,7 @@ pub(crate) fn tab_cells(model: &Model, pane: &Placed) -> Vec<TabCell> {
         .last()
         .map_or(pane.area.x, |cell| cell.columns.end);
     let mut start = blocks_end.saturating_add(width(TAB_DIVIDER));
-    let tabs: Vec<(Option<TabId>, &str, bool)> = match model.tabs_of_block(&block.id) {
+    let tabs: Vec<(Option<TabId>, &str, bool)> = match model.tabs_of_block(&block.name) {
         [] => vec![(None, "all", true)],
         tabs => tabs
             .iter()
@@ -227,12 +227,12 @@ pub(crate) fn tab_cells(model: &Model, pane: &Placed) -> Vec<TabCell> {
         .collect()
 }
 
-/// The area of the pane whose first block is `id` in `solved`.
-pub(crate) fn model_input(solved: &Solved, id: &BlockId) -> Option<Area> {
+/// The area of the pane whose first block is `name` in `solved`.
+pub(crate) fn model_input(solved: &Solved, name: &BlockName) -> Option<Area> {
     solved
         .panes
         .iter()
-        .find(|pane| pane.blocks.first().is_some_and(|block| block.id == *id))
+        .find(|pane| pane.blocks.first().is_some_and(|block| block.name == *name))
         .map(|pane| pane.area)
 }
 
@@ -275,5 +275,5 @@ pub(crate) fn anchor_in(editor: Option<Area>, solved: &Solved, screen: Rect) -> 
 pub(crate) fn menu_anchor(model: &Model) -> Anchor {
     let screen = model.screen_rect();
     let solved = solved(model, screen.width, screen.height);
-    anchor_in(model_input(&solved, &model.input_id()), &solved, screen)
+    anchor_in(model_input(&solved, &model.input_block()), &solved, screen)
 }

@@ -128,7 +128,7 @@ fn a_client_without_pictures_gets_the_text_alone() {
 fn an_image_line_in_two_panes() {
     let rig = two_pages();
     rig.pictures_in(ARIA, "look", &["pages"], &[A]);
-    let lines = ["west", "east"].map(|id| kinds(&rig, rig.pane(id)));
+    let lines = ["west", "east"].map(|name| kinds(&rig, rig.pane(name)));
     let want = vec![game("look"), image(1, A)];
     assert_eq!(lines, [want.clone(), want]);
 }

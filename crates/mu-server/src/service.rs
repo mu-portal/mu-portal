@@ -12,7 +12,7 @@ use futures::StreamExt as _;
 use mu_config::matching::Query;
 use mu_core::{
     Found, ImagesMode, Journal, LineKinds, NameFinder, NameSettings, Portal, PortalError,
-    SearchRequest, SearchStart, Seq, StreamError, Subscription, WorldId,
+    SearchRequest, SearchStart, Seq, StreamError, Subscription, WorldName,
 };
 use mu_identity::endpoint::Sockets;
 use mu_proto as proto;
@@ -41,7 +41,7 @@ use crate::store::{
 };
 use mu_config::WorldPatterns;
 use mu_config::layout::{
-    BlockId, Change, Group, Layout, LayoutFile, Leftover, LineRef, Step, TableChange, TableFile,
+    BlockName, Change, Group, Layout, LayoutFile, Leftover, LineRef, Step, TableChange, TableFile,
     describe,
 };
 use mu_config::stream::Patterns;
@@ -171,25 +171,25 @@ impl PortalApi {
 
     /// The world `text` as the engine has it from the directory, and its login.
     async fn login_of(&self, text: &str) -> Result<(ResolvedWorld, Login), ConnectError> {
-        let id = named_world(text)?;
+        let name = named_world(text)?;
         let world = self
             .store
-            .applied_world(&id)
+            .applied_world(&name)
             .await
             .ok_or_else(|| ConnectError::not_found(format!("unknown world {text:?}")))?;
         let login = world.login.clone().ok_or_else(|| {
-            ConnectError::failed_precondition(format!("{id}: the world has no login"))
+            ConnectError::failed_precondition(format!("{name}: the world has no login"))
         })?;
         Ok((world, login))
     }
 
     /// The worlds that are not disconnected.
-    fn up(&self) -> std::collections::BTreeSet<WorldId> {
+    fn up(&self) -> std::collections::BTreeSet<WorldName> {
         let worlds: Vec<_> = self
             .portal
             .worlds()
             .into_iter()
-            .map(|(id, status)| (id, status.state))
+            .map(|(world, status)| (world, status.state))
             .collect();
         up_worlds(&worlds)
     }
@@ -257,7 +257,7 @@ pub fn event_stream(
     journal: Arc<dyn Journal>,
     instance_id: &str,
     stopping: watch::Receiver<bool>,
-    names: impl Fn(&WorldId) -> Option<Arc<NameSettings>> + Send + 'static,
+    names: impl Fn(&WorldName) -> Option<Arc<NameSettings>> + Send + 'static,
     image_urls: impl Fn(&mu_core::Event) -> Vec<String> + Send + 'static,
 ) -> ServiceStream<proto::SubscribeResponse> {
     let mut finder = NameFinder::default();
@@ -411,13 +411,13 @@ fn layout_step(step: LayoutStep) -> proto::LayoutStep {
     }
 }
 
-/// The two ids of a rename of a request.
-fn rename_of(rename: &proto::Rename) -> Result<(BlockId, BlockId), ConnectError> {
-    let id = |text: &str| {
-        BlockId::new(text)
+/// The two names of a rename of a request.
+fn rename_of(rename: &proto::Rename) -> Result<(BlockName, BlockName), ConnectError> {
+    let block_name = |text: &str| {
+        BlockName::new(text)
             .map_err(|error| ConnectError::invalid_argument(format!("{}: {error}", shown(text))))
     };
-    Ok((id(&rename.from)?, id(&rename.to)?))
+    Ok((block_name(&rename.from)?, block_name(&rename.to)?))
 }
 
 /// The text of `version` in a message: an empty text for no file.
@@ -445,7 +445,7 @@ fn plan(file: LayoutFile) -> proto::Plan {
         outputs: file
             .outputs
             .into_iter()
-            .map(|(id, table)| {
+            .map(|(name, table)| {
                 let table = proto::OutputTable {
                     show: table.show.unwrap_or_default(),
                     omit: table.omit,
@@ -453,7 +453,7 @@ fn plan(file: LayoutFile) -> proto::Plan {
                     group: output_group(table.group.as_deref()).into(),
                     ..Default::default()
                 };
-                (id, table)
+                (name, table)
             })
             .collect(),
         ..Default::default()
@@ -469,14 +469,14 @@ fn layout_file(plan: proto::Plan) -> LayoutFile {
         outputs: plan
             .outputs
             .into_iter()
-            .map(|(id, table)| {
+            .map(|(name, table)| {
                 let table = TableFile {
                     show: (!table.show.is_empty()).then_some(table.show),
                     omit: table.omit,
                     worlds: (!table.worlds.is_empty()).then_some(table.worlds),
                     group: group_text(table.group.as_known()),
                 };
-                (id, table)
+                (name, table)
             })
             .collect(),
     }
@@ -595,7 +595,7 @@ pub fn reloaded(reloaded: &Reloaded) -> proto::ReloadConfigResponse {
     }
 }
 
-fn world_change(world: &WorldId, change: WorldChange) -> proto::WorldChange {
+fn world_change(world: &WorldName, change: WorldChange) -> proto::WorldChange {
     let kind = match change {
         WorldChange::Added => proto::WorldChangeKind::WORLD_CHANGE_KIND_ADDED,
         WorldChange::Changed(_) => proto::WorldChangeKind::WORLD_CHANGE_KIND_CHANGED,
@@ -775,12 +775,12 @@ fn secret_name(name: &str) -> Result<(), ConnectError> {
         .map_err(|error| ConnectError::invalid_argument(format!("{}: {error}", shown(name))))
 }
 
-/// The id that a reference names before the add stores its password. The store gives the
-/// reference that the character file gets.
-fn pending(id: &WorldId) -> SecretRef {
+/// The reference of `world` before the add stores its password. The store gives the reference
+/// that the character file gets.
+fn pending(world: &WorldName) -> SecretRef {
     SecretRef::Keychain {
         service: secrets::WORLD_SERVICE.to_owned(),
-        account: id.to_string(),
+        account: world.to_string(),
     }
 }
 
@@ -789,12 +789,12 @@ fn pending(id: &WorldId) -> SecretRef {
 ///
 /// # Errors
 ///
-/// An `invalid_argument` error for a bad id, a port out of range, an empty `extends`, a login
+/// An `invalid_argument` error for a bad name, a port out of range, an empty `extends`, a login
 /// with an empty name or no secret, a login name with a line break, a secret that is no secret
 /// reference, or a password that the server does not store.
 pub fn add_request(request: proto::AddWorldRequest) -> Result<AddWorld, ConnectError> {
     let refused = |text: String| ConnectError::invalid_argument(text);
-    let id: WorldId = request
+    let world: WorldName = request
         .world
         .parse()
         .map_err(|error| refused(format!("{}: {error}", shown(&request.world))))?;
@@ -816,7 +816,7 @@ pub fn add_request(request: proto::AddWorldRequest) -> Result<AddWorld, ConnectE
                 }
                 Some(LoginPassword::Given(password)) if !login.name.is_empty() => {
                     check_new_password(&password).map_err(|error| refused(error.to_string()))?;
-                    (pending(&id), Some(Secret::new(password)))
+                    (pending(&world), Some(Secret::new(password)))
                 }
                 _ => {
                     return Err(refused(
@@ -830,7 +830,7 @@ pub fn add_request(request: proto::AddWorldRequest) -> Result<AddWorld, ConnectE
                     Some(template) => new.with_template(template),
                     None => Ok(new),
                 })
-                .map_err(|error| refused(format!("{}: {error}", character_path(&id))))?;
+                .map_err(|error| refused(format!("{}: {error}", character_path(&world))))?;
             (Some(login), password)
         }
     };
@@ -853,11 +853,18 @@ pub fn add_request(request: proto::AddWorldRequest) -> Result<AddWorld, ConnectE
         .into_option()
         .map(|line| (line.command, line.seconds));
     let settings = CharacterSettings::new(request.autoconnect, anti_idle)
-        .map_err(|error| refused(format!("{}: {error}", character_path(&id))))?;
-    let add = AddWorld::new(id, request.host, port, request.tls, request.extends, login)
-        .map_err(|error| refused(error.to_string()))?
-        .with_game(pin, charset)
-        .with_settings(settings);
+        .map_err(|error| refused(format!("{}: {error}", character_path(&world))))?;
+    let add = AddWorld::new(
+        world,
+        request.host,
+        port,
+        request.tls,
+        request.extends,
+        login,
+    )
+    .map_err(|error| refused(error.to_string()))?
+    .with_game(pin, charset)
+    .with_settings(settings);
     Ok(match password {
         Some(password) => add.with_password(password),
         None => add,
@@ -902,14 +909,14 @@ fn change_of(change: Option<EditChange>) -> Result<Change, ConnectError> {
     let named =
         |text: &str, error: &dyn std::fmt::Display| refused(&format!("{}: {error}", shown(text)));
     let line_of = |line: &str| Step::parse(line).map_err(|error| named(line, &error));
-    let id = |text: &str| BlockId::new(text).map_err(|error| named(text, &error));
+    let block_name = |text: &str| BlockName::new(text).map_err(|error| named(text, &error));
     let line_ref = |text: &str| LineRef::parse(text).map_err(|error| named(text, &error));
     match change {
         None => Err(ConnectError::invalid_argument("the request has no change")),
         Some(EditChange::Place(line)) => Change::place(&line).map_err(|error| named(&line, &error)),
-        Some(EditChange::Hide(block)) => Ok(Change::Hide(id(&block)?)),
+        Some(EditChange::Hide(block)) => Ok(Change::Hide(block_name(&block)?)),
         Some(EditChange::Size(size)) => {
-            Change::sized(id(&size.id)?, &size.size).map_err(|error| refused(&error))
+            Change::sized(block_name(&size.name)?, &size.size).map_err(|error| refused(&error))
         }
         Some(EditChange::Insert(insert)) => Ok(Change::Insert(
             usize::try_from(insert.number).unwrap_or(usize::MAX),
@@ -939,7 +946,7 @@ fn change_of(change: Option<EditChange>) -> Result<Change, ConnectError> {
                     .map(|change| group_change(&change))
                     .transpose()?,
             };
-            Ok(Change::Output(id(&output.id)?, change))
+            Ok(Change::Output(block_name(&output.name)?, change))
         }
         Some(EditChange::QuietStreams(list)) => Ok(Change::Quiet(patterns("quiet", &list)?)),
         Some(EditChange::Rename(rename)) => {
@@ -948,23 +955,24 @@ fn change_of(change: Option<EditChange>) -> Result<Change, ConnectError> {
     }
 }
 
-/// Records the world `text` in the current span. A text that is no world id, such as the name of a
-/// game, records nothing.
+/// Records the world `text` in the current span. A text that is no world name, such as the name of
+/// a game, records nothing.
 fn mark_world(text: &str) {
-    if let Ok(world) = text.parse::<WorldId>() {
+    if let Ok(world) = text.parse::<WorldName>() {
         Span::current().record("mu.world", tracing::field::display(&world));
     }
 }
 
 /// The world of a request, recorded in the current span.
-fn named_world(text: &str) -> Result<WorldId, ConnectError> {
+fn named_world(text: &str) -> Result<WorldName, ConnectError> {
     let world = world(text)?;
     Span::current().record("mu.world", tracing::field::display(&world));
     Ok(world)
 }
 
-/// The world of a request. A text that is not an id names no world, so it is `not_found` too.
-fn world(text: &str) -> Result<WorldId, ConnectError> {
+/// The world of a request. A text that is not a world name gives no world, so it is `not_found`
+/// too.
+fn world(text: &str) -> Result<WorldName, ConnectError> {
     text.parse()
         .map_err(|_| ConnectError::not_found(format!("unknown world {text:?}")))
 }
@@ -1084,7 +1092,7 @@ fn search_of(
 
 /// The page of `search` on `journal`. A search for the IC lines drops each line that an exclude
 /// pattern of its world matches, with the patterns that `portal` holds at this call. It writes
-/// each error of a pattern to the log, with the id of the world and with no text of a line.
+/// each error of a pattern to the log, with the name of the world and with no text of a line.
 fn search_page(
     portal: &Portal,
     journal: &dyn Journal,
@@ -1184,17 +1192,17 @@ impl proto::ViewService for PortalApi {
             .portal
             .worlds()
             .into_iter()
-            .map(|(id, status)| {
-                let names = self.portal.names(&id);
+            .map(|(world, status)| {
+                let names = self.portal.names(&world);
                 convert::world(
-                    &id,
+                    &world,
                     status,
-                    self.portal.line_break(&id).as_ref(),
+                    self.portal.line_break(&world).as_ref(),
                     names.as_deref().map_or(&[], |names| names.names.commands()),
                     names
                         .as_deref()
                         .map_or("", |names| names.names.reply().as_str()),
-                    &self.portal.quote(&id).unwrap_or_default(),
+                    &self.portal.quote(&world).unwrap_or_default(),
                 )
             })
             .collect();
@@ -1423,8 +1431,8 @@ impl proto::ViewService for PortalApi {
             let blocks = describe(&layout, width, height)
                 .into_iter()
                 .map(|block| proto::DescribedBlock {
-                    id: block.id.to_string(),
-                    name: block.name.to_owned(),
+                    name: block.name.to_string(),
+                    kind: block.kind.to_owned(),
                     line: u32::try_from(block.line).unwrap_or(u32::MAX),
                     x: u32::from(block.area.x),
                     y: u32::from(block.area.y),
@@ -1677,7 +1685,7 @@ impl proto::WorldService for PortalApi {
             if is_from_device {
                 request = request.from_device();
             }
-            let world = request.id().clone();
+            let world = request.name().clone();
             let recipe = Arc::clone(&self.recipe);
             let done = self
                 .store
@@ -1703,7 +1711,7 @@ impl proto::WorldService for PortalApi {
         request: ServiceRequest<'_, proto::RemoveWorldRequest>,
     ) -> ServiceResult<proto::RemoveWorldResponse> {
         traced(&ctx, async {
-            let world: WorldId = request.world.parse().map_err(|error| {
+            let world: WorldName = request.world.parse().map_err(|error| {
                 ConnectError::invalid_argument(format!("{}: {error}", shown(request.world)))
             })?;
             Span::current().record("mu.world", tracing::field::display(&world));
@@ -1731,14 +1739,14 @@ impl proto::WorldService for PortalApi {
         request: ServiceRequest<'_, proto::RenameWorldRequest>,
     ) -> ServiceResult<proto::RenameWorldResponse> {
         traced(&ctx, async {
-            let id = |text: &str| {
-                text.parse::<WorldId>().map_err(|error| {
+            let world_name = |text: &str| {
+                text.parse::<WorldName>().map_err(|error| {
                     ConnectError::invalid_argument(format!("{}: {error}", shown(text)))
                 })
             };
-            let old = id(request.world)?;
+            let old = world_name(request.world)?;
             Span::current().record("mu.world", tracing::field::display(&old));
-            let new = id(request.new_world)?;
+            let new = world_name(request.new_world)?;
             if self.portal.is_held() {
                 return Err(convert::status(&PortalError::WaitsForRestore));
             }
@@ -1784,7 +1792,7 @@ impl proto::SecretService for PortalApi {
                 Some(text) => {
                     let (world, login) = self.login_of(text).await?;
                     let reference = login.secret();
-                    match self.secrets.owns(reference, &world.id).await {
+                    match self.secrets.owns(reference, &world.name).await {
                         Ok(true) => (Some(store_name_of(reference).to_owned()), None),
                         Ok(false) => (
                             None,
@@ -1817,7 +1825,7 @@ impl proto::SecretService for PortalApi {
             let request = request.to_owned_message();
             let (world, login) = self.login_of(&request.world).await?;
             let item = ItemInfo {
-                world: world.id.clone(),
+                world: world.name.clone(),
                 kind: world.types.first().cloned().unwrap_or_default(),
                 login: login.name().to_owned(),
                 host: world.host.clone(),
@@ -2273,7 +2281,7 @@ mod tests {
 
         fn read_world(
             &self,
-            _: &WorldId,
+            _: &WorldName,
             _: Seq,
             _: usize,
         ) -> Result<Vec<mu_core::Event>, mu_core::JournalError> {
@@ -2287,7 +2295,11 @@ mod tests {
             Err(disk_full())
         }
 
-        fn rename_world(&self, old: &WorldId, new: &WorldId) -> Result<(), mu_core::JournalError> {
+        fn rename_world(
+            &self,
+            old: &WorldName,
+            new: &WorldName,
+        ) -> Result<(), mu_core::JournalError> {
             self.0.rename_world(old, new)
         }
 

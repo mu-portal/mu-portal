@@ -66,7 +66,7 @@ impl Hook for PlayerHook {
 
 fn send(world: &str, text: &str) -> Command {
     Command::Send {
-        world: id(world),
+        world: world_name(world),
         text: text.to_owned(),
     }
 }
@@ -74,7 +74,7 @@ fn send(world: &str, text: &str) -> Command {
 fn emit(text: &str) -> Envelope {
     Envelope {
         command: Command::Emit {
-            world: id("alpha/aria"),
+            world: world_name("alpha/aria"),
             text: text.to_owned(),
         },
         origin: Origin::Script,
@@ -114,7 +114,11 @@ async fn hook_replaces_player_line() {
     };
     let (aria, game) = world("alpha/aria", PW);
     let portal = started(vec![aria.with_hook(Arc::new(hook))]).await;
-    let seq = portal.send(&id("alpha/aria"), "hi").await.unwrap().unwrap();
+    let seq = portal
+        .send(&world_name("alpha/aria"), "hi")
+        .await
+        .unwrap()
+        .unwrap();
     assert_eq!(game.wait_for_lines(2).await[1], "say hi");
     let event = wait_event(&portal, |event| event.seq == seq).await;
     assert_eq!(
@@ -132,7 +136,7 @@ async fn hook_gags_player_line() {
     let (aria, game) = world("alpha/aria", PW);
     let portal = started(vec![aria.with_hook(Arc::new(hook))]).await;
     assert_eq!(
-        portal.send(&id("alpha/aria"), "secret plan").await,
+        portal.send(&world_name("alpha/aria"), "secret plan").await,
         Ok(None)
     );
     idle(&portal).await;
@@ -228,7 +232,10 @@ async fn handler_loop_through_game_is_rate_limited() {
     let (aria, game) = again_loop();
     let portal = started(vec![aria]).await;
     let start = tokio::time::Instant::now();
-    portal.send(&id("alpha/aria"), "start").await.unwrap();
+    portal
+        .send(&world_name("alpha/aria"), "start")
+        .await
+        .unwrap();
     wait_event(&portal, |event| event.kind == EventKind::ScriptError).await;
     assert!(start.elapsed() < Duration::from_secs(1));
     idle(&portal).await;
@@ -240,7 +247,10 @@ async fn handler_loop_through_game_is_rate_limited() {
 async fn rate_limit_refills() {
     let (aria, game) = again_loop();
     let portal = started(vec![aria]).await;
-    portal.send(&id("alpha/aria"), "start").await.unwrap();
+    portal
+        .send(&world_name("alpha/aria"), "start")
+        .await
+        .unwrap();
     wait_event(&portal, |event| event.kind == EventKind::ScriptError).await;
     let mut right_after = emit("dropped");
     right_after.command = send("alpha/aria", "again");
@@ -248,7 +258,10 @@ async fn rate_limit_refills() {
     assert_eq!(count_lines(&game.lines(), "again"), RATE);
 
     tokio::time::advance(Duration::from_millis(50)).await;
-    portal.send(&id("alpha/aria"), "start").await.unwrap();
+    portal
+        .send(&world_name("alpha/aria"), "start")
+        .await
+        .unwrap();
     // The login, `start`, the burst, the second `start` and one `again` from the new budget.
     game.wait_for_lines(RATE + 4).await;
     idle(&portal).await;
@@ -306,14 +319,17 @@ async fn handler_connect_has_source_system() {
     });
     let (aria, _) = world("alpha/aria", PW);
     let portal = started(vec![aria.with_handler(reconnect)]).await;
-    portal.send(&id("alpha/aria"), "@drop").await.unwrap();
+    portal
+        .send(&world_name("alpha/aria"), "@drop")
+        .await
+        .unwrap();
     let gone = wait_event(&portal, |event| event.kind == EventKind::Disconnected).await;
     let back = wait_event(&portal, |event| {
         event.seq > gone.seq && event.kind == EventKind::Connected
     })
     .await;
     assert_eq!(back.source, Source::System);
-    wait_state(&portal, &id("alpha/aria"), WorldState::Connected).await;
+    wait_state(&portal, &world_name("alpha/aria"), WorldState::Connected).await;
 }
 
 async fn line_break_from_hook(text: &str) {
@@ -326,7 +342,7 @@ async fn line_break_from_hook(text: &str) {
     };
     let (aria, game) = world("alpha/aria", PW);
     let portal = started(vec![aria.with_hook(Arc::new(hook))]).await;
-    assert_eq!(portal.send(&id("alpha/aria"), "hi").await, Ok(None));
+    assert_eq!(portal.send(&world_name("alpha/aria"), "hi").await, Ok(None));
     idle(&portal).await;
     assert_eq!(game.lines().len(), 1, "only the login reached the game");
     assert_eq!(of_kind(&portal, EventKind::ScriptError).len(), 1);
@@ -355,7 +371,10 @@ async fn hook_sees_the_joined_line() {
     let (aria, _) = world_joining("alpha/aria", PW, "%r");
     let hook = Recorder(Arc::clone(&lines));
     let portal = started(vec![aria.with_hook(Arc::new(hook))]).await;
-    portal.send(&id("alpha/aria"), "one\ntwo").await.unwrap();
+    portal
+        .send(&world_name("alpha/aria"), "one\ntwo")
+        .await
+        .unwrap();
     assert_eq!(*lines.lock().unwrap(), ["one%rtwo"]);
 }
 
@@ -386,9 +405,9 @@ async fn world_uses_its_framer() {
     let login = format!("CONNECT ARIA {}", PW.to_uppercase());
     assert_eq!(game.wait_for_lines(1).await[0], login);
     // A new connection gets a new framer from the same factory.
-    portal.disconnect(&id("alpha/aria")).await.unwrap();
-    wait_state(&portal, &id("alpha/aria"), WorldState::Disconnected).await;
-    portal.connect(&id("alpha/aria")).await.unwrap();
+    portal.disconnect(&world_name("alpha/aria")).await.unwrap();
+    wait_state(&portal, &world_name("alpha/aria"), WorldState::Disconnected).await;
+    portal.connect(&world_name("alpha/aria")).await.unwrap();
     assert_eq!(game.wait_for_lines(2).await, [login.clone(), login]);
     assert_eq!(made.load(Ordering::Relaxed), 2);
 }
@@ -424,7 +443,10 @@ async fn server_handler_sees_every_world() {
     let seen = seen.lock().unwrap().clone();
     assert_eq!(seqs(&seen), seqs(&events(&portal)));
     for world in ["alpha/aria", "beta/bryn"] {
-        assert!(seen.iter().any(|event| event.world == id(world)), "{world}");
+        assert!(
+            seen.iter().any(|event| event.world == world_name(world)),
+            "{world}"
+        );
     }
 }
 
@@ -480,7 +502,10 @@ async fn handler_cannot_connect_after_stop() {
     assert_eq!(connects, 1, "the handler brought the world back up");
     assert_eq!(
         portal.worlds(),
-        [(id("alpha/aria"), WorldStatus::of(WorldState::Disconnected))]
+        [(
+            world_name("alpha/aria"),
+            WorldStatus::of(WorldState::Disconnected)
+        )]
     );
 }
 
@@ -497,7 +522,10 @@ async fn stray_mark_is_ignored() {
     .await;
     assert_eq!(
         portal.worlds(),
-        [(id("alpha/aria"), WorldStatus::of(WorldState::Connected))]
+        [(
+            world_name("alpha/aria"),
+            WorldStatus::of(WorldState::Connected)
+        )]
     );
 }
 
@@ -553,7 +581,10 @@ async fn reply_of_the_framer_reaches_the_game() {
     assert!(events(&portal).iter().all(|event| event.text != "ask"));
     assert_eq!(
         portal.worlds(),
-        [(id("alpha/aria"), WorldStatus::of(WorldState::Connected))]
+        [(
+            world_name("alpha/aria"),
+            WorldStatus::of(WorldState::Connected)
+        )]
     );
 }
 
@@ -581,7 +612,10 @@ async fn failed_reply_write_ends_the_connection() {
     );
     assert_eq!(
         portal.worlds(),
-        [(id("alpha/aria"), WorldStatus::of(WorldState::Disconnected))]
+        [(
+            world_name("alpha/aria"),
+            WorldStatus::of(WorldState::Disconnected)
+        )]
     );
 }
 
@@ -635,7 +669,7 @@ async fn a_wider_cut_in_the_session() {
     let (aria, _game) = world_with_rules("alpha/aria", PW, rules);
     let portal = started(vec![aria]).await;
     let text = format!("{}b", "a".repeat(9000));
-    portal.send(&id("alpha/aria"), &text).await.unwrap();
+    portal.send(&world_name("alpha/aria"), &text).await.unwrap();
     let event = game_line(&portal, &format!("You say, \"{text}\"")).await;
     assert_eq!(event.streams, streams(&["x"]));
 }
@@ -649,7 +683,7 @@ async fn a_hook_sets_the_streams() {
         action: set_streams(&["pages"]),
     };
     let portal = started(vec![aria.with_hook(Arc::new(hook))]).await;
-    portal.send(&id("alpha/aria"), "hi").await.unwrap();
+    portal.send(&world_name("alpha/aria"), "hi").await.unwrap();
     let event = game_line(&portal, "You say, \"hi\"").await;
     assert_eq!(event.streams, streams(&["pages"]));
 }
@@ -663,8 +697,14 @@ async fn refuses_the_stream_of_a_hook(names: &[&str], reserved: &str) {
         action: set_streams(names),
     };
     let portal = started(vec![aria.with_hook(Arc::new(hook))]).await;
-    portal.send(&id("alpha/aria"), "hi one").await.unwrap();
-    portal.send(&id("alpha/aria"), "hi two").await.unwrap();
+    portal
+        .send(&world_name("alpha/aria"), "hi one")
+        .await
+        .unwrap();
+    portal
+        .send(&world_name("alpha/aria"), "hi two")
+        .await
+        .unwrap();
     let first = game_line(&portal, "You say, \"hi one\"").await;
     let second = game_line(&portal, "You say, \"hi two\"").await;
     assert_eq!(
@@ -699,7 +739,7 @@ async fn a_capture_cannot_name_an_internal_stream() {
     let (aria, _game) = world_with_rules("alpha/aria", PW, rule);
     let portal = started(vec![aria]).await;
     portal
-        .send(&id("alpha/aria"), "in __player_names")
+        .send(&world_name("alpha/aria"), "in __player_names")
         .await
         .unwrap();
     let event = game_line(&portal, "You say, \"in __player_names\"").await;
@@ -718,7 +758,7 @@ async fn a_rule_never_puts_the_password_in_a_stream() {
     let (aria, _game) = world_with_rules("alpha/aria", PW, rule);
     let portal = started(vec![aria]).await;
     portal
-        .send(&id("alpha/aria"), "pw s3cret-pw")
+        .send(&world_name("alpha/aria"), "pw s3cret-pw")
         .await
         .unwrap();
     let event = game_line(&portal, "You say, \"pw ****\"").await;
@@ -739,7 +779,7 @@ async fn a_hook_rewrites_and_sets_the_streams() {
         },
     };
     let portal = started(vec![aria.with_hook(Arc::new(hook))]).await;
-    portal.send(&id("alpha/aria"), "hi").await.unwrap();
+    portal.send(&world_name("alpha/aria"), "hi").await.unwrap();
     let event = game_line(&portal, "HI").await;
     assert_eq!(event.streams, streams(&["pages", "main"]));
 }
@@ -752,7 +792,11 @@ async fn a_player_hook_with_streams_keeps_main() {
         action: set_streams(&["pages"]),
     };
     let portal = started(vec![aria.with_hook(Arc::new(hook))]).await;
-    let seq = portal.send(&id("alpha/aria"), "hi").await.unwrap().unwrap();
+    let seq = portal
+        .send(&world_name("alpha/aria"), "hi")
+        .await
+        .unwrap()
+        .unwrap();
     let event = wait_event(&portal, |event| event.seq == seq).await;
     assert_eq!(
         (event.kind, event.streams),
@@ -769,7 +813,7 @@ async fn a_hook_during_a_capture_keeps_its_streams() {
     };
     let portal = started(vec![aria.with_hook(Arc::new(hook))]).await;
     for text in ["WHO", "mid", "after"] {
-        portal.send(&id("alpha/aria"), text).await.unwrap();
+        portal.send(&world_name("alpha/aria"), text).await.unwrap();
     }
     let after = game_line(&portal, "You say, \"after\"").await;
     let mid = game_line(&portal, "You say, \"mid\"").await;
@@ -784,7 +828,7 @@ async fn a_gagged_line_ends_a_capture() {
     let (aria, _game) = world_with_rules("alpha/aria", PW, WHO_RULE);
     let portal = started(vec![aria.with_hook(Arc::new(game_gag("End")))]).await;
     for text in ["WHO", "End", "after"] {
-        portal.send(&id("alpha/aria"), text).await.unwrap();
+        portal.send(&world_name("alpha/aria"), text).await.unwrap();
     }
     let after = game_line(&portal, "You say, \"after\"").await;
     let ended = events(&portal)
@@ -820,7 +864,7 @@ async fn a_hook_refuses_a_player_line() {
     };
     let (aria, game) = world("alpha/aria", PW);
     let portal = started(vec![aria.with_hook(Arc::new(hook))]).await;
-    let reply = portal.send(&id("alpha/aria"), "secret plan").await;
+    let reply = portal.send(&world_name("alpha/aria"), "secret plan").await;
     assert_eq!(reply, Ok(None));
     idle(&portal).await;
     assert_eq!(game.lines().len(), 1, "only the login reached the game");
@@ -848,16 +892,16 @@ async fn a_hook_refuses_a_line_from_the_game() {
     assert_eq!(input_kinds(&portal), []);
 }
 
-/// The host of the Lua scripts `scripts`, each an id and a text, with the notes of its load.
+/// The host of the Lua scripts `scripts`, each a name and a text, with the notes of its load.
 fn lua_host(scripts: &[(&str, &str)]) -> (Arc<dyn Hook>, Vec<Note>) {
-    let scripts = scripts.iter().map(|(id, text)| Script {
-        id: (*id).to_owned(),
-        origin: LayerOrigin::File(format!("scripts/global/{id}.lua")),
+    let scripts = scripts.iter().map(|(name, text)| Script {
+        name: (*name).to_owned(),
+        origin: LayerOrigin::File(format!("scripts/global/{name}.lua")),
         text: text.as_bytes().to_vec(),
     });
     let world = ResolvedWorld {
         scripts: scripts.collect(),
-        ..ResolvedWorld::new(id("alpha/aria"))
+        ..ResolvedWorld::new(world_name("alpha/aria"))
     };
     let (host, notes) = LuaHost::load(&world);
     (Arc::new(host), notes)
@@ -879,7 +923,7 @@ async fn lua_started(body: &str) -> (Portal, FakeGame) {
 
 /// Sends `text` to `alpha/aria`, and gives the reply after the world did all its work.
 async fn sent(portal: &Portal, text: &str) -> Result<Option<mu_core::Seq>, mu_core::PortalError> {
-    let reply = portal.send(&id("alpha/aria"), text).await;
+    let reply = portal.send(&world_name("alpha/aria"), text).await;
     idle(portal).await;
     reply
 }
@@ -980,13 +1024,13 @@ async fn a_script_does_not_see_a_keepalive_line() {
     let game = ScriptedGame::new(mu_fake_server::Script::new());
     let world = ResolvedWorld {
         keepalive: Some(Keepalive::new(60).unwrap()),
-        ..ResolvedWorld::new(id("alpha/aria"))
+        ..ResolvedWorld::new(world_name("alpha/aria"))
     };
     let (host, notes) = lua_host(&[("a", "mu.on_input(function() return mu.refuse('no') end)")]);
     assert_eq!(notes, []);
     let aria = WorldSetup::new(world, None, Arc::new(game.clone())).with_hook(host);
     let portal = portal(vec![aria], Vec::new());
-    portal.connect(&id("alpha/aria")).await.unwrap();
+    portal.connect(&world_name("alpha/aria")).await.unwrap();
     // The NOPs at 60 and 120 reach the game, and the input functions see neither.
     let two = game.wait_reads(|reads| read_bytes(reads).len() >= 4);
     tokio::time::timeout(Duration::from_secs(3_600), two)
@@ -1019,7 +1063,7 @@ async fn anti_idle_started(
         keepalive: None,
         anti_idle: AntiIdle::new(AntiIdleMode::Idle, Some("@@".to_owned()), 60).unwrap(),
         line_break: line_break.map(|text| LineBreak::new(text).unwrap()),
-        ..ResolvedWorld::with_default_login(id("alpha/aria"), "env:PW".parse().unwrap())
+        ..ResolvedWorld::with_default_login(world_name("alpha/aria"), "env:PW".parse().unwrap())
     };
     let (host, notes) = lua_host(scripts);
     assert_eq!(notes, []);
@@ -1166,12 +1210,12 @@ async fn a_connect_turns_the_script_on_again() {
     assert!(sent(&portal, "loop").await.unwrap().is_some());
     assert_eq!(over_the_limit(&portal), (1, 1));
 
-    portal.disconnect(&id("alpha/aria")).await.unwrap();
-    wait_state(&portal, &id("alpha/aria"), WorldState::Disconnected).await;
-    portal.connect(&id("alpha/aria")).await.unwrap();
+    portal.disconnect(&world_name("alpha/aria")).await.unwrap();
+    wait_state(&portal, &world_name("alpha/aria"), WorldState::Disconnected).await;
+    portal.connect(&world_name("alpha/aria")).await.unwrap();
     // The first login, the line `loop`, and the second login.
     game.wait_for_lines(3).await;
-    wait_state(&portal, &id("alpha/aria"), WorldState::Connected).await;
+    wait_state(&portal, &world_name("alpha/aria"), WorldState::Connected).await;
     assert_eq!(sent(&portal, "loop").await, Ok(None));
     assert_eq!(over_the_limit(&portal), (2, 2));
 }
@@ -1209,7 +1253,7 @@ fn quit_setup(greeting: &str, last: &str) -> WorldSetup {
         autoconnect: true,
         quit_pattern: Some(QuitPattern::new("(?i)^quit$").unwrap()),
         reconnect: Reconnect::Backoff(Backoff::new(1, 60, 30).unwrap()),
-        ..ResolvedWorld::new(id("alpha/aria"))
+        ..ResolvedWorld::new(world_name("alpha/aria"))
     };
     WorldSetup::new(world, None, Arc::new(game))
 }
@@ -1217,7 +1261,11 @@ fn quit_setup(greeting: &str, last: &str) -> WorldSetup {
 /// The state of `alpha/aria` after its first disconnect event.
 async fn state_after_drop(portal: &Portal) -> WorldState {
     wait_event(portal, |event| event.kind == EventKind::Disconnected).await;
-    portal.state(&id("alpha/aria")).unwrap().borrow().state
+    portal
+        .state(&world_name("alpha/aria"))
+        .unwrap()
+        .borrow()
+        .state
 }
 
 /// The state after the player types `typed` and the game closes the connection, with an input

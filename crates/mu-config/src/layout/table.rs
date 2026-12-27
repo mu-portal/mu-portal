@@ -5,17 +5,17 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-use super::{BlockId, BlockKind, LayoutError, Step};
+use super::{BlockKind, BlockName, LayoutError, Step};
 use crate::stream::{MAIN, NOTICES, Patterns, StreamName};
-use crate::world_id::WorldPatterns;
+use crate::world_name::WorldPatterns;
 
 /// The most tables of a layout.
 pub const TABLES_MAX: usize = 32;
 
-/// What the table `[outputs.<id>]` of a layout sets for the output `<id>`.
+/// What the table `[outputs.<block>]` of a layout sets for the output `<block>`.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct OutputTable {
-    /// The streams that the output shows, at least one. None gives the default of the id.
+    /// The streams that the output shows, at least one. None gives the default of the name.
     pub show: Option<Patterns>,
     /// The streams whose lines the output leaves out.
     pub omit: Patterns,
@@ -108,26 +108,29 @@ pub struct TableChange {
 }
 
 impl OutputTable {
-    /// Whether the output `id` with this table shows a line of `streams`: one stream matches
+    /// Whether the output `block` with this table shows a line of `streams`: one stream matches
     /// `show`, and none matches `omit`.
     #[must_use]
-    pub fn shows(&self, id: &BlockId, streams: &[StreamName]) -> bool {
-        streams.iter().any(|name| self.takes(id, name))
+    pub fn shows(&self, block: &BlockName, streams: &[StreamName]) -> bool {
+        streams.iter().any(|name| self.takes(block, name))
             && !streams.iter().any(|name| self.omit.matches(name))
     }
 
-    /// The streams of `streams` that the output `id` shows, in their order, for a line that
+    /// The streams of `streams` that the output `block` shows, in their order, for a line that
     /// [`OutputTable::shows`]. A line that the output does not show gives none.
     #[must_use]
     pub fn shown_streams<'a>(
         &self,
-        id: &BlockId,
+        block: &BlockName,
         streams: &'a [StreamName],
     ) -> Vec<&'a StreamName> {
-        if !self.shows(id, streams) {
+        if !self.shows(block, streams) {
             return Vec::new();
         }
-        streams.iter().filter(|name| self.takes(id, name)).collect()
+        streams
+            .iter()
+            .filter(|name| self.takes(block, name))
+            .collect()
     }
 
     /// Whether the output takes a line of `world`: an output with `worlds` takes a line of a
@@ -141,12 +144,12 @@ impl OutputTable {
         }
     }
 
-    /// Whether the `show` of the output `id`, or its default, matches `name`.
+    /// Whether the `show` of the output `block`, or its default, matches `name`.
     #[must_use]
-    pub fn takes(&self, id: &BlockId, name: &StreamName) -> bool {
+    pub fn takes(&self, block: &BlockName, name: &StreamName) -> bool {
         match &self.show {
             Some(show) => show.matches(name),
-            None => default_streams(id).contains(&name.as_str()),
+            None => default_streams(block).contains(&name.as_str()),
         }
     }
 
@@ -173,10 +176,10 @@ impl OutputTable {
         }
     }
 
-    /// The lines of this table of the output `id`, as a layout file writes them.
+    /// The lines of this table of the output `block`, as a layout file writes them.
     #[must_use]
-    pub fn text(&self, id: &BlockId) -> Vec<String> {
-        let mut lines = vec![format!("[outputs.{id}]")];
+    pub fn text(&self, block: &BlockName) -> Vec<String> {
+        let mut lines = vec![format!("[outputs.{block}]")];
         if let Some(show) = &self.show {
             lines.push(list_text("show", show));
         }
@@ -193,12 +196,12 @@ impl OutputTable {
     }
 }
 
-/// The streams that an output with the id `id` and no `show` shows.
-pub(super) fn default_streams(id: &BlockId) -> Vec<&str> {
-    if id.as_str() == MAIN {
+/// The streams that an output with the name `block` and no `show` shows.
+pub(super) fn default_streams(block: &BlockName) -> Vec<&str> {
+    if block.as_str() == MAIN {
         vec![MAIN, NOTICES]
     } else {
-        vec![id.as_str()]
+        vec![block.as_str()]
     }
 }
 
@@ -220,30 +223,30 @@ pub(super) fn list(field: &str, texts: &[String]) -> Result<Patterns, LayoutErro
         .map_err(|(word, reason)| LayoutError::whole(word, format!("{field}: {reason}")))
 }
 
-/// The checked tables of `files`, and the id of each table. A table with each field at its
-/// default is not kept, but its id still has a part in [`check_kinds`].
+/// The checked tables of `files`, and the name of each table. A table with each field at its
+/// default is not kept, but its name still has a part in [`check_kinds`].
 pub(super) fn read(
     files: &BTreeMap<String, TableFile>,
-) -> Result<(BTreeMap<BlockId, OutputTable>, Vec<BlockId>), LayoutError> {
+) -> Result<(BTreeMap<BlockName, OutputTable>, Vec<BlockName>), LayoutError> {
     if files.len() > TABLES_MAX {
         return Err(too_many(files.len()));
     }
     let mut tables = BTreeMap::new();
     let mut seen = Vec::with_capacity(files.len());
     for (key, file) in files {
-        let id = BlockId::new(key)
+        let block = BlockName::new(key)
             .map_err(|reason| LayoutError::whole(key, format!("outputs: {reason}")))?;
-        if seen.contains(&id) {
+        if seen.contains(&block) {
             return Err(LayoutError::whole(
-                id.as_str(),
+                block.as_str(),
                 "outputs: two tables have this name",
             ));
         }
-        seen.push(id.clone());
+        seen.push(block.clone());
         let show = match &file.show {
             None => None,
             Some(texts) => {
-                let field = format!("outputs.{id}.show");
+                let field = format!("outputs.{block}.show");
                 let show = list(&field, texts)?;
                 if show.is_empty() {
                     return Err(LayoutError::whole(
@@ -256,11 +259,11 @@ pub(super) fn read(
         };
         let table = OutputTable {
             show,
-            omit: list(&format!("outputs.{id}.omit"), &file.omit)?,
+            omit: list(&format!("outputs.{block}.omit"), &file.omit)?,
             worlds: match &file.worlds {
                 None => None,
                 Some(texts) => Some(WorldPatterns::new(texts).map_err(|(word, reason)| {
-                    LayoutError::whole(word, format!("outputs.{id}.worlds: {reason}"))
+                    LayoutError::whole(word, format!("outputs.{block}.worlds: {reason}"))
                 })?),
             },
             group: match &file.group {
@@ -268,31 +271,31 @@ pub(super) fn read(
                 Some(text) => Some(Group::parse(text).ok_or_else(|| {
                     LayoutError::whole(
                         text,
-                        format!("outputs.{id}.group: the value is `stream` or `player`"),
+                        format!("outputs.{block}.group: the value is `stream` or `player`"),
                     )
                 })?),
             },
         };
         if table != OutputTable::default() {
-            tables.insert(id, table);
+            tables.insert(block, table);
         }
     }
     Ok((tables, seen))
 }
 
-/// Refuses a table of `ids` that names a block of `steps` that is no `output`.
+/// Refuses a table of `blocks` that names a block of `steps` that is no `output`.
 pub(super) fn check_kinds<'a>(
     steps: &[Step],
-    mut ids: impl Iterator<Item = &'a BlockId>,
+    mut blocks: impl Iterator<Item = &'a BlockName>,
 ) -> Result<(), LayoutError> {
-    match ids.find(|id| {
+    match blocks.find(|block| {
         steps
             .iter()
-            .any(|step| step.id == **id && step.kind != BlockKind::Output)
+            .any(|step| step.name == **block && step.kind != BlockKind::Output)
     }) {
-        Some(id) => Err(LayoutError::whole(
-            id.as_str(),
-            format!("outputs.{id}: this block is no `output`"),
+        Some(block) => Err(LayoutError::whole(
+            block.as_str(),
+            format!("outputs.{block}: this block is no `output`"),
         )),
         None => Ok(()),
     }
@@ -312,7 +315,7 @@ fn too_many(count: usize) -> LayoutError {
 /// already refuses a second one.
 pub(super) fn check(
     steps: &[Step],
-    tables: &BTreeMap<BlockId, OutputTable>,
+    tables: &BTreeMap<BlockName, OutputTable>,
 ) -> Result<(), LayoutError> {
     if tables.len() > TABLES_MAX {
         return Err(too_many(tables.len()));
@@ -321,7 +324,7 @@ pub(super) fn check(
     let outputs = || steps.iter().filter(|step| step.kind == BlockKind::Output);
     if tables
         .iter()
-        .any(|(id, table)| id.as_str() == MAIN && table.worlds.is_some())
+        .any(|(block, table)| block.as_str() == MAIN && table.worlds.is_some())
     {
         return Err(LayoutError::whole(
             MAIN,
@@ -331,8 +334,8 @@ pub(super) fn check(
     let notices = [StreamName::notices()];
     let none = OutputTable::default();
     if !outputs().any(|step| {
-        let table = tables.get(&step.id).unwrap_or(&none);
-        table.shows(&step.id, &notices)
+        let table = tables.get(&step.name).unwrap_or(&none);
+        table.shows(&step.name, &notices)
             && table.worlds.as_ref().is_none_or(WorldPatterns::has_every)
     }) {
         return Err(LayoutError::whole(

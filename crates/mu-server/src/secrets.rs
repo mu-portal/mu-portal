@@ -9,7 +9,7 @@ use std::future::Future;
 use std::sync::Arc;
 
 use futures::future::BoxFuture;
-use mu_config::WorldId;
+use mu_config::WorldName;
 use mu_core::{
     BadPassword, EnvSecretStore, READ_LIMIT, Secret, SecretError, SecretRef, SecretStore,
     check_new_password, check_password,
@@ -85,8 +85,8 @@ impl StoreKind {
 /// password, so that a person can find the item.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ItemInfo {
-    /// The id of the world.
-    pub world: WorldId,
+    /// The name of the world.
+    pub world: WorldName,
     /// The type that the game extends.
     pub kind: String,
     /// The login name.
@@ -160,7 +160,7 @@ pub trait PasswordStore: Send + Sync {
     fn owns<'a>(
         &'a self,
         reference: &'a SecretRef,
-        world: &'a WorldId,
+        world: &'a WorldName,
     ) -> BoxFuture<'a, Result<bool, WriteError>>;
 
     /// Writes `password` over the item of `reference`, which the server made for `item`. The
@@ -176,7 +176,7 @@ pub trait PasswordStore: Send + Sync {
     fn delete<'a>(
         &'a self,
         reference: &'a SecretRef,
-        world: &'a WorldId,
+        world: &'a WorldName,
     ) -> BoxFuture<'a, Result<(), WriteError>>;
 }
 
@@ -333,7 +333,7 @@ fn op_item(reference: &SecretRef) -> Option<(&str, &str)> {
 
 /// Whether the 1Password `item` has the tag `mu`, and `world` in the field `world` of its
 /// section `mu`.
-fn made_for(item: &Value, world: &WorldId) -> bool {
+fn made_for(item: &Value, world: &WorldName) -> bool {
     let tagged = item["tags"]
         .as_array()
         .is_some_and(|tags| tags.iter().any(|tag| tag == WORLD_SERVICE));
@@ -475,7 +475,7 @@ impl SecretRouter {
         )))
     }
 
-    async fn owned(&self, reference: &SecretRef, world: &WorldId) -> Result<bool, WriteError> {
+    async fn owned(&self, reference: &SecretRef, world: &WorldName) -> Result<bool, WriteError> {
         match reference {
             SecretRef::Keychain { service, account } => {
                 Ok(service == WORLD_SERVICE && account == world.as_str())
@@ -537,7 +537,11 @@ impl SecretRouter {
         }
     }
 
-    async fn delete_item(&self, reference: &SecretRef, world: &WorldId) -> Result<(), WriteError> {
+    async fn delete_item(
+        &self,
+        reference: &SecretRef,
+        world: &WorldName,
+    ) -> Result<(), WriteError> {
         let not_made = || WriteError::NotMade(reference.clone());
         if !self.owned(reference, world).await? {
             return Err(not_made());
@@ -678,7 +682,7 @@ impl PasswordStore for SecretRouter {
     fn owns<'a>(
         &'a self,
         reference: &'a SecretRef,
-        world: &'a WorldId,
+        world: &'a WorldName,
     ) -> BoxFuture<'a, Result<bool, WriteError>> {
         Box::pin(limited(store_of(reference), self.owned(reference, world)))
     }
@@ -702,7 +706,7 @@ impl PasswordStore for SecretRouter {
     fn delete<'a>(
         &'a self,
         reference: &'a SecretRef,
-        world: &'a WorldId,
+        world: &'a WorldName,
     ) -> BoxFuture<'a, Result<(), WriteError>> {
         Box::pin(limited(
             store_of(reference),
@@ -1044,7 +1048,7 @@ mod write_tests {
         let read = load_password(router, &reference).await.unwrap();
         assert_eq!(read.expose(), "*****");
         let world = aria().world;
-        let bea: WorldId = "alpha/bea".parse().unwrap();
+        let bea: WorldName = "alpha/bea".parse().unwrap();
         assert_eq!(router.owns(&reference, &world).await, Ok(true));
         assert_eq!(router.owns(&reference, &bea).await, Ok(false));
         router

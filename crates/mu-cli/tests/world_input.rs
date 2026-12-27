@@ -12,10 +12,10 @@ mod support;
 
 const WORLD: &str = "alpha/aria";
 
-/// Runs `mu world input id --config <dir>` with stdin of exactly `input`.
-fn input_raw(config: &Config, id: &str, input: &[u8], env: &[(&str, Option<&str>)]) -> Output {
+/// Runs `mu world input <world> --config <dir>` with stdin of exactly `input`.
+fn input_raw(config: &Config, name: &str, input: &[u8], env: &[(&str, Option<&str>)]) -> Output {
     let dir = config.path().to_str().unwrap();
-    mu_stdin(&["world", "input", id, "--config", dir], env, input)
+    mu_stdin(&["world", "input", name, "--config", dir], env, input)
 }
 
 /// Runs `mu world input alpha/aria` with the stdin lines `lines`.
@@ -24,9 +24,9 @@ fn input(config: &Config, lines: &[&str]) -> Output {
     input_raw(config, WORLD, text.as_bytes(), &[])
 }
 
-/// The base directory with the global script `id` of `text`.
-fn global(id: &str, text: &str) -> Config {
-    Config::base().file(&format!("scripts/global/{id}.lua"), text)
+/// The base directory with the global script `name` of `text`.
+fn global(name: &str, text: &str) -> Config {
+    Config::base().file(&format!("scripts/global/{name}.lua"), text)
 }
 
 /// The base directory with the global script `a`, whose input function has the body `body`.
@@ -196,7 +196,7 @@ fn a_name_that_is_the_start_of_another_name() {
 
 /// A script that returns the fields of `mu.world` with `|` between them.
 const FIELDS: &str = "local w = mu.world
-    return table.concat({ w.id, w.game, w.character, table.concat(w.types, ','), w.login }, '|')";
+    return table.concat({ w.name, w.game, w.character, table.concat(w.types, ','), w.login }, '|')";
 
 const LOGIN: &str = "[login]\nname = \"Aria\"\nsecret = \"env:MU_TEST_SECRET\"\n";
 
@@ -208,6 +208,12 @@ fn the_fields_of_the_world() {
         .file("characters/alpha/aria.toml", LOGIN);
     let text = clean(&input(&config, &["x"]));
     assert_eq!(text, "alpha/aria|alpha|aria|pennmush,tinymux|Aria\n");
+}
+
+#[test]
+fn the_old_key_of_the_name_of_the_world() {
+    let config = function("return mu.world.id");
+    assert_eq!(clean(&input(&config, &["x"])), "alpha/aria\n");
 }
 
 #[test]
@@ -225,7 +231,7 @@ fn the_keys_of_the_world_table() {
     let config = function(body).file("characters/alpha/aria.toml", LOGIN);
     let env = [("MU_TEST_SECRET", Some("hunter2"))];
     let output = input_raw(&config, WORLD, b"x\n", &env);
-    assert_eq!(clean(&output), "character,game,id,login,types\n");
+    assert_eq!(clean(&output), "character,game,id,login,name,types\n");
 }
 
 #[test]
@@ -339,7 +345,8 @@ fn a_loop_on_each_side_of_the_limit() {
 
 #[test]
 fn two_scripts_on_one_line_each_have_the_whole_limit() {
-    let script = |id: &str| on_input(&format!("for i = 1, 600000 do end return line .. '{id}'"));
+    let script =
+        |name: &str| on_input(&format!("for i = 1, 600000 do end return line .. '{name}'"));
     let config = global("a", &script("a")).file("scripts/global/b.lua", &script("b"));
     assert_eq!(clean(&input(&config, &["x"])), "xab\n");
 }
@@ -1024,7 +1031,7 @@ fn a_built_in_script_off_for_each_world() {
 }
 
 #[test]
-fn a_game_script_with_the_disabled_id() {
+fn a_game_script_with_the_disabled_name() {
     let config = no_page_script().file("scripts/games/alpha/mux-page.lua", &adds("!"));
     assert_eq!(lines_of(&config, &["p Bob=hi"]), ["p Bob=hi!"]);
 }

@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 
 use mu_config::{
-    Choice, DeviceName, DevicePattern, GameName, Kind, LayoutName, Os, WorldId, WorldKey,
+    Choice, DeviceName, DevicePattern, GameName, Kind, LayoutName, Os, WorldKey, WorldName,
     layout_for,
 };
 
@@ -78,7 +78,7 @@ fn a_game_key_is_good() {
 
 #[test]
 fn a_world_key_is_good() {
-    let world: WorldId = "alpha/aria".parse().expect("a world id");
+    let world: WorldName = "alpha/aria".parse().expect("a world name");
     assert_eq!("alpha/aria".parse(), Ok(WorldKey::World(world)));
 }
 
@@ -118,8 +118,8 @@ fn entries(keys: &[&str]) -> BTreeMap<String, &'static str> {
     keys.iter().map(|key| ((*key).to_owned(), "bare")).collect()
 }
 
-fn aria() -> WorldId {
-    "alpha/aria".parse().expect("a world id")
+fn aria() -> WorldName {
+    "alpha/aria".parse().expect("a world name")
 }
 
 #[test]
@@ -171,9 +171,9 @@ fn a_world_key_with_a_part_of_65_characters_is_refused() {
 fn a_part_has_at_most_64_characters() {
     assert!(mu_config::is_part(&"a".repeat(64)));
     assert!(!mu_config::is_part(&"a".repeat(65)));
-    // A world id, a game name and a world key hold the limit of a part.
+    // A world name, a game name and a world key hold the limit of a part.
     let long = format!("{}/b", "a".repeat(65));
-    assert!(long.parse::<WorldId>().is_err());
+    assert!(long.parse::<WorldName>().is_err());
     assert!(long.parse::<WorldKey>().is_err());
     assert!(GameName::new(&"a".repeat(65)).is_none());
     assert_eq!(mu_config::WORLD_KEY_MAX, 129);

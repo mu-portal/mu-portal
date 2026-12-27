@@ -20,8 +20,8 @@ use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 use tokio_rustls::TlsConnector;
 use x509_parser::prelude::{FromDer as _, GeneralName, X509Certificate};
 
-use crate::id::WorldId;
 use crate::transport::{ByteStream, Refused, Transport, open_tcp};
+use crate::world_name::WorldName;
 
 /// The SHA-256 fingerprint of a whole certificate. Its text is the form of
 /// `openssl x509 -fingerprint -sha256`: upper-case hex pairs joined by `:`.
@@ -174,7 +174,7 @@ impl TlsTransport {
 }
 
 impl Transport for TlsTransport {
-    fn connect(&self, _world: &WorldId) -> BoxFuture<'static, io::Result<Box<dyn ByteStream>>> {
+    fn connect(&self, _world: &WorldName) -> BoxFuture<'static, io::Result<Box<dyn ByteStream>>> {
         let transport = self.clone();
         Box::pin(async move { transport.open().await })
     }

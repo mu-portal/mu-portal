@@ -3,9 +3,9 @@
 //! saves, `w` saves under another name, and Esc restores.
 
 use mu_config::layout::{
-    Area, BLOCKS, Block, BlockId, BlockKind, Border, Change, Changed, LINES_MAX, Layout,
+    Area, BLOCKS, Block, BlockKind, BlockName, Border, Change, Changed, LINES_MAX, Layout,
     LayoutError, Place, Placed, REWRITTEN, Side, Solved, Step, TableChange, leftover_notice,
-    new_block_id,
+    new_block_name,
 };
 use mu_config::stream::Patterns;
 use mu_config::{KeyContext, LayoutName, PICK_PREFIX, PICK_SLOTS};
@@ -71,16 +71,16 @@ impl Slot {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Pick {
     /// A block of the screen.
-    Shown(BlockId),
-    /// A new block of this kind, with this id.
-    New(BlockKind, BlockId),
+    Shown(BlockName),
+    /// A new block of this kind, with this name.
+    New(BlockKind, BlockName),
 }
 
 impl Pick {
-    /// The id of the block.
-    pub(crate) const fn id(&self) -> &BlockId {
+    /// The name of the block.
+    pub(crate) const fn block(&self) -> &BlockName {
         match self {
-            Self::Shown(id) | Self::New(_, id) => id,
+            Self::Shown(block) | Self::New(_, block) => block,
         }
     }
 }
@@ -108,9 +108,9 @@ struct Before {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum LineKind {
     /// The new name of this block.
-    Name(BlockId),
+    Name(BlockName),
     /// The patterns of `show` of this output.
-    Show(BlockId),
+    Show(BlockName),
     /// The name under which the layout is saved.
     SaveAs,
 }
@@ -119,8 +119,8 @@ impl LineKind {
     /// The label of the last row while the line is open.
     pub(crate) fn label(&self) -> String {
         match self {
-            Self::Name(id) => format!("NAME {id}"),
-            Self::Show(id) => format!("SHOW {id}"),
+            Self::Name(block) => format!("NAME {block}"),
+            Self::Show(block) => format!("SHOW {block}"),
             Self::SaveAs => "SAVE AS".to_owned(),
         }
     }
@@ -177,7 +177,7 @@ pub(crate) struct Arrange {
     /// The state before each change of the mode, for the undo.
     undo: Vec<Before>,
     /// Each rename of the mode up to the layout on the screen, in order.
-    renames: Vec<(BlockId, BlockId)>,
+    renames: Vec<(BlockName, BlockName)>,
     /// The open text line.
     line: Option<TextLine>,
     /// Whether a change of the mode made mu write the whole plan again.
@@ -185,13 +185,13 @@ pub(crate) struct Arrange {
     /// The picked block.
     picked: Option<Pick>,
     /// The second block, which the picked block goes beside.
-    second: Option<BlockId>,
+    second: Option<BlockName>,
     /// Whether the last row lists the blocks that the layout can take.
     adding: bool,
     /// The reason of the last move that the layout rules refused.
     message: Option<String>,
     /// The block of a drag, and the cell of the mouse.
-    drag: Option<(BlockId, u16, u16)>,
+    drag: Option<(BlockName, u16, u16)>,
     /// What the press of the left button was on, until its release.
     press: Option<Hit>,
     /// The cell of the mouse, while no button is down.
@@ -224,27 +224,27 @@ pub(crate) fn shown(layout: &Layout) -> Vec<Block> {
     layout.tree().blocks().cloned().collect()
 }
 
-/// Each kind of block that the layout can still take, with the id of a new block of it.
-pub(crate) fn addable(layout: &Layout) -> Vec<(BlockKind, BlockId)> {
+/// Each kind of block that the layout can still take, with the name of a new block of it.
+pub(crate) fn addable(layout: &Layout) -> Vec<(BlockKind, BlockName)> {
     BLOCKS
         .iter()
-        .filter(|row| layout.ids_of(row.kind).count() < row.max)
+        .filter(|row| layout.names_of(row.kind).count() < row.max)
         .filter_map(|row| {
-            let taken = |id: &str| layout.steps().iter().any(|step| step.id.as_str() == id);
-            // A plan has at most `LINES_MAX` ids, so one of these candidates is free.
-            let id = (1..=LINES_MAX + 2)
-                .map(|number| new_block_id(row.kind, number))
-                .find(|id| !taken(id))?;
-            BlockId::new(&id).ok().map(|id| (row.kind, id))
+            let taken = |name: &str| layout.steps().iter().any(|step| step.name.as_str() == name);
+            // A plan has at most `LINES_MAX` names, so one of these candidates is free.
+            let name = (1..=LINES_MAX + 2)
+                .map(|number| new_block_name(row.kind, number))
+                .find(|name| !taken(name))?;
+            BlockName::new(&name).ok().map(|block| (row.kind, block))
         })
         .collect()
 }
 
-/// The mark of the block `id`, as the screen shows it: the first key or else the first wheel step
-/// that picks the slot of the block, by its name in uppercase. `order` holds the blocks in the
+/// The mark of the block `block`, as the screen shows it: the first key or else the first wheel
+/// step that picks the slot of the block, by its name in uppercase. `order` holds the blocks in the
 /// order of their slots. A block whose slot has neither has no mark.
-pub(crate) fn mark_of(order: &[Block], id: &BlockId, keymap: &Keymap) -> Option<String> {
-    let index = order.iter().position(|each| &each.id == id)?;
+pub(crate) fn mark_of(order: &[Block], block: &BlockName, keymap: &Keymap) -> Option<String> {
+    let index = order.iter().position(|each| &each.name == block)?;
     pick_key(keymap, Slot::at(index)?).map(|key| key.to_uppercase())
 }
 
@@ -296,9 +296,9 @@ pub(crate) fn drop_area(area: Area, drop: Drop) -> Area {
 }
 
 /// The pane under the cell that a dragged block can land on, and the part of it.
-fn drop_target(solved: &Solved, from: &BlockId, column: u16, row: u16) -> Option<(Placed, Drop)> {
+fn drop_target(solved: &Solved, from: &BlockName, column: u16, row: u16) -> Option<(Placed, Drop)> {
     let pane = solved.pane_at(column, row)?;
-    if pane.blocks.iter().any(|block| &block.id == from) {
+    if pane.blocks.iter().any(|block| &block.name == from) {
         return None;
     }
     Some((pane.clone(), drop_at(pane.area, column, row)))
@@ -338,7 +338,7 @@ pub(crate) fn neighbor<'a>(
 ) -> Option<&'a Placed> {
     let place = |pane: &Placed| {
         let first = pane.blocks.first()?;
-        order.iter().position(|block| block.id == first.id)
+        order.iter().position(|block| block.name == first.name)
     };
     solved
         .panes
@@ -357,9 +357,9 @@ pub(crate) fn neighbor<'a>(
 fn place_change(layout: &Layout, pick: &Pick, place: Place) -> Option<Change> {
     let kind = match pick {
         Pick::New(kind, _) => *kind,
-        Pick::Shown(id) => layout.steps().iter().find(|step| &step.id == id)?.kind,
+        Pick::Shown(block) => layout.steps().iter().find(|step| &step.name == block)?.kind,
     };
-    let step = Step::new(kind, pick.id().clone(), place, None);
+    let step = Step::new(kind, pick.block().clone(), place, None);
     Some(Change::Place(step))
 }
 
@@ -397,7 +397,7 @@ impl Arrange {
     }
 
     /// The second block, which the picked block goes beside.
-    pub(crate) const fn second(&self) -> Option<&BlockId> {
+    pub(crate) const fn second(&self) -> Option<&BlockName> {
         self.second.as_ref()
     }
 
@@ -428,15 +428,15 @@ impl Arrange {
     }
 
     /// Each rename of the mode up to the layout on the screen.
-    pub(crate) fn renames(&self) -> &[(BlockId, BlockId)] {
+    pub(crate) fn renames(&self) -> &[(BlockName, BlockName)] {
         &self.renames
     }
 
     /// The picked block of the screen, if the pick can take a name or a text. If not, the last
     /// row says why.
-    fn placed_pick(&mut self) -> Option<BlockId> {
+    fn placed_pick(&mut self) -> Option<BlockName> {
         match &self.picked {
-            Some(Pick::Shown(id)) => Some(id.clone()),
+            Some(Pick::Shown(block)) => Some(block.clone()),
             Some(Pick::New(kind, _)) => {
                 self.message = Some(format!("place the {} first", kind.name()));
                 None
@@ -467,7 +467,7 @@ impl Arrange {
         let text = text.trim();
         let accepted = match &line.kind {
             LineKind::Name(old) => {
-                BlockId::new(text)
+                BlockName::new(text)
                     .map_err(ToString::to_string)
                     .and_then(|name| {
                         layout
@@ -476,7 +476,7 @@ impl Arrange {
                             .map_err(|error| error.to_string())
                     })
             }
-            LineKind::Show(id) => Patterns::read(text)
+            LineKind::Show(block) => Patterns::read(text)
                 .map_err(|(word, reason)| format!("{word}: {reason}"))
                 .and_then(|show| {
                     let change = TableChange {
@@ -484,7 +484,7 @@ impl Arrange {
                         ..TableChange::default()
                     };
                     layout
-                        .apply(Change::Output(id.clone(), change))
+                        .apply(Change::Output(block.clone(), change))
                         .map(|changed| (changed, None))
                         .map_err(|error| error.to_string())
                 }),
@@ -576,7 +576,7 @@ impl Arrange {
                 .checked_sub(blocks.len())
                 .and_then(|at| addable(layout).into_iter().nth(at));
             match new {
-                Some((kind, id)) => self.picked = Some(Pick::New(kind, id)),
+                Some((kind, name)) => self.picked = Some(Pick::New(kind, name)),
                 None => self.message = Some(format!("{key} is no block of the list")),
             }
             return;
@@ -586,15 +586,15 @@ impl Arrange {
             return;
         };
         if self.picked.is_none() {
-            self.picked = Some(Pick::Shown(block.id.clone()));
+            self.picked = Some(Pick::Shown(block.name.clone()));
         } else {
-            self.second = Some(block.id.clone());
+            self.second = Some(block.name.clone());
         }
     }
 
     /// Places the pick by the second block, as `place` says for that block. With no pick or no
     /// second block, it does nothing.
-    fn place(&mut self, layout: &Layout, place: impl FnOnce(BlockId) -> Place) -> Option<Layout> {
+    fn place(&mut self, layout: &Layout, place: impl FnOnce(BlockName) -> Place) -> Option<Layout> {
         let (pick, second) = (self.picked.as_ref()?, self.second.clone()?);
         let change = place_change(layout, pick, place(second))?;
         self.place_pick(layout, change)
@@ -607,7 +607,7 @@ impl Arrange {
         &mut self,
         layout: &Layout,
         side: Side,
-        neighbor: Option<BlockId>,
+        neighbor: Option<BlockName>,
     ) -> Option<Layout> {
         let beside = |anchor| Place::Beside {
             side,
@@ -617,15 +617,15 @@ impl Arrange {
             return self.place(layout, beside);
         }
         let pick = self.picked.as_ref()?;
-        let Pick::Shown(id) = pick else {
+        let Pick::Shown(block) = pick else {
             self.message = Some(format!(
                 "{} is a new block, so name a second block with its mark first",
-                pick.id()
+                pick.block()
             ));
             return None;
         };
         let Some(neighbor) = neighbor else {
-            self.message = Some(format!("no pane is {} {id}", side.words()));
+            self.message = Some(format!("no pane is {} {block}", side.words()));
             return None;
         };
         let change = place_change(layout, pick, beside(neighbor))?;
@@ -635,7 +635,7 @@ impl Arrange {
     /// Applies the change that places the pick. A new block stays picked.
     fn place_pick(&mut self, layout: &Layout, change: Change) -> Option<Layout> {
         let new = match &self.picked {
-            Some(Pick::New(_, id)) => Some(id.clone()),
+            Some(Pick::New(_, block)) => Some(block.clone()),
             _ => None,
         };
         let shown = self.change(layout, change)?;
@@ -659,45 +659,45 @@ impl Arrange {
         self.message = refused;
     }
 
-    /// A click on the block `id`. If `ends` is true, the click is on the pick, so the pick ends.
+    /// A click on the block `block`. If `ends` is true, the click is on the pick, so the pick ends.
     /// Else the block is the pick, with no second block. While the list of `arrange-add` shows,
     /// the click ends the list as a mark of a block of the screen does, with its reason.
-    fn click(&mut self, id: BlockId, ends: bool) {
+    fn click(&mut self, block: BlockName, ends: bool) {
         if self.adding {
             self.adding = false;
-            self.message = Some(format!("{id} is no block of the list"));
+            self.message = Some(format!("{block} is no block of the list"));
             return;
         }
         self.second = None;
-        self.picked = (!ends).then_some(Pick::Shown(id));
+        self.picked = (!ends).then_some(Pick::Shown(block));
     }
 
     /// Whether the picked block of the screen is one of `blocks`.
-    fn picks_one_of(&self, blocks: &[BlockId]) -> bool {
-        matches!(&self.picked, Some(Pick::Shown(id)) if blocks.contains(id))
+    fn picks_one_of(&self, blocks: &[BlockName]) -> bool {
+        matches!(&self.picked, Some(Pick::Shown(block)) if blocks.contains(block))
     }
 
     /// Makes the picked block larger or smaller by `steps` steps. `borders` are the borders of
     /// the screen.
     fn size(&mut self, layout: &Layout, borders: &[Border], steps: i32) -> Option<Layout> {
-        let Some(Pick::Shown(id)) = &self.picked else {
+        let Some(Pick::Shown(block)) = &self.picked else {
             return None;
         };
-        let Some(border) = borders.iter().find(|border| border.owner == *id) else {
-            self.message = Some(format!("{id} takes no size"));
+        let Some(border) = borders.iter().find(|border| border.owner == *block) else {
+            self.message = Some(format!("{block} takes no size"));
             return None;
         };
         let cells = border.owner_end.saturating_sub(border.owner_start);
-        let changed = layout.resize_by(id, steps, cells, border.total);
+        let changed = layout.resize_by(block, steps, cells, border.total);
         self.take(layout, changed)
     }
 
     /// Hides the picked block of the screen.
     fn hide(&mut self, layout: &Layout) -> Option<Layout> {
-        let Some(Pick::Shown(id)) = &self.picked else {
+        let Some(Pick::Shown(block)) = &self.picked else {
             return None;
         };
-        let change = Change::Hide(id.clone());
+        let change = Change::Hide(block.clone());
         self.change(layout, change)
     }
 
@@ -734,7 +734,7 @@ impl Arrange {
     }
 
     /// Starts a drag of the block `from` at the cell.
-    fn start_drag(&mut self, from: BlockId, column: u16, row: u16) {
+    fn start_drag(&mut self, from: BlockName, column: u16, row: u16) {
         self.drag = Some((from, column, row));
         self.message = None;
     }
@@ -917,22 +917,22 @@ impl Model {
         let (kind, text) = match step {
             ArrangeAct::SaveAs => (LineKind::SaveAs, String::new()),
             ArrangeAct::Show => {
-                let Some(id) = mode.placed_pick() else {
+                let Some(block) = mode.placed_pick() else {
                     return;
                 };
-                if !layout.holds(BlockKind::Output, &id) {
-                    mode.message = Some(format!("{id} shows no streams"));
+                if !layout.holds(BlockKind::Output, &block) {
+                    mode.message = Some(format!("{block} shows no streams"));
                     return;
                 }
-                let show = layout.table(&id).show;
+                let show = layout.table(&block).show;
                 let text = show.map(|show| show.to_texts().join(" "));
-                (LineKind::Show(id), text.unwrap_or_default())
+                (LineKind::Show(block), text.unwrap_or_default())
             }
             _ => {
-                let Some(id) = mode.placed_pick() else {
+                let Some(block) = mode.placed_pick() else {
                     return;
                 };
-                (LineKind::Name(id), String::new())
+                (LineKind::Name(block), String::new())
             }
         };
         self.open_line(kind, &text);
@@ -959,14 +959,14 @@ impl Model {
     }
 
     /// The block in front of the neighbor on `side` of the pane of the picked block.
-    fn neighbor_front(&self, side: Side) -> Option<BlockId> {
-        let Some(Pick::Shown(id)) = self.edits.arrange()?.picked.as_ref() else {
+    fn neighbor_front(&self, side: Side) -> Option<BlockName> {
+        let Some(Pick::Shown(name)) = self.edits.arrange()?.picked.as_ref() else {
             return None;
         };
         let solved = crate::geometry::solved_now(self);
-        let pane = solved.pane_of(id)?;
+        let pane = solved.pane_of(name)?;
         let other = neighbor(&solved, &shown(self.layout()), pane, side)?;
-        crate::geometry::front(self, other).map(|block| block.id.clone())
+        crate::geometry::front(self, other).map(|block| block.name.clone())
     }
 
     /// Runs one step of arrange mode. The screen shows its result, and only
@@ -1162,9 +1162,9 @@ impl Model {
                 };
                 // A click on a name picks that block. A click on another cell of the title row
                 // is a click on the pane.
-                if let Some(id) = block {
-                    let ends = mode.picked.as_ref().map(Pick::id) == Some(&id);
-                    mode.click(id, ends);
+                if let Some(name) = block {
+                    let ends = mode.picked.as_ref().map(Pick::block) == Some(&name);
+                    mode.click(name, ends);
                 } else if let Some(front) = view.front.clone() {
                     let ends = mode.picks_one_of(&view.blocks);
                     mode.click(front, ends);
@@ -1202,7 +1202,7 @@ impl Model {
         mode.drag_to(column, row);
         let landing = mode.landing(solved);
         let place = landing.and_then(|(pane, drop)| {
-            let target = crate::geometry::front(self, &pane)?.id.clone();
+            let target = crate::geometry::front(self, &pane)?.name.clone();
             Some(match drop {
                 Drop::Stack => Place::With(target),
                 Drop::Beside(side) => Place::Beside {

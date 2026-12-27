@@ -289,7 +289,7 @@ impl Timer for Stopwatch {
 
 /// A script with an input function, an idle function, or both.
 struct Loaded {
-    id: String,
+    name: String,
     functions: Functions,
 }
 
@@ -320,7 +320,7 @@ enum Outcome {
 pub struct LuaHost {
     /// The scripts with an input function or an idle function, in the run order.
     scripts: Vec<Loaded>,
-    /// The ids of the scripts that did not load, in the run order.
+    /// The names of the scripts that did not load, in the run order.
     failed: Vec<String>,
     shared: Arc<Shared>,
     /// The places in `scripts` of the scripts that are off. A run holds this lock from its
@@ -355,7 +355,7 @@ impl LuaHost {
                     .collect();
                 let host = Self {
                     scripts: Vec::new(),
-                    failed: world.scripts.iter().map(|s| s.id.clone()).collect(),
+                    failed: world.scripts.iter().map(|s| s.name.clone()).collect(),
                     shared: Arc::new(Shared::new(Box::new(clock))),
                     off: Mutex::default(),
                     _lua: None,
@@ -391,13 +391,13 @@ impl LuaHost {
                     let functions = lock(&slot).clone();
                     if !functions.is_empty() {
                         scripts.push(Loaded {
-                            id: script.id.clone(),
+                            name: script.name.clone(),
                             functions,
                         });
                     }
                 }
                 Err(error) => {
-                    failed.push(script.id.clone());
+                    failed.push(script.name.clone());
                     notes.push(load_note(&name, &load_error(&shared, &name, &error)));
                 }
             }
@@ -412,7 +412,7 @@ impl LuaHost {
         Ok((host, notes))
     }
 
-    /// The ids of the scripts that did not load, in the run order. The load gave one note of
+    /// The names of the scripts that did not load, in the run order. The load gave one note of
     /// the kind `lua-load` for each one, in the same order.
     #[must_use]
     pub fn failed(&self) -> &[String] {
@@ -452,9 +452,9 @@ impl LuaHost {
             }
             let text = changed.as_deref().unwrap_or(call.text());
             self.shared.start();
-            let (result, took) = timer.time(&script.id, || call.call(function, text));
+            let (result, took) = timer.time(&script.name, || call.call(function, text));
             notes.append(&mut self.shared.take_notes());
-            let outcome = self.outcome(kind, &script.id, text, result);
+            let outcome = self.outcome(kind, &script.name, text, result);
             let stopped = matches!(outcome, Outcome::Limit(_));
             let slow = (took > SLOW_CALL && !stopped).then(|| {
                 off.insert(place);
@@ -462,7 +462,7 @@ impl LuaHost {
                     kind: NoteKind::Slow,
                     text: format!(
                         "script {}: one call took more than {} ms, so the script is off until the world connects again",
-                        script.id,
+                        script.name,
                         SLOW_CALL.as_millis()
                     ),
                 }
@@ -499,20 +499,20 @@ impl LuaHost {
         }
     }
 
-    /// What the result of one call of the function of `kind` of the script `id` on `line` does.
+    /// What the result of one call of the function of `kind` of the script `name` on `line` does.
     /// For an idle function, a refusal is a held line.
-    fn outcome(&self, kind: Kind, id: &str, line: &str, result: mlua::Result<Value>) -> Outcome {
+    fn outcome(&self, kind: Kind, name: &str, line: &str, result: mlua::Result<Value>) -> Outcome {
         let held = |what: &str| {
             Outcome::Held(Note::Error {
                 kind: NoteKind::Error,
-                text: format!("script {id}: {what}, so the engine held the line: {line}"),
+                text: format!("script {name}: {what}, so the engine held the line: {line}"),
             })
         };
         let limit = |what: &str| {
             Outcome::Limit(Note::Error {
                 kind: NoteKind::Limit,
                 text: format!(
-                    "script {id}: one call {what}, so the engine held the line and the script is off until the world connects again: {line}"
+                    "script {name}: one call {what}, so the engine held the line and the script is off until the world connects again: {line}"
                 ),
             })
         };
@@ -595,13 +595,13 @@ fn over_memory() -> String {
     )
 }
 
-/// The name of a script in a load note: the path of its file. A script with no file has the
-/// origin of its layer and then its id, such as `built-in`, the type and the id.
+/// What a load note calls a script: the path of its file. A script with no file has the
+/// origin of its layer and then its name, such as `built-in`, the type and the name.
 fn name_of(script: &Script) -> String {
     match &script.origin {
         LayerOrigin::File(path) => path.clone(),
-        LayerOrigin::BuiltIn(name) => format!("built-in {name} {}", script.id),
-        origin => format!("{origin} {}", script.id),
+        LayerOrigin::BuiltIn(name) => format!("built-in {name} {}", script.name),
+        origin => format!("{origin} {}", script.name),
     }
 }
 
@@ -770,10 +770,10 @@ fn load_script(
     let text = std::str::from_utf8(&script.text)
         .map_err(|_| mlua::Error::runtime("the file is not UTF-8"))?;
     let environment = environment(lua, base)?;
-    environment.set("mu", mu_table(lua, shared, world, &script.id, slot)?)?;
+    environment.set("mu", mu_table(lua, shared, world, &script.name, slot)?)?;
     environment.set("require", require_function(lua, base, modules)?)?;
     let print = {
-        let (shared, id) = (Arc::clone(shared), script.id.clone());
+        let (shared, script_name) = (Arc::clone(shared), script.name.clone());
         let tostring: Function = lua.globals().get("tostring")?;
         lua.create_function(move |_, values: Variadic<Value>| {
             let mut text = Vec::new();
@@ -787,7 +787,7 @@ fn load_script(
                 }
                 text.extend_from_slice(&tostring.call::<LuaString>(value)?.as_bytes());
             }
-            shared.log(&id, LogLevel::Info, &text);
+            shared.log(&script_name, LogLevel::Info, &text);
             Ok(())
         })?
     };
@@ -834,12 +834,12 @@ fn register_function(lua: &Lua, slot: &Slot, kind: Kind) -> mlua::Result<Functio
     })
 }
 
-/// The table `mu` of the script `id`.
+/// The table `mu` of the script `script`.
 fn mu_table(
     lua: &Lua,
     shared: &Arc<Shared>,
     world: &ResolvedWorld,
-    id: &str,
+    script: &str,
     slot: &Slot,
 ) -> mlua::Result<Table> {
     let mu = lua.create_table()?;
@@ -862,9 +862,11 @@ fn mu_table(
     )?;
 
     let world_table = lua.create_table()?;
-    world_table.set("id", world.id.as_str())?;
-    world_table.set("game", world.id.game())?;
-    world_table.set("character", world.id.character())?;
+    world_table.set("name", world.name.as_str())?;
+    // Scripts of players read `id`, so the key stays. It holds the same text as `name`.
+    world_table.set("id", world.name.as_str())?;
+    world_table.set("game", world.name.game())?;
+    world_table.set("character", world.name.character())?;
     world_table.set("types", world.types.as_slice())?;
     world_table.set("login", world.login.as_ref().map(crate::world::Login::name))?;
     mu.set("world", world_table)?;
@@ -876,11 +878,11 @@ fn mu_table(
         LogLevel::Warn,
         LogLevel::Error,
     ] {
-        let (shared, id) = (Arc::clone(shared), id.to_owned());
+        let (shared, script) = (Arc::clone(shared), script.to_owned());
         let name = format!("mu.log.{}", level.name());
         let write = lua.create_function(move |lua, value: Value| {
             let text = text_of(lua, &name, value)?;
-            shared.log(&id, level, &text.as_bytes());
+            shared.log(&script, level, &text.as_bytes());
             Ok(())
         })?;
         log.set(level.name(), write)?;
@@ -896,10 +898,10 @@ mod tests {
 
     const PATH: &str = "scripts/global";
 
-    fn file(id: &str, text: &[u8]) -> Script {
+    fn file(name: &str, text: &[u8]) -> Script {
         Script {
-            id: id.to_owned(),
-            origin: LayerOrigin::File(format!("{PATH}/{id}.lua")),
+            name: name.to_owned(),
+            origin: LayerOrigin::File(format!("{PATH}/{name}.lua")),
             text: text.to_vec(),
         }
     }
@@ -908,7 +910,7 @@ mod tests {
         ResolvedWorld {
             scripts: scripts
                 .iter()
-                .map(|(id, text)| file(id, text.as_bytes()))
+                .map(|(name, text)| file(name, text.as_bytes()))
                 .collect(),
             ..ResolvedWorld::new("alpha/aria".parse().unwrap())
         }
@@ -967,14 +969,14 @@ mod tests {
         move || start + Duration::from_millis(reads.fetch_add(1, Ordering::Relaxed))
     }
 
-    /// The host of the scripts of `bodies` on the clock [`ticking`]: each one is an id and
+    /// The host of the scripts of `bodies` on the clock [`ticking`]: each one is a name and
     /// the body of its input function.
     fn ticking_host(bodies: &[(&str, &str)]) -> LuaHost {
         let scripts = bodies
             .iter()
-            .map(|(id, body)| {
+            .map(|(name, body)| {
                 let text = format!("mu.on_input(function(line, origin) {body} end)");
-                file(id, text.as_bytes())
+                file(name, text.as_bytes())
             })
             .collect();
         let world = ResolvedWorld {
@@ -1358,7 +1360,7 @@ mod tests {
     #[test]
     fn a_load_note_of_a_built_in_type_starts_with_its_name() {
         let script = Script {
-            id: "greet".to_owned(),
+            name: "greet".to_owned(),
             origin: LayerOrigin::BuiltIn("tinymux".to_owned()),
             text: b"error('bad')".to_vec(),
         };
@@ -1529,13 +1531,13 @@ mod tests {
         for key in pairs(mu.world) do keys[#keys + 1] = key end
         table.sort(keys)
         local world = mu.world
-        return table.concat(keys, ',') .. '|' .. world.id .. '|' .. world.game .. '|'
+        return table.concat(keys, ',') .. '|' .. world.name .. '|' .. world.game .. '|'
             .. world.character .. '|' .. table.concat(world.types, ',') .. '|'
             .. tostring(world.login)
     end)";
 
     #[test]
-    fn the_world_table_holds_its_five_fields() {
+    fn the_world_table_holds_its_six_fields() {
         let world = ResolvedWorld {
             types: vec!["pennmush".to_owned(), "tinymux".to_owned()],
             scripts: vec![file("a", WORLD_FIELDS.as_bytes())],
@@ -1547,7 +1549,9 @@ mod tests {
         let (host, _) = LuaHost::load(&world);
         assert_eq!(
             send(&host, "x").0,
-            change("character,game,id,login,types|alpha/aria|alpha|aria|pennmush,tinymux|aria")
+            change(
+                "character,game,id,login,name,types|alpha/aria|alpha|aria|pennmush,tinymux|aria"
+            )
         );
     }
 
@@ -1555,7 +1559,7 @@ mod tests {
     fn the_login_of_a_world_with_none_is_nil() {
         assert_eq!(
             send(&host(&[("a", WORLD_FIELDS)]), "x").0,
-            change("character,game,id,types|alpha/aria|alpha|aria||nil")
+            change("character,game,id,name,types|alpha/aria|alpha|aria||nil")
         );
     }
 
@@ -1651,9 +1655,9 @@ mod tests {
 
     #[test]
     fn two_scripts_on_one_line_each_get_the_limit() {
-        let script = |id: &str| {
+        let script = |name: &str| {
             format!(
-                "mu.on_input(function(line) for i = 1, 600000 do end return line .. '{id}' end)"
+                "mu.on_input(function(line) for i = 1, 600000 do end return line .. '{name}' end)"
             )
         };
         let host = host(&[("a", &script("a")), ("b", &script("b"))]);
@@ -1956,8 +1960,8 @@ mod tests {
             let scripts = built_in
                 .scripts
                 .iter()
-                .map(|(id, text)| Script {
-                    id: (*id).to_owned(),
+                .map(|(name, text)| Script {
+                    name: (*name).to_owned(),
                     origin: LayerOrigin::BuiltIn(built_in.name.to_owned()),
                     text: text.as_bytes().to_vec(),
                 })

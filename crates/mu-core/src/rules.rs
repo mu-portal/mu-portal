@@ -15,9 +15,9 @@ use mu_config::ansi::plain;
 use mu_config::stream::{NOTICES, SENT, STREAMS_MAX, StreamName, Streams};
 
 use crate::event::Event;
-use crate::id::WorldId;
 use crate::journal::Judged;
 use crate::world::{ConfigError, Entry, FieldError, MatchKib, Quote};
+use crate::world_name::WorldName;
 
 /// The name in the errors of the streams that a hook set.
 const HOOK: &str = "hook";
@@ -66,7 +66,7 @@ struct Match {
 /// One rule with an action.
 #[derive(Clone, Debug)]
 pub struct Rule {
-    id: String,
+    name: String,
     matcher: Match,
     /// The names of the action `stream`.
     streams: Vec<Template>,
@@ -74,11 +74,11 @@ pub struct Rule {
     stop: bool,
 }
 
-fn regex(id: &str, field: &str, value: &toml::Value) -> Result<Regex, FieldError> {
+fn regex(name: &str, field: &str, value: &toml::Value) -> Result<Regex, FieldError> {
     let text = value
         .as_str()
-        .ok_or_else(|| field_error(id, field, "must be a string"))?;
-    compile(text).map_err(|error| field_error(id, field, format!("does not compile: {error}")))
+        .ok_or_else(|| field_error(name, field, "must be a string"))?;
+    compile(text).map_err(|error| field_error(name, field, format!("does not compile: {error}")))
 }
 
 /// The regex of `text` with the limits of a pattern.
@@ -98,18 +98,18 @@ fn build(text: &str, folded: bool) -> Result<Regex, fancy_regex::Error> {
         .build()
 }
 
-fn field_error(id: &str, field: &str, message: impl Into<String>) -> FieldError {
-    FieldError::new(format!("rules.{id}.{field}"), message)
+fn field_error(name: &str, field: &str, message: impl Into<String>) -> FieldError {
+    FieldError::new(format!("rules.{name}.{field}"), message)
 }
 
-fn lines(id: &str, value: &toml::Value) -> Result<u16, FieldError> {
+fn lines(name: &str, value: &toml::Value) -> Result<u16, FieldError> {
     value
         .as_integer()
         .and_then(|count| u16::try_from(count).ok())
         .filter(|count| (1..=LINES_MAX).contains(count))
         .ok_or_else(|| {
             field_error(
-                id,
+                name,
                 "lines",
                 format!("must be an integer from 1 to {LINES_MAX}"),
             )
@@ -145,32 +145,32 @@ fn game_stream(text: &str) -> Result<StreamName, &'static str> {
     StreamName::new(text)
 }
 
-fn template(id: &str, text: &str) -> Result<Template, FieldError> {
+fn template(name: &str, text: &str) -> Result<Template, FieldError> {
     if text.contains('$') {
         return Ok(Template::Expand(text.to_owned()));
     }
     game_stream(text).map(Template::Fixed).map_err(|reason| {
         field_error(
-            id,
+            name,
             "stream",
             format!("the stream `{text}` is refused: {reason}"),
         )
     })
 }
 
-fn templates(id: &str, value: &toml::Value) -> Result<Vec<Template>, FieldError> {
+fn templates(name: &str, value: &toml::Value) -> Result<Vec<Template>, FieldError> {
     let texts: Vec<&str> = match value {
         toml::Value::String(text) => vec![text.as_str()],
         toml::Value::Array(items) => items
             .iter()
             .map(|item| {
                 item.as_str()
-                    .ok_or_else(|| field_error(id, "stream", "each entry must be a string"))
+                    .ok_or_else(|| field_error(name, "stream", "each entry must be a string"))
             })
             .collect::<Result<_, _>>()?,
         _ => {
             return Err(field_error(
-                id,
+                name,
                 "stream",
                 "must be a string or a list of strings",
             ));
@@ -178,26 +178,26 @@ fn templates(id: &str, value: &toml::Value) -> Result<Vec<Template>, FieldError>
     };
     if texts.is_empty() || texts.len() > STREAMS_MAX {
         return Err(field_error(
-            id,
+            name,
             "stream",
             format!("must hold 1 to {STREAMS_MAX} names"),
         ));
     }
-    texts.into_iter().map(|text| template(id, text)).collect()
+    texts.into_iter().map(|text| template(name, text)).collect()
 }
 
 impl Rule {
-    /// The rule `id` of `table`, or none for a table with no action, which does nothing. TOML
+    /// The rule `name` of `table`, or none for a table with no action, which does nothing. TOML
     /// reads `[rules.a.b]` as the table `b` of the rule `a`, so an action in there is an error.
     ///
     /// # Errors
     ///
-    /// A [`FieldError`] that names the id and the field.
-    pub fn compile(id: &str, table: &toml::Table) -> Result<Option<Self>, FieldError> {
+    /// A [`FieldError`] that gives `name` and the field.
+    pub fn compile(name: &str, table: &toml::Table) -> Result<Option<Self>, FieldError> {
         if !has_action(table) {
             return match inner_rule(table) {
                 Some(path) => Err(field_error(
-                    id,
+                    name,
                     &path,
                     "is a rule inside a rule. Put a name with a dot in quotes",
                 )),
@@ -205,46 +205,46 @@ impl Rule {
             };
         }
         if let Some(key) = table.keys().find(|key| !FIELDS.contains(&key.as_str())) {
-            return Err(field_error(id, key, "is not a field of a rule"));
+            return Err(field_error(name, key, "is not a field of a rule"));
         }
         let pattern = table
             .get("pattern")
-            .ok_or_else(|| field_error(id, "pattern", "a rule with an action must have it"))?;
+            .ok_or_else(|| field_error(name, "pattern", "a rule with an action must have it"))?;
         let matcher = Match {
-            pattern: regex(id, "pattern", pattern)?,
+            pattern: regex(name, "pattern", pattern)?,
             until: table
                 .get("until")
-                .map(|until| regex(id, "until", until))
+                .map(|until| regex(name, "until", until))
                 .transpose()?,
             lines: table
                 .get("lines")
-                .map(|count| lines(id, count))
+                .map(|count| lines(name, count))
                 .transpose()?
                 .unwrap_or(LINES_DEFAULT),
         };
         if table.contains_key("lines") && matcher.until.is_none() {
-            return Err(field_error(id, "lines", "takes effect only with until"));
+            return Err(field_error(name, "lines", "takes effect only with until"));
         }
         let streams = table
             .get("stream")
-            .map_or_else(|| Ok(Vec::new()), |stream| templates(id, stream))?;
+            .map_or_else(|| Ok(Vec::new()), |stream| templates(name, stream))?;
         let stop = table.get("stop").map_or(Ok(false), |stop| {
             stop.as_bool()
-                .ok_or_else(|| field_error(id, "stop", "must be true or false"))
+                .ok_or_else(|| field_error(name, "stop", "must be true or false"))
         })?;
         // A rule with only `stop = false` has no action.
         Ok((stop || !streams.is_empty()).then(|| Self {
-            id: id.to_owned(),
+            name: name.to_owned(),
             matcher,
             streams,
             stop,
         }))
     }
 
-    /// The id.
+    /// The name.
     #[must_use]
-    pub fn id(&self) -> &str {
-        &self.id
+    pub fn name(&self) -> &str {
+        &self.name
     }
 
     /// The good names of the action `stream` for a match with `captures`, and the first bad
@@ -298,20 +298,20 @@ impl Rules {
     ///
     /// # Errors
     ///
-    /// A [`ConfigError`] at the layer of the first entry whose rule does not compile, or whose id
-    /// an earlier entry has. The open captures have the id of the rule as the key.
+    /// A [`ConfigError`] at the layer of the first entry whose rule does not compile, or whose name
+    /// an earlier entry has. The open captures have the name of the rule as the key.
     pub fn new(entries: Vec<Entry>) -> Result<Self, ConfigError> {
         let mut compiled = Vec::new();
-        let mut ids = BTreeSet::new();
+        let mut names = BTreeSet::new();
         for entry in &entries {
-            if !ids.insert(&entry.id) {
+            if !names.insert(&entry.name) {
                 return Err(ConfigError::field(
                     &entry.origin,
-                    format!("rules.{}", entry.id),
+                    format!("rules.{}", entry.name),
                     "an earlier rule has this name",
                 ));
             }
-            let rule = Rule::compile(&entry.id, &entry.table)
+            let rule = Rule::compile(&entry.name, &entry.table)
                 .map_err(|error| ConfigError::of_field(&entry.origin, &error))?;
             compiled.extend(rule);
         }
@@ -324,14 +324,14 @@ impl Rules {
         &self.0.entries
     }
 
-    /// Whether `other` has the same ids and tables in the same order. `==` also compares the
+    /// Whether `other` has the same names and tables in the same order. `==` also compares the
     /// layer of each entry, which has no effect on what a rule does.
     #[must_use]
     pub fn same_tables(&self, other: &Self) -> bool {
         fn tables(entries: &[Entry]) -> impl Iterator<Item = (&str, &toml::Table)> {
             entries
                 .iter()
-                .map(|entry| (entry.id.as_str(), &entry.table))
+                .map(|entry| (entry.name.as_str(), &entry.table))
         }
         tables(self.entries()).eq(tables(other.entries()))
     }
@@ -383,7 +383,7 @@ impl ErrorKind {
 /// An error of a rule or of a name pattern on one line.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RuleError {
-    /// The id of the rule, or the name of the pattern, such as `names.patterns[0]`.
+    /// The name of the rule, or the name of the pattern, such as `names.patterns[0]`.
     pub rule: String,
     /// The kind of the error.
     pub kind: ErrorKind,
@@ -482,7 +482,7 @@ const NO_PANIC_TEXT: &str = "a panic with no text";
 pub(crate) const UNTIL_CONNECT: &str = "until the world connects again";
 
 /// The patterns of one world that are off, and the errors already reported. The subject is the
-/// name of a pattern, such as the id of its rule.
+/// name of a pattern, such as the name of its rule.
 #[derive(Clone, Debug)]
 pub(crate) struct MatchGuard {
     /// What the texts of the errors call a subject, such as `rule`.
@@ -581,7 +581,7 @@ impl MatchGuard {
 /// the rules that are off.
 #[derive(Clone, Debug)]
 pub struct RuleState {
-    /// The open capture of each rule, by the id of the rule.
+    /// The open capture of each rule, by the name of the rule.
     captures: BTreeMap<String, Capture>,
     hook_reported: bool,
     /// The rule of a capture is never off.
@@ -619,7 +619,7 @@ impl RuleState {
         let mut errors = Vec::new();
         let mut streams = Vec::new();
         for rule in rules.compiled() {
-            if self.matches.is_off(&rule.id) {
+            if self.matches.is_off(&rule.name) {
                 continue;
             }
             let Some(names) = self.apply(guard, &mut errors, rule, plain) else {
@@ -651,33 +651,39 @@ impl RuleState {
             until,
             lines,
         } = &rule.matcher;
-        if let (Some(capture), Some(until)) = (self.captures.get_mut(&rule.id), until) {
+        if let (Some(capture), Some(until)) = (self.captures.get_mut(&rule.name), until) {
             capture.count += 1;
             let names = capture.names.clone();
             let full = capture.count >= *lines;
-            let timed = guard.run(&rule.id, || until.is_match(plain));
-            let ended = self.matches.judge(errors, &rule.id, timed).unwrap_or(false);
-            if ended || full || self.matches.is_off(&rule.id) {
-                self.captures.remove(&rule.id);
+            let timed = guard.run(&rule.name, || until.is_match(plain));
+            let ended = self
+                .matches
+                .judge(errors, &rule.name, timed)
+                .unwrap_or(false);
+            if ended || full || self.matches.is_off(&rule.name) {
+                self.captures.remove(&rule.name);
             }
             return Some(names);
         }
-        let timed = guard.run(&rule.id, || pattern.captures(plain));
-        let captures = self.matches.judge(errors, &rule.id, timed)??;
+        let timed = guard.run(&rule.name, || pattern.captures(plain));
+        let captures = self.matches.judge(errors, &rule.name, timed)??;
         let (names, bad) = rule.streams(&captures);
         let all_bad = names.is_empty() && bad.is_some();
         if let Some((name, reason)) = bad {
-            let text = format!("rule {}: the stream `{name}` is refused: {reason}", rule.id);
+            let text = format!(
+                "rule {}: the stream `{name}` is refused: {reason}",
+                rule.name
+            );
             self.matches
-                .report(errors, &rule.id, ErrorKind::BadName, text);
+                .report(errors, &rule.name, ErrorKind::BadName, text);
         }
         // A rule that went off on this line starts no capture.
-        if until.is_some() && *lines > 1 && !all_bad && !self.matches.is_off(&rule.id) {
+        if until.is_some() && *lines > 1 && !all_bad && !self.matches.is_off(&rule.name) {
             let capture = Capture {
                 count: 1,
                 names: names.clone(),
             };
-            self.captures.insert(rule.id.clone(), capture);
+            self.captures.insert(rule.name.clone(), capture);
         }
         Some(names)
     }
@@ -698,11 +704,11 @@ impl RuleState {
             if streams.len() == STREAMS_MAX {
                 let text = format!(
                     "rule {}: the line has {STREAMS_MAX} streams, so it does not go to `{}`",
-                    rule.id,
+                    rule.name,
                     name.as_str()
                 );
                 self.matches
-                    .report(errors, &rule.id, ErrorKind::TooManyStreams, text);
+                    .report(errors, &rule.name, ErrorKind::TooManyStreams, text);
                 return;
             }
             streams.push(name);
@@ -772,7 +778,7 @@ pub struct Exclude {
 }
 
 /// The function that gives a drop test the exclude patterns of a world.
-type PatternsOf<'a> = Box<dyn FnMut(&WorldId) -> Option<Exclude> + 'a>;
+type PatternsOf<'a> = Box<dyn FnMut(&WorldName) -> Option<Exclude> + 'a>;
 
 /// The patterns of one world in a drop test, and the guard of their matches.
 struct Excluded {
@@ -786,16 +792,16 @@ struct Excluded {
 pub struct DropTest<'a> {
     patterns: PatternsOf<'a>,
     /// The patterns of each world that the test asked for. A world with no pattern has none.
-    worlds: BTreeMap<WorldId, Option<Excluded>>,
+    worlds: BTreeMap<WorldName, Option<Excluded>>,
     /// The time of each match so far.
     spent: Duration,
-    errors: Vec<(WorldId, RuleError)>,
+    errors: Vec<(WorldName, RuleError)>,
 }
 
 /// A drop test that asks `patterns` one time for the exclude patterns of each world. A world
 /// for which `patterns` gives none has no pattern, so the test keeps each of its lines.
 #[must_use]
-pub fn drop_test<'a>(patterns: impl FnMut(&WorldId) -> Option<Exclude> + 'a) -> DropTest<'a> {
+pub fn drop_test<'a>(patterns: impl FnMut(&WorldName) -> Option<Exclude> + 'a) -> DropTest<'a> {
     DropTest {
         patterns: Box::new(patterns),
         worlds: BTreeMap::new(),
@@ -863,7 +869,7 @@ impl DropTest<'_> {
 
     /// The errors of the patterns since the last call of this function, each with its world. An
     /// error names its pattern by its place in `quote.exclude`, and holds no text of a line.
-    pub fn take_errors(&mut self) -> Vec<(WorldId, RuleError)> {
+    pub fn take_errors(&mut self) -> Vec<(WorldName, RuleError)> {
         std::mem::take(&mut self.errors)
     }
 }
@@ -910,8 +916,8 @@ mod tests {
     fn rules(texts: &[(&str, &str)]) -> Rules {
         let entries = texts
             .iter()
-            .map(|(id, text)| Entry {
-                id: (*id).to_owned(),
+            .map(|(name, text)| Entry {
+                name: (*name).to_owned(),
                 table: table(text),
                 origin: LayerOrigin::File("global.toml".to_owned()),
             })
@@ -979,9 +985,9 @@ mod tests {
     // The order of the rules.
 
     #[test]
-    fn a_repeated_id_is_refused() {
+    fn a_repeated_name_is_refused() {
         let entry = Entry {
-            id: "who".to_owned(),
+            name: "who".to_owned(),
             table: toml::Table::new(),
             origin: LayerOrigin::File("global.toml".to_owned()),
         };
@@ -1627,7 +1633,7 @@ mod tests {
         let journal = MemoryJournal::new(DEFAULT_CAPACITY).expect("a journal");
         for text in lines {
             let event = NewEvent {
-                world: "alpha/aria".parse().expect("an id"),
+                world: "alpha/aria".parse().expect("a name"),
                 kind: EventKind::Line,
                 source: Source::Game,
                 text: (*text).to_owned(),
@@ -1661,7 +1667,7 @@ mod tests {
         after: Seq,
     ) -> (SearchPage, Vec<String>) {
         let request = SearchRequest {
-            world: Some("alpha/aria".parse().expect("an id")),
+            world: Some("alpha/aria".parse().expect("a name")),
             query: Query::new(""),
             kinds: LineKinds {
                 game: true,
@@ -2137,7 +2143,7 @@ mod tests {
                 .map(|(index, rule)| (format!("r{index}"), rule.table()))
                 .collect();
             let tables: Vec<(&str, &str)> =
-                tables.iter().map(|(id, text)| (id.as_str(), text.as_str())).collect();
+                tables.iter().map(|(rule_name, text)| (rule_name.as_str(), text.as_str())).collect();
             let rules = rules(&tables);
             let mut state = RuleState::default();
             // The count of lines that the capture of each rule still takes.

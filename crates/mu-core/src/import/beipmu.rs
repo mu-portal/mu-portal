@@ -16,9 +16,9 @@ use mu_config::PART_MAX;
 
 use self::tree::Scope;
 use super::{Filter, Filtered};
-use crate::id::WorldId;
 use crate::secret::Secret;
 use crate::world::check_login;
+use crate::world_name::WorldName;
 
 /// The connect words of a login of three words.
 const CONNECT_WORDS: [&str; 6] = ["connect", "conn", "con", "co", "cd", "ch"];
@@ -40,8 +40,8 @@ pub struct Plan {
 /// One world to add.
 #[derive(Debug)]
 pub struct PlannedWorld {
-    /// The id, from the names of the server and of the character.
-    pub id: WorldId,
+    /// The name, from the names of the server and of the character.
+    pub name: WorldName,
     /// The host of the game.
     pub host: String,
     /// The port of the game.
@@ -115,19 +115,19 @@ pub enum Note {
     /// The world has no login, so it logs in by hand.
     NoLogin {
         /// The world.
-        world: WorldId,
+        world: WorldName,
         /// Why the connect string gives no login.
         reason: NoLoginReason,
     },
     /// The delay before the login is not imported.
     Delay {
         /// The world.
-        world: WorldId,
+        world: WorldName,
     },
     /// Lines of the connect string that are not the login.
     Lines {
         /// The world.
-        world: WorldId,
+        world: WorldName,
         /// The count of the lines.
         count: usize,
     },
@@ -139,7 +139,7 @@ pub enum Note {
     /// The anti-idle line is not imported.
     AntiIdle {
         /// The world.
-        world: WorldId,
+        world: WorldName,
         /// Why the line is not imported.
         reason: AntiIdleReason,
     },
@@ -205,7 +205,7 @@ impl fmt::Display for AntiIdleReason {
 impl Note {
     /// The world of the note, or none for a note about a server.
     #[must_use]
-    pub fn world(&self) -> Option<&WorldId> {
+    pub fn world(&self) -> Option<&WorldName> {
         match self {
             Self::NoLogin { world, .. }
             | Self::Delay { world }
@@ -222,12 +222,12 @@ impl Note {
 impl Plan {
     /// Keeps the worlds that `filter` takes, and the notes of the worlds that stay. It keeps each
     /// note about a server, also of a server whose every world is left out, because such a note is
-    /// about the file. The ids do not change.
+    /// about the file. The names do not change.
     pub fn retain(&mut self, filter: &Filter) -> Filtered {
-        let before: Vec<WorldId> = self.worlds.iter().map(|world| world.id.clone()).collect();
-        let filtered = filter.retain(&mut self.worlds, |world| world.id.to_string());
-        let kept: HashSet<&WorldId> = self.worlds.iter().map(|world| &world.id).collect();
-        let gone: HashSet<&WorldId> = before.iter().filter(|id| !kept.contains(id)).collect();
+        let before: Vec<WorldName> = self.worlds.iter().map(|world| world.name.clone()).collect();
+        let filtered = filter.retain(&mut self.worlds, |world| world.name.to_string());
+        let kept: HashSet<&WorldName> = self.worlds.iter().map(|world| &world.name).collect();
+        let gone: HashSet<&WorldName> = before.iter().filter(|name| !kept.contains(name)).collect();
         self.notes
             .retain(|note| note.world().is_none_or(|world| !gone.contains(world)));
         filtered
@@ -365,14 +365,14 @@ impl Plan {
         let mut taken = HashSet::new();
         for (character_name, character) in characters {
             let character_part = part(character_name, "character", "c-", &mut taken);
-            // Each part follows the rule of an id, so no name is lost here.
-            let Ok(id) = WorldId::from_str(&format!("{game}/{character_part}")) else {
+            // Each part follows the rule of a world name, so no character is lost here.
+            let Ok(world) = WorldName::from_str(&format!("{game}/{character_part}")) else {
                 continue;
             };
-            let login = self.login(&id, character_name, character);
-            let anti_idle = self.anti_idle(&id, character, login.as_ref());
+            let login = self.login(&world, character_name, character);
+            let anti_idle = self.anti_idle(&world, character, login.as_ref());
             self.worlds.push(PlannedWorld {
-                id,
+                name: world,
                 host: host.clone(),
                 port,
                 tls,
@@ -384,7 +384,7 @@ impl Plan {
         }
     }
 
-    fn login(&mut self, id: &WorldId, name: &str, character: &Scope) -> Option<PlannedLogin> {
+    fn login(&mut self, world: &WorldName, name: &str, character: &Scope) -> Option<PlannedLogin> {
         let password = character
             .raw("Password")
             .and_then(tree::text)
@@ -415,11 +415,13 @@ impl Plan {
                 continue;
             }
             if delayed {
-                self.notes.push(Note::Delay { world: id.clone() });
+                self.notes.push(Note::Delay {
+                    world: world.clone(),
+                });
             }
             if lines.len() > 1 {
                 self.notes.push(Note::Lines {
-                    world: id.clone(),
+                    world: world.clone(),
                     count: lines.len() - 1,
                 });
             }
@@ -446,7 +448,7 @@ impl Plan {
             NoLoginReason::Form
         };
         self.notes.push(Note::NoLogin {
-            world: id.clone(),
+            world: world.clone(),
             reason,
         });
         None
@@ -454,7 +456,7 @@ impl Plan {
 
     fn anti_idle(
         &mut self,
-        id: &WorldId,
+        world: &WorldName,
         character: &Scope,
         login: Option<&PlannedLogin>,
     ) -> Option<PlannedAntiIdle> {
@@ -504,7 +506,7 @@ impl Plan {
             AntiIdleReason::Time
         };
         self.notes.push(Note::AntiIdle {
-            world: id.clone(),
+            world: world.clone(),
             reason,
         });
         None
@@ -558,7 +560,7 @@ fn host_port(text: &str) -> Option<(String, u16)> {
     (!host.is_empty()).then(|| (host.to_owned(), port))
 }
 
-/// One part of a world id from `name`, which no earlier call with `taken` gave.
+/// One part of a world name from `name`, which no earlier call with `taken` gave.
 fn part(name: &str, empty: &str, prefix: &str, taken: &mut HashSet<String>) -> String {
     let words: Vec<String> = name
         .split(|c: char| !c.is_ascii_alphanumeric())

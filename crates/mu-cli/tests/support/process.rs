@@ -26,7 +26,7 @@ pub use mu_server::SERVING;
 
 /// The line that the fake game sends after the login of `world`.
 pub fn greeting(world: &str) -> String {
-    let world: mu_core::WorldId = world.parse().unwrap();
+    let world: mu_core::WorldName = world.parse().unwrap();
     format!("Welcome, {}.", world.character())
 }
 
@@ -168,14 +168,14 @@ impl ServerBuilder {
         self
     }
 
-    /// Adds `--fake-world <id>=env:<variable>` and sets the variable to `password`.
-    pub fn fake_world(self, id: &str, variable: &str, password: &str) -> Self {
+    /// Adds `--fake-world <world>=env:<variable>` and sets the variable to `password`.
+    pub fn fake_world(self, name: &str, variable: &str, password: &str) -> Self {
         self.arg("--fake-world")
-            .arg(format!("{id}=env:{variable}"))
+            .arg(format!("{name}=env:{variable}"))
             .env(variable, Some(password))
     }
 
-    /// Adds each id as a fake world with the password [`PW`], in the variables `PW_0`, `PW_1`
+    /// Adds each name as a fake world with the password [`PW`], in the variables `PW_0`, `PW_1`
     /// and so on.
     pub fn fake_worlds(self, worlds: &[&str]) -> Self {
         worlds.iter().enumerate().fold(self, |builder, (n, world)| {
@@ -393,13 +393,9 @@ impl ServerProcess {
     pub async fn up(&self, world: &str) {
         let client = self.client();
         wait_until(BOUND, format_args!("connect of {world}"), async {
-            while !client
-                .list_worlds()
-                .await
-                .unwrap()
-                .iter()
-                .any(|entry| entry.id == world && entry.state == WorldState::WORLD_STATE_CONNECTED)
-            {
+            while !client.list_worlds().await.unwrap().iter().any(|entry| {
+                entry.name == world && entry.state == WorldState::WORLD_STATE_CONNECTED
+            }) {
                 tokio::task::yield_now().await;
             }
         })

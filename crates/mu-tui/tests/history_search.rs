@@ -1285,7 +1285,7 @@ const EDITOR_LAST: &[&str] = &["output", "editor below main"];
 /// The area of the editor on a screen of `width` by `height`.
 fn editor_area(app: &Client, width: u16, height: u16) -> Rect {
     let solved = mu_tui::solved(app, width, height);
-    let area = solved.pane_of(&app.input_id()).expect("the editor").area;
+    let area = solved.pane_of(&app.input_block()).expect("the editor").area;
     Rect::new(area.x, area.y, area.width, area.height)
 }
 
