@@ -972,6 +972,13 @@ async fn a_current_world_that_another_journal_does_not_hold() {
         (None, used)
     );
     assert_eq!(desk.current_world_id, "");
+    // The file holds no id of the old journal: an answer hides such an id, and the file does not.
+    server.stop().await;
+    let rows = rows(&home);
+    assert_eq!(current_worlds(&rows), [("desk", None)]);
+    assert_eq!(rows.positions, []);
+
+    let server = home.start(journal.clone());
     let _desk = server.report(a_report(journal.as_ref(), "desk", &[]));
     let state = server.until(|message| holds(message, "desk", true)).await;
     let desk = state.record("desk").unwrap();
@@ -1149,6 +1156,14 @@ fn current_of(message: &WatchPresenceResponse, device: &str) -> Option<(String, 
     Some((world, record.current_world_id.clone()))
 }
 
+/// The current world of each record of the file, by the name of its device.
+fn current_worlds(rows: &Rows) -> Vec<(&str, Option<&str>)> {
+    rows.records
+        .iter()
+        .map(|row| (row.key.as_str(), row.current_world_id.as_deref()))
+        .collect()
+}
+
 /// A server that waits for a restore, with a journal file and the world `alpha/aria`.
 fn waiting(home: &Home) -> (Server, Arc<FileJournal>) {
     let journal = Arc::new(home.journal());
@@ -1170,9 +1185,21 @@ async fn a_current_world_after_a_restore() {
     let home = Home::new();
     let (server, journal) = waiting(&home);
     let old = server.id_of(ARIA).await;
-    let desk = server.report(a_report(journal.as_ref(), "desk", &[]));
     let mut reader = server.watch().await;
     let reported = Some((ARIA.to_owned(), old.clone()));
+    let none = Some((String::new(), String::new()));
+    // `attic` left before the restore, and `den` stays and does not report again.
+    let attic = server.report(a_report(journal.as_ref(), "attic", &[]));
+    reader
+        .until(|message| current_of(message, "attic") == reported)
+        .await;
+    attic.leave().await.unwrap();
+    reader.until(|message| holds(message, "attic", false)).await;
+    let _den = server.report(a_report(journal.as_ref(), "den", &[]));
+    reader
+        .until(|message| current_of(message, "den") == reported)
+        .await;
+    let desk = server.report(a_report(journal.as_ref(), "desk", &[]));
     reader
         .until(|message| current_of(message, "desk") == reported)
         .await;
@@ -1181,10 +1208,9 @@ async fn a_current_world_after_a_restore() {
     let message = reader.next().await;
     assert!(message.whole);
     assert!(holds(&message, "desk", true));
-    assert_eq!(
-        current_of(&message, "desk"),
-        Some((String::new(), String::new()))
-    );
+    for device in ["attic", "den", "desk"] {
+        assert_eq!(current_of(&message, device), none, "{device}");
+    }
     let new = server.id_of(ARIA).await;
     assert_ne!(new, old);
 
@@ -1193,7 +1219,17 @@ async fn a_current_world_after_a_restore() {
         ..a_report(journal.as_ref(), "desk", &[])
     });
     let message = reader.next().await;
-    assert_eq!(current_of(&message, "desk"), Some((ARIA.to_owned(), new)));
+    assert_eq!(
+        current_of(&message, "desk"),
+        Some((ARIA.to_owned(), new.clone()))
+    );
+    // The file holds no id of before the restore: an answer hides such an id, and the file does
+    // not.
+    server.stop().await;
+    assert_eq!(
+        current_worlds(&rows(&home)),
+        [("attic", None), ("den", None), ("desk", Some(new.as_str()))]
+    );
 }
 
 #[tokio::test]
@@ -1234,6 +1270,10 @@ async fn two_clients_of_a_device_after_a_restore() {
         (None, "")
     );
     assert!(desk.attached);
+    // The second client leaves at the stop, and the file then holds what that client held.
+    server.stop().await;
+    assert_eq!(current_worlds(&rows(&home)), [("desk", None)]);
+    drop(second);
 }
 
 #[tokio::test]

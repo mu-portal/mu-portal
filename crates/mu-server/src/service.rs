@@ -300,7 +300,7 @@ pub fn event_stream(
             for error in &found.errors {
                 tracing::warn!("{}: {error}", event.world);
             }
-            let id = ids.get(&event.world);
+            let id = ids.held(&event.world);
             Ok(event_message(&event, id, &found, image_urls(&event)))
         }
         Err(StreamError::Lagged(n)) => {
@@ -615,7 +615,7 @@ pub fn reloaded(reloaded: &Reloaded, ids: &WorldIds) -> proto::ReloadConfigRespo
 }
 
 /// The schema message of `change` of `world`, with the id that `ids` holds for the world. A
-/// world that left the list has no id there.
+/// world that left the list has the id that the journal keeps for it.
 fn world_change(world: &WorldName, ids: &WorldIds, change: WorldChange) -> proto::WorldChange {
     let kind = match change {
         WorldChange::Added => proto::WorldChangeKind::WORLD_CHANGE_KIND_ADDED,
@@ -633,7 +633,7 @@ fn world_change(world: &WorldName, ids: &WorldIds, change: WorldChange) -> proto
     };
     proto::WorldChange {
         world: world.to_string(),
-        world_id: convert::world_id(ids.get(world)),
+        world_id: convert::world_id(ids.held(world)),
         kind: kind.into(),
         waits: changes
             .waits
@@ -1345,7 +1345,7 @@ impl proto::ViewService for PortalApi {
                     };
                     convert::event(
                         event,
-                        self.portal.ids().get(&event.world),
+                        self.portal.ids().held(&event.world),
                         &found,
                         image_urls,
                     )
@@ -1724,6 +1724,8 @@ impl proto::WorldService for PortalApi {
                 .add_world(self.portal.clone(), recipe, self.passwords(), request)
                 .await
                 .map_err(|error| write_status(&error))?;
+            // A new world has its id only now.
+            record_world(self.portal.ids(), &world);
             Response::ok(proto::AddWorldResponse {
                 written: done.written,
                 world: done

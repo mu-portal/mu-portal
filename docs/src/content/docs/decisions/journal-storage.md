@@ -32,7 +32,7 @@ The table `meta` holds one row for each key:
 | `last_seq` | The number of the last event, or `anchor_seq` with no event |
 | `last_hash` | The hash of the last event, or `anchor_hash` with no event |
 
-The table `worlds` holds one row for each world that has an event:
+The table `worlds` holds one row for each world that has an id:
 
 | Column | Holds |
 |---|---|

@@ -498,6 +498,25 @@ async fn a_client_that_reads_the_list() {
 }
 
 #[tokio::test]
+async fn a_restore_with_no_loaded_world() {
+    let dir = shared_dir();
+    let (file, _) = backup_of_five(&dir).await;
+    let server = waiting(&dir, "new.db").start().await;
+    let client = server.client();
+    assert_eq!(client.list_worlds().await.unwrap(), []);
+    let mut watch = client.watch_config().await.unwrap();
+    let mut changes = async || {
+        let message = wait_until(BOUND, "a message of the watch", watch.next()).await;
+        message.unwrap().expect("an open watch").list_changes
+    };
+    let start = changes().await;
+
+    let output = restore(&server, &file).await;
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert!(changes().await > start);
+}
+
+#[tokio::test]
 async fn the_id_of_the_world_after_a_restore() {
     let dir = shared_dir();
     let (file, _) = backup_of_five(&dir).await;

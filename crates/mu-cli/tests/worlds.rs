@@ -1027,6 +1027,61 @@ async fn the_id_of_an_added_world() {
 }
 
 #[tokio::test]
+async fn the_id_of_a_removed_world() {
+    let conf = ConfigDir::base();
+    let dir = std::sync::Arc::new(support::process::private_tempdir());
+    let session = Session::start(on_journal(&conf, &dir)).await;
+    let client = session.client.clone();
+    client.add_world(add_of("alpha/bryn")).await.unwrap();
+    let id = id_of(&client, "alpha/bryn").await;
+    assert!(is_id(&id), "{id:?}");
+    let seq = client.record_typed("alpha/bryn", "one").await.unwrap();
+
+    let removed = client.remove_world("alpha/bryn").await.unwrap();
+    let change = removed
+        .world
+        .as_option()
+        .expect("the change of the removal");
+    assert_eq!(
+        (change.world.as_str(), &change.world_id),
+        ("alpha/bryn", &id)
+    );
+    let worlds = client.list_worlds().await.unwrap();
+    assert!(worlds.iter().all(|world| world.name != "alpha/bryn"));
+    // A reader that starts after the removal.
+    let mut reader = Session::on(session.server);
+    let event = reader
+        .until("the event of the removed world", |event| event.seq == seq)
+        .await;
+    assert_eq!(
+        (event.world.as_str(), event.text.as_str(), &event.world_id),
+        ("alpha/bryn", "one", &id)
+    );
+}
+
+#[tokio::test]
+async fn the_id_of_a_world_that_a_reload_removes() {
+    let conf = ConfigDir::base();
+    let server = configured(&conf).start().await;
+    let client = server.client();
+    let id = id_of(&client, "alpha/aria").await;
+    assert!(is_id(&id), "{id:?}");
+    std::fs::remove_file(conf.path().join("characters/alpha/aria.toml")).unwrap();
+
+    let reply = client.reload_config().await.unwrap();
+    let changes: Vec<(&str, &str, mu_proto::WorldChangeKind)> = reply
+        .worlds
+        .iter()
+        .map(|change| {
+            let kind = change.kind.as_known().expect("a known kind");
+            (change.world.as_str(), change.world_id.as_str(), kind)
+        })
+        .collect();
+    let removed = mu_proto::WorldChangeKind::WORLD_CHANGE_KIND_REMOVED;
+    assert_eq!(changes, [("alpha/aria", id.as_str(), removed)]);
+}
+
+#[tokio::test]
 async fn a_world_of_a_server_with_no_journal_file() {
     let builder = ServerBuilder::new()
         .env("MU_JOURNAL_KIND", Some("memory"))

@@ -497,8 +497,8 @@ impl Portal {
 
     /// Reads the id of each listed world from the journal again, after a restore. It gives the
     /// names whose id changed, in the order of the names. The session of each such world has
-    /// recorded the gauge of its state under the new id when the call ends. If an id changed,
-    /// the call counts one change of the list, so a client reads the list again.
+    /// recorded the gauge of its state under the new id when the call ends. Each call counts
+    /// one change of the list, so a client reads the list again.
     pub async fn refresh_ids(&self) -> Vec<WorldName> {
         let changed = self.router.ids.refresh();
         for world in &changed {
@@ -511,9 +511,7 @@ impl Portal {
                 let _ = answer.await;
             }
         }
-        if !changed.is_empty() {
-            self.router.changed();
-        }
+        self.router.changed();
         changed
     }
 

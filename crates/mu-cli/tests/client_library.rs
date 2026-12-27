@@ -238,6 +238,29 @@ fn failure_of(span: &SpanData) -> (bool, Option<String>) {
 }
 
 #[test]
+fn a_report_of_the_presence_makes_no_client_span() {
+    let (memory, ()) = Memory::run(async {
+        let server = server().await;
+        // The client reports, and then leaves, so its call ended.
+        support::presence::left(&server.client(), "desk").await;
+    });
+    let names: Vec<String> = memory
+        .spans()
+        .iter()
+        .map(|span| span.name.to_string())
+        .collect();
+    // The memory holds the spans of this client: the wait listed the devices.
+    assert!(
+        names.iter().any(|name| name.ends_with("/ListDevices")),
+        "{names:?}"
+    );
+    assert!(
+        !names.iter().any(|name| name.contains("ReportPresence")),
+        "{names:?}"
+    );
+}
+
+#[test]
 fn a_send_makes_a_client_span() {
     let (memory, answer) = Memory::run(async {
         let server = server().await;

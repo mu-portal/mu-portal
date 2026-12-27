@@ -1109,6 +1109,31 @@ async fn the_id_on_the_span_of_a_command_and_of_a_connection() {
 }
 
 #[tokio::test]
+async fn the_id_on_the_span_of_an_add() {
+    let collector = Collector::start(Mode::Http).await;
+    let session = Setup::endpoint(&collector.url()).start().await;
+    // No game listens: the world is added and not connected.
+    let add = mu_proto::AddWorldRequest {
+        world: "beta/bryn".to_owned(),
+        host: Some("localhost".to_owned()),
+        port: Some(4201),
+        extends: Some("pennmush".to_owned()),
+        ..Default::default()
+    };
+    session.client.add_world(add).await.unwrap();
+    let worlds = session.client.list_worlds().await.unwrap();
+    let bryn = worlds.iter().find(|world| world.name == "beta/bryn");
+    let id = bryn.expect("the added world").id.clone();
+    stop(session.server).await;
+    let span = one_span(&collector, "mu.v1.WorldService/AddWorld");
+    assert_eq!(
+        attribute(&span, "mu.world.name").as_deref(),
+        Some("beta/bryn")
+    );
+    assert_eq!(attribute(&span, "mu.world.id"), Some(id));
+}
+
+#[tokio::test]
 async fn the_id_on_a_metric_of_the_journal() {
     let collector = Collector::start(Mode::Http).await;
     let session = Setup::endpoint(&collector.url()).start().await;

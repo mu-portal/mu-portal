@@ -35,6 +35,9 @@ impl IdCell {
 pub struct WorldIds {
     journal: Arc<dyn Journal>,
     cells: Mutex<HashMap<WorldName, Arc<IdCell>>>,
+    /// The id of each name of the journal, from one read of the journal, or none when the next
+    /// call of `held` must read the journal again. Only a name with no cell is read there.
+    stored: Mutex<Option<HashMap<WorldName, Ulid>>>,
 }
 
 impl WorldIds {
@@ -44,6 +47,7 @@ impl WorldIds {
         Self {
             journal,
             cells: Mutex::default(),
+            stored: Mutex::default(),
         }
     }
 
@@ -88,6 +92,35 @@ impl WorldIds {
         self.lock().get(world).map(|cell| cell.get())
     }
 
+    /// The id of `world`, also for a world that left the list: the journal keeps the id of each
+    /// name that it knows. A name with a cell asks the journal nothing. A name with no cell asks
+    /// the journal one time after each world that leaves the list and after each restore, and
+    /// not for each call. It gives none for a name that the journal does not know, and for a
+    /// journal that cannot read, with one warning in the log.
+    #[must_use]
+    pub fn held(&self, world: &WorldName) -> Option<Ulid> {
+        if let Some(id) = self.get(world) {
+            return Some(id);
+        }
+        let mut stored = self.stored.lock().unwrap_or_else(PoisonError::into_inner);
+        if stored.is_none() {
+            match self.journal.worlds() {
+                Ok(worlds) => {
+                    *stored = Some(worlds.into_iter().map(|(id, name)| (name, id)).collect());
+                }
+                Err(error) => {
+                    tracing::warn!(mu.world.name = %world, "the id of the world is not known: {error}");
+                }
+            }
+        }
+        stored.as_ref()?.get(world).copied()
+    }
+
+    /// Makes the next call of `held` read the journal again.
+    fn forget_stored(&self) {
+        *self.stored.lock().unwrap_or_else(PoisonError::into_inner) = None;
+    }
+
     /// Asks the journal for the id of each name again, after a restore put other ids into the
     /// journal. It gives each name whose id changed, in the order of the names. A name whose id
     /// the journal cannot give keeps its id, with one error in the log.
@@ -110,6 +143,7 @@ impl WorldIds {
                 }
             }
         }
+        self.forget_stored();
         changed.sort();
         changed
     }
@@ -122,6 +156,7 @@ impl WorldIds {
     /// Forgets the cell of `world`, which left the list.
     pub(crate) fn remove(&self, world: &WorldName) {
         self.lock().remove(world);
+        self.forget_stored();
     }
 }
 
@@ -178,5 +213,45 @@ mod tests {
         assert_ne!(aria.get(), old_aria);
         assert_eq!(ids.get(&name("alpha/aria")), Some(aria.get()));
         assert_eq!(bryn.get(), old_bryn);
+    }
+
+    #[test]
+    fn a_world_that_left_the_list_keeps_its_id() {
+        let ids = ids();
+        let aria = name("alpha/aria");
+        let id = ids.cell(&aria).unwrap().get();
+        assert_eq!(ids.held(&aria), Some(id));
+        assert_eq!(ids.held(&name("zeta/zed")), None);
+        ids.remove(&aria);
+        assert_eq!(ids.get(&aria), None);
+        assert_eq!(ids.held(&aria), Some(id));
+        assert_eq!(ids.held(&name("zeta/zed")), None);
+    }
+
+    #[test]
+    fn a_name_that_moved_has_no_id() {
+        let ids = ids();
+        let (aria, ann) = (name("alpha/aria"), name("alpha/ann"));
+        let id = ids.cell(&aria).unwrap().get();
+        ids.remove(&aria);
+        assert_eq!(ids.held(&aria), Some(id));
+        // As a rename does: the journal moves the id, and the old name leaves the list.
+        ids.journal().rename_world(&aria, &ann).unwrap();
+        ids.remove(&aria);
+        assert_eq!(ids.held(&aria), None);
+        assert_eq!(ids.held(&ann), Some(id));
+    }
+
+    #[test]
+    fn a_refresh_reads_the_ids_of_the_journal_again() {
+        let ids = ids();
+        let (aria, ann) = (name("alpha/aria"), name("alpha/ann"));
+        let id = ids.journal().world_id(&aria).unwrap();
+        assert_eq!(ids.held(&aria), Some(id));
+        // As after a restore: the journal holds the id under another name.
+        ids.journal().rename_world(&aria, &ann).unwrap();
+        assert_eq!(ids.refresh(), []);
+        assert_eq!(ids.held(&aria), None);
+        assert_eq!(ids.held(&ann), Some(id));
     }
 }

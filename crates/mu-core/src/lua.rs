@@ -537,19 +537,31 @@ impl LuaHost {
     }
 
     /// Writes the id of the cell to the key `id` of each table `mu.world`, if the cell holds
-    /// another id than the tables. A restore of the journal can change the id of a world.
+    /// another id than the tables. A restore of the journal can change the id of a world. A
+    /// table that its script froze gets the id too, and stays frozen. If a write fails, the
+    /// next call writes again.
     fn write_id(&self) {
         let id = self.id.get();
         let mut world_tables = lock(&self.world_tables);
         if world_tables.id == id {
             return;
         }
+        let mut is_written = true;
         for table in &world_tables.tables {
-            // A set of a text in a plain table fails only when the state has no memory left. The
-            // call of the script then fails too, and its note says so.
-            let _ = table.raw_set("id", id.to_string());
+            let is_frozen = table.is_readonly();
+            if is_frozen {
+                table.set_readonly(false);
+            }
+            // The set fails only when the state has no memory left. The call of the script then
+            // fails too, and its note says so.
+            is_written &= table.raw_set("id", id.to_string()).is_ok();
+            if is_frozen {
+                table.set_readonly(true);
+            }
         }
-        world_tables.id = id;
+        if is_written {
+            world_tables.id = id;
+        }
     }
 
     /// What the result of one call of the function of `kind` of the script `name` on `line` does.
@@ -1627,6 +1639,25 @@ mod tests {
         assert_eq!(send(&host, "x").0, change(&first.to_string()));
         id.set(second);
         assert_eq!(send(&host, "x").0, change(&second.to_string()));
+    }
+
+    #[test]
+    fn a_frozen_table_follows_the_cell() {
+        let first = Ulid::from_parts(1, 1);
+        let second = Ulid::from_parts(2, 2);
+        let id = IdCell::fixed(first);
+        let scripts = [(
+            "a",
+            "table.freeze(mu.world)
+             mu.on_input(function()
+               return mu.world.id .. ' ' .. tostring(table.isfrozen(mu.world))
+             end)",
+        )];
+        let (host, notes) = LuaHost::load(&world(&scripts), &id);
+        assert_eq!(notes, []);
+        assert_eq!(send(&host, "x").0, change(&format!("{first} true")));
+        id.set(second);
+        assert_eq!(send(&host, "x").0, change(&format!("{second} true")));
     }
 
     #[test]
