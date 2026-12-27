@@ -10,13 +10,13 @@ Load the skill `rust-best-practices` before a task changes Rust code. Each test 
 ## 2. The link on the screen
 
 - [ ] 2.1 Add the backend `Links<B>` and its table of a frame, as D3 says, and put it into `Screen`. Add the tests `each_draw_closes_its_link` and `no_text_starts_a_link`. Make sure that the tests pass, and that a frame with no link gives the same bytes as before. Verify with `cargo nextest run -p mu-tui --locked`. Covers: none
-- [ ] 2.2 Mark the cells of each URL of a line and of the unfinished line, with the `id` of D4. Add the tests of the scenarios of the first two requirements of `output-pane`, and the tests of "Only a safe URL is a link" that need a screen. Then leave the hash out of the `id` for a moment, and make sure that "Another URL in the same cells" fails. Make sure that all tests pass after that. Verify with `cargo nextest run -p mu-tui --locked`. Covers: A URL in a line is a link, A link does not change its line, Only a safe URL is a link, Lines show their source
+- [ ] 2.2 Mark the cells of each URL of a line and of the unfinished line, with the `id` of D4. Add the tests of the scenarios of the first two requirements of `output-pane`, and the tests of "Only a safe URL is a link" that need a screen. Then leave the hash out of the `id` for a moment, and make sure that "Another URL in the same cells" fails. Make sure that all tests pass after that. Verify with `cargo nextest run -p mu-tui --locked`. Covers: A URL in a line is a link; A link does not change its line; Only a safe URL is a link; Lines show their source
 - [ ] 2.3 Mark the placeholder cells of a picture and the URL of an image line. Add the tests of the two scenarios. Make sure that the tests pass. Verify with `cargo nextest run -p mu-tui --locked`. Covers: A picture is a link to its URL
 
 ## 3. The style
 
 - [ ] 3.1 Add the part `link` to the theme, with its built-in value and with no leader. Add the tests of the scenarios "The default of a link" and "A leader on a link". Make sure that the tests pass. Verify with `cargo nextest run -p mu-config -p mu-cli --locked`. Covers: A link has a style
-- [ ] 3.2 Put the style of the part under the style of the line, as D5 says. Add the tests of the other scenarios of the requirement "A link has a style". Make sure that the tests pass, with the tests of the requirement "Each part of the chrome has a style". Verify with `cargo nextest run -p mu-tui --locked`. Covers: A link has a style, Each part of the chrome has a style
+- [ ] 3.2 Put the style of the part under the style of the line, as D5 says. Add the tests of the other scenarios of the requirement "A link has a style". Make sure that the tests pass, with the tests of the requirement "Each part of the chrome has a style". Verify with `cargo nextest run -p mu-tui --locked`. Covers: A link has a style; Each part of the chrome has a style
 
 ## 4. The whole change
 
