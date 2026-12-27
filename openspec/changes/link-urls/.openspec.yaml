@@ -1,0 +1,11 @@
+schema: spec-driven-reviewed
+created: 2026-12-27
+goal: |
+  the terminal client marks each URL of a line as a link with OSC 8, in each row
+  that holds a part of it. The text of a game is not trusted. A URL from a game
+  goes into an escape sequence and maybe to a program that opens it. Say in the
+  design which schemes the client takes, how it removes each control character,
+  and what the limit of length is. Find the URL in the client at the draw. Do
+  not add a field to the API or to `crates/mu-model/src/edge.rs`. The later Mac
+  app uses the same client model. Say in the design which part of the link work
+  is in the terminal code and which part the Mac app can share.
