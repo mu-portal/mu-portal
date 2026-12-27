@@ -33,9 +33,9 @@ BeipMU opens a link with a plain click. Here the terminal opens it, so the clien
 
 ## Not in this change
 
-- A key that opens or copies the last URL of a pane. A follow-up issue holds it.
+- A key that opens or copies the last URL of a pane. Issue #947 holds it.
 - A link from a Pueblo or MXP tag, and the OSC 8 sequence of a game. The client drops such a sequence, as today.
-- One finder for the client and the server. The server keeps its own code, with the same library and the same limits.
+- One finder for the client and the server. The server keeps its own code, with the same library and the same limits. Issue #948 holds the merge of both.
 - The Mac app.
 
 ## Documentation

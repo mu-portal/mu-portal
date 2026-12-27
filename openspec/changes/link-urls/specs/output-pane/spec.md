@@ -27,6 +27,21 @@ The pane SHALL mark each URL with the scheme `http` or `https` in the text of a 
 - **WHEN** the pane shows the line `https://example.com/two` in that row
 - **THEN** each cell of that row is in a link to `https://example.com/two`
 
+#### Scenario: One URL two times in a line
+- **GIVEN** a pane that holds the line `https://example.com/map https://example.com/map`
+- **WHEN** the client draws the screen
+- **THEN** the two links have different `id`s
+
+#### Scenario: Two panes with the same line
+- **GIVEN** a layout with two outputs that both show the line `https://example.com/map` of `main`
+- **WHEN** the client draws the screen
+- **THEN** the link in the first pane and the link in the second pane have different `id`s
+
+#### Scenario: Another URL in the unfinished line
+- **GIVEN** a pane shows the unfinished line `https://example.com/one`
+- **WHEN** the unfinished line `https://example.com/two` takes its place
+- **THEN** each cell of that row is in a link to `https://example.com/two`
+
 #### Scenario: The unfinished line has a link
 - **GIVEN** a pane whose unfinished line is `Visit https://example.com/map `
 - **WHEN** the client draws the screen
@@ -41,7 +56,7 @@ The text, the wrap, the selection and the copy of a line SHALL be the same with 
 - **THEN** the copy text is `See https://example.com/map`
 
 ### Requirement: Only a safe URL is a link
-The target of a link SHALL be the URL in its encoded form, which holds only the bytes 33 to 126. The pane SHALL show these as plain text with no link: a URL of another scheme, a URL that no parser accepts, a URL that holds a control character, and a URL whose encoded form is longer than 1,900 bytes. The pane SHALL look for URLs in the first 8 KiB of a line only, and a URL that this limit cuts SHALL have no link. No text of a game SHALL start, change or end a link.
+The target of a link SHALL be the URL as the line shows it, in its encoded form, which holds only the bytes 33 to 126. The pane SHALL show these as plain text with no link: a URL of another scheme, a URL that no parser accepts, a URL that holds a control character, and a URL whose encoded form is longer than 1,900 bytes. The pane SHALL look for URLs in the first 8 KiB of a line only, and a URL that this limit cuts SHALL have no link. No text of a game SHALL start, change or end a link.
 
 #### Scenario: Another scheme
 - **GIVEN** a pane that holds the line `file:///etc/passwd ftp://example.com/a javascript:alert(1)`
@@ -58,13 +73,18 @@ The target of a link SHALL be the URL in its encoded form, which holds only the 
 - **WHEN** the game sends the line `https://example.com/a` BEL `b`
 - **THEN** no cell of that line is in a link
 
+#### Scenario: A hidden character in a URL
+- **GIVEN** the client shows `alpha/aria`
+- **WHEN** the game sends the line `https://example.com/a`, U+202E, `b`
+- **THEN** the screen shows `https://example.com/ab` inside a link to `https://example.com/ab`
+
 #### Scenario: A link of the game
 - **GIVEN** the client shows `alpha/aria`
 - **WHEN** the game sends the line ESC `]8;;https://evil.example/` ESC `\` `click` ESC `]8;;` ESC `\`
 - **THEN** the screen shows `click`, and it is in no link
 
 #### Scenario: The longest link
-- **GIVEN** a pane that holds a line with a URL of 1,900 bytes and a line with a URL of 1,901 bytes
+- **GIVEN** a pane that holds a line with a URL whose encoded form has 1,900 bytes and a line with one whose encoded form has 1,901 bytes
 - **WHEN** the client draws the screen
 - **THEN** the first URL is in a link, and the second URL is in none
 
@@ -86,3 +106,13 @@ The pane SHALL give each placeholder cell of an image the link of the URL of its
 - **GIVEN** a pane that shows the reason of a failure and then `https://example.com/map.png` in the row of an image line
 - **WHEN** the client draws the screen
 - **THEN** `https://example.com/map.png` is inside a link to `https://example.com/map.png`, and the reason is in no link
+
+#### Scenario: A drawn picture under a modal
+- **GIVEN** a pane in a terminal with the kitty graphics protocol that shows a picture, and a theme whose `modal-backdrop` has a foreground color
+- **WHEN** the user opens a modal
+- **THEN** the foreground color of each placeholder is still the image id
+
+#### Scenario: A picture with a long URL
+- **GIVEN** a pane in a terminal with the kitty graphics protocol that shows the image of a URL whose encoded form has 1,901 bytes
+- **WHEN** the client draws the screen
+- **THEN** the pane shows the picture, and no placeholder is in a link
