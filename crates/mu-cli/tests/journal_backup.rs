@@ -421,6 +421,24 @@ async fn a_restored_world_keeps_its_key() {
     assert_eq!((new["seq"].as_u64(), &new["world_key"]), (Some(6), &key));
 }
 
+#[tokio::test]
+async fn the_id_in_a_line_of_a_backup() {
+    let dir = shared_dir();
+    let server = on_file(&dir, "j.db").fake_worlds(&[WORLD]).start().await;
+    holds(&server, 3).await;
+    let worlds = server.client().list_worlds().await.unwrap();
+    let id = &worlds[0].id;
+    assert_eq!((worlds[0].name.as_str(), id.len()), (WORLD, 26));
+    let file = dir.path().join("b.jsonl");
+    let output = backup(&server, &file).await;
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let event = &lines(&file)[1];
+    assert_eq!(
+        (event["world"].as_str(), event["world_key"].as_str()),
+        (Some(WORLD), Some(id.as_str()))
+    );
+}
+
 // A restore leaves out each prompt with no visible text
 
 /// A copy of the backup of the fixtures with seven events as `b.jsonl` in `dir`. The events 2, 5

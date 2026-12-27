@@ -186,6 +186,30 @@ async fn rename_the_character_part() {
 }
 
 #[tokio::test]
+async fn the_id_outlives_a_rename() {
+    let dir = ConfigDir::base();
+    let builder = serving(dir.path());
+    let journal = builder.dir().join("j.db");
+    let server = builder.journal_file(&journal).start().await;
+    let id_of = |name: &'static str| {
+        let client = server.client();
+        async move {
+            let worlds = client.list_worlds().await.unwrap();
+            let listed = worlds.iter().find(|world| world.name == name);
+            listed
+                .unwrap_or_else(|| panic!("no world {name}"))
+                .id
+                .clone()
+        }
+    };
+    let id = id_of("alpha/aria").await;
+    assert_eq!(id.len(), 26, "{id:?}");
+    ok(&rename(&server, "alpha/aria", "alpha/ann").await);
+    assert_eq!(names(&server).await, ["alpha/ann"]);
+    assert_eq!(id_of("alpha/ann").await, id);
+}
+
+#[tokio::test]
 async fn a_renamed_world_with_autoconnect_connects() {
     let (server, game, _kept) = connected("").await;
     server.client().disconnect("alpha/aria").await.unwrap();

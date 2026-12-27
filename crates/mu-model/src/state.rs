@@ -421,6 +421,7 @@ impl State {
     fn world_info(&self, world: &World) -> WorldInfo {
         WorldInfo {
             name: world.name().to_owned(),
+            id: world.id().map(str::to_owned),
             unseen: self.has_mark(world.name()),
             state: world.state(),
             connected_ms: world.connected_ms(),

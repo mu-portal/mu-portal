@@ -52,6 +52,52 @@ fn no_world() {
     );
 }
 
+/// The server lists `alpha/aria` with `id`.
+fn list_with_id(rig: &Rig, id: &str) {
+    let aria = mu_proto::World {
+        name: ARIA.to_owned(),
+        id: id.to_owned(),
+        ..Default::default()
+    };
+    rig.port.feed(Input::Listed(Ok(vec![aria])));
+}
+
+/// The id of `alpha/aria` in a snapshot of `rig`.
+fn id_of_aria(rig: &Rig) -> Option<String> {
+    let snapshot = rig.snapshot();
+    let aria = snapshot.worlds.iter().find(|world| world.name == ARIA);
+    aria.expect("the world alpha/aria").id.clone()
+}
+
+#[test]
+fn the_id_of_a_world() {
+    let rig = Rig::new();
+    list_with_id(&rig, "01JG3ZK0A1B2C3D4E5F6G7H8J9");
+    assert_eq!(
+        id_of_aria(&rig).as_deref(),
+        Some("01JG3ZK0A1B2C3D4E5F6G7H8J9")
+    );
+}
+
+#[test]
+fn a_new_list_gives_another_id() {
+    let rig = Rig::new();
+    list_with_id(&rig, "01JG3ZK0A1B2C3D4E5F6G7H8J9");
+    assert_eq!(rig.snapshot().focus.as_deref(), Some(ARIA));
+    list_with_id(&rig, "01JG3ZK0A1B2C3D4E5F6G7H8JA");
+    assert_eq!(
+        (id_of_aria(&rig).as_deref(), rig.snapshot().focus.as_deref()),
+        (Some("01JG3ZK0A1B2C3D4E5F6G7H8JA"), Some(ARIA))
+    );
+}
+
+#[test]
+fn a_server_that_gives_no_id() {
+    let rig = Rig::new();
+    list_with_id(&rig, "");
+    assert_eq!(id_of_aria(&rig), None);
+}
+
 #[test]
 fn an_unseen_world() {
     let rig = Rig::new();

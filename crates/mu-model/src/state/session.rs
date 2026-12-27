@@ -26,6 +26,9 @@ pub(crate) struct World {
     /// The quote values of the world, from the list of the worlds. The defaults for a world that
     /// no list held yet, and for a list with no quote values.
     quote: QuoteValues,
+    /// The id of the world, from the last list of the worlds that held it. None for a world that
+    /// no list held yet, and for a list with no id.
+    id: Option<String>,
     /// True once a list of the worlds held this world, so `line_break` is known.
     listed: bool,
     /// True while the last list of the worlds did not hold this world. The tabs, the moves of
@@ -56,6 +59,7 @@ impl World {
             style: TextStyle::default(),
             line_break: None,
             quote: QuoteValues::default(),
+            id: None,
             listed: false,
             gone: false,
             history: History::default(),
@@ -92,6 +96,11 @@ impl World {
     /// The text that the game reads as a line break inside one command, if the world has one.
     pub(crate) fn line_break(&self) -> Option<&str> {
         self.line_break.as_deref()
+    }
+
+    /// The id that the server gave the world in its last list, if it gave one.
+    pub(crate) fn id(&self) -> Option<&str> {
+        self.id.as_deref()
     }
 
     /// The quote values of the world.
@@ -176,6 +185,7 @@ impl World {
             .line_break
             .filter(|text| !text.is_empty() && !text.chars().any(char::is_control));
         self.quote = QuoteValues::of(listed.quote.as_option());
+        self.id = Some(listed.id).filter(|id| !id.is_empty());
         self.listed = true;
         self.name_commands = listed.name_commands;
         self.reply = ReplyForm::new(&listed.reply_form);

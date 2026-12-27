@@ -230,6 +230,9 @@ message Event {
   // order of the line. The own character is no such name. The server finds them at the send and
   // stores none.
   repeated string page_names = 12;
+  // The id of the world, as `World.id` gives it. It is empty for an event of a world that the
+  // server does not list.
+  string world_id = 13;
 }
 
 enum EventKind {
@@ -291,6 +294,9 @@ message World {
   QuoteValues quote = 6;
   // The page form of the world, such as `page {names}={text}`. Empty means no page form.
   string reply_form = 7;
+  // The id of the world: a ULID as text of 26 characters. A rename keeps it. An older server
+  // gives no id.
+  string id = 8;
 }
 
 // The quote values of a world, without its exclude patterns.
@@ -773,6 +779,8 @@ message WorldChange {
   repeated string waits = 3;
   // For `changed`, whether a setting that an open connection takes at once changed.
   bool applied = 4;
+  // The id of the world, as `World.id` gives it. It is empty for a world that left the list.
+  string world_id = 5;
 }
 
 message GetServerStatusRequest {}

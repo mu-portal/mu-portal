@@ -73,7 +73,7 @@ A character is your login on one [game](#game). You give it a short name, such a
 
 ## world
 
-A world is one [character](#character) on one [game](#game). Its [name](#name) has the form `<game>/<character>`, such as `alpha/aria`. A world has one connection to its game, its own lines and its own history. The defined worlds are all worlds that the configuration of the server holds, connected or not, and `mu world list` shows them. `world-connect` and `world-disconnect` open and close the connection of a world. The guide [The configuration files](/guides/configuration/#add-and-remove-a-world) tells how to add one.
+A world is one [character](#character) on one [game](#game). Its [name](#name) comes from a person and has the form `<game>/<character>`, such as `alpha/aria`. A world also has an [id](#id), which `mu` gives it and which never changes. A rename changes only the name, so the lines and the history stay with the world. A world has one connection to its game, its own lines and its own history. The defined worlds are all worlds that the configuration of the server holds, connected or not, and `mu world list` shows them. `world-connect` and `world-disconnect` open and close the connection of a world. The guide [The configuration files](/guides/configuration/#add-and-remove-a-world) tells how to add one.
 
 - Not: a [game](#game). Not a [world tab](#world-tab), which is the name of a world on the screen.
 - Do not say: "character" or "connection" for the world itself.
@@ -93,9 +93,9 @@ A name is a word that a person chose for a thing, and the person can change it. 
 
 ## id
 
-An id is a value that `mu` gives to a thing. No person chooses it, and it never changes. Today the [journal](#journal) has an id, each [event](#event) has one, and each start of the [server](#server) has one. You see an id only when you ask for it, such as the journal id that `mu journal backup` prints. No command takes an id. The decision [Ids and names](/decisions/ids-and-names/) gives the rule and the form of an id.
+An id is a value that `mu` gives to a thing. No person chooses it, and it never changes. Today the [journal](#journal) has an id, each [event](#event) has one, each start of the [server](#server) has one, and each [world](#world) has one. You see an id only when you ask for it, such as the journal id that `mu journal backup` prints, or the id of a world that `mu world list --json` prints. No command takes an id. The decision [Ids and names](/decisions/ids-and-names/) gives the rule and the form of an id.
 
-- Not: a [name](#name), which a person chose and can change. A [world](#world) and a [block](#block) each have a name, such as `alpha/aria` and `main`.
+- Not: a [name](#name), which a person chose and can change. A [world](#world) and a [block](#block) each have a name, such as `alpha/aria` and `main`. A world has both: its name can change, and its id stays.
 - Do not say: "id" for a name that a person chose.
 
 ## line

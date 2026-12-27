@@ -31,12 +31,24 @@ A stream, a layout, a world type and a device had a name before.
 
 A world, a device, a block and a surface each get an id. A line rule and a script get no id.
 
-- The journal holds a key for each world, and that key is the id of the world. A rename of a world changes its name, and the key stays.
+- The journal holds the id of each world beside its name. A rename of a world changes its name, and the id stays.
 - A configuration file keeps the name. When the server loads the file, it finds the id for the name.
 - The sentences of a plan keep the name of a block.
 - The part [The identity of a surface](/decisions/surfaces/#the-identity-of-a-surface) of the decision Surfaces states the id of a surface.
 
-Today the journal, each event and each start of the server have an id.
+Today the journal, each event, each start of the server and each world have an id.
+
+### The id of a world
+
+The id of a world is built. The ids of a device, of a block and of a surface are not built yet.
+
+- A world gets its id from the journal when the server loads it: at the start, at a reload and at an add. The journal finds the id for the name. For a name that it does not hold, it makes a new ULID and stores it. So a world has its id before its first event. A journal in memory does the same, and it keeps the ids for its run only.
+- The id never changes. It stays across a restart of the server and across a rename. A world that the user removes and then adds again with the same name gets the id of before.
+- The server lists a world only with an id. If the journal cannot store the id at the start, the server does not start. If it cannot at a later load, the server does not list the world, and the next reload tries again.
+- Each answer of the API that names a world holds the id beside the name: a world of the list, an event, a change of a world, a record and a read position of the presence, and an event of a backup. No request holds an id, and no command takes one.
+- A person reads the id with `mu world list --json`, and in the lines of a backup file.
+- A restore of a backup gives each world the id that the backup holds for its name. This is the one case where a running server reads a new id for a name. The journal of before the restore is gone then, and the server tells each client to read the list again.
+- The presence file names a world by its id. The decision [Presence](/decisions/presence/) says what that means for a rename.
 
 ### The form of an id
 
@@ -56,9 +68,9 @@ The code and each key that a program reads say `name` for a name:
 - the key `name` of a script in the TOML that `mu world show` prints
 - the key `name` of the Lua table `mu.world`
 
-One old key stays. The Lua table `mu.world` also holds the key `id`, with the same text as `name`, so a script that reads `id` keeps working. A later version changes or removes that key.
+The Lua table `mu.world` also holds the key `id`. It holds the id of the world. It held the name before the id of a world was built, so a script that read `id` for the name now reads `name`. In a verb that asks no server, such as `mu world input`, the key holds 26 zeros, because only the journal of a server gives the id.
 
-No field of a log or of a span says `id` for a name. There, the field `mu.world` holds the name of a world.
+No field of a log or of a span says `id` for a name. There, the field `mu.world.name` holds the name of a world, and the field `mu.world.id` holds its id.
 
 ## Reason
 
@@ -76,5 +88,5 @@ No field of a log or of a span says `id` for a name. There, the field `mu.world`
 
 - The help, the notices and the errors of mu say "name" for the name of a world, of a block, of a line rule and of a script.
 - The usage line of a verb shows what the argument names, such as `<WORLD>` or `<BLOCK>`.
-- The code and each key that a program reads say `name` for a name. The Lua key `mu.world.id` is the one old key.
+- The code and each key that a program reads say `name` for a name, and `id` only for an id. The Lua key `mu.world.id` and the telemetry field `mu.world.id` hold the id of a world.
 - Each later thing with an id uses the form of this page.

@@ -249,32 +249,35 @@ fn hello(instance_id: &str, journal_id: Ulid, first: Seq, last: Seq) -> proto::S
 
 fn event_message(
     event: &mu_core::Event,
+    id: Option<Ulid>,
     found: &Found,
     image_urls: Vec<String>,
 ) -> proto::SubscribeResponse {
     proto::SubscribeResponse {
         message: Some(Message::Event(Box::new(convert::event(
-            event, found, image_urls,
+            event, id, found, image_urls,
         )))),
         ..Default::default()
     }
 }
 
-/// The stream of one subscriber: the `Hello`, then each event. A lag or a gap ends it with
+/// The stream of one subscriber: the `Hello`, then each event of the journal of `ids`, with the id
+/// that `ids` holds for its world. A lag or a gap ends it with
 /// `resource_exhausted`, a journal failure ends it with `unavailable`, and `stopping` ends it with
 /// no error. For each event, it records the
-/// gap to the last event of `journal` in `mu.subscriber.lag`, and it counts each lag in
+/// gap to the last event of the journal in `mu.subscriber.lag`, and it counts each lag in
 /// `mu.subscriber.lagged`. Without a metrics layer, it reads no gap, because the read locks the
 /// journal. `names` gives what each world says about names, and an event of a world with none has
 /// no names of players. `image_urls` gives the URLs of the pictures of an event.
 pub fn event_stream(
     subscription: Subscription,
-    journal: Arc<dyn Journal>,
+    ids: Arc<WorldIds>,
     instance_id: &str,
     stopping: watch::Receiver<bool>,
     names: impl Fn(&WorldName) -> Option<Arc<NameSettings>> + Send + 'static,
     image_urls: impl Fn(&mu_core::Event) -> Vec<String> + Send + 'static,
 ) -> ServiceStream<proto::SubscribeResponse> {
+    let journal = Arc::clone(ids.journal());
     let mut finder = NameFinder::default();
     let head = futures::stream::once(ready(Ok(hello(
         instance_id,
@@ -297,7 +300,8 @@ pub fn event_stream(
             for error in &found.errors {
                 tracing::warn!("{}: {error}", event.world);
             }
-            Ok(event_message(&event, &found, image_urls(&event)))
+            let id = ids.get(&event.world);
+            Ok(event_message(&event, id, &found, image_urls(&event)))
         }
         Err(StreamError::Lagged(n)) => {
             tracing::event!(
@@ -594,23 +598,25 @@ fn migrated(outcome: &Outcome) -> proto::MigrateConfigResponse {
     }
 }
 
-/// The reply of a reload.
+/// The reply of a reload, with the id that `ids` holds for each changed world.
 #[must_use]
-pub fn reloaded(reloaded: &Reloaded) -> proto::ReloadConfigResponse {
+pub fn reloaded(reloaded: &Reloaded, ids: &WorldIds) -> proto::ReloadConfigResponse {
     proto::ReloadConfigResponse {
         notices: reloaded.notices.iter().map(notice).collect(),
         restart: reloaded.restart.clone(),
         worlds: reloaded
             .worlds
             .iter()
-            .map(|(world, change)| world_change(world, *change))
+            .map(|(world, change)| world_change(world, ids, *change))
             .collect(),
         failures: reloaded.failures.iter().map(notice).collect(),
         ..Default::default()
     }
 }
 
-fn world_change(world: &WorldName, change: WorldChange) -> proto::WorldChange {
+/// The schema message of `change` of `world`, with the id that `ids` holds for the world. A
+/// world that left the list has no id there.
+fn world_change(world: &WorldName, ids: &WorldIds, change: WorldChange) -> proto::WorldChange {
     let kind = match change {
         WorldChange::Added => proto::WorldChangeKind::WORLD_CHANGE_KIND_ADDED,
         WorldChange::Changed(_) => proto::WorldChangeKind::WORLD_CHANGE_KIND_CHANGED,
@@ -627,6 +633,7 @@ fn world_change(world: &WorldName, change: WorldChange) -> proto::WorldChange {
     };
     proto::WorldChange {
         world: world.to_string(),
+        world_id: convert::world_id(ids.get(world)),
         kind: kind.into(),
         waits: changes
             .waits
@@ -1171,7 +1178,7 @@ impl proto::ViewService for PortalApi {
                     let images = Arc::clone(&self.images);
                     Response::stream_ok(event_stream(
                         subscription,
-                        Arc::clone(self.portal.journal()),
+                        Arc::clone(self.portal.ids()),
                         &self.instance_id,
                         self.stopping.clone(),
                         {
@@ -1214,6 +1221,7 @@ impl proto::ViewService for PortalApi {
                 let names = self.portal.names(&world);
                 convert::world(
                     &world,
+                    self.portal.ids().get(&world),
                     status,
                     self.portal.line_break(&world).as_ref(),
                     names.as_deref().map_or(&[], |names| names.names.commands()),
@@ -1335,7 +1343,12 @@ impl proto::ViewService for PortalApi {
                         Some(ImagesMode::Fetch) => self.images.of_event(event),
                         Some(ImagesMode::Off) | None => Vec::new(),
                     };
-                    convert::event(event, &found, image_urls)
+                    convert::event(
+                        event,
+                        self.portal.ids().get(&event.world),
+                        &found,
+                        image_urls,
+                    )
                 })
                 .collect();
             Response::ok(proto::SearchLinesResponse {
@@ -1573,7 +1586,7 @@ impl proto::PlayService for PortalApi {
         traced(&ctx, async {
             let recipe = Arc::clone(&self.recipe);
             let done = self.store.apply(self.portal.clone(), recipe).await;
-            Response::ok(reloaded(&done))
+            Response::ok(reloaded(&done, self.portal.ids()))
         })
         .await
     }
@@ -1714,7 +1727,7 @@ impl proto::WorldService for PortalApi {
                 written: done.written,
                 world: done
                     .change
-                    .map(|change| world_change(&world, change.into()))
+                    .map(|change| world_change(&world, self.portal.ids(), change.into()))
                     .into(),
                 failures: done.failures.iter().map(notice).collect(),
                 ..Default::default()
@@ -1742,7 +1755,7 @@ impl proto::WorldService for PortalApi {
             Response::ok(proto::RemoveWorldResponse {
                 world: done
                     .change
-                    .map(|change| world_change(&world, change.into()))
+                    .map(|change| world_change(&world, self.portal.ids(), change.into()))
                     .into(),
                 failures: done.failures.iter().map(notice).collect(),
                 ..Default::default()
@@ -1782,7 +1795,7 @@ impl proto::WorldService for PortalApi {
                 .map_err(|error| write_status(&error))?;
             Response::ok(proto::RenameWorldResponse {
                 written: done.written,
-                world: Some(world_change(&new, WorldChange::Renamed)).into(),
+                world: Some(world_change(&new, self.portal.ids(), WorldChange::Renamed)).into(),
                 failures: done.failures.iter().map(notice).collect(),
                 ..Default::default()
             })
@@ -2109,7 +2122,7 @@ mod tests {
             stop,
             event_stream(
                 subscription,
-                journal.clone(),
+                Arc::new(WorldIds::new(journal.clone())),
                 "id",
                 stopping,
                 |_| None,
@@ -2151,7 +2164,7 @@ mod tests {
         let (_stop, stopping) = watch::channel(false);
         let mut slow = event_stream(
             open(&journal),
-            journal.clone(),
+            Arc::new(WorldIds::new(journal.clone())),
             "id",
             stopping.clone(),
             |_| None,
@@ -2159,7 +2172,7 @@ mod tests {
         );
         let mut fast = event_stream(
             open(&journal),
-            journal.clone(),
+            Arc::new(WorldIds::new(journal.clone())),
             "id",
             stopping,
             |_| None,
@@ -2188,7 +2201,7 @@ mod tests {
         let (stop, stopping) = watch::channel(false);
         let mut stream = event_stream(
             open(&journal),
-            journal.clone(),
+            Arc::new(WorldIds::new(journal.clone())),
             "id",
             stopping,
             |_| None,
@@ -2207,7 +2220,7 @@ mod tests {
         let (stop, stopping) = watch::channel(false);
         let mut stream = event_stream(
             open(&journal),
-            journal.clone(),
+            Arc::new(WorldIds::new(journal.clone())),
             "id",
             stopping,
             |_| None,
@@ -2357,7 +2370,7 @@ mod tests {
         let (_stop, stopping) = watch::channel(false);
         let mut stream = event_stream(
             subscription,
-            journal,
+            Arc::new(WorldIds::new(journal)),
             "id",
             stopping,
             |_| None,
