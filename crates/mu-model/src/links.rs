@@ -54,20 +54,25 @@ fn is_lost(c: char) -> bool {
     c == char::REPLACEMENT_CHARACTER || c.is_control()
 }
 
-/// The end of the URL that `finder` ends at the byte `end` of `text`. A finder ends a URL in front of
-/// a fragment that follows its host at once, so a second search finds the end of that fragment by
-/// the same rules.
-fn end_with_fragment(finder: &LinkFinder, text: &str, end: usize) -> usize {
-    const BEFORE: &str = "http://a/";
-    let rest = &text[end..];
+/// The end of the URL that `finder` found at `found` in `text`. A finder ends a URL in front of a
+/// fragment that follows its host at once. So a second search reads the same text with a `/` in
+/// front of the fragment, and the rules of the finder give the end.
+fn end_with_fragment(finder: &LinkFinder, text: &str, found: Range<usize>) -> usize {
+    let rest = &text[found.end..];
     if !rest.starts_with('#') {
-        return end;
+        return found.end;
     }
-    let word = rest.split(char::is_whitespace).next().unwrap_or_default();
+    let fragment = rest.split(char::is_whitespace).next().unwrap_or_default();
+    // The character in front of the URL can be a quote, which also ends it.
+    let from = text[..found.start]
+        .char_indices()
+        .next_back()
+        .map_or(0, |(at, _)| at);
+    let with_slash = format!("{}/{fragment}", &text[from..found.end]);
     finder
-        .links(&format!("{BEFORE}{word}"))
+        .links(&with_slash)
         .next()
-        .map_or(end, |link| end + link.end().saturating_sub(BEFORE.len()))
+        .map_or(found.end, |link| (from + link.end() - 1).max(found.end))
 }
 
 /// The links in the first 8 KiB of `text`, in order. A URL that this limit can cut is no link, and
@@ -85,7 +90,8 @@ pub fn links_in(text: &str) -> Vec<Link> {
         if link.start() < searched {
             continue;
         }
-        let range = link.start()..end_with_fragment(&finder, start, link.end());
+        let end = end_with_fragment(&finder, start, link.start()..link.end());
+        let range = link.start()..end;
         searched = range.end;
         let rest = &start[range.end..];
         if is_cut && !rest.contains(char::is_whitespace) {
@@ -194,6 +200,32 @@ mod tests {
             ),
         ] {
             assert_eq!(found(text), [(url, target.to_owned())], "{text:?}");
+        }
+    }
+
+    #[test]
+    fn a_fragment_after_the_host_ends_as_after_a_path() {
+        // The finder reads `https://example.com/#a` without help.
+        for (before, after) in [
+            ("'", "','https://example.org/b'"),
+            ("\"", "\",\"https://example.org/b\""),
+            ("(", "), https://example.org/b"),
+            ("[", "](https://example.org/b)"),
+            ("", "'s https://example.org/b"),
+            ("é", "|https://example.org/b"),
+            ("x", "...https://example.org/b"),
+        ] {
+            let ends = |url: &str| -> Vec<String> {
+                found(&format!("{before}{url}{after}"))
+                    .into_iter()
+                    .map(|(_, target)| target)
+                    .collect()
+            };
+            assert_eq!(
+                ends("https://example.com#a"),
+                ends("https://example.com/#a"),
+                "{before:?} {after:?}"
+            );
         }
     }
 

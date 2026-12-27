@@ -34,7 +34,7 @@ Alternative: a shared finder in `mu-config`, which the server can use too, as #6
 
 The finder takes these steps, and a URL that fails one stays plain text:
 
-1. It searches the first 8 KiB of the text with `linkify` and `LinkKind::Url`, as the server does. The cut is at the start of a character. If the limit cuts the text, a URL in the last word gets no link, also if the search ends the URL before the cut. `linkify` ends a URL in front of a fragment that follows the host at once, as in `https://example.com#rules`. So the finder looks for the end of such a fragment with a second search, and the next steps check the whole URL.
+1. It searches the first 8 KiB of the text with `linkify` and `LinkKind::Url`, as the server does. The cut is at the start of a character. If the limit cuts the text, a URL in the last word gets no link, also if the search ends the URL before the cut. `linkify` ends a URL in front of a fragment that follows the host at once, as in `https://example.com#rules`. So the finder searches such a URL a second time with a `/` in front of the fragment, which gives the end by the same rules, and the next steps check the whole URL.
 2. The URL holds no U+FFFD. `clean` puts U+FFFD in the place of a control character, and with it the target is not the URL that the game sent.
 3. `url::Url::parse` accepts it, and the scheme is `http` or `https`.
 4. The target is the text that `Url` writes. It has percent-encoding in the path and Punycode in the name of the host. Each byte is from 33 to 126, which the finder checks again. So the target holds no ESC, no BEL and no byte of a C1 character.
@@ -121,5 +121,6 @@ The change adds no entry point and no exit point, because the client opens nothi
 
 - A URL that the game breaks over two lines. Each line is a text of its own. If the first part is a URL, only that part is a link.
 - A URL that a style of the game changes in its middle. The text is one, so the link covers all of it, and each part keeps its color.
+- A path after a host that ends with a dot, or after an empty port, as in `https://example.com./map` and `https://example.com:/map`. `linkify` ends such a URL at the host.
 - A terminal with a shorter limit than 2,048 bytes, such as an old `screen`. The limit follows the target terminals, Ghostty and Rex.
 - The style that a terminal shows for a link under the mouse. The terminal owns it.
