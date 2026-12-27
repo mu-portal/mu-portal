@@ -26,13 +26,13 @@ pub use solve::{Area, Border, Placed, RuleCell, Solved, preview, rule_cells, sol
 pub use solve::{Described, describe};
 pub use step::{
     BlockName, Dir, EDITOR_MAX, EDITOR_MAX_DEFAULT, Edge, NAME_MAX, PERCENT_MAX, PERCENT_MIN,
-    Place, Side, Size, Step, WORDS,
+    PartSize, Place, Side, Size, Step, WORDS,
 };
 pub(crate) use step::{is_name_byte, name_chars};
 pub use table::{
     GROUP_NONE, Group, OutputTable, TABLES_MAX, TableChange, TableFile, group_value, list_text,
 };
-pub use tree::{Block, Node, Part, PartSize};
+pub use tree::{Block, Node, Part};
 
 /// The lines `lines` of a plan with their numbers from 1, as each listing of a plan shows them.
 #[must_use]

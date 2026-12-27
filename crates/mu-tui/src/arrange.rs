@@ -359,7 +359,7 @@ fn place_change(layout: &Layout, pick: &Pick, place: Place) -> Option<Change> {
         Pick::New(kind, _) => *kind,
         Pick::Shown(block) => layout.steps().iter().find(|step| &step.name == block)?.kind,
     };
-    let step = Step::new(kind, pick.block().clone(), place, None);
+    let step = Step::new(kind, pick.block().clone(), place);
     Some(Change::Place(step))
 }
 

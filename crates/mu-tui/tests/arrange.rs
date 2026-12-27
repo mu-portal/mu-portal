@@ -486,6 +486,46 @@ fn a_larger_and_a_smaller_block() {
 }
 
 #[test]
+fn a_smaller_editor_in_arrange_mode() {
+    let mut app = laptop_with(&[
+        "output",
+        "editor below main",
+        "editor as scratch right of editor, 40%, max 3",
+    ]);
+    arrange(&mut app);
+    keys(&mut app, "c<");
+    assert_eq!(
+        app.layout().lines()[2],
+        "editor as scratch right of editor, 35%, max 3"
+    );
+}
+
+#[test]
+fn a_larger_editor_with_no_width_yet() {
+    let mut app = laptop_with(&[
+        "output",
+        "editor below main",
+        "editor as scratch right of editor",
+    ]);
+    arrange(&mut app);
+    keys(&mut app, "c>");
+    assert_eq!(
+        app.layout().lines()[2],
+        "editor as scratch right of editor, 53%"
+    );
+}
+
+#[test]
+fn an_editor_below_its_anchor_in_arrange_mode() {
+    let mut app = laptop();
+    let before = app.layout().lines();
+    arrange(&mut app);
+    keys(&mut app, "c>");
+    assert_eq!(app.layout().lines(), before);
+    assert!(last_row(&mut app).contains("takes no size"));
+}
+
+#[test]
 fn a_larger_block_stops_at_ninety_percent() {
     let mut app = laptop_with(&[
         "output",

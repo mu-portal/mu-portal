@@ -2,6 +2,7 @@
 
 use std::fmt;
 
+use super::step::Dir;
 use crate::names::by_name;
 use crate::stream::MAIN;
 
@@ -23,10 +24,23 @@ pub enum BlockKind {
 pub enum SizeRule {
     /// Always one row. A line gives it no size.
     OneRow,
-    /// The rows of its text, up to a `max`. A line gives it only `max`.
+    /// The rows of its text, up to a `max`. In a split of columns, a line can also give it a width.
     Editor,
     /// A percent, a count of cells, or a share of the rest.
     Free,
+}
+
+impl SizeRule {
+    /// Whether a block with this rule takes the size of a part in a split in the direction `dir`.
+    /// The text of an editor sets its rows, so an editor takes only a width.
+    #[must_use]
+    pub const fn takes_part(self, dir: Dir) -> bool {
+        match self {
+            Self::OneRow => false,
+            Self::Editor => matches!(dir, Dir::Columns),
+            Self::Free => true,
+        }
+    }
 }
 
 /// One row of the catalog.

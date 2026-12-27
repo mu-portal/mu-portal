@@ -3763,6 +3763,202 @@ fn the_shorter_max_does_not_stop_the_taller_editor() {
     assert_eq!(rect_of(&app, "scratch"), (42, 80, 22, 24));
 }
 
+/// A layout with the editor `scratch` right of `editor`. `sizes` is the text of its sizes, with
+/// each comma.
+fn scratch_with(sizes: &str) -> Client {
+    let scratch = format!("editor as scratch right of editor{sizes}");
+    laptop_with(&["output", "editor below main", &scratch])
+}
+
+/// Gives `scratch` the input focus.
+fn focus_scratch(app: &mut Client) {
+    press(app, KeyEvent::new(KeyCode::Char('e'), Modifiers::ALT));
+    assert_eq!(app.input_block(), block("scratch"));
+}
+
+#[test]
+fn a_width_and_a_max_together() {
+    let mut app = scratch_with(", 37%, max 3");
+    focus_scratch(&mut app);
+    type_lines(&mut app, &["1", "2", "3", "4", "5"]);
+    assert_eq!(rect_of(&app, "scratch"), (52, 80, 22, 24));
+}
+
+#[test]
+fn an_editor_counts_its_rows_at_its_width() {
+    let mut app = scratch_with(", 37%");
+    focus_scratch(&mut app);
+    // 60 letters take 3 rows of 29 columns. They take 2 rows of the 39 columns of a half.
+    type_text(&mut app, &"x".repeat(60));
+    assert_eq!(rect_of(&app, "editor"), (1, 50, 22, 24));
+    assert_eq!(rect_of(&app, "scratch"), (52, 80, 22, 24));
+}
+
+const EIGHT_LINES: &[&str] = &["1", "2", "3", "4", "5", "6", "7", "8"];
+
+#[test]
+fn a_column_beside_the_editor_keeps_its_rows() {
+    let mut app = laptop_with(&[
+        "output",
+        "editor below main",
+        "output as chat right of main and editor, 37%",
+    ]);
+    let chat = rect_of(&app, "chat");
+    type_lines(&mut app, EIGHT_LINES);
+    assert_eq!(rect_of(&app, "main"), (1, 50, 1, 15));
+    assert_eq!(rect_of(&app, "editor"), (1, 50, 17, 24));
+    assert_eq!(rect_of(&app, "chat"), (52, 80, 1, 24));
+    assert_eq!(rect_of(&app, "chat"), chat);
+}
+
+#[test]
+fn two_columns_above_the_editor() {
+    let mut app = laptop_with(&[
+        "output",
+        "editor below main",
+        "output as chat right of main, 37%",
+    ]);
+    type_lines(&mut app, EIGHT_LINES);
+    assert_eq!(rect_of(&app, "main"), (1, 50, 1, 15));
+    assert_eq!(rect_of(&app, "chat"), (52, 80, 1, 15));
+}
+
+#[test]
+fn a_part_with_a_size_above_the_editor() {
+    let mut app = laptop_with(&[
+        "output",
+        "editor below main",
+        "output as log above main, 25%",
+    ]);
+    let log = rect_of(&app, "log");
+    type_lines(&mut app, EIGHT_LINES);
+    assert_eq!(rect_of(&app, "log"), (1, 80, 1, 6));
+    assert_eq!(rect_of(&app, "log"), log);
+    assert_eq!(rect_of(&app, "main"), (1, 80, 8, 15));
+}
+
+#[test]
+fn a_large_part_with_a_size_above_the_editor() {
+    let mut app = laptop_with(&[
+        "output",
+        "editor below main",
+        "output as log above main, 60%",
+    ]);
+    let log = rect_of(&app, "log");
+    type_lines(&mut app, EIGHT_LINES);
+    assert_eq!(rect_of(&app, "log"), (1, 80, 1, 14));
+    assert_eq!(rect_of(&app, "log"), log);
+    assert_eq!(rect_of(&app, "main"), (1, 80, 16, 17));
+    assert_eq!(rect_of(&app, "editor"), (1, 80, 19, 24));
+}
+
+#[test]
+fn editors_one_above_the_other() {
+    let mut app = laptop_with(&[
+        "output",
+        "editor below main",
+        "editor as notes below editor",
+        "editor as scratch below notes",
+    ]);
+    for name in ["editor", "notes", "scratch"] {
+        assert_eq!(app.input_block(), block(name));
+        type_lines(&mut app, EIGHT_LINES);
+        press(&mut app, KeyEvent::new(KeyCode::Char('e'), Modifiers::ALT));
+    }
+    assert_eq!(rect_of(&app, "main"), (1, 80, 1, 2));
+    assert_eq!(rect_of(&app, "editor"), (1, 80, 4, 11));
+    assert_eq!(rect_of(&app, "notes"), (1, 80, 13, 20));
+    assert_eq!(rect_of(&app, "scratch"), (1, 80, 22, 24));
+}
+
+#[test]
+fn an_editor_takes_the_rows_left_over() {
+    let app = laptop_with(&["tabs", "output below tabs, 50%", "editor below main"]);
+    assert_eq!(rect_of(&app, "main"), (1, 80, 3, 14));
+    assert_eq!(rect_of(&app, "editor"), (1, 80, 16, 24));
+}
+
+#[test]
+fn a_drag_of_the_rule_between_two_editors() {
+    let mut app = scratch_with("");
+    drag_from_to(&mut app, (40, 23), (50, 23));
+    assert_eq!(rect_of(&app, "scratch"), (52, 80, 24, 24));
+    assert_eq!(
+        app.layout().lines()[2],
+        "editor as scratch right of editor, 37%"
+    );
+}
+
+#[test]
+fn a_drag_past_the_smallest_editor() {
+    let mut app = scratch_with("");
+    drag_from_to(&mut app, (40, 23), (77, 23));
+    assert_eq!(rect_of(&app, "scratch"), (71, 80, 24, 24));
+}
+
+#[test]
+fn the_rule_above_an_editor_does_not_move() {
+    let mut app = laptop();
+    let before = app.layout().lines();
+    assert!(screen(&mut app)[20].starts_with("──"));
+    drag_from_to(&mut app, (10, 20), (10, 17));
+    assert_eq!(app.layout().lines(), before);
+    assert!(screen(&mut app)[20].starts_with("──"));
+}
+
+#[test]
+fn a_width_by_a_command_keeps_the_max() {
+    let mut app = scratch_with(", max 3");
+    run_command(&mut app, "/block-size scratch 37%");
+    assert_eq!(
+        app.layout().lines()[2],
+        "editor as scratch right of editor, 37%, max 3"
+    );
+}
+
+#[test]
+fn a_max_by_a_command_keeps_the_width() {
+    let mut app = scratch_with(", 37%");
+    run_command(&mut app, "/block-size scratch max 5");
+    assert_eq!(
+        app.layout().lines()[2],
+        "editor as scratch right of editor, 37%, max 5"
+    );
+}
+
+#[test]
+fn a_fill_clears_both_sizes() {
+    let mut app = scratch_with(", 37%, max 3");
+    run_command(&mut app, "/block-size scratch fill");
+    assert_eq!(app.layout().lines()[2], "editor as scratch right of editor");
+}
+
+#[test]
+fn a_width_on_an_editor_below_its_anchor() {
+    let mut app = laptop();
+    let before = app.layout().lines();
+    assert_eq!(run_command(&mut app, "/block-size editor 40%"), []);
+    assert_eq!(app.layout().lines(), before);
+    assert!(notice_with(&mut app, &["40%", "max"]));
+}
+
+#[test]
+fn a_plan_that_mu_writes_again_keeps_the_width() {
+    let mut app = laptop_with(&[
+        "output",
+        "editor below main",
+        "output as log right of editor",
+        "editor as scratch right of log, 30%, max 3",
+    ]);
+    run_command(&mut app, "/block-hide log");
+    let lines = app.layout().lines();
+    assert_eq!(lines.len(), 3, "{lines:?}");
+    assert!(
+        lines.iter().any(|line| line.ends_with(", 30%, max 3")),
+        "{lines:?}"
+    );
+}
+
 // The tab label.
 
 #[test]
@@ -4064,6 +4260,55 @@ fn a_size_of_the_first_block() {
     assert_eq!(run_command(&mut app, "/block-size main 60%"), []);
     assert_eq!(app.layout().lines(), support::sidebar_place());
     assert!(notice_with(&mut app, &["notices"]));
+}
+
+#[test]
+fn a_fill_of_the_first_block() {
+    let mut app = laptop_with(sidebar_lines());
+    assert_eq!(run_command(&mut app, "/block-size main fill"), []);
+    assert_eq!(app.layout().lines(), support::sidebar_place());
+    assert!(notice_with(&mut app, &["main", "notices"]));
+}
+
+#[test]
+fn a_first_block_with_no_block_beside_it_that_takes_a_size() {
+    let mut app = laptop();
+    let before = app.layout().lines();
+    assert_eq!(run_command(&mut app, "/block-size main fill"), []);
+    assert_eq!(app.layout().lines(), before);
+    assert!(notice_with(&mut app, &["main", "has no size"]));
+    assert!(!notice_with(&mut app, &["tabs"]));
+}
+
+#[test]
+fn a_first_block_beside_a_block_with_no_size() {
+    let mut app = laptop_with(&[
+        "output",
+        "editor below main",
+        "output as notices right of main",
+    ]);
+    run_command(&mut app, "/block-size main fill");
+    assert!(notice_with(&mut app, &["main", "notices"]));
+}
+
+#[test]
+fn a_first_block_between_a_block_with_a_size_and_one_with_none() {
+    let mut app = laptop_with(&[
+        "output",
+        "editor below main",
+        "output as log right of main, 30%",
+        "output as notices left of main",
+    ]);
+    run_command(&mut app, "/block-size main fill");
+    assert!(notice_with(&mut app, &["main", "log"]));
+    assert!(!notice_with(&mut app, &["notices"]));
+}
+
+#[test]
+fn a_fill_of_a_first_editor_with_a_max() {
+    let mut app = laptop_with(&["editor, max 3", "output above editor"]);
+    run_command(&mut app, "/block-size editor fill");
+    assert_eq!(app.layout().lines(), ["editor", "output above editor"]);
 }
 
 #[test]

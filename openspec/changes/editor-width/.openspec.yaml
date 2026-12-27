@@ -1,0 +1,9 @@
+schema: spec-driven-reviewed
+created: 2026-12-27
+goal: "908 is the main work: an editor beside another block takes a width, with
+  the same controls as each other pane. Sean said why: an editor is a pane with
+  another block kind. 836 is a bug of the same solver: an editor that grows moves
+  the panes of a column that is not above it. 910 is a bug: `/block-size <block>
+  fill` on the block of the first line shows no notice. 911 is a spec sentence
+  that leaves out the field `group`. A layout file that loads today must load
+  after the change with the same result."
