@@ -1,0 +1,3 @@
+kind: Added
+body: An editor beside another block takes a width, such as `editor as scratch right of editor, 37%, max 3`. The mouse, `>` and `<` in arrange mode, `/block-size` and `mu layout block-size` change it.
+time: 2026-12-27T12:09:00.927705-05:00

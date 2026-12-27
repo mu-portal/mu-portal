@@ -1,0 +1,3 @@
+kind: Fixed
+body: '`/block-size <block> fill` for the block of the first line shows a notice. That notice names only blocks that can take a size.'
+time: 2026-12-27T12:09:00.970885-05:00

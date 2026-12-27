@@ -214,13 +214,42 @@ pub enum Place {
     With(BlockName),
 }
 
-/// The size on a line.
+impl Place {
+    /// The direction of the split that a block here adds a part to. The first line and a stack
+    /// add none.
+    #[must_use]
+    pub const fn dir(&self) -> Option<Dir> {
+        match self {
+            Self::Beside { side, .. } => Some(side.dir()),
+            Self::At(edge) => Some(edge.side().dir()),
+            Self::First | Self::With(_) => None,
+        }
+    }
+}
+
+/// The size of one part of a split.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Size {
+pub enum PartSize {
     /// A percent of the split, from [`PERCENT_MIN`] to [`PERCENT_MAX`].
     Percent(u8),
     /// A count of cells, from 1.
     Cells(u16),
+}
+
+impl fmt::Display for PartSize {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Percent(percent) => write!(f, "{percent}%"),
+            Self::Cells(cells) => write!(f, "{cells}"),
+        }
+    }
+}
+
+/// One size that a change sets on a line. A line holds at most one of each variant.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Size {
+    /// The size of the part of the block.
+    Part(PartSize),
     /// The most rows of an editor, from 1 to [`EDITOR_MAX`].
     Max(u16),
 }
@@ -237,8 +266,7 @@ pub const EDITOR_MAX_DEFAULT: u16 = 8;
 impl fmt::Display for Size {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Percent(percent) => write!(f, "{percent}%"),
-            Self::Cells(cells) => write!(f, "{cells}"),
+            Self::Part(size) => size.fmt(f),
             Self::Max(rows) => write!(f, "max {rows}"),
         }
     }
@@ -253,20 +281,31 @@ pub struct Step {
     pub name: BlockName,
     /// Where the block goes.
     pub place: Place,
-    /// The size after the comma.
-    pub size: Option<Size>,
+    /// The size of the part that the line makes.
+    pub size: Option<PartSize>,
+    /// The `max` of an editor.
+    pub max: Option<u16>,
 }
 
 impl Step {
-    /// The step of a block of `kind` with the name `block`.
+    /// The step of a block of `kind` with the name `block` and no size.
     #[must_use]
-    pub fn new(kind: BlockKind, block: BlockName, place: Place, size: Option<Size>) -> Self {
+    pub fn new(kind: BlockKind, block: BlockName, place: Place) -> Self {
         Self {
             kind,
             name: block,
             place,
-            size,
+            size: None,
+            max: None,
         }
+    }
+
+    /// Whether the line can give its block the size of a part.
+    #[must_use]
+    pub fn takes_size(&self) -> bool {
+        self.place
+            .dir()
+            .is_some_and(|dir| self.kind.row().size.takes_part(dir))
     }
 }
 
@@ -290,6 +329,9 @@ impl fmt::Display for Step {
         }
         if let Some(size) = self.size {
             write!(f, ", {size}")?;
+        }
+        if let Some(rows) = self.max {
+            write!(f, ", {}", Size::Max(rows))?;
         }
         Ok(())
     }

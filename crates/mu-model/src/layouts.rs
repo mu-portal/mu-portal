@@ -246,7 +246,7 @@ impl State {
         }
     }
 
-    /// The change of `/block-size <block> <size>`. The size `fill` removes the size.
+    /// The change of `/block-size <block> <size>`. The size `fill` removes each size.
     pub(crate) fn pane_size(&mut self, text: &str) {
         let Some((name, size)) = text.split_once(' ') else {
             self.notice(

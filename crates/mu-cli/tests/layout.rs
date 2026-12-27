@@ -1596,6 +1596,40 @@ async fn a_size_of_fill_from_the_command_line() {
     );
 }
 
+#[tokio::test]
+async fn a_width_from_the_shell() {
+    let dir = mine(&[
+        "output",
+        "editor below main",
+        "editor as scratch right of editor, max 3",
+    ]);
+    let server = start(dir.path()).await;
+    let output = layout(&server, &["block-size", "mine", "scratch", "37%"]).await;
+    assert!(output.status.success(), "{}", stderr(&output));
+    assert_eq!(
+        place_of(dir.path(), "mine")[2],
+        "editor as scratch right of editor, 37%, max 3"
+    );
+}
+
+#[tokio::test]
+async fn a_fill_of_the_first_block_from_the_shell() {
+    let dir = mine(&[
+        "output",
+        "editor below main",
+        "output as notices right of main, 30%",
+    ]);
+    let file = dir.path().join("clients/layouts/mine.toml");
+    let before = fs::read_to_string(&file).expect("the layout file");
+    let server = start(dir.path()).await;
+    let output = layout(&server, &["block-size", "mine", "main", "fill"]).await;
+    assert!(!output.status.success());
+    let text = stderr(&output);
+    assert_eq!(text.lines().count(), 1, "{text}");
+    assert!(text.contains("main") && text.contains("notices"), "{text}");
+    assert_eq!(fs::read_to_string(&file).expect("the layout file"), before);
+}
+
 #[cfg(unix)]
 #[tokio::test]
 async fn a_save_through_a_linked_directory() {

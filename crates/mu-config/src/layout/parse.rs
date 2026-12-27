@@ -10,7 +10,9 @@ use winnow::{ModalResult, Parser};
 
 use super::block::BlockKind;
 use super::change::Change;
-use super::step::{BlockName, EDITOR_MAX, Edge, PERCENT_MAX, PERCENT_MIN, Place, Side, Size, Step};
+use super::step::{
+    BlockName, EDITOR_MAX, Edge, PERCENT_MAX, PERCENT_MIN, PartSize, Place, Side, Size, Step,
+};
 
 /// What is wrong with one line, before the line has a number.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -61,6 +63,9 @@ impl std::error::Error for Reason {}
 
 const UNKNOWN_FORM: &str = "unknown form";
 const BAD_SIZE: &str = "bad size: a size is a percent from 10% to 90%, a count of cells from 1 to 65535, or `max` and 1 to 100";
+const AFTER_PART: &str =
+    "bad size: after a percent or a count, only an editor takes more: `max` and 1 to 100";
+const AFTER_MAX: &str = "bad size: no size comes after `max`. An editor left or right of a block takes a width, before the `max`";
 
 fn is_word_char(c: char) -> bool {
     !c.is_whitespace() && c != ','
@@ -133,39 +138,60 @@ fn count(text: &str) -> Option<u16> {
     text.parse().ok()
 }
 
-fn max_rows(text: &str) -> Result<Size, Reason> {
+fn max_rows(text: &str) -> Result<u16, Reason> {
     count(text)
         .filter(|rows| (1..=EDITOR_MAX).contains(rows))
-        .map(Size::Max)
         .ok_or(Reason(BAD_SIZE))
 }
 
-fn part_size(text: &str) -> Result<Size, Reason> {
+fn part_size(text: &str) -> Result<PartSize, Reason> {
     let size = match text.strip_suffix('%') {
         Some(percent) => count(percent)
             .and_then(|percent| u8::try_from(percent).ok())
             .filter(|percent| (PERCENT_MIN..=PERCENT_MAX).contains(percent))
-            .map(Size::Percent),
-        None => count(text).filter(|cells| *cells >= 1).map(Size::Cells),
+            .map(PartSize::Percent),
+        None => count(text).filter(|cells| *cells >= 1).map(PartSize::Cells),
     };
     size.ok_or(Reason(BAD_SIZE))
 }
 
 fn size(input: &mut &str) -> ModalResult<Size> {
-    alt((
-        preceded((keyword("max"), space1), cut_err(word.try_map(max_rows))),
-        word.try_map(part_size),
-    ))
-    .parse_next(input)
+    alt((max.map(Size::Max), word.try_map(part_size).map(Size::Part))).parse_next(input)
+}
+
+/// The word `max` and its count of rows.
+fn max(input: &mut &str) -> ModalResult<u16> {
+    preceded((keyword("max"), space1), cut_err(word.try_map(max_rows))).parse_next(input)
+}
+
+/// A reader that refuses each word with `reason`. It has the output type of [`max`], so that `alt`
+/// takes both.
+fn no_size<'a>(
+    reason: &'static str,
+) -> impl Parser<&'a str, u16, winnow::error::ErrMode<ContextError>> {
+    word.try_map(move |_| Err(Reason(reason)))
 }
 
 fn at_end(input: &mut &str) -> ModalResult<()> {
     (space0, eof).void().parse_next(input)
 }
 
-/// The comma and the size at the end of a line.
-fn size_tail(input: &mut &str) -> ModalResult<Size> {
-    preceded(comma, cut_err(size)).parse_next(input)
+/// The sizes at the end of a line, each after a comma: the size of the part, and then the `max`.
+fn sizes(input: &mut &str) -> ModalResult<(Option<PartSize>, Option<u16>)> {
+    let Some(first) = opt(preceded(comma, cut_err(size))).parse_next(input)? else {
+        return Ok((None, None));
+    };
+    match first {
+        Size::Part(size) => {
+            let after = alt((max, no_size(AFTER_PART)));
+            let rows = opt(preceded(comma, cut_err(after))).parse_next(input)?;
+            Ok((Some(size), rows))
+        }
+        Size::Max(rows) => {
+            opt(preceded(comma, cut_err(no_size(AFTER_MAX)))).parse_next(input)?;
+            Ok((None, Some(rows)))
+        }
+    }
 }
 
 fn comma(input: &mut &str) -> ModalResult<()> {
@@ -181,13 +207,14 @@ fn line(input: &mut &str) -> ModalResult<Step> {
     ))
     .parse_next(input)?;
     let place = opt(preceded(space1, place)).parse_next(input)?;
-    let size = opt(size_tail).parse_next(input)?;
+    let (size, max) = sizes.parse_next(input)?;
     at_end.parse_next(input)?;
     Ok(Step {
         kind,
         name: block.unwrap_or_else(|| BlockName::of(kind)),
         place: place.unwrap_or(Place::First),
         size,
+        max,
     })
 }
 
