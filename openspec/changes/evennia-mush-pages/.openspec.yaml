@@ -1,0 +1,5 @@
+schema: spec-driven-reviewed
+created: 2026-12-27
+goal: "Each page that the player sends or gets in these forms has the stream
+  `pages`, and has a tab for its persons in an output with `group =
+  \"player\"`."
