@@ -77,7 +77,7 @@ pub(crate) struct Searches {
 /// The search of the journal.
 #[derive(Debug)]
 struct Search {
-    /// The world, or none for a search of each world. Its id goes into the request.
+    /// The world, or none for a search of each world. Its name goes into the request.
     world: Option<NamedWorld>,
     text: String,
     query: Query,
@@ -100,7 +100,7 @@ struct Search {
 /// The lines around a line.
 #[derive(Debug)]
 struct Around {
-    /// The world. Its id goes into the request.
+    /// The world. Its name goes into the request.
     world: NamedWorld,
     /// The kinds of each call for these lines and of each find.
     kinds: SearchKinds,
