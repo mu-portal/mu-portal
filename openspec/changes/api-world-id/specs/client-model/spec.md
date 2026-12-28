@@ -30,6 +30,23 @@ A snapshot SHALL hold, for each world, the id that the server gave in its last l
 - **WHEN** the server sends a list that holds `alpha/aria` and `beta/bryn`, each with an empty field `id`
 - **THEN** the snapshot holds no world, and the core shows one warning
 
+### Requirement: The core searches the journal for a client
+WHEN a client starts a search with a scope, a search text and the kinds of line, the core SHALL call `SearchLines` of the server. The scope SHALL be one world or all worlds. The core SHALL keep the lines of the answer, and it SHALL give the listener a change that names the search. The core SHALL hold one search, and a new search SHALL replace it.
+
+#### Scenario: A search
+- **WHEN** the client starts a search for `alpha/aria` with the text `dragon`
+- **THEN** the server gets one call of `SearchLines` for `alpha/aria` with the query `dragon` and the limit 100
+- **AND** after the answer, the listener gets a change that names the search
+
+#### Scenario: A search of all worlds
+- **WHEN** the client starts a search of all worlds with the text `dragon`
+- **THEN** the server gets one call of `SearchLines` with the scope of each world
+
+#### Scenario: A new search replaces the one before it
+- **GIVEN** a search with the text `dragon` holds the line `a dragon`
+- **WHEN** the client starts a search with the text `cave`, and the server answers with no line
+- **THEN** a page of the search gives no line
+
 ## ADDED Requirements
 
 ### Requirement: The core keeps the state of a world by its id

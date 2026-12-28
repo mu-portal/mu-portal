@@ -86,13 +86,14 @@ None.
 
 - `ids-and-names`: the requirement "The API gives the id of a world beside its name" no longer says that no request holds an id. New requirements state which request takes the id, the rules of a request, the error for an id that the server does not list, the check of the id in the store, and how a verb finds the id.
 - `world-sessions`: the requirement "A command reaches only its world" names a world by its id.
-- `line-search`: the requirement "A search reads one world or each world" gets the required choice.
+- `line-search`: the requirement "A search reads one world or each world" gets the required choice. The requirements "SearchLines gives the lines that match" and "The exclude patterns of a world drop its lines" name the scope in place of a request with no world.
 - `input-history`: the requirement "RecordTyped refuses a bad request" names a world by its id.
 - `world-editing`: the requirement "A remove refuses a world that it cannot remove" gets the new error of the API and the text of the verb for a name that the server does not list. The requirement "A world call needs a configuration directory" keeps its error only for an add.
+- `world-rename`: the requirement "A rename refuses a server that cannot do it" loses its error for a server with no configuration directory, because such a server lists no world.
 - `device-presence`: the requirement "The server ignores a position that it cannot use" names a world by its id. A new requirement states the choice of the current world.
 - `telemetry`: two scenarios of the requirements "A span for each API call" and "The telemetry of the server names a world by its id too" name a world by its id. A new requirement states the id on the span of a call by id. A scenario of the requirement "The telemetry holds no presence" also reads the id.
 - `client-connection`: the requirement "The client library makes a span for each call" gets `mu.world.id`. New requirements state the type of the id, and the call that finds a listed world by its name.
-- `client-model`: the requirement "A snapshot gives the id of each world" gets the case of a world with no id and of a new id for a name. New requirements state the state by the id, a name that gets another id after a Reset, the name in a command, the id in each request, and a call that the server refuses for its id.
+- `client-model`: the requirement "A snapshot gives the id of each world" gets the case of a world with no id and of a new id for a name. A scenario of the requirement "The core searches the journal for a client" names the scope of each world. New requirements state the state by the id, a name that gets another id after a Reset, the name in a command, the id in each request, and a call that the server refuses for its id.
 - `terminal-client`: new requirements state what the screen shows after a rename, and after a name gets another id.
 
 ## Impact

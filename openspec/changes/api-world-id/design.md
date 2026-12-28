@@ -189,7 +189,7 @@ The model of `mu-tui` keeps each state of a world by `WorldId`: the editors, the
 
 ### D14: The verbs
 
-`mu world remove`, `mu world rename` and `mu world password-set` already read the list of the worlds before their call and drop the answer (F25). They now use the call of D9 and keep the `NamedWorld`. For a name with no listed world, the verb makes no other call, prints `<name>: the server lists no world of this name` on stderr, and exits with the status 1. A server with no configuration directory lists no world, so a remove there prints this text, and only an add still says that the directory is missing.
+`mu world remove`, `mu world rename` and `mu world password-set` already read the list of the worlds before their call and drop the answer (F25). They now use the call of D9 and keep the `NamedWorld`. For a name with no listed world, the verb makes no other call, prints `<name>: the server lists no world of this name` on stderr, and exits with the status 1. A server with no configuration directory lists no world, so a remove or a rename there prints this text, and only an add still says that the directory is missing.
 
 ### D15: The span of a client call
 
@@ -238,9 +238,12 @@ A static security review read these versions on 2026-12-28 and found nothing hos
 | A mu verb finds the id for a typed name | D9, D14 |
 | A command reaches only its world | D5 |
 | A search reads one world or each world | D1, D2, D5 |
+| SearchLines gives the lines that match | D1, D2 |
+| The exclude patterns of a world drop its lines | D5 |
 | RecordTyped refuses a bad request | D5 |
 | A remove refuses a world that it cannot remove | D4, D5, D14 |
 | A world call needs a configuration directory | D14 |
+| A rename refuses a server that cannot do it | D14 |
 | The server ignores a position that it cannot use | D8 |
 | A report says what its current world is | D1, D2, D8 |
 | A span for each API call | D5, D7 |
@@ -255,6 +258,7 @@ A static security review read these versions on 2026-12-28 and found nothing hos
 | A world keeps its state when a Reset gives its name another id | D10, D11 |
 | A command takes the name of a world | D10, D11 |
 | The core names a world by its id in each request | D12 |
+| The core searches the journal for a client | D12 |
 | The core reads the list again after an unknown id | D12 |
 | The screen follows a rename of a world | D13 |
 | The screen keeps a world whose name gets another id | D13 |
