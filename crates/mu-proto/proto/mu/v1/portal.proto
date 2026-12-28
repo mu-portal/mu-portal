@@ -71,10 +71,8 @@ service PlayService {
 
   // Reports the use of one client. The device of the client is attached from the first report to
   // the end of the call. The server ends the call when it stops. For a caller on the host with a
-  // bad device name, the code is `invalid_argument`. For a report that breaks a rule of the
-  // schema, the code is `invalid_argument` too, and the call ends. The server ignores each other
-  // value that it cannot use, such as the id of a world that it does not list, and takes the rest
-  // of the report.
+  // bad device name, the code is `invalid_argument`. The server ignores each other value that it
+  // cannot use, and takes the rest of the report.
   rpc ReportPresence(stream ReportPresenceRequest) returns (ReportPresenceResponse);
 }
 

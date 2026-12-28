@@ -44,7 +44,7 @@ impl fmt::Display for BrokenRule {
 ///
 /// # Errors
 ///
-/// Gives the rules that `message` breaks, the first one first. The list is never empty.
+/// Gives each rule that `message` breaks, the first one first.
 pub fn check(message: &impl Rules) -> Result<(), Vec<BrokenRule>> {
     let Err(error) = message.validate() else {
         return Ok(());
@@ -217,7 +217,7 @@ mod tests {
 
     #[test]
     fn a_request_with_no_id_breaks_the_rule() {
-        // A client of an older build sends the name of the world in field 1, which is reserved.
+        // The field 1 held the name of the world before the id.
         let old = SendRequest::decode_from_slice(&text_field(1, "alpha/aria")).expect("a send");
         assert_eq!(broken(&old), ["world_id: required"]);
         let position = ReportPresenceRequest {

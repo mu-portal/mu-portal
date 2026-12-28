@@ -13,8 +13,7 @@ use protoc_gen_protovalidate_buffa::{emit, scan};
 const SCHEMA: &str = "mu/v1/portal.proto";
 /// The file of the descriptor set in `OUT_DIR`.
 const DESCRIPTORS: &str = "portal.binpb";
-/// The text that the generator writes for a CEL rule that it cannot build, and for one that can
-/// fail when it runs. The build refuses both.
+/// The text that the generator writes in place of a CEL rule that it cannot build.
 const UNBUILT: &str = "__cel_runtime_error__";
 
 fn main() {

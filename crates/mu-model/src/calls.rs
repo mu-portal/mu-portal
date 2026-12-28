@@ -632,8 +632,7 @@ mod tests {
 
     const ARIA: &str = "01JG3ZK0A1B2C3D4E5F6G7H8J9";
 
-    /// A core with the calls of a client, whose server gives each request of `Send`, `Connect` or
-    /// `SearchLines` to the test.
+    /// A core with the calls of a client, whose server gives each request for a world to the test.
     struct Served {
         core: Core,
         port: Port,
