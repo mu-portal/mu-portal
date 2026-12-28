@@ -1138,7 +1138,8 @@ async fn the_id_on_the_span_of_an_add() {
         Some("beta/bryn")
     );
     assert_eq!(attribute(&span, "mu.world.id"), Some(id));
-    // The handler marks the span before and after the add, and each key is there one time.
+    // The handler marks the name at its start and the id at its end, and each key is there one
+    // time.
     for key in ["mu.world.name", "mu.world.id"] {
         let found = span.attributes.iter().filter(|kept| kept.key == key);
         assert_eq!(found.count(), 1, "{key}: {span:?}");

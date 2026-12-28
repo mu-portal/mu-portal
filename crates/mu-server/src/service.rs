@@ -1704,33 +1704,49 @@ impl proto::WorldService for PortalApi {
         request: ServiceRequest<'_, proto::AddWorldRequest>,
     ) -> ServiceResult<proto::AddWorldResponse> {
         traced(&ctx, async {
-            self.mark_world(request.world);
+            // The span gets the name at the start. It gets the id one time, at the end: the id
+            // of the added world, or else the id that the name has then.
+            let named = request.world.parse::<WorldName>().ok();
+            if let Some(world) = &named {
+                Span::current().record("mu.world.name", tracing::field::display(world));
+            }
+            let ids = self.portal.ids();
+            // The error of a call that ends with no result of the store. The span gets the id.
+            let marked = |error: ConnectError| {
+                if let Some(world) = &named {
+                    record_id(ids, world);
+                }
+                error
+            };
             let request = request.to_owned_message();
             let is_from_device = is_from_device(&ctx);
             if is_from_device && has_reference(&request) {
-                return Err(ConnectError::permission_denied(REFERENCE_ON_HOST));
+                return Err(marked(ConnectError::permission_denied(REFERENCE_ON_HOST)));
             }
-            let mut request = add_request(request)?;
+            let mut request = add_request(request).map_err(marked)?;
             if is_from_device {
                 request = request.from_device();
             }
             let world = request.name().clone();
-            let had_id = self.portal.ids().get(&world).is_some();
             let (store, portal) = (Arc::clone(&self.store), self.portal.clone());
             let (recipe, passwords) = (Arc::clone(&self.recipe), self.passwords());
             // The add and the record of the id run in a task of their own. A caller that goes
             // away then stops neither of them.
+            let (ids, added) = (Arc::clone(ids), world.clone());
             let add = async move {
                 let done = store.add_world(portal, recipe, passwords, request).await;
-                // A new world has its id only now. The store read it under its lock.
-                if !had_id && let Ok(WorldAdded { id: Some(id), .. }) = &done {
-                    Span::current().record("mu.world.id", tracing::field::display(id));
+                match &done {
+                    // The store read the id of the added world under its lock.
+                    Ok(WorldAdded { id: Some(id), .. }) => {
+                        Span::current().record("mu.world.id", tracing::field::display(id));
+                    }
+                    _ => record_id(&ids, &added),
                 }
                 done
             };
             let done = tokio::spawn(add.in_current_span())
                 .await
-                .map_err(|error| ConnectError::internal(error.to_string()))?
+                .map_err(|error| marked(ConnectError::internal(error.to_string())))?
                 .map_err(|error| write_status(&error))?;
             Response::ok(proto::AddWorldResponse {
                 written: done.written,
@@ -2595,6 +2611,7 @@ mod tests {
             .add_world(add)
             .await
             .unwrap_err();
+        let id = api.journal.world_id(&aria()).unwrap();
         for call in [
             "LayoutService/SaveLayout",
             "LayoutService/EditLayout",
@@ -2603,6 +2620,12 @@ mod tests {
         ] {
             let span = span_of_call(&logs, call);
             assert!(span.contains("mu.world.name=alpha/aria"), "{call}: {span}");
+            // The world is listed, so the span holds its id, one time.
+            assert_eq!(span.matches("mu.world.id=").count(), 1, "{call}: {span}");
+            assert!(
+                span.contains(&format!("mu.world.id={id}")),
+                "{call}: {span}"
+            );
         }
     }
 
@@ -2760,5 +2783,59 @@ mod tests {
         let (id, span) = (id.to_string(), span_of_call(&logs, call));
         assert_eq!(id.len(), 26);
         assert!(span.contains(&format!("mu.world.id={id}")), "{span}");
+    }
+
+    #[tokio::test]
+    async fn an_add_after_a_rename_of_its_name_marks_its_span_with_the_new_id() {
+        let logs = Logs::default();
+        let _here = tracing::dispatcher::set_default(&logs.dispatch());
+        // The directory holds the game at the start of the store. The character file comes
+        // after it, so the apply lists the world.
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(dir.path().join("characters/alpha")).unwrap();
+        std::fs::create_dir(dir.path().join("games")).unwrap();
+        let game = "extends = \"tinymux\"\nhost = \"localhost\"\nport = 4201\n";
+        std::fs::write(dir.path().join("games/alpha.toml"), game).unwrap();
+        let journal: Arc<dyn Journal> = Arc::new(MemoryJournal::new(16).unwrap());
+        let portal = Portal::start(Arc::clone(&journal), Vec::new(), Vec::new());
+        let api = api_over(portal.clone(), Some(dir.path()));
+        std::fs::write(dir.path().join("characters/alpha/aria.toml"), "").unwrap();
+        let recipe = || Arc::clone(&api.recipe);
+        api.store.apply(portal.clone(), recipe()).await;
+        let bryn: WorldName = "alpha/bryn".parse().unwrap();
+        let old = portal.ids().get(&aria()).expect("the world is listed");
+        let add = proto::AddWorldRequest {
+            world: aria().to_string(),
+            ..Default::default()
+        };
+        let body = Bytes::from(add.encode_to_vec());
+        let view = proto::AddWorldRequest::decode_view(&body).unwrap();
+        let request = ServiceRequest::from_parts(&view, &body);
+        let ctx = RequestContext::default().with_spec(Some(proto::WORLD_SERVICE_ADD_WORLD_SPEC));
+        // One poll starts the task of the add. No other task runs during it, so the add has
+        // not asked for the lock of the store, and its name is the name of a listed world.
+        let call = proto::WorldService::add_world(&api, ctx, request);
+        let mut call = Box::pin(call);
+        assert!(futures::poll!(&mut call).is_pending());
+        // The rename asks for the lock first, and the add waits for it.
+        let secrets = Arc::clone(&api.secrets);
+        let names = (aria(), bryn.clone());
+        let renamed = api
+            .store
+            .rename_world(portal.clone(), recipe(), secrets, names, false, || {})
+            .await
+            .unwrap();
+        assert_eq!(renamed.id, Some(old));
+        // The add ran after the rename: an add before it finds the world and fails.
+        call.await.unwrap();
+        assert_eq!(portal.ids().get(&bryn), Some(old));
+        let new = portal.ids().get(&aria()).expect("the add listed the world");
+        assert_ne!(new, old);
+        let span = span_of_call(&logs, "WorldService/AddWorld");
+        assert!(
+            span.contains(&format!("mu.world.id={new}")),
+            "no {new}: {span}"
+        );
+        assert!(!span.contains(&old.to_string()), "{old}: {span}");
     }
 }
