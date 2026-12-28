@@ -58,6 +58,7 @@ The id of a world is built. The ids of a device, of a block and of a surface are
 - A client keeps each state of a world by its id, and it shows the name. After a rename, the list holds the same id with a new name. The client then shows the new name, and the world keeps its tab, its layout, its editor and its scroll place.
 - After a restore of a backup, a name can have another id. The client then moves the state of the world of that name to the new id. So a world with the same name stays the same world on the screen.
 - If the server lists no world for the id of a request, the call fails with `not_found`. The error names the world by the name that the journal holds for the id. If the journal holds none, the error holds the id.
+- A report of the presence is the exception. The server ignores an id that it does not list, and the call stays open, as the decision [Presence](/decisions/presence/#a-world-in-the-presence) says.
 
 ### The form of an id
 
