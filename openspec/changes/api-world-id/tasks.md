@@ -64,7 +64,7 @@ The work lands in two parts, as D17 of the design says. The groups 1 to 4 are pa
 ## 10. Part 2: the checks and the pull request
 
 - [x] 10.1 Start a server and a client of the new build in a temporary home, with `env -i HOME=<temp> PATH=...` and `--server unix://<temp>/s.sock`, and a fake world. Send a line, rename the world with `mu world rename` from a second terminal, and remove a world. Make sure that the client shows the new name with its lines, that `mu world remove` of a name that the server does not list prints its text, and that no file under the real home changed. Verify with `mise run check`. Covers: none
-- [ ] 10.2 Run the skill `brand-compliance` for the new texts, the implementation review with `/sb-agent-skills:openspec-review api-world-id implementation`, and the suite review. Then open the pull request with `Closes #924`, and add the label `review-ready` as the page `contributing/review.md` says. Make sure that the review round count of this change stays at 5 or below. Verify with `rg -n '^verdict: approve' openspec/changes/api-world-id/review.md`. Covers: none
+- [x] 10.2 Run the skill `brand-compliance` for the new texts, the implementation review with `/sb-agent-skills:openspec-review api-world-id implementation`, and the suite review. Then open the pull request with `Closes #924`, and add the label `review-ready` as the page `contributing/review.md` says. Make sure that the review round count of this change stays at 5 or below. Verify with `rg -n '^verdict: approve' openspec/changes/api-world-id/review.md`. Covers: none
 
 ## Workflow follow-up
 
