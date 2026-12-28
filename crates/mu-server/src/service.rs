@@ -2943,10 +2943,8 @@ mod tests {
             .apply(portal.clone(), Arc::clone(&api.recipe))
             .await;
         let id = portal.ids().get(&aria()).expect("the world is listed");
-        // One poll starts a pass of the scripts. It holds the lock of the store while it waits
-        // for its read of the directory.
-        let mut pass = Box::pin(api.store.apply_scripts(&portal));
-        assert!(futures::poll!(&mut pass).is_pending());
+        // The test holds the lock of the store, so the read of the call waits.
+        let held = api.store.held().await;
         let read = proto::GetSecretStoreRequest {
             scope: Some(OwnedStoreScope::WorldId(id.to_string())),
             ..Default::default()
@@ -2964,7 +2962,7 @@ mod tests {
         drop(call);
         let span = span_of_call(&logs, "SecretService/GetSecretStore");
         assert!(span.contains(&format!("mu.world.id={id}")), "{span}");
-        pass.await;
+        drop(held);
     }
 
     #[tokio::test]

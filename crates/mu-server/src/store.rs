@@ -1492,6 +1492,13 @@ impl Store {
         self.reload.lock().await.get(world).cloned()
     }
 
+    /// Holds the lock of the store until the result drops, so that a test sees a call that
+    /// waits for the store.
+    #[cfg(test)]
+    pub(crate) async fn held(&self) -> impl Sized + '_ {
+        self.reload.lock().await
+    }
+
     /// A pass of the watcher of the scripts. It reads the directory, and swaps the scripts of
     /// each applied world whose scripts changed, as a reload does. It changes nothing else: not
     /// the applied set, the client part, a connection, or the notices of a world file. A world

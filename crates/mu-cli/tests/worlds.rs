@@ -3,6 +3,7 @@
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use mu_fake_server::{Script, ScriptedGame};
+use mu_proto::__buffa::oneof::get_secret_store_request::Scope as StoreScope;
 use mu_proto::{EventKind, Source, WorldState};
 
 use connectrpc::ErrorCode;
@@ -290,6 +291,19 @@ async fn a_read_of_the_secret_store_with_no_choice() {
     );
     assert_eq!(code, ErrorCode::InvalidArgument);
     assert!(message.contains("scope"), "{message}");
+    // Only the check of the rules refuses this text. The crate `ulid` reads it as an id, so a
+    // handler that reads the field first answers `not_found`.
+    let no_ulid = StoreScope::WorldId("81JG3ZK0A1B2C3D4E5F6G7H8J9".to_owned());
+    let (code, message) = refusal(
+        raw.secret
+            .get_secret_store(mu_proto::GetSecretStoreRequest {
+                scope: Some(no_ulid),
+                ..Default::default()
+            })
+            .await,
+    );
+    assert_eq!(code, ErrorCode::InvalidArgument);
+    assert!(message.contains("string.ulid"), "{message}");
 }
 
 #[tokio::test]
