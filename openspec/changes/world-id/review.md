@@ -1,10 +1,10 @@
 ---
 verdict: changes-requested
 phase: implementation
-reviewed_at: 2026-12-28T00:12:19+00:00
-head: e87e26a804d26bf0a2d173173ea196787c93d550
-round: 8
-next_id: 42
+reviewed_at: 2026-12-28T02:25:35+00:00
+head: 1c3f089234ce83cab507a79696eb235b619d70ae
+round: 9
+next_id: 43
 lenses:
   spec-lint: not-applicable
   plan-approach: not-applicable
@@ -19,8 +19,8 @@ lenses:
 
 | id | lens | severity | scope | claim | evidence | action | mark | judge | consequence |
 |---|---|---|---|---|---|---|---|---|---|
-| R-40 | verify | blocker | in-change | The span of an AddWorld call that added a world has no mu.world.id if the caller goes away before the answer. Store::add_world finishes the add in a task of its own, but the handler records the id only after it awaits that task. If the 30 s limit of the client ends, or a person stops the verb, during a slow store of the password or a slow read of the secret of an autoconnect, the handler is dropped. Its span then closes with the name alone, and the world is listed. The same late read of the registry also misses the id if another call removes or renames the new world before the handler runs again. | specs/telemetry/spec.md > Requirement: The telemetry of the server names a world by its id too — "The span of a call of `AddWorld` that added a world SHALL carry the id of that world." | Run the add and the record of the id in one task under the span of the call, as restore_journal does with in_current_span, and record done.id, which the store read under its lock. Add a test that drops an AddWorld call after its start and reads the id on its span. If the case is not wanted, state the exception in the requirement and under Not covered of design.md. |  | severity? should-fix 0.70 | unmet-requirement |
-| R-41 | verify | blocker | in-change | the requirement 'The telemetry of the server names a world by its id too' is PARTIAL: All six scenarios hold with tests that passed. The code breaks the sentence "The span of a call of `AddWorld` that added a world SHALL carry the id of that world." Input: a client calls AddWorld with a password whose store is slow, and the call ends by its 30 s limit or by a stop of the client. The store still adds and lists the world, as the spec config-store asks for a write whose caller goes away. The handler is dropped before record_id, so its span has mu.world.name and no mu.world.id. ver-1 names the lines. | review > requirement — "The telemetry of the server names a world by its id too" | change the code or the test so that the requirement is met, or change the delta spec |  |  | unmet-requirement |
+| R-41 | verify | blocker | in-change | the requirement 'The telemetry of the server names a world by its id too' is PARTIAL: All six scenarios hold with tests that passed, and the case of a caller that goes away is fixed and tested. The code still breaks the sentence "The span of a call of `AddWorld` that added a world SHALL carry the id of that world." Input: AddWorld for alpha/aria arrives while a rename of alpha/aria to alpha/gil holds the lock of the store. The handler records the id of the old world at its start, and had_id stops the record of the id of the new world. So the span has the name alpha/aria with the id of alpha/gil. The section Not covered of design.md does not list this input. ver-1 names the lines and the fix. If the owner accepts this case, a line in Not covered closes it. | review > requirement — "The telemetry of the server names a world by its id too" | change the code or the test so that the requirement is met, or change the delta spec | regression |  | unmet-requirement |
+| R-42 | verify | blocker | in-change | The span of an AddWorld call that waits behind a rename of the same name carries the id of the renamed world. Order: `mu world rename alpha/aria alpha/gil` holds the lock of the store and reads the password, with alpha/aria still listed under the id X. AddWorld for alpha/aria arrives, mark_world records X, and had_id is true. The rename ends, X moves to alpha/gil, and its character file is gone. The add then runs and lists a new alpha/aria with the id Y. had_id stops the record of Y, so the span has the name alpha/aria with the id X of alpha/gil. The answer of the call has Y. | specs/telemetry/spec.md > Requirement: The telemetry of the server names a world by its id too — "The span of a call of `AddWorld` that added a world SHALL carry the id of that world." | Record only mu.world.name at the start of add_world, and record mu.world.id one time, when the outcome is known. In the spawned task, use the id of WorldAdded, and for an error or an add with no id use WorldIds::get. For a refusal before the task, such as the one of add_request, record the id with record_id before the return. Then drop had_id. Add a test beside an_add_whose_caller_leaves_marks_its_span_with_the_id: list alpha/bryn, poll the add one time while a rename of alpha/bryn holds the lock of the store, let both end, and compare the id of the span with the new id of alpha/bryn. |  | severity? should-fix 0.63 | wrong-behaviour |
 
 ## Repeats
 
@@ -46,6 +46,7 @@ None.
 | 6 | implementation | retry | c53e5ede8a45ac9d25d12a7598a44727618bef1d | be0c2e8fa2139316fccaef201040dd174fa4a8e88cddf4799341884b5f956306 | f3f40ca41c8b | approve-with-notes | 2 | 0 | 0 | 0 |  |
 | 7 | implementation | pass | a73475e082af718ff34ecdf19526144c8020c3c4 | be0c2e8fa2139316fccaef201040dd174fa4a8e88cddf4799341884b5f956306 | f3f40ca41c8b | approve | 0 | 0 | 0 | 1 |  |
 | 8 | implementation | pass | e87e26a804d26bf0a2d173173ea196787c93d550 | b02b537a3a38ffee372d654716cfc47a17d3f53379a5ff65dab1755b1c253147 | f3f40ca41c8b | changes-requested | 2 | 0 | 0 | 0 |  |
+| 9 | implementation | retry | 1c3f089234ce83cab507a79696eb235b619d70ae | b02b537a3a38ffee372d654716cfc47a17d3f53379a5ff65dab1755b1c253147 | f3f40ca41c8b | changes-requested | 1 | 0 | 1 | 1 |  |
 
 ## Judge
 
@@ -74,7 +75,7 @@ judge: 2 questions, 0.000 USD
 | mu world list with no flag prints no id | MET | crates/mu-cli/src/world.rs:217 — "WorldCommand::List { config, .. } => match config.worlds("world") {"; crates/mu-cli/tests/worlds.rs:1197 — "assert_eq!(stdout(&output), "alpha/aria\\n");"; crates/mu-cli/tests/worlds.rs:1199 — "assert_eq!(call, Err(std::io::ErrorKind::WouldBlock));" |  | 8 |
 | The key id of mu.world holds the id of the world | MET | crates/mu-core/src/lua.rs:933 — "world_table.set("id", world_tables.id.to_string())?;"; crates/mu-core/src/lua.rs:481 — "self.write_id();"; crates/mu-core/src/lua.rs:556 — "is_written &= table.raw_set("id", id.to_string()).is_ok();"; crates/mu-cli/src/world.rs:519 — "LuaHost::load(world, &mu_core::IdCell::fixed(mu_core::Ulid::nil()))"; crates/mu-cli/tests/worlds.rs:1216 — "assert_eq!(lines, [id]);"; crates/mu-cli/tests/journal_backup.rs:540 — "assert_eq!(support::lines_at(&game, 1).await, [key]);"; crates/mu-core/src/lua.rs:1659 — "assert_eq!(send(&host, "x").0, change(&format!("{second} true")));"; crates/mu-cli/tests/world_input.rs:226 — "assert_eq!(clean(&input(&config, &["x"])), NO_ID);" |  | 8 |
 | A script knows its world and the origin of a line | MET | crates/mu-core/src/lua.rs:932 — "world_table.set("name", world.name.as_str())?;"; crates/mu-core/src/lua.rs:937 — "world_table.set("login", world.login.as_ref().map(crate::world::Login::name))?;"; crates/mu-core/src/lua.rs:174 — "Self::Input(line) => function.call::<Value>((text, line.origin.name())),"; crates/mu-cli/tests/world_input.rs:210 — "assert_eq!(text, "alpha/aria\|alpha\|aria\|pennmush,tinymux\|Aria\\n");"; crates/mu-cli/tests/world_input.rs:220 — "assert_eq!(text, format!("{}\|alpha/aria\\n", NO_ID.trim_end()));"; crates/mu-cli/tests/world_input.rs:232 — "assert_eq!(clean(&input(&config, &["x"])), "nil\\n");"; crates/mu-cli/tests/world_input.rs:244 — "assert_eq!(clean(&output), "character,game,id,login,name,types\\n");"; crates/mu-cli/tests/world_input.rs:251 — ""player\\n""; crates/mu-core/tests/scripts.rs:1192 — "assert_eq!(game.wait_for_lines(2).await[1], "script");" |  | 8 |
-| The telemetry of the server names a world by its id too | PARTIAL | crates/mu-server/src/service.rs:1727 — "record_id(self.portal.ids(), &world);"; crates/mu-core/src/session.rs:1301 — "state_gauge(self.world(), self.gauge_id, state, 0);"; crates/mu-cli/tests/telemetry.rs:1140 — "assert_eq!(attribute(&span, "mu.world.id"), Some(id));"; crates/mu-cli/tests/telemetry_engine.rs:756 — "assert_eq!((disconnected(old), disconnected(new)), (Some(0), Some(1)));" | All six scenarios hold with tests that passed. The code breaks the sentence "The span of a call of `AddWorld` that added a world SHALL carry the id of that world." Input: a client calls AddWorld with a password whose store is slow, and the call ends by its 30 s limit or by a stop of the client. The store still adds and lists the world, as the spec config-store asks for a write whose caller goes away. The handler is dropped before record_id, so its span has mu.world.name and no mu.world.id. ver-1 names the lines. | 8 |
+| The telemetry of the server names a world by its id too | PARTIAL | crates/mu-server/src/service.rs:1726 — "if !had_id && let Ok(WorldAdded { id: Some(id), .. }) = &done {"; crates/mu-server/src/service.rs:1731 — "let done = tokio::spawn(add.in_current_span())"; crates/mu-core/src/session.rs:1277 — "mu.world.id = %self.parts.id.get(),"; crates/mu-core/src/session.rs:1301 — "state_gauge(self.world(), self.gauge_id, state, 0);"; crates/mu-server/src/service.rs:2762 — "assert!(span.contains(&format!("mu.world.id={id}")), "{span}");"; crates/mu-cli/tests/telemetry.rs:1140 — "assert_eq!(attribute(&span, "mu.world.id"), Some(id));"; crates/mu-cli/tests/telemetry_engine.rs:756 — "assert_eq!((disconnected(old), disconnected(new)), (Some(0), Some(1)));" | All six scenarios hold with tests that passed, and the case of a caller that goes away is fixed and tested. The code still breaks the sentence "The span of a call of `AddWorld` that added a world SHALL carry the id of that world." Input: AddWorld for alpha/aria arrives while a rename of alpha/aria to alpha/gil holds the lock of the store. The handler records the id of the old world at its start, and had_id stops the record of the id of the new world. So the span has the name alpha/aria with the id of alpha/gil. The section Not covered of design.md does not list this input. ver-1 names the lines and the fix. If the owner accepts this case, a line in Not covered closes it. | 9 |
 | A span for each API call | MET | crates/mu-server/src/service.rs:982 — "Span::current().record("mu.world.name", tracing::field::display(world));"; crates/mu-server/src/service.rs:727 — "span.record("rpc.connect_rpc.error_code", error.code.as_str());"; crates/mu-cli/tests/telemetry.rs:985 — "attribute(&span, "mu.world.name").as_deref(),"; crates/mu-cli/tests/telemetry.rs:1040 — "subscribe.end_time_unix_nano <= send.start_time_unix_nano,"; crates/mu-cli/tests/telemetry.rs:1064 — "Some("not_found")" |  | 8 |
 | A span for each command of a world | MET | crates/mu-core/src/session.rs:1276 — "mu.world.name = %self.parts.world,"; crates/mu-core/src/session.rs:1285 — "command.record("otel.status_code", "ERROR");"; crates/mu-cli/tests/telemetry.rs:1214 — "assert_eq!(command.parent_span_id, call.span_id);"; crates/mu-cli/tests/telemetry.rs:1228 — "Some("system")"; crates/mu-cli/tests/telemetry.rs:1274 — "assert!(is_error(&sends[0]), "{:?}", sends[0]);" |  | 8 |
 | A span for each connection of a world | MET | crates/mu-core/src/session.rs:1665 — "mu.world.name = %self.parts.world,"; crates/mu-core/src/session.rs:281 — "span.record("mu.connection.end", cause.end());"; crates/mu-cli/tests/telemetry.rs:1243 — "Some("stopped")"; crates/mu-cli/tests/telemetry.rs:1297 — "Some("connect_failed")"; crates/mu-cli/tests/telemetry.rs:1320 — "assert!(!is_error(&span), "{span:?}");"; crates/mu-cli/tests/telemetry_engine.rs:902 — "assert_eq!(end.as_deref(), Some("lost"));"; crates/mu-cli/tests/telemetry_engine.rs:991 — "assert_eq!(end.as_deref(), Some("journal"));" |  | 8 |
@@ -158,12 +159,6 @@ judge: 2 questions, 0.000 USD
 | The keys of the world table | crates/mu-cli/tests/world_input.rs: the_keys_of_the_world_table | covered | pass | 8 |
 | The origin of a line from a client | crates/mu-cli/tests/world_input.rs: the_origin_of_a_line_from_a_client | covered | pass | 8 |
 | The origin of a line from a handler | crates/mu-core/tests/scripts.rs: a_script_sees_the_origin_of_a_handler_line | covered | pass | 8 |
-| The id on the span of a send | crates/mu-cli/tests/telemetry.rs: the_id_on_the_span_of_a_send | covered | pass | 8 |
-| The id on the span of a command and of a connection | crates/mu-cli/tests/telemetry.rs: the_id_on_the_span_of_a_command_and_of_a_connection | covered | pass | 8 |
-| The id on a metric of the journal | crates/mu-cli/tests/telemetry.rs: the_id_on_a_metric_of_the_journal | covered | pass | 8 |
-| The gauge after a restore | crates/mu-cli/tests/telemetry_engine.rs: the_gauge_after_a_restore | covered | pass | 8 |
-| The id on the span of an add | crates/mu-cli/tests/telemetry.rs: the_id_on_the_span_of_an_add | covered | pass | 8 |
-| A call for an unknown world | crates/mu-cli/tests/telemetry.rs: a_call_for_an_unknown_world | covered | pass | 8 |
 | The span of a Send | crates/mu-cli/tests/telemetry.rs: span_of_a_send | covered | pass | 8 |
 | The span of a Subscribe | crates/mu-cli/tests/telemetry.rs: span_of_a_subscribe | covered | pass | 8 |
 | A failed call | crates/mu-cli/tests/telemetry.rs: span_of_a_failed_call | covered | pass | 8 |
@@ -201,6 +196,12 @@ judge: 2 questions, 0.000 USD
 | A report in the export | crates/mu-cli/tests/telemetry.rs: a_report_leaves_no_trace_in_the_export | covered | pass | 8 |
 | The history of a removed world | crates/mu-cli/tests/world_rename.rs: the_history_of_a_removed_world_is_refused | covered | pass | 8 |
 | The name of a removed world with no event | crates/mu-cli/tests/world_rename.rs: the_name_of_a_removed_world_with_no_event | covered | pass | 8 |
+| The id on the span of a send | crates/mu-cli/tests/telemetry.rs: the_id_on_the_span_of_a_send | covered | pass | 9 |
+| The id on the span of a command and of a connection | crates/mu-cli/tests/telemetry.rs: the_id_on_the_span_of_a_command_and_of_a_connection | covered | pass | 9 |
+| The id on a metric of the journal | crates/mu-cli/tests/telemetry.rs: the_id_on_a_metric_of_the_journal | covered | pass | 9 |
+| The gauge after a restore | crates/mu-cli/tests/telemetry_engine.rs: the_gauge_after_a_restore | covered | pass | 9 |
+| The id on the span of an add | crates/mu-cli/tests/telemetry.rs: the_id_on_the_span_of_an_add | covered | pass | 9 |
+| A call for an unknown world | crates/mu-cli/tests/telemetry.rs: a_call_for_an_unknown_world | covered | pass | 9 |
 
 ### Not run
 
@@ -208,154 +209,155 @@ None.
 
 ## Verification runs
 
-- exit 0: `git merge-base --is-ancestor origin/main HEAD` (round 8)
-- exit 0: `test -s crates/mu-cli/tests/fixtures/journal-format-4.db.hex` (round 8)
-- exit 0: `cargo nextest run -p mu-core --locked -E 'test(id) | test(journal)'` (round 8)
-- exit 0: `cargo nextest run -p mu-core --locked -E 'test(rename)'` (round 8)
-- exit 0: `cargo nextest run -p mu-core -p mu-proto -p mu-server -p mu-cli --locked -E 'test(backup) | test(journal) | test(number)'` (round 8)
-- exit 0: `cargo nextest run -p mu-core --locked -E 'test(cell) | test(refresh) | test(journal) | test(world)'` (round 8)
-- exit 0: `cargo nextest run -p mu-server --locked --test host --test store` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --locked --test worlds --test world_rename --test journal --test journal_backup` (round 8)
-- exit 0: `cargo nextest run -p mu-model -p mu-tui --locked` (round 8)
-- exit 0: `cargo nextest run -p mu-identity -p mu-config -p mu-core --locked -E 'test(copy) | test(part) | test(format) | test(migrat)'` (round 8)
-- exit 0: `cargo nextest run -p mu-server --locked --test presence` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --locked --test worlds --test world_rename` (round 8)
-- exit 0: `cargo nextest run -p mu-core -p mu-cli --locked -E 'test(world) | test(lua) | test(origin) | test(server)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --locked --test telemetry --test telemetry_engine --test client_library && cargo nextest run -p mu-server -p mu-core -p mu-client --locked` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --locked --test journal_backup --test telemetry_engine && cargo nextest run -p mu-server --locked --test presence` (round 8)
-- exit 0: `mise run lint:changes` (round 8)
-- exit 0: `cargo clippy --workspace --all-targets --locked -- -D warnings` (round 8)
-- exit 0: `mise run check && mise run docs:check` (round 8)
-- exit 0: `cargo nextest run -p mu-core -p mu-cli -p mu-server --locked -E 'test(world_ids) | test(follows_the_cell) | test(removed_world) | test(reload_removes) | test(no_loaded_world) | test(span_of_an_add) | test(makes_no_client_span) | test(another_journal_does_not_hold) | test(after_a_restore)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test client_library --locked -E 'test(=a_send_makes_a_client_span)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test client_library --locked -E 'test(=a_refused_call_marks_its_span)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test client_library --locked -E 'test(=a_refused_stream_marks_its_span)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test client_library --locked -E 'test(=a_call_with_no_answer_marks_its_span)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test client_library --locked -E 'test(=a_report_of_the_presence_makes_no_client_span)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test client_library --locked -E 'test(=a_span_holds_no_text)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test snapshot --locked -E 'test(=the_id_of_a_world)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test snapshot --locked -E 'test(=a_new_list_gives_another_id)'` (round 8)
-- exit 0: `cargo nextest run -p mu-model --test snapshot --locked -E 'test(=a_server_that_gives_no_id)'` (round 8)
-- exit 0: `cargo nextest run -p mu-server --test presence --locked -E 'test(=the_rows_of_a_report)'` (round 8)
-- exit 0: `cargo nextest run -p mu-server --test presence --locked -E 'test(=the_records_and_the_positions_of_the_format_1)'` (round 8)
-- exit 0: `cargo nextest run -p mu-server --test presence --locked -E 'test(=a_current_world_with_no_event)'` (round 8)
-- exit 0: `cargo nextest run -p mu-server --test presence --locked -E 'test(=a_name_that_the_journal_does_not_hold)'` (round 8)
-- exit 0: `cargo nextest run -p mu-server --test presence --locked -E 'test(=a_removed_world_that_the_journal_holds)'` (round 8)
-- exit 0: `cargo nextest run -p mu-server --test presence --locked -E 'test(=the_copy_of_the_format_1)'` (round 8)
-- exit 0: `cargo nextest run -p mu-server --test presence --locked -E 'test(=a_copy_from_an_earlier_start)'` (round 8)
-- exit 0: `cargo nextest run -p mu-server --test presence --locked -E 'test(=a_path_that_the_server_cannot_write)'` (round 8)
-- exit 0: `cargo nextest run -p mu-server --test presence --locked -E 'test(=a_file_of_the_current_format)'` (round 8)
-- exit 0: `cargo nextest run -p mu-server --test presence --locked -E 'test(=a_current_world_that_another_journal_does_not_hold)'` (round 8)
-- exit 0: `cargo nextest run -p mu-server --test presence --locked -E 'test(=a_current_world_after_a_restore)'` (round 8)
-- exit 0: `cargo nextest run -p mu-server --test presence --locked -E 'test(=two_clients_of_a_device_after_a_restore)'` (round 8)
-- exit 0: `cargo nextest run -p mu-server --test presence --locked -E 'test(=a_rename_that_takes_the_name_of_a_removed_world)'` (round 8)
-- exit 0: `cargo nextest run -p mu-server --test presence --locked -E 'test(=a_renamed_world_keeps_its_positions)'` (round 8)
-- exit 0: `cargo nextest run -p mu-server --test presence --locked -E 'test(=a_renamed_world_is_still_the_current_one)'` (round 8)
-- exit 0: `cargo nextest run -p mu-server --test presence --locked -E 'test(=the_file_at_a_rename)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test journal --locked -E 'test(=the_keys_of_two_worlds)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test journal --locked -E 'test(=a_key_outlives_a_restart)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test journal --locked -E 'test(=a_loaded_world_with_no_event)'` (round 8)
-- exit 0: `cargo nextest run -p mu-core --lib --locked -E 'test(/(^|::)the_id_outlives_a_close_of_the_file$/)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test journal --locked -E 'test(=a_journal_file_of_an_older_build)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test journal --locked -E 'test(=a_test_recomputes_the_chain)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test worlds --locked -E 'test(=a_world_of_a_server_with_no_journal_file)'` (round 8)
-- exit 0: `cargo nextest run -p mu-server --test host --locked -E 'test(=a_journal_that_fails_at_the_start)'` (round 8)
-- exit 0: `cargo nextest run -p mu-server --test store --locked -E 'test(=a_journal_that_fails_at_an_add)'` (round 8)
-- exit 0: `cargo nextest run -p mu-server --test store --locked -E 'test(=a_journal_that_works_again)'` (round 8)
-- exit 0: `cargo nextest run -p mu-core --test portal --locked -E 'test(=one_world_of_two_with_no_id)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test journal_backup --locked -E 'test(=a_world_of_the_backup)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test journal_backup --locked -E 'test(=a_client_that_reads_the_list)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test journal_backup --locked -E 'test(=a_restore_with_no_loaded_world)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test worlds --locked -E 'test(=a_world_with_no_event_has_an_id)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test worlds --locked -E 'test(=two_worlds_have_two_ids)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test worlds --locked -E 'test(=the_id_outlives_a_restart)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test world_rename --locked -E 'test(=the_id_outlives_a_rename)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test worlds --locked -E 'test(=a_world_that_is_removed_and_added_again)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test worlds --locked -E 'test(=the_id_of_an_event)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test worlds --locked -E 'test(=the_id_of_an_added_world)'` (round 8)
-- exit 0: `cargo nextest run -p mu-server --test presence --locked -E 'test(=the_id_of_the_current_world_of_a_device)'` (round 8)
-- exit 0: `cargo nextest run -p mu-server --test presence --locked -E 'test(=a_record_with_no_current_world)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test journal_backup --locked -E 'test(=the_id_in_a_line_of_a_backup)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test worlds --locked -E 'test(=the_id_of_a_removed_world)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test worlds --locked -E 'test(=the_id_of_a_world_that_a_reload_removes)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test worlds --locked -E 'test(=the_list_as_json)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test worlds --locked -E 'test(=the_state_of_a_connected_world)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test worlds --locked -E 'test(=the_list_as_json_with_no_server)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test worlds --locked -E 'test(=the_list_with_no_flag)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test worlds --locked -E 'test(=the_id_of_the_world_in_a_script_of_the_server)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test journal_backup --locked -E 'test(=the_id_of_the_world_after_a_restore)'` (round 8)
-- exit 0: `cargo nextest run -p mu-core --lib --locked -E 'test(/(^|::)a_frozen_table_follows_the_cell$/)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test world_input --locked -E 'test(=a_verb_with_no_server)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test world_input --locked -E 'test(=the_fields_of_the_world)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test world_input --locked -E 'test(=the_old_key_of_the_name_of_the_world)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test world_input --locked -E 'test(=a_world_with_no_login)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test world_input --locked -E 'test(=the_keys_of_the_world_table)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test world_input --locked -E 'test(=the_origin_of_a_line_from_a_client)'` (round 8)
-- exit 0: `cargo nextest run -p mu-core --test scripts --locked -E 'test(=a_script_sees_the_origin_of_a_handler_line)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test telemetry --locked -E 'test(=the_id_on_the_span_of_a_send)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test telemetry --locked -E 'test(=the_id_on_the_span_of_a_command_and_of_a_connection)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test telemetry --locked -E 'test(=the_id_on_a_metric_of_the_journal)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test telemetry_engine --locked -E 'test(=the_gauge_after_a_restore)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test telemetry --locked -E 'test(=the_id_on_the_span_of_an_add)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test telemetry --locked -E 'test(=a_call_for_an_unknown_world)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test telemetry --locked -E 'test(=span_of_a_send)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test telemetry --locked -E 'test(=span_of_a_subscribe)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test telemetry --locked -E 'test(=span_of_a_failed_call)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test telemetry --locked -E 'test(=command_under_its_call)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test telemetry --locked -E 'test(=command_of_the_server)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test telemetry --locked -E 'test(=failed_command_span_is_error)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test telemetry --locked -E 'test(=connection_of_a_fake_world)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test telemetry --locked -E 'test(=failed_connect_span_is_error)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test telemetry --locked -E 'test(=closed_connection_span_is_not_error)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test telemetry_engine --locked -E 'test(=lost_connection_span_is_error)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test telemetry_engine --locked -E 'test(=journal_halt_span_is_error)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test telemetry --locked -E 'test(=events_of_a_world)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test telemetry --locked -E 'test(=lag_of_a_subscriber)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test telemetry_engine --locked -E 'test(=lagged_stream_is_counted)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test telemetry_engine --locked -E 'test(=command_past_the_depth_limit)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test telemetry_engine --locked -E 'test(=command_over_the_rate)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test telemetry_engine --locked -E 'test(=commands_at_the_rate)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test telemetry_engine --locked -E 'test(=keepalive_lines_are_counted)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test telemetry_engine --locked -E 'test(=anti_idle_lines_are_counted)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test telemetry --locked -E 'test(=world_that_never_connects)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test telemetry --locked -E 'test(=state_at_the_stop)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test telemetry_engine --locked -E 'test(=gauge_shows_reconnecting)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test telemetry_engine --locked -E 'test(=failed_tries_are_counted)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test telemetry_engine --locked -E 'test(=a_halted_world_is_counted)'` (round 8)
-- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(/(^|::)a_fetch_has_a_span_and_a_count$/)'` (round 8)
-- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(/(^|::)a_refused_address_marks_the_span$/)'` (round 8)
-- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(/(^|::)a_kept_picture_has_no_span$/)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test telemetry --locked -E 'test(=the_span_of_a_search)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test telemetry --locked -E 'test(=a_search_with_a_short_word)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test telemetry_engine --locked -E 'test(=dropped_prompts_are_counted)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test telemetry_engine --locked -E 'test(=a_world_with_no_keepalive_counts_no_dropped_prompt)'` (round 8)
-- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(/(^|::)a_refused_call_leaves_a_span$/)'` (round 8)
-- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(/(^|::)the_warning_of_a_refusal_holds_no_text$/)'` (round 8)
-- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(/(^|::)an_allowed_call_writes_no_warning$/)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test telemetry --locked -E 'test(=a_report_leaves_no_trace_in_the_export)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test world_rename --locked -E 'test(=the_history_of_a_removed_world_is_refused)'` (round 8)
-- exit 0: `cargo nextest run -p mu-cli --test world_rename --locked -E 'test(=the_name_of_a_removed_world_with_no_event)'` (round 8)
-- exit 0: `cargo nextest run -p mu-core --lib --locked -E 'test(=world_ids::tests::a_rename_holds_the_kept_read_while_the_journal_moves_the_id)'` (round 8)
-- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(=presence::tests::a_snapshot_reads_the_names_under_its_lock)'` (round 8)
-- exit 0: `cargo nextest run -p mu-core --lib --locked -E 'test(=world_ids::tests::a_new_cell_keeps_a_refresh_out_while_it_asks_the_journal)'` (round 8)
-- exit 0: `cargo nextest run -p mu-core --lib --locked -E 'test(=world_ids::tests::a_refresh_keeps_a_new_cell_out_while_it_asks_the_journal)'` (round 8)
-- exit 0: `cargo nextest run -p mu-identity --lib --locked -E 'test(=private_file::tests::a_link_to_the_file_is_no_copy)'` (round 8)
-- exit 0: `cargo nextest run -p mu-core --test portal --locked -E 'test(=the_list_gives_each_world_with_its_id)'` (round 8)
-- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(=service::tests::a_restore_whose_caller_leaves_releases_the_worlds)'` (round 8)
-- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(=service::tests::an_event_from_before_a_rename_goes_out_with_the_id_of_its_world)'` (round 8)
-- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(=service::tests::a_found_line_goes_out_with_the_id_of_its_event)'` (round 8)
-- exit 0: `cargo nextest run -p mu-core --lib --locked -E 'test(=journal::tests::an_event_holds_the_id_of_its_world)'` (round 8)
-- exit 0: `cargo nextest run -p mu-core --lib --locked -E 'test(=journal::file::tests::an_event_holds_the_id_of_its_world)'` (round 8)
-- exit 0: `cargo nextest run -p mu-core --lib --locked -E 'test(=journal::tests::a_renamed_event_keeps_the_id_of_its_world)'` (round 8)
-- exit 0: `cargo nextest run -p mu-core --lib --locked -E 'test(=journal::file::tests::a_renamed_event_keeps_the_id_of_its_world)'` (round 8)
-- exit 0: `cargo nextest run -p mu-core --lib --locked -E 'test(=journal::file::tests::the_id_of_an_event_is_the_key_of_its_row)'` (round 8)
-- exit 0: `cargo nextest run -p mu-core --lib --locked -E 'test(=journal::file::tests::a_restored_event_holds_the_id_of_its_world)'` (round 8)
-- exit 0: `cargo nextest run -p mu-core --lib --locked -E 'test(=journal::tests::a_rename_to_the_same_name_keeps_the_id)'` (round 8)
-- exit 0: `cargo nextest run -p mu-core --lib --locked -E 'test(=journal::file::tests::a_rename_to_the_same_name_keeps_the_id)'` (round 8)
-- exit 0: `cargo nextest run -p mu-server --test store --locked -E 'test(=a_remove_gives_the_id_that_the_world_had)'` (round 8)
-- exit 0: `cargo nextest run -p mu-server --test store --locked -E 'test(=a_rename_gives_the_id_that_the_world_keeps)'` (round 8)
-- exit 0: `cargo nextest run -p mu-server --test store --locked -E 'test(=an_add_gives_the_id_of_the_new_world)'` (round 8)
-- exit 0: `cargo nextest run -p mu-server --test store --locked -E 'test(=a_reload_gives_the_id_of_each_changed_world)'` (round 8)
+- exit 0: `git merge-base --is-ancestor origin/main HEAD` (round 9)
+- exit 0: `test -s crates/mu-cli/tests/fixtures/journal-format-4.db.hex` (round 9)
+- exit 0: `cargo nextest run -p mu-core --locked -E 'test(id) | test(journal)'` (round 9)
+- exit 0: `cargo nextest run -p mu-core --locked -E 'test(rename)'` (round 9)
+- exit 0: `cargo nextest run -p mu-core -p mu-proto -p mu-server -p mu-cli --locked -E 'test(backup) | test(journal) | test(number)'` (round 9)
+- exit 0: `cargo nextest run -p mu-core --locked -E 'test(cell) | test(refresh) | test(journal) | test(world)'` (round 9)
+- exit 0: `cargo nextest run -p mu-server --locked --test host --test store` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --locked --test worlds --test world_rename --test journal --test journal_backup` (round 9)
+- exit 0: `cargo nextest run -p mu-model -p mu-tui --locked` (round 9)
+- exit 0: `cargo nextest run -p mu-identity -p mu-config -p mu-core --locked -E 'test(copy) | test(part) | test(format) | test(migrat)'` (round 9)
+- exit 0: `cargo nextest run -p mu-server --locked --test presence` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --locked --test worlds --test world_rename` (round 9)
+- exit 0: `cargo nextest run -p mu-core -p mu-cli --locked -E 'test(world) | test(lua) | test(origin) | test(server)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --locked --test telemetry --test telemetry_engine --test client_library && cargo nextest run -p mu-server -p mu-core -p mu-client --locked` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --locked --test journal_backup --test telemetry_engine && cargo nextest run -p mu-server --locked --test presence` (round 9)
+- exit 0: `mise run lint:changes` (round 9)
+- exit 0: `cargo clippy --workspace --all-targets --locked -- -D warnings` (round 9)
+- exit 0: `mise run check && mise run docs:check` (round 9)
+- exit 0: `cargo nextest run -p mu-core -p mu-cli -p mu-server --locked -E 'test(world_ids) | test(follows_the_cell) | test(removed_world) | test(reload_removes) | test(no_loaded_world) | test(span_of_an_add) | test(makes_no_client_span) | test(another_journal_does_not_hold) | test(after_a_restore)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test client_library --locked -E 'test(=a_send_makes_a_client_span)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test client_library --locked -E 'test(=a_refused_call_marks_its_span)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test client_library --locked -E 'test(=a_refused_stream_marks_its_span)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test client_library --locked -E 'test(=a_call_with_no_answer_marks_its_span)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test client_library --locked -E 'test(=a_report_of_the_presence_makes_no_client_span)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test client_library --locked -E 'test(=a_span_holds_no_text)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test snapshot --locked -E 'test(=the_id_of_a_world)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test snapshot --locked -E 'test(=a_new_list_gives_another_id)'` (round 9)
+- exit 0: `cargo nextest run -p mu-model --test snapshot --locked -E 'test(=a_server_that_gives_no_id)'` (round 9)
+- exit 0: `cargo nextest run -p mu-server --test presence --locked -E 'test(=the_rows_of_a_report)'` (round 9)
+- exit 0: `cargo nextest run -p mu-server --test presence --locked -E 'test(=the_records_and_the_positions_of_the_format_1)'` (round 9)
+- exit 0: `cargo nextest run -p mu-server --test presence --locked -E 'test(=a_current_world_with_no_event)'` (round 9)
+- exit 0: `cargo nextest run -p mu-server --test presence --locked -E 'test(=a_name_that_the_journal_does_not_hold)'` (round 9)
+- exit 0: `cargo nextest run -p mu-server --test presence --locked -E 'test(=a_removed_world_that_the_journal_holds)'` (round 9)
+- exit 0: `cargo nextest run -p mu-server --test presence --locked -E 'test(=the_copy_of_the_format_1)'` (round 9)
+- exit 0: `cargo nextest run -p mu-server --test presence --locked -E 'test(=a_copy_from_an_earlier_start)'` (round 9)
+- exit 0: `cargo nextest run -p mu-server --test presence --locked -E 'test(=a_path_that_the_server_cannot_write)'` (round 9)
+- exit 0: `cargo nextest run -p mu-server --test presence --locked -E 'test(=a_file_of_the_current_format)'` (round 9)
+- exit 0: `cargo nextest run -p mu-server --test presence --locked -E 'test(=a_current_world_that_another_journal_does_not_hold)'` (round 9)
+- exit 0: `cargo nextest run -p mu-server --test presence --locked -E 'test(=a_current_world_after_a_restore)'` (round 9)
+- exit 0: `cargo nextest run -p mu-server --test presence --locked -E 'test(=two_clients_of_a_device_after_a_restore)'` (round 9)
+- exit 0: `cargo nextest run -p mu-server --test presence --locked -E 'test(=a_rename_that_takes_the_name_of_a_removed_world)'` (round 9)
+- exit 0: `cargo nextest run -p mu-server --test presence --locked -E 'test(=a_renamed_world_keeps_its_positions)'` (round 9)
+- exit 0: `cargo nextest run -p mu-server --test presence --locked -E 'test(=a_renamed_world_is_still_the_current_one)'` (round 9)
+- exit 0: `cargo nextest run -p mu-server --test presence --locked -E 'test(=the_file_at_a_rename)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test journal --locked -E 'test(=the_keys_of_two_worlds)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test journal --locked -E 'test(=a_key_outlives_a_restart)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test journal --locked -E 'test(=a_loaded_world_with_no_event)'` (round 9)
+- exit 0: `cargo nextest run -p mu-core --lib --locked -E 'test(/(^|::)the_id_outlives_a_close_of_the_file$/)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test journal --locked -E 'test(=a_journal_file_of_an_older_build)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test journal --locked -E 'test(=a_test_recomputes_the_chain)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test worlds --locked -E 'test(=a_world_of_a_server_with_no_journal_file)'` (round 9)
+- exit 0: `cargo nextest run -p mu-server --test host --locked -E 'test(=a_journal_that_fails_at_the_start)'` (round 9)
+- exit 0: `cargo nextest run -p mu-server --test store --locked -E 'test(=a_journal_that_fails_at_an_add)'` (round 9)
+- exit 0: `cargo nextest run -p mu-server --test store --locked -E 'test(=a_journal_that_works_again)'` (round 9)
+- exit 0: `cargo nextest run -p mu-core --test portal --locked -E 'test(=one_world_of_two_with_no_id)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test journal_backup --locked -E 'test(=a_world_of_the_backup)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test journal_backup --locked -E 'test(=a_client_that_reads_the_list)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test journal_backup --locked -E 'test(=a_restore_with_no_loaded_world)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test worlds --locked -E 'test(=a_world_with_no_event_has_an_id)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test worlds --locked -E 'test(=two_worlds_have_two_ids)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test worlds --locked -E 'test(=the_id_outlives_a_restart)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test world_rename --locked -E 'test(=the_id_outlives_a_rename)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test worlds --locked -E 'test(=a_world_that_is_removed_and_added_again)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test worlds --locked -E 'test(=the_id_of_an_event)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test worlds --locked -E 'test(=the_id_of_an_added_world)'` (round 9)
+- exit 0: `cargo nextest run -p mu-server --test presence --locked -E 'test(=the_id_of_the_current_world_of_a_device)'` (round 9)
+- exit 0: `cargo nextest run -p mu-server --test presence --locked -E 'test(=a_record_with_no_current_world)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test journal_backup --locked -E 'test(=the_id_in_a_line_of_a_backup)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test worlds --locked -E 'test(=the_id_of_a_removed_world)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test worlds --locked -E 'test(=the_id_of_a_world_that_a_reload_removes)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test worlds --locked -E 'test(=the_list_as_json)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test worlds --locked -E 'test(=the_state_of_a_connected_world)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test worlds --locked -E 'test(=the_list_as_json_with_no_server)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test worlds --locked -E 'test(=the_list_with_no_flag)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test worlds --locked -E 'test(=the_id_of_the_world_in_a_script_of_the_server)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test journal_backup --locked -E 'test(=the_id_of_the_world_after_a_restore)'` (round 9)
+- exit 0: `cargo nextest run -p mu-core --lib --locked -E 'test(/(^|::)a_frozen_table_follows_the_cell$/)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test world_input --locked -E 'test(=a_verb_with_no_server)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test world_input --locked -E 'test(=the_fields_of_the_world)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test world_input --locked -E 'test(=the_old_key_of_the_name_of_the_world)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test world_input --locked -E 'test(=a_world_with_no_login)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test world_input --locked -E 'test(=the_keys_of_the_world_table)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test world_input --locked -E 'test(=the_origin_of_a_line_from_a_client)'` (round 9)
+- exit 0: `cargo nextest run -p mu-core --test scripts --locked -E 'test(=a_script_sees_the_origin_of_a_handler_line)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test telemetry --locked -E 'test(=the_id_on_the_span_of_a_send)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test telemetry --locked -E 'test(=the_id_on_the_span_of_a_command_and_of_a_connection)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test telemetry --locked -E 'test(=the_id_on_a_metric_of_the_journal)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test telemetry_engine --locked -E 'test(=the_gauge_after_a_restore)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test telemetry --locked -E 'test(=the_id_on_the_span_of_an_add)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test telemetry --locked -E 'test(=a_call_for_an_unknown_world)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test telemetry --locked -E 'test(=span_of_a_send)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test telemetry --locked -E 'test(=span_of_a_subscribe)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test telemetry --locked -E 'test(=span_of_a_failed_call)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test telemetry --locked -E 'test(=command_under_its_call)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test telemetry --locked -E 'test(=command_of_the_server)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test telemetry --locked -E 'test(=failed_command_span_is_error)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test telemetry --locked -E 'test(=connection_of_a_fake_world)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test telemetry --locked -E 'test(=failed_connect_span_is_error)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test telemetry --locked -E 'test(=closed_connection_span_is_not_error)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test telemetry_engine --locked -E 'test(=lost_connection_span_is_error)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test telemetry_engine --locked -E 'test(=journal_halt_span_is_error)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test telemetry --locked -E 'test(=events_of_a_world)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test telemetry --locked -E 'test(=lag_of_a_subscriber)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test telemetry_engine --locked -E 'test(=lagged_stream_is_counted)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test telemetry_engine --locked -E 'test(=command_past_the_depth_limit)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test telemetry_engine --locked -E 'test(=command_over_the_rate)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test telemetry_engine --locked -E 'test(=commands_at_the_rate)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test telemetry_engine --locked -E 'test(=keepalive_lines_are_counted)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test telemetry_engine --locked -E 'test(=anti_idle_lines_are_counted)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test telemetry --locked -E 'test(=world_that_never_connects)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test telemetry --locked -E 'test(=state_at_the_stop)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test telemetry_engine --locked -E 'test(=gauge_shows_reconnecting)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test telemetry_engine --locked -E 'test(=failed_tries_are_counted)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test telemetry_engine --locked -E 'test(=a_halted_world_is_counted)'` (round 9)
+- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(/(^|::)a_fetch_has_a_span_and_a_count$/)'` (round 9)
+- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(/(^|::)a_refused_address_marks_the_span$/)'` (round 9)
+- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(/(^|::)a_kept_picture_has_no_span$/)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test telemetry --locked -E 'test(=the_span_of_a_search)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test telemetry --locked -E 'test(=a_search_with_a_short_word)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test telemetry_engine --locked -E 'test(=dropped_prompts_are_counted)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test telemetry_engine --locked -E 'test(=a_world_with_no_keepalive_counts_no_dropped_prompt)'` (round 9)
+- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(/(^|::)a_refused_call_leaves_a_span$/)'` (round 9)
+- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(/(^|::)the_warning_of_a_refusal_holds_no_text$/)'` (round 9)
+- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(/(^|::)an_allowed_call_writes_no_warning$/)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test telemetry --locked -E 'test(=a_report_leaves_no_trace_in_the_export)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test world_rename --locked -E 'test(=the_history_of_a_removed_world_is_refused)'` (round 9)
+- exit 0: `cargo nextest run -p mu-cli --test world_rename --locked -E 'test(=the_name_of_a_removed_world_with_no_event)'` (round 9)
+- exit 0: `cargo nextest run -p mu-core --lib --locked -E 'test(=world_ids::tests::a_rename_holds_the_kept_read_while_the_journal_moves_the_id)'` (round 9)
+- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(=presence::tests::a_snapshot_reads_the_names_under_its_lock)'` (round 9)
+- exit 0: `cargo nextest run -p mu-core --lib --locked -E 'test(=world_ids::tests::a_new_cell_keeps_a_refresh_out_while_it_asks_the_journal)'` (round 9)
+- exit 0: `cargo nextest run -p mu-core --lib --locked -E 'test(=world_ids::tests::a_refresh_keeps_a_new_cell_out_while_it_asks_the_journal)'` (round 9)
+- exit 0: `cargo nextest run -p mu-identity --lib --locked -E 'test(=private_file::tests::a_link_to_the_file_is_no_copy)'` (round 9)
+- exit 0: `cargo nextest run -p mu-core --test portal --locked -E 'test(=the_list_gives_each_world_with_its_id)'` (round 9)
+- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(=service::tests::a_restore_whose_caller_leaves_releases_the_worlds)'` (round 9)
+- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(=service::tests::an_event_from_before_a_rename_goes_out_with_the_id_of_its_world)'` (round 9)
+- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(=service::tests::a_found_line_goes_out_with_the_id_of_its_event)'` (round 9)
+- exit 0: `cargo nextest run -p mu-core --lib --locked -E 'test(=journal::tests::an_event_holds_the_id_of_its_world)'` (round 9)
+- exit 0: `cargo nextest run -p mu-core --lib --locked -E 'test(=journal::file::tests::an_event_holds_the_id_of_its_world)'` (round 9)
+- exit 0: `cargo nextest run -p mu-core --lib --locked -E 'test(=journal::tests::a_renamed_event_keeps_the_id_of_its_world)'` (round 9)
+- exit 0: `cargo nextest run -p mu-core --lib --locked -E 'test(=journal::file::tests::a_renamed_event_keeps_the_id_of_its_world)'` (round 9)
+- exit 0: `cargo nextest run -p mu-core --lib --locked -E 'test(=journal::file::tests::the_id_of_an_event_is_the_key_of_its_row)'` (round 9)
+- exit 0: `cargo nextest run -p mu-core --lib --locked -E 'test(=journal::file::tests::a_restored_event_holds_the_id_of_its_world)'` (round 9)
+- exit 0: `cargo nextest run -p mu-core --lib --locked -E 'test(=journal::tests::a_rename_to_the_same_name_keeps_the_id)'` (round 9)
+- exit 0: `cargo nextest run -p mu-core --lib --locked -E 'test(=journal::file::tests::a_rename_to_the_same_name_keeps_the_id)'` (round 9)
+- exit 0: `cargo nextest run -p mu-server --test store --locked -E 'test(=a_remove_gives_the_id_that_the_world_had)'` (round 9)
+- exit 0: `cargo nextest run -p mu-server --test store --locked -E 'test(=a_rename_gives_the_id_that_the_world_keeps)'` (round 9)
+- exit 0: `cargo nextest run -p mu-server --test store --locked -E 'test(=an_add_gives_the_id_of_the_new_world)'` (round 9)
+- exit 0: `cargo nextest run -p mu-server --test store --locked -E 'test(=a_reload_gives_the_id_of_each_changed_world)'` (round 9)
+- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(=service::tests::an_add_whose_caller_leaves_marks_its_span_with_the_id)'` (round 9)
 
 ## Dropped
 
@@ -363,24 +365,9 @@ None.
 
 ## Lens notes
 
-- verify: Each read check of tasks 2.3, 3.5, 4.3, 5.1, 6.1, 7.1 and 9.1 was read at head, and each document makes its statement.
-- verify: This batch judged D14 for the client library only. The other batches judge the decisions and the tests of their own requirements.
-- verify: Every test that the invariants I1 to I7 and I9 to I11 name exists at head. This batch read the body of the test of I9 only.
-- verify: In mu-model, the only reader of the id of a world is world_info of state.rs. The commands and the requests of calls.rs still take the name, as D11 says.
-- verify: This batch read only the code and the tests of the requirement in crates/mu-model. It read no read check, because batch 1 reads them.
-- verify: unlisted-edge: a presence file of the format 1 at <journal>.presence.format-1 whose mode gives access to the group or to others stops the move, because keep_copy checks the copy with look. The spec text says that a presence file of that format stays and the server goes on. D7 says a private file, and the main spec counts a file that another user can read as one that the server cannot use, so this is no defect.
-- verify: The defects of R-20, R-21, R-22 and R-28 are gone at head: the three tests read the rows of the presence file after the server stopped.
-- verify: unlisted-edge: after a restore of a backup with no event, the journal still counts as empty, so the server accepts a second restore while the steps after the first one run. The worlds can then be released with the ids of the first restore for a moment, until the second refresh.
-- verify: The exit status 1 of a start with a journal that cannot store an id was judged by a read of crates/mu-cli/src/server.rs. The scenario asks only that the start fails and names the world, and its test reads both.
-- verify: unlisted-edge: RemoveWorld for a character file that a person wrote by hand and that no reload loaded gives a WorldChange with an empty world_id. The server never loaded that world, so no id exists, and the journal keeps none for the name.
-- verify: unlisted-edge: mu world list --json on a server of an older build prints an error and no array, because that server gives no id. The unit test an_entry_of_a_server_that_gives_no_id covers it.
-- verify: The design (D13) and the proposal say that `mu world match` gives a script the id of no world. At head, run_match of crates/mu-cli/src/world.rs runs the rules and loads no script, so the sentence has no effect there. No behavior is wrong.
-- verify: unlisted-edge: a Lua state with no memory left at the first line after a restore keeps the old id for that call. D13 states that the next call writes again, and the code does so.
-- verify: The six scenarios of 'The telemetry of the server names a world by its id too' hold and have tests. The grade is PARTIAL only for an AddWorld call whose caller goes away (ver-1).
-- verify: This is batch 7, so it did not judge the read checks of tasks.md.
-- verify: The stderr log of mu server is fixed at the level warn, so the export test alone does not read a debug line. The test a_report_leaves_no_trace_in_the_log of crates/mu-server/tests/presence.rs reads the same report at the level DEBUG, and the run of the whole crate mu-server passed.
-- verify: The export test asserts that the span of ReportPresence has no mu.world.name, as the scenario asks. It does not assert that the span has no mu.world.id. The code records neither field on that path.
-- verify: The export test waits for the event 4711 and not for the last of the 4800 lines, and the count of the lines is itself a metric. The session records a whole read before it takes a stop, so no realistic order of events was found in which that count is 4711 at the export.
+- verify: R-40 is gone: the add and the record of the id run in one spawned task in the span of the call, and the id comes from the result of the store. A dropped handler stops neither. The test an_add_whose_caller_leaves_marks_its_span_with_the_id drops the call after one poll and fails if the record goes back to the handler.
+- verify: R-41 named the same input as R-40, and that input now holds. The requirement stays PARTIAL for another input, which ver-1 states.
+- verify: ver-1 is a race of two calls on one name. It is wrong telemetry only: the world, the journal and the answer of the call have the right id.
 
 ## Ledger
 
@@ -425,8 +412,9 @@ None.
 | R-37 | 5 | 5 | blocker | in-change | unmet-requirement | ["artifact",["review","verification-failed"],"A world with no login: crates/mu-cli/tests/world_input.rs: a_world_with_no_login"] | accepted | ticket: none; reason: The run ended with the exit code 102, because cargo metadata failed before the test ran. The same command passed right after, and the record holds both runs. Sean accepted the row on 2026-12-27. |  | operator override |  | covered row 'A world with no login' failed its verification run |
 | R-38 | 6 | 7 | should-fix | in-change | wrong-behaviour | ["path","crates/mu-core/src/world_ids.rs",133] | resolved | resolved in round 7 from fixed 920e6fa7b46ba68477691b0f5a78c4879ca8b63c | 6 |  |  | WorldIds::rename drops the kept read only after the journal released its lock, so a short window of the stale read stays. Order: after the retire, a stream sends an event of the old name, and `held` keeps the names. The journal commits the new name. Before `forget_stored` runs, the stream reads the next page, which has the new name, and `held` finds no cell and no entry. That Event names the new world with an empty world_id. The window needs a preempted thread, and it ends with the call. |
 | R-39 | 6 | 6 | should-fix | in-change | drift | ["artifact",["design.md","D3: One registry keeps the id of each listed world"],"the registry keeps that read until a world leaves the list or a restore ends"] | accepted | ticket: none; reason: The gap of design decision D3 is listed in follow-up issue 954. An edit of design.md now forces a full verify pass. |  |  |  | D3 names two moments that end the kept read of WorldIds::held: a world that leaves the list and the end of a restore. The code now also ends it at a rename, through the new WorldIds::rename, which D3 and D5 do not name. A person who follows D3 can call Journal::rename_world directly again and bring the stale read back. |
-| R-40 | 8 | 8 | blocker | in-change | unmet-requirement | ["artifact",["specs/telemetry/spec.md","Requirement: The telemetry of the server names a world by its id too"],"The span of a call of `AddWorld` that added a world SHALL carry the id of that world."] | fixed | 90cf9f5c2590f9b253a8b9ebc761b6d87d350287 | 8 |  | severity? should-fix 0.70 | The span of an AddWorld call that added a world has no mu.world.id if the caller goes away before the answer. Store::add_world finishes the add in a task of its own, but the handler records the id only after it awaits that task. If the 30 s limit of the client ends, or a person stops the verb, during a slow store of the password or a slow read of the secret of an autoconnect, the handler is dropped. Its span then closes with the name alone, and the world is listed. The same late read of the registry also misses the id if another call removes or renames the new world before the handler runs again. |
-| R-41 | 8 | 8 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"The telemetry of the server names a world by its id too"] | fixed | 90cf9f5c2590f9b253a8b9ebc761b6d87d350287 | 8 |  |  | the requirement 'The telemetry of the server names a world by its id too' is PARTIAL: All six scenarios hold with tests that passed. The code breaks the sentence "The span of a call of `AddWorld` that added a world SHALL carry the id of that world." Input: a client calls AddWorld with a password whose store is slow, and the call ends by its 30 s limit or by a stop of the client. The store still adds and lists the world, as the spec config-store asks for a write whose caller goes away. The handler is dropped before record_id, so its span has mu.world.name and no mu.world.id. ver-1 names the lines. |
+| R-40 | 8 | 9 | blocker | in-change | unmet-requirement | ["artifact",["specs/telemetry/spec.md","Requirement: The telemetry of the server names a world by its id too"],"The span of a call of `AddWorld` that added a world SHALL carry the id of that world."] | resolved | resolved in round 9 from fixed 90cf9f5c2590f9b253a8b9ebc761b6d87d350287 | 8 |  | severity? should-fix 0.70 | The span of an AddWorld call that added a world has no mu.world.id if the caller goes away before the answer. Store::add_world finishes the add in a task of its own, but the handler records the id only after it awaits that task. If the 30 s limit of the client ends, or a person stops the verb, during a slow store of the password or a slow read of the secret of an autoconnect, the handler is dropped. Its span then closes with the name alone, and the world is listed. The same late read of the registry also misses the id if another call removes or renames the new world before the handler runs again. |
+| R-41 | 8 | 9 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"The telemetry of the server names a world by its id too"] |  | regressed from fixed 90cf9f5c2590f9b253a8b9ebc761b6d87d350287 | 8 |  |  | the requirement 'The telemetry of the server names a world by its id too' is PARTIAL: All six scenarios hold with tests that passed. The code breaks the sentence "The span of a call of `AddWorld` that added a world SHALL carry the id of that world." Input: a client calls AddWorld with a password whose store is slow, and the call ends by its 30 s limit or by a stop of the client. The store still adds and lists the world, as the spec config-store asks for a write whose caller goes away. The handler is dropped before record_id, so its span has mu.world.name and no mu.world.id. ver-1 names the lines. |
+| R-42 | 9 | 9 | blocker | in-change | wrong-behaviour | ["artifact",["specs/telemetry/spec.md","Requirement: The telemetry of the server names a world by its id too"],"The span of a call of `AddWorld` that added a world SHALL carry the id of that world."] |  |  |  |  | severity? should-fix 0.63 | The span of an AddWorld call that waits behind a rename of the same name carries the id of the renamed world. Order: `mu world rename alpha/aria alpha/gil` holds the lock of the store and reads the password, with alpha/aria still listed under the id X. AddWorld for alpha/aria arrives, mark_world records X, and had_id is true. The rename ends, X moves to alpha/gil, and its character file is gone. The add then runs and lists a new alpha/aria with the id Y. had_id stops the record of Y, so the span has the name alpha/aria with the id X of alpha/gil. The answer of the call has Y. |
 
 ## Reviewed files
 
@@ -483,7 +471,7 @@ None.
 | crates/mu-server/src/presence/store.rs | e1d01e10965186559ab973f133eb8d8bd762214b | sha256:48f7dcaf77726ada204244be3f1e76389e489272a16df4882169fc69a30899ab |
 | crates/mu-server/src/presence/tests.rs | a433a9ffe9413c65cb7e760d4fe4c486e8be0b60 | sha256:a8d3413f45493a3fb177856c2924012f9968980530cae4bec9aabd5b7e83c3db |
 | crates/mu-server/src/serve.rs | b7eee661f860ff382462b05f212faeb88215f884 | sha256:9b1ad04fdd6e11739e8b1475b8badd4ff012d231223185cabc87b73c71e8745c |
-| crates/mu-server/src/service.rs | c73aac081b2774aa02f1a092bbe521093965d5f7 | sha256:1a54e48557ad5ea6edbe7068a035f36588eafcec9972f6f68ec7d29bdbcd7c25 |
+| crates/mu-server/src/service.rs | 3e7bb79627eecf84b6dc44e6677298809ae04ca9 | sha256:210ad75dbe6d4dc3d65adc2de2cb8bfe39eecf79c365ade9698c99423280b3c6 |
 | crates/mu-server/src/store.rs | 3c5959fcfe9b93dd436085ad002577b2f290abd8 | sha256:bd9e70adc63c18ff16c33ead822c5d285a314c8ed70d7655100cfb3407de5b43 |
 | crates/mu-server/src/store/rename.rs | 858ac4c9e957308b6c6f838df3a81da67f6f8e39 | sha256:4c272a3c8f939293ce9773bc634832f785567ef617ef2edf725ffe20371b387e |
 | crates/mu-server/src/store/worlds.rs | c5f47f7e9fcce672e12397483da1d3639e9fa2f4 | sha256:271307f566b35e9e8be2ebe0b01439b0a303334ddd241dcc7627a80d375b1649 |
