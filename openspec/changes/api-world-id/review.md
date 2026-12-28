@@ -1,9 +1,9 @@
 ---
 verdict: approve
 phase: plan
-reviewed_at: 2026-12-28T15:43:23+00:00
-head: b8994a430b1ed7c8c8f993c6e3c5137f900319da
-round: 2
+reviewed_at: 2026-12-28T15:48:04+00:00
+head: a99ede4b815de40b654363cd112ac281e64beea6
+round: 3
 next_id: 18
 lenses:
   spec-lint: ok
@@ -68,6 +68,7 @@ None.
 |---|---|---|---|---|---|---|---|---|---|---|---|
 | 1 | plan | pass | c1c9dbc51dab45d6671d874e70241b05687c46fb | ebe83a04f6d6f16da419daea5d49679c3fb8148aa78053b448844e2247f79a44 | acb3f73dcc63 | changes-requested | 17 | 0 | 0 | 0 |  |
 | 2 | plan | check | b8994a430b1ed7c8c8f993c6e3c5137f900319da | 075c74d25c11994d755156d477936d3b7733402e76b2a9b667cb8630376624c2 | 32866b025078 | approve | 0 | 0 | 0 | 0 |  |
+| 3 | plan | check | a99ede4b815de40b654363cd112ac281e64beea6 | 70d48313879869a0e4de758dcdd9fb74ae3de4e75ee9e52707ebbf1ecf1dbd5f | 6d07538d1d4a | approve | 0 | 0 | 0 | 0 |  |
 
 ## Judge
 
@@ -118,17 +119,18 @@ None.
 |---|---|---|
 | openspec/changes/api-world-id/.openspec.yaml | d2e6fe375d8d635a2af82e1984a46b7a98fa8598 |  |
 | openspec/changes/api-world-id/clarify.md | 46c059f49494284b6a8eafd3a22aea384a1d80a2 |  |
-| openspec/changes/api-world-id/design.md | d8c838a3c14c48c4ac30c30953d54266325c2d71 |  |
+| openspec/changes/api-world-id/design.md | 67499ba4219157739015dbd2c6a42bc78dd17044 |  |
 | openspec/changes/api-world-id/explore.md | 7f97f31bc016b9bcd95ecb421683b6f788b22dd4 |  |
-| openspec/changes/api-world-id/proposal.md | e702641204a70cbea63db295e0d1dab81133e822 |  |
+| openspec/changes/api-world-id/proposal.md | 41b3358cd76638da4a5c22d6e7bb0d4a8c5ce962 |  |
 | openspec/changes/api-world-id/specs/client-connection/spec.md | 6d378ff83b8060544aedd3195c57b223ed81b8cd |  |
-| openspec/changes/api-world-id/specs/client-model/spec.md | 109bd4d6d48d2b54bda528424e73e6548cebda25 |  |
+| openspec/changes/api-world-id/specs/client-model/spec.md | 4aac3273fb3a71b20e0fc6f58e2e92cd730eaa92 |  |
 | openspec/changes/api-world-id/specs/device-presence/spec.md | 1a4cef04c618a0a3cd558ec1ebf36841bd5746f1 |  |
 | openspec/changes/api-world-id/specs/ids-and-names/spec.md | 5324fca03d01f3ca7e0453aac60ae9a65eb26e20 |  |
 | openspec/changes/api-world-id/specs/input-history/spec.md | 563549872db5912e46f2e4a34a385ff80e83b419 |  |
-| openspec/changes/api-world-id/specs/line-search/spec.md | d7c7b615c7f423ac5211e79b1d2be0c0cd45f03d |  |
+| openspec/changes/api-world-id/specs/line-search/spec.md | 97d13838ce91c4b4d25428debc2456fedd88407a |  |
 | openspec/changes/api-world-id/specs/telemetry/spec.md | 1cae14eed5374fa4d16a998091b7b50f89f399e4 |  |
 | openspec/changes/api-world-id/specs/terminal-client/spec.md | 66ae56b9336f55f534f6d2891a50462cc35fcc2a |  |
 | openspec/changes/api-world-id/specs/world-editing/spec.md | 64fc55a649df0c97b9776a03fcb95ccb70c63ae3 |  |
+| openspec/changes/api-world-id/specs/world-rename/spec.md | feb6c5f663c4fd522e76961be4c5b9bc9a447c54 |  |
 | openspec/changes/api-world-id/specs/world-sessions/spec.md | 8f6f78a16eb54b264f79e3b255c39a6748261204 |  |
-| openspec/changes/api-world-id/tasks.md | sha256:7d1e007af97c81b4a3614293a68aa60266945792c62435d035d318d048a4f959 |  |
+| openspec/changes/api-world-id/tasks.md | sha256:ff73c3e40180958c7dbea7a4a5a92349294237b9750c4d8b6cffa2e96e4e67e9 |  |
