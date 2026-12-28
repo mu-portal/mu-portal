@@ -5,12 +5,13 @@
 //! [`Stamp`]. [`Boundaries`] compares the stamp of a line with the lines that its pane got before.
 
 use std::collections::HashMap;
-use std::sync::Arc;
 
 use jiff::Timestamp;
 use jiff::civil::Date;
 use jiff::tz::TimeZone;
 use mu_proto::{Event, EventKind};
+
+use crate::WorldId;
 
 use crate::edge::{Divider, NewDay, Reconnect};
 
@@ -32,7 +33,7 @@ struct Moment {
 #[derive(Clone, Debug)]
 pub(crate) struct Stamp {
     at: Moment,
-    world: Arc<str>,
+    world: WorldId,
     /// The time that the world was away in all, up to the event.
     away_ms: i64,
     /// The last connect of the world.
@@ -135,7 +136,7 @@ impl World {
 #[derive(Debug)]
 pub(crate) struct Links {
     zone: TimeZone,
-    worlds: HashMap<Arc<str>, World>,
+    worlds: HashMap<WorldId, World>,
 }
 
 impl Links {
@@ -151,23 +152,19 @@ impl Links {
         self.worlds.clear();
     }
 
-    /// Follows `event`, and gives the stamp of its lines. An event whose time no calendar holds
-    /// changes nothing and gives none.
-    pub(crate) fn stamp(&mut self, event: &Event) -> Option<Stamp> {
+    /// Follows `event` of the world `id`, and gives the stamp of its lines. An event whose time
+    /// no calendar holds changes nothing and gives none.
+    pub(crate) fn stamp(&mut self, id: WorldId, event: &Event) -> Option<Stamp> {
         let time = Timestamp::from_millisecond(event.time_ms).ok()?;
         let at = Moment {
             ms: event.time_ms,
             date: self.zone.to_datetime(time).date(),
         };
-        let name = match self.worlds.get_key_value(event.world.as_str()) {
-            Some((name, _)) => Arc::clone(name),
-            None => event.world.as_str().into(),
-        };
-        let world = self.worlds.entry(Arc::clone(&name)).or_default();
+        let world = self.worlds.entry(id).or_default();
         world.follow(event.kind.as_known(), at);
         Some(Stamp {
             at,
-            world: name,
+            world: id,
             away_ms: world.away_ms,
             connected: world.connected,
         })
@@ -180,7 +177,7 @@ pub(crate) struct Boundaries {
     /// The date of the last line.
     date: Option<Date>,
     /// For each world, the time that it was away in all, up to its last line.
-    away_ms: HashMap<Arc<str>, i64>,
+    away_ms: HashMap<WorldId, i64>,
 }
 
 impl Boundaries {
@@ -197,7 +194,7 @@ impl Boundaries {
             });
         let before = match self.away_ms.get_mut(&stamp.world) {
             Some(away_ms) => Some(std::mem::replace(away_ms, stamp.away_ms)),
-            None => self.away_ms.insert(Arc::clone(&stamp.world), stamp.away_ms),
+            None => self.away_ms.insert(stamp.world, stamp.away_ms),
         };
         let reconnect = before
             .map(|before| stamp.away_ms - before)

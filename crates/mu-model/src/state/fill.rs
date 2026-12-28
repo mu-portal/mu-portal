@@ -7,13 +7,15 @@
 
 use std::collections::{HashMap, HashSet, VecDeque};
 
+use mu_client::{NamedWorld, WorldId};
 use mu_proto::{Event, SearchLinesResponse};
 
 use crate::edge::{Level, Owner, StatePart};
 use crate::history::HISTORY_LIMIT;
-use crate::input::{Effect, FillKind};
+use crate::input::{CallError, Effect, FillKind};
 use crate::state::State;
 use crate::state::search::{Answered, LineRules, sent_text};
+use crate::state::session::World;
 
 /// The most events of one step of a fill.
 const STEP: u32 = 200;
@@ -27,9 +29,9 @@ pub(crate) struct Fills {
     last_read: u64,
     /// The last event of the replay of the last Reset.
     replay_end: u64,
-    worlds: HashMap<String, Own>,
+    worlds: HashMap<WorldId, Own>,
     /// The worlds whose fill waits, in order.
-    queue: VecDeque<String>,
+    queue: VecDeque<WorldId>,
     /// The fill that runs.
     running: Option<Running>,
 }
@@ -70,7 +72,7 @@ enum Held {
 /// The fill that runs.
 #[derive(Debug)]
 struct Running {
-    world: String,
+    world: WorldId,
     bound: u64,
     kind: FillKind,
     /// The kept texts, the newest first.
@@ -98,7 +100,7 @@ enum Stepped {
     /// The fill reads on.
     More,
     /// The fill ended with these texts, the newest first.
-    Done(String, Vec<String>),
+    Done(WorldId, Vec<String>),
 }
 
 impl Fills {
@@ -133,57 +135,65 @@ impl Fills {
     }
 
     /// Lets the fill of `world` wait, if it did not start since the last Reset.
-    pub(crate) fn listed(&mut self, world: &str) {
+    pub(crate) fn listed(&mut self, world: WorldId) {
         let bound = self.bound();
-        let own = self.worlds.entry(world.to_owned()).or_default();
+        let own = self.worlds.entry(world).or_default();
         if own.status == Status::None {
             own.status = Status::Started { bound };
-            self.queue.push_back(world.to_owned());
+            self.queue.push_back(world);
         }
     }
 
     /// Takes `world` out of the queue, because it left the list of the worlds.
-    pub(crate) fn unlisted(&mut self, world: &str) {
-        if let Some(at) = self.queue.iter().position(|each| each == world) {
+    pub(crate) fn unlisted(&mut self, world: WorldId) {
+        if let Some(at) = self.queue.iter().position(|each| *each == world) {
             self.queue.remove(at);
-            if let Some(own) = self.worlds.get_mut(world) {
+            if let Some(own) = self.worlds.get_mut(&world) {
                 own.status = Status::None;
             }
         }
     }
 
-    /// Lets the fill of each world whose fill failed wait again.
-    pub(crate) fn resume(&mut self) {
+    /// Lets the fill of each world of `worlds` whose fill failed wait again, in the order of
+    /// `worlds`.
+    pub(crate) fn resume(&mut self, worlds: impl IntoIterator<Item = WorldId>) {
         let bound = self.bound();
-        let mut failed: Vec<&String> = self
-            .worlds
-            .iter()
-            .filter(|(_, own)| own.status == Status::Failed)
-            .map(|(world, _)| world)
-            .collect();
-        failed.sort();
-        let failed: Vec<String> = failed.into_iter().cloned().collect();
-        for world in failed {
-            if let Some(own) = self.worlds.get_mut(&world) {
+        for world in worlds {
+            if let Some(own) = self.worlds.get_mut(&world)
+                && own.status == Status::Failed
+            {
                 own.status = Status::Started { bound };
+                self.queue.push_back(world);
             }
-            self.queue.push_back(world);
+        }
+    }
+
+    /// Gives the world `to` what the fills know of the world `from`.
+    pub(crate) fn move_world(&mut self, from: WorldId, to: WorldId) {
+        if let Some(own) = self.worlds.remove(&from) {
+            self.worlds.insert(to, own);
+        }
+        let running = self.running.as_mut().map(|running| &mut running.world);
+        for world in self.queue.iter_mut().chain(running) {
+            if *world == from {
+                *world = to;
+            }
         }
     }
 
     /// Notes a call of `RecordTyped` for `world`.
-    pub(crate) fn call(&mut self, world: &str) {
-        self.worlds.entry(world.to_owned()).or_default().open += 1;
+    pub(crate) fn call(&mut self, world: WorldId) {
+        self.worlds.entry(world).or_default().open += 1;
     }
 
     /// Takes the answer of a call of `RecordTyped` for `world` that started at the count of
     /// Resets `resets`, with the number of its event, or none if the call failed. Gives the held
     /// items when no call of the world waits any more.
-    fn answered(&mut self, world: &str, resets: u64, seq: Option<u64>) -> Vec<Held> {
+    fn answered(&mut self, world: WorldId, resets: u64, seq: Option<u64>) -> Vec<Held> {
         if resets != self.resets {
             return Vec::new();
         }
-        let Some(own) = self.worlds.get_mut(world) else {
+        let Some(own) = self.worlds.get_mut(&world) else {
             return Vec::new();
         };
         own.open = own.open.saturating_sub(1);
@@ -199,8 +209,8 @@ impl Fills {
 
     /// Holds the `typed` event `seq` of `world` while a call of the world has no answer. `true` if
     /// it holds it.
-    fn hold_event(&mut self, world: &str, seq: u64, text: &str) -> bool {
-        let Some(own) = self.worlds.get_mut(world).filter(|own| own.open > 0) else {
+    fn hold_event(&mut self, world: WorldId, seq: u64, text: &str) -> bool {
+        let Some(own) = self.worlds.get_mut(&world).filter(|own| own.open > 0) else {
             return false;
         };
         own.held.push_back(Held::Event {
@@ -212,8 +222,8 @@ impl Fills {
 
     /// Whether the `typed` event `seq` of `world` joins the history: the history does not hold
     /// it, and the fill of the world started and does not read it. A joined event is noted.
-    fn joins(&mut self, world: &str, seq: u64) -> bool {
-        let Some(own) = self.worlds.get_mut(world) else {
+    fn joins(&mut self, world: WorldId, seq: u64) -> bool {
+        let Some(own) = self.worlds.get_mut(&world) else {
             return false;
         };
         let reads = match own.status {
@@ -228,8 +238,9 @@ impl Fills {
     }
 
     /// The next step of the running fill, or of the next world in the queue. A world with no
-    /// event before its bound ends with no step.
-    fn next_step(&mut self) -> Option<Effect> {
+    /// event before its bound ends with no step. `named` gives the name of a world for the
+    /// request, and a world with no name gets no step.
+    fn next_step(&mut self, named: impl Fn(WorldId) -> Option<NamedWorld>) -> Option<Effect> {
         loop {
             if self.running.is_none() {
                 let world = self.queue.pop_front()?;
@@ -254,9 +265,13 @@ impl Fills {
             if running.step != Step::Due {
                 return None;
             }
+            let Some(world) = named(running.world) else {
+                self.running = None;
+                continue;
+            };
             running.step = Step::Asked;
             return Some(Effect::FillStep {
-                world: running.world.clone(),
+                world,
                 kind: running.kind,
                 before: running.before,
                 limit: STEP,
@@ -269,9 +284,9 @@ impl Fills {
     fn hold_step(
         &mut self,
         answer: Box<SearchLinesResponse>,
-    ) -> Option<(String, Box<SearchLinesResponse>)> {
+    ) -> Option<(WorldId, Box<SearchLinesResponse>)> {
         let running = self.running.as_mut()?;
-        let world = running.world.clone();
+        let world = running.world;
         match self.worlds.get_mut(&world).filter(|own| own.open > 0) {
             Some(own) => {
                 running.step = Step::Held;
@@ -325,7 +340,7 @@ impl Fills {
     }
 
     /// Ends the running fill after a failed step, and gives its world.
-    fn fail(&mut self) -> Option<String> {
+    fn fail(&mut self) -> Option<WorldId> {
         let running = self.running.take()?;
         if let Some(own) = self.worlds.get_mut(&running.world) {
             own.status = Status::Failed;
@@ -336,17 +351,22 @@ impl Fills {
 
 impl State {
     /// Adds the effect that records `text`, which the player typed for `world`.
-    pub(crate) fn record_typed(&mut self, world: &str, text: String) {
-        self.fills.call(world);
+    pub(crate) fn record_typed(&mut self, world: &NamedWorld, text: String) {
+        self.fills.call(world.id());
         self.outbox.effect(Effect::RecordTyped {
-            world: world.to_owned(),
+            world: world.clone(),
             text,
             resets: self.fills.resets(),
         });
     }
 
-    /// The answer of a call of `RecordTyped`. A failed call gives no notice.
-    pub(crate) fn on_typed(&mut self, world: &str, resets: u64, result: Result<u64, String>) {
+    /// The answer of a call of `RecordTyped`. A failed call gives no notice, unless the server
+    /// does not know the world.
+    pub(crate) fn on_typed(&mut self, world: WorldId, resets: u64, result: Result<u64, CallError>) {
+        let world = self.session.moved(world);
+        if result.as_ref().is_err_and(CallError::is_not_found) {
+            self.warn_unlisted(world);
+        }
         for held in self.fills.answered(world, resets, result.ok()) {
             match held {
                 Held::Event { seq, text } => self.typed_event(world, seq, &text),
@@ -358,17 +378,17 @@ impl State {
 
     /// A `typed` event of the stream. It shows in no pane, and changes no other state of its
     /// world.
-    pub(crate) fn on_typed_event(&mut self, event: &Event) {
-        if self.session.find(&event.world).is_none() {
+    pub(crate) fn on_typed_event(&mut self, world: WorldId, event: &Event) {
+        if self.session.find(world).is_none() {
             return;
         }
-        if !self.fills.hold_event(&event.world, event.seq, &event.text) {
-            self.typed_event(&event.world, event.seq, &event.text);
+        if !self.fills.hold_event(world, event.seq, &event.text) {
+            self.typed_event(world, event.seq, &event.text);
         }
     }
 
     /// A `typed` event that no call holds: a text of another client joins the history.
-    fn typed_event(&mut self, world: &str, seq: u64, text: &str) {
+    fn typed_event(&mut self, world: WorldId, seq: u64, text: &str) {
         if !self.fills.joins(world, seq) {
             return;
         }
@@ -380,15 +400,15 @@ impl State {
     }
 
     /// Lets the fill of each world of a list wait, unless it started.
-    pub(crate) fn fill_listed(&mut self, listed: &[String]) {
+    pub(crate) fn fill_listed(&mut self, listed: &[WorldId]) {
         for world in listed {
-            self.fills.listed(world);
+            self.fills.listed(*world);
         }
         self.ask_fill();
     }
 
     /// Takes `world` out of the queue of the fills.
-    pub(crate) fn fill_unlisted(&mut self, world: &str) {
+    pub(crate) fn fill_unlisted(&mut self, world: WorldId) {
         self.fills.unlisted(world);
     }
 
@@ -405,16 +425,17 @@ impl State {
 
     /// Starts the fill of each world whose fill failed, after the stream resumed.
     pub(crate) fn fill_resume(&mut self) {
-        self.fills.resume();
+        self.fills.resume(self.session.worlds().map(World::id));
         self.ask_fill();
     }
 
-    /// The answer of a step of the fill. A failed step gives a warning while the stream is up.
-    pub(crate) fn on_fill(&mut self, result: Result<Box<SearchLinesResponse>, String>) {
+    /// The answer of a step of the fill. A failed step gives a warning while the stream is up,
+    /// unless `said` is true: the state gave a notice of the failure already.
+    pub(crate) fn on_fill(&mut self, result: Result<Box<SearchLinesResponse>, String>, said: bool) {
         match result {
             Ok(answer) => {
                 if let Some((world, answer)) = self.fills.hold_step(answer) {
-                    self.fill_step(&world, &answer);
+                    self.fill_step(world, &answer);
                 }
             }
             Err(reason) => {
@@ -422,8 +443,10 @@ impl State {
                 // after the resume.
                 if let Some(world) = self.fills.fail()
                     && !self.session.lost()
+                    && !said
                 {
-                    let text = format!("the input history of {world} did not load: {reason}");
+                    let name = self.session.name_of(world).unwrap_or_default();
+                    let text = format!("the input history of {name} did not load: {reason}");
                     self.show_notice(&Owner::World(world), Level::Warning, &text);
                 }
             }
@@ -432,10 +455,10 @@ impl State {
     }
 
     /// Takes the answer of a step of the fill of `world`.
-    fn fill_step(&mut self, world: &str, answer: &SearchLinesResponse) {
+    fn fill_step(&mut self, world: WorldId, answer: &SearchLinesResponse) {
         let session = &self.session;
-        let line_break = |name: &str| {
-            let world = session.find(name).map(|index| session.at(index));
+        let line_break = |id: WorldId| {
+            let world = session.find(id).map(|index| session.at(index));
             world.and_then(|world| world.line_break())
         };
         let convert = |event: &Event| {
@@ -450,7 +473,7 @@ impl State {
             return;
         };
         debug_assert_eq!(done, world, "the step of another fill");
-        let Some(index) = self.session.find(&done) else {
+        let Some(index) = self.session.find(done) else {
             return;
         };
         let history = self.session.at_mut(index).history_mut();
@@ -468,22 +491,35 @@ impl State {
     /// Gives the next step of the fill to the call of the search, or the next call of the search
     /// if the call is free.
     fn ask_fill(&mut self) {
-        let step = self.fills.next_step();
+        let session = &self.session;
+        let named = |id: WorldId| Some(session.at(session.find(id)?).named().clone());
+        let step = self.fills.next_step(named);
         let next = self.searches.fill(step);
         self.outbox.effects(next);
     }
 
-    /// The answer of the call of the search or of the fill.
-    pub(crate) fn on_searched(&mut self, result: Result<Box<SearchLinesResponse>, String>) {
+    /// The answer of the call of the search or of the fill. After a refusal of a call for a
+    /// world that the server does not know, the reason is the warning of the core, as
+    /// [`Self::warn_unlisted`] gives it.
+    pub(crate) fn on_searched(&mut self, result: Result<Box<SearchLinesResponse>, CallError>) {
+        let asked = self.searches.asked();
+        let mut said = false;
+        let result = result.map_err(|error| match asked {
+            Some(world) if error.is_not_found() => {
+                said = true;
+                self.warn_unlisted(world)
+            }
+            _ => error.reason,
+        });
         let session = &self.session;
-        let line_break = |name: &str| {
-            let world = session.find(name).map(|index| session.at(index));
+        let line_break = |id: WorldId| {
+            let world = session.find(id).map(|index| session.at(index));
             world.and_then(|world| world.line_break())
         };
         let rules = LineRules::new(&line_break, self.game_blink);
         match self.searches.answered(result, rules) {
             Answered::Next(next) => self.outbox.effects(next),
-            Answered::Fill(result) => self.on_fill(result),
+            Answered::Fill(result) => self.on_fill(result, said),
         }
     }
 }

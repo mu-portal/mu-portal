@@ -9,6 +9,7 @@ use mu_config::layout::BlockName;
 use mu_config::layout::Layout;
 use tokio::sync::Notify;
 
+use crate::WorldId;
 use crate::edge::{
     Change, Command, EditId, EditKind, EntryInfo, FoundLine, Held, Level, Matches, Page, PaneId,
     PictureAnswer, QuoteEnds, QuotePlan, Returned, SearchKinds, Seen, SendMode, Sent, Snapshot,
@@ -103,8 +104,8 @@ impl Core {
     /// core does not have or that is not connected, or a world that has a paced send or a text
     /// with no answer of the server.
     #[must_use]
-    pub fn send_paced(&self, world: String, texts: Vec<String>, wait_ms: u32) -> bool {
-        self.act(|state| state.send_paced(&world, texts, wait_ms))
+    pub fn send_paced(&self, world: WorldId, texts: Vec<String>, wait_ms: u32) -> bool {
+        self.act(|state| state.send_paced(state.session.moved(world), texts, wait_ms))
     }
 
     /// What [`Self::quote`] sends for the same values: the count of the lines and of the texts, with
@@ -115,13 +116,13 @@ impl Core {
     #[must_use]
     pub fn quote_plan(
         &self,
-        world: String,
+        world: WorldId,
         lines: Vec<FoundLine>,
         prefix: String,
         ends: QuoteEnds,
     ) -> QuotePlan {
         let state = self.shared.state();
-        state.quote_plan(&world, &lines, &prefix, &ends)
+        state.quote_plan(state.session.moved(world), &lines, &prefix, &ends)
     }
 
     /// Sends `lines` of the journal of `world` back to its game, with `prefix` before each text.
@@ -139,12 +140,12 @@ impl Core {
     #[must_use]
     pub fn quote(
         &self,
-        world: String,
+        world: WorldId,
         lines: Vec<FoundLine>,
         prefix: String,
         ends: QuoteEnds,
     ) -> bool {
-        self.act(|state| state.quote(&world, &lines, &prefix, &ends))
+        self.act(|state| state.quote(state.session.moved(world), &lines, &prefix, &ends))
     }
 
     /// Runs `command` of a client that showed `seen`. A command that names no target is for the
@@ -190,34 +191,41 @@ impl Core {
 
     /// The input history of `world`, the oldest entry first.
     #[must_use]
-    pub fn history(&self, world: String) -> Vec<String> {
-        self.shared.state().history(&world)
+    pub fn history(&self, world: WorldId) -> Vec<String> {
+        let state = self.shared.state();
+        state.history(state.session.moved(world))
     }
 
     /// The next older text of the history of `world`. The first step keeps `draft`, the text of the
     /// editor of that world.
     #[must_use]
-    pub fn older(&self, world: String, draft: String) -> Option<String> {
-        self.shared.state().older(&world, draft)
+    pub fn older(&self, world: WorldId, draft: String) -> Option<String> {
+        let mut state = self.shared.state();
+        let world = state.session.moved(world);
+        state.older(world, draft)
     }
 
     /// The next newer text of the history of `world`. After the newest one, it is the draft of the
     /// first step.
     #[must_use]
-    pub fn newer(&self, world: String) -> Option<String> {
-        self.shared.state().newer(&world)
+    pub fn newer(&self, world: WorldId) -> Option<String> {
+        let mut state = self.shared.state();
+        let world = state.session.moved(world);
+        state.newer(world)
     }
 
     /// The text at `place` of the history of `world`, from 0 for the oldest. The next step of
     /// [`Self::older`] or [`Self::newer`] starts there. If no walk is open, `draft` is the draft.
     #[must_use]
-    pub fn walk_to(&self, world: String, place: u32, draft: String) -> Option<String> {
-        self.shared.state().walk_to(&world, place, draft)
+    pub fn walk_to(&self, world: WorldId, place: u32, draft: String) -> Option<String> {
+        let mut state = self.shared.state();
+        let world = state.session.moved(world);
+        state.walk_to(world, place, draft)
     }
 
     /// Takes the texts that came back for the worlds of `held`, each one time. The client puts
-    /// each result into the editor of its world. The other texts of a world and the text that its
-    /// editor held go into its history.
+    /// each result into the editor of its world, which the result names by the id that `held`
+    /// gave. The other texts of a world and the text that its editor held go into its history.
     #[must_use]
     pub fn take_returned(&self, held: Vec<Held>) -> Vec<Returned> {
         self.act(|state| state.take_returned(held))
@@ -284,9 +292,16 @@ impl Core {
     /// oldest line. A step of the read gives 100 lines, the newest ones first, and each answer is
     /// a change of [`Search`](crate::StatePart::Search). The search and the lines around a line
     /// have at most one call out together. A search that comes while a call runs waits, and a
-    /// newer search replaces the one that waits.
-    pub fn search(&self, world: Option<String>, text: String, kinds: SearchKinds) {
+    /// newer search replaces the one that waits. It does nothing for a world that the core does
+    /// not hold.
+    pub fn search(&self, world: Option<WorldId>, text: String, kinds: SearchKinds) {
         self.act(|state| {
+            let named = world.map(|world| state.named(state.session.moved(world)));
+            let world = match named {
+                Some(None) => return,
+                Some(Some(world)) => Some(world),
+                None => None,
+            };
             let call = state.searches.search(world, text, kinds);
             state.outbox.effects(call);
         });
@@ -319,22 +334,24 @@ impl Core {
     /// search text stays and whose find ends. The search stays. Each answer is a change of
     /// [`Around`](crate::StatePart::Around). It does nothing for a world that does not show,
     /// because the server has no lines of it to give.
-    pub fn around(&self, world: String, event: u64, kinds: SearchKinds) {
+    pub fn around(&self, world: WorldId, event: u64, kinds: SearchKinds) {
         self.open_around(world, Some(event), kinds);
     }
 
     /// Opens the 100 newest lines of `kinds` of `world`, as the lines around a line. Each rule of
     /// [`Self::around`] holds for them.
-    pub fn around_newest(&self, world: String, kinds: SearchKinds) {
+    pub fn around_newest(&self, world: WorldId, kinds: SearchKinds) {
         self.open_around(world, None, kinds);
     }
 
     /// Opens the lines around `event` of `world`, or its newest lines for no event.
-    fn open_around(&self, world: String, event: Option<u64>, kinds: SearchKinds) {
+    fn open_around(&self, world: WorldId, event: Option<u64>, kinds: SearchKinds) {
         self.act(|state| {
-            if state.session.find_shown(&world).is_none() {
+            let world = state.session.moved(world);
+            let Some(index) = state.session.find_shown(world) else {
                 return;
-            }
+            };
+            let world = state.session.at(index).named().clone();
             let call = state.searches.around(world, event, kinds);
             state.outbox.effects(call);
         });

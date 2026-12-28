@@ -4,6 +4,7 @@
 use mu_config::WorldPatterns;
 use mu_config::layout::{Block, BlockKind, BlockName, Layout};
 
+use crate::WorldId;
 use crate::layouts::collect_stacks;
 
 use crate::edge::{
@@ -14,15 +15,15 @@ use crate::edge::{
 impl Owner {
     /// The owner `World` of `world`, or `Client` for no world.
     #[must_use]
-    pub fn of(world: Option<&str>) -> Self {
-        world.map_or(Self::Client, |name| Self::World(name.to_owned()))
+    pub fn of(world: Option<WorldId>) -> Self {
+        world.map_or(Self::Client, Self::World)
     }
 
     /// The owner of the pane of an output in the layout of `world`: `Worlds` with the list of
     /// an output with `worlds`, and the owner of `world` for each other output. This is the one
     /// rule of the owner of an output pane.
     #[must_use]
-    pub fn of_output(worlds: Option<&WorldPatterns>, world: Option<&str>) -> Self {
+    pub fn of_output(worlds: Option<&WorldPatterns>, world: Option<WorldId>) -> Self {
         match worlds {
             Some(worlds) => Self::Worlds(worlds.to_texts()),
             None => Self::of(world),
@@ -38,9 +39,9 @@ impl Owner {
 
     /// The world of the owner `World`, and none for each other owner.
     #[must_use]
-    pub fn world(&self) -> Option<&str> {
+    pub const fn world(&self) -> Option<WorldId> {
         match self {
-            Self::World(name) => Some(name),
+            Self::World(id) => Some(*id),
             Self::Client | Self::Worlds(_) => None,
         }
     }
@@ -59,7 +60,7 @@ impl PaneKey {
 
     /// The key of the output `main` of `world`, or of no world.
     #[must_use]
-    pub fn main(world: Option<&str>) -> Self {
+    pub fn main(world: Option<WorldId>) -> Self {
         Self::new(Owner::of(world), BlockName::of(BlockKind::Output))
     }
 }
@@ -89,12 +90,38 @@ impl From<&str> for StyledText {
 
 /// The key of the pane of the `output` `block` in `layout`, the layout of `world`, by
 /// [`Owner::of_output`].
-pub(crate) fn key_of(layout: &Layout, world: Option<&str>, block: &BlockName) -> PaneKey {
+pub(crate) fn key_of(layout: &Layout, world: Option<WorldId>, block: &BlockName) -> PaneKey {
     let table = layout.table(block);
     PaneKey::new(
         Owner::of_output(table.worlds.as_ref(), world),
         block.clone(),
     )
+}
+
+/// The key that names what `key` named before the world `from` moved to the id `to`, or none for
+/// a key that does not name `from`: its owner, or the world of its tab in a shared pane.
+pub(crate) fn moved_key(key: &PaneKey, from: WorldId, to: WorldId) -> Option<PaneKey> {
+    let owns = key.owner == Owner::World(from);
+    let in_tab = key.tab.as_ref().is_some_and(|tab| tab.world == Some(from));
+    (owns || in_tab).then(|| PaneKey {
+        owner: if owns {
+            Owner::World(to)
+        } else {
+            key.owner.clone()
+        },
+        block: key.block.clone(),
+        tab: key.tab.clone().map(|tab| moved_tab(tab, from, to)),
+    })
+}
+
+/// The key of a tab after the world `from` moved to the id `to`.
+pub(crate) fn moved_tab(tab: TabKey, from: WorldId, to: WorldId) -> TabKey {
+    TabKey {
+        world: tab
+            .world
+            .map(|world| if world == from { to } else { world }),
+        part: tab.part,
+    }
 }
 
 /// The key of the pane of the tab `tab` of the pane `key`.
@@ -140,8 +167,8 @@ impl Snapshot {
     #[must_use]
     pub fn seen(&self) -> Seen {
         Seen {
-            focus: self.focus.clone(),
-            worlds: self.worlds.iter().map(|world| world.name.clone()).collect(),
+            focus: self.focus,
+            worlds: self.worlds.iter().map(|world| world.id).collect(),
             alert: self.alert.as_ref().map(|alert| alert.id),
             layout: self.layout_id,
             tabs: self
@@ -164,7 +191,7 @@ impl Snapshot {
     /// not exist yet.
     #[must_use]
     pub fn pane_of(&self, block: &BlockName) -> Option<PaneId> {
-        self.pane(&key_of(&self.layout.layout, self.focus.as_deref(), block))
+        self.pane(&key_of(&self.layout.layout, self.focus, block))
     }
 
     /// The pane of the current world, or of no world: the pane of [`Self::world_block`].
@@ -188,10 +215,16 @@ impl Snapshot {
         self.worlds.iter().find(|world| world.name == name)
     }
 
+    /// The world of `id`, or none for a world that does not show.
+    #[must_use]
+    pub fn world_of(&self, id: WorldId) -> Option<&WorldInfo> {
+        self.worlds.iter().find(|world| world.id == id)
+    }
+
     /// The current world.
     #[must_use]
     pub fn focused(&self) -> Option<&WorldInfo> {
-        self.world(self.focus.as_deref()?)
+        self.world_of(self.focus?)
     }
 }
 

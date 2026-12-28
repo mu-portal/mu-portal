@@ -5,13 +5,14 @@ use std::ffi::{OsStr, OsString};
 use std::fmt::Display;
 use std::fs::File;
 use std::future::Future;
+use std::hash::{DefaultHasher, Hash, Hasher};
 use std::io::Read as _;
 use std::path::{Path, PathBuf};
 use std::process::{ExitStatus, Output, Stdio};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use mu_client::PortalClient;
+use mu_client::{NamedWorld, PortalClient, WorldId};
 use mu_proto::WorldState;
 use tempfile::TempDir;
 use tokio::io::{AsyncBufReadExt as _, BufReader};
@@ -23,6 +24,17 @@ use tokio::task::JoinSet;
 pub const BOUND: Duration = Duration::from_secs(20);
 
 pub use mu_server::SERVING;
+
+/// The world `name` for the client library, with an id of the test: the same id for the same name
+/// each time, and not the id that a server gave. A request holds the name of its world, so the id
+/// is only the key of what a client holds for the world.
+pub fn named(name: &str) -> NamedWorld {
+    let mut hasher = DefaultHasher::new();
+    name.hash(&mut hasher);
+    // The time part of a ULID, and then 16 digits from the hash of the name.
+    let text = format!("01ARZ3NDEK{:016X}", hasher.finish());
+    NamedWorld::new(WorldId::parse(&text).expect("the text of a ULID"), name)
+}
 
 /// The line that the fake game sends after the login of `world`.
 pub fn greeting(world: &str) -> String {

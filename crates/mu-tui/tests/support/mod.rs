@@ -6,7 +6,9 @@
     reason = "each test binary uses a part of this module"
 )]
 
-use mu_client::{ClientError, ClientEvent, Refusal, Send, SendAnswer};
+use std::hash::{DefaultHasher, Hash, Hasher};
+
+use mu_client::{ClientError, ClientEvent, NamedWorld, Refusal, Send, SendAnswer, WorldId};
 use mu_config::KeyContext;
 use mu_config::layout::LayoutFile;
 use mu_config::layout::{BlockKind, BlockName};
@@ -135,20 +137,50 @@ pub fn clocked(mut model: Client) -> Client {
     model
 }
 
-/// The world `name` as the server lists it.
+/// The id of the world `name` in each test: the same id for the same name each time.
+pub fn id(name: &str) -> WorldId {
+    id_of(name, "the first journal")
+}
+
+/// The id that a restore of another journal gives the world `name`: not the id of [`id`].
+pub fn other_id(name: &str) -> WorldId {
+    id_of(name, "another journal")
+}
+
+/// An id for the world `name` in `journal`: the time part of a ULID, and then 16 digits from the
+/// hash of the two texts.
+fn id_of(name: &str, journal: &str) -> WorldId {
+    let mut hasher = DefaultHasher::new();
+    (name, journal).hash(&mut hasher);
+    let text = format!("01ARZ3NDEK{:016X}", hasher.finish());
+    WorldId::parse(&text).expect("the text of a ULID")
+}
+
+/// The world `name` with its id of [`id`].
+pub fn named(name: &str) -> NamedWorld {
+    NamedWorld::new(id(name), name)
+}
+
+/// The world `name` as the server lists it, with its id of [`id`].
 pub fn world_of(name: &str) -> World {
+    world_as(name, id(name))
+}
+
+/// The world `name` as the server lists it with the id `id`.
+pub fn world_as(name: &str, id: WorldId) -> World {
     World {
         name: name.to_owned(),
+        id: id.to_string(),
         ..Default::default()
     }
 }
 
-/// The sends of `effects`, as world and text.
+/// The sends of `effects`, as the name of the world and the text.
 pub fn sends_of(effects: &[Effect]) -> Vec<(&str, &str)> {
     effects
         .iter()
         .filter_map(|effect| match effect {
-            Effect::Send(send) => Some((send.world(), send.text())),
+            Effect::Send(send) => Some((send.world().name(), send.text())),
             _ => None,
         })
         .collect()
@@ -317,6 +349,7 @@ pub fn run_command(model: &mut Client, text: &str) -> Vec<Effect> {
 pub fn game_event(world: &str, text: &str, streams: &[&str]) -> ClientEvent {
     ClientEvent::Event(Event {
         world: world.to_owned(),
+        world_id: id(world).to_string(),
         kind: EventKind::EVENT_KIND_LINE.into(),
         source: Source::SOURCE_GAME.into(),
         text: text.to_owned(),

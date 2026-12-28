@@ -7,6 +7,8 @@ use mu_config::layout::{BlockName, Layout};
 use mu_config::theme::Color;
 use mu_config::{KeyContext, Label, Segment, TimeDividers};
 
+use crate::WorldId;
+
 /// Gives the type of an id its first value and its next one, for the core alone. The type itself is
 /// outside the macro, because the source rule of the interface reads no macro.
 macro_rules! counts_up {
@@ -30,8 +32,8 @@ pub const CLIENT_OWNER: &str = "client";
 /// Who a pane or a line belongs to.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum Owner {
-    /// One world, by its name.
-    World(String),
+    /// One world, by its id.
+    World(WorldId),
     /// No world.
     Client,
     /// The worlds that a list of patterns matches: the pane of an output with `worlds`. It holds
@@ -56,7 +58,7 @@ pub struct PaneKey {
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct TabKey {
     /// The world of the lines, or none in a pane of one world.
-    pub world: Option<String>,
+    pub world: Option<WorldId>,
     /// The stream or the set of persons.
     pub part: TabPart,
 }
@@ -270,8 +272,11 @@ pub struct Snapshot {
     /// typed texts that wait for the end of a paced send, and the texts of a paced send that did
     /// not go yet.
     pub unsent: u32,
-    /// The name of the current world.
-    pub focus: Option<String>,
+    /// The current world.
+    pub focus: Option<WorldId>,
+    /// The last moves of a world to another id, the oldest first. A client moves what it holds for
+    /// a world, such as the text of its editor, for each one whose number it did not see.
+    pub moves: Vec<WorldMove>,
     /// The layout on the screen: the layout of the current world.
     pub layout: LayoutInfo,
     /// The id of the layout on the screen.
@@ -333,7 +338,9 @@ pub struct FoundLine {
     /// The sequence number of the event of the line.
     pub seq: u64,
     /// The world of the line.
-    pub world: String,
+    pub world: WorldId,
+    /// The name that the event of the line holds for its world.
+    pub world_name: String,
     /// The time of the line, in milliseconds since the Unix epoch.
     pub time_ms: i64,
     /// Whether the player sent the line. If not, the game sent it.
@@ -436,10 +443,10 @@ pub enum Toward {
 /// showed, and never from a new one. In Rust, [`Snapshot::seen`] gives it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Seen {
-    /// The name of the current world.
-    pub focus: Option<String>,
-    /// The names of the worlds, in their order.
-    pub worlds: Vec<String>,
+    /// The current world.
+    pub focus: Option<WorldId>,
+    /// The worlds, in their order.
+    pub worlds: Vec<WorldId>,
     /// The id of the warning or the error.
     pub alert: Option<AlertId>,
     /// The id of the layout.
@@ -461,8 +468,10 @@ pub struct ShownTab {
 /// [`Snapshot::worlds`] does not hold it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ReturnedFor {
+    /// The world.
+    pub world: WorldId,
     /// The name of the world.
-    pub world: String,
+    pub name: String,
     /// The editors of the layout of the world, in the order of the plan.
     pub editors: Vec<BlockName>,
 }
@@ -472,10 +481,9 @@ pub struct ReturnedFor {
 pub struct WorldInfo {
     /// The name, such as `alpha/aria`.
     pub name: String,
-    /// The id that the server gave the world in its last list of the worlds: a ULID as text. A
-    /// rename keeps it. None for a world that no list held yet, and for a server that gives no
-    /// id. Each command and each request names a world by its name.
-    pub id: Option<String>,
+    /// The id that the server gave the world. A rename keeps it. A command names a world by its
+    /// name, and each other part of the interface names it by this id.
+    pub id: WorldId,
     /// Whether the world has news since its last visit that the person saw on no client, or a text
     /// that came back. The current world never has it.
     pub unseen: bool,
@@ -523,6 +531,18 @@ pub enum WorldStatus {
     Disconnected,
     /// The server waits for its next attempt.
     Reconnecting,
+}
+
+/// A move of a world to another id: after a restore of the journal, the server gives the name of
+/// a held world another id, and the world keeps what the core holds for it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct WorldMove {
+    /// The number of the move, one more than the one before it.
+    pub number: u64,
+    /// The id before the move.
+    pub from: WorldId,
+    /// The id after the move.
+    pub to: WorldId,
 }
 
 /// A rename of a block that swapped what two keys name.
@@ -585,7 +605,7 @@ pub struct TabInfo {
     /// the world and `:` in a pane of an output with `worlds`.
     pub name: String,
     /// The world of the key, in a pane of an output with `worlds`.
-    pub world: Option<String>,
+    pub world: Option<WorldId>,
     /// Whether the tab is in front.
     pub front: bool,
     /// The pane that holds the lines of the tab.
@@ -721,8 +741,8 @@ pub struct NewLines {
 /// A part of the state.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum StatePart {
-    /// The worlds, the list of them, whether the core lost the server, and the texts that the
-    /// server did not answer yet.
+    /// The worlds, the list of them, the moves of a world to another id, whether the core lost the
+    /// server, and the texts that the server did not answer yet.
     Worlds,
     /// The current world.
     Focus,
@@ -929,7 +949,7 @@ pub struct Match {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Held {
     /// The world.
-    pub world: String,
+    pub world: WorldId,
     /// The text of its editor.
     pub text: String,
 }
@@ -937,8 +957,8 @@ pub struct Held {
 /// A text that goes back to the editor of a world.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Returned {
-    /// The world.
-    pub world: String,
+    /// The world, by the id that the client gave in its [`Held`].
+    pub world: WorldId,
     /// The text.
     pub text: String,
 }

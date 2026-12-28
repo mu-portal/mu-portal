@@ -9,7 +9,9 @@ use std::ops::{Range, RangeInclusive};
 use jiff::Timestamp;
 use jiff::tz::TimeZone;
 use mu_config::QUOTE_PREFIX_MAX;
-use mu_model::{AroundInfo, FindResult, FoundLine, QuoteEnds, QuotePlan, SearchKinds, Toward};
+use mu_model::{
+    AroundInfo, FindResult, FoundLine, QuoteEnds, QuotePlan, SearchKinds, Toward, WorldId,
+};
 use ratatui::style::{Modifier, Style};
 use unicode_segmentation::UnicodeSegmentation;
 
@@ -225,7 +227,7 @@ pub struct SearchView {
     text: String,
     kinds: SearchKinds,
     /// The world of the view, which had the focus when the view opened.
-    world: String,
+    world: WorldId,
     /// The lines, the oldest first.
     lines: Vec<Shown>,
     selected: Option<usize>,
@@ -281,7 +283,7 @@ impl SearchView {
     /// editor at `anchor`. The top row shows the time of a line in `zone`.
     #[must_use]
     pub fn new(
-        world: String,
+        world: WorldId,
         kinds: SearchKinds,
         text: &str,
         zone: TimeZone,
@@ -341,8 +343,16 @@ impl SearchView {
 
     /// The world of the view.
     #[must_use]
-    pub fn world(&self) -> &str {
-        &self.world
+    pub const fn world(&self) -> WorldId {
+        self.world
+    }
+
+    /// Keeps the view of the world `from` as the view of `to`, after a move of that world to
+    /// another id.
+    pub(crate) fn move_world(&mut self, from: WorldId, to: WorldId) {
+        if self.world == from {
+            self.world = to;
+        }
     }
 
     /// The lines of the journal in the view, the oldest first.
@@ -926,11 +936,12 @@ impl SearchView {
         }
     }
 
-    /// The text of the top row of the frame after the title: the world, the kinds, and the date
-    /// and the time of the selected line. In the review step, it is the world, the counts of the
-    /// lines and of the sends of the quote, and the wait.
+    /// The text of the top row of the frame after the title: `world`, then the kinds, and the date
+    /// and the time of the selected line. `world` is the name of the world of the view. In the
+    /// review step, it is the name, the counts of the lines and of the sends of the quote, and the
+    /// wait.
     #[must_use]
-    pub fn header(&self) -> String {
+    pub fn header(&self, world: &str) -> String {
         if self.in_review() {
             let count = |count: u32, unit: &str| {
                 let plural = if count == 1 { "" } else { "s" };
@@ -941,8 +952,7 @@ impl SearchView {
                 .as_ref()
                 .map_or((0, 0, 0), |plan| (plan.lines, plan.texts, plan.wait_ms));
             return format!(
-                ": {}, {}, {}, wait {wait_ms} ms",
-                self.world,
+                ": {world}, {}, {}, wait {wait_ms} ms",
                 count(lines, "line"),
                 count(sends, "send")
             );
@@ -953,7 +963,7 @@ impl SearchView {
             SearchKinds::Ic => "IC lines",
             SearchKinds::Sent => "sent lines",
         };
-        let mut text = format!(": {}, {kinds}", self.world);
+        let mut text = format!(": {world}, {kinds}");
         if let Some(line) = self.selected_line() {
             text.push_str(", ");
             text.push_str(&self.time(line.time_ms));

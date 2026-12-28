@@ -8,7 +8,7 @@ use tokio::sync::watch;
 use tokio::task::JoinHandle;
 
 use super::SendText as _;
-use super::process::{BOUND, PtyClient, Session, wait_until};
+use super::process::{BOUND, PtyClient, Session, named, wait_until};
 
 /// Waits until the top row of `client` is `tabs`.
 pub async fn wait_tabs(client: &PtyClient, tabs: &str) {
@@ -59,10 +59,12 @@ impl Attached {
         let mut answers = Box::pin(list.presence());
         let answer = wait_until(BOUND, "the presence", answers.next()).await;
         let journal = answer.expect("a first answer").journal_id;
-        let key = ("alpha/aria".to_owned(), "main".to_owned());
+        let world = named("alpha/aria");
+        let key = (world.id(), "main".to_owned());
         self.states.send_modify(|state| {
             state.journal_id = journal.into();
             state.positions = Arc::new(ReadPositions::from([(key, seq)]));
+            state.names = Arc::new([(world.id(), world.name().to_owned())].into());
         });
         wait_position(list, "alpha/aria", "main", seq).await;
     }
@@ -85,7 +87,7 @@ impl Drop for Attached {
 /// `alpha/aria`, which a person uses now. `list` is a client on the host of the server.
 pub async fn attach(client: PortalClient, list: &PortalClient, device: &str) -> Attached {
     let (states, watched) = watch::channel(PresenceState {
-        current_world: Some("alpha/aria".to_owned()),
+        current_world: Some(named("alpha/aria")),
         ..Default::default()
     });
     let name = device.to_owned();

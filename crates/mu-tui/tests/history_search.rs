@@ -1188,7 +1188,7 @@ fn send_lines(app: &mut Client, lines: &[&str]) -> Send {
 
 /// The server refuses `send`, because the world is not connected.
 fn refuse(app: &mut Client, send: &Send) {
-    let reason = format!("{} is not connected", send.world());
+    let reason = format!("{} is not connected", send.world().name());
     update(app, Msg::Reply(refused(send, &reason)));
 }
 

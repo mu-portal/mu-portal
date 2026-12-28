@@ -5,14 +5,17 @@
 pub mod store;
 
 use std::cell::{Cell, RefCell};
+use std::hash::{DefaultHasher, Hash, Hasher};
 
-use mu_client::{ClientError, ClientEvent, Code, LostCause, Refusal, Send, SendAnswer};
+use mu_client::{
+    ClientError, ClientEvent, Code, LostCause, NamedWorld, Refusal, Send, SendAnswer, WorldId,
+};
 use mu_config::Kind;
 use mu_config::layout::{BlockKind, BlockName, Change as LayoutChange, Layout, LayoutFile};
 use mu_model::{
-    Change, Changed, Command, Core, Effect, Held, Input, Level, LineKind, NoticeInfo, PaneId,
-    PaneKey, PictureAnswer, PictureFailure, PictureResult, Port, Returned, Seen, SendMode, Sent,
-    Setup, Snapshot, StatePart, core,
+    CallError, Change, Changed, Command, Core, Effect, Held, Input, Level, LineKind, NoticeInfo,
+    PaneId, PaneKey, PictureAnswer, PictureFailure, PictureResult, Port, Returned, Seen, SendMode,
+    Sent, Setup, Snapshot, StatePart, core,
 };
 use mu_proto::{
     Event, EventKind, GetClientConfigResponse, NamedLayout, SearchLinesResponse, Source, World,
@@ -21,6 +24,30 @@ use mu_proto::{
 
 pub const ARIA: &str = "alpha/aria";
 pub const BRYN: &str = "beta/bryn";
+
+/// The id of the world `name` in each test: the same id for the same name each time.
+pub fn id(name: &str) -> WorldId {
+    id_of(name, "the first journal")
+}
+
+/// The id that a restore of another journal gives the world `name`: not the id of [`id`].
+pub fn other_id(name: &str) -> WorldId {
+    id_of(name, "another journal")
+}
+
+/// An id for the world `name` in `journal`: the time part of a ULID, and then 16 digits from the
+/// hash of the two texts.
+fn id_of(name: &str, journal: &str) -> WorldId {
+    let mut hasher = DefaultHasher::new();
+    (name, journal).hash(&mut hasher);
+    let text = format!("01ARZ3NDEK{:016X}", hasher.finish());
+    WorldId::parse(&text).expect("the text of a ULID")
+}
+
+/// The world `name` with its id of [`id`].
+pub fn named(name: &str) -> NamedWorld {
+    NamedWorld::new(id(name), name)
+}
 
 /// The id of the journal of [`Rig::reset`] and of [`Rig::found`].
 pub const JOURNAL: &str = "i";
@@ -55,11 +82,20 @@ impl Rig {
         Self::with_config(reply("1"))
     }
 
+    /// A core with a configuration and with no world, which waits for no list.
+    pub fn with_no_world() -> Self {
+        Self::of(Setup {
+            configuration: Some(reply("1")),
+            worlds: Some(Vec::new()),
+            ..Setup::new(Kind::Tui, "laptop".to_owned())
+        })
+    }
+
     /// The core of [`Self::new`] with the configuration `reply`.
     pub fn with_config(reply: GetClientConfigResponse) -> Self {
         Self::of(Setup {
             configuration: Some(reply),
-            worlds: Some(vec![ARIA.to_owned(), BRYN.to_owned()]),
+            worlds: Some(vec![named(ARIA), named(BRYN)]),
             ..Setup::new(Kind::Tui, "laptop".to_owned())
         })
     }
@@ -118,6 +154,7 @@ impl Rig {
         self.feed(ClientEvent::Event(Event {
             seq: self.seq.get(),
             world: world.to_owned(),
+            world_id: id(world).to_string(),
             kind: kind.into(),
             source: Source::SOURCE_GAME.into(),
             text: text.to_owned(),
@@ -133,6 +170,7 @@ impl Rig {
         self.feed(ClientEvent::Event(Event {
             seq: self.seq.get(),
             world: world.to_owned(),
+            world_id: id(world).to_string(),
             kind: EventKind::EVENT_KIND_LINE.into(),
             source: Source::SOURCE_GAME.into(),
             text: text.to_owned(),
@@ -149,6 +187,7 @@ impl Rig {
         self.feed(ClientEvent::Event(Event {
             seq: self.seq.get(),
             world: world.to_owned(),
+            world_id: id(world).to_string(),
             kind: EventKind::EVENT_KIND_LINE.into(),
             source: Source::SOURCE_GAME.into(),
             text: text.to_owned(),
@@ -201,9 +240,9 @@ impl Rig {
     /// `resets`.
     pub fn record_answer(&self, world: &str, resets: u64, result: Result<u64, &str>) {
         self.port.feed(Input::Typed {
-            world: world.to_owned(),
+            world: id(world),
             resets,
-            result: result.map_err(str::to_owned),
+            result: result.map_err(failed),
         });
     }
 
@@ -252,7 +291,7 @@ impl Rig {
 
     /// The call of `SearchLines` failed for `reason`.
     pub fn search_fails(&self, reason: &str) {
-        self.port.feed(Input::Searched(Err(reason.to_owned())));
+        self.port.feed(Input::Searched(Err(failed(reason))));
     }
 
     /// The stream is back on the journal, whose last event the core did not read yet.
@@ -304,6 +343,7 @@ impl Rig {
     pub fn list(&self, worlds: &[&str]) {
         let worlds = worlds.iter().map(|name| World {
             name: (*name).to_owned(),
+            id: id(name).to_string(),
             ..Default::default()
         });
         self.port.feed(Input::Listed(Ok(worlds.collect())));
@@ -313,6 +353,7 @@ impl Rig {
     pub fn list_connected(&self, worlds: &[&str]) {
         let worlds = worlds.iter().map(|name| World {
             name: (*name).to_owned(),
+            id: id(name).to_string(),
             state: WorldState::WORLD_STATE_CONNECTED.into(),
             ..Default::default()
         });
@@ -323,6 +364,7 @@ impl Rig {
     pub fn list_states(&self, worlds: &[(&str, WorldState)]) {
         let worlds = worlds.iter().map(|(name, state)| World {
             name: (*name).to_owned(),
+            id: id(name).to_string(),
             state: (*state).into(),
             ..Default::default()
         });
@@ -337,7 +379,7 @@ impl Rig {
     /// Gives `text` to the core, from the editor of `world`.
     pub fn send_for(&self, world: Option<&str>, text: &str) -> Sent {
         let seen = Seen {
-            focus: world.map(str::to_owned),
+            focus: world.map(id),
             ..self.seen()
         };
         self.send_seen(&seen, text)
@@ -388,22 +430,28 @@ impl Rig {
         });
     }
 
-    /// Takes the returned texts of the worlds of `held`, as pairs of a world and a text.
+    /// Takes the returned texts of the worlds of `held`, as pairs of the name of a world and a
+    /// text.
     pub fn take_returned(&self, held: &[(&str, &str)]) -> Vec<(String, String)> {
-        let held = held.iter().map(|(world, text)| Held {
-            world: (*world).to_owned(),
+        let editors = held.iter().map(|(world, text)| Held {
+            world: id(world),
             text: (*text).to_owned(),
         });
-        let returned = self.core.take_returned(held.collect());
+        let returned = self.core.take_returned(editors.collect());
+        let name = |world: WorldId| {
+            let found = held.iter().find(|(name, _)| id(name) == world);
+            let (name, _) = found.expect("a world of the editors");
+            (*name).to_owned()
+        };
         returned
             .into_iter()
-            .map(|Returned { world, text }| (world, text))
+            .map(|Returned { world, text }| (name(world), text))
             .collect()
     }
 
     /// The pane of the output `main` of `world`.
     pub fn main(&self, world: &str) -> PaneId {
-        let key = PaneKey::main(Some(world));
+        let key = PaneKey::main(Some(id(world)));
         self.snapshot().pane(&key).expect("the pane of main")
     }
 
@@ -432,6 +480,16 @@ impl Rig {
             .collect()
     }
 
+    /// The text of each warning line of each pane, in the order of the panes.
+    pub fn warnings(&self) -> Vec<String> {
+        let panes = self.snapshot().panes.into_iter();
+        panes
+            .flat_map(|pane| self.core.lines(pane.id, None, 1000).lines)
+            .filter(|line| line.kind == LineKind::Notice(Level::Warning))
+            .map(|line| line.text)
+            .collect()
+    }
+
     /// The warning or the error that shows now, with no id.
     pub fn alert(&self) -> Option<NoticeInfo> {
         self.snapshot().alert.map(|alert| alert.notice)
@@ -453,7 +511,7 @@ pub fn send_of(effects: &[Effect]) -> Option<Send> {
 /// The world and the text of each send of `effects` that goes to the server, in order.
 pub fn sends_of(effects: &[Effect]) -> Vec<(String, String)> {
     let sends = effects.iter().filter_map(|effect| match effect {
-        Effect::Send(send) => Some((send.world().to_owned(), send.text().to_owned())),
+        Effect::Send(send) => Some((send.world().name().to_owned(), send.text().to_owned())),
         _ => None,
     });
     sends.collect()
@@ -473,6 +531,7 @@ pub fn game_line(world: &str, seq: u64, text: &str) -> Event {
     Event {
         seq,
         world: world.to_owned(),
+        world_id: id(world).to_string(),
         time_ms: i64::try_from(seq).expect("a small number"),
         kind: EventKind::EVENT_KIND_LINE.into(),
         source: Source::SOURCE_GAME.into(),
@@ -534,6 +593,7 @@ pub fn typed_event(world: &str, seq: u64, text: &str) -> Event {
     Event {
         seq,
         world: world.to_owned(),
+        world_id: id(world).to_string(),
         kind: EventKind::EVENT_KIND_TYPED.into(),
         source: Source::SOURCE_PLAYER.into(),
         text: text.to_owned(),
@@ -547,6 +607,7 @@ pub fn sent_event(world: &str, seq: u64, text: &str) -> Event {
     Event {
         seq,
         world: world.to_owned(),
+        world_id: id(world).to_string(),
         kind: EventKind::EVENT_KIND_INPUT.into(),
         source: Source::SOURCE_PLAYER.into(),
         text: text.to_owned(),
@@ -557,9 +618,23 @@ pub fn sent_event(world: &str, seq: u64, text: &str) -> Event {
 
 /// The world `name` as the server lists it.
 pub fn listed(name: &str) -> World {
+    listed_as(name, id(name))
+}
+
+/// The world `name` as the server lists it with the id `id`.
+pub fn listed_as(name: &str, id: WorldId) -> World {
     World {
         name: name.to_owned(),
+        id: id.to_string(),
         ..Default::default()
+    }
+}
+
+/// The error of a call that failed for `reason`, with no refusal of the server.
+pub fn failed(reason: &str) -> CallError {
+    CallError {
+        refusal: None,
+        reason: reason.to_owned(),
     }
 }
 
@@ -639,6 +714,7 @@ pub fn texts(changed: &Changed) -> Option<(PaneId, Vec<&str>)> {
 pub fn event_of(world: &str, kind: EventKind, source: Source, text: &str) -> Event {
     Event {
         world: world.to_owned(),
+        world_id: id(world).to_string(),
         kind: kind.into(),
         source: source.into(),
         text: text.to_owned(),

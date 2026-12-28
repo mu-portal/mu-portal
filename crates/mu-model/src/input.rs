@@ -2,7 +2,9 @@
 
 use std::time::Duration;
 
-use mu_client::{ClientError, ClientEvent, LayoutVersion, Send, SendAnswer, SendId};
+use mu_client::{
+    ClientError, ClientEvent, LayoutVersion, NamedWorld, Refusal, Send, SendAnswer, SendId, WorldId,
+};
 use mu_config::layout::BlockName;
 use mu_config::{Choice, layout::LayoutFile};
 use mu_proto::{GetClientConfigResponse, SearchLinesResponse, WatchPresenceResponse, World};
@@ -27,7 +29,7 @@ pub enum Input {
     /// [`Effect::RefreshPlayerNames`].
     Control {
         /// The world of the call.
-        world: String,
+        world: WorldId,
         /// `Ok` if the server took the call, else why it did not.
         result: Result<(), ControlError>,
     },
@@ -41,7 +43,7 @@ pub enum Input {
     /// The wait of an [`Effect::PacedWait`] ended.
     PacedWait {
         /// The world of the paced send.
-        world: String,
+        world: WorldId,
         /// The number of the paced send.
         run: u64,
     },
@@ -63,15 +65,15 @@ pub enum Input {
     Picture(PictureAnswer),
     /// The answer to an [`Effect::SearchLines`] or an [`Effect::FillStep`], or the reason that
     /// the call failed.
-    Searched(Result<Box<SearchLinesResponse>, String>),
+    Searched(Result<Box<SearchLinesResponse>, CallError>),
     /// The answer to an [`Effect::RecordTyped`].
     Typed {
         /// The world of the call.
-        world: String,
+        world: WorldId,
         /// The count of the Resets of the effect.
         resets: u64,
-        /// The number of the `typed` event, or the reason that the call failed.
-        result: Result<u64, String>,
+        /// The number of the `typed` event, or why the call failed.
+        result: Result<u64, CallError>,
     },
     /// Time passed, so a notice can go.
     Tick,
@@ -105,10 +107,45 @@ pub struct NextLayout {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ControlError {
     /// The server refused the call, for example for a world that it does not know.
-    Refused(String),
+    Refused {
+        /// The code of the refusal.
+        refusal: Refusal,
+        /// The message of the server.
+        reason: String,
+    },
     /// The call failed: an error of the connection, an error of the server, or no answer in
     /// time.
     Failed(String),
+}
+
+/// Why a call to the server gave no answer.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CallError {
+    /// The code of the refusal, or none for a call that failed for another cause.
+    pub refusal: Option<Refusal>,
+    /// The text for the person.
+    pub reason: String,
+}
+
+impl CallError {
+    /// The error of a call that failed with `error`.
+    #[must_use]
+    pub fn of(error: &ClientError) -> Self {
+        let refusal = match error {
+            ClientError::Refused { refusal, .. } => Some(*refusal),
+            _ => None,
+        };
+        Self {
+            refusal,
+            reason: error.reason(),
+        }
+    }
+
+    /// Whether the server refused the call because it does not know the world.
+    #[must_use]
+    pub fn is_not_found(&self) -> bool {
+        self.refusal == Some(Refusal::NotFound)
+    }
 }
 
 /// Where a call of `SearchLines` starts, and its direction.
@@ -141,18 +178,18 @@ pub enum Effect {
     /// Ask the server to connect `world`, and give the result back as an [`Input::Control`].
     Connect {
         /// The world to connect.
-        world: String,
+        world: NamedWorld,
     },
     /// Ask the server to disconnect `world`, and give the result back as an [`Input::Control`].
     Disconnect {
         /// The world to disconnect.
-        world: String,
+        world: NamedWorld,
     },
     /// Ask the server for the list of the players of `world`, and give the result back as an
     /// [`Input::Control`].
     RefreshPlayerNames {
         /// The world of the list.
-        world: String,
+        world: NamedWorld,
     },
     /// Ask the server for the client configuration, and give it back as an [`Input::Config`].
     FetchConfig,
@@ -164,7 +201,7 @@ pub enum Effect {
     /// Wait `after`, then give back an [`Input::PacedWait`] with `world` and `run`.
     PacedWait {
         /// The world of the paced send.
-        world: String,
+        world: WorldId,
         /// The number of the paced send.
         run: u64,
         /// The wait.
@@ -218,7 +255,7 @@ pub enum Effect {
     /// [`Input::Searched`]. The state has at most one of these calls out.
     SearchLines {
         /// The world of the lines, or none for the lines of each world.
-        world: Option<String>,
+        world: Option<NamedWorld>,
         /// The search text. An empty text matches each line.
         query: String,
         /// The kinds of line.
@@ -232,7 +269,7 @@ pub enum Effect {
     /// back as an [`Input::Typed`] with `world` and `resets`.
     RecordTyped {
         /// The world of the text.
-        world: String,
+        world: NamedWorld,
         /// The text, as the editor held it.
         text: String,
         /// The count of the Resets of the stream when the state made the effect.
@@ -243,7 +280,7 @@ pub enum Effect {
     /// of [`Effect::SearchLines`].
     FillStep {
         /// The world of the history.
-        world: String,
+        world: NamedWorld,
         /// The kind of the events.
         kind: FillKind,
         /// The events have a number below this one.

@@ -5,10 +5,10 @@ mod support;
 use std::collections::VecDeque;
 use std::time::Duration;
 
-use mu_client::{CALL_LIMIT, ClientError, Send, SendAnswer};
+use mu_client::{CALL_LIMIT, ClientError, Refusal, Send, SendAnswer};
 use mu_model::{Command, Effect, Input, Level, LineKind, PacedInfo, Sent, StatePart};
 use proptest::prelude::*;
-use support::{ARIA, BRYN, Rig, notice, parts, send_of, sends_of};
+use support::{ARIA, BRYN, Rig, id, notice, parts, send_of, sends_of};
 
 const GIL: &str = "gamma/gil";
 
@@ -33,7 +33,7 @@ fn pair(world: &str, text: &str) -> (String, String) {
 
 /// Starts a paced send of `texts` to `world` with the wait `wait_ms`.
 fn start(rig: &Rig, world: &str, lines: &[&str], wait_ms: u32) -> bool {
-    rig.core.send_paced(world.to_owned(), texts(lines), wait_ms)
+    rig.core.send_paced(id(world), texts(lines), wait_ms)
 }
 
 /// Starts a paced send as [`start`] does, and gives the send of its first text.
@@ -54,7 +54,7 @@ fn end_wait(rig: &Rig, effect: &Effect) {
         panic!("not a wait: {effect:?}");
     };
     rig.port.feed(Input::PacedWait {
-        world: world.clone(),
+        world: *world,
         run: *run,
     });
 }
@@ -91,8 +91,12 @@ fn the_wait_after_the_answer() {
     };
     end_wait(&rig, &after_answer[0]);
     assert_eq!(
-        (sends_of(&first), world.as_str(), *after),
-        (vec![pair(ARIA, "one")], ARIA, Duration::from_millis(1000))
+        (sends_of(&first), *world, *after),
+        (
+            vec![pair(ARIA, "one")],
+            id(ARIA),
+            Duration::from_millis(1000)
+        )
     );
     assert_eq!(sends_of(&rig.take().0), [pair(ARIA, "two")]);
 }
@@ -209,6 +213,10 @@ fn a_world_that_is_down() {
 #[test]
 fn a_world_that_the_core_does_not_have() {
     let rig = connected();
+    // The core has the name of a world only while it holds the world, so the world left the list.
+    rig.list_connected(&[ARIA, BRYN, GIL]);
+    rig.list_connected(&[ARIA, BRYN]);
+    rig.take();
     let begun = start(&rig, GIL, &["one"], 0);
     assert_eq!(
         (begun, sends_of(&rig.take().0), rig.alert()),
@@ -227,8 +235,8 @@ fn a_text_that_starts_with_a_slash() {
     let rig = connected();
     assert!(start(&rig, ARIA, &["/world-switch beta/bryn"], 0));
     assert_eq!(
-        (sends_of(&rig.take().0), rig.snapshot().focus.as_deref()),
-        (vec![pair(ARIA, "/world-switch beta/bryn")], Some(ARIA))
+        (sends_of(&rig.take().0), rig.snapshot().focus),
+        (vec![pair(ARIA, "/world-switch beta/bryn")], Some(id(ARIA)))
     );
 }
 
@@ -241,7 +249,7 @@ fn the_history() {
     let two = send_of(&accepted(&rig, &one)).expect("the send of the second text");
     rig.accept(&two);
     assert_eq!(
-        (paced(&rig, ARIA), rig.core.history(ARIA.to_owned())),
+        (paced(&rig, ARIA), rig.core.history(id(ARIA))),
         (None, vec!["look".to_owned()])
     );
 }
@@ -249,7 +257,7 @@ fn the_history() {
 /// The worlds with a returned text.
 fn returned(rig: &Rig) -> Vec<String> {
     let returned = rig.snapshot().returned.into_iter();
-    returned.map(|each| each.world).collect()
+    returned.map(|each| each.name).collect()
 }
 
 // A typed text waits for the end of a paced send
@@ -262,7 +270,7 @@ fn a_typed_line_during_a_paced_send() {
     let two = send_of(&accepted(&rig, &one)).expect("the send of the second text");
     let after = sends_of(&accepted(&rig, &two));
     assert_eq!(
-        (took, rig.core.history(ARIA.to_owned())),
+        (took, rig.core.history(id(ARIA))),
         (Sent::Taken, vec!["look".to_owned()])
     );
     assert_eq!(
@@ -285,8 +293,8 @@ fn a_command_during_a_paced_send() {
     started(&rig, ARIA, &["one", "two"], 0);
     rig.send("/world-switch beta/bryn");
     assert_eq!(
-        (rig.snapshot().focus.as_deref(), paced(&rig, ARIA)),
-        (Some(BRYN), Some((1, 2)))
+        (rig.snapshot().focus, paced(&rig, ARIA)),
+        (Some(id(BRYN)), Some((1, 2)))
     );
 }
 
@@ -366,9 +374,32 @@ fn the_stream_ends_with_a_text_at_the_server() {
         (
             rig.take_returned(&[(ARIA, "")]),
             returned(&rig),
-            rig.core.history(ARIA.to_owned())
+            rig.core.history(id(ARIA))
         ),
         (vec![pair(ARIA, "look")], vec![], vec!["look".to_owned()])
+    );
+}
+
+#[test]
+fn a_late_text_to_a_world_that_the_server_does_not_know() {
+    let rig = connected();
+    let one = started(&rig, ARIA, &["one", "two"], 1000);
+    rig.lose();
+    rig.take();
+    rig.port.feed(Input::Answer {
+        send: one.id(),
+        answer: SendAnswer::Refused(ClientError::Refused {
+            refusal: Refusal::NotFound,
+            message: "unknown world \"alpha/aria\"".to_owned(),
+        }),
+    });
+    let warnings = rig.warnings();
+    assert_eq!(
+        (warnings.last().map(String::as_str), rig.take().0),
+        (
+            Some("alpha/aria: the server no longer lists this world"),
+            vec![Effect::ListWorlds]
+        )
     );
 }
 
@@ -640,7 +671,7 @@ impl Run {
             Step::Start { count, waits } => {
                 let texts: Vec<String> = (0..count).map(|_| self.text('p')).collect();
                 let wait_ms = if waits { 1000 } else { 0 };
-                let _ = self.rig.core.send_paced(ARIA.to_owned(), texts, wait_ms);
+                let _ = self.rig.core.send_paced(id(ARIA), texts, wait_ms);
             }
         }
         self.check()
@@ -682,7 +713,7 @@ impl Run {
         let new_back = not_sent
             .checked_sub(waiting + self.came_back)
             .ok_or_else(|| format!("{waiting} texts wait, but only {not_sent} did not go"))?;
-        let names_world = snapshot.returned.iter().any(|each| each.world == ARIA);
+        let names_world = snapshot.returned.iter().any(|each| each.world == id(ARIA));
         if new_back > 0 && !names_world {
             return Err(format!("{new_back} typed texts are lost"));
         }
@@ -693,7 +724,7 @@ impl Run {
         if editor.iter().any(|(_, text)| !self.typed.contains(text)) {
             return Err(format!("the client got {editor:?} for its editor"));
         }
-        let history = self.rig.core.history(ARIA.to_owned());
+        let history = self.rig.core.history(id(ARIA));
         if let Some(text) = history.iter().find(|text| text.starts_with('p')) {
             return Err(format!("the history holds {text}"));
         }

@@ -8,7 +8,7 @@
 use std::collections::HashSet;
 
 use jiff::tz::TimeZone;
-use mu_client::{ClientEvent, ConfigFollow, PresenceState};
+use mu_client::{ClientEvent, ConfigFollow, NamedWorld, PresenceState, WorldId};
 use mu_config::Echo;
 use mu_config::layout::{BlockKind, BlockName, Group, Layout};
 use mu_config::stream::StreamName;
@@ -16,8 +16,8 @@ use mu_proto::GetClientConfigResponse;
 
 use crate::drive::Taken;
 use crate::edge::{
-    AlertInfo, Configuration, EditKind, EntryInfo, LayoutId, LayoutInfo, Level, LineKind,
-    NoticeInfo, Owner, Page, PaneId, PaneInfo, PaneKey, ReturnedFor, Snapshot, StatePart,
+    AlertInfo, CLIENT_OWNER, Configuration, EditKind, EntryInfo, LayoutId, LayoutInfo, Level,
+    LineKind, NoticeInfo, Owner, Page, PaneId, PaneInfo, PaneKey, ReturnedFor, Snapshot, StatePart,
     StyledText, TabKey, TabPart, WorldInfo,
 };
 use crate::input::{Effect, Input};
@@ -129,7 +129,7 @@ impl State {
         device: String,
         zone: TimeZone,
         configuration: Option<GetClientConfigResponse>,
-        known: Option<Vec<String>>,
+        known: Option<Vec<NamedWorld>>,
         now: i64,
     ) -> Self {
         let session = if known.is_some() {
@@ -146,6 +146,7 @@ impl State {
             lost: false,
             unsent: 0,
             focus: None,
+            moves: Vec::new(),
             layout: layout_info(&layouts, None),
             layout_id: LayoutId::NONE,
             world_block: world_block(layouts.of(None), |blocks| layouts.front_of(blocks)),
@@ -197,8 +198,8 @@ impl State {
         match known {
             None => state.outbox.effect(Effect::ListWorlds),
             Some(worlds) => {
-                for name in worlds {
-                    state.world(&name);
+                for world in worlds {
+                    state.world(world.id(), world.name());
                 }
                 // The first world that came in took the focus, and a later one can go before it.
                 let first = state.session.shown().map(|(index, _)| index).next();
@@ -336,7 +337,9 @@ impl State {
                         .get(key)
                         // A shared pane can hold the tabs of the layout of another world.
                         .filter(|_| key.tab.is_none() && self.group_of(key).is_some())
-                        .map_or_else(Vec::new, tabs::PaneTabs::infos),
+                        .map_or_else(Vec::new, |tabs| {
+                            tabs.infos(|world| tab_lead(self.session.name_of(world)))
+                        }),
                 })
                 .collect(),
             ..self.parts()
@@ -361,12 +364,13 @@ impl State {
     /// world for a pane of no world or of a set of worlds.
     pub(crate) fn group_of(&self, key: &PaneKey) -> Option<Group> {
         let world = key.owner.world().or_else(|| self.focused());
-        self.layouts.of(world).table(&key.block).group
+        self.layouts.of(self.name_of(world)).table(&key.block).group
     }
 
     /// The present state with no pane, no number and no id of the layout.
     fn parts(&self) -> Snapshot {
         let focused = self.focused();
+        let name = self.focused_name();
         let shown = |shown: &Shown| NoticeInfo {
             level: shown.level(),
             text: shown.text().to_owned(),
@@ -384,10 +388,11 @@ impl State {
             unsent: count(
                 self.session.sends().len() + self.paced.kept_of_all() + self.paced.left_of_all(),
             ),
-            focus: focused.map(str::to_owned),
-            layout: layout_info(&self.layouts, focused),
+            focus: focused,
+            moves: self.session.moves(),
+            layout: layout_info(&self.layouts, name),
             layout_id: LayoutId::NONE,
-            world_block: self.world_block(focused),
+            world_block: self.world_block(name),
             edit: self.layouts.edit(),
             panes: Vec::new(),
             streams: self.streams.sorted(),
@@ -407,8 +412,9 @@ impl State {
                 .returned()
                 .into_iter()
                 .map(|world| ReturnedFor {
-                    editors: self.editors_of(&world),
                     world,
+                    name: self.session.name_of(world).unwrap_or_default().to_owned(),
+                    editors: self.editors_of(world),
                 })
                 .collect(),
             pictures: count(self.pictures.waiting()),
@@ -421,35 +427,37 @@ impl State {
     fn world_info(&self, world: &World) -> WorldInfo {
         WorldInfo {
             name: world.name().to_owned(),
-            id: world.id().map(str::to_owned),
-            unseen: self.has_mark(world.name()),
+            id: world.id(),
+            unseen: self.has_mark(world.id()),
             state: world.state(),
             connected_ms: world.connected_ms(),
             sent_ms: world.sent_ms(),
-            waiting: count(
-                self.session.sends().waiting(world.name()) + self.paced.kept(world.name()),
-            ),
-            paced: self.paced.info(world.name()),
+            waiting: count(self.session.sends().waiting(world.id()) + self.paced.kept(world.id())),
+            paced: self.paced.info(world.id()),
             listed: world.listed(),
             line_break: world.line_break().map(str::to_owned),
-            editors: self.editors_of(world.name()),
+            editors: self.editors_of(world.id()),
         }
     }
 
-    /// What the client tells the server about its use.
+    /// What the client tells the server about its use. It holds the name of each world, also of
+    /// one that left the list, so that each position has its name.
     pub(crate) fn presence(&self) -> PresenceState {
-        self.sight.state(self.focused())
+        let current = self.session.focused().map(|world| world.named().clone());
+        let worlds = self.session.worlds();
+        let names = worlds.map(|world| (world.id(), world.name().to_owned()));
+        self.sight.state(current, names.collect())
     }
 
     /// Whether `world` has the unseen mark, which the current world never has.
-    pub(crate) fn has_mark(&self, world: &str) -> bool {
+    pub(crate) fn has_mark(&self, world: WorldId) -> bool {
         self.focused() != Some(world) && self.sight.has_news(world)
     }
 
     /// Counts each event that the person can see now as seen, of `only` or of each world, and
     /// raises the read positions. While a journal loads, the client draws no pane and its events
     /// are not complete, so nothing changes.
-    pub(crate) fn look(&mut self, only: Option<&str>) {
+    pub(crate) fn look(&mut self, only: Option<WorldId>) {
         if self.load.is_some() {
             return;
         }
@@ -460,11 +468,12 @@ impl State {
     }
 
     /// Counts each event that a visible pane shows as seen, of `only` or of each world.
-    fn look_at_panes(&mut self, only: Option<&str>) {
+    fn look_at_panes(&mut self, only: Option<WorldId>) {
         let Self {
             sight,
             panes,
             layouts,
+            session,
             ..
         } = self;
         let keys: Vec<PaneKey> = sight
@@ -476,14 +485,14 @@ impl State {
             return;
         }
         sight.look(only, |world, kind, streams| {
-            let (routed, _) = route(layouts, Some(world), streams);
+            let (routed, _) = route(layouts, session, Some(world), streams);
             is_visible(&keys, &routed, world, kind, streams)
         });
     }
 
     /// The editors of the layout of `world`, in the order of the plan.
-    fn editors_of(&self, world: &str) -> Vec<BlockName> {
-        let layout = self.layouts.of(Some(world));
+    fn editors_of(&self, world: WorldId) -> Vec<BlockName> {
+        let layout = self.layouts.of(self.session.name_of(world));
         layout.names_of(BlockKind::Editor).cloned().collect()
     }
 
@@ -506,7 +515,7 @@ impl State {
     }
 
     /// The place of the open walk of `world` in its history.
-    pub(crate) fn walk_place(&self, world: &str) -> Option<usize> {
+    pub(crate) fn walk_place(&self, world: WorldId) -> Option<usize> {
         let world = self.session.at(self.session.find(world)?);
         world.history().walk_place()
     }
@@ -516,14 +525,26 @@ impl State {
         self.panes.page(id, before, count)
     }
 
+    /// The current world.
+    pub(crate) fn focused(&self) -> Option<WorldId> {
+        self.session.focused().map(World::id)
+    }
+
     /// The name of the current world.
-    pub(crate) fn focused(&self) -> Option<&str> {
+    pub(crate) fn focused_name(&self) -> Option<&str> {
         self.session.focused().map(World::name)
+    }
+
+    /// The name of `world`, for the parts that read a name: the choice of a layout, a pattern of
+    /// `worlds` and a text for the person. None for no world, and for a world that the session
+    /// does not hold.
+    pub(crate) fn name_of(&self, world: Option<WorldId>) -> Option<&str> {
+        self.session.name_of(world?)
     }
 
     /// The layout on the screen: the layout of the current world.
     pub(crate) fn layout(&self) -> &Layout {
-        self.layouts.of(self.focused())
+        self.layouts.of(self.focused_name())
     }
 
     /// Marks what a change of a layout can change: the layout on the screen, and the editors of a
@@ -534,14 +555,14 @@ impl State {
         self.outbox.mark(StatePart::Edit);
     }
 
-    /// The index of `name`, which this adds in its order, with the pane of the world, if it is
-    /// new. A new world takes the focus when no world has it, with the notices in its panes,
-    /// and the focus stays on its world.
-    pub(crate) fn world(&mut self, name: &str) -> Inserted {
-        let inserted = self.session.insert(name);
+    /// The index of the world `id`, which this adds with the name `name` in its order, with the
+    /// pane of the world, if the id is new. A new world takes the focus when no world has it, with
+    /// the notices in its panes, and the focus stays on its world.
+    pub(crate) fn world(&mut self, id: WorldId, name: &str) -> Inserted {
+        let inserted = self.session.insert(id, name);
         if let Inserted::New(index) = inserted {
             self.outbox.mark(StatePart::Worlds);
-            let key = self.pane_key(Some(name));
+            let key = self.pane_key(Some(id));
             self.pane_at(&key);
             if self.session.focus().is_none() {
                 self.set_focus(index);
@@ -552,7 +573,7 @@ impl State {
 
     /// Counts the start or the end of a visit of the current world.
     fn visit_focused(&mut self) {
-        if let Some(world) = self.session.focused().map(World::name) {
+        if let Some(world) = self.session.focused().map(World::id) {
             self.sight.visit(world);
         }
     }
@@ -578,8 +599,7 @@ impl State {
         self.visit_focused();
         self.mark_focus();
         if focus.is_none() {
-            let name = self.session.at(index).name().to_owned();
-            self.notices.give_to(&name);
+            self.notices.give_to(self.session.at(index).id());
             self.replay_notices();
         }
         // The player now reads the notices of this world, so the line goes there.
@@ -663,21 +683,25 @@ impl State {
             layouts,
             panes,
             outbox,
+            session,
             ..
         } = self;
         notices.replay(|kept| {
             let owner = kept.owner();
-            let (keys, _) = route(layouts, owner.world(), &notices_stream());
+            let (keys, _) = route(layouts, session, owner.world(), &notices_stream());
             let kind = LineKind::Notice(kept.level());
+            let label = label_of(session, owner);
             for key in keys.iter().filter(|key| !kept.is_in(key)) {
                 let id = pane_at(panes, outbox, key);
-                push_at(panes, outbox, id, owner, kind, &kept.text().into(), None);
+                let text = kept.text().into();
+                push_at(panes, outbox, id, (owner, label), kind, &text, None);
             }
             keys
         });
     }
 
-    /// The block of the pane of `world`, or of no world, by [`crate::key::world_block`].
+    /// The block of the pane of the world with the name `world`, or of no world, by
+    /// [`crate::key::world_block`].
     fn world_block(&self, world: Option<&str>) -> BlockName {
         world_block(self.layouts.of(world), |blocks| {
             self.layouts.front_of(blocks)
@@ -685,8 +709,9 @@ impl State {
     }
 
     /// The key of the pane of `world`, or of no world.
-    fn pane_key(&self, world: Option<&str>) -> PaneKey {
-        key_of(self.layouts.of(world), world, &self.world_block(world))
+    fn pane_key(&self, world: Option<WorldId>) -> PaneKey {
+        let name = self.name_of(world);
+        key_of(self.layouts.of(name), world, &self.world_block(name))
     }
 
     /// Makes the pane of the current world, or of no world, so the snapshot names a pane that
@@ -704,10 +729,10 @@ impl State {
     /// Where a line of the streams `names` of `world` goes, as the function `route` says.
     pub(crate) fn route(
         &self,
-        world: Option<&str>,
+        world: Option<WorldId>,
         names: &[StreamName],
     ) -> (Vec<PaneKey>, Vec<StreamName>) {
-        route(&self.layouts, world, names)
+        route(&self.layouts, &self.session, world, names)
     }
 
     /// Adds the line `text` of `owner`, a world or `Client`, at the bottom of the pane `id`. A line
@@ -720,8 +745,9 @@ impl State {
         text: &StyledText,
         stamp: Option<&Stamp>,
     ) {
+        let label = label_of(&self.session, owner);
         let (panes, outbox) = (&mut self.panes, &mut self.outbox);
-        push_at(panes, outbox, id, owner, kind, text, stamp);
+        push_at(panes, outbox, id, (owner, label), kind, text, stamp);
     }
 
     /// The panes of the tabs of a line of `world` in the pane of the output `key`: one for each
@@ -731,26 +757,16 @@ impl State {
     pub(crate) fn tab_panes(
         &mut self,
         key: &PaneKey,
-        world: &str,
+        world: WorldId,
         streams: &[StreamName],
         persons: &[String],
     ) -> Vec<PaneId> {
-        let table = self.layouts.of(Some(world)).table(&key.block);
+        let name = self.session.name_of(world);
+        let table = self.layouts.of(name).table(&key.block);
         let Some(group) = table.group else {
             return Vec::new();
         };
-        let shared = key.owner.is_shared();
-        let lead = if shared {
-            format!(
-                "{}:",
-                world
-                    .split_once('/')
-                    .map_or(world, |(_, character)| character)
-            )
-        } else {
-            String::new()
-        };
-        let tab_world = shared.then(|| world.to_owned());
+        let tab_world = key.owner.is_shared().then_some(world);
         // The persons of a tab of persons, and the name of a tab of a stream.
         let wanted: Vec<(TabPart, Vec<String>)> = match group {
             Group::Stream => table
@@ -772,7 +788,7 @@ impl State {
                 Vec::new()
             };
             let tab = TabKey {
-                world: tab_world.clone(),
+                world: tab_world,
                 part,
             };
             let Self {
@@ -785,7 +801,7 @@ impl State {
                 key,
                 all,
                 &tab,
-                || (format!("{lead}{}", names.join("+")), persons),
+                || (names.join("+"), persons),
                 |pane| pane_at(panes, outbox, pane),
             );
             if let Some((pane, new)) = made {
@@ -862,6 +878,7 @@ fn differs(part: StatePart, a: &Snapshot, b: &Snapshot) -> bool {
     match part {
         StatePart::Worlds => {
             a.worlds != b.worlds
+                || a.moves != b.moves
                 || (a.listing, a.lost, a.unsent) != (b.listing, b.lost, b.unsent)
                 || a.list_failure != b.list_failure
         }
@@ -902,16 +919,36 @@ fn pane_at(panes: &mut Panes, outbox: &mut Outbox, key: &PaneKey) -> PaneId {
     })
 }
 
+/// The text before the name of a tab of a shared pane: the character part of `name` and `:`.
+/// `name` is the name of the world of the tab.
+fn tab_lead(name: Option<&str>) -> String {
+    let name = name.unwrap_or_default();
+    let character = name
+        .split_once('/')
+        .map_or(name, |(_, character)| character);
+    format!("{character}:")
+}
+
+/// The text that a shared pane keeps for a line of `owner`: the name of its world, or `client`
+/// for a line of no world.
+fn label_of<'a>(session: &'a Session, owner: &Owner) -> &'a str {
+    let world = owner.world().and_then(|id| session.name_of(id));
+    world.unwrap_or(CLIENT_OWNER)
+}
+
+/// Adds the line `text` at the bottom of the pane `id`. `owner` is the owner of the line and its
+/// text for a shared pane, as [`label_of`] gives it.
 fn push_at(
     panes: &mut Panes,
     outbox: &mut Outbox,
     id: PaneId,
-    owner: &Owner,
+    owner: (&Owner, &str),
     kind: LineKind,
     text: &StyledText,
     stamp: Option<&Stamp>,
 ) {
-    let line = panes.push(id, owner, kind, text, stamp);
+    let (owner, label) = owner;
+    let line = panes.push(id, owner, label, kind, text, stamp);
     if let (Some(line), Some(bounds)) = (line, panes.bounds(id)) {
         outbox.line(id, bounds.oldest, line);
     }
@@ -947,16 +984,19 @@ fn notices_stream() -> Vec<StreamName> {
 /// names. This is the one rule of where a line goes.
 fn route(
     layouts: &LayoutSet,
-    world: Option<&str>,
+    session: &Session,
+    world: Option<WorldId>,
     names: &[StreamName],
 ) -> (Vec<PaneKey>, Vec<StreamName>) {
-    let layout = layouts.of(world);
+    // The layout and the patterns of `worlds` read the name of the world.
+    let name = world.and_then(|id| session.name_of(id));
+    let layout = layouts.of(name);
     let keys: Vec<PaneKey> = layout
-        .showing(world, names)
+        .showing(name, names)
         .map(|block| key_of(layout, world, block))
         .collect();
     let missing = if keys.is_empty() {
-        layout.unshown(world, names).into_iter().cloned().collect()
+        layout.unshown(name, names).into_iter().cloned().collect()
     } else {
         Vec::new()
     };

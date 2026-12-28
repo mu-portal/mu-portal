@@ -11,7 +11,7 @@ use mu_config::{Kind, TimeDividers};
 use mu_model::{Changed, Divider, Input, Level, Line, NewDay, PaneId, Reconnect, Setup};
 use mu_proto::{Event, EventKind, GetClientConfigResponse, Source};
 use proptest::prelude::*;
-use support::{ARIA, BRYN, Rig, event_of, grouped, reply};
+use support::{ARIA, BRYN, Rig, event_of, grouped, named, reply};
 
 const MINUTE: i64 = 60_000;
 const HOUR: i64 = 60 * MINUTE;
@@ -43,7 +43,7 @@ fn setup(zone: TimeZone, worlds: &[&str], group: &str) -> Setup {
             layout: plan.into(),
             ..reply("1")
         }),
-        worlds: Some(vec![ARIA.to_owned(), BRYN.to_owned()]),
+        worlds: Some(vec![named(ARIA), named(BRYN)]),
         ..Setup::new(Kind::Tui, "laptop".to_owned())
     }
 }

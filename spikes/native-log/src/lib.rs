@@ -14,7 +14,7 @@ pub mod style;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
-use mu_client::PortalClient;
+use mu_client::{NamedWorld, PortalClient, WorldId};
 use mu_proto::__buffa::oneof::subscribe_response::Message;
 use mu_proto::EventKind;
 
@@ -155,6 +155,21 @@ pub struct LogCore {
     client: PortalClient,
 }
 
+/// The world that the server lists with exactly the name `name`, or why the server gave none.
+pub async fn named_world(client: &PortalClient, name: &str) -> Result<NamedWorld, String> {
+    let worlds = client
+        .list_worlds()
+        .await
+        .map_err(|error| format!("the list of the worlds failed: {error}"))?;
+    let world = worlds
+        .into_iter()
+        .find(|world| world.name == name)
+        .ok_or_else(|| format!("the server lists no world {name}"))?;
+    let id = WorldId::parse(&world.id)
+        .ok_or_else(|| format!("the server gave the world {name} no id"))?;
+    Ok(NamedWorld::new(id, world.name))
+}
+
 fn lock(state: &Mutex<State>) -> MutexGuard<'_, State> {
     state.lock().unwrap_or_else(PoisonError::into_inner)
 }
@@ -255,9 +270,15 @@ impl LogCore {
     pub fn send(&self, text: String) {
         let client = self.client.clone();
         let world = self.world.clone();
+        let state = Arc::clone(&self.state);
         self.runtime.spawn(async move {
-            if let Some(send) = mu_client::Sends::new().add(&world, [text]) {
-                let _ = client.send(&send).await;
+            match named_world(&client, &world).await {
+                Ok(world) => {
+                    if let Some(send) = mu_client::Sends::new().add(&world, [text]) {
+                        let _ = client.send(&send).await;
+                    }
+                }
+                Err(error) => lock(&state).timings.error = Some(error),
             }
         });
     }

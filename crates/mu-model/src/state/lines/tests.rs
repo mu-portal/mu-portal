@@ -4,7 +4,7 @@ use mu_config::theme::Color;
 use proptest::prelude::*;
 
 use super::*;
-use crate::edge::NewDay;
+use crate::edge::{CLIENT_OWNER, NewDay};
 
 const KIND: LineKind = LineKind::Game;
 
@@ -195,7 +195,7 @@ fn runs_of(text: &str, runs: Vec<StyleRun>) -> Vec<StyleRun> {
         ..StyledText::default()
     };
     Panes::new()
-        .push(CLIENT_MAIN, &Owner::Client, KIND, &text, None)
+        .push(CLIENT_MAIN, &Owner::Client, CLIENT_OWNER, KIND, &text, None)
         .unwrap()
         .runs
 }

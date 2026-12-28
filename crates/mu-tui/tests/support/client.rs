@@ -1,20 +1,29 @@
 //! The terminal client with its core and no server. Its messages and its effects are the ones of
 //! the client and of the core together, so a test gives a message of the server as it gives a key.
+//!
+//! A test names a world by its name. Each world has the id that [`id`] gives its name, and a
+//! world or an event that a test builds with no id gets that id on its way to the core.
 
 use std::cell::Cell;
 use std::collections::HashMap;
 use std::ops::{Deref, DerefMut};
 use std::time::Duration;
 
-use mu_client::{ClientError, ClientEvent, Code, LayoutVersion, Send, SendAnswer, SendId};
+use mu_client::{
+    ClientError, ClientEvent, Code, LayoutVersion, NamedWorld, Send, SendAnswer, SendId, WorldId,
+};
 use mu_config::layout::LayoutFile;
 use mu_config::{Choice, Echo, Kind};
+use mu_model::{
+    CallError, Core, FillKind, Input, NextLayout, Port, SearchFrom, SearchKinds, Setup,
+};
 pub use mu_model::{ControlError, LayoutError};
-use mu_model::{Core, FillKind, Input, NextLayout, Port, SearchFrom, SearchKinds, Setup};
-use mu_proto::{GetClientConfigResponse, SearchLinesResponse, World};
+use mu_proto::{Event, GetClientConfigResponse, SearchLinesResponse, World};
 use mu_tui::probe::Outcome;
 use mu_tui::{EntryId, Image, Keymap, Level, Model, PaneId};
 use termina::Event as TermEvent;
+
+use super::{id, named};
 
 thread_local! {
     /// The time that the clock of the core of this test gives.
@@ -38,7 +47,7 @@ pub enum Msg {
     Clock(i64),
     RetryConfig,
     PacedWait {
-        world: String,
+        world: WorldId,
         run: u64,
     },
     Listed(Result<Vec<World>, String>),
@@ -74,7 +83,7 @@ pub enum Effect {
     },
     /// The wait of the paced send `run` of `world`.
     PacedWait {
-        world: String,
+        world: WorldId,
         run: u64,
         after: Duration,
     },
@@ -169,12 +178,19 @@ impl From<mu_tui::Effect> for Effect {
 impl From<mu_model::Effect> for Effect {
     fn from(effect: mu_model::Effect) -> Self {
         use mu_model::Effect as Core;
+        let name = |world: &NamedWorld| world.name().to_owned();
         match effect {
             Core::Send(send) => Self::Send(send),
             Core::ListWorlds => Self::ListWorlds,
-            Core::Connect { world } => Self::Connect { world },
-            Core::Disconnect { world } => Self::Disconnect { world },
-            Core::RefreshPlayerNames { world } => Self::RefreshPlayerNames { world },
+            Core::Connect { world } => Self::Connect {
+                world: name(&world),
+            },
+            Core::Disconnect { world } => Self::Disconnect {
+                world: name(&world),
+            },
+            Core::RefreshPlayerNames { world } => Self::RefreshPlayerNames {
+                world: name(&world),
+            },
             Core::FetchConfig => Self::FetchConfig,
             Core::RetryConfig { after } => Self::Wait {
                 after,
@@ -214,7 +230,7 @@ impl From<mu_model::Effect> for Effect {
                 from,
                 limit,
             } => Self::SearchLines {
-                world,
+                world: world.as_ref().map(name),
                 query,
                 kinds,
                 from,
@@ -225,7 +241,7 @@ impl From<mu_model::Effect> for Effect {
                 text,
                 resets,
             } => Self::RecordTyped {
-                world,
+                world: name(&world),
                 text,
                 resets,
             },
@@ -235,7 +251,7 @@ impl From<mu_model::Effect> for Effect {
                 before,
                 limit,
             } => Self::FillStep {
-                world,
+                world: name(&world),
                 kind,
                 before,
                 limit,
@@ -256,7 +272,7 @@ enum Tick {
     Waiting,
 }
 
-/// The send of each world that the server did not answer yet.
+/// The send of each world that the server did not answer yet, by the name of the world.
 #[derive(Debug, Default)]
 pub struct Released(HashMap<String, Send>);
 
@@ -272,7 +288,7 @@ pub struct Client {
     model: Model,
     pub core: Core,
     pub port: Port,
-    worlds: Option<Vec<String>>,
+    worlds: Option<Vec<NamedWorld>>,
     now: i64,
     tick: Tick,
     released: Released,
@@ -308,7 +324,8 @@ fn leaked(texts: impl IntoIterator<Item = String>) -> Vec<&'static str> {
 impl Client {
     /// A client that holds `worlds` already, with no configuration.
     pub fn new(worlds: impl IntoIterator<Item = String>) -> Self {
-        Self::of("", Some(worlds.into_iter().collect()), None, 0)
+        let worlds = worlds.into_iter().map(|name| named(&name));
+        Self::of("", Some(worlds.collect()), None, 0)
     }
 
     /// A client that waits for its first list of the worlds.
@@ -318,7 +335,7 @@ impl Client {
 
     fn of(
         device: &str,
-        worlds: Option<Vec<String>>,
+        worlds: Option<Vec<NamedWorld>>,
         configuration: Option<GetClientConfigResponse>,
         now: i64,
     ) -> Self {
@@ -402,12 +419,22 @@ impl Client {
         self.drain();
     }
 
-    /// Gives `input` to the core.
+    /// Gives `input` to the core. A world and an event with no id get the id of [`id`] first.
     fn feed(&mut self, mut input: Input) {
         let reply = match &input {
             Input::Config(Ok(reply)) => Some((**reply).clone()),
             _ => None,
         };
+        match &mut input {
+            Input::Event(ClientEvent::Event(event)) => give_id(event),
+            Input::Searched(Ok(found)) => found.events.iter_mut().for_each(give_id),
+            Input::Listed(Ok(worlds)) => {
+                for world in worlds.iter_mut().filter(|world| world.id.is_empty()) {
+                    world.id = id(&world.name).to_string();
+                }
+            }
+            _ => {}
+        }
         if let Input::Event(event) = &mut input {
             // The server gives each event a number, so an event of a test with none gets the next.
             if let ClientEvent::Event(event) = event {
@@ -438,7 +465,7 @@ impl Client {
         }
         for effect in &effects {
             if let Effect::Send(send) = effect {
-                let world = send.world().to_owned();
+                let world = send.world().name().to_owned();
                 self.released.0.insert(world, send.clone());
             }
         }
@@ -461,9 +488,9 @@ impl Client {
         result: Result<u64, &str>,
     ) -> Vec<Effect> {
         self.feed(Input::Typed {
-            world: world.to_owned(),
+            world: id(world),
             resets,
-            result: result.map_err(str::to_owned),
+            result: result.map_err(failed),
         });
         self.drain()
     }
@@ -523,18 +550,34 @@ impl Client {
 
     /// The input history of `world`, the oldest entry first, or none for an unknown world.
     pub fn history(&self, world: &str) -> Option<Vec<&'static str>> {
-        self.core.snapshot().world(world)?;
-        Some(leaked(self.core.history(world.to_owned())))
+        let world = self.core.snapshot().world(world)?.id;
+        Some(leaked(self.core.history(world)))
     }
 
     /// The place of the open walk of `world` in its history, and the length of that history.
     pub fn walk(&self, world: &str) -> Option<(usize, usize)> {
+        let world = self.core.snapshot().world(world)?.id;
         let place = self.port.walk_place(world)?;
-        Some((place, self.core.history(world.to_owned()).len()))
+        Some((place, self.core.history(world).len()))
     }
 
     pub fn focused_pane(&self) -> PaneId {
         self.model.focused_pane().expect("the pane of the world")
+    }
+}
+
+/// Gives `event` the id of its world, if it has none.
+fn give_id(event: &mut Event) {
+    if event.world_id.is_empty() {
+        event.world_id = id(&event.world).to_string();
+    }
+}
+
+/// The error of a call that failed for `reason`, with no refusal of the server.
+fn failed(reason: impl Into<String>) -> CallError {
+    CallError {
+        refusal: None,
+        reason: reason.into(),
     }
 }
 
@@ -615,7 +658,10 @@ fn input_of(msg: Msg) -> Result<Input, mu_tui::Msg> {
         Msg::PacedWait { world, run } => Input::PacedWait { world, run },
         Msg::Listed(listed) => Input::Listed(listed),
         Msg::Reply(Reply { send, answer }) => Input::Answer { send, answer },
-        Msg::Control { world, result } => Input::Control { world, result },
+        Msg::Control { world, result } => Input::Control {
+            world: id(&world),
+            result,
+        },
         Msg::Config(config) => Input::Config(config.map_err(|message| ClientError::Failed {
             code: Code::Unavailable,
             message,
@@ -623,6 +669,6 @@ fn input_of(msg: Msg) -> Result<Input, mu_tui::Msg> {
         Msg::LayoutSaved(saved) => Input::LayoutSaved(saved),
         Msg::Layouts { next, names } => Input::Layouts { next, names },
         Msg::LayoutNames(names) => Input::LayoutNames(names),
-        Msg::Searched(found) => Input::Searched(found),
+        Msg::Searched(found) => Input::Searched(found.map_err(failed)),
     })
 }

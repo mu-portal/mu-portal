@@ -5,7 +5,7 @@ mod support;
 use mu_config::Kind;
 use mu_model::{Bounds, Command, Input, Owner, PaneKey, Setup};
 use mu_proto::{GetClientConfigResponse, NamedLayout};
-use support::{ARIA, BRYN, Rig, block, plan, reply, world_layout};
+use support::{ARIA, BRYN, Rig, block, id, plan, reply, world_layout};
 
 fn bounds(rig: &Rig, key: &PaneKey) -> Option<Bounds> {
     let panes = rig.snapshot().panes;
@@ -24,12 +24,9 @@ fn a_world_with_lines() {
         .iter()
         .map(|each| each.name.as_str())
         .collect();
+    assert_eq!((worlds, snapshot.focus), (vec![ARIA, BRYN], Some(id(ARIA))));
     assert_eq!(
-        (worlds, snapshot.focus.as_deref()),
-        (vec![ARIA, BRYN], Some(ARIA))
-    );
-    assert_eq!(
-        bounds(&rig, &PaneKey::main(Some(ARIA))),
+        bounds(&rig, &PaneKey::main(Some(id(ARIA)))),
         Some(Bounds {
             oldest: 0,
             newest: Some(1)
@@ -52,21 +49,33 @@ fn no_world() {
     );
 }
 
-/// The server lists `alpha/aria` with `id`.
-fn list_with_id(rig: &Rig, id: &str) {
-    let aria = mu_proto::World {
-        name: ARIA.to_owned(),
+/// The text that the core shows for a list with a world that has no id.
+const NO_ID: &str = "the server gave no id for a world, because it runs an older version of mu; start the server again";
+
+/// The world `name` as the server lists it with the text `id` in its field `id`.
+fn with_id(name: &str, id: &str) -> mu_proto::World {
+    mu_proto::World {
+        name: name.to_owned(),
         id: id.to_owned(),
         ..Default::default()
-    };
-    rig.port.feed(Input::Listed(Ok(vec![aria])));
+    }
 }
 
-/// The id of `alpha/aria` in a snapshot of `rig`.
+/// The server lists `alpha/aria` with `id`.
+fn list_with_id(rig: &Rig, id: &str) {
+    rig.port.feed(Input::Listed(Ok(vec![with_id(ARIA, id)])));
+}
+
+/// The id of `alpha/aria` in a snapshot of `rig`, or none if the snapshot does not hold it.
 fn id_of_aria(rig: &Rig) -> Option<String> {
     let snapshot = rig.snapshot();
-    let aria = snapshot.worlds.iter().find(|world| world.name == ARIA);
-    aria.expect("the world alpha/aria").id.clone()
+    snapshot.world(ARIA).map(|world| world.id.to_string())
+}
+
+/// The name of each world of a snapshot of `rig`.
+fn names(rig: &Rig) -> Vec<String> {
+    let worlds = rig.snapshot().worlds.into_iter();
+    worlds.map(|world| world.name).collect()
 }
 
 #[test]
@@ -83,19 +92,54 @@ fn the_id_of_a_world() {
 fn a_new_list_gives_another_id() {
     let rig = Rig::new();
     list_with_id(&rig, "01JG3ZK0A1B2C3D4E5F6G7H8J9");
-    assert_eq!(rig.snapshot().focus.as_deref(), Some(ARIA));
+    assert_eq!(focused(&rig).as_deref(), Some(ARIA));
+    rig.reset(0);
     list_with_id(&rig, "01JG3ZK0A1B2C3D4E5F6G7H8JA");
     assert_eq!(
-        (id_of_aria(&rig).as_deref(), rig.snapshot().focus.as_deref()),
+        (id_of_aria(&rig).as_deref(), focused(&rig).as_deref()),
         (Some("01JG3ZK0A1B2C3D4E5F6G7H8JA"), Some(ARIA))
     );
 }
 
+/// The name of the current world in a snapshot of `rig`.
+fn focused(rig: &Rig) -> Option<String> {
+    let snapshot = rig.snapshot();
+    snapshot.focused().map(|world| world.name.clone())
+}
+
 #[test]
 fn a_server_that_gives_no_id() {
-    let rig = Rig::new();
+    let rig = Rig::with_no_world();
     list_with_id(&rig, "");
-    assert_eq!(id_of_aria(&rig), None);
+    assert_eq!(
+        (names(&rig), rig.warnings()),
+        (vec![], vec![NO_ID.to_owned()])
+    );
+}
+
+#[test]
+fn a_text_that_is_no_id() {
+    let rig = Rig::with_no_world();
+    let worlds = vec![
+        with_id(ARIA, ARIA),
+        with_id(BRYN, "01JG3ZK0A1B2C3D4E5F6G7H8JA"),
+    ];
+    rig.port.feed(Input::Listed(Ok(worlds)));
+    assert_eq!(
+        (names(&rig), rig.warnings()),
+        (vec![BRYN.to_owned()], vec![NO_ID.to_owned()])
+    );
+}
+
+#[test]
+fn two_worlds_with_no_id_give_one_warning() {
+    let rig = Rig::with_no_world();
+    let worlds = vec![with_id(ARIA, ""), with_id(BRYN, "")];
+    rig.port.feed(Input::Listed(Ok(worlds)));
+    assert_eq!(
+        (names(&rig), rig.warnings()),
+        (vec![], vec![NO_ID.to_owned()])
+    );
 }
 
 #[test]
@@ -122,7 +166,7 @@ fn a_pane_that_a_reset_cleared() {
     rig.reset(0);
     assert_eq!(rig.main(ARIA), before);
     assert_eq!(
-        bounds(&rig, &PaneKey::main(Some(ARIA))),
+        bounds(&rig, &PaneKey::main(Some(id(ARIA)))),
         Some(Bounds {
             oldest: 10,
             newest: None
@@ -172,7 +216,7 @@ fn world_pane(rig: &Rig) -> PaneKey {
 }
 
 fn key(world: Option<&str>, name: &str) -> PaneKey {
-    PaneKey::new(Owner::of(world), block(name))
+    PaneKey::new(Owner::of(world.map(id)), block(name))
 }
 
 const NO_MAIN: &[&str] = &["output as side", "editor below side"];
@@ -190,7 +234,7 @@ fn layout_reply(lines: &[&str], outputs: &[(&str, &[&str], &[&str])]) -> GetClie
 #[test]
 fn a_layout_with_main() {
     let rig = Rig::new();
-    assert_eq!(world_pane(&rig), PaneKey::main(Some(ARIA)));
+    assert_eq!(world_pane(&rig), PaneKey::main(Some(id(ARIA))));
 }
 
 #[test]
@@ -275,7 +319,7 @@ fn the_main_output_beats_the_order_of_the_lines() {
         ],
         &[],
     );
-    assert_eq!(world_pane(&rig), PaneKey::main(Some(ARIA)));
+    assert_eq!(world_pane(&rig), PaneKey::main(Some(id(ARIA))));
 }
 
 #[test]

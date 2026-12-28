@@ -5,9 +5,11 @@ mod support;
 use mu_client::ClientEvent;
 use mu_config::layout::Layout;
 use mu_config::stream::Patterns;
-use mu_model::{Command, EditId, EditKind, Effect, Input, LayoutError, Level};
+use mu_model::{Command, EditId, EditKind, Effect, Input, LayoutError, Level, Owner};
 use mu_proto::GetClientConfigResponse;
-use support::{ARIA, BRYN, Rig, block, reply, with_side, world_layout};
+use support::{
+    ARIA, BRYN, Rig, block, id, listed, listed_as, other_id, reply, with_side, world_layout,
+};
 
 /// A core where an edit showed a layout with `side`, with the layout from before it.
 fn editing() -> (Rig, EditId, Layout) {
@@ -84,6 +86,49 @@ fn a_move_of_the_focus_ends_an_edit() {
     assert_dropped(&rig, &other, BRYN, "the current world changed");
     rig.focus(ARIA);
     assert_eq!(rig.layout(), before);
+}
+
+#[test]
+fn a_rename_that_gives_another_layout_ends_an_edit() {
+    let layouts = vec![world_layout(ARIA, "tall", &["output", "editor above main"])];
+    let (rig, _, before) = editing_in(Rig::with_config(GetClientConfigResponse {
+        world_layouts: layouts,
+        ..reply("1")
+    }));
+    let worlds = vec![listed_as("alpha/cara", id(ARIA)), listed(BRYN)];
+    rig.port.feed(Input::Listed(Ok(worlds)));
+    let other = rig.layout();
+    assert_ne!(other, before);
+    // The rig finds the pane of a world by the id that it gives the name `alpha/aria`.
+    assert_dropped(&rig, &other, ARIA, "the current world has another name");
+}
+
+#[test]
+fn a_swap_of_a_world_that_moves_names_its_new_id() {
+    let rig = Rig::new();
+    let edit = rig.core.begin_edit(EditKind::Arrange).expect("an edit");
+    let game = rig
+        .layout()
+        .apply(mu_config::layout::Change::Rename(
+            block("main"),
+            block("game"),
+        ))
+        .expect("a rename")
+        .layout;
+    rig.core
+        .show_edit(edit, game, vec![(block("main"), block("game"))]);
+    rig.reset(0);
+    let worlds = vec![listed_as(ARIA, other_id(ARIA)), listed(BRYN)];
+    rig.port.feed(Input::Listed(Ok(worlds)));
+    let owners: Vec<_> = rig
+        .snapshot()
+        .layout
+        .swaps
+        .into_iter()
+        .flat_map(|swap| [swap.from.owner, swap.to.owner])
+        .collect();
+    let of = |world| owners.contains(&Owner::World(world));
+    assert_eq!((of(id(ARIA)), of(other_id(ARIA))), (false, true));
 }
 
 #[test]

@@ -56,7 +56,7 @@ fn table_change(field: &str, value: &str) -> Result<TableChange, String> {
 impl State {
     /// The renames that a save of the layout on the screen carries: those that no write holds yet.
     fn renames_to_save(&self) -> SaveFrom {
-        let started_from = self.layouts.name_of(self.focused()).to_owned();
+        let started_from = self.layouts.name_of(self.focused_name()).to_owned();
         let ahead = self.layouts.ahead(&started_from);
         let held = self.writes.renames_of(&started_from).min(ahead.len());
         let renames = ahead[held..].to_vec();
@@ -67,14 +67,14 @@ impl State {
     /// names it.
     fn save_as(&mut self, name: &LayoutName, layout: Layout) {
         let then = Some(self.choice());
-        let shown = self.layouts.name_of(self.focused()) == name.as_str();
+        let shown = self.layouts.name_of(self.focused_name()) == name.as_str();
         let name = name.as_str().to_owned();
         let from = self.renames_to_save();
         let renames = from.renames().to_vec();
         self.writes
             .save(name.clone(), layout.clone(), then, shown, from);
         // The world leaves its layout, so the core keeps the version that its panes followed.
-        let left = self.layouts.name_of(self.focused()).to_owned();
+        let left = self.layouts.name_of(self.focused_name()).to_owned();
         for owner in self.owners_of(&left) {
             self.layouts.follow_first(&owner, &left);
         }
@@ -129,7 +129,7 @@ impl State {
 
     /// The entry or the field that gives the layout on the screen.
     pub(crate) fn choice(&self) -> Choice {
-        self.layouts.choice(self.focused())
+        self.layouts.choice(self.focused_name())
     }
 
     /// Starts an edit of the layout on the screen, unless one runs.
@@ -144,7 +144,7 @@ impl State {
         let Some(step) = self.layouts.edit_step(id, renames) else {
             return;
         };
-        let name = self.layouts.name_of(self.focused()).to_owned();
+        let name = self.layouts.name_of(self.focused_name()).to_owned();
         self.screen_renamed(&name, &step, |state| {
             let world = state.session.focused().map(World::name);
             state.layouts.show_edit(world, id, layout);
@@ -173,7 +173,7 @@ impl State {
     /// world that uses it gets the change. A built-in layout gives a new layout, and the choice
     /// in use then names it.
     fn save_shown(&mut self) {
-        let name = self.layouts.name_of(self.focused()).to_owned();
+        let name = self.layouts.name_of(self.focused_name()).to_owned();
         let layout = self.layout().clone();
         match save_target(&self.choice(), &name, Some(&self.device)) {
             Ok(SaveTarget::Same(name)) => {
@@ -207,7 +207,7 @@ impl State {
             Ok(changed) if &changed.layout == self.layout() => {}
             Ok(changed) => {
                 // The notice goes to an output of the new layout, so it shows after the change.
-                let name = self.layouts.name_of(self.focused()).to_owned();
+                let name = self.layouts.name_of(self.focused_name()).to_owned();
                 self.screen_renamed(&name, &renames, |state| {
                     let world = state.session.focused().map(World::name);
                     state.layouts.show(world, changed.layout);
@@ -433,7 +433,7 @@ impl State {
 
     /// `/layout-use-world <name>`, or `/layout-forget` with no name.
     pub(crate) fn world_layout(&mut self, name: Option<&str>) {
-        let Some(world) = self.focused().map(str::to_owned) else {
+        let Some(world) = self.focused_name().map(str::to_owned) else {
             self.notice(
                 Level::Warning,
                 "there is no current world, so the layout of no world changes",

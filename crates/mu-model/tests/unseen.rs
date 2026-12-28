@@ -8,7 +8,7 @@ use mu_proto::{
     Event, EventKind, GetClientConfigResponse, ReadPosition, Source, WatchPresenceResponse,
     WorldState,
 };
-use support::{ARIA, BRYN, JOURNAL, Rig, game_line, reply, sent_event};
+use support::{ARIA, BRYN, JOURNAL, Rig, game_line, id, reply, sent_event};
 
 /// Whether `world` has the unseen mark.
 fn unseen(rig: &Rig, world: &str) -> bool {
@@ -19,7 +19,7 @@ fn unseen(rig: &Rig, world: &str) -> bool {
 /// and says whether `beta/bryn` has the mark after it.
 fn marks(rig: &Rig, act: impl FnOnce(&Rig)) -> bool {
     let snapshot = rig.snapshot();
-    assert_eq!(snapshot.focus.as_deref(), Some(ARIA));
+    assert_eq!(snapshot.focus, Some(id(ARIA)));
     assert!(!unseen(rig, BRYN));
     act(rig);
     unseen(rig, BRYN)
@@ -30,6 +30,7 @@ fn marks(rig: &Rig, act: impl FnOnce(&Rig)) -> bool {
 fn event(kind: EventKind, source: Source, text: &str, streams: &[&str]) -> Event {
     Event {
         world: BRYN.to_owned(),
+        world_id: id(BRYN).to_string(),
         kind: kind.into(),
         source: source.into(),
         text: text.to_owned(),
@@ -196,7 +197,7 @@ fn a_returned_send_marks() {
     let rig = Rig::new();
     let send = rig.sent("look");
     rig.focus(BRYN);
-    assert_eq!(rig.snapshot().focus.as_deref(), Some(BRYN));
+    assert_eq!(rig.snapshot().focus, Some(id(BRYN)));
     assert!(!unseen(&rig, ARIA));
     rig.refuse(&send, "down");
     assert!(unseen(&rig, ARIA));
@@ -348,7 +349,7 @@ fn a_lost_connection_that_no_output_shows_marks() {
 #[test]
 fn a_line_of_the_current_world_does_not_mark() {
     let rig = Rig::new();
-    assert_eq!(rig.snapshot().focus.as_deref(), Some(ARIA));
+    assert_eq!(rig.snapshot().focus, Some(id(ARIA)));
     rig.line(ARIA, "news");
     assert!(!unseen(&rig, ARIA));
 }
@@ -357,7 +358,7 @@ fn a_line_of_the_current_world_does_not_mark() {
 fn a_lost_connection_of_the_current_world_does_not_mark() {
     let rig = Rig::new();
     rig.focus(BRYN);
-    assert_eq!(rig.snapshot().focus.as_deref(), Some(BRYN));
+    assert_eq!(rig.snapshot().focus, Some(id(BRYN)));
     rig.next_event(connected());
     rig.next_event(disconnected());
     assert!(!unseen(&rig, BRYN));
@@ -418,6 +419,7 @@ fn read(rig: &Rig, journal: &str, seq: u64) {
             journal_id: journal.to_owned(),
             positions: vec![ReadPosition {
                 world: BRYN.to_owned(),
+                world_id: id(BRYN).to_string(),
                 stream: "main".to_owned(),
                 seq,
                 ..Default::default()
@@ -437,7 +439,7 @@ fn reported(rig: &Rig) -> Vec<(String, u64)> {
     let presence = rig.port.presence();
     let positions = presence.positions.iter();
     positions
-        .filter(|((world, _), _)| world == BRYN)
+        .filter(|((world, _), _)| *world == id(BRYN))
         .map(|((_, stream), seq)| (stream.clone(), *seq))
         .collect()
 }

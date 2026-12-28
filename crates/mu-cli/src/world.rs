@@ -191,8 +191,9 @@ fn listed_entry(world: &mu_proto::World) -> Result<serde_json::Value, String> {
     })?;
     if world.id.is_empty() {
         return Err(format!(
-            "{}: the server gave no id, because it runs an older version of mu; start the server again",
-            filter(&world.name, &STORE)
+            "{}: the server gave no id, {}",
+            filter(&world.name, &STORE),
+            mu_client::NO_WORLD_ID
         ));
     }
     Ok(serde_json::json!({

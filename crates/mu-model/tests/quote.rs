@@ -7,7 +7,7 @@ use std::time::Duration;
 use mu_model::{Effect, FoundLine, Input, Level, QuoteEnds, QuotePlan};
 use mu_proto::{QuoteValues, World, WorldState};
 use proptest::prelude::*;
-use support::{ARIA, BRYN, Rig, send_of, sends_of};
+use support::{ARIA, BRYN, Rig, id, listed, send_of, sends_of};
 
 /// The quote values `prefix`, `escape`, `max_bytes` and `wait_ms`, as the server gives them.
 fn values(prefix: &str, escape: &[(&str, &str)], max_bytes: u32, wait_ms: u32) -> QuoteValues {
@@ -33,9 +33,8 @@ fn limit(max_bytes: u32) -> QuoteValues {
 fn aria(line_break: Option<&str>, quote: Option<QuoteValues>) -> Rig {
     let rig = Rig::new();
     let connected = |name: &str| World {
-        name: name.to_owned(),
         state: WorldState::WORLD_STATE_CONNECTED.into(),
-        ..Default::default()
+        ..listed(name)
     };
     let aria = World {
         line_break: line_break.map(str::to_owned),
@@ -52,7 +51,8 @@ fn aria(line_break: Option<&str>, quote: Option<QuoteValues>) -> Rig {
 fn game(world: &str, seq: u64, text: &str) -> FoundLine {
     FoundLine {
         seq,
-        world: world.to_owned(),
+        world: id(world),
+        world_name: world.to_owned(),
         time_ms: 0,
         sent: false,
         text: text.to_owned(),
@@ -85,7 +85,7 @@ fn quoted_with(
     ends: &QuoteEnds,
 ) -> Option<Vec<String>> {
     let core = &rig.core;
-    if !core.quote(world.to_owned(), lines, prefix.to_owned(), ends.clone()) {
+    if !core.quote(id(world), lines, prefix.to_owned(), ends.clone()) {
         return None;
     }
     let mut texts = Vec::new();
@@ -96,7 +96,7 @@ fn quoted_with(
             rig.accept(&send);
         } else if let Some(Effect::PacedWait { world, run, .. }) = effects.first() {
             rig.port.feed(Input::PacedWait {
-                world: world.clone(),
+                world: *world,
                 run: *run,
             });
         } else {
@@ -310,9 +310,9 @@ fn the_count_of_the_lines() {
     let of = |world: &str, count: u64| (1..=count).map(|seq| game(world, seq, "x")).collect();
     let took = [
         rig.core
-            .quote(ARIA.to_owned(), of(ARIA, 1000), String::new(), none()),
+            .quote(id(ARIA), of(ARIA, 1000), String::new(), none()),
         rig.core
-            .quote(BRYN.to_owned(), of(BRYN, 1001), String::new(), none()),
+            .quote(id(BRYN), of(BRYN, 1001), String::new(), none()),
     ];
     let warning = warning(&rig);
     assert!(warning.contains("at most 1000 lines"), "{warning}");
@@ -324,7 +324,7 @@ fn the_prefix() {
     let rig = aria(None, None);
     let took = |world: &str, prefix: String| {
         let lines = vec![game(world, 1, "one")];
-        rig.core.quote(world.to_owned(), lines, prefix, none())
+        rig.core.quote(id(world), lines, prefix, none())
     };
     assert_eq!(
         [
@@ -430,7 +430,7 @@ fn a_thousand_lines_with_a_header_and_a_footer() {
     let rig = aria(None, None);
     let lines = (1..=1000).map(|seq| game(ARIA, seq, "x")).collect();
     let ends = ends("replay starts", "replay ends");
-    assert!(rig.core.quote(ARIA.to_owned(), lines, String::new(), ends));
+    assert!(rig.core.quote(id(ARIA), lines, String::new(), ends));
 }
 
 #[test]
@@ -448,7 +448,7 @@ fn only_empty_lines_between_a_header_and_a_footer() {
 /// The plan of the quote of the lines `texts` of `alpha/aria` with `prefix`.
 fn plan(rig: &Rig, texts: &[&str], prefix: &str) -> QuotePlan {
     rig.core
-        .quote_plan(ARIA.to_owned(), lines(texts), prefix.to_owned(), none())
+        .quote_plan(id(ARIA), lines(texts), prefix.to_owned(), none())
 }
 
 fn plan_of(lines: u32, texts: u32, wait_ms: u32, prefix: &str) -> QuotePlan {
@@ -474,9 +474,7 @@ fn the_plan_of_a_quote_with_a_header_and_a_footer() {
     let rig = aria(Some("%r"), Some(with_ends(limit(20), ends.clone())));
     let lines = lines(&["aaaa", "bbbb", "cccc"]);
     let prefix = "@emit ".to_owned();
-    let plan = rig
-        .core
-        .quote_plan(ARIA.to_owned(), lines, prefix, ends.clone());
+    let plan = rig.core.quote_plan(id(ARIA), lines, prefix, ends.clone());
     assert_eq!((plan.lines, plan.texts, plan.ends), (5, 4, ends));
 }
 
@@ -512,7 +510,7 @@ fn a_world_with_the_wait_0() {
 fn the_texts_go_with_the_wait_of_the_world() {
     let rig = aria(None, Some(values("", &[], 0, 500)));
     let took = rig.core.quote(
-        ARIA.to_owned(),
+        id(ARIA),
         lines(&["one", "two"]),
         "@emit ".to_owned(),
         none(),
@@ -524,7 +522,7 @@ fn the_texts_go_with_the_wait_of_the_world() {
         panic!("not one wait: {after_answer:?}");
     };
     rig.port.feed(Input::PacedWait {
-        world: world.clone(),
+        world: *world,
         run: *run,
     });
     let pair = |text: &str| (ARIA.to_owned(), text.to_owned());
@@ -543,7 +541,7 @@ fn the_texts_go_with_the_wait_of_the_world() {
 fn a_world_with_a_running_send() {
     let rig = aria(None, None);
     let texts = vec!["one".to_owned(), "two".to_owned()];
-    assert!(rig.core.send_paced(ARIA.to_owned(), texts, 0));
+    assert!(rig.core.send_paced(id(ARIA), texts, 0));
     rig.take();
     assert_eq!(quote(&rig, &["one"], ""), None);
 }
@@ -667,7 +665,7 @@ impl Case {
         let prefix = self.prefix.to_owned();
         let plan = rig
             .core
-            .quote_plan(ARIA.to_owned(), self.given(), prefix, ends.clone());
+            .quote_plan(id(ARIA), self.given(), prefix, ends.clone());
         let texts = quoted_with(&rig, ARIA, self.given(), self.prefix, ends);
         (plan, texts.unwrap_or_default())
     }

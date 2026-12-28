@@ -13,7 +13,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use mu_client::{SendAnswer, Sends};
 use mu_core::{EventKind, FileJournal, Journal as _, NewEvent, Source, WorldName};
-use native_log::{Change, Listener, LogCore, Options, PANE, corpus};
+use native_log::{Change, Listener, LogCore, Options, PANE, corpus, named_world};
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -72,6 +72,9 @@ fn feed(socket: &str, world: &str, rate: u32, seconds: u32) {
     runtime.block_on(async {
         let client = mu_client::PortalClient::unix(socket);
         connect(&client, world).await;
+        let world = named_world(&client, world)
+            .await
+            .unwrap_or_else(|error| panic!("{error}"));
         let failed = Arc::new(AtomicU64::new(0));
         let mut tasks = tokio::task::JoinSet::new();
         // A tick of 10 ms, with the lines of each tick spread by a running sum.
@@ -86,7 +89,7 @@ fn feed(socket: &str, world: &str, rate: u32, seconds: u32) {
             while sent < due {
                 let text = format!("@line {} lat:{}", corpus::chatter(sent as usize), now_ms());
                 let client = client.clone();
-                let world = world.to_owned();
+                let world = world.clone();
                 let failed = Arc::clone(&failed);
                 tasks.spawn(async move {
                     if let Some(send) = Sends::new().add(&world, [text])
@@ -101,7 +104,7 @@ fn feed(socket: &str, world: &str, rate: u32, seconds: u32) {
         }
         while tasks.join_next().await.is_some() {}
         let elapsed = started.elapsed().as_secs_f64();
-        if let Some(send) = Sends::new().add(world, ["@line NLOG-END".to_owned()]) {
+        if let Some(send) = Sends::new().add(&world, ["@line NLOG-END".to_owned()]) {
             let _ = client.send(&send).await;
         }
         eprintln!(
@@ -118,7 +121,8 @@ async fn connect(client: &mu_client::PortalClient, world: &str) {
     for _ in 0..200 {
         let worlds = client.list_worlds().await.expect("the server answers");
         if worlds.iter().any(|w| {
-            w.name == world && w.state.as_known() == Some(mu_proto::WorldState::WORLD_STATE_CONNECTED)
+            w.name == world
+                && w.state.as_known() == Some(mu_proto::WorldState::WORLD_STATE_CONNECTED)
         }) {
             return;
         }

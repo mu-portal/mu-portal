@@ -3,6 +3,7 @@
 
 use mu_config::layout::{BlockKind, BlockName, Group};
 
+use crate::WorldId;
 use crate::edge::{Command, Level, PaneKey, Seen, SendMode, StatePart, TabId};
 use crate::key::key_of;
 use crate::layouts::collect_stacks;
@@ -108,7 +109,7 @@ impl State {
     /// The text of a warning for an empty text, for no pane of persons or for two of them, for the
     /// tab `all` or a tab with no person in front, for no world, for a world that is not in the
     /// list, and for a world with no page form or with one that breaks a rule.
-    pub(crate) fn reply_check(&self, text: &str) -> Result<(String, String), String> {
+    pub(crate) fn reply_check(&self, text: &str) -> Result<(WorldId, String), String> {
         if text.trim().is_empty() {
             return Err(reply_without_text());
         }
@@ -135,21 +136,20 @@ impl State {
         }
         let world = world
             .or_else(|| self.focused())
-            .ok_or_else(|| crate::texts::no_world("/tab-send sent nothing"))?
-            .to_owned();
+            .ok_or_else(|| crate::texts::no_world("/tab-send sent nothing"))?;
         // The tab of a world stays after the world leaves the list.
         let index = self
             .session
-            .find_shown(&world)
-            .ok_or_else(|| tab_world_gone(&world))?;
-        let form = self
-            .session
-            .at(index)
+            .find_shown(world)
+            .ok_or_else(|| tab_world_gone(self.session.name_of(world).unwrap_or_default()))?;
+        let of_world = self.session.at(index);
+        let name = of_world.name();
+        let form = of_world
             .reply()
-            .map_err(|reason| bad_page_form(&world, reason))?;
+            .map_err(|reason| bad_page_form(name, reason))?;
         let line = form
             .write(persons, text)
-            .ok_or_else(|| no_page_form(&world))?;
+            .ok_or_else(|| no_page_form(name))?;
         Ok((world, line))
     }
 
@@ -158,7 +158,7 @@ impl State {
     pub(crate) fn tab_send(&mut self, text: &str) {
         let sent = self
             .reply_check(text)
-            .and_then(|(world, line)| self.send_text(Some(&world), &line, SendMode::Whole));
+            .and_then(|(world, line)| self.send_text(Some(world), &line, SendMode::Whole));
         if let Err(reason) = sent {
             self.hint(Level::Warning, &reason);
         }

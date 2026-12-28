@@ -42,9 +42,12 @@ pub use edge::{
     PictureAnswer, PictureFailure, PictureResult, QuoteEnds, QuotePlan, Reconnect, Returned,
     ReturnedFor, SearchInfo, SearchKinds, Seen, SendMode, Sender, Sent, ShownTab, Snapshot,
     StatePart, StyleRun, StyledText, TabFront, TabId, TabInfo, TabKey, TabPart, TextStyle, Toward,
-    WorldInfo, WorldStatus,
+    WorldInfo, WorldMove, WorldStatus,
 };
-pub use input::{ControlError, Effect, FillKind, Input, LayoutError, NextLayout, SearchFrom};
+pub use input::{
+    CallError, ControlError, Effect, FillKind, Input, LayoutError, NextLayout, SearchFrom,
+};
+pub use mu_client::{NamedWorld, WorldId};
 pub use plan::{layout_file, output_group, plan_message};
 pub use state::lines::CAPACITY;
 pub use state::notices::NO_OUTPUT_MAX;

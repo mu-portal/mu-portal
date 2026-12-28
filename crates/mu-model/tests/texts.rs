@@ -3,7 +3,7 @@
 mod support;
 
 use mu_model::{Level, ReturnedFor, Sent};
-use support::{ARIA, BRYN, Rig, block};
+use support::{ARIA, BRYN, Rig, block, id};
 
 fn pair(world: &str, text: &str) -> (String, String) {
     (world.to_owned(), text.to_owned())
@@ -20,11 +20,11 @@ fn with_a_refusal() -> Rig {
 /// The worlds with a returned text.
 fn returned(rig: &Rig) -> Vec<String> {
     let returned = rig.snapshot().returned.into_iter();
-    returned.map(|each| each.world).collect()
+    returned.map(|each| each.name).collect()
 }
 
 fn history(rig: &Rig, world: &str) -> Vec<String> {
-    rig.core.history(world.to_owned())
+    rig.core.history(id(world))
 }
 
 #[test]
@@ -62,7 +62,8 @@ fn a_returned_text_of_a_world_that_left_the_list() {
         (
             false,
             vec![ReturnedFor {
-                world: ARIA.to_owned(),
+                world: id(ARIA),
+                name: ARIA.to_owned(),
                 editors: vec![block("notes")],
             }]
         )
@@ -129,8 +130,8 @@ fn a_walk_gives_the_draft_back() {
     rig.send("two");
     assert_eq!(
         (
-            rig.core.older(ARIA.to_owned(), "draft".to_owned()),
-            rig.core.newer(ARIA.to_owned())
+            rig.core.older(id(ARIA), "draft".to_owned()),
+            rig.core.newer(id(ARIA))
         ),
         (Some("two".to_owned()), Some("draft".to_owned()))
     );
@@ -141,9 +142,9 @@ fn a_walk_is_in_the_named_world() {
     let rig = Rig::new();
     rig.send("/world-switch beta/bryn");
     rig.send("b1");
-    let older = rig.core.older(ARIA.to_owned(), "draft".to_owned());
+    let older = rig.core.older(id(ARIA), "draft".to_owned());
     assert_eq!(
-        (older.as_deref(), rig.core.newer(BRYN.to_owned())),
+        (older.as_deref(), rig.core.newer(id(BRYN))),
         (Some("/world-switch beta/bryn"), None)
     );
 }
@@ -154,14 +155,14 @@ fn a_returned_text_ends_a_walk() {
     assert_eq!(rig.send("two"), Sent::Taken);
     let older = rig
         .core
-        .older(ARIA.to_owned(), "draft".to_owned())
+        .older(id(ARIA), "draft".to_owned())
         .expect("an older text");
     // During the walk, the editor holds the entry, and the draft is the text of the user.
     assert_eq!(rig.take_returned(&[(ARIA, &older)]), [pair(ARIA, "one")]);
     assert_eq!(
         (
             history(&rig, ARIA).last().cloned(),
-            rig.core.newer(ARIA.to_owned())
+            rig.core.newer(id(ARIA))
         ),
         (Some("draft".to_owned()), None)
     );
@@ -169,8 +170,5 @@ fn a_returned_text_ends_a_walk() {
 
 #[test]
 fn an_empty_history_gives_no_text() {
-    assert_eq!(
-        Rig::new().core.older(ARIA.to_owned(), "draft".to_owned()),
-        None
-    );
+    assert_eq!(Rig::new().core.older(id(ARIA), "draft".to_owned()), None);
 }

@@ -34,7 +34,7 @@ pub trait SendText {
 impl SendText for PortalClient {
     async fn send_text(&self, world: &str, text: &str) -> Result<Option<u64>, ClientError> {
         let send = Sends::new()
-            .add(world, [text.to_owned()])
+            .add(&process::named(world), [text.to_owned()])
             .expect("a new queue releases its first send");
         match self.send(&send).await {
             SendAnswer::Taken(seq) => Ok(seq),
@@ -53,10 +53,11 @@ impl Listener for Heard {
 }
 
 /// A core with the world `alpha/aria` whose driver uses `client`, and the changes that its
-/// listener gets.
+/// listener gets. The world starts with the id of [`process::named`], until the server gives its
+/// id.
 pub fn driven(client: PortalClient) -> (Core, mpsc::UnboundedReceiver<Change>) {
     let (core, port) = mu_model::core(Setup {
-        worlds: Some(vec!["alpha/aria".to_owned()]),
+        worlds: Some(vec![process::named("alpha/aria")]),
         ..Setup::new(Kind::Tui, "laptop".to_owned())
     });
     let (sender, receiver) = mpsc::unbounded_channel();

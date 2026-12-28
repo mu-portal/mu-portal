@@ -33,7 +33,9 @@ use tracing_subscriber::layer::SubscriberExt as _;
 
 use mu_client::SaveFrom;
 use support::driven;
-use support::process::{BOUND, Relay, ServerBuilder, ServerProcess, private_tempdir, wait_until};
+use support::process::{
+    BOUND, Relay, ServerBuilder, ServerProcess, named, private_tempdir, wait_until,
+};
 
 mod support;
 
@@ -107,7 +109,9 @@ async fn a_send_through_a_stalled_relay_is_refused() {
     let server = server().await;
     let relay = stalled_relay(&server);
     let client = PortalClient::unix(relay.socket()).with_limit(SHORT_LIMIT);
-    let send = Sends::new().add("alpha/aria", ["one".to_owned()]).unwrap();
+    let send = Sends::new()
+        .add(&named("alpha/aria"), ["one".to_owned()])
+        .unwrap();
     assert_eq!(
         client.send(&send).await,
         SendAnswer::Refused(ClientError::NoAnswer { limit: SHORT_LIMIT })
@@ -265,7 +269,9 @@ fn a_send_makes_a_client_span() {
     let (memory, answer) = Memory::run(async {
         let server = server().await;
         server.up("alpha/aria").await;
-        let send = Sends::new().add("alpha/aria", ["one".to_owned()]).unwrap();
+        let send = Sends::new()
+            .add(&named("alpha/aria"), ["one".to_owned()])
+            .unwrap();
         server.client().send(&send).await
     });
     assert!(matches!(answer, SendAnswer::Taken(_)), "{answer:?}");
@@ -341,7 +347,7 @@ fn a_span_holds_no_text() {
     let (memory, answer) = Memory::run(async {
         let server = server().await;
         let send = Sends::new()
-            .add("zeta/zed", ["secret words".to_owned()])
+            .add(&named("zeta/zed"), ["secret words".to_owned()])
             .unwrap();
         server.client().send(&send).await
     });

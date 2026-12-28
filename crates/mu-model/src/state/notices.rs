@@ -7,7 +7,9 @@ use crate::state::renames::swapped;
 use mu_config::layout::BlockName;
 use std::collections::{HashMap, HashSet, VecDeque};
 
+use crate::WorldId;
 use crate::edge::{AlertId, Level, Owner, PaneKey};
+use crate::key::moved_key;
 
 /// How long an info notice shows in the statusline, in milliseconds.
 const STATUS_NOTICE_MS: i64 = 5_000;
@@ -50,7 +52,7 @@ impl Shown {
     }
 
     /// Whether the notice shows at `now` with the world `focused` as the current world.
-    fn shows(&self, focused: Option<&str>, now: i64) -> bool {
+    fn shows(&self, focused: Option<WorldId>, now: i64) -> bool {
         self.lasts_at(now) && (self.owner == Owner::Client || self.owner.world() == focused)
     }
 }
@@ -119,7 +121,7 @@ pub(crate) struct Notices {
     last_alert: AlertId,
     /// The newest pairs of a stream and a world that got the hint of a stream with no output,
     /// at most [`NO_OUTPUT_MAX`], oldest first.
-    no_output: VecDeque<(String, String)>,
+    no_output: VecDeque<(String, WorldId)>,
 }
 
 impl Default for Notices {
@@ -212,17 +214,46 @@ impl Notices {
     }
 
     /// Makes each kept notice of no world a notice of `world`.
-    pub(crate) fn give_to(&mut self, world: &str) {
+    pub(crate) fn give_to(&mut self, world: WorldId) {
         for kept in &mut self.kept {
             if kept.owner == Owner::Client {
-                kept.owner = Owner::World(world.to_owned());
+                kept.owner = Owner::World(world);
+            }
+        }
+    }
+
+    /// Gives the world `to` each notice of the world `from`, with the memory of its streams with
+    /// no output.
+    pub(crate) fn move_world(&mut self, from: WorldId, to: WorldId) {
+        let (old, new) = (Owner::World(from), Owner::World(to));
+        for kept in &mut self.kept {
+            if kept.owner == old {
+                kept.owner = new.clone();
+            }
+            let moved: Vec<PaneKey> = kept
+                .panes
+                .extract_if(|key| moved_key(key, from, to).is_some())
+                .collect();
+            let moved = moved.iter().filter_map(|key| moved_key(key, from, to));
+            kept.panes.extend(moved);
+        }
+        if let Some(status) = self.status.as_mut().filter(|shown| shown.owner == old) {
+            status.owner = new.clone();
+        }
+        if let Some(mut alert) = self.alerts.remove(&old) {
+            alert.shown.owner = new.clone();
+            self.alerts.insert(new, alert);
+        }
+        for (_, world) in &mut self.no_output {
+            if *world == from {
+                *world = to;
             }
         }
     }
 
     /// The info notice that the statusline shows at `now` with the world `focused` as the current
     /// world.
-    pub(crate) fn status(&self, focused: Option<&str>, now: i64) -> Option<&Shown> {
+    pub(crate) fn status(&self, focused: Option<WorldId>, now: i64) -> Option<&Shown> {
         self.status
             .as_ref()
             .filter(|shown| shown.shows(focused, now))
@@ -231,7 +262,7 @@ impl Notices {
     /// The warning or the error that the alert bar shows at `now`: the newer of the notice of
     /// the world `focused` and the notice of no world, of the ones whose time did not end. Of two
     /// notices of the same time, the notice of the world shows.
-    pub(crate) fn alert(&self, focused: Option<&str>, now: i64) -> Option<&Alert> {
+    pub(crate) fn alert(&self, focused: Option<WorldId>, now: i64) -> Option<&Alert> {
         [Owner::of(focused), Owner::Client]
             .iter()
             .filter_map(|owner| self.alerts.get(owner))
@@ -260,8 +291,8 @@ impl Notices {
     /// Whether the stream `stream` of `world` gets the hint of a stream with no output: true the
     /// first time, and again after [`NO_OUTPUT_MAX`] newer pairs pushed the pair out. A game
     /// can make a new stream name for each line, so the memory of the pairs has a limit.
-    pub(crate) fn first_no_output(&mut self, stream: &str, world: &str) -> bool {
-        let pair = (stream.to_owned(), world.to_owned());
+    pub(crate) fn first_no_output(&mut self, stream: &str, world: WorldId) -> bool {
+        let pair = (stream.to_owned(), world);
         if self.no_output.contains(&pair) {
             return false;
         }

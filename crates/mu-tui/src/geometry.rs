@@ -5,7 +5,7 @@
 use mu_config::WorldName;
 use mu_config::layout::{Area, Block, BlockKind, BlockName, Border, Dir, Placed, Solved, solve};
 use mu_config::theme::Part;
-use mu_model::{TabId, WorldInfo, clean};
+use mu_model::{TabId, WorldId, WorldInfo, clean};
 use ratatui::buffer::CellWidth;
 use ratatui::layout::Rect;
 use ratatui::style::Style;
@@ -232,17 +232,17 @@ pub(crate) fn tab_cells(model: &Model, pane: &Placed) -> Vec<TabCell> {
         .collect()
 }
 
-/// A world tab: the name of its world, its text and its columns on the screen. The text holds the
+/// A world tab: its world, its text and its columns on the screen. The text holds the
 /// label, the mark of unseen lines and the counts of the sends.
-pub(crate) struct WorldTabCell<'a> {
-    pub(crate) world: &'a str,
+pub(crate) struct WorldTabCell {
+    pub(crate) world: WorldId,
     pub(crate) spans: Vec<Span<'static>>,
     pub(crate) columns: std::ops::Range<u16>,
 }
 
 /// Each world tab of `pane`, from its first column with [`TITLE_GAP`] between two of them. While
 /// the client lists the worlds, there is none.
-pub(crate) fn world_tab_cells<'a>(model: &'a Model, pane: &Placed) -> Vec<WorldTabCell<'a>> {
+pub(crate) fn world_tab_cells(model: &Model, pane: &Placed) -> Vec<WorldTabCell> {
     if model.seen.listing {
         return Vec::new();
     }
@@ -263,7 +263,7 @@ pub(crate) fn world_tab_cells<'a>(model: &'a Model, pane: &Placed) -> Vec<WorldT
                 .map(|grapheme| grapheme.symbol.cell_width())
                 .fold(start, u16::saturating_add);
             let cell = WorldTabCell {
-                world: &world.name,
+                world: world.id,
                 spans,
                 columns: start..end,
             };
@@ -290,7 +290,7 @@ fn tab_spans(model: &Model, place: usize, world: &WorldInfo) -> Vec<Span<'static
         0 => String::new(),
         count => format!(" ({count} waiting)"),
     };
-    let (text, part) = if model.seen.focus.as_ref() == Some(&world.name) {
+    let (text, part) = if model.seen.focus == Some(world.id) {
         (format!("[{label}]"), Part::TabFocus)
     } else {
         (label, Part::Tab)

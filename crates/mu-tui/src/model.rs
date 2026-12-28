@@ -18,7 +18,7 @@ use mu_config::layout::{BlockKind, BlockName, Layout};
 use mu_config::theme::{Part, Theme};
 use mu_model::{
     Change, Changed, Command, Configuration, Core, EditId, EditKind, Held, NoticeInfo, Snapshot,
-    StatePart, TabInfo,
+    StatePart, TabInfo, WorldId,
 };
 pub use mu_model::{Level, Owner, PaneId, PaneKey};
 
@@ -126,6 +126,8 @@ pub struct Model {
     edit: Option<EditId>,
     /// The number of the last swap of panes that the client followed.
     swapped: u64,
+    /// The number of the last move of a world to another id that the client followed.
+    moved: u64,
     /// The time zone of the times that the client shows.
     pub(crate) zone: TimeZone,
 }
@@ -159,6 +161,7 @@ impl Model {
             edits: Edits::default(),
             edit: None,
             swapped: 0,
+            moved: 0,
             zone: TimeZone::UTC,
         };
         // Before the first configuration, the client has its built-in theme and default keys.
@@ -205,13 +208,13 @@ impl Model {
 
     /// Reads the history of the current world again into an open history search.
     fn follow_history(&mut self) {
-        if let Some(focus) = &self.seen.focus
+        if let Some(focus) = self.seen.focus
             && let Some(search) = self
                 .modal
                 .as_mut()
                 .and_then(crate::modal::Modal::search_mut)
         {
-            search.set_history(&self.core.history(focus.clone()));
+            search.set_history(&self.core.history(focus));
         }
     }
 
@@ -229,15 +232,16 @@ impl Model {
         let shown: std::collections::HashSet<PaneId> =
             self.seen.panes.iter().map(|info| info.id).collect();
         self.panes.retain(|id| shown.contains(&id));
-        self.follow_swaps(last.focus.as_deref());
+        let before = self.follow_moves(last.focus);
+        self.follow_swaps(before);
         let loads = last.loads != self.seen.loads;
         if loads {
             self.leave_edits();
             self.keys.disarm();
         }
         self.follow_edit(&last);
-        if last.focus != self.seen.focus {
-            self.follow_focus(last.focus.is_none());
+        if before != self.seen.focus {
+            self.follow_focus(before.is_none());
         }
         let (then, now) = (&last.configuration, &self.seen.configuration);
         if then.revision != now.revision
@@ -254,15 +258,37 @@ impl Model {
         self.take_returned();
     }
 
+    /// Gives the new id of a world what the client holds for its id before, with each move of a
+    /// world that the client did not see yet: its editors with their held sends, the press on its
+    /// tab, and an open search view. A rename of a world needs no move, because the id stays.
+    /// Gives the id that the world `before` has after these moves.
+    fn follow_moves(&mut self, mut before: Option<WorldId>) -> Option<WorldId> {
+        for each in &self.seen.moves {
+            if each.number > self.moved {
+                self.moved = each.number;
+                self.editors.move_world(each.from, each.to);
+                self.edits.move_world(each.from, each.to);
+                if let Some(view) = self.modal.as_mut().and_then(Modal::search_view_mut) {
+                    view.move_world(each.from, each.to);
+                }
+                if before == Some(each.from) {
+                    before = Some(each.to);
+                }
+            }
+        }
+        before
+    }
+
     /// Moves the text of each editor, the input focus and the scroll keys with each rename of a block
     /// that the client did not see yet. The scroll keys follow the world `before`, which was the
     /// current one until this snapshot: a change of the current world takes back an unsaved rename in
-    /// the layout of the world that it leaves.
-    fn follow_swaps(&mut self, before: Option<&str>) {
+    /// the layout of the world that it leaves. [`Self::follow_moves`] runs first, so a rename that
+    /// names the new id of a world finds the editors of that world.
+    fn follow_swaps(&mut self, before: Option<WorldId>) {
         for swap in &self.seen.layout.swaps {
             if swap.number > self.swapped {
                 self.swapped = swap.number;
-                let focused = swap.from.owner == Owner::of(self.seen.focus.as_deref());
+                let focused = swap.from.owner == Owner::of(self.seen.focus);
                 self.editors.swap(&swap.from, &swap.to, focused);
                 let on_screen = swap.from.owner == Owner::of(before);
                 if on_screen && self.scroll_block.as_ref() == Some(&swap.from.block) {
@@ -342,7 +368,7 @@ impl Model {
         }) {
             self.modal = None;
         }
-        if first && let Some(world) = &self.seen.focus {
+        if first && let Some(world) = self.seen.focus {
             self.editors.give_to(world, &self.caps);
         }
     }
@@ -355,7 +381,8 @@ impl Model {
         self.keys.disarm();
         if std::mem::take(&mut self.dropped) {
             let editor = self
-                .focused()
+                .seen
+                .focus
                 .map(|world| PaneKey::new(Owner::of(Some(world)), self.input_block()));
             self.editors.hold(editor);
             self.say(
@@ -373,16 +400,16 @@ impl Model {
             return;
         }
         // The world can be one that left the list, so its editor comes from the returned text.
-        let editors: BTreeMap<String, BlockName> = self
+        let editors: BTreeMap<WorldId, BlockName> = self
             .seen
             .returned
             .iter()
-            .map(|each| (each.world.clone(), self.editors.input_in(&each.editors)))
+            .map(|each| (each.world, self.editors.input_in(&each.editors)))
             .collect();
         let held: Vec<Held> = editors
             .iter()
-            .map(|(world, block)| Held {
-                world: world.clone(),
+            .map(|(&world, block)| Held {
+                world,
                 text: self.text_of(Some(world), block).unwrap_or_default(),
             })
             .collect();
@@ -392,15 +419,14 @@ impl Model {
         }
         for back in &returned {
             if let Some(block) = editors.get(&back.world) {
-                self.editor_of(Some(&back.world), block)
+                self.editor_of(Some(back.world), block)
                     .set_text_at_start(&back.text);
             }
         }
         if self
             .seen
             .focus
-            .as_ref()
-            .is_some_and(|focus| returned.iter().any(|back| back.world == *focus))
+            .is_some_and(|focus| returned.iter().any(|back| back.world == focus))
         {
             self.follow_history();
         }
@@ -547,7 +573,7 @@ impl Model {
     /// The name of the current world.
     #[must_use]
     pub fn focused(&self) -> Option<&str> {
-        self.seen.focus.as_deref()
+        self.seen.focused().map(|world| world.name.as_str())
     }
 
     /// The names of the worlds that are not gone, in their order.
@@ -639,11 +665,15 @@ impl Model {
     #[must_use]
     pub fn editor(&self, block: &BlockName) -> Option<&EditorState> {
         self.editors
-            .get(&PaneKey::new(Owner::of(self.focused()), block.clone()))
+            .get(&PaneKey::new(Owner::of(self.seen.focus), block.clone()))
     }
 
     /// The editor `block` of `world`, made if it does not exist yet.
-    pub(crate) fn editor_of(&mut self, world: Option<&str>, block: &BlockName) -> &mut EditorState {
+    pub(crate) fn editor_of(
+        &mut self,
+        world: Option<WorldId>,
+        block: &BlockName,
+    ) -> &mut EditorState {
         self.editors
             .at(PaneKey::new(Owner::of(world), block.clone()), &self.caps)
     }
@@ -651,23 +681,22 @@ impl Model {
     /// The editor with the input focus: of the current world, or of no world when there is no
     /// current world.
     pub(crate) fn pose(&mut self) -> &mut EditorState {
-        let world = self.focused().map(str::to_owned);
         let block = self.input_block();
-        self.editor_of(world.as_deref(), &block)
+        self.editor_of(self.seen.focus, &block)
     }
 
     /// The text of the editor of `world` that has the input focus in the layout of that world,
     /// or `None` for a world that does not show.
     #[must_use]
     pub fn input_of(&self, world: &str) -> Option<String> {
-        let editors = &self.seen.world(world)?.editors;
-        let text = self.text_of(Some(world), &self.editors.input_in(editors));
+        let world = self.seen.world(world)?;
+        let text = self.text_of(Some(world.id), &self.editors.input_in(&world.editors));
         Some(text.unwrap_or_default())
     }
 
     /// The text of the editor `block` of `world`, or `None` for an editor with no state yet.
     #[must_use]
-    pub fn text_of(&self, world: Option<&str>, block: &BlockName) -> Option<String> {
+    pub fn text_of(&self, world: Option<WorldId>, block: &BlockName) -> Option<String> {
         self.editors
             .get(&PaneKey::new(Owner::of(world), block.clone()))
             .map(EditorState::text)
