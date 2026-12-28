@@ -12,16 +12,17 @@ use futures::future::BoxFuture;
 use hyper_util::rt::TokioIo;
 use mu_proto as proto;
 use proto::__buffa::oneof::get_image_response::Result as GetImageResult;
+use proto::__buffa::oneof::get_secret_store_request::Scope as StoreScope;
 use proto::__buffa::oneof::open_pairing_response::Message as PairingMessage;
+use proto::__buffa::oneof::search_lines_request::Scope as SearchScope;
 use tracing::Instrument as _;
 
-use crate::SendAnswer;
 use crate::config::LayoutVersion;
 use crate::events::Items;
 use crate::limit::{CALL_LIMIT, within};
-use crate::telemetry::{Opened, call_span, ended, no_answer, open_span, opened};
+use crate::telemetry::{Named, Opened, call_span, ended, no_answer, open_span, opened};
 use crate::transport::{ApiStream, ApiTransport, NotAccepted, OpenError, UnixTransport};
-use crate::{ClientError, Code, SaveError};
+use crate::{ClientError, Code, NamedWorld, SaveError, SendAnswer, WorldId};
 
 pub(crate) type Transport = SharedHttp2Connection;
 pub(crate) type Events = ServerStream<
@@ -136,7 +137,7 @@ impl PortalClient {
     async fn call<T>(
         &self,
         spec: Spec,
-        world: Option<&str>,
+        world: Option<Named<'_>>,
         call: impl Future<Output = Result<T, ConnectError>>,
     ) -> Result<T, ClientError> {
         let span = call_span(spec, world);
@@ -161,6 +162,16 @@ impl PortalClient {
     /// A [`ClientError`] if the call fails.
     pub async fn list_worlds(&self) -> Result<Vec<proto::World>, ClientError> {
         Ok(self.list().await?.worlds)
+    }
+
+    /// The world that the server lists with exactly the name `name`, or none. A name with
+    /// another case is another name. A world that the server gives no id for gives none.
+    ///
+    /// # Errors
+    ///
+    /// A [`ClientError`] if the call fails.
+    pub async fn world_named(&self, name: &str) -> Result<Option<NamedWorld>, ClientError> {
+        Ok(named_in(self.list_worlds().await?, name))
     }
 
     /// What the server process is.
@@ -250,14 +261,14 @@ impl PortalClient {
     /// answer in time all give [`SendAnswer::Refused`].
     pub async fn send(&self, send: &crate::Send) -> SendAnswer {
         let request = proto::SendRequest {
-            world: send.world().name().to_owned(),
+            world_id: send.world().id().to_string(),
             text: send.text().to_owned(),
             ..Default::default()
         };
         match self
             .call(
                 proto::PLAY_SERVICE_SEND_SPEC,
-                Some(send.world().name()),
+                Some(Named::World(send.world())),
                 self.services.play.send(request),
             )
             .await
@@ -274,16 +285,16 @@ impl PortalClient {
     ///
     /// A [`ClientError`] if the call fails, such as `not_found` for a world that the server does
     /// not have, or `invalid_argument` for a text that the server refuses.
-    pub async fn record_typed(&self, world: &str, text: &str) -> Result<u64, ClientError> {
+    pub async fn record_typed(&self, world: &NamedWorld, text: &str) -> Result<u64, ClientError> {
         let request = proto::RecordTypedRequest {
-            world: world.to_owned(),
+            world_id: world.id().to_string(),
             text: text.to_owned(),
             ..Default::default()
         };
         let reply = self
             .call(
                 proto::PLAY_SERVICE_RECORD_TYPED_SPEC,
-                Some(world),
+                Some(Named::World(world)),
                 self.services.play.record_typed(request),
             )
             .await?;
@@ -295,14 +306,14 @@ impl PortalClient {
     /// # Errors
     ///
     /// A [`ClientError`] if the call fails.
-    pub async fn connect(&self, world: &str) -> Result<(), ClientError> {
+    pub async fn connect(&self, world: &NamedWorld) -> Result<(), ClientError> {
         let request = proto::ConnectRequest {
-            world: world.to_owned(),
+            world_id: world.id().to_string(),
             ..Default::default()
         };
         self.call(
             proto::PLAY_SERVICE_CONNECT_SPEC,
-            Some(world),
+            Some(Named::World(world)),
             self.services.play.connect(request),
         )
         .await?;
@@ -314,14 +325,14 @@ impl PortalClient {
     /// # Errors
     ///
     /// A [`ClientError`] if the call fails.
-    pub async fn refresh_player_names(&self, world: &str) -> Result<(), ClientError> {
+    pub async fn refresh_player_names(&self, world: &NamedWorld) -> Result<(), ClientError> {
         let request = proto::RefreshPlayerNamesRequest {
-            world: world.to_owned(),
+            world_id: world.id().to_string(),
             ..Default::default()
         };
         self.call(
             proto::PLAY_SERVICE_REFRESH_PLAYER_NAMES_SPEC,
-            Some(world),
+            Some(Named::World(world)),
             self.services.play.refresh_player_names(request),
         )
         .await?;
@@ -362,7 +373,8 @@ impl PortalClient {
         })
     }
 
-    /// The lines of the journal that `request` asks for: one page of a search.
+    /// The lines of the journal that `request` asks for: one page of a search of `world`, or of
+    /// each world with none. The call sets the scope of `request`.
     ///
     /// # Errors
     ///
@@ -370,13 +382,21 @@ impl PortalClient {
     /// not have, or `invalid_argument` for a query above its limit.
     pub async fn search_lines(
         &self,
+        world: Option<&NamedWorld>,
         request: proto::SearchLinesRequest,
     ) -> Result<proto::SearchLinesResponse, ClientError> {
-        let world = (!request.world.is_empty()).then(|| request.world.clone());
+        let scope = match world {
+            Some(world) => SearchScope::WorldId(world.id().to_string()),
+            None => proto::EachWorld::default().into(),
+        };
+        let request = proto::SearchLinesRequest {
+            scope: Some(scope),
+            ..request
+        };
         let reply = self
             .call(
                 proto::VIEW_SERVICE_SEARCH_LINES_SPEC,
-                world.as_deref(),
+                world.map(Named::World),
                 self.services.view.search_lines(request),
             )
             .await?;
@@ -388,14 +408,14 @@ impl PortalClient {
     /// # Errors
     ///
     /// A [`ClientError`] if the call fails.
-    pub async fn disconnect(&self, world: &str) -> Result<(), ClientError> {
+    pub async fn disconnect(&self, world: &NamedWorld) -> Result<(), ClientError> {
         let request = proto::DisconnectRequest {
-            world: world.to_owned(),
+            world_id: world.id().to_string(),
             ..Default::default()
         };
         self.call(
             proto::PLAY_SERVICE_DISCONNECT_SPEC,
-            Some(world),
+            Some(Named::World(world)),
             self.services.play.disconnect(request),
         )
         .await?;
@@ -483,7 +503,7 @@ impl PortalClient {
         Ok(self
             .call(
                 proto::WORLD_SERVICE_ADD_WORLD_SPEC,
-                Some(&world),
+                Some(Named::Name(&world)),
                 self.services.world.add_world(request),
             )
             .await?
@@ -498,16 +518,16 @@ impl PortalClient {
     /// A [`ClientError`] if the call fails, also when the server refuses the removal.
     pub async fn remove_world(
         &self,
-        world: &str,
+        world: &NamedWorld,
     ) -> Result<proto::RemoveWorldResponse, ClientError> {
         let request = proto::RemoveWorldRequest {
-            world: world.to_owned(),
+            world_id: world.id().to_string(),
             ..Default::default()
         };
         Ok(self
             .call(
                 proto::WORLD_SERVICE_REMOVE_WORLD_SPEC,
-                Some(world),
+                Some(Named::World(world)),
                 self.services.world.remove_world(request),
             )
             .await?
@@ -521,18 +541,18 @@ impl PortalClient {
     /// A [`ClientError`] if the call fails, also when the server refuses the rename.
     pub async fn rename_world(
         &self,
-        world: &str,
+        world: &NamedWorld,
         new_world: &str,
     ) -> Result<proto::RenameWorldResponse, ClientError> {
         let request = proto::RenameWorldRequest {
-            world: world.to_owned(),
+            world_id: world.id().to_string(),
             new_world: new_world.to_owned(),
             ..Default::default()
         };
         Ok(self
             .call(
                 proto::WORLD_SERVICE_RENAME_WORLD_SPEC,
-                Some(world),
+                Some(Named::World(world)),
                 self.services.world.rename_world(request),
             )
             .await?
@@ -547,16 +567,20 @@ impl PortalClient {
     /// A [`ClientError`] if the call fails, also for an unknown world or a world with no login.
     pub async fn get_secret_store(
         &self,
-        world: Option<&str>,
+        world: Option<&NamedWorld>,
     ) -> Result<proto::GetSecretStoreResponse, ClientError> {
+        let scope = match world {
+            Some(world) => StoreScope::WorldId(world.id().to_string()),
+            None => proto::GeneralStore::default().into(),
+        };
         let request = proto::GetSecretStoreRequest {
-            world: world.map(str::to_owned),
+            scope: Some(scope),
             ..Default::default()
         };
         Ok(self
             .call(
                 proto::SECRET_SERVICE_GET_SECRET_STORE_SPEC,
-                world,
+                world.map(Named::World),
                 self.services.secret.get_secret_store(request),
             )
             .await?
@@ -570,18 +594,18 @@ impl PortalClient {
     /// A [`ClientError`] if the call fails, also when the server refuses the password.
     pub async fn set_world_password(
         &self,
-        world: &str,
+        world: &NamedWorld,
         password: String,
     ) -> Result<proto::SetWorldPasswordResponse, ClientError> {
         let request = proto::SetWorldPasswordRequest {
-            world: world.to_owned(),
+            world_id: world.id().to_string(),
             password,
             ..Default::default()
         };
         Ok(self
             .call(
                 proto::SECRET_SERVICE_SET_WORLD_PASSWORD_SPEC,
-                Some(world),
+                Some(Named::World(world)),
                 self.services.secret.set_world_password(request),
             )
             .await?
@@ -803,7 +827,7 @@ impl PortalClient {
         request: proto::EditLayoutRequest,
     ) -> Result<proto::EditLayoutResponse, ClientError> {
         let world = request.world.clone();
-        let world = (!world.is_empty()).then_some(world.as_str());
+        let world = (!world.is_empty()).then_some(Named::Name(&world));
         Ok(self
             .call(
                 proto::LAYOUT_SERVICE_EDIT_LAYOUT_SPEC,
@@ -1073,8 +1097,15 @@ impl HashStream {
 
 /// The world that the key of a layout entry names: a key with a `/` is a world name, and another
 /// key is the name of a game.
-fn world_of(key: Option<&str>) -> Option<&str> {
-    key.filter(|key| key.contains('/'))
+fn world_of(key: Option<&str>) -> Option<Named<'_>> {
+    key.filter(|key| key.contains('/')).map(Named::Name)
+}
+
+/// The world of `worlds` with exactly the name `name`, or none. An entry whose id is no
+/// [`WorldId`] gives none.
+fn named_in(worlds: Vec<proto::World>, name: &str) -> Option<NamedWorld> {
+    let world = worlds.into_iter().find(|world| world.name == name)?;
+    Some(NamedWorld::new(WorldId::parse(&world.id)?, world.name))
 }
 
 /// The connector that `connectrpc` calls for each new connection: one open of the transport.
@@ -1169,6 +1200,24 @@ mod tests {
         assert!(matches!(error, ClientError::NotAccepted(_)), "{error:?}");
         assert_eq!(error.to_string(), "run mu pair");
         assert_eq!(error.reason(), "run mu pair");
+    }
+
+    #[test]
+    fn a_world_by_its_exact_name() {
+        let id = "01JG3ZK0A1B2C3D4E5F6G7H8J9";
+        let listed = |name: &str, id: &str| proto::World {
+            name: name.to_owned(),
+            id: id.to_owned(),
+            ..Default::default()
+        };
+        // An older server gives no id for `beta/bryn`.
+        let worlds = || vec![listed("alpha/aria", id), listed("beta/bryn", "")];
+        let names = ["alpha/aria", "alpha/Aria", "beta/bryn", "gamma/gil"];
+        let aria = NamedWorld::new(WorldId::parse(id).expect("an id"), "alpha/aria");
+        assert_eq!(
+            names.map(|name| named_in(worlds(), name)),
+            [Some(aria), None, None, None]
+        );
     }
 
     #[tokio::test]

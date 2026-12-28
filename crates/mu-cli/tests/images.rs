@@ -10,7 +10,7 @@ use mu_model::{PictureFailure, PictureResult};
 use mu_proto::{Event, EventKind};
 use mu_server::images::Picture;
 use mu_server::images::store::Store;
-use support::process::{BOUND, ServerBuilder, Session, wait_until};
+use support::process::{BOUND, ServerBuilder, Session, named, wait_until};
 use support::{ConfigDir, connected, driven, reload};
 use tempfile::TempDir;
 
@@ -167,7 +167,7 @@ async fn a_row_of_the_hidden_list_names_no_picture() {
     world
         .session
         .client
-        .refresh_player_names(ARIA)
+        .refresh_player_names(&named(&world.session.client, ARIA).await)
         .await
         .unwrap();
     let row = world.line(URL).await;

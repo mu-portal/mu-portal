@@ -5,11 +5,12 @@ use std::os::unix::fs::PermissionsExt as _;
 use std::path::Path;
 use std::process::{Output, Stdio};
 
+use connectrpc::ErrorCode;
 use mu_fake_server::{Script, ScriptedGame};
 use mu_proto::{EventKind, WorldState};
 use support::process::{
-    BOUND, PW, PtyClient, PtyVerb, Reaper, ServerBuilder, ServerProcess, Session, private_tempdir,
-    server_url, wait_until,
+    BOUND, PW, PtyClient, PtyVerb, Raw, Reaper, ServerBuilder, ServerProcess, Session, named,
+    private_tempdir, refusal, server_url, wait_until,
 };
 use support::{ConfigDir, game_file, mu_async, mu_command, mu_with, reload, stderr, stdout};
 
@@ -616,7 +617,11 @@ async fn remove_an_unknown_world() {
     let dir = ConfigDir::base();
     let server = serving(dir.path()).start().await;
     let output = world(&server, &["remove", "alpha/nobody"]).await;
-    exits_naming(&output, 1, &["alpha/nobody"]);
+    exits_naming(
+        &output,
+        1,
+        &["alpha/nobody: the server lists no world of this name"],
+    );
 }
 
 #[tokio::test]
@@ -779,19 +784,58 @@ async fn remove_a_world_before_its_reload() {
     let server = serving(dir.path()).start().await;
     let dir = by_hand(dir);
     let output = world(&server, &["remove", "beta/bryn"]).await;
-    ok(&output);
-    assert_eq!(
-        (
-            stdout(&output),
-            exists(dir.path(), "characters/beta/bryn.toml"),
-            names(&server).await
-        ),
-        (
-            "beta/bryn: removed\n".to_owned(),
-            false,
-            vec!["alpha/aria".to_owned()]
-        )
+    exits_naming(
+        &output,
+        1,
+        &["beta/bryn: the server lists no world of this name"],
     );
+    assert!(exists(dir.path(), "characters/beta/bryn.toml"));
+}
+
+// A mu verb finds the id for a typed name
+
+#[tokio::test]
+async fn a_character_file_that_the_server_does_not_list() {
+    let dir = ConfigDir::base();
+    let server = serving(dir.path()).start().await;
+    let dir = dir.file("characters/alpha/bad.toml", "port = 0\n");
+    reload(server.socket()).await;
+    let output = world(&server, &["remove", "alpha/bad"]).await;
+    exits_naming(
+        &output,
+        1,
+        &["alpha/bad: the server lists no world of this name"],
+    );
+    assert!(exists(dir.path(), "characters/alpha/bad.toml"));
+}
+
+#[tokio::test]
+async fn a_password_for_a_name_that_the_server_does_not_list() {
+    let dir = ConfigDir::base();
+    let server = serving(dir.path()).start().await;
+    let url = server_url(server.socket());
+    let args = ["world", "password-set", "alpha/nobody", "--server", &url];
+    // On a terminal, the verb asks for a password with a prompt.
+    let mut verb = PtyVerb::start(&args);
+    let code = verb.exit_code().await;
+    let shown = String::from_utf8_lossy(&verb.output()).into_owned();
+    assert_eq!(code, 1, "{shown}");
+    assert!(
+        shown.contains("alpha/nobody: the server lists no world of this name"),
+        "{shown}"
+    );
+    assert!(!shown.contains("password for"), "{shown}");
+}
+
+#[tokio::test]
+async fn an_id_in_the_place_of_a_name() {
+    let dir = ConfigDir::base();
+    let server = serving(dir.path()).start().await;
+    let id = server.named("alpha/aria").await.id().to_string();
+    let output = world(&server, &["remove", &id]).await;
+    let text = format!("\"{id}\" is not a world name of the form <game>/<character>");
+    exits_naming(&output, 2, &[&text]);
+    assert_eq!(names(&server).await, ["alpha/aria"]);
 }
 
 #[tokio::test]
@@ -954,12 +998,17 @@ async fn remove_a_directory_at_the_character_path() {
 }
 
 #[tokio::test]
-async fn the_api_refuses_a_remove_of_a_bad_name() {
+async fn the_api_refuses_a_bad_id() {
     let dir = ConfigDir::base();
-    let session = Session::start(serving(dir.path())).await;
-    let error = session.client.remove_world("Alpha/Aria").await.unwrap_err();
-    assert_eq!(error.code_name(), "invalid_argument", "{error}");
-    assert!(error.message().starts_with("\"Alpha/Aria\": "), "{error}");
+    let server = serving(dir.path()).start().await;
+    let request = mu_proto::RemoveWorldRequest {
+        world_id: "Alpha/Aria".to_owned(),
+        ..Default::default()
+    };
+    let raw = Raw::on(server.socket());
+    let (code, message) = refusal(raw.world.remove_world(request).await);
+    assert_eq!(code, ErrorCode::InvalidArgument);
+    assert!(message.contains("world_id"), "{message}");
 }
 
 #[tokio::test]
@@ -979,7 +1028,11 @@ async fn an_add_with_the_same_values_after_a_remove_of_a_connected_world() {
     let listening = game.listen().await.unwrap();
     let dir = ConfigDir::tcp_world(listening.addr().port(), "");
     let mut session = Session::start(serving(dir.path())).await;
-    session.client.connect("alpha/aria").await.unwrap();
+    session
+        .client
+        .connect(&named(&session.client, "alpha/aria").await)
+        .await
+        .unwrap();
     session
         .kind("alpha/aria", EventKind::EVENT_KIND_CONNECTED, 0)
         .await;
@@ -998,7 +1051,11 @@ async fn an_add_with_the_same_values_after_a_reload_of_a_connected_world() {
     let listening = game.listen().await.unwrap();
     let dir = ConfigDir::tcp_world(listening.addr().port(), "");
     let mut session = Session::start(serving(dir.path())).await;
-    session.client.connect("alpha/aria").await.unwrap();
+    session
+        .client
+        .connect(&named(&session.client, "alpha/aria").await)
+        .await
+        .unwrap();
     session
         .kind("alpha/aria", EventKind::EVENT_KIND_CONNECTED, 0)
         .await;
@@ -1018,7 +1075,11 @@ async fn a_remove_after_a_hand_recreate_of_a_leaving_world() {
     let listening = game.listen().await.unwrap();
     let dir = ConfigDir::tcp_world(listening.addr().port(), "");
     let mut session = Session::start(serving(dir.path())).await;
-    session.client.connect("alpha/aria").await.unwrap();
+    session
+        .client
+        .connect(&named(&session.client, "alpha/aria").await)
+        .await
+        .unwrap();
     session
         .kind("alpha/aria", EventKind::EVENT_KIND_CONNECTED, 0)
         .await;
@@ -1115,7 +1176,11 @@ async fn reads(session: &mut Session, game: &str, reference: &str, value: &str) 
         reference,
     ];
     ok(&add(&session.server, &name, &flags).await);
-    session.client.connect(&name).await.unwrap();
+    session
+        .client
+        .connect(&named(&session.client, &name).await)
+        .await
+        .unwrap();
     session.line(&name, "welcome").await;
 }
 

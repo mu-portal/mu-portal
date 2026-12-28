@@ -773,10 +773,9 @@ async fn hand_connected_world_comes_back() {
     let mut game = Game::start().await;
     let conf = ConfigDir::tcp_world(game.port, "");
     let server = serve(&conf).await;
-    PortalClient::unix(server.socket())
-        .connect("alpha/aria")
-        .await
-        .unwrap();
+    let client = server.client();
+    let aria = server.named("alpha/aria").await;
+    client.connect(&aria).await.unwrap();
     game.accepts(1).await;
     exits(&verb(server.socket(), "restart", &["--force"]).await, 0);
     game.accepts(2).await;
@@ -788,10 +787,9 @@ async fn disconnected_world_stays_down() {
     let conf = ConfigDir::tcp_world(game.port, "autoconnect = true\n");
     let server = serve(&conf).await;
     game.accepts(1).await;
-    PortalClient::unix(server.socket())
-        .disconnect("alpha/aria")
-        .await
-        .unwrap();
+    let client = server.client();
+    let aria = server.named("alpha/aria").await;
+    client.disconnect(&aria).await.unwrap();
     reaches(
         server.socket(),
         "alpha/aria",
@@ -841,10 +839,9 @@ async fn removed_world_is_ignored() {
 async fn waiting_world_comes_back() {
     let conf = ConfigDir::tcp_world(closed_port().await, "");
     let server = serve(&conf).await;
-    PortalClient::unix(server.socket())
-        .connect("alpha/aria")
-        .await
-        .unwrap();
+    let client = server.client();
+    let aria = server.named("alpha/aria").await;
+    client.connect(&aria).await.unwrap();
     reaches(
         server.socket(),
         "alpha/aria",

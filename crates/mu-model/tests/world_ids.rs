@@ -3,12 +3,13 @@
 
 mod support;
 
-use mu_client::{ClientError, NamedWorld, Refusal, SendAnswer, WorldId};
+use mu_client::fake::Asked;
+use mu_client::{ClientError, Refusal, SendAnswer, WorldId};
 use mu_model::{
     CallError, Command, ControlError, Effect, Held, Input, Level, LineKind, PaneKey, Returned,
     SearchKinds, Sent, WorldMove,
 };
-use mu_proto::{Event, World};
+use mu_proto::{ConnectRequest, Event, World};
 use support::{ARIA, BRYN, Rig, game_line, id, listed, listed_as, named, notice, other_id};
 
 const CARA: &str = "alpha/cara";
@@ -323,12 +324,18 @@ fn another_world_takes_a_name_with_no_reset() {
 
 // A command takes the name of a world
 
-#[test]
-fn the_new_name_after_a_rename() {
+#[tokio::test]
+async fn the_new_name_after_a_rename() {
     let rig = renamed();
     assert_eq!(rig.send("/world-connect alpha/cara"), Sent::Taken);
-    let world = NamedWorld::new(id(ARIA), CARA);
-    assert_eq!(rig.take().0, [Effect::Connect { world }]);
+    let mut server = rig.serve();
+    assert_eq!(
+        server.asked().await,
+        Asked::Connect(ConnectRequest {
+            world_id: id(ARIA).to_string(),
+            ..Default::default()
+        })
+    );
 }
 
 #[test]

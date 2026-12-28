@@ -5,8 +5,9 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use mu_fake_server::{Script, ScriptedGame};
 use mu_proto::{EventKind, Source, WorldState};
 
-use support::process::{PW, ServerBuilder, Session, TWO_WORLDS};
-use support::{BASE_GAME, ConfigDir, mu, stderr, stdout};
+use connectrpc::ErrorCode;
+use support::process::{PW, Raw, ServerBuilder, Session, TWO_WORLDS, named, refusal, unlisted};
+use support::{BASE_GAME, ConfigDir, mu, send_to, stderr, stdout};
 
 mod support;
 
@@ -130,19 +131,257 @@ async fn two_characters_on_one_game() {
 async fn send_to_unknown_world() {
     let mut session = Session::with_worlds(&["alpha/aria"]).await;
     let after = last(&session);
-    let error = session
-        .client
-        .send_text("nowhere/nobody", "hello")
-        .await
-        .unwrap_err();
-    assert_eq!(error.code_name(), "not_found");
+    let nobody = unlisted("nowhere/nobody");
+    let error = send_to(&session.client, &nobody, "hello").await;
+    assert_eq!(error.unwrap_err().code_name(), "not_found");
     no_event_since(&mut session, "alpha/aria", after).await;
+}
+
+// A request names a world that exists by its id
+
+/// A send of `text` to the world with the id `world_id`, as a raw request.
+fn send_of(world_id: &str, text: &str) -> mu_proto::SendRequest {
+    mu_proto::SendRequest {
+        world_id: world_id.to_owned(),
+        text: text.to_owned(),
+        ..Default::default()
+    }
+}
+
+#[tokio::test]
+async fn a_send_by_the_id() {
+    let mut session = Session::with_worlds(&["alpha/aria", "alpha/ash"]).await;
+    let id = id_of(&session.client, "alpha/aria").await;
+    let raw = Raw::on(session.server.socket());
+    raw.play.send(send_of(&id, "one")).await.unwrap();
+    session.line("alpha/aria", "You say, \"one\"").await;
+    // The answer to `two` comes after each event that the send of `one` gave.
+    session.client.send_text("alpha/ash", "two").await.unwrap();
+    session.line("alpha/ash", "You say, \"two\"").await;
+    let ash = session
+        .seen()
+        .iter()
+        .filter(|event| event.world == "alpha/ash");
+    assert!(ash.into_iter().all(|event| !event.text.contains("one")));
+}
+
+#[tokio::test]
+async fn an_id_in_lower_case() {
+    let mut session = Session::with_worlds(&["alpha/aria"]).await;
+    let id = id_of(&session.client, "alpha/aria").await.to_lowercase();
+    let raw = Raw::on(session.server.socket());
+    raw.play.send(send_of(&id, "one")).await.unwrap();
+    session.line("alpha/aria", "You say, \"one\"").await;
+}
+
+// The server refuses a request that breaks a rule of the schema
+
+#[tokio::test]
+async fn a_request_with_no_id() {
+    let mut session = Session::with_worlds(&["alpha/aria"]).await;
+    let after = last(&session);
+    let raw = Raw::on(session.server.socket());
+    let (code, message) = refusal(raw.play.send(send_of("", "one")).await);
+    assert_eq!(code, ErrorCode::InvalidArgument);
+    assert!(
+        message.contains("world_id") && message.contains("different builds"),
+        "{message}"
+    );
+    no_event_since(&mut session, "alpha/aria", after).await;
+}
+
+#[tokio::test]
+async fn a_name_in_the_place_of_an_id() {
+    let session = Session::with_worlds(&["alpha/aria"]).await;
+    let raw = Raw::on(session.server.socket());
+    let (code, message) = refusal(raw.play.send(send_of("alpha/aria", "one")).await);
+    assert_eq!(code, ErrorCode::InvalidArgument);
+    assert!(
+        message.contains("world_id") && !message.contains("alpha/aria"),
+        "{message}"
+    );
+}
+
+#[tokio::test]
+async fn each_call_with_a_required_id() {
+    let mut session = Session::with_worlds(&["alpha/aria"]).await;
+    let after = last(&session);
+    let raw = Raw::on(session.server.socket());
+    let refusals = [
+        (
+            "Send",
+            refusal(raw.play.send(mu_proto::SendRequest::default()).await),
+        ),
+        (
+            "RecordTyped",
+            refusal(
+                raw.play
+                    .record_typed(mu_proto::RecordTypedRequest::default())
+                    .await,
+            ),
+        ),
+        (
+            "Connect",
+            refusal(raw.play.connect(mu_proto::ConnectRequest::default()).await),
+        ),
+        (
+            "Disconnect",
+            refusal(
+                raw.play
+                    .disconnect(mu_proto::DisconnectRequest::default())
+                    .await,
+            ),
+        ),
+        (
+            "RefreshPlayerNames",
+            refusal(
+                raw.play
+                    .refresh_player_names(mu_proto::RefreshPlayerNamesRequest::default())
+                    .await,
+            ),
+        ),
+        (
+            "RemoveWorld",
+            refusal(
+                raw.world
+                    .remove_world(mu_proto::RemoveWorldRequest::default())
+                    .await,
+            ),
+        ),
+        (
+            "RenameWorld",
+            refusal(
+                raw.world
+                    .rename_world(mu_proto::RenameWorldRequest::default())
+                    .await,
+            ),
+        ),
+        (
+            "SetWorldPassword",
+            refusal(
+                raw.secret
+                    .set_world_password(mu_proto::SetWorldPasswordRequest::default())
+                    .await,
+            ),
+        ),
+    ];
+    let other: Vec<_> = refusals
+        .iter()
+        .filter(|(_, (code, message))| {
+            *code != ErrorCode::InvalidArgument
+                || !message.contains("world_id")
+                || !message.contains("different builds")
+        })
+        .collect();
+    assert!(other.is_empty(), "{other:?}");
+    no_event_since(&mut session, "alpha/aria", after).await;
+}
+
+#[tokio::test]
+async fn a_read_of_the_secret_store_with_no_choice() {
+    let server = ServerBuilder::new().start().await;
+    let raw = Raw::on(server.socket());
+    let (code, message) = refusal(
+        raw.secret
+            .get_secret_store(mu_proto::GetSecretStoreRequest::default())
+            .await,
+    );
+    assert_eq!(code, ErrorCode::InvalidArgument);
+    assert!(message.contains("scope"), "{message}");
+}
+
+#[tokio::test]
+async fn a_read_of_the_general_store() {
+    let conf = ConfigDir::base();
+    let server = configured(&conf).start().await;
+    let store = server.client().get_secret_store(None).await.unwrap();
+    assert_eq!(
+        (store.store.as_deref(), store.reason),
+        (Some("keychain"), None)
+    );
+}
+
+#[tokio::test]
+async fn a_password_stays_out_of_the_message() {
+    let server = ServerBuilder::new().start().await;
+    let raw = Raw::on(server.socket());
+    let request = mu_proto::SetWorldPasswordRequest {
+        password: PW.to_owned(),
+        ..Default::default()
+    };
+    let (code, message) = refusal(raw.secret.set_world_password(request).await);
+    assert_eq!(code, ErrorCode::InvalidArgument);
+    assert!(!message.contains(PW), "{message}");
+}
+
+// A call for an id that the server does not list fails with not_found
+
+#[tokio::test]
+async fn an_id_that_the_journal_does_not_know() {
+    let session = Session::with_worlds(&["alpha/aria"]).await;
+    let error = session.client.connect(&unlisted("zeta/zed")).await;
+    let error = error.unwrap_err();
+    assert_eq!(
+        (error.code_name(), error.message()),
+        ("not_found", "unknown world \"01JG3ZK0A1B2C3D4E5F6G7H8J9\"")
+    );
+}
+
+#[tokio::test]
+async fn a_call_with_the_id_of_a_removed_world() {
+    let conf = ConfigDir::base();
+    let dir = std::sync::Arc::new(support::process::private_tempdir());
+    let server = on_journal(&conf, &dir).start().await;
+    let client = server.client();
+    client.add_world(add_of("alpha/bryn")).await.unwrap();
+    let bryn = named(&client, "alpha/bryn").await;
+    client.remove_world(&bryn).await.unwrap();
+    let error = client.connect(&bryn).await.unwrap_err();
+    assert_eq!(
+        (error.code_name(), error.message()),
+        ("not_found", "unknown world \"alpha/bryn\"")
+    );
+}
+
+#[tokio::test]
+async fn a_remove_and_a_rename_of_an_id_that_the_server_does_not_list() {
+    let conf = ConfigDir::base();
+    let server = configured(&conf).start().await;
+    let client = server.client();
+    let nobody = unlisted("zeta/zed");
+    let remove = client.remove_world(&nobody).await.unwrap_err();
+    let rename = client.rename_world(&nobody, "alpha/bryn").await;
+    let rename = rename.unwrap_err();
+    let worlds = client.list_worlds().await.unwrap();
+    let names: Vec<&str> = worlds.iter().map(|world| world.name.as_str()).collect();
+    assert_eq!(
+        (remove.code_name(), rename.code_name(), names),
+        ("not_found", "not_found", vec!["alpha/aria"])
+    );
+}
+
+#[tokio::test]
+async fn a_password_for_an_id_that_the_server_does_not_list() {
+    let conf = ConfigDir::base();
+    let server = configured(&conf).start().await;
+    let client = server.client();
+    let nobody = unlisted("zeta/zed");
+    let set = client.set_world_password(&nobody, PW.to_owned()).await;
+    let read = client.get_secret_store(Some(&nobody)).await;
+    assert_eq!(
+        (set.unwrap_err().code_name(), read.unwrap_err().code_name()),
+        ("not_found", "not_found")
+    );
 }
 
 #[tokio::test]
 async fn send_to_disconnected_world() {
     let mut session = Session::with_worlds(&["alpha/aria"]).await;
-    session.client.disconnect("alpha/aria").await.unwrap();
+    session
+        .client
+        .disconnect(&named(&session.client, "alpha/aria").await)
+        .await
+        .unwrap();
     let gone = session
         .kind("alpha/aria", EventKind::EVENT_KIND_DISCONNECTED, 0)
         .await;
@@ -152,7 +391,11 @@ async fn send_to_disconnected_world() {
         .await
         .unwrap_err();
     assert_eq!(error.code_name(), "failed_precondition");
-    session.client.connect("alpha/aria").await.unwrap();
+    session
+        .client
+        .connect(&named(&session.client, "alpha/aria").await)
+        .await
+        .unwrap();
     let back = session
         .kind("alpha/aria", EventKind::EVENT_KIND_CONNECTED, gone.seq)
         .await;
@@ -218,7 +461,11 @@ async fn empty_send_reaches_game() {
 #[tokio::test]
 async fn one_world_drops() {
     let mut session = Session::with_worlds(TWO_WORLDS).await;
-    session.client.disconnect("alpha/aria").await.unwrap();
+    session
+        .client
+        .disconnect(&named(&session.client, "alpha/aria").await)
+        .await
+        .unwrap();
     session
         .kind("alpha/aria", EventKind::EVENT_KIND_DISCONNECTED, 0)
         .await;
@@ -233,11 +480,19 @@ async fn one_world_drops() {
 #[tokio::test]
 async fn world_connects_again() {
     let mut session = Session::with_worlds(&["alpha/aria"]).await;
-    session.client.disconnect("alpha/aria").await.unwrap();
+    session
+        .client
+        .disconnect(&named(&session.client, "alpha/aria").await)
+        .await
+        .unwrap();
     let gone = session
         .kind("alpha/aria", EventKind::EVENT_KIND_DISCONNECTED, 0)
         .await;
-    session.client.connect("alpha/aria").await.unwrap();
+    session
+        .client
+        .connect(&named(&session.client, "alpha/aria").await)
+        .await
+        .unwrap();
     session
         .kind("alpha/aria", EventKind::EVENT_KIND_CONNECTED, gone.seq)
         .await;
@@ -359,7 +614,11 @@ async fn configured_world_connects_on_request() {
     let listening = game.listen().await.unwrap();
     let conf = ConfigDir::tcp_world(listening.addr().port(), "");
     let mut session = Session::start(ServerBuilder::new().arg("--config").arg(conf.path())).await;
-    session.client.connect("alpha/aria").await.unwrap();
+    session
+        .client
+        .connect(&named(&session.client, "alpha/aria").await)
+        .await
+        .unwrap();
     session
         .kind("alpha/aria", EventKind::EVENT_KIND_CONNECTED, 0)
         .await;
@@ -429,7 +688,11 @@ async fn list_worlds_shows_reconnecting() {
         "[reconnect]\ninitial = 30\nmax = 60\n",
     );
     let mut session = Session::start(ServerBuilder::new().arg("--config").arg(conf.path())).await;
-    session.client.connect("alpha/aria").await.unwrap();
+    session
+        .client
+        .connect(&named(&session.client, "alpha/aria").await)
+        .await
+        .unwrap();
     session
         .kind("alpha/aria", EventKind::EVENT_KIND_DISCONNECTED, 0)
         .await;
@@ -947,7 +1210,13 @@ async fn a_world_with_no_event_has_an_id() {
     let id = id_of(&client, "alpha/aria").await;
     assert!(is_id(&id), "{id:?}");
     // The world has no event: the first event of the journal is this one.
-    assert_eq!(client.record_typed("alpha/aria", "x").await.unwrap(), 1);
+    assert_eq!(
+        client
+            .record_typed(&named(&client, "alpha/aria").await, "x")
+            .await
+            .unwrap(),
+        1
+    );
 }
 
 #[tokio::test]
@@ -983,9 +1252,15 @@ async fn a_world_that_is_removed_and_added_again() {
     client.add_world(add_of("alpha/bryn")).await.unwrap();
     let id = id_of(&client, "alpha/bryn").await;
     assert!(is_id(&id), "{id:?}");
-    let seq = client.record_typed("alpha/bryn", "one").await.unwrap();
+    let seq = client
+        .record_typed(&named(&client, "alpha/bryn").await, "one")
+        .await
+        .unwrap();
 
-    client.remove_world("alpha/bryn").await.unwrap();
+    client
+        .remove_world(&named(&client, "alpha/bryn").await)
+        .await
+        .unwrap();
     let worlds = client.list_worlds().await.unwrap();
     assert!(worlds.iter().all(|world| world.name != "alpha/bryn"));
     client.add_world(add_of("alpha/bryn")).await.unwrap();
@@ -1035,9 +1310,15 @@ async fn the_id_of_a_removed_world() {
     client.add_world(add_of("alpha/bryn")).await.unwrap();
     let id = id_of(&client, "alpha/bryn").await;
     assert!(is_id(&id), "{id:?}");
-    let seq = client.record_typed("alpha/bryn", "one").await.unwrap();
+    let seq = client
+        .record_typed(&named(&client, "alpha/bryn").await, "one")
+        .await
+        .unwrap();
 
-    let removed = client.remove_world("alpha/bryn").await.unwrap();
+    let removed = client
+        .remove_world(&named(&client, "alpha/bryn").await)
+        .await
+        .unwrap();
     let change = removed
         .world
         .as_option()
@@ -1129,7 +1410,10 @@ async fn the_list_as_json() {
     let client = server.client();
     for world in TWO_WORLDS {
         server.up(world).await;
-        client.disconnect(world).await.unwrap();
+        client
+            .disconnect(&named(&client, world).await)
+            .await
+            .unwrap();
     }
     let all_down = async {
         let is_down = |world: &mu_proto::World| world.state == WorldState::WORLD_STATE_DISCONNECTED;

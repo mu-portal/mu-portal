@@ -218,7 +218,29 @@ impl Reader {
     }
 }
 
-/// The position `seq` of `stream` of `world`.
+/// An id that no world of a test has.
+pub const NO_WORLD: &str = "01JG3ZK0A1B2C3D4E5F6G7H8J9";
+
+/// The field `id` of the world `world` in `ListWorlds` of `view`.
+pub async fn id_of(view: &proto::ViewServiceClient<SharedHttp2Connection>, world: &str) -> String {
+    let list = view.list_worlds(proto::ListWorldsRequest::default());
+    let list = bounded("the list of the worlds", list).await.unwrap();
+    let mut worlds = list.into_owned().worlds.into_iter();
+    let listed = worlds.find(|listed| listed.name == world);
+    listed.unwrap_or_else(|| panic!("the world {world}")).id
+}
+
+/// The position `seq` of `stream` of the world with the id `world_id`, as a report holds it.
+pub fn position_by_id(world_id: &str, stream: &str, seq: u64) -> proto::ReadPosition {
+    proto::ReadPosition {
+        world_id: world_id.to_owned(),
+        stream: stream.to_owned(),
+        seq,
+        ..Default::default()
+    }
+}
+
+/// The position `seq` of `stream` of `world`, with no id of the world.
 pub fn position(world: &str, stream: &str, seq: u64) -> proto::ReadPosition {
     proto::ReadPosition {
         world: world.to_owned(),

@@ -13,7 +13,7 @@ use mu_core::tls::Fingerprint;
 use mu_core::world::{DirSnapshot, SCRIPTS_DIR, character_path, character_scripts_path, game_path};
 use mu_core::{Portal, ResolvedWorld, Secret, Seq, Ulid, WorldName, WorldState, load_password};
 
-use super::worlds::{blocking, only_character, resolved, task_failed};
+use super::worlds::{blocking, only_character, resolved, still_named, task_failed};
 use super::{Notice, Served, Store, WorldChange, WorldEdit, WorldNotices, WriteError, layer_rule};
 use crate::host::WorldRecipe;
 use crate::secrets::{self, ItemInfo, NewPassword, PasswordStore as _, SecretRouter};
@@ -142,7 +142,8 @@ fn busy(old: &WorldName) -> WriteError {
 }
 
 impl Store {
-    /// Gives the world `old` the name `new`. It moves the character file, the scripts of the
+    /// Gives the world `old` the name `new`. The rename is for the world with the id `id`, which
+    /// the caller found under `old`. It moves the character file, the scripts of the
     /// character and each layout entry of the world, and the journal gives the history of the
     /// world the new name. An item of the password that the server made moves to a new item in
     /// the store of `secrets`. A new game gets a copy of the game file and of the scripts of the
@@ -156,6 +157,8 @@ impl Store {
     ///
     /// # Errors
     ///
+    /// A [`WriteError::OtherWorld`] if `old` does not have the id `id` when the rename has the
+    /// lock of the store. Then nothing changes.
     /// A [`WriteError::Refused`] for a request that a check refuses, and a
     /// [`WriteError::OnlyOnHost`] for one from a device that only the host can make. Then nothing
     /// is written.
@@ -168,7 +171,7 @@ impl Store {
         portal: Portal,
         recipe: Arc<WorldRecipe>,
         secrets: Arc<SecretRouter>,
-        (old, new): (WorldName, WorldName),
+        (id, old, new): (Ulid, WorldName, WorldName),
         is_from_device: bool,
         renamed: impl FnOnce() + Send + 'static,
     ) -> Result<WorldRenamed, WriteError> {
@@ -177,6 +180,7 @@ impl Store {
         let ids = Arc::clone(portal.ids());
         tokio::spawn(async move {
             let mut applied = store.reload.lock().await;
+            still_named(&portal, &old, id)?;
             let rename = Rename {
                 store: &store,
                 portal: &portal,

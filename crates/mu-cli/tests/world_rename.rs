@@ -12,7 +12,8 @@ use rusqlite::Connection;
 use rustix::process::Signal;
 use serde_json::{Value, json};
 use support::process::{
-    BOUND, Reaper, ServerBuilder, ServerProcess, Session, private_tempdir, server_url, wait_until,
+    BOUND, Reaper, ServerBuilder, ServerProcess, Session, named, private_tempdir, server_url,
+    wait_until,
 };
 use support::{
     BARE, BASE_GAME, ConfigDir, files_under, game, game_file, layout_file, mu_async, mu_command,
@@ -212,7 +213,11 @@ async fn the_id_outlives_a_rename() {
 #[tokio::test]
 async fn a_renamed_world_with_autoconnect_connects() {
     let (server, game, _kept) = connected("").await;
-    server.client().disconnect("alpha/aria").await.unwrap();
+    server
+        .client()
+        .disconnect(&named(&server.client(), "alpha/aria").await)
+        .await
+        .unwrap();
     in_state(&server, "alpha/aria", WorldState::WORLD_STATE_DISCONNECTED).await;
     ok(&rename(&server, "alpha/aria", "alpha/bryn").await);
     server.up("alpha/bryn").await;
@@ -285,7 +290,7 @@ async fn the_api_refuses_a_bad_id() {
     let session = Session::start(serving(dir.path())).await;
     let error = session
         .client
-        .rename_world("alpha/aria", "Alpha/Bryn")
+        .rename_world(&named(&session.client, "alpha/aria").await, "Alpha/Bryn")
         .await
         .unwrap_err();
     assert_eq!(error.code_name(), "invalid_argument", "{error}");
@@ -337,7 +342,41 @@ async fn an_unknown_world_is_refused() {
     let dir = ConfigDir::base();
     let server = serving(dir.path()).start().await;
     let output = rename(&server, "alpha/nobody", "alpha/bryn").await;
-    exits_naming(&output, 1, &["alpha/nobody"]);
+    exits_naming(
+        &output,
+        1,
+        &["alpha/nobody: the server lists no world of this name"],
+    );
+}
+
+#[tokio::test]
+async fn a_rename_of_a_name_that_the_server_does_not_list() {
+    let dir = ConfigDir::base();
+    let server = serving(dir.path()).start().await;
+    let output = rename(&server, "alpha/nobody", "alpha/bryn").await;
+    exits_naming(
+        &output,
+        1,
+        &["alpha/nobody: the server lists no world of this name"],
+    );
+    assert_eq!(names(&server).await, ["alpha/aria"]);
+}
+
+#[tokio::test]
+async fn a_rename_by_the_id_and_the_new_name() {
+    let dir = ConfigDir::base();
+    let server = serving(dir.path()).start().await;
+    let client = server.client();
+    let aria = named(&client, "alpha/aria").await;
+    client.rename_world(&aria, "alpha/bryn").await.unwrap();
+    let listed: Vec<(String, String)> = client
+        .list_worlds()
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|world| (world.name, world.id))
+        .collect();
+    assert_eq!(listed, [("alpha/bryn".to_owned(), aria.id().to_string())]);
 }
 
 #[tokio::test]
@@ -817,7 +856,11 @@ fn inputs<'a>(events: &'a [mu_proto::Event], world: &str) -> Vec<&'a str> {
 /// Connects `world`, records the input `text`, and disconnects the world. It gives the event
 /// of the input.
 async fn records(session: &mut Session, world: &str, text: &str) -> mu_proto::Event {
-    session.client.connect(world).await.unwrap();
+    session
+        .client
+        .connect(&named(&session.client, world).await)
+        .await
+        .unwrap();
     session.server.up(world).await;
     session.client.send_text(world, text).await.unwrap();
     let event = session
@@ -825,7 +868,11 @@ async fn records(session: &mut Session, world: &str, text: &str) -> mu_proto::Ev
             event.world == world && event.kind == EventKind::EVENT_KIND_INPUT && event.text == text
         })
         .await;
-    session.client.disconnect(world).await.unwrap();
+    session
+        .client
+        .disconnect(&named(&session.client, world).await)
+        .await
+        .unwrap();
     in_state(&session.server, world, WorldState::WORLD_STATE_DISCONNECTED).await;
     event
 }
@@ -1004,7 +1051,11 @@ async fn a_rename_changes_no_hash() {
 /// Asserts that the server of `session` reads the secret of `world`: the world connects, and
 /// the fake game of the caller sends `welcome` only after the login line with the password.
 async fn logs_in_with(session: &mut Session, world: &str) {
-    session.client.connect(world).await.unwrap();
+    session
+        .client
+        .connect(&named(&session.client, world).await)
+        .await
+        .unwrap();
     session.line(world, "welcome").await;
 }
 

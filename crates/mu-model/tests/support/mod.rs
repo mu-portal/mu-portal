@@ -6,21 +6,25 @@ pub mod store;
 
 use std::cell::{Cell, RefCell};
 use std::hash::{DefaultHasher, Hash, Hasher};
+use std::sync::Arc;
 
+use mu_client::fake::{Asked, FakeServer, Talk};
 use mu_client::{
-    ClientError, ClientEvent, Code, LostCause, NamedWorld, Refusal, Send, SendAnswer, WorldId,
+    ClientError, ClientEvent, Code, LostCause, NamedWorld, PortalClient, Refusal, Send, SendAnswer,
+    WorldId,
 };
 use mu_config::Kind;
 use mu_config::layout::{BlockKind, BlockName, Change as LayoutChange, Layout, LayoutFile};
 use mu_model::{
-    CallError, Change, Changed, Command, Core, Effect, Held, Input, Level, LineKind, NoticeInfo,
-    PaneId, PaneKey, PictureAnswer, PictureFailure, PictureResult, Port, Returned, Seen, SendMode,
-    Sent, Setup, Snapshot, StatePart, core,
+    CallError, Change, Changed, Command, Core, Effect, Held, Input, Level, LineKind, Listener,
+    NoticeInfo, PaneId, PaneKey, PictureAnswer, PictureFailure, PictureResult, Port, Returned,
+    Seen, SendMode, Sent, Setup, Snapshot, StatePart, core, drive,
 };
 use mu_proto::{
-    Event, EventKind, GetClientConfigResponse, NamedLayout, SearchLinesResponse, Source, World,
-    WorldState,
+    Event, EventKind, GetClientConfigResponse, NamedLayout, SearchLinesResponse, Source,
+    SubscribeResponse, WatchPresenceResponse, World, WorldState,
 };
+use tokio::sync::mpsc;
 
 pub const ARIA: &str = "alpha/aria";
 pub const BRYN: &str = "beta/bryn";
@@ -75,7 +79,51 @@ pub struct Rig {
     recorded: RefCell<Vec<Effect>>,
 }
 
+/// A server of the test that takes the calls of a core.
+pub struct Served {
+    asked: mpsc::UnboundedReceiver<Asked>,
+    /// The streams of the events and of the presence stay open while these live.
+    _events: mpsc::UnboundedSender<SubscribeResponse>,
+    _presence: mpsc::UnboundedSender<WatchPresenceResponse>,
+}
+
+impl Served {
+    /// The next request of `Send`, `Connect` or `SearchLines` that the server took.
+    pub async fn asked(&mut self) -> Asked {
+        self.asked.recv().await.expect("a request of the core")
+    }
+}
+
+/// A listener that does nothing with a change.
+struct Deaf;
+
+impl Listener for Deaf {
+    fn changed(&self, _: Change) {}
+}
+
 impl Rig {
+    /// Starts the driver of the core against a server of the test. The driver makes each call
+    /// that waits, so a test reads the request of an effect. It needs a runtime.
+    pub fn serve(self) -> Served {
+        let (events, heard_events) = mpsc::unbounded_channel();
+        let (presence, heard_presence) = mpsc::unbounded_channel();
+        let (reports, _) = mpsc::unbounded_channel();
+        let (took, asked) = mpsc::unbounded_channel();
+        let server = FakeServer::new(Talk {
+            events: heard_events,
+            presence: heard_presence,
+            report_ends: Vec::new(),
+            reports,
+            asked: took,
+        });
+        tokio::spawn(drive(self.port, PortalClient::over(server), Arc::new(Deaf)));
+        Served {
+            asked,
+            _events: events,
+            _presence: presence,
+        }
+    }
+
     /// A core with the worlds `alpha/aria` and `beta/bryn`, where the first one is the current
     /// world.
     pub fn new() -> Self {

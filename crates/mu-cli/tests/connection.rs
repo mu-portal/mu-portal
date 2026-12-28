@@ -6,7 +6,7 @@ use mu_fake_server::{Listening, Script, ScriptedGame};
 use mu_proto::{EventKind, WorldState};
 
 use support::ConfigDir;
-use support::process::{BOUND, PW, ServerBuilder, Session};
+use support::process::{BOUND, PW, ServerBuilder, Session, named};
 
 mod support;
 
@@ -75,7 +75,11 @@ async fn world_reaches_its_game() {
     let (_game, listening) = serve(Script::new()).await;
     let conf = ConfigDir::tcp_world(listening.addr().port(), "");
     let mut session = start(&conf, &[]).await;
-    session.client.connect("alpha/aria").await.unwrap();
+    session
+        .client
+        .connect(&named(&session.client, "alpha/aria").await)
+        .await
+        .unwrap();
     session
         .kind("alpha/aria", EventKind::EVENT_KIND_CONNECTED, 0)
         .await;
@@ -89,7 +93,11 @@ async fn nothing_listens_on_the_port() {
     listening.stop().await;
     let conf = ConfigDir::tcp_world(port, "[reconnect]\nmode = \"off\"\n");
     let mut session = start(&conf, &[]).await;
-    session.client.connect("alpha/aria").await.unwrap();
+    session
+        .client
+        .connect(&named(&session.client, "alpha/aria").await)
+        .await
+        .unwrap();
     let down = session
         .kind("alpha/aria", EventKind::EVENT_KIND_DISCONNECTED, 0)
         .await;
@@ -108,7 +116,11 @@ async fn latin1_game() {
     let (game, listening) = serve(Script::new().send(cafe)).await;
     let conf = ConfigDir::tcp_world(listening.addr().port(), "charset = \"iso-8859-1\"\n");
     let mut session = start(&conf, &[]).await;
-    session.client.connect("alpha/aria").await.unwrap();
+    session
+        .client
+        .connect(&named(&session.client, "alpha/aria").await)
+        .await
+        .unwrap();
     session.line("alpha/aria", "café").await;
     session
         .client
@@ -123,7 +135,11 @@ async fn window_size_of_the_world() {
     let (game, listening) = serve(Script::new().send([IAC, DO, opt::NAWS])).await;
     let conf = ConfigDir::tcp_world(listening.addr().port(), "columns = 100\nrows = 30\n");
     let session = start(&conf, &[]).await;
-    session.client.connect("alpha/aria").await.unwrap();
+    session
+        .client
+        .connect(&named(&session.client, "alpha/aria").await)
+        .await
+        .unwrap();
     game_got(&game, &[IAC, WILL, opt::NAWS]).await;
     game_got(&game, &[IAC, SB, opt::NAWS, 0, 100, 0, 30, IAC, SE]).await;
 }
@@ -136,7 +152,11 @@ async fn missing_secret_variable_at_connect() {
     let (game, listening) = serve(Script::new()).await;
     let conf = ConfigDir::tcp_world(listening.addr().port(), ARIA_LOGIN);
     let mut session = start(&conf, &[("ARIA_PW", None)]).await;
-    let error = session.client.connect("alpha/aria").await.unwrap_err();
+    let error = session
+        .client
+        .connect(&named(&session.client, "alpha/aria").await)
+        .await
+        .unwrap_err();
     assert_eq!(error.code_name(), "failed_precondition");
     assert!(
         error.message().contains("env:ARIA_PW"),
@@ -175,7 +195,11 @@ async fn a_missing_1password_field() {
     let conf =
         ConfigDir::tcp_world(listening.addr().port(), character).file("server.toml", &server);
     let mut session = start(&conf, &[("OP_TOKEN", Some("tok"))]).await;
-    let error = session.client.connect("alpha/aria").await.unwrap_err();
+    let error = session
+        .client
+        .connect(&named(&session.client, "alpha/aria").await)
+        .await
+        .unwrap_err();
     assert_eq!(error.code_name(), "failed_precondition");
     assert!(
         error.message().contains("op://MUSH/aria/password"),
@@ -207,7 +231,11 @@ async fn a_read_through_op() {
     let conf =
         ConfigDir::tcp_world(listening.addr().port(), character).file("server.toml", &server);
     let mut session = start(&conf, &[("OP_TOKEN", Some("tok"))]).await;
-    session.client.connect("alpha/aria").await.unwrap();
+    session
+        .client
+        .connect(&named(&session.client, "alpha/aria").await)
+        .await
+        .unwrap();
     // The game sends the line only after it got the login line with the password from op.
     session.line("alpha/aria", "welcome").await;
     let runs = std::fs::read_to_string(bin.path().join("op-runs.jsonl")).unwrap();
@@ -257,7 +285,11 @@ async fn login_line_hides_the_password() {
     let (_game, listening) = serve(Script::new().wait_for(&login).send("welcome\r\n")).await;
     let conf = ConfigDir::tcp_world(listening.addr().port(), ARIA_LOGIN);
     let mut session = start(&conf, &[("ARIA_PW", Some(PW))]).await;
-    session.client.connect("alpha/aria").await.unwrap();
+    session
+        .client
+        .connect(&named(&session.client, "alpha/aria").await)
+        .await
+        .unwrap();
     // The game sends the line only after it got the login line with the password.
     session.line("alpha/aria", "welcome").await;
     let leaks: Vec<_> = session
@@ -273,7 +305,11 @@ async fn game_close_reconnects() {
     let (_game, listening) = serve(Script::new().close()).await;
     let conf = ConfigDir::tcp_world(listening.addr().port(), "");
     let mut session = start(&conf, &[]).await;
-    session.client.connect("alpha/aria").await.unwrap();
+    session
+        .client
+        .connect(&named(&session.client, "alpha/aria").await)
+        .await
+        .unwrap();
     let drop = session
         .kind("alpha/aria", EventKind::EVENT_KIND_DISCONNECTED, 0)
         .await;
@@ -289,11 +325,19 @@ async fn player_disconnect_does_not_reconnect() {
     let (game, listening) = serve(Script::new()).await;
     let conf = ConfigDir::tcp_world(listening.addr().port(), "");
     let mut session = start(&conf, &[]).await;
-    session.client.connect("alpha/aria").await.unwrap();
+    session
+        .client
+        .connect(&named(&session.client, "alpha/aria").await)
+        .await
+        .unwrap();
     session
         .kind("alpha/aria", EventKind::EVENT_KIND_CONNECTED, 0)
         .await;
-    session.client.disconnect("alpha/aria").await.unwrap();
+    session
+        .client
+        .disconnect(&named(&session.client, "alpha/aria").await)
+        .await
+        .unwrap();
     let gone = session
         .kind("alpha/aria", EventKind::EVENT_KIND_DISCONNECTED, 0)
         .await;
@@ -307,7 +351,11 @@ async fn reconnect_off_stays_disconnected() {
     let (_game, listening) = serve(Script::new().close()).await;
     let conf = ConfigDir::tcp_world(listening.addr().port(), "[reconnect]\nmode = \"off\"\n");
     let mut session = start(&conf, &[]).await;
-    session.client.connect("alpha/aria").await.unwrap();
+    session
+        .client
+        .connect(&named(&session.client, "alpha/aria").await)
+        .await
+        .unwrap();
     session
         .kind("alpha/aria", EventKind::EVENT_KIND_DISCONNECTED, 0)
         .await;
@@ -345,7 +393,11 @@ async fn an_op_that_fails_at_a_reconnect() {
     let conf =
         ConfigDir::tcp_world(listening.addr().port(), character).file("server.toml", &server);
     let mut session = start(&conf, &[("OP_TOKEN", Some("tok"))]).await;
-    session.client.connect("alpha/aria").await.unwrap();
+    session
+        .client
+        .connect(&named(&session.client, "alpha/aria").await)
+        .await
+        .unwrap();
     session.line("alpha/aria", "welcome").await;
     set_state(r#"{"mode": "fail", "stderr": "item not found\n"}"#);
     session.client.send_text("alpha/aria", "bye").await.unwrap();
@@ -369,7 +421,11 @@ async fn quit_does_not_reconnect() {
     let (game, listening) = serve(Script::new().wait_for("QUIT\r\n").close()).await;
     let conf = ConfigDir::tcp_world(listening.addr().port(), "");
     let mut session = start(&conf, &[]).await;
-    session.client.connect("alpha/aria").await.unwrap();
+    session
+        .client
+        .connect(&named(&session.client, "alpha/aria").await)
+        .await
+        .unwrap();
     session
         .kind("alpha/aria", EventKind::EVENT_KIND_CONNECTED, 0)
         .await;

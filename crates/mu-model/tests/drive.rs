@@ -13,9 +13,11 @@ use mu_model::{
     Call, Change, Changed, Command, Core, Level, Listener, PaneKey, Panic, SendMode, Sent, Setup,
     StatePart, core, drive,
 };
+use mu_proto::__buffa::oneof::report_presence_request::Current;
 use mu_proto::__buffa::oneof::subscribe_response::Message;
 use mu_proto::{
-    Hello, ReadPosition, ReportPresenceRequest, SubscribeResponse, WatchPresenceResponse,
+    Hello, NoCurrentWorld, ReadPosition, ReportPresenceRequest, SubscribeResponse,
+    WatchPresenceResponse,
 };
 use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
@@ -211,12 +213,35 @@ struct Talking {
     _events: mpsc::UnboundedSender<SubscribeResponse>,
 }
 
-/// A core whose server has one line of each world, where the main pane of `alpha/aria` is visible,
-/// and ends each call of the reports as `report_ends` says. It waits until both lines came.
-async fn talking(report_ends: Vec<&'static str>) -> Talking {
+/// A server that ends each call of the reports as `report_ends` says, and the side of the test of
+/// its talk: the events, the presence and the reports.
+fn fake(
+    report_ends: Vec<&'static str>,
+) -> (
+    FakeServer,
+    mpsc::UnboundedSender<SubscribeResponse>,
+    mpsc::UnboundedSender<WatchPresenceResponse>,
+    mpsc::UnboundedReceiver<ReportPresenceRequest>,
+) {
     let (events, heard_events) = mpsc::unbounded_channel();
     let (presence, heard_presence) = mpsc::unbounded_channel();
     let (sent_reports, reports) = mpsc::unbounded_channel();
+    // No test of this file reads a request of another call.
+    let (asked, _) = mpsc::unbounded_channel();
+    let server = FakeServer::new(Talk {
+        events: heard_events,
+        presence: heard_presence,
+        report_ends,
+        reports: sent_reports,
+        asked,
+    });
+    (server, events, presence, reports)
+}
+
+/// A core whose server has one line of each world, where the main pane of `alpha/aria` is visible,
+/// and ends each call of the reports as `report_ends` says. It waits until both lines came.
+async fn talking(report_ends: Vec<&'static str>) -> Talking {
+    let (server, events, presence, reports) = fake(report_ends);
     let hello = Message::Hello(Box::new(Hello {
         journal_id: JOURNAL.to_owned(),
         first_seq: 1,
@@ -232,12 +257,6 @@ async fn talking(report_ends: Vec<&'static str>) -> Talking {
         };
         events.send(message).expect("the server");
     }
-    let server = FakeServer::new(Talk {
-        events: heard_events,
-        presence: heard_presence,
-        report_ends,
-        reports: sent_reports,
-    });
     let (woke, mut wakes) = mpsc::unbounded_channel();
     let setup = Setup {
         clock: tokio_ms,
@@ -264,10 +283,10 @@ fn has_mark(core: &Core, world: &str) -> bool {
     worlds.iter().any(|each| each.name == world && each.unseen)
 }
 
-/// The positions of `report`: the world and the number.
+/// The positions of `report`: the id of the world and the number.
 fn positions(report: &ReportPresenceRequest) -> Vec<(&str, u64)> {
     let each = report.positions.iter();
-    each.map(|position| (position.world.as_str(), position.seq))
+    each.map(|position| (position.world_id.as_str(), position.seq))
         .collect()
 }
 
@@ -306,8 +325,25 @@ async fn a_core_reports_again_after_a_loss() {
         last = server.reports.recv().await;
     }
     let last = last.expect("the third call");
+    let aria = id(ARIA).to_string();
     assert_eq!(
-        (last.device.as_str(), positions(&last)),
-        ("laptop", vec![(ARIA, 1)])
+        (last.device.as_str(), &last.current, positions(&last)),
+        (
+            "laptop",
+            &Some(Current::CurrentWorldId(aria.clone())),
+            vec![(aria.as_str(), 1)]
+        )
     );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_report_with_no_current_world() {
+    let (server, _events, _presence, mut reports) = fake(Vec::new());
+    let waiting = Setup {
+        worlds: None,
+        ..setup()
+    };
+    let (_core, _) = started_with(server, waiting, |_| {});
+    let report = reports.recv().await.expect("the first report");
+    assert_eq!(report.current, Some(NoCurrentWorld::default().into()));
 }

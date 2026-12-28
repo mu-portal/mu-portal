@@ -11,7 +11,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use mu_client::{SendAnswer, Sends};
+use mu_client::{NamedWorld, SendAnswer, Sends};
 use mu_core::{EventKind, FileJournal, Journal as _, NewEvent, Source, WorldName};
 use native_log::{Change, Listener, LogCore, Options, PANE, corpus, named_world};
 
@@ -71,10 +71,10 @@ fn feed(socket: &str, world: &str, rate: u32, seconds: u32) {
     let runtime = tokio::runtime::Runtime::new().expect("a runtime");
     runtime.block_on(async {
         let client = mu_client::PortalClient::unix(socket);
-        connect(&client, world).await;
         let world = named_world(&client, world)
             .await
             .unwrap_or_else(|error| panic!("{error}"));
+        connect(&client, &world).await;
         let failed = Arc::new(AtomicU64::new(0));
         let mut tasks = tokio::task::JoinSet::new();
         // A tick of 10 ms, with the lines of each tick spread by a running sum.
@@ -116,19 +116,19 @@ fn feed(socket: &str, world: &str, rate: u32, seconds: u32) {
 }
 
 /// Connects the fake world and waits until it is connected.
-async fn connect(client: &mu_client::PortalClient, world: &str) {
+async fn connect(client: &mu_client::PortalClient, world: &NamedWorld) {
     let _ = client.connect(world).await;
     for _ in 0..200 {
         let worlds = client.list_worlds().await.expect("the server answers");
         if worlds.iter().any(|w| {
-            w.name == world
+            w.name == world.name()
                 && w.state.as_known() == Some(mu_proto::WorldState::WORLD_STATE_CONNECTED)
         }) {
             return;
         }
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
-    panic!("{world} did not connect");
+    panic!("{} did not connect", world.name());
 }
 
 struct Counter(AtomicU64);

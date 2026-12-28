@@ -14,7 +14,7 @@ pub mod style;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
-use mu_client::{NamedWorld, PortalClient, WorldId};
+use mu_client::{NamedWorld, PortalClient};
 use mu_proto::__buffa::oneof::subscribe_response::Message;
 use mu_proto::EventKind;
 
@@ -157,17 +157,11 @@ pub struct LogCore {
 
 /// The world that the server lists with exactly the name `name`, or why the server gave none.
 pub async fn named_world(client: &PortalClient, name: &str) -> Result<NamedWorld, String> {
-    let worlds = client
-        .list_worlds()
+    client
+        .world_named(name)
         .await
-        .map_err(|error| format!("the list of the worlds failed: {error}"))?;
-    let world = worlds
-        .into_iter()
-        .find(|world| world.name == name)
-        .ok_or_else(|| format!("the server lists no world {name}"))?;
-    let id = WorldId::parse(&world.id)
-        .ok_or_else(|| format!("the server gave the world {name} no id"))?;
-    Ok(NamedWorld::new(id, world.name))
+        .map_err(|error| format!("the list of the worlds failed: {error}"))?
+        .ok_or_else(|| format!("the server lists no world {name} with an id"))
 }
 
 fn lock(state: &Mutex<State>) -> MutexGuard<'_, State> {

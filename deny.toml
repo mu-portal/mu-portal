@@ -44,6 +44,8 @@ unused-allowed-license = "allow"
 # webpki-roots holds the root certificates that iroh uses for the TLS to its relays.
 # async_io_stream, pharos and ws_stream_wasm are in iroh only for a build for the browser, which mu
 # never makes.
+# borrow-or-share is under MIT-0, which is MIT with no duty to keep the notice. fluent-uri brings
+# it, and the validators of mu-proto use fluent-uri.
 exceptions = [
   { crate = "webpki-root-certs", allow = ["CDLA-Permissive-2.0"] },
   { crate = "notify", allow = ["CC0-1.0"] },
@@ -53,6 +55,7 @@ exceptions = [
   { crate = "async_io_stream", allow = ["Unlicense"] },
   { crate = "pharos", allow = ["Unlicense"] },
   { crate = "ws_stream_wasm", allow = ["Unlicense"] },
+  { crate = "borrow-or-share", allow = ["MIT-0"] },
 ]
 
 [bans]

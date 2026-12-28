@@ -2,10 +2,10 @@
 //! this gives, and which world has the unseen mark. It does no I/O and knows no layout, so its
 //! caller says which pane shows a line.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
+use std::collections::{BTreeSet, HashMap, VecDeque};
 use std::sync::Arc;
 
-use mu_client::{JournalId, NamedWorld, PresenceState, ReadPositions, WorldId};
+use mu_client::{JournalId, PresenceState, ReadPositions, WorldId};
 use mu_config::SeenRules;
 use mu_config::stream::StreamName;
 
@@ -374,19 +374,13 @@ impl Sight {
         }
     }
 
-    /// What this client tells the server, with the current world `current` and the name `names`
-    /// of each world.
-    pub(crate) fn state(
-        &self,
-        current: Option<NamedWorld>,
-        names: BTreeMap<WorldId, String>,
-    ) -> PresenceState {
+    /// What this client tells the server, with the current world `current`.
+    pub(crate) fn state(&self, current: Option<WorldId>) -> PresenceState {
         PresenceState {
             journal_id: self.journal.clone(),
             used_ms: self.used_ms,
             current_world: current,
             positions: Arc::clone(&self.positions),
-            names: Arc::new(names),
         }
     }
 

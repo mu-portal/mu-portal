@@ -283,8 +283,13 @@ impl Store {
     /// world, as after a hand delete with no reload, the world leaves the engine. The notices of
     /// the deleted file leave the client part.
     ///
+    /// With an `id`, the remove is for the world of that id, which the caller found under `name`.
+    /// With none, it is for the name alone, also for a file that the server does not list.
+    ///
     /// # Errors
     ///
+    /// A [`WriteError::OtherWorld`] if `name` does not have the id `id` when the remove has the
+    /// lock of the store. Then nothing changes.
     /// A [`WriteError::Refused`] for a fake world, for a server with no configuration directory,
     /// for a directory at the character path, or for a missing character file of a world that
     /// the applied set does not have, although the engine can still keep its session until it
@@ -296,12 +301,16 @@ impl Store {
         recipe: Arc<WorldRecipe>,
         passwords: Arc<dyn PasswordStore>,
         name: WorldName,
+        id: Option<Ulid>,
     ) -> Result<WorldRemoved, WriteError> {
         let store = Arc::clone(self);
         let task_name = name.clone();
         let ids = Arc::clone(portal.ids());
         tokio::spawn(async move {
             let mut applied = store.reload.lock().await;
+            if let Some(id) = id {
+                still_named(&portal, &name, id)?;
+            }
             let secret = applied
                 .get(&name)
                 .and_then(|world| world.login.as_ref())
@@ -606,6 +615,18 @@ fn reasons(reloaded: &super::Reloaded) -> String {
     texts.join("; ")
 }
 
+/// Refuses a write for the world with the id `id` if `name` does not have that id now. The caller
+/// found `name` for the id before the write had the lock of the store, and another write can have
+/// run since then. Call this under the lock of the store, before the first check and the first
+/// change of the write.
+pub(super) fn still_named(portal: &Portal, name: &WorldName, id: Ulid) -> Result<(), WriteError> {
+    if portal.ids().held(name) == Some(id) {
+        Ok(())
+    } else {
+        Err(WriteError::OtherWorld(name.clone()))
+    }
+}
+
 /// The error of an add or a remove of `world` whose task failed, such as by a panic. The files can
 /// already hold the change, so the text says how to apply it. The line in the log holds the id of
 /// a world that `ids` lists.
@@ -904,7 +925,8 @@ fn write_plan(root: &Path, plan: Plan) -> Result<Vec<String>, WriteError> {
             }
             other @ (WriteError::Exists(_)
             | WriteError::OnlyOnHost(_)
-            | WriteError::Conflict(_)) => other,
+            | WriteError::Conflict(_)
+            | WriteError::OtherWorld(_)) => other,
         })
         .and_then(|()| {
             write::write_new(

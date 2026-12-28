@@ -10,7 +10,7 @@ use std::time::Duration;
 
 use clap::Args;
 use jiff::tz::TimeZone;
-use mu_client::{ClientError, PortalClient};
+use mu_client::{ClientError, NamedWorld, PortalClient};
 use mu_config::{DeviceName, Kind, Os};
 use mu_identity::private_file::{current_uid, private_dir};
 use mu_model::Setup;
@@ -229,6 +229,32 @@ impl Reach {
     ///
     /// The text of a failed start, a failed connection, or a failed list.
     pub(crate) async fn list(&self, client: &PortalClient) -> Result<(), String> {
+        self.first_list(client, async |client| client.list_worlds().await.map(drop))
+            .await
+    }
+
+    /// The listed world with exactly the name `name`, or none. It reads the list as
+    /// [`Reach::list`] does, so it starts a server if nothing listens.
+    ///
+    /// # Errors
+    ///
+    /// The text of a failed start, a failed connection, or a failed list.
+    pub(crate) async fn named(
+        &self,
+        client: &PortalClient,
+        name: &str,
+    ) -> Result<Option<NamedWorld>, String> {
+        self.first_list(client, async |client| client.world_named(name).await)
+            .await
+    }
+
+    /// The answer of `read`, a call that lists the worlds. If a server listens, `read` runs one
+    /// time. If nothing listens, it starts a server and tries `read` until the server answers.
+    async fn first_list<T>(
+        &self,
+        client: &PortalClient,
+        read: impl AsyncFn(&PortalClient) -> Result<T, ClientError>,
+    ) -> Result<T, String> {
         let name = self.server.shown();
         let found = match &self.local {
             None => Ok(Found::Listener),
@@ -238,13 +264,10 @@ impl Reach {
             (Ok(Found::Nothing), Some((socket, log))) => {
                 start_server(socket, log, None)?;
                 self.started.set(true);
-                answers(client, &self.last_error).await;
-                Ok(())
+                Ok(answers(client, &self.last_error, read).await)
             }
-            (Ok(_), _) => client
-                .list_worlds()
+            (Ok(_), _) => read(client)
                 .await
-                .map(drop)
                 .map_err(|error| format!("{name}: {error}")),
             (Err(error), _) => Err(format!("{name}: {error}")),
         }
@@ -316,12 +339,19 @@ pub(crate) fn start_server(
         .map_err(|error| format!("cannot run {}: {error}", program.display()))
 }
 
-/// Tries `ListWorlds` with the backoff of the resume until it succeeds, and keeps the last
-/// error in `last`.
-async fn answers(client: &PortalClient, last: &RefCell<Option<ClientError>>) {
+/// Tries `read`, a call that lists the worlds, with the backoff of the resume until it succeeds.
+/// It gives the answer, and keeps the last error in `last`.
+async fn answers<T>(
+    client: &PortalClient,
+    last: &RefCell<Option<ClientError>>,
+    read: impl AsyncFn(&PortalClient) -> Result<T, ClientError>,
+) -> T {
     let mut backoff = mu_client::backoff();
-    while let Err(error) = client.list_worlds().await {
-        *last.borrow_mut() = Some(error);
+    loop {
+        match read(client).await {
+            Ok(answer) => return answer,
+            Err(error) => *last.borrow_mut() = Some(error),
+        }
         let step = backoff.next().unwrap_or(DEFAULT_WAIT);
         tokio::time::sleep(step).await;
     }

@@ -8,7 +8,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use mu_fake_server::{Listening, ScriptedGame};
 use mu_proto::{EventKind, Source};
 use rustix::process::Signal;
-use support::process::{BOUND, PW, ServerBuilder, ServerProcess, Session, wait_until};
+use support::process::{BOUND, PW, ServerBuilder, ServerProcess, Session, named, wait_until};
 use support::{ConfigDir, connected, game, game_gets, reload, reload_lines};
 
 mod support;
@@ -230,7 +230,11 @@ async fn a_world_that_is_not_connected() {
     let mut session = started(watching(dir.path())).await;
     save(&dir, A, &adds("?"));
     applied(&mut session, ARIA).await;
-    session.client.connect(ARIA).await.unwrap();
+    session
+        .client
+        .connect(&named(&session.client, ARIA).await)
+        .await
+        .unwrap();
     connected(&game, 1).await;
     up(&mut session, ARIA).await;
     assert_eq!(game_gets(&session.client, &game, ARIA, "hi").await, "hi?");

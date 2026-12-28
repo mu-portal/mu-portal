@@ -9,7 +9,7 @@ use std::process::{Output, Stdio};
 use mu_fake_server::{Script, ScriptedGame};
 use mu_proto::{EventKind, WorldState};
 use serde_json::Value;
-use support::process::{ServerBuilder, ServerProcess, Session, server_url};
+use support::process::{ServerBuilder, ServerProcess, Session, named, server_url};
 use support::{ConfigDir, mu_command, stderr, stdout};
 
 mod support;
@@ -475,7 +475,11 @@ async fn the_token_is_gone_at_a_reconnect() {
         ConfigDir::tcp_world(listening.addr().port(), character).file("server.toml", &settings);
     let mut session = Session::on(serving(dir.path()).await);
     ok(&secret(&session.server, &["set", "op-service-account"], "t0ken\n").await);
-    session.client.connect("alpha/aria").await.unwrap();
+    session
+        .client
+        .connect(&named(&session.client, "alpha/aria").await)
+        .await
+        .unwrap();
     session.line("alpha/aria", "welcome").await;
     ok(&secret(&session.server, &["remove", "op-service-account"], "").await);
     session.client.send_text("alpha/aria", "bye").await.unwrap();

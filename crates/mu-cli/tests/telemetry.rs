@@ -4,6 +4,7 @@ use std::process::{Command, ExitStatus, Output};
 
 use mu_client::{ClientError, PresenceState, Refusal};
 use mu_fake_server::{Script, ScriptedGame};
+use mu_proto::__buffa::oneof::new_login::Password as LoginPassword;
 use mu_proto::{EventKind, LineKind, SearchLinesRequest};
 use opentelemetry_proto::tonic::common::v1::KeyValue;
 use opentelemetry_proto::tonic::common::v1::any_value::Value;
@@ -18,8 +19,11 @@ use rustix::process::Signal;
 use collector::{Collector, METRICS_EXPORT, Mode, TRACE_EXPORT};
 use support::pairing::{Device, NO_RELAYS, host_with, paired_with};
 use support::presence::attach;
-use support::process::{BOUND, PW, SERVING, ServerBuilder, Session, wait_until};
-use support::{ConfigDir, fails_naming, stderr};
+use support::process::{
+    BOUND, PW, Raw, SERVING, ServerBuilder, ServerProcess, Session, UNLISTED_ID, named, unlisted,
+    wait_until,
+};
+use support::{BASE_GAME, ConfigDir, fails_naming, stderr};
 
 mod support;
 
@@ -1054,7 +1058,8 @@ async fn span_of_a_subscribe() {
 async fn span_of_a_failed_call() {
     let collector = Collector::start(Mode::Http).await;
     let session = Setup::endpoint(&collector.url()).start().await;
-    session.client.connect("zeta/zed").await.unwrap_err();
+    let connect = session.client.connect(&unlisted("zeta/zed")).await;
+    connect.unwrap_err();
     stop(session.server).await;
     let span = one_span(&collector, "mu.v1.PlayService/Connect");
     let status = span.status.as_ref().expect("the span has a status");
@@ -1093,7 +1098,11 @@ async fn the_id_on_the_span_of_a_command_and_of_a_connection() {
     let mut session = Setup::endpoint(&collector.url()).start().await;
     let id = id_of_aria(&session).await;
     session.client.send_text("alpha/aria", "one").await.unwrap();
-    session.client.disconnect("alpha/aria").await.unwrap();
+    session
+        .client
+        .disconnect(&named(&session.client, "alpha/aria").await)
+        .await
+        .unwrap();
     session
         .kind("alpha/aria", EventKind::EVENT_KIND_DISCONNECTED, 0)
         .await;
@@ -1171,14 +1180,122 @@ async fn the_id_on_a_metric_of_the_journal() {
 async fn a_call_for_an_unknown_world() {
     let collector = Collector::start(Mode::Http).await;
     let session = Setup::endpoint(&collector.url()).start().await;
-    session.client.connect("zeta/zed").await.unwrap_err();
+    let connect = session.client.connect(&unlisted("zeta/zed")).await;
+    connect.unwrap_err();
     stop(session.server).await;
     let span = one_span(&collector, "mu.v1.PlayService/Connect");
     assert_eq!(
-        attribute(&span, "mu.world.name").as_deref(),
-        Some("zeta/zed")
+        (
+            attribute(&span, "mu.world.id").as_deref(),
+            attribute(&span, "mu.world.name")
+        ),
+        (Some(UNLISTED_ID), None)
     );
-    assert_eq!(attribute(&span, "mu.world.id"), None);
+}
+
+// The span of a call carries the id of its request
+
+/// A server that serves `config` and exports to `collector`. A test whose server writes to that
+/// directory keeps it until the server stopped.
+async fn serving(collector: &Collector, config: ConfigDir) -> (ServerProcess, ConfigDir) {
+    let table = format!("[telemetry]\nendpoint = \"{}\"\n", collector.url());
+    let config = config.file("server.toml", &table);
+    let builder = ServerBuilder::new().env("MU_CONFIG", Some(config.path()));
+    (builder.start().await, config)
+}
+
+/// The request of an add of `world`, a character of a game that the files hold.
+fn add_of(world: &str) -> mu_proto::AddWorldRequest {
+    mu_proto::AddWorldRequest {
+        world: world.to_owned(),
+        ..Default::default()
+    }
+}
+
+#[tokio::test]
+async fn the_id_on_the_span_of_a_remove() {
+    let collector = Collector::start(Mode::Http).await;
+    let (server, _config) = serving(&collector, ConfigDir::base()).await;
+    let client = server.client();
+    client.add_world(add_of("alpha/bryn")).await.unwrap();
+    let bryn = named(&client, "alpha/bryn").await;
+    client.remove_world(&bryn).await.unwrap();
+    stop(server).await;
+    let span = one_span(&collector, "mu.v1.WorldService/RemoveWorld");
+    assert_eq!(
+        (
+            attribute(&span, "mu.world.name").as_deref(),
+            attribute(&span, "mu.world.id")
+        ),
+        (Some("alpha/bryn"), Some(bryn.id().to_string()))
+    );
+}
+
+#[tokio::test]
+async fn the_id_on_the_span_of_a_rename() {
+    let collector = Collector::start(Mode::Http).await;
+    let (server, _config) = serving(&collector, ConfigDir::base()).await;
+    let client = server.client();
+    let aria = named(&client, "alpha/aria").await;
+    client.rename_world(&aria, "alpha/bryn").await.unwrap();
+    let bryn = named(&client, "alpha/bryn").await;
+    stop(server).await;
+    let span = one_span(&collector, "mu.v1.WorldService/RenameWorld");
+    assert_eq!(attribute(&span, "mu.world.id"), Some(bryn.id().to_string()));
+}
+
+#[tokio::test]
+async fn the_id_on_the_span_of_a_password_call() {
+    let collector = Collector::start(Mode::Http).await;
+    let config = ConfigDir::empty().file("games/alpha.toml", BASE_GAME);
+    let (server, _config) = serving(&collector, config).await;
+    let client = server.client();
+    let login = mu_proto::NewLogin {
+        name: "Aria".to_owned(),
+        password: Some(LoginPassword::Given(PW.to_owned())),
+        ..Default::default()
+    };
+    let add = mu_proto::AddWorldRequest {
+        login: Some(login).into(),
+        ..add_of("alpha/aria")
+    };
+    client.add_world(add).await.unwrap();
+    let aria = named(&client, "alpha/aria").await;
+    let set = client.set_world_password(&aria, "new-pw".to_owned()).await;
+    set.unwrap();
+    client.get_secret_store(Some(&aria)).await.unwrap();
+    stop(server).await;
+    let ids = [
+        "mu.v1.SecretService/SetWorldPassword",
+        "mu.v1.SecretService/GetSecretStore",
+    ]
+    .map(|name| attribute(&one_span(&collector, name), "mu.world.id"));
+    assert_eq!(
+        ids,
+        [Some(aria.id().to_string()), Some(aria.id().to_string())]
+    );
+}
+
+#[tokio::test]
+async fn a_text_that_is_no_id() {
+    let collector = Collector::start(Mode::Http).await;
+    let session = Setup::endpoint(&collector.url()).start().await;
+    let request = mu_proto::ConnectRequest {
+        world_id: "alpha/aria".to_owned(),
+        ..Default::default()
+    };
+    let raw = Raw::on(session.server.socket());
+    raw.play.connect(request).await.unwrap_err();
+    stop(session.server).await;
+    let span = one_span(&collector, "mu.v1.PlayService/Connect");
+    assert_eq!(
+        (
+            attribute(&span, "rpc.connect_rpc.error_code").as_deref(),
+            attribute(&span, "mu.world.id"),
+            attribute(&span, "mu.world.name")
+        ),
+        (Some("invalid_argument"), None, None)
+    );
 }
 
 #[tokio::test]
@@ -1256,7 +1373,11 @@ fn is_error(span: &Span) -> bool {
 async fn failed_command_span_is_error() {
     let collector = Collector::start(Mode::Http).await;
     let mut session = Setup::endpoint(&collector.url()).start().await;
-    session.client.disconnect("alpha/aria").await.unwrap();
+    session
+        .client
+        .disconnect(&named(&session.client, "alpha/aria").await)
+        .await
+        .unwrap();
     session
         .kind("alpha/aria", EventKind::EVENT_KIND_DISCONNECTED, 0)
         .await;
@@ -1287,7 +1408,11 @@ async fn failed_connect_span_is_error() {
     );
     let builder = ServerBuilder::new().env("MU_CONFIG", Some(config.path()));
     let mut session = Session::start(builder).await;
-    session.client.connect("alpha/aria").await.unwrap();
+    session
+        .client
+        .connect(&named(&session.client, "alpha/aria").await)
+        .await
+        .unwrap();
     session
         .kind("alpha/aria", EventKind::EVENT_KIND_DISCONNECTED, 0)
         .await;
@@ -1413,10 +1538,9 @@ async fn line_text_stays_out() {
     );
 }
 
-/// A request for the lines of `alpha/aria` that match `query`.
+/// A request for the lines that match `query`.
 fn search_for(query: &str) -> SearchLinesRequest {
     SearchLinesRequest {
-        world: "alpha/aria".to_owned(),
         query: query.to_owned(),
         ..Default::default()
     }
@@ -1428,8 +1552,8 @@ fn value(span: &Span, key: &str) -> Option<Value> {
     attribute.value.as_ref()?.value.clone()
 }
 
-/// The span of one search by a server with a journal file that exports to a collector. The
-/// client sends `sent` to `alpha/aria` first.
+/// The span of one search of `alpha/aria` by a server with a journal file that exports to a
+/// collector. The client sends `sent` to `alpha/aria` first.
 async fn span_of_a_search_for(sent: &str, request: SearchLinesRequest) -> Span {
     let collector = Collector::start(Mode::Http).await;
     let dir = support::process::private_tempdir();
@@ -1437,7 +1561,9 @@ async fn span_of_a_search_for(sent: &str, request: SearchLinesRequest) -> Span {
         .start()
         .await;
     session.client.send_text("alpha/aria", sent).await.unwrap();
-    session.client.search_lines(request).await.unwrap();
+    let aria = session.named("alpha/aria").await;
+    let search = session.client.search_lines(Some(&aria), request);
+    search.await.unwrap();
     let run = stop(session.server).await;
     assert!(run.status.success(), "{:?}", run.stderr);
     one_span(&collector, "mu.v1.ViewService/SearchLines")
@@ -1495,7 +1621,10 @@ fn stays_out(collector: &Collector, run: &Run, text: &str) {
 async fn the_query_stays_out() {
     let collector = Collector::start(Mode::Http).await;
     let session = Setup::endpoint(&collector.url()).start().await;
-    let search = session.client.search_lines(search_for("marker-9c2e"));
+    let aria = session.named("alpha/aria").await;
+    let search = session
+        .client
+        .search_lines(Some(&aria), search_for("marker-9c2e"));
     search.await.unwrap();
     let run = stop(session.server).await;
     one_span(&collector, "mu.v1.ViewService/SearchLines");
@@ -1507,7 +1636,9 @@ async fn the_query_of_a_refused_search_stays_out() {
     let collector = Collector::start(Mode::Http).await;
     let session = Setup::endpoint(&collector.url()).start().await;
     let query = format!("marker-9c2e{}", "a".repeat(1020));
-    let refused = session.client.search_lines(search_for(&query)).await;
+    let aria = session.named("alpha/aria").await;
+    let refused = session.client.search_lines(Some(&aria), search_for(&query));
+    let refused = refused.await;
     assert!(
         matches!(
             refused,
@@ -1758,11 +1889,21 @@ async fn a_report_leaves_no_trace_in_the_export() {
     session.until("event 4711", |event| event.seq >= 4711).await;
     let client = &session.client;
     let otter = attach(client.clone(), client, "quiet-otter").await;
+    assert!(
+        otter.states.borrow().current_world.is_some(),
+        "the client reports a current world"
+    );
     otter.sees(client, 4711).await;
     let run = stop(session.server).await;
 
     let report = one_span(&collector, REPORT);
-    assert_eq!(attribute(&report, "mu.world.name"), None);
+    assert_eq!(
+        (
+            attribute(&report, "mu.world.name"),
+            attribute(&report, "mu.world.id")
+        ),
+        (None, None)
+    );
     let export = format!("{:?}{:?}", collector.traces(), collector.metrics());
     assert!(has_word(&export, "ReportPresence"));
     for word in ["quiet-otter", "4711"] {

@@ -12,6 +12,7 @@ use connectrpc::client::{ClientConfig, Http2Connection, SharedHttp2Connection};
 use mu_core::world::DirSnapshot;
 use mu_core::{Command, EnvSecretStore, Event, EventKind, Handler, Journal, MemoryJournal, Seq};
 use mu_proto as proto;
+use mu_proto::__buffa::oneof::get_secret_store_request::Scope as StoreScope;
 use mu_proto::__buffa::oneof::new_login::Password as LoginPassword;
 use mu_server::listener::lock;
 use mu_server::secrets::keychain::{Keychain, MemoryKeychain, NewItem};
@@ -113,6 +114,11 @@ impl Serving {
         let authority = axum::http::Uri::from_static("http://localhost");
         let connection = Http2Connection::lazy_unix(&self.socket, authority.clone()).shared(16);
         client(connection, ClientConfig::new(authority))
+    }
+
+    /// The field `id` of the world `world` in `ListWorlds`.
+    async fn id_of(&self, world: &str) -> String {
+        support::id_of(&self.client(proto::ViewServiceClient::new), world).await
     }
 }
 
@@ -280,10 +286,11 @@ async fn the_recipe_of_the_start_is_the_recipe_of_an_add() {
         })
         .await
         .unwrap();
+    let world_id = serving.id_of("alpha/bryn").await;
     serving
         .client(proto::PlayServiceClient::new)
         .connect(proto::ConnectRequest {
-            world: "alpha/bryn".to_owned(),
+            world_id,
             ..Default::default()
         })
         .await
@@ -430,10 +437,11 @@ async fn an_add_stores_its_password_and_a_remove_deletes_it() {
         keychain.get("mu", "beta/bryn").unwrap().expose(),
         "s3cret-pw"
     );
+    let bryn = serving.id_of("beta/bryn").await;
     let store = serving
         .client(proto::SecretServiceClient::new)
         .get_secret_store(proto::GetSecretStoreRequest {
-            world: Some("beta/bryn".to_owned()),
+            scope: Some(StoreScope::WorldId(bryn.clone())),
             ..Default::default()
         })
         .await
@@ -443,7 +451,7 @@ async fn an_add_stores_its_password_and_a_remove_deletes_it() {
     serving
         .client(proto::SecretServiceClient::new)
         .set_world_password(proto::SetWorldPasswordRequest {
-            world: "beta/bryn".to_owned(),
+            world_id: bryn.clone(),
             password: "new-pw".to_owned(),
             ..Default::default()
         })
@@ -453,7 +461,7 @@ async fn an_add_stores_its_password_and_a_remove_deletes_it() {
     serving
         .client(proto::WorldServiceClient::new)
         .remove_world(proto::RemoveWorldRequest {
-            world: "beta/bryn".to_owned(),
+            world_id: bryn,
             ..Default::default()
         })
         .await
@@ -475,10 +483,11 @@ async fn keep_an_item_of_the_user() {
     };
     keychain.set("games", "aria", &item).unwrap();
     let serving = with_keychain(dir.path(), &keychain);
+    let world_id = serving.id_of("alpha/aria").await;
     serving
         .client(proto::WorldServiceClient::new)
         .remove_world(proto::RemoveWorldRequest {
-            world: "alpha/aria".to_owned(),
+            world_id,
             ..Default::default()
         })
         .await
@@ -544,7 +553,10 @@ async fn a_server_with_no_store_names_the_reason() {
     let serving = Serving::start(builder(dir.path()));
     let store = serving
         .client(proto::SecretServiceClient::new)
-        .get_secret_store(proto::GetSecretStoreRequest::default())
+        .get_secret_store(proto::GetSecretStoreRequest {
+            scope: Some(proto::GeneralStore::default().into()),
+            ..Default::default()
+        })
         .await
         .unwrap()
         .into_owned();
@@ -667,10 +679,11 @@ async fn a_held_server_skips_an_autoconnect_reload() {
             proto::WorldState::WORLD_STATE_DISCONNECTED.into()
         )]
     );
+    let world_id = serving.id_of("alpha/aria").await;
     let refused = serving
         .client(proto::PlayServiceClient::new)
         .connect(proto::ConnectRequest {
-            world: "alpha/aria".to_owned(),
+            world_id,
             ..Default::default()
         })
         .await
@@ -744,7 +757,7 @@ async fn a_rename_during_the_wait_is_failed_precondition() {
     let journal_dir = tempfile::tempdir().unwrap();
     let serving = Serving::start(waiting(dir.path(), journal_dir.path()));
     let request = proto::RenameWorldRequest {
-        world: "alpha/aria".to_owned(),
+        world_id: serving.id_of("alpha/aria").await,
         new_world: "alpha/bryn".to_owned(),
         ..Default::default()
     };

@@ -1793,6 +1793,9 @@ pub enum WriteError {
     OnlyOnHost(String),
     /// The layout file is not the one that the request replaces. The store wrote no file.
     Conflict(LayoutConflict),
+    /// The world of this name does not have the id of the request: another write gave the name
+    /// to another world, or took its world away. The store changed nothing.
+    OtherWorld(WorldName),
     /// The server could not write.
     Failed(String),
 }
@@ -1849,6 +1852,7 @@ impl fmt::Display for WriteError {
             | Self::OnlyOnHost(reason)
             | Self::Failed(reason) => f.write_str(reason),
             Self::Conflict(conflict) => conflict.fmt(f),
+            Self::OtherWorld(name) => write!(f, "unknown world {:?}", name.as_str()),
         }
     }
 }
@@ -1948,7 +1952,8 @@ impl ChoiceEdit {
             refused @ (WriteError::Refused(_)
             | WriteError::Exists(_)
             | WriteError::OnlyOnHost(_)
-            | WriteError::Conflict(_)) => refused,
+            | WriteError::Conflict(_)
+            | WriteError::OtherWorld(_)) => refused,
         })
     }
 }

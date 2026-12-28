@@ -9,7 +9,7 @@ use std::process::{Output, Stdio};
 use mu_core::tls::Fingerprint;
 use mu_fake_server::certificates::{GameTls, Signed, params, self_signed};
 use mu_fake_server::{Listening, Script, ScriptedGame};
-use support::process::{BOUND, ServerBuilder, ServerProcess, server_url, wait_until};
+use support::process::{BOUND, ServerBuilder, ServerProcess, named, server_url, wait_until};
 use support::{ConfigDir, files_under, game, lines_of, mu_command, mu_with, stderr, stdout};
 
 mod support;
@@ -109,7 +109,11 @@ fn holds(text: &str, parts: &[&str]) {
 
 /// Connects `world`, and waits until `game` got `line`.
 async fn logs_in(server: &ServerProcess, game: &ScriptedGame, world: &str, line: &str) {
-    server.client().connect(world).await.unwrap();
+    server
+        .client()
+        .connect(&named(&server.client(), world).await)
+        .await
+        .unwrap();
     let got = game.wait_reads(|reads| lines_of(reads).iter().any(|read| read == line));
     wait_until(BOUND, "the login at the game", got).await;
 }

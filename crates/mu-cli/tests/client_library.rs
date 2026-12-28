@@ -34,7 +34,7 @@ use tracing_subscriber::layer::SubscriberExt as _;
 use mu_client::SaveFrom;
 use support::driven;
 use support::process::{
-    BOUND, Relay, ServerBuilder, ServerProcess, named, private_tempdir, wait_until,
+    BOUND, Relay, ServerBuilder, ServerProcess, private_tempdir, unlisted, wait_until,
 };
 
 mod support;
@@ -89,6 +89,27 @@ fn stalled_relay(server: &ServerProcess) -> Relay {
     relay
 }
 
+// The client library finds a listed world by its name
+
+#[tokio::test]
+async fn a_listed_name() {
+    let server = server().await;
+    let client = server.client();
+    let found = client.world_named("alpha/aria").await.unwrap();
+    let listed = client.list_worlds().await.unwrap();
+    assert_eq!(
+        found.map(|world| (world.id().to_string(), world.name().to_owned())),
+        Some((listed[0].id.clone(), "alpha/aria".to_owned()))
+    );
+}
+
+#[tokio::test]
+async fn a_name_with_another_case() {
+    let server = server().await;
+    let found = server.client().world_named("alpha/Aria").await;
+    assert_eq!(found, Ok(None));
+}
+
 #[tokio::test]
 async fn a_call_through_a_stalled_relay_gets_no_answer() {
     let server = server().await;
@@ -110,7 +131,7 @@ async fn a_send_through_a_stalled_relay_is_refused() {
     let relay = stalled_relay(&server);
     let client = PortalClient::unix(relay.socket()).with_limit(SHORT_LIMIT);
     let send = Sends::new()
-        .add(&named("alpha/aria"), ["one".to_owned()])
+        .add(&unlisted("alpha/aria"), ["one".to_owned()])
         .unwrap();
     assert_eq!(
         client.send(&send).await,
@@ -266,24 +287,30 @@ fn a_report_of_the_presence_makes_no_client_span() {
 
 #[test]
 fn a_send_makes_a_client_span() {
-    let (memory, answer) = Memory::run(async {
+    let (memory, (answer, id)) = Memory::run(async {
         let server = server().await;
         server.up("alpha/aria").await;
-        let send = Sends::new()
-            .add(&named("alpha/aria"), ["one".to_owned()])
-            .unwrap();
-        server.client().send(&send).await
+        let aria = server.named("alpha/aria").await;
+        let send = Sends::new().add(&aria, ["one".to_owned()]).unwrap();
+        (server.client().send(&send).await, aria.id())
     });
     assert!(matches!(answer, SendAnswer::Taken(_)), "{answer:?}");
     let span = memory.span("mu.v1.PlayService/Send");
-    let fields = ["mu.world.name", "rpc.system", "rpc.service", "rpc.method"]
-        .map(|key| attribute(&span, key));
+    let fields = [
+        "mu.world.name",
+        "mu.world.id",
+        "rpc.system",
+        "rpc.service",
+        "rpc.method",
+    ]
+    .map(|key| attribute(&span, key));
     assert_eq!(
         (span.span_kind, fields),
         (
             SpanKind::Client,
             [
                 Some("alpha/aria".to_owned()),
+                Some(id.to_string()),
                 Some("connect_rpc".to_owned()),
                 Some("mu.v1.PlayService".to_owned()),
                 Some("Send".to_owned())
@@ -296,7 +323,8 @@ fn a_send_makes_a_client_span() {
 fn a_refused_call_marks_its_span() {
     let (memory, error) = Memory::run(async {
         let server = server().await;
-        server.client().connect("zeta/zed").await.unwrap_err()
+        let connect = server.client().connect(&unlisted("zeta/zed")).await;
+        connect.unwrap_err()
     });
     assert_eq!(error.code_name(), "not_found", "{error}");
     let span = memory.span("mu.v1.PlayService/Connect");
@@ -347,7 +375,7 @@ fn a_span_holds_no_text() {
     let (memory, answer) = Memory::run(async {
         let server = server().await;
         let send = Sends::new()
-            .add(&named("zeta/zed"), ["secret words".to_owned()])
+            .add(&unlisted("zeta/zed"), ["secret words".to_owned()])
             .unwrap();
         server.client().send(&send).await
     });
@@ -651,10 +679,8 @@ fn an_added_world_marks_its_span() {
 fn a_renamed_world_marks_its_span_with_the_old_name() {
     let (memory, ()) = Memory::run(async {
         let server = server_with_config().await;
-        let _ = server
-            .client()
-            .rename_world("alpha/aria", "alpha/bryn")
-            .await;
+        let aria = server.named("alpha/aria").await;
+        let _ = server.client().rename_world(&aria, "alpha/bryn").await;
     });
     let span = memory.span("mu.v1.WorldService/RenameWorld");
     assert_eq!(

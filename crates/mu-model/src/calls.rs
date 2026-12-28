@@ -248,8 +248,8 @@ impl Calls {
                 from,
                 limit,
             } => self.spawn(Call::Search, async move {
-                let request = search_request(world, query, kinds, from, limit);
-                let found = client.search_lines(request).await;
+                let request = search_request(query, kinds, from, limit);
+                let found = client.search_lines(world.as_ref(), request).await;
                 Input::Searched(found.map(Box::new).map_err(|error| CallError::of(&error)))
             }),
             Effect::FillStep {
@@ -258,8 +258,8 @@ impl Calls {
                 before,
                 limit,
             } => self.spawn(Call::Search, async move {
-                let request = fill_request(&world, kind, before, limit);
-                let found = client.search_lines(request).await;
+                let request = fill_request(kind, before, limit);
+                let found = client.search_lines(Some(&world), request).await;
                 Input::Searched(found.map(Box::new).map_err(|error| CallError::of(&error)))
             }),
             Effect::RecordTyped {
@@ -267,7 +267,7 @@ impl Calls {
                 text,
                 resets,
             } => self.spawn(Call::Typed, async move {
-                let result = client.record_typed(world.name(), &text).await;
+                let result = client.record_typed(&world, &text).await;
                 Input::Typed {
                     world: world.id(),
                     resets,
@@ -354,7 +354,7 @@ fn text_of(error: &ClientError, late: &str) -> String {
     }
 }
 
-/// The [`Input::Control`] of a connect of `world` if `connect` is true, else of a disconnect.
+/// The name of each layout of the server.
 async fn layout_names(client: PortalClient) -> Result<Vec<String>, String> {
     let reply = client.list_layouts().await;
     reply
@@ -362,11 +362,12 @@ async fn layout_names(client: PortalClient) -> Result<Vec<String>, String> {
         .map_err(|error| error.to_string())
 }
 
+/// The [`Input::Control`] of a connect of `world` if `connect` is true, else of a disconnect.
 async fn control(client: PortalClient, world: NamedWorld, connect: bool) -> Input {
     let result = if connect {
-        client.connect(world.name()).await
+        client.connect(&world).await
     } else {
-        client.disconnect(world.name()).await
+        client.disconnect(&world).await
     };
     let result = result.map_err(|error| control_error(&error));
     Input::Control {
@@ -377,7 +378,7 @@ async fn control(client: PortalClient, world: NamedWorld, connect: bool) -> Inpu
 
 /// The [`Input::Control`] of a request for the list of the players of `world`.
 async fn refresh_player_names(client: PortalClient, world: NamedWorld) -> Input {
-    let result = client.refresh_player_names(world.name()).await;
+    let result = client.refresh_player_names(&world).await;
     let result = result.map_err(|error| control_error(&error));
     Input::Control {
         world: world.id(),
@@ -429,17 +430,15 @@ async fn picture_of(client: PortalClient, event: u64, url: String) -> Input {
     Input::Picture(PictureAnswer { url, result })
 }
 
-/// The request of `SearchLines` for the lines of `world` that match `query`. It names the world
-/// by its name, and each world by no name.
+/// The request of `SearchLines` for the lines that match `query`. The call of the client gives
+/// it its scope: one world or each world.
 fn search_request(
-    world: Option<NamedWorld>,
     query: String,
     kinds: SearchKinds,
     from: SearchFrom,
     limit: u32,
 ) -> SearchLinesRequest {
     SearchLinesRequest {
-        world: world.map_or_else(String::new, |world| world.name().to_owned()),
         query,
         // No kind means both kinds. A call for the IC lines names no kind.
         kinds: match kinds {
@@ -458,14 +457,13 @@ fn search_request(
     }
 }
 
-/// The request of a step of the fill of a history.
-fn fill_request(world: &NamedWorld, kind: FillKind, before: u64, limit: u32) -> SearchLinesRequest {
+/// The request of a step of the fill of a history. The call of the client gives it its scope.
+fn fill_request(kind: FillKind, before: u64, limit: u32) -> SearchLinesRequest {
     let kind = match kind {
         FillKind::Typed => LineKind::LINE_KIND_TYPED,
         FillKind::Sent => LineKind::LINE_KIND_SENT,
     };
     SearchLinesRequest {
-        world: world.name().to_owned(),
         kinds: vec![kind.into()],
         start: Some(Start::Before(before)),
         limit,
@@ -493,9 +491,15 @@ mod tests {
     use std::time::Duration;
 
     use futures::future::BoxFuture;
+    use mu_client::fake::{Asked, FakeServer, Talk};
     use mu_client::{ApiStream, ApiTransport, CALL_LIMIT, Code, OpenError, Refusal, WorldId};
+    use mu_proto::__buffa::oneof::search_lines_request::Scope;
+    use mu_proto::EachWorld;
 
     use super::*;
+    use crate::core::Core;
+    use crate::drive::{Port, Setup, Taken, core};
+    use crate::edge::{SendMode, Sent};
 
     #[test]
     fn the_code_of_a_control_error_names_a_refusal_or_a_failure() {
@@ -544,7 +548,7 @@ mod tests {
     #[test]
     fn a_call_for_the_ic_lines_sets_ic_and_names_no_kind() {
         let request = |kinds| {
-            let request = search_request(None, String::new(), kinds, SearchFrom::Newest, 1);
+            let request = search_request(String::new(), kinds, SearchFrom::Newest, 1);
             (request.ic, request.kinds)
         };
         assert_eq!(
@@ -623,6 +627,109 @@ mod tests {
         assert_eq!(
             (world, run, start.elapsed()),
             (aria, 7, Duration::from_millis(1000))
+        );
+    }
+
+    const ARIA: &str = "01JG3ZK0A1B2C3D4E5F6G7H8J9";
+
+    /// A core with the calls of a client, whose server gives each request for a world to the test.
+    struct Served {
+        core: Core,
+        port: Port,
+        calls: Calls,
+        answers: Answers,
+        requests: mpsc::UnboundedReceiver<Asked>,
+    }
+
+    impl Served {
+        /// A core that lists `alpha/aria` with the id [`ARIA`] as the current world. No effect
+        /// waits.
+        fn new() -> Self {
+            let aria = NamedWorld::new(WorldId::parse(ARIA).expect("an id"), "alpha/aria");
+            let (core, port) = core(Setup {
+                worlds: Some(vec![aria]),
+                ..Setup::new(Kind::Tui, "laptop".to_owned())
+            });
+            while port.take() != Taken::default() {}
+            // The test makes only calls with one answer, so each stream of the server stays
+            // closed.
+            let (_, events) = mpsc::unbounded_channel();
+            let (_, presence) = mpsc::unbounded_channel();
+            let (reports, _) = mpsc::unbounded_channel();
+            let (asked, requests) = mpsc::unbounded_channel();
+            let server = FakeServer::new(Talk {
+                events,
+                presence,
+                report_ends: Vec::new(),
+                reports,
+                asked,
+            });
+            let (replies, answers) = reply_channel();
+            let calls = Calls {
+                client: PortalClient::over(server),
+                kind: Kind::Tui,
+                device: "laptop".to_owned(),
+                replies,
+            };
+            Self {
+                core,
+                port,
+                calls,
+                answers,
+                requests,
+            }
+        }
+
+        /// Makes each call that the core asks for, and gives the next request that the server
+        /// took.
+        async fn asked(&mut self) -> Asked {
+            for effect in self.port.take().effects {
+                self.calls.perform(effect);
+            }
+            self.requests.recv().await.expect("a request of the core")
+        }
+
+        /// Gives the next answer of a call to the core.
+        async fn answer(&mut self) {
+            let answer = next_reply(&mut self.answers).await.expect("no panic");
+            self.port.feed(answer);
+        }
+    }
+
+    #[tokio::test]
+    async fn a_send() {
+        let mut served = Served::new();
+        let seen = served.core.snapshot().seen();
+        let sent = served.core.send(seen, "look".to_owned(), SendMode::Whole);
+        let Asked::Send(request) = served.asked().await else {
+            panic!("no request of Send");
+        };
+        assert_eq!(
+            (sent, request.world_id.as_str(), request.text.as_str()),
+            (Sent::Taken, ARIA, "look")
+        );
+    }
+
+    #[tokio::test]
+    async fn a_search_of_one_world_and_of_each_world() {
+        let mut served = Served::new();
+        let mut scopes = Vec::new();
+        for world in [WorldId::parse(ARIA), None] {
+            let text = "dragon".to_owned();
+            served.core.search(world, text, SearchKinds::All);
+            let Asked::SearchLines(request) = served.asked().await else {
+                panic!("no request of SearchLines");
+            };
+            scopes.push(request.scope);
+            // The core asks for the next search after the answer of this one.
+            served.answer().await;
+        }
+        assert_eq!(
+            scopes,
+            [
+                Some(Scope::WorldId(ARIA.to_owned())),
+                Some(EachWorld::default().into())
+            ]
         );
     }
 

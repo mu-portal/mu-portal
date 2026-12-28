@@ -33,13 +33,14 @@ use mu_server::secrets::{OnePasswordSettings, SecretRouter, StoreKind};
 use mu_server::{Control, HostBuilder, Identity, Scope, UnixSocket};
 use proto::__buffa::oneof::new_login::Password as LoginPassword;
 use proto::__buffa::oneof::open_pairing_response::Message;
+use proto::__buffa::oneof::report_presence_request::Current;
 use secrecy::SecretString;
 use tempfile::TempDir;
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _, Join};
 use tokio::sync::{Notify, mpsc, oneshot, watch};
 use tokio::task::JoinHandle;
 
-use support::{Log, Reader, Reporter, bounded, holds, named, position};
+use support::{Log, NO_WORLD, Reader, Reporter, bounded, holds, named, position, position_by_id};
 
 type IrohStream = DeviceStream<Join<RecvStream, SendStream>>;
 
@@ -368,9 +369,10 @@ async fn closed(connection: &Connection) -> Option<Close> {
     Close::of(connection)
 }
 
+/// A send to a world that no server of a test lists.
 fn a_send() -> proto::SendRequest {
     proto::SendRequest {
-        world: "alpha/aria".to_owned(),
+        world_id: NO_WORLD.to_owned(),
         text: "look".to_owned(),
         ..Default::default()
     }
@@ -558,11 +560,10 @@ async fn a_new_game_of_a_device_inherits_no_secret() {
     }
     assert_eq!(server.setup.keychain.names("mu").unwrap(), [""; 0]);
     let call = view.add_world(add("gamma/aria", "tinymux", None));
-    bounded("the add of a game of the device", call)
-        .await
-        .unwrap();
+    let added = bounded("the add of a game of the device", call).await;
+    let world_id = added.unwrap().into_owned().world.world_id.clone();
     let rename = |new: &str| proto::RenameWorldRequest {
-        world: "gamma/aria".to_owned(),
+        world_id: world_id.clone(),
         new_world: new.to_owned(),
         ..Default::default()
     };
@@ -931,11 +932,14 @@ fn with_world(setup: &Setup) {
 
 /// A report as `device`, with the position 10 of the stream `main` of `alpha/aria`.
 fn a_report(server: &Server, device: &str) -> proto::ReportPresenceRequest {
+    let journal = &server.setup.journal;
+    let aria = journal.world_id(&"alpha/aria".parse().unwrap()).unwrap();
+    let aria = aria.to_string();
     proto::ReportPresenceRequest {
         device: device.to_owned(),
-        journal_id: server.setup.journal.journal_id().to_string(),
-        current_world: Some("alpha/aria".to_owned()),
-        positions: vec![position("alpha/aria", "main", 10)],
+        journal_id: journal.journal_id().to_string(),
+        positions: vec![position_by_id(&aria, "main", 10)],
+        current: Some(Current::CurrentWorldId(aria)),
         ..Default::default()
     }
 }

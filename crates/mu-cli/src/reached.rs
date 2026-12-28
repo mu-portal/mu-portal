@@ -4,7 +4,8 @@
 use std::cell::Cell;
 use std::time::Duration;
 
-use mu_client::{ClientError, PortalClient};
+use mu_client::{ClientError, NamedWorld, PortalClient};
+use mu_config::WorldName;
 use mu_core::READ_LIMIT;
 use tokio::runtime::Runtime;
 
@@ -105,6 +106,36 @@ impl Reached {
         server: Server,
         call: impl AsyncFnOnce(&PortalClient) -> Result<T, ClientError>,
     ) -> Result<(Self, T), String> {
+        let reached = Self::new(server)?;
+        let answer = reached.in_the_wait(async {
+            reached.reach.list(&reached.client).await?;
+            call(&reached.client)
+                .await
+                .map_err(|error| error.to_string())
+        })?;
+        Ok((reached, answer))
+    }
+
+    /// Reaches the server of `bootstrap`, and gives the world that it lists under exactly the
+    /// name `name`. The start and the list share the wait of the server.
+    ///
+    /// # Errors
+    ///
+    /// The text of a failed start, a failed list, or a wait that ended. For a name with no
+    /// listed world, the text says so, and the verb made no call but the list.
+    pub fn world(
+        bootstrap: &BootstrapArgs,
+        name: &WorldName,
+    ) -> Result<(Self, NamedWorld), String> {
+        let reached = Self::new(bootstrap.server()?)?;
+        let world = reached
+            .in_the_wait(reached.reach.named(&reached.client, name.as_str()))?
+            .ok_or_else(|| format!("{name}: the server lists no world of this name"))?;
+        Ok((reached, world))
+    }
+
+    /// The way to `server` and a client on it, before the first call.
+    fn new(server: Server) -> Result<Self, String> {
         let reach = Reach::new(&server)?;
         let runtime = Runtime::new().map_err(|error| error.to_string())?;
         // The client starts its connection task on the runtime that it is made in.
@@ -112,22 +143,20 @@ impl Reached {
             let _entered = runtime.enter();
             server.client()
         };
-        let reached = Self {
+        Ok(Self {
             runtime,
             client,
             reach,
             server,
-        };
-        let answer = reached.runtime.block_on(async {
-            let steps = async {
-                reached.reach.list(&reached.client).await?;
-                call(&reached.client)
-                    .await
-                    .map_err(|error| error.to_string())
-            };
-            crate::client::timed(steps, reached.server.wait, || reached.late()).await
-        })?;
-        Ok((reached, answer))
+        })
+    }
+
+    /// The answer of `steps`, the start and the first calls, within the wait of the server.
+    fn in_the_wait<T>(&self, steps: impl Future<Output = Result<T, String>>) -> Result<T, String> {
+        self.runtime
+            .block_on(crate::client::timed(steps, self.server.wait, || {
+                self.late()
+            }))
     }
 
     /// The answer of `call`, a call with no bound of its own: `call` gets the wait of the

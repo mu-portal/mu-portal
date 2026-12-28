@@ -11,7 +11,7 @@ use mu_proto::EventKind;
 use rustix::process::Signal;
 
 use support::process::Session;
-use support::process::{BOUND, ServerBuilder, TWO_WORLDS, private_tempdir, wait_until};
+use support::process::{BOUND, ServerBuilder, TWO_WORLDS, named, private_tempdir, wait_until};
 use support::{ConfigDir, fails_naming, mode, mu_with, stderr};
 
 mod support;
@@ -381,7 +381,11 @@ async fn a_missing_keychain_item() {
         "[login]\nname = \"Aria\"\nsecret = \"keychain:mu/alpha/aria\"\n",
     );
     let session = Session::start(ServerBuilder::new().arg("--config").arg(conf.path())).await;
-    let error = session.client.connect("alpha/aria").await.unwrap_err();
+    let error = session
+        .client
+        .connect(&named(&session.client, "alpha/aria").await)
+        .await
+        .unwrap_err();
     assert_eq!(error.code_name(), "failed_precondition");
     assert!(
         error.message().contains("keychain:mu/alpha/aria"),
