@@ -4235,6 +4235,24 @@ fn pages_of_aresmush_name_both_sides() {
 }
 
 #[test]
+fn marks_of_aresmush() {
+    let lines = [
+        ("<PM> (to Ann[Web]) Jo waves.", "Ann+Jo"),
+        ("<PM> (to Ann<Off>) Jo waves.", "Ann+Jo"),
+        ("<PM> (to Ann<AFK>) Jo waves.", "Ann+Jo"),
+        ("<PM> (to Ann<2h>) Jo waves.", "Ann+Jo"),
+        ("<PM> (to Ann) Jo waves.", "Ann+Jo"),
+        ("<PM> (to Ann<2h>, Bob[Web]) Jo waves.", "Ann+Bob+Jo"),
+    ];
+    let config = with_game(Config::empty(), "alpha", "aresmush", "aria");
+    let texts = lines.map(|(line, _)| line);
+    let expected = lines.map(|(line, pages)| format!("{pages}\t{line}"));
+    let text = succeeds(&match_pages(&config, &texts));
+    assert_eq!(text.lines().collect::<Vec<_>>(), expected);
+    names_are("aresmush", &texts.map(|line| (line, "Jo")));
+}
+
+#[test]
 fn the_page_form_of_each_type() {
     let games = [
         ("alpha", "tinymux", "tinymux"),

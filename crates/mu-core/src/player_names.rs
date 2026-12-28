@@ -115,8 +115,8 @@ impl Patterns {
 }
 
 /// The names of the list `text` of a page: commas and the word `and` split it, and a last part
-/// in parentheses or in angle brackets, such as an alias or a mark of idle time, goes. A part
-/// that is no name gives nothing.
+/// in parentheses, in angle brackets or in square brackets, such as an alias or a mark of idle
+/// time, goes. A part that is no name gives nothing.
 fn page_list(text: &str) -> impl Iterator<Item = PlayerName> + '_ {
     text.split(',')
         .flat_map(|part| part.split(" and "))
@@ -127,11 +127,12 @@ fn page_list(text: &str) -> impl Iterator<Item = PlayerName> + '_ {
         })
 }
 
-/// `name` without a last part in `(...)` or `<...>`.
+/// `name` without a last part in `(...)`, `<...>` or `[...]`.
 fn without_mark(name: &str) -> &str {
     let open = match name.chars().last() {
         Some(')') => '(',
         Some('>') => '<',
+        Some(']') => '[',
         _ => return name,
     };
     name.rfind(open)
