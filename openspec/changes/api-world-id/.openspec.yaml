@@ -1,0 +1,19 @@
+schema: spec-driven-reviewed
+created: 2026-12-28
+goal: Each request of the API takes the id of a world. Each request that names
+  a world that exists takes the id of the world. A request that holds a new
+  name, a key or a pattern of the configuration keeps the name. Each answer
+  keeps the id and the name. The client core keeps its state by the id of a
+  world and shows the name. The client model interface takes and gives the id,
+  for the TUI and the later Mac app. A person types a name, and no command
+  takes an id. A client command and a `mu` verb find the id for the name before
+  the call. The spans of a client get `mu.world.id` beside `mu.world.name`. No
+  release exists, so a breaking change of the API is allowed. It still needs a
+  clear error for a client and a server of different builds. This change has no
+  change of stored data. Also in this change - If a text does not have the
+  shape of a ULID, the client model does not keep it as an id. The id of a
+  world is a type of its own in the client model, so that a name does not fit
+  where an id belongs. The handlers of `RemoveWorld`, `RenameWorld`,
+  `SetWorldPassword` and the password status record the id of their span after
+  the wait for the lock of the store, as `AddWorld` does (issue 924, its ask,
+  and the task of the owner of 2026-12-28).
