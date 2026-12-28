@@ -10,6 +10,24 @@
 
 ## MODIFIED Requirements
 
+### Requirement: Each front end runs an entry the same way
+A key, a command and the entry view SHALL only choose an entry and its argument. The client SHALL run the entry the same way for each of them. An entry that acts on the text of the editor SHALL NOT run from a command, because the command is that text. A key can run every entry, an editing entry included, and its binding gives the argument of an entry that needs one. The palette layout of the entry view can run every entry, an editing entry included.
+
+#### Scenario: A key and a command give the same focus
+- **GIVEN** a server with the fake worlds `alpha/aria` and `beta/bryn`, and the current world is `alpha/aria`
+- **WHEN** the user presses Alt+Right, or types `/world-next` and presses Enter
+- **THEN** in both cases the top row shows `[beta/bryn]`
+
+#### Scenario: An editing entry is not a command
+- **WHEN** the user types `/editor-undo` and presses Enter
+- **THEN** the screen shows a warning line that contains `not a command`
+- **AND** the editor holds `/editor-undo`
+
+#### Scenario: The palette and a key give the same focus
+- **GIVEN** a server with the fake worlds `alpha/aria` and `beta/bryn`, and the current world is `alpha/aria`
+- **WHEN** the user presses Ctrl+Shift+P, types `world-next` and presses Enter
+- **THEN** the top row shows `[beta/bryn]`, as after Alt+Right
+
 ### Requirement: Switch to a world by name or by place
 `/world-switch <world>` SHALL make that world the current world. `/world-switch <n>`, with `<n>` one digit from 1 to 9, SHALL make the world at that place in the top row the current world. If no world is at that place, the command SHALL do nothing and show no notice. A text that is no place and names no world SHALL give a warning that names the text.
 
@@ -42,6 +60,16 @@
 - **GIVEN** a server with the fake worlds `alpha/aria` and `beta/bryn`, and the current world is `alpha/aria`
 - **WHEN** the user types `/world-switch 0` and presses Enter
 - **THEN** a warning line contains `no world is named 0`, and the top row shows `[alpha/aria]`
+
+#### Scenario: The last place
+- **GIVEN** a server with nine fake worlds, of which `iota/ivy` is the last in the top row, and the current world is the first one
+- **WHEN** the user types `/world-switch 9` and presses Enter
+- **THEN** the top row shows `[iota/ivy]`
+
+#### Scenario: A digit for another command
+- **GIVEN** a server with the fake worlds `alpha/aria` and `beta/bryn`, and the current world is `alpha/aria`
+- **WHEN** the user types `/world-connect 2` and presses Enter
+- **THEN** a warning line contains `no world is named 2`
 
 ### Requirement: Each entry name follows the dictionary
 Each entry name SHALL be a noun, then a verb, then an optional detail, joined with `-`. The noun SHALL be a noun that the dictionary of the commands lists for the group of the entry, and the verb SHALL be a verb that the dictionary lists. Each noun SHALL belong to one group. A number at the end of a name, as in `arrange-pick-3`, SHALL count as its detail.

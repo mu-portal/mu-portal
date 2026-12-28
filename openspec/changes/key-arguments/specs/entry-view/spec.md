@@ -48,3 +48,23 @@ Among the entries whose name matches the filter, a name equal to the filter SHAL
 - **GIVEN** the view is open in the palette layout
 - **WHEN** the user types `layout-use`
 - **THEN** the first row of entries starts with `layout-use` and a space, and the row of `layout-use-world` is below it
+
+## ADDED Requirements
+
+### Requirement: The keys column of the help has a largest width
+In the help layout, the keys column SHALL be as wide as the widest keys text of the rows, and at most 32 cells. A keys text wider than the column SHALL be cut to the column, with `…` as its last cell. The detail area SHALL show the whole keys text of the selected entry.
+
+#### Scenario: A description shows beside the nine keys of a place
+- **GIVEN** the client runs with the built-in keys on a screen of 120 columns and 200 rows
+- **WHEN** the user presses F1
+- **THEN** the row of `world-connect` holds `connect a world`
+
+#### Scenario: A long keys text is cut
+- **GIVEN** the client runs with the built-in keys on a screen of 200 columns and 200 rows
+- **WHEN** the user presses F1
+- **THEN** the row of `world-switch` holds `ctrl+g w 1 (1), ctrl+g w 2 (2),…`, and no `ctrl+g w 9 (9)`
+
+#### Scenario: The detail area holds each key
+- **GIVEN** the client runs with the built-in keys on a screen of 200 columns and 60 rows
+- **WHEN** the user presses F1 and types `world-switch`
+- **THEN** the detail area holds `ctrl+g w 9 (9)`
