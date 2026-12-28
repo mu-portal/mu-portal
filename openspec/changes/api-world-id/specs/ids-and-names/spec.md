@@ -67,7 +67,7 @@ IF a request has no id of a world where the schema requires one, a text there th
 
 #### Scenario: Each call with a required id
 - **WHEN** a client calls each of `Send`, `RecordTyped`, `Connect`, `Disconnect`, `RefreshPlayerNames`, `RemoveWorld`, `RenameWorld` and `SetWorldPassword` with a request that holds no field
-- **THEN** each call fails with `invalid_argument`
+- **THEN** each call fails with `invalid_argument`, and the message of each call contains `world_id` and `different builds`
 
 #### Scenario: A read of the secret store with no choice
 - **WHEN** a client calls `GetSecretStore` with a request that holds no field
@@ -105,7 +105,7 @@ IF a request of a call other than `ReportPresence` holds the id of a world that 
 - **THEN** each call fails with `not_found`
 
 ### Requirement: A call of the store changes only the world of its id
-WHEN a remove or a rename of the store has its lock, the name that the server found for the id of the request SHALL still have that id. IF the name has another id or no id then, THEN the call SHALL fail with `not_found`, and SHALL change no file, no secret and no world.
+WHEN a remove or a rename of the store has its lock, the name that the server found for the id of the request SHALL still have that id. IF the name has another id or no id then, THEN the call SHALL fail with `not_found`, and SHALL change no file, no secret and no world. The same rule SHALL hold for a call of the password after the server read the world of the name from the store.
 
 #### Scenario: A remove for an id that the name no longer has
 - **GIVEN** a store serves a directory with the world `alpha/aria`
@@ -117,13 +117,23 @@ WHEN a remove or a rename of the store has its lock, the name that the server fo
 - **WHEN** the store renames `alpha/aria` to `alpha/bryn` for the id `01JG3ZK0A1B2C3D4E5F6G7H8J9`, which is not the id of `alpha/aria`
 - **THEN** the call fails as not found, `characters/alpha/aria.toml` holds what it held, and no file `characters/alpha/bryn.toml` exists
 
+#### Scenario: A password call for an id that the name no longer has
+- **GIVEN** a server serves a directory with the world `alpha/aria`
+- **WHEN** the server reads the login of `alpha/aria` for a call of the password with the id `01JG3ZK0A1B2C3D4E5F6G7H8J9`, which is not the id of `alpha/aria`
+- **THEN** the read fails with `not_found`, and the message is `unknown world "alpha/aria"`
+
 ### Requirement: A mu verb finds the id for a typed name
-`mu world remove`, `mu world rename` and `mu world password-set` SHALL read the list of the worlds of the server, and SHALL send the id of the world with exactly the typed name. IF the list holds no world with that name, THEN the verb SHALL make no other call, SHALL print `<name>: the server lists no world of this name` on stderr, and SHALL exit with the status 1. No verb SHALL take an id, and none SHALL print one.
+`mu world remove`, `mu world rename` and `mu world password-set` SHALL read the list of the worlds of the server, and SHALL send the id of the world with exactly the typed name. IF the list holds no world with that name, THEN the verb SHALL make no other call, SHALL print `<name>: the server lists no world of this name` on stderr, and SHALL exit with the status 1. None of these verbs SHALL take an id, and none of them SHALL print one.
 
 #### Scenario: A character file that the server does not list
 - **GIVEN** a server serves `<dir>/conf` with the world `alpha/aria`, and the user wrote `port = 0` into `characters/alpha/bad.toml` and ran `mu config reload`
 - **WHEN** the user runs `mu world remove alpha/bad`
 - **THEN** stderr contains `alpha/bad: the server lists no world of this name`, the exit status is 1, and `characters/alpha/bad.toml` exists
+
+#### Scenario: A good file before its reload
+- **GIVEN** a server serves `<dir>/conf` with the world `alpha/aria`, and the user then wrote the good files of `beta/bryn` by hand
+- **WHEN** the user runs `mu world remove beta/bryn`
+- **THEN** stderr contains `beta/bryn: the server lists no world of this name`, the exit status is 1, and `characters/beta/bryn.toml` exists
 
 #### Scenario: A rename of a name that the server does not list
 - **GIVEN** a server serves `<dir>/conf` with the world `alpha/aria`

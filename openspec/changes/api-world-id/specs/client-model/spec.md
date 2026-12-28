@@ -3,7 +3,7 @@
 ## MODIFIED Requirements
 
 ### Requirement: A snapshot gives the id of each world
-A snapshot SHALL hold, for each world, the id that the server gave in its last list of the worlds. IF the server gave a world an empty id or a text that is no id of the form that mu writes, THEN the core SHALL NOT list that world, and SHALL show one warning for the list. WHEN a list no longer holds the id of a listed world, and holds the name of that world under an id that the core does not hold, the core SHALL keep that world under the new id.
+A snapshot SHALL hold, for each world, the id that the server gave in its last list of the worlds. IF the server gave a world an empty id or a text that is no id of the form that mu writes, THEN the core SHALL NOT list that world, and SHALL show one warning for the list. WHEN a restore gives the name of a held world another id, the core SHALL keep that world under the new id.
 
 #### Scenario: The id of a world
 - **GIVEN** a core whose list of the worlds holds `alpha/aria` with the id `01JG3ZK0A1B2C3D4E5F6G7H8J9`
@@ -12,7 +12,7 @@ A snapshot SHALL hold, for each world, the id that the server gave in its last l
 
 #### Scenario: A new list gives another id
 - **GIVEN** a core whose list of the worlds holds `alpha/aria` with the id `01JG3ZK0A1B2C3D4E5F6G7H8J9`, and `alpha/aria` is the current world
-- **WHEN** the server sends a list that holds `alpha/aria` with the id `01JG3ZK0A1B2C3D4E5F6G7H8JA`, and the client takes a snapshot
+- **WHEN** the server sends a Reset, and then a list that holds `alpha/aria` with the id `01JG3ZK0A1B2C3D4E5F6G7H8JA`, and the client takes a snapshot
 - **THEN** the world `alpha/aria` of the snapshot has the id `01JG3ZK0A1B2C3D4E5F6G7H8JA`, and `alpha/aria` is still the current world
 
 #### Scenario: A server that gives no id
@@ -33,13 +33,24 @@ A snapshot SHALL hold, for each world, the id that the server gave in its last l
 ## ADDED Requirements
 
 ### Requirement: The core keeps the state of a world by its id
-The core SHALL keep the panes, the lines, the input history, the returned texts, the paced sends, the read positions and the place as the current world of a world by the id of the world. WHEN a list gives a held id with another name, the core SHALL keep each of these, and the snapshot SHALL give the new name. The core SHALL put an event to the world of the id of the event.
+The core SHALL keep the panes, the lines, the input history, the returned texts, the paced sends, the read positions and the place as the current world of a world by the id of the world. WHEN a list gives a held id with another name, the core SHALL keep each of these, and the snapshot SHALL give the new name. The core SHALL put an event to the world of the id of the event, and SHALL drop an event with no such id.
 
 #### Scenario: A rename keeps the lines and the current world
 - **GIVEN** a core lists `alpha/aria` with the id `01JG3ZK0A1B2C3D4E5F6G7H8J9`, it is the current world, and its pane holds the line `hello`
 - **WHEN** the server sends a list that holds that id with the name `alpha/cara`, and the client takes a snapshot
 - **THEN** the snapshot holds one world, with that id and the name `alpha/cara`, and it is the current world
 - **AND** the pane of that world holds the line `hello`
+
+#### Scenario: A rename that changes the order
+- **GIVEN** a core lists `alpha/aria` with the id `01JG3ZK0A1B2C3D4E5F6G7H8J9` and `beta/bryn`, `alpha/aria` is the current world, the pane of `alpha/aria` holds the line `hello`, and the pane of `beta/bryn` holds the line `there`
+- **WHEN** the server sends a list that holds `beta/bryn` and that id with the name `gamma/gil`
+- **THEN** the snapshot gives `beta/bryn` and then `gamma/gil`, and `gamma/gil` is the current world
+- **AND** the pane of `gamma/gil` holds `hello`, and the pane of `beta/bryn` holds `there`
+
+#### Scenario: A rename of another world that changes the order
+- **GIVEN** a core lists `alpha/aria` with the id `01JG3ZK0A1B2C3D4E5F6G7H8J9` and `beta/bryn`, and `beta/bryn` is the current world
+- **WHEN** the server sends a list that holds `beta/bryn` and that id with the name `gamma/gil`
+- **THEN** `beta/bryn` is still the current world
 
 #### Scenario: A rename keeps the input history
 - **GIVEN** a core lists `alpha/aria` with the id `01JG3ZK0A1B2C3D4E5F6G7H8J9`, and its input history holds `look`
@@ -65,6 +76,36 @@ The core SHALL keep the panes, the lines, the input history, the returned texts,
 - **GIVEN** a core lists `alpha/aria` with the id `01JG3ZK0A1B2C3D4E5F6G7H8J9`
 - **WHEN** an event of a line `two` comes with that id and the name `alpha/cara`, before a new list
 - **THEN** the pane of that id holds `two`, and the snapshot still gives the name `alpha/aria`
+
+#### Scenario: An event with no id
+- **GIVEN** a core lists `alpha/aria` with the id `01JG3ZK0A1B2C3D4E5F6G7H8J9`
+- **WHEN** an event of a line `two` comes with an empty id and the name `alpha/aria`
+- **THEN** no pane holds `two`, and the snapshot holds one world
+
+### Requirement: A world keeps its state when a Reset gives its name another id
+After a Reset, each world that the core held SHALL be open until an event or a list names its id, or until the core applied the next list. WHEN an event or a list holds an id that the core does not hold and the name of an open world, the core SHALL move that world to the new id, with its place as the current world and each text that it holds for the world. The snapshot SHALL give each move with a number. IF no world of that name is open, THEN the id SHALL give a new world.
+
+#### Scenario: A restore with the list first
+- **GIVEN** a core lists `alpha/aria` with the id `01JG3ZK0A1B2C3D4E5F6G7H8J9` and `beta/bryn`, and `alpha/aria` is the current world
+- **WHEN** the server sends a Reset, and then a list that holds `beta/bryn` and `alpha/aria` with the id `01JG3ZK0A1B2C3D4E5F6G7H8JA`
+- **THEN** the snapshot holds two worlds, `alpha/aria` has the id `01JG3ZK0A1B2C3D4E5F6G7H8JA` and is the current world
+- **AND** the snapshot gives one move, from `01JG3ZK0A1B2C3D4E5F6G7H8J9` to `01JG3ZK0A1B2C3D4E5F6G7H8JA`
+
+#### Scenario: A restore with events before the list
+- **GIVEN** a core lists `alpha/aria` with the id `01JG3ZK0A1B2C3D4E5F6G7H8J9` and `beta/bryn`, and `alpha/aria` is the current world
+- **WHEN** the server sends a Reset, then an event of a line `two` with the id `01JG3ZK0A1B2C3D4E5F6G7H8JA` and the name `alpha/aria`, and then a list that holds `beta/bryn` and `alpha/aria` with the id `01JG3ZK0A1B2C3D4E5F6G7H8JA`
+- **THEN** the snapshot holds two worlds, `alpha/aria` has the id `01JG3ZK0A1B2C3D4E5F6G7H8JA` and is the current world, and its pane holds `two`
+- **AND** the snapshot gives one move, from `01JG3ZK0A1B2C3D4E5F6G7H8J9` to `01JG3ZK0A1B2C3D4E5F6G7H8JA`
+
+#### Scenario: A Reset that keeps the ids
+- **GIVEN** a core lists `alpha/aria` with the id `01JG3ZK0A1B2C3D4E5F6G7H8J9`, and it is the current world
+- **WHEN** the server sends a Reset, and then a list that holds `alpha/aria` with that id
+- **THEN** `alpha/aria` is the current world, and the snapshot gives no move
+
+#### Scenario: Another world takes a name with no Reset
+- **GIVEN** a core lists `alpha/aria` with the id `01JG3ZK0A1B2C3D4E5F6G7H8J9`, and its pane holds the line `hello`
+- **WHEN** the server sends a list that holds `alpha/aria` with the id `01JG3ZK0A1B2C3D4E5F6G7H8JA` and no world with the id `01JG3ZK0A1B2C3D4E5F6G7H8J9`
+- **THEN** the snapshot holds one world with the id `01JG3ZK0A1B2C3D4E5F6G7H8JA`, its pane holds no line, and the snapshot gives no move
 
 ### Requirement: A command takes the name of a world
 A command that takes a world SHALL take the name that the person typed. The core SHALL act on the listed world with exactly that name, and SHALL take no id in a command.
@@ -103,9 +144,25 @@ Each request that the core makes for a world SHALL hold the id of that world. A 
 - **THEN** the message holds the value for no current world
 
 ### Requirement: The core reads the list again after an unknown id
-WHEN the server refuses a call of the core that names a world with `not_found`, the core SHALL show the message of the server as it does for each refusal, and SHALL read the list of the worlds again.
+WHEN the server refuses a call of the core that names a world with `not_found`, the core SHALL show the warning `<name>: the server no longer lists this world`, with the name that it holds for the world and in place of the message of the server. It SHALL then read the list of the worlds again. A refusal with another code SHALL start no read of the list.
 
 #### Scenario: A send to a world that another client removed
 - **GIVEN** a core lists `beta/bryn`, and the client sent `hi` to it
 - **WHEN** the server refuses the send with `not_found` and the message `unknown world "beta/bryn"`
-- **THEN** a warning holds `unknown world "beta/bryn"`, the text `hi` comes back for `beta/bryn`, and the core asks the server for the list of the worlds
+- **THEN** a warning has the text `beta/bryn: the server no longer lists this world`, and no warning holds `unknown world`
+- **AND** the text `hi` comes back for `beta/bryn`, and the core asks the server for the list of the worlds
+
+#### Scenario: A connect to a world that another client removed
+- **GIVEN** a core lists `beta/bryn`
+- **WHEN** the client runs the command `world-connect beta/bryn`, and the server refuses the call `Connect` with `not_found`
+- **THEN** a warning has the text `beta/bryn: the server no longer lists this world`, and the core asks the server for the list of the worlds
+
+#### Scenario: A search of a world that another client removed
+- **GIVEN** a core lists `beta/bryn`
+- **WHEN** the client starts a search of `beta/bryn` for `dragon`, and the server refuses the call `SearchLines` with `not_found`
+- **THEN** a warning has the text `beta/bryn: the server no longer lists this world`, and the core asks the server for the list of the worlds
+
+#### Scenario: A refusal with another code
+- **GIVEN** a core lists `beta/bryn`, and its first list ended
+- **WHEN** the client runs the command `world-connect beta/bryn`, and the server refuses the call `Connect` with `failed_precondition` and the message `the world is gone`
+- **THEN** a warning holds `the world is gone`, and the core asks the server for no list

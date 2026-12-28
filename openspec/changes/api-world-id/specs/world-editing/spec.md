@@ -24,3 +24,16 @@ IF the name of a remove has no character file and the engine does not have its w
 #### Scenario: The API refuses a bad id
 - **WHEN** a client calls `RemoveWorld` with `Alpha/Aria` in the field of the id
 - **THEN** the call fails with `invalid_argument`, and the message contains `world_id`
+
+### Requirement: A world call needs a configuration directory
+IF the server has no configuration directory, THEN an add SHALL fail with an error that says so. A remove names a listed world, and such a server lists none. WHEN the server names a directory that is missing, an add SHALL make it.
+
+#### Scenario: A missing directory
+- **GIVEN** a server serves `<dir>/conf`, which does not exist
+- **WHEN** the user runs `mu world add alpha/aria` on its socket with `--host mux.example.org --port 4201 --type tinymux`
+- **THEN** the exit status is 0, and `<dir>/conf/characters/alpha/aria.toml` exists
+
+#### Scenario: No directory
+- **GIVEN** a server runs with `MU_CONFIG` and `XDG_CONFIG_HOME` unset and `HOME` empty
+- **WHEN** the user runs `mu world add alpha/aria` on its socket with `--host mux.example.org --port 4201 --type tinymux`
+- **THEN** stderr contains `no configuration directory`, and the exit status is 1

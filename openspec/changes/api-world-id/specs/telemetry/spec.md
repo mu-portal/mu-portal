@@ -3,7 +3,7 @@
 ## MODIFIED Requirements
 
 ### Requirement: A span for each API call
-The server SHALL make one span for each call that reaches its handler, or that it refuses for its scope or its missing caller. Its name SHALL be `mu.v1.<service>/<method>`. It SHALL carry `rpc.system`, `rpc.service` and `rpc.method`. If an allowed call names a world, it SHALL carry `mu.world.name`. If the handler or the check returns an error, it SHALL have the status `error` and `rpc.connect_rpc.error_code`. The span of a call that gives a stream SHALL end when the call returns the stream.
+The server SHALL make one span for each call that reaches its handler, or that it refuses for its scope or its missing caller. Its name SHALL be `mu.v1.<service>/<method>`. It SHALL carry `rpc.system`, `rpc.service` and `rpc.method`. An allowed call that names a listed world SHALL carry `mu.world.name`. If the handler or the check returns an error, it SHALL have the status `error` and `rpc.connect_rpc.error_code`. The span of a call that gives a stream SHALL end when the call returns the stream.
 
 #### Scenario: The span of a Send
 - **GIVEN** a server with the fake world `alpha/aria` that exports to a fake collector
@@ -55,10 +55,19 @@ Each span and each metric of the server that carries `mu.world.name` for a liste
 - **WHEN** a client calls `Connect` for the id `01JG3ZK0A1B2C3D4E5F6G7H8J9`
 - **THEN** the span of the call has `mu.world.id` equal to `01JG3ZK0A1B2C3D4E5F6G7H8J9` and no `mu.world.name`
 
+### Requirement: The telemetry holds no presence
+No span, metric or log line of the presence SHALL hold a read position, a current world, a time of the last use, or the device name of a client on the host. For a paired device, `mu.device` of the span is the only trace.
+
+#### Scenario: A report in the export
+- **GIVEN** a server that exports to a fake collector, with its log at the level `debug`, and a journal with 4711 events
+- **WHEN** a client on the Unix socket with the device name `quiet-otter` reports the position 4711 and a current world, another client reads it from `WatchPresence`, and the server stops
+- **THEN** no name, no value and no log line of the export holds `quiet-otter`, or `4711` as a whole number
+- **AND** the span of `ReportPresence` has no `mu.world.name` and no `mu.world.id`
+
 ## ADDED Requirements
 
 ### Requirement: The span of a call carries the id of its request
-The span of a call whose request holds the id of a world SHALL carry that id in `mu.world.id`. IF the server lists no world for the id, THEN the span SHALL carry no `mu.world.name`. The span of a call whose request breaks a rule of the schema SHALL carry no `mu.world.id`. The span of a remove, a rename and a password call SHALL carry the id of the world that the store worked on.
+The span of a call other than `ReportPresence` whose request holds the id of a world SHALL carry that id in `mu.world.id`. The span of `ReportPresence` SHALL carry no id and no name of a world. IF the server lists no world for the id, THEN the span SHALL carry no `mu.world.name`. The span of a call whose request breaks a rule of the schema SHALL carry no `mu.world.id`. The span of a remove, a rename and a password call SHALL carry the id of the world that the store worked on.
 
 #### Scenario: The id on the span of a remove
 - **GIVEN** a collector, and a server serves `<dir>/conf` with the world `alpha/bryn`

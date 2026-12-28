@@ -42,8 +42,9 @@ Issue #924 tracks the work. It is the second change of the chain #905, #924, #92
 - After a rename by another client, an attached client shows the same world under the new name. Its pane, its lines, its input history and its typed text stay. Before, the old name left and an empty world came.
 - While a rename runs, the server lists the world under no name. A client that reads the list in that moment hides the world and makes the next world the current world, as for each world that leaves the list. The world comes back with its state at the next list, and the person chooses it again. The client does not return to it alone.
 - The client writes no notice for a new name. The tab and each label show it.
-- After a restore of a backup, a listed name can have another id. The client keeps that world, its place as the current world and its typed text.
-- `mu world remove <name>` of a name that the server does not list prints `mu world remove: <name>: the server lists no world of this name` on stderr and exits with the status 1. This also holds for a character file with an error and for a file that a person wrote before a reload. For such a file, the person deletes the file and its scripts by hand, or corrects the file and runs `mu config reload` first.
+- After a restore of a backup, a listed name can have another id. The client then starts its event stream again, and it keeps that world, its place as the current world and its typed text. With no such start, a new id for a name is a new world: this is the case after a rename, a remove and an add of the old name.
+- A call that the server refuses because it no longer lists the world shows `<name>: the server no longer lists this world`, and the client reads the list again.
+- `mu world remove <name>` of a name that the server does not list prints `<name>: the server lists no world of this name` on stderr and exits with the status 1. This also holds for a character file with an error and for a file that a person wrote before a reload. For such a file, the person deletes the file and its scripts by hand, or corrects the file and runs `mu config reload` first.
 - `mu world rename` and `mu world password-set` print the same text for a name that the server does not list.
 - A client and a server must be the same build after the second part of this change. A client of an older build on a new server gets `invalid_argument` for each line that it sends, each search and each report of its presence. The message says that the builds can differ.
 - A client of the new build on a server of an older build gets `not_found` with `unknown world ""` for a line, and its search of one world reads each world. The owner accepted this on 2026-12-28. `mu server status`, `mu doctor` and the mise task `client` report a different build.
@@ -87,12 +88,12 @@ None.
 - `world-sessions`: the requirement "A command reaches only its world" names a world by its id.
 - `line-search`: the requirement "A search reads one world or each world" gets the required choice.
 - `input-history`: the requirement "RecordTyped refuses a bad request" names a world by its id.
-- `world-editing`: the requirement "A remove refuses a world that it cannot remove" gets the new error of the API and the text of the verb for a name that the server does not list.
+- `world-editing`: the requirement "A remove refuses a world that it cannot remove" gets the new error of the API and the text of the verb for a name that the server does not list. The requirement "A world call needs a configuration directory" keeps its error only for an add.
 - `device-presence`: the requirement "The server ignores a position that it cannot use" names a world by its id. A new requirement states the choice of the current world.
-- `telemetry`: two scenarios of the requirements "A span for each API call" and "The telemetry of the server names a world by its id too" name a world by its id. A new requirement states the id on the span of a call by id.
+- `telemetry`: two scenarios of the requirements "A span for each API call" and "The telemetry of the server names a world by its id too" name a world by its id. A new requirement states the id on the span of a call by id. A scenario of the requirement "The telemetry holds no presence" also reads the id.
 - `client-connection`: the requirement "The client library makes a span for each call" gets `mu.world.id`. New requirements state the type of the id, and the call that finds a listed world by its name.
-- `client-model`: the requirement "A snapshot gives the id of each world" gets the case of a world with no id and of a new id for a name. New requirements state the state by the id, the name in a command, the id in each request, and a call that the server refuses for its id.
-- `terminal-client`: a new requirement states what the screen shows after a rename.
+- `client-model`: the requirement "A snapshot gives the id of each world" gets the case of a world with no id and of a new id for a name. New requirements state the state by the id, a name that gets another id after a Reset, the name in a command, the id in each request, and a call that the server refuses for its id.
+- `terminal-client`: new requirements state what the screen shows after a rename, and after a name gets another id.
 
 ## Impact
 

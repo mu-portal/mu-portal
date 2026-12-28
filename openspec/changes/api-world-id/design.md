@@ -97,7 +97,7 @@ Alternative: the macro `#[connect_impl]` of the crate. It needs the feature `con
 `mu-server` gets one function for each handler of D1. It replaces `world` and `named_world` of `crates/mu-server/src/service.rs`:
 
 1. It reads the text as a ULID with the crate `ulid`. `checked` already refused a text that is no ULID. A text in lower case gives the same id.
-2. It reads `Portal::listed` and takes the name whose id is that id.
+2. It takes the name of that id from one function of `crates/mu-server/src/service.rs`, which gives the listed names by their id from one read of `Portal::listed`. The read of a report (D8) calls the same function, so one rule says which world an id names.
 3. If no listed world has the id, the error is `not_found`. The function asks `Journal::worlds` for the name of the id. With a name, the message is `unknown world "<name>"`. With no name, it is `unknown world "<id>"`, with the id in upper case.
 
 The handler then works by the name, as today. `RemoveWorld` and `RenameWorld` now give `not_found` for an id that the server does not list. Before, they gave `invalid_argument` for an unknown name.
@@ -112,13 +112,14 @@ The handler then works by the name, as today. `RemoveWorld` and `RenameWorld` no
 
 `remove_world` takes the id as an option. The API always gives one. With none, the store removes by the name, as today. The requirement "mu world remove deletes the character file" of the spec `world-editing` keeps a scenario of the store for a file that the server does not list, and its test keeps that path.
 
-`SetWorldPassword` and `GetSecretStore` have no step in the store. Their handler finds the name (D5), reads the world of that name from the store, which waits for the lock `reload`, and then compares the id of the name again. A mismatch is `not_found`.
+`SetWorldPassword` and `GetSecretStore` have no step in the store. Their handler finds the name (D5). One function of `crates/mu-server/src/service.rs` takes the name and the id of the request, reads the world of that name from the store, which waits for the lock `reload`, and then compares the id of the name again. A mismatch is `not_found` with `unknown world "<name>"`. Both handlers call this function, and a test calls it with an id that the name does not have.
 
 Alternative: the handler alone, with no check below it. Two queued calls of another client can then give the name to another world, and a remove deletes that world (R6).
 
 ### D7: The fields of a server span
 
 - A request that `checked` refused records no world.
+- The handler of `ReportPresence` records no id and no name of a world, as the requirement "The telemetry holds no presence" of the spec `telemetry` says for a current world.
 - A handler records `mu.world.id` one time, with the id in upper case.
 - A handler records `mu.world.name` only for a listed world.
 - The handlers of `RemoveWorld` and `RenameWorld` record the id after the store answered: the id of `WorldRemoved` or `WorldRenamed` for a success, and the id of the request for a failure. The handlers of `SetWorldPassword` and `GetSecretStore` record it after the read of the store and the second compare of D6. This is the third finding of the review of `world-id`.
@@ -127,7 +128,7 @@ Review alone covers the order of the last item. Both orders give the same span, 
 
 ### D8: A report of the presence
 
-`report_of` in `crates/mu-server/src/presence/api.rs` reads the id of the current world and the id of each position. It finds each name with one read of `Portal::listed` for each message. It ignores an id that the server does not list, as it ignores an unknown name today. `no_current_world` gives a record with no current world.
+`report_of` in `crates/mu-server/src/presence/api.rs` reads the id of the current world and the id of each position. It finds each name with the function of D5, with one read of `Portal::listed` for each message. It ignores an id that the server does not list, as it ignores an unknown name today. `no_current_world` gives a record with no current world.
 
 A message that breaks a rule ends the call with `invalid_argument` (D4), and the server takes no value of that message. The values of the messages before it stay.
 
@@ -149,8 +150,9 @@ Alternative: the type in `mu-model`. `mu-model` cannot use `ulid` (F27), and `mu
 - `TabKey.world`, the world of a tab, `Snapshot.focus`, `Seen.focus` and `Seen.worlds` hold a `WorldId`.
 - `WorldInfo.id` is a `WorldId`, and no option. `WorldInfo.name` stays.
 - `Held.world` and `Returned.world` hold a `WorldId`. `ReturnedFor` and `FoundLine` hold the `WorldId` and the name, because their world can be one that the list does not hold.
-- Each method of `Core` that takes a world takes a `WorldId`: `send_paced`, `history`, `older`, `newer`, `walk_to`, `search`, `around` and `around_newest`.
+- Each method of `Core` that takes a world takes a `WorldId`: `send_paced`, `history`, `older`, `newer`, `walk_to`, `search`, `around`, `around_newest`, `quote` and `quote_plan`.
 - `Snapshot` gets one method that gives the `WorldInfo` of a `WorldId`.
+- The part of the worlds gets the moves of D11: each one holds a number, the id before and the id after. This is the form of `PaneSwap` in the layout, which gives each rename of a block with a number, so that a client applies each one one time.
 - A `Command` keeps the name that the person typed, and `LayoutUseWorld` keeps its key.
 
 The later Mac app reads the same interface, so it gets the id and the name of each world from the first day (K4).
@@ -159,13 +161,17 @@ The later Mac app reads the same interface, so it gets the id and the name of ea
 
 The session of `crates/mu-model/src/state/session.rs` and each state beside it have `WorldId` as their key. A world holds its name. The core applies a list in this order:
 
-1. An entry whose id is no `WorldId` is not listed. The core shows one warning for a list with such an entry: `the server gave no id for a world, because it runs an older version of mu; start the server again`.
+1. An entry whose id is no `WorldId` is not listed. The core shows one warning for a list with such an entry: `the server gave no id for a world, because it runs an older version of mu; start the server again`. The part after the comma is one constant of `mu-client`, beside `WorldId`. `listed_entry` of `crates/mu-cli/src/world.rs` builds its text from the same constant, and its text does not change.
 2. An entry with a held id updates the name and the state of that world. This is a rename.
-3. An entry with a new id and the name of a held world whose id the list no longer holds moves that world to the new id. This is the case after a restore (C7).
+3. An entry with a new id and the name of an open world moves that world to the new id. This is the case after a restore (C7).
 4. Each other entry is a new world.
 5. A held world whose id the list does not hold leaves the list, as today.
 
-The core puts an event to the world of `Event.world_id`. An event with an id that the core does not hold makes a world that is not listed, with the name of the event, as an event of an unknown name does today. An event whose id is no `WorldId` is dropped.
+A world is open after a Reset. After a restore, each stream of the events ends, and the client gets a Reset before the events and the list of the other journal (F16). At a Reset, the core marks each world that it holds as open. An event or an entry of a list that names the id of an open world ends that state for the world, and the first list that the core applies after the Reset ends it for each world. An open world that this list does not hold leaves, as step 5 says. With no Reset, no world is open: a new id with the name of a held world is then a new world, as after a rename, a remove and an add of the old name.
+
+The core puts an event to the world of `Event.world_id`. An event with an id that the core does not hold and the name of an open world moves that world to the id, as step 3 does, so the order of the events and the list after a restore does not matter. An event with another id that the core does not hold makes a world that is not listed, with the name of the event, as an event of an unknown name does today. An event whose id is no `WorldId` is dropped.
+
+A move changes the key of each state that the core holds for the world: its place as the current world, its tab, its layout, the texts that wait and the texts that came back. The lines and the input history are empty after the Reset, and the replay fills them under the new id. The core adds one move to the part of the worlds (D10).
 
 The parts that need a name read it from the world: the choice of a layout by `[world-layouts]`, a pattern of `worlds`, the order of the worlds, a label, and the argument of a command and its completion (F23). When a name changes, the core chooses the layout of the world again by the new name.
 
@@ -175,15 +181,15 @@ The core has no state for "the current world left for a moment". A list in the m
 
 In the first part, `crates/mu-model/src/calls.rs` sends the name of the world, which each effect holds beside the id. In the second part, it sends the id (D9). A search of each world sends `each_world`, and a report with no current world sends `no_current_world`.
 
-When a call that names a world fails with `not_found`, the core handles the refusal as today, and then asks for the list of the worlds. The calls are `Send`, `RecordTyped`, `Connect`, `Disconnect`, `RefreshPlayerNames` and `SearchLines` for one world.
+When a call that names a world fails with `not_found`, the core shows `<name>: the server no longer lists this world`, with the name that it holds for the id, and not the message of the server. The owner chose a text of the client with the name (C5), and the message of the server can hold an id. For the rest, the core handles the refusal as today, and then asks for the list of the worlds. The calls are `Send`, `RecordTyped`, `Connect`, `Disconnect`, `RefreshPlayerNames` and `SearchLines` for one world. `ControlError::Refused` of `crates/mu-model/src/input.rs` and the error of a search keep the code of the refusal, so the core knows a `not_found` of each of these calls. A refusal with another code shows the message of the server and asks for no list.
 
 ### D13: The terminal client
 
-The model of `mu-tui` keeps each state of a world by `WorldId`: the editors, the edits, the scroll places and the search view. To draw, it reads each name from the snapshot. A test builds a world through the shared helpers of `crates/mu-tui/tests/support/mod.rs` and `crates/mu-tui/tests/support/client.rs`, which give each test world a fixed id.
+The model of `mu-tui` keeps each state of a world by `WorldId`: the editors, the edits, the scroll places and the search view. To draw, it reads each name from the snapshot. It applies each move of a world that it did not see yet, as `follow_swaps` of `crates/mu-tui/src/model.rs` applies each rename of a block: the editors, the edits and the scroll places of the id before go to the id after. A test builds a world through the shared helpers of `crates/mu-tui/tests/support/mod.rs` and `crates/mu-tui/tests/support/client.rs`, which give each test world a fixed id.
 
 ### D14: The verbs
 
-`mu world remove`, `mu world rename` and `mu world password-set` already read the list of the worlds before their call and drop the answer (F25). They now use the call of D9 and keep the `NamedWorld`. For a name with no listed world, the verb makes no other call, prints `<name>: the server lists no world of this name` on stderr, and exits with the status 1.
+`mu world remove`, `mu world rename` and `mu world password-set` already read the list of the worlds before their call and drop the answer (F25). They now use the call of D9 and keep the `NamedWorld`. For a name with no listed world, the verb makes no other call, prints `<name>: the server lists no world of this name` on stderr, and exits with the status 1. A server with no configuration directory lists no world, so a remove there prints this text, and only an add still says that the directory is missing.
 
 ### D15: The span of a client call
 
@@ -193,7 +199,7 @@ The model of `mu-tui` keeps each state of a world by `WorldId`: the editors, the
 
 - `mu-fake-server` is a fake game. It uses no crate of the API and does not change (F28).
 - `FakeServer` of `crates/mu-client/src/fake.rs` is in the workspace checks. It reads the id of a request.
-- `spikes/native-log` gets the new calls. A task builds it and `spikes/mldsa-handshake` with `cargo build --manifest-path <spike>/Cargo.toml --locked`. No CI step builds a spike, so this build is a task and no test.
+- `spikes/native-log` gets the new calls. A task builds it and `spikes/mldsa-handshake` with `cargo build --manifest-path <spike>/Cargo.toml --locked`. No CI step builds a spike, so this build is a task and no test. The spikes share `spikes/Cargo.lock`, which holds the crates of `mu-proto` and `mu-client`. The task that adds a crate to one of them writes that file again.
 
 ### D17: Two parts
 
@@ -234,9 +240,11 @@ A static security review read these versions on 2026-12-28 and found nothing hos
 | A search reads one world or each world | D1, D2, D5 |
 | RecordTyped refuses a bad request | D5 |
 | A remove refuses a world that it cannot remove | D4, D5, D14 |
+| A world call needs a configuration directory | D14 |
 | The server ignores a position that it cannot use | D8 |
 | A report says what its current world is | D1, D2, D8 |
 | A span for each API call | D5, D7 |
+| The telemetry holds no presence | D7, D8 |
 | The telemetry of the server names a world by its id too | D7 |
 | The span of a call carries the id of its request | D7 |
 | The client library makes a span for each call | D15 |
@@ -244,10 +252,12 @@ A static security review read these versions on 2026-12-28 and found nothing hos
 | The client library finds a listed world by its name | D9 |
 | A snapshot gives the id of each world | D10, D11 |
 | The core keeps the state of a world by its id | D10, D11 |
+| A world keeps its state when a Reset gives its name another id | D10, D11 |
 | A command takes the name of a world | D10, D11 |
 | The core names a world by its id in each request | D12 |
 | The core reads the list again after an unknown id | D12 |
 | The screen follows a rename of a world | D13 |
+| The screen keeps a world whose name gets another id | D13 |
 
 ## Reuse
 
@@ -259,7 +269,8 @@ A static security review read these versions on 2026-12-28 and found nothing hos
 - The compare in the store: the read `portal.ids().held` that `crates/mu-server/src/store/worlds.rs` and `crates/mu-server/src/store/rename.rs` already make under the lock.
 - The read of a report: `report_of` in `crates/mu-server/src/presence/api.rs`.
 - The call that finds a world by its name: `list_worlds` in `crates/mu-client/src/client.rs`, and the read of the list that `crates/mu-cli/src/client.rs` makes for each world verb.
-- The text of a verb for a server that gives no id: `listed_entry` in `crates/mu-cli/src/world.rs`.
+- The text of a verb for a server that gives no id: `listed_entry` in `crates/mu-cli/src/world.rs`. Its cause and its advice become one constant of `mu-client`, which the warning of the core also uses.
+- The moves of a world: `PaneSwap` in `crates/mu-model/src/edge.rs`, and `follow_swaps` in `crates/mu-tui/src/model.rs`.
 - The span of a client call: `call_span` in `crates/mu-client/src/telemetry.rs`.
 - The warning for an unknown name: `crates/mu-model/src/texts.rs`.
 - The test worlds: `crates/mu-model/tests/support/mod.rs`, `crates/mu-tui/tests/support/mod.rs`, `crates/mu-tui/tests/support/client.rs` and `crates/mu-cli/tests/support/process.rs`.
@@ -273,6 +284,9 @@ A static security review read these versions on 2026-12-28 and found nothing hos
 - I5: No removed field gives its number to a new field. Enforced: `crates/mu-proto/proto/mu/v1/portal.proto`. Test: `the_id_fields_have_their_numbers` in `crates/mu-proto/src/lib.rs`.
 - I6: A span holds no text that broke a rule. Enforced: `crates/mu-server/src/service.rs`. Test: `a_text_that_is_no_id` in `crates/mu-cli/tests/telemetry.rs`.
 - I7: The client core lists no world without a `WorldId`. Enforced: `crates/mu-model/src/state/session.rs`. Test: `a_server_that_gives_no_id` in `crates/mu-model/tests/snapshot.rs`.
+- I8: A password call works only on the world whose id the request holds. Enforced: `crates/mu-server/src/service.rs`. Test: `a_password_call_for_an_id_that_the_name_no_longer_has` in the test module of that file.
+- I9: A span of `ReportPresence` holds no id and no name of a world. Enforced: `crates/mu-server/src/service.rs`. Test: `a_report_leaves_no_trace_in_the_export` in `crates/mu-cli/tests/telemetry.rs`.
+- I10: After a Reset, a held world whose name gets another id keeps its place as the current world, in each order of the events and the list. Enforced: `crates/mu-model/src/state/session.rs`. Test: `a_restore_with_events_before_the_list` in `crates/mu-model/tests/world_ids.rs`.
 
 ## Not covered
 
@@ -284,4 +298,5 @@ A static security review read these versions on 2026-12-28 and found nothing hos
 - A client of an older build after a refused report. Whether and how often it tries again is a behavior of that build.
 - An answer that breaks a rule. Only a request is checked.
 - The build of the two spikes in CI. A task builds them one time.
+- A list that gives a held name another id with no Reset before it, after a restore. The server ends each stream at a restore (F16), so the client gets the Reset first. If it did not, the world is a new world, and the typed text of the old one goes.
 - A search hit or an event of a world that the client does not list. It shows with the name that the answer gives, as today.
