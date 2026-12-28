@@ -1,0 +1,14 @@
+schema: spec-driven-reviewed
+created: 2026-12-28
+goal: A key binding gives its entry an argument. The value of a binding is one
+  string - the entry, a space and the argument, the same text as the command
+  with no slash. A key can run each entry with an argument that the entry
+  takes, also an entry that sends a text. The nine entries `world-switch-1` to
+  `world-switch-9` go away, and `world-switch` takes a world or a place from 1
+  to 9. The default keys of a place move from `alt+1`..`alt+9` to `leader w 1`
+  ..`leader w 9`, because a terminal multiplexer often takes Alt and a digit.
+  `tab-next` and `tab-send` become `pane-tab-next` and `pane-tab-send`. A step
+  of `mu migrate` writes the new values into the client layers. A client of an
+  older build reads a layer with a new value as bad until the device gets the
+  new build, and the change note says so (issue 977, and the answers of the
+  owner of 2026-12-28 to the exploration of issue 979).
