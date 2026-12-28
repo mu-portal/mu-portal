@@ -72,7 +72,7 @@ The build script of `mu-proto` makes the validators with the library of the crat
 1. `connectrpc-build` compiles the schema as today, and also writes its descriptor set with `emit_descriptor_set`.
 2. The script decodes that set with `buffa-codegen`, and gives it to `scan::gather` and `emit::render_with_options` of the generator.
 3. The script writes the validators into `OUT_DIR`, and `crates/mu-proto/src/lib.rs` includes them in the module of the generated types.
-4. If the text of the validators holds `compile_error` or `__cel_runtime_error__`, the script fails the build. A rule that the generator cannot build then stops the build, and not a call (F37).
+4. The script reads `compile_error` of each message that `scan::gather` gives, and fails the build for a message that has one. It also fails the build if the text of the validators holds `__cel_runtime_error__`. A rule that the generator cannot build then stops the build, and not a call (F37). The script does not search the text for `compile_error`, because the validator of a message with a message inside always holds that name.
 
 The trial used one file for each package. If the layout of today, with `include_file`, cannot take the validators beside the types, the build moves to one file for each package. The public names of `mu-proto` do not change in both cases.
 
@@ -210,7 +210,7 @@ Each part gets its change note and its own checks. Part 2 starts from the `main`
 
 ### D18: The new crates
 
-`[workspace.dependencies]` gets `protovalidate-buffa = "=0.9.3"` with no default feature, `protoc-gen-protovalidate-buffa = "=0.13.2"`, and `buffa-codegen` at the version of `buffa`. The list of `mu-proto` in `crates/mu-cli/tests/workspace_boundary.rs` gets the three names. `cargo-deny` checks their licenses and their duplicates with `deny.toml`.
+`[workspace.dependencies]` gets `protovalidate-buffa = "=0.9.3"` with no default feature, `protoc-gen-protovalidate-buffa = "=0.13.2"`, and `buffa-codegen` at the version of `buffa`. The list of `mu-proto` in `crates/mu-cli/tests/workspace_boundary.rs` gets the three names. `cargo-deny` checks their licenses and their duplicates with `deny.toml`. `protovalidate-buffa` needs `fluent-uri`, which needs `borrow-or-share` under the license `MIT-0`. `deny.toml` allows that license for that one crate. The owner allowed this exception on 2026-12-28.
 
 The validators need the same minor version of `buffa` as the generated types. So an update of `buffa` waits for a release of these crates that fits (R4). The file `renovate.json` puts `buffa`, `buffa-codegen`, `connectrpc`, `connectrpc-build` and the two new crates in one group, so that they move in one pull request.
 
@@ -256,6 +256,9 @@ A static security review read these versions on 2026-12-28 and found nothing hos
 | A snapshot gives the id of each world | D10, D11 |
 | The core keeps the state of a world by its id | D10, D11 |
 | A world keeps its state when a Reset gives its name another id | D10, D11 |
+| A rename that gives another layout ends a layout edit | D11 |
+| A list from before a Reset moves a world or changes nothing | D11 |
+| The texts and the swaps of a world follow its move | D10, D11 |
 | A command takes the name of a world | D10, D11 |
 | The core names a world by its id in each request | D12 |
 | The core searches the journal for a client | D12 |
@@ -304,3 +307,4 @@ A static security review read these versions on 2026-12-28 and found nothing hos
 - The build of the two spikes in CI. A task builds them one time.
 - A list that gives a held name another id with no Reset before it, after a restore. The server ends each stream at a restore (F16), so the client gets the Reset first. If it did not, the world is a new world, and the typed text of the old one goes.
 - A search hit or an event of a world that the client does not list. It shows with the name that the answer gives, as today.
+- The label of a line in a pane that shows more than one world. A line keeps the name of the world that its event came with, so a line from before a rename shows the old name.
