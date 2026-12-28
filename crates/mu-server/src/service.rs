@@ -37,7 +37,7 @@ use crate::secrets::{
 };
 use crate::store::{
     AddWorld, ClientPart, ConflictKind, LayoutStep, LayoutVersion, NamedLayout, Notice, Reloaded,
-    SaveFrom, Store, WorldChange, WriteError,
+    SaveFrom, Store, WorldAdded, WorldChange, WriteError,
 };
 use mu_config::WorldPatterns;
 use mu_config::layout::{
@@ -1716,16 +1716,22 @@ impl proto::WorldService for PortalApi {
             }
             let world = request.name().clone();
             let had_id = self.portal.ids().get(&world).is_some();
-            let recipe = Arc::clone(&self.recipe);
-            let done = self
-                .store
-                .add_world(self.portal.clone(), recipe, self.passwords(), request)
+            let (store, portal) = (Arc::clone(&self.store), self.portal.clone());
+            let (recipe, passwords) = (Arc::clone(&self.recipe), self.passwords());
+            // The add and the record of the id run in a task of their own. A caller that goes
+            // away then stops neither of them.
+            let add = async move {
+                let done = store.add_world(portal, recipe, passwords, request).await;
+                // A new world has its id only now. The store read it under its lock.
+                if !had_id && let Ok(WorldAdded { id: Some(id), .. }) = &done {
+                    Span::current().record("mu.world.id", tracing::field::display(id));
+                }
+                done
+            };
+            let done = tokio::spawn(add.in_current_span())
                 .await
+                .map_err(|error| ConnectError::internal(error.to_string()))?
                 .map_err(|error| write_status(&error))?;
-            // A new world has its id only now.
-            if !had_id {
-                record_id(self.portal.ids(), &world);
-            }
             Response::ok(proto::AddWorldResponse {
                 written: done.written,
                 world: done
@@ -2095,9 +2101,13 @@ impl proto::ServerService for PortalApi {
 
 #[cfg(test)]
 mod tests {
+    use std::path::Path;
     use std::time::Duration;
 
-    use connectrpc::{ErrorCode, InboundStream, StreamMessage};
+    use buffa::Message as _;
+    use buffa::bytes::Bytes;
+    use connectrpc::{ErrorCode, HasMessageView as _, InboundStream, StreamMessage};
+    use mu_core::world::DirSnapshot;
     use mu_core::{EventKind, FileJournal, MemoryJournal, NewEvent, Source, WorldSetup};
 
     use super::*;
@@ -2535,9 +2545,14 @@ mod tests {
         assert_eq!(found, [("beta/bryn", id.to_string().as_str())]);
     }
 
+    /// The lines of `logs` for the span of `call`.
+    fn lines_of_call(logs: &Logs, call: &str) -> Vec<String> {
+        logs.with(&format!("otel.name=\"mu.v1.{call}\""))
+    }
+
     /// The one line of `logs` for the end of the span of `call`.
     fn span_of_call(logs: &Logs, call: &str) -> String {
-        let spans = logs.with(&format!("otel.name=\"mu.v1.{call}\""));
+        let spans = lines_of_call(logs, call);
         let [span] = spans.as_slice() else {
             panic!("{call}: {spans:?}");
         };
@@ -2612,14 +2627,11 @@ mod tests {
     /// How long a test waits for a step of the server.
     const BOUND: Duration = Duration::from_secs(15);
 
-    /// An API over `portal`, with no configuration directory.
-    fn api_over(portal: Portal) -> PortalApi {
-        let opened = Store::open(
-            None,
-            mu_core::world::DirSnapshot::default(),
-            Box::new(|_| Ok(())),
-            Box::new(|_| {}),
-        );
+    /// An API over `portal` and the configuration directory `dir`, or with no directory. A world
+    /// that the API adds gets no transport.
+    fn api_over(portal: Portal, dir: Option<&Path>) -> PortalApi {
+        let snapshot = dir.map_or_else(DirSnapshot::default, |dir| DirSnapshot::take(dir).unwrap());
+        let opened = Store::open(dir, snapshot, Box::new(|_| Ok(())), Box::new(|_| {}));
         let identity = crate::Identity {
             version: "test".to_owned(),
             binary_size: 0,
@@ -2632,7 +2644,7 @@ mod tests {
             "id".to_owned(),
             stopping,
             Arc::new(opened.unwrap().store),
-            Arc::new(WorldRecipe::new(Arc::new(SecretRouter::env_only()))),
+            Arc::new(WorldRecipe::offline()),
             Shown {
                 config_dir: None,
                 journal: "file".to_owned(),
@@ -2683,7 +2695,7 @@ mod tests {
         let worlds = vec![WorldSetup::without_transport(world)];
         let portal = Portal::start_held(Arc::clone(&journal), worlds, Vec::new());
         assert_ne!(portal.ids().get(&aria()), Some(id));
-        let api = api_over(portal.clone());
+        let api = api_over(portal.clone(), None);
         // One poll replaces the journal. No other task runs during it, so the session of the
         // world cannot answer, and the call waits.
         let call = proto::ServerService::restore_journal(&api, RequestContext::default(), requests);
@@ -2703,5 +2715,50 @@ mod tests {
         assert_eq!(portal.ids().get(&aria()), Some(id));
         let presence = api.presence().snapshot(None, journal.as_ref());
         assert_eq!(presence.journal, backup);
+    }
+
+    #[tokio::test]
+    async fn an_add_whose_caller_leaves_marks_its_span_with_the_id() {
+        let logs = Logs::default();
+        let _here = tracing::dispatcher::set_default(&logs.dispatch());
+        // The directory holds the game of the new world.
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir(dir.path().join("games")).unwrap();
+        let game = "extends = \"tinymux\"\nhost = \"localhost\"\nport = 4201\n";
+        std::fs::write(dir.path().join("games/alpha.toml"), game).unwrap();
+        let journal: Arc<dyn Journal> = Arc::new(MemoryJournal::new(16).unwrap());
+        let portal = Portal::start(Arc::clone(&journal), Vec::new(), Vec::new());
+        let api = api_over(portal.clone(), Some(dir.path()));
+        let bryn: WorldName = "alpha/bryn".parse().unwrap();
+        let add = proto::AddWorldRequest {
+            world: bryn.to_string(),
+            ..Default::default()
+        };
+        let body = Bytes::from(add.encode_to_vec());
+        let view = proto::AddWorldRequest::decode_view(&body).unwrap();
+        let request = ServiceRequest::from_parts(&view, &body);
+        // The call has the span that the router gives a call of `AddWorld`.
+        let ctx = RequestContext::default().with_spec(Some(proto::WORLD_SERVICE_ADD_WORLD_SPEC));
+        // One poll starts the add. No other task runs during it, so the store adds no world,
+        // and the call waits.
+        let call = proto::WorldService::add_world(&api, ctx, request);
+        let mut call = Box::pin(call);
+        assert!(futures::poll!(&mut call).is_pending());
+        assert!(portal.state(&bryn).is_err());
+        drop(call);
+        let call = "WorldService/AddWorld";
+        let ended = async {
+            while portal.state(&bryn).is_err() || lines_of_call(&logs, call).is_empty() {
+                tokio::task::yield_now().await;
+            }
+        };
+        tokio::time::timeout(BOUND, ended)
+            .await
+            .expect("the world is listed, and the span of the call ended");
+        let id = journal.world_id(&bryn).unwrap();
+        assert_eq!(portal.ids().get(&bryn), Some(id));
+        let (id, span) = (id.to_string(), span_of_call(&logs, call));
+        assert_eq!(id.len(), 26);
+        assert!(span.contains(&format!("mu.world.id={id}")), "{span}");
     }
 }
