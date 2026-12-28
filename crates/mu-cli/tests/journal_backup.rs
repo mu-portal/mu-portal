@@ -421,6 +421,125 @@ async fn a_restored_world_keeps_its_key() {
     assert_eq!((new["seq"].as_u64(), &new["world_key"]), (Some(6), &key));
 }
 
+#[tokio::test]
+async fn the_id_in_a_line_of_a_backup() {
+    let dir = shared_dir();
+    let server = on_file(&dir, "j.db").fake_worlds(&[WORLD]).start().await;
+    holds(&server, 3).await;
+    let worlds = server.client().list_worlds().await.unwrap();
+    let id = &worlds[0].id;
+    assert_eq!((worlds[0].name.as_str(), id.len()), (WORLD, 26));
+    let file = dir.path().join("b.jsonl");
+    let output = backup(&server, &file).await;
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let event = &lines(&file)[1];
+    assert_eq!(
+        (event["world"].as_str(), event["world_key"].as_str()),
+        (Some(WORLD), Some(id.as_str()))
+    );
+}
+
+// A restore gives each world the id of the backup
+
+/// The `world_key` of the first event of the backup `file`.
+fn key_of(file: &Path) -> String {
+    let key = lines(file)[1]["world_key"].as_str().unwrap().to_owned();
+    assert_eq!(key.len(), 26, "{key:?}");
+    key
+}
+
+/// The id of each world of `client`, by the name of the world.
+async fn ids(client: &mu_client::PortalClient) -> std::collections::BTreeMap<String, String> {
+    let worlds = client.list_worlds().await.unwrap();
+    worlds
+        .into_iter()
+        .map(|world| (world.name, world.id))
+        .collect()
+}
+
+#[tokio::test]
+async fn a_world_of_the_backup() {
+    const BRYN: &str = "beta/bryn";
+    let dir = shared_dir();
+    let (file, _) = backup_of_five(&dir).await;
+    let key = key_of(&file);
+    let worlds = [WORLD, BRYN];
+    let server = waiting(&dir, "new.db").fake_worlds(&worlds).start().await;
+    let before = ids(&server.client()).await;
+    assert_ne!(before[WORLD], key);
+
+    let output = restore(&server, &file).await;
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let after = ids(&server.client()).await;
+    assert_eq!(after[WORLD], key);
+    assert_eq!(after[BRYN].len(), 26);
+    assert_ne!(after[BRYN], key);
+    assert_ne!(after[BRYN], before[BRYN]);
+}
+
+#[tokio::test]
+async fn a_client_that_reads_the_list() {
+    let dir = shared_dir();
+    let (file, _) = backup_of_five(&dir).await;
+    let key = key_of(&file);
+    let server = waiting(&dir, "new.db").fake_worlds(&[WORLD]).start().await;
+    let client = server.client();
+    let mut watch = client.watch_config().await.unwrap();
+    let mut changes = async || {
+        let message = wait_until(BOUND, "a message of the watch", watch.next()).await;
+        message.unwrap().expect("an open watch").list_changes
+    };
+    let start = changes().await;
+
+    let output = restore(&server, &file).await;
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert!(changes().await > start);
+    assert_eq!(ids(&client).await[WORLD], key);
+}
+
+#[tokio::test]
+async fn a_restore_with_no_loaded_world() {
+    let dir = shared_dir();
+    let (file, _) = backup_of_five(&dir).await;
+    let server = waiting(&dir, "new.db").start().await;
+    let client = server.client();
+    assert_eq!(client.list_worlds().await.unwrap(), []);
+    let mut watch = client.watch_config().await.unwrap();
+    let mut changes = async || {
+        let message = wait_until(BOUND, "a message of the watch", watch.next()).await;
+        message.unwrap().expect("an open watch").list_changes
+    };
+    let start = changes().await;
+
+    let output = restore(&server, &file).await;
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert!(changes().await > start);
+}
+
+#[tokio::test]
+async fn the_id_of_the_world_after_a_restore() {
+    let dir = shared_dir();
+    let (file, _) = backup_of_five(&dir).await;
+    let key = key_of(&file);
+    let game = mu_fake_server::ScriptedGame::new(mu_fake_server::Script::new().send("go\r\n"));
+    let listening = game.listen().await.unwrap();
+    let config = ConfigDir::tcp_world(listening.addr().port(), "autoconnect = true\n")
+        .file("scripts/global/a.lua", support::ID_SCRIPT);
+    let snapshot = mu_core::world::DirSnapshot::take(config.path()).unwrap();
+    let journal = mu_core::FileJournal::open(&dir.path().join("new.db")).unwrap();
+    let host = mu_server::HostBuilder::new(Some(config.path()), snapshot)
+        .handler(Arc::new(support::Go))
+        .journal(Arc::new(journal))
+        .wait_for_restore(true);
+    let server = support::InTest::start(host);
+    assert_ne!(ids(&server.client()).await[WORLD], key);
+
+    let output = restore_on(server.socket(), &file).await;
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    // The world connects after the restore, and the game then says `go`.
+    assert_eq!(support::lines_at(&game, 1).await, [key]);
+}
+
 // A restore leaves out each prompt with no visible text
 
 /// A copy of the backup of the fixtures with seven events as `b.jsonl` in `dir`. The events 2, 5

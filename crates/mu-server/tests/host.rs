@@ -711,6 +711,33 @@ async fn a_wait_on_a_memory_journal_fails() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_journal_that_fails_at_the_start() {
+    let (_listener, port) = game().await;
+    let dir = config(port, "");
+    let host = builder(dir.path())
+        .journal(support::NoId::new(true))
+        .open()
+        .unwrap();
+    let socket_dir = tempfile::tempdir().unwrap();
+    let identity = Identity {
+        version: "test".to_owned(),
+        binary_size: 0,
+        binary_modified_ns: 0,
+    };
+    let control = Control::new(identity, Box::new(|| Box::pin(async { Ok(()) })));
+    let path = socket_dir.path().join("s.sock");
+    let socket = UnixSocket::bind(&path).unwrap();
+    let error = host.serve(socket, control, async {}).await.unwrap_err();
+    let text = error.to_string();
+    assert!(
+        text.contains("alpha/aria") && text.contains("the disk is full"),
+        "{text}"
+    );
+    assert!(!path.exists());
+    assert!(lock(&path).is_ok());
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_rename_during_the_wait_is_failed_precondition() {
     let (_listener, port) = game().await;
     let dir = config(port, "");

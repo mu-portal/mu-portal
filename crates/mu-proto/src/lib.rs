@@ -85,4 +85,14 @@ mod tests {
             )
         );
     }
+
+    #[test]
+    fn the_field_world_id_keeps_its_number() {
+        use buffa::Message as _;
+
+        // A length-delimited field has the same bytes for a text and for a `bytes` value.
+        let event = StoredEvent::decode_from_slice(&text_field(13, "0123456789abcdef"))
+            .expect("a stored event");
+        assert_eq!(event.world_id, b"0123456789abcdef");
+    }
 }

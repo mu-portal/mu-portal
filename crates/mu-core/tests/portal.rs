@@ -1055,3 +1055,83 @@ async fn server_handlers_log_a_failed_open() {
     assert_eq!(text.matches("cannot open the journal").count(), 1, "{text}");
     assert!(text.contains("the disk is full"), "{text}");
 }
+
+#[tokio::test(start_paused = true)]
+async fn a_listed_world_has_an_id() {
+    let journal: Arc<dyn Journal> = Arc::new(MemoryJournal::new(64).unwrap());
+    let (aria, _) = world("alpha/aria", PW);
+    let (bryn, _) = world("beta/bryn", PW);
+    let portal = Portal::start(Arc::clone(&journal), vec![aria, bryn], Vec::new());
+    let aria = portal.ids().get(&world_name("alpha/aria")).unwrap();
+    let bryn = portal.ids().get(&world_name("beta/bryn")).unwrap();
+    assert_ne!(aria, bryn);
+    assert_eq!(aria.to_string().len(), 26);
+    // The journal holds the two ids before the first event of a world.
+    assert_eq!(journal.last(), Seq(0));
+    assert_eq!(
+        journal.worlds().unwrap(),
+        [
+            (aria, world_name("alpha/aria")),
+            (bryn, world_name("beta/bryn"))
+        ]
+        .into()
+    );
+    assert_eq!(portal.ids().get(&world_name("gamma/gil")), None);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_journal_that_fails_at_an_add_of_the_engine() {
+    let journal = FlakyJournal::new();
+    let (aria, _) = world("alpha/aria", PW);
+    let portal = started_on(journal.clone(), vec![aria]).await;
+    journal.fail_id_of(&world_name("beta/bryn"));
+    let changes = *portal.list_changes().borrow();
+    let (bryn, _) = world("beta/bryn", PW);
+    let error = portal.add(bryn).await.unwrap_err();
+    assert!(matches!(error, PortalError::Journal(_)), "{error}");
+    let listed: Vec<WorldName> = portal.worlds().into_iter().map(|(name, _)| name).collect();
+    assert_eq!(listed, [world_name("alpha/aria")]);
+    assert_eq!(portal.ids().get(&world_name("beta/bryn")), None);
+    assert_eq!(*portal.list_changes().borrow(), changes);
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_list_gives_each_world_with_its_id() {
+    let journal = FlakyJournal::new();
+    let (aria, _) = world("alpha/aria", PW);
+    let (bryn, _) = world("beta/bryn", PW);
+    let portal = started_on(journal.clone(), vec![aria, bryn]).await;
+    let ids: Vec<(WorldName, Option<mu_core::Ulid>)> = portal
+        .listed()
+        .into_iter()
+        .map(|(name, id, _)| (name, id))
+        .collect();
+    let stored = |name: &str| journal.world_id(&world_name(name)).ok();
+    assert_eq!(
+        ids,
+        [
+            (world_name("alpha/aria"), stored("alpha/aria")),
+            (world_name("beta/bryn"), stored("beta/bryn")),
+        ]
+    );
+    assert!(ids.iter().all(|(_, id)| id.is_some()));
+}
+
+#[tokio::test(start_paused = true)]
+async fn one_world_of_two_with_no_id() {
+    let journal = FlakyJournal::new();
+    journal.fail_id_of(&world_name("beta/bryn"));
+    let (logs, _guard) = capture_logs();
+    let (aria, _) = world("alpha/aria", PW);
+    let (bryn, _) = world("beta/bryn", PW);
+    let portal = started_on(journal.clone(), vec![aria, bryn]).await;
+    let listed: Vec<WorldName> = portal.worlds().into_iter().map(|(name, _)| name).collect();
+    assert_eq!(listed, [world_name("alpha/aria")]);
+    let logs = logs.text();
+    let errors: Vec<&str> = logs
+        .lines()
+        .filter(|line| line.contains("ERROR") && line.contains("has no id"))
+        .collect();
+    assert_eq!(errors.len(), 1, "{logs}");
+    assert!(errors[0].contains("beta/bryn"), "{logs}");
+}

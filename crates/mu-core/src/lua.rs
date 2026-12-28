@@ -12,6 +12,8 @@ use mlua::{
 use crate::rules::SLOW_CALL;
 use crate::script::{Hook, HookAction, LogLevel, Note, NoteKind, PlayerLine};
 use crate::world::{LayerOrigin, ResolvedWorld, Script};
+use crate::world_ids::IdCell;
+use ulid::Ulid;
 
 /// The most steps of one call of an input function, and of one load of a script. A step is
 /// one interrupt of Luau: one turn of a loop, one call of a function, one return of a function,
@@ -326,25 +328,37 @@ pub struct LuaHost {
     /// The places in `scripts` of the scripts that are off. A run holds this lock from its
     /// first script to its last, so one line runs at a time.
     off: Mutex<BTreeSet<usize>>,
+    /// The cell of the id of the world.
+    id: Arc<IdCell>,
+    /// The id that the tables `mu.world` hold, and the table of each script.
+    world_tables: Mutex<WorldTables>,
     /// The state that the functions of `scripts` need, or none for a state that did not start.
     _lua: Option<Lua>,
+}
+
+/// The table `mu.world` of each script of one state, with the id that the tables hold.
+struct WorldTables {
+    id: Ulid,
+    tables: Vec<Table>,
 }
 
 impl LuaHost {
     /// Loads each script of `world` in its run order. A script that fails is not in the host,
     /// and gives one note of the kind `lua-load`, whose text starts with the name of the
-    /// script. A log call at a load gives a log note.
+    /// script. A log call at a load gives a log note. The key `id` of `mu.world` holds the id of
+    /// the cell `id`, at the load and at each later call of a script.
     #[must_use]
-    pub fn load(world: &ResolvedWorld) -> (Self, Vec<Note>) {
-        Self::load_with(world, BUILT_IN_MODULES, Instant::now)
+    pub fn load(world: &ResolvedWorld, id: &Arc<IdCell>) -> (Self, Vec<Note>) {
+        Self::load_with(world, id, BUILT_IN_MODULES, Instant::now)
     }
 
     fn load_with(
         world: &ResolvedWorld,
+        id: &Arc<IdCell>,
         modules: &'static [Module],
         clock: impl Fn() -> Instant + Clone + Send + Sync + 'static,
     ) -> (Self, Vec<Note>) {
-        match Self::build(world, modules, Box::new(clock.clone())) {
+        match Self::build(world, id, modules, Box::new(clock.clone())) {
             Ok(loaded) => loaded,
             Err(error) => {
                 let text = format!(" the Lua state did not start: {}", message(&error));
@@ -358,6 +372,11 @@ impl LuaHost {
                     failed: world.scripts.iter().map(|s| s.name.clone()).collect(),
                     shared: Arc::new(Shared::new(Box::new(clock))),
                     off: Mutex::default(),
+                    id: Arc::clone(id),
+                    world_tables: Mutex::new(WorldTables {
+                        id: id.get(),
+                        tables: Vec::new(),
+                    }),
                     _lua: None,
                 };
                 (host, notes)
@@ -367,6 +386,7 @@ impl LuaHost {
 
     fn build(
         world: &ResolvedWorld,
+        id: &Arc<IdCell>,
         modules: &'static [Module],
         clock: Clock,
     ) -> mlua::Result<(Self, Vec<Note>)> {
@@ -380,11 +400,25 @@ impl LuaHost {
         let mut scripts = Vec::new();
         let mut failed = Vec::new();
         let mut notes = Vec::new();
+        let mut world_tables = WorldTables {
+            id: id.get(),
+            tables: Vec::new(),
+        };
         for script in &world.scripts {
             let name = name_of(script);
             let slot = Slot::default();
             shared.start();
-            let result = load_script(&lua, &base, modules, &shared, world, script, &name, &slot);
+            let result = load_script(
+                &lua,
+                &base,
+                modules,
+                &shared,
+                world,
+                &mut world_tables,
+                script,
+                &name,
+                &slot,
+            );
             notes.append(&mut shared.take_notes());
             match result {
                 Ok(()) => {
@@ -407,6 +441,8 @@ impl LuaHost {
             failed,
             shared,
             off: Mutex::default(),
+            id: Arc::clone(id),
+            world_tables: Mutex::new(world_tables),
             _lua: Some(lua),
         };
         Ok((host, notes))
@@ -442,6 +478,7 @@ impl LuaHost {
     ) -> HookAction {
         let kind = call.kind();
         let mut off = lock(&self.off);
+        self.write_id();
         let mut changed: Option<String> = None;
         for (place, script) in self.scripts.iter().enumerate() {
             let Some(function) = script.function(kind) else {
@@ -496,6 +533,33 @@ impl LuaHost {
                 streams: None,
             },
             None => HookAction::Pass,
+        }
+    }
+
+    /// Writes the id of the cell to the key `id` of each table `mu.world`, if the cell holds
+    /// another id than the tables. A restore of the journal can change the id of a world. A
+    /// table that its script froze gets the id too, and stays frozen. If a write fails, the
+    /// next call writes again.
+    fn write_id(&self) {
+        let id = self.id.get();
+        let mut world_tables = lock(&self.world_tables);
+        if world_tables.id == id {
+            return;
+        }
+        let mut is_written = true;
+        for table in &world_tables.tables {
+            let is_frozen = table.is_readonly();
+            if is_frozen {
+                table.set_readonly(false);
+            }
+            // The set fails only when the state has no memory left.
+            is_written &= table.raw_set("id", id.to_string()).is_ok();
+            if is_frozen {
+                table.set_readonly(true);
+            }
+        }
+        if is_written {
+            world_tables.id = id;
         }
     }
 
@@ -763,6 +827,7 @@ fn load_script(
     modules: &'static [Module],
     shared: &Arc<Shared>,
     world: &ResolvedWorld,
+    world_tables: &mut WorldTables,
     script: &Script,
     name: &str,
     slot: &Slot,
@@ -770,7 +835,8 @@ fn load_script(
     let text = std::str::from_utf8(&script.text)
         .map_err(|_| mlua::Error::runtime("the file is not UTF-8"))?;
     let environment = environment(lua, base)?;
-    environment.set("mu", mu_table(lua, shared, world, &script.name, slot)?)?;
+    let mu = mu_table(lua, shared, world, world_tables, &script.name, slot)?;
+    environment.set("mu", mu)?;
     environment.set("require", require_function(lua, base, modules)?)?;
     let print = {
         let (shared, script_name) = (Arc::clone(shared), script.name.clone());
@@ -834,11 +900,12 @@ fn register_function(lua: &Lua, slot: &Slot, kind: Kind) -> mlua::Result<Functio
     })
 }
 
-/// The table `mu` of the script `script`.
+/// The table `mu` of the script `script`. `world_tables` gets its table `mu.world`.
 fn mu_table(
     lua: &Lua,
     shared: &Arc<Shared>,
     world: &ResolvedWorld,
+    world_tables: &mut WorldTables,
     script: &str,
     slot: &Slot,
 ) -> mlua::Result<Table> {
@@ -863,12 +930,12 @@ fn mu_table(
 
     let world_table = lua.create_table()?;
     world_table.set("name", world.name.as_str())?;
-    // Scripts of players read `id`, so the key stays. It holds the same text as `name`.
-    world_table.set("id", world.name.as_str())?;
+    world_table.set("id", world_tables.id.to_string())?;
     world_table.set("game", world.name.game())?;
     world_table.set("character", world.name.character())?;
     world_table.set("types", world.types.as_slice())?;
     world_table.set("login", world.login.as_ref().map(crate::world::Login::name))?;
+    world_tables.tables.push(world_table.clone());
     mu.set("world", world_table)?;
 
     let log = lua.create_table()?;
@@ -906,6 +973,11 @@ mod tests {
         }
     }
 
+    /// A cell with the id of no world.
+    fn no_id() -> Arc<IdCell> {
+        IdCell::fixed(Ulid::nil())
+    }
+
     fn world(scripts: &[(&str, &str)]) -> ResolvedWorld {
         ResolvedWorld {
             scripts: scripts
@@ -918,7 +990,7 @@ mod tests {
 
     /// A host of `scripts`, which all load with no note.
     fn host(scripts: &[(&str, &str)]) -> LuaHost {
-        let (host, notes) = LuaHost::load(&world(scripts));
+        let (host, notes) = LuaHost::load(&world(scripts), &no_id());
         assert_eq!(notes, []);
         host
     }
@@ -957,7 +1029,7 @@ mod tests {
             scripts: scripts.to_vec(),
             ..ResolvedWorld::new("alpha/aria".parse().unwrap())
         };
-        let (host, notes) = LuaHost::load(&world);
+        let (host, notes) = LuaHost::load(&world, &no_id());
         let (kind, text) = one_error(&notes);
         assert_eq!(kind, NoteKind::Load);
         (host, text.to_owned())
@@ -983,7 +1055,7 @@ mod tests {
             scripts,
             ..ResolvedWorld::new("alpha/aria".parse().unwrap())
         };
-        LuaHost::load_with(&world, BUILT_IN_MODULES, ticking()).0
+        LuaHost::load_with(&world, &no_id(), BUILT_IN_MODULES, ticking()).0
     }
 
     fn ticking_function(body: &str) -> LuaHost {
@@ -1044,7 +1116,7 @@ mod tests {
             scripts: vec![file("a", b"while true do end")],
             ..ResolvedWorld::new("alpha/aria".parse().unwrap())
         };
-        let (host, notes) = LuaHost::load_with(&world, BUILT_IN_MODULES, ticking());
+        let (host, notes) = LuaHost::load_with(&world, &no_id(), BUILT_IN_MODULES, ticking());
         assert_eq!(
             (one_error(&notes), host.failed()),
             (
@@ -1546,13 +1618,45 @@ mod tests {
                 "env:PW".parse().unwrap(),
             )
         };
-        let (host, _) = LuaHost::load(&world);
+        let (host, _) = LuaHost::load(&world, &no_id());
         assert_eq!(
             send(&host, "x").0,
             change(
                 "character,game,id,login,name,types|alpha/aria|alpha|aria|pennmush,tinymux|aria"
             )
         );
+    }
+
+    #[test]
+    fn the_key_id_follows_the_cell() {
+        let first = Ulid::from_parts(1, 1);
+        let second = Ulid::from_parts(2, 2);
+        let id = IdCell::fixed(first);
+        let scripts = [("a", "mu.on_input(function() return mu.world.id end)")];
+        let (host, notes) = LuaHost::load(&world(&scripts), &id);
+        assert_eq!(notes, []);
+        assert_eq!(send(&host, "x").0, change(&first.to_string()));
+        id.set(second);
+        assert_eq!(send(&host, "x").0, change(&second.to_string()));
+    }
+
+    #[test]
+    fn a_frozen_table_follows_the_cell() {
+        let first = Ulid::from_parts(1, 1);
+        let second = Ulid::from_parts(2, 2);
+        let id = IdCell::fixed(first);
+        let scripts = [(
+            "a",
+            "table.freeze(mu.world)
+             mu.on_input(function()
+               return mu.world.id .. ' ' .. tostring(table.isfrozen(mu.world))
+             end)",
+        )];
+        let (host, notes) = LuaHost::load(&world(&scripts), &id);
+        assert_eq!(notes, []);
+        assert_eq!(send(&host, "x").0, change(&format!("{first} true")));
+        id.set(second);
+        assert_eq!(send(&host, "x").0, change(&format!("{second} true")));
     }
 
     #[test]
@@ -1804,7 +1908,7 @@ mod tests {
 
     #[test]
     fn a_log_call_at_a_load_gives_a_note() {
-        let (_, notes) = LuaHost::load(&world(&[("a", "print('loaded')")]));
+        let (_, notes) = LuaHost::load(&world(&[("a", "print('loaded')")]), &no_id());
         assert_eq!(notes, [log("a", LogLevel::Info, "loaded")]);
     }
 
@@ -1821,7 +1925,7 @@ mod tests {
 
     /// The host of `scripts` with the modules `modules`, and its load notes.
     fn host_with(modules: &'static [Module], scripts: &[(&str, &str)]) -> (LuaHost, Vec<Note>) {
-        LuaHost::load_with(&world(scripts), modules, Instant::now)
+        LuaHost::load_with(&world(scripts), &no_id(), modules, Instant::now)
     }
 
     /// The host of the one script `a`, whose input function has the body `body`, with the
@@ -1970,7 +2074,7 @@ mod tests {
                 scripts,
                 ..ResolvedWorld::new("alpha/aria".parse().unwrap())
             };
-            let (host, notes) = LuaHost::load(&world);
+            let (host, notes) = LuaHost::load(&world, &no_id());
             assert_eq!(notes, [], "{}", built_in.name);
             assert_eq!(
                 host.scripts.len(),

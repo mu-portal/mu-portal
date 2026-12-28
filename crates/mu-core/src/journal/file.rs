@@ -24,7 +24,7 @@ use ulid::Ulid;
 use super::migrate::{self, Rekey, State};
 use super::{
     Chain, DEFAULT_CAPACITY, Head, Journal, JournalError, LineKinds, Opened, Page, Restore,
-    RestoreError, Restored, SearchPage, SearchRequest, SearchRun, SearchStart, StoredEvent,
+    RestoreError, Restored, SearchPage, SearchRequest, SearchRun, SearchStart, StoredEvent, by_id,
 };
 use crate::event::{Event, EventKind, NewEvent, Seq, Source};
 use crate::lock::{FileLock, LockError, lock_file};
@@ -48,22 +48,28 @@ pub type Hash = [u8; 64];
 /// The most windows of 3 characters in one statement of the index.
 const WINDOWS: usize = 32;
 
-/// The columns of an event in a read of [`TABLES`]. The world is its current name.
-pub(super) const COLUMNS: &str =
-    "e.seq, e.id, w.name, e.kind, e.source, e.text, e.time_ns, e.depth, e.streams";
+/// The columns of an event in a read of [`TABLES`]. The world is its current name, and
+/// `world_key` is its id.
+pub(super) const COLUMNS: &str = "e.seq, e.id, w.name, e.kind, e.source, e.text, e.time_ns, \
+    e.depth, e.streams, e.world_key AS world_key";
 
 /// The events with the name of their world.
 pub(super) const TABLES: &str = "events e JOIN worlds w ON w.key = e.world_key";
 
-/// Each event of a file of the format 1 with its origin and its hash, in order.
+/// Each event of a file of the format 1 with its origin and its hash, in order. A world of
+/// the format 1 has no id, so `world_key` is null.
 pub(super) const SELECT_V1: &str = "SELECT seq, id, world, kind, source, text, time_ns, depth, \
-    streams, origin_journal, origin_seq, hash FROM events ORDER BY seq";
+    streams, NULL AS world_key, origin_journal, origin_seq, hash FROM events ORDER BY seq";
 
-/// Each event of a file of the format 2 or a later one with its origin, its hash and the key of
-/// its world. The outer join keeps an event whose key has no row in `worlds`, so a check names it.
+/// The origin and the hash of an event, after [`COLUMNS`] in a statement.
+const STORED: &str =
+    "e.origin_journal AS origin_journal, e.origin_seq AS origin_seq, e.hash AS hash";
+
+/// Each event of a file of the format 2 or a later one with its origin, its hash and the id of
+/// its world. The outer join keeps an event whose id has no row in `worlds`, so a check names it.
 pub(super) fn select_v2(rest: &str) -> String {
     format!(
-        "SELECT {COLUMNS}, e.origin_journal, e.origin_seq, e.hash, e.world_key \
+        "SELECT {COLUMNS}, {STORED} \
          FROM events e LEFT JOIN worlds w ON w.key = e.world_key {rest}"
     )
 }
@@ -267,8 +273,8 @@ fn bytes(hasher: &mut Sha3_512, value: &[u8]) {
     hasher.update(value);
 }
 
-/// The hash of `event` of the world with the key `key` and with the origin `origin`, after
-/// the hash `previous`. The hash covers the key of the world, and not its name.
+/// The hash of `event` of the world with the id `key` and with the origin `origin`, after
+/// the hash `previous`. The hash covers the id of the world, and not its name.
 pub(super) fn link(previous: &Hash, event: &Event, key: Ulid, origin: Origin) -> Hash {
     link_with(previous, event, origin, |hasher| {
         hasher.update(key.to_bytes());
@@ -356,7 +362,8 @@ pub(super) fn ulid_of(value: &[u8]) -> Result<Ulid, String> {
 }
 
 /// Reads one event from a row of [`COLUMNS`]. A world that is null is a key with no row in
-/// the table `worlds`.
+/// the table `worlds`. The id of the world is the column `world_key`, and a null there gives an
+/// event with no id of its world.
 pub(super) fn event_of(row: &Row<'_>) -> rusqlite::Result<Result<Event, BadRow>> {
     let seq: i64 = row.get(0)?;
     let id: Vec<u8> = row.get(1)?;
@@ -372,22 +379,32 @@ pub(super) fn event_of(row: &Row<'_>) -> rusqlite::Result<Result<Event, BadRow>>
     let time: i64 = row.get(6)?;
     let depth: i64 = row.get(7)?;
     let streams: String = row.get(8)?;
+    let key: Option<Vec<u8>> = row.get("world_key")?;
     Ok(build(
-        seq, &id, &world, &kind, &source, text, time, depth, &streams,
+        seq,
+        &id,
+        &world,
+        key.as_deref(),
+        &kind,
+        &source,
+        text,
+        time,
+        depth,
+        &streams,
     )
     .map_err(|reason| BadRow { seq, reason }))
 }
 
-/// Reads one event with its origin and its hash, from a row that holds them in the columns 9
-/// to 11 after the columns of the event.
+/// Reads one event with its origin and its hash, from a row that holds them in the columns
+/// `origin_journal`, `origin_seq` and `hash` next to the columns of the event.
 pub(super) fn stored_of(row: &Row<'_>) -> rusqlite::Result<Result<(Event, Origin, Hash), String>> {
     let event = match event_of(row)? {
         Ok(event) => event,
         Err(bad) => return Ok(Err(bad.reason)),
     };
-    let origin_journal: Vec<u8> = row.get(9)?;
-    let origin_seq: i64 = row.get(10)?;
-    let hash: Vec<u8> = row.get(11)?;
+    let origin_journal: Vec<u8> = row.get("origin_journal")?;
+    let origin_seq: i64 = row.get("origin_seq")?;
+    let hash: Vec<u8> = row.get("hash")?;
     let origin = match (ulid_of(&origin_journal), u64::try_from(origin_seq)) {
         (Ok(journal), Ok(seq)) => Origin {
             journal,
@@ -452,7 +469,7 @@ pub(super) fn insert_sql(table: &str) -> String {
     )
 }
 
-/// Inserts `event` of the world with the key `key` through a statement of [`insert_sql`].
+/// Inserts `event` of the world with the id `key` through a statement of [`insert_sql`].
 pub(super) fn insert_event(
     insert: &mut Statement<'_>,
     event: &Event,
@@ -485,6 +502,7 @@ fn build(
     seq: i64,
     id: &[u8],
     world: &str,
+    key: Option<&[u8]>,
     kind: &str,
     source: &str,
     text: String,
@@ -503,6 +521,10 @@ fn build(
         world: world
             .parse::<WorldName>()
             .map_err(|error| error.to_string())?,
+        world_id: key
+            .map(ulid_of)
+            .transpose()
+            .map_err(|reason| format!("the key of its world: {reason}"))?,
         kind: EventKind::from_name(kind).ok_or_else(|| format!("the kind {kind}"))?,
         source: Source::from_name(source).ok_or_else(|| format!("the source {source}"))?,
         text,
@@ -523,7 +545,7 @@ struct Inner {
     last: Seq,
     last_hash: Hash,
     last_id: Option<Ulid>,
-    /// The key of each world that has a row in the table `worlds`, by its current name.
+    /// The id of each world that has a row in the table `worlds`, by its current name.
     worlds: HashMap<WorldName, Ulid>,
     /// The last number of the latest restore, or none with no restore.
     restored_last: Option<Seq>,
@@ -579,7 +601,7 @@ impl Inner {
         )
     }
 
-    /// Gives `run` the rows of the world with the key `key`, or of each world, from `start`
+    /// Gives `run` the rows of the world with the id `key`, or of each world, from `start`
     /// in its direction, while `run` is open. True if the rows ran out.
     fn read_in_steps(
         &self,
@@ -661,7 +683,7 @@ impl Inner {
         Ok(false)
     }
 
-    /// Inserts `event` and moves the end of the chain to it. A world with no key yet gets the
+    /// Inserts `event` and moves the end of the chain to it. A world with no id yet gets the
     /// row `fresh` first.
     fn insert(
         tx: &Connection,
@@ -711,7 +733,7 @@ struct Checked {
     last: Seq,
     last_hash: Hash,
     last_id: Option<Ulid>,
-    /// The key of each world of the table `worlds`. A file of the format 1 has none.
+    /// The id of each world of the table `worlds`. A file of the format 1 has none.
     worlds: HashMap<WorldName, Ulid>,
 }
 
@@ -1143,9 +1165,9 @@ fn walk(conn: &Connection, path: &Path, format: i64) -> Result<Checked, OpenErro
         let computed = match chain {
             Chain::V1 => link_v1(&hash, &event, origin),
             Chain::V2 => {
-                let key: Vec<u8> = row.get(12).map_err(sqlite)?;
-                let key = ulid_of(&key)
-                    .map_err(|reason| bad_event(format!("the key of its world: {reason}")))?;
+                let key = event
+                    .world_id
+                    .ok_or_else(|| bad_event("the event has no key of its world".to_owned()))?;
                 link(&hash, &event, key, origin)
             }
         };
@@ -1296,7 +1318,7 @@ pub(super) fn compare(before: &Content, after: &Content, new: &Path) -> Result<u
     })
 }
 
-/// Reads the table `worlds`: the key of each world by its current name.
+/// Reads the table `worlds`: the id of each world by its current name.
 fn read_worlds(conn: &Connection, path: &Path) -> Result<HashMap<WorldName, Ulid>, OpenError> {
     let sqlite = |source| OpenError::Sqlite {
         path: path.to_owned(),
@@ -1329,10 +1351,14 @@ impl Journal for FileJournal {
         let mut inner = self.lock();
         let time = SystemTime::now();
         let id = inner.next_id(time);
+        // A world that nobody asked the id of gets its id here, and a rename keeps the id.
+        let known = inner.worlds.get(&event.world).copied();
+        let key = known.unwrap_or_else(Ulid::generate);
         let event = Event {
             seq: inner.last.next(),
             id,
             world: event.world.clone(),
+            world_id: Some(key),
             kind: event.kind,
             source: event.source,
             text: event.text.clone(),
@@ -1344,9 +1370,6 @@ impl Journal for FileJournal {
             journal: inner.id,
             seq: event.seq,
         };
-        // The first event of a world gives the world its key, and a rename keeps the key.
-        let known = inner.worlds.get(&event.world).copied();
-        let key = known.unwrap_or_else(Ulid::generate);
         let hash = link(&inner.last_hash, &event, key, origin);
         let tx = inner
             .conn
@@ -1385,7 +1408,7 @@ impl Journal for FileJournal {
         limit: usize,
     ) -> Result<Vec<Event>, JournalError> {
         let inner = self.lock();
-        // A world with no key has no event.
+        // A world with no id has no event.
         let Some(key) = inner.worlds.get(world) else {
             return Ok(Vec::new());
         };
@@ -1418,7 +1441,7 @@ impl Journal for FileJournal {
             None => None,
             Some(world) => match inner.worlds.get(world) {
                 Some(key) => Some(*key),
-                // A world with no key has no event.
+                // A world with no id has no event.
                 None => return Ok(run.finish(true)),
             },
         };
@@ -1434,28 +1457,73 @@ impl Journal for FileJournal {
     fn rename_world(&self, old: &WorldName, new: &WorldName) -> Result<(), JournalError> {
         let failed = at_file(&self.path);
         let mut inner = self.lock();
-        if inner.worlds.contains_key(new) {
-            return Err(JournalError::WorldHasEvents(new.clone()));
-        }
-        // A world with no event has no row, so the rename writes nothing.
-        let Some(key) = inner.worlds.get(old).copied() else {
-            return Ok(());
-        };
-        let changed = inner
+        let taken = inner.worlds.get(new).copied();
+        let moved = inner.worlds.get(old).copied();
+        let tx = inner
             .conn
-            .execute(
-                "UPDATE worlds SET name = ?1 WHERE key = ?2",
-                params![new.to_string(), &key.to_bytes()[..]],
+            .transaction()
+            .map_err(|error| failed(error.into()))?;
+        if let Some(taken) = taken {
+            let has_events: bool = tx
+                .query_row(
+                    "SELECT EXISTS (SELECT 1 FROM events WHERE world_key = ?1)",
+                    params![&taken.to_bytes()[..]],
+                    |row| row.get(0),
+                )
+                .map_err(|error| failed(error.into()))?;
+            if has_events {
+                return Err(JournalError::WorldHasEvents(new.clone()));
+            }
+            if old == new {
+                return Ok(());
+            }
+            // The row of a world with no event gives its name away.
+            tx.execute(
+                "DELETE FROM worlds WHERE key = ?1",
+                params![&taken.to_bytes()[..]],
             )
             .map_err(|error| failed(error.into()))?;
-        if changed != 1 {
-            return Err(failed(
-                format!("the table worlds has {changed} rows for the world {old}").into(),
-            ));
         }
-        inner.worlds.remove(old);
-        inner.worlds.insert(new.clone(), key);
+        if let Some(moved) = moved {
+            let changed = tx
+                .execute(
+                    "UPDATE worlds SET name = ?1 WHERE key = ?2",
+                    params![new.to_string(), &moved.to_bytes()[..]],
+                )
+                .map_err(|error| failed(error.into()))?;
+            if changed != 1 {
+                return Err(failed(
+                    format!("the table worlds has {changed} rows for the world {old}").into(),
+                ));
+            }
+        }
+        tx.commit().map_err(|error| failed(error.into()))?;
+        inner.worlds.remove(new);
+        if let Some(moved) = inner.worlds.remove(old) {
+            inner.worlds.insert(new.clone(), moved);
+        }
         Ok(())
+    }
+
+    fn world_id(&self, world: &WorldName) -> Result<Ulid, JournalError> {
+        let mut inner = self.lock();
+        if let Some(id) = inner.worlds.get(world) {
+            return Ok(*id);
+        }
+        let id = Ulid::generate();
+        inner
+            .conn
+            .execute(
+                "INSERT INTO worlds (key, name) VALUES (?1, ?2)",
+                params![&id.to_bytes()[..], world.to_string()],
+            )
+            .map_err(|error| at_file(&self.path)(error.into()))?;
+        inner.worlds.insert(world.clone(), id);
+        Ok(id)
+    }
+
+    fn worlds(&self) -> Result<BTreeMap<Ulid, WorldName>, JournalError> {
+        Ok(by_id(&self.lock().worlds))
     }
 
     fn open(&self, from: Seq, limit: usize) -> Result<Opened, JournalError> {
@@ -1519,11 +1587,7 @@ impl Journal for FileJournal {
                 u64::try_from(anchor_seq).map_err(|_| bad("anchor_seq"))?
             )),
             last_hash: inner.last_hash,
-            worlds: inner
-                .worlds
-                .iter()
-                .map(|(world, key)| (*key, world.clone()))
-                .collect::<BTreeMap<_, _>>(),
+            worlds: by_id(&inner.worlds),
         })
     }
 
@@ -1532,7 +1596,7 @@ impl Journal for FileJournal {
         let failed =
             |error: Box<dyn Error + Send + Sync>| RestoreError::Journal(at_file(&self.path)(error));
         let sql = format!(
-            "SELECT {COLUMNS}, e.origin_journal, e.origin_seq, e.hash, e.world_key FROM {TABLES} \
+            "SELECT {COLUMNS}, {STORED} FROM {TABLES} \
              WHERE e.seq >= ?1 ORDER BY e.seq LIMIT ?2"
         );
         let mut statement = inner
@@ -1547,13 +1611,13 @@ impl Journal for FileJournal {
             let (event, origin, hash) = stored_of(row)
                 .map_err(|error| failed(error.into()))?
                 .map_err(|error| failed(error.into()))?;
-            let key: Vec<u8> = row.get(12).map_err(|error| failed(error.into()))?;
+            let world_id = event.world_id;
             stored.push(StoredEvent {
                 event,
                 origin_journal: origin.journal,
                 origin_seq: origin.seq,
                 hash,
-                world_key: Some(ulid_of(&key).map_err(|error| failed(error.into()))?),
+                world_id,
             });
         }
         Ok(stored)
@@ -1684,7 +1748,7 @@ struct FileRestore<'a> {
 
 /// The chain of the backup that a restore reads.
 enum Mode {
-    /// A backup of the version 1. The restore gives each world a new key and writes the chain
+    /// A backup of the version 1. The restore gives each world a new id and writes the chain
     /// of this format.
     V1(Rekey),
     /// A backup of the version 2. The restore writes the keys and the hashes as they are. A
@@ -1692,9 +1756,9 @@ enum Mode {
     V2 {
         /// The hash of the last event that the restore took.
         hash: Hash,
-        /// The key of each world that the backup named so far.
+        /// The id of each world that the backup named so far.
         keys: HashMap<WorldName, Ulid>,
-        /// The world of each key.
+        /// The world of each id.
         names: HashMap<Ulid, WorldName>,
     },
 }
@@ -1757,7 +1821,7 @@ impl Restore for FileRestore<'_> {
                 "the hash of event {expected} does not match the chain"
             ))
         };
-        let (key, fresh, hash) = match (&mut self.mode, stored.world_key) {
+        let (key, fresh, hash) = match (&mut self.mode, stored.world_id) {
             (Mode::V1(_), Some(_)) => {
                 return Err(bad(
                     "an event of a backup of the version 1 has a key of its world".to_owned(),
@@ -1951,6 +2015,14 @@ mod tests {
 
         fn rename_world(&self, old: &WorldName, new: &WorldName) -> Result<(), JournalError> {
             self.journal.rename_world(old, new)
+        }
+
+        fn world_id(&self, world: &WorldName) -> Result<Ulid, JournalError> {
+            self.journal.world_id(world)
+        }
+
+        fn worlds(&self) -> Result<BTreeMap<Ulid, WorldName>, JournalError> {
+            self.journal.worlds()
         }
 
         fn open(&self, from: Seq, limit: usize) -> Result<Opened, JournalError> {
@@ -2158,7 +2230,7 @@ mod tests {
             .unwrap()
     }
 
-    /// The key of the world of the event `seq` of the file at `path`.
+    /// The id of the world of the event `seq` of the file at `path`.
     fn key_of(path: &Path, seq: i64) -> Vec<u8> {
         Connection::open(path)
             .unwrap()
@@ -2168,6 +2240,34 @@ mod tests {
                 |row| row.get(0),
             )
             .unwrap()
+    }
+
+    #[test]
+    fn the_id_outlives_a_close_of_the_file() {
+        let (_dir, path) = file_of(0);
+        let aria: WorldName = "alpha/aria".parse().unwrap();
+        let journal = FileJournal::open(&path).unwrap();
+        let id = journal.world_id(&aria).unwrap();
+        drop(journal);
+        assert_eq!(
+            world_rows(&path),
+            [(id.to_bytes().to_vec(), "alpha/aria".to_owned())]
+        );
+        let journal = FileJournal::open(&path).unwrap();
+        assert_eq!(journal.world_id(&aria).unwrap(), id);
+        assert_eq!(journal.worlds().unwrap(), [(id, aria.clone())].into());
+        journal.append(&new_event("alpha/aria", "a1")).unwrap();
+        drop(journal);
+        assert_eq!(key_of(&path, 1), id.to_bytes());
+        assert_eq!(world_rows(&path).len(), 1);
+        let format: i64 = Connection::open(&path)
+            .unwrap()
+            .pragma_query_value(None, "user_version", |row| row.get(0))
+            .unwrap();
+        assert_eq!(format, 4);
+        // The open checks the chain.
+        let journal = FileJournal::open(&path).unwrap();
+        assert_eq!(journal.world_id(&aria).unwrap(), id);
     }
 
     #[test]
@@ -2233,6 +2333,31 @@ mod tests {
             }]
         );
         assert_eq!(journal.head().unwrap().last_hash, hash);
+    }
+
+    #[test]
+    fn the_id_of_an_event_is_the_key_of_its_row() {
+        let (_dir, path) = file_of(0);
+        let aria: WorldName = "alpha/aria".parse().unwrap();
+        let gil: WorldName = "gamma/gil".parse().unwrap();
+        let journal = FileJournal::open(&path).unwrap();
+        let recorded = journal.append(&new_event("alpha/aria", "a1")).unwrap();
+        let id = journal.world_id(&aria).unwrap();
+        assert_eq!(recorded.world_id, Some(id));
+        let read = |journal: &FileJournal| journal.read(Seq(1), 10).unwrap().events;
+        assert_eq!(read(&journal), std::slice::from_ref(&recorded));
+        journal.rename_world(&aria, &gil).unwrap();
+        let renamed = Event {
+            world: gil,
+            ..recorded
+        };
+        assert_eq!(read(&journal), std::slice::from_ref(&renamed));
+        drop(journal);
+        assert_eq!(key_of(&path, 1), id.to_bytes());
+        let journal = FileJournal::open(&path).unwrap();
+        assert_eq!(read(&journal), std::slice::from_ref(&renamed));
+        let stored = journal.stored(Seq(1), 10).unwrap().remove(0);
+        assert_eq!((stored.event, stored.world_id), (renamed, Some(id)));
     }
 
     #[test]
@@ -2571,8 +2696,8 @@ mod tests {
         message.extend(&id);
         message.extend(&origin_journal);
         message.extend(origin_seq.to_be_bytes());
-        let world_key: Vec<u8> = row.get("world_key").unwrap();
-        message.extend(&world_key);
+        let world_id: Vec<u8> = row.get("world_key").unwrap();
+        message.extend(&world_id);
         for column in ["kind", "source", "text"] {
             let value: String = row.get(column).unwrap();
             message.extend(len(value.as_bytes()));
@@ -3041,16 +3166,9 @@ mod tests {
             .collect()
     }
 
-    #[test]
-    fn a_version_1_backup_loses_its_empty_prompts() {
-        let events = [
-            new_event("alpha/aria", "1"),
-            prompt("\u{1b}[0m"),
-            new_event("alpha/aria", "3"),
-        ];
-        let (_source, from) = file_with(&events);
-        let (mut head, mut stored) = backup_of(&from);
-        // The chain of the version 1 over the same events.
+    /// The backup of the version 1 that holds the events of the backup `head` and `stored`: the
+    /// chain of the version 1 over the same events, and no id of a world.
+    fn version_1(mut head: Head, mut stored: Vec<StoredEvent>) -> (Head, Vec<StoredEvent>) {
         head.anchor_hash = genesis_v1(head.journal_id);
         let mut hash = head.anchor_hash;
         for row in &mut stored {
@@ -3060,9 +3178,68 @@ mod tests {
             };
             hash = link_v1(&hash, &row.event, origin);
             row.hash = hash;
-            row.world_key = None;
+            row.world_id = None;
+            row.event.world_id = None;
         }
         head.last_hash = hash;
+        (head, stored)
+    }
+
+    /// The id of the world that each event of `journal` holds, in a read and as a stored event.
+    fn ids_of(journal: &FileJournal) -> Vec<(Option<Ulid>, Option<Ulid>)> {
+        let events = journal.read(Seq(1), 1000).unwrap().events;
+        let stored = journal.stored(Seq(1), 1000).unwrap();
+        assert_eq!(events.len(), stored.len());
+        events
+            .iter()
+            .zip(&stored)
+            .map(|(event, row)| {
+                assert_eq!(row.event, *event);
+                (event.world_id, row.world_id)
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_restored_event_holds_the_id_of_its_world() {
+        let aria: WorldName = "alpha/aria".parse().unwrap();
+        let (_source, from) = file_of(2);
+        let (head, stored) = backup_of(&from);
+        let old = stored[0].world_id;
+        assert!(old.is_some());
+
+        // A backup of the version 2 names the id of each world.
+        let (_dir, path) = file_of(0);
+        let journal = FileJournal::open(&path).unwrap();
+        assert_ne!(Some(journal.world_id(&aria).unwrap()), old);
+        restore_all(&journal, &head, &stored).unwrap();
+        assert_eq!(Some(journal.world_id(&aria).unwrap()), old);
+        assert_eq!(ids_of(&journal), [(old, old); 2]);
+
+        // A backup of the version 1 names no id, so the restore makes one.
+        let (head, stored) = version_1(head, stored);
+        let (_dir, path) = file_of(0);
+        let journal = FileJournal::open(&path).unwrap();
+        let mut restore = journal.restore(&head, Chain::V1).unwrap();
+        for row in &stored {
+            restore.event(row).unwrap();
+        }
+        restore.finish().unwrap();
+        let new = Some(journal.world_id(&aria).unwrap());
+        assert_ne!(new, old);
+        assert_eq!(ids_of(&journal), [(new, new); 2]);
+    }
+
+    #[test]
+    fn a_version_1_backup_loses_its_empty_prompts() {
+        let events = [
+            new_event("alpha/aria", "1"),
+            prompt("\u{1b}[0m"),
+            new_event("alpha/aria", "3"),
+        ];
+        let (_source, from) = file_with(&events);
+        let (head, stored) = backup_of(&from);
+        let (head, stored) = version_1(head, stored);
         let (_dir, path) = file_of(0);
         let journal = FileJournal::open(&path).unwrap();
         let mut restore = journal.restore(&head, Chain::V1).unwrap();
@@ -3213,7 +3390,7 @@ mod tests {
                 .zip(1..)
                 .map(|((row, _), seq)| {
                     let event = Event { seq: Seq(seq), ..row.event.clone() };
-                    (event, row.origin_journal, row.origin_seq, row.world_key)
+                    (event, row.origin_journal, row.origin_seq, row.world_id)
                 })
                 .collect();
             let (_dir, path) = file_of(0);
@@ -3229,7 +3406,7 @@ mod tests {
                 .stored(Seq(1), 1000)
                 .unwrap()
                 .into_iter()
-                .map(|row| (row.event, row.origin_journal, row.origin_seq, row.world_key))
+                .map(|row| (row.event, row.origin_journal, row.origin_seq, row.world_id))
                 .collect();
             prop_assert_eq!(now, kept);
         }

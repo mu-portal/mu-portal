@@ -68,21 +68,36 @@ Both are SQLite files in format 1. The crate `rusqlite_migration` runs the list 
 | `<journal>.devices` | `crates/mu-server/src/devices/store.rs` |
 | `mu/pairing.db` | `crates/mu-remote/src/store.rs` |
 
-To change the schema, add one migration to the end of the list. The first format needs no copy, because no older data exists. A later migration must first make a copy of the file, as the third item of the list above asks. A test opens a file of format 1 that the first build wrote, so a new build that cannot read it fails.
+To change the schema, add one migration to the end of the list. A test opens a file of format 1 that the first build wrote, so a new build that cannot read it fails.
 
 Both files hold private keys, so they have stricter rules than the other files. The module `private_file` of `mu-identity` opens them. It makes a new file with the mode 0600. It refuses a symbolic link, a file of another user and a file that the group or others can read.
+
+The module `private_file` also makes the copy that the third item of the list above asks for. Before it runs a migration on a file of the older format `<n>`, it writes a copy of the file to `<file>.format-<n>`, with the mode 0600. So a new migration of one of these files needs no code for its copy. The rules of the copy are:
+
+- SQLite writes the copy with `VACUUM INTO`, so the copy is whole also while another process has the file open. The copy goes to `<file>.format-<n>.part` first, and a rename then puts it in its place.
+- A copy of the same kind and the same format from an earlier run stays as it is.
+- If another thing is at the path of the copy, or the copy cannot be written, the migration does not run. The file keeps its format and its bytes, and the open fails with an error that names the copy.
+- A file of the format of this build gets no copy, and a new file gets none.
+
+The journal makes its copy with the same name, `<journal>.format-<n>`. The two share the function of the name and the step of the rename, in `crates/mu-config/src/format_copy.rs`.
 
 `mu` never replaces a file that it cannot read, because the keys in it cannot come back. The server then logs one warning that names the device file, takes no device and leaves the bytes as they are. It still serves its worlds and its Unix socket.
 
 ### The presence file
 
-The presence file is `<journal>.presence`, beside the journal. It holds the presence record of each device, the read positions, and the id of the journal that the positions belong to. It is a SQLite file in format 1. The crate `rusqlite_migration` runs the list in `crates/mu-server/src/presence/store.rs`, and `user_version` holds the format. To change the schema, add one migration to the end of the list. A test opens a file of format 1.
+The presence file is `<journal>.presence`, beside the journal. It holds the presence record of each device, the read positions, and the id of the journal that the positions belong to. It is a SQLite file in format 2. The crate `rusqlite_migration` runs the list in `crates/mu-server/src/presence/store.rs`, and `user_version` holds the format.
+
+The file names a world by its [id](/decisions/ids-and-names/#the-id-of-a-world), as text of 26 characters, and it holds no name of a world. The column `current_world_id` of the table `records` holds the current world of a device, and the column `world_id` of the table `positions` holds the world of a position. So a rename of a world changes no row.
+
+The format 1 held the name of a world in these two places. The migration to the format 2 asks the journal for the id of each name. A current world or a position whose name the journal does not hold goes, because no id exists for it. Each record stays, with its time of the last use. The server writes one line into its log, with the count of the values that went. Before the migration, `private_file` writes the copy `<journal>.presence.format-1`.
+
+To change the schema again, add one migration to the end of the list in `open_with`, and raise the constant `FORMAT`. A migration that needs a value of the run, such as the names of the journal, is `M::up_with_hook`, and its hook runs in the transaction of the migration. The copy needs no code. Add a test to `crates/mu-server/tests/presence.rs` that starts from `crates/mu-server/tests/data/presence-format-1.db`, a file that a build of the format 1 wrote, and add a file of the format 2 beside it for the next format.
 
 The module `private_file` opens this file too, with the same rules for its mode and its owner. The file holds no key, but it shows when and where a person plays.
 
 The server never replaces a presence file that it cannot read, because a read position does not come back. It logs one warning that names the file, leaves the bytes as they are, and keeps the presence of this run in memory.
 
-If the journal has another id than the file, the server drops the positions and keeps the records. It also drops each position after the last event of the journal, for the case of an older copy of the journal.
+If the journal has another id than the file, the server drops the positions and keeps the records. It also drops each position after the last event of the journal, for the case of an older copy of the journal. A current world or a position with an id that the journal does not hold goes too, and its record stays.
 
 ### The configuration files
 

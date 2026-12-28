@@ -421,6 +421,7 @@ impl State {
     fn world_info(&self, world: &World) -> WorldInfo {
         WorldInfo {
             name: world.name().to_owned(),
+            id: world.id().map(str::to_owned),
             unseen: self.has_mark(world.name()),
             state: world.state(),
             connected_ms: world.connected_ms(),
@@ -540,7 +541,7 @@ impl State {
         let inserted = self.session.insert(name);
         if let Inserted::New(index) = inserted {
             self.outbox.mark(StatePart::Worlds);
-            let key = self.world_key(Some(name));
+            let key = self.pane_key(Some(name));
             self.pane_at(&key);
             if self.session.focus().is_none() {
                 self.set_focus(index);
@@ -684,14 +685,14 @@ impl State {
     }
 
     /// The key of the pane of `world`, or of no world.
-    fn world_key(&self, world: Option<&str>) -> PaneKey {
+    fn pane_key(&self, world: Option<&str>) -> PaneKey {
         key_of(self.layouts.of(world), world, &self.world_block(world))
     }
 
     /// Makes the pane of the current world, or of no world, so the snapshot names a pane that
     /// exists.
     fn make_world_pane(&mut self) {
-        let key = self.world_key(self.focused());
+        let key = self.pane_key(self.focused());
         self.pane_at(&key);
     }
 

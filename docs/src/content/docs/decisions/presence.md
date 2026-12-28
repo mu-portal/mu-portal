@@ -41,6 +41,15 @@ A client with the scope `read` cannot report. So an agent that only watches mark
 
 The records are in the file `<journal>.presence`, beside the journal. The page [Stored data](/contributing/stored-data/#the-presence-file) gives its format. Only a person removes a record, with `mu device forget` or `mu device revoke`. No record goes by its age.
 
+### A world in the presence
+
+The server keeps the current world of a record and the world of a position by the [id](/decisions/ids-and-names/#the-id-of-a-world) of the world, in memory and in the file. A report of a client names a world by its name, and the server finds the id. An answer gives the name that the journal holds for the id, and the id beside it.
+
+- A rename of a world does not change the presence file. The positions and the current worlds stay with the world, and each reader gets the new name at once.
+- A removed world keeps its positions, while the journal holds its id. If you add a world with the same name again, it has the same id, so its positions are back.
+- A value with an id that the journal does not hold goes, and its record stays. This is the current world of a record, or a position. It happens after a start with another journal, and after a restore of a backup that holds the world with another id. A rename can also take the name of a removed world that has no event, and that world then has no id.
+- After such a loss, a record has no current world until a client of its device reports again. The time of the last use stays.
+
 ## Reason
 
 A person has several screens, and before this decision each one had marks of its own. A second screen marked a world that the person read on the first one. A client that started again marked each world that had lines.

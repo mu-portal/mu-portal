@@ -392,6 +392,7 @@ mod tests {
             seq: Seq(1),
             id: Ulid::nil(),
             world: aria(),
+            world_id: None,
             kind: EventKind::Connected,
             source: Source::System,
             text: String::new(),

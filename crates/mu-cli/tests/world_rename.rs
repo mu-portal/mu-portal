@@ -186,6 +186,30 @@ async fn rename_the_character_part() {
 }
 
 #[tokio::test]
+async fn the_id_outlives_a_rename() {
+    let dir = ConfigDir::base();
+    let builder = serving(dir.path());
+    let journal = builder.dir().join("j.db");
+    let server = builder.journal_file(&journal).start().await;
+    let id_of = |name: &'static str| {
+        let client = server.client();
+        async move {
+            let worlds = client.list_worlds().await.unwrap();
+            let listed = worlds.iter().find(|world| world.name == name);
+            listed
+                .unwrap_or_else(|| panic!("no world {name}"))
+                .id
+                .clone()
+        }
+    };
+    let id = id_of("alpha/aria").await;
+    assert_eq!(id.len(), 26, "{id:?}");
+    ok(&rename(&server, "alpha/aria", "alpha/ann").await);
+    assert_eq!(names(&server).await, ["alpha/ann"]);
+    assert_eq!(id_of("alpha/ann").await, id);
+}
+
+#[tokio::test]
 async fn a_renamed_world_with_autoconnect_connects() {
     let (server, game, _kept) = connected("").await;
     server.client().disconnect("alpha/aria").await.unwrap();
@@ -910,6 +934,35 @@ async fn the_history_of_a_removed_world_is_refused() {
         inputs(&events(&session.server).await, "alpha/bryn"),
         ["earlier"]
     );
+}
+
+#[tokio::test]
+async fn the_name_of_a_removed_world_with_no_event() {
+    let journal = private_tempdir();
+    let (mut session, (_game, _listening, dir)) =
+        on_game(|server| server.journal_in(journal.path()), &["bryn"]).await;
+    records(&mut session, "alpha/aria", "before").await;
+    ok(&world(&session.server, &["remove", "alpha/bryn"]).await);
+    let worlds = session.client.list_worlds().await.unwrap();
+    let [aria] = worlds.as_slice() else {
+        panic!("not one world: {worlds:?}");
+    };
+    let id = aria.id.clone();
+    assert_eq!(id.len(), 26, "{id:?}");
+
+    ok(&rename(&session.server, "alpha/aria", "alpha/bryn").await);
+    let output = world(&session.server, &["list", "--json"]).await;
+    ok(&output);
+    let listed: serde_json::Value = serde_json::from_str(&stdout(&output)).unwrap();
+    assert_eq!(
+        listed,
+        json!([{ "name": "alpha/bryn", "id": id, "state": "disconnected" }])
+    );
+    assert_eq!(
+        inputs(&events(&session.server).await, "alpha/bryn"),
+        ["before"]
+    );
+    assert!(exists(dir.path(), "characters/alpha/bryn.toml"));
 }
 
 /// The hash of each event of the journal file `path`, in the order of the events.

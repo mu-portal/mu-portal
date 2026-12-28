@@ -891,7 +891,7 @@ fn encode(row: &rusqlite::Row<'_>) -> Vec<u8> {
     out.extend(blob("id"));
     out.extend(blob("origin_journal"));
     out.extend(be(integer("origin_seq")));
-    // The 16 bytes of the key of the world, with no length before them.
+    // The 16 bytes of the id of the world, with no length before them.
     out.extend(blob("world_key"));
     for name in ["kind", "source", "text"] {
         out.extend(with_length(text(name).as_bytes()));
@@ -907,14 +907,14 @@ fn encode(row: &rusqlite::Row<'_>) -> Vec<u8> {
     out
 }
 
-#[tokio::test]
-async fn a_test_recomputes_the_chain() {
-    let dir = shared_dir();
-    let path = five_events(&dir).await;
+/// Computes the hash of each event of the journal file at `path` from the journal id, the id of
+/// its world and its fields, and compares it with the hash that the file holds. It gives the
+/// count of the events.
+fn checked_chain(path: &Path) -> i64 {
     let mut genesis = b"mu-journal-v2\0".to_vec();
-    genesis.extend(journal_id_bytes(&path));
+    genesis.extend(journal_id_bytes(path));
     let mut previous = Sha3_512::digest(&genesis).to_vec();
-    let conn = Connection::open(&path).unwrap();
+    let conn = Connection::open(path).unwrap();
     let mut statement = conn.prepare("SELECT * FROM events ORDER BY seq").unwrap();
     let mut rows = statement.query([]).unwrap();
     let mut count = 0;
@@ -927,25 +927,75 @@ async fn a_test_recomputes_the_chain() {
         assert_eq!(stored, computed, "event {count}");
         previous = stored;
     }
-    assert_eq!(count, RECORDED);
+    count
 }
 
-// Each world of the file has a world key
+#[tokio::test]
+async fn a_test_recomputes_the_chain() {
+    let dir = shared_dir();
+    let path = five_events(&dir).await;
+    assert_eq!(checked_chain(&path), RECORDED);
+}
 
-/// The key and the name of each world in the journal file at `path`, in the order of the names.
-fn world_keys(path: &Path) -> Vec<(Vec<u8>, String)> {
+// Each world of the journal has an id
+
+/// The id and the name of each world in the journal file at `path`, in the order of the names.
+/// The column `key` holds the id.
+fn world_ids(path: &Path) -> Vec<(Vec<u8>, String)> {
     let conn = Connection::open(path).unwrap();
     let mut statement = conn
         .prepare("SELECT key, name FROM worlds ORDER BY name")
         .unwrap();
     statement
-        .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
+        .query_map([], |row| Ok((row.get("key")?, row.get("name")?)))
         .unwrap()
         .collect::<Result<_, _>>()
         .unwrap()
 }
 
-/// The key of the world of the event `seq` in the journal file at `path`.
+/// The field `id` of `alpha/aria` in `ListWorlds` of `server`.
+async fn listed_id(server: &ServerProcess) -> String {
+    let worlds = server.client().list_worlds().await.unwrap();
+    let aria = worlds.iter().find(|world| world.name == "alpha/aria");
+    aria.expect("the world alpha/aria").id.clone()
+}
+
+#[tokio::test]
+async fn a_loaded_world_with_no_event() {
+    let dir = shared_dir();
+    let path = dir.path().join("j.db");
+    // A configured world with no `autoconnect` records nothing at the start.
+    let config = support::ConfigDir::base();
+    let server = ServerBuilder::new()
+        .in_dir(&dir)
+        .journal_file(&path)
+        .arg("--config")
+        .arg(config.path())
+        .start()
+        .await;
+    let id = listed_id(&server).await;
+    stop(server).await;
+
+    let keys = world_ids(&path);
+    let [(key, name)] = keys.as_slice() else {
+        panic!("not one world: {keys:?}");
+    };
+    assert_eq!((key.len(), name.as_str()), (16, "alpha/aria"));
+    assert_eq!(
+        Ulid::from_bytes(key.as_slice().try_into().unwrap()).to_string(),
+        id
+    );
+    let conn = Connection::open(&path).unwrap();
+    let events: i64 = conn
+        .query_row("SELECT count(*) FROM events", [], |row| row.get(0))
+        .unwrap();
+    let format: i64 = conn
+        .query_row("PRAGMA user_version", [], |row| row.get(0))
+        .unwrap();
+    assert_eq!((events, format), (0, 4));
+}
+
+/// The id of the world of the event `seq` in the journal file at `path`.
 fn key_of_event(path: &Path, seq: i64) -> Vec<u8> {
     Connection::open(path)
         .unwrap()
@@ -973,7 +1023,7 @@ async fn the_keys_of_two_worlds() {
     }
     let seen = session.seen().to_vec();
     stop(session.server).await;
-    let keys = world_keys(&path);
+    let keys = world_ids(&path);
     let names: Vec<&str> = keys.iter().map(|(_, name)| name.as_str()).collect();
     assert_eq!(names, ["alpha/aria", "beta/bryn"]);
     assert_eq!((keys[0].0.len(), keys[1].0.len()), (16, 16));
@@ -1006,7 +1056,7 @@ async fn a_key_outlives_a_restart() {
         key_of_event(&path, i64::try_from(again.seq).unwrap()),
         key_of_event(&path, 1)
     );
-    assert_eq!(world_keys(&path).len(), 1);
+    assert_eq!(world_ids(&path).len(), 1);
 }
 
 #[tokio::test]
@@ -1155,6 +1205,37 @@ fn fixture(dir: &TempDir, name: &str) -> PathBuf {
     let path = dir.path().join("j.db");
     support::write_journal_fixture(name, &path);
     path
+}
+
+// The file `journal-format-4.db.hex` of `tests/fixtures` is old data. The last build that gives
+// a world its id at the first event of the world made it: `mu server --journal-file <file>` with
+// the fake world `alpha/aria` ran until the greeting, and then stopped. The file holds the
+// connect, the login, the greeting and the disconnect of `alpha/aria`. `xxd -p -c 32` wrote the
+// text form.
+
+#[tokio::test]
+async fn a_journal_file_of_an_older_build() {
+    let dir = shared_dir();
+    let path = fixture(&dir, "journal-format-4.db");
+    let keys = world_ids(&path);
+    let [(key, name)] = keys.as_slice() else {
+        panic!("not one world: {keys:?}");
+    };
+    assert_eq!(name, "alpha/aria");
+    let id = Ulid::from_bytes(key.as_slice().try_into().unwrap()).to_string();
+    let old_events = checked_chain(&path);
+
+    let mut session = Session::start(on_file(&dir, "j.db")).await;
+    assert_eq!(listed_id(&session.server).await, id);
+    let old = u64::try_from(old_events).unwrap();
+    session
+        .until("the greeting of this build", |event| {
+            event.seq > old && event.text == "Welcome, aria."
+        })
+        .await;
+    stop(session.server).await;
+    assert_eq!(world_ids(&path), keys);
+    assert!(checked_chain(&path) > old_events);
 }
 
 #[tokio::test]

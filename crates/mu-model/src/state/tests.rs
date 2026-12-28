@@ -45,13 +45,13 @@ fn reset() -> Input {
 /// What the program or the client does to the state.
 #[derive(Clone, Debug)]
 enum Act {
-    Input(Input),
+    Input(Box<Input>),
     Run(Command),
 }
 
 fn act(state: &mut State, act: Act) {
     match act {
-        Act::Input(input) => state.step(input, 0),
+        Act::Input(input) => state.step(*input, 0),
         Act::Run(command) => {
             let seen = state.snapshot().seen();
             state.call(0, |state| state.run(&seen, command));
@@ -80,7 +80,10 @@ fn focus_act() -> impl Strategy<Value = Act> {
         Command::FocusIndex(1),
         Command::FocusIndex(3),
     ]);
-    prop_oneof![4 => input.prop_map(Act::Input), 1 => command.prop_map(Act::Run)]
+    prop_oneof![
+        4 => input.prop_map(|input| Act::Input(Box::new(input))),
+        1 => command.prop_map(Act::Run)
+    ]
 }
 
 /// A step of the traffic of the list of the worlds.
@@ -93,7 +96,7 @@ enum ListStep {
 }
 
 fn list_step() -> impl Strategy<Value = ListStep> {
-    let input = |input| ListStep::Act(Box::new(Act::Input(input)));
+    let input = |input| ListStep::Act(Box::new(Act::Input(Box::new(input))));
     prop_oneof![
         (0_u8..4).prop_map(move |n| input(event_of(n, EventKind::EVENT_KIND_CONNECTED))),
         (0_u8..4).prop_map(move |n| input(event_of(n, EventKind::EVENT_KIND_DISCONNECTED))),

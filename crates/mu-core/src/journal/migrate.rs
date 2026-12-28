@@ -11,6 +11,7 @@ use std::io::{self, Read as _};
 use std::os::unix::fs::OpenOptionsExt as _;
 use std::path::Path;
 
+use mu_config::format_copy;
 use mu_config::sqlite::sqlite_header;
 use rusqlite::config::DbConfig;
 use rusqlite::{Connection, OptionalExtension as _, Transaction, params};
@@ -20,7 +21,7 @@ use ulid::Ulid;
 use super::file::{
     self, APPLICATION_ID, COLUMNS, FORMAT, Hash, OpenError, Origin, TABLES, beside, genesis,
     hash_of, is_empty_prompt, leftover, link, link_v1, open_flags, plain_file, pragma, private,
-    remove, remove_new, sql_seq, sync_dir, ulid_of,
+    remove, remove_new, sql_seq, sync_dir,
 };
 use crate::event::{Event, Seq};
 use crate::lock::FileLock;
@@ -94,11 +95,6 @@ const FORMAT_4: &str = "-- The format 4 changes no table.";
 
 /// The count of the events that [`remove_empty_prompts`] holds in memory at a time.
 pub(super) const PAGE: usize = 1000;
-
-/// The suffix of the copy that a migration keeps of a file of the format `from`.
-fn copy_suffix(from: i64) -> String {
-    format!(".format-{from}")
-}
 
 /// The migrations of a journal file, one for each format.
 pub(super) fn migrations() -> Migrations<'static> {
@@ -237,8 +233,8 @@ fn run_with(
         otel.status_code = tracing::field::Empty,
     );
     let new = beside(path, ".new");
-    let copy = beside(path, &copy_suffix(from));
-    let part = beside(&copy, ".part");
+    let copy = format_copy::copy_path(path, from);
+    let part = format_copy::part_path(&copy);
     let (dropped_prompts, not_synced) = span.in_scope(|| {
         let moved = migrate(path, from, &new, &copy, &part, migrations);
         if moved.is_err() {
@@ -356,10 +352,9 @@ fn migrate(
             .mode(0o600)
             .open(part)
             .map_err(io(part))?;
-        io::copy(&mut from, &mut to)
-            .and_then(|_| to.sync_all())
-            .map_err(io(part))?;
-        fs::rename(part, copy).map_err(io(copy))?;
+        io::copy(&mut from, &mut to).map_err(io(part))?;
+        format_copy::sync_and_rename(&to, part, copy)
+            .map_err(|step| io(&step.path)(step.source))?;
     }
     fs::rename(new, path).map_err(io(path))?;
     // The journal file has the new format from here on, so a directory that does not sync is
@@ -517,8 +512,10 @@ pub(super) fn remove_events(
         let mut rows = select.query(params![sql_seq(read), limit])?;
         while let Some(row) = rows.next()? {
             let (event, origin, _) = file::stored_of(row)?.map_err(bad)?;
-            let key: Vec<u8> = row.get(12)?;
-            events.push((event, origin, ulid_of(&key).map_err(bad)?));
+            let key = event
+                .world_id
+                .ok_or_else(|| bad(format!("event {} has no key of its world", event.seq)))?;
+            events.push((event, origin, key));
         }
         drop(rows);
         let Some((end, ..)) = events.last() else {
@@ -655,6 +652,20 @@ mod tests {
         events: Vec<Event>,
     }
 
+    /// The events `events` of a file of the format 1, each with the id that its world has in
+    /// `journal` after the move of the file.
+    fn with_ids(journal: &FileJournal, events: &[Event]) -> Vec<Event> {
+        let worlds = journal.worlds().unwrap();
+        let id_of = |world: &WorldName| worlds.iter().find(|(_, name)| *name == world);
+        events
+            .iter()
+            .map(|event| Event {
+                world_id: id_of(&event.world).map(|(id, _)| *id),
+                ..event.clone()
+            })
+            .collect()
+    }
+
     /// A journal file of the format 1 with one event for each world and text of `events`,
     /// after the anchor `anchor_seq`. The file comes from the first migration alone and from
     /// the hash of the format 1. The events from the index `in_wal` on stay in the `-wal` file.
@@ -719,6 +730,7 @@ mod tests {
                 seq,
                 id: Ulid::generate(),
                 world: new.world,
+                world_id: None,
                 kind: *kind,
                 source: Source::Game,
                 text: new.text,
@@ -821,7 +833,10 @@ mod tests {
         );
         let journal = FileJournal::open(&old.path).unwrap();
         assert_eq!(journal.journal_id(), old.id);
-        assert_eq!(journal.read(Seq(1), 100).unwrap().events, old.events);
+        assert_eq!(
+            journal.read(Seq(1), 100).unwrap().events,
+            with_ids(&journal, &old.events)
+        );
         let alpha = journal
             .read_world(&"alpha/aria".parse().unwrap(), Seq(1), 100)
             .unwrap();
@@ -833,7 +848,7 @@ mod tests {
         drop(journal);
         assert_eq!(state(&old.path).unwrap(), State::Current);
         assert_eq!(
-            fs::read(beside(&old.path, &copy_suffix(1))).unwrap(),
+            fs::read(format_copy::copy_path(&old.path, 1)).unwrap(),
             before
         );
         // The second open checks the chain again, and migrates nothing.
@@ -846,7 +861,10 @@ mod tests {
         let journal = FileJournal::open(&old.path).unwrap();
         let head = journal.head().unwrap();
         assert_eq!((head.anchor_seq, head.anchor_hash), (Seq(3), [7; 64]));
-        assert_eq!(journal.read(Seq(1), 100).unwrap().events, old.events);
+        assert_eq!(
+            journal.read(Seq(1), 100).unwrap().events,
+            with_ids(&journal, &old.events)
+        );
         assert_eq!((head.last_seq, journal.last()), (Seq(8), Seq(8)));
     }
 
@@ -856,9 +874,12 @@ mod tests {
         let wal = beside(&old.path, "-wal");
         assert!(fs::metadata(&wal).unwrap().len() > 0);
         let journal = FileJournal::open(&old.path).unwrap();
-        assert_eq!(journal.read(Seq(1), 100).unwrap().events, old.events);
+        assert_eq!(
+            journal.read(Seq(1), 100).unwrap().events,
+            with_ids(&journal, &old.events)
+        );
         drop(journal);
-        let copy = Connection::open(beside(&old.path, &copy_suffix(1))).unwrap();
+        let copy = Connection::open(format_copy::copy_path(&old.path, 1)).unwrap();
         let kept: i64 = copy
             .query_row("SELECT count(*) FROM events", [], |row| row.get(0))
             .unwrap();
@@ -878,7 +899,7 @@ mod tests {
             .expect("the open is refused");
         assert!(matches!(error, OpenError::Chain { seq: 3, .. }), "{error}");
         assert_eq!(fs::read(&old.path).unwrap(), before);
-        assert!(!beside(&old.path, &copy_suffix(1)).exists());
+        assert!(!format_copy::copy_path(&old.path, 1).exists());
         assert!(!beside(&old.path, ".new").exists());
     }
 
@@ -1083,7 +1104,7 @@ mod tests {
         let error = move_with(&path, &wrong).unwrap_err();
         assert!(matches!(error, OpenError::Migrated { .. }), "{error}");
         assert_eq!(fs::read(&path).unwrap(), before);
-        assert!(!beside(&path, &copy_suffix(3)).exists());
+        assert!(!format_copy::copy_path(&path, 3).exists());
         assert!(!beside(&path, ".new").exists());
         // The right removal then moves the same file.
         assert_eq!(texts(&path), ["1", "3", "4"]);
@@ -1114,7 +1135,7 @@ mod tests {
         last.seq = Seq(2);
         assert_eq!(
             journal.read(Seq(1), 10).unwrap().events,
-            [old.events[0].clone(), last]
+            with_ids(&journal, &[old.events[0].clone(), last])
         );
         assert_ne!(journal.journal_id(), old.id);
     }
@@ -1203,7 +1224,7 @@ mod tests {
                 .zip(1..)
                 .map(|((row, _), seq)| {
                     let event = Event { seq: Seq(seq), ..row.event.clone() };
-                    (event, row.origin_journal, row.origin_seq, row.world_key)
+                    (event, row.origin_journal, row.origin_seq, row.world_id)
                 })
                 .collect();
             let dropped = move_with(&path, &paged(page)).unwrap();
@@ -1215,7 +1236,7 @@ mod tests {
                 .stored(Seq(1), 1000)
                 .unwrap()
                 .into_iter()
-                .map(|row| (row.event, row.origin_journal, row.origin_seq, row.world_key))
+                .map(|row| (row.event, row.origin_journal, row.origin_seq, row.world_id))
                 .collect();
             prop_assert_eq!(&moved, &kept);
             prop_assert_eq!(journal.journal_id() == id, dropped == 0);

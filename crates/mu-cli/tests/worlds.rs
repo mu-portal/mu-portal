@@ -904,3 +904,314 @@ async fn a_new_page_pattern_reads_old_events() {
         .await;
     assert_eq!(first.page_names, ["Bob"]);
 }
+
+// The id of a world.
+
+/// The field `id` of `world` in `ListWorlds` of `client`.
+async fn id_of(client: &mu_client::PortalClient, world: &str) -> String {
+    let worlds = client.list_worlds().await.unwrap();
+    let listed = worlds.iter().find(|listed| listed.name == world);
+    listed
+        .unwrap_or_else(|| panic!("no world {world} in {worlds:?}"))
+        .id
+        .clone()
+}
+
+/// Whether `id` is the text of a ULID: 26 characters of the Crockford alphabet in upper case.
+fn is_id(id: &str) -> bool {
+    id.len() == 26
+        && id
+            .bytes()
+            .all(|byte| b"0123456789ABCDEFGHJKMNPQRSTVWXYZ".contains(&byte))
+}
+
+/// A server with the configuration `conf` and the journal file `j.db` of `dir`.
+fn on_journal(conf: &ConfigDir, dir: &std::sync::Arc<tempfile::TempDir>) -> ServerBuilder {
+    configured(conf).in_dir(dir).journal_in(dir.path())
+}
+
+/// The request of an add of `world`, a character of a game that the files hold.
+fn add_of(world: &str) -> mu_proto::AddWorldRequest {
+    mu_proto::AddWorldRequest {
+        world: world.to_owned(),
+        ..Default::default()
+    }
+}
+
+#[tokio::test]
+async fn a_world_with_no_event_has_an_id() {
+    let conf = ConfigDir::base();
+    let dir = std::sync::Arc::new(support::process::private_tempdir());
+    let server = on_journal(&conf, &dir).start().await;
+    let client = server.client();
+    let id = id_of(&client, "alpha/aria").await;
+    assert!(is_id(&id), "{id:?}");
+    // The world has no event: the first event of the journal is this one.
+    assert_eq!(client.record_typed("alpha/aria", "x").await.unwrap(), 1);
+}
+
+#[tokio::test]
+async fn two_worlds_have_two_ids() {
+    let server = ServerBuilder::new().fake_worlds(TWO_WORLDS).start().await;
+    let client = server.client();
+    let aria = id_of(&client, "alpha/aria").await;
+    let bryn = id_of(&client, "beta/bryn").await;
+    assert!(is_id(&aria) && is_id(&bryn), "{aria:?} {bryn:?}");
+    assert_ne!(aria, bryn);
+}
+
+#[tokio::test]
+async fn the_id_outlives_a_restart() {
+    let conf = ConfigDir::base();
+    let dir = std::sync::Arc::new(support::process::private_tempdir());
+    let mut first = on_journal(&conf, &dir).start().await;
+    let id = id_of(&first.client(), "alpha/aria").await;
+    assert!(is_id(&id), "{id:?}");
+    first.signal(rustix::process::Signal::TERM);
+    first.wait_exit().await;
+
+    let second = on_journal(&conf, &dir).start().await;
+    assert_eq!(id_of(&second.client(), "alpha/aria").await, id);
+}
+
+#[tokio::test]
+async fn a_world_that_is_removed_and_added_again() {
+    let conf = ConfigDir::base();
+    let dir = std::sync::Arc::new(support::process::private_tempdir());
+    let mut session = Session::start(on_journal(&conf, &dir)).await;
+    let client = session.client.clone();
+    client.add_world(add_of("alpha/bryn")).await.unwrap();
+    let id = id_of(&client, "alpha/bryn").await;
+    assert!(is_id(&id), "{id:?}");
+    let seq = client.record_typed("alpha/bryn", "one").await.unwrap();
+
+    client.remove_world("alpha/bryn").await.unwrap();
+    let worlds = client.list_worlds().await.unwrap();
+    assert!(worlds.iter().all(|world| world.name != "alpha/bryn"));
+    client.add_world(add_of("alpha/bryn")).await.unwrap();
+    assert_eq!(id_of(&client, "alpha/bryn").await, id);
+    let event = session
+        .until("the event of the removed world", |event| event.seq == seq)
+        .await;
+    assert_eq!(
+        (event.world.as_str(), event.text.as_str(), &event.world_id),
+        ("alpha/bryn", "one", &id)
+    );
+}
+
+#[tokio::test]
+async fn the_id_of_an_event() {
+    let mut session = Session::with_worlds(&["alpha/aria"]).await;
+    let client = session.client.clone();
+    client.send_text("alpha/aria", "@line one").await.unwrap();
+    let event = session.line("alpha/aria", "one").await;
+    let id = id_of(&client, "alpha/aria").await;
+    assert!(is_id(&id), "{id:?}");
+    assert_eq!((event.world.as_str(), &event.world_id), ("alpha/aria", &id));
+}
+
+#[tokio::test]
+async fn the_id_of_an_added_world() {
+    let conf = ConfigDir::empty().file("games/alpha.toml", BASE_GAME);
+    let server = configured(&conf).start().await;
+    let client = server.client();
+    assert_eq!(client.list_worlds().await.unwrap(), []);
+    let added = client.add_world(add_of("alpha/aria")).await.unwrap();
+    let change = added.world.as_option().expect("the change of the add");
+    let id = id_of(&client, "alpha/aria").await;
+    assert!(is_id(&id), "{id:?}");
+    assert_eq!(
+        (change.world.as_str(), &change.world_id),
+        ("alpha/aria", &id)
+    );
+}
+
+#[tokio::test]
+async fn the_id_of_a_removed_world() {
+    let conf = ConfigDir::base();
+    let dir = std::sync::Arc::new(support::process::private_tempdir());
+    let session = Session::start(on_journal(&conf, &dir)).await;
+    let client = session.client.clone();
+    client.add_world(add_of("alpha/bryn")).await.unwrap();
+    let id = id_of(&client, "alpha/bryn").await;
+    assert!(is_id(&id), "{id:?}");
+    let seq = client.record_typed("alpha/bryn", "one").await.unwrap();
+
+    let removed = client.remove_world("alpha/bryn").await.unwrap();
+    let change = removed
+        .world
+        .as_option()
+        .expect("the change of the removal");
+    assert_eq!(
+        (change.world.as_str(), &change.world_id),
+        ("alpha/bryn", &id)
+    );
+    let worlds = client.list_worlds().await.unwrap();
+    assert!(worlds.iter().all(|world| world.name != "alpha/bryn"));
+    // A reader that starts after the removal.
+    let mut reader = Session::on(session.server);
+    let event = reader
+        .until("the event of the removed world", |event| event.seq == seq)
+        .await;
+    assert_eq!(
+        (event.world.as_str(), event.text.as_str(), &event.world_id),
+        ("alpha/bryn", "one", &id)
+    );
+}
+
+#[tokio::test]
+async fn the_id_of_a_world_that_a_reload_removes() {
+    let conf = ConfigDir::base();
+    let server = configured(&conf).start().await;
+    let client = server.client();
+    let id = id_of(&client, "alpha/aria").await;
+    assert!(is_id(&id), "{id:?}");
+    std::fs::remove_file(conf.path().join("characters/alpha/aria.toml")).unwrap();
+
+    let reply = client.reload_config().await.unwrap();
+    let changes: Vec<(&str, &str, mu_proto::WorldChangeKind)> = reply
+        .worlds
+        .iter()
+        .map(|change| {
+            let kind = change.kind.as_known().expect("a known kind");
+            (change.world.as_str(), change.world_id.as_str(), kind)
+        })
+        .collect();
+    let removed = mu_proto::WorldChangeKind::WORLD_CHANGE_KIND_REMOVED;
+    assert_eq!(changes, [("alpha/aria", id.as_str(), removed)]);
+}
+
+#[tokio::test]
+async fn a_world_of_a_server_with_no_journal_file() {
+    let builder = ServerBuilder::new()
+        .env("MU_JOURNAL_KIND", Some("memory"))
+        .fake_worlds(&["alpha/aria"]);
+    let mut session = Session::start(builder).await;
+    session.welcome("alpha/aria").await;
+    let client = session.client.clone();
+    client.send_text("alpha/aria", "@line one").await.unwrap();
+    let event = session.line("alpha/aria", "one").await;
+    let id = id_of(&client, "alpha/aria").await;
+    assert!(is_id(&id), "{id:?}");
+    assert_eq!(event.world_id, id);
+}
+
+/// One entry of `mu world list --json`. The parse fails for an entry with another key, and for
+/// one with a missing key.
+#[derive(Debug, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Listed {
+    name: String,
+    id: String,
+    state: String,
+}
+
+/// Runs `mu world list --json` on the server of `socket`.
+async fn list_as_json(socket: &std::path::Path) -> std::process::Output {
+    let url = support::process::server_url(socket);
+    support::mu_async(&["world", "list", "--json", "--server", &url], &[]).await
+}
+
+/// The entries that `mu world list --json` prints for `server`.
+async fn listed(server: &support::process::ServerProcess) -> Vec<Listed> {
+    let output = list_as_json(server.socket()).await;
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let text = stdout(&output);
+    serde_json::from_str(&text).unwrap_or_else(|error| panic!("{error}: {text}"))
+}
+
+#[tokio::test]
+async fn the_list_as_json() {
+    let server = ServerBuilder::new()
+        .fake_worlds(&["beta/bryn", "alpha/aria"])
+        .start()
+        .await;
+    let client = server.client();
+    for world in TWO_WORLDS {
+        server.up(world).await;
+        client.disconnect(world).await.unwrap();
+    }
+    let all_down = async {
+        let is_down = |world: &mu_proto::World| world.state == WorldState::WORLD_STATE_DISCONNECTED;
+        while !client.list_worlds().await.unwrap().iter().all(is_down) {
+            tokio::task::yield_now().await;
+        }
+    };
+    support::process::wait_until(support::process::BOUND, "two disconnected worlds", all_down)
+        .await;
+
+    let entries = listed(&server).await;
+    let shown: Vec<_> = entries
+        .iter()
+        .map(|entry| (entry.name.as_str(), entry.state.as_str()))
+        .collect();
+    assert_eq!(
+        shown,
+        [
+            ("alpha/aria", "disconnected"),
+            ("beta/bryn", "disconnected")
+        ]
+    );
+    for entry in &entries {
+        assert!(is_id(&entry.id), "{entry:?}");
+        assert_eq!(entry.id, id_of(&client, &entry.name).await);
+    }
+}
+
+#[tokio::test]
+async fn the_state_of_a_connected_world() {
+    let server = ServerBuilder::new()
+        .fake_worlds(&["alpha/aria"])
+        .start()
+        .await;
+    server.up("alpha/aria").await;
+    let entries = listed(&server).await;
+    let shown: Vec<_> = entries
+        .iter()
+        .map(|entry| (entry.name.as_str(), entry.state.as_str()))
+        .collect();
+    assert_eq!(shown, [("alpha/aria", "connected")]);
+}
+
+#[tokio::test]
+async fn the_list_as_json_with_no_server() {
+    let dir = support::process::private_tempdir();
+    let output = list_as_json(&dir.path().join("s.sock")).await;
+    assert_eq!(output.status.code(), Some(1));
+    assert_eq!(stdout(&output), "");
+    assert_eq!(stderr(&output).lines().count(), 1, "{}", stderr(&output));
+}
+
+#[tokio::test]
+async fn the_list_with_no_flag() {
+    let conf = ConfigDir::base();
+    // A socket that listens shows each call of the verb.
+    let dir = support::process::private_tempdir();
+    let socket = dir.path().join("s.sock");
+    let listener = std::os::unix::net::UnixListener::bind(&socket).unwrap();
+    listener.set_nonblocking(true).unwrap();
+    let url = support::process::server_url(&socket);
+    let args = ["world", "list", "--config", conf.path().to_str().unwrap()];
+    let output = support::mu_async(&[&args[..], &["--server", &url]].concat(), &[]).await;
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert_eq!(stdout(&output), "alpha/aria\n");
+    let call = listener.accept().map(drop).map_err(|error| error.kind());
+    assert_eq!(call, Err(std::io::ErrorKind::WouldBlock));
+}
+
+#[tokio::test]
+async fn the_id_of_the_world_in_a_script_of_the_server() {
+    let game = ScriptedGame::new(Script::new().send("go\r\n"));
+    let listening = game.listen().await.unwrap();
+    let conf = ConfigDir::tcp_world(listening.addr().port(), "autoconnect = true\n")
+        .file("scripts/global/a.lua", support::ID_SCRIPT);
+    let snapshot = mu_core::world::DirSnapshot::take(conf.path()).unwrap();
+    let host = mu_server::HostBuilder::new(Some(conf.path()), snapshot)
+        .handler(std::sync::Arc::new(support::Go));
+    let server = support::InTest::start(host);
+
+    let lines = support::lines_at(&game, 1).await;
+    let id = id_of(&server.client(), "alpha/aria").await;
+    assert!(is_id(&id), "{id:?}");
+    assert_eq!(lines, [id]);
+}

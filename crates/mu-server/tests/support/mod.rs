@@ -136,7 +136,7 @@ pub fn backup_of(count: u64) -> (Vec<proto::RestoreJournalRequest>, String) {
             depth: u32::from(row.event.depth),
             streams: row.event.streams.to_wire(),
             hash: row.hash.to_vec(),
-            world_key: row.world_key.unwrap().to_bytes().to_vec(),
+            world_id: row.world_id.unwrap().to_bytes().to_vec(),
             ..Default::default()
         };
         requests.push(proto::RestoreJournalRequest {
@@ -228,8 +228,99 @@ pub fn position(world: &str, stream: &str, seq: u64) -> proto::ReadPosition {
     }
 }
 
+/// Each position of `message` with no id of its world, so that a test compares the names.
+pub fn named(message: &proto::WatchPresenceResponse) -> Vec<proto::ReadPosition> {
+    let positions = message.positions.iter();
+    positions
+        .map(|each| position(&each.world, &each.stream, each.seq))
+        .collect()
+}
+
 /// Whether `message` holds a record of `name` that is attached or not, as `is_attached` says.
 pub fn holds(message: &proto::WatchPresenceResponse, name: &str, is_attached: bool) -> bool {
     let mut records = message.records.iter();
     records.any(|record| record.name == name && record.attached == is_attached)
+}
+
+/// A journal in memory that fails each question for the id of a world, while it is told to.
+pub struct NoId {
+    journal: mu_core::MemoryJournal,
+    fails: std::sync::atomic::AtomicBool,
+}
+
+impl NoId {
+    /// A journal with no event, which fails each question for an id if `fails` is set.
+    pub fn new(fails: bool) -> Arc<Self> {
+        Arc::new(Self {
+            journal: mu_core::MemoryJournal::new(64).unwrap(),
+            fails: std::sync::atomic::AtomicBool::new(fails),
+        })
+    }
+
+    /// Each question for an id works from now on.
+    pub fn heal(&self) {
+        self.fails.store(false, std::sync::atomic::Ordering::SeqCst);
+    }
+}
+
+impl mu_core::Journal for NoId {
+    fn append(&self, event: &NewEvent) -> Result<mu_core::Event, mu_core::JournalError> {
+        self.journal.append(event)
+    }
+
+    fn read(&self, from: Seq, limit: usize) -> Result<mu_core::Page, mu_core::JournalError> {
+        self.journal.read(from, limit)
+    }
+
+    fn read_world(
+        &self,
+        world: &mu_core::WorldName,
+        from: Seq,
+        limit: usize,
+    ) -> Result<Vec<mu_core::Event>, mu_core::JournalError> {
+        self.journal.read_world(world, from, limit)
+    }
+
+    fn search(
+        &self,
+        request: &mu_core::SearchRequest,
+    ) -> Result<mu_core::SearchPage, mu_core::JournalError> {
+        self.journal.search(request)
+    }
+
+    fn rename_world(
+        &self,
+        old: &mu_core::WorldName,
+        new: &mu_core::WorldName,
+    ) -> Result<(), mu_core::JournalError> {
+        self.journal.rename_world(old, new)
+    }
+
+    fn world_id(&self, world: &mu_core::WorldName) -> Result<mu_core::Ulid, mu_core::JournalError> {
+        if self.fails.load(std::sync::atomic::Ordering::SeqCst) {
+            return Err(mu_core::JournalError::Failed(Box::new(io::Error::other(
+                "the disk is full",
+            ))));
+        }
+        self.journal.world_id(world)
+    }
+
+    fn worlds(
+        &self,
+    ) -> Result<std::collections::BTreeMap<mu_core::Ulid, mu_core::WorldName>, mu_core::JournalError>
+    {
+        self.journal.worlds()
+    }
+
+    fn open(&self, from: Seq, limit: usize) -> Result<mu_core::Opened, mu_core::JournalError> {
+        self.journal.open(from, limit)
+    }
+
+    fn last(&self) -> Seq {
+        self.journal.last()
+    }
+
+    fn journal_id(&self) -> mu_core::Ulid {
+        self.journal.journal_id()
+    }
 }

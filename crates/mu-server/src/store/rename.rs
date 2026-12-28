@@ -11,7 +11,7 @@ use std::sync::{Arc, PoisonError};
 use mu_core::secret::SecretRef;
 use mu_core::tls::Fingerprint;
 use mu_core::world::{DirSnapshot, SCRIPTS_DIR, character_path, character_scripts_path, game_path};
-use mu_core::{Portal, ResolvedWorld, Secret, Seq, WorldName, WorldState, load_password};
+use mu_core::{Portal, ResolvedWorld, Secret, Seq, Ulid, WorldName, WorldState, load_password};
 
 use super::worlds::{blocking, only_character, resolved, task_failed};
 use super::{Notice, Served, Store, WorldChange, WorldEdit, WorldNotices, WriteError, layer_rule};
@@ -28,6 +28,9 @@ pub struct WorldRenamed {
     /// The game file that the rename wrote for a new game, relative to the configuration
     /// directory.
     pub written: Vec<String>,
+    /// The id of the world, which it keeps under its new name, or none when the journal cannot
+    /// give it. The rename reads the id while it holds the lock of the store.
+    pub id: Option<Ulid>,
     /// One notice for each last step that failed after the journal took the new name: the delete
     /// of the old character file, the apply of the world, the read of the directory and the
     /// delete of the old item. The rename stays.
@@ -171,6 +174,7 @@ impl Store {
     ) -> Result<WorldRenamed, WriteError> {
         let store = Arc::clone(self);
         let shown = old.clone();
+        let ids = Arc::clone(portal.ids());
         tokio::spawn(async move {
             let mut applied = store.reload.lock().await;
             let rename = Rename {
@@ -202,13 +206,16 @@ impl Store {
                 .unwrap_or_else(PoisonError::into_inner)
                 .remove(&old);
             let failures = rename.finish(&root, &mut applied, &plan, old_item).await;
+            // The journal holds the id under the new name, and no other rename runs now.
+            let id = portal.ids().held(&new);
             Ok(WorldRenamed {
                 written: plan.game.into_iter().map(|game| game.path).collect(),
+                id,
                 failures,
             })
         })
         .await
-        .map_err(|error| task_failed(&shown, "rename", &error))?
+        .map_err(|error| task_failed(&ids, &shown, "rename", &error))?
     }
 }
 
@@ -457,10 +464,10 @@ impl Rename<'_> {
                 text: layer.old.clone(),
             });
         }
-        let journal = Arc::clone(self.portal.journal());
+        let ids = Arc::clone(self.portal.ids());
         let (old, new) = (self.old.clone(), self.new.clone());
         on_disk(Step::Journal, move || {
-            journal.rename_world(&old, &new).map_err(|error| {
+            ids.rename(&old, &new).map_err(|error| {
                 let cause = std::error::Error::source(&error);
                 cause.map_or_else(|| error.to_string(), |cause| format!("{error}: {cause}"))
             })
@@ -547,7 +554,7 @@ impl Rename<'_> {
                 }
             };
             if let Err(reason) = done {
-                tracing::error!(mu.world = %self.old, "the undo of a rename failed: {reason}");
+                tracing::error!(mu.world.name = %self.old, "the undo of a rename failed: {reason}");
                 left.push(reason);
             }
         }
@@ -561,9 +568,16 @@ impl Rename<'_> {
             autoconnect: false,
             ..world.clone()
         };
-        let (setup, hooks, _) = self.store.setup_added(self.recipe, quiet);
+        let id = match self.portal.ids().cell(&world.name) {
+            Ok(id) => id,
+            Err(error) => {
+                tracing::error!(mu.world.name = %world.name, "the add after a rename failed: the journal failed: {}", error.cause());
+                return;
+            }
+        };
+        let (setup, hooks, _) = self.store.setup_added(self.recipe, quiet, id);
         if let Err(error) = self.portal.add(setup).await {
-            tracing::error!(mu.world = %world.name, "the add after a rename failed: {error}");
+            tracing::error!(mu.world.name = %world.name, "the add after a rename failed: {error}");
         }
         self.store
             .served()

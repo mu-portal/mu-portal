@@ -17,6 +17,7 @@ use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _, ReadHalf, WriteHalf};
 use tokio::sync::{mpsc, oneshot, watch};
 use tokio::time::Instant;
 use tracing::{Instrument as _, Span};
+use ulid::Ulid;
 
 use crate::command::{Command, Envelope, Origin};
 use crate::connection::{Cause, LoginMoment};
@@ -43,6 +44,7 @@ use crate::world::{
     AntiIdle, Backoff, ImagesMode, Keepalive, LineBreak, Login, MatchKib, QuitPattern, Quote,
     Reconnect, ResolvedWorld, idle_deadline,
 };
+use crate::world_ids::IdCell;
 use crate::world_name::WorldName;
 
 /// The state of a world.
@@ -99,12 +101,13 @@ impl WorldStatus {
     }
 }
 
-/// Records `value` in the gauge `mu.world.state` of `world` for `state`.
-fn state_gauge(world: &WorldName, state: WorldState, value: u64) {
+/// Records `value` in the gauge `mu.world.state` of `world` with `id` for `state`.
+fn state_gauge(world: &WorldName, id: Ulid, state: WorldState, value: u64) {
     tracing::event!(
         target: crate::METRICS_TARGET,
         tracing::Level::INFO,
-        mu.world = %world,
+        mu.world.name = %world,
+        mu.world.id = %id,
         "gauge.mu.world.state" = value,
         mu.world.state.name = state.name(),
     );
@@ -135,6 +138,9 @@ pub(crate) enum Request {
     /// The hold of a restore ended. The session records the notes that it kept, and the answer
     /// tells whether the world has `autoconnect`.
     Release(oneshot::Sender<bool>),
+    /// The cell of the world holds another id. The session records the gauge of its state under
+    /// the new id, and then it answers.
+    NewId(oneshot::Sender<()>),
 }
 
 impl Request {
@@ -184,7 +190,7 @@ impl WaitingFrames {
 pub(crate) fn route(router: &Router, commands: Vec<Command>, depth: u8) {
     for command in commands {
         let Some(sender) = router.sender(command.world()) else {
-            tracing::warn!(mu.world = %command.world(), "a handler named an unknown world");
+            tracing::warn!(mu.world.name = %command.world(), "a handler named an unknown world");
             continue;
         };
         let envelope = Envelope {
@@ -394,6 +400,8 @@ impl Settings {
 /// Everything else that a session needs, given by the `Portal`.
 pub(crate) struct SessionParts {
     pub(crate) world: WorldName,
+    /// The id of the world, which a restore of the journal can change.
+    pub(crate) id: Arc<IdCell>,
     pub(crate) journal: Arc<dyn Journal>,
     pub(crate) router: Router,
     pub(crate) state: watch::Sender<WorldStatus>,
@@ -664,6 +672,8 @@ struct Session {
     halted: Option<Halt>,
     /// The notes of the loads during a hold, which the session records at the release.
     held_notes: Vec<Note>,
+    /// The id under which the session recorded the gauge of its state last.
+    gauge_id: Ulid,
 }
 
 /// Runs the session of one world until it leaves the registry or the `Portal` drops its
@@ -671,7 +681,6 @@ struct Session {
 pub(crate) async fn run(parts: SessionParts, settings: Settings) {
     let mut session = Session {
         password: settings.fixed_password(),
-        parts,
         settings,
         pending: None,
         conn: Conn::Down,
@@ -683,9 +692,11 @@ pub(crate) async fn run(parts: SessionParts, settings: Settings) {
         route: RuleState::default(),
         halted: None,
         held_notes: Vec::new(),
+        gauge_id: parts.id.get(),
+        parts,
     };
     let start = session.parts.state.borrow().state;
-    state_gauge(&session.parts.world, start, 1);
+    state_gauge(&session.parts.world, session.gauge_id, start, 1);
     let notes = std::mem::take(&mut session.settings.notes);
     session.load_notes(notes).await;
     let mut buffer = vec![0_u8; 4096];
@@ -706,25 +717,7 @@ pub(crate) async fn run(parts: SessionParts, settings: Settings) {
                 envelope,
                 reply,
                 span,
-            })) => {
-                let command = tracing::info_span!(
-                    parent: &span,
-                    "command",
-                    mu.world = %session.parts.world,
-                    mu.command = envelope.command.name(),
-                    mu.origin = envelope.origin.name(),
-                    mu.depth = envelope.depth,
-                    otel.status_code = tracing::field::Empty,
-                );
-                let result = session.handle(envelope).instrument(command.clone()).await;
-                if result.is_err() {
-                    command.record("otel.status_code", "ERROR");
-                }
-                if let Some(sender) = reply {
-                    // The caller can give up on the reply.
-                    let _ = sender.send(result);
-                }
-            }
+            })) => session.on_command(envelope, reply, &span).await,
             Step::Request(Some(Request::Frame(frame))) => session.on_frame(frame).await,
             Step::Request(Some(Request::Replace(settings))) => session.on_replace(settings).await,
             Step::Request(Some(Request::Hooks(new))) => session.on_hooks(new).await,
@@ -732,6 +725,10 @@ pub(crate) async fn run(parts: SessionParts, settings: Settings) {
                 let notes = std::mem::take(&mut session.held_notes);
                 session.load_notes(notes).await;
                 let _ = reply.send(session.settings.world.autoconnect);
+            }
+            Step::Request(Some(Request::NewId(reply))) => {
+                session.on_new_id();
+                let _ = reply.send(());
             }
             Step::Request(Some(Request::Retire(reply))) => {
                 session.on_retire();
@@ -814,7 +811,7 @@ impl Session {
             return false;
         }
         if self.parts.router.leave(self.world()) {
-            state_gauge(self.world(), WorldState::Disconnected, 0);
+            state_gauge(self.world(), self.gauge_id, WorldState::Disconnected, 0);
             return true;
         }
         self.take_pending();
@@ -902,7 +899,8 @@ impl Session {
     fn record_once(&self, kind: EventKind, origin: Origin, text: &str, depth: u8) {
         if self.is_held() {
             tracing::debug!(
-                mu.world = %self.parts.world,
+                mu.world.name = %self.parts.world,
+                mu.world.id = %self.parts.id.get(),
                 "the server waits for a restore, so the engine skipped the {} event",
                 kind.name(),
             );
@@ -914,7 +912,8 @@ impl Session {
             Err(error) => {
                 self.count_failed_try();
                 tracing::warn!(
-                    mu.world = %self.parts.world,
+                    mu.world.name = %self.parts.world,
+                    mu.world.id = %self.parts.id.get(),
                     "the journal failed, so the engine dropped the {} event: {}",
                     kind.name(),
                     error.cause(),
@@ -962,7 +961,8 @@ impl Session {
             self.count_failed_try();
             if failures == 1 {
                 tracing::warn!(
-                    mu.world = %self.parts.world,
+                    mu.world.name = %self.parts.world,
+                    mu.world.id = %self.parts.id.get(),
                     "the journal failed to record an event: {}",
                     error.cause(),
                 );
@@ -1000,7 +1000,8 @@ impl Session {
         tracing::event!(
             target: crate::METRICS_TARGET,
             tracing::Level::INFO,
-            mu.world = %self.parts.world,
+            mu.world.name = %self.parts.world,
+            mu.world.id = %self.parts.id.get(),
             "monotonic_counter.mu.journal.failures" = 1_u64,
         );
     }
@@ -1010,11 +1011,13 @@ impl Session {
         tracing::event!(
             target: crate::METRICS_TARGET,
             tracing::Level::INFO,
-            mu.world = %self.parts.world,
+            mu.world.name = %self.parts.world,
+            mu.world.id = %self.parts.id.get(),
             "monotonic_counter.mu.journal.halts" = 1_u64,
         );
         tracing::error!(
-            mu.world = %self.parts.world,
+            mu.world.name = %self.parts.world,
+            mu.world.id = %self.parts.id.get(),
             "the journal failed on {} tries over {:.1} seconds, so the world disconnected: {}",
             halt.tries,
             halt.waited.as_secs_f64(),
@@ -1028,7 +1031,8 @@ impl Session {
         tracing::event!(
             target: crate::METRICS_TARGET,
             tracing::Level::INFO,
-            mu.world = %self.parts.world,
+            mu.world.name = %self.parts.world,
+            mu.world.id = %self.parts.id.get(),
             "monotonic_counter.mu.journal.events" = 1_u64,
             mu.event.kind = kind.name(),
         );
@@ -1045,7 +1049,8 @@ impl Session {
         tracing::event!(
             target: crate::METRICS_TARGET,
             tracing::Level::INFO,
-            mu.world = %self.parts.world,
+            mu.world.name = %self.parts.world,
+            mu.world.id = %self.parts.id.get(),
             mu.script.error.kind = kind,
             "monotonic_counter.mu.script.errors" = 1_u64,
         );
@@ -1194,7 +1199,8 @@ impl Session {
                     text,
                 } => {
                     let text = self.masked(&text);
-                    tracing::debug!(mu.world = %self.parts.world, mu.script = script, "{text}");
+                    tracing::debug!(mu.world.name = %self.parts.world,
+ mu.world.id = %self.parts.id.get(), mu.script = script, "{text}");
                 }
                 Note::Log {
                     script,
@@ -1202,7 +1208,8 @@ impl Session {
                     text,
                 } => {
                     let text = self.masked(&text);
-                    tracing::info!(mu.world = %self.parts.world, mu.script = script, "{text}");
+                    tracing::info!(mu.world.name = %self.parts.world,
+ mu.world.id = %self.parts.id.get(), mu.script = script, "{text}");
                 }
                 Note::Log {
                     script,
@@ -1227,7 +1234,8 @@ impl Session {
         tracing::event!(
             target: crate::METRICS_TARGET,
             tracing::Level::INFO,
-            mu.world = %self.parts.world,
+            mu.world.name = %self.parts.world,
+            mu.world.id = %self.parts.id.get(),
             "monotonic_counter.mu.commands.dropped" = 1_u64,
             mu.drop.reason = reason,
         );
@@ -1238,7 +1246,8 @@ impl Session {
         tracing::event!(
             target: crate::METRICS_TARGET,
             tracing::Level::INFO,
-            mu.world = %self.parts.world,
+            mu.world.name = %self.parts.world,
+            mu.world.id = %self.parts.id.get(),
             "monotonic_counter.mu.prompts.dropped" = 1_u64,
         );
     }
@@ -1250,8 +1259,48 @@ impl Session {
     fn set_status(&self, status: WorldStatus) {
         let old = self.parts.state.send_replace(status);
         // The 1 comes last, so a state that does not change keeps its 1.
-        state_gauge(self.world(), old.state, 0);
-        state_gauge(self.world(), status.state, 1);
+        state_gauge(self.world(), self.gauge_id, old.state, 0);
+        state_gauge(self.world(), self.gauge_id, status.state, 1);
+    }
+
+    /// Runs the command of `envelope` in a span under `span`, and gives `reply` its result.
+    async fn on_command(
+        &mut self,
+        envelope: Envelope,
+        reply: Option<oneshot::Sender<Reply>>,
+        span: &Span,
+    ) {
+        let command = tracing::info_span!(
+            parent: span,
+            "command",
+            mu.world.name = %self.parts.world,
+            mu.world.id = %self.parts.id.get(),
+            mu.command = envelope.command.name(),
+            mu.origin = envelope.origin.name(),
+            mu.depth = envelope.depth,
+            otel.status_code = tracing::field::Empty,
+        );
+        let result = self.handle(envelope).instrument(command.clone()).await;
+        if result.is_err() {
+            command.record("otel.status_code", "ERROR");
+        }
+        if let Some(sender) = reply {
+            // The caller can give up on the reply.
+            let _ = sender.send(result);
+        }
+    }
+
+    /// Records the gauge of the state under the id of the cell, if the session recorded it
+    /// under another id: 0 under the old id, then 1 under the new one.
+    fn on_new_id(&mut self) {
+        let id = self.parts.id.get();
+        if id == self.gauge_id {
+            return;
+        }
+        let state = self.parts.state.borrow().state;
+        state_gauge(self.world(), self.gauge_id, state, 0);
+        self.gauge_id = id;
+        state_gauge(self.world(), id, state, 1);
     }
 
     /// Ends the connection, the connect, the wait or the attempt for `cause`, records it on the span
@@ -1613,7 +1662,8 @@ impl Session {
         let span = tracing::info_span!(
             parent: None,
             "world.connection",
-            mu.world = %self.parts.world,
+            mu.world.name = %self.parts.world,
+            mu.world.id = %self.parts.id.get(),
             mu.connection.end = tracing::field::Empty,
             otel.status_code = tracing::field::Empty,
         );
@@ -1784,7 +1834,8 @@ impl Session {
         tracing::event!(
             target: crate::METRICS_TARGET,
             tracing::Level::INFO,
-            mu.world = %self.parts.world,
+            mu.world.name = %self.parts.world,
+            mu.world.id = %self.parts.id.get(),
             "monotonic_counter.mu.keepalive.sent" = 1_u64,
         );
         if let Conn::Up {
@@ -1818,7 +1869,8 @@ impl Session {
         let text = match send {
             IdleSend::Line(text) => text,
             IdleSend::Skip => {
-                tracing::debug!(mu.world = %self.parts.world, "the idle functions skipped the anti-idle line");
+                tracing::debug!(mu.world.name = %self.parts.world,
+ mu.world.id = %self.parts.id.get(), "the idle functions skipped the anti-idle line");
                 return Ok(());
             }
             IdleSend::LineBreak => {
@@ -1834,7 +1886,8 @@ impl Session {
         tracing::event!(
             target: crate::METRICS_TARGET,
             tracing::Level::INFO,
-            mu.world = %self.parts.world,
+            mu.world.name = %self.parts.world,
+            mu.world.id = %self.parts.id.get(),
             "monotonic_counter.mu.anti_idle.sent" = 1_u64,
         );
         self.record(EventKind::Input, Origin::System, &text, 0)

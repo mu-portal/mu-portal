@@ -5,7 +5,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use connectrpc::ConnectError;
 use mu_config::PlayerName;
 use mu_core::{
-    Event, EventKind, Found, LineBreak, PortalError, Quote, Source, WorldName, WorldState,
+    Event, EventKind, Found, LineBreak, PortalError, Quote, Source, Ulid, WorldName, WorldState,
     WorldStatus,
 };
 use mu_proto as proto;
@@ -65,6 +65,18 @@ pub fn state(state: WorldState) -> proto::WorldState {
     }
 }
 
+/// The world state of the schema value `state`, or none for the value of no state.
+#[must_use]
+pub const fn state_of(state: proto::WorldState) -> Option<WorldState> {
+    match state {
+        proto::WorldState::WORLD_STATE_CONNECTING => Some(WorldState::Connecting),
+        proto::WorldState::WORLD_STATE_CONNECTED => Some(WorldState::Connected),
+        proto::WorldState::WORLD_STATE_DISCONNECTED => Some(WorldState::Disconnected),
+        proto::WorldState::WORLD_STATE_RECONNECTING => Some(WorldState::Reconnecting),
+        proto::WorldState::WORLD_STATE_UNSPECIFIED => None,
+    }
+}
+
 /// The milliseconds of `time` since the Unix epoch, as the schema gives a time.
 #[must_use]
 pub fn time_ms(time: SystemTime) -> i64 {
@@ -73,10 +85,17 @@ pub fn time_ms(time: SystemTime) -> i64 {
     })
 }
 
-/// The schema message of a world and its status.
+/// The text of the id of a world, as the schema gives it. It is empty for no id.
+#[must_use]
+pub fn world_id(id: Option<Ulid>) -> String {
+    id.map_or_else(String::new, |id| id.to_string())
+}
+
+/// The schema message of a world with its id and its status.
 #[must_use]
 pub fn world(
     world: &WorldName,
+    id: Option<Ulid>,
     status: WorldStatus,
     line_break: Option<&LineBreak>,
     name_commands: &[String],
@@ -85,6 +104,7 @@ pub fn world(
 ) -> proto::World {
     proto::World {
         name: world.to_string(),
+        id: world_id(id),
         state: state(status.state).into(),
         next_attempt_ms: status.next_attempt.map(time_ms),
         line_break: line_break.map(|line_break| line_break.as_str().to_owned()),
@@ -114,13 +134,14 @@ fn quote_values(quote: &Quote) -> proto::QuoteValues {
 }
 
 /// The schema message of an event with the names of players and the other persons of a page that
-/// `found` holds, and the URLs of its pictures.
+/// `found` holds, the URLs of its pictures, and the id of its world that the event holds.
 #[must_use]
 pub fn event(event: &Event, found: &Found, image_urls: Vec<String>) -> proto::Event {
     let time_ms = time_ms(event.time);
     proto::Event {
         seq: event.seq.0,
         world: event.world.to_string(),
+        world_id: world_id(event.world_id),
         kind: kind(event.kind).into(),
         source: source(event.source).into(),
         text: event.text.clone(),

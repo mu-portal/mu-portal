@@ -8,7 +8,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use mu_core::journal::DEFAULT_CAPACITY;
-use mu_core::{Handler, Journal, MemoryJournal, Portal, WorldSetup};
+use mu_core::{Handler, Journal, MemoryJournal, Portal, WorldIds, WorldSetup};
 use thiserror::Error;
 use tokio::sync::watch;
 use tokio_util::sync::CancellationToken;
@@ -26,7 +26,8 @@ use crate::store::Store;
 /// with the socket path and `(process <id>)`.
 pub const SERVING: &str = "mu server: serving the API on";
 
-/// A start of the server that failed. Each error but [`ServeError::NoRestore`] names the path.
+/// A start of the server that failed. [`ServeError::NoRestore`] names no path, and
+/// [`ServeError::WorldId`] names the world. Each other error names the path.
 #[derive(Debug, Error)]
 pub enum ServeError {
     /// Another server holds the lock of the socket.
@@ -38,6 +39,14 @@ pub enum ServeError {
     /// The server is to wait for a restore, and its journal cannot take one.
     #[error("the server cannot wait for a restore: {0}")]
     NoRestore(mu_core::RestoreError),
+    /// The journal cannot store the id of a world, and a world is listed only with an id.
+    #[error("{world}: the journal cannot store the id of the world: {}", source.cause())]
+    WorldId {
+        /// The world with no id.
+        world: mu_core::WorldName,
+        /// The error of the journal.
+        source: mu_core::JournalError,
+    },
     /// An I/O error on a path.
     #[error("{}: {source}", path.display())]
     Io {
@@ -56,6 +65,19 @@ pub(crate) fn server_journal() -> MemoryJournal {
         .unwrap_or_else(|_| unreachable!("the default capacity is valid"))
 }
 
+/// Checks that `journal` can take a restore: it has a file, and the file holds no event.
+///
+/// # Errors
+///
+/// [`ServeError::NoRestore`] for a journal that cannot.
+pub(crate) fn check_restore(journal: &dyn Journal) -> Result<(), ServeError> {
+    let head = journal.head().map_err(ServeError::NoRestore)?;
+    if head.last_seq > mu_core::Seq(0) {
+        return Err(ServeError::NoRestore(mu_core::RestoreError::HoldsEvents));
+    }
+    Ok(())
+}
+
 /// The parts of a server that a [`crate::Host`] gives to [`serve`].
 pub(crate) struct Parts {
     /// The setup of each world at the start.
@@ -64,8 +86,8 @@ pub(crate) struct Parts {
     pub store: Arc<Store>,
     /// The setup of a configured world that a reload or an add makes.
     pub recipe: Arc<WorldRecipe>,
-    /// The journal of the events.
-    pub journal: Arc<dyn Journal>,
+    /// The journal of the events, and the id of each world of `worlds`.
+    pub ids: Arc<WorldIds>,
     /// The server handlers, in order.
     pub handlers: Vec<Arc<dyn Handler>>,
     /// The texts that the API reports.
@@ -94,20 +116,13 @@ pub(crate) struct Parts {
 ///
 /// # Errors
 ///
-/// [`ServeError::NoRestore`] if the server is to wait for a restore and its journal cannot take
-/// one, and [`ServeError::Io`] with the path for an I/O error.
+/// [`ServeError::Io`] with the path for an I/O error.
 pub(crate) async fn serve(
     socket: UnixSocket,
     parts: Parts,
     control: Arc<Control>,
     shutdown: impl Future<Output = ()> + Send + 'static,
 ) -> Result<Ending, ServeError> {
-    if parts.wait_for_restore {
-        let head = parts.journal.head().map_err(ServeError::NoRestore)?;
-        if head.last_seq > mu_core::Seq(0) {
-            return Err(ServeError::NoRestore(mu_core::RestoreError::HoldsEvents));
-        }
-    }
     let (listener, file) = socket.into_parts();
     // A closed stderr leaves nothing to report to.
     // One write for the line: servers that share a log append whole lines.
@@ -122,7 +137,7 @@ pub(crate) async fn serve(
         worlds,
         store,
         recipe,
-        journal,
+        ids,
         handlers,
         shown,
         script_watch,
@@ -135,20 +150,18 @@ pub(crate) async fn serve(
     // A session can record an event at its start. So the check of the positions against the last
     // event of the journal comes first.
     let paired = devices.keys().ok();
-    let (presence, saver) = Presence::open(presence_file, journal.as_ref(), paired.as_ref());
+    let (presence, saver) = Presence::open(presence_file, ids.journal().as_ref(), paired.as_ref());
     let presence = Arc::new(presence);
-    let portal = if wait_for_restore {
-        // The release after a restore connects the worlds of the start.
-        Portal::start_held(journal, worlds, handlers)
-    } else {
-        let portal = Portal::start(journal, worlds, handlers);
+    let portal = Portal::start_with_ids(ids, worlds, handlers, wait_for_restore);
+    // With a wait, nothing connects here: the release after the restore connects the worlds of
+    // the start.
+    if !wait_for_restore {
         // The API serves while the worlds of the start read their secrets and connect.
         tokio::spawn({
             let portal = portal.clone();
             async move { portal.connect_at_start().await }
         });
-        portal
-    };
+    }
 
     let (stopping, stop_receiver) = watch::channel(false);
     // The warning of a watcher that cannot start goes out before the socket serves.

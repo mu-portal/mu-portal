@@ -13,13 +13,14 @@ use connectrpc::{
 use futures::StreamExt as _;
 use mu_config::DeviceName;
 use mu_config::stream::StreamName;
-use mu_core::WorldName;
+use mu_core::{Journal, WorldName};
 use mu_proto as proto;
 use tokio::sync::watch;
 use tokio::time::Instant;
 
 use super::{Attached, Change, Key, Known, Presence, Report, Seen};
 use crate::access::Caller;
+use crate::convert;
 use crate::devices::Devices;
 use crate::serve::stopped;
 use crate::service::{PortalApi, traced};
@@ -111,7 +112,7 @@ fn with_known<T>(api: &PortalApi, take: impl FnOnce(&Known<'_>) -> T) -> T {
     take(&Known {
         now_ms: now_ms(),
         journal: api.portal().journal().as_ref(),
-        has_world: &|world| api.portal().state(world).is_ok(),
+        id_of: &|world| api.portal().ids().get(world),
     })
 }
 
@@ -135,10 +136,11 @@ fn report_of(request: proto::ReportPresenceRequest) -> Report {
 
 /// The stream of one reader. It waits on the revision of the state and not on each change, so a
 /// slow reader gets the last state. A pairing also starts a message, because it can give a record
-/// another name.
+/// another name. Each message names a world as `journal` does at that time.
 pub(crate) fn watch_stream(
     presence: Arc<Presence>,
     devices: Arc<Devices>,
+    journal: Arc<dyn Journal>,
     stopping: watch::Receiver<bool>,
 ) -> ServiceStream<proto::WatchPresenceResponse> {
     let changed = (presence.changed.subscribe(), devices.pairings());
@@ -146,6 +148,7 @@ pub(crate) fn watch_stream(
         (changed, None::<(u64, Instant)>),
         move |((mut changed, mut paired), last)| {
             let (presence, devices) = (Arc::clone(&presence), Arc::clone(&devices));
+            let journal = Arc::clone(&journal);
             async move {
                 if let Some((seen, sent)) = last {
                     let is_new = |change: &Change| change.revision > seen;
@@ -163,27 +166,33 @@ pub(crate) fn watch_stream(
                     }
                 }
                 paired.mark_unchanged();
-                let snapshot = presence.snapshot(last.map(|(seen, _)| seen));
+                let seen = last.map(|(seen, _)| seen);
+                let snapshot = presence.snapshot(seen, journal.as_ref());
                 let next = (snapshot.revision, Instant::now());
                 let message = proto::WatchPresenceResponse {
                     journal_id: snapshot.journal.to_string(),
                     whole: snapshot.is_whole,
                     records: named(&devices, snapshot.records)
                         .into_iter()
-                        .map(|(name, is_paired, seen)| proto::PresenceRecord {
-                            name: name.to_string(),
-                            paired: is_paired,
-                            attached: seen.is_attached,
-                            last_used_ms: seen.last_used_ms,
-                            current_world: seen.current_world.map(|world| world.to_string()),
-                            ..Default::default()
+                        .map(|(name, is_paired, seen)| {
+                            let world = seen.current_world.as_ref();
+                            proto::PresenceRecord {
+                                name: name.to_string(),
+                                paired: is_paired,
+                                attached: seen.is_attached,
+                                last_used_ms: seen.last_used_ms,
+                                current_world: world.map(|world| world.name.to_string()),
+                                current_world_id: convert::world_id(world.map(|world| world.id)),
+                                ..Default::default()
+                            }
                         })
                         .collect(),
                     positions: snapshot
                         .positions
                         .into_iter()
                         .map(|(world, stream, seq)| proto::ReadPosition {
-                            world: world.to_string(),
+                            world: world.name.to_string(),
+                            world_id: convert::world_id(Some(world.id)),
                             stream: stream.as_str().to_owned(),
                             seq,
                             ..Default::default()

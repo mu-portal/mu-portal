@@ -230,6 +230,9 @@ message Event {
   // order of the line. The own character is no such name. The server finds them at the send and
   // stores none.
   repeated string page_names = 12;
+  // The id of the world, as `World.id` gives it. An event of a world that the server does not list
+  // any more holds the id that the journal keeps for the name.
+  string world_id = 13;
 }
 
 enum EventKind {
@@ -291,6 +294,9 @@ message World {
   QuoteValues quote = 6;
   // The page form of the world, such as `page {names}={text}`. Empty means no page form.
   string reply_form = 7;
+  // The id of the world: a ULID as text of 26 characters. A rename keeps it. An older server
+  // gives no id.
+  string id = 8;
 }
 
 // The quote values of a world, without its exclude patterns.
@@ -773,6 +779,9 @@ message WorldChange {
   repeated string waits = 3;
   // For `changed`, whether a setting that an open connection takes at once changed.
   bool applied = 4;
+  // The id of the world, as `World.id` gives it. A world that left the list holds the id that the
+  // journal keeps for its name.
+  string world_id = 5;
 }
 
 message GetServerStatusRequest {}
@@ -906,6 +915,8 @@ message Device {
   optional int64 last_used_ms = 8;
   // The current world of the client that was used last.
   optional string current_world = 9;
+  // The id of `current_world`: a ULID as text. Empty for no current world.
+  string current_world_id = 10;
 }
 
 message RevokeDeviceRequest {
@@ -952,6 +963,8 @@ message PresenceRecord {
   int64 last_used_ms = 4;
   // The current world of the client that was used last.
   optional string current_world = 5;
+  // The id of `current_world`: a ULID as text. Empty for no current world.
+  string current_world_id = 6;
 }
 
 // The person saw each event of one stream of one world up to the event `seq`.
@@ -959,6 +972,8 @@ message ReadPosition {
   string world = 1;
   string stream = 2;
   uint64 seq = 3;
+  // The id of `world`: a ULID as text. The server gives it, and it reads no id of a report.
+  string world_id = 4;
 }
 
 message ReportPresenceRequest {
@@ -1289,9 +1304,9 @@ message StoredEvent {
   uint32 depth = 10;
   repeated string streams = 11;
   bytes hash = 12;
-  // The 16 bytes of the key of the world, which the hash covers. An event of a backup of
+  // The 16 bytes of the id of the world, which the hash covers. An event of a backup of
   // the version 1 has none.
-  bytes world_key = 13;
+  bytes world_id = 13;
 }
 
 message RestoreJournalRequest {

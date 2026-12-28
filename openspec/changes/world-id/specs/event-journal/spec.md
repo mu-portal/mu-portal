@@ -79,7 +79,7 @@ IF the journal cannot store the id of a world at the start of the server, THEN t
 - **THEN** the engine lists `alpha/aria` only, and the log holds one error that names `beta/bryn`
 
 ### Requirement: A restore gives each world the id of the backup
-WHEN a restore puts a backup in the place of the journal, each world of the backup SHALL have the id that the backup holds for its name. Each loaded world that the backup does not hold SHALL get a new id. The server SHALL then count one change of the list of the worlds in each stream of `WatchConfig`, so each client reads the list again.
+WHEN a restore puts a backup in the place of the journal, each world of the backup SHALL have the id that the backup holds for its name. Each loaded world that the backup does not hold SHALL get a new id. The server SHALL then count one change of the list of the worlds in each stream of `WatchConfig`, so each client reads the list again. It SHALL count the change also when the restore changed no id.
 
 #### Scenario: A world of the backup
 - **GIVEN** a version 2 backup in which each event of `alpha/aria` has the `world_key` `<key>`
@@ -91,3 +91,8 @@ WHEN a restore puts a backup in the place of the journal, each world of the back
 - **GIVEN** a server that waits for a restore, with the world `alpha/aria`, and a reader of `WatchConfig`
 - **WHEN** the user restores a backup that holds `alpha/aria` with the `world_key` `<key>`
 - **THEN** the reader gets a message with a new count of the list of the worlds, and `ListWorlds` then gives `alpha/aria` the id `<key>`
+
+#### Scenario: A restore with no loaded world
+- **GIVEN** a server that waits for a restore, with no world, and a reader of `WatchConfig`
+- **WHEN** the user restores a backup
+- **THEN** the reader gets a message with a new count of the list of the worlds

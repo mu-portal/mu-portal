@@ -472,6 +472,10 @@ pub struct ReturnedFor {
 pub struct WorldInfo {
     /// The name, such as `alpha/aria`.
     pub name: String,
+    /// The id that the server gave the world in its last list of the worlds: a ULID as text. A
+    /// rename keeps it. None for a world that no list held yet, and for a server that gives no
+    /// id. Each command and each request names a world by its name.
+    pub id: Option<String>,
     /// Whether the world has news since its last visit that the person saw on no client, or a text
     /// that came back. The current world never has it.
     pub unseen: bool,

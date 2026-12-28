@@ -1,13 +1,14 @@
 //! What the server knows about the use of each device: whether it is attached, when a person used
 //! it last, its current world, and what the person saw. The memory is the truth while the server
-//! runs, and [`store`] keeps a copy for the next start.
+//! runs, and [`store`] keeps a copy for the next start. Both keep a world by its id. A report names
+//! a world by its name, and an answer gives the name that the journal holds for the id.
 
 pub(crate) mod api;
 mod store;
 #[cfg(test)]
 mod tests;
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
@@ -19,7 +20,7 @@ use mu_identity::key::KeyHash;
 use tokio::sync::watch;
 use tokio_util::sync::CancellationToken;
 
-use store::{Changes, PresenceFile, Saved};
+use store::{Changes, Names, PresenceFile, Saved};
 
 /// The most streams of one world with a position, for the person and for each device.
 const STREAMS_MAX: usize = 256;
@@ -52,14 +53,30 @@ struct Position {
     revision: u64,
 }
 
-/// The positions of the streams of each world.
-type Positions = HashMap<WorldName, HashMap<StreamName, Position>>;
+/// The positions of the streams of each world, by the id of the world.
+type Positions = HashMap<Ulid, HashMap<StreamName, Position>>;
+
+/// A world in an answer: the name that the journal holds for its id.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Named {
+    pub(crate) name: WorldName,
+    pub(crate) id: Ulid,
+}
+
+/// The name of each world that the journal holds, by its id.
+type Held = BTreeMap<Ulid, WorldName>;
+
+/// The world `id` for an answer, or none for an id that the journal does not hold.
+fn named(held: &Held, id: Ulid) -> Option<Named> {
+    let name = held.get(&id)?.clone();
+    Some(Named { name, id })
+}
 
 /// What the server keeps about one device.
 #[derive(Clone, Debug, Default)]
 struct Record {
     last_used_ms: i64,
-    current_world: Option<WorldName>,
+    current_world: Option<Ulid>,
     positions: Positions,
 }
 
@@ -67,7 +84,7 @@ struct Record {
 struct Client {
     key: Key,
     last_used_ms: i64,
-    current_world: Option<WorldName>,
+    current_world: Option<Ulid>,
 }
 
 /// One report of a client, without the values that no server can use.
@@ -84,7 +101,8 @@ pub(crate) struct Report {
 pub(crate) struct Known<'a> {
     pub(crate) now_ms: i64,
     pub(crate) journal: &'a dyn Journal,
-    pub(crate) has_world: &'a dyn Fn(&WorldName) -> bool,
+    /// The id of a world of the list. A world that is not listed has none here.
+    pub(crate) id_of: &'a dyn Fn(&WorldName) -> Option<Ulid>,
 }
 
 /// The part of a record that a reader gets.
@@ -92,7 +110,7 @@ pub(crate) struct Known<'a> {
 pub(crate) struct Seen {
     pub(crate) is_attached: bool,
     pub(crate) last_used_ms: i64,
-    pub(crate) current_world: Option<WorldName>,
+    pub(crate) current_world: Option<Named>,
 }
 
 /// The state for one reader.
@@ -102,7 +120,7 @@ pub(crate) struct Snapshot {
     /// The positions are all positions of the person, and not only the changed ones.
     pub(crate) is_whole: bool,
     pub(crate) records: Vec<(Key, Seen)>,
-    pub(crate) positions: Vec<(WorldName, StreamName, u64)>,
+    pub(crate) positions: Vec<(Named, StreamName, u64)>,
 }
 
 /// The last change of the state.
@@ -117,7 +135,7 @@ struct Change {
 #[derive(Default)]
 struct Unsaved {
     records: HashSet<Key>,
-    positions: HashSet<(Owner, WorldName, StreamName)>,
+    positions: HashSet<(Owner, Ulid, StreamName)>,
     /// The file has the id of another journal, or none.
     journal: bool,
 }
@@ -139,6 +157,9 @@ pub(crate) struct Saver {
     path: PathBuf,
     /// None before the first report.
     file: Option<PresenceFile>,
+    /// The id of each world that the journal held at the start, for the move of a file of the
+    /// format 1.
+    names: Arc<Names>,
 }
 
 /// The presence of one server.
@@ -191,9 +212,10 @@ impl Presence {
     }
 
     /// The presence that the file at `path` keeps for `journal`, and what writes it. With no path,
-    /// the presence stays in memory. It drops each position that does not fit the journal. With
-    /// `paired`, it also drops the record of each paired device that is not in there. If the file
-    /// does not open, the log gets a warning, and the presence stays in memory.
+    /// the presence stays in memory. It drops each position that does not fit the journal, and
+    /// each value with an id that the journal does not hold. With `paired`, it also drops the
+    /// record of each paired device that is not in there. If the file does not open, or the journal
+    /// cannot give its worlds, the log gets a warning, and the presence stays in memory.
     pub(crate) fn open(
         path: Option<PathBuf>,
         journal: &dyn Journal,
@@ -203,7 +225,18 @@ impl Presence {
         let Some(path) = path else {
             return (presence, None);
         };
-        let opened = PresenceFile::open(&path).and_then(|file| {
+        let names: Arc<Names> = match journal.worlds() {
+            Ok(held) => Arc::new(held.into_iter().map(|(id, name)| (name, id)).collect()),
+            Err(error) => {
+                tracing::warn!(
+                    "the presence of the devices stays in memory, because the journal cannot \
+                     give its worlds: {}",
+                    error.cause()
+                );
+                return (presence, None);
+            }
+        };
+        let opened = PresenceFile::open(&path, &names).and_then(|file| {
             let saved = file.as_ref().map(PresenceFile::load).transpose()?;
             Ok((file, saved.unwrap_or_default()))
         });
@@ -231,7 +264,7 @@ impl Presence {
                 }
             }
         }
-        (presence, Some(Saver { path, file }))
+        (presence, Some(Saver { path, file, names }))
     }
 
     fn lock(&self) -> MutexGuard<'_, Inner> {
@@ -296,15 +329,20 @@ impl Presence {
         });
     }
 
-    /// Goes on with the journal that `journal` is now, after a restore.
+    /// Goes on with the journal that `journal` is now, after a restore. Each reader gets a whole
+    /// message, because a restore can give a world another id.
     pub(crate) fn follow(&self, journal: &dyn Journal) {
-        self.change(|inner, revision| inner.follow(journal, revision));
+        self.change(|inner, revision| {
+            inner.follow(journal, revision);
+            inner.change.whole = revision;
+            true
+        });
     }
 
-    /// Moves the positions and the current worlds of `old` to `new`.
-    pub(crate) fn rename(&self, old: &WorldName, new: &WorldName) {
+    /// Tells each reader that a world has another name. The state keeps a world by its id, so a
+    /// rename moves nothing.
+    pub(crate) fn rename(&self) {
         self.change(|inner, revision| {
-            inner.rename(old, new);
             inner.change.whole = revision;
             true
         });
@@ -332,24 +370,32 @@ impl Presence {
         is_gone
     }
 
-    /// Each record that exists, in no order.
-    pub(crate) fn records(&self) -> Vec<(Key, Seen)> {
-        self.lock().seen()
+    /// Each record that exists, in no order, with the names of `journal`.
+    pub(crate) fn records(&self, journal: &dyn Journal) -> Vec<(Key, Seen)> {
+        let held = held_by(journal);
+        self.lock().seen(&held)
     }
 
-    /// The state for a reader that saw the state at the revision `seen`, or nothing yet.
-    pub(crate) fn snapshot(&self, seen: Option<u64>) -> Snapshot {
+    /// The state for a reader that saw the state at the revision `seen`, or nothing yet, with the
+    /// names of `journal`. It holds no current world and no position for an id that the journal
+    /// does not hold.
+    pub(crate) fn snapshot(&self, seen: Option<u64>, journal: &dyn Journal) -> Snapshot {
+        // The names are read under the lock, so they are the names of this revision: a rename
+        // moves the name in the journal first, and it takes this lock to make its revision.
         let inner = self.lock();
+        let held = held_by(journal);
         let is_whole = seen.is_none_or(|seen| inner.change.whole > seen);
         let after = if is_whole { None } else { seen };
         Snapshot {
             revision: inner.change.revision,
             journal: inner.journal,
             is_whole,
-            records: inner.seen(),
+            records: inner.seen(&held),
             positions: rows(&inner.person)
                 .filter(|(.., position)| after.is_none_or(|after| position.revision > after))
-                .map(|(world, stream, position)| (world.clone(), stream.clone(), position.seq))
+                .filter_map(|(world, stream, position)| {
+                    Some((named(&held, world)?, stream.clone(), position.seq))
+                })
                 .collect(),
         }
     }
@@ -358,7 +404,11 @@ impl Presence {
     /// write writes one warning until a write works again, and its rows go out with the next
     /// change.
     pub(crate) async fn save(&self, saver: Saver, done: CancellationToken) {
-        let Saver { path, mut file } = saver;
+        let Saver {
+            path,
+            mut file,
+            names,
+        } = saver;
         let mut changed = self.changed.subscribe();
         // The start can drop rows.
         changed.mark_changed();
@@ -378,9 +428,9 @@ impl Presence {
             changed.mark_unchanged();
             let unsaved = self.lock().unsaved(file.is_some());
             if let Some(changes) = unsaved {
-                let target = path.clone();
+                let (target, names) = (path.clone(), Arc::clone(&names));
                 let write = tokio::task::spawn_blocking(move || {
-                    let result = store::write(&target, &mut file, &changes);
+                    let result = store::write(&target, &mut file, &names, &changes);
                     (file, changes, result)
                 });
                 let Ok((back, rows, result)) = write.await else {
@@ -418,11 +468,23 @@ fn count_report() {
 }
 
 /// Each position of `positions`.
-fn rows(positions: &Positions) -> impl Iterator<Item = (&WorldName, &StreamName, Position)> {
+fn rows(positions: &Positions) -> impl Iterator<Item = (Ulid, &StreamName, Position)> {
     positions.iter().flat_map(|(world, streams)| {
         streams
             .iter()
-            .map(move |(stream, position)| (world, stream, *position))
+            .map(move |(stream, position)| (*world, stream, *position))
+    })
+}
+
+/// The name of each world that `journal` holds. A journal that cannot read gives no name, so an
+/// answer then holds no world, and the log gets a warning.
+fn held_by(journal: &dyn Journal) -> Held {
+    journal.worlds().unwrap_or_else(|error| {
+        tracing::warn!(
+            "the presence names no world, because the journal cannot give its worlds: {}",
+            error.cause()
+        );
+        Held::default()
     })
 }
 
@@ -478,11 +540,11 @@ impl Inner {
         }
     }
 
-    fn mark_position(&mut self, owner: &Owner, world: &WorldName, stream: &StreamName) {
+    fn mark_position(&mut self, owner: &Owner, world: Ulid, stream: &StreamName) {
         if let Some(unsaved) = &mut self.unsaved {
             unsaved
                 .positions
-                .insert((owner.clone(), world.clone(), stream.clone()));
+                .insert((owner.clone(), world, stream.clone()));
         }
     }
 
@@ -497,9 +559,7 @@ impl Inner {
             .saturating_sub_unsigned(report.used_ago_ms)
             .max(0);
         client.last_used_ms = client.last_used_ms.max(last_used_ms);
-        client.current_world = report
-            .current_world
-            .filter(|world| (known.has_world)(world));
+        client.current_world = report.current_world.and_then(|world| (known.id_of)(&world));
         let key = client.key.clone();
         let mut is_changed = self.settle(&key);
         if known.journal.journal_id() != self.journal {
@@ -511,28 +571,25 @@ impl Inner {
         let Seq(last) = known.journal.last();
         let device = Owner::Device(key);
         for (world, stream, seq) in report.positions {
-            if seq == 0 || seq > last || !(known.has_world)(&world) {
+            if seq == 0 || seq > last {
                 continue;
             }
+            let Some(world) = (known.id_of)(&world) else {
+                continue;
+            };
             for owner in [&device, &Owner::Person] {
-                is_changed |= self.raise(owner, &world, &stream, Position { seq, revision });
+                is_changed |= self.raise(owner, world, &stream, Position { seq, revision });
             }
         }
         is_changed
     }
 
     /// Raises one position of `owner`, and gives whether it went up.
-    fn raise(
-        &mut self,
-        owner: &Owner,
-        world: &WorldName,
-        stream: &StreamName,
-        to: Position,
-    ) -> bool {
+    fn raise(&mut self, owner: &Owner, world: Ulid, stream: &StreamName, to: Position) -> bool {
         let Some(positions) = self.positions_of(owner) else {
             return false;
         };
-        let streams = positions.entry(world.clone()).or_default();
+        let streams = positions.entry(world).or_default();
         let has_room = streams.len() < STREAMS_MAX;
         let is_raised = streams
             .get(stream)
@@ -563,7 +620,7 @@ impl Inner {
             || record.current_world != client.current_world;
         if is_changed {
             record.last_used_ms = last_used_ms;
-            record.current_world.clone_from(&client.current_world);
+            record.current_world = client.current_world;
             self.mark_record(key);
         }
         is_changed
@@ -571,18 +628,30 @@ impl Inner {
 
     /// Drops each position that does not fit `journal`, and gives whether the state changed. The
     /// numbers of another journal mean nothing here, and an old copy of the same journal can miss
-    /// its last events.
+    /// its last events. It also drops each position and each current world with an id that the
+    /// journal does not hold, also the current world of an attached client. Each record stays. If
+    /// the journal cannot give its worlds, each id stays, and the log gets a warning.
     fn follow(&mut self, journal: &dyn Journal, revision: u64) -> bool {
         let is_other = self.journal != journal.journal_id();
         let Seq(last) = journal.last();
+        let held = journal
+            .worlds()
+            .inspect_err(|error| {
+                tracing::warn!(
+                    "the presence keeps each id, because the journal cannot give its worlds: {}",
+                    error.cause()
+                );
+            })
+            .ok();
+        let is_held = |world: Ulid| held.as_ref().is_none_or(|held| held.contains_key(&world));
         let mut is_changed = is_other;
         for owner in self.owners() {
             let Some(positions) = self.positions_of(&owner) else {
                 continue;
             };
             let gone: Vec<_> = rows(positions)
-                .filter(|(.., position)| is_other || position.seq > last)
-                .map(|(world, stream, _)| (world.clone(), stream.clone()))
+                .filter(|(world, _, position)| is_other || position.seq > last || !is_held(*world))
+                .map(|(world, stream, _)| (world, stream.clone()))
                 .collect();
             for (world, stream) in &gone {
                 if let Some(streams) = positions.get_mut(world) {
@@ -591,8 +660,22 @@ impl Inner {
             }
             is_changed |= !gone.is_empty();
             for (world, stream) in &gone {
-                self.mark_position(&owner, world, stream);
+                self.mark_position(&owner, *world, stream);
             }
+        }
+        for client in self.clients.values_mut() {
+            client.current_world = client.current_world.filter(|world| is_held(*world));
+        }
+        let mut cleared = Vec::new();
+        for (key, record) in &mut self.records {
+            if record.current_world.is_some_and(|world| !is_held(world)) {
+                record.current_world = None;
+                cleared.push(key.clone());
+            }
+        }
+        is_changed |= !cleared.is_empty();
+        for key in &cleared {
+            self.mark_record(key);
         }
         if is_other {
             self.journal = journal.journal_id();
@@ -604,41 +687,6 @@ impl Inner {
             self.change.whole = revision;
         }
         is_changed
-    }
-
-    fn rename(&mut self, old: &WorldName, new: &WorldName) {
-        for owner in self.owners() {
-            let Some(positions) = self.positions_of(&owner) else {
-                continue;
-            };
-            // A journal in memory forgets old events, so a world of the past can have had the new
-            // name. Its higher number would hide lines that nobody saw.
-            let replaced = positions.remove(new).unwrap_or_default();
-            let moved = positions.remove(old).unwrap_or_default();
-            let streams: HashSet<_> = replaced.keys().chain(moved.keys()).cloned().collect();
-            if !moved.is_empty() {
-                positions.insert(new.clone(), moved);
-            }
-            for stream in &streams {
-                self.mark_position(&owner, old, stream);
-                self.mark_position(&owner, new, stream);
-            }
-        }
-        for client in self.clients.values_mut() {
-            if client.current_world.as_ref() == Some(old) {
-                client.current_world = Some(new.clone());
-            }
-        }
-        let mut renamed = Vec::new();
-        for (key, record) in &mut self.records {
-            if record.current_world.as_ref() == Some(old) {
-                record.current_world = Some(new.clone());
-                renamed.push(key.clone());
-            }
-        }
-        for key in &renamed {
-            self.mark_record(key);
-        }
     }
 
     /// Removes the record of `key` with its positions and its clients, and gives whether it
@@ -660,8 +708,8 @@ impl Inner {
         true
     }
 
-    /// The part of each record that a reader gets.
-    fn seen(&self) -> Vec<(Key, Seen)> {
+    /// The part of each record that a reader gets, with the names of `held`.
+    fn seen(&self, held: &Held) -> Vec<(Key, Seen)> {
         let attached: HashSet<&Key> = self.clients.values().map(|client| &client.key).collect();
         self.records
             .iter()
@@ -669,7 +717,7 @@ impl Inner {
                 let seen = Seen {
                     is_attached: attached.contains(key),
                     last_used_ms: record.last_used_ms,
-                    current_world: record.current_world.clone(),
+                    current_world: record.current_world.and_then(|id| named(held, id)),
                 };
                 (key.clone(), seen)
             })
@@ -691,7 +739,7 @@ impl Inner {
             .into_iter()
             .map(|key| {
                 let record = self.records.get(&key);
-                let row = record.map(|record| (record.last_used_ms, record.current_world.clone()));
+                let row = record.map(|record| (record.last_used_ms, record.current_world));
                 (key, row)
             })
             .collect();

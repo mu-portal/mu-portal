@@ -238,6 +238,29 @@ fn failure_of(span: &SpanData) -> (bool, Option<String>) {
 }
 
 #[test]
+fn a_report_of_the_presence_makes_no_client_span() {
+    let (memory, ()) = Memory::run(async {
+        let server = server().await;
+        // The client reports, and then leaves, so its call ended.
+        support::presence::left(&server.client(), "desk").await;
+    });
+    let names: Vec<String> = memory
+        .spans()
+        .iter()
+        .map(|span| span.name.to_string())
+        .collect();
+    // The memory holds the spans of this client: the wait listed the devices.
+    assert!(
+        names.iter().any(|name| name.ends_with("/ListDevices")),
+        "{names:?}"
+    );
+    assert!(
+        !names.iter().any(|name| name.contains("ReportPresence")),
+        "{names:?}"
+    );
+}
+
+#[test]
 fn a_send_makes_a_client_span() {
     let (memory, answer) = Memory::run(async {
         let server = server().await;
@@ -247,8 +270,8 @@ fn a_send_makes_a_client_span() {
     });
     assert!(matches!(answer, SendAnswer::Taken(_)), "{answer:?}");
     let span = memory.span("mu.v1.PlayService/Send");
-    let fields =
-        ["mu.world", "rpc.system", "rpc.service", "rpc.method"].map(|key| attribute(&span, key));
+    let fields = ["mu.world.name", "rpc.system", "rpc.service", "rpc.method"]
+        .map(|key| attribute(&span, key));
     assert_eq!(
         (span.span_kind, fields),
         (
@@ -612,7 +635,10 @@ fn an_added_world_marks_its_span() {
         let _ = server.client().add_world(request).await;
     });
     let span = memory.span("mu.v1.WorldService/AddWorld");
-    assert_eq!(attribute(&span, "mu.world"), Some("beta/bryn".to_owned()));
+    assert_eq!(
+        attribute(&span, "mu.world.name"),
+        Some("beta/bryn".to_owned())
+    );
 }
 
 #[test]
@@ -625,7 +651,10 @@ fn a_renamed_world_marks_its_span_with_the_old_name() {
             .await;
     });
     let span = memory.span("mu.v1.WorldService/RenameWorld");
-    assert_eq!(attribute(&span, "mu.world"), Some("alpha/aria".to_owned()));
+    assert_eq!(
+        attribute(&span, "mu.world.name"),
+        Some("alpha/aria".to_owned())
+    );
 }
 
 #[test]
@@ -640,7 +669,10 @@ fn an_edit_of_a_layout_with_a_world_marks_its_span() {
         let _ = server.client().edit_layout(request).await;
     });
     let span = memory.span("mu.v1.LayoutService/EditLayout");
-    assert_eq!(attribute(&span, "mu.world"), Some("alpha/aria".to_owned()));
+    assert_eq!(
+        attribute(&span, "mu.world.name"),
+        Some("alpha/aria".to_owned())
+    );
 }
 
 #[test]
@@ -654,7 +686,7 @@ fn an_edit_of_a_layout_with_no_world_has_no_world_in_its_span() {
         let _ = server.client().edit_layout(request).await;
     });
     let span = memory.span("mu.v1.LayoutService/EditLayout");
-    assert_eq!(attribute(&span, "mu.world"), None);
+    assert_eq!(attribute(&span, "mu.world.name"), None);
 }
 
 #[test]
@@ -679,7 +711,7 @@ fn a_layout_entry_of_a_world_marks_its_span() {
     let worlds = ["UseLayout", "SaveLayout"].map(|method| {
         attribute(
             &memory.span(&format!("mu.v1.LayoutService/{method}")),
-            "mu.world",
+            "mu.world.name",
         )
     });
     assert_eq!(
@@ -698,7 +730,7 @@ fn a_layout_entry_of_a_game_has_no_world_in_its_span() {
             .await;
     });
     let span = memory.span("mu.v1.LayoutService/UseLayout");
-    assert_eq!(attribute(&span, "mu.world"), None);
+    assert_eq!(attribute(&span, "mu.world.name"), None);
 }
 
 /// A server like [`server_with_config`] whose configuration directory holds the layout file

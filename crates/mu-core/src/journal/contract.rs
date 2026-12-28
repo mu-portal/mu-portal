@@ -16,6 +16,7 @@ use mu_config::matching::Query;
 use mu_config::stream::{StreamName, Streams};
 use proptest::prelude::*;
 use proptest::test_runner::TestRunner;
+use ulid::Ulid;
 
 use super::{
     Journal, Judged, LineKinds, SearchPage, SearchRequest, SearchStart, Subscription,
@@ -55,6 +56,15 @@ macro_rules! journal_contract {
             a_world_with_no_event_into_a_name_with_events_is_refused,
             an_append_under_the_new_name_after_a_rename,
             a_world_with_no_event_renames,
+            the_same_name_gives_the_same_id,
+            two_names_give_two_ids,
+            the_first_event_stores_the_id_of_the_load,
+            the_names_by_their_ids,
+            a_rename_keeps_the_id,
+            a_rename_takes_the_name_of_a_world_with_no_event,
+            an_event_holds_the_id_of_its_world,
+            a_renamed_event_keeps_the_id_of_its_world,
+            a_rename_to_the_same_name_keeps_the_id,
             a_search_gives_what_the_match_rule_gives,
             a_search_stops_at_its_step,
             a_search_changes_no_event,
@@ -333,6 +343,158 @@ pub fn a_world_with_no_event_renames(make: Make<'_>) {
         texts(&journal.read(Seq(1), 10).unwrap().events),
         [("beta/bryn".to_owned(), "b1")]
     );
+}
+
+/// A second question for the id of a name gives the id of the first one.
+pub fn the_same_name_gives_the_same_id(make: Make<'_>) {
+    let journal = make();
+    let id = journal.world_id(&alpha()).unwrap();
+    assert_eq!(journal.world_id(&alpha()).unwrap(), id);
+}
+
+/// Two names have two ids.
+pub fn two_names_give_two_ids(make: Make<'_>) {
+    let journal = make();
+    let aria = journal.world_id(&alpha()).unwrap();
+    let bryn = journal.world_id(&"beta/bryn".parse().unwrap()).unwrap();
+    assert_ne!(aria, bryn);
+}
+
+/// The first event of a world makes no second id for it.
+pub fn the_first_event_stores_the_id_of_the_load(make: Make<'_>) {
+    let journal = make();
+    let id = journal.world_id(&alpha()).unwrap();
+    journal.append(&new_event("alpha/aria", "a1")).unwrap();
+    assert_eq!(journal.world_id(&alpha()).unwrap(), id);
+    assert_eq!(journal.worlds().unwrap(), [(id, alpha())].into());
+}
+
+/// The journal gives each name by its id: the name of a world with no event, and the name of
+/// a world whose first event came with no question for its id.
+pub fn the_names_by_their_ids(make: Make<'_>) {
+    let journal = make();
+    assert_eq!(journal.worlds().unwrap(), [].into());
+    let aria = journal.world_id(&alpha()).unwrap();
+    journal.append(&new_event("beta/bryn", "b1")).unwrap();
+    let bryn = journal.world_id(&"beta/bryn".parse().unwrap()).unwrap();
+    assert_eq!(
+        journal.worlds().unwrap(),
+        [(aria, alpha()), (bryn, "beta/bryn".parse().unwrap())].into()
+    );
+}
+
+/// A renamed world has the id that it had under its old name, and the old name has none.
+pub fn a_rename_keeps_the_id(make: Make<'_>) {
+    let journal = make();
+    let gil: WorldName = "gamma/gil".parse().unwrap();
+    let id = journal.world_id(&alpha()).unwrap();
+    journal.append(&new_event("alpha/aria", "a1")).unwrap();
+    rename(&*journal, "alpha/aria", "gamma/gil").unwrap();
+    assert_eq!(journal.worlds().unwrap(), [(id, gil.clone())].into());
+    assert_eq!(journal.world_id(&gil).unwrap(), id);
+}
+
+/// A rename takes the name of a world that has an id and no event. The id of that world goes,
+/// and the events of the renamed world read under the new name.
+pub fn a_rename_takes_the_name_of_a_world_with_no_event(make: Make<'_>) {
+    let journal = make();
+    let bryn: WorldName = "beta/bryn".parse().unwrap();
+    let id = journal.world_id(&alpha()).unwrap();
+    journal.append(&new_event("alpha/aria", "a1")).unwrap();
+    let removed = journal.world_id(&bryn).unwrap();
+    rename(&*journal, "alpha/aria", "beta/bryn").unwrap();
+    assert_eq!(journal.worlds().unwrap(), [(id, bryn.clone())].into());
+    assert_ne!(journal.world_id(&bryn).unwrap(), removed);
+    assert_eq!(texts_of(&*journal, "beta/bryn"), [pair("beta/bryn", "a1")]);
+    assert_eq!(texts_of(&*journal, "alpha/aria"), []);
+}
+
+/// The id of the world that each event of `events` holds.
+fn world_ids(events: &[Event]) -> Vec<Option<Ulid>> {
+    events.iter().map(|event| event.world_id).collect()
+}
+
+/// Every event of `subscription` that is ready now.
+fn ready_events(subscription: &mut Subscription) -> Vec<Event> {
+    std::iter::from_fn(|| subscription.try_next())
+        .map(|item| item.expect("no error"))
+        .collect()
+}
+
+/// An event holds the id of its world: the event that an append gives, the live event, and the
+/// same event from each read, from the backlog of a subscription and from a search.
+pub fn an_event_holds_the_id_of_its_world(make: Make<'_>) {
+    let journal = make();
+    let bryn: WorldName = "beta/bryn".parse().unwrap();
+    // The first world gets its id at a question, and the second one at its first event.
+    let aria_id = journal.world_id(&alpha()).unwrap();
+    let mut live = Subscription::open(&journal, Seq(1)).unwrap();
+    let appended = [
+        journal
+            .append(&new_event("alpha/aria", "a dragon"))
+            .unwrap(),
+        journal
+            .append(&new_event("beta/bryn", "two dragons"))
+            .unwrap(),
+    ];
+    let bryn_id = journal.world_id(&bryn).unwrap();
+    assert_ne!(aria_id, bryn_id);
+    let ids = [Some(aria_id), Some(bryn_id)];
+    assert_eq!(world_ids(&appended), ids);
+    assert_eq!(world_ids(&ready_events(&mut live)), ids);
+    assert_eq!(world_ids(&journal.read(Seq(1), 10).unwrap().events), ids);
+    assert_eq!(
+        world_ids(&journal.read_world(&bryn, Seq(1), 10).unwrap()),
+        [Some(bryn_id)]
+    );
+    let mut backlog = Subscription::open(&journal, Seq(1)).unwrap();
+    assert_eq!(world_ids(&ready_events(&mut backlog)), ids);
+    // A journal file reads its index for a word of 3 characters, and each row for a shorter one.
+    // A search gives the newest line first.
+    for query in ["dragon", "dr"] {
+        let found = journal.search(&search_for(None, query)).unwrap().events;
+        assert_eq!(world_ids(&found), [Some(bryn_id), Some(aria_id)], "{query}");
+        let found = journal.search(&search_for(Some("beta/bryn"), query));
+        assert_eq!(
+            world_ids(&found.unwrap().events),
+            [Some(bryn_id)],
+            "{query}"
+        );
+    }
+}
+
+/// A rename gives each event of the world the new name and keeps the id that the event holds. An
+/// event that the journal records for the old name after the rename holds another id.
+pub fn a_renamed_event_keeps_the_id_of_its_world(make: Make<'_>) {
+    let journal = make();
+    let gil: WorldName = "gamma/gil".parse().unwrap();
+    let id = journal.world_id(&alpha()).unwrap();
+    let recorded = journal.append(&new_event("alpha/aria", "a1")).unwrap();
+    assert_eq!(recorded.world_id, Some(id));
+    rename(&*journal, "alpha/aria", "gamma/gil").unwrap();
+    let renamed = Event {
+        world: gil.clone(),
+        ..recorded
+    };
+    assert_eq!(
+        journal.read_world(&gil, Seq(1), 10).unwrap(),
+        std::slice::from_ref(&renamed)
+    );
+    let again = journal.append(&new_event("alpha/aria", "a2")).unwrap();
+    assert_eq!(again.world_id, Some(journal.world_id(&alpha()).unwrap()));
+    assert_ne!(again.world_id, Some(id));
+    assert_eq!(journal.read(Seq(1), 10).unwrap().events, [renamed, again]);
+}
+
+/// A rename of a world with no event to the name that it has changes nothing: the world keeps
+/// its id.
+pub fn a_rename_to_the_same_name_keeps_the_id(make: Make<'_>) {
+    let journal = make();
+    let id = journal.world_id(&alpha()).unwrap();
+    rename(&*journal, "alpha/aria", "alpha/aria").unwrap();
+    assert_eq!(journal.world_id(&alpha()).unwrap(), id);
+    let worlds: Vec<_> = journal.worlds().unwrap().into_iter().collect();
+    assert_eq!(worlds, [(id, alpha())]);
 }
 
 /// A read past the last number gives no event.

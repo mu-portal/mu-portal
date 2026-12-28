@@ -1,5 +1,6 @@
 //! The rule for a private path, and the open of a private SQLite file, which holds the keys of the
-//! server or of a device.
+//! server or of a device, or the presence. Before the open moves a file to a later format, it
+//! keeps a copy of the file in its old format.
 
 use std::fs::{self, DirBuilder, File, Metadata};
 use std::io;
@@ -7,6 +8,7 @@ use std::os::unix::fs::{DirBuilderExt as _, MetadataExt as _, OpenOptionsExt as 
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use mu_config::format_copy;
 use mu_config::sqlite::sqlite_header;
 use rusqlite::{Connection, OpenFlags};
 use rusqlite_migration::{M, Migrations};
@@ -117,15 +119,16 @@ fn only_for(path: &Path, metadata: &Metadata, owner: u32) -> Result<(), PrivateP
     Ok(())
 }
 
-/// A kind of private file.
+/// A kind of private file. A caller whose migration reads a value of the run builds the list of
+/// the migrations at the open, so the list has the lifetime `'m`.
 #[derive(Clone, Copy, Debug)]
-pub struct Kind {
+pub struct Kind<'m> {
     /// The `application_id`, which tells the kind from another SQLite file.
     pub application_id: i32,
     /// One migration for each format. The count of the migrations is the format of this build.
     /// Two processes can make the file at the same time, so the first migration accepts a table
     /// that exists.
-    pub migrations: &'static [M<'static>],
+    pub migrations: &'m [M<'m>],
     /// How long each statement waits for another process that locks the file. The open runs more
     /// than one statement.
     pub busy_time: Duration,
@@ -156,6 +159,17 @@ pub enum PrivateFileError {
     /// No key could be made for the file.
     #[error("{}: no new key could be made", .0.display())]
     NoKey(PathBuf),
+    /// The file has an older format, and the copy of it could not be made. The file keeps its
+    /// format and its bytes.
+    #[error("{}: the copy of the old format, {}, could not be made: {reason}", path.display(), copy.display())]
+    Copy {
+        /// The file.
+        path: PathBuf,
+        /// The path of the copy.
+        copy: PathBuf,
+        /// Why the copy could not be made.
+        reason: String,
+    },
     /// SQLite cannot read or change the file.
     #[error("{}: {source}", path.display())]
     Sqlite {
@@ -174,13 +188,14 @@ enum Found {
     Content,
 }
 
-/// Opens the file at `path`, and brings an older format to the format of this build. With no
+/// Opens the file at `path`, and brings an older format to the format of this build. Before that
+/// move, it keeps a copy of the file as `<path>.format-<n>`, with the old format `<n>`. With no
 /// file, or with an empty one, it gives none.
 ///
 /// # Errors
 ///
 /// A [`PrivateFileError`] that names `path`.
-pub fn open(path: &Path, kind: &Kind) -> Result<Option<Connection>, PrivateFileError> {
+pub fn open(path: &Path, kind: &Kind<'_>) -> Result<Option<Connection>, PrivateFileError> {
     match look(path)? {
         Found::Nothing | Found::Empty => Ok(None),
         Found::Content => connect(path, kind).map(Some),
@@ -193,7 +208,7 @@ pub fn open(path: &Path, kind: &Kind) -> Result<Option<Connection>, PrivateFileE
 /// # Errors
 ///
 /// A [`PrivateFileError`] that names `path`.
-pub fn open_or_create(path: &Path, kind: &Kind) -> Result<Connection, PrivateFileError> {
+pub fn open_or_create(path: &Path, kind: &Kind<'_>) -> Result<Connection, PrivateFileError> {
     if matches!(look(path)?, Found::Nothing) {
         let made = File::options()
             .create_new(true)
@@ -237,7 +252,7 @@ fn look(path: &Path) -> Result<Found, PrivateFileError> {
 }
 
 /// Opens the checked file at `path`, after its header shows the kind and a known format.
-fn connect(path: &Path, kind: &Kind) -> Result<Connection, PrivateFileError> {
+fn connect(path: &Path, kind: &Kind<'_>) -> Result<Connection, PrivateFileError> {
     let sqlite = |source| PrivateFileError::Sqlite {
         path: path.to_owned(),
         source,
@@ -273,6 +288,14 @@ fn connect(path: &Path, kind: &Kind) -> Result<Connection, PrivateFileError> {
         if state != "ok" {
             return Err(PrivateFileError::OtherKind(path.to_owned()));
         }
+        let format: i64 = conn
+            .pragma_query_value(None, "user_version", |row| row.get(0))
+            .map_err(sqlite)?;
+        // A file of the format 0 holds no table of a format, so it has nothing to keep.
+        let is_older = usize::try_from(format).is_ok_and(|format| format < kind.migrations.len());
+        if format != 0 && is_older {
+            keep_copy(&conn, path, kind, format)?;
+        }
     }
     Migrations::from_slice(kind.migrations)
         .to_latest(&mut conn)
@@ -281,6 +304,83 @@ fn connect(path: &Path, kind: &Kind) -> Result<Connection, PrivateFileError> {
             _ => PrivateFileError::OtherKind(path.to_owned()),
         })?;
     Ok(conn)
+}
+
+/// Keeps a copy of the file at `path`, which `conn` holds open and which has the older format
+/// `format`, as `<path>.format-<format>`. A copy of the same kind and format from an earlier run
+/// stays as it is.
+fn keep_copy(
+    conn: &Connection,
+    path: &Path,
+    kind: &Kind<'_>,
+    format: i64,
+) -> Result<(), PrivateFileError> {
+    let copy = format_copy::copy_path(path, format);
+    let failed = |reason: String| PrivateFileError::Copy {
+        path: path.to_owned(),
+        copy: copy.clone(),
+        reason,
+    };
+    match look(&copy).map_err(|error| failed(error.to_string()))? {
+        Found::Nothing => {}
+        Found::Empty => return Err(failed("the path holds an empty file".to_owned())),
+        Found::Content => {
+            // A hard link to the file is no copy: the move would change both paths.
+            let same = fs::metadata(path).and_then(|file| {
+                let other = fs::metadata(&copy)?;
+                Ok(file.dev() == other.dev() && file.ino() == other.ino())
+            });
+            if same.map_err(|error| failed(error.to_string()))? {
+                return Err(failed("the path is a link to the file itself".to_owned()));
+            }
+            let header = sqlite_header(&copy).map_err(|error| failed(error.to_string()))?;
+            let is_the_copy = header.is_some_and(|header| {
+                header.application_id == i64::from(kind.application_id)
+                    && header.user_version == format
+            });
+            return if is_the_copy {
+                Ok(())
+            } else {
+                Err(failed(format!(
+                    "the path holds another thing than a file of this kind with the format {format}"
+                )))
+            };
+        }
+    }
+    let part = format_copy::part_path(&copy);
+    let written = write_copy(conn, &part, &copy);
+    if written.is_err() {
+        // The next open removes a part that stays.
+        let _ = fs::remove_file(&part);
+    }
+    written.map_err(failed)
+}
+
+/// Writes a whole copy of the file of `conn` to `part`, and then renames it to `copy`.
+fn write_copy(conn: &Connection, part: &Path, copy: &Path) -> Result<(), String> {
+    let at = |path: &Path| {
+        let path = path.display().to_string();
+        move |error: io::Error| format!("{path}: {error}")
+    };
+    match fs::remove_file(part) {
+        Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(at(part)(error)),
+        _ => {}
+    }
+    // SQLite writes into an empty file that exists, so the copy has the mode 0600 from its
+    // first byte.
+    let file = File::options()
+        .create_new(true)
+        .write(true)
+        .mode(0o600)
+        .open(part)
+        .map_err(at(part))?;
+    let target = part
+        .to_str()
+        .ok_or_else(|| format!("{}: the path is not UTF-8", part.display()))?;
+    // SQLite writes a consistent copy, also while another process writes the file.
+    conn.execute("VACUUM INTO ?1", [target])
+        .map_err(|error| format!("{}: {error}", part.display()))?;
+    format_copy::sync_and_rename(&file, part, copy).map_err(|step| at(&step.path)(step.source))
 }
 
 #[cfg(test)]
@@ -293,6 +393,15 @@ mod tests {
         application_id: 0x6d75_7473,
         migrations: &[M::up("CREATE TABLE IF NOT EXISTS t (x INTEGER) STRICT;")],
         busy_time: BUSY_TIME,
+    };
+
+    /// The kind of `KIND` with a format 2, which adds the column `y`.
+    const KIND_2: Kind = Kind {
+        migrations: &[
+            M::up("CREATE TABLE IF NOT EXISTS t (x INTEGER) STRICT;"),
+            M::up("ALTER TABLE t ADD COLUMN y INTEGER;"),
+        ],
+        ..KIND
     };
 
     fn mode(path: &Path) -> u32 {
@@ -419,6 +528,149 @@ mod tests {
             open_or_create(&path(name), &KIND).unwrap_err();
             assert_eq!(fs::read(path(name)).unwrap(), before, "{name}");
         }
+    }
+
+    /// Makes a file of the format 1 at `path`, with the one row `x`.
+    fn format_1(path: &Path, x: i64) {
+        let conn = open_or_create(path, &KIND).unwrap();
+        conn.execute("INSERT INTO t (x) VALUES (?1)", [x]).unwrap();
+    }
+
+    /// The format of the SQLite file at `path`, and the value `x` of its one row.
+    fn format_and_row(path: &Path) -> (i64, i64) {
+        let conn = Connection::open(path).unwrap();
+        let format = conn
+            .pragma_query_value(None, "user_version", |row| row.get(0))
+            .unwrap();
+        let x = conn
+            .query_row("SELECT x FROM t", [], |row| row.get("x"))
+            .unwrap();
+        (format, x)
+    }
+
+    /// The names of the files of `dir`, in order.
+    fn names_in(dir: &Path) -> Vec<String> {
+        let mut names: Vec<String> = fs::read_dir(dir)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+            .collect();
+        names.sort();
+        names
+    }
+
+    #[test]
+    fn a_file_of_an_older_format_gets_a_copy() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("keys.db");
+        format_1(&path, 7);
+        open(&path, &KIND_2).unwrap().unwrap();
+        let copy = dir.path().join("keys.db.format-1");
+        assert_eq!(names_in(dir.path()), ["keys.db", "keys.db.format-1"]);
+        assert_eq!(mode(&copy), 0o600);
+        assert_eq!(
+            (format_and_row(&copy), format_and_row(&path)),
+            ((1, 7), (2, 7))
+        );
+        // The copy is a file of the kind, so an open of it works.
+        open(&copy, &KIND).unwrap().unwrap();
+    }
+
+    #[test]
+    fn a_copy_of_the_same_format_stays() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("keys.db");
+        let copy = dir.path().join("keys.db.format-1");
+        format_1(&path, 7);
+        format_1(&copy, 3);
+        let before = fs::read(&copy).unwrap();
+        open(&path, &KIND_2).unwrap().unwrap();
+        assert_eq!(fs::read(&copy).unwrap(), before);
+        assert_eq!(format_and_row(&path), (2, 7));
+    }
+
+    /// Makes a thing at the path of a copy.
+    type Make = fn(&Path);
+
+    #[test]
+    fn another_thing_at_the_path_of_the_copy_stops_the_move() {
+        let other = Kind {
+            application_id: KIND.application_id + 1,
+            ..KIND
+        };
+        let things: [(&str, Make); 4] = [
+            ("a directory", |copy| fs::create_dir(copy).unwrap()),
+            ("an empty file", |copy| write(copy, b"")),
+            ("a text", |copy| write(copy, b"not a copy")),
+            ("a file of the format 2", |copy| {
+                open_or_create(copy, &KIND_2).unwrap();
+            }),
+        ];
+        for (what, make) in things {
+            let dir = tempfile::tempdir().unwrap();
+            let path = dir.path().join("keys.db");
+            let copy = dir.path().join("keys.db.format-1");
+            format_1(&path, 7);
+            make(&copy);
+            let before = fs::read(&path).unwrap();
+            let error = open(&path, &KIND_2).unwrap_err();
+            assert!(
+                matches!(&error, PrivateFileError::Copy { copy: named, .. } if *named == copy),
+                "{what}: {error}"
+            );
+            assert!(
+                error.to_string().contains("keys.db.format-1"),
+                "{what}: {error}"
+            );
+            assert_eq!(fs::read(&path).unwrap(), before, "{what}");
+            assert_eq!(format_and_row(&path), (1, 7), "{what}");
+        }
+
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("keys.db");
+        format_1(&path, 7);
+        open_or_create(&dir.path().join("keys.db.format-1"), &other).unwrap();
+        let error = open(&path, &KIND_2).unwrap_err();
+        assert!(matches!(error, PrivateFileError::Copy { .. }), "{error}");
+        assert_eq!(format_and_row(&path), (1, 7));
+    }
+
+    #[test]
+    fn a_link_to_the_file_is_no_copy() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("keys.db");
+        let copy = dir.path().join("keys.db.format-1");
+        format_1(&path, 7);
+        fs::hard_link(&path, &copy).unwrap();
+        let error = open(&path, &KIND_2).unwrap_err();
+        assert!(
+            matches!(&error, PrivateFileError::Copy { copy: named, .. } if *named == copy),
+            "{error}"
+        );
+        assert_eq!(format_and_row(&path), (1, 7));
+    }
+
+    #[test]
+    fn a_part_of_a_stopped_run_is_replaced() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("keys.db");
+        format_1(&path, 7);
+        write(
+            &dir.path().join("keys.db.format-1.part"),
+            b"a part of a copy",
+        );
+        open(&path, &KIND_2).unwrap().unwrap();
+        assert_eq!(names_in(dir.path()), ["keys.db", "keys.db.format-1"]);
+        assert_eq!(format_and_row(&dir.path().join("keys.db.format-1")), (1, 7));
+    }
+
+    #[test]
+    fn a_file_of_the_current_format_gets_no_copy() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("keys.db");
+        open_or_create(&path, &KIND_2).unwrap();
+        open(&path, &KIND_2).unwrap().unwrap();
+        open_or_create(&dir.path().join("new.db"), &KIND_2).unwrap();
+        assert_eq!(names_in(dir.path()), ["keys.db", "new.db"]);
     }
 
     /// Makes a file of the format 2, which `KIND` does not know.

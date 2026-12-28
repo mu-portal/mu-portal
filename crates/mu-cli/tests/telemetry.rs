@@ -96,10 +96,16 @@ impl Setup {
     /// Starts the server and waits until `alpha/aria` takes a line. The greeting alone does not
     /// prove that, because a journal file can hold the greeting of an earlier server.
     async fn start(self) -> Session {
+        self.start_with_config().await.0
+    }
+
+    /// Starts the server as [`Setup::start`] does, and gives the configuration directory too.
+    /// A test whose server writes to that directory keeps it until the server stopped.
+    async fn start_with_config(self) -> (Session, ConfigDir) {
         let mut session = Session::start(self.builder).await;
         session.welcome("alpha/aria").await;
         session.server.up("alpha/aria").await;
-        session
+        (session, self.config)
     }
 
     /// Starts the server, sends each of `lines` to `alpha/aria`, and stops it with SIGTERM.
@@ -202,7 +208,10 @@ fn world_state(collector: &Collector, name: &str) -> Option<f64> {
     last_value(
         collector,
         "mu.world.state",
-        &[("mu.world", "alpha/aria"), ("mu.world.state.name", name)],
+        &[
+            ("mu.world.name", "alpha/aria"),
+            ("mu.world.state.name", name),
+        ],
     )
 }
 
@@ -972,7 +981,10 @@ async fn span_of_a_send() {
     let collector = Collector::start(Mode::Http).await;
     Setup::endpoint(&collector.url()).one_send().await;
     let span = one_span(&collector, "mu.v1.PlayService/Send");
-    assert_eq!(attribute(&span, "mu.world").as_deref(), Some("alpha/aria"));
+    assert_eq!(
+        attribute(&span, "mu.world.name").as_deref(),
+        Some("alpha/aria")
+    );
     assert_eq!(
         attribute(&span, "rpc.system").as_deref(),
         Some("connect_rpc")
@@ -1053,6 +1065,122 @@ async fn span_of_a_failed_call() {
     );
 }
 
+/// The id of `alpha/aria` in `ListWorlds` of the server of `session`.
+async fn id_of_aria(session: &Session) -> String {
+    let worlds = session.client.list_worlds().await.unwrap();
+    let [aria] = worlds.as_slice() else {
+        panic!("not one world: {worlds:?}");
+    };
+    assert_eq!((aria.name.as_str(), aria.id.len()), ("alpha/aria", 26));
+    aria.id.clone()
+}
+
+#[tokio::test]
+async fn the_id_on_the_span_of_a_send() {
+    let collector = Collector::start(Mode::Http).await;
+    let session = Setup::endpoint(&collector.url()).start().await;
+    let id = id_of_aria(&session).await;
+    session.client.send_text("alpha/aria", "one").await.unwrap();
+    stop(session.server).await;
+    let span = one_span(&collector, "mu.v1.PlayService/Send");
+    assert_eq!(attribute(&span, "mu.world.id"), Some(id));
+    assert_eq!(attribute(&span, "mu.world"), None);
+}
+
+#[tokio::test]
+async fn the_id_on_the_span_of_a_command_and_of_a_connection() {
+    let collector = Collector::start(Mode::Http).await;
+    let mut session = Setup::endpoint(&collector.url()).start().await;
+    let id = id_of_aria(&session).await;
+    session.client.send_text("alpha/aria", "one").await.unwrap();
+    session.client.disconnect("alpha/aria").await.unwrap();
+    session
+        .kind("alpha/aria", EventKind::EVENT_KIND_DISCONNECTED, 0)
+        .await;
+    stop(session.server).await;
+    let commands = spans_named(&collector, "command");
+    let sends = commands
+        .iter()
+        .filter(|command| attribute(command, "mu.command").as_deref() == Some("send"));
+    assert_eq!(sends.count(), 1, "{commands:?}");
+    for command in &commands {
+        assert_eq!(
+            attribute(command, "mu.world.id").as_ref(),
+            Some(&id),
+            "{command:?}"
+        );
+    }
+    let connection = one_span(&collector, "world.connection");
+    assert_eq!(attribute(&connection, "mu.world.id"), Some(id));
+}
+
+#[tokio::test]
+async fn the_id_on_the_span_of_an_add() {
+    let collector = Collector::start(Mode::Http).await;
+    // The add writes the files of the world, so the directory stays until the server stopped.
+    let (session, _config) = Setup::endpoint(&collector.url()).start_with_config().await;
+    // No game listens: the world is added and not connected.
+    let add = mu_proto::AddWorldRequest {
+        world: "beta/bryn".to_owned(),
+        host: Some("localhost".to_owned()),
+        port: Some(4201),
+        extends: Some("pennmush".to_owned()),
+        ..Default::default()
+    };
+    session.client.add_world(add).await.unwrap();
+    let worlds = session.client.list_worlds().await.unwrap();
+    let bryn = worlds.iter().find(|world| world.name == "beta/bryn");
+    let id = bryn.expect("the added world").id.clone();
+    stop(session.server).await;
+    let span = one_span(&collector, "mu.v1.WorldService/AddWorld");
+    assert_eq!(
+        attribute(&span, "mu.world.name").as_deref(),
+        Some("beta/bryn")
+    );
+    assert_eq!(attribute(&span, "mu.world.id"), Some(id));
+    // The handler marks the name at its start and the id at its end, and each key is there one
+    // time.
+    for key in ["mu.world.name", "mu.world.id"] {
+        let found = span.attributes.iter().filter(|kept| kept.key == key);
+        assert_eq!(found.count(), 1, "{key}: {span:?}");
+    }
+}
+
+#[tokio::test]
+async fn the_id_on_a_metric_of_the_journal() {
+    let collector = Collector::start(Mode::Http).await;
+    let session = Setup::endpoint(&collector.url()).start().await;
+    let id = id_of_aria(&session).await;
+    for line in ["one", "two"] {
+        session.client.send_text("alpha/aria", line).await.unwrap();
+    }
+    stop(session.server).await;
+    let inputs = last_value(
+        &collector,
+        "mu.journal.events",
+        &[
+            ("mu.world.name", "alpha/aria"),
+            ("mu.world.id", &id),
+            ("mu.event.kind", "input"),
+        ],
+    );
+    assert_eq!(inputs, Some(2.0));
+}
+
+#[tokio::test]
+async fn a_call_for_an_unknown_world() {
+    let collector = Collector::start(Mode::Http).await;
+    let session = Setup::endpoint(&collector.url()).start().await;
+    session.client.connect("zeta/zed").await.unwrap_err();
+    stop(session.server).await;
+    let span = one_span(&collector, "mu.v1.PlayService/Connect");
+    assert_eq!(
+        attribute(&span, "mu.world.name").as_deref(),
+        Some("zeta/zed")
+    );
+    assert_eq!(attribute(&span, "mu.world.id"), None);
+}
+
 #[tokio::test]
 async fn subscribe_past_the_end() {
     let collector = Collector::start(Mode::Http).await;
@@ -1079,7 +1207,7 @@ async fn command_under_its_call() {
     assert_eq!(commands.len(), 1, "{commands:?}");
     let command = &commands[0];
     assert_eq!(
-        attribute(command, "mu.world").as_deref(),
+        attribute(command, "mu.world.name").as_deref(),
         Some("alpha/aria")
     );
     assert_eq!(attribute(command, "mu.origin").as_deref(), Some("player"));
@@ -1107,7 +1235,10 @@ async fn connection_of_a_fake_world() {
     let collector = Collector::start(Mode::Http).await;
     Setup::endpoint(&collector.url()).run(&[]).await;
     let span = one_span(&collector, "world.connection");
-    assert_eq!(attribute(&span, "mu.world").as_deref(), Some("alpha/aria"));
+    assert_eq!(
+        attribute(&span, "mu.world.name").as_deref(),
+        Some("alpha/aria")
+    );
     assert_eq!(
         attribute(&span, "mu.connection.end").as_deref(),
         Some("stopped")
@@ -1197,7 +1328,7 @@ async fn events_of_a_world() {
     let inputs = last_value(
         &collector,
         "mu.journal.events",
-        &[("mu.world", "alpha/aria"), ("mu.event.kind", "input")],
+        &[("mu.world.name", "alpha/aria"), ("mu.event.kind", "input")],
     );
     assert_eq!(inputs, Some(2.0));
 }
@@ -1321,7 +1452,10 @@ async fn the_span_of_a_search() {
         ..search_for("marker-5")
     };
     let span = span_of_a_search_for("say marker-5", request).await;
-    assert_eq!(attribute(&span, "mu.world").as_deref(), Some("alpha/aria"));
+    assert_eq!(
+        attribute(&span, "mu.world.name").as_deref(),
+        Some("alpha/aria")
+    );
     assert_eq!(
         (
             value(&span, "mu.search.matches"),
@@ -1476,6 +1610,7 @@ async fn the_url_of_a_picture_stays_out_of_the_telemetry() {
     );
     let builder = ServerBuilder::new().env("MU_CONFIG", Some(config.path()));
     let mut session = Session::start(builder).await;
+    let id = id_of_aria(&session).await;
     for url in urls {
         let seq = session.line("alpha/aria", url).await.seq;
         session.client.image(seq, url).await.unwrap().unwrap_err();
@@ -1484,6 +1619,19 @@ async fn the_url_of_a_picture_stays_out_of_the_telemetry() {
 
     let fetches = spans_named(&collector, "image.fetch");
     assert_eq!(fetches.len(), 2, "{fetches:?}");
+    for fetch in &fetches {
+        assert_eq!(
+            attribute(fetch, "mu.world.id").as_ref(),
+            Some(&id),
+            "{fetch:?}"
+        );
+    }
+    let of_aria = [
+        ("mu.world.name", "alpha/aria"),
+        ("mu.world.id", id.as_str()),
+    ];
+    let counted = last_value(&collector, "mu.image.fetches", &of_aria);
+    assert!(counted.is_some(), "no count of a fetch has the id {id}");
     let requests = collector.requests().into_iter().map(|it| it.body);
     let texts = requests.chain([run.stderr.join("\n").into_bytes()]);
     for text in texts {
@@ -1614,7 +1762,7 @@ async fn a_report_leaves_no_trace_in_the_export() {
     let run = stop(session.server).await;
 
     let report = one_span(&collector, REPORT);
-    assert_eq!(attribute(&report, "mu.world"), None);
+    assert_eq!(attribute(&report, "mu.world.name"), None);
     let export = format!("{:?}{:?}", collector.traces(), collector.metrics());
     assert!(has_word(&export, "ReportPresence"));
     for word in ["quiet-otter", "4711"] {

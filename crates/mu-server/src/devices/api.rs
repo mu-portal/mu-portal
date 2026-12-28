@@ -18,6 +18,7 @@ use super::pairing::{Ending, Event, Opened};
 use super::store::Device;
 use super::{Devices, NewPairing, NoEndpoint, PairingError, ServerName, Status};
 use crate::access::Scope;
+use crate::convert;
 use crate::presence::api::forget;
 use crate::presence::{Key, Presence, Seen};
 use crate::serve::stopped;
@@ -98,7 +99,10 @@ impl proto::DeviceService for PortalApi {
         traced(&ctx, async {
             let paired = self.devices().list().map_err(|error| file_status(&error))?;
             Response::ok(proto::ListDevicesResponse {
-                devices: device_messages(paired, self.presence().records()),
+                devices: device_messages(
+                    paired,
+                    self.presence().records(self.portal().journal().as_ref()),
+                ),
                 ..Default::default()
             })
         })
@@ -232,7 +236,8 @@ fn with_presence(device: proto::Device, record: Seen) -> proto::Device {
     proto::Device {
         attached: record.is_attached,
         last_used_ms: Some(record.last_used_ms),
-        current_world: record.current_world.map(|world| world.to_string()),
+        current_world_id: convert::world_id(record.current_world.as_ref().map(|world| world.id)),
+        current_world: record.current_world.map(|world| world.name.to_string()),
         ..device
     }
 }
@@ -348,7 +353,7 @@ mod tests {
             let known = Known {
                 now_ms: 0,
                 journal: &self.journal,
-                has_world: &|_| true,
+                id_of: &|world| mu_core::Journal::world_id(&self.journal, world).ok(),
             };
             let is_paired = || self.devices.is_paired(&hash);
             let key = Key::Paired(hash);
@@ -360,7 +365,7 @@ mod tests {
 
         /// Whether each record has an attached client.
         fn records(&self) -> Vec<bool> {
-            let records = self.presence.records().into_iter();
+            let records = self.presence.records(&self.journal).into_iter();
             records.map(|(_, seen)| seen.is_attached).collect()
         }
     }

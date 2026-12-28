@@ -39,7 +39,15 @@ pub struct WorldArgs {
 #[derive(Clone, Debug, Subcommand)]
 enum WorldCommand {
     /// Print the name of each configured world
-    List(ConfigArgs),
+    List {
+        /// Ask the running server, and print what it holds for each world as a JSON array
+        #[arg(long)]
+        json: bool,
+        #[command(flatten)]
+        config: ConfigArgs,
+        #[command(flatten)]
+        bootstrap: BootstrapArgs,
+    },
     /// Print a resolved world as TOML, with the source of each field
     Show {
         /// The name of the world, `<game>/<character>`
@@ -152,10 +160,61 @@ fn fail(error: &dyn std::fmt::Display) -> ExitCode {
     crate::fail("world", error)
 }
 
+/// The worlds of the running server as one JSON array, in the order of the names. Each entry
+/// holds the name, the id and the state of a world.
+fn listed_as_json(bootstrap: &BootstrapArgs) -> Result<String, String> {
+    let server = bootstrap.server()?;
+    let mut worlds =
+        crate::remote::call(&server, |client| async move { client.list_worlds().await })?;
+    worlds.sort_by(|a, b| a.name.cmp(&b.name));
+    let entries = worlds
+        .iter()
+        .map(listed_entry)
+        .collect::<Result<Vec<serde_json::Value>, String>>()?;
+    let mut text = serde_json::to_string_pretty(&entries).map_err(|error| error.to_string())?;
+    text.push('\n');
+    Ok(text)
+}
+
+/// The entry of `world` in the JSON list. A server of an older version of mu gives no id, and a
+/// list with an empty id is of no use to a reader, so that is an error.
+fn listed_entry(world: &mu_proto::World) -> Result<serde_json::Value, String> {
+    let state = world
+        .state
+        .as_known()
+        .and_then(mu_server::convert::state_of);
+    let state = state.ok_or_else(|| {
+        format!(
+            "{}: the server gave a state that this version of mu does not know",
+            filter(&world.name, &STORE)
+        )
+    })?;
+    if world.id.is_empty() {
+        return Err(format!(
+            "{}: the server gave no id, because it runs an older version of mu; start the server again",
+            filter(&world.name, &STORE)
+        ));
+    }
+    Ok(serde_json::json!({
+        "name": world.name,
+        "id": world.id,
+        "state": state.name(),
+    }))
+}
+
 /// Runs `mu world`.
 pub fn run(args: &WorldArgs) -> ExitCode {
     match &args.command {
-        WorldCommand::List(config) => match config.worlds("world") {
+        WorldCommand::List {
+            json: true,
+            bootstrap,
+            ..
+        } => match listed_as_json(bootstrap) {
+            Ok(text) => crate::print("world", &text),
+            Err(error) => fail(&error),
+        },
+        // With no flag, the verb reads the files and calls no server.
+        WorldCommand::List { config, .. } => match config.worlds("world") {
             Ok(worlds) => crate::print(
                 "world",
                 &worlds.iter().fold(String::new(), |mut text, world| {
@@ -454,13 +513,19 @@ fn report_notes(notes: Vec<Note>) -> bool {
     failed_load
 }
 
+/// Loads the scripts of `world` for a verb that asks no server. Only the journal of a server
+/// gives the id of a world, so `mu.world.id` holds the id of no world there, which is 26 zeros.
+fn load_with_no_server(world: &ResolvedWorld) -> (LuaHost, Vec<Note>) {
+    LuaHost::load(world, &mu_core::IdCell::fixed(mu_core::Ulid::nil()))
+}
+
 /// Runs `mu world input`: one Lua state for the whole of stdin, and the origin `player`.
 fn run_input(world: &ResolvedWorld) -> ExitCode {
     let lines = match stdin_lines() {
         Ok(lines) => lines,
         Err(code) => return code,
     };
-    let (host, notes) = LuaHost::load(world);
+    let (host, notes) = load_with_no_server(world);
     let failed_load = report_notes(notes);
     let hooks: [Arc<dyn Hook>; 1] = [Arc::new(host)];
     let mut text = String::new();
@@ -501,7 +566,7 @@ fn run_idle_input(world: &ResolvedWorld) -> ExitCode {
         );
         return ExitCode::from(1);
     };
-    let (host, notes) = LuaHost::load(world);
+    let (host, notes) = load_with_no_server(world);
     let failed_load = report_notes(notes);
     let hooks: [Arc<dyn Hook>; 1] = [Arc::new(host)];
     let mut notes = Vec::new();
@@ -716,6 +781,24 @@ mod tests {
     };
 
     use super::*;
+
+    #[test]
+    fn an_entry_of_a_server_that_gives_no_id() {
+        let listed = |id: &str| mu_proto::World {
+            name: "alpha/aria".to_owned(),
+            id: id.to_owned(),
+            state: mu_proto::WorldState::WORLD_STATE_DISCONNECTED.into(),
+            ..Default::default()
+        };
+        let id = "01ARZ3NDEKTSV4RRFFQ69G5FAV";
+        let entry = listed_entry(&listed(id)).unwrap();
+        assert_eq!(entry["id"], id);
+        let error = listed_entry(&listed("")).unwrap_err();
+        assert!(
+            error.starts_with("alpha/aria: the server gave no id"),
+            "{error}"
+        );
+    }
 
     #[test]
     fn each_field_path_has_a_value() {

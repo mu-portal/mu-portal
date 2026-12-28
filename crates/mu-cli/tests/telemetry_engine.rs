@@ -271,10 +271,22 @@ async fn stream_of(
     (stop, stream)
 }
 
-/// A journal that counts the calls of `last`.
+/// A journal that counts the calls of `last`. When a test sets `id`, the journal gives that id
+/// for each world, as a journal does after a restore.
 struct Counted {
     journal: MemoryJournal,
     lasts: std::sync::atomic::AtomicUsize,
+    id: Mutex<Option<mu_core::Ulid>>,
+}
+
+impl Counted {
+    fn new(capacity: usize) -> Self {
+        Self {
+            journal: MemoryJournal::new(capacity).unwrap(),
+            lasts: std::sync::atomic::AtomicUsize::new(0),
+            id: Mutex::new(None),
+        }
+    }
 }
 
 impl Journal for Counted {
@@ -303,6 +315,15 @@ impl Journal for Counted {
         self.journal.rename_world(old, new)
     }
 
+    fn world_id(&self, world: &WorldName) -> Result<mu_core::Ulid, JournalError> {
+        let id = *self.id.lock().unwrap_or_else(PoisonError::into_inner);
+        id.map_or_else(|| self.journal.world_id(world), Ok)
+    }
+
+    fn worlds(&self) -> Result<std::collections::BTreeMap<mu_core::Ulid, WorldName>, JournalError> {
+        self.journal.worlds()
+    }
+
     fn open(&self, from: Seq, limit: usize) -> Result<Opened, JournalError> {
         self.journal.open(from, limit)
     }
@@ -319,10 +340,7 @@ impl Journal for Counted {
 
 /// The number of reads of the journal head while a stream sends one event.
 async fn lasts_for_one_event() -> usize {
-    let journal = Arc::new(Counted {
-        journal: MemoryJournal::new(4).unwrap(),
-        lasts: std::sync::atomic::AtomicUsize::new(0),
-    });
+    let journal = Arc::new(Counted::new(4));
     let (_stop, mut stream) = stream_of(journal.clone()).await;
     line(&journal.journal, "a line");
     stream.next().await.unwrap().unwrap();
@@ -479,7 +497,7 @@ fn command_past_the_depth_limit() {
             .unwrap();
         wait_event(&portal, |event| event.kind == EventKind::ScriptError).await;
         idle(&portal).await;
-        let world = ("mu.world", "alpha/aria");
+        let world = ("mu.world.name", "alpha/aria");
         assert_eq!(
             memory.value("mu.commands.dropped", &[world, ("mu.drop.reason", "depth")]),
             Some(1)
@@ -506,14 +524,17 @@ fn command_over_the_rate() {
         assert_eq!(
             memory.value(
                 "mu.commands.dropped",
-                &[("mu.world", "alpha/aria"), ("mu.drop.reason", "rate")]
+                &[("mu.world.name", "alpha/aria"), ("mu.drop.reason", "rate")]
             ),
             Some(5)
         );
         assert_eq!(
             memory.value(
                 "mu.script.errors",
-                &[("mu.world", "alpha/aria"), ("mu.script.error.kind", "rate")]
+                &[
+                    ("mu.world.name", "alpha/aria"),
+                    ("mu.script.error.kind", "rate")
+                ]
             ),
             Some(1)
         );
@@ -544,7 +565,7 @@ fn hook_line_break_names_its_kind() {
             memory.value(
                 "mu.script.errors",
                 &[
-                    ("mu.world", "alpha/aria"),
+                    ("mu.world.name", "alpha/aria"),
                     ("mu.script.error.kind", "line-break")
                 ]
             ),
@@ -586,7 +607,10 @@ fn each_kind_of_a_lua_script_error() {
         portal.send(&world_name("alpha/aria"), "hi").await.unwrap();
         idle(&portal).await;
         for kind in ["lua-error", "lua-limit", "lua-slow", "lua-load", "lua-log"] {
-            let labels = [("mu.world", "alpha/aria"), ("mu.script.error.kind", kind)];
+            let labels = [
+                ("mu.world.name", "alpha/aria"),
+                ("mu.script.error.kind", kind),
+            ];
             assert_eq!(memory.value("mu.script.errors", &labels), Some(1), "{kind}");
         }
     });
@@ -602,7 +626,10 @@ fn counts_the_rule_error(rules: &str, line: &str, kind: &str) {
         assert!(game.say(line));
         wait_event(&portal, |event| event.kind == EventKind::ScriptError).await;
         idle(&portal).await;
-        let labels = [("mu.world", "alpha/aria"), ("mu.script.error.kind", kind)];
+        let labels = [
+            ("mu.world.name", "alpha/aria"),
+            ("mu.script.error.kind", kind),
+        ];
         assert_eq!(memory.value("mu.script.errors", &labels), Some(1));
     });
 }
@@ -654,7 +681,7 @@ fn list_with_no_last_line_names_its_kind() {
             .unwrap();
         wait_event(&portal, |event| event.kind == EventKind::ScriptError).await;
         let labels = [
-            ("mu.world", "alpha/aria"),
+            ("mu.world.name", "alpha/aria"),
             ("mu.script.error.kind", "list-cut"),
         ];
         assert_eq!(memory.value("mu.script.errors", &labels), Some(1));
@@ -675,7 +702,7 @@ fn commands_at_the_rate() {
         idle(&portal).await;
         assert_eq!(engine::of_kind(&portal, EventKind::Echo).len(), 20);
         assert_eq!(
-            memory.value("mu.commands.dropped", &[("mu.world", "alpha/aria")]),
+            memory.value("mu.commands.dropped", &[("mu.world.name", "alpha/aria")]),
             None
         );
     });
@@ -693,12 +720,40 @@ fn world_without_transport_is_disconnected() {
             memory.value(
                 "mu.world.state",
                 &[
-                    ("mu.world", "alpha/aria"),
+                    ("mu.world.name", "alpha/aria"),
                     ("mu.world.state.name", "disconnected")
                 ]
             ),
             Some(1)
         );
+    });
+}
+
+#[test]
+fn the_gauge_after_a_restore() {
+    let memory = Memory::new();
+    run_paused(memory.subscriber(), async {
+        let aria = world_name("alpha/aria");
+        let journal = Arc::new(Counted::new(64));
+        let resolved = ResolvedWorld::with_default_login(aria.clone(), "env:PW".parse().unwrap());
+        let worlds = vec![WorldSetup::without_transport(resolved)];
+        let portal = Portal::start(journal.clone(), worlds, Vec::new());
+        idle(&portal).await;
+        let disconnected = |id: mu_core::Ulid| {
+            let id = id.to_string();
+            let point = [
+                ("mu.world.id", id.as_str()),
+                ("mu.world.state.name", "disconnected"),
+            ];
+            memory.value("mu.world.state", &point)
+        };
+        let old = portal.ids().get(&aria).unwrap();
+        assert_eq!(disconnected(old), Some(1));
+
+        let new = mu_core::Ulid::from_parts(7, 7);
+        *journal.id.lock().unwrap() = Some(new);
+        assert_eq!(portal.refresh_ids().await, [aria]);
+        assert_eq!((disconnected(old), disconnected(new)), (Some(0), Some(1)));
     });
 }
 
@@ -728,7 +783,7 @@ fn keepalive_lines_are_counted() {
         assert!(until.await.is_err());
     });
     assert_eq!(
-        memory.value("mu.keepalive.sent", &[("mu.world", "alpha/aria")]),
+        memory.value("mu.keepalive.sent", &[("mu.world.name", "alpha/aria")]),
         Some(2)
     );
 }
@@ -748,7 +803,7 @@ fn anti_idle_lines_are_counted() {
         let until = tokio::time::timeout(Duration::from_secs(130), std::future::pending::<()>());
         assert!(until.await.is_err());
     });
-    let world = [("mu.world", "alpha/aria")];
+    let world = [("mu.world.name", "alpha/aria")];
     assert_eq!(
         (
             memory.value("mu.anti_idle.sent", &world),
@@ -777,7 +832,7 @@ fn prompts_of(texts: &[&str]) -> (Option<u64>, Option<u64>) {
         portal.connect(&world_name("alpha/aria")).await.unwrap();
         wait_event(&portal, |event| event.text == "the end").await;
     });
-    let world = ("mu.world", "alpha/aria");
+    let world = ("mu.world.name", "alpha/aria");
     (
         memory.value("mu.prompts.dropped", &[world]),
         memory.value("mu.journal.events", &[world, ("mu.event.kind", "prompt")]),
@@ -811,7 +866,10 @@ fn gauge_shows_reconnecting() {
         let state = |name| {
             memory.value(
                 "mu.world.state",
-                &[("mu.world", "alpha/aria"), ("mu.world.state.name", name)],
+                &[
+                    ("mu.world.name", "alpha/aria"),
+                    ("mu.world.state.name", name),
+                ],
             )
         };
         assert_eq!(
@@ -946,7 +1004,7 @@ fn failed_tries_are_counted() {
         journal.fail_next(2);
         game.say("one");
         wait_event(&portal, |event| event.text == "one").await;
-        let world = ("mu.world", "alpha/aria");
+        let world = ("mu.world.name", "alpha/aria");
         assert_eq!(memory.value("mu.journal.failures", &[world]), Some(2));
         assert_eq!(memory.value("mu.journal.halts", &[world]), None);
     });
@@ -960,7 +1018,7 @@ fn a_halted_world_is_counted() {
         journal.fail_after(0);
         game.say("one");
         wait_state(&portal, &world_name("alpha/aria"), WorldState::Disconnected).await;
-        let world = ("mu.world", "alpha/aria");
+        let world = ("mu.world.name", "alpha/aria");
         assert_eq!(memory.value("mu.journal.halts", &[world]), Some(1));
         // Nine tries of the line and one try of the disconnect.
         assert_eq!(memory.value("mu.journal.failures", &[world]), Some(10));

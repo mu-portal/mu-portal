@@ -59,6 +59,20 @@ Seven messages of the API SHALL hold the id of the world that they name, beside 
 - **WHEN** the user runs `mu journal backup <dir>/b.jsonl`
 - **THEN** the `world_key` of the event line is the field `id` of `alpha/aria` in `ListWorlds`
 
+### Requirement: A message keeps the id of a world that left the list
+A `WorldChange` and an `Event` that name a world that the server does not list any more SHALL hold the id that the journal keeps for that name.
+
+#### Scenario: The id of a removed world
+- **GIVEN** a server with a journal file and the world `alpha/bryn`, which recorded one typed text
+- **WHEN** a client calls `RemoveWorld` for `alpha/bryn`, and a new reader then reads the events from the first one
+- **THEN** the change of the answer holds `alpha/bryn` in `world`, and its `world_id` equals the field `id` that `ListWorlds` gave for `alpha/bryn` before
+- **AND** the event of the typed text holds `alpha/bryn` in `world` and the same id in `world_id`
+
+#### Scenario: The id of a world that a reload removes
+- **GIVEN** a server with the world `alpha/aria` of its files
+- **WHEN** the user deletes the file of the character, and a client calls `ReloadConfig`
+- **THEN** the answer holds one change, of the kind removed, with `alpha/aria` in `world` and the id that `ListWorlds` gave for `alpha/aria` before in `world_id`
+
 ### Requirement: mu world list prints the id on request
 WHERE the user gives `--json`, `mu world list` SHALL ask the running server and print one JSON array on stdout, in the order of the names. Each entry SHALL hold exactly the keys `name`, `id` and `state`. The value of `state` SHALL be `connecting`, `connected`, `reconnecting` or `disconnected`. IF no server answers, THEN the verb SHALL print one error on stderr, print nothing on stdout, and end with the exit status 1.
 
