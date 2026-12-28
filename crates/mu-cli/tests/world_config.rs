@@ -4235,6 +4235,30 @@ fn pages_of_aresmush_name_both_sides() {
 }
 
 #[test]
+fn marks_of_aresmush() {
+    let lines = [
+        "<PM> (to Ann[Web]) Jo waves.",
+        "<PM> (to Ann<Off>) Jo waves.",
+        "<PM> (to Ann<AFK>) Jo waves.",
+        "<PM> (to Ann<2h>) Jo waves.",
+        "<PM> (to Ann) Jo waves.",
+        "<PM> (to Ann<2h>, Bob[Web]) Jo waves.",
+    ];
+    assert_eq!(
+        pages_of("aresmush", &lines),
+        [
+            "Ann+Jo",
+            "Ann+Jo",
+            "Ann+Jo",
+            "Ann+Jo",
+            "Ann+Jo",
+            "Ann+Bob+Jo"
+        ]
+    );
+    assert_eq!(names_of("aresmush", &lines), ["Jo"; 6]);
+}
+
+#[test]
 fn the_page_form_of_each_type() {
     let games = [
         ("alpha", "tinymux", "tinymux"),
