@@ -309,9 +309,9 @@ impl Sight {
         self.worlds.get(&world).is_some_and(WorldSight::has_news)
     }
 
-    /// Forgets the events and the positions of `world`, which left the list of the worlds. Another
-    /// world can take its name, and an old position would hide the lines of that one. The mark
-    /// stays.
+    /// Forgets the events and the positions of `world`, which left the list of the worlds. After a
+    /// Reset, the world can move to the id that took its name, and an old position would hide the
+    /// lines of that id. The mark stays.
     pub(crate) fn forget(&mut self, world: WorldId) {
         if let Some(sight) = self.worlds.get_mut(&world) {
             *sight = WorldSight {

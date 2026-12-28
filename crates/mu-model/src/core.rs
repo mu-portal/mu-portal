@@ -224,8 +224,8 @@ impl Core {
     }
 
     /// Takes the texts that came back for the worlds of `held`, each one time. The client puts
-    /// each result into the editor of its world. The other texts of a world and the text that its
-    /// editor held go into its history.
+    /// each result into the editor of its world, which the result names by the id that `held`
+    /// gave. The other texts of a world and the text that its editor held go into its history.
     #[must_use]
     pub fn take_returned(&self, held: Vec<Held>) -> Vec<Returned> {
         self.act(|state| state.take_returned(held))

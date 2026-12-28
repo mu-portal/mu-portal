@@ -33,9 +33,10 @@ pub(crate) struct World {
     /// True while the last list of the worlds did not hold this world. The tabs, the moves of
     /// the focus and the world arguments skip it, and its panes, editors and history stay.
     gone: bool,
-    /// True from a Reset until an event or a list names the id of this world, or until the next
-    /// list ends. Only while it is set, another id with the name of this world moves the world to
-    /// that id.
+    /// True from a Reset until an event or a list names the id of this world, a list moves the
+    /// world to another id, or the next list ends. A list that can be older than the Reset ends
+    /// it only by a move. Only while it is set, another id with the name of this world moves the
+    /// world to that id.
     open: bool,
     /// The texts that the player sent to this world, and the walk of Up and Down through them.
     history: History,
@@ -275,7 +276,8 @@ const MOVES_MAX: usize = 256;
 
 /// The order of the worlds: the order of [`WorldName`], by the game part and then by the
 /// character part. A text that is no world name comes first, in the order of its text. Two worlds
-/// can have one name until the next list, and their ids then give the order.
+/// can have one name: two that show, until the next list, and a world that left the list beside
+/// the world that took its name. Their ids then give the order.
 fn order(world: &NamedWorld) -> (Option<WorldName>, &str, WorldId) {
     match world.name().parse::<WorldName>() {
         Ok(name) => (Some(name), "", world.id()),
@@ -498,15 +500,18 @@ impl Session {
     /// state of the world stays, because its key is the id. Gives the index of the world after
     /// that.
     pub(crate) fn rename(&mut self, index: usize, name: &str) -> usize {
-        let id = self.worlds[index].id();
-        self.replace(index, NamedWorld::new(id, name))
+        let named = NamedWorld::new(self.worlds[index].id(), name);
+        self.sends.rename(&named);
+        self.replace(index, named)
     }
 
-    /// Moves the world at `index` to the id `to`, with each returned text that the session holds
-    /// for it, and keeps the move for the clients. Gives the index of the world after that.
+    /// Moves the world at `index` to the id `to`, with each send and each returned text that the
+    /// session holds for it, and keeps the move for the clients. Gives the index of the world
+    /// after that.
     pub(crate) fn move_to(&mut self, index: usize, to: WorldId) -> usize {
         let from = self.worlds[index].id();
-        let name = self.worlds[index].name().to_owned();
+        let named = NamedWorld::new(to, self.worlds[index].name());
+        self.sends.move_world(from, &named);
         for returns in &mut self.returned {
             returns.rekey(from, to);
         }
@@ -515,7 +520,7 @@ impl Session {
             self.moves.pop_front();
         }
         self.moves.push_back(WorldMove { number, from, to });
-        self.replace(index, NamedWorld::new(to, name))
+        self.replace(index, named)
     }
 
     /// Ends the open state of the world at `index`: an event or a list named its id.

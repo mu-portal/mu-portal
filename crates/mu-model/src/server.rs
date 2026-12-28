@@ -19,7 +19,7 @@ use crate::edge::{
     Level, LineKind, Owner, PaneKey, Sender, StatePart, StyleRun, StyledText, TextStyle,
     WorldStatus,
 };
-use crate::input::{ControlError, Effect, Input, LayoutError, NextLayout};
+use crate::input::{CallError, ControlError, Effect, Input, LayoutError, NextLayout};
 use crate::load::Load;
 use crate::state::State;
 use crate::state::layout_writes::{Save, Start, Write};
@@ -474,7 +474,8 @@ impl State {
     ///
     /// The entries of step 2 go before the others, so a world that keeps its id is not open for
     /// the id of another entry. With `closes` off, the list can be older than a Reset, so it ends
-    /// the open state of no world: the next list can still give a name another id.
+    /// the open state of a world only when it moves that world: the next list can still give
+    /// another name another id.
     fn learn(&mut self, worlds: Vec<ProtoWorld>, closes: bool) {
         let count = worlds.len();
         let with_id = |world: ProtoWorld| Some((WorldId::parse(&world.id)?, world));
@@ -520,9 +521,10 @@ impl State {
     }
 
     /// Gives the world at `index` the name `name` of a list, and gives its index after that.
-    /// Each state of the world stays, because its key is the id. The layout of the world is the
-    /// one of the new name from then on. An edit of the layout on the screen ends if the layout
-    /// of the current world is then another one.
+    /// Each state of the world stays, because its key is the id. Each send of the world that
+    /// waits and each tab of the world in a shared pane take the new name. The layout of the
+    /// world is the one of the new name from then on. An edit of the layout on the screen ends
+    /// if another entry or field of the configuration then gives the layout of the current world.
     fn rename_world(&mut self, index: usize, name: &str) -> usize {
         let old = self.session.at(index).name();
         if old == name {
@@ -538,6 +540,9 @@ impl State {
         let index = self.session.rename(index, name);
         let world = self.session.at(index);
         self.searches.rename(world.id(), world.named());
+        for pane in self.tabs.alls_of(world.id()) {
+            self.outbox.mark(StatePart::Pane(pane));
+        }
         self.outbox.mark(StatePart::Worlds);
         if focused {
             self.mark_layouts();
@@ -548,11 +553,8 @@ impl State {
 
     /// Moves the open world at `index` to the id `to`, which the server gave its name after a
     /// Reset, and gives its index after that. Each state that the core holds for the world gets
-    /// the new id as its key, and the session keeps the move for the clients. The send of the
-    /// world that is with the server keeps the old id, and [`Session::moved`] gives the world of
-    /// its answer.
-    ///
-    /// [`Session::moved`]: crate::state::session::Session::moved
+    /// the new id as its key, with the sends of the world, and the session keeps the move for
+    /// the clients.
     fn move_world(&mut self, index: usize, to: WorldId) -> usize {
         let from = self.session.at(index).id();
         let index = self.session.move_to(index, to);
@@ -804,6 +806,8 @@ impl State {
     /// The paced send of the world takes the answer to one of its texts first. Such a text never
     /// waits for the client, also if its paced send ended before the answer. A refusal of such a
     /// text ends its paced send, and the typed texts that the paced send kept go to the server.
+    /// A refusal for a world that the server does not know shows the warning of
+    /// [`Self::unlisted`] also when no text comes back and no paced send ends.
     fn on_answer(&mut self, id: SendId, answer: &SendAnswer) {
         let refused = match answer {
             SendAnswer::Taken(_) => None,
@@ -822,15 +826,11 @@ impl State {
         let world = back
             .first()
             .map(|send| self.session.moved(send.world().id()));
-        let reason = refused.map(|error| match (error, world) {
-            (
-                ClientError::Refused {
-                    refusal: Refusal::NotFound,
-                    ..
-                },
-                Some(world),
-            ) => self.unlisted(world),
-            _ => refusal_reason(error),
+        let not_found = |error: &ClientError| CallError::of(error).is_not_found();
+        let unlisted = world.filter(|_| refused.is_some_and(not_found));
+        let reason = refused.map(|error| match unlisted {
+            Some(world) => self.unlisted(world),
+            None => refusal_reason(error),
         });
         let paced = step != Step::Typed;
         let texts: Vec<String> = back
@@ -838,7 +838,8 @@ impl State {
             .filter(|send| !(paced && send.id() == id))
             .map(mu_client::Send::into_text)
             .collect();
-        if let (Some(reason), Some(world), false) = (&reason, world, texts.is_empty()) {
+        let comes_back = !texts.is_empty();
+        if let (Some(reason), Some(world), true) = (&reason, world, comes_back) {
             self.give_back(Returns::Refused {
                 world,
                 texts,
@@ -846,6 +847,9 @@ impl State {
             });
         }
         match step {
+            Step::Late if unlisted.is_some() && !comes_back => {
+                self.hint(Level::Warning, reason.as_deref().unwrap_or_default());
+            }
             Step::Typed | Step::Late => {}
             Step::Next { world, text } => self.send_paced_text(world, text),
             Step::Wait { world, run, after } => {

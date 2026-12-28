@@ -957,7 +957,7 @@ pub struct Held {
 /// A text that goes back to the editor of a world.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Returned {
-    /// The world.
+    /// The world, by the id that the client gave in its [`Held`].
     pub world: WorldId,
     /// The text.
     pub text: String,

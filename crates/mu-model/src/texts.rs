@@ -130,8 +130,8 @@ impl State {
     }
 
     /// The text of a notice for the world `id`, which does not show: it names the world by the
-    /// name that the core holds for it. Only an id that the core never held has no name. The text
-    /// then names no world, because a person reads no id.
+    /// name that the core holds for it. Only an id that the core does not hold has no name. The
+    /// text then names no world, because a person reads no id.
     pub(crate) fn not_shown(&self, id: WorldId) -> String {
         match self.session.name_of(id) {
             Some(name) => unknown_world(name),
@@ -313,12 +313,16 @@ impl State {
     /// text of a world goes into its editor. The others and the text that the editor held go into
     /// the history of the world, as `World::take_back` says.
     /// During a walk, the held text is the draft of the walk. A notice names the reason, and the
-    /// count of the entries that the history kept.
+    /// count of the entries that the history kept. Each result names its world by the id that
+    /// `held` gave, which can be the id from before a move of the world.
     pub(crate) fn take_returned(&mut self, held: Vec<Held>) -> Vec<Returned> {
-        let mut editors: BTreeMap<WorldId, String> = held
-            .into_iter()
-            .map(|held| (self.session.moved(held.world), held.text))
-            .collect();
+        let mut given = BTreeMap::new();
+        let mut editors = BTreeMap::new();
+        for held in held {
+            let world = self.session.moved(held.world);
+            given.insert(world, held.world);
+            editors.insert(world, held.text);
+        }
         let batches = self
             .session
             .take_returned(|world| editors.contains_key(&world));
@@ -372,6 +376,7 @@ impl State {
             .into_iter()
             .filter_map(|world| {
                 let text = editors.remove(&world)?;
+                let world = given.get(&world).copied().unwrap_or(world);
                 Some(Returned { world, text })
             })
             .collect()

@@ -36,8 +36,8 @@ impl fmt::Display for WorldId {
     }
 }
 
-/// One world that the server lists: its id, which a request holds, and its name, which a person
-/// reads.
+/// One world that the server lists: its id, which is the key of each state of the world in a
+/// client, and its name, which a request holds and a person reads.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct NamedWorld {
     id: WorldId,

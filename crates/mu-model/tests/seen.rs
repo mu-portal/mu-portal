@@ -10,7 +10,7 @@ use mu_model::{
 };
 use mu_proto::{GetClientConfigResponse, NamedLayout};
 use support::{
-    ARIA, BRYN, Rig, block, id, listed, named, notice, parts, plan, reply, world_layout,
+    ARIA, BRYN, Rig, block, id, listed, listed_as, named, notice, parts, plan, reply, world_layout,
 };
 
 const GIL: &str = "gamma/gil";
@@ -1104,6 +1104,15 @@ fn with_shared_pages() -> Rig {
     rig.port.feed(Input::Listed(Ok(worlds.to_vec())));
     rig.page(BRYN, "Bob pages: hi", &["pages"], &["Bob"]);
     rig
+}
+
+#[test]
+fn a_tab_of_a_shared_pane_after_a_rename_of_its_world() {
+    let rig = with_shared_pages();
+    let renamed = listed_as("beta/bo", id(BRYN));
+    rig.port
+        .feed(Input::Listed(Ok(vec![listed(ARIA), renamed])));
+    assert_eq!(tab_names(&rig, "comms"), ["[all]", "bo:Bob"]);
 }
 
 #[test]

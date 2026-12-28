@@ -5,8 +5,8 @@ mod support;
 
 use mu_client::{ClientError, NamedWorld, Refusal, SendAnswer, WorldId};
 use mu_model::{
-    CallError, Command, ControlError, Effect, Input, Level, LineKind, PaneKey, SearchKinds, Sent,
-    WorldMove,
+    CallError, Command, ControlError, Effect, Held, Input, Level, LineKind, PaneKey, Returned,
+    SearchKinds, Sent, WorldMove,
 };
 use mu_proto::{Event, World};
 use support::{ARIA, BRYN, Rig, game_line, id, listed, listed_as, named, notice, other_id};
@@ -190,6 +190,17 @@ fn an_event_with_no_id() {
 
 // A world keeps its state when a Reset gives its name another id
 
+/// The world and the text of each send that goes to the server now.
+fn sends(rig: &Rig) -> Vec<(WorldId, String)> {
+    let effects = rig.take().0.into_iter();
+    effects
+        .filter_map(|effect| match effect {
+            Effect::Send(send) => Some((send.world().id(), send.text().to_owned())),
+            _ => None,
+        })
+        .collect()
+}
+
 /// The move of `alpha/aria` to its id of the other journal, as the first move of a core.
 fn first_move() -> WorldMove {
     WorldMove {
@@ -251,6 +262,40 @@ fn a_restore_with_a_list_from_before_the_reset() {
             vec![first_move()]
         )
     );
+}
+
+#[test]
+fn a_text_after_a_restore_waits_for_the_answer_before_it() {
+    let rig = aria();
+    let one = rig.sent("one");
+    rig.reset(0);
+    list(&rig, vec![listed_as(ARIA, other_id(ARIA))]);
+    rig.take();
+    rig.send("two");
+    let before_the_answer = sends(&rig);
+    rig.accept(&one);
+    assert_eq!(
+        (before_the_answer, sends(&rig)),
+        (vec![], vec![(other_id(ARIA), "two".to_owned())])
+    );
+}
+
+#[test]
+fn a_returned_text_after_a_restore_names_the_id_of_its_editor() {
+    let rig = aria();
+    let one = rig.sent("one");
+    rig.refuse(&one, "gone");
+    rig.reset(0);
+    list(&rig, vec![listed_as(ARIA, other_id(ARIA))]);
+    let held = Held {
+        world: id(ARIA),
+        text: String::new(),
+    };
+    let back = Returned {
+        world: id(ARIA),
+        text: "one".to_owned(),
+    };
+    assert_eq!(rig.core.take_returned(vec![held]), [back]);
 }
 
 #[test]

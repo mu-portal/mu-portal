@@ -28,7 +28,7 @@ The work lands in two parts, as D17 of the design says. The groups 1 to 4 are pa
 ## 4. Part 1: the note, the checks and the pull request
 
 - [x] 4.1 Add a change note of the kind Changed with `changie new`: an attached client keeps the lines, the input history and the typed text of a world that another client renames. Make sure that the note names no issue of another change. Verify with `mise run lint:changes`. Covers: none
-- [ ] 4.2 Run every check, the skill `brand-compliance` for the new warning text, and the suite review. Then open the pull request with `Part of #924`. Make sure that the pull request changes no file of `crates/mu-proto` and of `crates/mu-server`, and that the spike of the client library still builds. Verify with `mise run check` and `cargo build --manifest-path spikes/native-log/Cargo.toml --locked`. Covers: none
+- [x] 4.2 Run every check, the skill `brand-compliance` for the new warning text, and the suite review. Then open the pull request with `Part of #924`. Make sure that the pull request changes no file of `crates/mu-proto` and of `crates/mu-server`, and that the spike of the client library still builds. Verify with `mise run check` and `cargo build --manifest-path spikes/native-log/Cargo.toml --locked`. Covers: none
 
 ## 5. Part 2: the rules of the schema
 

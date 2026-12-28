@@ -337,7 +337,9 @@ impl State {
                         .get(key)
                         // A shared pane can hold the tabs of the layout of another world.
                         .filter(|_| key.tab.is_none() && self.group_of(key).is_some())
-                        .map_or_else(Vec::new, tabs::PaneTabs::infos),
+                        .map_or_else(Vec::new, |tabs| {
+                            tabs.infos(|world| tab_lead(self.session.name_of(world)))
+                        }),
                 })
                 .collect(),
             ..self.parts()
@@ -764,18 +766,7 @@ impl State {
         let Some(group) = table.group else {
             return Vec::new();
         };
-        let shared = key.owner.is_shared();
-        let lead = if shared {
-            let name = name.unwrap_or_default();
-            format!(
-                "{}:",
-                name.split_once('/')
-                    .map_or(name, |(_, character)| character)
-            )
-        } else {
-            String::new()
-        };
-        let tab_world = shared.then_some(world);
+        let tab_world = key.owner.is_shared().then_some(world);
         // The persons of a tab of persons, and the name of a tab of a stream.
         let wanted: Vec<(TabPart, Vec<String>)> = match group {
             Group::Stream => table
@@ -810,7 +801,7 @@ impl State {
                 key,
                 all,
                 &tab,
-                || (format!("{lead}{}", names.join("+")), persons),
+                || (names.join("+"), persons),
                 |pane| pane_at(panes, outbox, pane),
             );
             if let Some((pane, new)) = made {
@@ -926,6 +917,16 @@ fn pane_at(panes: &mut Panes, outbox: &mut Outbox, key: &PaneKey) -> PaneId {
         outbox.made(id);
         id
     })
+}
+
+/// The text before the name of a tab of a shared pane: the character part of `name`, the name of
+/// the world of the tab, and `:`.
+fn tab_lead(name: Option<&str>) -> String {
+    let name = name.unwrap_or_default();
+    let character = name
+        .split_once('/')
+        .map_or(name, |(_, character)| character);
+    format!("{character}:")
 }
 
 /// The text that a shared pane keeps for a line of `owner`: the name of its world, or `client`

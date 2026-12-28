@@ -25,7 +25,7 @@ impl Send {
         self.id
     }
 
-    /// The world of the send, with the name that it had when the send came.
+    /// The world of the send, with the name and the id that the queue holds for it.
     #[must_use]
     pub const fn world(&self) -> &NamedWorld {
         &self.world
@@ -131,6 +131,28 @@ impl Sends {
         answered
     }
 
+    /// Gives each send of the world of `world` the name of `world`.
+    pub fn rename(&mut self, world: &NamedWorld) {
+        for send in self.worlds.get_mut(&world.id()).into_iter().flatten() {
+            send.world = world.clone();
+        }
+    }
+
+    /// Gives each send of the world `from` the world `to`, in order and before the sends that
+    /// `to` holds. The released send of `from` is then the released send of `to`, so the sends of
+    /// `to` wait for its answer.
+    pub fn move_world(&mut self, from: WorldId, to: &NamedWorld) {
+        let Some(mut moved) = self.worlds.remove(&from) else {
+            return;
+        };
+        for send in &mut moved {
+            send.world = to.clone();
+        }
+        let queue = self.worlds.entry(to.id()).or_default();
+        moved.append(queue);
+        *queue = moved;
+    }
+
     /// Gives back the sends that wait behind each released send, by world and in order. Each
     /// released send stays until its answer.
     pub fn lost(&mut self) -> Vec<(WorldId, Vec<Send>)> {
@@ -233,6 +255,32 @@ mod tests {
         let two = sends.add(&named(A), texts(&["two"]));
         assert_eq!((one.as_deref(), two), (Some("one"), None));
         assert_eq!(text_of(take(&mut sends, A)), "two");
+    }
+
+    #[test]
+    fn a_send_that_waits_takes_another_name() {
+        let mut sends = Sends::new();
+        sends.add(&named(A), texts(&["one", "two"]));
+        let cara = NamedWorld::new(A, "alpha/cara");
+        sends.rename(&cara);
+        let Answered::Release(next) = take(&mut sends, A) else {
+            panic!("no release");
+        };
+        assert_eq!((next.world(), next.text()), (&cara, "two"));
+    }
+
+    #[test]
+    fn a_text_after_a_move_waits_for_the_released_send() {
+        let mut sends = Sends::new();
+        sends.add(&named(A), texts(&["one"]));
+        let moved = NamedWorld::new(B, "alpha/aria");
+        sends.move_world(A, &moved);
+        let two = sends.add(&moved, texts(&["two"]));
+        assert_eq!((two, sends.waiting(B), sends.released(A)), (None, 1, None));
+        let Answered::Release(next) = take(&mut sends, B) else {
+            panic!("no release");
+        };
+        assert_eq!((next.world(), next.text()), (&moved, "two"));
     }
 
     #[test]

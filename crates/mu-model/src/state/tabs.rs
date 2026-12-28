@@ -22,7 +22,9 @@ struct Tab {
     id: TabId,
     /// The key of the tab, or none for the tab `all`.
     key: Option<TabKey>,
+    /// The name of the tab with no world part.
     name: String,
+    /// The world of a tab of a shared pane, whose name goes before the name of the tab.
     world: Option<WorldId>,
     /// The other persons of a tab of `group = "player"`, in the order of its first line.
     persons: Vec<String>,
@@ -77,14 +79,15 @@ impl PaneTabs {
         }
     }
 
-    /// The tabs as the interface gives them.
-    pub(crate) fn infos(&self) -> Vec<TabInfo> {
+    /// The tabs as the interface gives them. The name of a tab with a world starts with the text
+    /// that `lead` gives for that world.
+    pub(crate) fn infos(&self, lead: impl Fn(WorldId) -> String) -> Vec<TabInfo> {
         self.tabs
             .iter()
             .enumerate()
             .map(|(index, tab)| TabInfo {
                 id: tab.id,
-                name: tab.name.clone(),
+                name: tab.world.map_or_default(&lead) + &tab.name,
                 world: tab.world,
                 front: index == self.front,
                 pane: tab.pane,
@@ -208,6 +211,13 @@ impl Tabs {
                 tab.world = Some(to);
             }
         }
+    }
+
+    /// The panes `all` of the panes that hold a tab of `world`.
+    pub(crate) fn alls_of(&self, world: WorldId) -> Vec<PaneId> {
+        let holds = |pane: &&PaneTabs| pane.tabs.iter().any(|tab| tab.world == Some(world));
+        let panes = self.panes.values().filter(holds);
+        panes.map(|pane| pane.tabs[0].pane).collect()
     }
 
     /// Takes `layout` as the layout of the tabs, and keeps them.

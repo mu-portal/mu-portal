@@ -5,7 +5,7 @@ mod support;
 use std::collections::VecDeque;
 use std::time::Duration;
 
-use mu_client::{CALL_LIMIT, ClientError, Send, SendAnswer};
+use mu_client::{CALL_LIMIT, ClientError, Refusal, Send, SendAnswer};
 use mu_model::{Command, Effect, Input, Level, LineKind, PacedInfo, Sent, StatePart};
 use proptest::prelude::*;
 use support::{ARIA, BRYN, Rig, id, notice, parts, send_of, sends_of};
@@ -377,6 +377,29 @@ fn the_stream_ends_with_a_text_at_the_server() {
             rig.core.history(id(ARIA))
         ),
         (vec![pair(ARIA, "look")], vec![], vec!["look".to_owned()])
+    );
+}
+
+#[test]
+fn a_late_text_to_a_world_that_the_server_does_not_know() {
+    let rig = connected();
+    let one = started(&rig, ARIA, &["one", "two"], 1000);
+    rig.lose();
+    rig.take();
+    rig.port.feed(Input::Answer {
+        send: one.id(),
+        answer: SendAnswer::Refused(ClientError::Refused {
+            refusal: Refusal::NotFound,
+            message: "unknown world \"alpha/aria\"".to_owned(),
+        }),
+    });
+    let warnings = rig.warnings();
+    assert_eq!(
+        (warnings.last().map(String::as_str), rig.take().0),
+        (
+            Some("alpha/aria: the server no longer lists this world"),
+            vec![Effect::ListWorlds]
+        )
     );
 }
 
