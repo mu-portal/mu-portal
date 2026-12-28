@@ -9,7 +9,7 @@ use mu_config::layout::{BlockKind, BlockName, Placed};
 use mu_model::command;
 use mu_model::{
     Change, Command, Core, Front, Level, Owner, PaneId, PaneKey, QuoteEnds, SearchKinds, SendMode,
-    Sent, TabFront, Toward,
+    Sent, TabFront, Toward, WorldId,
 };
 use ratatui::layout::Size;
 use ratatui_textarea::{CursorMove, Input, Key, TextArea};
@@ -713,7 +713,7 @@ fn open_history_search(model: &mut Model) {
     if model.arranges() || model.modal.is_some() {
         return;
     }
-    let Some(world) = model.seen.focus.clone() else {
+    let Some(world) = model.seen.focus else {
         return;
     };
     let mut filter = model.input();
@@ -738,7 +738,7 @@ fn open_search(model: &mut Model, entry: &str, kinds: SearchKinds, text: Option<
     if model.arranges() || model.modal.is_some() {
         return;
     }
-    let Some(world) = model.seen.focus.clone() else {
+    let Some(world) = model.seen.focus else {
         let warning = format!("there is no current world, so {entry} opens no search");
         model.say(Level::Warning, &warning, false);
         return;
@@ -763,7 +763,7 @@ fn follow_search(model: &mut Model) {
     let Some(view) = model.modal.as_mut().and_then(Modal::search_view_mut) else {
         return;
     };
-    let world = view.world().to_owned();
+    let world = view.world();
     let asks = view.take_asks();
     let quote = view.take_quote();
     if let Some(warning) = view.take_warning() {
@@ -771,9 +771,8 @@ fn follow_search(model: &mut Model) {
     }
     if let Some((lines, prefix, ends)) = quote {
         let core = model.core();
-        let plan_of = |prefix: String, ends: QuoteEnds| {
-            core.quote_plan(world.clone(), lines.clone(), prefix, ends)
-        };
+        let plan_of =
+            |prefix: String, ends: QuoteEnds| core.quote_plan(world, lines.clone(), prefix, ends);
         let (prefix, ends) = match (prefix, ends) {
             (Some(prefix), Some(ends)) => (prefix, ends),
             // A value that the view does not have yet starts as the value of the world. A review
@@ -797,8 +796,8 @@ fn follow_search(model: &mut Model) {
     let core = model.core();
     for ask in asks {
         match ask {
-            Ask::Newest(kinds) => core.around_newest(world.clone(), kinds),
-            Ask::Around(event, kinds) => core.around(world.clone(), event, kinds),
+            Ask::Newest(kinds) => core.around_newest(world, kinds),
+            Ask::Around(event, kinds) => core.around(world, event, kinds),
             Ask::Text(text) => core.around_text(text),
             Ask::Find(from, toward) => core.around_find(from, toward),
             Ask::More(toward) => core.around_more(toward),
@@ -819,8 +818,7 @@ fn send_quote(model: &mut Model) {
     let Some((lines, prefix, ends)) = view.quote() else {
         return;
     };
-    let world = view.world().to_owned();
-    let took = model.core().quote(world, lines, prefix, ends);
+    let took = model.core().quote(view.world(), lines, prefix, ends);
     if took {
         model.modal = None;
     }
@@ -1052,7 +1050,7 @@ fn press_left(model: &mut Model, column: u16, row: u16) {
 }
 
 /// The world whose tab is at the cell. Only the first row of the block `tabs` shows tabs.
-fn world_tab_at(model: &Model, column: u16, row: u16) -> Option<String> {
+fn world_tab_at(model: &Model, column: u16, row: u16) -> Option<WorldId> {
     let solved = geometry::solved_now(model);
     let pane = solved.pane_at(column, row)?;
     if pane.area.y != row || geometry::front(model, pane)?.kind != BlockKind::Tabs {
@@ -1061,7 +1059,7 @@ fn world_tab_at(model: &Model, column: u16, row: u16) -> Option<String> {
     geometry::world_tab_cells(model, pane)
         .into_iter()
         .find(|cell| cell.columns.contains(&column))
-        .map(|cell| cell.world.to_owned())
+        .map(|cell| cell.world)
 }
 
 /// A move of the mouse with the left button down: the border follows it, or the selection of
@@ -1090,10 +1088,13 @@ fn drag_left(model: &mut Model, column: u16, row: u16) {
 /// The release of the left button at the cell: a moved border saves the layout, a press on a title
 /// with no move is a click on its name, and a selection goes to the clipboard. A press on a world
 /// tab is a click if the release is on the tab of the same world, and makes that world current.
+/// The command names the world by the name that it has at the release.
 fn release_left(model: &mut Model, column: u16, row: u16) -> Vec<Effect> {
     if let Some(world) = model.edits.take_pressed_tab() {
-        if world_tab_at(model, column, row).as_ref() == Some(&world) {
-            model.run(Command::Focus(world));
+        if world_tab_at(model, column, row) == Some(world)
+            && let Some(world) = model.seen.world_of(world)
+        {
+            model.run(Command::Focus(world.name.clone()));
         }
         return Vec::new();
     }
@@ -1378,7 +1379,7 @@ fn modal_run(model: &mut Model) -> Vec<Effect> {
 /// entry, with the text of the editor as its draft. An open walk keeps its draft. With no
 /// `place`, nothing changes.
 fn search_run(model: &mut Model, place: Option<usize>) -> Vec<Effect> {
-    let (Some(place), Some(world)) = (place, model.focused().map(str::to_owned)) else {
+    let (Some(place), Some(world)) = (place, model.seen.focus) else {
         return Vec::new();
     };
     let draft = model.input();
@@ -1536,7 +1537,7 @@ fn history_prev(model: &mut Model) {
         return;
     }
     let draft = model.input();
-    let world = model.focused().map(str::to_owned);
+    let world = model.seen.focus;
     let Some(text) = world.and_then(|world| model.core().older(world, draft)) else {
         return;
     };
@@ -1551,7 +1552,7 @@ fn history_next(model: &mut Model) {
         textarea.move_cursor(CursorMove::Down);
         return;
     }
-    let world = model.focused().map(str::to_owned);
+    let world = model.seen.focus;
     let Some(text) = world.and_then(|world| model.core().newer(world)) else {
         return;
     };
@@ -1650,7 +1651,7 @@ fn open_view(model: &mut Model, layout: Layout) {
 fn submit(model: &mut Model, lines: bool, press: Option<&str>) -> (Vec<Effect>, bool) {
     let text = model.input();
     let sends = command::parse(&text, text.len()).is_none();
-    if sends && let Some(world) = model.focused() {
+    if sends && let Some(world) = model.seen.focus {
         let editor = PaneKey::new(Owner::of(Some(world)), model.input_block());
         if model.editors.take_hold(editor) {
             model.keys.disarm();

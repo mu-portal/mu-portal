@@ -3,7 +3,7 @@
 
 use std::collections::{BTreeMap, VecDeque};
 
-use crate::ClientError;
+use crate::{ClientError, NamedWorld, WorldId};
 
 /// The identity of a send. The queue counts it up, so no two sends of one queue have the same
 /// identity.
@@ -14,7 +14,7 @@ pub struct SendId(u64);
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Send {
     id: SendId,
-    world: String,
+    world: NamedWorld,
     text: String,
 }
 
@@ -25,9 +25,9 @@ impl Send {
         self.id
     }
 
-    /// The world of the send.
+    /// The world of the send, with the name that it had when the send came.
     #[must_use]
-    pub fn world(&self) -> &str {
+    pub const fn world(&self) -> &NamedWorld {
         &self.world
     }
 
@@ -70,7 +70,7 @@ pub enum Answered {
 #[derive(Debug, Default)]
 pub struct Sends {
     next: u64,
-    worlds: BTreeMap<String, VecDeque<Send>>,
+    worlds: BTreeMap<WorldId, VecDeque<Send>>,
 }
 
 impl Sends {
@@ -82,20 +82,24 @@ impl Sends {
 
     /// Adds `texts` for `world`, in order. Gives the send to make now: the first one, if no
     /// send of the world was released.
-    pub fn add(&mut self, world: &str, texts: impl IntoIterator<Item = String>) -> Option<Send> {
-        let queue = self.worlds.entry(world.to_owned()).or_default();
+    pub fn add(
+        &mut self,
+        world: &NamedWorld,
+        texts: impl IntoIterator<Item = String>,
+    ) -> Option<Send> {
+        let queue = self.worlds.entry(world.id()).or_default();
         let idle = queue.is_empty();
         for text in texts {
             self.next += 1;
             queue.push_back(Send {
                 id: SendId(self.next),
-                world: world.to_owned(),
+                world: world.clone(),
                 text,
             });
         }
         let released = queue.front().cloned().filter(|_| idle);
         if queue.is_empty() {
-            self.worlds.remove(world);
+            self.worlds.remove(&world.id());
         }
         released
     }
@@ -110,7 +114,7 @@ impl Sends {
         else {
             return Answered::Nothing;
         };
-        let world = world.clone();
+        let world = *world;
         let answered = match answer {
             SendAnswer::Taken(_) => {
                 queue.pop_front();
@@ -129,19 +133,19 @@ impl Sends {
 
     /// Gives back the sends that wait behind each released send, by world and in order. Each
     /// released send stays until its answer.
-    pub fn lost(&mut self) -> Vec<(String, Vec<Send>)> {
+    pub fn lost(&mut self) -> Vec<(WorldId, Vec<Send>)> {
         self.worlds
             .iter_mut()
             .filter(|(_, queue)| queue.len() > 1)
-            .map(|(world, queue)| (world.clone(), queue.drain(1..).collect()))
+            .map(|(world, queue)| (*world, queue.drain(1..).collect()))
             .collect()
     }
 
     /// The count of the sends of `world` that wait behind its released send.
     #[must_use]
-    pub fn waiting(&self, world: &str) -> usize {
+    pub fn waiting(&self, world: WorldId) -> usize {
         self.worlds
-            .get(world)
+            .get(&world)
             .map_or(0, |queue| queue.len().saturating_sub(1))
     }
 
@@ -159,8 +163,8 @@ impl Sends {
 
     /// The released send of `world`, which has no answer yet.
     #[must_use]
-    pub fn released(&self, world: &str) -> Option<&Send> {
-        self.worlds.get(world).and_then(VecDeque::front)
+    pub fn released(&self, world: WorldId) -> Option<&Send> {
+        self.worlds.get(&world).and_then(VecDeque::front)
     }
 }
 
@@ -173,8 +177,13 @@ mod tests {
     use super::*;
     use crate::Code;
 
-    const A: &str = "alpha/aria";
-    const B: &str = "beta/bryn";
+    const A: WorldId = WorldId::from_number(1);
+    const B: WorldId = WorldId::from_number(2);
+
+    /// The world `id` with a name.
+    fn named(id: WorldId) -> NamedWorld {
+        NamedWorld::new(id, if id == A { "alpha/aria" } else { "beta/bryn" })
+    }
 
     fn texts(texts: &[&str]) -> Vec<String> {
         texts.iter().map(|text| (*text).to_owned()).collect()
@@ -206,13 +215,13 @@ mod tests {
     }
 
     /// Reports that the server took the released send of `world`.
-    fn take(sends: &mut Sends, world: &str) -> Answered {
+    fn take(sends: &mut Sends, world: WorldId) -> Answered {
         let id = sends.released(world).expect("a released send").id();
         sends.answered(id, &SendAnswer::Taken(None))
     }
 
     /// Reports that the server refused the released send of `world`.
-    fn refuse(sends: &mut Sends, world: &str) -> Answered {
+    fn refuse(sends: &mut Sends, world: WorldId) -> Answered {
         let id = sends.released(world).expect("a released send").id();
         sends.answered(id, &refused())
     }
@@ -220,8 +229,8 @@ mod tests {
     #[test]
     fn two_sends_of_one_world() {
         let mut sends = Sends::new();
-        let one = sends.add(A, texts(&["one"])).map(Send::into_text);
-        let two = sends.add(A, texts(&["two"]));
+        let one = sends.add(&named(A), texts(&["one"])).map(Send::into_text);
+        let two = sends.add(&named(A), texts(&["two"]));
         assert_eq!((one.as_deref(), two), (Some("one"), None));
         assert_eq!(text_of(take(&mut sends, A)), "two");
     }
@@ -229,7 +238,7 @@ mod tests {
     #[test]
     fn several_texts_in_one_add() {
         let mut sends = Sends::new();
-        let first = sends.add(A, texts(&["one", "two", "three"]));
+        let first = sends.add(&named(A), texts(&["one", "two", "three"]));
         let next = [take(&mut sends, A), take(&mut sends, A)].map(text_of);
         assert_eq!(
             (first.map(Send::into_text), next),
@@ -243,10 +252,10 @@ mod tests {
     #[test]
     fn a_send_to_another_world_goes_at_once() {
         let mut sends = Sends::new();
-        sends.add(A, texts(&["before"]));
+        sends.add(&named(A), texts(&["before"]));
         assert_eq!(
             sends
-                .add(B, texts(&["one"]))
+                .add(&named(B), texts(&["one"]))
                 .map(Send::into_text)
                 .as_deref(),
             Some("one")
@@ -256,7 +265,7 @@ mod tests {
     #[test]
     fn the_count_of_the_sends_that_wait() {
         let mut sends = Sends::new();
-        sends.add(A, texts(&["one", "two", "three"]));
+        sends.add(&named(A), texts(&["one", "two", "three"]));
         let before = sends.waiting(A);
         for _ in 0..3 {
             take(&mut sends, A);
@@ -267,8 +276,8 @@ mod tests {
     #[test]
     fn two_sends_with_the_same_text_differ() {
         let mut sends = Sends::new();
-        let first = sends.add(A, texts(&["one"])).unwrap();
-        sends.add(A, texts(&["one"]));
+        let first = sends.add(&named(A), texts(&["one"])).unwrap();
+        sends.add(&named(A), texts(&["one"]));
         let Answered::Release(second) = sends.answered(first.id(), &SendAnswer::Taken(None)) else {
             panic!("the second send is not released");
         };
@@ -278,8 +287,8 @@ mod tests {
     #[test]
     fn an_answer_for_a_send_that_waits_changes_nothing() {
         let mut sends = Sends::new();
-        let one = sends.add(A, texts(&["one"])).unwrap();
-        sends.add(A, texts(&["two"]));
+        let one = sends.add(&named(A), texts(&["one"])).unwrap();
+        sends.add(&named(A), texts(&["two"]));
         let two = SendId(one.id().0 + 1);
         assert_eq!(
             sends.answered(two, &SendAnswer::Taken(None)),
@@ -291,7 +300,7 @@ mod tests {
     #[test]
     fn a_second_answer_changes_nothing() {
         let mut sends = Sends::new();
-        let one = sends.add(A, texts(&["one", "two"])).unwrap();
+        let one = sends.add(&named(A), texts(&["one", "two"])).unwrap();
         let Answered::Release(two) = sends.answered(one.id(), &SendAnswer::Taken(None)) else {
             panic!("two is not released");
         };
@@ -305,7 +314,7 @@ mod tests {
     #[test]
     fn a_refused_send_gives_back_the_sends_behind_it() {
         let mut sends = Sends::new();
-        sends.add(A, texts(&["one", "two", "three"]));
+        sends.add(&named(A), texts(&["one", "two", "three"]));
         take(&mut sends, A);
         assert_eq!(given_back(refuse(&mut sends, A)), ["two", "three"]);
         assert_eq!((sends.released(A), sends.waiting(A)), (None, 0));
@@ -314,8 +323,8 @@ mod tests {
     #[test]
     fn a_refusal_leaves_another_world() {
         let mut sends = Sends::new();
-        sends.add(A, texts(&["a1"]));
-        sends.add(B, texts(&["b1", "b2"]));
+        sends.add(&named(A), texts(&["a1"]));
+        sends.add(&named(B), texts(&["b1", "b2"]));
         assert_eq!(given_back(refuse(&mut sends, A)), ["a1"]);
         assert_eq!(text_of(take(&mut sends, B)), "b2");
     }
@@ -323,11 +332,11 @@ mod tests {
     #[test]
     fn a_send_after_a_refusal_goes_at_once() {
         let mut sends = Sends::new();
-        sends.add(A, texts(&["one"]));
+        sends.add(&named(A), texts(&["one"]));
         refuse(&mut sends, A);
         assert_eq!(
             sends
-                .add(A, texts(&["next"]))
+                .add(&named(A), texts(&["next"]))
                 .map(Send::into_text)
                 .as_deref(),
             Some("next")
@@ -337,14 +346,14 @@ mod tests {
     #[test]
     fn a_lost_stream_gives_back_the_sends_that_wait() {
         let mut sends = Sends::new();
-        sends.add(A, texts(&["one", "two", "three"]));
-        sends.add(B, texts(&["b1"]));
-        let lost: Vec<(String, Vec<String>)> = sends
+        sends.add(&named(A), texts(&["one", "two", "three"]));
+        sends.add(&named(B), texts(&["b1"]));
+        let lost: Vec<(WorldId, Vec<String>)> = sends
             .lost()
             .into_iter()
             .map(|(world, sends)| (world, texts_of(sends)))
             .collect();
-        assert_eq!(lost, [(A.to_owned(), texts(&["two", "three"]))]);
+        assert_eq!(lost, [(A, texts(&["two", "three"]))]);
         let released = [A, B].map(|world| sends.released(world).map(Send::text));
         assert_eq!(released, [Some("one"), Some("b1")]);
     }
@@ -352,7 +361,7 @@ mod tests {
     #[test]
     fn a_refusal_after_the_stream_ended() {
         let mut sends = Sends::new();
-        sends.add(A, texts(&["one", "two", "three"]));
+        sends.add(&named(A), texts(&["one", "two", "three"]));
         sends.lost();
         assert_eq!(given_back(refuse(&mut sends, A)), ["one"]);
     }
@@ -360,7 +369,7 @@ mod tests {
     #[test]
     fn a_lost_stream_with_no_send_that_waits() {
         let mut sends = Sends::new();
-        sends.add(A, texts(&["one"]));
+        sends.add(&named(A), texts(&["one"]));
         assert_eq!(sends.lost(), []);
     }
 
@@ -399,9 +408,9 @@ mod tests {
         ended: Vec<SendId>,
         /// Each send that left the queue for each world, in order: a release, or a give back
         /// of a send that the queue did not release.
-        left: HashMap<String, Vec<SendId>>,
+        left: HashMap<WorldId, Vec<SendId>>,
         /// The texts of each add of each world, in order.
-        added: HashMap<String, Vec<String>>,
+        added: HashMap<WorldId, Vec<String>>,
         /// Whether, at any step, a world had two released sends with no answer.
         two_released: bool,
     }
@@ -417,25 +426,19 @@ mod tests {
             }
         }
 
-        fn release(&mut self, open: &mut HashMap<String, SendId>, send: &Send) {
+        fn release(&mut self, open: &mut HashMap<WorldId, SendId>, send: &Send) {
             self.see(send);
-            if open.insert(send.world.clone(), send.id).is_some() {
+            if open.insert(send.world.id(), send.id).is_some() {
                 self.two_released = true;
             }
-            self.left
-                .entry(send.world.clone())
-                .or_default()
-                .push(send.id);
+            self.left.entry(send.world.id()).or_default().push(send.id);
         }
 
-        fn give_back(&mut self, open: &HashMap<String, SendId>, sends: Vec<Send>) {
+        fn give_back(&mut self, open: &HashMap<WorldId, SendId>, sends: Vec<Send>) {
             for send in sends {
                 self.see(&send);
-                if open.get(&send.world) != Some(&send.id) {
-                    self.left
-                        .entry(send.world.clone())
-                        .or_default()
-                        .push(send.id);
+                if open.get(&send.world.id()) != Some(&send.id) {
+                    self.left.entry(send.world.id()).or_default().push(send.id);
                 }
                 self.ended.push(send.id);
             }
@@ -443,7 +446,7 @@ mod tests {
 
         fn answered(
             &mut self,
-            open: &mut HashMap<String, SendId>,
+            open: &mut HashMap<WorldId, SendId>,
             sends: &mut Sends,
             id: SendId,
             taken: bool,
@@ -456,7 +459,7 @@ mod tests {
             let world = open
                 .iter()
                 .find(|(_, open)| **open == id)
-                .map(|(world, _)| world.clone());
+                .map(|(world, _)| *world);
             let answered = sends.answered(id, &answer);
             if let Some(world) = world.as_ref().filter(|_| taken) {
                 self.ended.push(id);
@@ -491,17 +494,13 @@ mod tests {
                             format!("t{count}")
                         })
                         .collect();
-                    trace
-                        .added
-                        .entry(world.to_owned())
-                        .or_default()
-                        .extend(new.clone());
-                    if let Some(send) = sends.add(world, new) {
+                    trace.added.entry(world).or_default().extend(new.clone());
+                    if let Some(send) = sends.add(&named(world), new) {
                         trace.release(&mut open, &send);
                     }
                 }
                 Step::AnswerReleased { world, taken } => {
-                    if let Some(&id) = open.get([A, B][world]) {
+                    if let Some(&id) = open.get(&[A, B][world]) {
                         trace.answered(&mut open, &mut sends, id, taken);
                     }
                 }

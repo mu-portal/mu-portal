@@ -8,7 +8,7 @@ use mu_model::{
     TextStyle,
 };
 use proptest::prelude::*;
-use support::{ARIA, Rig, game_line, login, sends_of, sent_event};
+use support::{ARIA, Rig, game_line, id, login, sends_of, sent_event};
 
 /// The character that turns the text after it around.
 const RLO: char = '\u{202E}';
@@ -58,7 +58,7 @@ fn red(start: u32, end: u32) -> StyleRun {
 /// The one line of a search of `alpha/aria` that gives `text`, a line of the game.
 fn searched(rig: &Rig, text: &str) -> FoundLine {
     rig.core
-        .search(Some(ARIA.to_owned()), String::new(), SearchKinds::All);
+        .search(Some(id(ARIA)), String::new(), SearchKinds::All);
     rig.found(vec![game_line(ARIA, 1, text)], 0, 1);
     rig.core.search_page(None, 1).pop().expect("a line")
 }
@@ -148,9 +148,7 @@ fn a_quote_of_the_line() {
     let line = searched(&rig, &format!("g{RLO}old"));
     rig.take();
     let ends = QuoteEnds::default();
-    let took = rig
-        .core
-        .quote(ARIA.to_owned(), vec![line], String::new(), ends);
+    let took = rig.core.quote(id(ARIA), vec![line], String::new(), ends);
     assert!(took);
     assert_eq!(
         sends_of(&rig.take().0),

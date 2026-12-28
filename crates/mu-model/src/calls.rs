@@ -3,7 +3,7 @@
 use std::fmt;
 use std::io;
 
-use mu_client::{ClientError, LayoutVersion, PortalClient, SaveError, SaveFrom};
+use mu_client::{ClientError, LayoutVersion, NamedWorld, PortalClient, SaveError, SaveFrom};
 use mu_config::layout::BlockName;
 use mu_config::{Choice, Kind, Os};
 use mu_proto::__buffa::oneof::search_lines_request::Start;
@@ -11,7 +11,7 @@ use mu_proto::{LineKind, SearchLinesRequest};
 use tokio::sync::mpsc;
 
 use crate::edge::{Picture, PictureAnswer, PictureFailure, PictureResult, SearchKinds};
-use crate::input::{ControlError, Effect, FillKind, Input, LayoutError, SearchFrom};
+use crate::input::{CallError, ControlError, Effect, FillKind, Input, LayoutError, SearchFrom};
 use crate::plan::plan_message;
 
 /// The kind of a task of the client: a call to the server, or a timer of the client.
@@ -250,7 +250,7 @@ impl Calls {
             } => self.spawn(Call::Search, async move {
                 let request = search_request(world, query, kinds, from, limit);
                 let found = client.search_lines(request).await;
-                Input::Searched(found.map(Box::new).map_err(|error| error.reason()))
+                Input::Searched(found.map(Box::new).map_err(|error| CallError::of(&error)))
             }),
             Effect::FillStep {
                 world,
@@ -258,20 +258,20 @@ impl Calls {
                 before,
                 limit,
             } => self.spawn(Call::Search, async move {
-                let request = fill_request(world, kind, before, limit);
+                let request = fill_request(&world, kind, before, limit);
                 let found = client.search_lines(request).await;
-                Input::Searched(found.map(Box::new).map_err(|error| error.reason()))
+                Input::Searched(found.map(Box::new).map_err(|error| CallError::of(&error)))
             }),
             Effect::RecordTyped {
                 world,
                 text,
                 resets,
             } => self.spawn(Call::Typed, async move {
-                let result = client.record_typed(&world, &text).await;
+                let result = client.record_typed(world.name(), &text).await;
                 Input::Typed {
-                    world,
+                    world: world.id(),
                     resets,
-                    result: result.map_err(|error| error.reason()),
+                    result: result.map_err(|error| CallError::of(&error)),
                 }
             }),
         }
@@ -362,21 +362,27 @@ async fn layout_names(client: PortalClient) -> Result<Vec<String>, String> {
         .map_err(|error| error.to_string())
 }
 
-async fn control(client: PortalClient, world: String, connect: bool) -> Input {
+async fn control(client: PortalClient, world: NamedWorld, connect: bool) -> Input {
     let result = if connect {
-        client.connect(&world).await
+        client.connect(world.name()).await
     } else {
-        client.disconnect(&world).await
+        client.disconnect(world.name()).await
     };
     let result = result.map_err(|error| control_error(&error));
-    Input::Control { world, result }
+    Input::Control {
+        world: world.id(),
+        result,
+    }
 }
 
 /// The [`Input::Control`] of a request for the list of the players of `world`.
-async fn refresh_player_names(client: PortalClient, world: String) -> Input {
-    let result = client.refresh_player_names(&world).await;
+async fn refresh_player_names(client: PortalClient, world: NamedWorld) -> Input {
+    let result = client.refresh_player_names(world.name()).await;
     let result = result.map_err(|error| control_error(&error));
-    Input::Control { world, result }
+    Input::Control {
+        world: world.id(),
+        result,
+    }
 }
 
 /// The list of the worlds of `client`.
@@ -423,16 +429,17 @@ async fn picture_of(client: PortalClient, event: u64, url: String) -> Input {
     Input::Picture(PictureAnswer { url, result })
 }
 
-/// The request of `SearchLines` for the lines of `world` that match `query`.
+/// The request of `SearchLines` for the lines of `world` that match `query`. It names the world
+/// by its name, and each world by no name.
 fn search_request(
-    world: Option<String>,
+    world: Option<NamedWorld>,
     query: String,
     kinds: SearchKinds,
     from: SearchFrom,
     limit: u32,
 ) -> SearchLinesRequest {
     SearchLinesRequest {
-        world: world.unwrap_or_default(),
+        world: world.map_or_else(String::new, |world| world.name().to_owned()),
         query,
         // No kind means both kinds. A call for the IC lines names no kind.
         kinds: match kinds {
@@ -452,13 +459,13 @@ fn search_request(
 }
 
 /// The request of a step of the fill of a history.
-fn fill_request(world: String, kind: FillKind, before: u64, limit: u32) -> SearchLinesRequest {
+fn fill_request(world: &NamedWorld, kind: FillKind, before: u64, limit: u32) -> SearchLinesRequest {
     let kind = match kind {
         FillKind::Typed => LineKind::LINE_KIND_TYPED,
         FillKind::Sent => LineKind::LINE_KIND_SENT,
     };
     SearchLinesRequest {
-        world,
+        world: world.name().to_owned(),
         kinds: vec![kind.into()],
         start: Some(Start::Before(before)),
         limit,
@@ -471,7 +478,10 @@ fn fill_request(world: String, kind: FillKind, before: u64, limit: u32) -> Searc
 fn control_error(error: &ClientError) -> ControlError {
     let reason = error.reason();
     match error {
-        ClientError::Refused { .. } => ControlError::Refused(reason),
+        ClientError::Refused { refusal, .. } => ControlError::Refused {
+            refusal: *refusal,
+            reason,
+        },
         ClientError::Failed { .. } | ClientError::NoAnswer { .. } | ClientError::NotAccepted(_) => {
             ControlError::Failed(reason)
         }
@@ -483,7 +493,7 @@ mod tests {
     use std::time::Duration;
 
     use futures::future::BoxFuture;
-    use mu_client::{ApiStream, ApiTransport, CALL_LIMIT, Code, OpenError, Refusal};
+    use mu_client::{ApiStream, ApiTransport, CALL_LIMIT, Code, OpenError, Refusal, WorldId};
 
     use super::*;
 
@@ -494,7 +504,11 @@ mod tests {
                 refusal,
                 message: "m".to_owned(),
             };
-            assert_eq!(control_error(&error), ControlError::Refused("m".to_owned()));
+            let reason = "m".to_owned();
+            assert_eq!(
+                control_error(&error),
+                ControlError::Refused { refusal, reason }
+            );
         }
         for &code in Code::ALL {
             let error = ClientError::Failed {
@@ -595,8 +609,9 @@ mod tests {
             replies,
         };
         let start = tokio::time::Instant::now();
+        let aria = WorldId::parse("01JG3ZK0A1B2C3D4E5F6G7H8J9").expect("an id");
         calls.perform(Effect::PacedWait {
-            world: "alpha/aria".to_owned(),
+            world: aria,
             run: 7,
             after: Duration::from_millis(1000),
         });
@@ -606,8 +621,8 @@ mod tests {
         };
         // The paused clock moves only to the next timer, so the wait took its whole time.
         assert_eq!(
-            (world.as_str(), run, start.elapsed()),
-            ("alpha/aria", 7, Duration::from_millis(1000))
+            (world, run, start.elapsed()),
+            (aria, 7, Duration::from_millis(1000))
         );
     }
 

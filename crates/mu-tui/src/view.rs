@@ -23,7 +23,7 @@ use crate::pane::{OutputPane, draw_text, style_of};
 use crate::search_view::SearchView;
 use crate::width::Profile;
 use crate::window::{Status, part_of};
-use mu_model::LoadInfo;
+use mu_model::{LoadInfo, Snapshot};
 use tui_big_text::{BigText, PixelSize};
 use unicode_width::UnicodeWidthStr;
 
@@ -315,6 +315,7 @@ fn draw_modal(model: &mut Model, frame: &mut Frame) {
         let profile = &model.caps.profile;
         let list_styles = (lines, border, title, selected);
         let line_styles = (&styles, source_bar, marked);
+        let view = (view, world_name(&model.seen, view));
         draw_search(frame, view, area, profile, line_styles, list_styles);
         return;
     }
@@ -527,12 +528,20 @@ fn draw_history(
     frame.set_cursor_position((row.x.saturating_add(2).saturating_add(used), row.y));
 }
 
-/// The search view in `area`: a rounded frame, whose top row holds the title and
-/// [`SearchView::header`] and whose bottom row holds [`SearchView::footer`]. The last row inside
-/// the frame is the search row, with the cursor. The lines take the rows above it. No backdrop.
+/// The name that `seen` holds now for the world of `view`, which holds only the id. A world that
+/// does not show has no name.
+fn world_name<'a>(seen: &'a Snapshot, view: &SearchView) -> &'a str {
+    let world = seen.world_of(view.world());
+    world.map_or("", |world| world.name.as_str())
+}
+
+/// The search view of the world with the name `world` in `area`: a rounded frame, whose top row
+/// holds the title and [`SearchView::header`] and whose bottom row holds [`SearchView::footer`].
+/// The last row inside the frame is the search row, with the cursor. The lines take the rows above
+/// it. No backdrop.
 fn draw_search(
     frame: &mut Frame,
-    view: &SearchView,
+    (view, world): (&SearchView, &str),
     area: Rect,
     profile: &Profile,
     (styles, source_bar, marked): (&crate::entry_view::Styles, Style, Style),
@@ -543,7 +552,7 @@ fn draw_search(
     }
     let top = Line::from(vec![
         Span::styled(view.title(), title),
-        Span::styled(view.header(), border),
+        Span::styled(view.header(world), border),
     ]);
     let mut block = Boxed::bordered()
         .border_type(BorderType::Rounded)
@@ -1212,8 +1221,7 @@ fn draw_editor(model: &mut Model, pane: &Placed, frame: &mut Frame) {
     let has_input = model.input_block() == name;
     let ghost = if has_input { ghost_text(model) } else { None };
     let style = model.part(Part::CompletionGhost);
-    let world = model.focused().map(str::to_owned);
-    let state = model.editor_of(world.as_deref(), &name);
+    let state = model.editor_of(model.seen.focus, &name);
     frame.render_stateful_widget(Editor, rect(pane.area), state);
     if let Some((back, text)) = ghost {
         state.draw_ghost(frame.buffer_mut(), back, &text, style);

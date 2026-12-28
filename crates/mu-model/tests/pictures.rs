@@ -16,7 +16,7 @@ use mu_model::{
 use mu_proto::{Event, EventKind, Source};
 use tokio::sync::mpsc;
 
-use support::{ARIA, BRYN, Rig, parts, pictures_of};
+use support::{ARIA, BRYN, Rig, id, named, parts, pictures_of};
 
 const A: &str = "https://example.com/a.png";
 const B: &str = "https://example.com/b.png";
@@ -164,6 +164,7 @@ fn an_image_line_marks_nothing() {
     rig.feed(ClientEvent::Event(Event {
         seq: 1,
         world: BRYN.to_owned(),
+        world_id: id(BRYN).to_string(),
         kind: EventKind::EVENT_KIND_INPUT.into(),
         source: Source::SOURCE_SYSTEM.into(),
         text: "idle".to_owned(),
@@ -261,7 +262,7 @@ impl Listener for Heard {
 #[tokio::test(start_paused = true)]
 async fn a_lost_server_can_be_asked_again() {
     let (core, port) = core(Setup {
-        worlds: Some(vec![ARIA.to_owned()]),
+        worlds: Some(vec![named(ARIA)]),
         ..Setup::new(Kind::Tui, "laptop".to_owned())
     });
     let (sender, mut changes) = mpsc::unbounded_channel();

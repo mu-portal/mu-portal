@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 
 use futures::{FutureExt as _, Stream, StreamExt as _};
 use jiff::tz::TimeZone;
-use mu_client::{ClientEvent, PortalClient, PresenceState};
+use mu_client::{ClientEvent, NamedWorld, PortalClient, PresenceState, WorldId};
 use mu_config::Kind;
 use mu_proto::{GetClientConfigResponse, WatchPresenceResponse};
 use tokio::sync::watch;
@@ -34,7 +34,7 @@ pub struct Setup {
     pub configuration: Option<GetClientConfigResponse>,
     /// The worlds that the program knows already. With none, the core asks the server for the
     /// list of the worlds, and there is no current world until the list comes.
-    pub worlds: Option<Vec<String>>,
+    pub worlds: Option<Vec<NamedWorld>>,
 }
 
 impl Setup {
@@ -125,7 +125,7 @@ impl Port {
 
     /// The place of the open walk of `world` in its history, for a test.
     #[must_use]
-    pub fn walk_place(&self, world: &str) -> Option<usize> {
+    pub fn walk_place(&self, world: WorldId) -> Option<usize> {
         self.shared.state().walk_place(world)
     }
 }

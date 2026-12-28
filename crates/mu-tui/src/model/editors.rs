@@ -5,6 +5,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use mu_config::layout::{BlockKind, BlockName};
+use mu_model::WorldId;
 
 use super::{Owner, PaneKey};
 use crate::completion::Completion;
@@ -86,7 +87,7 @@ impl Editors {
     }
 
     /// Moves each text of no world into the editor with the same name of `world`.
-    pub(crate) fn give_to(&mut self, world: &str, caps: &Arc<Caps>) {
+    pub(crate) fn give_to(&mut self, world: WorldId, caps: &Arc<Caps>) {
         let mut loose = Vec::new();
         for (key, state) in &mut self.states {
             if key.owner == Owner::Client {
@@ -132,6 +133,25 @@ impl Editors {
         }
     }
 
+    /// Gives the world `to` each editor of the world `from` with its held send, after a move of
+    /// that world to another id. An editor that `to` held before goes.
+    pub(crate) fn move_world(&mut self, from: WorldId, to: WorldId) {
+        let owner = Owner::World(from);
+        let moved = |key: PaneKey| PaneKey::new(Owner::World(to), key.block);
+        let states: Vec<_> = self
+            .states
+            .extract_if(|key, _| key.owner == owner)
+            .collect();
+        for (key, state) in states {
+            self.states.insert(moved(key), state);
+        }
+        let of_from = |key: &Option<PaneKey>| key.as_ref().is_some_and(|key| key.owner == owner);
+        let holds: Vec<_> = self.holds.extract_if(of_from).collect();
+        for key in holds.into_iter().flatten() {
+            self.holds.insert(Some(moved(key)));
+        }
+    }
+
     /// The completion of the editor with the input focus.
     pub(crate) const fn completion(&self) -> &Completion {
         &self.completion
@@ -168,5 +188,17 @@ mod tests {
         editors.swap(&input, &say, true);
         assert!(!editors.take_hold(input));
         assert!(editors.take_hold(say));
+    }
+
+    #[test]
+    fn a_held_send_follows_its_world_to_another_id() {
+        let mut editors = Editors::new(&Arc::default());
+        let [from, to] = ["01ARZ3NDEKTSV4RRFFQ69G5FAV", "01BX5ZZKBKACTAV9WEVGEMMVRZ"]
+            .map(|text| WorldId::parse(text).expect("an id"));
+        let key = |world| PaneKey::new(Owner::World(world), BlockName::of(BlockKind::Editor));
+        editors.hold(Some(key(from)));
+        editors.move_world(from, to);
+        assert!(!editors.take_hold(key(from)));
+        assert!(editors.take_hold(key(to)));
     }
 }

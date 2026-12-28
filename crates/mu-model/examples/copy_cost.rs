@@ -10,7 +10,7 @@ use std::path::Path;
 use std::time::{Duration, Instant};
 use std::{error, fs};
 
-use mu_client::ClientEvent;
+use mu_client::{ClientEvent, NamedWorld, WorldId};
 use mu_config::Kind;
 use mu_model::{CAPACITY, Core, Input, PaneId, PaneKey, Port, Setup, core};
 use mu_proto::{Event, EventKind, Source};
@@ -42,13 +42,15 @@ fn game_lines() -> io::Result<Vec<String>> {
     Ok(lines)
 }
 
-fn world(number: usize) -> String {
-    format!("game{number}/player")
+fn world(number: usize) -> NamedWorld {
+    let id = WorldId::parse(&format!("01JG3ZK0A1B2C3D4E5F6G7H8{number:02X}"));
+    NamedWorld::new(id.expect("an id"), format!("game{number}/player"))
 }
 
-fn feed(port: &Port, world: &str, text: &str) {
+fn feed(port: &Port, world: &NamedWorld, text: &str) {
     port.feed(Input::Event(ClientEvent::Event(Event {
-        world: world.to_owned(),
+        world: world.name().to_owned(),
+        world_id: world.id().to_string(),
         kind: EventKind::EVENT_KIND_LINE.into(),
         source: Source::SOURCE_GAME.into(),
         text: text.to_owned(),
@@ -88,7 +90,7 @@ fn filled(lines: &[String]) -> (Core, Port, PaneId) {
         feed(&port, &world(0), text);
     }
     drain(&port);
-    let pane = core.snapshot().pane(&PaneKey::main(Some(&world(0))));
+    let pane = core.snapshot().pane(&PaneKey::main(Some(world(0).id())));
     (core, port, pane.expect("the pane of the first world"))
 }
 

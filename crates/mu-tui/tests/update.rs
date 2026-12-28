@@ -35,7 +35,7 @@ fn timeless() -> Client {
 
 use support::{
     Client, ControlError, Effect, LayoutError, Msg, Recorder, Timer, block, block_rows, game_line,
-    numbered, press, reset_to, run_command, start, type_text, update, update_at, world_of,
+    id, numbered, press, reset_to, run_command, start, type_text, update, update_at, world_of,
 };
 
 mod support;
@@ -5448,8 +5448,8 @@ fn move_the_core(model: &Client) {
     model.core.run(seen, mu_model::Command::FocusNext);
     drop_change(model);
     assert_eq!(
-        (model.focused(), model.core.snapshot().focus.as_deref()),
-        (Some("alpha/aria"), Some("beta/bryn"))
+        (model.focused(), model.core.snapshot().focus),
+        (Some("alpha/aria"), Some(id("beta/bryn")))
     );
 }
 
@@ -5466,7 +5466,7 @@ fn esc_keeps_an_alert_that_the_screen_did_not_show() {
     run_command(&mut model, "/nosuch");
     assert!(model.shows_an_alert());
     model.port.feed(mu_model::Input::Control {
-        world: "alpha/aria".to_owned(),
+        world: id("alpha/aria"),
         result: Err(support::ControlError::Failed("boom".to_owned())),
     });
     while model.port.take().change.is_some() {}
@@ -6079,7 +6079,7 @@ impl Watched {
 
     /// The position of `stream` of `alpha/aria`.
     fn position(&self, stream: &str) -> Option<u64> {
-        let key = ("alpha/aria".to_owned(), stream.to_owned());
+        let key = (id("alpha/aria"), stream.to_owned());
         self.model.port.presence().positions.get(&key).copied()
     }
 }

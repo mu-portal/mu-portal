@@ -1,7 +1,7 @@
 //! The tests of the rules that the sub-models hold, with random orders of messages.
 
 use mu_config::Kind;
-use mu_model::Setup;
+use mu_model::{NamedWorld, Setup, WorldId};
 use proptest::prelude::*;
 use termina::Event as TermEvent;
 use termina::event::{KeyCode, KeyEvent, Modifiers, MouseEvent, MouseEventKind};
@@ -80,8 +80,9 @@ proptest! {
         modal in prop::option::of(prop::sample::select(vec!["help-toggle", "commands-toggle", "completion-menu"])),
         inputs in prop::collection::vec(input(), 1..16),
     ) {
+        let world = WorldId::parse("01ARZ3NDEKTSV4RRFFQ69G5FAV").expect("an id");
         let (core, _port) = mu_model::core(Setup {
-            worlds: Some(vec!["game0/ann".to_owned()]),
+            worlds: Some(vec![NamedWorld::new(world, "game0/ann")]),
             ..Setup::new(Kind::Tui, String::new())
         });
         let mut model = Model::new(core);

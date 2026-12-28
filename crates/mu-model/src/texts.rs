@@ -4,6 +4,7 @@
 use std::collections::BTreeMap;
 use std::time::Duration;
 
+use mu_client::{NO_WORLD_ID, NamedWorld, WorldId};
 use mu_config::layout::BlockName;
 
 use crate::edge::{
@@ -24,6 +25,18 @@ pub(crate) fn no_world(what: &str) -> String {
 /// The text of a notice for a name that no world that shows has.
 pub(crate) fn unknown_world(world: &str) -> String {
     format!("no world is named {world}")
+}
+
+/// The warning of a list of the worlds with an entry whose id is no id of a world. The core does
+/// not list such an entry.
+pub(crate) fn no_world_id() -> String {
+    format!("the server gave no id for a world, {NO_WORLD_ID}")
+}
+
+/// The warning after the server refused a call for the world with the name `world` because it
+/// does not know that world. It holds no text of the server.
+pub(crate) fn not_listed(world: &str) -> String {
+    format!("{world}: the server no longer lists this world")
 }
 
 /// The warning of a command of a tab when the tab on the screen changed.
@@ -88,16 +101,17 @@ impl State {
     /// The text of a notice if there is no `world`, or if it does not show.
     pub(crate) fn send_text(
         &mut self,
-        world: Option<&str>,
+        world: Option<WorldId>,
         text: &str,
         mode: SendMode,
     ) -> Result<(), String> {
         let nowhere = "the line goes nowhere";
-        let name = world.ok_or_else(|| no_world(nowhere))?.to_owned();
-        let index = self.session.find_shown(&name);
-        let index = index.ok_or_else(|| format!("{}, so {nowhere}", unknown_world(&name)))?;
+        let id = world.ok_or_else(|| no_world(nowhere))?;
+        let index = self.session.find_shown(id);
+        let index = index.ok_or_else(|| format!("{}, so {nowhere}", self.not_shown(id)))?;
+        let named = self.session.at(index).named().clone();
         if let Some(typed) = self.session.at_mut(index).record(text) {
-            self.record_typed(&name, typed);
+            self.record_typed(&named, typed);
         }
         let text = match text.strip_prefix('/') {
             Some(rest) if rest.starts_with('/') && !text.contains('\n') => rest,
@@ -107,19 +121,36 @@ impl State {
             SendMode::Whole => vec![text.to_owned()],
             SendMode::EachLine => text.split('\n').map(str::to_owned).collect(),
         };
-        if self.paced.runs(&name) {
-            self.paced.keep(&name, texts);
-        } else if let Some(send) = self.session.send(&name, texts) {
+        if self.paced.runs(id) {
+            self.paced.keep(id, texts);
+        } else if let Some(send) = self.session.send(&named, texts) {
             self.outbox.effect(Effect::Send(send));
         }
         Ok(())
+    }
+
+    /// The text of a notice for the world `id`, which does not show: it names the world by the
+    /// name that the core holds for it. Only an id that the core never held has no name. The text
+    /// then names no world, because a person reads no id.
+    pub(crate) fn not_shown(&self, id: WorldId) -> String {
+        match self.session.name_of(id) {
+            Some(name) => unknown_world(name),
+            None => "the list of the worlds does not hold this world".to_owned(),
+        }
+    }
+
+    /// The id and the name of the world `id` for a call to the server, or none for a world that
+    /// the core does not hold.
+    pub(crate) fn named(&self, id: WorldId) -> Option<NamedWorld> {
+        let index = self.session.find(id)?;
+        Some(self.session.at(index).named().clone())
     }
 
     /// Starts a paced send of `texts` to `world`, with a wait of `wait_ms` milliseconds between
     /// the answer to a text and the next text. Each text goes as it is, so none runs as a command,
     /// and none goes into the history. False if the paced send does not start: a warning then says
     /// why, and no text goes.
-    pub(crate) fn send_paced(&mut self, world: &str, texts: Vec<String>, wait_ms: u32) -> bool {
+    pub(crate) fn send_paced(&mut self, world: WorldId, texts: Vec<String>, wait_ms: u32) -> bool {
         if let Some(reason) = self.paced_refusal(world, texts.len(), wait_ms) {
             self.hint(Level::Warning, &reason);
             return false;
@@ -138,13 +169,13 @@ impl State {
     /// the wait of the world. False if the quote does not start: a warning then says why, and no text goes.
     pub(crate) fn quote(
         &mut self,
-        world: &str,
+        world: WorldId,
         lines: &[FoundLine],
         prefix: &str,
         ends: &QuoteEnds,
     ) -> bool {
         let Some(index) = self.session.find_shown(world) else {
-            self.hint(Level::Warning, &unknown_world(world));
+            self.hint(Level::Warning, &self.not_shown(world));
             return false;
         };
         let of_world = self.session.at(index);
@@ -159,7 +190,8 @@ impl State {
         ) {
             Ok(quote) => self.send_paced(world, quote.texts, wait_ms),
             Err(refusal) => {
-                self.hint(Level::Warning, &refusal.text(world));
+                let text = refusal.text(of_world.name());
+                self.hint(Level::Warning, &text);
                 false
             }
         }
@@ -169,7 +201,7 @@ impl State {
     /// quote values of a world with none.
     pub(crate) fn quote_plan(
         &self,
-        world: &str,
+        world: WorldId,
         lines: &[FoundLine],
         prefix: &str,
         ends: &QuoteEnds,
@@ -195,7 +227,7 @@ impl State {
 
     /// Why a paced send of `count` texts to `world` with a wait of `wait_ms` does not start, or
     /// none if it starts.
-    fn paced_refusal(&self, world: &str, count: usize, wait_ms: u32) -> Option<String> {
+    fn paced_refusal(&self, world: WorldId, count: usize, wait_ms: u32) -> Option<String> {
         if !(1..=TEXTS_MAX).contains(&count) {
             return Some(format!(
                 "a send takes 1 to {TEXTS_MAX} texts, and this one has {count}"
@@ -207,23 +239,25 @@ impl State {
             ));
         }
         let Some(index) = self.session.find_shown(world) else {
-            return Some(unknown_world(world));
+            return Some(self.not_shown(world));
         };
+        let name = self.session.at(index).name();
         if self.session.at(index).state() != WorldStatus::Connected {
-            return Some(format!("{world} is not connected"));
+            return Some(format!("{name} is not connected"));
         }
         // A text of a paced send never waits behind another text of its world.
         if self.paced.runs(world) || self.session.sends().released(world).is_some() {
-            return Some(format!("a send to {world} still runs"));
+            return Some(format!("a send to {name} still runs"));
         }
         None
     }
 
     /// Gives `text` of the paced send of `world` to the server. No text of the world is with the
     /// server then. If one is, the paced send ends, so that its text does not wait behind it.
-    pub(crate) fn send_paced_text(&mut self, world: &str, text: String) {
+    pub(crate) fn send_paced_text(&mut self, world: WorldId, text: String) {
         if self.session.sends().released(world).is_none()
-            && let Some(send) = self.session.send(world, [text])
+            && let Some(named) = self.named(world)
+            && let Some(send) = self.session.send(&named, [text])
         {
             self.paced.sent(world, send.id());
             self.outbox.effect(Effect::Send(send));
@@ -236,23 +270,28 @@ impl State {
     /// and then its kept typed texts go to the server.
     pub(crate) fn end_paced(&mut self, ended: Ended, notice: Option<(Level, Option<&str>)>) {
         if let Some((level, reason)) = notice {
-            let owner = Owner::World(ended.world().to_owned());
+            let owner = Owner::World(ended.world());
             self.show_notice(&owner, level, &ended.text(reason));
         }
         let (world, kept) = ended.into_kept();
-        if let Some(send) = self.session.send(&world, kept) {
+        if let Some(named) = self.named(world)
+            && let Some(send) = self.session.send(&named, kept)
+        {
             self.outbox.effect(Effect::Send(send));
         }
     }
 
     /// Stops the paced send of `world`, the world that the client showed as the current world.
-    pub(crate) fn stop_paced(&mut self, world: Option<&str>) {
+    pub(crate) fn stop_paced(&mut self, world: Option<WorldId>) {
         let Some(world) = world else {
             self.hint(Level::Warning, &no_world("no send stops"));
             return;
         };
         match self.paced.stop(world) {
-            Stop::None => self.hint(Level::Warning, &format!("no send runs for {world}")),
+            Stop::None => {
+                let name = self.session.name_of(world).unwrap_or_default();
+                self.hint(Level::Warning, &format!("no send runs for {name}"));
+            }
             // The notice comes with the answer, so it counts the text that is with the server.
             Stop::AtAnswer => {}
             Stop::Now(ended) => self.end_paced(ended, Some((Level::Info, None))),
@@ -276,18 +315,18 @@ impl State {
     /// During a walk, the held text is the draft of the walk. A notice names the reason, and the
     /// count of the entries that the history kept.
     pub(crate) fn take_returned(&mut self, held: Vec<Held>) -> Vec<Returned> {
-        let mut editors: BTreeMap<String, String> = held
+        let mut editors: BTreeMap<WorldId, String> = held
             .into_iter()
-            .map(|held| (held.world, held.text))
+            .map(|held| (self.session.moved(held.world), held.text))
             .collect();
         let batches = self
             .session
-            .take_returned(|world| editors.contains_key(world));
+            .take_returned(|world| editors.contains_key(&world));
         let mut changed = Vec::new();
         for batch in batches {
             for world in batch.worlds() {
-                if !changed.iter().any(|each| each == world) {
-                    changed.push(world.to_owned());
+                if !changed.contains(&world) {
+                    changed.push(world);
                 }
             }
             match batch {
@@ -296,7 +335,7 @@ impl State {
                     texts,
                     reason,
                 } => {
-                    let kept = self.put_back(&world, &texts, &mut editors);
+                    let kept = self.put_back(world, &texts, &mut editors);
                     // The notice is about a line of `world`, so it goes to the notices of it.
                     self.keep_notice(
                         Owner::World(world),
@@ -308,11 +347,14 @@ impl State {
                     let total = texts.iter().map(|(_, texts)| texts.len()).sum();
                     let counts: Vec<String> = texts
                         .iter()
-                        .map(|(world, texts)| format!("{} of {world}", line_count(texts.len())))
+                        .map(|(world, texts)| {
+                            let name = self.session.name_of(*world).unwrap_or_default();
+                            format!("{} of {name}", line_count(texts.len()))
+                        })
                         .collect();
                     let kept = texts
                         .iter()
-                        .map(|(world, texts)| self.put_back(world, texts, &mut editors))
+                        .map(|(world, texts)| self.put_back(*world, texts, &mut editors))
                         .sum();
                     self.hint(
                         Level::Error,
@@ -340,23 +382,21 @@ impl State {
     /// kept.
     fn put_back(
         &mut self,
-        world: &str,
+        world: WorldId,
         texts: &[String],
-        editors: &mut BTreeMap<String, String>,
+        editors: &mut BTreeMap<WorldId, String>,
     ) -> usize {
         let (Some(index), [first, rest @ ..]) = (self.session.find(world), texts) else {
             return 0;
         };
-        let typed = editors
-            .insert(world.to_owned(), first.clone())
-            .unwrap_or_default();
+        let typed = editors.insert(world, first.clone()).unwrap_or_default();
         let world = self.session.at_mut(index);
         let held = world.history_mut().end_walk().unwrap_or(typed);
         world.take_back(&held, rest)
     }
 
     /// The input history of `world`, the oldest entry first.
-    pub(crate) fn history(&self, world: &str) -> Vec<String> {
+    pub(crate) fn history(&self, world: WorldId) -> Vec<String> {
         self.session.find(world).map_or_else(Vec::new, |index| {
             let history = self.session.at(index).history();
             history.iter().map(str::to_owned).collect()
@@ -364,25 +404,25 @@ impl State {
     }
 
     /// The entry before the one of the walk of `world`. The first step keeps `draft`.
-    pub(crate) fn older(&mut self, world: &str, draft: String) -> Option<String> {
+    pub(crate) fn older(&mut self, world: WorldId, draft: String) -> Option<String> {
         let history = self.history_mut(world)?;
         history.older(|| draft).map(str::to_owned)
     }
 
     /// The entry after the one of the walk of `world`, or its draft after the newest entry.
-    pub(crate) fn newer(&mut self, world: &str) -> Option<String> {
+    pub(crate) fn newer(&mut self, world: WorldId) -> Option<String> {
         self.history_mut(world)?.newer()
     }
 
     /// The entry at `place` of the history of `world`, where the walk then is. An open walk keeps
     /// its draft, and a new one keeps `draft`.
-    pub(crate) fn walk_to(&mut self, world: &str, place: u32, draft: String) -> Option<String> {
+    pub(crate) fn walk_to(&mut self, world: WorldId, place: u32, draft: String) -> Option<String> {
         let place = usize::try_from(place).ok()?;
         let history = self.history_mut(world)?;
         history.walk_to(place, || draft).map(str::to_owned)
     }
 
-    fn history_mut(&mut self, world: &str) -> Option<&mut History> {
+    fn history_mut(&mut self, world: WorldId) -> Option<&mut History> {
         let index = self.session.find(world)?;
         Some(self.session.at_mut(index).history_mut())
     }

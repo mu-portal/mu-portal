@@ -1,8 +1,11 @@
 //! What the state does with each input: an event of the server, the answer of a call, or the end of
 //! a wait.
 
+use std::collections::HashSet;
+
 use mu_client::{
-    Answered, ClientError, ClientEvent, LayoutVersion, LostCause, NotAccepted, SendAnswer, SendId,
+    Answered, ClientError, ClientEvent, LayoutVersion, LostCause, NotAccepted, Refusal, SendAnswer,
+    SendId, WorldId,
 };
 use mu_config::Echo;
 use mu_config::ansi::has_visible_text;
@@ -22,9 +25,11 @@ use crate::state::State;
 use crate::state::layout_writes::{Save, Start, Write};
 use crate::state::paced::Step;
 use crate::state::renames::Move;
-use crate::state::session::{Inserted, Returns};
+use crate::state::session::Returns;
+use crate::state::session::World;
 use crate::state::sight::{Counted, Kind};
 use crate::text::echo_rows;
+use crate::texts::{no_world_id, not_listed};
 
 /// Why the texts that waited came back after a Reset.
 const STARTED_AGAIN: &str = "the server started again";
@@ -49,7 +54,7 @@ impl State {
             Input::Control {
                 world,
                 result: Err(error),
-            } => self.on_control_error(&world, error),
+            } => self.on_control_error(world, error),
             Input::Config(reply) => self.on_config(reply),
             Input::Presence(presence) => self.on_presence(*presence),
             Input::Picture(answer) => self.pictures.answered(answer),
@@ -58,15 +63,16 @@ impl State {
                 world,
                 resets,
                 result,
-            } => self.on_typed(&world, resets, result),
+            } => self.on_typed(world, resets, result),
             Input::RetryConfig => {
                 let stale = self.follow.wait_ended();
                 self.fetch_if(stale);
             }
             Input::PacedWait { world, run } => {
                 // The wait of a paced send that ended gives no text.
-                if let Some(text) = self.paced.wait_ended(&world, run) {
-                    self.send_paced_text(&world, text);
+                let world = self.session.moved(world);
+                if let Some(text) = self.paced.wait_ended(world, run) {
+                    self.send_paced_text(world, text);
                 }
             }
             Input::LayoutSaved(result) => self.on_layout_saved(result),
@@ -159,8 +165,12 @@ impl State {
         self.sight.learn(
             presence.journal_id.into(),
             presence.whole,
+            // A position with no id of a world is of no world that the core can hold.
             positions
-                .map(|each| ((each.world, each.stream), each.seq))
+                .filter_map(|each| {
+                    let world = WorldId::parse(&each.world_id)?;
+                    Some(((world, each.stream), each.seq))
+                })
                 .collect(),
         );
         // A line that another client showed can be the one that held a position of this client back.
@@ -200,19 +210,42 @@ impl State {
         }
     }
 
+    /// The index of the world of an event with the id `id` and the name `name`. A held id is its
+    /// world, whatever the name is. An id that the core does not hold moves the open world of
+    /// that name to the id. With `makes` on, each other id gives a world that is not listed, and
+    /// the core asks for the list.
+    fn event_world(&mut self, id: WorldId, name: &str, makes: bool) -> Option<usize> {
+        if let Some(index) = self.session.find(id) {
+            self.session.close(index);
+            return Some(index);
+        }
+        if let Some(index) = self.session.find_open(name) {
+            return Some(self.move_world(index, id));
+        }
+        if !makes {
+            return None;
+        }
+        let index = self.world(id, name).index();
+        self.list_worlds();
+        Some(index)
+    }
+
     /// One event of a world: its state, its times and its names, and its line in the panes that
-    /// show it.
+    /// show it. The world is the one of the id of the event, whatever name the event holds. An
+    /// event with no id of a world is dropped.
     fn on_event(&mut self, event: &Event) {
-        if event.kind.as_known() == Some(EventKind::EVENT_KIND_TYPED) {
-            self.on_typed_event(event);
+        let Some(id) = WorldId::parse(&event.world_id) else {
+            return;
+        };
+        let typed = event.kind.as_known() == Some(EventKind::EVENT_KIND_TYPED);
+        let Some(index) = self.event_world(id, &event.world, !typed) else {
+            return;
+        };
+        if typed {
+            self.on_typed_event(id, event);
             return;
         }
-        let stamp = self.links.stamp(event);
-        let inserted = self.world(&event.world);
-        let index = inserted.index();
-        if matches!(inserted, Inserted::New(_)) {
-            self.list_worlds();
-        }
+        let stamp = self.links.stamp(id, event);
         // A disconnect of a connected world gives the mark, whatever the outputs show. The state
         // is the one before `note` takes the event.
         let lost = event.kind.as_known() == Some(EventKind::EVENT_KIND_DISCONNECTED)
@@ -230,12 +263,10 @@ impl State {
             let goes = self.session.ask_again();
             self.list_if(goes);
             // The game that wrote the prompt is gone, or a new session starts.
-            let owner = Owner::World(event.world.clone());
-            for pane in self.panes.drop_unfinished(&owner) {
+            for pane in self.panes.drop_unfinished(&Owner::World(id)) {
                 self.outbox.mark(StatePart::Pane(pane));
             }
         }
-        let name = self.session.at(index).name().to_owned();
         let streams = if is_echo(event) {
             Streams::sent()
         } else {
@@ -245,9 +276,9 @@ impl State {
         // The layout gets its id before the line finds its tabs, so a new id drops the old tabs
         // before the line arrives, and never after it.
         self.layout_id();
-        let (keys, missing) = self.route(Some(&name), streams.names());
+        let (keys, missing) = self.route(Some(id), streams.names());
         self.see(index, event, &streams, &keys, lost);
-        let owner = Owner::World(name.clone());
+        let owner = Owner::World(id);
         if event.kind.as_known() == Some(EventKind::EVENT_KIND_PROMPT) && is_game(event) {
             // A prompt is the unfinished line of each pane of its world that shows one of its
             // streams. A pane of an output with `worlds` is shared, so it shows no prompt. A
@@ -280,7 +311,7 @@ impl State {
             };
             for key in &keys {
                 let all = self.pane_at(key);
-                let tabs = self.tab_panes(key, &name, streams.names(), &event.page_names);
+                let tabs = self.tab_panes(key, id, streams.names(), &event.page_names);
                 for pane in std::iter::once(all).chain(tabs) {
                     for text in &rows {
                         self.push_at(pane, &owner, kind, text, stamp.as_ref());
@@ -298,7 +329,8 @@ impl State {
         for stream in missing.into_iter().filter(|stream| !stream.is_internal()) {
             // Not a kept notice, so a game that makes many stream names cannot grow the kept
             // notices.
-            if self.notices.first_no_output(stream.as_str(), &name) {
+            if self.notices.first_no_output(stream.as_str(), id) {
+                let name = self.session.name_of(id).unwrap_or_default().to_owned();
                 self.show_notice(
                     &owner,
                     Level::Warning,
@@ -329,12 +361,12 @@ impl State {
             _ => Kind::Line,
         };
         let news = lost || self.is_news(index, event, streams, keys);
-        let name = self.session.at(index).name().to_owned();
-        let before = self.has_mark(&name);
+        let id = self.session.at(index).id();
+        let before = self.has_mark(id);
         self.sight
-            .record(&name, Counted::new(kind, streams.names(), event.seq, news));
-        self.look(Some(&name));
-        if self.has_mark(&name) != before {
+            .record(id, Counted::new(kind, streams.names(), event.seq, news));
+        self.look(Some(id));
+        if self.has_mark(id) != before {
             self.outbox.mark(StatePart::Worlds);
         }
     }
@@ -358,7 +390,7 @@ impl State {
             .filter(|name| !name.is_internal() && !layout.is_quiet(name))
             .cloned()
             .collect();
-        let (loud_keys, _) = self.route(Some(world.name()), &loud);
+        let (loud_keys, _) = self.route(Some(world.id()), &loud);
         keys.iter().any(|key| {
             loud_keys.contains(key) && !(prompt && matches!(key.owner, Owner::Worlds(_)))
         })
@@ -408,12 +440,15 @@ impl State {
         let again = self.session.listed(failure);
         // A reply that can be older than a Reset starts no fill, because the next reply gives
         // the worlds of the new journal.
-        let names: Vec<String> = match &listed {
-            Ok(worlds) if !again => worlds.iter().map(|world| world.name.clone()).collect(),
+        let ids: Vec<WorldId> = match &listed {
+            Ok(worlds) if !again => {
+                let ids = worlds.iter().filter_map(|world| WorldId::parse(&world.id));
+                ids.collect()
+            }
             _ => Vec::new(),
         };
         match listed {
-            Ok(worlds) => self.learn(worlds),
+            Ok(worlds) => self.learn(worlds, !again),
             Err(reason) if self.session.first_list() && !again => self.notice(
                 Level::Error,
                 &format!("could not list the worlds: {reason}"),
@@ -426,43 +461,156 @@ impl State {
         } else if let Some(first) = self.session.end_first_list() {
             self.set_focus(first);
         }
-        self.fill_listed(&names);
+        self.fill_listed(&ids);
     }
 
-    /// Takes the line break and the name commands of each world of a list of the worlds. A listed
-    /// world that the state does not hold yet comes in, and a world that the list does not hold is
-    /// gone until a later list holds it.
-    fn learn(&mut self, worlds: Vec<ProtoWorld>) {
-        self.session.learn(&worlds);
-        let session = &self.session;
-        self.searches
-            .keep_worlds(|name| session.shown().any(|(_, world)| world.name() == name));
-        let gone: Vec<String> = session
-            .worlds()
-            .filter(|world| world.gone())
-            .map(|world| world.name().to_owned())
-            .collect();
-        for world in gone {
-            self.sight.forget(&world);
-            self.fill_unlisted(&world);
-        }
-        for listed in worlds {
-            let index = self.world(&listed.name).index();
+    /// Takes a list of the worlds, in this order:
+    ///
+    /// 1. An entry whose id is no id of a world is not listed, and the list gives one warning.
+    /// 2. An entry with a held id gives its world its name and its facts.
+    /// 3. An entry with a new id and the name of an open world moves that world to the id.
+    /// 4. Each other entry is a new world.
+    /// 5. A world whose id the list does not hold is gone until a later list holds it.
+    ///
+    /// The entries of step 2 go before the others, so a world that keeps its id is not open for
+    /// the id of another entry. With `closes` off, the list can be older than a Reset, so it ends
+    /// the open state of no world: the next list can still give a name another id.
+    fn learn(&mut self, worlds: Vec<ProtoWorld>, closes: bool) {
+        let count = worlds.len();
+        let with_id = |world: ProtoWorld| Some((WorldId::parse(&world.id)?, world));
+        let listed: Vec<(WorldId, ProtoWorld)> = worlds.into_iter().filter_map(with_id).collect();
+        let unlisted = listed.len() < count;
+        let (held, new): (Vec<_>, Vec<_>) = listed
+            .into_iter()
+            .partition(|(id, _)| self.session.find(*id).is_some());
+        let mut ids = HashSet::new();
+        for (id, listed) in held.into_iter().chain(new) {
+            ids.insert(id);
+            let index = match self.session.find(id) {
+                Some(index) => {
+                    if closes {
+                        self.session.close(index);
+                    }
+                    self.rename_world(index, &listed.name)
+                }
+                None => match self.session.find_open(&listed.name) {
+                    Some(index) => self.move_world(index, id),
+                    None => self.world(id, &listed.name).index(),
+                },
+            };
             self.session.at_mut(index).learn(listed);
         }
+        self.session.learn(&ids, closes);
+        let session = &self.session;
+        self.searches
+            .keep_worlds(|id| session.find_shown(id).is_some());
+        let gone: Vec<WorldId> = session
+            .worlds()
+            .filter(|world| world.gone())
+            .map(World::id)
+            .collect();
+        for world in gone {
+            self.sight.forget(world);
+            self.fill_unlisted(world);
+        }
         self.follow_shown();
+        if unlisted {
+            self.hint(Level::Warning, &no_world_id());
+        }
+    }
+
+    /// Gives the world at `index` the name `name` of a list, and gives its index after that.
+    /// Each state of the world stays, because its key is the id. The layout of the world is the
+    /// one of the new name from then on. An edit of the layout on the screen ends if the layout
+    /// of the current world is then another one.
+    fn rename_world(&mut self, index: usize, name: &str) -> usize {
+        let old = self.session.at(index).name();
+        if old == name {
+            return index;
+        }
+        let focused = self.session.focus() == Some(index);
+        let stays = self.layouts.choice(Some(old)) == self.layouts.choice(Some(name));
+        let ended = if focused && !stays {
+            self.drop_edit()
+        } else {
+            None
+        };
+        let index = self.session.rename(index, name);
+        let world = self.session.at(index);
+        self.searches.rename(world.id(), world.named());
+        self.outbox.mark(StatePart::Worlds);
+        if focused {
+            self.mark_layouts();
+        }
+        self.say_ended("the current world has another name", ended);
+        index
+    }
+
+    /// Moves the open world at `index` to the id `to`, which the server gave its name after a
+    /// Reset, and gives its index after that. Each state that the core holds for the world gets
+    /// the new id as its key, and the session keeps the move for the clients. The send of the
+    /// world that is with the server keeps the old id, and [`Session::moved`] gives the world of
+    /// its answer.
+    ///
+    /// [`Session::moved`]: crate::state::session::Session::moved
+    fn move_world(&mut self, index: usize, to: WorldId) -> usize {
+        let from = self.session.at(index).id();
+        let index = self.session.move_to(index, to);
+        self.session.close(index);
+        for pane in self.panes.move_world(from, to) {
+            self.outbox.mark(StatePart::Pane(pane));
+        }
+        self.tabs.move_world(from, to);
+        self.notices.move_world(from, to);
+        self.sight.move_world(from, to);
+        self.paced.move_world(from, to);
+        self.fills.move_world(from, to);
+        self.layouts
+            .move_owner(&Owner::World(from), &Owner::World(to));
+        self.searches.rename(from, self.session.at(index).named());
+        self.outbox.mark(StatePart::Worlds);
+        self.outbox.mark(StatePart::Focus);
+        self.outbox.mark(StatePart::Returned);
+        index
+    }
+
+    /// What follows a refusal of a call for `world` because the server does not know that world:
+    /// a new list of the worlds. Gives the text that stands in place of the message of the
+    /// server, with the name that the core holds for the world. The caller shows it where the
+    /// message of the server shows for another refusal.
+    pub(crate) fn unlisted(&mut self, world: WorldId) -> String {
+        // A list that is with the server can be older than the change of its worlds.
+        let goes = self.session.ask_again();
+        self.list_if(goes);
+        not_listed(self.session.name_of(world).unwrap_or_default())
+    }
+
+    /// Shows the warning of [`Self::unlisted`] for a call that shows no message of its own.
+    pub(crate) fn warn_unlisted(&mut self, world: WorldId) -> String {
+        let text = self.unlisted(world);
+        self.hint(Level::Warning, &text);
+        text
     }
 
     /// The notice of a call on `world` that did not happen: a warning for a refusal, and an error
     /// for a failed call. The error comes back after a Reset, as the other errors of a call to the
-    /// server do.
-    fn on_control_error(&mut self, world: &str, error: ControlError) {
+    /// server do. A refusal for a world that the server does not know is as [`Self::unlisted`]
+    /// says.
+    fn on_control_error(&mut self, world: WorldId, error: ControlError) {
+        let world = self.session.moved(world);
+        let name = self.session.name_of(world).unwrap_or_default();
         match error {
-            ControlError::Refused(reason) => {
-                self.hint(Level::Warning, &format!("{world}: {reason}"));
+            ControlError::Refused {
+                refusal: Refusal::NotFound,
+                ..
+            } => {
+                self.warn_unlisted(world);
+            }
+            ControlError::Refused { reason, .. } => {
+                self.hint(Level::Warning, &format!("{name}: {reason}"));
             }
             ControlError::Failed(reason) => {
-                self.notice(Level::Error, &format!("{world}: {reason}"));
+                self.notice(Level::Error, &format!("{name}: {reason}"));
             }
         }
     }
@@ -657,11 +805,11 @@ impl State {
     /// waits for the client, also if its paced send ended before the answer. A refusal of such a
     /// text ends its paced send, and the typed texts that the paced send kept go to the server.
     fn on_answer(&mut self, id: SendId, answer: &SendAnswer) {
-        let reason = match answer {
+        let refused = match answer {
             SendAnswer::Taken(_) => None,
-            SendAnswer::Refused(error) => Some(refusal_reason(error)),
+            SendAnswer::Refused(error) => Some(error),
         };
-        let step = self.paced.answered(id, reason.is_none());
+        let step = self.paced.answered(id, refused.is_none());
         let back = match self.session.answered(id, answer) {
             Answered::Release(next) => {
                 self.outbox.effect(Effect::Send(next));
@@ -670,22 +818,36 @@ impl State {
             Answered::Nothing => Vec::new(),
             Answered::GiveBack(back) => back,
         };
+        // The world of the refused send, which is the first one that comes back.
+        let world = back
+            .first()
+            .map(|send| self.session.moved(send.world().id()));
+        let reason = refused.map(|error| match (error, world) {
+            (
+                ClientError::Refused {
+                    refusal: Refusal::NotFound,
+                    ..
+                },
+                Some(world),
+            ) => self.unlisted(world),
+            _ => refusal_reason(error),
+        });
         let paced = step != Step::Typed;
-        let texts: Vec<(String, String)> = back
+        let texts: Vec<String> = back
             .into_iter()
             .filter(|send| !(paced && send.id() == id))
-            .map(|send| (send.world().to_owned(), send.into_text()))
+            .map(mu_client::Send::into_text)
             .collect();
-        if let (Some(reason), Some((world, _))) = (&reason, texts.first()) {
+        if let (Some(reason), Some(world), false) = (&reason, world, texts.is_empty()) {
             self.give_back(Returns::Refused {
-                world: world.clone(),
-                texts: texts.into_iter().map(|(_, text)| text).collect(),
+                world,
+                texts,
                 reason: reason.clone(),
             });
         }
         match step {
             Step::Typed | Step::Late => {}
-            Step::Next { world, text } => self.send_paced_text(&world, text),
+            Step::Next { world, text } => self.send_paced_text(world, text),
             Step::Wait { world, run, after } => {
                 self.outbox.effect(Effect::PacedWait { world, run, after });
             }
@@ -702,7 +864,7 @@ impl State {
     fn return_waiting(&mut self, why: &'static str) {
         let mut texts = self.session.take_waiting();
         for ended in self.paced.end_each() {
-            let owner = Owner::World(ended.world().to_owned());
+            let owner = Owner::World(ended.world());
             self.show_notice(&owner, Level::Warning, &ended.text(Some(why)));
             let (ended_world, kept) = ended.into_kept();
             if kept.is_empty() {
@@ -714,7 +876,7 @@ impl State {
             }
         }
         // The order of the worlds, as `Session::take_waiting` gives it.
-        texts.sort_by_key(|(world, _)| self.session.find(world));
+        texts.sort_by_key(|(world, _)| self.session.find(*world));
         if !texts.is_empty() {
             self.give_back(Returns::Waited { texts, why });
         }
@@ -812,6 +974,7 @@ mod tests {
         let line = Event {
             seq: 1,
             world: "alpha/aria".to_owned(),
+            world_id: "01JG3ZK0A1B2C3D4E5F6G7H8J9".to_owned(),
             kind: EventKind::EVENT_KIND_LINE.into(),
             source: Source::SOURCE_GAME.into(),
             text: "The rain stops.".to_owned(),

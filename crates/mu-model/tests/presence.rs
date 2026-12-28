@@ -9,7 +9,7 @@ use mu_proto::{
     WatchPresenceResponse,
 };
 use proptest::prelude::*;
-use support::{ARIA, BRYN, JOURNAL, Rig, block, game_line, grouped, plan, reply, typed_event};
+use support::{ARIA, BRYN, JOURNAL, Rig, block, game_line, grouped, id, plan, reply, typed_event};
 
 const MINUTE: i64 = 60_000;
 
@@ -23,13 +23,13 @@ fn line(rig: &Rig, seq: u64, world: &str, streams: &[&str]) {
 
 /// The position that the core reports for `stream` of `world`.
 fn position(rig: &Rig, world: &str, stream: &str) -> Option<u64> {
-    let key = (world.to_owned(), stream.to_owned());
+    let key = (id(world), stream.to_owned());
     rig.port.presence().positions.get(&key).copied()
 }
 
 /// The pane of the output `name` of `world`, if the core made it.
 fn find_pane(rig: &Rig, world: &str, name: &str) -> Option<PaneId> {
-    let key = PaneKey::new(Owner::of(Some(world)), block(name));
+    let key = PaneKey::new(Owner::of(Some(id(world))), block(name));
     rig.snapshot().pane(&key)
 }
 
@@ -220,6 +220,7 @@ fn a_position_stops_before_an_unseen_line() {
 fn read(rig: &Rig, world: &str, stream: &str, seq: u64) {
     let read = ReadPosition {
         world: world.to_owned(),
+        world_id: id(world).to_string(),
         stream: stream.to_owned(),
         seq,
         ..Default::default()
@@ -461,7 +462,7 @@ proptest! {
             for ((world, stream), read) in rig.port.presence().positions.iter() {
                 let passed = got.iter().find(|each| {
                     !each.seen
-                        && each.world == world
+                        && id(each.world) == *world
                         && each.seq <= *read
                         && each.streams.contains(&stream.as_str())
                 });

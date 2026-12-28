@@ -2,10 +2,10 @@
 //! this gives, and which world has the unseen mark. It does no I/O and knows no layout, so its
 //! caller says which pane shows a line.
 
-use std::collections::{BTreeSet, HashMap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
 use std::sync::Arc;
 
-use mu_client::{JournalId, PresenceState, ReadPositions};
+use mu_client::{JournalId, NamedWorld, PresenceState, ReadPositions, WorldId};
 use mu_config::SeenRules;
 use mu_config::stream::StreamName;
 
@@ -164,9 +164,9 @@ struct Person {
 
 impl Person {
     /// The highest position in one of `streams` of `world`, or 0 for none.
-    fn read(&self, world: &str, streams: &[StreamName]) -> u64 {
+    fn read(&self, world: WorldId, streams: &[StreamName]) -> u64 {
         let position = |stream: &StreamName| {
-            let key = (world.to_owned(), stream.as_str().to_owned());
+            let key = (world, stream.as_str().to_owned());
             self.positions.get(&key).copied()
         };
         streams.iter().filter_map(position).max().unwrap_or(0)
@@ -176,7 +176,7 @@ impl Person {
 /// What the person saw of each world, on this client and on the others.
 #[derive(Debug)]
 pub(crate) struct Sight {
-    worlds: HashMap<String, WorldSight>,
+    worlds: HashMap<WorldId, WorldSight>,
     /// The panes that show their newest row.
     panes: Vec<PaneId>,
     window_focus: bool,
@@ -243,7 +243,7 @@ impl Sight {
     }
 
     /// Takes `event` of `world`.
-    pub(crate) fn record(&mut self, world: &str, event: Counted<'_>) {
+    pub(crate) fn record(&mut self, world: WorldId, event: Counted<'_>) {
         let read = if self.person.journal == self.journal {
             self.person.read(world, event.streams)
         } else {
@@ -255,15 +255,15 @@ impl Sight {
     /// Counts each entry that `shows` takes as seen, of `only` or of each world.
     pub(crate) fn look(
         &mut self,
-        only: Option<&str>,
-        shows: impl Fn(&str, Kind, &[StreamName]) -> bool,
+        only: Option<WorldId>,
+        shows: impl Fn(WorldId, Kind, &[StreamName]) -> bool,
     ) {
-        for (name, world) in &mut self.worlds {
-            if only.is_some_and(|only| only != name) {
+        for (id, world) in &mut self.worlds {
+            if only.is_some_and(|only| only != *id) {
                 continue;
             }
             for entry in &mut world.entries {
-                if shows(name, entry.kind, &entry.streams) {
+                if shows(*id, entry.kind, &entry.streams) {
                     entry.unseen.clear();
                     entry.shown = true;
                 }
@@ -274,16 +274,16 @@ impl Sight {
     /// Raises the positions of `only` or of each world. A stream has a position after a pane of
     /// this client showed one of its events. A line that another client showed can be the one that
     /// held a position back, so this does not depend on what the panes show now.
-    pub(crate) fn raise(&mut self, only: Option<&str>) {
-        for (name, world) in &self.worlds {
-            if only.is_some_and(|only| only != name) {
+    pub(crate) fn raise(&mut self, only: Option<WorldId>) {
+        for (id, world) in &self.worlds {
+            if only.is_some_and(|only| only != *id) {
                 continue;
             }
             let shown = world.entries.iter().filter(|entry| entry.shown);
             let streams: BTreeSet<&StreamName> = shown.flat_map(|entry| &entry.streams).collect();
             for stream in streams {
                 let read = world.position(stream);
-                let key = (name.clone(), stream.as_str().to_owned());
+                let key = (*id, stream.as_str().to_owned());
                 if read > self.positions.get(&key).copied().unwrap_or(0) {
                     Arc::make_mut(&mut self.positions).insert(key, read);
                 }
@@ -292,7 +292,7 @@ impl Sight {
     }
 
     /// Takes the start or the end of a visit of `world`, which clears its mark.
-    pub(crate) fn visit(&mut self, world: &str) {
+    pub(crate) fn visit(&mut self, world: WorldId) {
         let world = self.of(world);
         let last = world.entries.iter().map(|entry| entry.last).max();
         world.visited = world.visited.max(last.unwrap_or(0));
@@ -300,27 +300,27 @@ impl Sight {
     }
 
     /// Takes a text that came back for `world`, which gives it the mark.
-    pub(crate) fn give_back(&mut self, world: &str) {
+    pub(crate) fn give_back(&mut self, world: WorldId) {
         self.of(world).keeps_mark = true;
     }
 
     /// Whether `world` has news that the person did not see.
-    pub(crate) fn has_news(&self, world: &str) -> bool {
-        self.worlds.get(world).is_some_and(WorldSight::has_news)
+    pub(crate) fn has_news(&self, world: WorldId) -> bool {
+        self.worlds.get(&world).is_some_and(WorldSight::has_news)
     }
 
     /// Forgets the events and the positions of `world`, which left the list of the worlds. Another
     /// world can take its name, and an old position would hide the lines of that one. The mark
     /// stays.
-    pub(crate) fn forget(&mut self, world: &str) {
-        if let Some(sight) = self.worlds.get_mut(world) {
+    pub(crate) fn forget(&mut self, world: WorldId) {
+        if let Some(sight) = self.worlds.get_mut(&world) {
             *sight = WorldSight {
                 keeps_mark: sight.has_news(),
                 ..Default::default()
             };
         }
-        if self.positions.keys().any(|(name, _)| name == world) {
-            Arc::make_mut(&mut self.positions).retain(|(name, _), _| name != world);
+        if self.positions.keys().any(|(id, _)| *id == world) {
+            Arc::make_mut(&mut self.positions).retain(|(id, _), _| *id != world);
         }
     }
 
@@ -367,25 +367,47 @@ impl Sight {
         if self.person.journal != self.journal {
             return;
         }
-        for (name, world) in &mut self.worlds {
+        for (id, world) in &mut self.worlds {
             for entry in &mut world.entries {
-                entry.cover(self.person.read(name, &entry.streams));
+                entry.cover(self.person.read(*id, &entry.streams));
             }
         }
     }
 
-    /// What this client tells the server, with the current world `current`.
-    pub(crate) fn state(&self, current: Option<&str>) -> PresenceState {
+    /// What this client tells the server, with the current world `current` and the name `names`
+    /// of each world.
+    pub(crate) fn state(
+        &self,
+        current: Option<NamedWorld>,
+        names: BTreeMap<WorldId, String>,
+    ) -> PresenceState {
         PresenceState {
             journal_id: self.journal.clone(),
             used_ms: self.used_ms,
-            current_world: current.map(str::to_owned),
+            current_world: current,
             positions: Arc::clone(&self.positions),
+            names: Arc::new(names),
         }
     }
 
-    fn of(&mut self, world: &str) -> &mut WorldSight {
-        self.worlds.entry(world.to_owned()).or_default()
+    /// Gives the world `to` what the person saw of the world `from`: its events, its mark and
+    /// its positions.
+    pub(crate) fn move_world(&mut self, from: WorldId, to: WorldId) {
+        if let Some(sight) = self.worlds.remove(&from) {
+            self.worlds.insert(to, sight);
+        }
+        if self.positions.keys().any(|(id, _)| *id == from) {
+            let positions = Arc::make_mut(&mut self.positions);
+            let moved = positions.extract_if(.., |(id, _), _| *id == from);
+            let moved: Vec<_> = moved.collect();
+            for ((_, stream), read) in moved {
+                positions.insert((to, stream), read);
+            }
+        }
+    }
+
+    fn of(&mut self, world: WorldId) -> &mut WorldSight {
+        self.worlds.entry(world).or_default()
     }
 }
 
@@ -395,7 +417,7 @@ impl Sight {
 pub(crate) fn is_visible(
     visible: &[PaneKey],
     routed: &[PaneKey],
-    world: &str,
+    world: WorldId,
     kind: Kind,
     streams: &[StreamName],
 ) -> bool {
@@ -408,7 +430,7 @@ pub(crate) fn is_visible(
             .any(|key| key.owner == pane.owner && key.block == pane.block);
         let in_tab = pane.tab.as_ref().is_none_or(|tab| {
             kind != Kind::Prompt
-                && tab.world.as_deref().is_none_or(|each| each == world)
+                && tab.world.is_none_or(|each| each == world)
                 && matches!(&tab.part, TabPart::Stream(name)
                     if streams.iter().any(|stream| stream.as_str() == name))
         });

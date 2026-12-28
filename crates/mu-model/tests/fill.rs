@@ -12,7 +12,9 @@ use mu_model::{
 };
 use mu_proto::{Event, EventKind, World};
 use proptest::prelude::*;
-use support::{ARIA, BRYN, Rig, reply, searches_of, sends_of, sent_event, typed_event};
+use support::{
+    ARIA, BRYN, Rig, id, listed, named, reply, searches_of, sends_of, sent_event, typed_event,
+};
 
 /// The texts of the effects `RecordTyped` since the last call, as pairs of a world and a text.
 fn recorded(rig: &Rig) -> Vec<(String, String)> {
@@ -20,7 +22,7 @@ fn recorded(rig: &Rig) -> Vec<(String, String)> {
     let recorded = rig.take_recorded().into_iter();
     recorded
         .map(|effect| match effect {
-            Effect::RecordTyped { world, text, .. } => (world, text),
+            Effect::RecordTyped { world, text, .. } => (world.name().to_owned(), text),
             other => panic!("not a record: {other:?}"),
         })
         .collect()
@@ -35,7 +37,7 @@ fn record_call(rig: &Rig) -> (String, u64) {
     else {
         panic!("not a record");
     };
-    (world, resets)
+    (world.name().to_owned(), resets)
 }
 
 fn pair(world: &str, text: &str) -> (String, String) {
@@ -43,7 +45,7 @@ fn pair(world: &str, text: &str) -> (String, String) {
 }
 
 fn history(rig: &Rig, world: &str) -> Vec<String> {
-    rig.core.history(world.to_owned())
+    rig.core.history(id(world))
 }
 
 fn strings(texts: &[&str]) -> Vec<String> {
@@ -61,7 +63,7 @@ fn steps(effects: &[Effect]) -> Vec<Effect> {
 /// A step of the fill of `world` that reads the events of `kind` below `before`.
 fn step(world: &str, kind: FillKind, before: u64) -> Effect {
     Effect::FillStep {
-        world: world.to_owned(),
+        world: named(world),
         kind,
         before,
         limit: 200,
@@ -71,9 +73,8 @@ fn step(world: &str, kind: FillKind, before: u64) -> Effect {
 /// `alpha/aria` as the server lists it, with the line break `%r`.
 fn aria_with_a_line_break() -> World {
     World {
-        name: ARIA.to_owned(),
         line_break: Some("%r".to_owned()),
-        ..Default::default()
+        ..listed(ARIA)
     }
 }
 
@@ -115,7 +116,9 @@ fn page_of(effect: &Effect, journal: &[Event], page: usize) -> Option<(Vec<Event
         .iter()
         .rev()
         .filter(|event| {
-            event.world == *world && event.kind.as_known() == Some(wanted) && event.seq < *before
+            event.world == world.name()
+                && event.kind.as_known() == Some(wanted)
+                && event.seq < *before
         })
         .collect();
     let count = page.min(usize::try_from(*limit).unwrap_or(usize::MAX));
@@ -226,10 +229,7 @@ fn a_quote_is_no_typed_text() {
     let rig = Rig::new();
     rig.list_connected(&[ARIA]);
     rig.take();
-    assert!(
-        rig.core
-            .send_paced(ARIA.to_owned(), strings(&["one", "two"]), 0)
-    );
+    assert!(rig.core.send_paced(id(ARIA), strings(&["one", "two"]), 0));
     let mut given = Vec::new();
     while given.len() < 2 {
         for effect in rig.take().0 {
@@ -254,9 +254,7 @@ fn a_draft_writes_no_typed_text() {
     rig.send("one");
     recorded(&rig);
     assert_eq!(
-        rig.core
-            .older(ARIA.to_owned(), "draft".to_owned())
-            .as_deref(),
+        rig.core.older(id(ARIA), "draft".to_owned()).as_deref(),
         Some("one")
     );
     rig.send("two");
@@ -289,7 +287,7 @@ fn a_typed_text_of_another_client() {
 fn a_typed_text_of_an_unheld_world() {
     let rig = Rig::of(Setup {
         configuration: Some(reply("1")),
-        worlds: Some(vec![ARIA.to_owned()]),
+        worlds: Some(vec![named(ARIA)]),
         ..Setup::new(Kind::Tui, "laptop".to_owned())
     });
     rig.take();
@@ -310,8 +308,8 @@ fn a_start_of_the_client() {
     assert_eq!(steps(&effects), [step(ARIA, FillKind::Typed, 3)]);
     serve(&rig, &journal, effects);
     let ups = [
-        rig.core.older(ARIA.to_owned(), String::new()),
-        rig.core.older(ARIA.to_owned(), String::new()),
+        rig.core.older(id(ARIA), String::new()),
+        rig.core.older(id(ARIA), String::new()),
     ];
     assert_eq!(ups, [Some("two".to_owned()), Some("one".to_owned())]);
 }
@@ -564,7 +562,7 @@ fn a_search_fails_during_a_fill() {
     let rig = Rig::new();
     replay(&rig, &journal);
     rig.core
-        .search(Some(ARIA.to_owned()), "dragon".to_owned(), SearchKinds::All);
+        .search(Some(id(ARIA)), "dragon".to_owned(), SearchKinds::All);
     rig.take();
     rig.list(&[ARIA]);
     assert_eq!(steps(&rig.take().0), []);
@@ -584,7 +582,7 @@ fn a_search_during_a_fill() {
     rig.list(&[ARIA, BRYN]);
     assert_eq!(steps(&rig.take().0), [step(ARIA, FillKind::Typed, 3)]);
     rig.core
-        .search(Some(ARIA.to_owned()), "dragon".to_owned(), SearchKinds::All);
+        .search(Some(id(ARIA)), "dragon".to_owned(), SearchKinds::All);
     assert_eq!(rig.take().0, []);
     rig.found(vec![journal[0].clone()], 0, 0);
     let effects = rig.take().0;
@@ -597,12 +595,12 @@ fn a_search_that_comes_after_a_waiting_step() {
     let rig = Rig::new();
     replay(&rig, &journal);
     rig.core
-        .search(Some(ARIA.to_owned()), "dragon".to_owned(), SearchKinds::All);
+        .search(Some(id(ARIA)), "dragon".to_owned(), SearchKinds::All);
     rig.take();
     rig.list(&[ARIA]);
     assert_eq!(steps(&rig.take().0), []);
     rig.core
-        .search(Some(ARIA.to_owned()), "wolf".to_owned(), SearchKinds::All);
+        .search(Some(id(ARIA)), "wolf".to_owned(), SearchKinds::All);
     assert_eq!(rig.take().0, []);
     rig.found(Vec::new(), 0, 0);
     let effects = rig.take().0;
@@ -687,12 +685,9 @@ fn a_failed_record_releases_the_held_texts() {
 #[test]
 fn a_text_of_another_client_during_a_walk() {
     let rig = filled(&[typed_event(ARIA, 1, "one")]);
-    let up = rig.core.older(ARIA.to_owned(), "draft".to_owned());
+    let up = rig.core.older(id(ARIA), "draft".to_owned());
     rig.typed(ARIA, "+who");
-    let downs = [
-        rig.core.newer(ARIA.to_owned()),
-        rig.core.newer(ARIA.to_owned()),
-    ];
+    let downs = [rig.core.newer(id(ARIA)), rig.core.newer(id(ARIA))];
     assert_eq!(
         (up.as_deref(), downs),
         (
@@ -709,13 +704,10 @@ fn the_fill_lands_during_a_walk() {
     rig.send("two");
     let (world, resets) = record_call(&rig);
     rig.record_answer(&world, resets, Ok(2));
-    let up = rig.core.older(ARIA.to_owned(), "draft".to_owned());
+    let up = rig.core.older(id(ARIA), "draft".to_owned());
     serve(&rig, &journal, effects);
-    let up_again = rig.core.older(ARIA.to_owned(), String::new());
-    let downs = [
-        rig.core.newer(ARIA.to_owned()),
-        rig.core.newer(ARIA.to_owned()),
-    ];
+    let up_again = rig.core.older(id(ARIA), String::new());
+    let downs = [rig.core.newer(id(ARIA)), rig.core.newer(id(ARIA))];
     assert_eq!(
         (up.as_deref(), up_again.as_deref(), downs),
         (

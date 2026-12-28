@@ -12,7 +12,7 @@ use mu_model::{
 };
 use mu_proto::GetClientConfigResponse;
 use proptest::prelude::*;
-use support::{ARIA, Rig, game_line, plan, reply};
+use support::{ARIA, Rig, game_line, id, plan, reply};
 
 /// A core with the pane of `main` of one world.
 struct World {
@@ -212,7 +212,7 @@ fn styles_of(game_blink: bool, text: &str) -> [Vec<TextStyle>; 3] {
     let page = rig.core.lines(rig.main(ARIA), None, 1);
     let prompt = page.unfinished.expect("a prompt");
     rig.core
-        .search(Some(ARIA.to_owned()), String::new(), SearchKinds::All);
+        .search(Some(id(ARIA)), String::new(), SearchKinds::All);
     rig.found(vec![game_line(ARIA, 1, text)], 0, 1);
     let found = rig.core.search_page(None, 1).remove(0);
     [line.runs, prompt.runs, found.runs].map(styles)

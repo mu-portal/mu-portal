@@ -9,7 +9,9 @@ use mu_model::{
     Sent, Setup, ShownTab, StatePart, TabFront, TabId, TabInfo,
 };
 use mu_proto::{GetClientConfigResponse, NamedLayout};
-use support::{ARIA, BRYN, Rig, block, notice, parts, plan, reply, world_layout};
+use support::{
+    ARIA, BRYN, Rig, block, id, listed, named, notice, parts, plan, reply, world_layout,
+};
 
 const GIL: &str = "gamma/gil";
 
@@ -17,7 +19,7 @@ const GIL: &str = "gamma/gil";
 fn with_worlds(worlds: &[&str]) -> Rig {
     Rig::of(Setup {
         configuration: Some(reply("1")),
-        worlds: Some(worlds.iter().map(ToString::to_string).collect()),
+        worlds: Some(worlds.iter().map(|name| named(name)).collect()),
         ..Setup::new(Kind::Tui, "laptop".to_owned())
     })
 }
@@ -119,7 +121,7 @@ fn a_line_keeps_the_ids() {
 /// A connect fails for `reason`, which gives an error of the current world.
 fn fail(rig: &Rig, reason: &str) {
     rig.port.feed(Input::Control {
-        world: ARIA.to_owned(),
+        world: id(ARIA),
         result: Err(ControlError::Failed(reason.to_owned())),
     });
 }
@@ -230,7 +232,7 @@ fn a_world_command_is_for_the_shown_world() {
     for command in world_commands(None) {
         rig.core.run(seen.clone(), command);
     }
-    let world = ARIA.to_owned();
+    let world = named(ARIA);
     assert_eq!(
         world_calls(&rig),
         [
@@ -265,7 +267,7 @@ fn a_world_command_with_no_shown_world_is_refused() {
         let rig = with_worlds(&[]);
         let seen = rig.seen();
         rig.list(&[ARIA]);
-        assert_eq!(rig.seen().focus.as_deref(), Some(ARIA));
+        assert_eq!(rig.seen().focus, Some(id(ARIA)));
         rig.core.run(seen, command);
         let alert = rig.alert().expect("a warning");
         assert_eq!(world_calls(&rig), []);
@@ -281,13 +283,14 @@ fn a_named_world_wins_over_the_shown_one() {
     let rig = Rig::new();
     let seen = rig.seen();
     rig.core.run(seen, Command::Connect(Some(BRYN.to_owned())));
-    let world = BRYN.to_owned();
+    let world = named(BRYN);
     assert_eq!(world_calls(&rig), [Effect::Connect { world }]);
 }
 
-/// The current world in the core.
+/// The name of the current world in the core.
 fn focus(rig: &Rig) -> Option<String> {
-    rig.snapshot().focus
+    let snapshot = rig.snapshot();
+    snapshot.focused().map(|world| world.name.clone())
 }
 
 #[test]
@@ -481,7 +484,7 @@ fn a_typed_layout_command_stays_in_the_editor() {
         (rig.layout(), rig.alert()),
         (layout, Some(warning(STOPPED)))
     );
-    assert_eq!(rig.core.history(ARIA.to_owned()), [""; 0]);
+    assert_eq!(rig.core.history(id(ARIA)), [""; 0]);
 }
 
 #[test]
@@ -617,7 +620,7 @@ fn a_typed_step_of_a_stack_stays_in_the_editor() {
     rig.take();
     assert_eq!(rig.send_seen(&seen, "/pane-next"), Sent::Refused);
     assert_eq!((rig.changed(), rig.alert()), (vec![], None));
-    assert_eq!(rig.core.history(ARIA.to_owned()), [""; 0]);
+    assert_eq!(rig.core.history(id(ARIA)), [""; 0]);
 }
 
 #[test]
@@ -950,7 +953,7 @@ fn a_tab_of_an_output_with_worlds_names_its_world() {
     rig.page(ARIA, "Bob pages: hi", &["pages"], &["Bob"]);
     rig.page(BRYN, "Bob pages: yo", &["pages"], &["Bob"]);
     assert_eq!(tab_names(&rig, "comms"), ["[all]", "aria:Bob", "bryn:Bob"]);
-    assert_eq!(tab(&rig, "comms", "bryn:Bob").world.as_deref(), Some(BRYN));
+    assert_eq!(tab(&rig, "comms", "bryn:Bob").world, Some(id(BRYN)));
 }
 
 #[test]
@@ -989,9 +992,8 @@ fn with_pages(form: &str) -> Rig {
         &[("pages", &["pages"], &[], "player")],
     );
     let worlds = [ARIA, BRYN].map(|name| mu_proto::World {
-        name: name.to_owned(),
         reply_form: form.to_owned(),
-        ..Default::default()
+        ..listed(name)
     });
     rig.port.feed(Input::Listed(Ok(worlds.to_vec())));
     rig.page(ARIA, "Bob pages: hi", &["pages"], &["Bob"]);
@@ -1096,9 +1098,8 @@ fn another_tab_in_front_before_a_reply() {
 fn with_shared_pages() -> Rig {
     let rig = Rig::with_groups(COMMS, &[("comms", &["pages"], &["*"], "player")]);
     let worlds = [ARIA, BRYN].map(|name| mu_proto::World {
-        name: name.to_owned(),
         reply_form: FORM.to_owned(),
-        ..Default::default()
+        ..listed(name)
     });
     rig.port.feed(Input::Listed(Ok(worlds.to_vec())));
     rig.page(BRYN, "Bob pages: hi", &["pages"], &["Bob"]);
@@ -1178,7 +1179,7 @@ fn the_world_of_the_tab_left_the_list() {
     let before = rig.seen();
     rig.list(&[ARIA]);
     let after = rig.seen();
-    assert_eq!(after.focus.as_deref(), Some(ARIA));
+    assert_eq!(after.focus, Some(id(ARIA)));
     rig.take();
     for seen in [before, after] {
         assert_eq!(rig.send_seen(&seen, "/tab-send hi"), Sent::Refused);
@@ -1241,9 +1242,8 @@ fn a_reply_with_a_seen_from_before_the_first_tab() {
         &[("pages", &["pages"], &[], "player")],
     );
     let worlds = [ARIA].map(|name| mu_proto::World {
-        name: name.to_owned(),
         reply_form: FORM.to_owned(),
-        ..Default::default()
+        ..listed(name)
     });
     rig.port.feed(Input::Listed(Ok(worlds.to_vec())));
     let seen = rig.seen();
@@ -1259,7 +1259,7 @@ fn refused(rig: &Rig, text: &str) -> (Sent, Vec<(String, String)>, String, Vec<S
     rig.take();
     let sent = rig.send(text);
     let alert = rig.alert().map_or_else(String::new, |alert| alert.text);
-    (sent, sends(rig), alert, rig.core.history(ARIA.to_owned()))
+    (sent, sends(rig), alert, rig.core.history(id(ARIA)))
 }
 
 #[test]

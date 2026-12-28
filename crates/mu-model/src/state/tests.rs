@@ -14,10 +14,16 @@ fn world_name(n: u8) -> String {
     format!("game{n}/ann")
 }
 
+/// The text of the id of the world `n`.
+fn world_id(n: u8) -> String {
+    format!("01JG3ZK0A1B2C3D4E5F6G7H8{n:02X}")
+}
+
 /// The good list of the worlds `worlds`.
 fn list_of(worlds: &[u8]) -> Input {
     let worlds = worlds.iter().map(|n| ProtoWorld {
         name: world_name(*n),
+        id: world_id(*n),
         ..Default::default()
     });
     Input::Listed(Ok(worlds.collect()))
@@ -27,6 +33,7 @@ fn list_of(worlds: &[u8]) -> Input {
 fn event_of(n: u8, kind: EventKind) -> Input {
     Input::Event(ClientEvent::Event(Event {
         world: world_name(n),
+        world_id: world_id(n),
         kind: kind.into(),
         source: Source::SOURCE_GAME.into(),
         ..Default::default()

@@ -5,6 +5,7 @@ use mu_proto::LayoutStep;
 
 use crate::edge::{Owner, PaneKey};
 use crate::state::State;
+use crate::state::session::World;
 
 /// The old and the new name of a rename.
 pub(crate) type Rename = (BlockName, BlockName);
@@ -181,7 +182,7 @@ impl State {
         // A world that left the list keeps its panes, so it is an owner too.
         let worlds = self.session.worlds();
         let mut owners: Vec<Owner> = std::iter::once(Owner::Client)
-            .chain(worlds.map(|world| Owner::World(world.name().to_owned())))
+            .chain(worlds.map(|world| Owner::World(world.id())))
             .collect();
         for (_, key, _) in self.panes.iter() {
             if key.owner.is_shared() && !owners.contains(&key.owner) {
@@ -208,12 +209,12 @@ impl State {
         self.layouts.name_of(self.world_of(owner))
     }
 
-    /// The world whose layout is the layout of the panes of `owner`.
-    fn world_of<'a>(&'a self, owner: &'a Owner) -> Option<&'a str> {
+    /// The name of the world whose layout is the layout of the panes of `owner`.
+    fn world_of(&self, owner: &Owner) -> Option<&str> {
         match owner {
-            Owner::World(world) => Some(world.as_str()),
+            Owner::World(world) => self.session.name_of(*world),
             Owner::Client => None,
-            Owner::Worlds(_) => self.focused(),
+            Owner::Worlds(_) => self.focused_name(),
         }
     }
 
@@ -237,8 +238,7 @@ impl State {
                 self.move_block(owner, each);
             }
         }
-        let focused = self.focused().map(str::to_owned);
-        let shown = focused.clone().map_or(Owner::Client, Owner::World);
+        let shown = Owner::of(self.focused());
         let Some((_, moves)) = swaps
             .iter()
             .find(|(owner, moves)| *owner == shown && !moves.is_empty())
@@ -250,7 +250,7 @@ impl State {
             self.layouts.swap_fronts(old, new);
         }
         if only_renames(&before, self.layout(), &renames) {
-            let id = self.layouts.stamp(focused.as_deref());
+            let id = self.layouts.stamp(self.session.focused().map(World::name));
             self.tabs.adopt(id);
         }
     }
@@ -313,7 +313,7 @@ impl State {
         renames: &[Rename],
         change: impl FnOnce(&mut Self),
     ) {
-        let choice = self.layouts.choice(self.focused());
+        let choice = self.layouts.choice(self.focused_name());
         let owners = self
             .owners_of(name)
             .into_iter()

@@ -14,7 +14,7 @@ pub mod style;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
-use mu_client::PortalClient;
+use mu_client::{NamedWorld, PortalClient, WorldId};
 use mu_proto::__buffa::oneof::subscribe_response::Message;
 use mu_proto::EventKind;
 
@@ -155,6 +155,13 @@ pub struct LogCore {
     client: PortalClient,
 }
 
+/// The world that the server lists with exactly the name `name`, or none.
+pub async fn named_world(client: &PortalClient, name: &str) -> Option<NamedWorld> {
+    let worlds = client.list_worlds().await.ok()?;
+    let world = worlds.into_iter().find(|world| world.name == name)?;
+    Some(NamedWorld::new(WorldId::parse(&world.id)?, world.name))
+}
+
 fn lock(state: &Mutex<State>) -> MutexGuard<'_, State> {
     state.lock().unwrap_or_else(PoisonError::into_inner)
 }
@@ -256,7 +263,9 @@ impl LogCore {
         let client = self.client.clone();
         let world = self.world.clone();
         self.runtime.spawn(async move {
-            if let Some(send) = mu_client::Sends::new().add(&world, [text]) {
+            if let Some(world) = named_world(&client, &world).await
+                && let Some(send) = mu_client::Sends::new().add(&world, [text])
+            {
                 let _ = client.send(&send).await;
             }
         });

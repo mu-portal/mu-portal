@@ -3,7 +3,7 @@
 
 use std::time::Duration;
 
-use mu_client::{ClientError, ClientEvent, Send, SendAnswer};
+use mu_client::{ClientError, ClientEvent, Refusal, Send, SendAnswer};
 use mu_model::history::HISTORY_LIMIT;
 use mu_proto::{Event, EventKind, Source, World};
 use mu_tui::{Level, MIN_COLUMNS, MIN_ROWS, view};
@@ -17,7 +17,7 @@ use termina::Event as TermEvent;
 use termina::event::{KeyCode, KeyEvent, Modifiers, MouseButton, MouseEvent, MouseEventKind};
 
 use support::{
-    Client, ControlError, Effect, Msg, Reply, block, block_rows, game_event, rect_of, refused,
+    Client, ControlError, Effect, Msg, Reply, block, block_rows, game_event, id, rect_of, refused,
     reset_to, run_command, sidebar_lines, taken, type_lines, type_text, update, update_at,
     world_of, xterm,
 };
@@ -272,6 +272,36 @@ fn listed_worlds_are_the_worlds() {
     let worlds = ["beta/bryn", "alpha/aria"].map(world_of);
     let mut app = after_list(Ok(worlds.to_vec()));
     assert_eq!(top(&mut app), "[alpha/aria] beta/bryn");
+}
+
+#[test]
+fn a_renamed_world_keeps_its_screen() {
+    let mut app = app(&["alpha/aria", "beta/bryn"]);
+    on_event(&mut app, game("alpha/aria", "hello"));
+    type_text(&mut app, "draft");
+    let renamed = support::world_as("alpha/cara", id("alpha/aria"));
+    update(
+        &mut app,
+        Msg::Listed(Ok(vec![renamed, world_of("beta/bryn")])),
+    );
+    assert_eq!(top(&mut app), "[alpha/cara] beta/bryn");
+    assert_eq!(rows(&mut app), ["hello"]);
+    assert_eq!(block_rows(&mut app, "editor"), ["draft"]);
+}
+
+#[test]
+fn a_world_with_another_id_keeps_its_typed_text() {
+    let mut app = app(&["alpha/aria", "beta/bryn"]);
+    press(&mut app, alt(KeyCode::Right));
+    type_text(&mut app, "draft");
+    on_event(&mut app, reset_to(0, 0));
+    let restored = support::world_as("beta/bryn", support::other_id("beta/bryn"));
+    update(
+        &mut app,
+        Msg::Listed(Ok(vec![world_of("alpha/aria"), restored])),
+    );
+    assert_eq!(top(&mut app), "alpha/aria [beta/bryn]");
+    assert_eq!(block_rows(&mut app, "editor"), ["draft"]);
 }
 
 const LIST_FAILED: &str = "⛔ could not list the worlds: unavailable: no server";
@@ -2775,7 +2805,7 @@ fn sends_of(effects: Vec<Effect>) -> Vec<(String, String)> {
     effects
         .into_iter()
         .filter_map(|effect| match effect {
-            Effect::Send(send) => Some((send.world().to_owned(), send.into_text())),
+            Effect::Send(send) => Some((send.world().name().to_owned(), send.into_text())),
             _ => None,
         })
         .collect()
@@ -3619,7 +3649,8 @@ fn two_editors() -> Client {
 }
 
 fn text_of(app: &Client, world: &str, editor: &str) -> String {
-    app.text_of(Some(world), &block(editor)).unwrap_or_default()
+    app.text_of(Some(id(world)), &block(editor))
+        .unwrap_or_default()
 }
 
 #[test]
@@ -5609,7 +5640,13 @@ fn a_failed_control_is_an_error_and_a_refused_one_a_warning() {
         []
     );
     assert_eq!(
-        update(&mut app, control(ControlError::Refused("no".to_owned()))),
+        update(
+            &mut app,
+            control(ControlError::Refused {
+                refusal: Refusal::FailedPrecondition,
+                reason: "no".to_owned(),
+            })
+        ),
         []
     );
     assert!(has_line(&mut app, support::ERROR, "alpha/aria: boom"));
@@ -8391,7 +8428,7 @@ fn the_leader_opens_a_quote() {
         "{effects:?}"
     );
     let view = app.modal().and_then(mu_tui::modal::Modal::search_view);
-    let top = view.expect("an open search view").header();
+    let top = view.expect("an open search view").header("alpha/aria");
     assert_eq!(app.modal().map(mu_tui::modal::Modal::title), Some("Search"));
     assert!(top.contains("IC lines"), "{top}");
 }

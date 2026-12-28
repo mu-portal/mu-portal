@@ -263,6 +263,23 @@ impl LayoutSet {
         };
     }
 
+    /// Gives the owner `to` each record of the owner `from`: the versions that its panes followed,
+    /// and the renames that came to its panes before the server has them.
+    pub(crate) fn move_owner(&mut self, from: &Owner, to: &Owner) {
+        let moved: Vec<_> = self
+            .followed
+            .extract_if(|(owner, _), _| owner == from)
+            .collect();
+        for ((_, name), version) in moved {
+            self.followed.insert((to.clone(), name), version);
+        }
+        for record in &mut self.swapped_ahead {
+            if record.owner == *from {
+                record.owner = to.clone();
+            }
+        }
+    }
+
     /// [`Self::follow`] for an owner with no record of the layout `name`.
     pub(crate) fn follow_first(&mut self, owner: &Owner, name: &str) {
         if self.followed(owner, name).is_none() {

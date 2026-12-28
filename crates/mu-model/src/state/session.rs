@@ -2,13 +2,13 @@
 //! the list of the worlds. It does no I/O and gives no effect, so its
 //! methods say what the caller must do.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{HashMap, HashSet, VecDeque};
 
-use mu_client::{Answered, InstanceId, Send, SendAnswer, SendId, Sends};
+use mu_client::{Answered, InstanceId, NamedWorld, Send, SendAnswer, SendId, Sends, WorldId};
 use mu_config::{ReplyForm, WorldName};
 use mu_proto::{EventKind, Source, World as ProtoWorld, WorldState};
 
-use crate::edge::{TextStyle, WorldStatus};
+use crate::edge::{TextStyle, WorldMove, WorldStatus};
 use crate::history::{HISTORY_LIMIT, History};
 use crate::names::KnownNames;
 use crate::quote::QuoteValues;
@@ -16,7 +16,9 @@ use crate::quote::QuoteValues;
 /// One world, with what the events and the lists of the worlds gave.
 #[derive(Debug)]
 pub(crate) struct World {
-    name: String,
+    /// The id and the name. The id is the key of each state of the world, and the name is what a
+    /// person reads and types.
+    named: NamedWorld,
     /// The SGR style at the end of the last game line, which the next game line starts with.
     style: TextStyle,
     /// The text that the game reads as a line break inside one command, from the list of the
@@ -26,14 +28,15 @@ pub(crate) struct World {
     /// The quote values of the world, from the list of the worlds. The defaults for a world that
     /// no list held yet, and for a list with no quote values.
     quote: QuoteValues,
-    /// The id of the world, from the last list of the worlds that held it. None for a world that
-    /// no list held yet, and for a list with no id.
-    id: Option<String>,
     /// True once a list of the worlds held this world, so `line_break` is known.
     listed: bool,
     /// True while the last list of the worlds did not hold this world. The tabs, the moves of
     /// the focus and the world arguments skip it, and its panes, editors and history stay.
     gone: bool,
+    /// True from a Reset until an event or a list names the id of this world, or until the next
+    /// list ends. Only while it is set, another id with the name of this world moves the world to
+    /// that id.
+    open: bool,
     /// The texts that the player sent to this world, and the walk of Up and Down through them.
     history: History,
     /// Whether the world is connected, from the last list of the worlds and the events since.
@@ -53,15 +56,15 @@ pub(crate) struct World {
 }
 
 impl World {
-    fn new(name: &str) -> Self {
+    fn new(id: WorldId, name: &str) -> Self {
         Self {
-            name: name.to_owned(),
+            named: NamedWorld::new(id, name),
             style: TextStyle::default(),
             line_break: None,
             quote: QuoteValues::default(),
-            id: None,
             listed: false,
             gone: false,
+            open: false,
             history: History::default(),
             state: WorldStatus::Unknown,
             connected_ms: None,
@@ -74,7 +77,17 @@ impl World {
 
     /// The name of the world, such as `alpha/aria`.
     pub(crate) fn name(&self) -> &str {
-        &self.name
+        self.named.name()
+    }
+
+    /// The id of the world.
+    pub(crate) const fn id(&self) -> WorldId {
+        self.named.id()
+    }
+
+    /// The id and the name of the world, for a call to the server.
+    pub(crate) const fn named(&self) -> &NamedWorld {
+        &self.named
     }
 
     /// Whether the last list of the worlds did not hold this world.
@@ -96,11 +109,6 @@ impl World {
     /// The text that the game reads as a line break inside one command, if the world has one.
     pub(crate) fn line_break(&self) -> Option<&str> {
         self.line_break.as_deref()
-    }
-
-    /// The id that the server gave the world in its last list, if it gave one.
-    pub(crate) fn id(&self) -> Option<&str> {
-        self.id.as_deref()
     }
 
     /// The quote values of the world.
@@ -178,14 +186,13 @@ impl World {
     }
 
     /// Takes the line break, the quote values, the name commands and the state of `listed`, the
-    /// world of this name in a list of the worlds.
+    /// entry of this world in a list of the worlds. The session takes its name.
     pub(crate) fn learn(&mut self, listed: ProtoWorld) {
         // The editor holds no control character, and an empty text joins nothing.
         self.line_break = listed
             .line_break
             .filter(|text| !text.is_empty() && !text.chars().any(char::is_control));
         self.quote = QuoteValues::of(listed.quote.as_option());
-        self.id = Some(listed.id).filter(|id| !id.is_empty());
         self.listed = true;
         self.name_commands = listed.name_commands;
         self.reply = ReplyForm::new(&listed.reply_form);
@@ -263,12 +270,16 @@ enum JournalLines {
     Possible,
 }
 
+/// The most moves of a world to another id that the session keeps for the clients.
+const MOVES_MAX: usize = 256;
+
 /// The order of the worlds: the order of [`WorldName`], by the game part and then by the
-/// character part. A text that is no world name comes first, in the order of its text.
-fn order(name: &str) -> (Option<WorldName>, &str) {
-    match name.parse::<WorldName>() {
-        Ok(world) => (Some(world), ""),
-        Err(_) => (None, name),
+/// character part. A text that is no world name comes first, in the order of its text. Two worlds
+/// can have one name until the next list, and their ids then give the order.
+fn order(world: &NamedWorld) -> (Option<WorldName>, &str, WorldId) {
+    match world.name().parse::<WorldName>() {
+        Ok(name) => (Some(name), "", world.id()),
+        Err(_) => (None, world.name(), world.id()),
     }
 }
 
@@ -296,7 +307,7 @@ pub(crate) enum Returns {
     /// The texts of a world after a refusal, with its reason.
     Refused {
         /// The world.
-        world: String,
+        world: WorldId,
         /// The refused text, and the texts behind it.
         texts: Vec<String>,
         /// The reason.
@@ -305,7 +316,7 @@ pub(crate) enum Returns {
     /// The texts that waited while the stream ended or started again.
     Waited {
         /// The texts of each world, in the order of the worlds.
-        texts: Vec<(String, Vec<String>)>,
+        texts: Vec<(WorldId, Vec<String>)>,
         /// Why they came back.
         why: &'static str,
     },
@@ -313,10 +324,21 @@ pub(crate) enum Returns {
 
 impl Returns {
     /// The worlds of the texts, in order.
-    pub(crate) fn worlds(&self) -> Vec<&str> {
+    pub(crate) fn worlds(&self) -> Vec<WorldId> {
         match self {
+            Self::Refused { world, .. } => vec![*world],
+            Self::Waited { texts, .. } => texts.iter().map(|(world, _)| *world).collect(),
+        }
+    }
+
+    /// Gives each text of the world `from` to the world `to`.
+    fn rekey(&mut self, from: WorldId, to: WorldId) {
+        let worlds: Vec<&mut WorldId> = match self {
             Self::Refused { world, .. } => vec![world],
-            Self::Waited { texts, .. } => texts.iter().map(|(world, _)| world.as_str()).collect(),
+            Self::Waited { texts, .. } => texts.iter_mut().map(|(world, _)| world).collect(),
+        };
+        for world in worlds.into_iter().filter(|world| **world == from) {
+            *world = to;
         }
     }
 }
@@ -347,6 +369,8 @@ pub(crate) struct Session {
     /// The reason of the last list of the worlds, if it failed.
     list_failure: Option<String>,
     journal: JournalLines,
+    /// The last moves of a world to another id, the oldest first, at most [`MOVES_MAX`].
+    moves: VecDeque<WorldMove>,
 }
 
 impl Session {
@@ -376,36 +400,127 @@ impl Session {
         &mut self.worlds[index]
     }
 
-    /// The index of `name`, or `None` if the session does not hold that world.
-    pub(crate) fn find(&self, name: &str) -> Option<usize> {
-        self.search(name)
-            .ok()
-            .filter(|&index| self.worlds[index].name == name)
+    /// The index of the world `id`, or `None` if the session does not hold that world.
+    pub(crate) fn find(&self, id: WorldId) -> Option<usize> {
+        self.worlds.iter().position(|world| world.id() == id)
     }
 
-    /// The index of `name`, or `None` if no world with that name shows.
-    pub(crate) fn find_shown(&self, name: &str) -> Option<usize> {
-        self.find(name).filter(|&index| !self.worlds[index].gone)
+    /// The index of the world `id`, or `None` if no world with that id shows.
+    pub(crate) fn find_shown(&self, id: WorldId) -> Option<usize> {
+        self.find(id).filter(|&index| !self.worlds[index].gone)
     }
 
-    /// The index of `name` in the sorted worlds, or the index where it goes.
-    fn search(&self, name: &str) -> Result<usize, usize> {
-        self.worlds
-            .binary_search_by(|world| order(&world.name).cmp(&order(name)))
+    /// The index of the world that shows with exactly the name `name`, or `None` for a name that
+    /// no such world has. A world of the list goes before a world that only an event gave.
+    pub(crate) fn find_named(&self, name: &str) -> Option<usize> {
+        let named = || self.shown().filter(|(_, world)| world.name() == name);
+        named()
+            .find(|(_, world)| world.listed)
+            .or_else(|| named().next())
+            .map(|(index, _)| index)
     }
 
-    /// Adds the world `name` in its order if it is new. The focus stays on its world.
-    pub(crate) fn insert(&mut self, name: &str) -> Inserted {
-        match self.search(name) {
-            Ok(index) => Inserted::Held(index),
-            Err(index) => {
-                self.worlds.insert(index, World::new(name));
-                if let Some(focus) = self.focus.as_mut().filter(|focus| **focus >= index) {
-                    *focus += 1;
-                }
-                Inserted::New(index)
-            }
+    /// The index of the open world with the name `name`, as the field `open` of [`World`] says. A
+    /// world that shows goes before a gone one.
+    pub(crate) fn find_open(&self, name: &str) -> Option<usize> {
+        let open = || {
+            let worlds = self.worlds.iter().enumerate();
+            worlds.filter(|(_, world)| world.open && world.name() == name)
+        };
+        open()
+            .find(|(_, world)| !world.gone)
+            .or_else(|| open().next())
+            .map(|(index, _)| index)
+    }
+
+    /// The name of the world `id`, or `None` if the session does not hold that world. Each part
+    /// that needs a name reads it here: the choice of a layout, a pattern of `worlds` and a text
+    /// for the person.
+    pub(crate) fn name_of(&self, id: WorldId) -> Option<&str> {
+        self.find(id).map(|index| self.worlds[index].name())
+    }
+
+    /// The id that holds what the session held for `id`: the id itself while a world has it, or
+    /// else the id after each move of the world that the session still knows. A world can have
+    /// an id that an older move left, so the check of the worlds comes first.
+    pub(crate) fn moved(&self, id: WorldId) -> WorldId {
+        if self.find(id).is_some() {
+            return id;
         }
+        let step = |id, each: &WorldMove| if each.from == id { each.to } else { id };
+        self.moves.iter().fold(id, step)
+    }
+
+    /// The last moves of a world to another id, the oldest first.
+    pub(crate) fn moves(&self) -> Vec<WorldMove> {
+        self.moves.iter().copied().collect()
+    }
+
+    /// The index where `world` goes in the sorted worlds.
+    fn place(&self, world: &NamedWorld) -> usize {
+        self.worlds
+            .partition_point(|each| order(&each.named) < order(world))
+    }
+
+    /// Adds the world `id` with the name `name` in its order if the session does not hold the id.
+    /// The focus stays on its world.
+    pub(crate) fn insert(&mut self, id: WorldId, name: &str) -> Inserted {
+        if let Some(index) = self.find(id) {
+            return Inserted::Held(index);
+        }
+        let world = World::new(id, name);
+        let index = self.place(&world.named);
+        self.worlds.insert(index, world);
+        if let Some(focus) = self.focus.as_mut().filter(|focus| **focus >= index) {
+            *focus += 1;
+        }
+        Inserted::New(index)
+    }
+
+    /// Gives the world at `index` the id and the name of `named`, and puts it at its place in the
+    /// order. The focus stays on its world. Gives the index of the world after that.
+    fn replace(&mut self, index: usize, named: NamedWorld) -> usize {
+        let focused = self.focused().map(World::id);
+        let had_focus = self.focus == Some(index);
+        let mut world = self.worlds.remove(index);
+        world.named = named;
+        let to = self.place(&world.named);
+        self.worlds.insert(to, world);
+        self.focus = if had_focus {
+            Some(to)
+        } else {
+            focused.and_then(|id| self.find(id))
+        };
+        to
+    }
+
+    /// Gives the world at `index` the name `name`, and puts it at its place in the order. Each
+    /// state of the world stays, because its key is the id. Gives the index of the world after
+    /// that.
+    pub(crate) fn rename(&mut self, index: usize, name: &str) -> usize {
+        let id = self.worlds[index].id();
+        self.replace(index, NamedWorld::new(id, name))
+    }
+
+    /// Moves the world at `index` to the id `to`, with each returned text that the session holds
+    /// for it, and keeps the move for the clients. Gives the index of the world after that.
+    pub(crate) fn move_to(&mut self, index: usize, to: WorldId) -> usize {
+        let from = self.worlds[index].id();
+        let name = self.worlds[index].name().to_owned();
+        for returns in &mut self.returned {
+            returns.rekey(from, to);
+        }
+        let number = self.moves.back().map_or(1, |last| last.number + 1);
+        if self.moves.len() == MOVES_MAX {
+            self.moves.pop_front();
+        }
+        self.moves.push_back(WorldMove { number, from, to });
+        self.replace(index, NamedWorld::new(to, name))
+    }
+
+    /// Ends the open state of the world at `index`: an event or a list named its id.
+    pub(crate) fn close(&mut self, index: usize) {
+        self.worlds[index].open = false;
     }
 
     /// Each world, in their order.
@@ -462,12 +577,13 @@ impl Session {
             .map(|(index, _)| index)
     }
 
-    /// Takes the names of a new list of the worlds: a world that `list` does not hold is gone until
-    /// a later list holds it. The facts of each world go to [`World::learn`].
-    pub(crate) fn learn(&mut self, list: &[ProtoWorld]) {
-        let held: HashSet<&str> = list.iter().map(|world| world.name.as_str()).collect();
+    /// Takes the ids of a new list of the worlds: a world whose id `list` does not hold is gone
+    /// until a later list holds it. With `closes` on, no world is open after it. The facts of
+    /// each world go to [`World::learn`].
+    pub(crate) fn learn(&mut self, list: &HashSet<WorldId>, closes: bool) {
         for world in &mut self.worlds {
-            world.gone = !held.contains(world.name.as_str());
+            world.gone = !list.contains(&world.id());
+            world.open &= !closes;
         }
     }
 
@@ -547,11 +663,14 @@ impl Session {
     }
 
     /// Clears the state of each world for a replay of the journal, after the stream started
-    /// again. `true` if the panes can hold lines of a journal, so the caller clears them.
+    /// again, and marks each world as open, because the journal can be another one that gives
+    /// its name another id. `true` if the panes can hold lines of a journal, so the caller clears
+    /// them.
     pub(crate) fn reset(&mut self) -> bool {
         self.lost = false;
         for world in &mut self.worlds {
             world.reset();
+            world.open = true;
         }
         std::mem::replace(&mut self.journal, JournalLines::Possible) == JournalLines::Possible
     }
@@ -593,7 +712,7 @@ impl Session {
     /// Adds `texts` to the sends of `world`, and gives the send that goes now, if any.
     pub(crate) fn send(
         &mut self,
-        world: &str,
+        world: &NamedWorld,
         texts: impl IntoIterator<Item = String>,
     ) -> Option<Send> {
         self.sends.add(world, texts)
@@ -607,16 +726,17 @@ impl Session {
     /// Takes out the texts of the sends that wait behind the send with the server, by world, in
     /// the order of the worlds. The send with the server stays, so its reply still moves on or
     /// gives back only that send.
-    pub(crate) fn take_waiting(&mut self) -> Vec<(String, Vec<String>)> {
-        let mut lost: HashMap<String, Vec<Send>> = self.sends.lost().into_iter().collect();
+    pub(crate) fn take_waiting(&mut self) -> Vec<(WorldId, Vec<String>)> {
+        // A send keeps the id that its world had when the send came.
+        let mut lost: HashMap<WorldId, Vec<Send>> = HashMap::new();
+        for (world, sends) in self.sends.lost() {
+            lost.entry(self.moved(world)).or_default().extend(sends);
+        }
         self.worlds
             .iter()
             .filter_map(|world| {
-                let back = lost.remove(&world.name)?;
-                Some((
-                    world.name.clone(),
-                    back.into_iter().map(Send::into_text).collect(),
-                ))
+                let back = lost.remove(&world.id())?;
+                Some((world.id(), back.into_iter().map(Send::into_text).collect()))
             })
             .collect()
     }
@@ -627,11 +747,11 @@ impl Session {
     }
 
     /// The worlds with a returned text, each one time, in the order of their return.
-    pub(crate) fn returned(&self) -> Vec<String> {
-        let mut worlds: Vec<String> = Vec::new();
+    pub(crate) fn returned(&self) -> Vec<WorldId> {
+        let mut worlds: Vec<WorldId> = Vec::new();
         for world in self.returned.iter().flat_map(Returns::worlds) {
-            if !worlds.iter().any(|each| each == world) {
-                worlds.push(world.to_owned());
+            if !worlds.contains(&world) {
+                worlds.push(world);
             }
         }
         worlds
@@ -639,16 +759,16 @@ impl Session {
 
     /// Takes out the returned texts of the worlds that `wanted` takes, in the order of their
     /// return. So each text goes to one caller, one time.
-    pub(crate) fn take_returned(&mut self, wanted: impl Fn(&str) -> bool) -> Vec<Returns> {
+    pub(crate) fn take_returned(&mut self, wanted: impl Fn(WorldId) -> bool) -> Vec<Returns> {
         let mut taken = Vec::new();
         let mut kept = Vec::new();
         for returns in std::mem::take(&mut self.returned) {
             match returns {
-                Returns::Refused { ref world, .. } if wanted(world) => taken.push(returns),
+                Returns::Refused { world, .. } if wanted(world) => taken.push(returns),
                 Returns::Refused { .. } => kept.push(returns),
                 Returns::Waited { texts, why } => {
                     let (out, stay): (Vec<_>, Vec<_>) =
-                        texts.into_iter().partition(|(world, _)| wanted(world));
+                        texts.into_iter().partition(|(world, _)| wanted(*world));
                     if !out.is_empty() {
                         taken.push(Returns::Waited { texts: out, why });
                     }

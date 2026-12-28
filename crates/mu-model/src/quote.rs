@@ -7,6 +7,7 @@ use std::collections::BTreeMap;
 use mu_config::ansi::plain;
 use mu_config::{QUOTE_END_MAX, QUOTE_PREFIX_MAX, QuoteTextError, check_quote_text};
 
+use crate::WorldId;
 use crate::edge::{FoundLine, QuoteEnds};
 
 /// The most lines of one quote.
@@ -160,7 +161,7 @@ pub(crate) struct Quote {
 /// The header is the first text and the footer the last one. They join no group, and the escape
 /// table does not change them.
 pub(crate) fn quote(
-    world: &str,
+    world: WorldId,
     lines: &[FoundLine],
     values: &QuoteValues,
     line_break: Option<&str>,
@@ -171,7 +172,7 @@ pub(crate) fn quote(
         return Err(Refusal::SentLine);
     }
     if let Some(other) = lines.iter().find(|line| line.world != world) {
-        return Err(Refusal::OtherWorld(other.world.clone()));
+        return Err(Refusal::OtherWorld(other.world_name.clone()));
     }
     if lines.len() > LINES_MAX {
         return Err(Refusal::Lines(lines.len()));

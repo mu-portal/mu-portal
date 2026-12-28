@@ -1906,7 +1906,7 @@ fn sent_texts(app: &mut Client) -> Vec<String> {
         effects = update(app, Msg::Reply(support::taken(&send)));
         if let Some(Effect::PacedWait { world, run, .. }) = effects.first() {
             let waited = Msg::PacedWait {
-                world: world.clone(),
+                world: *world,
                 run: *run,
             };
             effects = update(app, waited);
@@ -2106,7 +2106,7 @@ fn a_quote_of_two_lines() {
         panic!("no wait of the paced send: {effects:?}");
     };
     let waited = Msg::PacedWait {
-        world: world.clone(),
+        world: *world,
         run: *run,
     };
     assert_eq!(sends_of(&update(&mut app, waited)), [(ARIA, "@emit two")]);

@@ -9,6 +9,7 @@ use crate::input::{Effect, NextLayout};
 use crate::state::State;
 use crate::texts::TAB_CHANGED;
 use crate::texts::{no_world, unknown_world};
+use crate::{NamedWorld, WorldId};
 
 /// An entry that each client has. A key of a client and a typed command both run it.
 #[derive(Clone, Copy, Debug)]
@@ -354,6 +355,12 @@ impl Needs {
     }
 }
 
+/// The text of a notice for the entry `name`, which got no world and has no current world to
+/// take.
+fn needs_world(name: &str) -> String {
+    no_world(&format!("{name} needs a {}", ArgKind::World.word()))
+}
+
 impl State {
     /// Takes each of `entries` whose name is new as an entry of the client.
     pub(crate) fn add_entries(&mut self, entries: Vec<EntryInfo>) {
@@ -367,7 +374,8 @@ impl State {
     /// Runs `text` as a command, or sends it to the current world of `seen`, whose editor held it.
     /// A text that the state took goes into the history of that world.
     pub(crate) fn send(&mut self, seen: &Seen, text: &str, mode: SendMode) -> Sent {
-        let world = seen.focus.as_deref();
+        let seen = &self.after_moves(seen);
+        let world = seen.focus;
         let sent = match command::parse(text, text.len()) {
             None => self.send_text(world, text, mode).map(|()| Sent::Taken),
             Some(parse) => self.check(world, &parse).map(|checked| {
@@ -387,8 +395,8 @@ impl State {
                 if let Some(index) = world.and_then(|world| self.session.find(world))
                     && let Some(typed) = self.session.at_mut(index).record(text)
                 {
-                    let name = self.session.at(index).name().to_owned();
-                    self.record_typed(&name, typed);
+                    let named = self.session.at(index).named().clone();
+                    self.record_typed(&named, typed);
                 }
                 match checked {
                     Checked::Run(command) => {
@@ -419,7 +427,7 @@ impl State {
     /// # Errors
     ///
     /// The text of a notice that says why the command is bad.
-    fn check(&self, from: Option<&str>, parse: &Parse<'_>) -> Result<Checked, String> {
+    fn check(&self, from: Option<WorldId>, parse: &Parse<'_>) -> Result<Checked, String> {
         let Some(entry) = self.entry(parse.name) else {
             return Err(format!("unknown command /{}", parse.name));
         };
@@ -433,26 +441,36 @@ impl State {
         }
         let given = arity(entry.arg(), parse.arg.map(str::to_owned), &shown)?;
         if entry.arg().is_some_and(|arg| arg.kind == ArgKind::World) {
-            let given = given.or_else(|| from.map(str::to_owned));
+            let given = given.or_else(|| self.name_of(from).map(str::to_owned));
             return Ok(entry.call(parse.name.to_owned(), Some(self.world_arg(given, &shown)?)));
         }
         Ok(entry.call(parse.name.to_owned(), given))
     }
 
-    /// `world`, if it shows now. If a command names no world, the caller gives the one that the client
-    /// showed as the current world. `name` is the entry, for the text of a refusal.
+    /// `world`, if a world that shows now has exactly this name. A command takes a name and no
+    /// id, so the text of an id is a name that no world has. If a command names no world, the
+    /// caller gives the name of the one that the client showed as the current world. `name` is
+    /// the entry, for the text of a refusal.
     ///
     /// # Errors
     ///
     /// The text of a notice for no such world, or if the world does not show now.
     fn world_arg(&self, world: Option<String>, name: &str) -> Result<String, String> {
         match world {
-            None => Err(no_world(&format!(
-                "{name} needs a {}",
-                ArgKind::World.word()
-            ))),
-            Some(world) if self.session.find_shown(&world).is_some() => Ok(world),
+            None => Err(needs_world(name)),
+            Some(world) if self.session.find_named(&world).is_some() => Ok(world),
             Some(world) => Err(unknown_world(&world)),
+        }
+    }
+
+    /// What the client showed, after each move of a world to another id that the core made since
+    /// then: a moved world has its id of now.
+    fn after_moves(&self, seen: &Seen) -> Seen {
+        let moved = |id: &WorldId| self.session.moved(*id);
+        Seen {
+            focus: seen.focus.as_ref().map(moved),
+            worlds: seen.worlds.iter().map(moved).collect(),
+            ..seen.clone()
         }
     }
 
@@ -476,6 +494,7 @@ impl State {
 
     /// Runs `command` of a client that showed `seen`.
     pub(crate) fn run(&mut self, seen: &Seen, command: Command) {
+        let seen = &self.after_moves(seen);
         if self.has_its_layout(seen, &command) {
             self.perform(seen, command);
         }
@@ -491,13 +510,13 @@ impl State {
         // The check stamps no new id, because a new id drops the tabs, and a refused command
         // changes nothing.
         let focused = self.focused();
-        let holds = self.layouts.has_id(focused, seen.layout)
+        let holds = self.layouts.has_id(self.focused_name(), seen.layout)
             && match needs {
                 // The id of a tab names one tab of one pane. So a shown tab that is still in front
                 // is what the client showed, also with another current world. With no tab before
                 // and now, there is no tab to act on.
                 Needs::Tab | Needs::TabOrWarning => self.has_its_tabs(seen, command),
-                _ => focused == seen.focus.as_deref(),
+                _ => focused == seen.focus,
             };
         if holds {
             return true;
@@ -519,7 +538,7 @@ impl State {
             Command::FocusNext => self.move_focus(seen, true),
             Command::FocusPrev => self.move_focus(seen, false),
             Command::FocusIndex(place) => self.focus_place(seen, place),
-            Command::Focus(world) => self.focus(world),
+            Command::Focus(world) => self.focus(&world),
             Command::AlertDismiss => {
                 if let Some(alert) = seen.alert {
                     self.notices.dismiss(alert);
@@ -540,7 +559,7 @@ impl State {
                     Effect::RefreshPlayerNames { world }
                 });
             }
-            Command::SendStop => self.stop_paced(seen.focus.as_deref()),
+            Command::SendStop => self.stop_paced(seen.focus),
             Command::ListWorlds => self.list_worlds(),
             Command::Place(sentence) => self.place(&sentence),
             Command::PaneHide(block_name) => self.pane_hide(&block_name),
@@ -557,7 +576,7 @@ impl State {
             Command::LayoutList => self.outbox.effect(Effect::ListLayouts { next: None }),
             Command::LayoutNext => {
                 let next = NextLayout {
-                    after: self.layouts.name_of(self.focused()).to_owned(),
+                    after: self.layouts.name_of(self.focused_name()).to_owned(),
                     choice: self.choice(),
                 };
                 self.outbox.effect(Effect::ListLayouts { next: Some(next) });
@@ -579,14 +598,14 @@ impl State {
     /// end. The step skips a world that left the list, but it starts at the shown one also if that
     /// one left.
     fn move_focus(&mut self, seen: &Seen, forward: bool) {
-        let focus = seen.focus.as_ref();
-        let Some(start) =
-            focus.and_then(|focus| seen.worlds.iter().position(|world| world == focus))
+        let Some(start) = seen
+            .focus
+            .and_then(|focus| seen.worlds.iter().position(|world| *world == focus))
         else {
             return;
         };
         let (before, after) = (&seen.worlds[..start], &seen.worlds[start + 1..]);
-        let shown = |world: &String| self.session.find_shown(world);
+        let shown = |world: &WorldId| self.session.find_shown(*world);
         let next = if forward {
             after.iter().chain(before).find_map(shown)
         } else {
@@ -601,16 +620,16 @@ impl State {
     /// Makes current the world at `place`, from 1, of the list that the client showed.
     fn focus_place(&mut self, seen: &Seen, place: u8) {
         let place = usize::from(place).checked_sub(1);
-        let Some(world) = place.and_then(|place| seen.worlds.get(place)) else {
+        let Some(world) = place.and_then(|place| seen.worlds.get(place)).copied() else {
             return;
         };
         match self.session.find_shown(world) {
             Some(index) => self.set_focus(index),
-            None => self.hint(Level::Warning, &unknown_world(world)),
+            None => self.hint(Level::Warning, &self.not_shown(world)),
         }
     }
 
-    fn focus(&mut self, world: String) {
+    fn focus(&mut self, world: &str) {
         if self.session.first_list() {
             self.hint(
                 Level::Warning,
@@ -618,13 +637,9 @@ impl State {
             );
             return;
         }
-        match self.world_arg(Some(world), "/world-switch") {
-            Ok(world) => {
-                if let Some(index) = self.session.find(&world) {
-                    self.set_focus(index);
-                }
-            }
-            Err(reason) => self.hint(Level::Warning, &reason),
+        match self.session.find_named(world) {
+            Some(index) => self.set_focus(index),
+            None => self.hint(Level::Warning, &unknown_world(world)),
         }
     }
 
@@ -635,10 +650,24 @@ impl State {
         seen: &Seen,
         world: Option<String>,
         name: &str,
-        effect: fn(String) -> Effect,
+        effect: fn(NamedWorld) -> Effect,
     ) {
-        match self.world_arg(world.or_else(|| seen.focus.clone()), name) {
-            Ok(world) => self.outbox.effect(effect(world)),
+        let index = match (world, seen.focus) {
+            (Some(world), _) => {
+                let index = self.session.find_named(&world);
+                index.ok_or_else(|| unknown_world(&world))
+            }
+            (None, Some(focus)) => {
+                let index = self.session.find_shown(focus);
+                index.ok_or_else(|| self.not_shown(focus))
+            }
+            (None, None) => Err(needs_world(name)),
+        };
+        match index {
+            Ok(index) => {
+                let world = self.session.at(index).named().clone();
+                self.outbox.effect(effect(world));
+            }
             Err(reason) => self.hint(Level::Warning, &reason),
         }
     }

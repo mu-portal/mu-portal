@@ -250,14 +250,14 @@ impl PortalClient {
     /// answer in time all give [`SendAnswer::Refused`].
     pub async fn send(&self, send: &crate::Send) -> SendAnswer {
         let request = proto::SendRequest {
-            world: send.world().to_owned(),
+            world: send.world().name().to_owned(),
             text: send.text().to_owned(),
             ..Default::default()
         };
         match self
             .call(
                 proto::PLAY_SERVICE_SEND_SPEC,
-                Some(send.world()),
+                Some(send.world().name()),
                 self.services.play.send(request),
             )
             .await

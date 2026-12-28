@@ -15,7 +15,8 @@ use support::process::{
     Session, TWO_WORLDS, greeting, mu_on_pty, private_tempdir, screen_after_reads, server_url,
 };
 use support::{
-    BARE, ConfigDir, game_file, layout_file, mode, mu_async, place_of, reload, rule, stderr,
+    BARE, BASE_GAME, ConfigDir, game_file, layout_file, mode, mu_async, place_of, reload, rule,
+    stderr,
 };
 
 mod support;
@@ -1125,6 +1126,68 @@ async fn a_key_and_a_command_give_the_same_focus() {
             .wait_top("beta/bryn current", |top| top.contains("[beta/bryn]"))
             .await;
     }
+}
+
+/// Waits until the server has `world` as disconnected.
+async fn down(server: &ServerProcess, world: &str) {
+    let client = server.client();
+    wait_until(BOUND, format_args!("disconnect of {world}"), async {
+        while !client
+            .list_worlds()
+            .await
+            .unwrap()
+            .iter()
+            .any(|entry| entry.name == world && entry.state == WorldState::WORLD_STATE_DISCONNECTED)
+        {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn a_rename_by_a_verb_while_a_client_is_attached() {
+    let game = ScriptedGame::new(Script::new().send("hello\r\n").silent());
+    let listening = game.listen().await.unwrap();
+    // No world connects by itself, so the game sends its line one time.
+    let conf = ConfigDir::tcp_world(listening.addr().port(), "autoconnect = false\n")
+        .file("games/beta.toml", BASE_GAME)
+        .file("characters/beta/bryn.toml", "autoconnect = false\n");
+    let session = Session::start(ServerBuilder::new().arg("--config").arg(conf.path())).await;
+    let mut client = PtyClient::start(session.server.socket(), session.server.dir().path());
+    session.client.connect("alpha/aria").await.unwrap();
+    wait_text(&client, "hello").await;
+    // The server renames only a disconnected world.
+    session.client.disconnect("alpha/aria").await.unwrap();
+    down(&session.server, "alpha/aria").await;
+    let holds_the_line = |rows: &[String]| rows.iter().any(|row| row.contains("hello"));
+    client.send(ALT_RIGHT);
+    client
+        .wait_rows("beta/bryn current, with no line of alpha/aria", |rows| {
+            rows.first().is_some_and(|top| top.contains("[beta/bryn]")) && !holds_the_line(rows)
+        })
+        .await;
+    let url = server_url(session.server.socket());
+    let rename = [
+        "world",
+        "rename",
+        "alpha/aria",
+        "alpha/cara",
+        "--server",
+        &url,
+    ];
+    let output = mu_async(&rename, &[]).await;
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let renamed = |top: &str| top.contains("alpha/cara") && !top.contains("alpha/aria");
+    client.wait_top("the tab of the new name", renamed).await;
+    client.send(b"/world-switch alpha/cara\r");
+    client
+        .wait_rows("alpha/cara current, with its line", |rows| {
+            let current = |top: &String| top.contains("[alpha/cara]") && renamed(top);
+            rows.first().is_some_and(current) && holds_the_line(rows)
+        })
+        .await;
+    assert_eq!(game.connects(), 1);
 }
 
 #[tokio::test]

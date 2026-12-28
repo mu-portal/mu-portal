@@ -9,9 +9,11 @@ use std::sync::Arc;
 
 use mu_config::layout::BlockName;
 
+use crate::WorldId;
 use crate::edge::{
     Bounds, Divider, Line, LineKind, Owner, Page, PaneId, PaneKey, StyleRun, StyledText, TextStyle,
 };
+use crate::key::moved_key;
 use crate::state::dividers::{Boundaries, Stamp};
 use crate::state::renames::swapped;
 use crate::text::{clean_styled, without_controls};
@@ -349,6 +351,25 @@ impl Panes {
         self.ids.extend(moved);
     }
 
+    /// Gives each pane whose key names the world `from` the key that names the world `to`, as
+    /// [`moved_key`] says.
+    /// Gives the ids of these panes.
+    pub(crate) fn move_world(&mut self, from: WorldId, to: WorldId) -> Vec<PaneId> {
+        let mut moved = Vec::new();
+        for (index, pane) in self.panes.iter_mut().enumerate() {
+            let Some(pane) = pane.as_mut() else {
+                continue;
+            };
+            if let Some(key) = moved_key(&pane.key, from, to) {
+                self.ids.remove(&pane.key);
+                self.ids.insert(key.clone(), PaneId::at(index));
+                pane.key = key;
+                moved.push(PaneId::at(index));
+            }
+        }
+        moved
+    }
+
     /// The key of the pane `id`, or none for a pane that is gone.
     pub(crate) fn key(&self, id: PaneId) -> Option<&PaneKey> {
         self.get(id).map(|pane| &pane.key)
@@ -385,13 +406,14 @@ impl Panes {
 
     /// Adds a line of `owner` at the bottom of the pane `id`. The unfinished line goes if the
     /// kind of the line ends it.
-    /// Only a shared pane keeps the owner: the world of a line, or `client` for a line of no
-    /// world. A line of an event has the stamp `stamp`, which gives the boundary above it. Gives
-    /// the line as the pane holds it.
+    /// Only a shared pane keeps the owner, as the text `label`: the name of the world of a line,
+    /// or `client` for a line of no world. A line of an event has the stamp `stamp`, which gives
+    /// the boundary above it. Gives the line as the pane holds it.
     pub(crate) fn push(
         &mut self,
         id: PaneId,
         owner: &Owner,
+        label: &str,
         kind: LineKind,
         text: &StyledText,
         stamp: Option<&Stamp>,
@@ -405,11 +427,7 @@ impl Panes {
         if kind.ends_unfinished() {
             pane.unfinished = None;
         }
-        let owner = pane
-            .key
-            .owner
-            .is_shared()
-            .then(|| owner.world().unwrap_or(crate::edge::CLIENT_OWNER));
+        let owner = pane.key.owner.is_shared().then_some(label);
         let text = match kind {
             // The server gives the picture only for the URL as the event names it.
             LineKind::Image { .. } => without_controls(text),

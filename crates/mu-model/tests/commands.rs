@@ -2,10 +2,9 @@
 
 mod support;
 
-use mu_client::Send;
 use mu_config::Kind;
 use mu_model::{Effect, EntryCall, EntryInfo, Input, Level, Sent, Setup};
-use support::{ARIA, BRYN, Rig, notice};
+use support::{ARIA, BRYN, Rig, id, named, notice};
 
 /// A core whose client has the commands `names`, with no argument.
 fn with_entries(names: &[&str]) -> Rig {
@@ -34,12 +33,12 @@ fn a_line_goes_to_the_world_in_focus() {
         .0
         .iter()
         .filter_map(|effect| match effect {
-            Effect::Send(send) => Some((Send::world(send).to_owned(), send.text().to_owned())),
+            Effect::Send(send) => Some((send.world().name().to_owned(), send.text().to_owned())),
             _ => None,
         })
         .collect();
     assert_eq!(sends, [(ARIA.to_owned(), "look".to_owned())]);
-    assert_eq!(rig.core.history(ARIA.to_owned()), ["look"]);
+    assert_eq!(rig.core.history(id(ARIA)), ["look"]);
 }
 
 #[test]
@@ -47,10 +46,10 @@ fn a_line_goes_to_the_world_of_its_editor() {
     let rig = Rig::new();
     rig.focus(BRYN);
     assert_eq!(rig.send_for(Some(ARIA), "look"), Sent::Taken);
-    let sent = support::send_of(&rig.take().0).map(|send| Send::world(&send).to_owned());
+    let sent = support::send_of(&rig.take().0).map(|send| send.world().clone());
     assert_eq!(
-        (sent.as_deref(), rig.core.history(BRYN.to_owned())),
-        (Some(ARIA), vec![])
+        (sent, rig.core.history(id(BRYN))),
+        (Some(named(ARIA)), vec![])
     );
 }
 
@@ -76,7 +75,7 @@ fn a_command_with_no_world_is_for_the_world_of_its_editor() {
     rig.focus(BRYN);
     rig.take();
     assert_eq!(rig.send_for(Some(ARIA), "/world-connect"), Sent::Taken);
-    let world = ARIA.to_owned();
+    let world = named(ARIA);
     assert_eq!(rig.take().0, [Effect::Connect { world }]);
 }
 
@@ -84,11 +83,8 @@ fn a_command_with_no_world_is_for_the_world_of_its_editor() {
 fn a_shared_command_runs() {
     let rig = Rig::new();
     assert_eq!(
-        (
-            rig.send("/world-switch beta/bryn"),
-            rig.snapshot().focus.as_deref()
-        ),
-        (Sent::Taken, Some(BRYN))
+        (rig.send("/world-switch beta/bryn"), rig.snapshot().focus),
+        (Sent::Taken, Some(id(BRYN)))
     );
 }
 
@@ -222,9 +218,13 @@ fn a_client_cannot_hide_a_shared_command() {
         (
             matches(&rig, "/world-next", 11),
             rig.send("/world-next"),
-            rig.snapshot().focus.as_deref()
+            rig.snapshot().focus
         ),
-        (Some(vec!["world-next".to_owned()]), Sent::Taken, Some(BRYN))
+        (
+            Some(vec!["world-next".to_owned()]),
+            Sent::Taken,
+            Some(id(BRYN))
+        )
     );
 }
 

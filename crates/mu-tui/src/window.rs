@@ -419,7 +419,7 @@ mod tests {
 
     use mu_client::ClientEvent;
     use mu_config::Kind;
-    use mu_model::{Changed, Input, PaneId, PaneKey, Port, Setup};
+    use mu_model::{Changed, Input, NamedWorld, PaneId, PaneKey, Port, Setup, WorldId};
     use mu_proto::{Event, EventKind, Source as EventSource};
 
     use super::*;
@@ -430,6 +430,7 @@ mod tests {
     struct Fed {
         core: mu_model::Core,
         port: Arc<Port>,
+        world: WorldId,
         pane: PaneId,
         next: Arc<Mutex<u64>>,
         asked: Arc<Mutex<Vec<Option<u64>>>>,
@@ -437,15 +438,16 @@ mod tests {
 
     impl Fed {
         fn new() -> Self {
-            let world = "alpha/aria";
+            let world = WorldId::parse("01ARZ3NDEKTSV4RRFFQ69G5FAV").expect("an id");
             let (core, port) = mu_model::core(Setup {
-                worlds: Some(vec![world.to_owned()]),
+                worlds: Some(vec![NamedWorld::new(world, "alpha/aria")]),
                 ..Setup::new(Kind::Tui, String::new())
             });
             let pane = core.snapshot().pane(&PaneKey::main(Some(world)));
             Self {
                 core,
                 port: Arc::new(port),
+                world,
                 pane: pane.expect("the pane of the world"),
                 next: Arc::default(),
                 asked: Arc::default(),
@@ -458,6 +460,7 @@ mod tests {
             for number in *next..*next + count {
                 self.port.feed(Input::Event(ClientEvent::Event(Event {
                     world: "alpha/aria".to_owned(),
+                    world_id: self.world.to_string(),
                     kind: EventKind::EVENT_KIND_LINE.into(),
                     source: EventSource::SOURCE_GAME.into(),
                     text: number.to_string(),

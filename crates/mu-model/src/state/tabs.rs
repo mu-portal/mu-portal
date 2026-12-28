@@ -5,8 +5,9 @@ use std::collections::HashMap;
 
 use mu_config::layout::BlockName;
 
+use crate::WorldId;
 use crate::edge::{LayoutId, Owner, PaneId, PaneKey, TabId, TabInfo, TabKey};
-use crate::key::tab_key_of;
+use crate::key::{moved_key, moved_tab, tab_key_of};
 use crate::state::renames::swapped;
 
 /// The most tabs of a pane beside the tab `all`.
@@ -22,7 +23,7 @@ struct Tab {
     /// The key of the tab, or none for the tab `all`.
     key: Option<TabKey>,
     name: String,
-    world: Option<String>,
+    world: Option<WorldId>,
     /// The other persons of a tab of `group = "player"`, in the order of its first line.
     persons: Vec<String>,
     pane: PaneId,
@@ -55,9 +56,9 @@ impl PaneTabs {
     }
 
     /// The other persons of the tab in front, and its world.
-    pub(crate) fn front_persons(&self) -> (&[String], Option<&str>) {
+    pub(crate) fn front_persons(&self) -> (&[String], Option<WorldId>) {
         let tab = &self.tabs[self.front];
-        (&tab.persons, tab.world.as_deref())
+        (&tab.persons, tab.world)
     }
 
     /// Puts the next tab in front, and after the last tab the tab `all`.
@@ -84,7 +85,7 @@ impl PaneTabs {
             .map(|(index, tab)| TabInfo {
                 id: tab.id,
                 name: tab.name.clone(),
-                world: tab.world.clone(),
+                world: tab.world,
                 front: index == self.front,
                 pane: tab.pane,
             })
@@ -169,7 +170,7 @@ impl Tabs {
             id,
             key: Some(tab.clone()),
             name,
-            world: tab.world.clone(),
+            world: tab.world,
             persons,
             pane,
         });
@@ -187,6 +188,25 @@ impl Tabs {
                 key.block = block.clone();
             }
             self.panes.insert(key, tabs);
+        }
+    }
+
+    /// Gives each pane and each tab that names the world `from` the key that names the world
+    /// `to`, as [`moved_key`] says.
+    pub(crate) fn move_world(&mut self, from: WorldId, to: WorldId) {
+        let moved: Vec<_> = self
+            .panes
+            .extract_if(|key, _| moved_key(key, from, to).is_some())
+            .collect();
+        for (key, tabs) in moved {
+            self.panes
+                .insert(moved_key(&key, from, to).unwrap_or(key), tabs);
+        }
+        for tab in self.panes.values_mut().flat_map(|pane| &mut pane.tabs) {
+            tab.key = tab.key.take().map(|key| moved_tab(key, from, to));
+            if tab.world == Some(from) {
+                tab.world = Some(to);
+            }
         }
     }
 

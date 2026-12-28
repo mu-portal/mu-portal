@@ -3,6 +3,7 @@
 
 use std::collections::VecDeque;
 
+use mu_client::{NamedWorld, WorldId};
 use mu_config::ansi::plain;
 use mu_config::matching::Query;
 use mu_proto::{Event, EventKind, SearchLinesResponse};
@@ -46,6 +47,8 @@ struct Out {
     target: Target,
     /// Whether that state takes the answer. A new request or the end of the state drops it.
     takes: bool,
+    /// The world that the call names, or none for a search of each world.
+    world: Option<WorldId>,
 }
 
 /// The search, the lines around a line with their find, the steps of the fill of a history, and
@@ -74,7 +77,8 @@ pub(crate) struct Searches {
 /// The search of the journal.
 #[derive(Debug)]
 struct Search {
-    world: Option<String>,
+    /// The world, or none for a search of each world. Its name goes into the request.
+    world: Option<NamedWorld>,
     text: String,
     query: Query,
     kinds: SearchKinds,
@@ -96,7 +100,8 @@ struct Search {
 /// The lines around a line.
 #[derive(Debug)]
 struct Around {
-    world: String,
+    /// The world. Its name goes into the request.
+    world: NamedWorld,
     /// The kinds of each call for these lines and of each find.
     kinds: SearchKinds,
     /// The search text, whose matched characters a page gives, and which a find looks for.
@@ -148,7 +153,7 @@ impl Searches {
     #[must_use]
     pub(crate) fn search(
         &mut self,
-        world: Option<String>,
+        world: Option<NamedWorld>,
         text: String,
         kinds: SearchKinds,
     ) -> Option<Effect> {
@@ -195,7 +200,7 @@ impl Searches {
     #[must_use]
     pub(crate) fn around(
         &mut self,
-        world: String,
+        world: NamedWorld,
         event: Option<u64>,
         kinds: SearchKinds,
     ) -> Option<Effect> {
@@ -414,8 +419,8 @@ impl Searches {
 
     /// Closes the search of a world that `shown` does not take, and the lines around a line of
     /// such a world.
-    pub(crate) fn keep_worlds(&mut self, shown: impl Fn(&str) -> bool) {
-        let gone = |world: Option<&String>| world.is_some_and(|world| !shown(world));
+    pub(crate) fn keep_worlds(&mut self, shown: impl Fn(WorldId) -> bool) {
+        let gone = |world: Option<&NamedWorld>| world.is_some_and(|world| !shown(world.id()));
         if gone(
             self.search
                 .as_ref()
@@ -426,6 +431,33 @@ impl Searches {
         if gone(self.around.as_ref().map(|around| &around.world)) {
             self.around_close();
         }
+    }
+
+    /// Gives the search and the lines around a line of the world `from` the id and the name
+    /// `to`: the world has another name, or it moved to another id. A call that runs keeps its
+    /// request.
+    pub(crate) fn rename(&mut self, from: WorldId, to: &NamedWorld) {
+        let search = self
+            .search
+            .as_mut()
+            .and_then(|search| search.world.as_mut());
+        let around = self.around.as_mut().map(|around| &mut around.world);
+        for world in search.into_iter().chain(around) {
+            if world.id() == from {
+                world.clone_from(to);
+            }
+        }
+        if let Some(out) = &mut self.out
+            && out.world == Some(from)
+        {
+            out.world = Some(to.id());
+        }
+    }
+
+    /// The world that the call that runs names, or none for a search of each world and for no
+    /// call.
+    pub(crate) fn asked(&self) -> Option<WorldId> {
+        self.out.and_then(|out| out.world)
     }
 
     /// Takes the reason of a failed call.
@@ -508,9 +540,15 @@ impl Searches {
             Target::Find => self.around.as_ref().and_then(Around::find_call),
             Target::Fill => self.fill.take(),
         }?;
+        let world = match &effect {
+            Effect::SearchLines { world, .. } => world.as_ref().map(NamedWorld::id),
+            Effect::FillStep { world, .. } => Some(world.id()),
+            _ => None,
+        };
         self.out = Some(Out {
             target,
             takes: true,
+            world,
         });
         Some(effect)
     }
@@ -619,7 +657,7 @@ impl Search {
         let found = answer.events.iter().rev();
         self.lines.splice(
             0..0,
-            found.map(|event| line(event, Some(&self.query), rules)),
+            found.filter_map(|event| line(event, Some(&self.query), rules)),
         );
         self.call().is_some()
     }
@@ -722,7 +760,8 @@ impl Around {
             return false;
         };
         let next = (answer.next != 0).then_some(answer.next);
-        let found = answer.events.iter().map(|event| line(event, None, rules));
+        let found = answer.events.iter();
+        let found = found.filter_map(|event| line(event, None, rules));
         match toward {
             Toward::Older => {
                 self.lines.splice(0..0, found.rev());
@@ -766,8 +805,8 @@ impl Around {
     }
 }
 
-/// The line break of a world by its name, if the core knows one.
-pub(super) type LineBreaks<'a> = &'a dyn Fn(&str) -> Option<&'a str>;
+/// The line break of a world, if the core knows one.
+pub(super) type LineBreaks<'a> = &'a dyn Fn(WorldId) -> Option<&'a str>;
 
 /// What the state says about the lines of an answer.
 #[derive(Clone, Copy)]
@@ -786,7 +825,8 @@ impl<'a> LineRules<'a> {
 /// The text of the sent line `event` for the input history, with a line feed for each line break of
 /// its world. It is the text as the player gave it, so it keeps a hidden character.
 pub(super) fn sent_text(event: &Event, line_breaks: LineBreaks<'_>) -> String {
-    let parts = parts(&event.text, line_breaks(&event.world));
+    let line_break = WorldId::parse(&event.world_id).and_then(line_breaks);
+    let parts = parts(&event.text, line_break);
     let texts: Vec<_> = parts.into_iter().map(plain).collect();
     texts.join("\n")
 }
@@ -795,31 +835,33 @@ pub(super) fn sent_text(event: &Event, line_breaks: LineBreaks<'_>) -> String {
 /// screen shows. The server matches on the text of [`plain`], which also holds the hidden
 /// characters. A sent line gets a line feed for each line break of its world, and no run. Its match
 /// runs on the text with the line feeds, so a word of the search text that holds the line break of
-/// the world marks no character of a sent line.
-fn line(event: &Event, query: Option<&Query>, rules: LineRules<'_>) -> FoundLine {
+/// the world marks no character of a sent line. None for an event with no id of a world.
+fn line(event: &Event, query: Option<&Query>, rules: LineRules<'_>) -> Option<FoundLine> {
+    let world = WorldId::parse(&event.world_id)?;
     let sent = event.kind.as_known() == Some(EventKind::EVENT_KIND_INPUT);
     let StyledText {
         text,
         runs,
         left_out,
     } = if sent {
-        let parts = parts(&event.text, (rules.line_breaks)(&event.world));
+        let parts = parts(&event.text, (rules.line_breaks)(world));
         let shown: Vec<String> = parts.into_iter().map(|part| clean(&plain(part))).collect();
         shown.join("\n").as_str().into()
     } else {
         convert(&event.text, &mut TextStyle::default(), rules.blink)
     };
     let places = query.and_then(|query| query.find(&text));
-    FoundLine {
+    Some(FoundLine {
         seq: event.seq,
-        world: event.world.clone(),
+        world,
+        world_name: event.world.clone(),
         time_ms: event.time_ms,
         sent,
         text,
         runs,
         left_out,
         matched: places.map_or_default(|places| places.marked),
-    }
+    })
 }
 
 /// At most `count` of `lines` directly before the event `before`, or the newest ones for none.

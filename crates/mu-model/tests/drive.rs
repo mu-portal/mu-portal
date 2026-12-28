@@ -23,7 +23,7 @@ use tokio::time::Instant;
 use tracing::span::{Attributes, Id};
 use tracing_subscriber::layer::{Context, Layer, SubscriberExt as _};
 
-use support::{ARIA, BRYN, JOURNAL, game_line, notice, reply};
+use support::{ARIA, BRYN, JOURNAL, game_line, id, named, notice, reply};
 
 mod support;
 
@@ -44,7 +44,7 @@ impl ApiTransport for Silent {
 fn setup() -> Setup {
     Setup {
         configuration: Some(reply("1")),
-        worlds: Some(vec![ARIA.to_owned(), BRYN.to_owned()]),
+        worlds: Some(vec![named(ARIA), named(BRYN)]),
         ..Setup::new(Kind::Tui, "laptop".to_owned())
     }
 }
@@ -117,7 +117,7 @@ async fn a_call_returns_while_the_listener_waits() {
     // The listener holds the first change until the test opens the gate.
     run(&core, Command::Focus(ARIA.to_owned()));
     let focus = core.snapshot().focus;
-    assert_eq!((first, focus.as_deref()), (1, Some(ARIA)));
+    assert_eq!((first, focus), (1, Some(id(ARIA))));
     assert!(inside.is_empty());
     open.send(()).unwrap();
     assert_eq!(inside.recv().await, Some(2));
@@ -136,7 +136,7 @@ async fn a_listener_takes_a_snapshot() {
     });
     own.set(core.clone()).expect("one core");
     run(&core, Command::Focus(BRYN.to_owned()));
-    assert_eq!(receiver.recv().await, Some((1, 1, Some(BRYN.to_owned()))));
+    assert_eq!(receiver.recv().await, Some((1, 1, Some(id(BRYN)))));
 }
 
 #[tokio::test]
@@ -249,7 +249,7 @@ async fn talking(report_ends: Vec<&'static str>) -> Talking {
     while !has_mark(&core, BRYN) {
         wakes.recv().await.expect("a change");
     }
-    let main = core.snapshot().pane(&PaneKey::main(Some(ARIA)));
+    let main = core.snapshot().pane(&PaneKey::main(Some(id(ARIA))));
     core.shows(vec![main.expect("the main pane")]);
     Talking {
         core,
@@ -286,6 +286,7 @@ async fn a_core_goes_on_after_a_refusal() {
             whole: true,
             positions: vec![ReadPosition {
                 world: BRYN.to_owned(),
+                world_id: id(BRYN).to_string(),
                 stream: "main".to_owned(),
                 seq: 2,
                 ..Default::default()

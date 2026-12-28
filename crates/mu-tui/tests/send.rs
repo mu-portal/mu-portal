@@ -104,7 +104,7 @@ fn taken_with_a_wait(app: &mut Client, send: &Send) -> support::Msg {
         panic!("no wait of the paced send: {effects:?}");
     };
     support::Msg::PacedWait {
-        world: world.clone(),
+        world: *world,
         run: *run,
     }
 }

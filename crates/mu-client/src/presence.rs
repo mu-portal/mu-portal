@@ -11,10 +11,10 @@ use tokio::time::Instant;
 
 use crate::events::{LONGEST_WAIT, Reopen, watch as watch_stream};
 use crate::telemetry::opened;
-use crate::{ClientError, JournalId, PortalClient, Refusal};
+use crate::{ClientError, JournalId, NamedWorld, PortalClient, Refusal, WorldId};
 
 /// The number of the last event that the person read, by the world and the stream.
-pub type ReadPositions = BTreeMap<(String, String), u64>;
+pub type ReadPositions = BTreeMap<(WorldId, String), u64>;
 
 /// What a client tells the server about its use.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -24,9 +24,12 @@ pub struct PresenceState {
     /// The time of the last use, in milliseconds since the Unix epoch.
     pub used_ms: i64,
     /// The current world.
-    pub current_world: Option<String>,
+    pub current_world: Option<NamedWorld>,
     /// Each position that this client has. A clone shares them.
     pub positions: Arc<ReadPositions>,
+    /// The name of each world of `positions`, which a report holds. A position of a world with
+    /// no name here goes in no report.
+    pub names: Arc<BTreeMap<WorldId, String>>,
 }
 
 /// The shortest time between two reports.
@@ -55,16 +58,21 @@ impl Reporter {
             device: self.device.clone(),
             journal_id: state.journal_id.to_string(),
             used_ago_ms: u64::try_from((self.clock)() - state.used_ms).unwrap_or(0),
-            current_world: state.current_world.clone(),
+            current_world: state
+                .current_world
+                .as_ref()
+                .map(|world| world.name().to_owned()),
             positions: state
                 .positions
                 .iter()
                 .filter(|(key, seq)| is_new(*key, *seq))
-                .map(|((world, stream), seq)| proto::ReadPosition {
-                    world: world.clone(),
-                    stream: stream.clone(),
-                    seq: *seq,
-                    ..Default::default()
+                .filter_map(|((world, stream), seq)| {
+                    Some(proto::ReadPosition {
+                        world: state.names.get(world)?.clone(),
+                        stream: stream.clone(),
+                        seq: *seq,
+                        ..Default::default()
+                    })
                 })
                 .collect(),
             ..Default::default()
@@ -213,12 +221,13 @@ mod tests {
 
     /// A state with the position `seq` of the main stream of `alpha/aria`.
     fn at(seq: u64) -> PresenceState {
-        let key = ("alpha/aria".to_owned(), "main".to_owned());
+        let aria = WorldId::from_number(1);
         PresenceState {
             journal_id: "journal".to_owned().into(),
             used_ms: 1_000,
-            current_world: Some("alpha/aria".to_owned()),
-            positions: Arc::new(BTreeMap::from([(key, seq)])),
+            current_world: Some(NamedWorld::new(aria, "alpha/aria")),
+            positions: Arc::new(BTreeMap::from([((aria, "main".to_owned()), seq)])),
+            names: Arc::new(BTreeMap::from([(aria, "alpha/aria".to_owned())])),
         }
     }
 
@@ -290,7 +299,8 @@ mod tests {
     async fn a_new_world_goes_out_at_once() {
         let (states, mut reports) = reporting().await;
         tokio::time::advance(REPORT_WAIT).await;
-        states.send_modify(|state| state.current_world = Some("beta/bryn".to_owned()));
+        let bryn = NamedWorld::new(WorldId::from_number(2), "beta/bryn");
+        states.send_modify(|state| state.current_world = Some(bryn));
         let report = reports.next().now_or_never().flatten();
         let world = report.and_then(|report| report.current_world);
         assert_eq!(world.as_deref(), Some("beta/bryn"));

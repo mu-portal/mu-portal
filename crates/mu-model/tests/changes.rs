@@ -15,7 +15,7 @@ use mu_proto::{EventKind, GetClientConfigResponse, Source};
 use proptest::prelude::*;
 use support::store::{Store, content, version};
 use support::{
-    ARIA, BRYN, Rig, down, event_of, game_line, game_lines, notice, parts, reply, searches_of,
+    ARIA, BRYN, Rig, down, event_of, game_line, game_lines, id, notice, parts, reply, searches_of,
     send_of, texts, with_side,
 };
 
@@ -73,8 +73,8 @@ fn a_snapshot_holds_a_waiting_change() {
     let snapshot = rig.snapshot();
     let numbers: Vec<u64> = rig.take().1.iter().map(|each| each.revision).collect();
     assert_eq!(
-        (snapshot.focus.as_deref(), numbers),
-        (Some(BRYN), vec![snapshot.revision])
+        (snapshot.focus, numbers),
+        (Some(id(BRYN)), vec![snapshot.revision])
     );
 }
 
@@ -198,7 +198,7 @@ fn apply(rig: &Rig, reply: GetClientConfigResponse) {
 fn the_lines_of_a_search_come() {
     let rig = Rig::new();
     rig.core
-        .search(Some(ARIA.to_owned()), "dragon".to_owned(), SearchKinds::All);
+        .search(Some(id(ARIA)), "dragon".to_owned(), SearchKinds::All);
     rig.take();
     rig.found(vec![game_line(ARIA, 1, "a dragon")], 0, 1);
     assert_eq!(rig.changed(), [parts(&[StatePart::Search])]);
@@ -309,10 +309,11 @@ impl Follower {
         match part {
             StatePart::Worlds => {
                 mine.worlds.clone_from(&now.worlds);
+                mine.moves.clone_from(&now.moves);
                 mine.list_failure.clone_from(&now.list_failure);
                 (mine.listing, mine.lost, mine.unsent) = (now.listing, now.lost, now.unsent);
             }
-            StatePart::Focus => mine.focus.clone_from(&now.focus),
+            StatePart::Focus => mine.focus = now.focus,
             StatePart::Layout => {
                 mine.layout.clone_from(&now.layout);
                 mine.layout_id = now.layout_id;
@@ -745,7 +746,7 @@ impl Run {
     fn act(&mut self, act: Act) -> Option<Snapshot> {
         let shown = match act {
             Act::Send { world, back, .. } => Some(Snapshot {
-                focus: world.map(str::to_owned),
+                focus: world.map(id),
                 ..self.shown(back)
             }),
             Act::Run { back, .. } => Some(self.shown(back)),
@@ -830,13 +831,13 @@ impl Run {
         let core = &self.rig.core;
         match step {
             Searching::Start { text, all } => {
-                let world = (!all).then(|| ARIA.to_owned());
+                let world = (!all).then(|| id(ARIA));
                 core.search(world, text.to_owned(), SearchKinds::All);
             }
             Searching::More => core.search_more(),
             Searching::Close => core.search_close(),
-            Searching::Around(event) => core.around(BRYN.to_owned(), event, SearchKinds::All),
-            Searching::AroundNewest => core.around_newest(BRYN.to_owned(), SearchKinds::All),
+            Searching::Around(event) => core.around(id(BRYN), event, SearchKinds::All),
+            Searching::AroundNewest => core.around_newest(id(BRYN), SearchKinds::All),
             Searching::AroundMore(toward) => core.around_more(toward),
             Searching::AroundText(text) => core.around_text(text.to_owned()),
             Searching::AroundFind(from, toward) => core.around_find(from, toward),
@@ -1061,7 +1062,7 @@ proptest! {
         prop_assert_eq!(shown.configuration.store_hash, run.store.hash());
         let served = Rig::with_config(run.store.config());
         if served.port.kept_notices().is_empty() {
-            if shown.focus.as_deref() == Some(BRYN) {
+            if shown.focus == Some(id(BRYN)) {
                 served.focus(BRYN);
             }
             prop_assert_eq!(shown.layout.layout, served.layout());
@@ -1186,7 +1187,7 @@ proptest! {
             for effect in run.take().0 {
                 match effect {
                     Effect::Connect { world } | Effect::Disconnect { world } => {
-                        prop_assert_eq!(Some(&world), shown.focus.as_ref());
+                        prop_assert_eq!(Some(world.id()), shown.focus);
                     }
                     Effect::SaveLayout { .. }
                     | Effect::UseLayout { .. }

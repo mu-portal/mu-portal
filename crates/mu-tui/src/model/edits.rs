@@ -2,6 +2,7 @@
 //! or on a world tab, the cell of the mouse, and the edit that a small screen ended.
 
 use mu_config::layout::{Border, Dir, Layout};
+use mu_model::WorldId;
 
 use super::PaneId;
 use crate::arrange::Arrange;
@@ -105,7 +106,7 @@ pub(crate) struct Edits {
     /// The pane that took the last press of the mouse, for its drag and its release.
     pressed_pane: Option<PaneId>,
     /// The world whose tab took the last press of the mouse, for its release.
-    pressed_tab: Option<String>,
+    pressed_tab: Option<WorldId>,
     /// The edit that a screen under the minimum ended, to say at the next frame that is big
     /// enough.
     ended_small: Ended,
@@ -222,13 +223,21 @@ impl Edits {
     }
 
     /// Keeps `world` as the world whose tab took the press.
-    pub(crate) fn press_tab(&mut self, world: String) {
+    pub(crate) const fn press_tab(&mut self, world: WorldId) {
         self.pressed_tab = Some(world);
     }
 
     /// Ends the press on a world tab, and gives its world.
-    pub(crate) const fn take_pressed_tab(&mut self) -> Option<String> {
+    pub(crate) const fn take_pressed_tab(&mut self) -> Option<WorldId> {
         self.pressed_tab.take()
+    }
+
+    /// Keeps the press on the tab of the world `from` as a press on the tab of `to`, after a move
+    /// of that world to another id.
+    pub(crate) fn move_world(&mut self, from: WorldId, to: WorldId) {
+        if self.pressed_tab == Some(from) {
+            self.pressed_tab = Some(to);
+        }
     }
 
     /// Keeps `ended`, the edit that a screen under the minimum ended, for
