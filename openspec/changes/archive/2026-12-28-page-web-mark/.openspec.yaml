@@ -1,0 +1,9 @@
+schema: spec-driven-reviewed
+created: 2026-12-28
+goal: "Drop a last part in `[...]` from a name of a page list. Add a test for
+  each mark of the table in the issue: `[Web]`, `<Off>`, `<AFK>`, an idle time
+  such as `<2h>`, and no mark. Use made-up names. `Website.web_char_marker` is
+  also in the room, `where` and channel templates of AresMUSH. Find each name
+  pattern of `aresmush.toml` that reads a name from one of those lines, and test
+  each one with the mark. `page_list` serves each game type. Check that the fix
+  changes no result of the tests of the other types."
