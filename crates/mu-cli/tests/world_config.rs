@@ -4237,25 +4237,19 @@ fn pages_of_aresmush_name_both_sides() {
 #[test]
 fn marks_of_aresmush() {
     let lines = [
-        "<PM> (to Ann[Web]) Jo waves.",
-        "<PM> (to Ann<Off>) Jo waves.",
-        "<PM> (to Ann<AFK>) Jo waves.",
-        "<PM> (to Ann<2h>) Jo waves.",
-        "<PM> (to Ann) Jo waves.",
-        "<PM> (to Ann<2h>, Bob[Web]) Jo waves.",
+        ("<PM> (to Ann[Web]) Jo waves.", "Ann+Jo"),
+        ("<PM> (to Ann<Off>) Jo waves.", "Ann+Jo"),
+        ("<PM> (to Ann<AFK>) Jo waves.", "Ann+Jo"),
+        ("<PM> (to Ann<2h>) Jo waves.", "Ann+Jo"),
+        ("<PM> (to Ann) Jo waves.", "Ann+Jo"),
+        ("<PM> (to Ann<2h>, Bob[Web]) Jo waves.", "Ann+Bob+Jo"),
     ];
-    assert_eq!(
-        pages_of("aresmush", &lines),
-        [
-            "Ann+Jo",
-            "Ann+Jo",
-            "Ann+Jo",
-            "Ann+Jo",
-            "Ann+Jo",
-            "Ann+Bob+Jo"
-        ]
-    );
-    assert_eq!(names_of("aresmush", &lines), ["Jo"; 6]);
+    let config = with_game(Config::empty(), "alpha", "aresmush", "aria");
+    let texts = lines.map(|(line, _)| line);
+    let expected = lines.map(|(line, pages)| format!("{pages}\t{line}"));
+    let text = succeeds(&match_pages(&config, &texts));
+    assert_eq!(text.lines().collect::<Vec<_>>(), expected);
+    names_are("aresmush", &texts.map(|line| (line, "Jo")));
 }
 
 #[test]
