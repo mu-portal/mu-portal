@@ -52,7 +52,7 @@ Among the entries whose name matches the filter, a name equal to the filter SHAL
 ## ADDED Requirements
 
 ### Requirement: The keys column of the help has a largest width
-In the help layout, the keys column SHALL be as wide as the widest keys text of the rows, and at most 32 cells. A keys text wider than the column SHALL be cut to the column, with `…` as its last cell. The detail area SHALL show the whole keys text of the selected entry.
+In the help layout, the keys column SHALL be as wide as the widest keys text of the rows, and at most 32 cells. A keys text wider than the column SHALL be cut to the column, with `…` as its last cell. The detail area SHALL NOT cut the keys text of the selected entry to the column. It SHALL show the text as far as its two rows hold it.
 
 #### Scenario: A description shows beside the nine keys of a place
 - **GIVEN** the client runs with the built-in keys on a screen of 120 columns and 200 rows

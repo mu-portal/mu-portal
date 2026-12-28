@@ -93,6 +93,25 @@ The terminal reports Shift and such a character as the shifted character, such a
 - **WHEN** the user starts `mu client`, types `h`, presses Ctrl+Z, and presses Ctrl+Shift+Z
 - **THEN** the editor is empty
 
+### Requirement: A layer with an old entry name is in an old form
+IF a binding of `[keys]`, `[keys.modal]`, `[keys.completion]` or `[keys.arrange]` of a client layer names an entry that the change command-names renamed or removed, THEN the layer SHALL be bad, as a layer with an unknown entry is, and its notice SHALL end with `old form, step command-names: run mu migrate --apply`. If another step matches the layer too, the notice SHALL name each step in the order of the steps, joined with `, `.
+
+#### Scenario: An old name in the keys table
+- **GIVEN** `clients/global.toml` holds `[keys]` with `"alt+n" = "focus-next"`, and a server serves that directory on `<dir>/s.sock`
+- **WHEN** the user runs `mu config show --server unix://<dir>/s.sock --device laptop`
+- **THEN** stderr contains `clients/global.toml`, `step command-names` and `mu migrate --apply`
+
+#### Scenario: An old name in the modal table
+- **GIVEN** `clients/global.toml` holds `[keys.modal]` with `"ctrl+a" = "search-worlds"`, and a server serves that directory on `<dir>/s.sock`
+- **WHEN** the user runs `mu config show --server unix://<dir>/s.sock --device laptop`
+- **THEN** stderr contains `clients/global.toml`, `step command-names` and `mu migrate --apply`
+
+#### Scenario: An unknown name that was never an entry
+- **GIVEN** `clients/global.toml` holds `[keys]` with `"alt+n" = "fly"`, and a server serves that directory on `<dir>/s.sock`
+- **WHEN** the user runs `mu config show --server unix://<dir>/s.sock --device laptop`
+- **THEN** stderr contains `clients/global.toml`, `alt+n` and `fly`
+- **AND** stderr does not contain `command-names`
+
 ## ADDED Requirements
 
 ### Requirement: A binding gives its entry an argument
@@ -184,7 +203,7 @@ A binding SHALL make its layer bad in each of these cases, and the notice SHALL 
 - **THEN** stderr contains `clients/global.toml` and `f8`
 
 ### Requirement: A layer with a value of before key-arguments is in an old form
-IF a binding of `[keys]`, `[keys.modal]`, `[keys.completion]` or `[keys.arrange]` of a client layer has the value `tab-next`, `tab-send`, or `world-switch-<n>` with `<n>` from 1 to 9, THEN the layer SHALL be bad, as a layer with an unknown entry is, and its notice SHALL end with `old form, step key-arguments: run mu migrate --apply`.
+IF a binding of `[keys]`, `[keys.modal]`, `[keys.completion]` or `[keys.arrange]` of a client layer has the value `tab-next`, `tab-send`, or `world-switch-<n>` with `<n>` from 1 to 9, THEN the layer SHALL be bad, as a layer with an unknown entry is. Its notice SHALL end with `old form, step key-arguments: run mu migrate --apply`. If the step `command-names` matches the layer too, the notice SHALL name both steps.
 
 #### Scenario: An old place in the keys table
 - **GIVEN** `clients/global.toml` holds `[keys]` with `"alt+2" = "world-switch-2"`, and a server serves that directory on `<dir>/s.sock`
@@ -206,6 +225,11 @@ IF a binding of `[keys]`, `[keys.modal]`, `[keys.completion]` or `[keys.arrange]
 - **WHEN** the user runs `mu config show --server unix://<dir>/s.sock --device laptop`
 - **THEN** stderr contains `clients/global.toml`, `alt+2` and `world-switch-12`
 - **AND** stderr does not contain `key-arguments`
+
+#### Scenario: Old values of two steps
+- **GIVEN** `clients/global.toml` holds `[keys]` with `"alt+n" = "focus-next"` and `"f7" = "tab-next"`, and a server serves that directory on `<dir>/s.sock`
+- **WHEN** the user runs `mu config show --server unix://<dir>/s.sock --device laptop`
+- **THEN** stderr contains `clients/global.toml` and `old form, step command-names, key-arguments: run mu migrate --apply`
 
 #### Scenario: The first value past the limit
 - **GIVEN** `clients/global.toml` holds `[keys]` with `"alt+2" = "world-switch-10"`, and a server serves that directory on `<dir>/s.sock`

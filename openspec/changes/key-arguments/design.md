@@ -95,7 +95,7 @@ A place is exactly one character from `1` to `9`. One function of that file, `pl
 
 `Command::FocusIndex` and its code stay as they are, so the rule of the shown list holds for a place as today.
 
-The macro `world_switch_place!` and the nine entries go away, in `crates/mu-model/src/commands.rs`, in the registry of `crates/mu-tui/src/registry.rs` and in `ENTRY_NAMES`. The description of `world-switch` says that it takes a name or a place.
+The macro `world_switch_place!` and the nine entries go away, in `crates/mu-model/src/commands.rs`, in the registry of `crates/mu-tui/src/registry.rs` and in `ENTRY_NAMES`. The description of `world-switch` becomes `switch to a world by its name or its place`. The hint of a typed `/world-switch ` shows it, so the test `the_hint_of_a_required_argument` in `crates/mu-tui/tests/app.rs` gets the new text.
 
 The text `12`, `0` or `01` is no place. It goes to `world_arg` or to `Command::Focus`, and the warning `no world is named 12` shows. No world has such a name.
 
@@ -125,7 +125,7 @@ The script `docs/keys/tables.mjs` writes the value of a binding into the guide a
 
 The help in `crates/mu-tui/src/entry_view.rs` writes a key with an argument as the key name, a space and the argument in parentheses: `f8 (beta/bryn)`.
 
-The keys column of the help is as wide as the widest keys text, and at most 32 cells. The limit is one cell more than the widest keys text of today, so no row of today changes. A row whose keys text is wider shows its first 31 cells and `…`. The detail area keeps the whole text.
+The keys column of the help is as wide as the widest keys text, and at most 32 cells. The limit is one cell more than the widest keys text of today, so no row of today changes. A row whose keys text is wider shows its first 31 cells and `…`. The detail area does not cut the text to the column. It shows the text as far as its two rows hold it, as today.
 
 Without the limit, the nine keys of `world-switch` make the column 142 cells wide, and no description shows on a screen of 160 columns. The standing scenario "The columns of the help have their styles" reads a description at that width, and its test `the_columns_of_the_help_have_their_styles` stays as it is.
 
@@ -149,6 +149,8 @@ The four items that the page `contributing/stored-data` asks for:
 The step is in the new file `crates/mu-server/src/migrate/key_arguments.rs`. Its table is the new constant `KEY_ARGUMENT_VALUES` in `crates/mu-config/src/entries.rs`, beside `RENAMED_ENTRIES`. The test `key_argument_values_pass_the_check` compares the table with the eleven pairs that it must hold, so a row cannot name another place.
 
 The step writes no find and no replace of its own. The functions `has_old_name` and `rename_entries` of `crates/mu-server/src/migrate/command_names.rs` become `holds_old_value` and `replace_values`, take the table of old and new texts as a parameter, and become `pub(super)`. Both steps call them, each with its table. The step `command-names` gives the same text as before, and its tests hold that.
+
+A layer can hold old values of both steps. The function `old_forms` of `crates/mu-server/src/migrate.rs` already gives each step that matches, and `old_form_text` joins their names with `, `. So the notice of such a layer names both steps, with no change of that code.
 
 The table of the step `command-names` does not change. It writes `world-switch-2` for `focus-2`, and the run applies `key-arguments` to that text before the load check. The test `renamed_entries_point_at_entries` in `crates/mu-config/src/entries.rs` accepts a new name that `KEY_ARGUMENT_VALUES` holds as an old value.
 
@@ -178,7 +180,7 @@ That change also adds the requirement "A command takes the name of a world" to `
 - [A key sends a text to a game with one press] → Only a binding that a person writes does that. The test `no_default_key_sends_a_text` holds the built-in keys to the rule.
 - [The hint after `leader w` is longer than 80 columns] → The statusline cuts it, as each long hint today. #979 changes the form of the hint.
 - [The open change `api-world-id` has a delta of `client-model` and `terminal-client`] → It modifies no requirement that this change modifies, read on 2026-12-28. It adds one requirement that a place breaks, and D11 holds the block for it and the check at the start of the code.
-- [A layer of a person binds many keys to one entry, and the row of the help cuts them] → The detail area shows the whole text, and the page of the entry lists each key.
+- [A layer of a person binds many keys to one entry, and the row of the help cuts them] → The detail area does not cut the text to the column, and the page of the entry lists each key.
 
 ## Requirement map
 
@@ -198,6 +200,8 @@ That change also adds the requirement "A command takes the name of a world" to `
 | The statusline shows the next keys of a waiting sequence | D3, D8 |
 | The leader, W and a digit switch to a world | D5, D7 |
 | The top row shows the first list | D7 |
+| A whole name shows its argument and description | D5 |
+| A layer with an old entry name is in an old form | D9 |
 | Completion offers names and then values | D5 |
 | A change of the current world counts in the shown list | D5 |
 | A command says which tab the client showed | D6 |
