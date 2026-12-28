@@ -17,6 +17,22 @@ A client treats every error in the middle of the stream as a reason to resume. I
 
 The server serves one axum router on a Unix socket and on a TCP listener. On TCP it accepts HTTP/1.1 and HTTP/2 without TLS (h2c) on the same port.
 
+### The rules of a request
+
+The schema holds the rules of each request, in the form of protovalidate. A rule says that a field is required, that a text has the form of a ULID, or that a choice has a value. The build of `mu-proto` makes a validator for each message from these rules. If the generator cannot build a rule, the build fails.
+
+The handler of each request with a rule checks the request against its rules before it reads a field. If a request breaks a rule, the call fails with `invalid_argument`, and the server changes nothing. The error names the field and the rule, and never a value:
+
+```text
+the request does not fit this server (world_id: required). The client and the server can be different builds of mu.
+```
+
+A client and a server of different builds give this error, because a request of an older build leaves a new field empty. To correct it, start the server and each client from one build.
+
+A field that a change removes keeps its number and its name reserved in the schema. So no later field takes the number, and an old request cannot put its value into a new field.
+
+A request that means "none" says so with a value of its own, such as `each_world` of a search or `no_current_world` of a report. So the server can tell such a request from a request of an older build, which says nothing.
+
 ## Reason
 
 The spike ran one scenario on six combinations of transport and protocol. The client sends three commands, reads them from the stream, and loses the connection. A relay in front of the server closes the connection, as a network drop does. Two events arrive while the client is away. The client resumes from the next sequence number, and then sends one more command and reads it live.

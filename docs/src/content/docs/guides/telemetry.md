@@ -69,7 +69,7 @@ The export runs apart from the worlds, with a bounded queue. If the collector is
 
 ## The connections of a world
 
-The decision page [Telemetry](/decisions/telemetry/) lists each span and metric. Each span and each metric of the server that names a world carries two fields. `mu.world.name` holds the name of the world, such as `alpha/aria`. `mu.world.id` holds the id of the world, a text of 26 characters. `mu world rename` changes the name and keeps the id, so a query that groups by `mu.world.id` follows one world across a rename. To see the id of each world, run `mu world list --json`. An earlier version had the one field `mu.world`, which held the name. That field is gone: change a query that reads `mu.world` so that it reads `mu.world.name`.
+The decision page [Telemetry](/decisions/telemetry/) lists each span and metric. Each span and each metric of the server that names a world carries two fields. `mu.world.name` holds the name of the world, such as `alpha/aria`. `mu.world.id` holds the id of the world, a text of 26 characters. `mu world rename` changes the name and keeps the id, so a query that groups by `mu.world.id` follows one world across a rename. The span of a client call that names a world holds the same two fields, so a query finds the calls of a client and of the server for one world. To see the id of each world, run `mu world list --json`. An earlier version had the one field `mu.world`, which held the name. That field is gone: change a query that reads `mu.world` so that it reads `mu.world.name`.
 
 The span `world.connection` covers one connection of a world, or one attempt to connect. At its end, it carries `mu.connection.end`, which tells why the connection ended:
 

@@ -7,7 +7,7 @@ sidebar:
 
 import LikeC4View from '../../../components/LikeC4View.astro';
 
-Each client sends commands to the API and reads one event stream from it. The API is the only way into the server. Inside the server, a game session holds one telnet connection, and the journal records each event.
+Each client sends commands to the API and reads one event stream from it. The API is the only way into the server. In each call for a world that exists, a client names the world by its [id](/decisions/ids-and-names/#the-id-in-a-request). It shows the name of the world to the person, and it takes the name from the list of the worlds. Inside the server, a game session holds one telnet connection, and the journal records each event.
 
 The journal of the server is one SQLite file, `FileJournal` in `crates/mu-core/src/journal/file.rs`. It keeps every event across a restart, with a SHA3-512 hash chain over the events. The [journal storage decision](/decisions/journal-storage/) describes the file. On request, the journal lives in memory instead and keeps a bounded number of recent events. The constant `MEMORY_LIMIT` in `crates/mu-core/src/journal.rs` holds the number.
 

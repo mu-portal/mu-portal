@@ -68,6 +68,19 @@ To add a crate or a dependency between crates, change these in the same change:
 
 To add a third-party dependency, add it to `[workspace.dependencies]` in the root `Cargo.toml`. Then name it in the crate with `workspace = true`. Also add it to the third allowlist, `ALLOWED_CRATES`, in `crates/mu-cli/tests/workspace_boundary.rs`, for each crate that uses it.
 
+## How to change a request of the API
+
+The schema is `crates/mu-proto/proto/mu/v1/portal.proto`. A new request that names a world that exists takes the id of the world in a field `world_id`, and never the name. The decision [Ids and names](/decisions/ids-and-names/#the-id-in-a-request) gives the rule.
+
+To add a rule to a field of a request:
+
+1. Write the rule as an option of the field in the schema, such as `(buf.validate.field).required = true`. The file `crates/mu-proto/proto/buf/validate/validate.proto` is a copy of the rules file of protovalidate, and it lists each rule.
+2. Build `mu-proto`. Its build script makes the validators, and it fails for a rule that the generator cannot build.
+3. Make sure that the handler of the request calls `checked` before it reads a field.
+4. Add a test of the rule to `crates/mu-proto/src/lib.rs`.
+
+If you remove a field, reserve its number and its name in the message. The decision [ConnectRPC API](/decisions/connectrpc-api/#the-rules-of-a-request) gives the reason.
+
 ## Seams
 
 A seam is a place where one part of the code can change and the other part stays the same. A trait is a seam, and so is an API call. A contract test checks the behavior that every implementation of a trait must have.

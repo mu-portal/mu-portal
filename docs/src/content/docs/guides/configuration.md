@@ -849,6 +849,8 @@ mu world remove alpha/aria
 
 The server deletes `characters/alpha/aria.toml`, and keeps the game file. It also deletes the item of the password that it stored for the world. If the character file is a link, the server deletes the link and keeps the file that it names. The server also deletes the directory `scripts/characters/alpha/aria` with each script in it. If that directory is a link, the server deletes the link and keeps the directory that it names. To keep the scripts of a character, copy them before the remove. The command prints a line of the table of the next section.
 
+`mu world remove` needs a world that the server lists. For a name that the server does not list, the command prints `<name>: the server lists no world of this name`, exits with status 1, and deletes nothing. A character file with an error is such a case, because the server does not list its world. A file that you wrote and that no reload applied is another one. For such a file, correct the file and run `mu config reload`, and then run the remove. You can also delete `characters/alpha/aria.toml` and the scripts directory of the character by hand.
+
 If nothing listens on the socket, both commands start a server, as `mu client` does. An add or a remove applies only its own world. A change of another file waits for `mu config reload`. Neither command can add or remove a fake world. If the files changed but the server cannot apply the world, the command writes the notice to stderr and exits with status 1.
 
 ## Rename a world
