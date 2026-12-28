@@ -171,7 +171,7 @@ dependencies = [
  "rustc-hash",
  "serde",
  "serde_derive",
- "syn 3.0.11",
+ "syn 3.0.12",
 ]
 
 [[package]]
@@ -208,7 +208,7 @@ dependencies = [
  "nom 7.1.3",
  "num-traits",
  "rusticata-macros",
- "thiserror 2.0.24",
+ "thiserror 2.0.26",
  "time",
 ]
 
@@ -254,7 +254,7 @@ checksum = "1e479a42d1e9018dfd6bc42c7c719078ec5a9f697a53520cbdf076569af6fcf9"
 dependencies = [
  "proc-macro2",
  "quote",
- "syn 3.0.11",
+ "syn 3.0.12",
 ]
 
 [[package]]
@@ -569,7 +569,7 @@ dependencies = [
  "proc-macro-crate",
  "proc-macro2",
  "quote",
- "syn 3.0.11",
+ "syn 3.0.12",
 ]
 
 [[package]]
@@ -612,7 +612,7 @@ dependencies = [
  "serde",
  "serde_json",
  "smoothutf8",
- "thiserror 2.0.24",
+ "thiserror 2.0.26",
 ]
 
 [[package]]
@@ -627,7 +627,7 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 2.0.119",
- "thiserror 2.0.24",
+ "thiserror 2.0.26",
 ]
 
 [[package]]
@@ -711,7 +711,7 @@ dependencies = [
  "semver",
  "serde",
  "serde_json",
- "thiserror 2.0.24",
+ "thiserror 2.0.26",
 ]
 
 [[package]]
@@ -753,7 +753,7 @@ dependencies = [
  "serde_json",
  "serde_with",
  "smol_str",
- "thiserror 2.0.24",
+ "thiserror 2.0.26",
 ]
 
 [[package]]
@@ -779,7 +779,7 @@ dependencies = [
  "serde_with",
  "smol_str",
  "stacker",
- "thiserror 2.0.24",
+ "thiserror 2.0.26",
  "unicode-security",
 ]
 
@@ -918,7 +918,7 @@ dependencies = [
  "heck",
  "proc-macro2",
  "quote",
- "syn 3.0.11",
+ "syn 3.0.12",
 ]
 
 [[package]]
@@ -948,7 +948,7 @@ version = "0.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0fa961b519f0b462e3a3b4a34b64d119eeaca1d59af726fe450bbba07a9fc0a1"
 dependencies = [
- "thiserror 2.0.24",
+ "thiserror 2.0.26",
 ]
 
 [[package]]
@@ -1015,7 +1015,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sync_wrapper",
- "thiserror 2.0.24",
+ "thiserror 2.0.26",
  "tokio",
  "tokio-util",
  "tower",
@@ -1376,7 +1376,7 @@ dependencies = [
  "proc-macro2",
  "quote",
  "strsim",
- "syn 3.0.11",
+ "syn 3.0.12",
 ]
 
 [[package]]
@@ -1387,7 +1387,7 @@ checksum = "2ac7135c3ef02b2f7833bbeb1be5ba7f966dcde8a87c6b87f65a778d71a02785"
 dependencies = [
  "darling_core",
  "quote",
- "syn 3.0.11",
+ "syn 3.0.12",
 ]
 
 [[package]]
@@ -1413,7 +1413,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c54e03a951783e8b327515db3f2a2fd0e3bed362a96b066f341ce66ed49b4ead"
 dependencies = [
  "data-encoding",
- "syn 3.0.11",
+ "syn 3.0.12",
 ]
 
 [[package]]
@@ -1435,7 +1435,7 @@ dependencies = [
  "defmt-parser",
  "proc-macro2",
  "quote",
- "syn 3.0.11",
+ "syn 3.0.12",
 ]
 
 [[package]]
@@ -1444,7 +1444,7 @@ version = "1.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "71958f69fb2de856c5dd51ac9377e986ca1aa5919f931bf5395a807277f889a0"
 dependencies = [
- "thiserror 2.0.24",
+ "thiserror 2.0.26",
 ]
 
 [[package]]
@@ -1559,7 +1559,7 @@ checksum = "c6232dd377dcc64799954cbd3a9bb882e9cdc1308ccd87b1c098f1fb2eaf82a8"
 dependencies = [
  "proc-macro2",
  "quote",
- "syn 3.0.11",
+ "syn 3.0.12",
 ]
 
 [[package]]
@@ -1648,7 +1648,7 @@ dependencies = [
  "enum-ordinalize",
  "proc-macro2",
  "quote",
- "syn 3.0.11",
+ "syn 3.0.12",
 ]
 
 [[package]]
@@ -1699,7 +1699,7 @@ dependencies = [
  "manyhow",
  "proc-macro2",
  "quote",
- "syn 3.0.11",
+ "syn 3.0.12",
 ]
 
 [[package]]
@@ -1719,7 +1719,7 @@ checksum = "a65863d15a4ce2888bd2f0f543cc963d3879c3a022c8ee43f6141d479a3ac815"
 dependencies = [
  "proc-macro2",
  "quote",
- "syn 3.0.11",
+ "syn 3.0.12",
 ]
 
 [[package]]
@@ -2049,7 +2049,7 @@ checksum = "9fb9654ba8355388abeb8dcb4fc62f511300867002afc858860463bdd9fe0c44"
 dependencies = [
  "proc-macro2",
  "quote",
- "syn 3.0.11",
+ "syn 3.0.12",
 ]
 
 [[package]]
@@ -2742,7 +2742,7 @@ dependencies = [
  "indoc",
  "proc-macro2",
  "quote",
- "syn 3.0.11",
+ "syn 3.0.12",
 ]
 
 [[package]]
@@ -3025,7 +3025,7 @@ dependencies = [
  "jiff-core 1.1.1",
  "proc-macro2",
  "quote",
- "syn 3.0.11",
+ "syn 3.0.12",
 ]
 
 [[package]]
@@ -3086,7 +3086,7 @@ dependencies = [
  "jni-sys 0.4.1",
  "log",
  "simd_cesu8",
- "thiserror 2.0.24",
+ "thiserror 2.0.26",
  "windows-link 0.100.0",
 ]
 
@@ -3100,7 +3100,7 @@ dependencies = [
  "quote",
  "rustc_version",
  "simd_cesu8",
- "syn 3.0.11",
+ "syn 3.0.12",
 ]
 
 [[package]]
@@ -3177,7 +3177,7 @@ dependencies = [
  "futures",
  "glob",
  "kameo",
- "thiserror 2.0.24",
+ "thiserror 2.0.26",
  "tokio",
 ]
 
@@ -3201,7 +3201,7 @@ checksum = "2ce91890d168e4979e31dd7f1f1f413294031d219d4e33ced1a2c6adda76bb92"
 dependencies = [
  "hashbrown 0.17.2",
  "portable-atomic",
- "thiserror 2.0.24",
+ "thiserror 2.0.26",
 ]
 
 [[package]]
@@ -3398,7 +3398,7 @@ dependencies = [
  "quote",
  "regex-automata",
  "regex-syntax",
- "syn 3.0.11",
+ "syn 3.0.12",
 ]
 
 [[package]]
@@ -3487,7 +3487,7 @@ dependencies = [
  "manyhow-macros",
  "proc-macro2",
  "quote",
- "syn 3.0.11",
+ "syn 3.0.12",
 ]
 
 [[package]]
@@ -3707,7 +3707,7 @@ dependencies = [
  "http",
  "hyper-util",
  "mu-proto",
- "thiserror 2.0.24",
+ "thiserror 2.0.26",
  "tokio",
  "tower-service",
  "tracing",
@@ -3748,7 +3748,7 @@ dependencies = [
  "serde_path_to_error",
  "sha2 0.11.3",
  "sha3",
- "thiserror 2.0.24",
+ "thiserror 2.0.26",
  "tokio",
  "tokio-rustls",
  "toml",
@@ -3776,7 +3776,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2 0.11.3",
- "thiserror 2.0.24",
+ "thiserror 2.0.26",
  "tokio",
  "tokio-rustls",
 ]
@@ -3824,7 +3824,7 @@ dependencies = [
  "serde_json",
  "sha2 0.11.3",
  "tempfile",
- "thiserror 2.0.24",
+ "thiserror 2.0.26",
  "tokio",
  "tokio-util",
  "toml_edit",
@@ -4003,7 +4003,7 @@ dependencies = [
  "log",
  "netlink-packet-core",
  "netlink-sys",
- "thiserror 2.0.24",
+ "thiserror 2.0.26",
 ]
 
 [[package]]
@@ -4162,7 +4162,7 @@ dependencies = [
  "rustc-hash",
  "rustls",
  "socket2",
- "thiserror 2.0.24",
+ "thiserror 2.0.26",
  "tokio",
  "tokio-stream",
  "tracing",
@@ -4189,7 +4189,7 @@ dependencies = [
  "rustls",
  "rustls-pki-types",
  "slab",
- "thiserror 2.0.24",
+ "thiserror 2.0.26",
  "tinyvec",
  "tracing",
  "web-time",
@@ -4586,7 +4586,7 @@ dependencies = [
  "pest_meta",
  "proc-macro2",
  "quote",
- "syn 3.0.11",
+ "syn 3.0.12",
 ]
 
 [[package]]
@@ -4713,7 +4713,7 @@ checksum = "358938fd6df944c1e44bb328b60fb275f13c804aac47ba26a1165d45a3f87756"
 dependencies = [
  "proc-macro2",
  "quote",
- "syn 3.0.11",
+ "syn 3.0.12",
 ]
 
 [[package]]
@@ -5171,7 +5171,7 @@ dependencies = [
  "palette",
  "serde",
  "strum",
- "thiserror 2.0.24",
+ "thiserror 2.0.26",
  "unicode-segmentation",
  "unicode-truncate",
  "unicode-width 0.2.3",
@@ -5293,7 +5293,7 @@ checksum = "92ecd8964f8453721699a1ed72037b0db49ce2f5a5138486ee89bed6f67cdf3a"
 dependencies = [
  "proc-macro2",
  "quote",
- "syn 3.0.11",
+ "syn 3.0.12",
 ]
 
 [[package]]
@@ -5751,7 +5751,7 @@ checksum = "b0ae7ca74a3d1f19b1f0505dd53c9be96d8f4b54175516764124da7422cfb85e"
 dependencies = [
  "proc-macro2",
  "quote",
- "syn 3.0.11",
+ "syn 3.0.12",
 ]
 
 [[package]]
@@ -5788,7 +5788,7 @@ checksum = "8d3b1629de253c70a0508c3899572da79ca359fdab27c7920ff00406df418906"
 dependencies = [
  "proc-macro2",
  "quote",
- "syn 3.0.11",
+ "syn 3.0.12",
 ]
 
 [[package]]
@@ -5843,7 +5843,7 @@ dependencies = [
  "darling",
  "proc-macro2",
  "quote",
- "syn 3.0.11",
+ "syn 3.0.12",
 ]
 
 [[package]]
@@ -6252,9 +6252,9 @@ dependencies = [
 
 [[package]]
 name = "syn"
-version = "3.0.11"
+version = "3.0.12"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5a94fe7f87ab77057b1672484e386eb8645b0b9b59db4ee8caca9ee41997aef2"
+checksum = "b72eeaa69e2cd64084ba427a92c2838858189ee7942021345e2e5cedf20f3ae5"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -6289,7 +6289,7 @@ checksum = "901704edd0dfe137f1987838ee4f259e4e063c31371bdb423f7ae38ec6f77f02"
 dependencies = [
  "proc-macro2",
  "quote",
- "syn 3.0.11",
+ "syn 3.0.12",
 ]
 
 [[package]]
@@ -6330,7 +6330,7 @@ dependencies = [
  "rand 0.10.5",
  "serde",
  "serde_json",
- "thiserror 2.0.24",
+ "thiserror 2.0.26",
  "tokio",
  "tracing",
  "ts_control",
@@ -6509,11 +6509,11 @@ dependencies = [
 
 [[package]]
 name = "thiserror"
-version = "2.0.24"
+version = "2.0.26"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c21300cb2a837045128c2d4c73955e9e85128ad08d789c1b41c24ee1b116d8d6"
+checksum = "eed097e7ea265c0cc610729d5a2542355ca5767d9611d32047dd348bb81eb622"
 dependencies = [
- "thiserror-impl 2.0.24",
+ "thiserror-impl 2.0.26",
 ]
 
 [[package]]
@@ -6529,13 +6529,13 @@ dependencies = [
 
 [[package]]
 name = "thiserror-impl"
-version = "2.0.24"
+version = "2.0.26"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a34eeede7ab47a68da2c8682932c532f95f05d48040854615b1abea0beb3f2a1"
+checksum = "9123361536d497a5b4cf8fec9ff0206aeeb0279cf109811f238a64a956fa8e16"
 dependencies = [
  "proc-macro2",
  "quote",
- "syn 3.0.11",
+ "syn 3.0.12",
 ]
 
 [[package]]
@@ -6621,7 +6621,7 @@ checksum = "78773a2a397f451582ce068015985c33193cf6dea8b74d2a639fe457b2f07b0e"
 dependencies = [
  "proc-macro2",
  "quote",
- "syn 3.0.11",
+ "syn 3.0.12",
 ]
 
 [[package]]
@@ -6803,7 +6803,7 @@ checksum = "a1bf18edb3c3149ac77584ae2b04ad490ff938f9acf35a61296cf105509fef64"
 dependencies = [
  "proc-macro2",
  "quote",
- "syn 3.0.11",
+ "syn 3.0.12",
 ]
 
 [[package]]
@@ -6925,7 +6925,7 @@ dependencies = [
  "pin-project-lite",
  "serde",
  "serde_json",
- "thiserror 2.0.24",
+ "thiserror 2.0.26",
  "tokio",
  "tokio-util",
  "tracing",
@@ -6957,7 +6957,7 @@ dependencies = [
  "futures-util",
  "pin-project-lite",
  "static_assertions",
- "thiserror 2.0.24",
+ "thiserror 2.0.26",
  "tokio",
  "tokio-util",
  "tracing",
@@ -7021,7 +7021,7 @@ dependencies = [
  "hex",
  "serde",
  "serde_json",
- "thiserror 2.0.24",
+ "thiserror 2.0.26",
  "tokio",
  "tokio-util",
  "tracing",
@@ -7046,7 +7046,7 @@ dependencies = [
  "crypto_box",
  "num-derive",
  "num-traits",
- "thiserror 2.0.24",
+ "thiserror 2.0.26",
  "ts_keys",
  "ts_util",
  "zerocopy",
@@ -7075,7 +7075,7 @@ dependencies = [
  "httparse",
  "hyper",
  "hyper-util",
- "thiserror 2.0.24",
+ "thiserror 2.0.26",
  "tokio",
  "tokio-util",
  "tracing",
@@ -7091,7 +7091,7 @@ checksum = "68e2a4424f60cc6b0b1bd6effa66a4848cd4e9f5da1b3c9d904e34e89a469deb"
 dependencies = [
  "crypto_box",
  "serde",
- "thiserror 2.0.24",
+ "thiserror 2.0.26",
  "x25519-dalek",
  "zerocopy",
  "zeroize",
@@ -7104,7 +7104,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "68121dd4ce042a769d0b552900809dd0e36df7b7af106c1b778bee0733a34ccb"
 dependencies = [
  "smallvec",
- "thiserror 2.0.24",
+ "thiserror 2.0.26",
 ]
 
 [[package]]
@@ -7125,7 +7125,7 @@ version = "0.8.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e99c9fb549e3e421d06bbbd5b1fd5271ddd022d9e639577adf1e1accddb22d30"
 dependencies = [
- "thiserror 2.0.24",
+ "thiserror 2.0.26",
  "tokio",
  "tracing",
  "ts_kv_store",
@@ -7139,7 +7139,7 @@ checksum = "fffb71fe6601dd8d9864b4f35ff979a341ebe5080246ed35fd8eb26663743972"
 dependencies = [
  "bytes",
  "stun-rs",
- "thiserror 2.0.24",
+ "thiserror 2.0.26",
  "tokio",
  "tracing",
  "ts_control",
@@ -7187,7 +7187,7 @@ dependencies = [
  "futures-util",
  "heapless",
  "smoltcp",
- "thiserror 2.0.24",
+ "thiserror 2.0.26",
  "tokio",
  "tracing",
 ]
@@ -7296,7 +7296,7 @@ dependencies = [
  "rand 0.10.5",
  "smallvec",
  "smol_str",
- "thiserror 2.0.24",
+ "thiserror 2.0.26",
  "tokio",
  "tokio-stream",
  "tokio-util",
@@ -7620,7 +7620,7 @@ dependencies = [
  "serde",
  "syn 2.0.119",
  "target-lexicon",
- "thiserror 2.0.24",
+ "thiserror 2.0.26",
  "toml",
  "uniffi_meta",
 ]
@@ -7860,7 +7860,7 @@ dependencies = [
  "bumpalo",
  "proc-macro2",
  "quote",
- "syn 3.0.11",
+ "syn 3.0.12",
  "wasm-bindgen-shared",
 ]
 
@@ -8493,7 +8493,7 @@ dependencies = [
  "futures",
  "log",
  "serde",
- "thiserror 2.0.24",
+ "thiserror 2.0.26",
  "windows 0.62.2",
  "windows-core 0.62.2",
 ]
@@ -8517,7 +8517,7 @@ dependencies = [
  "pharos",
  "rustc_version",
  "send_wrapper",
- "thiserror 2.0.24",
+ "thiserror 2.0.26",
  "wasm-bindgen",
  "wasm-bindgen-futures",
  "web-sys",
@@ -8549,7 +8549,7 @@ dependencies = [
  "nom 7.1.3",
  "oid-registry",
  "rusticata-macros",
- "thiserror 2.0.24",
+ "thiserror 2.0.26",
  "time",
 ]
 
@@ -8588,7 +8588,7 @@ checksum = "ec8ebde2db3681e8c9980cc27822030e68752690ddfa9473e739aeb4dbde6d71"
 dependencies = [
  "proc-macro2",
  "quote",
- "syn 3.0.11",
+ "syn 3.0.12",
  "synstructure 0.14.0",
 ]
 
@@ -8629,7 +8629,7 @@ checksum = "f75b4683f6c7f45248d4d64056a24298c6281e0993356d7d1b4a1a962ef10d4a"
 dependencies = [
  "proc-macro2",
  "quote",
- "syn 3.0.11",
+ "syn 3.0.12",
  "synstructure 0.14.0",
 ]
 
@@ -8683,7 +8683,7 @@ checksum = "c3743ddbf47738d929cd1ae2e199d40d0162979dfe31aef8ae646d2bf00bf97a"
 dependencies = [
  "proc-macro2",
  "quote",
- "syn 3.0.11",
+ "syn 3.0.12",
 ]
 
 [[package]]
