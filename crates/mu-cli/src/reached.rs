@@ -4,7 +4,7 @@
 use std::cell::Cell;
 use std::time::Duration;
 
-use mu_client::{ClientError, NamedWorld, PortalClient};
+use mu_client::{ClientError, NamedWorld, PortalClient, Refusal};
 use mu_config::WorldName;
 use mu_core::READ_LIMIT;
 use tokio::runtime::Runtime;
@@ -75,6 +75,23 @@ pub struct Reached {
     client: PortalClient,
     reach: Reach,
     server: Server,
+    /// The name that the person typed for the world of [`Reached::world`].
+    typed: Option<WorldName>,
+}
+
+/// The text of `error`, the failure of a call for the listed world that a person typed as
+/// `name`. A server that no longer lists the world answers `not_found`, and its message can
+/// hold the id of the world. So the text for that refusal names the world by `name` and holds
+/// no text of the server. Each other failure keeps its text.
+#[must_use]
+pub fn failure_for(name: &str, error: &ClientError) -> String {
+    match error {
+        ClientError::Refused {
+            refusal: Refusal::NotFound,
+            ..
+        } => format!("{name}: the server no longer lists this world"),
+        other => other.to_string(),
+    }
 }
 
 impl Drop for Reached {
@@ -123,14 +140,18 @@ impl Reached {
     ///
     /// The text of a failed start, a failed list, or a wait that ended. For a name with no
     /// listed world, the text says so, and the verb made no call but the list.
+    ///
+    /// Each later [`Reached::store_call`] is a call for that world. If the server refuses one
+    /// because it no longer lists the world, the text is the one of [`failure_for`] with `name`.
     pub fn world(
         bootstrap: &BootstrapArgs,
         name: &WorldName,
     ) -> Result<(Self, NamedWorld), String> {
-        let reached = Self::new(bootstrap.server()?)?;
+        let mut reached = Self::new(bootstrap.server()?)?;
         let world = reached
             .in_the_wait(reached.reach.named(&reached.client, name.as_str()))?
             .ok_or_else(|| format!("{name}: the server lists no world of this name"))?;
+        reached.typed = Some(name.clone());
         Ok((reached, world))
     }
 
@@ -148,6 +169,7 @@ impl Reached {
             client,
             reach,
             server,
+            typed: None,
         })
     }
 
@@ -194,8 +216,12 @@ impl Reached {
         &self,
         call: impl AsyncFnOnce(&PortalClient) -> Result<T, ClientError>,
     ) -> Result<T, String> {
+        let text = |error: ClientError| match &self.typed {
+            Some(name) => failure_for(name.as_str(), &error),
+            None => error.to_string(),
+        };
         self.runtime.block_on(crate::client::timed(
-            async { call(&self.client).await.map_err(|error| error.to_string()) },
+            async { call(&self.client).await.map_err(text) },
             READ_LIMIT + self.server.wait,
             || late(&self.reach, true),
         ))

@@ -265,11 +265,13 @@ async fn each_call_with_a_required_id() {
             ),
         ),
     ];
+    // Only the check of the rules names the rule `required`. A handler that reads the field
+    // first names another rule for an empty id.
     let other: Vec<_> = refusals
         .iter()
         .filter(|(_, (code, message))| {
             *code != ErrorCode::InvalidArgument
-                || !message.contains("world_id")
+                || !message.contains("world_id: required")
                 || !message.contains("different builds")
         })
         .collect();
@@ -357,6 +359,19 @@ async fn a_remove_and_a_rename_of_an_id_that_the_server_does_not_list() {
     assert_eq!(
         (remove.code_name(), rename.code_name(), names),
         ("not_found", "not_found", vec!["alpha/aria"])
+    );
+}
+
+/// The message of the server for an id that it does not list can hold that id. The text of a verb
+/// for this refusal names the world as the person typed it.
+#[tokio::test]
+async fn the_text_of_a_verb_for_an_id_that_the_server_does_not_list() {
+    let conf = ConfigDir::base();
+    let server = configured(&conf).start().await;
+    let refused = server.client().remove_world(&unlisted("zeta/zed")).await;
+    assert_eq!(
+        mu_cli::reached::failure_for("zeta/zed", &refused.unwrap_err()),
+        "zeta/zed: the server no longer lists this world"
     );
 }
 

@@ -4,7 +4,7 @@
 mod support;
 
 use mu_client::fake::Asked;
-use mu_client::{ClientError, Refusal, SendAnswer, WorldId};
+use mu_client::{ClientError, ClientEvent, Refusal, SendAnswer, WorldId};
 use mu_model::{
     CallError, Command, ControlError, Effect, Held, Input, Level, LineKind, PaneKey, Returned,
     SearchKinds, Sent, WorldMove,
@@ -261,6 +261,31 @@ fn a_restore_with_a_list_from_before_the_reset() {
             vec![world(other_id(ARIA), ARIA), world(id(BRYN), BRYN)],
             Some(other_id(ARIA)),
             vec![first_move()]
+        )
+    );
+}
+
+/// The core asked for the first reply after the Reset, so that reply holds the ids of the
+/// current journal, and the world of each id that it names is not open after it. A change of the
+/// list came before the reply, so the core asks once more. In the next reply, the name has
+/// another id, which is a new world: another client removed the world and added it again.
+#[test]
+fn a_list_from_after_the_reset_that_a_change_of_the_list_follows() {
+    let rig = aria_and_bryn();
+    rig.reset(0);
+    rig.feed(ClientEvent::ListChanges {
+        instance_id: "one".to_owned().into(),
+        count: 1,
+    });
+    list(&rig, vec![listed(ARIA), listed(BRYN)]);
+    list(&rig, vec![listed(BRYN), listed_as(ARIA, other_id(ARIA))]);
+    let snapshot = rig.snapshot();
+    assert_eq!(
+        (worlds(&rig), snapshot.moves, lines(&rig, other_id(ARIA))),
+        (
+            vec![world(other_id(ARIA), ARIA), world(id(BRYN), BRYN)],
+            vec![],
+            Vec::<String>::new()
         )
     );
 }

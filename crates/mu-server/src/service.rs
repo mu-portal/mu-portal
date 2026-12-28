@@ -178,12 +178,15 @@ impl PortalApi {
 
     /// The world that a call of the password names by the id `text`, and its login. The span
     /// gets the id after the read of the store and the compare of [`PortalApi::login_of`], for a
-    /// world that they gave and for one that they refused.
+    /// world that they gave and for one that they refused. A caller that goes away during the
+    /// wait for the store ends the read, and the span gets the id then.
     async fn password_world(&self, text: &str) -> Result<(ResolvedWorld, Login), ConnectError> {
         let (id, name) = asked_world(&self.portal, text)?;
-        let found = self.login_of(&name, id).await;
-        record_this_id(id);
-        found
+        let _recorded = IdAtEnd {
+            span: Span::current(),
+            id,
+        };
+        self.login_of(&name, id).await
     }
 
     /// The write side of the stores.
@@ -1010,6 +1013,21 @@ fn record_id(ids: &WorldIds, world: &WorldName) {
 /// takes each record as one more attribute, so a handler calls this one time.
 fn record_this_id(id: Ulid) {
     Span::current().record("mu.world.id", tracing::field::display(id));
+}
+
+/// Records `id` as the id of the world of `span` when it drops. A handler holds it over a wait
+/// for the store, so the span gets the id one time: after the wait, or when the caller of the
+/// call goes away during the wait.
+struct IdAtEnd {
+    span: Span,
+    id: Ulid,
+}
+
+impl Drop for IdAtEnd {
+    fn drop(&mut self) {
+        self.span
+            .record("mu.world.id", tracing::field::display(self.id));
+    }
 }
 
 /// The refusal of a request that breaks `rule` of the schema. `rule` holds the path of a field
@@ -2247,6 +2265,7 @@ mod tests {
     use super::*;
     use crate::access::Scope;
     use crate::test_api::{Logs, Parts, TestApi, aria, line};
+    use proto::__buffa::oneof::get_secret_store_request::Scope as OwnedStoreScope;
 
     fn append(journal: &MemoryJournal, text: &str) {
         journal
@@ -2902,6 +2921,50 @@ mod tests {
         let (id, span) = (id.to_string(), span_of_call(&logs, call));
         assert_eq!(id.len(), 26);
         assert!(span.contains(&format!("mu.world.id={id}")), "{span}");
+    }
+
+    #[tokio::test]
+    async fn a_password_call_whose_caller_leaves_marks_its_span_with_the_id() {
+        let logs = Logs::default();
+        let _here = tracing::dispatcher::set_default(&logs.dispatch());
+        // The directory holds the game at the start of the store. The character file comes
+        // after it, so the apply lists the world.
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(dir.path().join("characters/alpha")).unwrap();
+        std::fs::create_dir(dir.path().join("games")).unwrap();
+        let game = "extends = \"tinymux\"\nhost = \"localhost\"\nport = 4201\n";
+        std::fs::write(dir.path().join("games/alpha.toml"), game).unwrap();
+        let journal: Arc<dyn Journal> = Arc::new(MemoryJournal::new(16).unwrap());
+        let portal = Portal::start(Arc::clone(&journal), Vec::new(), Vec::new());
+        let api = api_over(portal.clone(), Some(dir.path()));
+        let login = "[login]\nname = \"Aria\"\nsecret = \"env:UNUSED\"\n";
+        std::fs::write(dir.path().join("characters/alpha/aria.toml"), login).unwrap();
+        api.store
+            .apply(portal.clone(), Arc::clone(&api.recipe))
+            .await;
+        let id = portal.ids().get(&aria()).expect("the world is listed");
+        // One poll starts a pass of the scripts. It holds the lock of the store while it waits
+        // for its read of the directory.
+        let mut pass = Box::pin(api.store.apply_scripts(&portal));
+        assert!(futures::poll!(&mut pass).is_pending());
+        let read = proto::GetSecretStoreRequest {
+            scope: Some(OwnedStoreScope::WorldId(id.to_string())),
+            ..Default::default()
+        };
+        let body = Bytes::from(read.encode_to_vec());
+        let view = proto::GetSecretStoreRequest::decode_view(&body).unwrap();
+        let request = ServiceRequest::from_parts(&view, &body);
+        // The call has the span that the router gives a call of `GetSecretStore`.
+        let spec = proto::SECRET_SERVICE_GET_SECRET_STORE_SPEC;
+        let ctx = RequestContext::default().with_spec(Some(spec));
+        // One poll takes the call to its wait for the lock of the store.
+        let call = proto::SecretService::get_secret_store(&api, ctx, request);
+        let mut call = Box::pin(call);
+        assert!(futures::poll!(&mut call).is_pending());
+        drop(call);
+        let span = span_of_call(&logs, "SecretService/GetSecretStore");
+        assert!(span.contains(&format!("mu.world.id={id}")), "{span}");
+        pass.await;
     }
 
     #[tokio::test]

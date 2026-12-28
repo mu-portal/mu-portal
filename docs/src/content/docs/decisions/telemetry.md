@@ -59,7 +59,7 @@ At the stop, each provider shuts down on a helper thread of its own, so a slow t
 | `mu.client.changes` | sum | `mu.change` |
 | `mu.client.listener.duration` | histogram | none |
 
-A world has two fields. `mu.world.name` holds its name, which a rename changes. `mu.world.id` holds its [id](/decisions/ids-and-names/), a text of 26 characters that a rename keeps. Each span and each metric of the server that names a listed world carries both fields. The span of a client call that names a world carries both fields too, because a client holds the id and the name of each world. No span and no metric holds the field `mu.world`.
+A world has two fields. `mu.world.name` holds its name, which a rename changes. `mu.world.id` holds its [id](/decisions/ids-and-names/), a text of 26 characters that a rename keeps. Each span and each metric of the server that names a listed world carries both fields. The span of a client call for a world that exists carries both fields too, because a client holds the id and the name of each listed world. The span of a client call that names a world by its name alone, such as an add, carries only `mu.world.name`. No span and no metric holds the field `mu.world`.
 
 `mu.script.error.kind` is the kind of a script error. A line rule gives `bad-name`, `too-many-streams`, `slow-match`, `slow-rule`, `engine-error` or `panicked`. A hidden list of players with no last line gives `list-cut`. A command that the engine dropped gives `depth`, `rate` or `line-break`. A Lua script gives `lua-error`, `lua-limit`, `lua-slow`, `lua-load` or `lua-log`.
 

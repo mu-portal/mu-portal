@@ -29,7 +29,9 @@ use tokio::net::TcpListener;
 use tokio::sync::oneshot;
 use tokio::task::JoinHandle;
 
-use support::{Log, Reader, Reporter, backup_of, bounded, holds, named, position, position_by_id};
+use support::{
+    Log, NO_WORLD, Reader, Reporter, backup_of, bounded, holds, named, position, position_by_id,
+};
 
 const ARIA: &str = "alpha/aria";
 const ANN: &str = "alpha/ann";
@@ -986,6 +988,51 @@ async fn a_report_with_no_current_world() {
         .await;
     desk.send(ReportPresenceRequest {
         current: Some(no_current_world()),
+        ..a_report(journal.as_ref(), "desk", &[])
+    });
+    let message = reader.next().await;
+    assert_eq!(
+        current_of(&message, "desk"),
+        Some((String::new(), String::new()))
+    );
+    // The call is still open: the client is attached, and the call ends with no error.
+    assert!(holds(&message, "desk", true));
+    assert_eq!(desk.leave().await, Ok(()));
+}
+
+#[tokio::test]
+async fn a_call_stays_open_after_a_position_of_an_unlisted_world() {
+    let (home, journal) = (Home::new(), memory(50));
+    let server = home.start(journal.clone());
+    let mut reader = server.watch().await;
+    let mut report = a_report(journal.as_ref(), "desk", &[("main", 10)]);
+    report.positions.push(position_by_id(NO_WORLD, "main", 10));
+    let desk = server.report(report);
+    let message = loop {
+        let message = reader.next().await;
+        if !message.positions.is_empty() {
+            break message;
+        }
+    };
+    assert_eq!(named(&message), [position(ARIA, "main", 10)]);
+    // The call is still open: the client is attached, and the call ends with no error.
+    assert!(holds(&message, "desk", true));
+    assert_eq!(desk.leave().await, Ok(()));
+}
+
+#[tokio::test]
+async fn a_call_stays_open_after_an_unlisted_current_world() {
+    let (home, journal) = (Home::new(), memory(0));
+    let server = home.start(journal.clone());
+    let id = server.id_of(ARIA).await;
+    let mut reader = server.watch().await;
+    let desk = server.report(a_report(journal.as_ref(), "desk", &[]));
+    let current = Some((ARIA.to_owned(), id));
+    reader
+        .until(|message| current_of(message, "desk") == current)
+        .await;
+    desk.send(ReportPresenceRequest {
+        current: Some(Current::CurrentWorldId(NO_WORLD.to_owned())),
         ..a_report(journal.as_ref(), "desk", &[])
     });
     let message = reader.next().await;
