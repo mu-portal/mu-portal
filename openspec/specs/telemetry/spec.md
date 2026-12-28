@@ -295,12 +295,12 @@ For an `https` endpoint, the server SHALL also trust the PEM certificates of the
 - **AND** the exit status is 1
 
 ### Requirement: A span for each API call
-The server SHALL make one span for each call that reaches its handler, or that it refuses for its scope or its missing caller. Its name SHALL be `mu.v1.<service>/<method>`. It SHALL carry `rpc.system`, `rpc.service` and `rpc.method`. If an allowed call names a world, it SHALL carry `mu.world`. If the handler or the check returns an error, it SHALL have the status `error` and `rpc.connect_rpc.error_code`. The span of a call that gives a stream SHALL end when the call returns the stream.
+The server SHALL make one span for each call that reaches its handler, or that it refuses for its scope or its missing caller. Its name SHALL be `mu.v1.<service>/<method>`. It SHALL carry `rpc.system`, `rpc.service` and `rpc.method`. If an allowed call names a world, it SHALL carry `mu.world.name`. If the handler or the check returns an error, it SHALL have the status `error` and `rpc.connect_rpc.error_code`. The span of a call that gives a stream SHALL end when the call returns the stream.
 
 #### Scenario: The span of a Send
 - **GIVEN** a server with the fake world `alpha/aria` that exports to a fake collector
 - **WHEN** a client calls `Send` for `alpha/aria`, and the server gets SIGTERM
-- **THEN** the collector got a span named `mu.v1.PlayService/Send` with `mu.world` equal to `alpha/aria`
+- **THEN** the collector got a span named `mu.v1.PlayService/Send` with `mu.world.name` equal to `alpha/aria`
 - **AND** that span has `rpc.system` equal to `connect_rpc`, `rpc.service` equal to `mu.v1.PlayService` and `rpc.method` equal to `Send`
 
 #### Scenario: The span of a Subscribe
@@ -315,12 +315,12 @@ The server SHALL make one span for each call that reaches its handler, or that i
 - **AND** that span has `rpc.connect_rpc.error_code` equal to `not_found`
 
 ### Requirement: A span for each command of a world
-The server SHALL make one span named `command` for each command that a world handles. It SHALL carry `mu.world`, `mu.command`, `mu.origin` and `mu.depth`. The values of `mu.command` SHALL be `send`, `connect`, `disconnect`, `login`, `refresh-player-names`, `echo`, `typed` and `emit`. The values of `mu.origin` SHALL be `player`, `script` and `system`. The span of a command from the API SHALL be a child of the span of that call. The span of a command that fails SHALL have the status `error`.
+The server SHALL make one span named `command` for each command that a world handles. It SHALL carry `mu.world.name`, `mu.command`, `mu.origin` and `mu.depth`. The values of `mu.command` SHALL be `send`, `connect`, `disconnect`, `login`, `refresh-player-names`, `echo`, `typed` and `emit`. The values of `mu.origin` SHALL be `player`, `script` and `system`. The span of a command from the API SHALL be a child of the span of that call. The span of a command that fails SHALL have the status `error`.
 
 #### Scenario: A command under its call
 - **GIVEN** a server with the fake world `alpha/aria` that exports to a fake collector
 - **WHEN** a client calls `Send` for `alpha/aria`, and the server gets SIGTERM
-- **THEN** the collector got a span named `command` with `mu.world` equal to `alpha/aria`, `mu.command` equal to `send` and `mu.origin` equal to `player`
+- **THEN** the collector got a span named `command` with `mu.world.name` equal to `alpha/aria`, `mu.command` equal to `send` and `mu.origin` equal to `player`
 - **AND** its parent is the span named `mu.v1.PlayService/Send`
 
 #### Scenario: A command of the server
@@ -334,12 +334,12 @@ The server SHALL make one span named `command` for each command that a world han
 - **THEN** the collector got a span named `command` with `mu.command` equal to `send` and the status `error`
 
 ### Requirement: A span for each connection of a world
-The server SHALL make one span named `world.connection` for each connection and for each attempt of a world. It SHALL cover the time from the open of the transport to the disconnect of the world. It SHALL carry `mu.world`, and at its end `mu.connection.end`. The value of `mu.connection.end` SHALL be `connect_failed`, `timeout`, `lost`, `journal`, `closed`, `player` or `stopped`. A span that ends with `connect_failed`, `timeout`, `lost` or `journal` SHALL have the status `error`.
+The server SHALL make one span named `world.connection` for each connection and for each attempt of a world. It SHALL cover the time from the open of the transport to the disconnect of the world. It SHALL carry `mu.world.name`, and at its end `mu.connection.end`. The value of `mu.connection.end` SHALL be `connect_failed`, `timeout`, `lost`, `journal`, `closed`, `player` or `stopped`. A span that ends with `connect_failed`, `timeout`, `lost` or `journal` SHALL have the status `error`.
 
 #### Scenario: The connection of a fake world
 - **GIVEN** a server with the fake world `alpha/aria` that exports to a fake collector
 - **WHEN** the world connects at the start, and the server gets SIGTERM
-- **THEN** the collector got one span named `world.connection` with `mu.world` equal to `alpha/aria` and `mu.connection.end` equal to `stopped`
+- **THEN** the collector got one span named `world.connection` with `mu.world.name` equal to `alpha/aria` and `mu.connection.end` equal to `stopped`
 
 #### Scenario: A connect that fails
 - **GIVEN** a server that exports to a fake collector, and a configured world `alpha/aria` with `reconnect.mode = "off"` whose port has no listener
@@ -362,12 +362,12 @@ The server SHALL make one span named `world.connection` for each connection and 
 - **THEN** the collector got a span named `world.connection` with `mu.connection.end` equal to `journal` and the status `error`
 
 ### Requirement: Metrics of the journal
-The server SHALL count each event of the journal in the sum `mu.journal.events`, with the attributes `mu.world` and `mu.event.kind`. For each event that the API sends, the histogram `mu.subscriber.lag` SHALL get the gap from that event to the last event of the journal. It SHALL count in the sum `mu.subscriber.lagged` each stream that a lag ended.
+The server SHALL count each event of the journal in the sum `mu.journal.events`, with the attributes `mu.world.name` and `mu.event.kind`. For each event that the API sends, the histogram `mu.subscriber.lag` SHALL get the gap from that event to the last event of the journal. It SHALL count in the sum `mu.subscriber.lagged` each stream that a lag ended.
 
 #### Scenario: The events of a world
 - **GIVEN** a server with the fake world `alpha/aria` that exports to a fake collector
 - **WHEN** a client calls `Send` for `alpha/aria` twice, and the server gets SIGTERM
-- **THEN** the last export of `mu.journal.events` for `mu.world` `alpha/aria` and `mu.event.kind` `input` has the value 2
+- **THEN** the last export of `mu.journal.events` for `mu.world.name` `alpha/aria` and `mu.event.kind` `input` has the value 2
 
 #### Scenario: The lag of a subscriber
 - **GIVEN** a server with the fake world `alpha/aria` that exports to a fake collector
@@ -381,7 +381,7 @@ The server SHALL count each event of the journal in the sum `mu.journal.events`,
 - **AND** the server records 1 in `mu.subscriber.lagged`
 
 ### Requirement: Metrics of the worlds
-The server SHALL count each dropped command in the sum `mu.commands.dropped`. Its attributes SHALL be `mu.world` and `mu.drop.reason`, `depth` or `rate`. It SHALL count each script error in the sum `mu.script.errors`, with `mu.world` and `mu.script.error.kind`. It SHALL count each keepalive NOP in the sum `mu.keepalive.sent`, with `mu.world`. It SHALL count each anti-idle line that the game gets in the sum `mu.anti_idle.sent`, with `mu.world`.
+The server SHALL count each dropped command in the sum `mu.commands.dropped`. Its attributes SHALL be `mu.world.name` and `mu.drop.reason`, `depth` or `rate`. It SHALL count each script error in the sum `mu.script.errors`, with `mu.world.name` and `mu.script.error.kind`. It SHALL count each keepalive NOP in the sum `mu.keepalive.sent`, with `mu.world.name`. It SHALL count each anti-idle line that the game gets in the sum `mu.anti_idle.sent`, with `mu.world.name`.
 
 #### Scenario: A command past the depth limit
 - **GIVEN** a world with the depth limit of 8, and a handler that answers each event of the world with one `Echo`
@@ -414,7 +414,7 @@ The server SHALL count each dropped command in the sum `mu.commands.dropped`. It
 - **AND** it records no value of `mu.keepalive.sent` for that world
 
 ### Requirement: The gauge of the world state
-The gauge `mu.world.state` SHALL carry `mu.world` and `mu.world.state.name`, one of `connecting`, `connected`, `reconnecting` and `disconnected`. Its value SHALL be 1 for the current state of the world, and 0 for each state that it left. A world SHALL report `disconnected` from the start of the server.
+The gauge `mu.world.state` SHALL carry `mu.world.name` and `mu.world.state.name`, one of `connecting`, `connected`, `reconnecting` and `disconnected`. Its value SHALL be 1 for the current state of the world, and 0 for each state that it left. A world SHALL report `disconnected` from the start of the server.
 
 #### Scenario: A world that never connects
 - **GIVEN** a server that exports to a fake collector, and a configuration that holds the world `alpha/aria`
@@ -467,7 +467,7 @@ The export SHALL run apart from the engine, with a bounded queue. When the queue
 - **AND** after SIGTERM, the server exits with status 0 within seven seconds of the signal
 
 ### Requirement: Metrics of a failing journal
-The server SHALL count each failed try of an append in the sum `mu.journal.failures`. It SHALL count each world that the journal halted in the sum `mu.journal.halts`. Both sums SHALL carry `mu.world`.
+The server SHALL count each failed try of an append in the sum `mu.journal.failures`. It SHALL count each world that the journal halted in the sum `mu.journal.halts`. Both sums SHALL carry `mu.world.name`.
 
 #### Scenario: Failed tries of an append
 - **GIVEN** a connected world `alpha/aria` that exports to a fake collector, and a journal that fails its next 2 records
@@ -537,12 +537,12 @@ WHEN the server moves a journal file to a new format, it SHALL make one span nam
 - **THEN** the collector got one span named `journal.migration` with `mu.journal.format.from` equal to 3 and `mu.journal.format.to` equal to 4
 
 ### Requirement: A span and a metric for each fetch of a picture
-WHEN the server fetches a picture, it SHALL make one span `image.fetch` with `mu.world` and `mu.image.result`, and it SHALL add 1 to the sum `mu.image.fetches` with the same two attributes. The result SHALL be one of `ok`, `blocked`, `redirects`, `status`, `too-large`, `too-slow`, `not-a-picture`, `too-many-pixels` and `failed`. A result other than `ok` SHALL set the status `ERROR` on the span.
+WHEN the server fetches a picture, it SHALL make one span `image.fetch` with `mu.world.name` and `mu.image.result`, and it SHALL add 1 to the sum `mu.image.fetches` with the same two attributes. The result SHALL be one of `ok`, `blocked`, `redirects`, `status`, `too-large`, `too-slow`, `not-a-picture`, `too-many-pixels` and `failed`. A result other than `ok` SHALL set the status `ERROR` on the span.
 
 #### Scenario: A fetch
 - **GIVEN** a server with the in-memory exporters
 - **WHEN** a client asks for a picture of `alpha/aria`, and the host serves it
-- **THEN** there is one span `image.fetch` with `mu.world` equal to `alpha/aria` and the result `ok`, and the sum holds 1 for it
+- **THEN** there is one span `image.fetch` with `mu.world.name` equal to `alpha/aria` and the result `ok`, and the sum holds 1 for it
 
 #### Scenario: A refused address
 - **WHEN** a client asks for a picture at a private address
@@ -572,7 +572,7 @@ The span of the call `SearchLines` SHALL carry `mu.search.examined`, the count o
 #### Scenario: The span of a search
 - **GIVEN** a server with `--journal-file <dir>/j.db` and the fake world `alpha/aria` exports to a fake collector, and a client called `Send` for `alpha/aria` with the text `say marker-5`
 - **WHEN** a client calls `SearchLines` for `alpha/aria` with the query `marker-5` and the kind `LINE_KIND_SENT`, and the server gets SIGTERM
-- **THEN** the collector got a span named `mu.v1.ViewService/SearchLines` with `mu.world` equal to `alpha/aria`
+- **THEN** the collector got a span named `mu.v1.ViewService/SearchLines` with `mu.world.name` equal to `alpha/aria`
 - **AND** that span has `mu.search.matches` equal to 1 and `mu.search.indexed` equal to true
 
 #### Scenario: A search with a short word
@@ -581,7 +581,7 @@ The span of the call `SearchLines` SHALL carry `mu.search.examined`, the count o
 - **THEN** the span named `mu.v1.ViewService/SearchLines` has `mu.search.indexed` equal to false
 
 ### Requirement: The metric of the dropped prompts
-WHEN the server drops a prompt with no visible text, it SHALL add 1 to the sum `mu.prompts.dropped`, with the attribute `mu.world`. The metric SHALL NOT carry the text of the prompt.
+WHEN the server drops a prompt with no visible text, it SHALL add 1 to the sum `mu.prompts.dropped`, with the attribute `mu.world.name`. The metric SHALL NOT carry the text of the prompt.
 
 #### Scenario: Two keepalives and one prompt
 - **GIVEN** the world `alpha/aria` is connected to a fake game
@@ -625,7 +625,7 @@ WHEN the server refuses a call because the scope of its caller is too low, the s
 - **WHEN** the client calls `Send` for `alpha/aria` with the text `marker-4b7d`
 - **THEN** the log holds one warning, with `mu.v1.PlayService`, `Send`, the listener and `read`
 - **AND** the log does not hold `marker-4b7d`
-- **AND** the span named `mu.v1.PlayService/Send` has no `mu.world`
+- **AND** the span named `mu.v1.PlayService/Send` has no `mu.world.name`
 
 #### Scenario: An allowed call writes no warning
 - **GIVEN** a test that reads the log of an API whose caller has the scope `read`
@@ -696,4 +696,37 @@ No span, metric or log line of the presence SHALL hold a read position, a curren
 - **GIVEN** a server that exports to a fake collector, with its log at the level `debug`, and a journal with 4711 events
 - **WHEN** a client on the Unix socket with the device name `quiet-otter` reports the position 4711, another client reads it from `WatchPresence`, and the server stops
 - **THEN** no name, no value and no log line of the export holds `quiet-otter`, or `4711` as a whole number
-- **AND** the span of `ReportPresence` has no `mu.world`
+- **AND** the span of `ReportPresence` has no `mu.world.name`
+
+### Requirement: The telemetry of the server names a world by its id too
+Each span and each metric of the server that carries `mu.world.name` for a listed world SHALL carry `mu.world.id`, the id of that world as text of 26 characters. The span of a call of `AddWorld` that added a world SHALL carry the id of that world. No span and no metric SHALL carry the field `mu.world`. WHEN a restore gives a world another id, the gauge `mu.world.state` SHALL give 0 for the state of the world under the old id, and 1 under the new id.
+
+#### Scenario: The id on the span of a send
+- **GIVEN** a collector, and a server with the fake world `alpha/aria`
+- **WHEN** a client sends `one` to `alpha/aria`
+- **THEN** the span named `mu.v1.PlayService/Send` has `mu.world.id` equal to the field `id` of `alpha/aria` in `ListWorlds`, and it has no field `mu.world`
+
+#### Scenario: The id on the span of a command and of a connection
+- **GIVEN** a collector, and a server with the fake world `alpha/aria`
+- **WHEN** `alpha/aria` connects, a client sends `one`, and the world disconnects
+- **THEN** the span named `command` and the span named `world.connection` each have `mu.world.id` equal to the id of `alpha/aria`
+
+#### Scenario: The id on a metric of the journal
+- **GIVEN** a collector, and a server with the fake world `alpha/aria`
+- **WHEN** a client sends `one` and `two` to `alpha/aria`
+- **THEN** the last export of `mu.journal.events` for `mu.event.kind` `input` has `mu.world.name` equal to `alpha/aria` and `mu.world.id` equal to the id of `alpha/aria`
+
+#### Scenario: The gauge after a restore
+- **GIVEN** a collector, and a server that waits for a restore, with the disconnected world `alpha/aria`, which has the id `<old>`
+- **WHEN** the user restores a backup that holds `alpha/aria` with the `world_key` `<key>`
+- **THEN** the last export of `mu.world.state` has the value 0 for `disconnected` with `mu.world.id` `<old>`, and the value 1 for `disconnected` with `mu.world.id` `<key>`
+
+#### Scenario: The id on the span of an add
+- **GIVEN** a collector, and a server with no world `beta/bryn`
+- **WHEN** a client calls `AddWorld` for `beta/bryn`
+- **THEN** the span named `mu.v1.WorldService/AddWorld` has `mu.world.name` equal to `beta/bryn`, and `mu.world.id` equal to the field `id` of `beta/bryn` in `ListWorlds`
+
+#### Scenario: A call for an unknown world
+- **GIVEN** a collector, and a server with no world `zeta/zed`
+- **WHEN** a client calls `Connect` for `zeta/zed`
+- **THEN** the span of the call has `mu.world.name` equal to `zeta/zed` and no `mu.world.id`
