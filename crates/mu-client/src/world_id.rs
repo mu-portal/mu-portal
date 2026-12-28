@@ -8,7 +8,8 @@ use ulid::Ulid;
 /// with no id ends with it.
 pub const NO_WORLD_ID: &str = "because it runs an older version of mu; start the server again";
 
-/// The id of a world: a ULID. It never changes, and the name of the world can.
+/// The id of a world: a ULID. A rename keeps it. Only a restore of another journal gives the
+/// name of a world another id.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct WorldId(Ulid);
 

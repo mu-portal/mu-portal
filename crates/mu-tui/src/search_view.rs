@@ -936,9 +936,10 @@ impl SearchView {
         }
     }
 
-    /// The text of the top row of the frame after the title: `world`, the name of the world of the
-    /// view, the kinds, and the date and the time of the selected line. In the review step, it is
-    /// the name, the counts of the lines and of the sends of the quote, and the wait.
+    /// The text of the top row of the frame after the title: `world`, then the kinds, and the date
+    /// and the time of the selected line. `world` is the name of the world of the view. In the
+    /// review step, it is the name, the counts of the lines and of the sends of the quote, and the
+    /// wait.
     #[must_use]
     pub fn header(&self, world: &str) -> String {
         if self.in_review() {

@@ -5,8 +5,8 @@ mod support;
 use mu_client::ClientEvent;
 use mu_config::{Choice, Kind};
 use mu_model::{
-    AlertId, Command, ControlError, Effect, Front, Input, Level, NextLayout, NoticeInfo, Seen,
-    Sent, Setup, ShownTab, StatePart, TabFront, TabId, TabInfo,
+    AlertId, Changed, Command, ControlError, Effect, Front, Input, Level, NextLayout, NoticeInfo,
+    Seen, Sent, Setup, ShownTab, StatePart, TabFront, TabId, TabInfo,
 };
 use mu_proto::{GetClientConfigResponse, NamedLayout};
 use support::{
@@ -1110,8 +1110,13 @@ fn with_shared_pages() -> Rig {
 fn a_tab_of_a_shared_pane_after_a_rename_of_its_world() {
     let rig = with_shared_pages();
     let renamed = listed_as("beta/bo", id(BRYN));
+    let comms = rig.pane("comms");
+    rig.take();
     rig.port
         .feed(Input::Listed(Ok(vec![listed(ARIA), renamed])));
+    assert!(rig.changed().iter().any(
+        |changed| matches!(changed, Changed::Parts(parts) if parts.contains(&StatePart::Pane(comms)))
+    ));
     assert_eq!(tab_names(&rig, "comms"), ["[all]", "bo:Bob"]);
 }
 

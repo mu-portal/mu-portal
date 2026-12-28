@@ -24,7 +24,8 @@ struct Tab {
     key: Option<TabKey>,
     /// The name of the tab with no world part.
     name: String,
-    /// The world of a tab of a shared pane, whose name goes before the name of the tab.
+    /// The world of a tab of a shared pane. The character part of its name goes before the name
+    /// of the tab.
     world: Option<WorldId>,
     /// The other persons of a tab of `group = "player"`, in the order of its first line.
     persons: Vec<String>,

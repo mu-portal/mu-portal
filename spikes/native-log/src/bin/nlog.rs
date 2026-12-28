@@ -74,7 +74,7 @@ fn feed(socket: &str, world: &str, rate: u32, seconds: u32) {
         connect(&client, world).await;
         let world = named_world(&client, world)
             .await
-            .expect("the server lists the world with an id");
+            .unwrap_or_else(|error| panic!("{error}"));
         let failed = Arc::new(AtomicU64::new(0));
         let mut tasks = tokio::task::JoinSet::new();
         // A tick of 10 ms, with the lines of each tick spread by a running sum.
@@ -121,7 +121,8 @@ async fn connect(client: &mu_client::PortalClient, world: &str) {
     for _ in 0..200 {
         let worlds = client.list_worlds().await.expect("the server answers");
         if worlds.iter().any(|w| {
-            w.name == world && w.state.as_known() == Some(mu_proto::WorldState::WORLD_STATE_CONNECTED)
+            w.name == world
+                && w.state.as_known() == Some(mu_proto::WorldState::WORLD_STATE_CONNECTED)
         }) {
             return;
         }

@@ -264,7 +264,8 @@ impl LayoutSet {
     }
 
     /// Gives the owner `to` each record of the owner `from`: the versions that its panes followed,
-    /// and the renames that came to its panes before the server has them.
+    /// the renames that came to its panes before the server has them, and the swaps of its panes.
+    /// A swap keeps its number.
     pub(crate) fn move_owner(&mut self, from: &Owner, to: &Owner) {
         let moved: Vec<_> = self
             .followed
@@ -276,6 +277,13 @@ impl LayoutSet {
         for record in &mut self.swapped_ahead {
             if record.owner == *from {
                 record.owner = to.clone();
+            }
+        }
+        for swap in &mut self.swaps {
+            for key in [&mut swap.from, &mut swap.to] {
+                if key.owner == *from {
+                    key.owner = to.clone();
+                }
             }
         }
     }

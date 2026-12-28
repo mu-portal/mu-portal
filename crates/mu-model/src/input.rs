@@ -118,7 +118,7 @@ pub enum ControlError {
     Failed(String),
 }
 
-/// Why a call of `SearchLines` or of `RecordTyped` gave no answer.
+/// Why a call to the server gave no answer.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CallError {
     /// The code of the refusal, or none for a call that failed for another cause.

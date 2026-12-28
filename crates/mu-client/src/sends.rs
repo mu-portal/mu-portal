@@ -140,7 +140,8 @@ impl Sends {
 
     /// Gives each send of the world `from` the world `to`, in order and before the sends that
     /// `to` holds. The released send of `from` is then the released send of `to`, so the sends of
-    /// `to` wait for its answer.
+    /// `to` wait for its answer. The caller makes sure that `to` has no released send: such a send
+    /// would go to the server a second time.
     pub fn move_world(&mut self, from: WorldId, to: &NamedWorld) {
         let Some(mut moved) = self.worlds.remove(&from) else {
             return;

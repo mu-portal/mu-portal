@@ -33,8 +33,8 @@ pub(crate) struct World {
     /// True while the last list of the worlds did not hold this world. The tabs, the moves of
     /// the focus and the world arguments skip it, and its panes, editors and history stay.
     gone: bool,
-    /// True from a Reset until an event or a list names the id of this world, a list moves the
-    /// world to another id, or the next list ends. A list that can be older than the Reset ends
+    /// True from a Reset until an event or a list names the id of this world or moves the world
+    /// to another id, or the next list ends. A list that can be older than the Reset ends
     /// it only by a move. Only while it is set, another id with the name of this world moves the
     /// world to that id.
     open: bool,
@@ -497,8 +497,8 @@ impl Session {
     }
 
     /// Gives the world at `index` the name `name`, and puts it at its place in the order. Each
-    /// state of the world stays, because its key is the id. Gives the index of the world after
-    /// that.
+    /// state of the world stays, because its key is the id, and each send of the world takes the
+    /// name. Gives the index of the world after that.
     pub(crate) fn rename(&mut self, index: usize, name: &str) -> usize {
         let named = NamedWorld::new(self.worlds[index].id(), name);
         self.sends.rename(&named);
@@ -732,11 +732,7 @@ impl Session {
     /// the order of the worlds. The send with the server stays, so its reply still moves on or
     /// gives back only that send.
     pub(crate) fn take_waiting(&mut self) -> Vec<(WorldId, Vec<String>)> {
-        // A send keeps the id that its world had when the send came.
-        let mut lost: HashMap<WorldId, Vec<Send>> = HashMap::new();
-        for (world, sends) in self.sends.lost() {
-            lost.entry(self.moved(world)).or_default().extend(sends);
-        }
+        let mut lost: HashMap<WorldId, Vec<Send>> = self.sends.lost().into_iter().collect();
         self.worlds
             .iter()
             .filter_map(|world| {

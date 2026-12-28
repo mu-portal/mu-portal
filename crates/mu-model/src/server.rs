@@ -472,8 +472,9 @@ impl State {
     /// 4. Each other entry is a new world.
     /// 5. A world whose id the list does not hold is gone until a later list holds it.
     ///
-    /// The entries of step 2 go before the others, so a world that keeps its id is not open for
-    /// the id of another entry. With `closes` off, the list can be older than a Reset, so it ends
+    /// The entries of step 2 go before the others, so each world that keeps its id has the name
+    /// of its entry before step 3 looks for an open world by name. With `closes` on, such a world
+    /// is also not open then. With `closes` off, the list can be older than a Reset, so it ends
     /// the open state of a world only when it moves that world: the next list can still give
     /// another name another id.
     fn learn(&mut self, worlds: Vec<ProtoWorld>, closes: bool) {
@@ -563,6 +564,9 @@ impl State {
             self.outbox.mark(StatePart::Pane(pane));
         }
         self.tabs.move_world(from, to);
+        for pane in self.tabs.alls_of(to) {
+            self.outbox.mark(StatePart::Pane(pane));
+        }
         self.notices.move_world(from, to);
         self.sight.move_world(from, to);
         self.paced.move_world(from, to);
@@ -847,10 +851,12 @@ impl State {
             });
         }
         match step {
-            Step::Late if unlisted.is_some() && !comes_back => {
-                self.hint(Level::Warning, reason.as_deref().unwrap_or_default());
+            Step::Late => {
+                if let (Some(reason), Some(_), false) = (&reason, unlisted, comes_back) {
+                    self.hint(Level::Warning, reason);
+                }
             }
-            Step::Typed | Step::Late => {}
+            Step::Typed => {}
             Step::Next { world, text } => self.send_paced_text(world, text),
             Step::Wait { world, run, after } => {
                 self.outbox.effect(Effect::PacedWait { world, run, after });
