@@ -953,7 +953,8 @@ impl PortalClient {
     ///
     /// # Errors
     ///
-    /// A [`ClientError`] if no device has the name or the call fails.
+    /// A [`ClientError`] if no device has the name or the call fails. If a copy of the device file
+    /// stays on the server, the device is revoked, and the error says so and names the copy.
     pub async fn revoke_device(&self, name: &str) -> Result<(), ClientError> {
         let request = proto::RevokeDeviceRequest {
             name: name.to_owned(),

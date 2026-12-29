@@ -10,6 +10,7 @@ use std::process::ExitCode;
 
 use clap::Args;
 use clap::parser::{ArgMatches, ValueSource};
+use mu_config::format_copy::copy_path;
 use mu_core::journal::migrate::{self as journal_migrate, State as JournalState};
 use mu_core::lock::{LockError, lock_file};
 use mu_core::world::DirSnapshot;
@@ -399,12 +400,11 @@ fn migrate_journal(journal: &PendingJournal, run: &mut Run) {
                 format!(", removed {prompts}")
             };
             run.line(&format!(
-                "{}: journal format {} to format {}{removed}, copy {}.format-{}",
+                "{}: journal format {} to format {}{removed}, copy {}",
                 path.display(),
                 done.from,
                 done.to,
-                path.display(),
-                done.from
+                copy_path(path, done.from).display()
             ));
         }
         Ok(None) => run.line(&format!(

@@ -8,7 +8,7 @@ use std::time::Duration;
 use futures::future::join_all;
 use mu_identity::endpoint::Close;
 use mu_identity::key::KeyHash;
-use mu_identity::private_file::PrivateFileError;
+use mu_identity::private_file::{CopiesStay, PrivateFileError};
 use tokio::sync::watch;
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
@@ -55,6 +55,17 @@ pub(crate) struct Registered {
     registry: Arc<Registry>,
     id: u64,
     _running: TaskTrackerToken,
+}
+
+/// What a revoke did.
+#[derive(Debug)]
+pub(crate) enum Revoked {
+    /// No device has the name.
+    Unknown,
+    /// The device and each copy of the file are gone.
+    Whole,
+    /// The device is gone, and copies of the file stay.
+    CopiesStay(CopiesStay),
 }
 
 /// A connection that the registry did not take.
@@ -201,28 +212,40 @@ impl Registry {
         Ok(true)
     }
 
-    /// Removes the device with the name `name`, runs `removed` with its key hash, and ends each of
-    /// its connections. It gives false if no device has the name. The first poll does all but the
-    /// wait for the end of the connections, and in that wait the device can pair again.
+    /// Runs `before`, removes the device with the name `name`, runs `removed` with its key hash, and
+    /// ends each of its connections. With no such device, neither of the two runs. The first poll does all but the wait for the end of the connections, and in
+    /// that wait the device can pair again.
+    ///
+    /// The copies of the file go first, and `before` deletes those of another file. So after a stop
+    /// or an error before the removal, the device is still paired, and a second revoke does all of
+    /// it. If a copy stays, the device goes too. `before` runs under the lock of the registry.
     pub(crate) async fn revoke(
         &self,
         name: &str,
+        before: impl FnOnce(),
         removed: impl FnOnce(&KeyHash),
-    ) -> Result<bool, PrivateFileError> {
-        let (ending, device) = {
+    ) -> Result<Revoked, PrivateFileError> {
+        let (ending, device, copies) = {
             let mut inner = self.lock();
             let Some(file) = inner.file()? else {
-                return Ok(false);
+                return Ok(Revoked::Unknown);
             };
             let Some(device) = file.device_named(name)? else {
-                return Ok(false);
+                return Ok(Revoked::Unknown);
             };
+            let copies = file.delete_copies();
+            before();
             file.remove(&device.key.hash())?;
-            (inner.end(&device.key.hash(), Close::NotAccepted), device)
+            let ending = inner.end(&device.key.hash(), Close::NotAccepted);
+            (ending, device, copies)
         };
+        if let Err(copies) = &copies {
+            // The caller can leave during the wait, and a second revoke finds no device.
+            tracing::warn!("the device {name:?} is revoked, but {copies}");
+        }
         removed(&device.key.hash());
         ended(ending, &device).await;
-        Ok(true)
+        Ok(copies.map_or_else(Revoked::CopiesStay, |()| Revoked::Whole))
     }
 }
 
@@ -316,7 +339,8 @@ mod tests {
         connected.unwrap();
         let hash = accepted.unwrap().peer.hash();
 
-        assert!(test.registry.revoke("laptop", |_| ()).await.unwrap());
+        let revoked = test.registry.revoke("laptop", || (), |_| ()).await;
+        assert!(matches!(revoked.unwrap(), Revoked::Whole));
         let closes = Closes::default();
         let refused = test.registry.register(&hash, closes.closer()).err();
         assert!(refused.unwrap().error.is_none());
@@ -334,7 +358,8 @@ mod tests {
         let stop = first.stop.clone();
         tokio::spawn(async move { first.stop.clone().cancelled_owned().await });
 
-        assert!(test.registry.revoke("laptop", |_| ()).await.unwrap());
+        let revoked = test.registry.revoke("laptop", || (), |_| ()).await;
+        assert!(matches!(revoked.unwrap(), Revoked::Whole));
         assert!(stop.is_cancelled());
         assert_eq!(of_laptop.seen(), [Close::NotAccepted]);
         assert!(!second.stop.is_cancelled());
@@ -349,12 +374,12 @@ mod tests {
         let hash = key.public().hash();
         let register = || test.registry.register(&hash, Closes::default().closer());
         let (first, second) = (register().ok().unwrap(), register().ok().unwrap());
-        let mut revoke = Box::pin(test.registry.revoke("laptop", |_| ()));
+        let mut revoke = Box::pin(test.registry.revoke("laptop", || (), |_| ()));
         assert!(poll!(&mut revoke).is_pending());
         drop(first);
         assert!(poll!(&mut revoke).is_pending());
         drop(second);
-        assert!(revoke.await.unwrap());
+        assert!(matches!(revoke.await.unwrap(), Revoked::Whole));
     }
 
     #[tokio::test(start_paused = true)]
@@ -364,9 +389,9 @@ mod tests {
         let closer = Closes::default().closer();
         let endless = test.registry.register(&key.public().hash(), closer);
         let (logs, start) = (Logs::default(), Instant::now());
-        let revoke = test.registry.revoke("laptop", |_| ());
+        let revoke = test.registry.revoke("laptop", || (), |_| ());
         let revoked = revoke.with_subscriber(logs.dispatch()).await;
-        assert!(revoked.unwrap());
+        assert!(matches!(revoked.unwrap(), Revoked::Whole));
         assert_eq!(start.elapsed(), Duration::from_secs(5));
         assert_eq!(logs.with("laptop").len(), 1);
         drop(endless);

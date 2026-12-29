@@ -15,6 +15,7 @@ use proto::PairingOutcome as Outcome;
 use secrecy::ExposeSecret as _;
 
 use super::pairing::{Ending, Event, Opened};
+use super::registry::Revoked;
 use super::store::Device;
 use super::{Devices, NewPairing, NoEndpoint, PairingError, ServerName, Status};
 use crate::access::Scope;
@@ -116,15 +117,18 @@ impl proto::DeviceService for PortalApi {
     ) -> ServiceResult<proto::RevokeDeviceResponse> {
         traced(&ctx, async {
             let name = request.name;
-            let is_revoked = revoke(self.devices(), self.presence(), name)
+            let revoked = revoke(self.devices(), self.presence(), name)
                 .await
                 .map_err(|error| file_status(&error))?;
-            if !is_revoked {
-                return Err(ConnectError::not_found(format!(
+            match revoked {
+                Revoked::Whole => Response::ok(proto::RevokeDeviceResponse::default()),
+                Revoked::Unknown => Err(ConnectError::not_found(format!(
                     "no paired device has the name {name:?}"
-                )));
+                ))),
+                Revoked::CopiesStay(copies) => Err(ConnectError::failed_precondition(format!(
+                    "the device {name:?} is revoked, but {copies}"
+                ))),
             }
-            Response::ok(proto::RevokeDeviceResponse::default())
         })
         .await
     }
@@ -141,16 +145,18 @@ impl proto::DeviceService for PortalApi {
     }
 }
 
-/// Removes the device `name` and its record. It gives false if no device has the name. The record
-/// goes before the wait for the end of the connections, so a caller that leaves cannot stop it, and
-/// a new pairing of the key in that wait keeps its own record.
+/// Removes the device `name` and its record. The copies of the presence file go before the device, so
+/// a revoke that stops early can run again. The record goes before the wait for the end of the
+/// connections, so a caller that leaves cannot stop it, and a new pairing of the key in that wait
+/// keeps its own record.
 async fn revoke(
     devices: &Devices,
     presence: &Presence,
     name: &str,
-) -> Result<bool, PrivateFileError> {
+) -> Result<Revoked, PrivateFileError> {
+    let before = || presence.delete_copies();
     let removed = |hash: &KeyHash| remove_record(devices, presence, hash);
-    devices.revoke(name, removed).await
+    devices.revoke(name, before, removed).await
 }
 
 /// Removes the record of the revoked device `hash`, unless its key paired again. A device file that
@@ -302,6 +308,7 @@ fn pairing_status(error: &PairingError) -> ConnectError {
 
 #[cfg(test)]
 mod tests {
+    use std::os::unix::fs::PermissionsExt as _;
     use std::sync::Arc;
 
     use futures::poll;
@@ -311,6 +318,7 @@ mod tests {
 
     use super::*;
     use crate::presence::{Attached, Known, Report};
+    use crate::test_api::Logs;
 
     /// The paired device `laptop` with an open connection and an attached client.
     struct Rig {
@@ -384,6 +392,22 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_copy_that_stays_is_in_the_log_also_if_the_caller_leaves() {
+        let rig = Rig::new();
+        let logs = Logs::default();
+        let _here = tracing::dispatcher::set_default(&logs.dispatch());
+        let copy = rig.dir.path().join("j.devices.format-1");
+        std::fs::write(&copy, "x").unwrap();
+        std::fs::set_permissions(&copy, std::fs::Permissions::from_mode(0o000)).unwrap();
+        let register = |hash| rig.devices.registry.register(&hash, Box::new(|_| ()));
+        let _connection = register(rig.device.key.hash()).ok().unwrap();
+        let mut call = Box::pin(revoke(&rig.devices, &rig.presence, "laptop"));
+        assert!(poll!(&mut call).is_pending());
+        drop(call);
+        assert_eq!(logs.with("j.devices.format-1").len(), 1);
+    }
+
+    #[tokio::test]
     async fn a_pairing_during_a_revoke_keeps_its_record() {
         let rig = Rig::new();
         let register = |hash| rig.devices.registry.register(&hash, Box::new(|_| ()));
@@ -394,7 +418,7 @@ mod tests {
         rig.pair();
         let _new = rig.attach();
         drop((old, connection));
-        assert!(call.await.unwrap());
+        assert!(matches!(call.await.unwrap(), Revoked::Whole));
         assert_eq!(rig.records(), [true]);
     }
 
@@ -404,12 +428,16 @@ mod tests {
         let _old = rig.attach();
         let mut new = None;
         // The registry is free at this moment, so the key can pair again.
-        let revoked = rig.devices.revoke("laptop", |hash| {
-            rig.pair();
-            new = Some(rig.attach());
-            remove_record(&rig.devices, &rig.presence, hash);
-        });
-        assert!(revoked.await.unwrap());
+        let revoked = rig.devices.revoke(
+            "laptop",
+            || (),
+            |hash| {
+                rig.pair();
+                new = Some(rig.attach());
+                remove_record(&rig.devices, &rig.presence, hash);
+            },
+        );
+        assert!(matches!(revoked.await.unwrap(), Revoked::Whole));
         assert_eq!(rig.records(), [true]);
     }
 
@@ -418,12 +446,16 @@ mod tests {
         let rig = Rig::new();
         let _old = rig.attach();
         let path = rig.dir.path().join("j.devices");
-        let revoked = rig.devices.revoke("laptop", |hash| {
-            let other = rusqlite::Connection::open(&path).unwrap();
-            other.execute_batch("DROP TABLE devices").unwrap();
-            remove_record(&rig.devices, &rig.presence, hash);
-        });
-        assert!(revoked.await.unwrap());
+        let revoked = rig.devices.revoke(
+            "laptop",
+            || (),
+            |hash| {
+                let other = rusqlite::Connection::open(&path).unwrap();
+                other.execute_batch("DROP TABLE devices").unwrap();
+                remove_record(&rig.devices, &rig.presence, hash);
+            },
+        );
+        assert!(matches!(revoked.await.unwrap(), Revoked::Whole));
         assert!(rig.devices.registry.knows(&rig.device.key.hash()).is_err());
         assert_eq!(rig.records(), [] as [bool; 0]);
     }
