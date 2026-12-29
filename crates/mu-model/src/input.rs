@@ -229,8 +229,9 @@ pub enum DraftAnswer {
         /// The draft, or none if no draft is free, or the reason that the step failed.
         result: Result<Option<Draft>, String>,
     },
-    /// The end of another step, or the reason that it, or an earlier write that ran again, failed.
-    Written(Result<(), String>),
+    /// The end of another step: whether it changed the file, or the reason that it, or an earlier
+    /// write that ran again, failed. The end of a draft that the file never held changes nothing.
+    Written(Result<bool, String>),
 }
 
 impl DraftAnswer {

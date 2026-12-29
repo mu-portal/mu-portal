@@ -212,18 +212,18 @@ impl DraftStore {
         Ok(())
     }
 
-    /// Removes the draft `id`, if this client holds it.
+    /// Removes the draft `id`, if this client holds it. Gives whether the file held that draft.
     ///
     /// # Errors
     ///
     /// A [`DraftsError`] that names the path.
-    pub fn end(&self, id: DraftId) -> Result<(), DraftsError> {
+    pub fn end(&self, id: DraftId) -> Result<bool, DraftsError> {
         self.conn
             .execute(
                 "DELETE FROM drafts WHERE id = ?1 AND holder = ?2",
                 params![id.to_string(), self.locks.own],
             )
-            .map(drop)
+            .map(|removed| removed > 0)
             .map_err(at(&self.path))
     }
 }

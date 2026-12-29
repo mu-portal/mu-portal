@@ -108,10 +108,17 @@ impl Rows {
                     is_free: false,
                 });
             }
-            DraftStep::End { id } => self.all.retain(|row| row.id != id),
-            DraftStep::Flush => self.flushes += 1,
+            DraftStep::End { id } => {
+                let count = self.all.len();
+                self.all.retain(|row| row.id != id);
+                return DraftAnswer::Written(Ok(self.all.len() < count));
+            }
+            DraftStep::Flush => {
+                self.flushes += 1;
+                return DraftAnswer::Written(Ok(false));
+            }
         }
-        DraftAnswer::Written(Ok(()))
+        DraftAnswer::Written(Ok(true))
     }
 
     /// Runs the steps of `app` until none is left.
@@ -594,6 +601,7 @@ async fn a_quit_runs_a_failed_save_again() {
     rows.fails = true;
     type_text(&mut app, "one");
     pause(&mut app, &mut rows);
+    assert_eq!(text(&app, "editor"), "one");
     rows.fails = false;
     quit(&mut app, &mut rows).await;
     assert_eq!((rows.puts, rows.flushes), (1, 1));

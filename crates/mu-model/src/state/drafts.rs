@@ -25,8 +25,8 @@ pub(crate) struct Drafts {
     found: Vec<FoundDraft>,
     /// The count of the writes that run.
     waiting: usize,
-    /// Whether a step of the file failed with no write that worked after it, so the person knows
-    /// of it.
+    /// Whether a step of the file failed and no write changed the file after it, so the person
+    /// knows of it.
     failed: bool,
     /// The editors whose text is over the limit, so the person knows of each one.
     too_large: HashSet<(WorldId, BlockName)>,
@@ -133,7 +133,8 @@ impl State {
             DraftAnswer::Written(result) => {
                 self.drafts.waiting = self.drafts.waiting.saturating_sub(1);
                 match result {
-                    Ok(()) => self.drafts.failed = false,
+                    Ok(true) => self.drafts.failed = false,
+                    Ok(false) => {}
                     Err(reason) => self.draft_failed(&reason),
                 }
             }

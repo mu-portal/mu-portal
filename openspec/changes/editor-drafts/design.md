@@ -87,7 +87,7 @@ The thread keeps the last write of each draft that failed, a save or an end. It 
 
 The core makes the id of a draft at the call, so the client has it before the write ends. The client names the draft by its id, so the core needs no table of the editors.
 
-The core gives the warnings, so each client shows the same ones: `the drafts are not saved: <reason>` and `the text of the editor <name> is over 1 MiB, so its draft is not saved`. The core keeps one flag for the file and one for each draft over the limit. A save that works clears its flag. An ask for the draft of an editor clears the flag of its text, because a client asks for each new editor.
+The core gives the warnings, so each client shows the same ones: `the drafts are not saved: <reason>` and `the text of the editor <name> is over 1 MiB, so its draft is not saved`. The core keeps one flag for the file and one for each draft over the limit. A write that changes the file clears its flag. The end of a draft that the file never held changes nothing, so it clears no flag. An ask for the draft of an editor clears the flag of its text, because a client asks for each new editor.
 
 ### D6: The state of an editor holds its draft
 

@@ -107,7 +107,8 @@ fn an_ended_draft_is_gone() {
     let dir = data_dir();
     let store = DraftStore::open(dir.path()).unwrap();
     let id = put(&store, "editor", "one", 1);
-    store.end(id).unwrap();
+    assert!(store.end(id).unwrap());
+    assert!(!store.end(id).unwrap());
     drop(store);
     let mut next = DraftStore::open(dir.path()).unwrap();
     assert_eq!(take(&mut next, "editor"), None);
@@ -203,7 +204,7 @@ fn a_held_draft_stays() {
     let id = put(&holder, "editor", "one", 1);
     let mut other = DraftStore::open(dir.path()).unwrap();
     assert_eq!(take(&mut other, "editor"), None);
-    other.end(id).unwrap();
+    assert!(!other.end(id).unwrap());
     let error = other
         .put(id, world(), &editor("editor"), "two", 2)
         .unwrap_err();

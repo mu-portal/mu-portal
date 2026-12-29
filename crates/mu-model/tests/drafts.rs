@@ -242,7 +242,7 @@ fn the_snapshot_counts_the_saves_until_they_end() {
     assert_eq!(rig.core.snapshot().drafts_waiting, 2);
     let _ = rig.port.take();
     for waiting in [1, 0] {
-        let ended = DraftAnswer::Written(Ok(()));
+        let ended = DraftAnswer::Written(Ok(true));
         rig.port.feed(Input::Draft(ended));
         assert_eq!(rig.core.snapshot().drafts_waiting, waiting);
         let change = rig.port.take().change.map(|change| change.what);
@@ -273,7 +273,12 @@ fn only_a_write_that_works_lets_a_failed_one_warn_again() {
     written(full());
     assert_eq!(alert().map(|alert| alert.id), Some(first.id));
 
-    written(Ok(()));
+    // The file did not change.
+    written(Ok(false));
+    written(full());
+    assert_eq!(alert().map(|alert| alert.id), Some(first.id));
+
+    written(Ok(true));
     written(full());
     assert_ne!(alert().map(|alert| alert.id), Some(first.id));
 }
@@ -393,6 +398,21 @@ async fn a_failed_save_and_a_failed_end_run_again() {
     client.save(draft, "three").await;
     let next = client.core.snapshot().alert.expect("a warning");
     assert_ne!(next.id, warning.id);
+}
+
+#[tokio::test]
+async fn the_end_of_a_draft_that_the_file_never_held() {
+    let dir = data_dir();
+    let mut client = Client::new(dir.path());
+    // The first answer comes after the open of the file.
+    assert_eq!(client.ask("editor").await, [None]);
+    set_mode(dir.path(), 0o500);
+    let draft = client.save(None, "one").await;
+    let warning = client.core.snapshot().alert.expect("a warning");
+    client.save(draft, "").await;
+    client.save(None, "two").await;
+    let again = client.core.snapshot().alert.expect("a warning");
+    assert_eq!(again.id, warning.id);
 }
 
 /// The outcome of each count of a step of the file.

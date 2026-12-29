@@ -101,18 +101,23 @@ impl Writer {
             writes.retain(|write| write.id != id);
             writes.push(Write { id, step });
         }
-        let mut result = Ok(());
+        let mut changed = false;
+        let mut reason = None;
         for each in writes {
-            if let Err(error) = write(store, &each.step) {
-                result = Err(error.to_string());
-                self.failed.push(each);
+            match write(store, &each.step) {
+                Ok(has_changed) => changed |= has_changed,
+                Err(error) => {
+                    reason = Some(error.to_string());
+                    self.failed.push(each);
+                }
             }
         }
-        DraftAnswer::Written(result)
+        DraftAnswer::Written(reason.map_or(Ok(changed), Err))
     }
 }
 
-fn write(store: &DraftStore, step: &DraftStep) -> Result<(), DraftsError> {
+/// Runs the write `step`. Gives whether it changed the file.
+fn write(store: &DraftStore, step: &DraftStep) -> Result<bool, DraftsError> {
     match step {
         DraftStep::Put {
             id,
@@ -120,8 +125,10 @@ fn write(store: &DraftStore, step: &DraftStep) -> Result<(), DraftsError> {
             editor,
             text,
             changed_ms,
-        } => store.put(*id, *world, editor, text, *changed_ms),
+        } => store
+            .put(*id, *world, editor, text, *changed_ms)
+            .map(|()| true),
         DraftStep::End { id } => store.end(*id),
-        DraftStep::Take { .. } | DraftStep::Flush => Ok(()),
+        DraftStep::Take { .. } | DraftStep::Flush => Ok(false),
     }
 }
