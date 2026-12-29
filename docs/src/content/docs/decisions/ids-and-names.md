@@ -85,7 +85,7 @@ No field of a log or of a span says `id` for a name. There, the field `mu.world.
 ## Reason
 
 - One word has one meaning. A person expects an id to stay, but `mu world rename` and `block-rename` change what mu called an id.
-- A rename must not move stored data. The journal shows the way: it holds an id that never changes and a name beside it, so a rename of a world changes one name and no event.
+- A rename must not move stored data. The journal shows the way: it holds an id that never changes and a name beside it. So a rename of a world changes one name and no event.
 - A person reads and types names. An id of 26 characters helps a program, and it is noise on a screen.
 
 ## Alternatives
