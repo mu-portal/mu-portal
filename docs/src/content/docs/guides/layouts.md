@@ -261,7 +261,7 @@ A click on the name of a tab shows that tab. Two commands step through the tabs 
 - `pane-tab-next` shows the next tab. Its default keys are Alt+period and `leader t n`. After the last tab, it shows `all` again.
 - `pane-tab-prev` shows the tab before. Its default keys are Alt+comma and `leader t p`. Before `all`, it shows the last tab.
 
-With no name, both commands take the pane that has [the scroll keys](/guides/client/#the-scroll-of-a-pane). If that pane has no tabs of a group, they take the first pane that has them, in the order of the lines of the plan. So with the panes `main`, `chat` and `dm`, where `chat` and `dm` have a group, Alt+period steps the tabs of `chat`. Press Alt+S until the name `dm` shows in reverse, and Alt+period steps the tabs of `dm`.
+With no name, both commands take the pane that has [the scroll keys](/guides/client/#the-scroll-of-a-pane). If that pane has no tabs of a group, they take the first pane that has them, in the order of the lines of the plan. For example, a plan has the panes `main`, `chat` and `dm` in this order, and only `chat` and `dm` have a group. While `main` has the scroll keys, Alt+period steps the tabs of `chat`. Press Alt+S until the name `dm` shows in reverse, and Alt+period then steps the tabs of `dm`.
 
 To step the tabs of one pane at all times, give the name of its block, such as `/pane-tab-next dm`. The scroll keys then stay where they are. The part [A binding with an argument](/guides/client/#a-binding-with-an-argument) shows a pair of keys for such a pane. A step with a name changes nothing and gives a warning in each of these cases:
 
