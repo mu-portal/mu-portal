@@ -46,14 +46,14 @@ The alternatives:
 
 ### D2: The name of the copy
 
-`crates/mu-config/src/format_copy.rs` owns the form of the name. It gets a function that gives the name for a format and a number, and one that lists each copy and each part file beside a file, with its format. D3 uses the same list, so one place knows the form. The function `same_bytes` moves there from `crates/mu-core/src/journal/migrate.rs`, and the journal calls it there. `mu migrate` prints the path of `copy_path` in the place of a text of its own.
+`crates/mu-config/src/format_copy.rs` owns the form of the name. It gets a function that gives the name for a format and a number, and one that lists each copy and each part file beside a file, with its format. D3 uses the same list, so one place knows the form. `mu migrate` prints the path of `copy_path` in the place of a text of its own.
 
 `keep_copy` runs under the lock of D1. It writes the copy to the part file `<file>.format-<n>.part`, with the mode 0600, as today. The names are `<file>.format-<n>`, `<file>.format-<n>.2`, `<file>.format-<n>.3` and so on. Then it takes two steps:
 
-1. It compares the part with each copy of the format `<n>` that exists, also with one after a gap in the numbers. If one has the same bytes, the part goes, and that copy stays. A copy counts here only if it is private: a regular file of this user with no access for the group and others, and no link to the live file.
+1. It compares the part with each copy of the format `<n>` that exists, also with one after a gap in the numbers. If one has the same data, the part goes, and that copy stays. A copy counts here only if it is private: a regular file of this user with no access for the group and others, and no link to the live file.
 2. Otherwise `format_copy::sync_and_rename` puts the part at the first free name. Each thing at a name keeps it, also a thing that mu cannot read.
 
-SQLite writes the same bytes for the same data (A3). If it did not, the result would be one more copy, and no lost data.
+The same data means the same bytes, but for the schema cookie in the header. `VACUUM INTO` adds one to it (A3). So if a person puts a copy back as the file, the new part differs from that copy only there. The journal has another rule: its copy is a plain copy of the file, and `same_bytes` compares each byte. So the two comparisons stay apart.
 
 The lock of D1 also protects the part file, because each build with this change writes it only under the lock. So its name can stay fixed, and the next copy replaces a part file of a stopped run. If the copy fails, the open fails before the migration, and the error names the path of the first copy, as today.
 
@@ -66,10 +66,11 @@ The alternative is a name with a time. A number shows the order as well, it need
 - It deletes a part file by its name alone, because a stopped copy can have no header.
 - It deletes a copy only if its header has the `application_id`. A file with another header stays.
 - If it cannot read or delete a file, it goes on with the others. At the end it gives an error that names each such file, because a second revoke of the same device finds no device and cannot name the rest. A copy that it cannot read counts as one that stays, because it can hold the device.
+- If it cannot read the directory, the error names the directory. It never names the live file, because the guide tells a person to delete a file that the error names.
 
 ### D4: The revoke and the device file
 
-`Registry::revoke` in `crates/mu-server/src/devices/registry.rs` finds the device, deletes the copies, removes the device, removes its presence record and ends its connections. An error of the deletion stops none of the later steps. The result of the function tells three cases apart: no device has the name, the device is revoked, and the device is revoked but copies stay. The last one holds the error of the deletion. An open, a search or a removal that fails gives the error of the device file as today, also if a copy stays, because the device is still paired. The copies go first, so a stop of the server in between leaves a paired device, and the person runs the revoke again.
+`Registry::revoke` in `crates/mu-server/src/devices/registry.rs` finds the device, deletes the copies, removes the device, removes its presence record and ends its connections. An error of the deletion stops none of the later steps. The result of the function tells three cases apart: no device has the name, the device is revoked, and the device is revoked but copies stay. The last one holds the error of the deletion. An open, a search or a removal that fails gives the error of the device file as today, also if a copy stays, because the device is still paired. The copies go first, so a stop of the server in between leaves a paired device, and the person runs the revoke again. The caller can leave while the revoke waits for the connections, so the log also gets a warning that names the copies that stay.
 
 `revoke_device` in `crates/mu-server/src/devices/api.rs` turns only the third case into `failed_precondition` with a text that says that the device is revoked. An error of the device file keeps its text of today. `mu device revoke` prints it and exits with status 1, as for each error of a call.
 
@@ -77,9 +78,11 @@ The alternative is a name with a time. A number shows the order as well, it need
 
 `Unsaved` in `crates/mu-server/src/presence.rs` gets a mark that a record went. `Inner::remove` sets it, and `Changes` carries it to the write. A row with no value is no such sign: the device can report again before the write, and its row then has a value. A revoke sets the mark also for a device with no record, because an old copy can hold one.
 
-`write` in `crates/mu-server/src/presence/store.rs` deletes the copies if the mark is set. It does so before the transaction, runs the transaction in each case, and then gives the error of the deletion. The task that writes warns one time and calls `put_back`, which sets the mark again. So the next write tries again, also if the device came back. A forget, a revoke and the check at the start follow one rule.
+`write` in `crates/mu-server/src/presence/store.rs` deletes the copies if the mark is set. It opens the file first, because that open can move the file and leave a new copy. Then it deletes the copies, runs the transaction in each case, and gives the two results apart. The task that writes has one warning for each of the two, so a copy that stays does not hide a later write that fails, and the reverse. After a deletion that failed, it sets the mark again. So the next write tries again, also if the device came back. A forget, a revoke and the check at the start follow one rule.
 
 A position that goes with no record deletes no copy. A restore of the journal does this, and it removes no device. A mark alone makes no presence file.
+
+If the server cannot use the presence file, it changes nothing in it, and it leaves the copies. One of them can be the only good file. A removal then writes one warning that names the presence file and says that the file and its copies can still hold the device.
 
 `open_with` logs that the file moved. Today it reads the old format before the open. An open that waited for the lock of D1 would then log a move that another one made. So the line depends on the hook `to_ids`, which runs only in the open that moves the file.
 
@@ -94,6 +97,7 @@ Tests enforce each requirement; `tasks.md` names them. Review alone covers the t
 | The server copies a presence file before it moves it | D1, D2 |
 | One open at a time moves a presence file | D1 |
 | A removed record leaves no copy | D3, D5 |
+| A presence file that the server cannot use keeps its copies | D5 |
 | A revoke leaves no copy of the device file | D3, D4 |
 | mu device revoke removes a device | D4 |
 
@@ -101,7 +105,6 @@ Tests enforce each requirement; `tasks.md` names them. Review alone covers the t
 
 - The lock: `connect` in `crates/mu-identity/src/private_file.rs`, with the lock of SQLite that `rusqlite` gives. No new dependency.
 - The name, the part file and the rename: `crates/mu-config/src/format_copy.rs`, which also gets the list of the copies.
-- The comparison of two files: `same_bytes` of `crates/mu-core/src/journal/migrate.rs`, which moves to `crates/mu-config/src/format_copy.rs`.
 - The header of a copy: `crates/mu-config/src/sqlite.rs`.
 - The retry and the one warning: `Presence::save` in `crates/mu-server/src/presence.rs`.
 - The file of the format 1 for the tests: `crates/mu-server/tests/data/presence-format-1.db`.
@@ -135,6 +138,7 @@ None. A copy of an earlier build has the first name, so a revoke or a forget del
 - A deletion that fails at the last write before the stop of the server. The warning names the copy, and the next forget or revoke tries again.
 - A stop of the server between the deletion of the copies and the removal of the record. The record stays, and the person runs the command again.
 - A file in WAL mode. No private file uses it.
+- A copy that stays after a restart of the server. The warning named it, and the next forget or revoke tries again.
 - A build from before this change that opens the same old file at the same moment. It knows no lock, so it can still replace the part file or the copy. Today only the presence file has an older format, and the lock of the journal keeps a second server away from it.
 - An open that waits while a later build moves the file. The second read of `user_version` refuses it, but no test can stop an open at that point.
 - The journal. It has a lock and rules of its own.

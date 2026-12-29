@@ -80,6 +80,16 @@ WHEN the server removes a record from the presence file, or the owner revokes a 
 - **WHEN** `desk` reports again, and the server stops
 - **THEN** `<journal>.presence.format-1` does not exist, and the presence file holds the record of `desk`
 
+#### Scenario: A write that fails after a copy that stays
+- **GIVEN** the server could not delete `<journal>.presence.format-1` and wrote a warning
+- **WHEN** a client reports, and the write into the presence file fails
+- **THEN** the log also has one warning that says that the server cannot keep the presence
+
+#### Scenario: A copy that stays after a write that failed
+- **GIVEN** a write into the presence file failed, the server wrote a warning, and `<journal>.presence.format-1` is a file that the server cannot read
+- **WHEN** the presence file works again, the owner forgets `desk`, and the server stops
+- **THEN** the log also has one warning that names `<journal>.presence.format-1`
+
 #### Scenario: A write that removes no record
 - **GIVEN** the server moved a presence file of the format 1 and wrote `<journal>.presence.format-1`
 - **WHEN** a client reports a position, and the server stops
@@ -89,3 +99,11 @@ WHEN the server removes a record from the presence file, or the owner revokes a 
 - **GIVEN** `<journal>.presence.format-1` is a copy, and the paired device `laptop` has no record
 - **WHEN** the owner revokes `laptop`, and the server stops
 - **THEN** `<journal>.presence.format-1` does not exist
+
+### Requirement: A presence file that the server cannot use keeps its copies
+WHILE the server cannot use the presence file, it SHALL leave each copy of the file as it is. WHEN the server removes a record in that state, or the owner revokes a device, it SHALL write one warning into its log that names the presence file and says that the file and its copies can still hold the device.
+
+#### Scenario: A revoke with a damaged file
+- **GIVEN** the presence file is damaged, and `<journal>.presence.format-1` is a copy
+- **WHEN** the owner revokes `laptop`, and the server stops
+- **THEN** the bytes of `<journal>.presence.format-1` did not change, and the log has one warning that names the presence file and says that it can still hold the device

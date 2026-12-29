@@ -77,7 +77,7 @@ The module `private_file` also makes the copy that the third item of the list ab
 - SQLite writes the copy with `VACUUM INTO`, so the copy is whole also while another process has the file open. The copy goes to `<file>.format-<n>.part` first, and a rename then puts it in its place.
 - One open at a time copies and moves a file. It holds the lock of SQLite from before the copy to the end of the migration, and each other open waits for it, also one of another process. After the wait, the other open reads the format again, so the migration runs one time.
 - `mu` never replaces what is at the path of the copy. If something is there, the copy goes to the first free path of `<file>.format-<n>.2`, `<file>.format-<n>.3` and so on.
-- If a copy of the format `<n>` with the same bytes exists, it stays, and `mu` makes no second one. A copy counts only if it is a private file, as the file itself is.
+- If a copy of the format `<n>` with the same data exists, it stays, and `mu` makes no second one. A copy counts only if it is a private file, as the file itself is.
 - If the copy cannot be written, the migration does not run. The file keeps its format and its bytes, and the open fails with an error that names the copy.
 - A file of the format of this build gets no copy, and a new file gets none.
 
@@ -86,9 +86,9 @@ A copy has no time limit, but it holds data about devices. So the server deletes
 - A revoke deletes the copies of the device file and of the presence file.
 - A forget deletes the copies of the presence file. So does a start that finds the record of a device that is no longer paired.
 
-The function `delete_copies` of `private_file` does this. It deletes the part file of a stopped copy, and each regular file with the name of a copy and the `application_id` of the file. Each other thing stays. If a copy cannot be deleted, the device goes in any case. A revoke then fails with an error that names each copy of the device file that stays. For the presence file, the server logs one warning and tries again at its next write. If you add a private file that a person can remove something from, call `delete_copies` at that removal.
+The function `delete_copies` of `private_file` does this. It deletes the part file of a stopped copy, and each regular file with the name of a copy and the `application_id` of the file. Each other thing stays. If a copy cannot be deleted, the device goes in any case. A revoke then fails with an error that names each copy of the device file that stays, and the log names it too. For the presence file, the server logs one warning and tries again at its next write. If the server cannot use the presence file, it leaves the copies too, because one of them can be the only good file, and the log says so. If you add a private file that a person can remove something from, call `delete_copies` at that removal.
 
-The journal makes its copy with the same name, `<journal>.format-<n>`, but it keeps other rules for a copy that exists. The two share the form of the name, the comparison of the bytes and the step of the rename, in `crates/mu-config/src/format_copy.rs`.
+The journal makes its copy with the same name, `<journal>.format-<n>`, but it keeps other rules for a copy that exists. The two share the form of the name and the step of the rename, in `crates/mu-config/src/format_copy.rs`.
 
 `mu` never replaces a file that it cannot read, because the keys in it cannot come back. The server then logs one warning that names the device file, takes no device and leaves the bytes as they are. It still serves its worlds and its Unix socket.
 
@@ -98,7 +98,7 @@ The presence file is `<journal>.presence`, beside the journal. It holds the pres
 
 The file names a world by its [id](/decisions/ids-and-names/#the-id-of-a-world), as text of 26 characters, and it holds no name of a world. The column `current_world_id` of the table `records` holds the current world of a device, and the column `world_id` of the table `positions` holds the world of a position. So a rename of a world changes no row.
 
-The format 1 held the name of a world in these two places. The migration to the format 2 asks the journal for the id of each name. A current world or a position whose name the journal does not hold goes, because no id exists for it. Each record stays, with its time of the last use. The server writes one line into its log, with the count of the values that went. Before the migration, `private_file` writes the copy `<journal>.presence.format-1`.
+The format 1 held the name of a world in these two places. The migration to the format 2 asks the journal for the id of each name. A current world or a position whose name the journal does not hold goes, because no id exists for it. Each record stays, with its time of the last use. The server writes one line into its log, with the count of the values that went. Before the migration, `private_file` keeps a copy by the rules above, usually as `<journal>.presence.format-1`.
 
 To change the schema again, add one migration to the end of the list in `open_with`, and raise the constant `FORMAT`. A migration that needs a value of the run, such as the names of the journal, is `M::up_with_hook`, and its hook runs in the transaction of the migration. The copy needs no code. Add a test to `crates/mu-server/tests/presence.rs` that starts from `crates/mu-server/tests/data/presence-format-1.db`, a file that a build of the format 1 wrote, and add a file of the format 2 beside it for the next format.
 

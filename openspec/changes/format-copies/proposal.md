@@ -51,4 +51,4 @@ None.
 
 ## Impact
 
-`crates/mu-config/src/format_copy.rs`, `crates/mu-identity/src/private_file.rs`, `crates/mu-server/src/presence.rs`, `crates/mu-server/src/presence/store.rs`, `crates/mu-server/src/devices/` and their tests, one helper of the journal migration that moves, two docs pages and two change notes. No change of the API, a stored format or a dependency.
+`crates/mu-config/src/format_copy.rs`, `crates/mu-identity/src/private_file.rs`, `crates/mu-server/src/presence.rs`, `crates/mu-server/src/presence/store.rs`, `crates/mu-server/src/devices/` and their tests, two docs pages and two change notes. No change of the API, a stored format or a dependency.
