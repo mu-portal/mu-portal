@@ -1,0 +1,3 @@
+kind: Changed
+body: '`mu world rename` also changes the layout files: a list `worlds` that names the world gets its new name, and each comment stays. If an output stops showing the world because only a pattern such as `alpha/*` matched the old name, the command prints a line that names the output. A layout file that does not load now refuses the rename.'
+time: 2026-12-29T16:00:22.753781-05:00

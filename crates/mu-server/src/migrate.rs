@@ -14,7 +14,7 @@ use mu_core::world::{
 use toml_edit::DocumentMut;
 
 use crate::store::{client_error, is_layer_path, is_layout_path};
-use crate::write::{read_whole, write_copy, write_whole};
+use crate::write::{Replaced, read_whole, replace_whole, write_copy, write_whole};
 
 mod command_names;
 mod key_arguments;
@@ -435,11 +435,9 @@ fn migrate_file(
         }
         copies.push(copy);
     }
-    let now = read_whole(&target, &file.path)?;
-    if now.as_deref() != Some(file.bytes.as_slice()) {
+    if replace_whole(&target, &file.path, &file.bytes, &text)? != Replaced::Written {
         return Err("the file changed during the run".to_owned());
     }
-    write_whole(&target, &file.path, &text)?;
     let first = copies.first().cloned().unwrap_or_default();
     undo.files
         .push((file.path.clone(), file.bytes.clone(), first));

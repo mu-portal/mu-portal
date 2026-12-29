@@ -241,6 +241,12 @@ A notice that is about no world shows in each output with `worlds` that shows th
 
 A line of a world goes only to the outputs that the layout of that world names. Each name and list has its own pane: if two layouts give the name `comms` two different lists, the screen has two panes of `comms`, and each world shows the pane of its own layout. If the current world has a layout with no such output, the pane does not show.
 
+### A list that names a renamed world
+
+`mu world rename` writes the new name of the world into each list `worlds` that names the world. It does not change a pattern with `*` or `?`. So an output with `worlds = ["alpha/*"]` stops showing the world `alpha/aria` after you rename it to `beta/bryn`. For each such output that a line of its layout places, the command prints a line on stderr with the layout file, the output and the pattern that matched the old name. The rename itself is complete. To show the world in that output again, add the new name to its list.
+
+A client that runs during the rename opens a new pane for a list that changed, because each list has its own pane. The new pane starts empty and shows the lines that arrive after the rename. To get the earlier lines back, quit the client and start it again.
+
 ### Tabs of a group
 
 An output with `group` puts its lines in tabs. The first tab is `all`, and it shows each line of the output, as an output with no `group` does. Each other tab shows only the lines of one key, in the order of their arrival:

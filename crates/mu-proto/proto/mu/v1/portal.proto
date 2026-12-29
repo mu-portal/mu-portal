@@ -102,8 +102,8 @@ service WorldService {
   rpc RemoveWorld(RemoveWorldRequest) returns (RemoveWorldResponse);
 
   // Gives a disconnected world a new name. The world keeps its character file, the scripts of
-  // its character, the item of its password that the server made, its layout entries and its
-  // history. A new game gets a copy of the game file and of the scripts of the old game.
+  // its character, the item of its password that the server made, its layout entries, its place in
+  // the lists `worlds` of the layout files, and its history. A new game gets a copy of the game file and of the scripts of the old game.
   rpc RenameWorld(RenameWorldRequest) returns (RenameWorldResponse);
 }
 
@@ -431,7 +431,7 @@ message GetClientConfigResponse {
   repeated string shadowed_keys = 17;
   // The version of `layout`, as in `NamedLayout`. Empty for a built-in layout.
   string layout_version = 18;
-  // The saves of the layout `layout_name` that the server keeps, the oldest first.
+  // The steps of the layout `layout_name` that the server keeps, the oldest first.
   repeated LayoutStep layout_steps = 19;
   // When a line on the screen of the client counts as seen.
   SeenRules seen = 20;
@@ -459,24 +459,24 @@ message TimeDividers {
   bool reconnect = 2;
 }
 
-// A block name that a save changed to another one.
+// A block name that a write of a layout changed to another one.
 message Rename {
-  // The name before the save.
+  // The name before the write.
   string from = 1;
-  // The name after the save.
+  // The name after the write.
   string to = 2;
 }
 
-// One save of a layout. The server keeps the last 32 of each layout in memory, and none after it
-// stops.
+// One write of a layout file by the server: a save, an edit, or a rename of a world, which renames
+// no block. The server keeps the last 32 of each layout in memory, and none after it stops.
 message LayoutStep {
-  // The name of the layout that the save started from.
+  // The name of the layout that the write started from.
   string started_from = 1;
-  // The version of the file before the save. Empty for a new file.
+  // The version of the file before the write. Empty for a new file.
   string version_before = 2;
-  // The version of the file that the save wrote.
+  // The version of the file after the write.
   string version = 3;
-  // The renames of the save, in their order. A save can have none.
+  // The renames of the write, in their order. A write can have none.
   repeated Rename renames = 4;
 }
 
@@ -554,7 +554,7 @@ message NamedLayout {
   // The version of the layout file, which comes from its bytes. Empty for a built-in layout,
   // because it has no file.
   string version = 5;
-  // The saves of this layout that the server keeps, the oldest first.
+  // The steps of this layout that the server keeps, the oldest first.
   repeated LayoutStep steps = 6;
 }
 
@@ -1155,6 +1155,10 @@ message RenameWorldResponse {
   // of the old character file, the apply of the world, the read of the configuration
   // directory and the delete of the old item of the password. The rename stays.
   repeated Notice failures = 3;
+  // One notice for each output that a line of a layout file places, that showed the world under
+  // its old name, and whose list `worlds` has no pattern that matches the new name. Such a notice
+  // is no failure: only `failures` says what the server could not do.
+  repeated Notice unmatched = 4;
 }
 
 message GetSecretStoreRequest {

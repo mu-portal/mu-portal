@@ -21,7 +21,7 @@ use mu_proto::__buffa::oneof::new_login::Password as LoginPassword;
 use crate::bootstrap::BootstrapArgs;
 use crate::password;
 use crate::reached::Reached;
-use crate::world::{cannot_store, warn_failures};
+use crate::world::{cannot_store, warn_notices};
 
 /// Arguments of `mu world import`.
 #[derive(Clone, Debug, Args)]
@@ -241,7 +241,7 @@ fn import(
             }
             Ok(Some(reply)) => {
                 failed |= !reply.failures.is_empty();
-                warn_failures(&reply.failures);
+                warn_notices(&reply.failures);
                 lines = format!("{name}: added\n");
                 failed |= crate::print_filtered("world", &lines) != ExitCode::SUCCESS;
             }
