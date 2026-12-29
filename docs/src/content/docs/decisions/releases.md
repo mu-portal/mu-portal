@@ -99,7 +99,7 @@ The licenses of the bundled code ask for their texts beside the program. Some cr
 - If the macOS machine of the project is off, a release waits for it.
 - The static binary finds a host name with the DNS and the file `/etc/hosts` only. A name that needs a plug-in of the system, such as a `.local` name, can fail on Linux.
 - Each person who can push a version tag can read the certificates, because the tag brings its own copy of the workflow. A rule of the repository lets only an administrator make such a tag.
-- The jobs of a release install the newest `mise` that is at least one day old, also the two jobs with a secret. The download has a checked signature, but nobody reviews the new release first.
+- The jobs of a release install a fixed release of `mise`, also the two jobs with a secret. A person merges each update, but no check of a pull request runs the push to the tap with the new release.
 - A signature and a proof name the origin of a file. They do not say that the code is good.
 - A proof does not show that a file was published, because the workflow makes it before the last checks. It also stays good for a test version that another one with the same tag replaced.
 - The Linux programs have a proof of origin, but no signature that the system checks by itself.

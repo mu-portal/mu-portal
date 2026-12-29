@@ -256,7 +256,7 @@
       "automerge": false
     },
     {
-      "description": "The jobs of a release install this release of mise, also beside their keys, and no check of a pull request runs the push to the tap. A person looks at the update before it merges",
+      "description": "The jobs of a release install this release of mise, also beside their keys, and no check of a pull request runs the push to the tap. The workflows of CI, the site and the games pin the same release and move with it. A person looks at the update before it merges",
       "matchPackageNames": [
         "jdx/mise"
       ],
