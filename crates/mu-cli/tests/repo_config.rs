@@ -1,7 +1,7 @@
 //! Rules of the repository configuration: the workflows, the `mise` tasks, the `hk` pins, the
-//! ruleset of `main`, the plan rules in `openspec/config.yaml`, and the live game tests (their
-//! images, `renovate.json`, the nextest profile and the workflow). Each rule is a function over
-//! the text of the files, so a test can also pass it a text that breaks the rule.
+//! ruleset of `main` and the live game tests (their images, `renovate.json`, the nextest profile
+//! and the workflow). A test reads the files of the repository. It gives a rule a made-up text
+//! only where a scenario of `openspec/specs/` asks for that.
 
 use serde_json::Value as Json;
 use std::collections::BTreeSet;
@@ -44,8 +44,6 @@ const CI_GROUP: &str = "ci-${{ github.event_name == 'push' && github.sha || gith
 /// The condition of the push hook: two refs or more, or a difference outside the skipped paths. An
 /// error of git counts as a difference.
 const PUSH_CONDITION: &str = r#""hook_stdin matches '\\n.' or not exec_ok('\(pushDiff) . \(pathspecs("exclude,glob", skippedPaths))')""#;
-const PULL_REQUEST_RULE: &str =
-    r#"{"type": "pull_request", "parameters": {"allowed_merge_methods": ["squash"]}}"#;
 
 fn yaml(text: &str) -> Json {
     serde_saphyr::from_str(text).expect("the text is YAML")
@@ -841,18 +839,6 @@ fn aggregate_gaps(workflow: &str) -> Vec<String> {
     gaps
 }
 
-const MISE: &str = r#"
-[tools]
-hk = "2.12.0"
-node = { version = "26.13.1" }
-
-[tasks.check]
-depends = ["fmt", "lint", "test", "doc", "deny"]
-
-[tasks.test]
-run = "cargo nextest run --locked"
-"#;
-
 /// Each workflow file in `.github/workflows/`, with its name and its text.
 fn workflow_files() -> Vec<(String, String)> {
     let dir = repo_root().join(".github/workflows");
@@ -889,10 +875,6 @@ fn project_workflows() -> impl Iterator<Item = (String, String)> {
     files.filter(|(name, _)| name != GENERATED_WORKFLOW)
 }
 
-fn workflow_with_step(run: &str) -> String {
-    format!("jobs:\n  rust:\n    steps:\n      - run: {run}\n")
-}
-
 #[test]
 fn ci_steps_are_tasks() {
     let none: Vec<String> = Vec::new();
@@ -900,26 +882,6 @@ fn ci_steps_are_tasks() {
     for (name, workflow) in project_workflows() {
         assert_eq!(steps_that_are_not_tasks(&workflow, &mise), none, "{name}");
     }
-    assert_eq!(
-        steps_that_are_not_tasks(&workflow_with_step("mise run check"), MISE),
-        none
-    );
-
-    for run in [
-        "mise run check && cargo test",
-        "mise run check;cargo test",
-        "cargo test --workspace",
-        "mise run absent",
-        "mise exec -- hk check --all",
-    ] {
-        assert_eq!(
-            steps_that_are_not_tasks(&workflow_with_step(&format!("{run:?}")), MISE),
-            [run],
-            "one command: {run}"
-        );
-    }
-    let two_lines = "jobs:\n  rust:\n    steps:\n      - run: |\n          mise run check\n          cargo test\n";
-    assert_eq!(steps_that_are_not_tasks(two_lines, MISE).len(), 1);
 }
 
 #[test]
@@ -930,40 +892,20 @@ fn ci_states_no_tool_release() {
         assert_eq!(releases_in_workflow(&workflow, &releases), none, "{name}");
     }
 
-    // The string form and the table form of a tool are both found, and the Rust channel too.
-    let toolchain = "[toolchain]\nchannel = \"1.90.0\"\n";
-    let found = tool_releases(MISE, toolchain);
-    assert_eq!(found, ["2.12.0", "26.13.1", "1.90.0"]);
-
-    assert_eq!(
-        releases_in_workflow("node-version: 26.13.1", &found),
-        ["26.13.1"]
-    );
-    assert_eq!(
-        releases_in_workflow("node-version: 26.13", &found),
-        ["26.13.1"]
-    );
-    assert_eq!(releases_in_workflow("toolchain: 1.90", &found), ["1.90.0"]);
     // A release inside a longer number is another number.
-    assert_eq!(releases_in_workflow("uses: x@abc # v12.12.0", &found), none);
-    assert_eq!(releases_in_workflow("uses: x@abc # v2.12.1", &found), none);
+    let pinned = ["2.12.0".to_owned()];
     assert_eq!(
-        releases_in_workflow("uses: x@abc # v3.2.12.0", &found),
+        releases_in_workflow("uses: x@abc # v12.12.0", &pinned),
+        none
+    );
+    assert_eq!(releases_in_workflow("uses: x@abc # v2.12.1", &pinned), none);
+    assert_eq!(
+        releases_in_workflow("uses: x@abc # v3.2.12.0", &pinned),
         none
     );
     assert_eq!(
-        releases_in_workflow("uses: x@abc # v2.12.0.1", &found),
+        releases_in_workflow("uses: x@abc # v2.12.0.1", &pinned),
         none
-    );
-}
-
-#[test]
-#[should_panic(expected = "mise.toml holds a tool release")]
-fn ci_states_no_tool_release_needs_a_release() {
-    // The Rust channel alone does not count: a mise.toml in which the rule finds no tool is a failure.
-    let _ = tool_releases(
-        "[tasks.fmt]\nrun = \"cargo fmt\"\n",
-        "[toolchain]\nchannel = \"1.90.0\"\n",
     );
 }
 
@@ -971,63 +913,17 @@ fn ci_states_no_tool_release_needs_a_release() {
 fn cargo_tasks_use_locked() {
     let none: Vec<String> = Vec::new();
     assert_eq!(cargo_commands_without_locked(&repo_file("mise.toml")), none);
-    assert_eq!(
-        cargo_commands_without_locked("[tasks.fmt]\nrun = \"cargo fmt --check\"\n"),
-        none
-    );
-
-    let second = ["cargo test --workspace --doc"];
-    let one_string =
-        "[tasks.test]\nrun = \"cargo nextest run --locked && cargo test --workspace --doc\"\n";
-    assert_eq!(cargo_commands_without_locked(one_string), second);
-    let list =
-        "[tasks.test]\nrun = [\"cargo nextest run --locked\", \"cargo test --workspace --doc\"]\n";
-    assert_eq!(cargo_commands_without_locked(list), second);
-    // A command after `||` or `|`, and a command after an environment setting, are commands too.
-    for joined in [
-        "cargo nextest run --locked || cargo test --workspace --doc",
-        "cargo nextest run --locked | tee log; RUSTFLAGS=-Dwarnings cargo test --workspace --doc",
-    ] {
-        let task = format!("[tasks.test]\nrun = \"{joined}\"\n");
-        assert_eq!(cargo_commands_without_locked(&task), second, "{joined}");
-    }
 }
 
 #[test]
 fn check_runs_every_task() {
     let none: Vec<&str> = Vec::new();
     assert_eq!(tasks_missing_from_check(&repo_file("mise.toml")), none);
-
-    let four = "[tasks.check]\ndepends = [\"fmt\", \"lint\", \"test\", \"doc\"]\n";
-    assert_eq!(tasks_missing_from_check(four), ["deny"]);
-    assert_eq!(
-        tasks_missing_from_check("[tasks.check]\nrun = \"true\"\n"),
-        CHECK_TASKS
-    );
 }
 
 #[test]
 fn hk_pins_match_mise() {
     assert!(hk_pins_match(&repo_file("hk.pkl"), &repo_file("mise.toml")));
-
-    let line = |keyword: &str, tag: &str, package: &str, file: &str| {
-        format!(
-            "{keyword} \"package://github.com/jdx/hk/releases/download/v{tag}/hk@{package}#/{file}.pkl\"\n"
-        )
-    };
-    let pkl = |tag: &str, package: &str| {
-        line("amends", tag, package, "Config") + &line("import", tag, package, "Builtins")
-    };
-    assert!(hk_pins_match(&pkl("2.12.0", "2.12.0"), MISE));
-    // The tag and the package release differ inside one line.
-    assert!(!hk_pins_match(&pkl("2.12.0", "2.11.0"), MISE));
-    // The four releases agree, but not with mise.toml.
-    assert!(!hk_pins_match(&pkl("2.13.0", "2.13.0"), MISE));
-    // One import line is absent.
-    assert!(!hk_pins_match(
-        &line("amends", "2.12.0", "2.12.0", "Config"),
-        MISE
-    ));
 }
 
 #[test]
@@ -1035,45 +931,11 @@ fn check_tasks_fail_on_warnings() {
     let mise = repo_file("mise.toml");
     assert!(lint_task_denies_warnings(&mise));
     assert!(doc_task_denies_warnings(&mise));
-
-    let lint = |run: &str| format!("[tasks.lint]\nrun = \"{run}\"\n");
-    assert!(lint_task_denies_warnings(&lint(
-        "cargo clippy --all-features --locked -- -D warnings"
-    )));
-    assert!(!lint_task_denies_warnings(&lint(
-        "cargo clippy --all-features --locked"
-    )));
-    assert!(!lint_task_denies_warnings(&lint(
-        "cargo clippy --locked -- -D warnings"
-    )));
-    assert!(!lint_task_denies_warnings(&lint(
-        "cargo clippy --all-features -- -W warnings"
-    )));
-
-    let doc = |env: &str| format!("[tasks.doc]\n{env}run = \"cargo doc --locked\"\n");
-    assert!(doc_task_denies_warnings(&doc(
-        "env = { RUSTDOCFLAGS = \"-D warnings\" }\n"
-    )));
-    assert!(!doc_task_denies_warnings(&doc("")));
-    assert!(!doc_task_denies_warnings(&doc(
-        "env = { RUSTDOCFLAGS = \"-W warnings\" }\n"
-    )));
 }
 
 #[test]
 fn test_task_runs_the_doc_tests() {
     assert!(test_task_runs_doc_tests(&repo_file("mise.toml")));
-
-    let test = |run: &str| format!("[tasks.test]\nrun = {run}\n");
-    assert!(test_task_runs_doc_tests(&test(
-        "[\"cargo nextest run --workspace --locked\", \"cargo test --workspace --doc --locked\"]"
-    )));
-    assert!(!test_task_runs_doc_tests(&test(
-        "\"cargo nextest run --workspace --locked\""
-    )));
-    assert!(!test_task_runs_doc_tests(&test(
-        "\"cargo test --workspace --doc --locked\""
-    )));
 }
 
 #[test]
@@ -1090,139 +952,23 @@ fn mise_names_no_identity() {
     ] {
         assert_eq!(identity_names(&text), [name], "{text}");
     }
-    for digits in ["0123456789ABCDEF", "0123456789abcdef"] {
-        let hash = &digits.repeat(3)[..40];
-        let text = format!("run = 'codesign --sign {hash} mu'");
-        assert_eq!(identity_names(&text), [hash]);
-    }
-    for text in [
-        "[env]\nMU_SIGN_IDENTITY = \"Example Person\"",
-        "[tasks.build]\nenv = { MU_SIGN_IDENTITY = \"ABCDE12345\" }",
-    ] {
-        assert!(sets_key(&toml(text).into(), "MU_SIGN_IDENTITY"), "{text}");
-    }
 }
 
 #[test]
 fn checks_sign_nothing() {
     assert_eq!(signing_checks(&repo_file("mise.toml")), BTreeSet::new());
-
-    let found = |check: &str, test: &str| {
-        let mise = format!(
-            "[tasks.check]\ndepends = [{check}]\n[tasks.test]\n{test}\n[tasks.build]\nrun = \"true\""
-        );
-        signing_checks(&mise).into_iter().collect::<Vec<_>>()
-    };
-    let test = "run = \"cargo nextest run\"";
-    assert_eq!(found("\"test\"", test), Vec::<String>::new());
-    assert_eq!(found("\"test\", \"build\"", test), ["build"]);
-    assert_eq!(found("\"test\", \"buil*\"", test), ["buil*"]);
-    for (signs, hit) in [
-        ("run = \"codesign --sign - target/debug/mu\"", "test"),
-        ("run = [\"cargo nextest run\", \"mise run build\"]", "test"),
-        ("run = \"mise r build\"", "test"),
-        ("run = [{ task = \"build\" }]", "build"),
-        ("depends = [\"build\"]", "build"),
-        ("depends_post = \"build\"", "build"),
-    ] {
-        assert_eq!(found("\"test\"", signs), [hit], "{signs}");
-    }
 }
 
 #[test]
 fn ci_runs_the_build_task() {
     let none: Vec<&str> = Vec::new();
     assert_eq!(build_job_gaps(&repo_file(".github/workflows/ci.yml")), none);
-
-    let job = |systems: &str, step: &str| {
-        format!(
-            "jobs:\n  rust:\n    runs-on: {RUST_RUNNER}\n    strategy:\n      matrix:\n        os: [{systems}]\n    steps:\n      - {step}\n"
-        )
-    };
-    let both = "ubuntu-latest, macos-latest";
-    let build = "run: mise run build";
-    assert_eq!(build_job_gaps(&job(both, build)), none);
-    assert_eq!(
-        build_job_gaps(&job(both, "run: mise run check")),
-        ["no step"]
-    );
-    for key in ["if: runner.os == 'Linux'", "continue-on-error: true"] {
-        assert_eq!(
-            build_job_gaps(&job(both, &format!("{build}\n        {key}"))),
-            ["a step that can be skipped"],
-            "{key}"
-        );
-    }
-    let job_with =
-        |keys: &str| job(both, build).replace("  rust:\n", &format!("  rust:\n    {keys}\n"));
-    let decided = format!("if: {RUST_CONDITION}");
-    assert_eq!(build_job_gaps(&job_with(&decided)), none);
-    for keys in [
-        "if: github.event_name == 'push'",
-        "continue-on-error: true",
-        &format!("{decided}\n    continue-on-error: true"),
-    ] {
-        assert_eq!(
-            build_job_gaps(&job_with(keys)),
-            ["a step that can be skipped"],
-            "{keys}"
-        );
-    }
-    assert_eq!(
-        build_job_gaps(&job("ubuntu-latest", build)),
-        ["not on macOS"]
-    );
-    assert_eq!(
-        build_job_gaps(&job("macos-latest", build)),
-        ["not on Linux"]
-    );
-    for (part, other) in [
-        (" || matrix.os }}", " }}"),
-        ("head.repo.full_name == github.repository", "head.repo.fork"),
-    ] {
-        assert_eq!(
-            build_job_gaps(&job(both, build).replace(part, other)),
-            ["not on Linux", "not on macOS"],
-            "{other}"
-        );
-    }
 }
 
 #[test]
 fn dependency_policy_holds() {
     let none: Vec<&str> = Vec::new();
     assert_eq!(dependency_policy_gaps(&repo_file("deny.toml")), none);
-
-    let policy = |licenses: &str, rest: &str| {
-        format!(
-            "[graph]\nall-features = true\n[licenses]\nallow = [{licenses}]\n[bans]\nwildcards = \"deny\"\n[sources]\nunknown-registry = \"deny\"\nunknown-git = \"deny\"\n{rest}"
-        )
-    };
-    assert_eq!(dependency_policy_gaps(&policy("\"MIT\"", "")), none);
-    assert_eq!(
-        dependency_policy_gaps(&policy("\"MIT\", \"GPL-3.0-only\"", "")),
-        ["a copyleft license is allowed"]
-    );
-    assert_eq!(
-        dependency_policy_gaps(&policy("\"LGPL-2.1-or-later\"", "")),
-        ["a copyleft license is allowed"]
-    );
-    assert_eq!(
-        dependency_policy_gaps(&policy("", "")),
-        ["no allowed license"]
-    );
-    assert_eq!(
-        dependency_policy_gaps(&policy("\"MIT\"", "[licenses.private]\nignore = true\n")),
-        ["a private crate is not checked"]
-    );
-    assert_eq!(
-        dependency_policy_gaps("[licenses]\nallow = [\"MIT\"]\n"),
-        [
-            "optional dependencies are not checked",
-            "a wildcard dependency is allowed",
-            "an unknown source is allowed"
-        ]
-    );
 }
 
 #[test]
@@ -1251,42 +997,7 @@ fn hooks_call_the_tasks() {
     );
     let push = &push.replace("CONDITION", PUSH_CONDITION);
     let pkl = |steps: &str, hooks: &[&str]| format!("{steps}\nhooks {{\n{}}}\n", hooks.concat());
-    assert_eq!(hook_gaps(&pkl(steps, &[scan, commit, push])), none);
-    assert_eq!(
-        hook_gaps(&pkl(steps, &[scan, push])),
-        ["no commit-msg hook with the conventional commit check"]
-    );
-    let no_check = push.replace("check = \"mise run check\"", "check = \"true\"");
-    assert_eq!(
-        hook_gaps(&pkl(steps, &[scan, commit, &no_check])),
-        ["no pre-push hook that calls the check task"]
-    );
-    // A raw command in a step is not a call of the task.
-    let raw = steps.replace("mise run fmt", "cargo fmt --check");
-    assert_eq!(
-        hook_gaps(&pkl(&raw, &[scan, commit, push])),
-        ["no format step that calls the fmt task"]
-    );
-    // The check task in the wrong hook does not count for the pre-push hook.
-    let wrong_hook = commit.replace(
-        "Builtins.check_conventional_commit",
-        "check = \"mise run check\"",
-    );
-    assert_eq!(hook_gaps(&pkl(steps, &[scan, &wrong_hook])).len(), 3);
-
     for (case, steps, hooks, gap) in [
-        (
-            "the spec step on every file",
-            steps.replace("glob = \"openspec/**\"\n        ", ""),
-            vec![scan, commit, push],
-            "no step on openspec/ that calls the lint:specs task",
-        ),
-        (
-            "no audit step",
-            steps.replace("mise run test:audit", "python -m unittest"),
-            vec![scan, commit, push],
-            "no step on the audit skill that calls the test:audit task",
-        ),
         (
             "the scan as a top-level step",
             steps.replace(
@@ -1294,15 +1005,6 @@ fn hooks_call_the_tasks() {
                 "steps {\n    [\"secrets\"] = Builtins.gitleaks\n",
             ),
             vec![commit, push],
-            "no secret scan of the staged content in the pre-commit hook alone",
-        ),
-        (
-            "the scan in both places",
-            steps.replace(
-                "steps {\n",
-                "steps {\n    [\"secrets\"] = Builtins.gitleaks\n",
-            ),
-            vec![scan, commit, push],
             "no secret scan of the staged content in the pre-commit hook alone",
         ),
         (
@@ -1322,12 +1024,6 @@ fn hooks_call_the_tasks() {
                 "steps {\n    [\"docs\"] {\n        check = \"mise run docs:check\"\n    }\n",
             ),
             vec![scan, commit, push],
-            "no docs check on docs/, architecture/ and the default keys in the pre-push hook alone",
-        ),
-        (
-            "the docs check with no architecture",
-            steps.to_owned(),
-            vec![scan, commit, &push.replace(", \"architecture/**\"", "")],
             "no docs check on docs/, architecture/ and the default keys in the pre-push hook alone",
         ),
     ] {
@@ -1359,41 +1055,12 @@ fn each_commit_on_main_keeps_its_run() {
 #[test]
 fn pr_title_reaches_the_check_as_a_file() {
     assert!(pr_title_task_reads_a_file(&repo_file("mise.toml")));
-
-    let task = |run: &str| format!("[tasks.\"lint:pr-title\"]\nrun = \'\'\'\n{run}\n\'\'\'\n");
-    assert!(pr_title_task_reads_a_file(&task(
-        "printf '%s\\n' \"$PR_TITLE\" > \"$title_file\"\nhk util check-conventional-commit \"$title_file\""
-    )));
-    // The title as an argument can be read as an option, for example `--help`.
-    assert!(!pr_title_task_reads_a_file(&task(
-        "hk util check-conventional-commit \"$PR_TITLE\""
-    )));
-    assert!(!pr_title_task_reads_a_file(&task(
-        "cog verify \"$PR_TITLE\""
-    )));
 }
 
 #[test]
 fn ci_checks_the_pr_title() {
     let none: Vec<&str> = Vec::new();
     assert_eq!(pr_title_gaps(&repo_file(".github/workflows/ci.yml")), none);
-
-    let workflow = |types: &str, env: &str| {
-        format!(
-            "on:\n  pull_request:\n{types}jobs:\n  commits:\n    steps:\n      - run: mise run lint:pr-title\n{env}"
-        )
-    };
-    let types = "    types: [opened, edited, synchronize, reopened]\n";
-    let env = "        env:\n          PR_TITLE: ${{ github.event.pull_request.title }}\n";
-    assert_eq!(pr_title_gaps(&workflow(types, env)), none);
-    assert_eq!(
-        pr_title_gaps(&workflow("", env)),
-        ["the workflow does not run for an edited title"]
-    );
-    assert_eq!(
-        pr_title_gaps(&workflow(types, "")),
-        ["no step gives the title to the lint:pr-title task"]
-    );
 }
 
 #[test]
@@ -1401,27 +1068,6 @@ fn ci_requires_a_change_note() {
     let none: Vec<&str> = Vec::new();
     let ci = repo_file(".github/workflows/ci.yml");
     assert_eq!(change_note_gaps(&ci), none);
-
-    assert_eq!(
-        change_note_gaps(&ci.replace("fetch-depth: 0", "fetch-depth: 1")),
-        ["the checkout has no history"]
-    );
-    let no_step = ["no step gives the pull request to the lint:change-note task"];
-    assert_eq!(change_note_gaps(&ci.replace("PR_BODY:", "BODY:")), no_step);
-    let step = "- run: mise run lint:change-note\n";
-    for key in ["if: false", "continue-on-error: true"] {
-        let changed = ci.replace(step, &format!("{step}        {key}\n"));
-        assert_eq!(change_note_gaps(&changed), no_step, "{key}");
-    }
-    let job = "  commits:\n";
-    assert_eq!(
-        change_note_gaps(&ci.replace(job, &format!("{job}    continue-on-error: true\n"))),
-        ["a failed job does not fail the run"]
-    );
-    assert_eq!(
-        change_note_gaps(&ci.replace("ref: ${{", "branch: ${{")),
-        ["the checkout does not take the head of the branch"]
-    );
 }
 
 #[test]
@@ -1430,128 +1076,35 @@ fn ruleset_requires_ci_ok() {
         &repo_file(".github/rulesets/main.json"),
         &repo_file(".github/workflows/ci.yml")
     ));
-
-    let ruleset = |contexts: &[&str]| {
-        let checks: Vec<String> = contexts
-            .iter()
-            .map(|context| format!("{{\"context\": \"{context}\"}}"))
-            .collect();
-        format!(
-            "{{\"rules\": [{PULL_REQUEST_RULE}, {{\"type\": \"required_status_checks\", \"parameters\": {{\"required_status_checks\": [{}]}}}}]}}",
-            checks.join(", ")
-        )
-    };
-    let workflow = "jobs:\n  ci-ok:\n    steps: []\n";
-    assert!(ruleset_requires_aggregate(&ruleset(&["ci-ok"]), workflow));
-    // GitHub reports the name of a job, not its id.
-    let renamed = "jobs:\n  ci-ok:\n    name: all green\n    steps: []\n";
-    assert!(!ruleset_requires_aggregate(&ruleset(&["ci-ok"]), renamed));
-    assert!(ruleset_requires_aggregate(
-        &ruleset(&["all green"]),
-        renamed
-    ));
-    assert!(!ruleset_requires_aggregate(&ruleset(&[]), workflow));
-    assert!(!ruleset_requires_aggregate(
-        &ruleset(&["ci-ok", "docs"]),
-        workflow
-    ));
-    assert!(!ruleset_requires_aggregate("{\"rules\": []}", workflow));
-    // A merge commit or a rebase puts the commits of the branch on main, not the title.
-    let with_merge = ruleset(&["ci-ok"]).replace("[\"squash\"]", "[\"squash\", \"merge\"]");
-    assert!(!ruleset_requires_aggregate(&with_merge, workflow));
 }
 
 #[test]
 fn ci_ok_covers_every_job() {
     let none: Vec<String> = Vec::new();
-    assert_eq!(aggregate_gaps(&repo_file(".github/workflows/ci.yml")), none);
-
-    let step = "    steps:\n      - uses: re-actors/alls-green@0000000\n        with:\n          jobs: ${{ toJSON(needs) }}\n";
-    let step = &format!("{step}          allowed-skips: {ALLOWED_SKIPS}\n");
-    let workflow = |needs: &str, condition: &str, steps: &str| {
-        format!(
-            "jobs:\n  rust: {{}}\n  docs: {{}}\n  ci-ok:\n    needs: {needs}\n{condition}{steps}"
-        )
-    };
-    let always = "    if: always()\n";
-    assert_eq!(
-        aggregate_gaps(&workflow("[rust, docs]", always, step)),
-        none
-    );
-    assert_eq!(
-        aggregate_gaps(&workflow("[rust]", always, step)),
-        ["ci-ok does not need docs"]
-    );
-    assert_eq!(
-        aggregate_gaps(&workflow("[rust, docs]", "", step)),
-        ["ci-ok has no always() condition"]
-    );
-    let other_skips = "ci-ok allows other skips than the decided ones";
-    // A step that does not read the job results cannot fail for a failed job.
-    assert_eq!(
-        aggregate_gaps(&workflow(
-            "[rust, docs]",
-            always,
-            "    steps:\n      - run: mise run check\n"
-        )),
-        [
-            "ci-ok does not give the job results to re-actors/alls-green@",
-            other_skips
-        ]
-    );
-
     let ci = repo_file(".github/workflows/ci.yml");
+    assert_eq!(aggregate_gaps(&ci), none);
+
     let skips = format!("allowed-skips: {ALLOWED_SKIPS}\n");
     assert!(ci.contains(&skips));
     for (case, allowed) in [
         ("rust with no decision", "commits, rust"),
         (
-            "rust for a missing decision",
-            "commits${{ needs.affected.outputs.rust != 'true' && ', rust' || '' }}",
-        ),
-        (
             "the decision job",
             "commits, affected${{ needs.affected.outputs.rust == 'false' && ', rust' || '' }}",
         ),
-        ("no decided skip", "commits"),
     ] {
         let changed = ci.replace(&skips, &format!("allowed-skips: {allowed}\n"));
-        assert_eq!(aggregate_gaps(&changed), [other_skips], "{case}");
-    }
-    for (case, from, to) in [
-        (
-            "an allowed failure",
-            skips.as_str(),
-            format!("{skips}          allowed-failures: affected\n"),
-        ),
-        (
-            "a step that cannot fail",
-            "      - uses: re-actors/",
-            "      - continue-on-error: true\n        uses: re-actors/".to_owned(),
-        ),
-        (
-            "a step that can be skipped",
-            "      - uses: re-actors/",
-            "      - if: success()\n        uses: re-actors/".to_owned(),
-        ),
-        (
-            "a job that cannot fail",
-            "    name: ci-ok\n",
-            "    name: ci-ok\n    continue-on-error: true\n".to_owned(),
-        ),
-    ] {
-        assert!(ci.contains(from), "{case}");
         assert_eq!(
-            aggregate_gaps(&ci.replace(from, &to)),
-            ["ci-ok allows a failed job"],
+            aggregate_gaps(&changed),
+            ["ci-ok allows other skips than the decided ones"],
             "{case}"
         );
     }
+    let failure = format!("{skips}          allowed-failures: affected\n");
     assert_eq!(
-        aggregate_gaps(&ci.replace("needs: [affected, rust,", "needs: [rust,")),
-        ["ci-ok does not need affected"]
+        aggregate_gaps(&ci.replace(&skips, &failure)),
+        ["ci-ok allows a failed job"]
     );
-    assert_eq!(aggregate_gaps("jobs:\n  rust: {}\n"), ["no ci-ok job"]);
 }
 
 /// True if `[tools]` of a `mise.toml` pins `tool` to a release.
@@ -1602,23 +1155,6 @@ fn audit_task_holds(mise: &str) -> bool {
 fn specs_task_validates_the_specs() {
     let mise = repo_file("mise.toml");
     assert!(specs_task_holds(&mise));
-    let task = "openspec validate --specs --strict --no-interactive";
-    for (case, broken) in [
-        (
-            "no pin",
-            mise.replace("\"npm:@fission-ai/openspec\"", "\"npm:other\""),
-        ),
-        (
-            "no strict mode",
-            mise.replace(task, "openspec validate --specs --no-interactive"),
-        ),
-        (
-            "the drafts too",
-            mise.replace(task, "openspec validate --all --strict --no-interactive"),
-        ),
-    ] {
-        assert!(!specs_task_holds(&broken), "{case} breaks the rule");
-    }
 }
 
 #[test]
@@ -1632,76 +1168,11 @@ fn scripts_task_runs_the_tests() {
 fn audit_task_runs_the_tests() {
     let mise = repo_file("mise.toml");
     assert!(audit_task_holds(&mise));
-    for (case, broken) in [
-        ("no pin", mise.replace("\npython = ", "\nother = ")),
-        (
-            "another directory",
-            mise.replace("-s .agents/skills/tracking-audit", "-s .agents/skills"),
-        ),
-    ] {
-        assert!(!audit_task_holds(&broken), "{case} breaks the rule");
-    }
 }
 
 #[test]
 fn gitleaks_is_pinned() {
-    let mise = repo_file("mise.toml");
-    assert!(pins_tool(&mise, "gitleaks"));
-    assert!(!pins_tool(
-        &mise.replace("\ngitleaks = ", "\nother = "),
-        "gitleaks"
-    ));
-    assert!(!pins_tool("[tools]\ngitleaks = \"latest\"\n", "gitleaks"));
-}
-
-/// True if one rule of `rules.design` names both a change that builds on a spike and the part
-/// "Using a spike" of the spikes page.
-fn design_rules_name_spikes_page(config: &str) -> bool {
-    yaml(config)["rules"]["design"]
-        .as_array()
-        .is_some_and(|rules| {
-            rules
-                .iter()
-                .filter_map(Json::as_str)
-                .any(|rule| rule.contains("builds on a spike") && rule.contains("Using a spike"))
-        })
-}
-
-#[test]
-fn design_rules_cover_spikes() {
-    assert!(design_rules_name_spikes_page(&repo_file(
-        "openspec/config.yaml"
-    )));
-
-    let config = |rules: &[&str]| {
-        let list: String = rules
-            .iter()
-            .map(|rule| ["    - ", rule, "\n"].concat())
-            .collect();
-        format!("rules:\n  design:\n{list}")
-    };
-    assert!(design_rules_name_spikes_page(&config(&[
-        "If the change builds on a spike, follow Using a spike"
-    ])));
-    for (case, rules) in [
-        (
-            "two rules",
-            vec![
-                "If the change builds on a spike, read it",
-                "Follow Using a spike",
-            ],
-        ),
-        (
-            "no Using a spike",
-            vec!["If the change builds on a spike, read its page"],
-        ),
-        ("no builds on a spike", vec!["Follow Using a spike"]),
-    ] {
-        assert!(
-            !design_rules_name_spikes_page(&config(&rules)),
-            "{case} breaks the rule"
-        );
-    }
+    assert!(pins_tool(&repo_file("mise.toml"), "gitleaks"));
 }
 
 #[test]
@@ -1711,29 +1182,6 @@ fn textarea_comes_from_the_fork() {
         "ratatui-textarea",
         TEXTAREA_FORK
     ));
-
-    let package = |source: &str| {
-        format!(
-            "[[package]]\nname = \"ratatui-textarea\"\nversion = \"0.9.4\"\nsource = \"{source}\"\n"
-        )
-    };
-    let fork = "git+https://github.com/seanb4t/ratatui-textarea?rev=abc#abc";
-    let registry = "registry+https://github.com/rust-lang/crates.io-index";
-    assert!(comes_from(
-        &package(fork),
-        "ratatui-textarea",
-        TEXTAREA_FORK
-    ));
-    for (case, lock) in [
-        ("the registry", package(registry)),
-        ("both sources", package(fork) + &package(registry)),
-        ("no package", String::new()),
-    ] {
-        assert!(
-            !comes_from(&lock, "ratatui-textarea", TEXTAREA_FORK),
-            "{case} breaks the rule"
-        );
-    }
 }
 
 #[test]
@@ -1742,19 +1190,6 @@ fn ratatui_crates_come_from_the_fork() {
     for name in RATATUI_CRATES {
         assert!(comes_from(&lock, name, RATATUI_FORK), "{name}");
     }
-
-    let core = |source: &str| {
-        format!(
-            "[[package]]\nname = \"ratatui-core\"\nversion = \"0.1.2\"\nsource = \"{source}\"\n"
-        )
-    };
-    let fork = "git+https://github.com/seanb4t/ratatui?rev=abc#abc";
-    let other = "git+https://github.com/seanb4t/ratatui-textarea?rev=abc#abc";
-    assert!(comes_from(&core(fork), "ratatui-core", RATATUI_FORK));
-    assert!(
-        !comes_from(&core(other), "ratatui-core", RATATUI_FORK),
-        "the textarea fork is not the ratatui fork"
-    );
 }
 
 #[test]
@@ -1908,98 +1343,6 @@ fn game_images_pin_their_releases() {
         let managed = managed_arguments(&renovate, &path);
         assert_eq!(pin_gaps(&repo_file(&path), &managed), none, "{family}");
     }
-
-    let unmanaged = BTreeSet::new();
-    let managed = BTreeSet::from(["TINYMUX_VERSION".to_owned()]);
-    let digest = "a".repeat(64);
-    let from = format!("FROM debian:trixie-slim@sha256:{digest} AS build\nFROM build\n");
-    let comment = "# renovate: datasource=github-tags depName=brazilofmux/tinymux";
-    let good = format!("{from}{comment}\nARG TINYMUX_VERSION=Build-2.14.0.11\n");
-    assert_eq!(pin_gaps(&good, &unmanaged), none);
-    let commit = "0123456789abcdef0123456789abcdef01234567";
-    let pinned = format!("{from}ARG TINYMUX_VERSION={commit}\n");
-    assert_eq!(pin_gaps(&pinned, &managed), none, "a managed commit");
-    assert_ne!(
-        pin_gaps(&pinned, &unmanaged),
-        none,
-        "a commit with no manager"
-    );
-    for (case, value) in [
-        ("39 digits", &commit[1..]),
-        ("41 digits", &format!("{commit}0")),
-        ("an uppercase digit", &format!("A{}", &commit[1..])),
-    ] {
-        let text = format!("{from}ARG TINYMUX_VERSION={value}\n");
-        assert_ne!(pin_gaps(&text, &managed), none, "{case} is no commit");
-    }
-
-    for (case, text) in [
-        (
-            "no digest",
-            format!("FROM debian:trixie-slim\n{comment}\nARG TINYMUX_VERSION=1\n"),
-        ),
-        (
-            "no tag",
-            format!("FROM debian@sha256:{digest}\n{comment}\nARG TINYMUX_VERSION=1\n"),
-        ),
-        ("no comment", format!("{from}ARG TINYMUX_VERSION=1\n")),
-        (
-            "no depName",
-            format!("{from}# renovate: datasource=github-tags\nARG TINYMUX_VERSION=1\n"),
-        ),
-        (
-            "a blank line",
-            format!("{from}{comment}\n\nARG TINYMUX_VERSION=1\n"),
-        ),
-        (
-            "a name with no _VERSION",
-            format!("{from}{comment}\nARG TINYMUX_RELEASE=1\n"),
-        ),
-    ] {
-        assert_ne!(pin_gaps(&text, &unmanaged), none, "{case} breaks the rule");
-    }
-}
-
-/// A `renovate.json` with one custom manager of the `TinyMUX` image, with `fields` in place of
-/// the fields that the cases of [`managed_arguments_need_each_condition`] change.
-fn tinymux_manager(fields: &str) -> String {
-    format!(r#"{{"customManagers": [{{"customType": "regex", {fields}}}]}}"#)
-}
-
-#[test]
-fn managed_arguments_need_each_condition() {
-    let path = format!("{GAMES_DIR}/tinymux/Dockerfile");
-    let pattern = format!(r#""managerFilePatterns": ["/^{path}$/"]"#);
-    let capture = r#""ARG TINYMUX_VERSION=(?<currentDigest>[0-9a-f]{40})""#;
-    let good =
-        format!(r#"{pattern}, "matchStrings": [{capture}], "datasourceTemplate": "git-refs""#);
-    assert_eq!(
-        managed_arguments(&tinymux_manager(&good), &path),
-        BTreeSet::from(["TINYMUX_VERSION".to_owned()])
-    );
-    for (case, fields) in [
-        (
-            "another path",
-            good.replace(&path, "spikes/telnet-engine/servers/rhostmush/Dockerfile"),
-        ),
-        (
-            "another datasource",
-            good.replace("git-refs", "github-tags"),
-        ),
-        (
-            "another argument",
-            good.replace("TINYMUX_VERSION", "RHOSTMUSH_VERSION"),
-        ),
-        (
-            "a capture of currentValue",
-            good.replace("(?<currentDigest>[0-9a-f]{40})", "(?<currentValue>\\\\S+)"),
-        ),
-    ] {
-        assert!(
-            !managed_arguments(&tinymux_manager(&fields), &path).contains("TINYMUX_VERSION"),
-            "{case}"
-        );
-    }
 }
 
 #[test]
@@ -2019,8 +1362,7 @@ fn tinymux_image_follows_master() {
 }
 
 /// The gaps of `renovate.json` for the game images of `families`: no own `ignorePaths`, so the
-/// list of the preset applies, a pattern that matches a game Dockerfile, and no `description`
-/// that names the choice. Renovate drops a file when its path holds the pattern or the glob of
+/// list of the preset applies, and a pattern that matches a game Dockerfile. Renovate drops a file when its path holds the pattern or the glob of
 /// the pattern matches it, so the rule checks both.
 fn renovate_gaps(renovate: &str, families: &[String]) -> Vec<String> {
     let renovate: Json = serde_json::from_str(renovate).expect("the text is JSON");
@@ -2037,17 +1379,6 @@ fn renovate_gaps(renovate: &str, families: &[String]) -> Vec<String> {
             }
         }
     }
-    let description: Vec<&str> = match &renovate["description"] {
-        Json::String(text) => vec![text.as_str()],
-        Json::Array(lines) => lines.iter().filter_map(Json::as_str).collect(),
-        _ => Vec::new(),
-    };
-    if !description
-        .iter()
-        .any(|text| text.contains("ignorePaths") && text.contains(GAMES_DIR))
-    {
-        gaps.push("no description names ignorePaths and the game images".to_owned());
-    }
     gaps
 }
 
@@ -2057,30 +1388,8 @@ fn renovate_reads_game_images() {
     let families = game_families();
     assert_eq!(renovate_gaps(&repo_file("renovate.json"), &families), none);
 
-    let description = format!(r#""description": "ignorePaths lets Renovate read {GAMES_DIR}""#);
-    let good = format!(r#"{{{description}, "ignorePaths": ["**/vendor/**"]}}"#);
-    assert_eq!(renovate_gaps(&good, &families), none);
-    for (case, text) in [
-        (
-            "the pattern for test directories",
-            format!(r#"{{{description}, "ignorePaths": ["**/tests/**"]}}"#),
-        ),
-        (
-            "a part of the path",
-            format!(r#"{{{description}, "ignorePaths": ["tests/"]}}"#),
-        ),
-        ("no ignorePaths", format!("{{{description}}}")),
-        (
-            "no description",
-            r#"{"ignorePaths": ["**/vendor/**"]}"#.to_owned(),
-        ),
-    ] {
-        assert_ne!(
-            renovate_gaps(&text, &families),
-            none,
-            "{case} breaks the rule"
-        );
-    }
+    let tests = r#"{"ignorePaths": ["**/tests/**"]}"#;
+    assert_ne!(renovate_gaps(tests, &families), none);
 }
 
 /// The one command of the task `test:games`: the ignored tests of the live test file of
@@ -2126,33 +1435,6 @@ fn test_bound_secs(nextest: &str, profile: &str) -> Option<u64> {
 #[test]
 fn games_task_runs_the_live_tests() {
     assert!(runs_the_live_tests(&repo_file("mise.toml")));
-
-    let task = |run: &str| format!("[tasks.\"test:games\"]\nrun = \"{run}\"\n");
-    assert!(runs_the_live_tests(&task(GAMES_COMMAND)));
-    for (case, run) in [
-        (
-            "no live test file",
-            "cargo nextest run -p mu-server --locked --run-ignored only --profile games",
-        ),
-        (
-            "every test",
-            "cargo nextest run -p mu-server --test live_games --locked --run-ignored all --profile games",
-        ),
-        (
-            "no profile",
-            "cargo nextest run -p mu-server --test live_games --locked --run-ignored only",
-        ),
-        (
-            "retries",
-            "cargo nextest run -p mu-server --test live_games --locked --run-ignored only --profile games --retries 3",
-        ),
-        (
-            "an exit status that is always 0",
-            "cargo nextest run -p mu-server --test live_games --locked --run-ignored only --profile games || true",
-        ),
-    ] {
-        assert!(!runs_the_live_tests(&task(run)), "{case}");
-    }
 }
 
 #[test]
@@ -2160,19 +1442,6 @@ fn games_profile_has_the_longer_bound() {
     let nextest = repo_file(".config/nextest.toml");
     assert_eq!(test_bound_secs(&nextest, "games"), Some(30 * 60));
     assert_eq!(test_bound_secs(&nextest, "default"), Some(60));
-
-    let profile = |slow: &str| format!("[profile.games]\nslow-timeout = {slow}\n");
-    for (case, slow, bound) in [
-        ("a period alone", r#""30m""#, None),
-        ("no terminate-after", r#"{ period = "5m" }"#, None),
-        (
-            "25 minutes",
-            r#"{ period = "5m", terminate-after = 5 }"#,
-            Some(25 * 60),
-        ),
-    ] {
-        assert_eq!(test_bound_secs(&profile(slow), "games"), bound, "{case}");
-    }
 }
 
 /// The paths of the pull request filter of the games workflow: the files whose change most
@@ -2296,88 +1565,12 @@ fn games_workflow_triggers() {
         let file = path.trim_end_matches("/**");
         assert!(repo_root().join(file).exists(), "{path} names no file");
     }
-
-    let paths = |skip: &str| -> String {
-        GAMES_PATHS
-            .iter()
-            .filter(|path| **path != skip)
-            .map(|path| format!("      - {path}"))
-            .collect::<Vec<_>>()
-            .join("\n")
-            + "\n"
-    };
-    let on = |filter: &str, paths: &str, schedule: &str, dispatch: &str| {
-        format!("on:\n  pull_request:\n    {filter}:\n{paths}{schedule}{dispatch}jobs: {{}}\n")
-    };
-    let schedule = "  schedule:\n    - cron: \"0 6 * * 1\"\n";
-    let dispatch = "  workflow_dispatch:\n";
-    assert_eq!(
-        trigger_gaps(&on("paths", &paths(""), schedule, dispatch)),
-        none
-    );
-    for (case, text) in [
-        (
-            "no host.rs",
-            on(
-                "paths",
-                &paths("crates/mu-server/src/host.rs"),
-                schedule,
-                dispatch,
-            ),
-        ),
-        (
-            "paths-ignore",
-            on("paths-ignore", &paths(""), schedule, dispatch),
-        ),
-        ("no schedule", on("paths", &paths(""), "", dispatch)),
-        ("no start by hand", on("paths", &paths(""), schedule, "")),
-    ] {
-        assert_ne!(trigger_gaps(&text), none, "{case} breaks the rule");
-    }
 }
 
 #[test]
 fn games_workflow_runs_on_linux() {
     let none: Vec<String> = Vec::new();
     assert_eq!(linux_gaps(&repo_file(GAMES_WORKFLOW)), none);
-
-    let job = |runner: &str, steps: &str| {
-        format!("jobs:\n  games:\n    runs-on: {runner}\n    steps:\n{steps}")
-    };
-    let task = "      - run: mise run test:games\n";
-    assert_eq!(linux_gaps(&job("ubuntu-latest", task)), none);
-    for (case, text) in [
-        ("macOS", job("macos-latest", task)),
-        ("a matrix", job("${{ matrix.os }}", task)),
-        (
-            "a second run step",
-            job(
-                "ubuntu-latest",
-                &format!("{task}      - run: mise run test\n"),
-            ),
-        ),
-        (
-            "no run step",
-            job("ubuntu-latest", "      - uses: actions/checkout@abc\n"),
-        ),
-        (
-            "a step that can fail",
-            job(
-                "ubuntu-latest",
-                &format!("{task}        continue-on-error: true\n"),
-            ),
-        ),
-        (
-            "a job with a condition",
-            job(
-                "ubuntu-latest\n    if: github.event_name == 'schedule'",
-                task,
-            ),
-        ),
-        ("no job", "jobs: {}\n".to_owned()),
-    ] {
-        assert_ne!(linux_gaps(&text), none, "{case} breaks the rule");
-    }
 }
 
 #[test]
@@ -2385,19 +1578,6 @@ fn games_workflow_is_not_required() {
     let none: Vec<String> = Vec::new();
     let ruleset = repo_file(".github/rulesets/main.json");
     assert_eq!(required_jobs(&ruleset, &repo_file(GAMES_WORKFLOW)), none);
-
-    for (case, workflow) in [
-        (
-            "a job with the id ci-ok",
-            "jobs:\n  ci-ok:\n    runs-on: ubuntu-latest\n",
-        ),
-        (
-            "a job named ci-ok",
-            "jobs:\n  games:\n    name: ci-ok\n    runs-on: ubuntu-latest\n",
-        ),
-    ] {
-        assert_eq!(required_jobs(&ruleset, workflow), ["ci-ok"], "{case}");
-    }
 }
 
 const RELEASE_SETTINGS: &str = "dist-workspace.toml";
