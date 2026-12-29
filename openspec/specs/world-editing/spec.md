@@ -204,12 +204,12 @@ IF the write of the character file fails after the add wrote a new game file, TH
 - **THEN** the notices of a client name `characters/alpha/odd.toml` and not `characters/alpha/bad.toml`
 
 ### Requirement: A remove refuses a world that it cannot remove
-IF the name of a remove has no character file and the engine does not have its world, or the name is a fake world, THEN the call SHALL fail and delete nothing. Its error SHALL name the world. IF a directory is at the character path, THEN the call SHALL fail, delete nothing, and name the directory. A `RemoveWorld` call with a text that is no world name SHALL fail with `invalid_argument` and the reason.
+IF the name of a remove has no character file and the engine does not have its world, or the name is a fake world, THEN the call SHALL fail and delete nothing. Its error SHALL name the world. IF a directory is at the character path, THEN the call SHALL fail, delete nothing, and name the directory. A `RemoveWorld` call with a text that is no id SHALL fail with `invalid_argument` and the reason.
 
 #### Scenario: An unknown world
 - **GIVEN** a server serves `<dir>/conf` with the world `alpha/aria`
 - **WHEN** the user runs `mu world remove alpha/nobody` on its socket
-- **THEN** stderr names `alpha/nobody`, and the exit status is 1
+- **THEN** stderr contains `alpha/nobody: the server lists no world of this name`, and the exit status is 1
 
 #### Scenario: A fake world
 - **GIVEN** a server runs with `--fake-world alpha/aria=env:PW`
@@ -223,8 +223,8 @@ IF the name of a remove has no character file and the engine does not have its w
 - **THEN** stderr names `characters/alpha/aria.toml is a directory, not a character file`, the exit status is 1, and the directory exists
 
 #### Scenario: The API refuses a bad id
-- **WHEN** a client calls `RemoveWorld` with `Alpha/Aria`
-- **THEN** the call fails with `invalid_argument`, and the message starts with `"Alpha/Aria": `
+- **WHEN** a client calls `RemoveWorld` with `Alpha/Aria` in the field of the id
+- **THEN** the call fails with `invalid_argument`, and the message contains `world_id`
 
 ### Requirement: An add or a remove of a world that the engine still has
 WHEN the engine still has a world whose character file is gone, as after a hand delete with no reload, or after a remove or a reload that took out a connected world, an add SHALL print `<world>: added`, or for a connected world that the add gives new values, the change line that `mu config reload` prints. After a hand delete, a remove SHALL take that world out of the engine and print `<world>: removed`, or `<world>: removed, stays until it disconnects` for a `connected` world.
@@ -309,7 +309,7 @@ WHEN a world verb finds that nothing listens on the socket, it SHALL start `mu s
 - **AND** an API call on `<dir>/run/s.sock` lists `alpha/aria`
 
 ### Requirement: A world call needs a configuration directory
-IF the server has no configuration directory, THEN an add or a remove SHALL fail with an error that says so. WHEN the server names a directory that is missing, an add SHALL make it.
+IF the server has no configuration directory, THEN an add SHALL fail with an error that says so. A remove names a listed world, and such a server lists none. WHEN the server names a directory that is missing, an add SHALL make it.
 
 #### Scenario: A missing directory
 - **GIVEN** a server serves `<dir>/conf`, which does not exist
