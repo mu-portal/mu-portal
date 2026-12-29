@@ -154,7 +154,9 @@ The task `release:gate` checks the tag of each release after the binaries ran, j
 - a final version from a commit whose check `ci-ok` did not pass
 - a final version while the newest Rust check on `main` did not pass
 
-CI skips the job `rust` for a commit that changes only text, and `ci-ok` passes there. The commit of a release is usually such a commit. So the task goes back on `main` to the newest commit that ran the job. It reads only the run of the push to `main`, because the same commit can also be the head of a pull request. If the job failed there, was cancelled or still runs, the task names that commit and refuses the release. It also refuses if a commit on the way has no run, or if GitHub does not answer.
+For each commit, the task reads only the checks of the run of CI for the push to `main`, because the same commit can also be the head of a pull request. It refuses the release while such a run has not ended.
+
+CI skips the job `rust` for a commit that changes only text, and `ci-ok` passes there. The commit of a release is usually such a commit. So the task goes back on `main` to the newest commit that ran the job. If the job failed there, was cancelled or still runs, the task names that commit and refuses the release. It also refuses if a commit on the way has no run, or if GitHub does not answer.
 
 What to do then depends on the cause:
 

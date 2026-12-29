@@ -2714,17 +2714,6 @@ fn renovate_reads_the_release_settings() {
 }
 
 #[test]
-fn the_gate_asks_for_the_required_check() {
-    let ruleset: Json = serde_json::from_str(&repo_file(".github/rulesets/main.json"))
-        .expect("the ruleset is JSON");
-    let contexts = required_contexts(&ruleset);
-    let script = task_script("release:gate");
-    let (_, rest) = script.split_once("check_name=").expect("a check");
-    let (check, _) = rest.split_once('&').expect("the end of the name");
-    assert_eq!(contexts, [check]);
-}
-
-#[test]
 fn each_target_has_one_run() {
     let workflow = yaml(&repo_file(VERIFY_WORKFLOW));
     let mut runs: Vec<&str> = matrix_of(&workflow, "run")

@@ -302,15 +302,9 @@ case "$place" in
   *) refuse "A final version comes from main, and $RELEASE_COMMIT is not on it: '$place'" ;;
 esac
 
-# A check that still runs has no conclusion, so its status stands in.
-results="$(gh api "repos/$GITHUB_REPOSITORY/commits/$RELEASE_COMMIT/check-runs?check_name=ci-ok&filter=latest" --jq '.check_runs[] | .conclusion // .status')"
-[ -n "$results" ] || refuse "The commit $RELEASE_COMMIT has no check ci-ok"
-for result in $results; do
-  [ "$result" = success ] || refuse "The check ci-ok of $RELEASE_COMMIT did not pass: $result"
-done
-
-# CI skips the Rust check for a commit of only text, and ci-ok passes there. So the script looks
-# for the newest commit that ran it.
+# The script asks for the check ci-ok of the commit, and for its Rust check. CI skips the Rust
+# check for a commit of only text, and ci-ok passes there. So the script looks for the newest
+# commit that ran it.
 uv run --script scripts/rust_check.py
 '''
 

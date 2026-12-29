@@ -1,5 +1,6 @@
 """Tests of rust_check.py. Run: mise run test:scripts"""
 
+import json
 import subprocess
 import sys
 from collections.abc import Callable
@@ -26,24 +27,29 @@ def rust(macos: str | None) -> Checks:
 
 
 PASSED = rust("success")
+GATE: Checks = [("ci-ok", "success")]
+ENDED = ["completed", "completed"]
 
 # A stand-in for the program `gh`, for one commit with one check.
 GH = """#!/bin/sh
 case "$2" in
-  */check-runs*) echo '{"total_count": 1, "check_runs": [{"name": "rust (linux)", "conclusion": "RESULT", "details_url": "/actions/runs/1/job/2"}]}' ;;
-  */actions/runs*) echo '{"total_count": 1, "workflow_runs": [{"id": 1}]}' ;;
+  */check-runs*) echo '{"total_count": 2, "check_runs": [
+    {"name": "rust (linux)", "conclusion": "RESULT", "app": {"slug": "github-actions"}, "details_url": "/actions/runs/1/job/2"},
+    {"name": "ci-ok", "conclusion": "success", "app": {"slug": "github-actions"}, "details_url": "/actions/runs/1/job/3"}]}' ;;
+  */actions/workflows/ci.yml/runs*) echo '{"total_count": 1, "workflow_runs": [{"id": 1, "status": "completed"}]}' ;;
   *) echo '[{"sha": "c0", "parents": []}]' ;;
 esac
 """
 
 
-def check_runs(checks: Checks, run: int) -> list[dict[str, str | None]]:
+def check_runs(checks: Checks, run: int, app: str = "github-actions") -> list[dict[str, object]]:
     """The check runs of GitHub for `checks` of the run `run` of CI."""
     return [
         {
             "name": name,
             "conclusion": result,
             "status": "completed" if result else "in_progress",
+            "app": {"slug": app},
             "details_url": f"https://github.com/{REPO}/actions/runs/{run}/job/1",
         }
         for name, result in checks
@@ -55,11 +61,19 @@ def github(monkeypatch: pytest.MonkeyPatch) -> GitHub:
     """Puts a stand-in in the place of GitHub. The commit c0 has the first checks, its first
     parent c1 has the second ones, and so on. A check with no result still runs.
 
-    These checks are of the run of the push to `main`. `pull` adds to each commit the checks of
-    the run of a pull request whose head it is.
+    These checks are of the run 1 of CI for the push to `main`, and c0 also has the checks
+    `gate` there. `runs` holds the status of each such run of a commit, and the last one is the
+    run 1. `pull` adds the checks of the run of a pull request whose head the commit is, and
+    `other` adds checks of another app that give the address of the run 1.
     """
 
-    def answer(*commits: Checks, pull: Checks = []) -> None:
+    def answer(
+        *commits: Checks,
+        gate: Checks = GATE,
+        runs: list[str] = ENDED,
+        pull: Checks = [],
+        other: Checks = [],
+    ) -> None:
         answers: dict[str, object] = {
             f"repos/{REPO}/commits?sha=c0&per_page=100": [
                 {"sha": f"c{n}", "parents": [{"sha": f"c{n + 1}"}, {"sha": "side"}]}
@@ -68,12 +82,20 @@ def github(monkeypatch: pytest.MonkeyPatch) -> GitHub:
         }
         for n, checks in enumerate(commits):
             path = f"repos/{REPO}/commits/c{n}/check-runs?filter=latest&per_page=100"
-            listed = check_runs(checks, 1) + check_runs(pull, 2)
+            listed = (
+                check_runs(checks + (gate if n == 0 else []), 1)
+                + check_runs(pull, 2)
+                + check_runs(other, 1, "another-app")
+            )
             answers[path] = {"total_count": len(listed), "check_runs": listed}
             path = (
-                f"repos/{REPO}/actions/runs?head_sha=c{n}&event=push&branch=main&per_page=100"
+                f"repos/{REPO}/actions/workflows/ci.yml/runs"
+                f"?head_sha=c{n}&event=push&branch=main&per_page=100"
             )
-            answers[path] = {"total_count": 1, "workflow_runs": [{"id": 1}]}
+            # Another run of CI gets an id that no check of a pull request has.
+            ids = [*range(11, 10 + len(runs)), 1]
+            pushed = [{"id": run, "status": status} for run, status in zip(ids, runs)]
+            answers[path] = {"total_count": len(pushed), "workflow_runs": pushed}
         monkeypatch.setattr(rust_check, "gh", answers.__getitem__)
 
     return answer
@@ -133,26 +155,59 @@ def test_a_commit_with_no_decision(github: GitHub, refuses: Refuses, checks: Che
     [
         pytest.param(PASSED, SKIPPED, "c0", id="a pull request skipped the job"),
         pytest.param(PASSED, rust("failure"), "c0", id="a pull request failed the job"),
+        pytest.param(PASSED, [("ci-ok", "failure")], "c0", id="a pull request failed ci-ok"),
         pytest.param(SKIPPED, PASSED, "c1", id="a pull request passed, the push skipped"),
     ],
 )
 def test_only_the_run_of_the_push_to_main_counts(
-    github: GitHub, push: Checks, pull: Checks, checked: str
+    github: GitHub, monkeypatch: pytest.MonkeyPatch, push: Checks, pull: Checks, checked: str
 ) -> None:
     github(push, PASSED, pull=pull)
+    monkeypatch.setenv("GITHUB_REPOSITORY", REPO)
+    monkeypatch.setenv("RELEASE_COMMIT", "c0")
+    assert rust_check.main() == 0
     assert checked_commit(REPO, "c0") == checked
 
 
-@pytest.mark.parametrize("result", ["failure", "cancelled", None])
-def test_a_pull_request_does_not_cover_for_the_push(
-    github: GitHub, refuses: Refuses, result: str | None
+@pytest.mark.parametrize("stand_in", ["pull", "other"])
+@pytest.mark.parametrize("push", [[], [DECIDED]], ids=["no checks", "no job rust"])
+def test_no_other_check_stands_in_for_the_push(
+    github: GitHub, refuses: Refuses, push: Checks, stand_in: str
 ) -> None:
-    github(rust(result), PASSED, pull=PASSED)
-    refuses("commit c0 did not pass")
+    github(push, PASSED, **{stand_in: PASSED})
+    refuses("Rust check of the commit c0 did not pass")
+
+
+@pytest.mark.parametrize(
+    "gate",
+    [
+        pytest.param([("ci-ok", "failure")], id="failed"),
+        pytest.param([("ci-ok", "cancelled")], id="cancelled"),
+        pytest.param([("ci-ok", None)], id="still runs"),
+        pytest.param([], id="no run"),
+    ],
+)
+def test_the_release_commit_needs_ci_ok(github: GitHub, refuses: Refuses, gate: Checks) -> None:
+    github(PASSED, gate=gate, pull=GATE)
+    refuses("check ci-ok of the commit c0 did not pass")
+
+
+@pytest.mark.parametrize(
+    ("runs", "reason"),
+    [
+        pytest.param([], "lists no run of CI", id="no run"),
+        pytest.param(["completed", "in_progress"], "has not ended", id="a run that goes on"),
+    ],
+)
+def test_the_run_of_the_push_has_ended(
+    github: GitHub, refuses: Refuses, runs: list[str], reason: str
+) -> None:
+    github(PASSED, runs=runs, pull=PASSED)
+    refuses(reason)
 
 
 def test_an_incomplete_list_of_runs(monkeypatch: pytest.MonkeyPatch, refuses: Refuses) -> None:
-    check = {"name": "rust (linux)", "conclusion": "success", "details_url": ""}
+    check = {"name": "rust (linux)", "conclusion": "success"}
     answers = iter(
         [
             [{"sha": "c0", "parents": []}],
@@ -193,6 +248,19 @@ def test_the_exit_status_of_the_script(
     )
     assert script.returncode == status, script.stderr
     assert message in script.stderr
+
+
+def test_the_script_asks_for_the_required_check() -> None:
+    ruleset = json.loads(
+        (Path(__file__).parents[1] / ".github/rulesets/main.json").read_text()
+    )
+    contexts = [
+        check["context"]
+        for rule in ruleset["rules"]
+        if rule["type"] == "required_status_checks"
+        for check in rule["parameters"]["required_status_checks"]
+    ]
+    assert contexts == [rust_check.REQUIRED_CHECK]
 
 
 def test_no_checked_commit(github: GitHub, refuses: Refuses) -> None:
