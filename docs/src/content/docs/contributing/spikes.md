@@ -30,7 +30,7 @@ No test reads the page. The review of the pull request of the spike checks that 
 
 ## Using a spike
 
-A production change that builds on a spike does these things. The design rule in `openspec/config.yaml` points the design of the change to this list, and the plan review checks it. The test `design_rules_cover_spikes` makes sure that the rule exists.
+A production change that builds on a spike does these things. The design rule in `openspec/config.yaml` points the design of the change to this list, and the plan review checks it.
 
 1. Cite the decision page and the pull request of the spike in the design.
 2. Read each review thread of that pull request. A thread can hold a defect that the spike code still has.
