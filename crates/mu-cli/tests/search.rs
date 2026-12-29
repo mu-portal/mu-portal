@@ -16,7 +16,7 @@ use mu_core::{
     EventKind as Kind, FileJournal, Journal as _, NewEvent, SETTINGS_APPLIED, Source as From,
 };
 use mu_fake_server::{Listening, Script, ScriptedGame};
-use mu_proto::__buffa::oneof::search_lines_request::Start;
+use mu_proto::__buffa::oneof::search_lines_request::{Scope, Start};
 use mu_proto::__buffa::oneof::subscribe_response::Message;
 use mu_proto::{Event, EventKind, LineKind, SearchLinesRequest, SearchLinesResponse, Source};
 use rustix::process::Signal;
@@ -549,6 +549,15 @@ async fn a_request_with_no_scope() {
     let (code, message) = refusal(raw.view.search_lines(lines_of("dragon")).await);
     assert_eq!(code, ErrorCode::InvalidArgument);
     assert!(message.contains("scope"), "{message}");
+    // Only the check of the rules refuses this text. The crate `ulid` reads it as an id, so a
+    // handler that reads the field first answers `not_found`.
+    let no_ulid = SearchLinesRequest {
+        scope: Some(Scope::WorldId("81JG3ZK0A1B2C3D4E5F6G7H8J9".to_owned())),
+        ..lines_of("dragon")
+    };
+    let (code, message) = refusal(raw.view.search_lines(no_ulid).await);
+    assert_eq!(code, ErrorCode::InvalidArgument);
+    assert!(message.contains("string.ulid"), "{message}");
 }
 
 // A request names where the read starts
