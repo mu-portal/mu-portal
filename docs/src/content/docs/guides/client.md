@@ -825,6 +825,8 @@ The server does not check the argument when it loads the layer. The entry checks
 
 A key with `pane-tab-send` and a text sends that text to a game with one press. No default key does that.
 
+A key with modifiers and no binding of its own runs the binding of the same key with no modifiers, with its argument. So with the layer above, Shift+F6 also sends the text. Bind `shift+f6` to `none` to stop that.
+
 By default, Alt+period and Alt+comma step the tabs of the pane that has the scroll keys, as the guide [Layouts](/guides/layouts/#tabs-of-a-group) describes. If you have a second pane with tabs, give it a pair of keys of its own. This layer steps the tabs of the pane `dm` with Alt+N and Alt+P, and no other pane moves:
 
 ```toml
@@ -834,8 +836,6 @@ By default, Alt+period and Alt+comma step the tabs of the pane that has the scro
 ```
 
 In the editor, Alt+N and Alt+P move the cursor by a paragraph. With this layer they no longer do that. In a world whose layout has no pane `dm`, the two keys show a warning and change nothing.
-
-A key with modifiers and no binding of its own runs the binding of the same key with no modifiers, with its argument. So with the layer above, Shift+F6 also sends the text. Bind `shift+f6` to `none` to stop that.
 
 These values make their layer bad:
 

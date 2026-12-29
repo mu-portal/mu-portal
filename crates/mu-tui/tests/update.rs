@@ -5866,7 +5866,7 @@ fn with_chat_and_dm(plan: &[&str]) -> Client {
     model
 }
 
-/// The layout "chat and dm": `chat` right of `main`, and `dm` below `chat`.
+/// The model of [`with_chat_and_dm`] with `chat` right of `main`, and `dm` below `chat`.
 fn chat_and_dm() -> Client {
     with_chat_and_dm(&[
         "output",
@@ -5888,7 +5888,8 @@ const DM_ALL: &str = "[dm] | [all] Bob Carol";
 const DM_BOB: &str = "[dm] | all [Bob] Carol";
 const DM_CAROL: &str = "[dm] | all Bob [Carol]";
 
-/// Presses Alt+S two times, so that `dm` has the scroll keys of the layout [`chat_and_dm`].
+/// Gives the scroll keys to `dm` in the model of [`chat_and_dm`], where it is the second output pane
+/// after `main`.
 fn scroll_keys_to_dm(model: &mut Client) {
     press(model, KeyCode::Char('s'), Modifiers::ALT);
     press(model, KeyCode::Char('s'), Modifiers::ALT);

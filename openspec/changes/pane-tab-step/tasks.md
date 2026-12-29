@@ -30,7 +30,7 @@ Each trial and each test uses a temporary home. No task reads or writes a file u
 ## 6. The checks
 
 - [x] 6.1 Start a server and a client of the new build in a temporary home, with `env -i HOME=<temp> PATH=...` and `--server unix://<temp>/s.sock`, and a fake world whose layout is "chat and dm" of the spec. Press each default key of the step, bind the pair of keys for `dm` in a layer, and press it. Run `pane-tab-next` from the list of commands with an empty field. Stop each program of the trial. Make sure that no file outside the temporary home changed. Verify with `mise run check`. Covers: The single keys of the tab step; A tab step takes the name of a pane
-- [ ] 6.2 Take the newest `main` again. Run the skill `brand-compliance` for the new texts, and the suite review of the branch. Make sure that each blocker and each major finding of the suite review has a fix or an answer. Verify with `.agents/skills/brand-compliance/rubric.py --base origin/main`. Covers: none
+- [x] 6.2 Take the newest `main` again. Run the skill `brand-compliance` for the new texts, and the suite review of the branch. Make sure that each blocker and each major finding of the suite review has a fix or an answer. Verify with `.agents/skills/brand-compliance/rubric.py --base origin/main`. Covers: none
 
 ## Workflow follow-up
 

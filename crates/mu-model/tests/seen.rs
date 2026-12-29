@@ -1096,7 +1096,7 @@ fn dm_line(rig: &Rig) {
     rig.page(ARIA, "Bob pages: hi", &["pages"], &["Bob"]);
 }
 
-/// What a client of the newest snapshot shows whose scroll keys move the pane of `name`.
+/// What a client shows that has the newest snapshot, and whose scroll keys move the pane of `name`.
 fn scrolls(rig: &Rig, name: &str) -> Seen {
     Seen {
         scroll: Some(block(name)),

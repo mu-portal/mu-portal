@@ -127,7 +127,7 @@ The change adds no entry point, no exit point and no seam, so it adds no telemet
 
 ## Not covered
 
-- A named pane of the layout for which the screen has no room. The core does not know the size of the screen, so the step changes its tab with no warning. The step of today has the same limit.
+- A pane of the layout for which the screen has no room. The core does not know the size of the screen. So a step with the name of such a pane changes its tab with no warning, and a step with no name can take such a pane as the first pane with tabs. The step of today has the same limit.
 - Two commands from one snapshot, such as `pane-next` and then `pane-tab-next` with no name. The second one can take the first pane with tabs, because the block that the client gave is no longer in front. The terminal client takes a new snapshot after each command, so this touches only a client that does not.
 - A binding with the old name of a pane after a rename. The client changes no layer, and the key shows the warning.
 - Two panes with one name. A layout refuses them.

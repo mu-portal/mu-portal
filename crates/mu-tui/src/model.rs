@@ -434,7 +434,9 @@ impl Model {
         self.sync();
     }
 
-    /// What this client showed: the last snapshot, and the block that has the scroll keys.
+    /// What this client showed: the last snapshot, and the block in front of the pane that has the
+    /// scroll keys. Each command and each send takes this value, because [`Snapshot::seen`] alone
+    /// names no such block.
     pub(crate) fn seen_now(&self) -> Seen {
         Seen {
             scroll: geometry::scroll_front(self),
@@ -442,7 +444,7 @@ impl Model {
         }
     }
 
-    /// Runs `command` in the core, on what the last snapshot showed.
+    /// Runs `command` in the core, on what this client showed.
     pub(crate) fn run(&mut self, command: Command) {
         self.core.run(self.seen_now(), command);
         self.sync();

@@ -3,7 +3,7 @@
 ## MODIFIED Requirements
 
 ### Requirement: The entry pane-tab-next shows the next tab
-WHEN the user runs `pane-tab-next` with no name, the client SHALL show the next tab of the pane that has the scroll keys, if its block in front has a `group`. In each other case it SHALL take the first pane whose block in front has a `group`, in the order of the lines of the plan. After the last tab SHALL come the tab `all`. WHILE no pane on the screen has a block in front with a `group`, the entry SHALL change nothing and give a warning that contains `no tabs`.
+WHEN the user runs `pane-tab-next` with no name, the client SHALL show the next tab of the pane that has the scroll keys, if its block in front has a `group`. In each other case it SHALL take the first pane whose block in front has a `group`, in the order of the lines of the plan. After the last tab SHALL come the tab `all`. WHILE no pane of the layout in use has a block in front with a `group`, the entry SHALL change nothing and give a warning that contains `no tabs`.
 
 #### Scenario: Step through the tabs
 - **GIVEN** the current world is the fake world `alpha/aria`, its layout has the output `comms` with `show = ["chan-*"]` and `group = "stream"`, and the game sent `[Public] Bob: hi` and `[Weather] Rain`
@@ -33,7 +33,7 @@ WHEN the user runs `pane-tab-next` with no name, the client SHALL show the next 
 ## ADDED Requirements
 
 ### Requirement: The entry pane-tab-prev shows the tab before
-WHEN the user runs `pane-tab-prev` with no name, the client SHALL take the pane that `pane-tab-next` takes with no name. It SHALL show the tab before the tab in front, and before the tab `all` the last tab. WHILE no pane on the screen has a block in front with a `group`, the entry SHALL change nothing and give a warning that contains `no tabs` and `/pane-tab-prev`.
+WHEN the user runs `pane-tab-prev` with no name, the client SHALL take the pane that `pane-tab-next` takes with no name. It SHALL show the tab before the tab in front, and before the tab `all` the last tab. WHILE no pane of the layout in use has a block in front with a `group`, the entry SHALL change nothing and give a warning that contains `no tabs` and `/pane-tab-prev`.
 
 #### Scenario: Step back through the tabs
 - **GIVEN** the current world is the fake world `alpha/aria`, its layout has the output `comms` with `show = ["chan-*"]` and `group = "stream"`, and the game sent `[Public] Bob: hi` and `[Weather] Rain`
@@ -84,7 +84,7 @@ WHEN the user runs `pane-tab-next` or `pane-tab-prev` with the name of the block
 - **THEN** the title row of `dm` shows `[dm] | all [Bob] Carol`
 
 ### Requirement: A tab step with a name that has no tabs in front gives a warning
-IF the user runs `pane-tab-next` or `pane-tab-prev` with a name, and no pane on the screen has a block in front with that name and a `group`, THEN the entry SHALL change nothing and give a warning. The warning SHALL hold the name, the entry, and one of the three reasons: no block has the name, the block is behind another one, or the block has no tabs.
+IF the user runs `pane-tab-next` or `pane-tab-prev` with a name, and no pane of the layout in use has a block in front with that name and a `group`, THEN the entry SHALL change nothing and give a warning. The warning SHALL hold the name, the entry, and one of the three reasons: no block has the name, the block is behind another one, or the block has no tabs.
 
 #### Scenario: No block has the name
 - **GIVEN** the layout and the lines of the scenario "The pane with the scroll keys"

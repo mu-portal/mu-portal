@@ -911,8 +911,8 @@ pub enum Command {
     /// Remove the layout of the current world, so the layout of its game or device shows.
     LayoutForget,
     /// Show the next tab of the pane of this block, after the last tab the tab `all`. With no name,
-    /// the pane is the one of [`Seen::scroll`], or the first pane on the screen with tabs if that one
-    /// has none.
+    /// the pane is the one of [`Seen::scroll`]. If that is none or has no tabs, it is the first pane
+    /// with tabs, in the order of the lines of the plan.
     TabNext(Option<String>),
     /// Show the tab before in the pane that [`Command::TabNext`] takes, and before the tab `all` the
     /// last tab.

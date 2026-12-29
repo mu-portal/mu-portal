@@ -1,5 +1,5 @@
-//! The commands of the tabs: a step to the next tab or to the one before, a tab to show, and a reply to the persons of
-//! the tab in front.
+//! The commands of the tabs: a step to the next tab or to the one before, a tab to show, and a reply
+//! to the persons of the tab in front.
 
 use mu_config::layout::{BlockKind, BlockName, Group};
 
@@ -40,12 +40,13 @@ impl State {
     }
 
     /// The block whose tabs the step `entry` takes. With `name`, it is the block of that name. With
-    /// none, it is the block that has the scroll keys of the client, or the first block with tabs if
-    /// that one has none.
+    /// none, it is the block of [`Seen::scroll`]. If that is none or has no tabs, it is the first
+    /// block with tabs, in the order of the lines of the plan.
     ///
     /// # Errors
     ///
-    /// The text of a warning for a name with no tabs in front, and for a screen with no tabs.
+    /// The text of a warning for a name that no block of the layout has, for a block behind another
+    /// one, for a block with no group and, with no name, for a screen with no tabs.
     fn step_block(
         &self,
         seen: &Seen,
