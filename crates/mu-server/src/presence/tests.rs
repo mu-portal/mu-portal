@@ -2,12 +2,16 @@
 
 use mu_config::stream::Streams;
 use mu_core::{EventKind, MemoryJournal, NewEvent, Source};
+use mu_proto as proto;
+use proto::__buffa::oneof::report_presence_request::Current;
 
 use super::*;
 use crate::test_api::Logs;
 
 const ARIA: &str = "alpha/aria";
 const BRYN: &str = "beta/bryn";
+/// An id that no world of a rig has.
+const NO_WORLD: &str = "01JG3ZK0A1B2C3D4E5F6G7H8J9";
 
 /// 14:02:10 on a day of 2026, in milliseconds since the Unix epoch.
 const NOW: i64 = 1_798_034_530_000;
@@ -104,6 +108,13 @@ impl Rig {
                 .map(|(world_name, name, seq)| (world(world_name), stream(name), seq))
                 .collect(),
         }
+    }
+
+    /// The report that the server makes of `request`, with one read of the names of its list.
+    fn read(&self, request: proto::ReportPresenceRequest) -> Report {
+        let names = self.worlds.iter();
+        let names = names.map(|name| (self.id(name.as_str()), name.clone()));
+        api::report_of(request, &names.collect())
     }
 
     fn attach(&self, key: Key, report: Report) -> Attached {
@@ -223,10 +234,14 @@ fn a_first_report_after_a_revoke() {
 
 #[test]
 fn an_unknown_current_world() {
-    let (mut rig, desk) = (Rig::new(0), host("desk"));
+    let (rig, desk) = (Rig::new(0), host("desk"));
     let client = rig.attach(desk.clone(), used(0, ARIA));
-    rig.worlds.retain(|name| *name != world(BRYN));
-    rig.again(&client, used(0, BRYN));
+    assert_eq!(rig.current_world(&desk).as_deref(), Some(ARIA));
+    let report = proto::ReportPresenceRequest {
+        current: Some(Current::CurrentWorldId(NO_WORLD.to_owned())),
+        ..Default::default()
+    };
+    rig.again(&client, rig.read(report));
     assert_eq!(rig.current_world(&desk), None);
     assert!(rig.record(&desk).unwrap().is_attached);
 }
@@ -253,11 +268,30 @@ fn a_lower_report_of_one_device() {
 #[test]
 fn a_world_that_another_client_removed() {
     let mut rig = Rig::new(50);
+    // The journal still holds the id of the removed world.
     rig.worlds.retain(|name| *name != world(BRYN));
-    let report = rig.report_of([(BRYN, "main", 10), (ARIA, "main", 10)]);
-    let _client = rig.attach(host("desk"), report);
+    let position = |world_id: String| proto::ReadPosition {
+        world_id,
+        stream: "main".to_owned(),
+        seq: 10,
+        ..Default::default()
+    };
+    let ids = [
+        NO_WORLD.to_owned(),
+        rig.id(BRYN).to_string(),
+        rig.id(ARIA).to_string(),
+    ];
+    let report = proto::ReportPresenceRequest {
+        journal_id: rig.journal.journal_id().to_string(),
+        current: Some(proto::NoCurrentWorld::default().into()),
+        positions: ids.map(position).to_vec(),
+        ..Default::default()
+    };
+    let _client = rig.attach(host("desk"), rig.read(report));
     assert_eq!(rig.person("main"), Some(10));
-    assert_eq!(rig.position(&Owner::Person, BRYN, "main"), None);
+    let mut inner = rig.presence.lock();
+    let worlds = inner.positions_of(&Owner::Person).unwrap();
+    assert_eq!(worlds.keys().collect::<Vec<_>>(), [&rig.id(ARIA)]);
 }
 
 #[test]

@@ -2,6 +2,7 @@
 //! world, a time of the last use or the name of a client on the host: they would show when and
 //! where a person plays.
 
+use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -13,8 +14,9 @@ use connectrpc::{
 use futures::StreamExt as _;
 use mu_config::DeviceName;
 use mu_config::stream::StreamName;
-use mu_core::{Journal, WorldName};
+use mu_core::{Journal, Ulid, WorldName};
 use mu_proto as proto;
+use proto::__buffa::oneof::report_presence_request::Current;
 use tokio::sync::watch;
 use tokio::time::Instant;
 
@@ -23,7 +25,7 @@ use crate::access::Caller;
 use crate::convert;
 use crate::devices::Devices;
 use crate::serve::stopped;
-use crate::service::{PortalApi, traced};
+use crate::service::{PortalApi, checked, listed_names, traced};
 
 /// The shortest time between two messages to one reader. The first message and a whole one do not
 /// wait.
@@ -39,7 +41,8 @@ fn now_ms() -> i64 {
 
 /// Takes the reports of one client until the client ends the call, its connection breaks or the
 /// server stops. The span of the call ends after the first report, because a span of many hours
-/// reaches a collector only at its end.
+/// reaches a collector only at its end. A report that breaks a rule of the schema ends the call,
+/// and the values of the reports before it stay.
 pub(crate) async fn report(
     api: &PortalApi,
     ctx: &RequestContext,
@@ -54,7 +57,8 @@ pub(crate) async fn report(
     .await?;
     if let Some(attached) = first.body {
         while let Some(report) = next(api, &mut requests).await? {
-            with_known(api, |known| attached.report(report_of(report), known));
+            let report = report_of(report, &listed_names(api.portal()));
+            with_known(api, |known| attached.report(report, known));
         }
     }
     Response::ok(proto::ReportPresenceResponse::default())
@@ -70,7 +74,8 @@ pub(crate) fn ends_at_stop(request: Request, stopping: watch::Receiver<bool>) ->
     request.map(|body| Body::from_stream(body.into_data_stream().take_until(stopped(stopping))))
 }
 
-/// The next report, or none after the end of the call.
+/// The next report, or none after the end of the call. A report that breaks a rule of the schema
+/// is an error, and the server takes no value of it.
 async fn next(
     api: &PortalApi,
     requests: &mut InboundStream<proto::ReportPresenceRequest>,
@@ -79,7 +84,11 @@ async fn next(
         biased;
         () = stopped(api.stopping()) => Ok(None),
         request = requests.next() => {
-            Ok(request.transpose()?.map(|request| request.to_owned_message()))
+            let Some(request) = request.transpose()? else {
+                return Ok(None);
+            };
+            checked(request.view())?;
+            Ok(Some(request.to_owned_message()))
         }
     }
 }
@@ -100,9 +109,9 @@ fn attach(
     // A revoke removes the device from the file first and its record later. So no report between
     // the two makes a record that stays.
     let is_allowed = || paired.is_none_or(|hash| api.devices().is_paired(&hash));
+    let first = report_of(first, &listed_names(api.portal()));
     with_known(api, |known| {
-        api.presence()
-            .attach(key, report_of(first), known, is_allowed)
+        api.presence().attach(key, first, known, is_allowed)
     })
     .ok_or_else(|| ConnectError::permission_denied("the device is not paired"))
 }
@@ -116,17 +125,26 @@ fn with_known<T>(api: &PortalApi, take: impl FnOnce(&Known<'_>) -> T) -> T {
     })
 }
 
-/// The report in `request`, without each value that has a bad form.
-fn report_of(request: proto::ReportPresenceRequest) -> Report {
+/// The report in `request`, without each value that has a bad form, and without each world
+/// whose id `names` does not hold. `names` holds the listed names by their id, from one read of
+/// the list for this report.
+pub(super) fn report_of(
+    request: proto::ReportPresenceRequest,
+    names: &HashMap<Ulid, WorldName>,
+) -> Report {
+    let world_of = |id: &str| names.get(&id.parse().ok()?).cloned();
     Report {
         journal: request.journal_id.parse().ok(),
         used_ago_ms: request.used_ago_ms,
-        current_world: request.current_world.and_then(|world| world.parse().ok()),
+        current_world: match request.current {
+            Some(Current::CurrentWorldId(id)) => world_of(&id),
+            Some(Current::NoCurrentWorld(_)) | None => None,
+        },
         positions: request
             .positions
             .into_iter()
             .filter_map(|position| {
-                let world: WorldName = position.world.parse().ok()?;
+                let world = world_of(&position.world_id)?;
                 let stream = StreamName::new(&position.stream).ok()?;
                 Some((world, stream, position.seq))
             })

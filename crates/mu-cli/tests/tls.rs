@@ -14,7 +14,7 @@ use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 use tokio::net::TcpListener;
 
 use support::ConfigDir;
-use support::process::{ServerBuilder, Session};
+use support::process::{ServerBuilder, Session, named};
 
 mod support;
 
@@ -56,7 +56,11 @@ fn server(conf: &ConfigDir) -> ServerBuilder {
 
 /// Connects `world` and reads to its connect event.
 async fn connected(session: &mut Session, world: &str) -> mu_proto::Event {
-    session.client.connect(world).await.unwrap();
+    session
+        .client
+        .connect(&named(&session.client, world).await)
+        .await
+        .unwrap();
     session
         .kind(world, EventKind::EVENT_KIND_CONNECTED, 0)
         .await
@@ -64,7 +68,11 @@ async fn connected(session: &mut Session, world: &str) -> mu_proto::Event {
 
 /// Connects `alpha/aria` and reads to its disconnect event.
 async fn refused(session: &mut Session) -> String {
-    session.client.connect("alpha/aria").await.unwrap();
+    session
+        .client
+        .connect(&named(&session.client, "alpha/aria").await)
+        .await
+        .unwrap();
     session
         .kind("alpha/aria", EventKind::EVENT_KIND_DISCONNECTED, 0)
         .await
@@ -462,7 +470,11 @@ async fn bad_host_does_not_reconnect() {
         "[reconnect]\nmode = \"backoff\"\ninitial = 1\n",
     );
     let mut session = Session::start(server(&conf)).await;
-    session.client.connect("alpha/aria").await.unwrap();
+    session
+        .client
+        .connect(&named(&session.client, "alpha/aria").await)
+        .await
+        .unwrap();
     let first = session
         .kind("alpha/aria", EventKind::EVENT_KIND_DISCONNECTED, 0)
         .await;

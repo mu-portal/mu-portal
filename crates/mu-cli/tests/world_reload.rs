@@ -4,7 +4,9 @@ use std::fs;
 
 use mu_fake_server::{Listening, Script, ScriptedGame};
 use mu_proto::{EventKind, WorldState};
-use support::process::{BOUND, PW, ServerBuilder, ServerProcess, Session, server_url, wait_until};
+use support::process::{
+    BOUND, PW, ServerBuilder, ServerProcess, Session, named, server_url, wait_until,
+};
 use support::{
     ConfigDir, connected, game, game_file, game_gets, mu_async, reload, reload_lines, stderr,
     stdout,
@@ -107,7 +109,11 @@ async fn a_hand_disconnect_stays_down() {
     let dir = ConfigDir::tcp_world(listening.addr().port(), "autoconnect = true\n");
     let server = serving(&dir).start().await;
     connected(&game, 1).await;
-    server.client().disconnect("alpha/aria").await.unwrap();
+    server
+        .client()
+        .disconnect(&named(&server.client(), "alpha/aria").await)
+        .await
+        .unwrap();
     let dir = dir.file(
         "characters/alpha/aria.toml",
         "autoconnect = true\ncolumns = 72\n",
@@ -195,7 +201,11 @@ async fn a_bad_character_file_keeps_its_connection() {
     let dir = dir.file("characters/alpha/aria.toml", "port = 0\n");
     let reloaded = reload(server.socket()).await;
     assert_eq!(reloaded.status.code(), Some(1), "{}", stderr(&reloaded));
-    server.client().connect("alpha/aria").await.unwrap();
+    server
+        .client()
+        .connect(&named(&server.client(), "alpha/aria").await)
+        .await
+        .unwrap();
     connected(&game, 1).await;
     drop(dir);
 }
@@ -229,7 +239,11 @@ async fn the_watch_tells_each_change_of_the_list() {
     // A connected world leaves only when it disconnects.
     remove(&dir, "characters/alpha/aria.toml");
     reload(&socket).await;
-    session.client.disconnect("alpha/aria").await.unwrap();
+    session
+        .client
+        .disconnect(&named(&session.client, "alpha/aria").await)
+        .await
+        .unwrap();
     let left = changes().await;
 
     let dir = dir.file("characters/beta/bryn.toml", "line_break = \"%n\"\n");
@@ -677,8 +691,16 @@ async fn connected_with(script: &str) -> (ScriptedGame, Listening, ConfigDir, Se
 
 /// Disconnects `alpha/aria` and connects it again, to the connection `count` of `game`.
 async fn reconnect(server: &ServerProcess, game: &ScriptedGame, count: usize) {
-    server.client().disconnect(WORLD).await.unwrap();
-    server.client().connect(WORLD).await.unwrap();
+    server
+        .client()
+        .disconnect(&named(&server.client(), WORLD).await)
+        .await
+        .unwrap();
+    server
+        .client()
+        .connect(&named(&server.client(), WORLD).await)
+        .await
+        .unwrap();
     connected(game, count).await;
     server.up(WORLD).await;
 }
@@ -749,7 +771,11 @@ async fn a_world_that_is_not_connected() {
     let server = serving(&dir).start().await;
     let dir = dir.file(A, &adds("?"));
     reload(server.socket()).await;
-    server.client().connect(WORLD).await.unwrap();
+    server
+        .client()
+        .connect(&named(&server.client(), WORLD).await)
+        .await
+        .unwrap();
     server.up(WORLD).await;
     assert_eq!(game_gets(&server.client(), &game, WORLD, "hi").await, "hi?");
     drop(dir);
@@ -909,7 +935,11 @@ async fn a_world_back_with_a_changed_script_after_a_remove() {
     let dir = ConfigDir::base().file(script, &adds("!"));
     let server = serving(&dir).start().await;
     let character = fs::read_to_string(dir.path().join("characters/alpha/aria.toml")).unwrap();
-    server.client().remove_world(WORLD).await.unwrap();
+    server
+        .client()
+        .remove_world(&named(&server.client(), WORLD).await)
+        .await
+        .unwrap();
     let dir = dir
         .file("characters/alpha/aria.toml", &character)
         .file(script, BAD);

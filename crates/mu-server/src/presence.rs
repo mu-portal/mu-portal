@@ -1,7 +1,8 @@
 //! What the server knows about the use of each device: whether it is attached, when a person used
 //! it last, its current world, and what the person saw. The memory is the truth while the server
-//! runs, and [`store`] keeps a copy for the next start. Both keep a world by its id. A report names
-//! a world by its name, and an answer gives the name that the journal holds for the id.
+//! runs, and [`store`] keeps a copy for the next start. Both keep a world by its id. A report of
+//! a client names a world by its id, and [`api`] gives each world of a [`Report`] the name that the
+//! list has for that id. An answer gives the name that the journal holds for the id.
 
 pub(crate) mod api;
 mod store;

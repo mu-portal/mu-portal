@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 use std::sync::Arc;
 
-use mu_client::{ClientError, PortalClient, SendAnswer, Sends};
+use mu_client::{ClientError, NamedWorld, PortalClient, SendAnswer, Sends};
 use mu_config::Kind;
 use mu_fake_server::{Listening, Script, ScriptedGame};
 use mu_model::{Change, Core, Listener, Setup};
@@ -23,7 +23,8 @@ pub mod process;
 
 /// A send of one text, with a queue of its own, for a test that needs no order of the sends.
 pub trait SendText {
-    /// Sends `text` to `world`. Gives the number of its event, or none if a hook gagged it.
+    /// Sends `text` to `world`, which the server lists. Gives the number of its event, or none
+    /// if a hook gagged it.
     fn send_text(
         &self,
         world: &str,
@@ -33,13 +34,23 @@ pub trait SendText {
 
 impl SendText for PortalClient {
     async fn send_text(&self, world: &str, text: &str) -> Result<Option<u64>, ClientError> {
-        let send = Sends::new()
-            .add(&process::named(world), [text.to_owned()])
-            .expect("a new queue releases its first send");
-        match self.send(&send).await {
-            SendAnswer::Taken(seq) => Ok(seq),
-            SendAnswer::Refused(error) => Err(error),
-        }
+        send_to(self, &process::named(self, world).await, text).await
+    }
+}
+
+/// Sends `text` to `world` with a queue of its own, also for a world that the server does not
+/// list. Gives the number of its event, or none if a hook gagged it.
+pub async fn send_to(
+    client: &PortalClient,
+    world: &NamedWorld,
+    text: &str,
+) -> Result<Option<u64>, ClientError> {
+    let send = Sends::new()
+        .add(world, [text.to_owned()])
+        .expect("a new queue releases its first send");
+    match client.send(&send).await {
+        SendAnswer::Taken(seq) => Ok(seq),
+        SendAnswer::Refused(error) => Err(error),
     }
 }
 
@@ -53,11 +64,11 @@ impl Listener for Heard {
 }
 
 /// A core with the world `alpha/aria` whose driver uses `client`, and the changes that its
-/// listener gets. The world starts with the id of [`process::named`], until the server gives its
-/// id.
+/// listener gets. The world starts with the id of [`process::unlisted`], until the server gives
+/// its id.
 pub fn driven(client: PortalClient) -> (Core, mpsc::UnboundedReceiver<Change>) {
     let (core, port) = mu_model::core(Setup {
-        worlds: Some(vec![process::named("alpha/aria")]),
+        worlds: Some(vec![process::unlisted("alpha/aria")]),
         ..Setup::new(Kind::Tui, "laptop".to_owned())
     });
     let (sender, receiver) = mpsc::unbounded_channel();

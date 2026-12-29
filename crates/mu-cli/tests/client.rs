@@ -12,7 +12,8 @@ use mu_fake_server::{Listening, Script, ScriptedGame};
 use support::old_journal::write_old_lines;
 use support::process::{
     Answers, BOUND, Look, PtyClient, PtyOn, Reaper, Relay, SERVING, ServerBuilder, ServerProcess,
-    Session, TWO_WORLDS, greeting, mu_on_pty, private_tempdir, screen_after_reads, server_url,
+    Session, TWO_WORLDS, greeting, mu_on_pty, named, private_tempdir, screen_after_reads,
+    server_url,
 };
 use support::{
     BARE, BASE_GAME, ConfigDir, game_file, layout_file, mode, mu_async, place_of, reload, rule,
@@ -1049,7 +1050,11 @@ async fn connected(session: &Session, world: &str) -> bool {
 /// The client of [`attached`] after a test disconnected `alpha/aria` through the API.
 async fn alpha_disconnected() -> (Session, PtyClient) {
     let (mut session, client) = attached().await;
-    session.client.disconnect("alpha/aria").await.unwrap();
+    session
+        .client
+        .disconnect(&named(&session.client, "alpha/aria").await)
+        .await
+        .unwrap();
     session
         .kind("alpha/aria", EventKind::EVENT_KIND_DISCONNECTED, 0)
         .await;
@@ -1155,10 +1160,18 @@ async fn a_rename_by_a_verb_while_a_client_is_attached() {
         .file("characters/beta/bryn.toml", "autoconnect = false\n");
     let session = Session::start(ServerBuilder::new().arg("--config").arg(conf.path())).await;
     let mut client = PtyClient::start(session.server.socket(), session.server.dir().path());
-    session.client.connect("alpha/aria").await.unwrap();
+    session
+        .client
+        .connect(&named(&session.client, "alpha/aria").await)
+        .await
+        .unwrap();
     wait_text(&client, "hello").await;
     // The server renames only a disconnected world.
-    session.client.disconnect("alpha/aria").await.unwrap();
+    session
+        .client
+        .disconnect(&named(&session.client, "alpha/aria").await)
+        .await
+        .unwrap();
     down(&session.server, "alpha/aria").await;
     let holds_the_line = |rows: &[String]| rows.iter().any(|row| row.contains("hello"));
     client.send(ALT_RIGHT);
@@ -3428,7 +3441,11 @@ const NOT_CONNECTED: &str = "alpha/ariaisnotconnected";
 #[tokio::test]
 async fn a_refused_line_goes_to_the_notices() {
     let (mut session, mut client, _config) = with_layout(&["alpha/aria"], sidebar_lines()).await;
-    session.client.disconnect("alpha/aria").await.unwrap();
+    session
+        .client
+        .disconnect(&named(&session.client, "alpha/aria").await)
+        .await
+        .unwrap();
     session
         .kind("alpha/aria", EventKind::EVENT_KIND_DISCONNECTED, 0)
         .await;
@@ -3449,7 +3466,11 @@ async fn a_refused_line_goes_to_the_notices() {
 #[tokio::test]
 async fn a_refused_line_of_a_world_that_lost_the_focus() {
     let (mut session, mut client, _config) = with_layout(TWO_WORLDS, sidebar_lines()).await;
-    session.client.disconnect("alpha/aria").await.unwrap();
+    session
+        .client
+        .disconnect(&named(&session.client, "alpha/aria").await)
+        .await
+        .unwrap();
     session
         .kind("alpha/aria", EventKind::EVENT_KIND_DISCONNECTED, 0)
         .await;
@@ -5658,7 +5679,11 @@ async fn the_search_view_finds_a_line_of_an_earlier_run() {
         builder.in_dir(&dir).journal_in(dir.path())
     };
     let mut session = Session::start(server()).await;
-    session.client.connect("alpha/aria").await.unwrap();
+    session
+        .client
+        .connect(&named(&session.client, "alpha/aria").await)
+        .await
+        .unwrap();
     session.line("alpha/aria", DRAGON).await;
     session.server.signal(rustix::process::Signal::TERM);
     session.server.wait_exit().await;
@@ -5687,13 +5712,14 @@ async fn the_search_view_finds_a_line_of_an_earlier_run() {
 /// once the journal holds `count` of them.
 async fn typed_texts(session: &Session, count: usize) -> Vec<String> {
     let request = mu_proto::SearchLinesRequest {
-        world: "alpha/aria".to_owned(),
         kinds: vec![mu_proto::LineKind::LINE_KIND_TYPED.into()],
         ..Default::default()
     };
+    let aria = session.named("alpha/aria").await;
     support::process::wait_until(BOUND, format_args!("{count} typed texts"), async {
         loop {
-            let reply = session.client.search_lines(request.clone()).await.unwrap();
+            let search = session.client.search_lines(Some(&aria), request.clone());
+            let reply = search.await.unwrap();
             if reply.events.len() >= count {
                 break reply.events.into_iter().map(|event| event.text).collect();
             }
@@ -5766,7 +5792,7 @@ async fn a_text_of_another_client_reaches_the_history() {
         .await;
     session
         .client
-        .record_typed("alpha/aria", "+who")
+        .record_typed(&named(&session.client, "alpha/aria").await, "+who")
         .await
         .unwrap();
     client

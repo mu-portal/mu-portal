@@ -25,7 +25,7 @@ use crate::bootstrap::BootstrapArgs;
 use crate::config::ConfigArgs;
 use crate::config_verb::world_lines;
 use crate::password::{self, PromptError};
-use crate::reached::{Reached, reached, store_reached};
+use crate::reached::{Reached, reached};
 use crate::world_import::{self, ImportArgs};
 
 /// Arguments of `mu world`.
@@ -358,26 +358,25 @@ fn new_login(name: String, password: LoginPassword) -> proto::NewLogin {
 }
 
 fn password(name: &WorldName, bootstrap: &BootstrapArgs) -> ExitCode {
-    let world = name.to_string();
-    // The server reads the item of the world to answer, so the answer waits as a store call.
-    let (server, ()) = match Reached::first(bootstrap, async |_| Ok(())) {
+    let (server, world) = match Reached::world(bootstrap, name) {
         Ok(reached) => reached,
         Err(error) => return fail(&error),
     };
+    // The server reads the item of the world to answer, so the answer waits as a store call.
     let store = match server.store_call(async |client| client.get_secret_store(Some(&world)).await)
     {
         Ok(store) => store,
         Err(error) => return fail(&error),
     };
     if store.store.is_none() {
-        return fail(&format!("{world}: {}", store.reason.unwrap_or_default()));
+        return fail(&format!("{name}: {}", store.reason.unwrap_or_default()));
     }
-    let password = match password::ask("password", &world) {
+    let password = match password::ask("password", name.as_str()) {
         Ok(password) => password,
         Err(error) => return fail(&error),
     };
     match server.store_call(async |client| client.set_world_password(&world, password).await) {
-        Ok(_) => crate::print("world", &format!("{world}: password changed\n")),
+        Ok(_) => crate::print("world", &format!("{name}: password changed\n")),
         Err(error) => fail(&error),
     }
 }
@@ -418,8 +417,11 @@ fn added(reply: Result<proto::AddWorldResponse, String>) -> ExitCode {
 }
 
 fn remove(name: &WorldName, bootstrap: &BootstrapArgs) -> ExitCode {
-    let world = name.to_string();
-    match store_reached(bootstrap, async |client| client.remove_world(&world).await) {
+    let (server, world) = match Reached::world(bootstrap, name) {
+        Ok(reached) => reached,
+        Err(error) => return fail(&error),
+    };
+    match server.store_call(async |client| client.remove_world(&world).await) {
         Ok(reply) => {
             warn_failures(&reply.failures);
             finished(
@@ -435,10 +437,11 @@ fn remove(name: &WorldName, bootstrap: &BootstrapArgs) -> ExitCode {
 }
 
 fn rename(old: &WorldName, new: &WorldName, bootstrap: &BootstrapArgs) -> ExitCode {
-    let (world, new_world) = (old.to_string(), new.to_string());
-    let reply = store_reached(bootstrap, async |client| {
-        client.rename_world(&world, &new_world).await
-    });
+    let (server, world) = match Reached::world(bootstrap, old) {
+        Ok(reached) => reached,
+        Err(error) => return fail(&error),
+    };
+    let reply = server.store_call(async |client| client.rename_world(&world, new.as_str()).await);
     match reply {
         Ok(reply) => {
             warn_failures(&reply.failures);

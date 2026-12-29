@@ -17,7 +17,7 @@ use sha3::{Digest as _, Sha3_512};
 use tempfile::TempDir;
 
 use support::process::{
-    BOUND, PtyVerb, ServerBuilder, ServerProcess, private_tempdir, server_url, wait_until,
+    BOUND, PtyVerb, ServerBuilder, ServerProcess, named, private_tempdir, server_url, wait_until,
 };
 use support::{ConfigDir, game, mode, mu_async, mu_stdin, stderr, stdout};
 
@@ -192,7 +192,11 @@ fn fails_with(output: &Output, text: &str) {
 /// answers the connect only after it handled the notes of its start, so the count of the
 /// events comes after them.
 async fn still_waits(server: &ServerProcess) {
-    let refused = server.client().connect(WORLD).await.unwrap_err();
+    let refused = server
+        .client()
+        .connect(&named(&server.client(), WORLD).await)
+        .await
+        .unwrap_err();
     assert_eq!(refused.code_name(), "failed_precondition");
     assert_eq!(hello(server).await.last_seq, 0);
 }
@@ -930,7 +934,11 @@ async fn an_autoconnect_world_waits() {
             WorldState::WORLD_STATE_DISCONNECTED.into()
         )]
     );
-    let refused = server.client().connect(WORLD).await.unwrap_err();
+    let refused = server
+        .client()
+        .connect(&named(&server.client(), WORLD).await)
+        .await
+        .unwrap_err();
     assert_eq!(refused.code_name(), "failed_precondition");
     assert!(
         refused.message().contains("waits for a restore"),
@@ -1053,10 +1061,13 @@ async fn the_world_of_an_event_after_a_rename() {
         .start()
         .await;
     let client = server.client();
-    client.connect(WORLD).await.unwrap();
+    client.connect(&named(&client, WORLD).await).await.unwrap();
     server.up(WORLD).await;
     client.send_text(WORLD, "one").await.unwrap();
-    client.disconnect(WORLD).await.unwrap();
+    client
+        .disconnect(&named(&client, WORLD).await)
+        .await
+        .unwrap();
     wait_until(BOUND, "the disconnect", async {
         while client.list_worlds().await.unwrap()[0].state != WorldState::WORLD_STATE_DISCONNECTED {
             tokio::task::yield_now().await;

@@ -9,6 +9,7 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::UNIX_EPOCH;
 
+use connectrpc::ErrorCode;
 use mu_client::{ClientError, Refusal};
 use mu_config::stream::Streams;
 use mu_core::{
@@ -19,7 +20,10 @@ use mu_proto::__buffa::oneof::search_lines_request::Start;
 use mu_proto::__buffa::oneof::subscribe_response::Message;
 use mu_proto::{Event, EventKind, LineKind, SearchLinesRequest, SearchLinesResponse, Source};
 use rustix::process::Signal;
-use support::process::{PW, ServerBuilder, ServerProcess, Session, private_tempdir, server_url};
+use support::process::{
+    PW, Raw, ServerBuilder, ServerProcess, Session, named, private_tempdir, refusal, server_url,
+    unlisted,
+};
 use support::{ConfigDir, game_file, mu_async, reload, stderr, write_journal_fixture};
 use tempfile::TempDir;
 
@@ -105,13 +109,21 @@ fn numbered(word: &str, count: usize) -> Vec<String> {
 
 /// Connects `world`, and waits until the journal holds the line `last` of its game.
 async fn connect(session: &mut Session, world: &str, last: &str) -> Event {
-    session.client.connect(world).await.unwrap();
+    session
+        .client
+        .connect(&named(&session.client, world).await)
+        .await
+        .unwrap();
     session.line(world, last).await
 }
 
 /// Connects `world`, whose game sends no line.
 async fn connect_silent(session: &mut Session, world: &str) {
-    session.client.connect(world).await.unwrap();
+    session
+        .client
+        .connect(&named(&session.client, world).await)
+        .await
+        .unwrap();
     session
         .kind(world, EventKind::EVENT_KIND_CONNECTED, 0)
         .await;
@@ -123,22 +135,43 @@ async fn stop(mut server: ServerProcess) {
     server.wait_exit().await;
 }
 
-/// A request for the lines of `world` that match `query`, of both kinds, from the newest one.
-fn lines_of(world: &str, query: &str) -> SearchLinesRequest {
+/// A request for the lines that match `query`, of both kinds, from the newest one. The search
+/// names its scope.
+fn lines_of(query: &str) -> SearchLinesRequest {
     SearchLinesRequest {
-        world: world.to_owned(),
         query: query.to_owned(),
         ..Default::default()
     }
 }
 
-async fn search(server: &ServerProcess, request: SearchLinesRequest) -> SearchLinesResponse {
-    server.client().search_lines(request).await.unwrap()
+/// The answer of a search of the listed world `world`, or of each world with no name.
+async fn search(
+    server: &ServerProcess,
+    world: Option<&str>,
+    request: SearchLinesRequest,
+) -> SearchLinesResponse {
+    let client = server.client();
+    let world = match world {
+        Some(name) => Some(named(&client, name).await),
+        None => None,
+    };
+    let reply = client.search_lines(world.as_ref(), request);
+    reply.await.unwrap()
 }
 
-/// The code and the message of a refused search.
-async fn refused(server: &ServerProcess, request: SearchLinesRequest) -> (Refusal, String) {
-    match server.client().search_lines(request).await {
+/// The code and the message of a refused search of the listed world `world`, or of each world
+/// with no name.
+async fn refused(
+    server: &ServerProcess,
+    world: Option<&str>,
+    request: SearchLinesRequest,
+) -> (Refusal, String) {
+    let client = server.client();
+    let world = match world {
+        Some(name) => Some(named(&client, name).await),
+        None => None,
+    };
+    match client.search_lines(world.as_ref(), request).await {
         Err(ClientError::Refused { refusal, message }) => (refusal, message),
         other => panic!("not a refusal: {other:?}"),
     }
@@ -200,7 +233,7 @@ async fn a_line_of_an_earlier_run_of_the_server() {
     stop(session.server).await;
     let mut session = Session::start(games.server_on(&dir)).await;
     let streamed = session.line(ARIA, DRAGON).await;
-    let reply = search(&session.server, lines_of(ARIA, "drag cav")).await;
+    let reply = search(&session.server, Some(ARIA), lines_of("drag cav")).await;
     assert_eq!(
         (streamed.kind, streamed.source),
         (
@@ -215,20 +248,24 @@ async fn a_line_of_an_earlier_run_of_the_server() {
 async fn the_line_keeps_its_colors() {
     let games = Games::of_aria(&["a \x1b[31mred\x1b[0m dragon"]).await;
     let mut session = Session::start(games.server()).await;
-    session.client.connect(ARIA).await.unwrap();
+    session
+        .client
+        .connect(&named(&session.client, ARIA).await)
+        .await
+        .unwrap();
     session
         .until("the line with the colors", |event| {
             event.text.ends_with("dragon")
         })
         .await;
-    let reply = search(&session.server, lines_of(ARIA, "dragon")).await;
+    let reply = search(&session.server, Some(ARIA), lines_of("dragon")).await;
     assert_eq!(texts(&reply), ["a \x1b[31mred\x1b[0m dragon"]);
 }
 
 #[tokio::test]
 async fn the_reply_names_the_journal() {
     let session = Session::with_worlds(&[ARIA]).await;
-    let reply = search(&session.server, lines_of(ARIA, "")).await;
+    let reply = search(&session.server, Some(ARIA), lines_of("")).await;
     assert_eq!(reply.journal_id, journal_id(&session.server).await);
 }
 
@@ -238,13 +275,17 @@ async fn the_reply_names_the_journal() {
 async fn a_color_in_the_middle_of_a_word() {
     let games = Games::of_aria(&["a dra\x1b[31mgon"]).await;
     let mut session = Session::start(games.server()).await;
-    session.client.connect(ARIA).await.unwrap();
+    session
+        .client
+        .connect(&named(&session.client, ARIA).await)
+        .await
+        .unwrap();
     session
         .until("the line with the color", |event| {
             event.text.ends_with("gon")
         })
         .await;
-    let reply = search(&session.server, lines_of(ARIA, "dragon")).await;
+    let reply = search(&session.server, Some(ARIA), lines_of("dragon")).await;
     assert_eq!(texts(&reply), ["a dra\x1b[31mgon"]);
 }
 
@@ -252,13 +293,17 @@ async fn a_color_in_the_middle_of_a_word() {
 async fn the_digits_of_a_color_code() {
     let games = Games::of_aria(&["\x1b[31ma dragon"]).await;
     let mut session = Session::start(games.server()).await;
-    session.client.connect(ARIA).await.unwrap();
+    session
+        .client
+        .connect(&named(&session.client, ARIA).await)
+        .await
+        .unwrap();
     session
         .until("the line with the color", |event| {
             event.text.ends_with("a dragon")
         })
         .await;
-    let reply = search(&session.server, lines_of(ARIA, "31m")).await;
+    let reply = search(&session.server, Some(ARIA), lines_of("31m")).await;
     assert_eq!(texts(&reply), [""; 0]);
 }
 
@@ -283,9 +328,9 @@ async fn two_kinds_named() {
             LineKind::LINE_KIND_GAME.into(),
             LineKind::LINE_KIND_SENT.into(),
         ],
-        ..lines_of(ARIA, "bob")
+        ..lines_of("bob")
     };
-    let reply = search(&session.server, request).await;
+    let reply = search(&session.server, Some(ARIA), request).await;
     assert_eq!(texts(&reply), ["wave bob", "Bob waves."]);
 }
 
@@ -294,9 +339,9 @@ async fn an_unspecified_kind() {
     let session = Session::with_worlds(&[ARIA]).await;
     let request = SearchLinesRequest {
         kinds: vec![LineKind::LINE_KIND_UNSPECIFIED.into()],
-        ..lines_of(ARIA, "")
+        ..lines_of("")
     };
-    let (refusal, _) = refused(&session.server, request).await;
+    let (refusal, _) = refused(&session.server, Some(ARIA), request).await;
     assert_eq!(refusal, Refusal::InvalidArgument);
 }
 
@@ -305,9 +350,9 @@ async fn an_unknown_kind() {
     let session = Session::with_worlds(&[ARIA]).await;
     let request = SearchLinesRequest {
         kinds: vec![7.into()],
-        ..lines_of(ARIA, "")
+        ..lines_of("")
     };
-    let (refusal, _) = refused(&session.server, request).await;
+    let (refusal, _) = refused(&session.server, Some(ARIA), request).await;
     assert_eq!(refusal, Refusal::InvalidArgument);
 }
 
@@ -321,7 +366,7 @@ async fn a_sent_line() {
         .send_text(ARIA, "say marker-11")
         .await
         .unwrap();
-    let reply = search(&session.server, lines_of(ARIA, "marker-11")).await;
+    let reply = search(&session.server, Some(ARIA), lines_of("marker-11")).await;
     let lines: Vec<_> = reply
         .events
         .iter()
@@ -344,7 +389,7 @@ async fn sent_and_typed() -> Session {
     session.client.send_text(ARIA, "/me waves").await.unwrap();
     session
         .client
-        .record_typed(ARIA, "//me waves")
+        .record_typed(&named(&session.client, ARIA).await, "//me waves")
         .await
         .unwrap();
     session
@@ -355,9 +400,9 @@ async fn only_the_typed_texts() {
     let session = sent_and_typed().await;
     let request = SearchLinesRequest {
         kinds: vec![LineKind::LINE_KIND_TYPED.into()],
-        ..lines_of(ARIA, "")
+        ..lines_of("")
     };
-    let reply = search(&session.server, request).await;
+    let reply = search(&session.server, Some(ARIA), request).await;
     let lines: Vec<_> = reply
         .events
         .iter()
@@ -378,9 +423,9 @@ async fn a_query_finds_a_typed_text() {
     let session = sent_and_typed().await;
     let request = SearchLinesRequest {
         kinds: vec![LineKind::LINE_KIND_TYPED.into()],
-        ..lines_of(ARIA, "waves")
+        ..lines_of("waves")
     };
-    let reply = search(&session.server, request).await;
+    let reply = search(&session.server, Some(ARIA), request).await;
     assert_eq!(texts(&reply), ["//me waves"]);
 }
 
@@ -389,17 +434,21 @@ async fn ic_lines_with_the_typed_kind() {
     let session = Session::with_worlds(&[ARIA]).await;
     let request = SearchLinesRequest {
         kinds: vec![LineKind::LINE_KIND_TYPED.into()],
-        ..ic_lines_of(ARIA, "")
+        ..ic_lines_of("")
     };
-    let (refusal, _) = refused(&session.server, request).await;
+    let (refusal, _) = refused(&session.server, Some(ARIA), request).await;
     assert_eq!(refusal, Refusal::InvalidArgument);
 }
 
 #[tokio::test]
 async fn no_kind_gives_no_typed_text() {
     let session = Session::with_worlds(&[ARIA]).await;
-    session.client.record_typed(ARIA, "look").await.unwrap();
-    let reply = search(&session.server, lines_of(ARIA, "look")).await;
+    session
+        .client
+        .record_typed(&named(&session.client, ARIA).await, "look")
+        .await
+        .unwrap();
+    let reply = search(&session.server, Some(ARIA), lines_of("look")).await;
     assert_eq!(texts(&reply), [""; 0]);
 }
 
@@ -408,9 +457,9 @@ async fn only_the_lines_of_the_game() {
     let (_games, session) = bob_waves(&["wave bob"]).await;
     let request = SearchLinesRequest {
         kinds: vec![LineKind::LINE_KIND_GAME.into()],
-        ..lines_of(ARIA, "bob")
+        ..lines_of("bob")
     };
-    let reply = search(&session.server, request).await;
+    let reply = search(&session.server, Some(ARIA), request).await;
     assert_eq!(texts(&reply), ["Bob waves."]);
 }
 
@@ -419,9 +468,9 @@ async fn only_the_sent_lines_from_the_newest_one() {
     let (_games, session) = bob_waves(&["one", "two"]).await;
     let request = SearchLinesRequest {
         kinds: vec![LineKind::LINE_KIND_SENT.into()],
-        ..lines_of(ARIA, "")
+        ..lines_of("")
     };
-    let reply = search(&session.server, request).await;
+    let reply = search(&session.server, Some(ARIA), request).await;
     assert_eq!(texts(&reply), ["two", "one"]);
 }
 
@@ -429,10 +478,14 @@ async fn only_the_sent_lines_from_the_newest_one() {
 async fn a_prompt_is_no_line() {
     let games = Games::new(Script::new().send("HP 20>"), Script::new()).await;
     let mut session = Session::start(games.server()).await;
-    session.client.connect(ARIA).await.unwrap();
+    session
+        .client
+        .connect(&named(&session.client, ARIA).await)
+        .await
+        .unwrap();
     let prompt = session.kind(ARIA, EventKind::EVENT_KIND_PROMPT, 0).await;
     assert_eq!(prompt.text, "HP 20>");
-    let reply = search(&session.server, lines_of(ARIA, "HP 20")).await;
+    let reply = search(&session.server, Some(ARIA), lines_of("HP 20")).await;
     assert_eq!(texts(&reply), [""; 0]);
 }
 
@@ -442,7 +495,7 @@ async fn the_login_line_is_no_line() {
     let mut session = Session::start(builder).await;
     session.welcome(ARIA).await;
     session.kind(ARIA, EventKind::EVENT_KIND_LOGIN, 0).await;
-    let reply = search(&session.server, lines_of(ARIA, "")).await;
+    let reply = search(&session.server, Some(ARIA), lines_of("")).await;
     assert_eq!(
         kinds_and_texts(&reply),
         [(EventKind::EVENT_KIND_LINE, "Welcome, aria.")]
@@ -462,14 +515,14 @@ async fn two_worlds() -> (Games, Session) {
 #[tokio::test]
 async fn one_world() {
     let (_games, session) = two_worlds().await;
-    let reply = search(&session.server, lines_of(ARIA, "dragon")).await;
+    let reply = search(&session.server, Some(ARIA), lines_of("dragon")).await;
     assert_eq!(texts(&reply), ["a dragon"]);
 }
 
 #[tokio::test]
 async fn each_world() {
     let (_games, session) = two_worlds().await;
-    let reply = search(&session.server, lines_of("", "dragon")).await;
+    let reply = search(&session.server, None, lines_of("dragon")).await;
     let lines: Vec<_> = reply
         .events
         .iter()
@@ -481,8 +534,21 @@ async fn each_world() {
 #[tokio::test]
 async fn an_unknown_world() {
     let session = Session::with_worlds(&[ARIA]).await;
-    let (refusal, _) = refused(&session.server, lines_of("zeta/zed", "")).await;
-    assert_eq!(refusal, Refusal::NotFound);
+    let zed = unlisted("zeta/zed");
+    match session.client.search_lines(Some(&zed), lines_of("")).await {
+        Err(ClientError::Refused { refusal, .. }) => assert_eq!(refusal, Refusal::NotFound),
+        other => panic!("not a refusal: {other:?}"),
+    }
+}
+
+#[tokio::test]
+async fn a_request_with_no_scope() {
+    let games = Games::of_aria(&["a dragon"]).await;
+    let session = games.with_aria("a dragon").await;
+    let raw = Raw::on(session.server.socket());
+    let (code, message) = refusal(raw.view.search_lines(lines_of("dragon")).await);
+    assert_eq!(code, ErrorCode::InvalidArgument);
+    assert!(message.contains("scope"), "{message}");
 }
 
 // A request names where the read starts
@@ -493,7 +559,7 @@ async fn the_newest_line_first() {
     let lines: Vec<&str> = lines.iter().map(String::as_str).collect();
     let games = Games::of_aria(&lines).await;
     let session = games.with_aria("dragon 3").await;
-    let reply = search(&session.server, lines_of(ARIA, "dragon")).await;
+    let reply = search(&session.server, Some(ARIA), lines_of("dragon")).await;
     assert_eq!(
         (texts(&reply), reply.next),
         (vec!["dragon 3", "dragon 2", "dragon 1"], 0)
@@ -507,9 +573,9 @@ async fn the_lines_after_a_line() {
     let two = session.line(ARIA, "two").await;
     let request = SearchLinesRequest {
         start: Some(Start::After(two.seq)),
-        ..lines_of(ARIA, "")
+        ..lines_of("")
     };
-    let reply = search(&session.server, request).await;
+    let reply = search(&session.server, Some(ARIA), request).await;
     assert_eq!(texts(&reply), ["three", "four"]);
 }
 
@@ -543,10 +609,11 @@ fn before(next: u64, request: SearchLinesRequest) -> SearchLinesRequest {
 #[tokio::test]
 async fn two_pages() {
     let (_games, session) = dragons(150).await;
-    let first = search(&session.server, lines_of(ARIA, "dragon")).await;
+    let first = search(&session.server, Some(ARIA), lines_of("dragon")).await;
     let second = search(
         &session.server,
-        before(first.next, lines_of(ARIA, "dragon")),
+        Some(ARIA),
+        before(first.next, lines_of("dragon")),
     )
     .await;
     assert_eq!(texts(&first), dragons_down(150, 51));
@@ -566,9 +633,9 @@ async fn a_limit_above_200() {
     let session = Session::with_worlds(&[ARIA]).await;
     let request = SearchLinesRequest {
         limit: 201,
-        ..lines_of(ARIA, "")
+        ..lines_of("")
     };
-    let (refusal, _) = refused(&session.server, request).await;
+    let (refusal, _) = refused(&session.server, Some(ARIA), request).await;
     assert_eq!(refusal, Refusal::InvalidArgument);
 }
 
@@ -577,9 +644,9 @@ async fn a_limit_of_200() {
     let (_games, session) = dragons(250).await;
     let request = SearchLinesRequest {
         limit: 200,
-        ..lines_of(ARIA, "dragon")
+        ..lines_of("dragon")
     };
-    let reply = search(&session.server, request).await;
+    let reply = search(&session.server, Some(ARIA), request).await;
     assert_eq!(texts(&reply), dragons_down(250, 51));
     assert_eq!(reply.next, reply.events.last().unwrap().seq);
 }
@@ -587,10 +654,11 @@ async fn a_limit_of_200() {
 #[tokio::test]
 async fn as_many_lines_as_the_limit() {
     let (_games, session) = dragons(100).await;
-    let first = search(&session.server, lines_of(ARIA, "dragon")).await;
+    let first = search(&session.server, Some(ARIA), lines_of("dragon")).await;
     let second = search(
         &session.server,
-        before(first.next, lines_of(ARIA, "dragon")),
+        Some(ARIA),
+        before(first.next, lines_of("dragon")),
     )
     .await;
     assert_eq!(texts(&first), dragons_down(100, 1));
@@ -608,8 +676,8 @@ async fn two_calls_on(count: usize) -> (SearchLinesResponse, SearchLinesResponse
     let dir = dir();
     let lines = file_of_lines(&dir.path().join("j.db"), count);
     let server = games.server_on(&dir).start().await;
-    let first = search(&server, lines_of(ARIA, "zz")).await;
-    let second = search(&server, before(first.next, lines_of(ARIA, "zz"))).await;
+    let first = search(&server, Some(ARIA), lines_of("zz")).await;
+    let second = search(&server, Some(ARIA), before(first.next, lines_of("zz"))).await;
     (first, second, lines)
 }
 
@@ -636,8 +704,8 @@ async fn a_journal_with_as_many_lines_as_the_count() {
 #[tokio::test]
 async fn a_query_of_1025_bytes() {
     let session = Session::with_worlds(&[ARIA]).await;
-    let request = lines_of(ARIA, &"a".repeat(1025));
-    let (refusal, message) = refused(&session.server, request).await;
+    let request = lines_of(&"a".repeat(1025));
+    let (refusal, message) = refused(&session.server, Some(ARIA), request).await;
     assert_eq!(refusal, Refusal::InvalidArgument);
     assert!(message.contains("1024"), "{message}");
 }
@@ -647,7 +715,7 @@ async fn a_query_of_1024_bytes() {
     let line = "a".repeat(1024);
     let games = Games::of_aria(&[&line]).await;
     let session = games.with_aria(&line).await;
-    let reply = search(&session.server, lines_of(ARIA, &line)).await;
+    let reply = search(&session.server, Some(ARIA), lines_of(&line)).await;
     assert_eq!(texts(&reply), [line]);
 }
 
@@ -657,7 +725,7 @@ async fn a_query_of_1024_bytes() {
 async fn a_journal_in_memory() {
     let games = Games::of_aria(&[DRAGON]).await;
     let session = games.with_aria(DRAGON).await;
-    let reply = search(&session.server, lines_of(ARIA, "drag cav")).await;
+    let reply = search(&session.server, Some(ARIA), lines_of("drag cav")).await;
     assert_eq!(texts(&reply), [DRAGON]);
 }
 
@@ -665,7 +733,7 @@ async fn a_journal_in_memory() {
 async fn a_short_word_in_a_journal_file() {
     let games = Games::of_aria(&["The ox sleeps.", "The cow sleeps."]).await;
     let session = games.with_aria_on_a_file("The cow sleeps.").await;
-    let reply = search(&session.server, lines_of(ARIA, "ox")).await;
+    let reply = search(&session.server, Some(ARIA), lines_of("ox")).await;
     assert_eq!(texts(&reply), ["The ox sleeps."]);
 }
 
@@ -676,8 +744,8 @@ async fn on_the_fixture(name: &str) -> (SearchLinesResponse, SearchLinesResponse
     let dir = dir();
     write_journal_fixture(name, &dir.path().join("j.db"));
     let server = games.server_on(&dir).start().await;
-    let welcome = search(&server, lines_of(ARIA, "welc ari")).await;
-    let look = search(&server, lines_of(ARIA, "look")).await;
+    let welcome = search(&server, Some(ARIA), lines_of("welc ari")).await;
+    let look = search(&server, Some(ARIA), lines_of("look")).await;
     (welcome, look)
 }
 
@@ -757,7 +825,7 @@ async fn a_line_of_a_restored_journal() {
     stop(waiting).await;
 
     let server = games.server_on(&dir).start().await;
-    let reply = search(&server, lines_of(ARIA, "drag cav")).await;
+    let reply = search(&server, Some(ARIA), lines_of("drag cav")).await;
     assert_eq!(texts(&reply), [DRAGON]);
 }
 
@@ -774,13 +842,17 @@ async fn a_line_after_a_restart() {
     stop(session.server).await;
 
     let mut session = Session::start(games.server_on(&dir)).await;
-    session.client.connect(ARIA).await.unwrap();
+    session
+        .client
+        .connect(&named(&session.client, ARIA).await)
+        .await
+        .unwrap();
     // The server takes a line only for a connected world.
     let connected = EventKind::EVENT_KIND_CONNECTED;
     session.kind(ARIA, connected, first.seq).await;
     session.client.send_text(ARIA, "more").await.unwrap();
     session.line(ARIA, "An oxcart passes.").await;
-    let reply = search(&session.server, lines_of(ARIA, "oxc")).await;
+    let reply = search(&session.server, Some(ARIA), lines_of("oxc")).await;
     assert_eq!(texts(&reply), ["An oxcart passes."]);
 }
 
@@ -794,7 +866,7 @@ async fn found(lines: &[&str], queries: &[&str]) -> Vec<Vec<String>> {
     let session = games.with_aria_on_a_file(lines.last().unwrap()).await;
     let mut replies = Vec::new();
     for query in queries {
-        let reply = search(&session.server, lines_of(ARIA, query)).await;
+        let reply = search(&session.server, Some(ARIA), lines_of(query)).await;
         replies.push(reply.events.into_iter().map(|event| event.text).collect());
     }
     replies
@@ -909,11 +981,11 @@ async fn quotes_a_star_and_an_exclamation_mark() {
 
 // A request can ask for only the IC lines
 
-/// A request for the IC lines of `world` that match `query`, from the newest one.
-fn ic_lines_of(world: &str, query: &str) -> SearchLinesRequest {
+/// A request for the IC lines that match `query`, from the newest one.
+fn ic_lines_of(query: &str) -> SearchLinesRequest {
     SearchLinesRequest {
         ic: true,
-        ..lines_of(world, query)
+        ..lines_of(query)
     }
 }
 
@@ -930,7 +1002,7 @@ async fn with_global(global: &str, lines: &[&str]) -> (Games, Session) {
 /// its `global.toml` whose game of `alpha/aria` sent each of `lines`.
 async fn ic_lines(global: &str, lines: &[&str]) -> Vec<String> {
     let (_games, session) = with_global(global, lines).await;
-    let reply = search(&session.server, ic_lines_of(ARIA, "")).await;
+    let reply = search(&session.server, Some(ARIA), ic_lines_of("")).await;
     texts(&reply).into_iter().map(str::to_owned).collect()
 }
 
@@ -955,7 +1027,7 @@ async fn a_page_and_a_pose() -> (Games, Session) {
 #[tokio::test]
 async fn a_line_with_another_stream() {
     let (_games, session) = a_page_and_a_pose().await;
-    let reply = search(&session.server, ic_lines_of(ARIA, "")).await;
+    let reply = search(&session.server, Some(ARIA), ic_lines_of("")).await;
     assert_eq!(texts(&reply), ["Bob waves."]);
 }
 
@@ -968,14 +1040,14 @@ async fn a_line_with_the_stream_main_and_another_stream() {
 #[tokio::test]
 async fn a_request_with_no_field() {
     let (_games, session) = a_page_and_a_pose().await;
-    let reply = search(&session.server, lines_of(ARIA, "")).await;
+    let reply = search(&session.server, Some(ARIA), lines_of("")).await;
     assert_eq!(texts(&reply), ["wave bob", "Bob waves.", "Bob pages: hi"]);
 }
 
 #[tokio::test]
 async fn the_query_still_applies() {
     let (_games, session) = with_global("", &["Bob waves.", "Cat sits."]).await;
-    let reply = search(&session.server, ic_lines_of(ARIA, "cat")).await;
+    let reply = search(&session.server, Some(ARIA), ic_lines_of("cat")).await;
     assert_eq!(texts(&reply), ["Cat sits."]);
 }
 
@@ -998,7 +1070,7 @@ async fn a_line_with_a_color() {
 async fn a_pattern_that_comes_after_the_line() {
     let games = Games::of_aria(&["<OOC> hi"]).await;
     let mut session = games.with_aria("<OOC> hi").await;
-    let before = search(&session.server, ic_lines_of(ARIA, "")).await;
+    let before = search(&session.server, Some(ARIA), ic_lines_of("")).await;
     let port = games.listening[0].addr().port();
     let game = game_file("127.0.0.1", port, &excluding("['^<OOC>']"));
     fs::write(games.config.path().join("games/alpha.toml"), game).unwrap();
@@ -1006,7 +1078,7 @@ async fn a_pattern_that_comes_after_the_line() {
     // The reload answers before the session of the world has the new patterns.
     let applied = |event: &Event| event.world == ARIA && event.text == SETTINGS_APPLIED;
     session.until("the new settings", applied).await;
-    let after = search(&session.server, ic_lines_of(ARIA, "")).await;
+    let after = search(&session.server, Some(ARIA), ic_lines_of("")).await;
     assert_eq!((texts(&before), texts(&after)), (vec!["<OOC> hi"], vec![]));
 }
 
@@ -1018,7 +1090,7 @@ async fn each_world_has_its_own_patterns() {
     fs::write(games.config.path().join("games/alpha.toml"), game).unwrap();
     let mut session = games.with_aria("<OOC> hi").await;
     connect(&mut session, BRYN, "<OOC> hi").await;
-    let reply = search(&session.server, ic_lines_of("", "")).await;
+    let reply = search(&session.server, None, ic_lines_of("")).await;
     let lines: Vec<_> = reply
         .events
         .iter()
@@ -1040,7 +1112,7 @@ async fn a_world_that_the_configuration_no_longer_has() {
     journal.append(&game_line("gamma/gil", "<OOC> hi")).unwrap();
     drop(journal);
     let server = games.server_on(&dir).start().await;
-    let reply = search(&server, ic_lines_of("", "")).await;
+    let reply = search(&server, None, ic_lines_of("")).await;
     assert_eq!(texts(&reply), ["<OOC> hi"]);
 }
 
@@ -1081,9 +1153,10 @@ async fn the_kinds_with_the_field() {
     ] {
         let request = SearchLinesRequest {
             kinds: kinds.into_iter().map(Into::into).collect(),
-            ..ic_lines_of(ARIA, "")
+            ..ic_lines_of("")
         };
-        let result = session.server.client().search_lines(request).await;
+        let aria = session.named(ARIA).await;
+        let result = session.client.search_lines(Some(&aria), request).await;
         results.push(match result {
             Ok(_) => None,
             Err(ClientError::Refused { refusal, .. }) => Some(refusal),
@@ -1108,8 +1181,8 @@ async fn a_search_through_dropped_lines() {
     }
     drop(journal);
     let server = games.server_on(&dir).start().await;
-    let first = search(&server, ic_lines_of(ARIA, "")).await;
-    let second = search(&server, before(first.next, ic_lines_of(ARIA, ""))).await;
+    let first = search(&server, Some(ARIA), ic_lines_of("")).await;
+    let second = search(&server, Some(ARIA), before(first.next, ic_lines_of(""))).await;
     assert_eq!(
         (texts(&first), first.next != 0, texts(&second)),
         (vec![], true, vec!["Bob waves."])

@@ -1,5 +1,7 @@
 //! The services of the schema over the `Portal` of the engine.
 
+use std::collections::HashMap;
+use std::fmt;
 use std::future::{Future, Ready, ready};
 use std::sync::Arc;
 
@@ -57,7 +59,9 @@ use mu_core::{
 use proto::__buffa::oneof::edit_layout_request::Change as EditChange;
 use proto::__buffa::oneof::get_image_response::Result as GetImageResult;
 use proto::__buffa::oneof::new_login::Password as LoginPassword;
+use proto::__buffa::oneof::search_lines_request::Scope as SearchScope;
 use proto::__buffa::oneof::search_lines_request::Start as SearchFrom;
+use proto::__buffa::view::oneof::get_secret_store_request::Scope as StoreScope;
 
 /// The API of one server instance.
 pub struct PortalApi {
@@ -172,11 +176,17 @@ impl PortalApi {
         }
     }
 
-    /// The world of a request, recorded in the current span.
-    fn named_world(&self, text: &str) -> Result<WorldName, ConnectError> {
-        let world = world(text)?;
-        record_world(self.portal.ids(), &world);
-        Ok(world)
+    /// The world that a call of the password names by the id `text`, and its login. The span
+    /// gets the id after the read of the store and the compare of [`PortalApi::login_of`], for a
+    /// world that they gave and for one that they refused. A caller that goes away during the
+    /// wait for the store ends the read, and the span gets the id then.
+    async fn password_world(&self, text: &str) -> Result<(ResolvedWorld, Login), ConnectError> {
+        let (id, name) = asked_world(&self.portal, text)?;
+        let _recorded = IdAtEnd {
+            span: Span::current(),
+            id,
+        };
+        self.login_of(&name, id).await
     }
 
     /// The write side of the stores.
@@ -184,14 +194,19 @@ impl PortalApi {
         Arc::clone(&self.secrets) as Arc<dyn secrets::PasswordStore>
     }
 
-    /// The world `text` as the engine has it from the directory, and its login.
-    async fn login_of(&self, text: &str) -> Result<(ResolvedWorld, Login), ConnectError> {
-        let name = self.named_world(text)?;
-        let world = self
-            .store
-            .applied_world(&name)
-            .await
-            .ok_or_else(|| ConnectError::not_found(format!("unknown world {text:?}")))?;
+    /// The world `name` as the engine has it from the directory, and its login, for a call of
+    /// the password that names the world by `id`. The caller found `name` for `id` before this
+    /// read, and the read waits for each write of the store. So this compares the id of `name`
+    /// again after the read, and gives `not_found` for a name that has another id or none then.
+    async fn login_of(
+        &self,
+        name: &WorldName,
+        id: Ulid,
+    ) -> Result<(ResolvedWorld, Login), ConnectError> {
+        let world = self.store.applied_world(name).await;
+        let world = world
+            .filter(|_| self.portal.ids().held(name) == Some(id))
+            .ok_or_else(|| unknown_world(name))?;
         let login = world.login.clone().ok_or_else(|| {
             ConnectError::failed_precondition(format!("{name}: the world has no login"))
         })?;
@@ -688,8 +703,10 @@ fn refused(answer: Answer) -> (Vec<String>, Option<String>) {
     }
 }
 
-/// The span of one call of the method of `spec` by `caller`. The handler records `mu.world.name`,
-/// and `mu.world.id` for a listed world, and a
+/// The span of one call of the method of `spec` by `caller`. The handler of a request that names
+/// a world by its id records `mu.world.id`, and `mu.world.name` for a listed world. The handler
+/// of a request that names a world by its name records `mu.world.name`, and `mu.world.id` for a
+/// listed world. A
 /// search records its two counts and whether it read the index. [`failed`] records the status and
 /// the name of the Connect error code of a failed or refused call, never its message. A span drops
 /// a field that this function does not declare.
@@ -752,6 +769,7 @@ fn write_status(error: &WriteError) -> ConnectError {
         WriteError::Refused(reason) => ConnectError::invalid_argument(reason.clone()),
         WriteError::Exists(reason) => ConnectError::already_exists(reason.clone()),
         WriteError::OnlyOnHost(reason) => ConnectError::permission_denied(reason.clone()),
+        WriteError::OtherWorld(_) => ConnectError::not_found(error.to_string()),
         WriteError::Conflict(conflict) => {
             let text = conflict.to_string();
             let status = match conflict.kind {
@@ -991,11 +1009,115 @@ fn record_id(ids: &WorldIds, world: &WorldName) {
     }
 }
 
-/// The world of a request. A text that is not a world name gives no world, so it is `not_found`
-/// too.
-fn world(text: &str) -> Result<WorldName, ConnectError> {
-    text.parse()
-        .map_err(|_| ConnectError::not_found(format!("unknown world {text:?}")))
+/// Records `id` as the id of the world of the current span. The text is in upper case. A span
+/// takes each record as one more attribute, so a handler calls this one time.
+fn record_this_id(id: Ulid) {
+    Span::current().record("mu.world.id", tracing::field::display(id));
+}
+
+/// Records `id` as the id of the world of `span` when it drops. A handler holds it over a wait
+/// for the store, so the span gets the id one time: after the wait, or when the caller of the
+/// call goes away during the wait.
+struct IdAtEnd {
+    span: Span,
+    id: Ulid,
+}
+
+impl Drop for IdAtEnd {
+    fn drop(&mut self) {
+        self.span
+            .record("mu.world.id", tracing::field::display(self.id));
+    }
+}
+
+/// The refusal of a request that breaks `rule` of the schema. `rule` holds the path of a field
+/// and the id of a rule, and no value of the request.
+fn unfit(rule: impl fmt::Display) -> ConnectError {
+    ConnectError::invalid_argument(format!(
+        "the request does not fit this server ({rule}). The client and the server can be different builds of mu."
+    ))
+}
+
+/// Refuses a request that breaks a rule of the schema, with the first broken rule. A handler
+/// calls this before it reads a field of its request, so a refused request records no world and
+/// changes nothing.
+pub(crate) fn checked(message: &impl proto::Rules) -> Result<(), ConnectError> {
+    let Err(broken) = proto::check(message) else {
+        return Ok(());
+    };
+    let first = broken.first().map(ToString::to_string);
+    Err(unfit(first.unwrap_or_default()))
+}
+
+/// The name of each listed world that has an id, by the id, from one read of the list. Each
+/// read of the server from an id to a world goes through this function, so one rule says which
+/// world an id names.
+pub(crate) fn listed_names(portal: &Portal) -> HashMap<Ulid, WorldName> {
+    let listed = portal.listed().into_iter();
+    listed
+        .filter_map(|(name, id, _)| Some((id?, name)))
+        .collect()
+}
+
+/// The status for a world that the server does not list, or that is not the world of a request.
+/// `shown` is the name of the world, or its id if no journal knows a name for it.
+fn unknown_world(shown: impl fmt::Display) -> ConnectError {
+    ConnectError::not_found(format!("unknown world {:?}", shown.to_string()))
+}
+
+/// The world that a request names by the id `text`: the id, and the name that the list has for
+/// it. A text in lower case names the same id.
+///
+/// This records the name in the current span. For an id that no listed world has, it records
+/// the id, and the status is `not_found` with the name that the journal knows for the id, or
+/// else with the id. It does not record the id of a listed world. The caller does that one
+/// time: at once with [`world_of`], or after the store said which world the call worked on.
+fn asked_world(portal: &Portal, text: &str) -> Result<(Ulid, WorldName), ConnectError> {
+    let id: Ulid = text.parse().map_err(|_| unfit("world_id: string.ulid"))?;
+    if let Some(name) = listed_names(portal).remove(&id) {
+        Span::current().record("mu.world.name", tracing::field::display(&name));
+        return Ok((id, name));
+    }
+    record_this_id(id);
+    let stored = match portal.journal().worlds() {
+        Ok(mut worlds) => worlds.remove(&id),
+        Err(error) => {
+            tracing::warn!(mu.world.id = %id, "the name of the world is not known: {error}");
+            None
+        }
+    };
+    Err(stored.map_or_else(|| unknown_world(id), unknown_world))
+}
+
+/// The listed world that a request names by the id `text`, recorded in the current span with its
+/// name and its id.
+fn world_of(portal: &Portal, text: &str) -> Result<WorldName, ConnectError> {
+    let (id, world) = asked_world(portal, text)?;
+    record_this_id(id);
+    Ok(world)
+}
+
+/// Runs `write`, a write of the store for the world with the id `asked`, and records the id of
+/// the world in the current span after the store answered: the id that `id_of` reads from the
+/// result, or else `asked`. The write and the record run in a task of their own, so a caller
+/// that goes away stops neither of them.
+async fn written<T: Send + 'static>(
+    asked: Ulid,
+    write: impl Future<Output = Result<T, WriteError>> + Send + 'static,
+    id_of: fn(&T) -> Option<Ulid>,
+) -> Result<T, ConnectError> {
+    let write = async move {
+        let done = write.await;
+        record_this_id(done.as_ref().ok().and_then(id_of).unwrap_or(asked));
+        done
+    };
+    tokio::spawn(write.in_current_span())
+        .await
+        .map_err(|error| {
+            record_this_id(asked);
+            ConnectError::internal(error.to_string())
+        })?
+        .map_err(|error| write_status(&error))
 }
 
 /// The most bytes of a typed text.
@@ -1038,15 +1160,16 @@ fn search_of(
     request: &proto::SearchLinesRequest,
     portal: &Portal,
 ) -> Result<SearchRequest, ConnectError> {
-    let world = if request.world.is_empty() {
-        None
-    } else {
-        let world = world(&request.world)?;
-        record_world(portal.ids(), &world);
-        portal
-            .state(&world)
-            .map_err(|error| convert::status(&error))?;
-        Some(world)
+    let world = match &request.scope {
+        Some(SearchScope::WorldId(text)) => {
+            let world = world_of(portal, text)?;
+            portal
+                .state(&world)
+                .map_err(|error| convert::status(&error))?;
+            Some(world)
+        }
+        Some(SearchScope::EachWorld(_)) => None,
+        None => return Err(unfit("scope: required")),
     };
     let bytes = request.query.len();
     if bytes > QUERY_BYTES {
@@ -1311,6 +1434,7 @@ impl proto::ViewService for PortalApi {
         request: ServiceRequest<'_, proto::SearchLinesRequest>,
     ) -> ServiceResult<proto::SearchLinesResponse> {
         traced(&ctx, async {
+            checked(request.view())?;
             let search = search_of(&request.to_owned_message(), &self.portal)?;
             let journal = Arc::clone(self.portal.journal());
             let journal_id = journal.journal_id();
@@ -1492,7 +1616,8 @@ impl proto::PlayService for PortalApi {
         request: ServiceRequest<'_, proto::SendRequest>,
     ) -> ServiceResult<proto::SendResponse> {
         traced(&ctx, async {
-            let world = self.named_world(request.world)?;
+            checked(request.view())?;
+            let world = world_of(&self.portal, request.world_id)?;
             let seq = self
                 .portal
                 .send(&world, request.text)
@@ -1512,7 +1637,8 @@ impl proto::PlayService for PortalApi {
         request: ServiceRequest<'_, proto::RecordTypedRequest>,
     ) -> ServiceResult<proto::RecordTypedResponse> {
         traced(&ctx, async {
-            let world = self.named_world(request.world)?;
+            checked(request.view())?;
+            let world = world_of(&self.portal, request.world_id)?;
             check_typed(request.text)?;
             let seq = self
                 .portal
@@ -1534,7 +1660,8 @@ impl proto::PlayService for PortalApi {
         request: ServiceRequest<'_, proto::ConnectRequest>,
     ) -> ServiceResult<proto::ConnectResponse> {
         traced(&ctx, async {
-            let world = self.named_world(request.world)?;
+            checked(request.view())?;
+            let world = world_of(&self.portal, request.world_id)?;
             self.portal
                 .connect(&world)
                 .await
@@ -1550,7 +1677,8 @@ impl proto::PlayService for PortalApi {
         request: ServiceRequest<'_, proto::DisconnectRequest>,
     ) -> ServiceResult<proto::DisconnectResponse> {
         traced(&ctx, async {
-            let world = self.named_world(request.world)?;
+            checked(request.view())?;
+            let world = world_of(&self.portal, request.world_id)?;
             self.portal
                 .disconnect(&world)
                 .await
@@ -1566,7 +1694,8 @@ impl proto::PlayService for PortalApi {
         request: ServiceRequest<'_, proto::RefreshPlayerNamesRequest>,
     ) -> ServiceResult<proto::RefreshPlayerNamesResponse> {
         traced(&ctx, async {
-            let world = self.named_world(request.world)?;
+            checked(request.view())?;
+            let world = world_of(&self.portal, request.world_id)?;
             self.portal
                 .refresh_player_names(&world)
                 .await
@@ -1767,16 +1896,17 @@ impl proto::WorldService for PortalApi {
         request: ServiceRequest<'_, proto::RemoveWorldRequest>,
     ) -> ServiceResult<proto::RemoveWorldResponse> {
         traced(&ctx, async {
-            let world: WorldName = request.world.parse().map_err(|error| {
-                ConnectError::invalid_argument(format!("{}: {error}", shown(request.world)))
-            })?;
-            record_world(self.portal.ids(), &world);
-            let recipe = Arc::clone(&self.recipe);
-            let done = self
-                .store
-                .remove_world(self.portal.clone(), recipe, self.passwords(), world.clone())
-                .await
-                .map_err(|error| write_status(&error))?;
+            checked(request.view())?;
+            let (id, world) = asked_world(&self.portal, request.world_id)?;
+            let (store, portal) = (Arc::clone(&self.store), self.portal.clone());
+            let (recipe, passwords) = (Arc::clone(&self.recipe), self.passwords());
+            let removed = world.clone();
+            let remove = async move {
+                store
+                    .remove_world(portal, recipe, passwords, removed, Some(id))
+                    .await
+            };
+            let done = written(id, remove, |done| done.id).await?;
             Response::ok(proto::RemoveWorldResponse {
                 world: done
                     .change
@@ -1795,28 +1925,31 @@ impl proto::WorldService for PortalApi {
         request: ServiceRequest<'_, proto::RenameWorldRequest>,
     ) -> ServiceResult<proto::RenameWorldResponse> {
         traced(&ctx, async {
-            let world_name = |text: &str| {
-                text.parse::<WorldName>().map_err(|error| {
-                    ConnectError::invalid_argument(format!("{}: {error}", shown(text)))
-                })
+            checked(request.view())?;
+            let (id, old) = asked_world(&self.portal, request.world_id)?;
+            // The error of a call that ends before the store. The span gets the id of the request.
+            let marked = |error: ConnectError| {
+                record_this_id(id);
+                error
             };
-            let old = world_name(request.world)?;
-            record_world(self.portal.ids(), &old);
-            let new = world_name(request.new_world)?;
+            let new: WorldName = request.new_world.parse().map_err(|error| {
+                let text = format!("{}: {error}", shown(request.new_world));
+                marked(ConnectError::invalid_argument(text))
+            })?;
             if self.portal.is_held() {
-                return Err(convert::status(&PortalError::WaitsForRestore));
+                return Err(marked(convert::status(&PortalError::WaitsForRestore)));
             }
-            let recipe = Arc::clone(&self.recipe);
+            let (store, recipe) = (Arc::clone(&self.store), Arc::clone(&self.recipe));
             let secrets = Arc::clone(&self.secrets);
             let (portal, presence) = (self.portal.clone(), Arc::clone(&self.presence));
-            let (is_from_device, names) = (is_from_device(&ctx), (old, new.clone()));
-            let done = self
-                .store
-                .rename_world(portal, recipe, secrets, names, is_from_device, move || {
-                    presence.rename();
-                })
-                .await
-                .map_err(|error| write_status(&error))?;
+            let (is_from_device, world) = (is_from_device(&ctx), (id, old, new.clone()));
+            let rename = async move {
+                let renamed = move || presence.rename();
+                store
+                    .rename_world(portal, recipe, secrets, world, is_from_device, renamed)
+                    .await
+            };
+            let done = written(id, rename, |done| done.id).await?;
             Response::ok(proto::RenameWorldResponse {
                 written: done.written,
                 world: Some(world_change(&new, done.id, WorldChange::Renamed)).into(),
@@ -1839,13 +1972,15 @@ impl proto::SecretService for PortalApi {
         request: ServiceRequest<'_, proto::GetSecretStoreRequest>,
     ) -> ServiceResult<proto::GetSecretStoreResponse> {
         traced(&ctx, async {
-            let (store, reason) = match request.world {
-                None => match self.secrets.store_kind() {
+            checked(request.view())?;
+            let (store, reason) = match &request.scope {
+                None => return Err(unfit("scope: required")),
+                Some(StoreScope::General(_)) => match self.secrets.store_kind() {
                     Some(kind) => (Some(kind.name().to_owned()), None),
                     None => (None, Some(secrets::WriteError::NoStore.to_string())),
                 },
-                Some(text) => {
-                    let (world, login) = self.login_of(text).await?;
+                Some(StoreScope::WorldId(text)) => {
+                    let (world, login) = self.password_world(text).await?;
                     let reference = login.secret();
                     match self.secrets.owns(reference, &world.name).await {
                         Ok(true) => (Some(store_name_of(reference).to_owned()), None),
@@ -1877,8 +2012,9 @@ impl proto::SecretService for PortalApi {
         request: ServiceRequest<'_, proto::SetWorldPasswordRequest>,
     ) -> ServiceResult<proto::SetWorldPasswordResponse> {
         traced(&ctx, async {
+            checked(request.view())?;
             let request = request.to_owned_message();
-            let (world, login) = self.login_of(&request.world).await?;
+            let (world, login) = self.password_world(&request.world_id).await?;
             let item = ItemInfo {
                 world: world.name.clone(),
                 kind: world.types.first().cloned().unwrap_or_default(),
@@ -2129,6 +2265,7 @@ mod tests {
     use super::*;
     use crate::access::Scope;
     use crate::test_api::{Logs, Parts, TestApi, aria, line};
+    use proto::__buffa::oneof::get_secret_store_request::Scope as OwnedStoreScope;
 
     fn append(journal: &MemoryJournal, text: &str) {
         journal
@@ -2543,6 +2680,7 @@ mod tests {
         let id = api.journal.world_id(&bryn).unwrap();
         let request = proto::SearchLinesRequest {
             query: "dragon".to_owned(),
+            scope: Some(proto::EachWorld::default().into()),
             ..Default::default()
         };
         let reply = api
@@ -2786,6 +2924,48 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_password_call_whose_caller_leaves_marks_its_span_with_the_id() {
+        let logs = Logs::default();
+        let _here = tracing::dispatcher::set_default(&logs.dispatch());
+        // The directory holds the game at the start of the store. The character file comes
+        // after it, so the apply lists the world.
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(dir.path().join("characters/alpha")).unwrap();
+        std::fs::create_dir(dir.path().join("games")).unwrap();
+        let game = "extends = \"tinymux\"\nhost = \"localhost\"\nport = 4201\n";
+        std::fs::write(dir.path().join("games/alpha.toml"), game).unwrap();
+        let journal: Arc<dyn Journal> = Arc::new(MemoryJournal::new(16).unwrap());
+        let portal = Portal::start(Arc::clone(&journal), Vec::new(), Vec::new());
+        let api = api_over(portal.clone(), Some(dir.path()));
+        let login = "[login]\nname = \"Aria\"\nsecret = \"env:UNUSED\"\n";
+        std::fs::write(dir.path().join("characters/alpha/aria.toml"), login).unwrap();
+        api.store
+            .apply(portal.clone(), Arc::clone(&api.recipe))
+            .await;
+        let id = portal.ids().get(&aria()).expect("the world is listed");
+        // The test holds the lock of the store, so the read of the call waits.
+        let held = api.store.held().await;
+        let read = proto::GetSecretStoreRequest {
+            scope: Some(OwnedStoreScope::WorldId(id.to_string())),
+            ..Default::default()
+        };
+        let body = Bytes::from(read.encode_to_vec());
+        let view = proto::GetSecretStoreRequest::decode_view(&body).unwrap();
+        let request = ServiceRequest::from_parts(&view, &body);
+        // The call has the span that the router gives a call of `GetSecretStore`.
+        let spec = proto::SECRET_SERVICE_GET_SECRET_STORE_SPEC;
+        let ctx = RequestContext::default().with_spec(Some(spec));
+        // One poll takes the call to its wait for the lock of the store.
+        let call = proto::SecretService::get_secret_store(&api, ctx, request);
+        let mut call = Box::pin(call);
+        assert!(futures::poll!(&mut call).is_pending());
+        drop(call);
+        let span = span_of_call(&logs, "SecretService/GetSecretStore");
+        assert!(span.contains(&format!("mu.world.id={id}")), "{span}");
+        drop(held);
+    }
+
+    #[tokio::test]
     async fn an_add_after_a_rename_of_its_name_marks_its_span_with_the_new_id() {
         let logs = Logs::default();
         let _here = tracing::dispatcher::set_default(&logs.dispatch());
@@ -2819,10 +2999,10 @@ mod tests {
         assert!(futures::poll!(&mut call).is_pending());
         // The rename asks for the lock first, and the add waits for it.
         let secrets = Arc::clone(&api.secrets);
-        let names = (aria(), bryn.clone());
+        let world = (old, aria(), bryn.clone());
         let renamed = api
             .store
-            .rename_world(portal.clone(), recipe(), secrets, names, false, || {})
+            .rename_world(portal.clone(), recipe(), secrets, world, false, || {})
             .await
             .unwrap();
         assert_eq!(renamed.id, Some(old));
@@ -2837,5 +3017,35 @@ mod tests {
             "no {new}: {span}"
         );
         assert!(!span.contains(&old.to_string()), "{old}: {span}");
+    }
+
+    #[tokio::test]
+    async fn a_password_call_for_an_id_that_the_name_no_longer_has() {
+        // The directory holds the game at the start of the store. The character file comes
+        // after it, so the apply lists the world.
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(dir.path().join("characters/alpha")).unwrap();
+        std::fs::create_dir(dir.path().join("games")).unwrap();
+        let game = "extends = \"tinymux\"\nhost = \"localhost\"\nport = 4201\n";
+        std::fs::write(dir.path().join("games/alpha.toml"), game).unwrap();
+        let journal: Arc<dyn Journal> = Arc::new(MemoryJournal::new(16).unwrap());
+        let portal = Portal::start(Arc::clone(&journal), Vec::new(), Vec::new());
+        let api = api_over(portal.clone(), Some(dir.path()));
+        let login = "[login]\nname = \"Aria\"\nsecret = \"env:UNUSED\"\n";
+        std::fs::write(dir.path().join("characters/alpha/aria.toml"), login).unwrap();
+        api.store
+            .apply(portal.clone(), Arc::clone(&api.recipe))
+            .await;
+        let id = portal.ids().get(&aria()).expect("the world is listed");
+        let other: Ulid = "01JG3ZK0A1B2C3D4E5F6G7H8J9".parse().unwrap();
+        assert_ne!(id, other);
+        let error = api.login_of(&aria(), other).await.unwrap_err();
+        assert_eq!(
+            (error.code, error.message.as_deref()),
+            (ErrorCode::NotFound, Some("unknown world \"alpha/aria\""))
+        );
+        // The same read gives the world for the id that the name has.
+        let (world, login) = api.login_of(&aria(), id).await.unwrap();
+        assert_eq!((world.name, login.name()), (aria(), "Aria"));
     }
 }

@@ -124,6 +124,43 @@ After a Reset, each world that the core held SHALL be open until an event or a l
 - **WHEN** the server sends a list that holds `alpha/aria` with the id `01JG3ZK0A1B2C3D4E5F6G7H8JA` and no world with the id `01JG3ZK0A1B2C3D4E5F6G7H8J9`
 - **THEN** the snapshot holds one world with the id `01JG3ZK0A1B2C3D4E5F6G7H8JA`, its pane holds no line, and the snapshot gives no move
 
+### Requirement: A rename that gives another layout ends a layout edit
+IF a new name gives the current world another layout while a layout edit is open, THEN the core SHALL end the edit with no save and SHALL say why.
+
+#### Scenario: A rename that gives another layout ends an edit
+- **GIVEN** a core whose configuration gives `alpha/aria` the layout `tall`, `alpha/aria` is the current world, and arrange mode shows a layout that is not saved
+- **WHEN** the server sends a list that holds the id of `alpha/aria` with the name `alpha/cara`
+- **THEN** the snapshot holds no edit and the layout of the new name, and the core asks for no save
+- **AND** a notice says `the current world has another name, so arrange mode ended with no save`
+
+### Requirement: A list from before a Reset moves a world or changes nothing
+A list that the core asked for before a Reset SHALL end the open state of a world only by a move. The next list SHALL still move an open world whose name it gives another id.
+
+#### Scenario: A restore with a list from before the Reset
+- **GIVEN** a core lists `alpha/aria` with the id `01JG3ZK0A1B2C3D4E5F6G7H8J9` and `beta/bryn`, `alpha/aria` is the current world, and the core asked for the list of the worlds
+- **WHEN** the server sends a Reset, then the answer of that list with both worlds and the ids of before, and then a list that holds `beta/bryn` and `alpha/aria` with the id `01JG3ZK0A1B2C3D4E5F6G7H8JA`
+- **THEN** the snapshot holds two worlds, `alpha/aria` has the id `01JG3ZK0A1B2C3D4E5F6G7H8JA` and is the current world
+- **AND** the snapshot gives one move, from `01JG3ZK0A1B2C3D4E5F6G7H8J9` to `01JG3ZK0A1B2C3D4E5F6G7H8JA`
+
+### Requirement: The texts and the swaps of a world follow its move
+WHEN the core moves a world to a new id, a text of the world that waits for its answer SHALL keep its place: the core SHALL send a later text of the world to the new id only after that answer. A returned text SHALL name the id of the editor that the client holds for it. Each swap of a block that the layout of the snapshot gives for the world SHALL name the new id.
+
+#### Scenario: A text after a restore waits for the answer before it
+- **GIVEN** a core lists `alpha/aria` with the id `01JG3ZK0A1B2C3D4E5F6G7H8J9`, and the text `one` of that world has no answer yet
+- **WHEN** the server sends a Reset and a list that holds `alpha/aria` with the id `01JG3ZK0A1B2C3D4E5F6G7H8JA`, and the person sends `two` to that world
+- **THEN** the core sends no text before the answer of `one`
+- **AND** after that answer, the core sends `two` with the id `01JG3ZK0A1B2C3D4E5F6G7H8JA`
+
+#### Scenario: A returned text after a restore
+- **GIVEN** a core lists `alpha/aria` with the id `01JG3ZK0A1B2C3D4E5F6G7H8J9`, and the server refused the text `one` of that world
+- **WHEN** the server sends a Reset and a list that holds `alpha/aria` with the id `01JG3ZK0A1B2C3D4E5F6G7H8JA`, and the client takes the returned texts for its editor of the id `01JG3ZK0A1B2C3D4E5F6G7H8J9`
+- **THEN** the core gives `one` back for the id `01JG3ZK0A1B2C3D4E5F6G7H8J9`
+
+#### Scenario: A swap of a world that moves
+- **GIVEN** a core lists `alpha/aria` with the id `01JG3ZK0A1B2C3D4E5F6G7H8J9`, and an open layout edit gave the block `main` of its layout the name `game`
+- **WHEN** the server sends a Reset and a list that holds `alpha/aria` with the id `01JG3ZK0A1B2C3D4E5F6G7H8JA`
+- **THEN** no swap of the layout in the snapshot names the id `01JG3ZK0A1B2C3D4E5F6G7H8J9`, and a swap names the id `01JG3ZK0A1B2C3D4E5F6G7H8JA`
+
 ### Requirement: A command takes the name of a world
 A command that takes a world SHALL take the name that the person typed. The core SHALL act on the listed world with exactly that name, and SHALL take no id in a command.
 

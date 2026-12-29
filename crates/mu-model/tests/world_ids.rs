@@ -3,12 +3,13 @@
 
 mod support;
 
-use mu_client::{ClientError, NamedWorld, Refusal, SendAnswer, WorldId};
+use mu_client::fake::Asked;
+use mu_client::{ClientError, ClientEvent, Refusal, SendAnswer, WorldId};
 use mu_model::{
     CallError, Command, ControlError, Effect, Held, Input, Level, LineKind, PaneKey, Returned,
     SearchKinds, Sent, WorldMove,
 };
-use mu_proto::{Event, World};
+use mu_proto::{ConnectRequest, Event, World};
 use support::{ARIA, BRYN, Rig, game_line, id, listed, listed_as, named, notice, other_id};
 
 const CARA: &str = "alpha/cara";
@@ -264,6 +265,31 @@ fn a_restore_with_a_list_from_before_the_reset() {
     );
 }
 
+/// The core asked for the first reply after the Reset, so that reply holds the ids of the
+/// current journal, and the world of each id that it names is not open after it. A change of the
+/// list came before the reply, so the core asks once more. In the next reply, the name has
+/// another id, which is a new world: another client removed the world and added it again.
+#[test]
+fn a_list_from_after_the_reset_that_a_change_of_the_list_follows() {
+    let rig = aria_and_bryn();
+    rig.reset(0);
+    rig.feed(ClientEvent::ListChanges {
+        instance_id: "one".to_owned().into(),
+        count: 1,
+    });
+    list(&rig, vec![listed(ARIA), listed(BRYN)]);
+    list(&rig, vec![listed(BRYN), listed_as(ARIA, other_id(ARIA))]);
+    let snapshot = rig.snapshot();
+    assert_eq!(
+        (worlds(&rig), snapshot.moves, lines(&rig, other_id(ARIA))),
+        (
+            vec![world(other_id(ARIA), ARIA), world(id(BRYN), BRYN)],
+            vec![],
+            Vec::<String>::new()
+        )
+    );
+}
+
 #[test]
 fn a_text_after_a_restore_waits_for_the_answer_before_it() {
     let rig = aria();
@@ -323,12 +349,18 @@ fn another_world_takes_a_name_with_no_reset() {
 
 // A command takes the name of a world
 
-#[test]
-fn the_new_name_after_a_rename() {
+#[tokio::test]
+async fn the_new_name_after_a_rename() {
     let rig = renamed();
     assert_eq!(rig.send("/world-connect alpha/cara"), Sent::Taken);
-    let world = NamedWorld::new(id(ARIA), CARA);
-    assert_eq!(rig.take().0, [Effect::Connect { world }]);
+    let mut server = rig.serve();
+    assert_eq!(
+        server.asked().await,
+        Asked::Connect(ConnectRequest {
+            world_id: id(ARIA).to_string(),
+            ..Default::default()
+        })
+    );
 }
 
 #[test]

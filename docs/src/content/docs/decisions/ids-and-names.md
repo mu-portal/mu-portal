@@ -45,10 +45,19 @@ The id of a world is built. The ids of a device, of a block and of a surface are
 - A world gets its id from the journal when the server loads it: at the start, at a reload and at an add. The journal finds the id for the name. For a name that it does not hold, it makes a new ULID and stores it. So a world has its id before its first event. A journal in memory does the same, and it keeps the ids for its run only.
 - The id never changes. It stays across a restart of the server and across a rename. A world that the user removes and then adds again with the same name gets the id of before.
 - The server lists a world only with an id. If the journal cannot store the id at the start, the server does not start. If it cannot at a later load, the server does not list the world, and the next reload tries again.
-- Each answer of the API that names a world holds the id beside the name: a world of the list, an event, a change of a world, a record and a read position of the presence, and an event of a backup. No request holds an id, and no command takes one.
+- Each answer of the API that names a world holds the id beside the name: a world of the list, an event, a change of a world, a record and a read position of the presence, and an event of a backup. The part [The id in a request](#the-id-in-a-request) says what a request holds.
 - A person reads the id with `mu world list --json`, and in the lines of a backup file.
 - A restore of a backup gives each world the id that the backup holds for its name. This is the one case where a running server reads a new id for a name. The journal of before the restore is gone then, and the server tells each client to read the list again.
 - The presence file names a world by its id. The decision [Presence](/decisions/presence/) says what that means for a rename.
+
+### The id in a request
+
+- Each request that names a world that exists holds the id of that world, and not its name. These are a send, a typed text, a connect, a disconnect, a refresh of the player names, a remove, a rename, a new password, a read of the password status, a search of one world, and a report of the presence.
+- A request holds a name where a person gives one. The new name of a rename and the name of a new world are names. The key of a layout entry and a pattern of worlds also stay names, because they come from a configuration file.
+- A person types a name, and no command takes an id. A verb such as `mu world remove` reads the list of the worlds, finds the world with exactly the typed name, and sends its id. If the list holds no world of that name, the verb makes no other call and says so.
+- A client keeps each state of a world by its id, and it shows the name. After a rename, the list holds the same id with a new name. The client then shows the new name, and the world keeps its tab, its layout, its editor and its scroll place.
+- After a restore of a backup, a name can have another id. The client then moves the state of the world of that name to the new id. So a world with the same name stays the same world on the screen.
+- If the server lists no world for the id of a request, the call fails with `not_found`. The error names the world by the name that the journal holds for the id. If the journal holds none, the error holds the id.
 
 ### The form of an id
 

@@ -6,7 +6,7 @@ use mu_core::SETTINGS_APPLIED;
 use mu_core::telnet::{IAC, NOP};
 use mu_fake_server::{Listening, Script, ScriptedGame};
 use mu_proto::{Event, EventKind, Source, WorldState};
-use support::process::{BOUND, ServerBuilder, ServerProcess, Session, wait_until};
+use support::process::{BOUND, ServerBuilder, ServerProcess, Session, named, wait_until};
 use support::{ConfigDir, connected, game, game_file, game_gets, reload};
 
 mod support;
@@ -128,8 +128,16 @@ async fn a_connected_world_with_a_new_port() {
     // A change of only the port records no line.
     let lines = applied_before(&mut session, "two").await;
     assert_eq!((open.as_str(), game_b.connects(), lines), ("one", 0, 0));
-    session.client.disconnect(ARIA).await.unwrap();
-    session.client.connect(ARIA).await.unwrap();
+    session
+        .client
+        .disconnect(&named(&session.client, ARIA).await)
+        .await
+        .unwrap();
+    session
+        .client
+        .connect(&named(&session.client, ARIA).await)
+        .await
+        .unwrap();
     connected(&game_b, 1).await;
     drop(dir);
 }
@@ -279,7 +287,11 @@ async fn a_changed_setting_of_a_disconnected_world() {
     let dir = change(dir, &session, &format!("columns = 72\n{login}")).await;
     fs::write(dir.path().join(CHARACTER), "columns = 72\n").unwrap();
     reload(session.server.socket()).await;
-    session.client.connect(ARIA).await.unwrap();
+    session
+        .client
+        .connect(&named(&session.client, ARIA).await)
+        .await
+        .unwrap();
     session.kind(ARIA, EventKind::EVENT_KIND_CONNECTED, 0).await;
     let lines = session.seen().iter().filter(|event| is_applied(event));
     // The login alone and its removal record none, and the columns record one.

@@ -4,11 +4,20 @@
 use connectrpc::{ConnectError, Spec};
 use tracing::{Instrument as _, Span};
 
-use crate::ClientError;
+use crate::{ClientError, NamedWorld};
+
+/// The world that a call names.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum Named<'a> {
+    /// A world that exists. Its span holds the id and the name.
+    World(&'a NamedWorld),
+    /// Only a name, of a world that the call adds or of a layout entry. Its span holds the name.
+    Name(&'a str),
+}
 
 /// The span of the kind client of one call of the method of `spec`, with `world` if the call
 /// names one. It has the name of the span of the server for the same call.
-pub(crate) fn call_span(spec: Spec, world: Option<&str>) -> Span {
+pub(crate) fn call_span(spec: Spec, world: Option<Named<'_>>) -> Span {
     let (service, method) = (spec.service(), spec.method());
     let span = tracing::info_span!(
         "rpc",
@@ -17,12 +26,20 @@ pub(crate) fn call_span(spec: Spec, world: Option<&str>) -> Span {
         rpc.system = "connect_rpc",
         rpc.service = service,
         rpc.method = method,
+        mu.world.id = tracing::field::Empty,
         mu.world.name = tracing::field::Empty,
         otel.status_code = tracing::field::Empty,
         rpc.connect_rpc.error_code = tracing::field::Empty,
     );
-    if let Some(world) = world {
-        span.record("mu.world.name", world);
+    match world {
+        Some(Named::World(world)) => {
+            span.record("mu.world.id", tracing::field::display(world.id()));
+            span.record("mu.world.name", world.name());
+        }
+        Some(Named::Name(name)) => {
+            span.record("mu.world.name", name);
+        }
+        None => {}
     }
     span
 }

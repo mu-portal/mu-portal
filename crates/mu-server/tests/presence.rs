@@ -22,13 +22,16 @@ use mu_proto as proto;
 use mu_server::devices::Devices;
 use mu_server::devices::store::{Device, DeviceFile};
 use mu_server::{Control, HostBuilder, Identity, Scope, UnixSocket};
+use proto::__buffa::oneof::report_presence_request::Current;
 use proto::{PresenceRecord, ReportPresenceRequest, WatchPresenceResponse};
 use tempfile::TempDir;
 use tokio::net::TcpListener;
 use tokio::sync::oneshot;
 use tokio::task::JoinHandle;
 
-use support::{Log, Reader, Reporter, backup_of, bounded, holds, named, position};
+use support::{
+    Log, NO_WORLD, Reader, Reporter, backup_of, bounded, holds, named, position, position_by_id,
+};
 
 const ARIA: &str = "alpha/aria";
 const ANN: &str = "alpha/ann";
@@ -176,7 +179,7 @@ impl Server {
     /// Renames the world `old` to `new`.
     async fn rename(&self, old: &str, new: &str) -> Result<(), ErrorCode> {
         let request = proto::RenameWorldRequest {
-            world: old.to_owned(),
+            world_id: self.id_of(old).await,
             new_world: new.to_owned(),
             ..Default::default()
         };
@@ -196,12 +199,7 @@ impl Server {
 
     /// The field `id` of the world `world` in `ListWorlds`.
     async fn id_of(&self, world: &str) -> String {
-        let view = self.client(proto::ViewServiceClient::new);
-        let list = view.list_worlds(proto::ListWorldsRequest::default());
-        let list = bounded("the list of the worlds", list).await.unwrap();
-        let mut worlds = list.into_owned().worlds.into_iter();
-        let listed = worlds.find(|listed| listed.name == world);
-        listed.unwrap_or_else(|| panic!("the world {world}")).id
+        support::id_of(&self.client(proto::ViewServiceClient::new), world).await
     }
 
     /// The state now.
@@ -265,22 +263,32 @@ impl State {
     }
 }
 
-/// A report of the client `device` on `journal` with the positions of `alpha/aria`.
+/// A report of the client `device` on `journal` with the positions of `alpha/aria`. The current
+/// world is `alpha/aria`. The report names the world by the id that `journal` holds for it now.
 fn a_report(
     journal: &dyn Journal,
     device: &str,
     positions: &[(&str, u64)],
 ) -> ReportPresenceRequest {
+    let aria = journal
+        .world_id(&ARIA.parse().unwrap())
+        .unwrap()
+        .to_string();
     ReportPresenceRequest {
         device: device.to_owned(),
         journal_id: journal.journal_id().to_string(),
-        current_world: Some(ARIA.to_owned()),
         positions: positions
             .iter()
-            .map(|(stream, seq)| position(ARIA, stream, *seq))
+            .map(|(stream, seq)| position_by_id(&aria, stream, *seq))
             .collect(),
+        current: Some(Current::CurrentWorldId(aria)),
         ..Default::default()
     }
+}
+
+/// A value of a report that says that the client has no current world.
+fn no_current_world() -> Current {
+    proto::NoCurrentWorld::default().into()
 }
 
 fn memory(events: usize) -> Arc<MemoryJournal> {
@@ -905,7 +913,14 @@ async fn the_id_of_the_current_world_of_a_device() {
     let server = home.start(journal.clone());
     let id = server.id_of(ARIA).await;
     let mut reader = server.watch().await;
-    let _desk = server.report(a_report(journal.as_ref(), "desk", &[("main", 10)]));
+    let report = ReportPresenceRequest {
+        device: "desk".to_owned(),
+        journal_id: journal.journal_id().to_string(),
+        current: Some(Current::CurrentWorldId(id.clone())),
+        positions: vec![position_by_id(&id, "main", 10)],
+        ..Default::default()
+    };
+    let _desk = server.report(report);
     let mut message = reader.next().await;
     while message.positions.is_empty() {
         message = reader.next().await;
@@ -938,7 +953,7 @@ async fn a_record_with_no_current_world() {
     let (home, journal) = (Home::new(), memory(0));
     let server = home.start(journal.clone());
     let report = ReportPresenceRequest {
-        current_world: None,
+        current: Some(no_current_world()),
         ..a_report(journal.as_ref(), "desk", &[])
     };
     let _desk = server.report(report);
@@ -951,6 +966,129 @@ async fn a_record_with_no_current_world() {
         ),
         (None, "")
     );
+}
+
+/// The message of the refusal of a request that breaks `rule` of the schema.
+fn unfit(rule: &str) -> String {
+    format!(
+        "the request does not fit this server ({rule}). The client and the server can be different builds of mu."
+    )
+}
+
+#[tokio::test]
+async fn a_report_with_no_current_world() {
+    let (home, journal) = (Home::new(), memory(0));
+    let server = home.start(journal.clone());
+    let id = server.id_of(ARIA).await;
+    let mut reader = server.watch().await;
+    let desk = server.report(a_report(journal.as_ref(), "desk", &[]));
+    let current = Some((ARIA.to_owned(), id));
+    reader
+        .until(|message| current_of(message, "desk") == current)
+        .await;
+    desk.send(ReportPresenceRequest {
+        current: Some(no_current_world()),
+        ..a_report(journal.as_ref(), "desk", &[])
+    });
+    let message = reader.next().await;
+    assert_eq!(
+        current_of(&message, "desk"),
+        Some((String::new(), String::new()))
+    );
+    // The call is still open: the client is attached, and the call ends with no error.
+    assert!(holds(&message, "desk", true));
+    assert_eq!(desk.leave().await, Ok(()));
+}
+
+#[tokio::test]
+async fn a_call_stays_open_after_a_position_of_an_unlisted_world() {
+    let (home, journal) = (Home::new(), memory(50));
+    let server = home.start(journal.clone());
+    let mut reader = server.watch().await;
+    let mut report = a_report(journal.as_ref(), "desk", &[("main", 10)]);
+    report.positions.push(position_by_id(NO_WORLD, "main", 10));
+    let desk = server.report(report);
+    let message = loop {
+        let message = reader.next().await;
+        if !message.positions.is_empty() {
+            break message;
+        }
+    };
+    assert_eq!(named(&message), [position(ARIA, "main", 10)]);
+    // The call is still open: the client is attached, and the call ends with no error.
+    assert!(holds(&message, "desk", true));
+    assert_eq!(desk.leave().await, Ok(()));
+}
+
+#[tokio::test]
+async fn a_call_stays_open_after_an_unlisted_current_world() {
+    let (home, journal) = (Home::new(), memory(0));
+    let server = home.start(journal.clone());
+    let id = server.id_of(ARIA).await;
+    let mut reader = server.watch().await;
+    let desk = server.report(a_report(journal.as_ref(), "desk", &[]));
+    let current = Some((ARIA.to_owned(), id));
+    reader
+        .until(|message| current_of(message, "desk") == current)
+        .await;
+    desk.send(ReportPresenceRequest {
+        current: Some(Current::CurrentWorldId(NO_WORLD.to_owned())),
+        ..a_report(journal.as_ref(), "desk", &[])
+    });
+    let message = reader.next().await;
+    assert_eq!(
+        current_of(&message, "desk"),
+        Some((String::new(), String::new()))
+    );
+    // The call is still open: the client is attached, and the call ends with no error.
+    assert!(holds(&message, "desk", true));
+    assert_eq!(desk.leave().await, Ok(()));
+}
+
+#[tokio::test]
+async fn a_report_that_says_nothing_about_its_current_world() {
+    let (home, journal) = (Home::new(), memory(0));
+    let server = home.start(journal.clone());
+    let id = server.id_of(ARIA).await;
+    let mut reader = server.watch().await;
+    let desk = server.report(a_report(journal.as_ref(), "desk", &[]));
+    let current = Some((ARIA.to_owned(), id));
+    reader
+        .until(|message| current_of(message, "desk") == current)
+        .await;
+    desk.send(ReportPresenceRequest {
+        current: None,
+        ..a_report(journal.as_ref(), "desk", &[])
+    });
+    let refusal = bounded("the refusal", desk.call).await.unwrap();
+    assert_eq!(
+        refusal,
+        Err((ErrorCode::InvalidArgument, unfit("current: required")))
+    );
+    let message = reader.next().await;
+    assert!(holds(&message, "desk", false));
+    assert_eq!(current_of(&message, "desk"), current);
+}
+
+#[tokio::test]
+async fn a_position_with_no_id() {
+    let (home, journal) = (Home::new(), memory(50));
+    let server = home.start(journal.clone());
+    let report = ReportPresenceRequest {
+        positions: vec![position(ARIA, "main", 10)],
+        ..a_report(journal.as_ref(), "desk", &[])
+    };
+    let refusal = bounded("the refusal", server.report(report).call).await;
+    assert_eq!(
+        refusal.unwrap(),
+        Err((
+            ErrorCode::InvalidArgument,
+            unfit("positions[0].world_id: required")
+        ))
+    );
+    let state = server.state().await;
+    assert_eq!(state.positions(), [""; 0]);
+    assert_eq!(state.records, []);
 }
 
 #[tokio::test]
@@ -993,8 +1131,9 @@ async fn a_rename_that_takes_the_name_of_a_removed_world() {
     const BRYN: &str = "alpha/bryn";
     let (home, journal) = (Home::new(), memory(0));
     let server = home.start(journal.clone());
+    let bryn = server.id_of(BRYN).await;
     let report = ReportPresenceRequest {
-        current_world: Some(BRYN.to_owned()),
+        current: Some(Current::CurrentWorldId(bryn.clone())),
         ..a_report(journal.as_ref(), "desk", &[])
     };
     server.report(report).leave().await.unwrap();
@@ -1002,7 +1141,7 @@ async fn a_rename_that_takes_the_name_of_a_removed_world() {
     let world = &state.record("desk").unwrap().current_world;
     assert_eq!(world.as_deref(), Some(BRYN));
     let request = proto::RemoveWorldRequest {
-        world: BRYN.to_owned(),
+        world_id: bryn,
         ..Default::default()
     };
     let worlds = server.client(proto::WorldServiceClient::new);
@@ -1247,7 +1386,7 @@ async fn two_clients_of_a_device_after_a_restore() {
     // The record follows each report of the second client, so the server holds both clients
     // before the restore.
     let second = server.report(ReportPresenceRequest {
-        current_world: None,
+        current: Some(no_current_world()),
         ..a_report(journal.as_ref(), "desk", &[])
     });
     reader
@@ -1358,7 +1497,7 @@ async fn a_rename_whose_caller_leaves() {
     let server = home.start(journal.clone());
     reported(&server, journal.as_ref(), &[("main", 10)]).await;
     let request = proto::RenameWorldRequest {
-        world: ARIA.to_owned(),
+        world_id: server.id_of(ARIA).await,
         new_world: ANN.to_owned(),
         ..Default::default()
     };

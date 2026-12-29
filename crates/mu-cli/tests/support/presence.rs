@@ -59,12 +59,10 @@ impl Attached {
         let mut answers = Box::pin(list.presence());
         let answer = wait_until(BOUND, "the presence", answers.next()).await;
         let journal = answer.expect("a first answer").journal_id;
-        let world = named("alpha/aria");
-        let key = (world.id(), "main".to_owned());
+        let key = (named(list, "alpha/aria").await.id(), "main".to_owned());
         self.states.send_modify(|state| {
             state.journal_id = journal.into();
             state.positions = Arc::new(ReadPositions::from([(key, seq)]));
-            state.names = Arc::new([(world.id(), world.name().to_owned())].into());
         });
         wait_position(list, "alpha/aria", "main", seq).await;
     }
@@ -83,11 +81,13 @@ impl Drop for Attached {
     }
 }
 
-/// `client` as an attached client with the device name `device` and the current world
-/// `alpha/aria`, which a person uses now. `list` is a client on the host of the server.
+/// `client` as an attached client with the device name `device`, which a person uses now. Its
+/// current world is `alpha/aria` if the server lists that world, and none if not. `list` is a
+/// client on the host of the server.
 pub async fn attach(client: PortalClient, list: &PortalClient, device: &str) -> Attached {
+    let current = list.world_named("alpha/aria").await.unwrap();
     let (states, watched) = watch::channel(PresenceState {
-        current_world: Some(named("alpha/aria")),
+        current_world: current.map(|world| world.id()),
         ..Default::default()
     });
     let name = device.to_owned();

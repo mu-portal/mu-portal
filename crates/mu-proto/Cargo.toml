@@ -14,6 +14,10 @@ workspace = true
 [dependencies]
 buffa = { workspace = true }
 connectrpc = { workspace = true }
+protovalidate-buffa = { workspace = true }
 
 [build-dependencies]
+buffa = { workspace = true }
+buffa-codegen = { workspace = true }
 connectrpc-build = { workspace = true }
+protoc-gen-protovalidate-buffa = { workspace = true }

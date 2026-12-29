@@ -43,7 +43,7 @@ The records are in the file `<journal>.presence`, beside the journal. The page [
 
 ### A world in the presence
 
-The server keeps the current world of a record and the world of a position by the [id](/decisions/ids-and-names/#the-id-of-a-world) of the world, in memory and in the file. A report of a client names a world by its name, and the server finds the id. An answer gives the name that the journal holds for the id, and the id beside it.
+The server keeps the current world of a record and the world of a position by the [id](/decisions/ids-and-names/#the-id-of-a-world) of the world, in memory and in the file. A report of a client names a world by its id: its current world, and the world of each position. A report with no current world says so with a value of its own, so the server can tell it from a report that says nothing. The server ignores an id that it does not list. An answer gives the name that the journal holds for the id, and the id beside it.
 
 - A rename of a world does not change the presence file. The positions and the current worlds stay with the world, and each reader gets the new name at once.
 - A removed world keeps its positions, while the journal holds its id. If you add a world with the same name again, it has the same id, so its positions are back.

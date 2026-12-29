@@ -3,12 +3,13 @@
 
 mod support;
 
+use mu_client::fake::Asked;
 use mu_config::theme::Color;
 use mu_model::{
     AroundInfo, Changed, Effect, FindResult, FoundLine, Input, SearchFrom, SearchInfo, SearchKinds,
     StatePart, StyleRun, TextStyle, Toward,
 };
-use mu_proto::{Event, EventKind, Source, World};
+use mu_proto::{EachWorld, Event, EventKind, LineKind, SearchLinesRequest, Source, World};
 
 use support::{
     ARIA, BRYN, Rig, game_line, game_lines, id, listed, named, parts, searches_of, sent_event,
@@ -164,20 +165,22 @@ fn a_search() {
     );
 }
 
-#[test]
-fn a_search_of_all_the_worlds() {
+#[tokio::test]
+async fn a_search_of_all_the_worlds() {
     let rig = Rig::new();
+    rig.take();
     rig.core
         .search(None, "dragon".to_owned(), SearchKinds::Sent);
+    let mut server = rig.serve();
     assert_eq!(
-        calls(&rig),
-        [Effect::SearchLines {
-            world: None,
+        server.asked().await,
+        Asked::SearchLines(SearchLinesRequest {
+            scope: Some(EachWorld::default().into()),
             query: "dragon".to_owned(),
-            kinds: SearchKinds::Sent,
-            from: SearchFrom::Newest,
+            kinds: vec![LineKind::LINE_KIND_SENT.into()],
             limit: 100,
-        }]
+            ..Default::default()
+        })
     );
 }
 

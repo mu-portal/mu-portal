@@ -5,13 +5,14 @@ use std::ffi::{OsStr, OsString};
 use std::fmt::Display;
 use std::fs::File;
 use std::future::Future;
-use std::hash::{DefaultHasher, Hash, Hasher};
 use std::io::Read as _;
 use std::path::{Path, PathBuf};
 use std::process::{ExitStatus, Output, Stdio};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use connectrpc::client::{ClientConfig, Http2Connection, SharedHttp2Connection};
+use connectrpc::{ConnectError, ErrorCode};
 use mu_client::{NamedWorld, PortalClient, WorldId};
 use mu_proto::WorldState;
 use tempfile::TempDir;
@@ -25,15 +26,59 @@ pub const BOUND: Duration = Duration::from_secs(20);
 
 pub use mu_server::SERVING;
 
-/// The world `name` for the client library, with an id of the test: the same id for the same name
-/// each time, and not the id that a server gave. A request holds the name of its world, so the id
-/// is only the key of what a client holds for the world.
-pub fn named(name: &str) -> NamedWorld {
-    let mut hasher = DefaultHasher::new();
-    name.hash(&mut hasher);
-    // The time part of a ULID, and then 16 digits from the hash of the name.
-    let text = format!("01ARZ3NDEK{:016X}", hasher.finish());
-    NamedWorld::new(WorldId::parse(&text).expect("the text of a ULID"), name)
+/// An id that no server of a test lists and that no journal of a test knows.
+pub const UNLISTED_ID: &str = "01JG3ZK0A1B2C3D4E5F6G7H8J9";
+
+/// The world that the server of `client` lists under exactly the name `name`, with the id that
+/// the server gave. A request holds that id.
+pub async fn named(client: &PortalClient, name: &str) -> NamedWorld {
+    let world = client.world_named(name).await;
+    world
+        .expect("the server lists its worlds")
+        .unwrap_or_else(|| panic!("the server lists no world {name}"))
+}
+
+/// The world `name` with [`UNLISTED_ID`], for a call that the server refuses, and for a client
+/// that holds a world before the server gave its list.
+pub fn unlisted(name: &str) -> NamedWorld {
+    let id = WorldId::parse(UNLISTED_ID).expect("the text of a ULID");
+    NamedWorld::new(id, name)
+}
+
+/// The clients of `mu-proto` on a socket, for a request that the client library cannot build: one
+/// with no id of a world, or with another text in the place of the id.
+pub struct Raw {
+    /// The calls that read.
+    pub view: mu_proto::ViewServiceClient<SharedHttp2Connection>,
+    /// The calls of a world that plays.
+    pub play: mu_proto::PlayServiceClient<SharedHttp2Connection>,
+    /// The calls that add, remove and rename a world.
+    pub world: mu_proto::WorldServiceClient<SharedHttp2Connection>,
+    /// The calls of the secret store.
+    pub secret: mu_proto::SecretServiceClient<SharedHttp2Connection>,
+}
+
+impl Raw {
+    /// The clients on `socket`.
+    pub fn on(socket: &Path) -> Self {
+        let authority = http::Uri::from_static("http://localhost");
+        let connection = Http2Connection::lazy_unix(socket, authority.clone()).shared(1);
+        let config = ClientConfig::new(authority);
+        Self {
+            view: mu_proto::ViewServiceClient::new(connection.clone(), config.clone()),
+            play: mu_proto::PlayServiceClient::new(connection.clone(), config.clone()),
+            world: mu_proto::WorldServiceClient::new(connection.clone(), config.clone()),
+            secret: mu_proto::SecretServiceClient::new(connection, config),
+        }
+    }
+}
+
+/// The code and the message of the refusal of a raw call that gave `answer`.
+pub fn refusal<T>(answer: Result<T, ConnectError>) -> (ErrorCode, String) {
+    match answer {
+        Ok(_) => panic!("the server took the call"),
+        Err(error) => (error.code, error.message.unwrap_or_default()),
+    }
 }
 
 /// The line that the fake game sends after the login of `world`.
@@ -400,6 +445,11 @@ impl ServerProcess {
         PortalClient::unix(&self.socket)
     }
 
+    /// The world that the server lists under the name `name`.
+    pub async fn named(&self, name: &str) -> NamedWorld {
+        named(&self.client(), name).await
+    }
+
     /// Waits until the server has `world` as connected. The session takes a line only then, and
     /// a game sees the connection earlier.
     pub async fn up(&self, world: &str) {
@@ -689,6 +739,11 @@ impl Session {
             session.welcome(world).await;
         }
         session
+    }
+
+    /// The world that the server lists under the name `name`.
+    pub async fn named(&self, name: &str) -> NamedWorld {
+        named(&self.client, name).await
     }
 
     /// Reads the stream to the first event, from the start, that `check` accepts.

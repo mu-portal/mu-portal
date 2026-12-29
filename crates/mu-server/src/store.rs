@@ -1492,6 +1492,13 @@ impl Store {
         self.reload.lock().await.get(world).cloned()
     }
 
+    /// Holds the lock of the store until the result drops, so that a test sees a call that
+    /// waits for the store.
+    #[cfg(test)]
+    pub(crate) async fn held(&self) -> impl Sized + '_ {
+        self.reload.lock().await
+    }
+
     /// A pass of the watcher of the scripts. It reads the directory, and swaps the scripts of
     /// each applied world whose scripts changed, as a reload does. It changes nothing else: not
     /// the applied set, the client part, a connection, or the notices of a world file. A world
@@ -1793,6 +1800,9 @@ pub enum WriteError {
     OnlyOnHost(String),
     /// The layout file is not the one that the request replaces. The store wrote no file.
     Conflict(LayoutConflict),
+    /// The world of this name does not have the id of the request: another write gave the name
+    /// to another world, or took its world away. The store changed nothing.
+    OtherWorld(WorldName),
     /// The server could not write.
     Failed(String),
 }
@@ -1849,6 +1859,7 @@ impl fmt::Display for WriteError {
             | Self::OnlyOnHost(reason)
             | Self::Failed(reason) => f.write_str(reason),
             Self::Conflict(conflict) => conflict.fmt(f),
+            Self::OtherWorld(name) => write!(f, "unknown world {:?}", name.as_str()),
         }
     }
 }
@@ -1948,7 +1959,8 @@ impl ChoiceEdit {
             refused @ (WriteError::Refused(_)
             | WriteError::Exists(_)
             | WriteError::OnlyOnHost(_)
-            | WriteError::Conflict(_)) => refused,
+            | WriteError::Conflict(_)
+            | WriteError::OtherWorld(_)) => refused,
         })
     }
 }

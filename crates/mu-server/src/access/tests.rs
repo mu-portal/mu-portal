@@ -109,9 +109,10 @@ fn text(error: &ConnectError) -> (ErrorCode, Option<&str>) {
     (error.code, error.message.as_deref())
 }
 
+/// A send of `text`. Each test refuses it for its scope, so the server never reads its world.
 fn a_send(text: &str) -> proto::SendRequest {
     proto::SendRequest {
-        world: "alpha/aria".to_owned(),
+        world_id: "01JG3ZK0A1B2C3D4E5F6G7H8J9".to_owned(),
         text: text.to_owned(),
         ..Default::default()
     }

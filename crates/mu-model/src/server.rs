@@ -25,6 +25,7 @@ use crate::state::State;
 use crate::state::layout_writes::{Save, Start, Write};
 use crate::state::paced::Step;
 use crate::state::renames::Move;
+use crate::state::session::ListAge;
 use crate::state::session::Returns;
 use crate::state::session::World;
 use crate::state::sight::{Counted, Kind};
@@ -115,7 +116,7 @@ impl State {
                 self.notices.forget_no_output();
                 self.return_waiting(STARTED_AGAIN);
                 // The worlds lost their state, so the list gives it again.
-                let goes = self.session.ask_again();
+                let goes = self.session.ask_after_reset();
                 self.list_if(goes);
             }
             ClientEvent::ListChanges { instance_id, count } => {
@@ -437,9 +438,10 @@ impl State {
     /// [`Command::ListWorlds`](crate::Command::ListWorlds) asks again.
     fn on_listed(&mut self, listed: Result<Vec<ProtoWorld>, String>) {
         let failure = listed.as_ref().err().map(String::as_str);
-        let again = self.session.listed(failure);
-        // A reply that can be older than a Reset starts no fill, because the next reply gives
-        // the worlds of the new journal.
+        let age = self.session.listed(failure);
+        let again = age != ListAge::Current;
+        // A reply that can be older than a change of the server starts no fill, because the
+        // next reply gives the worlds after that change.
         let ids: Vec<WorldId> = match &listed {
             Ok(worlds) if !again => {
                 let ids = worlds.iter().filter_map(|world| WorldId::parse(&world.id));
@@ -448,7 +450,8 @@ impl State {
             _ => Vec::new(),
         };
         match listed {
-            Ok(worlds) => self.learn(worlds, !again),
+            // Only a reply that can be older than a Reset can hold the ids of another journal.
+            Ok(worlds) => self.learn(worlds, age != ListAge::BeforeReset),
             Err(reason) if self.session.first_list() && !again => self.notice(
                 Level::Error,
                 &format!("could not list the worlds: {reason}"),

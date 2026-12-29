@@ -61,7 +61,17 @@ const ALLOWED_DEV_EDGES: &[(&str, &[&str])] = &[
 /// Each member and the third-party crates that it can use, in any dependency table.
 /// `mu-core`, `mu-model` and `mu-tui` get no crate of the wire format.
 const ALLOWED_CRATES: &[(&str, &[&str])] = &[
-    ("mu-proto", &["buffa", "connectrpc", "connectrpc-build"]),
+    (
+        "mu-proto",
+        &[
+            "buffa",
+            "buffa-codegen",
+            "connectrpc",
+            "connectrpc-build",
+            "protoc-gen-protovalidate-buffa",
+            "protovalidate-buffa",
+        ],
+    ),
     (
         "mu-core",
         &[

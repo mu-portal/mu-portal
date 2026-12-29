@@ -192,6 +192,18 @@
       ]
     },
     {
+      "description": "The validators of mu-proto need the same minor version of buffa as the generated types, so these crates move together",
+      "groupName": "buffa",
+      "matchPackageNames": [
+        "buffa",
+        "buffa-codegen",
+        "connectrpc",
+        "connectrpc-build",
+        "protoc-gen-protovalidate-buffa",
+        "protovalidate-buffa"
+      ]
+    },
+    {
       "description": "ratatui-termina uses one termina version and mu-tui must use the same one, so they move together",
       "groupName": "termina",
       "matchPackageNames": [

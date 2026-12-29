@@ -440,13 +440,9 @@ impl State {
         }
     }
 
-    /// What the client tells the server about its use. It holds the name of each world, also of
-    /// one that left the list, so that each position has its name.
+    /// What the client tells the server about its use.
     pub(crate) fn presence(&self) -> PresenceState {
-        let current = self.session.focused().map(|world| world.named().clone());
-        let worlds = self.session.worlds();
-        let names = worlds.map(|world| (world.id(), world.name().to_owned()));
-        self.sight.state(current, names.collect())
+        self.sight.state(self.focused())
     }
 
     /// Whether `world` has the unseen mark, which the current world never has.

@@ -2,6 +2,8 @@ syntax = "proto3";
 
 package mu.v1;
 
+import "buf/validate/validate.proto";
+
 // The API of the mu server. Each service needs one scope of its caller, and the policy of
 // `mu-server` holds which one.
 
@@ -317,8 +319,11 @@ message QuoteValues {
 }
 
 message SendRequest {
-  string world = 1;
+  reserved 1;
+  reserved "world";
   string text = 2;
+  // The id of the world: a ULID as text.
+  string world_id = 3 [(buf.validate.field).required = true, (buf.validate.field).string.ulid = true];
 }
 
 // No `seq` means that a hook gagged the line.
@@ -329,9 +334,12 @@ message SendResponse {
 // A world that the server does not have is `not_found`. An empty text, a text of more than
 // 65,536 bytes and a text with a control character other than LF and tab are `invalid_argument`.
 message RecordTypedRequest {
-  string world = 1;
+  reserved 1;
+  reserved "world";
   // The text as the editor held it. LF separates its lines.
   string text = 2;
+  // The id of the world: a ULID as text.
+  string world_id = 3 [(buf.validate.field).required = true, (buf.validate.field).string.ulid = true];
 }
 
 message RecordTypedResponse {
@@ -340,19 +348,28 @@ message RecordTypedResponse {
 }
 
 message ConnectRequest {
-  string world = 1;
+  reserved 1;
+  reserved "world";
+  // The id of the world: a ULID as text.
+  string world_id = 2 [(buf.validate.field).required = true, (buf.validate.field).string.ulid = true];
 }
 
 message ConnectResponse {}
 
 message DisconnectRequest {
-  string world = 1;
+  reserved 1;
+  reserved "world";
+  // The id of the world: a ULID as text.
+  string world_id = 2 [(buf.validate.field).required = true, (buf.validate.field).string.ulid = true];
 }
 
 message DisconnectResponse {}
 
 message RefreshPlayerNamesRequest {
-  string world = 1;
+  reserved 1;
+  reserved "world";
+  // The id of the world: a ULID as text.
+  string world_id = 2 [(buf.validate.field).required = true, (buf.validate.field).string.ulid = true];
 }
 
 message RefreshPlayerNamesResponse {}
@@ -969,11 +986,13 @@ message PresenceRecord {
 
 // The person saw each event of one stream of one world up to the event `seq`.
 message ReadPosition {
+  // The name of the world. The server gives it in an answer. A report leaves it empty.
   string world = 1;
   string stream = 2;
   uint64 seq = 3;
-  // The id of `world`: a ULID as text. The server gives it, and it reads no id of a report.
-  string world_id = 4;
+  // The id of the world: a ULID as text. A report names its world by this id, and an answer
+  // holds it beside the name.
+  string world_id = 4 [(buf.validate.field).required = true, (buf.validate.field).string.ulid = true];
 }
 
 message ReportPresenceRequest {
@@ -984,12 +1003,23 @@ message ReportPresenceRequest {
   string journal_id = 2;
   // How long ago a person used the client, in milliseconds.
   uint64 used_ago_ms = 3;
-  // The current world of the client.
-  optional string current_world = 4;
+  reserved 4;
+  reserved "current_world";
   // The read positions that changed since the report before. The first report of a call, and the
   // first one with another journal id, holds each position that the client knows.
   repeated ReadPosition positions = 5;
+  // The current world of the client.
+  oneof current {
+    option (buf.validate.oneof).required = true;
+    // The id of the current world: a ULID as text.
+    string current_world_id = 6 [(buf.validate.field).string.ulid = true];
+    // The client has no current world.
+    NoCurrentWorld no_current_world = 7;
+  }
 }
+
+// The choice of no current world in a `ReportPresenceRequest`.
+message NoCurrentWorld {}
 
 message ReportPresenceResponse {}
 
@@ -1078,8 +1108,10 @@ message AddWorldResponse {
 }
 
 message RemoveWorldRequest {
-  // The name of the world, `<game>/<character>`.
-  string world = 1;
+  reserved 1;
+  reserved "world";
+  // The id of the world: a ULID as text.
+  string world_id = 2 [(buf.validate.field).required = true, (buf.validate.field).string.ulid = true];
 }
 
 message RemoveWorldResponse {
@@ -1093,10 +1125,12 @@ message RemoveWorldResponse {
 }
 
 message RenameWorldRequest {
-  // The name of the world, `<game>/<character>`.
-  string world = 1;
-  // The new name of the world.
+  reserved 1;
+  reserved "world";
+  // The new name of the world, `<game>/<character>`.
   string new_world = 2;
+  // The id of the world: a ULID as text.
+  string world_id = 3 [(buf.validate.field).required = true, (buf.validate.field).string.ulid = true];
 }
 
 message RenameWorldResponse {
@@ -1112,10 +1146,21 @@ message RenameWorldResponse {
 }
 
 message GetSecretStoreRequest {
-  // A world whose password the client wants to change. The answer then names the store of the
-  // item that the server made for it.
-  optional string world = 1;
+  reserved 1;
+  reserved "world";
+  // The store that the client asks for.
+  oneof scope {
+    option (buf.validate.oneof).required = true;
+    // The id of a world whose password the client wants to change: a ULID as text. The answer
+    // then names the store of the item that the server made for it.
+    string world_id = 2 [(buf.validate.field).string.ulid = true];
+    // The store of a password that belongs to no world.
+    GeneralStore general = 3;
+  }
 }
+
+// The choice of no world in a `GetSecretStoreRequest`.
+message GeneralStore {}
 
 message GetSecretStoreResponse {
   // `keychain` or `onepassword`. It is not set when the server cannot store the password.
@@ -1125,9 +1170,11 @@ message GetSecretStoreResponse {
 }
 
 message SetWorldPasswordRequest {
-  // The name of the world, `<game>/<character>`.
-  string world = 1;
+  reserved 1;
+  reserved "world";
   string password = 2 [debug_redact = true];
+  // The id of the world: a ULID as text.
+  string world_id = 3 [(buf.validate.field).required = true, (buf.validate.field).string.ulid = true];
 }
 
 message SetWorldPasswordResponse {
@@ -1191,8 +1238,8 @@ enum LineKind {
 // above 200 and a kind that is not `LINE_KIND_GAME`, `LINE_KIND_SENT` or `LINE_KIND_TYPED` are
 // `invalid_argument`.
 message SearchLinesRequest {
-  // The name of the world to read. Empty means each world of the journal.
-  string world = 1;
+  reserved 1;
+  reserved "world";
   // The words to find. A line matches if it holds each word, in the order of the query, with
   // any text between them. A word in lowercase matches each case, and a word with an uppercase
   // letter matches that case only. Empty means each line.
@@ -1213,7 +1260,18 @@ message SearchLinesRequest {
   // names no kind or only LINE_KIND_GAME. False means the lines of the kinds, as before the
   // field existed.
   bool ic = 7;
+  // The worlds to read.
+  oneof scope {
+    option (buf.validate.oneof).required = true;
+    // The id of the one world to read: a ULID as text.
+    string world_id = 8 [(buf.validate.field).string.ulid = true];
+    // Reads each world of the journal.
+    EachWorld each_world = 9;
+  }
 }
+
+// The choice of each world of the journal in a `SearchLinesRequest`.
+message EachWorld {}
 
 message SearchLinesResponse {
   // The id of the journal that the call read, a ULID.

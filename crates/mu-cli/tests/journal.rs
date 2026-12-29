@@ -14,8 +14,8 @@ use tempfile::TempDir;
 use ulid::Ulid;
 
 use support::process::{
-    BOUND, PW, ServerBuilder, ServerProcess, Session, TWO_WORLDS, private_tempdir, read_until,
-    restart, wait_until,
+    BOUND, PW, ServerBuilder, ServerProcess, Session, TWO_WORLDS, named, private_tempdir,
+    read_until, restart, wait_until,
 };
 use support::{rule, stderr};
 
@@ -439,7 +439,11 @@ async fn streams_around_a_drop(rules: &str) -> (Vec<String>, Vec<String>) {
     let gone = session
         .kind("alpha/aria", EventKind::EVENT_KIND_DISCONNECTED, who.seq)
         .await;
-    session.client.connect("alpha/aria").await.unwrap();
+    session
+        .client
+        .connect(&named(&session.client, "alpha/aria").await)
+        .await
+        .unwrap();
     session
         .until("the greeting after the connect", |event| {
             event.seq > gone.seq && event.text == support::process::greeting("alpha/aria")
@@ -1544,7 +1548,11 @@ async fn no_names_of_a_removed_world() {
     let (_listening, conf) = paged().await;
     let mut session = Session::start(ServerBuilder::new().arg("--config").arg(conf.path())).await;
     let before = session.line("alpha/aria", PAGE).await;
-    session.client.disconnect("alpha/aria").await.unwrap();
+    session
+        .client
+        .disconnect(&named(&session.client, "alpha/aria").await)
+        .await
+        .unwrap();
     let url = support::process::server_url(session.server.socket());
     let output = support::mu_async(&["world", "remove", "alpha/aria", "--server", &url], &[]).await;
     assert!(output.status.success(), "{}", stderr(&output));

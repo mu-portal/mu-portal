@@ -1615,8 +1615,9 @@ async fn a_world_write_with_no_root_is_refused() {
         )
         .await
         .unwrap_err();
+    let aria = "alpha/aria".parse().unwrap();
     let remove = store
-        .remove_world(portal, new_world, no_store(), "alpha/aria".parse().unwrap())
+        .remove_world(portal, new_world, no_store(), aria, None)
         .await
         .unwrap_err();
     for error in [add, remove] {
@@ -1678,8 +1679,10 @@ async fn a_remove_drops_the_notice_of_its_file() {
         paths(&store),
         ["characters/alpha/bad.toml", "characters/alpha/odd.toml"]
     );
+    // The server does not list the world of this file, so the remove has no id.
+    let bad = "alpha/bad".parse().unwrap();
     store
-        .remove_world(portal, new_world, no_store(), "alpha/bad".parse().unwrap())
+        .remove_world(portal, new_world, no_store(), bad, None)
         .await
         .unwrap();
     assert_eq!(paths(&store), ["characters/alpha/odd.toml"]);
@@ -1717,20 +1720,22 @@ fn engine_on(journal: Arc<dyn mu_core::Journal>) -> (mu_core::Portal, Arc<mu_ser
 }
 
 /// Renames `old` to `new` in `store`, on an engine with `journal` and the passwords of
-/// `secrets`.
+/// `secrets`. The rename is for the id that `journal` gives the name `old`.
 async fn renamed(
     store: &Arc<Store>,
     journal: Arc<dyn mu_core::Journal>,
     secrets: Arc<SecretRouter>,
     (old, new): (&str, &str),
 ) -> Result<mu_server::store::WorldRenamed, WriteError> {
+    let old: mu_core::WorldName = old.parse().unwrap();
+    let id = journal.world_id(&old).unwrap();
     let (portal, recipe) = engine_on(journal);
     store
         .rename_world(
             portal,
             recipe,
             secrets,
-            (old.parse().unwrap(), new.parse().unwrap()),
+            (id, old, new.parse().unwrap()),
             false,
             || {},
         )
@@ -1923,9 +1928,10 @@ async fn a_rename_calls_back_before_the_new_world_is_there() {
     let dir = world_dir();
     let store = open(dir.path());
     let journal = Arc::new(mu_core::MemoryJournal::new(64).unwrap());
-    let (portal, recipe) = engine_on(journal);
     let (old, new): (mu_core::WorldName, mu_core::WorldName) =
         ("alpha/aria".parse().unwrap(), "beta/bryn".parse().unwrap());
+    let id = mu_core::Journal::world_id(journal.as_ref(), &old).unwrap();
+    let (portal, recipe) = engine_on(journal);
     let (engine, world) = (portal.clone(), new.clone());
     let (tell, told) = tokio::sync::oneshot::channel();
     let renamed = move || tell.send(engine.state(&world).is_ok()).unwrap();
@@ -1934,7 +1940,7 @@ async fn a_rename_calls_back_before_the_new_world_is_there() {
             portal.clone(),
             recipe,
             no_secrets(),
-            (old, new.clone()),
+            (id, old, new.clone()),
             false,
             renamed,
         )
@@ -2234,6 +2240,7 @@ async fn a_remove_gives_the_id_that_the_world_had() {
             Arc::clone(&recipe),
             no_store(),
             bryn.clone(),
+            Some(bryn_id),
         )
         .await
         .unwrap();
@@ -2243,7 +2250,7 @@ async fn a_remove_gives_the_id_that_the_world_had() {
             portal.clone(),
             recipe,
             no_secrets(),
-            (aria, bryn.clone()),
+            (aria_id, aria, bryn.clone()),
             false,
             || {},
         )
@@ -2251,6 +2258,53 @@ async fn a_remove_gives_the_id_that_the_world_had() {
         .unwrap();
     assert_eq!(portal.ids().held(&bryn), Some(aria_id));
     assert_eq!(removed.id, Some(bryn_id));
+}
+
+#[tokio::test]
+async fn a_remove_for_an_id_that_the_name_no_longer_has() {
+    let (dir, store, portal, recipe) = listed(&["alpha/aria"]).await;
+    let aria: mu_core::WorldName = "alpha/aria".parse().unwrap();
+    let other = support::NO_WORLD.parse().unwrap();
+    assert_ne!(portal.ids().get(&aria), Some(other));
+    let error = store
+        .remove_world(
+            portal.clone(),
+            recipe,
+            no_store(),
+            aria.clone(),
+            Some(other),
+        )
+        .await
+        .unwrap_err();
+    assert_eq!(error, WriteError::OtherWorld(aria.clone()));
+    assert!(dir.path().join("characters/alpha/aria.toml").exists());
+    assert!(portal.state(&aria).is_ok());
+}
+
+#[tokio::test]
+async fn a_rename_for_an_id_that_the_name_no_longer_has() {
+    let (dir, store, portal, recipe) = listed(&["alpha/aria"]).await;
+    let file = dir.path().join("characters/alpha/aria.toml");
+    fs::write(&file, "columns = 72\n").unwrap();
+    store.apply(portal.clone(), Arc::clone(&recipe)).await;
+    let [aria, bryn]: [mu_core::WorldName; 2] =
+        ["alpha/aria", "alpha/bryn"].map(|name| name.parse().unwrap());
+    let other = support::NO_WORLD.parse().unwrap();
+    assert_ne!(portal.ids().get(&aria), Some(other));
+    let error = store
+        .rename_world(
+            portal.clone(),
+            recipe,
+            no_secrets(),
+            (other, aria.clone(), bryn),
+            false,
+            || {},
+        )
+        .await
+        .unwrap_err();
+    assert_eq!(error, WriteError::OtherWorld(aria));
+    assert_eq!(fs::read_to_string(file).unwrap(), "columns = 72\n");
+    assert!(!dir.path().join("characters/alpha/bryn.toml").exists());
 }
 
 #[tokio::test]
@@ -2264,7 +2318,7 @@ async fn a_rename_gives_the_id_that_the_world_keeps() {
             portal.clone(),
             Arc::clone(&recipe),
             no_secrets(),
-            (aria, bryn.clone()),
+            (id, aria, bryn.clone()),
             false,
             || {},
         )
@@ -2276,7 +2330,7 @@ async fn a_rename_gives_the_id_that_the_world_keeps() {
             portal.clone(),
             recipe,
             no_secrets(),
-            (bryn.clone(), cass),
+            (id, bryn.clone(), cass),
             false,
             || {},
         )

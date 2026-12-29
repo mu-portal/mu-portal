@@ -255,10 +255,24 @@ enum Listing {
     Idle,
     /// A list is with the server, and its reply did not come yet.
     Asked,
-    /// A list is with the server, and after the client asked for it, the server reset or its
-    /// list changed. The reply can be older than that change, so the client asks again after
-    /// it.
+    /// A list is with the server, and after the client asked for it, the list of the server
+    /// changed or a world connected or disconnected. The reply can be older than that change,
+    /// so the client asks again after it.
     AskedBeforeChange,
+    /// A list is with the server, and after the client asked for it, the server reset. The reply
+    /// can hold the ids of the journal before the Reset, so the client asks again after it.
+    AskedBeforeReset,
+}
+
+/// How old the reply of a list of the worlds can be.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ListAge {
+    /// The server made the list after each change that the client knows of.
+    Current,
+    /// The list can be older than a change of the server, but not older than a Reset.
+    BeforeChange,
+    /// The list can be older than a Reset.
+    BeforeReset,
 }
 
 /// Whether the panes can hold lines of a journal.
@@ -630,6 +644,16 @@ impl Session {
         self.ask()
     }
 
+    /// Asks for a list of the worlds after a Reset, as [`Self::ask_again`] does. A list that is
+    /// with the server can hold the ids of the journal before the Reset, and [`Self::listed`]
+    /// says so.
+    pub(crate) fn ask_after_reset(&mut self) -> bool {
+        if self.listing != Listing::Idle {
+            self.listing = Listing::AskedBeforeReset;
+        }
+        self.ask()
+    }
+
     /// Asks again as [`Self::ask_again`] does, if `count` is a new count of the changes of the
     /// list. A count names a list only on its own `instance`: a new instance counts from 0, and
     /// its configuration can differ with the same count.
@@ -643,17 +667,21 @@ impl Session {
     }
 
     /// Takes the end of the list that was with the server, with the reason `failure` if it
-    /// failed. `true` if the reply can be older than a change of the server: the client then asks
-    /// once more, and the caller does not call [`Self::end_first_list`]. After a failed list, the next
-    /// message of the watch asks again.
-    pub(crate) fn listed(&mut self, failure: Option<&str>) -> bool {
-        let again = self.listing == Listing::AskedBeforeChange;
+    /// failed, and says how old the reply can be. For a reply that is not
+    /// [`ListAge::Current`], the client asks once more, and the caller does not call
+    /// [`Self::end_first_list`]. After a failed list, the next message of the watch asks again.
+    pub(crate) fn listed(&mut self, failure: Option<&str>) -> ListAge {
+        let age = match self.listing {
+            Listing::Idle | Listing::Asked => ListAge::Current,
+            Listing::AskedBeforeChange => ListAge::BeforeChange,
+            Listing::AskedBeforeReset => ListAge::BeforeReset,
+        };
         self.listing = Listing::Idle;
         self.list_failure = failure.map(str::to_owned);
         if failure.is_some() {
             self.list_changes = None;
         }
-        again
+        age
     }
 
     /// Drops the entries and the walk of the history of each world, because a new journal fills

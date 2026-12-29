@@ -367,11 +367,12 @@ async fn a_search_after_a_removal() {
         .start()
         .await;
     let request = SearchLinesRequest {
-        world: "beta/bryn".to_owned(),
         query: "Welcome".to_owned(),
         ..Default::default()
     };
-    let reply = server.client().search_lines(request).await.unwrap();
+    let bryn = server.named("beta/bryn").await;
+    let client = server.client();
+    let reply = client.search_lines(Some(&bryn), request).await.unwrap();
     let found: Vec<_> = reply
         .events
         .iter()
