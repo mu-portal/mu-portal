@@ -87,7 +87,7 @@ The thread keeps the last write of each draft that failed, a save or an end. It 
 
 The core makes the id of a draft at the call, so the client has it before the write ends. The client names the draft by its id, so the core needs no table of the editors.
 
-The core gives the warnings, so each client shows the same ones: `the drafts are not saved: <reason>` and `the text of the editor <name> is over 1 MiB, so its draft is not saved`. The core keeps one flag for the file and one for each draft over the limit. A save that works clears its flag.
+The core gives the warnings, so each client shows the same ones: `the drafts are not saved: <reason>` and `the text of the editor <name> is over 1 MiB, so its draft is not saved`. The core keeps one flag for the file and one for each draft over the limit. A save that works clears its flag. An ask for the draft of an editor clears the flag of its text, because a client asks for each new editor.
 
 ### D6: The state of an editor holds its draft
 
@@ -111,7 +111,7 @@ The client decides this, and not the core, because a world has one walk and can 
 
 An editor needs a save if its world, its name or its draft text differs from the last save of D6. So a rename and another id of the world need a save too, also with the same text, and also when the draft comes after the rename. Each function that can change the text marks the editor, and so do `swap` and `move_world`. After a message with a mark, the model starts one wait of 1 second, `Timer::Drafts`, if none runs. At its end, the client saves each marked editor that needs it. An editor whose draft text is empty and whose last saved text is not saves at once.
 
-At a quit and at the end of the terminal input, `run` saves each editor that needs it, and calls `flush_drafts`. It then reads the changes of the core until `drafts_waiting` is 0, for at most 2 seconds. The driver of the core still runs in that time. After an error of the terminal or a panic, no last save runs, and the save of the last second counts.
+At a quit and at the end of the terminal input, `run` saves each editor that needs it, and calls `flush_drafts`. It then reads the changes of the core until `drafts_waiting` is 0, for at most 2 seconds. The driver of the core still runs in that time. No frame shows a warning that comes then, so `run` gives it to the program, and `mu client` writes it to stderr after the screen closed. A save that did not end gives a warning there too. The status stays 0. After an error of the terminal or a panic, no last save runs, and the save of the last second counts.
 
 ### D9: No span, one metric
 
@@ -177,4 +177,7 @@ A write to the file is an exit point. The core counts each request with the coun
 - A file that does not open at the start and works later in the same run. The client saves drafts again after its next start.
 - A step through the history in the moment before the draft comes. The draft stays saved and shows after the next start.
 - A free draft of a world that gets another id, or of an editor that another client renames. It stays under the old id or name. #1019 reaches it.
+- A text that the server refuses while the editor holds a newer text. The refused text comes back into the editor, and the next save writes it over the draft of the newer one. The newer text is in the history of the client until the client ends.
+- A rename of an editor while its text is over the limit. The draft that the client saved before keeps the old name. #1019 reaches it.
+- A read of a draft that fails while the file is open. The editor stays empty, and the warning says that the drafts are not saved. The draft stays in the file, and the next start tries it again.
 - An older build does not open a file of a later format. The project supports no downgrade.

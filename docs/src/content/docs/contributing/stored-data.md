@@ -5,7 +5,15 @@ sidebar:
   order: 9
 ---
 
-This page states the rules for the data that mu keeps between two runs. Stored data is the event journal, the configuration files, the secret items that the server makes, the file of the pictures, the file of the [presence](/decisions/presence/), the file of the drafts of a client, and the two files of the [pairing](/decisions/pairing/): the device file of the server and the pairing file of a device.
+This page states the rules for the data that mu keeps between two runs. These things are stored data:
+
+- the event journal
+- the configuration files
+- the secret items that the server makes
+- the file of the pictures
+- the file of the [presence](/decisions/presence/)
+- the file of the drafts of a client
+- the two files of the [pairing](/decisions/pairing/): the device file of the server and the pairing file of a device
 
 ## Who writes stored data
 
@@ -119,7 +127,7 @@ The file of the drafts is `mu/drafts.db` in the data directory of a device, besi
 
 It is a SQLite file in format 1. The crate `rusqlite_migration` runs the list in `crates/mu-drafts/src/lib.rs`, and `user_version` holds the format. To change the schema, add one migration to the end of that list. The module `private_file` opens the file and makes the copy before a migration, with the same rules as for the pairing file. The test `crates/mu-drafts/tests/store.rs` opens `crates/mu-drafts/tests/data/drafts-format-1.db`, a file of the format 1. For the next format, add a file of that format beside it.
 
-A row is one draft. It has an id of its own, the id of its world, the name of its editor, its text, the time of its last change and its holder. The file names a world by its [id](/decisions/ids-and-names/#the-id-of-a-world), so a rename of a world changes no row.
+A row is one draft, with an id of its own. It has the id of its world, the name of its editor and its text. It also has the time of its last change and its holder. The file names a world by its [id](/decisions/ids-and-names/#the-id-of-a-world), so a rename of a world changes no row.
 
 The holder is the running client that has the draft. Each client makes the file `mu/drafts.locks/<id>` at its start and keeps a lock on it. The system frees the lock when the process ends, also after a kill. A draft with no holder, or with a holder whose lock is free, is free for the next client. Each start of a client deletes the lock files of the clients that ended. These lock files hold no data, so they have no format.
 

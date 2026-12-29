@@ -62,7 +62,7 @@ The trait `ApiTransport` of `mu-client` has two implementations that ship: the U
 
 ## The crate of the drafts
 
-`mu-drafts` owns the [file of the drafts](/contributing/stored-data/#the-file-of-the-drafts). Only `mu-model` depends on it, so each client saves its drafts through the core. It depends on three crates of the workspace: `mu-identity` for the private file, `mu-config` for the name of an editor and the lock of a file, and `mu-client` for the id of a world.
+`mu-drafts` owns the [file of the drafts](/contributing/stored-data/#the-file-of-the-drafts). Only `mu-model` depends on it, so each client saves its drafts through the core. It uses `mu-identity` for the private file and `mu-client` for the id of a world. It uses `mu-config` for the name of an editor and the lock of a file.
 
 ## How to change the crates
 
