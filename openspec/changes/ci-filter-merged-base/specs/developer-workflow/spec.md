@@ -24,6 +24,10 @@ WHEN each file that a pull request or a push to `main` changes is under a skippe
 - **WHEN** the second parent of the checked-out commit is not the head of the pull request, or the commit has no second parent
 - **THEN** the job names no base, and the filter compares with the base that the event of the pull request records
 
+#### Scenario: A change of the base branch keeps the recorded base
+- **WHEN** an edit of a pull request changes its base branch
+- **THEN** the job names no base, because the checked-out merge can be the one into the old base branch
+
 #### Scenario: The job rust follows the decision
 - **WHEN** a reader reads the job `rust`
 - **THEN** it needs the job `affected`, and its condition is that the output is not false

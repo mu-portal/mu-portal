@@ -2,6 +2,7 @@
 
 import os
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -58,6 +59,29 @@ def test_the_test_merge_names_its_first_parent(
     base, head = merge
 
     assert output_of(head, tmp_path, monkeypatch) == f"base={base}\n"
+
+
+def test_the_script_runs_as_a_program(merge: tuple[str, str], tmp_path: Path) -> None:
+    base, head = merge
+    output = tmp_path / "output"
+
+    script = subprocess.run(
+        [sys.executable, merged_base.__file__],
+        env={**os.environ, "HEAD_COMMIT": head, "GITHUB_OUTPUT": str(output)},
+        capture_output=True,
+        text=True,
+    )
+
+    assert script.returncode == 0, script.stderr
+    assert output.read_text(encoding="utf-8") == f"base={base}\n"
+
+
+def test_the_first_parent_is_no_head(
+    merge: tuple[str, str], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    base, _ = merge
+
+    assert output_of(base, tmp_path, monkeypatch) == "base=\n"
 
 
 @pytest.mark.parametrize(

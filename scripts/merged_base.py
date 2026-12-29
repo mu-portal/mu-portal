@@ -13,7 +13,10 @@ base branch, so a change of only text can then start the job `rust`.
 The task `ci:merged-base` runs it, with the head of the pull request in HEAD_COMMIT. If the second
 parent of the checked-out commit is that head, it writes `base=<first parent>` to the file in
 GITHUB_OUTPUT. Otherwise it writes `base=`, and the filter of the job `affected` compares with the
-recorded base, which lists more files. It ends with the status 0 for both.
+recorded base, which can list more files. It ends with the status 0 for both.
+
+The workflow does not run it for a change of the base branch. The head stays the same then, so a test
+merge into the old base branch would pass the check of the second parent.
 """
 
 import os

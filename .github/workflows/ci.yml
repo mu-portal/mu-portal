@@ -35,7 +35,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          # A test merge and its two parents, for the base of the filter.
+          # For a pull request, the base of the filter needs the two parents of its test merge.
           fetch-depth: 2
       - uses: jdx/mise-action@a5ec3d509d64a7ab52a24d42140b1d69468bb72d # v5.7.1
         if: github.event_name == 'pull_request'
@@ -43,22 +43,25 @@ jobs:
           version: v2026.12.19
           install_args: uv
       # The base that the event of a pull request records can be older than the commit of the base
-      # branch in the test merge. This step names that commit, or nothing in each case of doubt.
+      # branch in the test merge. This step names that commit, or nothing in each case of doubt. It
+      # does not run for a change of the base branch, because GitHub can then give the run the test
+      # merge into the old one.
       - run: mise run ci:merged-base
         id: merge
-        if: github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request' && !github.event.changes.base
         env:
           HEAD_COMMIT: ${{ github.event.pull_request.head.sha }}
           MISE_TASK_RUN_AUTO_INSTALL: "false"
       - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
         id: filter
         with:
-          # With no token, the action compares the checked-out commit with a fixed commit. With a
-          # token, it reads the live list of files, which can be of a later commit. For a pull
-          # request, that commit is `base`, or with an empty `base` the one that the event records.
-          # For a push, `base` is empty, and the action compares the commit before the push with the
-          # pushed commit. Give it no other `base` and no `ref`: `github.event.before` has another
-          # meaning in a pull request, so a change of code could skip the check.
+          # Keep the token empty: with a token, the action reads the live list of files, which can be
+          # of a later commit, and it ignores `base`. With no token, it compares the checked-out
+          # commit with a fixed commit. For a pull request, that commit is `base`, or with an empty
+          # `base` the one that the event records. For a push, `base` is empty, and the action
+          # compares the commit before the push with the pushed commit. Give it no `ref` and no
+          # other `base`, such as `github.event.before`: in a pull request that is the previous head
+          # of the branch, so a change of code could skip the check.
           token: ''
           base: ${{ steps.merge.outputs.base }}
           predicate-quantifier: some-with-excludes

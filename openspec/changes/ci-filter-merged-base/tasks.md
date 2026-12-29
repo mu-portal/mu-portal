@@ -8,6 +8,7 @@
 
 - [x] 2.1 Change `decision_gaps` in `crates/mu-cli/tests/repo_config.rs`, and make sure that `ci_skips_rust_by_the_decision_only` fails on the old workflow. Then change the job `affected` in `.github/workflows/ci.yml`, and make sure that the test passes. Verify with `cargo nextest run -p mu-cli --test repo_config --locked -E 'test(=ci_skips_rust_by_the_decision_only)'`. Covers: CI skips the Rust job for a change of only skipped paths
 - [x] 2.2 Make sure that the workflow is valid and that each `run` step is a task. Verify with `mise run lint:actions && cargo nextest run -p mu-cli --test repo_config --locked`. Covers: CI skips the Rust job for a change of only skipped paths
+- [x] 2.3 Give no base for an edit that changes the base branch, in `.github/workflows/ci.yml` and `decision_gaps`, and make sure that the guard passes. Verify with `cargo nextest run -p mu-cli --test repo_config --locked -E 'test(=ci_skips_rust_by_the_decision_only)'`. Covers: CI skips the Rust job for a change of only skipped paths
 
 ## 3. The texts
 

@@ -29,7 +29,7 @@ const EARLIER_CONDITION: &str = "github.event.action == 'edited' && !github.even
 /// The task that names the commit that a test merge holds as its base, the only events that ask it,
 /// and the one base that the filter gets.
 const MERGE_TASK: &str = "mise run ci:merged-base";
-const MERGE_CONDITION: &str = "github.event_name == 'pull_request'";
+const MERGE_CONDITION: &str = "github.event_name == 'pull_request' && !github.event.changes.base";
 const MERGE_BASE: &str = "${{ steps.merge.outputs.base }}";
 /// The runs that CI cancels: each one but the run that an edit with the same base follows.
 const CI_CANCEL: &str =
