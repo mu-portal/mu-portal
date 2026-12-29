@@ -184,6 +184,7 @@ def test_no_other_check_stands_in_for_the_push(
         pytest.param([("ci-ok", "failure")], id="failed"),
         pytest.param([("ci-ok", "cancelled")], id="cancelled"),
         pytest.param([("ci-ok", None)], id="still runs"),
+        pytest.param([("ci-ok", "success"), ("ci-ok", "failure")], id="one of two failed"),
         pytest.param([], id="no run"),
     ],
 )
