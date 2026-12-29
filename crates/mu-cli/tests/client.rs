@@ -4369,6 +4369,87 @@ async fn a_game_line_keeps_its_colors() {
     );
 }
 
+/// A client with the world `alpha/aria`, whose game sent the line `Hi Aria`, and `rules` in
+/// `global.toml`. The client shows the line.
+async fn greeted(rules: &str) -> (Session, PtyClient, (Listening, ConfigDir)) {
+    let game = ScriptedGame::new(Script::new().send(b"Hi Aria\r\n").silent());
+    let listening = game.listen().await.unwrap();
+    let config = ConfigDir::tcp_world(listening.addr().port(), "autoconnect = true\n")
+        .file("global.toml", rules);
+    let session = Session::start(ServerBuilder::new().arg("--config").arg(config.path())).await;
+    let client = PtyClient::start_args(
+        session.server.socket(),
+        session.server.dir().path(),
+        Answers::Default,
+        &[],
+        &[("COLORTERM", TRUECOLOR.map(std::ffi::OsStr::new))],
+    );
+    wait_text(&client, "Hi Aria").await;
+    (session, client, (listening, config))
+}
+
+#[tokio::test]
+async fn a_line_rule_colors_a_name() {
+    let rule = "[rules.me]\npattern = 'Aria'\nstyle = { fg = \"#e5c07b\", bold = true }\n";
+    let (_session, client, _held) = greeted(rule).await;
+    client
+        .wait_look("the color of the name", "Hi Aria", |looks| {
+            let (rest, name) = looks.split_at(3);
+            rest.iter()
+                .all(|look| look.fg == vt100::Color::Default && !look.bold)
+                && name
+                    .iter()
+                    .all(|look| look.fg == rgb(229, 192, 123) && look.bold)
+        })
+        .await;
+}
+
+#[tokio::test]
+async fn a_reload_colors_a_shown_line() {
+    let (session, client, (_listening, config)) = greeted("").await;
+    let rule = "[rules.me]\npattern = 'Aria'\nstyle = { fg = \"magenta\" }\n";
+    write_layer(&config, "global.toml", rule);
+    reload(session.server.socket()).await;
+    wait_cells(&client, "Aria", |look| look.fg == vt100::Color::Idx(5)).await;
+}
+
+#[tokio::test]
+async fn one_rule_colors_a_name_in_five_worlds() {
+    const GAMES: [&str; 5] = ["alpha", "beta", "delta", "gamma", "omega"];
+    let rule = |color| format!("[rules.me]\npattern = 'Aria'\nstyle = {{ fg = \"{color}\" }}\n");
+    let game = ScriptedGame::new(Script::new().send(b"Hi Aria\r\n").silent());
+    let mut config = ConfigDir::empty().file("global.toml", &rule("yellow"));
+    let mut listening = Vec::new();
+    for name in GAMES {
+        let port = game.listen().await.unwrap();
+        config = config
+            .file(
+                &format!("games/{name}.toml"),
+                &support::game_file("127.0.0.1", port.addr().port(), ""),
+            )
+            .file(
+                &format!("characters/{name}/aria.toml"),
+                "autoconnect = true\n",
+            );
+        listening.push(port);
+    }
+    let session = Session::start(ServerBuilder::new().arg("--config").arg(config.path())).await;
+    let mut client = PtyClient::start(session.server.socket(), session.server.dir().path());
+    for name in GAMES {
+        let tab = format!("[{name}/aria]");
+        client.wait_top(name, |top| top.contains(&tab)).await;
+        wait_cells(&client, "Aria", |look| look.fg == vt100::Color::Idx(3)).await;
+        // Alt+Right gives the focus to the next world, and to the first one after the last.
+        client.send(b"\x1b[1;3C");
+    }
+    client
+        .wait_top("the first world", |top| top.contains("[alpha/aria]"))
+        .await;
+    write_layer(&config, "global.toml", &rule("magenta"));
+    reload(session.server.socket()).await;
+    wait_cells(&client, "Aria", |look| look.fg == vt100::Color::Idx(5)).await;
+}
+
 #[tokio::test]
 async fn no_background() {
     let (_session, client, _config) = themed(&["alpha/aria"], None, TRUECOLOR).await;

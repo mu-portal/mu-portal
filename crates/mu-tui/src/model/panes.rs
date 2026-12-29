@@ -48,6 +48,7 @@ impl Panes {
         }
         let end = info.bounds.newest.map_or(oldest, |newest| newest + 1);
         state.set_bounds(oldest, end);
+        state.set_styles(info.styles);
         state.set_unfinished(core.lines(id, None, 1).unfinished.as_ref());
     }
 
