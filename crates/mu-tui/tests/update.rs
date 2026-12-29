@@ -5838,6 +5838,256 @@ fn two_panes_with_a_group() {
     assert_eq!(title_row(&mut model, "pages"), "[pages] | [all] Bob");
 }
 
+/// The tables of `chat` and `dm`, each with a group.
+const CHAT_AND_DM: [&str; 6] = [
+    "[outputs.chat]",
+    r#"show = ["chan-*"]"#,
+    r#"group = "stream""#,
+    "[outputs.dm]",
+    r#"show = ["pages"]"#,
+    r#"group = "player""#,
+];
+
+/// A model whose layout has the lines `plan` and the tables of [`CHAT_AND_DM`]. The game sent the
+/// lines of two channels and a page of each of two persons.
+fn with_chat_and_dm(plan: &[&str]) -> Client {
+    let mut model = model();
+    with_layouts(&mut model, &[plan, CHAT_AND_DM.as_slice()].concat(), &[]);
+    for (text, stream) in [
+        ("[Public] Bob: hi", "chan-public"),
+        ("[Weather] Rain", "chan-weather"),
+    ] {
+        send_line(&mut model, "alpha/aria", text, &[stream]);
+    }
+    page_line(&mut model, "alpha/aria", "Bob pages: hi", &["Bob"]);
+    page_line(&mut model, "alpha/aria", "Carol pages: yo", &["Carol"]);
+    // The scroll keys go by the panes of the last frame.
+    drawn(&mut model, 80, 24);
+    model
+}
+
+/// The layout "chat and dm": `chat` right of `main`, and `dm` below `chat`.
+fn chat_and_dm() -> Client {
+    with_chat_and_dm(&[
+        "output",
+        "editor below main",
+        "output as chat right of main, 60%",
+        "output as dm below chat",
+    ])
+}
+
+/// The title rows of `chat` and of `dm`.
+fn both_titles(model: &mut Client) -> [String; 2] {
+    ["chat", "dm"].map(|name| title_row(model, name))
+}
+
+const CHAT_ALL: &str = "[chat] | [all] chan-public chan-weather";
+const CHAT_PUBLIC: &str = "[chat] | all [chan-public] chan-weather";
+const CHAT_WEATHER: &str = "[chat] | all chan-public [chan-weather]";
+const DM_ALL: &str = "[dm] | [all] Bob Carol";
+const DM_BOB: &str = "[dm] | all [Bob] Carol";
+const DM_CAROL: &str = "[dm] | all Bob [Carol]";
+
+/// Presses Alt+S two times, so that `dm` has the scroll keys of the layout [`chat_and_dm`].
+fn scroll_keys_to_dm(model: &mut Client) {
+    press(model, KeyCode::Char('s'), Modifiers::ALT);
+    press(model, KeyCode::Char('s'), Modifiers::ALT);
+    assert_eq!(reversed(&drawn(model, 80, 24)), "[dm]");
+}
+
+/// Asserts that `command` shows the warning `text` in the alert bar, on a screen with room for it.
+fn warns(model: &mut Client, command: &str, text: &str) {
+    run_command(model, command);
+    let alert = reversed(&drawn(model, 240, 24));
+    assert_eq!(alert.trim_end(), support::warning(text));
+    support::dismiss(model);
+}
+
+#[test]
+fn the_pane_with_the_scroll_keys() {
+    let mut model = chat_and_dm();
+    scroll_keys_to_dm(&mut model);
+    run_command(&mut model, "/pane-tab-next");
+    assert_eq!(both_titles(&mut model), [CHAT_ALL, DM_BOB]);
+}
+
+#[test]
+fn the_pane_with_the_scroll_keys_has_no_tabs() {
+    let mut model = chat_and_dm();
+    // The pane of the world has the scroll keys by default, and shows no mark for it.
+    assert_eq!(reversed(&drawn(&mut model, 80, 24)), "");
+    run_command(&mut model, "/pane-tab-next");
+    assert_eq!(both_titles(&mut model), [CHAT_PUBLIC, DM_ALL]);
+}
+
+#[test]
+fn step_back_through_the_tabs() {
+    let mut model = with_comms();
+    let titles = [(); 3].map(|()| {
+        run_command(&mut model, "/pane-tab-prev");
+        title_row(&mut model, "comms")
+    });
+    assert_eq!(
+        titles,
+        [
+            "[comms] | all chan-public [chan-weather]",
+            "[comms] | all [chan-public] chan-weather",
+            "[comms] | [all] chan-public chan-weather",
+        ]
+    );
+}
+
+#[test]
+fn a_step_back_in_the_pane_with_the_scroll_keys() {
+    let mut model = chat_and_dm();
+    scroll_keys_to_dm(&mut model);
+    run_command(&mut model, "/pane-tab-prev");
+    assert_eq!(both_titles(&mut model), [CHAT_ALL, DM_CAROL]);
+}
+
+#[test]
+fn a_step_back_with_only_the_tab_all() {
+    let mut model = model();
+    with_layouts(&mut model, &comms_lines(&[r#"group = "stream""#]), &[]);
+    run_command(&mut model, "/pane-tab-prev");
+    assert_eq!(title_row(&mut model, "comms"), "[comms] | [all]");
+}
+
+#[test]
+fn a_step_back_with_no_pane_with_a_group() {
+    let mut model = model();
+    warns(
+        &mut model,
+        "/pane-tab-prev",
+        "the screen shows no tabs, so /pane-tab-prev changed nothing",
+    );
+}
+
+#[test]
+fn a_step_of_the_second_pane() {
+    let mut model = chat_and_dm();
+    run_command(&mut model, "/pane-tab-next dm");
+    assert_eq!(both_titles(&mut model), [CHAT_ALL, DM_BOB]);
+}
+
+#[test]
+fn a_step_back_of_the_second_pane() {
+    let mut model = chat_and_dm();
+    run_command(&mut model, "/pane-tab-prev dm");
+    assert_eq!(both_titles(&mut model), [CHAT_ALL, DM_CAROL]);
+}
+
+#[test]
+fn another_pane_has_the_scroll_keys() {
+    let mut model = chat_and_dm();
+    scroll_keys_to_dm(&mut model);
+    run_command(&mut model, "/pane-tab-next chat");
+    assert_eq!(both_titles(&mut model), [CHAT_PUBLIC, DM_ALL]);
+    assert_eq!(reversed(&drawn(&mut model, 80, 24)), "[dm]");
+}
+
+#[test]
+fn the_name_in_capital_letters() {
+    let mut model = chat_and_dm();
+    run_command(&mut model, "/pane-tab-next DM");
+    assert_eq!(title_row(&mut model, "dm"), DM_BOB);
+}
+
+#[test]
+fn no_block_has_the_name() {
+    let mut model = chat_and_dm();
+    warns(
+        &mut model,
+        "/pane-tab-next notes",
+        "no block on the screen is named notes, so /pane-tab-next changed nothing",
+    );
+    assert_eq!(both_titles(&mut model), [CHAT_ALL, DM_ALL]);
+}
+
+#[test]
+fn the_block_is_behind_another_one() {
+    let mut model = with_chat_and_dm(&[
+        "output",
+        "editor below main",
+        "output as chat right of main, 60%",
+        "output as dm with chat",
+    ]);
+    warns(
+        &mut model,
+        "/pane-tab-next dm",
+        "dm is behind another block, so /pane-tab-next changed nothing",
+    );
+    assert_eq!(
+        title_row(&mut model, "chat"),
+        "[chat] dm | [all] chan-public chan-weather"
+    );
+}
+
+#[test]
+fn the_block_has_no_group() {
+    let mut model = chat_and_dm();
+    warns(
+        &mut model,
+        "/pane-tab-prev main",
+        "main has no tabs, so /pane-tab-prev changed nothing",
+    );
+    assert_eq!(both_titles(&mut model), [CHAT_ALL, DM_ALL]);
+}
+
+#[test]
+fn a_text_that_is_no_name_of_a_block() {
+    let mut model = chat_and_dm();
+    warns(
+        &mut model,
+        "/pane-tab-next 2",
+        "no block on the screen is named 2, so /pane-tab-next changed nothing",
+    );
+    assert_eq!(both_titles(&mut model), [CHAT_ALL, DM_ALL]);
+}
+
+#[test]
+fn a_key_and_a_typed_step_take_the_pane_with_the_scroll_keys() {
+    let mut model = chat_and_dm();
+    scroll_keys_to_dm(&mut model);
+    press(&mut model, KeyCode::Char('g'), Modifiers::CONTROL);
+    press(&mut model, KeyCode::Char('t'), Modifiers::NONE);
+    press(&mut model, KeyCode::Char('n'), Modifiers::NONE);
+    assert_eq!(both_titles(&mut model), [CHAT_ALL, DM_BOB]);
+    run_command(&mut model, "/pane-tab-next");
+    assert_eq!(both_titles(&mut model), [CHAT_ALL, DM_CAROL]);
+}
+
+#[test]
+fn the_scroll_keys_at_a_stack() {
+    // The pane of the world has the scroll keys, and `dm` is in front of `main` there.
+    let mut model = with_chat_and_dm(&[
+        "output",
+        "editor below main",
+        "output as chat right of main, 60%",
+        "output as dm with main",
+    ]);
+    run_command(&mut model, "/pane-next");
+    run_command(&mut model, "/pane-tab-next");
+    assert_eq!(title_row(&mut model, "dm"), format!("main {DM_BOB}"));
+    assert_eq!(title_row(&mut model, "chat"), CHAT_ALL);
+
+    // The keys went to the stack while `chat` was in front, and then `dm` came to the front.
+    let mut model = with_chat_and_dm(&[
+        "output",
+        "editor below main",
+        "output as chat right of main, 60%",
+        "output as dm with chat",
+        "[outputs.main]",
+        r#"group = "stream""#,
+    ]);
+    press(&mut model, KeyCode::Char('s'), Modifiers::ALT);
+    run_command(&mut model, "/pane-next");
+    let main = title_row(&mut model, "main");
+    run_command(&mut model, "/pane-tab-next");
+    assert_eq!(title_row(&mut model, "dm"), format!("chat {DM_BOB}"));
+    assert_eq!(title_row(&mut model, "main"), main);
+}
+
 /// A model before its first list of the worlds, whose layout shares the pane `pages` between the
 /// worlds. The game of `beta/bryn` sent a page of Bob, so the pane shows its tab with no current
 /// world.
@@ -5923,6 +6173,29 @@ fn the_leader_steps_a_tab() {
         title_row(&mut model, "comms"),
         "[comms] | all [chan-public] chan-weather"
     );
+}
+
+#[test]
+fn the_leader_steps_a_tab_back() {
+    let mut model = with_comms();
+    press(&mut model, KeyCode::Char('g'), Modifiers::CONTROL);
+    press(&mut model, KeyCode::Char('t'), Modifiers::NONE);
+    press(&mut model, KeyCode::Char('p'), Modifiers::NONE);
+    assert_eq!(
+        title_row(&mut model, "comms"),
+        "[comms] | all chan-public [chan-weather]"
+    );
+}
+
+#[test]
+fn forward_and_back_with_the_default_keys() {
+    let mut model = chat_and_dm();
+    let titles = ['.', '.', ','].map(|key| {
+        press(&mut model, KeyCode::Char(key), Modifiers::ALT);
+        title_row(&mut model, "chat")
+    });
+    assert_eq!(titles, [CHAT_PUBLIC, CHAT_WEATHER, CHAT_PUBLIC]);
+    assert_eq!(model.input(), "");
 }
 
 /// The layout with the output `pages` of the group `player`, at `width` of the screen.

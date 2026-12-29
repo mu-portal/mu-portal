@@ -986,6 +986,8 @@ The keys of the panes, which `[keys]` changes:
 | `alt+home` | `scroll-top` |
 | `alt+end` | `scroll-bottom` |
 | `alt+s` | `scroll-next` |
+| `alt+period` | `pane-tab-next` |
+| `alt+,` | `pane-tab-prev` |
 | `wheel-up` | `scroll-up` |
 | `wheel-down` | `scroll-down` |
 | `ctrl+g` | `leader-start` |
@@ -1006,6 +1008,7 @@ The keys of the panes, which `[keys]` changes:
 | `leader e s` | `editor-send-stop` |
 | `leader p n` | `pane-next` |
 | `leader t n` | `pane-tab-next` |
+| `leader t p` | `pane-tab-prev` |
 | `leader l n` | `layout-next` |
 | `leader l l` | `layout-list` |
 | `leader l p` | `plan-show` |
