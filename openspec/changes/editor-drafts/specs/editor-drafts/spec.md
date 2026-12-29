@@ -72,11 +72,16 @@ WHEN the text of an editor of a world changes, the client SHALL save it within a
 - **THEN** the client starts at most 3 saves of that text in these 3 seconds
 
 ### Requirement: A quit saves each draft
-WHEN the client quits, it SHALL save each changed text of an editor of a world before it ends. It SHALL wait at most 2 seconds for the end of the saves.
+WHEN the client quits, it SHALL save each changed text of an editor of a world before it ends. It SHALL also try each failed write again. It SHALL wait at most 2 seconds for the end of the writes.
 
 #### Scenario: A quit at once
 - **GIVEN** an empty editor
 - **WHEN** the user types `one` and quits before 1 second passed
+- **THEN** the editor holds `one` after the next start
+
+#### Scenario: A write that failed before
+- **GIVEN** the save of the draft `one` failed, and the file takes writes again
+- **WHEN** the user quits with no other change
 - **THEN** the editor holds `one` after the next start
 
 #### Scenario: A save that does not end
@@ -92,6 +97,11 @@ WHEN an editor of a world becomes empty, the client SHALL remove its draft with 
 - **WHEN** the user presses Enter, and the client takes the text
 - **THEN** the file holds no draft of that editor
 - **AND** the editor is empty after a restart
+
+#### Scenario: A send of an entry of the history
+- **GIVEN** the client saved the draft `one`, and the user pressed Up, so the editor shows `old`
+- **WHEN** the user presses Enter, and the client takes `old`
+- **THEN** the file holds no draft of that editor
 
 #### Scenario: A refused text
 - **GIVEN** the user sent `one`, and the editor is empty
@@ -110,6 +120,11 @@ WHILE an editor shows an entry of the history that the person did not edit, its 
 - **GIVEN** the user sent `old`, typed `one` and pressed Up, so the editor shows `old`
 - **WHEN** the user quits the client and starts it again
 - **THEN** the editor holds `one`
+
+#### Scenario: A second walk
+- **GIVEN** the user typed `one`, pressed Up and sent the entry `old`
+- **WHEN** the user types `two`, presses Up, quits the client and starts it again
+- **THEN** the editor holds `two`
 
 #### Scenario: An edited entry
 - **GIVEN** the user sent `old` and pressed Up, so the editor shows `old`
@@ -136,6 +151,11 @@ WHEN the person renames an editor that the client shows, or its world gets anoth
 - **GIVEN** the editor `notes` holds `one`
 - **WHEN** the user runs `/block-rename notes log`, saves the layout, quits the client and starts it again
 - **THEN** the editor `log` holds `one`
+
+#### Scenario: A rename with no edit after it
+- **GIVEN** the client saved the draft `one` of the editor `notes`
+- **WHEN** the user runs `/block-rename notes log`, and 1 second passes
+- **THEN** the file holds one draft `one`, with the same id and the editor `log`
 
 #### Scenario: A free draft of the new name
 - **GIVEN** the editor `notes` holds `one`, and a free draft `old` of the editor `log` exists
@@ -166,6 +186,11 @@ IF the text of an editor has more than 1,048,576 bytes, THEN the client SHALL NO
 - **GIVEN** the client saved the draft `one`
 - **WHEN** the editor holds a text of 1,048,577 bytes, and the client tries two saves
 - **THEN** the file holds the draft `one`, and the client showed one warning that names the editor
+
+#### Scenario: A clear after a text that is too large
+- **GIVEN** the client saved the draft `one`, and the editor then held a text of 1,048,577 bytes
+- **WHEN** the user deletes the text
+- **THEN** the file holds no draft of that editor
 
 ### Requirement: The client works with no file of the drafts
 IF the client cannot open or write the file of the drafts, THEN it SHALL work with its editors in memory, and SHALL show one warning that says that the drafts are not saved and why. It SHALL NOT delete, replace or change a file that it cannot read. After a write that works, a failed one SHALL give a warning again.

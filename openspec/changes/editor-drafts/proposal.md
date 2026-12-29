@@ -20,11 +20,11 @@ The text of an editor lives only in the memory of the terminal client. A quit, a
 - The draft ends as soon as the client takes a send. If the client crashes before the server answers, that text can be lost.
 - An editor takes the newest free draft of its world and its name. If two clients quit, the first one to start gets the newest draft, also when the other client typed it. The older one waits for the next client.
 - A draft shows only in an editor with its name. If no layout has that editor, or the world is gone, the draft stays saved with no time limit and no notice. No command shows it until #1019.
-- If a world gets another id, only the drafts that a running client holds move with it. Each other draft stays under the old id and does not show. A restore of a backup can do this. In the same way, a rename of an editor moves only the drafts of the client that ran it.
+- If a world gets another id, only the drafts that a running client holds move with it. Each other draft stays under the old id and does not show. A restore of a backup can do this. In the same way, a rename of an editor moves the drafts that the running clients with that layout hold, and a free draft keeps the old name. If the person renames an editor in the arrange mode and quits without a save of the layout, its draft has the new name and does not show.
 - A step through the history with Up, Down or Ctrl+R changes no draft. If the person edits the entry on the screen, that text is the draft from then on.
 - Text that the person types before the draft comes goes below the draft.
 - A text of more than 1 MiB is not saved, and a warning says so. The last smaller text of that editor stays saved.
-- If the file cannot be opened or written, the client works as before and shows one warning. It never deletes or replaces the file.
+- If the file cannot be opened or written, the client works as before and shows one warning. It never deletes or replaces the file. It tries a failed write again with the next write and at the quit.
 - Text typed with no current world is not saved. It goes to the first current world, as today, and is saved from then on.
 
 Not tested: a power loss, and a data directory on a network file system.

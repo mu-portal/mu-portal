@@ -21,11 +21,21 @@ WHEN a client asks for the draft of an editor of a world, the core SHALL answer 
 - **THEN** it gets one answer with no draft, and the core gives no warning
 
 ### Requirement: The core saves the drafts of a client
-WHEN a client gives the text of an editor, the core SHALL save it as the draft with the id that the client names, or as a new draft with a new id, and SHALL give that id at once. An empty text SHALL end the draft. The core SHALL run the saves in the order of the calls.
+WHEN a client gives the text of an editor, the core SHALL save it as the draft with the id that the client names, or as a new draft with a new id, and SHALL give that id at once. An empty text SHALL end the draft. A text over the limit SHALL save nothing and give the id that the client named. The core SHALL run the saves in the order of the calls. WHEN the client asks for it, the core SHALL run each failed write again.
 
 #### Scenario: A new draft and its next text
 - **WHEN** the client saves `one` with no id, and then `two` with the id that it got
 - **THEN** the file holds one draft with that id and the text `two`
+
+#### Scenario: A text after a text that is too large
+- **GIVEN** the client saved `one`, and then a text over the limit with the id that it got
+- **WHEN** the client saves `two` with the id that the last call gave
+- **THEN** the file holds one draft, with the first id and the text `two`
+
+#### Scenario: A failed write runs again
+- **GIVEN** the save of `one` failed, and the file takes writes again
+- **WHEN** the client asks the core to run the failed writes again
+- **THEN** the file holds the draft `one`
 
 #### Scenario: The end of a draft
 - **GIVEN** the client saved `one`
