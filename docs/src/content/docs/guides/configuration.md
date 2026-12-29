@@ -353,9 +353,8 @@ A rule can have `style` alone, or beside `stream` and `stop`. A style changes no
 
 A field that you do not name stays as the game set it. So the rule `me` keeps a background that the game gave the name. With `reset = true`, only the fields of the rule count.
 
-`on` takes one of these values:
+With no `on`, a style applies to each match of the pattern in the line. `on` takes one of these values:
 
-- `match`: each match of the pattern in the line. This is the default.
 - `line`: the whole line, also the part after the cut of `match_kib`.
 - The name of a named group of the pattern: the text of that group in each match.
 
