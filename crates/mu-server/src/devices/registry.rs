@@ -8,7 +8,7 @@ use std::time::Duration;
 use futures::future::join_all;
 use mu_identity::endpoint::Close;
 use mu_identity::key::KeyHash;
-use mu_identity::private_file::PrivateFileError;
+use mu_identity::private_file::{CopiesStay, PrivateFileError};
 use tokio::sync::watch;
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
@@ -55,6 +55,17 @@ pub(crate) struct Registered {
     registry: Arc<Registry>,
     id: u64,
     _running: TaskTrackerToken,
+}
+
+/// What a revoke did.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum Revoked {
+    /// No device has the name.
+    Unknown,
+    /// The device and each copy of the file are gone.
+    Whole,
+    /// The device is gone, and copies of the file stay.
+    CopiesStay(CopiesStay),
 }
 
 /// A connection that the registry did not take.
@@ -202,27 +213,32 @@ impl Registry {
     }
 
     /// Removes the device with the name `name`, runs `removed` with its key hash, and ends each of
-    /// its connections. It gives false if no device has the name. The first poll does all but the
-    /// wait for the end of the connections, and in that wait the device can pair again.
+    /// its connections. The first poll does all but the wait for the end of the connections, and in
+    /// that wait the device can pair again.
+    ///
+    /// The copies of the file go first. If one stays, the device goes too. After an error of the
+    /// file, the device is still paired.
     pub(crate) async fn revoke(
         &self,
         name: &str,
         removed: impl FnOnce(&KeyHash),
-    ) -> Result<bool, PrivateFileError> {
-        let (ending, device) = {
+    ) -> Result<Revoked, PrivateFileError> {
+        let (ending, device, copies) = {
             let mut inner = self.lock();
             let Some(file) = inner.file()? else {
-                return Ok(false);
+                return Ok(Revoked::Unknown);
             };
             let Some(device) = file.device_named(name)? else {
-                return Ok(false);
+                return Ok(Revoked::Unknown);
             };
+            let copies = file.delete_copies();
             file.remove(&device.key.hash())?;
-            (inner.end(&device.key.hash(), Close::NotAccepted), device)
+            let ending = inner.end(&device.key.hash(), Close::NotAccepted);
+            (ending, device, copies)
         };
         removed(&device.key.hash());
         ended(ending, &device).await;
-        Ok(true)
+        Ok(copies.map_or_else(Revoked::CopiesStay, |()| Revoked::Whole))
     }
 }
 
@@ -316,7 +332,8 @@ mod tests {
         connected.unwrap();
         let hash = accepted.unwrap().peer.hash();
 
-        assert!(test.registry.revoke("laptop", |_| ()).await.unwrap());
+        let revoked = test.registry.revoke("laptop", |_| ()).await;
+        assert_eq!(revoked.unwrap(), Revoked::Whole);
         let closes = Closes::default();
         let refused = test.registry.register(&hash, closes.closer()).err();
         assert!(refused.unwrap().error.is_none());
@@ -334,7 +351,8 @@ mod tests {
         let stop = first.stop.clone();
         tokio::spawn(async move { first.stop.clone().cancelled_owned().await });
 
-        assert!(test.registry.revoke("laptop", |_| ()).await.unwrap());
+        let revoked = test.registry.revoke("laptop", |_| ()).await;
+        assert_eq!(revoked.unwrap(), Revoked::Whole);
         assert!(stop.is_cancelled());
         assert_eq!(of_laptop.seen(), [Close::NotAccepted]);
         assert!(!second.stop.is_cancelled());
@@ -354,7 +372,7 @@ mod tests {
         drop(first);
         assert!(poll!(&mut revoke).is_pending());
         drop(second);
-        assert!(revoke.await.unwrap());
+        assert_eq!(revoke.await.unwrap(), Revoked::Whole);
     }
 
     #[tokio::test(start_paused = true)]
@@ -366,7 +384,7 @@ mod tests {
         let (logs, start) = (Logs::default(), Instant::now());
         let revoke = test.registry.revoke("laptop", |_| ());
         let revoked = revoke.with_subscriber(logs.dispatch()).await;
-        assert!(revoked.unwrap());
+        assert_eq!(revoked.unwrap(), Revoked::Whole);
         assert_eq!(start.elapsed(), Duration::from_secs(5));
         assert_eq!(logs.with("laptop").len(), 1);
         drop(endless);

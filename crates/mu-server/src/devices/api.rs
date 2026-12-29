@@ -15,6 +15,7 @@ use proto::PairingOutcome as Outcome;
 use secrecy::ExposeSecret as _;
 
 use super::pairing::{Ending, Event, Opened};
+use super::registry::Revoked;
 use super::store::Device;
 use super::{Devices, NewPairing, NoEndpoint, PairingError, ServerName, Status};
 use crate::access::Scope;
@@ -116,15 +117,18 @@ impl proto::DeviceService for PortalApi {
     ) -> ServiceResult<proto::RevokeDeviceResponse> {
         traced(&ctx, async {
             let name = request.name;
-            let is_revoked = revoke(self.devices(), self.presence(), name)
+            let revoked = revoke(self.devices(), self.presence(), name)
                 .await
                 .map_err(|error| file_status(&error))?;
-            if !is_revoked {
-                return Err(ConnectError::not_found(format!(
+            match revoked {
+                Revoked::Whole => Response::ok(proto::RevokeDeviceResponse::default()),
+                Revoked::Unknown => Err(ConnectError::not_found(format!(
                     "no paired device has the name {name:?}"
-                )));
+                ))),
+                Revoked::CopiesStay(copies) => Err(ConnectError::failed_precondition(format!(
+                    "the device {name:?} is revoked, but {copies}"
+                ))),
             }
-            Response::ok(proto::RevokeDeviceResponse::default())
         })
         .await
     }
@@ -141,14 +145,14 @@ impl proto::DeviceService for PortalApi {
     }
 }
 
-/// Removes the device `name` and its record. It gives false if no device has the name. The record
-/// goes before the wait for the end of the connections, so a caller that leaves cannot stop it, and
-/// a new pairing of the key in that wait keeps its own record.
+/// Removes the device `name` and its record. The record goes before the wait for the end of the
+/// connections, so a caller that leaves cannot stop it, and a new pairing of the key in that wait
+/// keeps its own record.
 async fn revoke(
     devices: &Devices,
     presence: &Presence,
     name: &str,
-) -> Result<bool, PrivateFileError> {
+) -> Result<Revoked, PrivateFileError> {
     let removed = |hash: &KeyHash| remove_record(devices, presence, hash);
     devices.revoke(name, removed).await
 }
@@ -394,7 +398,7 @@ mod tests {
         rig.pair();
         let _new = rig.attach();
         drop((old, connection));
-        assert!(call.await.unwrap());
+        assert_eq!(call.await.unwrap(), Revoked::Whole);
         assert_eq!(rig.records(), [true]);
     }
 
@@ -409,7 +413,7 @@ mod tests {
             new = Some(rig.attach());
             remove_record(&rig.devices, &rig.presence, hash);
         });
-        assert!(revoked.await.unwrap());
+        assert_eq!(revoked.await.unwrap(), Revoked::Whole);
         assert_eq!(rig.records(), [true]);
     }
 
@@ -423,7 +427,7 @@ mod tests {
             other.execute_batch("DROP TABLE devices").unwrap();
             remove_record(&rig.devices, &rig.presence, hash);
         });
-        assert!(revoked.await.unwrap());
+        assert_eq!(revoked.await.unwrap(), Revoked::Whole);
         assert!(rig.devices.registry.knows(&rig.device.key.hash()).is_err());
         assert_eq!(rig.records(), [] as [bool; 0]);
     }

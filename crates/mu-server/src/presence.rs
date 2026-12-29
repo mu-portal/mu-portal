@@ -18,6 +18,7 @@ use mu_config::DeviceName;
 use mu_config::stream::StreamName;
 use mu_core::{Journal, Seq, Ulid, WorldName};
 use mu_identity::key::KeyHash;
+use mu_identity::private_file::PrivateFileError;
 use tokio::sync::watch;
 use tokio_util::sync::CancellationToken;
 
@@ -139,6 +140,9 @@ struct Unsaved {
     positions: HashSet<(Owner, Ulid, StreamName)>,
     /// The file has the id of another journal, or none.
     journal: bool,
+    /// A record went, so the copies of the file must go. A row of `records` does not say this,
+    /// because the device can report again before the write.
+    removal: bool,
 }
 
 struct Inner {
@@ -352,7 +356,15 @@ impl Presence {
     /// Removes the record of the device `hash`, also with an attached client. `is_paired` runs under
     /// the lock of the state, as in [`Self::attach`]. If it gives true, the record stays.
     pub(crate) fn remove_device(&self, hash: &KeyHash, is_paired: impl FnOnce() -> bool) {
-        self.change(|inner, _| !is_paired() && inner.remove(&Key::Paired(*hash)));
+        self.change(|inner, _| {
+            if is_paired() {
+                return false;
+            }
+            inner.remove(&Key::Paired(*hash));
+            // A copy of the file can hold the device also if no record of it exists.
+            inner.mark_removal();
+            true
+        });
     }
 
     /// Removes the record of the clients on the host with the name `name`. It gives false for an
@@ -446,8 +458,12 @@ impl Presence {
                 file = back;
                 if let Err(error) = &result {
                     self.lock().put_back(rows);
-                    if !has_warned {
-                        tracing::warn!("the server cannot keep the presence: {error}");
+                    match error {
+                        _ if has_warned => {}
+                        PrivateFileError::CopiesStay(_) => tracing::warn!(
+                            "the server removed a device from the presence, but {error}"
+                        ),
+                        _ => tracing::warn!("the server cannot keep the presence: {error}"),
                     }
                 }
                 has_warned = result.is_err();
@@ -538,6 +554,12 @@ impl Inner {
     fn mark_record(&mut self, key: &Key) {
         if let Some(unsaved) = &mut self.unsaved {
             unsaved.records.insert(key.clone());
+        }
+    }
+
+    fn mark_removal(&mut self) {
+        if let Some(unsaved) = &mut self.unsaved {
+            unsaved.removal = true;
         }
     }
 
@@ -702,6 +724,7 @@ impl Inner {
             return false;
         };
         self.mark_record(key);
+        self.mark_removal();
         let owner = Owner::Device(key.clone());
         for (world, stream, _) in rows(&record.positions) {
             self.mark_position(&owner, world, stream);
@@ -730,11 +753,14 @@ impl Inner {
         let unsaved = self.unsaved.as_mut()?;
         let is_empty = unsaved.records.is_empty() && unsaved.positions.is_empty();
         let is_other = unsaved.journal && has_file;
-        if is_empty && !is_other {
+        if is_empty && !is_other && !unsaved.removal {
             return None;
         }
         let Unsaved {
-            records, positions, ..
+            records,
+            positions,
+            removal,
+            ..
         } = std::mem::take(unsaved);
         let records = records
             .into_iter()
@@ -758,6 +784,7 @@ impl Inner {
             journal: self.journal,
             records,
             positions,
+            removal,
         })
     }
 
@@ -767,6 +794,7 @@ impl Inner {
             return;
         };
         unsaved.journal = true;
+        unsaved.removal |= changes.removal;
         let records = changes.records.into_iter().map(|(key, _)| key);
         unsaved.records.extend(records);
         let positions = changes.positions.into_iter();

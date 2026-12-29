@@ -1,6 +1,6 @@
 //! The rule for a private path, and the open of a private SQLite file, which holds the keys of the
 //! server or of a device, or the presence. Before the open moves a file to a later format, it
-//! keeps a copy of the file in its old format.
+//! keeps a copy of the file in its old format, and [`delete_copies`] deletes these copies.
 
 use std::fs::{self, DirBuilder, File, Metadata};
 use std::io;
@@ -8,7 +8,7 @@ use std::os::unix::fs::{DirBuilderExt as _, MetadataExt as _, OpenOptionsExt as 
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use mu_config::format_copy;
+use mu_config::format_copy::{self, CopyFile};
 use mu_config::sqlite::sqlite_header;
 use rusqlite::{Connection, OpenFlags};
 use rusqlite_migration::{M, Migrations};
@@ -126,8 +126,6 @@ pub struct Kind<'m> {
     /// The `application_id`, which tells the kind from another SQLite file.
     pub application_id: i32,
     /// One migration for each format. The count of the migrations is the format of this build.
-    /// Two processes can make the file at the same time, so the first migration accepts a table
-    /// that exists.
     pub migrations: &'m [M<'m>],
     /// How long each statement waits for another process that locks the file. The open runs more
     /// than one statement.
@@ -170,6 +168,9 @@ pub enum PrivateFileError {
         /// Why the copy could not be made.
         reason: String,
     },
+    /// A copy of an older format could not be deleted.
+    #[error(transparent)]
+    CopiesStay(#[from] CopiesStay),
     /// SQLite cannot read or change the file.
     #[error("{}: {source}", path.display())]
     Sqlite {
@@ -180,6 +181,14 @@ pub enum PrivateFileError {
     },
 }
 
+/// The copies of an older format that [`delete_copies`] could not delete.
+#[derive(Debug, PartialEq, Eq, Error)]
+#[error("these copies of an older format could not be deleted: {}", .0.join("; "))]
+pub struct CopiesStay(
+    /// The path of each copy, with the reason.
+    Vec<String>,
+);
+
 /// What is at the path of a private file.
 enum Found {
     Nothing,
@@ -189,8 +198,9 @@ enum Found {
 }
 
 /// Opens the file at `path`, and brings an older format to the format of this build. Before that
-/// move, it keeps a copy of the file as `<path>.format-<n>`, with the old format `<n>`. With no
-/// file, or with an empty one, it gives none.
+/// move, it keeps a copy of the file as `<path>.format-<n>`, with the old format `<n>`, or at the
+/// next free name. Another open of the file waits for the end of the move. With no file, or with an
+/// empty one, it gives none.
 ///
 /// # Errors
 ///
@@ -288,13 +298,28 @@ fn connect(path: &Path, kind: &Kind<'_>) -> Result<Connection, PrivateFileError>
         if state != "ok" {
             return Err(PrivateFileError::OtherKind(path.to_owned()));
         }
-        let format: i64 = conn
-            .pragma_query_value(None, "user_version", |row| row.get(0))
-            .map_err(sqlite)?;
+    }
+    let supported = kind.migrations.len();
+    let format_of = |conn: &Connection| {
+        conn.pragma_query_value(None, "user_version", |row| row.get::<_, i64>(0))
+            .map_err(sqlite)
+    };
+    let is_older = |format| usize::try_from(format).is_ok_and(|format| format < supported);
+    let moves = is_older(format_of(&conn)?);
+    if moves {
+        lock(&conn).map_err(sqlite)?;
+        // Another process can have moved the file before this one got the lock.
+        let format = format_of(&conn)?;
+        if usize::try_from(format).is_ok_and(|found| found > supported) {
+            return Err(PrivateFileError::Later {
+                path: path.to_owned(),
+                found: format,
+                supported,
+            });
+        }
         // A file of the format 0 holds no table of a format, so it has nothing to keep.
-        let is_older = usize::try_from(format).is_ok_and(|format| format < kind.migrations.len());
-        if format != 0 && is_older {
-            keep_copy(&conn, path, kind, format)?;
+        if format != 0 && is_older(format) {
+            keep_copy(&conn, path, format)?;
         }
     }
     Migrations::from_slice(kind.migrations)
@@ -303,65 +328,58 @@ fn connect(path: &Path, kind: &Kind<'_>) -> Result<Connection, PrivateFileError>
             rusqlite_migration::Error::RusqliteError { err, .. } => sqlite(err),
             _ => PrivateFileError::OtherKind(path.to_owned()),
         })?;
+    if moves {
+        conn.pragma_update(Some("main"), "locking_mode", "NORMAL")
+            .map_err(sqlite)?;
+        // SQLite frees the lock at the next read.
+        format_of(&conn)?;
+    }
     Ok(conn)
 }
 
-/// Keeps a copy of the file at `path`, which `conn` holds open and which has the older format
-/// `format`, as `<path>.format-<format>`. A copy of the same kind and format from an earlier run
-/// stays as it is.
-fn keep_copy(
-    conn: &Connection,
-    path: &Path,
-    kind: &Kind<'_>,
-    format: i64,
-) -> Result<(), PrivateFileError> {
-    let copy = format_copy::copy_path(path, format);
-    let failed = |reason: String| PrivateFileError::Copy {
-        path: path.to_owned(),
-        copy: copy.clone(),
-        reason,
-    };
-    match look(&copy).map_err(|error| failed(error.to_string()))? {
-        Found::Nothing => {}
-        Found::Empty => return Err(failed("the path holds an empty file".to_owned())),
-        Found::Content => {
-            // A hard link to the file is no copy: the move would change both paths.
-            let same = fs::metadata(path).and_then(|file| {
-                let other = fs::metadata(&copy)?;
-                Ok(file.dev() == other.dev() && file.ino() == other.ino())
-            });
-            if same.map_err(|error| failed(error.to_string()))? {
-                return Err(failed("the path is a link to the file itself".to_owned()));
-            }
-            let header = sqlite_header(&copy).map_err(|error| failed(error.to_string()))?;
-            let is_the_copy = header.is_some_and(|header| {
-                header.application_id == i64::from(kind.application_id)
-                    && header.user_version == format
-            });
-            return if is_the_copy {
-                Ok(())
-            } else {
-                Err(failed(format!(
-                    "the path holds another thing than a file of this kind with the format {format}"
-                )))
-            };
-        }
-    }
-    let part = format_copy::part_path(&copy);
-    let written = write_copy(conn, &part, &copy);
-    if written.is_err() {
-        // The next open removes a part that stays.
-        let _ = fs::remove_file(&part);
-    }
-    written.map_err(failed)
+/// Takes the lock of the file of `conn` for more than one transaction. It lasts until the mode is
+/// `NORMAL` again, or until `conn` closes.
+fn lock(conn: &Connection) -> rusqlite::Result<()> {
+    // The mode comes after the wait for the lock. In the mode EXCLUSIVE, each connection that
+    // waits keeps a shared lock, so two of them would block each other.
+    conn.execute_batch("BEGIN EXCLUSIVE")?;
+    conn.pragma_update(Some("main"), "locking_mode", "EXCLUSIVE")?;
+    conn.execute_batch("COMMIT")
 }
 
-/// Writes a whole copy of the file of `conn` to `part`, and then renames it to `copy`.
-fn write_copy(conn: &Connection, part: &Path, copy: &Path) -> Result<(), String> {
-    let at = |path: &Path| {
-        let path = path.display().to_string();
-        move |error: io::Error| format!("{path}: {error}")
-    };
+/// Keeps a copy of the file at `path`, whose lock `conn` holds and which has the older format
+/// `format`, as `<path>.format-<format>`. If something is at that path, the copy gets the first
+/// free path with a number. A copy with the same bytes stays, and then this makes no other one.
+fn keep_copy(conn: &Connection, path: &Path, format: i64) -> Result<(), PrivateFileError> {
+    let copy = format_copy::copy_path(path, format);
+    let part = format_copy::part_path(&copy);
+    let kept = write_part(conn, &part).and_then(|file| place(&file, &part, path, format));
+    if !matches!(kept, Ok(Placed::Moved)) {
+        // The next open replaces a part that stays.
+        let _ = fs::remove_file(&part);
+    }
+    kept.map(drop).map_err(|reason| PrivateFileError::Copy {
+        path: path.to_owned(),
+        copy,
+        reason,
+    })
+}
+
+/// What [`place`] did with a part.
+enum Placed {
+    /// The part is the copy now.
+    Moved,
+    /// A copy with the same bytes exists.
+    Exists,
+}
+
+/// The text of an error at `path`.
+fn at<E: std::fmt::Display>(path: &Path) -> impl Fn(E) -> String + '_ {
+    move |error| format!("{}: {error}", path.display())
+}
+
+/// Writes a whole copy of the file of `conn` to `part`.
+fn write_part(conn: &Connection, part: &Path) -> Result<File, String> {
     match fs::remove_file(part) {
         Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(at(part)(error)),
         _ => {}
@@ -376,11 +394,80 @@ fn write_copy(conn: &Connection, part: &Path, copy: &Path) -> Result<(), String>
         .map_err(at(part))?;
     let target = part
         .to_str()
-        .ok_or_else(|| format!("{}: the path is not UTF-8", part.display()))?;
-    // SQLite writes a consistent copy, also while another process writes the file.
-    conn.execute("VACUUM INTO ?1", [target])
-        .map_err(|error| format!("{}: {error}", part.display()))?;
-    format_copy::sync_and_rename(&file, part, copy).map_err(|step| at(&step.path)(step.source))
+        .ok_or_else(|| at(part)("the path is not UTF-8"))?;
+    conn.execute("VACUUM INTO ?1", [target]).map_err(at(part))?;
+    Ok(file)
+}
+
+/// Puts `part`, which `file` has open, at the first free path of a copy of `path`, unless a copy
+/// with the same bytes exists.
+fn place(file: &File, part: &Path, path: &Path, format: i64) -> Result<Placed, String> {
+    let copies = format_copy::copies_beside(path).map_err(at(path))?;
+    let mut copies = copies
+        .iter()
+        .filter(|copy| copy.from == format && !copy.is_part);
+    if copies.any(|copy| is_the_copy(&copy.path, part, path)) {
+        return Ok(Placed::Exists);
+    }
+    let mut number = 1;
+    let free = loop {
+        let copy = format_copy::numbered_path(path, format, number);
+        match fs::symlink_metadata(&copy) {
+            Ok(_) => number += 1,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => break copy,
+            Err(error) => return Err(at(&copy)(error)),
+        }
+    };
+    format_copy::sync_and_rename(file, part, &free)
+        .map(|()| Placed::Moved)
+        .map_err(|step| at(&step.path)(step.source))
+}
+
+/// Whether `copy` is a private file with the bytes of `part`. A hard link to the file at `path` is
+/// no copy, because the move would change both. Nor is a file that cannot be read.
+fn is_the_copy(copy: &Path, part: &Path, path: &Path) -> bool {
+    let is_link = || {
+        let (file, other) = (fs::metadata(path)?, fs::metadata(copy)?);
+        io::Result::Ok(file.dev() == other.dev() && file.ino() == other.ino())
+    };
+    matches!(look(copy), Ok(Found::Content))
+        && matches!(is_link(), Ok(false))
+        && matches!(format_copy::same_bytes(part, copy), Ok(true))
+}
+
+/// Deletes each copy of the file at `path` that a move to a later format left, and the part of a
+/// stopped copy. A copy has the `application_id` of the file, so another file at the path of a copy
+/// stays.
+///
+/// # Errors
+///
+/// [`CopiesStay`] names each copy that could not be read or deleted. The others are gone.
+pub fn delete_copies(path: &Path, application_id: i32) -> Result<(), CopiesStay> {
+    let copies = match format_copy::copies_beside(path) {
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
+        copies => copies.map_err(|error| CopiesStay(vec![at(path)(error)]))?,
+    };
+    let delete = |copy: &CopyFile| {
+        let is_ours = copy.is_part
+            || sqlite_header(&copy.path)?
+                .is_some_and(|header| header.application_id == i64::from(application_id));
+        if is_ours {
+            fs::remove_file(&copy.path)?;
+        }
+        io::Result::Ok(())
+    };
+    let stay: Vec<String> = copies
+        .iter()
+        .filter_map(|copy| match delete(copy) {
+            Err(error) if error.kind() != io::ErrorKind::NotFound => Some(at(&copy.path)(error)),
+            _ => None,
+        })
+        .collect();
+    if stay.is_empty() {
+        Ok(())
+    } else {
+        Err(CopiesStay(stay))
+    }
 }
 
 #[cfg(test)]
@@ -576,77 +663,197 @@ mod tests {
     }
 
     #[test]
-    fn a_copy_of_the_same_format_stays() {
+    fn four_opens_make_one_copy() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("keys.db");
-        let copy = dir.path().join("keys.db.format-1");
         format_1(&path, 7);
-        format_1(&copy, 3);
-        let before = fs::read(&copy).unwrap();
-        open(&path, &KIND_2).unwrap().unwrap();
-        assert_eq!(fs::read(&copy).unwrap(), before);
+        // Each connection stands for a process, because SQLite locks the file for each one. The
+        // second migration of the kind fails if it runs two times.
+        let start = std::sync::Barrier::new(4);
+        std::thread::scope(|scope| {
+            for _ in 0..4 {
+                scope.spawn(|| {
+                    start.wait();
+                    open(&path, &KIND_2).unwrap().unwrap();
+                });
+            }
+        });
+        assert_eq!(names_in(dir.path()), ["keys.db", "keys.db.format-1"]);
+        assert_eq!(format_and_row(&dir.path().join("keys.db.format-1")), (1, 7));
         assert_eq!(format_and_row(&path), (2, 7));
+    }
+
+    #[test]
+    fn another_copy_gets_the_next_name() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = |name: &str| dir.path().join(name);
+        let older = ["keys.db.format-1", "keys.db.format-1.2"].map(file);
+        format_1(&file("keys.db"), 7);
+        format_1(&older[0], 3);
+        format_1(&older[1], 4);
+        let before = older.each_ref().map(|path| fs::read(path).unwrap());
+        open(&file("keys.db"), &KIND_2).unwrap().unwrap();
+        assert_eq!(older.map(|path| fs::read(path).unwrap()), before);
+        let copy = file("keys.db.format-1.3");
+        assert_eq!((format_and_row(&copy), mode(&copy)), ((1, 7), 0o600));
+        assert_eq!(format_and_row(&file("keys.db")), (2, 7));
+        assert_eq!(names_in(dir.path()).len(), 4);
+    }
+
+    #[test]
+    fn a_copy_with_the_same_data_stays() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = |name: &str| dir.path().join(name);
+        format_1(&file("keys.db"), 7);
+        fs::copy(file("keys.db"), file("old.db")).unwrap();
+        open(&file("keys.db"), &KIND_2).unwrap().unwrap();
+        // The equal copy stands after a gap in the numbers.
+        fs::rename(file("keys.db.format-1"), file("keys.db.format-1.3")).unwrap();
+        fs::copy(file("old.db"), file("keys.db")).unwrap();
+        open(&file("keys.db"), &KIND_2).unwrap().unwrap();
+        assert_eq!(
+            names_in(dir.path()),
+            ["keys.db", "keys.db.format-1.3", "old.db"]
+        );
+
+        // An equal copy that others can read does not count.
+        let open_to_all = fs::Permissions::from_mode(0o644);
+        fs::set_permissions(file("keys.db.format-1.3"), open_to_all).unwrap();
+        fs::copy(file("old.db"), file("keys.db")).unwrap();
+        open(&file("keys.db"), &KIND_2).unwrap().unwrap();
+        assert_eq!(mode(&file("keys.db.format-1")), 0o600);
+        assert_eq!(format_and_row(&file("keys.db.format-1")), (1, 7));
     }
 
     /// Makes a thing at the path of a copy.
     type Make = fn(&Path);
 
     #[test]
-    fn another_thing_at_the_path_of_the_copy_stops_the_move() {
-        let other = Kind {
-            application_id: KIND.application_id + 1,
-            ..KIND
-        };
-        let things: [(&str, Make); 4] = [
+    fn another_thing_keeps_its_name() {
+        let things: [(&str, Make); 5] = [
             ("a directory", |copy| fs::create_dir(copy).unwrap()),
             ("an empty file", |copy| write(copy, b"")),
             ("a text", |copy| write(copy, b"not a copy")),
             ("a file of the format 2", |copy| {
                 open_or_create(copy, &KIND_2).unwrap();
             }),
+            ("a file that nobody can read", |copy| {
+                write(copy, b"x");
+                fs::set_permissions(copy, fs::Permissions::from_mode(0o000)).unwrap();
+            }),
         ];
         for (what, make) in things {
             let dir = tempfile::tempdir().unwrap();
             let path = dir.path().join("keys.db");
-            let copy = dir.path().join("keys.db.format-1");
+            let thing = dir.path().join("keys.db.format-1");
             format_1(&path, 7);
-            make(&copy);
-            let before = fs::read(&path).unwrap();
-            let error = open(&path, &KIND_2).unwrap_err();
-            assert!(
-                matches!(&error, PrivateFileError::Copy { copy: named, .. } if *named == copy),
-                "{what}: {error}"
-            );
-            assert!(
-                error.to_string().contains("keys.db.format-1"),
-                "{what}: {error}"
-            );
-            assert_eq!(fs::read(&path).unwrap(), before, "{what}");
-            assert_eq!(format_and_row(&path), (1, 7), "{what}");
+            make(&thing);
+            let id = |path: &Path| {
+                let metadata = fs::symlink_metadata(path).unwrap();
+                (metadata.ino(), metadata.len(), metadata.mode())
+            };
+            let before = id(&thing);
+            open(&path, &KIND_2).unwrap().unwrap();
+            assert_eq!(id(&thing), before, "{what}");
+            let copy = dir.path().join("keys.db.format-1.2");
+            assert_eq!(format_and_row(&copy), (1, 7), "{what}");
+            assert_eq!(format_and_row(&path), (2, 7), "{what}");
         }
-
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("keys.db");
-        format_1(&path, 7);
-        open_or_create(&dir.path().join("keys.db.format-1"), &other).unwrap();
-        let error = open(&path, &KIND_2).unwrap_err();
-        assert!(matches!(error, PrivateFileError::Copy { .. }), "{error}");
-        assert_eq!(format_and_row(&path), (1, 7));
     }
 
     #[test]
     fn a_link_to_the_file_is_no_copy() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("keys.db");
-        let copy = dir.path().join("keys.db.format-1");
         format_1(&path, 7);
-        fs::hard_link(&path, &copy).unwrap();
+        // The file has the bytes of its own copy, so only the link tells them apart.
+        let conn = Connection::open(&path).unwrap();
+        let whole = dir.path().join("whole.db");
+        conn.execute("VACUUM INTO ?1", [whole.to_str().unwrap()])
+            .unwrap();
+        drop(conn);
+        write(&path, &fs::read(&whole).unwrap());
+        fs::hard_link(&path, dir.path().join("keys.db.format-1")).unwrap();
+        open(&path, &KIND_2).unwrap().unwrap();
+        let copy = dir.path().join("keys.db.format-1.2");
+        assert_eq!(format_and_row(&copy), (1, 7));
+    }
+
+    #[test]
+    fn a_copy_that_fails_stops_the_move() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("keys.db");
+        format_1(&path, 7);
+        fs::create_dir(dir.path().join("keys.db.format-1.part")).unwrap();
+        let before = fs::read(&path).unwrap();
         let error = open(&path, &KIND_2).unwrap_err();
-        assert!(
-            matches!(&error, PrivateFileError::Copy { copy: named, .. } if *named == copy),
-            "{error}"
-        );
+        assert!(matches!(error, PrivateFileError::Copy { .. }), "{error}");
+        assert!(error.to_string().contains("keys.db.format-1"), "{error}");
+        assert_eq!(fs::read(&path).unwrap(), before);
+        // The failed open keeps no lock.
         assert_eq!(format_and_row(&path), (1, 7));
+    }
+
+    #[test]
+    fn only_a_copy_of_the_kind_is_deleted() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = |name: &str| dir.path().join(name);
+        let other = Kind {
+            application_id: KIND.application_id + 1,
+            ..KIND
+        };
+        for name in [
+            "keys.db",
+            "keys.db.format-1",
+            "keys.db.format-1.12",
+            "keys.db.format-2",
+            "keys.db.format-1.old",
+            "keys.db.old",
+        ] {
+            format_1(&file(name), 7);
+        }
+        write(&file("keys.db.format-3.part"), b"a part of a copy");
+        open_or_create(&file("keys.db.format-4"), &other).unwrap();
+        write(&file("keys.db.format-5"), b"a text");
+        fs::create_dir(file("keys.db.format-6")).unwrap();
+        symlink(file("keys.db.old"), file("keys.db.format-7")).unwrap();
+        delete_copies(&file("keys.db"), KIND.application_id).unwrap();
+        assert_eq!(
+            names_in(dir.path()),
+            [
+                "keys.db",
+                "keys.db.format-1.old",
+                "keys.db.format-4",
+                "keys.db.format-5",
+                "keys.db.format-6",
+                "keys.db.format-7",
+                "keys.db.old",
+            ]
+        );
+    }
+
+    #[test]
+    fn each_copy_that_stays_is_named() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = |name: &str| dir.path().join(name);
+        for (name, mode) in [
+            ("keys.db.format-1", 0o000),
+            ("keys.db.format-1.2", 0o600),
+            ("keys.db.format-1.3", 0o000),
+        ] {
+            format_1(&file(name), 7);
+            fs::set_permissions(file(name), fs::Permissions::from_mode(mode)).unwrap();
+        }
+        let error = delete_copies(&file("keys.db"), KIND.application_id)
+            .unwrap_err()
+            .to_string();
+        assert!(error.contains("keys.db.format-1:"), "{error}");
+        assert!(error.contains("keys.db.format-1.3:"), "{error}");
+        assert!(!error.contains("keys.db.format-1.2"), "{error}");
+        assert_eq!(
+            names_in(dir.path()),
+            ["keys.db.format-1", "keys.db.format-1.3"]
+        );
     }
 
     #[test]

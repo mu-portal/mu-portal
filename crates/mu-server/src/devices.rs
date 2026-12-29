@@ -45,7 +45,7 @@ use crate::serve::stopped;
 use crate::warnings::Warnings;
 use listener::{DeviceListener, DeviceStream, Door, HANDSHAKES_MAX, other_error};
 use pairing::{Opened, Pairings};
-use registry::{Closer, Registry};
+use registry::{Closer, Registry, Revoked};
 use store::Device;
 
 /// How long the link of a pairing waits for a relay.
@@ -301,7 +301,7 @@ impl Devices {
     }
 
     /// Removes the device with the name `name`, runs `removed` with its key hash, and ends its
-    /// connections. It gives false if no device has the name.
+    /// connections.
     ///
     /// # Errors
     ///
@@ -310,7 +310,7 @@ impl Devices {
         &self,
         name: &str,
         removed: impl FnOnce(&KeyHash),
-    ) -> Result<bool, PrivateFileError> {
+    ) -> Result<Revoked, PrivateFileError> {
         let mut revoke = std::pin::pin!(self.registry.revoke(name, removed));
         // The first poll removes the device. The caller can go away during the rest, which waits
         // for the end of the connections.
