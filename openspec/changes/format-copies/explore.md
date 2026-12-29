@@ -79,7 +79,7 @@ If nothing is done: The device file gets its format 2 with #906. Then two proces
 | R2 | A forget soon after an update deletes the only way back to the old data. | accepted | The owner took the option "Until forget/revoke" on 2026-12-28 |
 | R3 | A start that drops the record of a device that is no longer paired deletes the copy that the same start made. | accepted | C2: the record is one that a revoke should have removed. No downgrade is supported (K1) |
 | R4 | A process with the lock hangs, and each other open fails. | designed-out | The busy time of the file limits the wait, and the lock ends with the process |
-| R5 | A build with no lock opens the file at the same time. | designed-out | It waits for the lock of SQLite as at each write |
+| R5 | A build from before this change opens the same old file at the same moment, and replaces the copy. | designed-out | Only the presence file has an older format today, and the lock of the journal keeps a second server away from it |
 
 ## Attack
 

@@ -17,7 +17,7 @@ Before mu moves a private file to a new format, it keeps a copy of the old file.
 - A revoke or a forget deletes all copies of the file, also a copy that never held the device. A person can then not go back to an old format.
 - The server removes the record of a device that is no longer paired at its start. This also deletes the copies of the presence file, and so the copy that the same start made.
 - A directory or a file of another kind at the name of a copy no longer stops the migration. mu leaves it alone, takes the next free name, and never deletes it.
-- If mu cannot delete a copy of the device file, the revoke still takes effect. `mu device revoke` then exits with status 1, says that the device is revoked, and names the copy.
+- If mu cannot delete a copy of the device file, the revoke still takes effect. `mu device revoke` then exits with status 1, says that the device is revoked, and names each copy that stays.
 - If the server cannot delete a copy of the presence file, the record still goes. The log gets one warning that names the copy, and the server tries again at its next write. `mu device forget` does not show this, because the server writes the file after the answer.
 - A revoke and a forget also delete the part file of a stopped copy.
 

@@ -16,6 +16,11 @@ Before the server moves a presence file of the format `<n>` to a later format, i
 - **THEN** the bytes of `<journal>.presence.format-1` did not change, and the format of the presence file is 2
 - **AND** `<journal>.presence.format-1.2` has the mode 0600 and the format 1, and it holds the record of `desk` only
 
+#### Scenario: Two copies from earlier starts
+- **GIVEN** a presence file of the format 1, and other presence files of the format 1 are at `<journal>.presence.format-1` and `<journal>.presence.format-1.2`
+- **WHEN** the server starts
+- **THEN** the bytes of these two files did not change, and `<journal>.presence.format-1.3` is the copy
+
 #### Scenario: A copy with the same data
 - **GIVEN** a server moved a presence file of the format 1 and wrote `<journal>.presence.format-1`, and then the same file of the format 1 is put back
 - **WHEN** the server starts
@@ -48,7 +53,7 @@ WHILE one open of a presence file copies the file and moves it to a later format
 - **AND** the only copy is `<journal>.presence.format-1`, with the format 1 and the records of `desk` and `attic`
 
 ### Requirement: A removed record leaves no copy
-WHEN the server removes a record from the presence file, it SHALL also delete each copy of the presence file that a move to a later format left, and the part file of a stopped copy. It SHALL leave each other thing at such a path as it is. IF it cannot delete a copy, THEN it SHALL still remove the record, write one warning that names the copy into its log, and try again at its next write.
+WHEN the server removes a record from the presence file, or the owner revokes a device, the server SHALL also delete each copy of the presence file that a move to a later format left, and the part file of a stopped copy. It SHALL leave each other thing at such a path as it is. IF it cannot delete a copy, THEN it SHALL still remove the record, write one warning that names the copy into its log, and try again at its next write.
 
 #### Scenario: A forget
 - **GIVEN** `<journal>.presence.format-1` and `<journal>.presence.format-1.2` are copies with the record of `desk`, `<journal>.presence.format-1.part` is the part file of a stopped copy, and `desk` is not attached
@@ -69,3 +74,18 @@ WHEN the server removes a record from the presence file, it SHALL also delete ea
 - **GIVEN** `<journal>.presence.format-1` is a file that the server cannot read
 - **WHEN** the owner forgets `desk`, and the server stops
 - **THEN** the presence file holds no record of `desk`, and the log has one warning that names `<journal>.presence.format-1`
+
+#### Scenario: A second try
+- **GIVEN** the server could not read `<journal>.presence.format-1` at a forget of `desk`, and can read it now
+- **WHEN** `desk` reports again, and the server stops
+- **THEN** `<journal>.presence.format-1` does not exist, and the presence file holds the record of `desk`
+
+#### Scenario: A write that removes no record
+- **GIVEN** the server moved a presence file of the format 1 and wrote `<journal>.presence.format-1`
+- **WHEN** a client reports a position, and the server stops
+- **THEN** the bytes of `<journal>.presence.format-1` did not change
+
+#### Scenario: A revoke of a device with no record
+- **GIVEN** `<journal>.presence.format-1` is a copy, and the paired device `laptop` has no record
+- **WHEN** the owner revokes `laptop`, and the server stops
+- **THEN** `<journal>.presence.format-1` does not exist

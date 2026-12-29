@@ -46,11 +46,10 @@ The alternatives:
 
 ### D2: The name of the copy
 
-`keep_copy` runs under the lock of D1. It writes the copy to the part file `<file>.format-<n>.part`, with the mode 0600, as today. Then it looks at the names `<file>.format-<n>`, `<file>.format-<n>.2`, `<file>.format-<n>.3` in this order:
+`keep_copy` runs under the lock of D1. It writes the copy to the part file `<file>.format-<n>.part`, with the mode 0600, as today. The names are `<file>.format-<n>`, `<file>.format-<n>.2`, `<file>.format-<n>.3` and so on. Then it takes two steps:
 
-- If a name is free, `format_copy::sync_and_rename` puts the part there.
-- If the name holds a regular file with the same bytes as the part, which is not a link to the live file, the part goes, and the copy that exists stays.
-- Each other thing keeps the name, and the search goes on. This includes a thing that mu cannot read.
+1. It compares the part with each copy of the format `<n>` that exists, also with one after a gap in the numbers. If one has the same bytes, the part goes, and that copy stays. A copy counts here only if it is private: a regular file of this user with no access for the group and others, and no link to the live file.
+2. Otherwise `format_copy::sync_and_rename` puts the part at the first free name. Each thing at a name keeps it, also a thing that mu cannot read.
 
 SQLite writes the same bytes for the same data (A3). If it did not, the result would be one more copy, and no lost data.
 
@@ -64,19 +63,23 @@ The alternative is a name with a time. A number shows the order as well, it need
 
 - It deletes a part file by its name alone, because a stopped copy can have no header.
 - It deletes a copy only if its header has the `application_id`. A file with another header stays.
-- If it cannot read or delete a file, it goes on with the others. At the end it gives an error that names the first such file. A copy that it cannot read counts as one that stays, because it can hold the device.
+- If it cannot read or delete a file, it goes on with the others. At the end it gives an error that names each such file, because a second revoke of the same device finds no device and cannot name the rest. A copy that it cannot read counts as one that stays, because it can hold the device.
 
 ### D4: The revoke and the device file
 
-`Registry::revoke` in `crates/mu-server/src/devices/registry.rs` finds the device, deletes the copies, removes the device, removes its presence record and ends its connections. An error of the deletion stops none of the later steps, and the function gives it at the end. The copies go first, so a stop of the server in between leaves a paired device, and the person runs the revoke again.
+`Registry::revoke` in `crates/mu-server/src/devices/registry.rs` finds the device, deletes the copies, removes the device, removes its presence record and ends its connections. An error of the deletion stops none of the later steps. The result of the function tells three cases apart: no device has the name, the device is revoked, and the device is revoked but copies stay. The last one holds the error of the deletion. An open, a search or a removal that fails gives the error of the device file as today, also if a copy stays, because the device is still paired. The copies go first, so a stop of the server in between leaves a paired device, and the person runs the revoke again.
 
-`revoke_device` in `crates/mu-server/src/devices/api.rs` turns the error into `failed_precondition`, with a text that says that the device is revoked. `mu device revoke` prints it and exits with status 1, as for each error of a call.
+`revoke_device` in `crates/mu-server/src/devices/api.rs` turns only the third case into `failed_precondition` with a text that says that the device is revoked. An error of the device file keeps its text of today. `mu device revoke` prints it and exits with status 1, as for each error of a call.
 
 ### D5: The presence file
 
-`PresenceFile::write` in `crates/mu-server/src/presence/store.rs` deletes the copies if a record of `Changes` has no value. It does so before the transaction, runs the transaction in each case, and then gives the error of the deletion. The task that writes needs no change: it warns one time, puts the changes back, and the next write tries again. So a forget, a revoke and the check at the start follow one rule.
+`Unsaved` in `crates/mu-server/src/presence.rs` gets a mark that a record went. `Inner::remove` sets it, and `Changes` carries it to the write. A row with no value is no such sign: the device can report again before the write, and its row then has a value. A revoke sets the mark also for a device with no record, because an old copy can hold one.
 
-A position that goes with no record deletes no copy. A restore of the journal does this, and it removes no device.
+`write` in `crates/mu-server/src/presence/store.rs` deletes the copies if the mark is set. It does so before the transaction, runs the transaction in each case, and then gives the error of the deletion. The task that writes warns one time and calls `put_back`, which sets the mark again. So the next write tries again, also if the device came back. A forget, a revoke and the check at the start follow one rule.
+
+A position that goes with no record deletes no copy. A restore of the journal does this, and it removes no device. A mark alone makes no presence file.
+
+`open_with` logs that the file moved. Today it reads the old format before the open. An open that waited for the lock of D1 would then log a move that another one made. So the line depends on the hook `to_ids`, which runs only in the open that moves the file.
 
 ### D6: What enforces the rules, and the telemetry
 
@@ -90,6 +93,7 @@ Tests enforce each requirement; `tasks.md` names them. Review alone covers the t
 | One open at a time moves a presence file | D1 |
 | A removed record leaves no copy | D3, D5 |
 | A revoke leaves no copy of the device file | D3, D4 |
+| mu device revoke removes a device | D4 |
 
 ## Reuse
 
@@ -106,6 +110,9 @@ Tests enforce each requirement; `tasks.md` names them. Review alone covers the t
 - I3: No migration runs before a whole copy of the file is in its place. Enforced: `crates/mu-identity/src/private_file.rs`. Test: `a_copy_that_fails_stops_the_move`.
 - I4: The deletion takes only a file with the exact name of a copy and the kind of the file, or a part file. Enforced: `crates/mu-identity/src/private_file.rs`. Test: `only_a_copy_of_the_kind_is_deleted`.
 - I5: A copy that stays never stops a revoke. Enforced: `crates/mu-server/src/devices/registry.rs`. Test: `a_revoke_with_a_copy_that_stays`.
+- I6: Only a removed record or a revoke deletes a copy of the presence file. Enforced: `crates/mu-server/src/presence.rs`. Test: `a_write_with_no_removed_record_keeps_the_copies`.
+- I7: A deletion that failed runs again at the next write. Enforced: `crates/mu-server/src/presence.rs`. Test: `a_deletion_runs_again_after_a_new_report`.
+- I8: A revoke that failed never says that the device is revoked. Enforced: `crates/mu-server/src/devices/api.rs`. Test: `a_failed_revoke_does_not_say_revoked`.
 
 ## Risks / Trade-offs
 
@@ -125,4 +132,6 @@ None. A copy of an earlier build has the first name, so a revoke or a forget del
 - A deletion that fails at the last write before the stop of the server. The warning names the copy, and the next forget or revoke tries again.
 - A stop of the server between the deletion of the copies and the removal of the record. The record stays, and the person runs the command again.
 - A file in WAL mode. No private file uses it.
+- A build from before this change that opens the same old file at the same moment. It knows no lock, so it can still replace the part file or the copy. Today only the presence file has an older format, and the lock of the journal keeps a second server away from it.
+- An open that waits while a later build moves the file. The second read of `user_version` refuses it, but no test can stop an open at that point.
 - The journal. It has a lock and rules of its own.
