@@ -1,0 +1,6 @@
+schema: spec-driven-reviewed
+created: 2026-12-29
+goal: |
+  Issue #1016: CI runs the Rust job for a docs-only pull request after main
+  moved. A change of only text content starts no Rust build of any sort. The fix
+  must keep this safety: a pull request that changes code always runs the job.
