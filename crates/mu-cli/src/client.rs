@@ -145,14 +145,24 @@ pub fn run(args: &ClientArgs) -> ExitCode {
         let result = screen(&server, &reach, &device).await;
         server.close().await;
         match result {
-            Ok(()) => ExitCode::SUCCESS,
+            Ok(warning) => {
+                if let Some(warning) = warning {
+                    crate::warn("client", &warning);
+                }
+                ExitCode::SUCCESS
+            }
             Err(error) => fail(&error),
         }
     })
 }
 
-/// Reaches the server, and runs the terminal client on it to its end.
-async fn screen(server: &Server, reach: &Reach, device: &DeviceName) -> Result<(), String> {
+/// Reaches the server, and runs the terminal client on it to its end. Gives the warning that came
+/// after the last frame.
+async fn screen(
+    server: &Server,
+    reach: &Reach,
+    device: &DeviceName,
+) -> Result<Option<String>, String> {
     let (client, steps) = terminal_clients(server);
     let name = server.shown();
     let failed = |error: ClientError| format!("{name}: {error}");

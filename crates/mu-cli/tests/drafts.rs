@@ -150,7 +150,7 @@ async fn a_sent_draft_does_not_come_back() {
     assert_eq!(data.texts(), [""; 0]);
 }
 
-/// A server with the worlds `alpha/aria` and `beta/bryn`, which never connect.
+/// A server with the worlds of `config`, none of which is connected.
 async fn idle_server(config: &ConfigDir) -> Session {
     let session = Session::start(ServerBuilder::new().arg("--config").arg(config.path())).await;
     let worlds = session.client.list_worlds().await.unwrap();
@@ -244,7 +244,12 @@ async fn a_quit_while_the_file_takes_no_write() {
     holder.execute_batch("BEGIN EXCLUSIVE").unwrap();
     client.send(b"x");
     editor_shows(&client, &["onex"]).await;
-    quit(client).await;
+    client.send(b"\x03\x03");
+    let status = client.exit_within(BOUND).await.expect("the client exits");
+    assert!(status.success(), "{status:?}");
+    let output = String::from_utf8_lossy(&client.output()).into_owned();
+    let warning = "mu client: warning: the drafts are not saved: the last save did not end";
+    assert!(output.trim_end().ends_with(warning), "{output:?}");
     holder.execute_batch("ROLLBACK").unwrap();
     assert_eq!(data.texts(), ["one"]);
 }

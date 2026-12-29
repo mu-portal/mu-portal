@@ -10,7 +10,7 @@ use mu_proto::GetClientConfigResponse;
 use mu_tui::{EntryId, Msg as ModelMsg, save_last, view};
 use ratatui::Terminal;
 use ratatui::backend::TestBackend;
-use termina::event::{KeyCode, Modifiers};
+use termina::event::{Event, KeyCode, Modifiers};
 
 use support::{
     Client, Effect, Msg, block, id, other_id, press, refused, reset_to, send_of, taken, type_text,
@@ -42,11 +42,13 @@ struct Row {
 #[derive(Debug, Default)]
 struct Rows {
     all: Vec<Row>,
-    /// The count of the steps of each kind that the client gave.
+    /// The count of the takes that the client gave.
     takes: usize,
+    /// The count of the puts that the client gave.
     puts: usize,
+    /// The count of the flushes that the client gave.
     flushes: usize,
-    /// Whether each write fails.
+    /// Whether each put fails.
     fails: bool,
 }
 
@@ -190,14 +192,14 @@ fn pause(app: &mut Client, rows: &mut Rows) {
     rows.run(app);
 }
 
-/// Quits `app` with a file that works.
-async fn quit(app: &mut Client, rows: &mut Rows) {
+/// Quits `app`, whose steps `rows` answers. Gives the warning of the quit.
+async fn quit(app: &mut Client, rows: &mut Rows) -> Option<String> {
     let (model, port) = app.split();
     save_last(model, async || {
         rows.serve(port);
         true
     })
-    .await;
+    .await
 }
 
 fn text(app: &Client, editor: &str) -> String {
@@ -222,7 +224,7 @@ fn send(app: &mut Client, text: &str) {
     update(app, Msg::Reply(taken(&send)));
 }
 
-/// A client that sent `old`, with an empty file.
+/// A client that sent each of `texts`, oldest first, with an empty file.
 fn with_history(rows: &mut Rows, texts: &[&str]) -> Client {
     let mut app = client(rows);
     for text in texts {
@@ -597,6 +599,43 @@ async fn a_quit_runs_a_failed_save_again() {
     assert_eq!((rows.puts, rows.flushes), (1, 1));
 }
 
+#[tokio::test]
+async fn a_quit_gives_the_warning_that_no_frame_showed() {
+    let mut rows = Rows::default();
+    let mut app = client(&mut rows);
+    rows.fails = true;
+    type_text(&mut app, "one");
+    let warning = quit(&mut app, &mut rows).await;
+    let full = "the drafts are not saved: the disk is full";
+    assert_eq!(warning.as_deref(), Some(full));
+}
+
+#[tokio::test]
+async fn a_quit_does_not_repeat_a_warning() {
+    let mut rows = Rows::default();
+    let mut app = client(&mut rows);
+    rows.fails = true;
+    type_text(&mut app, "one");
+    pause(&mut app, &mut rows);
+    type_text(&mut app, "x");
+    assert_eq!(quit(&mut app, &mut rows).await, None);
+}
+
+#[test]
+fn a_text_over_the_limit_and_then_a_clear() {
+    let mut rows = Rows::default();
+    let mut app = client(&mut rows);
+    type_text(&mut app, "one");
+    pause(&mut app, &mut rows);
+    let more = "a".repeat(mu_model::DRAFT_MAX);
+    update(&mut app, Msg::Terminal(Event::Paste(more)));
+    pause(&mut app, &mut rows);
+    assert_eq!(rows.only(), Some("one"));
+    press(&mut app, KeyCode::Char('u'), Modifiers::CONTROL);
+    rows.run(&mut app);
+    assert_eq!(rows.only(), None);
+}
+
 #[tokio::test(start_paused = true)]
 async fn a_quit_with_a_save_that_never_ends() {
     let mut rows = Rows::default();
@@ -604,8 +643,10 @@ async fn a_quit_with_a_save_that_never_ends() {
     type_text(&mut app, "one");
     let start = tokio::time::Instant::now();
     let (model, _port) = app.split();
-    save_last(model, async || pending().await).await;
+    let warning = save_last(model, async || pending().await).await;
     assert_eq!(start.elapsed(), Duration::from_secs(2));
+    let not_ended = "the drafts are not saved: the last save did not end";
+    assert_eq!(warning.as_deref(), Some(not_ended));
 }
 
 #[tokio::test(start_paused = true)]
@@ -615,7 +656,8 @@ async fn a_quit_with_no_driver() {
     type_text(&mut app, "one");
     let start = tokio::time::Instant::now();
     let (model, _port) = app.split();
-    save_last(model, async || false).await;
+    let warning = save_last(model, async || false).await;
+    assert!(warning.is_some());
     assert_eq!(start.elapsed(), Duration::ZERO);
 }
 

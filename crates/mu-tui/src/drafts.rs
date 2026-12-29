@@ -18,7 +18,7 @@ const SAVE_PAUSE: Duration = Duration::from_secs(1);
 #[derive(Clone, Debug, Default)]
 pub(crate) struct EditorDraft {
     id: Known,
-    /// The last save, or none if the file holds no draft of the editor.
+    /// The text that the client gave the core last, or none after an empty one.
     saved: Option<Saved>,
     /// The walk through the input history that the editor shows.
     walk: Option<Walk>,
@@ -201,8 +201,8 @@ impl Model {
         self.save_where(|state| state.draft.is_known());
     }
 
-    /// Saves each editor at the end of the client, and runs the saves that failed one more time. A
-    /// text whose draft did not come yet becomes a draft of its own.
+    /// Saves each editor of a world at the end of the client, and runs the saves that failed one more
+    /// time. A text whose draft did not come yet becomes a draft of its own.
     pub(crate) fn save_last_drafts(&mut self) {
         self.save_where(|_| true);
         self.core().flush_drafts();

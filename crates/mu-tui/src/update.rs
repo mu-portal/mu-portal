@@ -261,9 +261,8 @@ pub fn update_at(model: &mut Model, now_ms: i64, msg: Msg) -> Vec<Effect> {
 /// the screen changes with the clock and no tick of the clock waits, an effect is the wait of the
 /// next tick. Each message also takes the answers for pictures that wait in the core, because the
 /// change that names them can be lost. For the same reason it takes the answers for drafts. If an
-/// editor holds a text that is not saved and no pause runs, an effect is the pause before the save.
-/// If the journal loads and no frame of its box waits, the last
-/// effect is that wait.
+/// editor of a world needs a save, its draft came and no pause runs, an effect is the pause before
+/// the save. If the journal loads and no frame of its box waits, the last effect is that wait.
 pub fn update(model: &mut Model, msg: Msg) -> Vec<Effect> {
     let mut effects = step(model, msg);
     follow_search(model);
