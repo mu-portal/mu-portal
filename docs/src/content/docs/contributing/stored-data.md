@@ -5,13 +5,16 @@ sidebar:
   order: 9
 ---
 
-This page states the rules for the data that mu keeps between two runs. Stored data is the event journal, the configuration files, the secret items that the server makes, the file of the pictures, the file of the [presence](/decisions/presence/), and the two files of the [pairing](/decisions/pairing/): the device file of the server and the pairing file of a device.
+This page states the rules for the data that mu keeps between two runs. Stored data is the event journal, the configuration files, the secret items that the server makes, the file of the pictures, the file of the [presence](/decisions/presence/), the file of the drafts of a client, and the two files of the [pairing](/decisions/pairing/): the device file of the server and the pairing file of a device.
 
 ## Who writes stored data
 
 In mu, only the server writes the configuration files, the secret items, the file of the pictures, the presence file and its device file. A client and a verb ask the server through the API, and the server writes. A person can still edit a configuration file by hand. The decision [Configuration ownership](/decisions/configuration-ownership/) gives the reason.
 
-The pairing file is the one exception, because it belongs to the device and not to the server. `mu join` and `mu leave` write it on the machine of the device. Each client also writes the current addresses of its server into it.
+Two files are the exceptions, because they belong to the device and not to the server:
+
+- The pairing file. `mu join` and `mu leave` write it on the machine of the device. Each client also writes the current addresses of its server into it.
+- The file of the drafts. Each client writes the unsent text of its editors into it. The server never reads it.
 
 No password goes into a file. A file of mu holds only a secret reference, the short text that names the place of a secret. The guide [Secrets and passwords](/guides/secrets/) lists the forms of a reference.
 
@@ -109,6 +112,18 @@ The module `private_file` opens this file too, with the same rules for its mode 
 The server never replaces a presence file that it cannot read, because a read position does not come back. It logs one warning that names the file, leaves the bytes as they are, and keeps the presence of this run in memory.
 
 If the journal has another id than the file, the server drops the positions and keeps the records. It also drops each position after the last event of the journal, for the case of an older copy of the journal. A current world or a position with an id that the journal does not hold goes too, and its record stays.
+
+### The file of the drafts
+
+The file of the drafts is `mu/drafts.db` in the data directory of a device, beside the pairing file. It holds the unsent text of each editor of the clients on that device. The crate `mu-drafts` owns the file, and `mu-model` calls it on a thread of its own. A client reaches the file only through the core.
+
+It is a SQLite file in format 1. The crate `rusqlite_migration` runs the list in `crates/mu-drafts/src/lib.rs`, and `user_version` holds the format. To change the schema, add one migration to the end of that list. The module `private_file` opens the file and makes the copy before a migration, with the same rules as for the pairing file. The test `crates/mu-drafts/tests/store.rs` opens `crates/mu-drafts/tests/data/drafts-format-1.db`, a file of the format 1. For the next format, add a file of that format beside it.
+
+A row is one draft. It has an id of its own, the id of its world, the name of its editor, its text, the time of its last change and its holder. The file names a world by its [id](/decisions/ids-and-names/#the-id-of-a-world), so a rename of a world changes no row.
+
+The holder is the running client that has the draft. Each client makes the file `mu/drafts.locks/<id>` at its start and keeps a lock on it. The system frees the lock when the process ends, also after a kill. A draft with no holder, or with a holder whose lock is free, is free for the next client. Each start of a client deletes the lock files of the clients that ended. These lock files hold no data, so they have no format.
+
+A client never replaces a file that it cannot read, because the text in it does not come back. It shows one warning that names the file, leaves the bytes as they are, and works with no saved drafts.
 
 ### The configuration files
 

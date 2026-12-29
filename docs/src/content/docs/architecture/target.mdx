@@ -58,7 +58,7 @@ Three rules keep the layers apart:
 
 ## The crates
 
-Read from this view which crate is new and which dependency it adds. The terminal client reaches the server only through `mu-model`, the crate of the screen rules, and only the tests of `mu-tui` name `mu-client` and `mu-proto`. The binding crate is new, and it has no name yet. The transport trait, the Unix socket and the connection are in `mu-client`. The iroh transport is in `mu-remote`.
+Read from this view which crate is new and which dependency it adds. The terminal client reaches the server only through `mu-model`, the crate of the screen rules, and only the tests of `mu-tui` name `mu-client` and `mu-proto`. The binding crate is new, and it has no name yet. The transport trait, the Unix socket and the connection are in `mu-client`. The iroh transport is in `mu-remote`. The crate `mu-drafts` keeps the unsent text of the editors on the device, and `mu-model` uses it for each client.
 
 <LikeC4View viewId="targetCrates" />
 

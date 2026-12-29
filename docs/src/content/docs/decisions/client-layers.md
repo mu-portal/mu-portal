@@ -82,6 +82,8 @@ The state is behind one lock. No call of a client waits for the server, and no l
 
 Each client keeps what only its own screen knows: the scroll position, the selection and the typed text.
 
+The core saves a copy of the typed text, so that it survives the end of the client. The client says when a text changed and which text is the draft, and the core writes it to the [file of the drafts](/contributing/stored-data/#the-file-of-the-drafts). At the start of an editor, the client asks the core for its draft. The text on the screen stays in the client, and the core never changes it.
+
 ### The cost of the copy
 
 An owned value costs a copy. The example `copy_cost` of `mu-model` measures it on a pane with 100,000 lines, which are the lines of the recorded games again and again. This is the result of a release build on an Apple M4 Max with 64 GB of memory, with 1001 runs of each.

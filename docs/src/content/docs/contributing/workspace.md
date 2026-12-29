@@ -21,12 +21,13 @@ sidebar:
 | Crate | Holds |
 |---|---|
 | `mu-proto` | API schema and generated code |
-| `mu-config` | Shared configuration: the fields of a client layer, the key names, the entry names, the default keys, the stream names and the walk of game text |
+| `mu-config` | Shared configuration: the fields of a client layer, the key names, the entry names, the default keys, the stream names, the walk of game text and the lock of a file |
 | `mu-core` | Server engine, with no knowledge of the wire format |
 | `mu-server` | API server: the adapter between the engine and the schema |
 | `mu-identity` | What the server and a device share: the keys, the TLS between them, the pairing link and the start of an iroh endpoint |
 | `mu-remote` | The side of a device: the servers that it joined, and the transport that reaches them |
 | `mu-client` | API client, with the resume of the event stream |
+| `mu-drafts` | The file of the drafts of a device: the unsent text of each editor |
 | `mu-model` | The screen rules that each client shares: the worlds, the current world, the lines, the history, the layouts and the shared commands, with no terminal |
 | `mu-tui` | Terminal client |
 | `mu-cli` | The `mu` binary and its verbs |
@@ -58,6 +59,10 @@ The test fails for each of these:
 `mu-identity` holds what both sides of a pairing need, so `mu-server` and `mu-remote` depend on it. It depends on `mu-config` alone, for the rule of a device name. `mu-remote` holds the side of the device, and `mu-server` never depends on it.
 
 The trait `ApiTransport` of `mu-client` has two implementations that ship: the Unix socket in `mu-client`, and `RemoteTransport` in `mu-remote`. Both pass the same contract tests, in `crates/mu-client/src/transport/contract.rs`. `mu-client` links no library of a network transport, and the boundary test checks this. So a new network transport is a crate of its own, or a part of `mu-remote`.
+
+## The crate of the drafts
+
+`mu-drafts` owns the [file of the drafts](/contributing/stored-data/#the-file-of-the-drafts). Only `mu-model` depends on it, so each client saves its drafts through the core. It depends on three crates of the workspace: `mu-identity` for the private file, `mu-config` for the name of an editor and the lock of a file, and `mu-client` for the id of a world.
 
 ## How to change the crates
 

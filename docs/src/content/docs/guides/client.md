@@ -69,6 +69,26 @@ The box takes the parts `modal`, `modal-frame`, `modal-title` and `notice-warnin
 
 If the journal loads again while you use the client, an open modal closes. Arrange mode and a drag of a border end with no save, and a notice says that the journal loaded again. The editor keeps its text.
 
+## The drafts
+
+A draft is the text in an editor that you did not send yet. The client saves the draft of each editor in each world on your device. So a draft comes back after you quit the client, after a crash and after a restart of the machine.
+
+The client saves a change within about 1 second, and it saves again when you quit. A crash can lose the text of the last second. When you send the text or delete it, the draft goes. An entry of the history that you did not edit is no draft: the client keeps the text that you typed before it.
+
+A draft belongs to one world and to the name of one editor, such as `editor` or `notes`. When you go to a world for the first time after a start, each editor on the screen gets its newest draft, with the cursor at the end. If you typed text before the draft came, the draft goes first and your text goes on the line below it. A new name of the world does not lose the draft.
+
+Each running client has its own drafts. A second client on the same device does not show or change the drafts of the first one. After a client ends, its drafts are free, and the next client that you start gets them.
+
+These are the limits:
+
+- The drafts stay on the device. Another device does not show them.
+- A draft waits with no limit of time if its editor is not in your layout, or if the server does not list its world. The client shows no notice about it. The draft comes back when you use a layout with an editor of that name in that world.
+- The client does not save a text of more than 1 MiB. A warning then names the editor, and the draft that the client saved before stays.
+- The client does not save a text that you type while there is no current world.
+- The steps of `editor-undo` do not come back with the draft.
+
+The drafts are in the file `mu/drafts.db` under `XDG_DATA_HOME`. If `XDG_DATA_HOME` is unset, empty or relative, the file is `.local/share/mu/drafts.db` under `HOME`. Only you can read the file. If the client cannot use it, a warning starts with `the drafts are not saved` and gives the reason. The client then keeps each text only until it ends, and it leaves the file as it is.
+
 ## A fault in the client
 
 The client does its work in separate tasks, such as each call to the server and each wait of its own. If one of these tasks panics, the client stops at once. It begins no new frame and acts on no other key. A frame that it began before the panic can still show on the main screen. A panic is a fault in the client. The client exits with status 1. The last line on stderr names the call, for example `mu client: the send call panicked`. For a task that is no call, the line is `mu client: a task of the client panicked`. The server keeps each session. When you start `mu client` again, it shows the output of your worlds.
