@@ -90,3 +90,4 @@ To check how the script called a program, let the stand-in write its arguments a
 Break the script for a moment in the way that the test must find, and run the test. If it still passes, it proves nothing. Then take the edit back.
 
 The part [What the tests cover](/contributing/build/#what-the-tests-cover) says what no test proves, such as the text of a page. It holds for these tests too.
+
