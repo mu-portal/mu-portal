@@ -145,7 +145,8 @@ impl proto::DeviceService for PortalApi {
     }
 }
 
-/// Removes the device `name` and its record. The record goes before the wait for the end of the
+/// Removes the device `name` and its record. The copies of the presence file go before the device, so
+/// a revoke that stops early can run again. The record goes before the wait for the end of the
 /// connections, so a caller that leaves cannot stop it, and a new pairing of the key in that wait
 /// keeps its own record.
 async fn revoke(
@@ -153,8 +154,9 @@ async fn revoke(
     presence: &Presence,
     name: &str,
 ) -> Result<Revoked, PrivateFileError> {
+    let before = || presence.delete_copies();
     let removed = |hash: &KeyHash| remove_record(devices, presence, hash);
-    devices.revoke(name, removed).await
+    devices.revoke(name, before, removed).await
 }
 
 /// Removes the record of the revoked device `hash`, unless its key paired again. A device file that
@@ -426,11 +428,15 @@ mod tests {
         let _old = rig.attach();
         let mut new = None;
         // The registry is free at this moment, so the key can pair again.
-        let revoked = rig.devices.revoke("laptop", |hash| {
-            rig.pair();
-            new = Some(rig.attach());
-            remove_record(&rig.devices, &rig.presence, hash);
-        });
+        let revoked = rig.devices.revoke(
+            "laptop",
+            || (),
+            |hash| {
+                rig.pair();
+                new = Some(rig.attach());
+                remove_record(&rig.devices, &rig.presence, hash);
+            },
+        );
         assert!(matches!(revoked.await.unwrap(), Revoked::Whole));
         assert_eq!(rig.records(), [true]);
     }
@@ -440,11 +446,15 @@ mod tests {
         let rig = Rig::new();
         let _old = rig.attach();
         let path = rig.dir.path().join("j.devices");
-        let revoked = rig.devices.revoke("laptop", |hash| {
-            let other = rusqlite::Connection::open(&path).unwrap();
-            other.execute_batch("DROP TABLE devices").unwrap();
-            remove_record(&rig.devices, &rig.presence, hash);
-        });
+        let revoked = rig.devices.revoke(
+            "laptop",
+            || (),
+            |hash| {
+                let other = rusqlite::Connection::open(&path).unwrap();
+                other.execute_batch("DROP TABLE devices").unwrap();
+                remove_record(&rig.devices, &rig.presence, hash);
+            },
+        );
         assert!(matches!(revoked.await.unwrap(), Revoked::Whole));
         assert!(rig.devices.registry.knows(&rig.device.key.hash()).is_err());
         assert_eq!(rig.records(), [] as [bool; 0]);

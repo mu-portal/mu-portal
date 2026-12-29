@@ -212,15 +212,17 @@ impl Registry {
         Ok(true)
     }
 
-    /// Removes the device with the name `name`, runs `removed` with its key hash, and ends each of
-    /// its connections. The first poll does all but the wait for the end of the connections, and in
+    /// Runs `before`, removes the device with the name `name`, runs `removed` with its key hash, and
+    /// ends each of its connections. With no such device, neither of the two runs. The first poll does all but the wait for the end of the connections, and in
     /// that wait the device can pair again.
     ///
-    /// The copies of the file go first. If one stays, the device goes too. After an error of the
-    /// file, the device is still paired.
+    /// The copies of the file go first, and `before` deletes those of another file. So after a stop
+    /// or an error before the removal, the device is still paired, and a second revoke does all of
+    /// it. If a copy stays, the device goes too. `before` runs under the lock of the registry.
     pub(crate) async fn revoke(
         &self,
         name: &str,
+        before: impl FnOnce(),
         removed: impl FnOnce(&KeyHash),
     ) -> Result<Revoked, PrivateFileError> {
         let (ending, device, copies) = {
@@ -232,6 +234,7 @@ impl Registry {
                 return Ok(Revoked::Unknown);
             };
             let copies = file.delete_copies();
+            before();
             file.remove(&device.key.hash())?;
             let ending = inner.end(&device.key.hash(), Close::NotAccepted);
             (ending, device, copies)
@@ -336,7 +339,7 @@ mod tests {
         connected.unwrap();
         let hash = accepted.unwrap().peer.hash();
 
-        let revoked = test.registry.revoke("laptop", |_| ()).await;
+        let revoked = test.registry.revoke("laptop", || (), |_| ()).await;
         assert!(matches!(revoked.unwrap(), Revoked::Whole));
         let closes = Closes::default();
         let refused = test.registry.register(&hash, closes.closer()).err();
@@ -355,7 +358,7 @@ mod tests {
         let stop = first.stop.clone();
         tokio::spawn(async move { first.stop.clone().cancelled_owned().await });
 
-        let revoked = test.registry.revoke("laptop", |_| ()).await;
+        let revoked = test.registry.revoke("laptop", || (), |_| ()).await;
         assert!(matches!(revoked.unwrap(), Revoked::Whole));
         assert!(stop.is_cancelled());
         assert_eq!(of_laptop.seen(), [Close::NotAccepted]);
@@ -371,7 +374,7 @@ mod tests {
         let hash = key.public().hash();
         let register = || test.registry.register(&hash, Closes::default().closer());
         let (first, second) = (register().ok().unwrap(), register().ok().unwrap());
-        let mut revoke = Box::pin(test.registry.revoke("laptop", |_| ()));
+        let mut revoke = Box::pin(test.registry.revoke("laptop", || (), |_| ()));
         assert!(poll!(&mut revoke).is_pending());
         drop(first);
         assert!(poll!(&mut revoke).is_pending());
@@ -386,7 +389,7 @@ mod tests {
         let closer = Closes::default().closer();
         let endless = test.registry.register(&key.public().hash(), closer);
         let (logs, start) = (Logs::default(), Instant::now());
-        let revoke = test.registry.revoke("laptop", |_| ());
+        let revoke = test.registry.revoke("laptop", || (), |_| ());
         let revoked = revoke.with_subscriber(logs.dispatch()).await;
         assert!(matches!(revoked.unwrap(), Revoked::Whole));
         assert_eq!(start.elapsed(), Duration::from_secs(5));

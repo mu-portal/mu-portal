@@ -53,7 +53,7 @@ WHILE one open of a presence file copies the file and moves it to a later format
 - **AND** the only copy is `<journal>.presence.format-1`, with the format 1 and the records of `desk` and `attic`
 
 ### Requirement: A removed record leaves no copy
-WHEN the server removes a record from the presence file, or the owner revokes a device, the server SHALL also delete each copy of the presence file that a move to a later format left, and the part file of a stopped copy. It SHALL leave each other thing at such a path as it is. IF it cannot delete a copy, THEN it SHALL still remove the record, write one warning that names the copy into its log, and try again at its next write.
+WHEN the owner forgets a record or revokes a device, the server SHALL also delete each copy of the presence file that a move to a later format left, and the part file of a stopped copy. It SHALL leave each other thing at such a path as it is. IF it cannot delete a copy, THEN it SHALL still remove the record or the device, write one warning that names the copy into its log, and try again at its next write.
 
 #### Scenario: A forget
 - **GIVEN** `<journal>.presence.format-1` and `<journal>.presence.format-1.2` are copies with the record of `desk`, `<journal>.presence.format-1.part` is the part file of a stopped copy, and `desk` is not attached
@@ -100,8 +100,25 @@ WHEN the server removes a record from the presence file, or the owner revokes a 
 - **WHEN** the owner revokes `laptop`, and the server stops
 - **THEN** `<journal>.presence.format-1` does not exist
 
+### Requirement: A revoke that stops early can run again
+At a revoke, the server SHALL delete the copies of the presence file before it removes the device from the device file. So IF the revoke stops before that removal, THEN the device is still paired, and a second revoke does the whole work.
+
+#### Scenario: A device file that the server cannot write
+- **GIVEN** `<journal>.presence.format-1` is a copy, `laptop` is paired, and the server cannot write the device file
+- **WHEN** the owner revokes `laptop`
+- **THEN** the revoke fails, and `<journal>.presence.format-1` does not exist
+- **AND** when the server can write the device file again, a second revoke of `laptop` works
+
+### Requirement: A start keeps the copies of the presence file
+WHEN the server starts and removes the record of a device that is no longer paired, it SHALL leave each copy of the presence file as it is.
+
+#### Scenario: A record of a device that is not paired
+- **GIVEN** a presence file of the format 1 with the record of a paired device, and no device file that holds this device
+- **WHEN** the server starts and stops
+- **THEN** the presence file holds no record of the device, and `<journal>.presence.format-1` holds it
+
 ### Requirement: A presence file that the server cannot use keeps its copies
-WHILE the server cannot use the presence file, it SHALL leave each copy of the file as it is. WHEN the server removes a record in that state, or the owner revokes a device, it SHALL write one warning into its log that names the presence file and says that the file and its copies can still hold the device.
+WHILE the server cannot use the presence file, it SHALL leave each copy of the file as it is. WHEN the owner forgets a record or revokes a device in that state, it SHALL write one warning into its log that names the presence file and says that the file and its copies can still hold the device.
 
 #### Scenario: A revoke with a damaged file
 - **GIVEN** the presence file is damaged, and `<journal>.presence.format-1` is a copy

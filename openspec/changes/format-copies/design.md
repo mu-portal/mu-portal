@@ -70,15 +70,17 @@ The alternative is a name with a time. A number shows the order as well, it need
 
 ### D4: The revoke and the device file
 
-`Registry::revoke` in `crates/mu-server/src/devices/registry.rs` finds the device, deletes the copies, removes the device, removes its presence record and ends its connections. An error of the deletion stops none of the later steps. The result of the function tells three cases apart: no device has the name, the device is revoked, and the device is revoked but copies stay. The last one holds the error of the deletion. An open, a search or a removal that fails gives the error of the device file as today, also if a copy stays, because the device is still paired. The copies go first, so a stop of the server in between leaves a paired device, and the person runs the revoke again. The caller can leave while the revoke waits for the connections, so the log also gets a warning that names the copies that stay.
+`Registry::revoke` in `crates/mu-server/src/devices/registry.rs` finds the device, deletes the copies of the device file and of the presence file, removes the device, removes its presence record and ends its connections. An error of the deletion stops none of the later steps. The result of the function tells three cases apart: no device has the name, the device is revoked, and the device is revoked but copies stay. The last one holds the error of the deletion. An open, a search or a removal that fails gives the error of the device file as today, also if a copy stays, because the device is still paired. The removal of the device is one transaction, and it decides if the revoke took place. The two files cannot change in one transaction, so all copies go before it. A stop before the removal leaves a paired device, and the person runs the revoke again. After the removal no second revoke is possible, because no device has the name, so no copy may wait for that time. The deletion in the presence takes no lock, because the revoke holds the lock of the devices, and a report holds the two locks in the other order. The caller can leave while the revoke waits for the connections, so the log also gets a warning that names the copies that stay.
 
 `revoke_device` in `crates/mu-server/src/devices/api.rs` turns only the third case into `failed_precondition` with a text that says that the device is revoked. An error of the device file keeps its text of today. `mu device revoke` prints it and exits with status 1, as for each error of a call.
 
 ### D5: The presence file
 
-`Unsaved` in `crates/mu-server/src/presence.rs` gets a mark that a record went. `Inner::remove` sets it, and `Changes` carries it to the write. A row with no value is no such sign: the device can report again before the write, and its row then has a value. A revoke sets the mark also for a device with no record, because an old copy can hold one.
+`Unsaved` in `crates/mu-server/src/presence.rs` gets a mark that a forget or a revoke ran. These two set it, and `Changes` carries it to the write. A row with no value is no such sign: the device can report again before the write, and its row then has a value. A revoke sets the mark also for a device with no record, because an old copy can hold one. A revoke already deleted the copies, as D4 says. The mark makes the write try again and log a copy that stays.
 
-`write` in `crates/mu-server/src/presence/store.rs` deletes the copies if the mark is set. It opens the file first, because that open can move the file and leave a new copy. Then it deletes the copies, runs the transaction in each case, and gives the two results apart. The task that writes has one warning for each of the two, so a copy that stays does not hide a later write that fails, and the reverse. After a deletion that failed, it sets the mark again. So the next write tries again, also if the device came back. A forget, a revoke and the check at the start follow one rule.
+`write` in `crates/mu-server/src/presence/store.rs` deletes the copies if the mark is set. It opens the file first, because that open can move the file and leave a new copy. Then it deletes the copies, runs the transaction in each case, and gives the two results apart. The task that writes has one warning for each of the two, so a copy that stays does not hide a later write that fails, and the reverse. After a deletion that failed, it sets the mark again. So the next write tries again, also if the device came back.
+
+The check at the start removes the record of a device that is no longer paired, and it sets no mark. The owner decided that only a forget or a revoke deletes a copy. The record that such a start finds is of a revoke that stopped after the removal of the device, and that revoke already deleted the copies. It can also be of a device file that is gone, and then the copy can be the only one with the records.
 
 A position that goes with no record deletes no copy. A restore of the journal does this, and it removes no device. A mark alone makes no presence file.
 
@@ -97,6 +99,8 @@ Tests enforce each requirement; `tasks.md` names them. Review alone covers the t
 | The server copies a presence file before it moves it | D1, D2 |
 | One open at a time moves a presence file | D1 |
 | A removed record leaves no copy | D3, D5 |
+| A revoke that stops early can run again | D4 |
+| A start keeps the copies of the presence file | D5 |
 | A presence file that the server cannot use keeps its copies | D5 |
 | A revoke leaves no copy of the device file | D3, D4 |
 | mu device revoke removes a device | D4 |
@@ -116,9 +120,10 @@ Tests enforce each requirement; `tasks.md` names them. Review alone covers the t
 - I3: No migration runs before a whole copy of the file is in its place. Enforced: `crates/mu-identity/src/private_file.rs`. Test: `a_copy_that_fails_stops_the_move`.
 - I4: The deletion takes only a file with the exact name of a copy and the kind of the file, or a part file. Enforced: `crates/mu-identity/src/private_file.rs`. Test: `only_a_copy_of_the_kind_is_deleted`.
 - I5: A copy that stays never stops a revoke. Enforced: `crates/mu-server/src/devices/registry.rs`. Test: `a_revoke_with_a_copy_that_stays`.
-- I6: Only a removed record or a revoke deletes a copy of the presence file. Enforced: `crates/mu-server/src/presence.rs`. Test: `a_write_with_no_removed_record_keeps_the_copies`.
+- I6: Only a forget or a revoke deletes a copy of the presence file. Enforced: `crates/mu-server/src/presence.rs`. Test: `a_write_with_no_removed_record_keeps_the_copies` and `a_start_that_removes_a_record_keeps_the_copies`.
 - I7: A deletion that failed runs again at the next write. Enforced: `crates/mu-server/src/presence.rs`. Test: `a_deletion_runs_again_after_a_new_report`.
 - I8: A revoke that failed never says that the device is revoked. Enforced: `crates/mu-server/src/devices/api.rs`. Test: `a_failed_revoke_does_not_say_revoked`.
+- I9: No device goes from the device file before the server tried to delete each copy that can hold it. Enforced: `crates/mu-server/src/devices/registry.rs`. Test: `a_revoke_that_fails_can_run_again`.
 
 ## Risks / Trade-offs
 

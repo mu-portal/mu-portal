@@ -139,7 +139,7 @@ struct Unsaved {
     positions: HashSet<(Owner, Ulid, StreamName)>,
     /// The file has the id of another journal, or none.
     journal: bool,
-    /// A record went or a device was revoked, so the copies of the file must go. A row of `records`
+    /// A forget or a revoke ran, so the copies of the file must go. A row of `records`
     /// does not say this, because the device can report again before the write.
     removal: bool,
 }
@@ -171,6 +171,9 @@ pub(crate) struct Saver {
 /// The presence of one server.
 pub(crate) struct Presence {
     inner: Mutex<Inner>,
+    /// The path of the file that this presence writes. It is not in `inner`, because a revoke needs
+    /// it under the lock of the devices, and a holder of the lock of `inner` can wait for that one.
+    file: Option<PathBuf>,
     changed: watch::Sender<Change>,
 }
 
@@ -215,6 +218,7 @@ impl Presence {
         Self {
             changed: watch::Sender::new(inner.change),
             inner: Mutex::new(inner),
+            file: None,
         }
     }
 
@@ -228,7 +232,7 @@ impl Presence {
         journal: &dyn Journal,
         paired: Option<&HashSet<KeyHash>>,
     ) -> (Self, Option<Saver>) {
-        let presence = Self::in_memory(journal);
+        let mut presence = Self::in_memory(journal);
         let Some(path) = path else {
             return (presence, None);
         };
@@ -268,11 +272,13 @@ impl Presence {
                     .filter(|key| matches!(key, Key::Paired(hash) if !paired.contains(hash)))
                     .cloned()
                     .collect();
+                // The copies stay. A revoke deletes them before it removes the device.
                 for key in gone {
                     inner.remove(&key);
                 }
             }
         }
+        presence.file = Some(path.clone());
         (presence, Some(Saver { path, file, names }))
     }
 
@@ -357,17 +363,24 @@ impl Presence {
         });
     }
 
-    /// Removes the record of the device `hash`, also with an attached client. `is_paired` runs under
-    /// the lock of the state, as in [`Self::attach`]. If it gives true, the record stays. The next
-    /// write deletes the copies of the file.
+    /// Deletes the copies of the file, for a revoke that did not remove its device yet. A file that
+    /// the server cannot use keeps its copies. This takes no lock.
+    pub(crate) fn delete_copies(&self) {
+        if let Some(path) = &self.file {
+            // `remove_device` has the next write try again, and that write logs a copy that stays.
+            let _ = store::delete_copies(path);
+        }
+    }
+
+    /// Removes the record of the revoked device `hash`, also with an attached client. `is_paired`
+    /// runs under the lock of the state, as in [`Self::attach`]. If it gives true, the record stays.
+    /// In each case, the next write deletes the copies of the file.
     pub(crate) fn remove_device(&self, hash: &KeyHash, is_paired: impl FnOnce() -> bool) {
         self.change(|inner, _| {
-            if is_paired() {
-                return false;
-            }
-            if !inner.remove(&Key::Paired(*hash)) {
-                // A copy of the file can hold the device also if no record of it exists.
-                inner.mark_removal();
+            // A copy of the file can hold the device also if no record of it exists.
+            inner.mark_removal();
+            if !is_paired() {
+                inner.remove(&Key::Paired(*hash));
             }
             // The task that writes must run also with no removed record.
             true
@@ -385,7 +398,11 @@ impl Presence {
             }
             let is_attached = inner.clients.values().any(|client| client.key == key);
             is_gone = Some(!is_attached);
-            !is_attached && inner.remove(&key)
+            if is_attached {
+                return false;
+            }
+            inner.mark_removal();
+            inner.remove(&key)
         });
         is_gone
     }
@@ -733,7 +750,7 @@ impl Inner {
     }
 
     /// Removes the record of `key` with its positions and its clients, and gives whether it
-    /// existed. The positions of the person stay.
+    /// existed. The positions of the person stay, and so do the copies of the file.
     fn remove(&mut self, key: &Key) -> bool {
         let attached = self.clients.len();
         self.clients.retain(|_, client| client.key != *key);
@@ -744,7 +761,6 @@ impl Inner {
             return false;
         };
         self.mark_record(key);
-        self.mark_removal();
         let owner = Owner::Device(key.clone());
         for (world, stream, _) in rows(&record.positions) {
             self.mark_position(&owner, world, stream);

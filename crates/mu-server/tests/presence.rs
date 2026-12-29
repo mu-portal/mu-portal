@@ -682,10 +682,6 @@ fn rows(home: &Home) -> Rows {
     }
 }
 
-/// Removes the record of the paired device. No device file holds that device, so a start removes
-/// its record, and that deletes the copies.
-const NO_PAIRED: &str = "DELETE FROM records WHERE kind = 'paired'";
-
 /// The path of the copy of the presence file of `home` in the format 1.
 fn copy_of(home: &Home) -> PathBuf {
     home.path("journal.db.presence.format-1")
@@ -842,7 +838,7 @@ async fn the_copy_of_the_format_1() {
     let journal = file_journal(&home, 20);
     let attic = "INSERT INTO records (kind, key, last_used_ms, current_world)
                  VALUES ('host', 'attic', 1798034000000, NULL)";
-    put_format_1(&home, journal.as_ref(), &[attic, NO_PAIRED]);
+    put_format_1(&home, journal.as_ref(), &[attic]);
     let server = home.start(journal);
     server.state().await;
     let copy = copy_of(&home);
@@ -882,7 +878,7 @@ async fn a_copy_from_an_earlier_start() {
     let journal = file_journal(&home, 20);
     put_older_copy(&home, journal.as_ref(), &copy_of(&home));
     let before = fs::read(copy_of(&home)).unwrap();
-    put_format_1(&home, journal.as_ref(), &[NO_PAIRED]);
+    put_format_1(&home, journal.as_ref(), &[]);
     let server = home.start(journal);
     assert!(server.state().await.record("desk").is_some());
     assert_eq!(fs::read(copy_of(&home)).unwrap(), before);
@@ -902,7 +898,7 @@ async fn two_copies_from_earlier_starts() {
         put_older_copy(&home, journal.as_ref(), path);
     }
     let before = older.each_ref().map(|path| fs::read(path).unwrap());
-    put_format_1(&home, journal.as_ref(), &[NO_PAIRED]);
+    put_format_1(&home, journal.as_ref(), &[]);
     let server = home.start(journal);
     server.state().await;
     assert_eq!(older.map(|path| fs::read(path).unwrap()), before);
@@ -915,7 +911,7 @@ async fn a_copy_with_the_same_data() {
     let home = Home::new();
     let journal = file_journal(&home, 20);
     for _ in 0..2 {
-        put_format_1(&home, journal.as_ref(), &[NO_PAIRED]);
+        put_format_1(&home, journal.as_ref(), &[]);
         let server = home.start(journal.clone());
         server.state().await;
         server.stop().await;
@@ -931,7 +927,7 @@ async fn a_copy_with_the_same_data() {
 async fn another_thing_at_the_path_of_the_copy() {
     let home = Home::new();
     let journal = file_journal(&home, 20);
-    put_format_1(&home, journal.as_ref(), &[NO_PAIRED]);
+    put_format_1(&home, journal.as_ref(), &[]);
     fs::create_dir(copy_of(&home)).unwrap();
     let server = home.start(journal);
     server.state().await;
@@ -1052,6 +1048,52 @@ async fn a_revoke_deletes_the_copies() {
     revoke_laptop(&server).await;
     server.stop().await;
     assert_eq!(presence_names(&home), ["journal.db.presence"]);
+}
+
+#[tokio::test]
+async fn a_revoke_that_fails_can_run_again() {
+    let (home, journal) = home_with_desk().await;
+    let devices = DeviceFile::open_or_create(&home.devices()).unwrap();
+    devices.put(&laptop()).unwrap();
+    beside(&home, || {
+        put_older_copy(&home, journal.as_ref(), &copy_of(&home));
+    });
+    let server = home.start(journal);
+    let file = rusqlite::Connection::open(home.devices()).unwrap();
+    file.execute_batch(
+        "CREATE TRIGGER no_removal BEFORE DELETE ON devices
+         BEGIN SELECT RAISE(ABORT, 'no removal'); END",
+    )
+    .unwrap();
+    let request = proto::RevokeDeviceRequest {
+        name: "laptop".to_owned(),
+        ..Default::default()
+    };
+    let host = server.client(proto::DeviceServiceClient::new);
+    let failed = bounded("the revoke", host.revoke_device(request)).await;
+    assert!(failed.is_err());
+    // The copy goes before the device, so no revoked device is in a copy.
+    assert!(!copy_of(&home).exists());
+    file.execute_batch("DROP TRIGGER no_removal").unwrap();
+    revoke_laptop(&server).await;
+    server.stop().await;
+}
+
+#[tokio::test]
+async fn a_start_that_removes_a_record_keeps_the_copies() {
+    let home = Home::new();
+    let journal = file_journal(&home, 20);
+    // The file has the record of a paired device, and no device file holds that device.
+    put_format_1(&home, journal.as_ref(), &[]);
+    let paired = "SELECT count(*) FROM records WHERE kind = 'paired'";
+    let server = home.start(journal);
+    server.stop().await;
+    assert_eq!(stored(&home, paired), Some(0));
+    let copy = rusqlite::Connection::open(copy_of(&home)).unwrap();
+    let held: i64 = copy
+        .query_row(paired, [], |row| row.get("count(*)"))
+        .unwrap();
+    assert_eq!(held, 1);
 }
 
 #[tokio::test]
@@ -1207,7 +1249,7 @@ async fn a_revoke_with_a_presence_file_that_the_server_cannot_use() {
 async fn a_write_with_no_removed_record_keeps_the_copies() {
     let home = Home::new();
     let journal = file_journal(&home, 20);
-    put_format_1(&home, journal.as_ref(), &[NO_PAIRED]);
+    put_format_1(&home, journal.as_ref(), &[]);
     let server = home.start(journal.clone());
     server.state().await;
     let before = fs::read(copy_of(&home)).unwrap();

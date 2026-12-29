@@ -77,7 +77,7 @@ If nothing is done: The device file gets its format 2 with #906. Then two proces
 |---|---|---|---|
 | R1 | A revoke deletes a file that mu did not make. | designed-out | C5: the exact name, a regular file, and the `application_id` |
 | R2 | A forget soon after an update deletes the only way back to the old data. | accepted | The owner took the option "Until forget/revoke" on 2026-12-28 |
-| R3 | A start that drops the record of a device that is no longer paired deletes the copy that the same start made. | accepted | C2: the record is one that a revoke should have removed. No downgrade is supported (K1) |
+| R3 | A start that drops the record of a device that is no longer paired deletes the copy that the same start made. | designed-out | The owner on 2026-12-29: a revoke that stops early must run again, and nothing else deletes a copy. The revoke deletes the copies before it removes the device, and a start leaves them |
 | R4 | A process with the lock hangs, and each other open fails. | designed-out | The busy time of the file limits the wait, and the lock ends with the process |
 | R5 | A build from before this change opens the same old file at the same moment, and replaces the copy. | designed-out | Only the presence file has an older format today, and the lock of the journal keeps a second server away from it |
 

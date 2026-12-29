@@ -81,10 +81,12 @@ The module `private_file` also makes the copy that the third item of the list ab
 - If the copy cannot be written, the migration does not run. The file keeps its format and its bytes, and the open fails with an error that names the copy.
 - A file of the format of this build gets no copy, and a new file gets none.
 
-A copy has no time limit, but it holds data about devices. So the server deletes each copy of a file when it removes a device from that file:
+A copy has no time limit, but it holds data about devices. So a person who removes a device also removes the copies:
 
 - A revoke deletes the copies of the device file and of the presence file.
-- A forget deletes the copies of the presence file. So does a start that finds the record of a device that is no longer paired.
+- A forget deletes the copies of the presence file.
+
+Nothing else deletes a copy. A start of the server that finds the record of a device that is no longer paired removes the record and leaves the copies. A revoke deletes all copies before it removes the device from the device file. If it stops before that removal, the device is still paired, and the person runs the revoke again.
 
 The function `delete_copies` of `private_file` does this. It deletes the part file of a stopped copy, and each regular file with the name of a copy and the `application_id` of the file. Each other thing stays. If a copy cannot be deleted, the device goes in any case. A revoke then fails with an error that names each copy of the device file that stays, and the log names it too. For the presence file, the server logs one warning and tries again at its next write. If the server cannot use the presence file, it leaves the copies too, because one of them can be the only good file, and the log says so. If you add a private file that a person can remove something from, call `delete_copies` at that removal.
 

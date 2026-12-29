@@ -118,7 +118,7 @@ pub(super) struct Changes {
     pub(super) journal: Ulid,
     pub(super) records: Vec<(Key, Option<RecordRow>)>,
     pub(super) positions: Vec<(Owner, Ulid, StreamName, Option<u64>)>,
-    /// A record went or a device was revoked, so the write deletes the copies of the file.
+    /// A forget or a revoke ran, so the write deletes the copies of the file.
     pub(super) removal: bool,
 }
 
@@ -160,12 +160,17 @@ pub(super) fn write(
     }
     // The open can move the file and leave a copy, so the copies go after it.
     let copies = if changes.removal {
-        private_file::delete_copies(path, APPLICATION_ID)
+        delete_copies(path)
     } else {
         Ok(())
     };
     let rows = file.as_mut().map_or(Ok(()), |open| open.write(changes));
     Written { rows, copies }
+}
+
+/// Deletes the copies of the file at `path` that a move to a later format left.
+pub(super) fn delete_copies(path: &Path) -> Result<(), CopiesStay> {
+    private_file::delete_copies(path, APPLICATION_ID)
 }
 
 /// Opens the file at `path` with `open`, which gets the kind of the file. The move of a file of

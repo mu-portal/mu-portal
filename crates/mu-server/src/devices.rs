@@ -300,8 +300,8 @@ impl Devices {
         self.registry.pairings()
     }
 
-    /// Removes the device with the name `name`, runs `removed` with its key hash, and ends its
-    /// connections.
+    /// Runs `before`, removes the device with the name `name`, runs `removed` with its key hash, and
+    /// ends its connections.
     ///
     /// # Errors
     ///
@@ -309,9 +309,10 @@ impl Devices {
     pub(crate) async fn revoke(
         &self,
         name: &str,
+        before: impl FnOnce(),
         removed: impl FnOnce(&KeyHash),
     ) -> Result<Revoked, PrivateFileError> {
-        let mut revoke = std::pin::pin!(self.registry.revoke(name, removed));
+        let mut revoke = std::pin::pin!(self.registry.revoke(name, before, removed));
         // The first poll removes the device. The caller can go away during the rest, which waits
         // for the end of the connections.
         let first = futures::poll!(&mut revoke);
