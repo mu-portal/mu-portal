@@ -157,6 +157,8 @@ A new version of `mu` can change the form of the files `.presence` and `.devices
 
 The server deletes these copies when you remove a device, because a copy can still hold that device. `mu device revoke` deletes the copies of both files, and `mu device forget` deletes the copies of `.presence`. If the server cannot delete a copy of `.devices`, `mu device revoke` says that the device is revoked and names the copy. Delete that file yourself. If the server cannot delete a copy of `.presence`, it names the copy in a warning in its log, and it tries again later.
 
+If the server could not use the file `.presence` when it started, it leaves that file and its copies as they are, also when you remove a device. One of the copies can be the only good file. A warning in the log then names the file. When you do not need these files any more, stop the server and delete them yourself.
+
 A server with `--journal-kind memory` keeps nothing, so it cannot pair a device.
 
 ## If a device does not connect

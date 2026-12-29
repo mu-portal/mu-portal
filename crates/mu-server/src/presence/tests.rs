@@ -1,5 +1,7 @@
 //! The rules of the state, with the clock of the test, and what the file keeps.
 
+use std::os::unix::fs::PermissionsExt as _;
+
 use mu_config::stream::Streams;
 use mu_core::{EventKind, MemoryJournal, NewEvent, Source};
 use mu_proto as proto;
@@ -622,4 +624,22 @@ async fn a_report_does_not_wait_for_the_disk() {
         other.execute_batch("COMMIT").unwrap();
     };
     tokio::join!(rig.presence.save(saver, done), steps);
+}
+
+#[tokio::test]
+async fn a_revoke_logs_a_copy_that_stays_at_once() {
+    let dir = tempfile::tempdir().unwrap();
+    let rig = Rig::new(0);
+    let logs = Logs::default();
+    let _here = tracing::dispatcher::set_default(&logs.dispatch());
+    let (presence, saver) = opened(dir.path(), &rig.journal);
+    let copy = dir.path().join("j.presence.format-1");
+    std::fs::write(&copy, "x").unwrap();
+    std::fs::set_permissions(&copy, std::fs::Permissions::from_mode(0o000)).unwrap();
+    presence.delete_copies();
+    assert_eq!(logs.with("j.presence.format-1").len(), 1);
+    // The next write tries again, and it adds no second warning.
+    presence.remove_device(&KeyHash::new([7; 32]), || false);
+    saved(&presence, saver).await;
+    assert_eq!(logs.with("j.presence.format-1").len(), 1);
 }

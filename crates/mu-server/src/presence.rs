@@ -11,6 +11,7 @@ mod tests;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
@@ -18,6 +19,7 @@ use mu_config::DeviceName;
 use mu_config::stream::StreamName;
 use mu_core::{Journal, Seq, Ulid, WorldName};
 use mu_identity::key::KeyHash;
+use mu_identity::private_file::CopiesStay;
 use tokio::sync::watch;
 use tokio_util::sync::CancellationToken;
 
@@ -174,6 +176,8 @@ pub(crate) struct Presence {
     /// The path of the file that this presence writes. It is not in `inner`, because a revoke needs
     /// it under the lock of the devices, and a holder of the lock of `inner` can wait for that one.
     file: Option<PathBuf>,
+    /// The log has the warning about a copy that stays, and no deletion worked after it.
+    copies_warned: AtomicBool,
     changed: watch::Sender<Change>,
 }
 
@@ -219,6 +223,7 @@ impl Presence {
             changed: watch::Sender::new(inner.change),
             inner: Mutex::new(inner),
             file: None,
+            copies_warned: AtomicBool::new(false),
         }
     }
 
@@ -367,8 +372,20 @@ impl Presence {
     /// the server cannot use keeps its copies. This takes no lock.
     pub(crate) fn delete_copies(&self) {
         if let Some(path) = &self.file {
-            // `remove_device` has the next write try again, and that write logs a copy that stays.
-            let _ = store::delete_copies(path);
+            // `remove_device` has the next write try again. The server can stop before that write,
+            // so the warning goes out here.
+            self.log_copies(&store::delete_copies(path));
+        }
+    }
+
+    /// Logs a copy that stays after the deletion with the result `copies`, one time until a
+    /// deletion works.
+    fn log_copies(&self, copies: &Result<(), CopiesStay>) {
+        let had_warned = self.copies_warned.swap(copies.is_err(), Ordering::Relaxed);
+        if let Err(error) = copies
+            && !had_warned
+        {
+            tracing::warn!("a copy of the presence can still hold a removed device: {error}");
         }
     }
 
@@ -449,8 +466,8 @@ impl Presence {
         let mut changed = self.changed.subscribe();
         // The start can drop rows.
         changed.mark_changed();
-        // The two failures are independent, so the one must not hide the other.
-        let (mut rows_warned, mut copies_warned) = (false, false);
+        // `copies_warned` is apart, because the two failures must not hide each other.
+        let mut rows_warned = false;
         loop {
             let is_last = tokio::select! {
                 biased;
@@ -481,6 +498,7 @@ impl Presence {
                     return;
                 };
                 file = back;
+                let removal = tried.removal;
                 let Written { rows, copies } = written;
                 if let Err(error) = &rows {
                     self.lock().put_back(tried);
@@ -489,13 +507,12 @@ impl Presence {
                     }
                 }
                 rows_warned = rows.is_err();
-                if let Err(error) = &copies {
-                    self.lock().mark_removal();
-                    if !copies_warned {
-                        tracing::warn!("a device went from the presence, but {error}");
-                    }
+                if removal {
+                    self.log_copies(&copies);
                 }
-                copies_warned = copies.is_err();
+                if copies.is_err() {
+                    self.lock().mark_removal();
+                }
             }
             if is_last {
                 return;

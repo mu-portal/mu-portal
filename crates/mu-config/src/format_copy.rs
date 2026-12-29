@@ -59,6 +59,15 @@ pub struct CopyFile {
     pub is_part: bool,
 }
 
+/// The directory of the file at `path`, which is `.` for a bare name.
+#[must_use]
+pub fn dir_of(path: &Path) -> &Path {
+    match path.parent() {
+        Some(dir) if !dir.as_os_str().is_empty() => dir,
+        _ => Path::new("."),
+    }
+}
+
 /// Each regular file beside `path` that has the name of a copy of `path` or of its part, in the
 /// order of the paths. The content is not checked.
 ///
@@ -66,12 +75,8 @@ pub struct CopyFile {
 ///
 /// The error of the read of the directory.
 pub fn copies_beside(path: &Path) -> io::Result<Vec<CopyFile>> {
-    let dir = match path.parent() {
-        Some(dir) if !dir.as_os_str().is_empty() => dir,
-        _ => Path::new("."),
-    };
     let mut copies = Vec::new();
-    for entry in fs::read_dir(dir)? {
+    for entry in fs::read_dir(dir_of(path))? {
         let entry = entry?;
         if let Some(copy) = copy_file(path, &path.with_file_name(entry.file_name()))
             && entry.file_type()?.is_file()
@@ -143,6 +148,12 @@ mod tests {
             part_path(&copy),
             Path::new("/data/j.db.presence.format-1.part")
         );
+    }
+
+    #[test]
+    fn the_directory_of_a_file() {
+        assert_eq!(dir_of(Path::new("/data/j.db")), Path::new("/data"));
+        assert_eq!(dir_of(Path::new("j.db")), Path::new("."));
     }
 
     #[test]
