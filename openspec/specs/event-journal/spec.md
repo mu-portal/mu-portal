@@ -392,7 +392,7 @@ Each journal SHALL have a journal id, a ULID. At the creation of a journal file,
 - **THEN** the first message carries a different journal id
 
 #### Scenario: A restored file keeps the journal id of the backup
-- **GIVEN** a backup of a journal with the journal id `<id>` and no prompt with no visible text, restored into a server with `--journal-file <dir>/new.db`
+- **GIVEN** a backup of a journal with the journal id `<id>` and no prompt with no visible text, restored into a server with `--journal-file <dir>/new.db --wait-for-restore`
 - **WHEN** the server restarts with `--journal-file <dir>/new.db`, and a client subscribes
 - **THEN** the first message carries `<id>`
 
