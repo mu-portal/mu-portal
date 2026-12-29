@@ -706,8 +706,8 @@ fn refused(answer: Answer) -> (Vec<String>, Option<String>) {
 /// The span of one call of the method of `spec` by `caller`. The handler of a request that names
 /// a world by its id records `mu.world.id`, and `mu.world.name` for a listed world. The handler
 /// of a request that names a world by its name records `mu.world.name`, and `mu.world.id` for a
-/// listed world. A
-/// search records its two counts and whether it read the index. [`failed`] records the status and
+/// listed world. A report of the presence records neither field. A search records its two counts
+/// and whether it read the index. [`failed`] records the status and
 /// the name of the Connect error code of a failed or refused call, never its message. A span drops
 /// a field that this function does not declare.
 pub(crate) fn call_span(spec: Spec, caller: Option<&Caller>) -> Span {
@@ -1049,9 +1049,9 @@ pub(crate) fn checked(message: &impl proto::Rules) -> Result<(), ConnectError> {
     Err(unfit(first.unwrap_or_default()))
 }
 
-/// The name of each listed world that has an id, by the id, from one read of the list. Each
-/// read of the server from an id to a world goes through this function, so one rule says which
-/// world an id names.
+/// The name of each listed world that has an id, by the id, from one read of the list. A handler
+/// and a report of the presence find the listed world of an id here, so one rule says which
+/// listed world an id names. The name of an id that no listed world has comes from the journal.
 pub(crate) fn listed_names(portal: &Portal) -> HashMap<Ulid, WorldName> {
     let listed = portal.listed().into_iter();
     listed

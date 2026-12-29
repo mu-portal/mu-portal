@@ -80,9 +80,9 @@ pub struct Reached {
 }
 
 /// The text of `error`, the failure of a call for the listed world that a person typed as
-/// `name`. A server that no longer lists the world answers `not_found`, and its message can
-/// hold the id of the world. So the text for that refusal names the world by `name` and holds
-/// no text of the server. Each other failure keeps its text.
+/// `name`. The message of a `not_found` refusal can hold the id of the world. So the text for
+/// that refusal names the world by `name` and holds no text of the server. Each other failure
+/// keeps its text.
 #[must_use]
 pub fn failure_for(name: &str, error: &ClientError) -> String {
     match error {
@@ -141,8 +141,8 @@ impl Reached {
     /// The text of a failed start, a failed list, or a wait that ended. For a name with no
     /// listed world, the text says so, and the verb made no call but the list.
     ///
-    /// Each later [`Reached::store_call`] is a call for that world. If the server refuses one
-    /// because it no longer lists the world, the text is the one of [`failure_for`] with `name`.
+    /// Each later [`Reached::store_call`] is a call for that world. The text of a failed one is
+    /// the text of [`failure_for`] with `name`.
     pub fn world(
         bootstrap: &BootstrapArgs,
         name: &WorldName,
