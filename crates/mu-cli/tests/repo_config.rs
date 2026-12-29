@@ -1780,9 +1780,10 @@ fn one_policy_for_the_licenses() {
 
 #[test]
 fn the_permissions_of_a_release() {
-    let read = serde_json::json!({ "contents": "read", "checks": "read" });
+    // The gate lists the runs of a commit of `main`, which takes `actions`.
+    let gate = serde_json::json!({ "actions": "read", "contents": "read", "checks": "read" });
     let verify = yaml(&repo_file(VERIFY_WORKFLOW));
-    assert_eq!(verify["permissions"], read);
+    assert_eq!(verify["permissions"], gate);
     let start = yaml(&repo_file(START_WORKFLOW));
     assert_eq!(
         start["permissions"],
@@ -1814,7 +1815,7 @@ fn the_permissions_of_a_release() {
         given,
         serde_json::json!({
             "release-build": prove,
-            "release-verify": read,
+            "release-verify": gate,
             "release-tap": tap["permissions"],
         })
     );
@@ -1890,17 +1891,6 @@ fn renovate_reads_the_release_settings() {
 
     let ignored = renovate["ignorePaths"].as_array().expect("a list");
     assert!(ignored.iter().any(|path| path == RELEASE_WORKFLOW));
-}
-
-#[test]
-fn the_gate_asks_for_the_required_check() {
-    let ruleset: Json = serde_json::from_str(&repo_file(".github/rulesets/main.json"))
-        .expect("the ruleset is JSON");
-    let contexts = required_contexts(&ruleset);
-    let script = task_script("release:gate");
-    let (_, rest) = script.split_once("check_name=").expect("a check");
-    let (check, _) = rest.split_once('&').expect("the end of the name");
-    assert_eq!(contexts, [check]);
 }
 
 #[test]

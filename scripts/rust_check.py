@@ -3,11 +3,13 @@
 # requires-python = ">=3.12"
 # dependencies = []
 # ///
-"""Refuse a release whose code has no passed Rust check.
+"""Refuse a release whose commit has no passed `ci-ok`, or whose code has no passed Rust check.
 
 CI skips the job `rust` for a commit that changes only text. So the check `ci-ok` of such a commit
 says nothing about the code. This script starts at the commit of the release and follows the first
 parent of each commit of `main` to the newest one that ran the job. It changes nothing.
+It reads only the run of CI for the push to `main`. The same commit can be the head of a pull
+request, and the run of that one says nothing about `main`.
 CI compares a push with the commit that `main` had before it. That commit is the first parent only
 while the rules of `main` allow no forced push.
 
@@ -21,6 +23,8 @@ import subprocess
 import sys
 from collections.abc import Iterator
 
+# The check that the rules of `main` require.
+REQUIRED_CHECK = "ci-ok"
 # The most items that one page of GitHub holds.
 LIMIT = 100
 
@@ -54,20 +58,63 @@ def first_parents(repo: str, commit: str) -> Iterator[str]:
         commit = parents[commit][0]
 
 
-def ran_rust(repo: str, commit: str) -> bool:
-    """True if the job `rust` passed for `commit`, and False if CI decided to skip it.
+def push_runs(repo: str, commit: str) -> list[str]:
+    """For each run of CI for the push of `commit` to `main`, the part of an address that names it.
 
-    Any other result raises Refused, so the search never goes past a commit whose check failed.
+    A run that has not ended raises Refused, because a second attempt of a run keeps the checks
+    of the first one until its own jobs start.
     """
+    answer = gh(
+        f"repos/{repo}/actions/workflows/ci.yml/runs"
+        f"?head_sha={commit}&event=push&branch=main&per_page={LIMIT}"
+    )
+    runs = answer["workflow_runs"]
+    if len(runs) != answer["total_count"]:
+        raise Refused(f"GitHub did not list each run of the commit {commit}")
+    if not runs:
+        raise Refused(f"GitHub lists no run of CI for a push of the commit {commit} to main")
+    if any(run["status"] != "completed" for run in runs):
+        raise Refused(f"A run of CI for the push of the commit {commit} to main has not ended")
+    return [f"/actions/runs/{run['id']}/" for run in runs]
+
+
+def push_checks(repo: str, commit: str) -> list[tuple[str, str]]:
+    """The name and the result of each check of the run of CI for the push of `commit`."""
     answer = gh(
         f"repos/{repo}/commits/{commit}/check-runs?filter=latest&per_page={LIMIT}"
     )
     runs = answer["check_runs"]
     if len(runs) != answer["total_count"]:
         raise Refused(f"GitHub did not list each check of the commit {commit}")
-    # A check that still runs has no conclusion, so its status stands in. A skipped job has one
-    # run, whose name holds the text of the matrix.
-    results = [(run["name"], run["conclusion"] or run["status"]) for run in runs]
+    pushed = push_runs(repo, commit)
+    # A check that still runs has no conclusion, so its status stands in. Another app can give
+    # its check any address, so only a check of GitHub Actions counts.
+    return [
+        (run["name"], run["conclusion"] or run["status"])
+        for run in runs
+        if run["app"]["slug"] == "github-actions"
+        and any(part in run["details_url"] for part in pushed)
+    ]
+
+
+def passed_ci(repo: str, commit: str) -> None:
+    """Raises Refused unless the required check passed for the push of `commit`."""
+    checks = push_checks(repo, commit)
+    results = {result for name, result in checks if name == REQUIRED_CHECK}
+    if results != {"success"}:
+        raise Refused(
+            f"The check {REQUIRED_CHECK} of the commit {commit} did not pass: "
+            f"{', '.join(sorted(results)) or 'no run'}"
+        )
+
+
+def ran_rust(repo: str, commit: str) -> bool:
+    """True if the job `rust` passed for `commit`, and False if CI decided to skip it.
+
+    Any other result raises Refused, so the search never goes past a commit whose check failed.
+    """
+    # A skipped job has one run, whose name holds the text of the matrix.
+    results = push_checks(repo, commit)
     rust = {result for name, result in results if name.startswith("rust (")}
     affected = {result for name, result in results if name == "affected"}
     if rust == {"success"}:
@@ -95,6 +142,7 @@ def main() -> int:
     repo, commit = os.environ["GITHUB_REPOSITORY"], os.environ["RELEASE_COMMIT"]
     try:
         checked = checked_commit(repo, commit)
+        passed_ci(repo, commit)
     except Refused as reason:
         print(reason, file=sys.stderr)
         return 1
