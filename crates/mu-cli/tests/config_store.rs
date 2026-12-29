@@ -1577,19 +1577,31 @@ async fn a_tab_between_the_entry_and_the_argument() {
         "clients/global.toml",
         "[keys]\n\"f8\" = \"world-switch\\tbeta/bryn\"\n",
     );
-    stderr_has(&show_dir(&dir).await, &["clients/global.toml", "f8"]);
+    stderr_has(
+        &show_dir(&dir).await,
+        &[
+            "clients/global.toml",
+            "the value of f8 holds a control character",
+        ],
+    );
 }
 
 #[tokio::test]
 async fn an_empty_value() {
     let dir = ConfigDir::empty().file("clients/global.toml", "[keys]\n\"f8\" = \"\"\n");
-    stderr_has(&show_dir(&dir).await, &["clients/global.toml", "f8"]);
+    stderr_has(
+        &show_dir(&dir).await,
+        &["clients/global.toml", "f8", "the value names no entry"],
+    );
 }
 
 #[tokio::test]
 async fn a_value_that_starts_with_a_space() {
     let dir = ConfigDir::empty().file("clients/global.toml", "[keys]\n\"f8\" = \" world-next\"\n");
-    stderr_has(&show_dir(&dir).await, &["clients/global.toml", "f8"]);
+    stderr_has(
+        &show_dir(&dir).await,
+        &["clients/global.toml", "f8", "the value names no entry"],
+    );
 }
 
 #[tokio::test]

@@ -25,6 +25,21 @@ fn matches(rig: &Rig, text: &str, cursor: u32) -> Option<Vec<String>> {
 }
 
 #[test]
+fn a_whole_name_before_a_longer_name() {
+    // The client names the longer entry first, so only the rank puts the whole name first.
+    let rig = with_entries(&["layout-use-world", "layout-use"]);
+    let found = rig
+        .core
+        .matches("/layout-use".to_owned(), 11)
+        .unwrap()
+        .found;
+    let first = found
+        .first()
+        .map(|each| (each.text.as_str(), each.after.as_str()));
+    assert_eq!(first, Some(("layout-use", " ")));
+}
+
+#[test]
 fn a_line_goes_to_the_world_in_focus() {
     let rig = Rig::new();
     assert_eq!(rig.send("look"), Sent::Taken);

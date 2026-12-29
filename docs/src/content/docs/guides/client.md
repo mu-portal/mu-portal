@@ -833,7 +833,7 @@ These values make their layer bad:
 - No argument for an entry that needs one, such as `world-switch` alone.
 - An argument after `none`.
 
-The help shows the argument beside the key, such as `f8 (beta/bryn)`. The row of an entry in the help shows at most 32 columns of keys, and `…` marks a longer text. The detail area below the list shows each key of the selected entry.
+The help shows the argument beside the key, such as `f8 (beta/bryn)`. The row of an entry in the help shows at most 32 columns of keys, and `…` marks a longer text. The detail area below the list shows the keys of the selected entry in full, as far as its two rows hold them.
 
 ### The keys of a place
 
@@ -1205,7 +1205,7 @@ These layers are bad:
 - A layer with a bad binding. The notice names the file and the binding. These bindings are bad: a bad key name, an unknown entry, and a value that the part [A binding with an argument](#a-binding-with-an-argument) lists. A modal entry in `[keys]` is bad, and so is an entry other than a modal entry, `help-toggle`, `commands-toggle` and `client-quit` in `[keys.modal]`. An entry other than `modal-up`, `modal-down`, `modal-run`, `modal-close`, `modal-erase` and `client-quit` in `[keys.completion]` is bad. An arrange entry in `[keys]`, `[keys.modal]` or `[keys.completion]` is bad, and so is an entry other than an arrange entry, `editor-undo` and `client-quit` in `[keys.arrange]`. A table in `[keys]` other than `modal`, `completion` and `arrange`, such as `[keys.editor]`, is also bad. Two names of the same key in one layer are also bad, such as `ctrl+shift+z` and `shift+ctrl+z`. The part [Key sequences](#key-sequences) lists the bad key sequences.
 - A file under `clients/` that is not one of the layer files, such as `clients/extra.toml` or `clients/os/windows.toml`.
 
-A layer that binds a key to an old name of an entry, such as `focus-next` or `quit`, is bad too. The notice of such a layer ends with `old form, step command-names: run mu migrate --apply`. Run `mu migrate --apply` once, and the step writes the new name of each entry into the layer. It keeps each key and each comment. The page [Command names](/decisions/command-names/) lists the old names with their new names.
+A layer that binds a key to an old name of an entry, such as `focus-next` or `quit`, is bad too. The notice of such a layer ends with `old form, step command-names: run mu migrate --apply`. A layer with the value `tab-next`, `tab-send` or `world-switch-1` to `world-switch-9` is bad in the same way, and its notice names the step `key-arguments`. Run `mu migrate --apply` once, and each step writes the new values into the layer. It keeps each key and each comment. The page [Command names](/decisions/command-names/) lists the old names with their new names.
 
 ## See the configuration of a client
 

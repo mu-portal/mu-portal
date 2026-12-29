@@ -2050,7 +2050,8 @@ fn list_adds_a_world_that_the_client_did_not_hold() {
     assert!(top(&mut app).contains("beta/bryn"));
 }
 
-// Alt and a digit give the focus by place, and Alt+Home and Alt+End scroll to the ends.
+// The leader, W and a digit switch to a world by its place, and Alt+Home and Alt+End scroll to the
+// ends.
 
 fn alt(code: KeyCode) -> KeyEvent {
     KeyEvent::new(code, Modifiers::ALT)
@@ -6737,6 +6738,8 @@ fn a_name_that_starts_with_the_filter() {
     assert!(search < history, "{search} {history}");
 }
 
+// The registry lists `layout-use` before `layout-use-world`, so this test shows the rows of the
+// palette and not the rank. `an_equal_name_before_a_longer_name` in `entry_view.rs` holds the rank.
 #[test]
 fn an_equal_name() {
     let mut app = two_worlds();
@@ -7761,7 +7764,9 @@ proptest! {
 
 #[test]
 fn tab_takes_a_whole_name_first() {
-    // `layout-use` is the whole name of an entry, and `layout-use-world` also starts with it.
+    // `layout-use` is the whole name of an entry, and `layout-use-world` also starts with it. The
+    // registry lists `layout-use` first, so `a_whole_name_before_a_longer_name` of `mu-model` holds
+    // the rank, with the longer name first.
     let mut app = app(&["alpha/aria"]);
     type_text(&mut app, "/layout-use");
     press(&mut app, key(KeyCode::Tab));

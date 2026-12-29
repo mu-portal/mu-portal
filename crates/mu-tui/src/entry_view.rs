@@ -772,3 +772,25 @@ fn sequence_text(sequence: &KeySequence, leader: &str) -> String {
         .collect::<Vec<_>>()
         .join(" ")
 }
+
+#[cfg(test)]
+mod tests {
+    use super::{EntryId, rank_entries};
+
+    fn id(name: &str) -> EntryId {
+        EntryId::all()
+            .find(|id| id.entry().name == name)
+            .expect("an entry of the registry")
+    }
+
+    #[test]
+    fn an_equal_name_before_a_longer_name() {
+        // The longer name stands first, so only the rank puts the equal name first.
+        let ids = [id("layout-use-world"), id("layout-use")];
+        let ranked: Vec<&str> = rank_entries("layout-use", &ids)
+            .into_iter()
+            .map(|(place, _)| ids[place].entry().name)
+            .collect();
+        assert_eq!(ranked, ["layout-use", "layout-use-world"]);
+    }
+}
