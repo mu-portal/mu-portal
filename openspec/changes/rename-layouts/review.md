@@ -1,9 +1,9 @@
 ---
 verdict: approve
 phase: implementation
-reviewed_at: 2026-12-29T21:27:28+00:00
-head: 65b432d3d047728a0d899dc294068a673a61bb26
-round: 3
+reviewed_at: 2026-12-29T22:12:23+00:00
+head: 91156d714fdb914886ae0f7fb8a0ae81710b2dd6
+round: 4
 next_id: 11
 lenses:
   spec-lint: not-applicable
@@ -35,6 +35,7 @@ None.
 | 1 | plan | pass | a3f647a8ad57ec001990945417c5d5e933ec3e9f | aa7e4e1a9331607828cf1bb2d0634b3cc1feb36caa0cdbfd446b864d4c9fd070 | fa18d33e2a90 | approve-with-notes | 10 | 0 | 0 | 0 |  |
 | 2 | implementation | pass | 5cb6455b78e68b7d696da7a08a161d273f094dd1 | 1b8a89da9598696b41454d333b9ecd4d78cfe72e77b0d40e68ce1332de79286f | 261e5a9691a9 | approve | 0 | 0 | 0 | 10 |  |
 | 3 | implementation | pass | 65b432d3d047728a0d899dc294068a673a61bb26 | 9e5314eb2aba41158f4a8bc60ef4400c6d1122d7bfb2b327296367ca83e14819 | c6662e0ef3f0 | approve | 0 | 0 | 0 | 0 |  |
+| 4 | implementation | pass | 91156d714fdb914886ae0f7fb8a0ae81710b2dd6 | 809493e61b508e595d169853d14a8e90705797b884f1e7531acc1695f8746b4c | af1e75795711 | approve | 0 | 0 | 0 | 0 |  |
 
 ## Judge
 
@@ -44,43 +45,43 @@ judge: 0 questions, 0.000 USD
 
 | requirement | grade | evidence | reason | round |
 |---|---|---|---|---|
-| A rename of a world adds a step to each layout that it changes | MET | crates/mu-server/src/store/rename.rs:235 — "store.keep_edits(&plan.clients.files);"; crates/mu-server/src/store/rename.rs:261 — "before: Some(LayoutVersion::of(edit.old.as_bytes())),"; crates/mu-server/src/store/rename.rs:225 — "return Err(stopped(&old, step, &reason, &left));"; crates/mu-cli/tests/config_store.rs:2589 — "assert_eq!(renames, [first, Vec::new(), second]);"; crates/mu-cli/tests/config_store.rs:2592 — "[&two.version_before, &three.version_before],"; crates/mu-cli/tests/config_store.rs:2620 — "(step.version.as_str(), step.renames.len()),"; crates/mu-server/tests/store.rs:2152 — "assert_eq!(config.layout_steps, []);" |  | 3 |
-| The server passes the renames of a save | MET | crates/mu-server/src/store.rs:137 — "if kept.len() > STEPS_MAX {"; crates/mu-server/src/store.rs:2139 — "if from.renames.len() > RENAMES_MAX {"; crates/mu-server/src/store.rs:2176 — "keep_step(&steps, name.as_str(), step);"; crates/mu-server/src/store.rs:2312 — "keep_step(&steps, target.name().as_str(), step);"; crates/mu-server/src/store/rename.rs:265 — "keep_step(&self.layout_steps, name, step);"; crates/mu-server/src/service.rs:430 — "version_before: version_text(step.before.as_ref()),"; crates/mu-cli/tests/config_store.rs:2511 — "assert_eq!(step.renames, vec![rename("main-2", "channels")]);"; crates/mu-cli/tests/config_store.rs:2647 — "assert_eq!(after, before);"; crates/mu-cli/tests/config_store.rs:2676 — "assert_eq!(steps_of_mine(&server).await, Vec::new());"; crates/mu-cli/tests/config_store.rs:2713 — ".expect_err("65 renames");"; crates/mu-cli/tests/config_store.rs:2745 — "assert_eq!(steps[0].version_before, first);" |  | 3 |
-| A rename changes the lists of worlds of the layout files | MET | crates/mu-server/src/write.rs:374 — "if is_old(pattern) {"; crates/mu-server/src/store/rename.rs:894 — "write::rename_in_worlds(text, old.as_str(), new.as_str())"; crates/mu-server/src/store/rename.rs:503 — "undo.push(Undo::Edit(edit.clone()));"; crates/mu-cli/tests/world_rename.rs:1383 — "text.replace("[\\"alpha/aria\\"", "[\\"gamma/gil\\"")"; crates/mu-server/tests/store.rs:2386 — "prop_assert_eq!(&renamed, &(old != new).then_some(new));"; crates/mu-server/tests/store.rs:2411 — "assert_eq!(renamed, Some(wanted));"; crates/mu-cli/tests/client.rs:1260 — "right.iter().any(\|row\| row.trim() == "alpha/cara: hello")"; crates/mu-server/tests/store.rs:2043 — "assert_eq!(tree(dir.path()), before);" |  | 3 |
-| A rename refuses a layout file that does not load | MET | crates/mu-server/src/store/rename.rs:891 — ".map_err(\|bad\| WriteError::Refused(with_note(steps, snapshot, bad).text))?;"; crates/mu-server/src/store/rename.rs:899 — "&& layer_dirs().chain([LAYOUTS_DIR]).any(\|dir\| dir == path)"; crates/mu-cli/tests/world_rename.rs:1463 — "exits_naming(&output, 1, &[&["clients/layouts/old.toml"], texts].concat());"; crates/mu-server/tests/store.rs:1869 — "assert_eq!(tree(dir.path()), before, "{:?}", refusal.worlds);"; crates/mu-server/tests/store.rs:2128 — "assert!(text.starts_with(&format!("{locked}: ")), "{text}");" |  | 3 |
-| A rename keeps a change that somebody makes meanwhile | MET | crates/mu-server/src/write.rs:152 — "Some(found) if found == old => write_whole(target, shown, new).map(\|()\| Replaced::Written),"; crates/mu-server/src/store/edit.rs:34 — "Replaced::Other => Err(format!("{}: the file changed during the rename", self.path)),"; crates/mu-server/src/store/edit.rs:47 — "match write::replace_whole(&target, &self.path, self.new.as_bytes(), &self.old)? {"; crates/mu-server/tests/store.rs:2070 — "assert_eq!(read("clients/layouts/two.toml"), Some(edited));"; crates/mu-server/tests/store.rs:2105 — "(Some(edited), Some(""), None)"; crates/mu-cli/tests/world_rename.rs:1454 — "assert_eq!(fs::read_link(link).unwrap(), Path::new("a.toml"));" |  | 3 |
-| A rename names each output that no longer shows the world | MET | crates/mu-server/src/store/rename.rs:935 — "if matched.is_empty() \|\| stays {"; crates/mu-server/src/service.rs:1957 — "unmatched: done.unmatched.iter().map(notice).collect(),"; crates/mu-cli/src/world.rs:448 — "warn_notices(&reply.unmatched);"; crates/mu-cli/tests/world_rename.rs:1518 — "one_line_of_comms(&output, &["\\"alpha/*\\""]);"; crates/mu-cli/tests/world_rename.rs:1537 — "matches!(texts[..], [text] if text.contains(GAME) && text.contains("\\"alpha/*\\"")),"; crates/mu-cli/tests/world_rename.rs:1566 — "&["outputs.comms.worlds", "op://MUSH/abc123/password"],"; crates/mu-cli/tests/world_rename.rs:1591 — "assert_eq!(stderr(&output), "");" |  | 3 |
+| A rename of a world adds a step to each layout that it changes | MET | crates/mu-server/src/store/rename.rs:235 — "store.keep_edits(&plan.clients.files);"; crates/mu-server/src/store/rename.rs:261 — "before: Some(LayoutVersion::of(edit.old.as_bytes())),"; crates/mu-server/src/store/rename.rs:225 — "return Err(stopped(&old, step, &reason, &left));"; crates/mu-cli/tests/config_store.rs:2589 — "assert_eq!(renames, [first, Vec::new(), second]);"; crates/mu-cli/tests/config_store.rs:2620 — "(step.version.as_str(), step.renames.len()),"; crates/mu-server/tests/store.rs:2152 — "assert_eq!(config.layout_steps, []);" |  | 4 |
+| The server passes the renames of a save | MET | crates/mu-server/src/store.rs:137 — "if kept.len() > STEPS_MAX {"; crates/mu-server/src/store.rs:2139 — "if from.renames.len() > RENAMES_MAX {"; crates/mu-server/src/store.rs:882 — "layout_steps: self.steps_of(&chosen.name),"; crates/mu-server/src/service.rs:451 — "Ok((block_name(&rename.from)?, block_name(&rename.to)?))"; crates/mu-server/src/store/rename.rs:265 — "keep_step(&self.layout_steps, name, step);"; crates/mu-cli/tests/config_store.rs:2511 — "assert_eq!(step.renames, vec![rename("main-2", "channels")]);"; crates/mu-cli/tests/config_store.rs:2647 — "assert_eq!(after, before);"; crates/mu-cli/tests/config_store.rs:2676 — "assert_eq!(steps_of_mine(&server).await, Vec::new());"; crates/mu-cli/tests/config_store.rs:2715 — "assert_eq!(after, before);"; crates/mu-cli/tests/config_store.rs:2743 — "assert_eq!(steps.len(), 32);"; crates/mu-cli/tests/config_store.rs:2589 — "assert_eq!(renames, [first, Vec::new(), second]);" |  | 4 |
+| A rename changes the lists of worlds of the layout files | MET | crates/mu-server/src/write.rs:374 — "if is_old(pattern) {"; crates/mu-server/src/store/rename.rs:894 — "write::rename_in_worlds(text, old.as_str(), new.as_str())"; crates/mu-server/src/store/rename.rs:503 — "undo.push(Undo::Edit(edit.clone()));"; crates/mu-cli/tests/world_rename.rs:1383 — "text.replace("[\\"alpha/aria\\"", "[\\"gamma/gil\\"")"; crates/mu-server/tests/store.rs:2386 — "prop_assert_eq!(&renamed, &(old != new).then_some(new));"; crates/mu-server/tests/store.rs:2411 — "assert_eq!(renamed, Some(wanted));"; crates/mu-server/tests/store.rs:2043 — "assert_eq!(tree(dir.path()), before);"; crates/mu-cli/tests/client.rs:1260 — "right.iter().any(\|row\| row.trim() == "alpha/cara: hello")" |  | 4 |
+| A rename refuses a layout file that does not load | MET | crates/mu-server/src/store/rename.rs:891 — ".map_err(\|bad\| WriteError::Refused(with_note(steps, snapshot, bad).text))?;"; crates/mu-server/src/store/rename.rs:899 — "&& layer_dirs().chain([LAYOUTS_DIR]).any(\|dir\| dir == path)"; crates/mu-cli/tests/world_rename.rs:1463 — "exits_naming(&output, 1, &[&["clients/layouts/old.toml"], texts].concat());"; crates/mu-cli/tests/world_rename.rs:1481 — "refused_for_a_layout(&text, &["mu migrate --apply"]).await;"; crates/mu-server/tests/store.rs:2128 — "assert!(text.starts_with(&format!("{locked}: ")), "{text}");"; crates/mu-server/tests/store.rs:1869 — "assert_eq!(tree(dir.path()), before, "{:?}", refusal.worlds);" |  | 4 |
+| A rename keeps a change that somebody makes meanwhile | MET | crates/mu-server/src/write.rs:152 — "Some(found) if found == old => write_whole(target, shown, new).map(\|()\| Replaced::Written),"; crates/mu-server/src/store/edit.rs:35 — "Replaced::Other => Err(format!("{}: the file changed during the rename", self.path)),"; crates/mu-server/src/store/edit.rs:48 — "match write::replace_whole(&target, &self.path, self.new.as_bytes(), &self.old)? {"; crates/mu-server/tests/store.rs:2070 — "assert_eq!(read("clients/layouts/two.toml"), Some(edited));"; crates/mu-server/tests/store.rs:2105 — "(Some(edited), Some(""), None)"; crates/mu-cli/tests/world_rename.rs:1454 — "assert_eq!(fs::read_link(link).unwrap(), Path::new("a.toml"));" |  | 4 |
+| A rename names each output that no longer shows the world | MET | crates/mu-server/src/store/rename.rs:935 — "if matched.is_empty() \|\| stays {"; crates/mu-server/src/service.rs:1957 — "unmatched: done.unmatched.iter().map(notice).collect(),"; crates/mu-cli/src/world.rs:448 — "warn_notices(&reply.unmatched);"; crates/mu-cli/tests/world_rename.rs:1508 — "error.lines().count() == 1 && names.iter().chain(texts).all(\|text\| error.contains(text)),"; crates/mu-cli/tests/world_rename.rs:1519 — "assert_eq!(stdout(&output), "alpha/aria: renamed to gamma/gil\\n");"; crates/mu-cli/tests/world_rename.rs:1537 — "matches!(texts[..], [text] if text.contains(GAME) && text.contains("\\"alpha/*\\"")),"; crates/mu-cli/tests/world_rename.rs:1566 — "&["outputs.comms.worlds", "op://MUSH/abc123/password"]," |  | 4 |
 
 ## Coverage matrix
 
 | scenario | covered by | status | verified | added |
 |---|---|---|---|---|
-| A rename of a world between two saves | crates/mu-cli/tests/config_store.rs: a_rename_of_a_world_keeps_the_chain_of_the_steps | covered | pass | 3 |
-| A rename that fails | crates/mu-server/tests/store.rs: a_failed_rename_keeps_no_step | covered | pass | 3 |
-| A layout file that is a link | crates/mu-cli/tests/config_store.rs: a_linked_layout_gets_its_step | covered | pass | 3 |
-| The renames come back | crates/mu-cli/tests/config_store.rs: the_renames_come_back | covered | pass | 3 |
-| A bad id | crates/mu-cli/tests/config_store.rs: a_bad_id | covered | pass | 3 |
-| A server restart | crates/mu-cli/tests/config_store.rs: a_server_restart | covered | pass | 3 |
-| The limit of one save | crates/mu-cli/tests/config_store.rs: the_limit_of_one_save | covered | pass | 3 |
-| The oldest step goes | crates/mu-cli/tests/config_store.rs: the_oldest_step_goes | covered | pass | 3 |
-| A list with the name of the world | crates/mu-cli/tests/world_rename.rs: the_lists_of_a_layout_file_get_the_new_name | covered | pass | 3 |
-| Each form of a table | crates/mu-server/tests/store.rs: each_form_of_a_table_gets_the_new_name | covered | pass | 3 |
-| A pattern with upper-case letters | crates/mu-cli/tests/world_rename.rs: an_upper_case_pattern_gets_the_new_name | covered | pass | 3 |
-| A file that does not name the world | crates/mu-cli/tests/world_rename.rs: a_layout_file_keeps_its_name_and_its_bytes | covered | pass | 3 |
-| The output shows the renamed world | crates/mu-cli/tests/client.rs: an_output_of_a_list_shows_the_renamed_world | covered | pass | 3 |
-| A layout file that the server cannot write | crates/mu-cli/tests/world_rename.rs: a_failed_layout_write_undoes_the_rename | covered | pass | 3 |
-| A journal that refuses the rename after the edit | crates/mu-server/tests/store.rs: a_journal_that_refuses_the_rename_undoes_the_files | covered | pass | 3 |
-| A layout file with an unknown block | crates/mu-cli/tests/world_rename.rs: a_layout_file_that_does_not_load_refuses_the_rename | covered | pass | 3 |
-| A layout file in an old form | crates/mu-cli/tests/world_rename.rs: a_layout_file_in_an_old_form_names_the_migration | covered | pass | 3 |
-| A directory that the server cannot read | crates/mu-server/tests/store.rs: a_locked_client_directory_refuses_the_rename | covered | pass | 3 |
-| A hand edit during the rename | crates/mu-server/tests/store.rs: a_hand_edit_during_the_rename_stays | covered | pass | 3 |
-| A hand edit before the undo | crates/mu-server/tests/store.rs: a_hand_edit_before_the_undo_stays | covered | pass | 3 |
-| Two names of one file | crates/mu-cli/tests/world_rename.rs: a_linked_layout_file_stays_a_link | covered | pass | 3 |
-| A pattern of the old game | crates/mu-cli/tests/world_rename.rs: a_pattern_that_no_longer_matches_gives_a_line | covered | pass | 3 |
-| A line and a last step that fails | crates/mu-cli/tests/world_rename.rs: a_failed_last_step_beside_the_line | covered | pass | 3 |
-| Two patterns that matched | crates/mu-cli/tests/world_rename.rs: two_patterns_that_matched_give_one_line | covered | pass | 3 |
-| A list that still matches | crates/mu-cli/tests/world_rename.rs: a_list_that_still_matches_gives_no_line | covered | pass | 3 |
-| An output that no line places | crates/mu-cli/tests/world_rename.rs: an_output_that_no_line_places_gives_no_line | covered | pass | 3 |
+| A rename of a world between two saves | crates/mu-cli/tests/config_store.rs: a_rename_of_a_world_keeps_the_chain_of_the_steps | covered | pass | 4 |
+| A rename that fails | crates/mu-server/tests/store.rs: a_failed_rename_keeps_no_step | covered | pass | 4 |
+| A layout file that is a link | crates/mu-cli/tests/config_store.rs: a_linked_layout_gets_its_step | covered | pass | 4 |
+| The renames come back | crates/mu-cli/tests/config_store.rs: the_renames_come_back | covered | pass | 4 |
+| A bad id | crates/mu-cli/tests/config_store.rs: a_bad_id | covered | pass | 4 |
+| A server restart | crates/mu-cli/tests/config_store.rs: a_server_restart | covered | pass | 4 |
+| The limit of one save | crates/mu-cli/tests/config_store.rs: the_limit_of_one_save | covered | pass | 4 |
+| The oldest step goes | crates/mu-cli/tests/config_store.rs: the_oldest_step_goes | covered | pass | 4 |
+| A list with the name of the world | crates/mu-cli/tests/world_rename.rs: the_lists_of_a_layout_file_get_the_new_name | covered | pass | 4 |
+| Each form of a table | crates/mu-server/tests/store.rs: each_form_of_a_table_gets_the_new_name | covered | pass | 4 |
+| A pattern with upper-case letters | crates/mu-cli/tests/world_rename.rs: an_upper_case_pattern_gets_the_new_name | covered | pass | 4 |
+| A file that does not name the world | crates/mu-cli/tests/world_rename.rs: a_layout_file_keeps_its_name_and_its_bytes | covered | pass | 4 |
+| The output shows the renamed world | crates/mu-cli/tests/client.rs: an_output_of_a_list_shows_the_renamed_world | covered | pass | 4 |
+| A layout file that the server cannot write | crates/mu-cli/tests/world_rename.rs: a_failed_layout_write_undoes_the_rename | covered | pass | 4 |
+| A journal that refuses the rename after the edit | crates/mu-server/tests/store.rs: a_journal_that_refuses_the_rename_undoes_the_files | covered | pass | 4 |
+| A layout file with an unknown block | crates/mu-cli/tests/world_rename.rs: a_layout_file_that_does_not_load_refuses_the_rename | covered | pass | 4 |
+| A layout file in an old form | crates/mu-cli/tests/world_rename.rs: a_layout_file_in_an_old_form_names_the_migration | covered | pass | 4 |
+| A directory that the server cannot read | crates/mu-server/tests/store.rs: a_locked_client_directory_refuses_the_rename | covered | pass | 4 |
+| A hand edit during the rename | crates/mu-server/tests/store.rs: a_hand_edit_during_the_rename_stays | covered | pass | 4 |
+| A hand edit before the undo | crates/mu-server/tests/store.rs: a_hand_edit_before_the_undo_stays | covered | pass | 4 |
+| Two names of one file | crates/mu-cli/tests/world_rename.rs: a_linked_layout_file_stays_a_link | covered | pass | 4 |
+| A pattern of the old game | crates/mu-cli/tests/world_rename.rs: a_pattern_that_no_longer_matches_gives_a_line | covered | pass | 4 |
+| A line and a last step that fails | crates/mu-cli/tests/world_rename.rs: a_failed_last_step_beside_the_line | covered | pass | 4 |
+| Two patterns that matched | crates/mu-cli/tests/world_rename.rs: two_patterns_that_matched_give_one_line | covered | pass | 4 |
+| A list that still matches | crates/mu-cli/tests/world_rename.rs: a_list_that_still_matches_gives_no_line | covered | pass | 4 |
+| An output that no line places | crates/mu-cli/tests/world_rename.rs: an_output_that_no_line_places_gives_no_line | covered | pass | 4 |
 
 ### Not run
 
@@ -88,42 +89,42 @@ None.
 
 ## Verification runs
 
-- exit 0: `cargo nextest run -p mu-server --test store --locked -E 'test(/a_rename_in_a_layout_keeps|each_form_of_a_table|does_not_name_the_world/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-server -p mu-cli --lib --test store --test world_rename --test config_migration --test migrate --locked` (round 3)
-- exit 0: `cargo nextest run -p mu-server --test store --locked -E 'test(/a_refused_rename|a_journal_that_refuses|a_hand_edit_|a_locked_client/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test world_rename --locked` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=an_output_of_a_list_shows_the_renamed_world)'` (round 3)
-- exit 0: `mise run docs:check` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test world_rename --locked -E 'test(/_line$/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli -p mu-server --test config_store --test store --locked -E 'test(/step|rename/)'` (round 3)
-- exit 0: `mise run lint:changes` (round 3)
-- exit 0: `mise run check` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=an_output_of_a_list_shows_the_renamed_world)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=a_bad_id)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=a_linked_layout_gets_its_step)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=a_rename_of_a_world_keeps_the_chain_of_the_steps)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=a_server_restart)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=the_limit_of_one_save)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=the_oldest_step_goes)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=the_renames_come_back)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test world_rename --locked -E 'test(=a_failed_last_step_beside_the_line)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test world_rename --locked -E 'test(=a_failed_layout_write_undoes_the_rename)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test world_rename --locked -E 'test(=a_layout_file_in_an_old_form_names_the_migration)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test world_rename --locked -E 'test(=a_layout_file_keeps_its_name_and_its_bytes)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test world_rename --locked -E 'test(=a_layout_file_that_does_not_load_refuses_the_rename)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test world_rename --locked -E 'test(=a_linked_layout_file_stays_a_link)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test world_rename --locked -E 'test(=a_list_that_still_matches_gives_no_line)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test world_rename --locked -E 'test(=a_pattern_that_no_longer_matches_gives_a_line)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test world_rename --locked -E 'test(=an_output_that_no_line_places_gives_no_line)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test world_rename --locked -E 'test(=an_upper_case_pattern_gets_the_new_name)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test world_rename --locked -E 'test(=the_lists_of_a_layout_file_get_the_new_name)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test world_rename --locked -E 'test(=two_patterns_that_matched_give_one_line)'` (round 3)
-- exit 0: `cargo nextest run -p mu-server --test store --locked -E 'test(=a_failed_rename_keeps_no_step)'` (round 3)
-- exit 0: `cargo nextest run -p mu-server --test store --locked -E 'test(=a_hand_edit_before_the_undo_stays)'` (round 3)
-- exit 0: `cargo nextest run -p mu-server --test store --locked -E 'test(=a_hand_edit_during_the_rename_stays)'` (round 3)
-- exit 0: `cargo nextest run -p mu-server --test store --locked -E 'test(=a_journal_that_refuses_the_rename_undoes_the_files)'` (round 3)
-- exit 0: `cargo nextest run -p mu-server --test store --locked -E 'test(=a_locked_client_directory_refuses_the_rename)'` (round 3)
-- exit 0: `cargo nextest run -p mu-server --test store --locked -E 'test(=each_form_of_a_table_gets_the_new_name)'` (round 3)
+- exit 0: `cargo nextest run -p mu-server --test store --locked -E 'test(/a_rename_in_a_layout_keeps|each_form_of_a_table|does_not_name_the_world/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-server -p mu-cli --lib --test store --test world_rename --test config_migration --test migrate --locked` (round 4)
+- exit 0: `cargo nextest run -p mu-server --test store --locked -E 'test(/a_refused_rename|a_journal_that_refuses|a_hand_edit_|a_locked_client/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test world_rename --locked` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=an_output_of_a_list_shows_the_renamed_world)'` (round 4)
+- exit 0: `mise run docs:check` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test world_rename --locked -E 'test(/_line$/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli -p mu-server --test config_store --test store --locked -E 'test(/step|rename/)'` (round 4)
+- exit 0: `mise run lint:changes` (round 4)
+- exit 0: `mise run check` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=an_output_of_a_list_shows_the_renamed_world)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=a_bad_id)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=a_linked_layout_gets_its_step)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=a_rename_of_a_world_keeps_the_chain_of_the_steps)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=a_server_restart)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=the_limit_of_one_save)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=the_oldest_step_goes)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=the_renames_come_back)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test world_rename --locked -E 'test(=a_failed_last_step_beside_the_line)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test world_rename --locked -E 'test(=a_failed_layout_write_undoes_the_rename)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test world_rename --locked -E 'test(=a_layout_file_in_an_old_form_names_the_migration)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test world_rename --locked -E 'test(=a_layout_file_keeps_its_name_and_its_bytes)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test world_rename --locked -E 'test(=a_layout_file_that_does_not_load_refuses_the_rename)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test world_rename --locked -E 'test(=a_linked_layout_file_stays_a_link)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test world_rename --locked -E 'test(=a_list_that_still_matches_gives_no_line)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test world_rename --locked -E 'test(=a_pattern_that_no_longer_matches_gives_a_line)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test world_rename --locked -E 'test(=an_output_that_no_line_places_gives_no_line)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test world_rename --locked -E 'test(=an_upper_case_pattern_gets_the_new_name)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test world_rename --locked -E 'test(=the_lists_of_a_layout_file_get_the_new_name)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test world_rename --locked -E 'test(=two_patterns_that_matched_give_one_line)'` (round 4)
+- exit 0: `cargo nextest run -p mu-server --test store --locked -E 'test(=a_failed_rename_keeps_no_step)'` (round 4)
+- exit 0: `cargo nextest run -p mu-server --test store --locked -E 'test(=a_hand_edit_before_the_undo_stays)'` (round 4)
+- exit 0: `cargo nextest run -p mu-server --test store --locked -E 'test(=a_hand_edit_during_the_rename_stays)'` (round 4)
+- exit 0: `cargo nextest run -p mu-server --test store --locked -E 'test(=a_journal_that_refuses_the_rename_undoes_the_files)'` (round 4)
+- exit 0: `cargo nextest run -p mu-server --test store --locked -E 'test(=a_locked_client_directory_refuses_the_rename)'` (round 4)
+- exit 0: `cargo nextest run -p mu-server --test store --locked -E 'test(=each_form_of_a_table_gets_the_new_name)'` (round 4)
 
 ## Dropped
 
@@ -131,11 +132,11 @@ None.
 
 ## Lens notes
 
-- verify: The three read checks of tasks 1.6 and 2.2 hold: guides/configuration.md, decisions/configuration-ownership.md and guides/layouts.md each make the statement of their check.
-- verify: The saves of the_oldest_step_goes and of a_server_restart carry no rename, while their scenarios name saves with a rename. The store keeps a step in the same way for both, so the assertions still prove each THEN.
-- verify: The wait of an_output_of_a_list_shows_the_renamed_world holds: the client picks the layout by the world name, so [alpha/cara] with [comms] needs the new configuration, and the pseudo-terminal shows whole frames only.
-- verify: The hook on_read of the journal NoRename fires only in the plan of the rename, after the edits are planned, so a_hand_edit_during_the_rename_stays has no race.
-- verify: The tests of the lines use the output comms where the scenarios name pages. The behavior is the same.
+- verify: The three read checks of tasks 1.6 and 2.2 hold: configuration.md lines 870, 894 and 895, configuration-ownership.md line 47, and layouts.md lines 246 and 248 make the statements.
+- verify: The test the_oldest_step_goes is older than this change. Its 33 saves pass no rename in the request, and the scenario says that each has one. The THEN step does not depend on this, so the row stays covered.
+- verify: unlisted-edge: a layout file whose table [outputs] mixes the dotted keys of two outputs, such as a.worlds, b.show, a.group. toml_edit 0.25.22 writes the dotted keys of one table together, so each line stays but its order can change. This comes from a read of the library source, not from a run.
+- verify: The gap between the check of a file and its write is stated in the requirement, in Not covered of design.md (#1032), in the guide and in the comment of replace_whole, so it lowers no grade.
+- verify: The wait of an_output_of_a_list_shows_the_renamed_world holds: the client chooses the layout by the name of the current world, so [alpha/cara] with [comms] shows only after the client applied the new configuration.
 
 ## Ledger
 
@@ -166,20 +167,20 @@ None.
 | crates/mu-server/src/migrate.rs | b3998d30b2fec8528cd1d817f7bbc584b553c70a | sha256:36212e48b00c7352ce8a96da6182eeb134a4c29b832a4499dfed8bb1d2ecab89 |
 | crates/mu-server/src/service.rs | 3af79d9031689c41c7a5a59744151273d75ab73e | sha256:2058b8a667419b28510b9e13ccf9a2ceab78fc69d3411df4d173652f4a835d6b |
 | crates/mu-server/src/store.rs | 958c75672be5f9bc2916adbed30644dcfa729812 | sha256:d4a50655cdd7873434ce0c16d1169eaec4f82fb869c368f2f67cf9487b69de04 |
-| crates/mu-server/src/store/edit.rs | 7084b268fe3d58a0ed4bcba11d9fc13d72990f3e | sha256:853893055ad60af88a067bd7e17cb522965f4bae4beef8fdb2ac752edf6318f9 |
+| crates/mu-server/src/store/edit.rs | 5b19a95a1442e0a869b86747db0b24234a2d65ac | sha256:56f7ff1feb48dbc94d5c8a94bd30fcfbf990d9bad7a2d1a1d3379830fbc7c7f9 |
 | crates/mu-server/src/store/rename.rs | 49abd710e238e86880f17563051b551ed2187937 | sha256:8018df367a241d33af7ffeadede31080e80742e5972bd44ec7d233da59512442 |
 | crates/mu-server/src/write.rs | 728a11a9f0601207344bfc8b2df455d8d51cccd8 | sha256:c6a8c7ff3fef3f54c2051d306a4049112efeb1015193d85cae33e71c4761b642 |
 | crates/mu-server/tests/store.rs | 7aeeac29f724ff416096d09cb693a5c66f3178dc | sha256:d3f55abf84ec73ddcd086e48a58f02a9b05ddabcdbecf7a80c1693a456d892f5 |
 | docs/src/content/docs/decisions/configuration-ownership.md | 00a0261a61afbbc79aacb2cc9985ca156d9a2170 | sha256:7e7065b9f17156b2e3e65c148f4457e4c453ba9002b69921b18eaecbcc470bb9 |
-| docs/src/content/docs/guides/configuration.md | e48080e25a447b232d36d38be666bd3420900afd | sha256:26a21d0679e2934ed28fc7d682659479442a4162b225415954b22bfdec162936 |
+| docs/src/content/docs/guides/configuration.md | d8959209b04dc89724f4a3d0b245ab9f6f667346 | sha256:6d93456736e1a8818c445f6d6cd10ece11bb16e63175816963c2faa20f93e10c |
 | docs/src/content/docs/guides/layouts.md | bdb3ab48fdf596a7f5bb95e296cbba69484c21ad | sha256:f300c0178ff5a1ba776aaa4afd4af6f407555e4177fdf13311bb8ba6c4b1011e |
 | openspec/changes/rename-layouts/.openspec.yaml | 9afcfde1f29fc0f872934972923ea6d963689862 |  |
 | openspec/changes/rename-layouts/clarify.md | 29ca60b640d5192cb398e0405123aa7873bc1576 |  |
-| openspec/changes/rename-layouts/design.md | df9ab758ce96aa973f8b9419dd62f76d5550266a |  |
+| openspec/changes/rename-layouts/design.md | f6aa4dc4bee60c2d1d9866b5cb476cab069f41ab |  |
 | openspec/changes/rename-layouts/explore.md | 48c7bba2514c605320ae8a01751a2e42749e1c7c |  |
 | openspec/changes/rename-layouts/proposal.md | 239c7c4b252f056d18fbb740e7e522456ecec40b |  |
 | openspec/changes/rename-layouts/specs/config-store/spec.md | d8d8c7ac7cd588728aaa9f1189dec1f7724c3460 |  |
-| openspec/changes/rename-layouts/specs/world-rename/spec.md | 449aabc257710971bd620bd7cb326a2b00aefac6 |  |
+| openspec/changes/rename-layouts/specs/world-rename/spec.md | 0d3e880bd7e52e6a4b27dbda299dc706a561be23 |  |
 | openspec/changes/rename-layouts/tasks.md | sha256:da0f66400d075783db50d5ce67a4f92b6dbebb8de8360a57b1c43c49bbe37bb5 |  |
 | openspec/review.json | absent |  |
 
