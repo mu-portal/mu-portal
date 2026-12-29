@@ -241,13 +241,41 @@ fn the_snapshot_counts_the_saves_until_they_end() {
     save("two");
     assert_eq!(rig.core.snapshot().drafts_waiting, 2);
     let _ = rig.port.take();
-    let ended = |result| rig.port.feed(Input::Draft(DraftAnswer::Written(result)));
-    ended(Ok(()));
-    ended(Err("the disk is full".to_owned()));
-    let now = rig.core.snapshot();
+    for waiting in [1, 0] {
+        let ended = DraftAnswer::Written(Ok(()));
+        rig.port.feed(Input::Draft(ended));
+        assert_eq!(rig.core.snapshot().drafts_waiting, waiting);
+        let change = rig.port.take().change.map(|change| change.what);
+        assert_eq!(change, Some(parts(&[StatePart::Drafts])));
+    }
+}
+
+#[test]
+fn only_a_write_that_works_lets_a_failed_one_warn_again() {
+    let rig = Rig::of(setup(Some(Path::new("/nowhere"))));
+    let alert = || rig.core.snapshot().alert;
+    let written = |result| {
+        let one = "one".to_owned();
+        let _ = rig.core.save_draft(None, id(ARIA), editor("editor"), one);
+        rig.port.feed(Input::Draft(DraftAnswer::Written(result)));
+        assert_eq!(rig.core.snapshot().drafts_waiting, 0);
+    };
+    let full = || Err("the disk is full".to_owned());
+    written(full());
+    let first = alert().expect("a warning");
     let warning = notice(Level::Warning, "the drafts are not saved: the disk is full");
-    assert_eq!(now.drafts_waiting, 0);
-    assert_eq!(now.alert.map(|alert| alert.notice), Some(warning));
+    assert_eq!(first.notice, warning);
+
+    let ask = rig.core.ask_draft(id(BRYN), editor("editor"));
+    let result = Ok(None);
+    rig.port
+        .feed(Input::Draft(DraftAnswer::Found { ask, result }));
+    written(full());
+    assert_eq!(alert().map(|alert| alert.id), Some(first.id));
+
+    written(Ok(()));
+    written(full());
+    assert_ne!(alert().map(|alert| alert.id), Some(first.id));
 }
 
 #[test]

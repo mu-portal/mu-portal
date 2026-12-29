@@ -25,7 +25,8 @@ pub(crate) struct Drafts {
     found: Vec<FoundDraft>,
     /// The count of the writes that run.
     waiting: usize,
-    /// Whether the last write or read of the file failed, so the person knows of it.
+    /// Whether a step of the file failed with no write that worked after it, so the person knows
+    /// of it.
     failed: bool,
     /// The editors whose text is over the limit, so the person knows of each one.
     too_large: HashSet<(WorldId, BlockName)>,
@@ -53,12 +54,6 @@ impl Drafts {
     /// Takes out the answers, oldest first.
     pub(crate) fn take(&mut self) -> Vec<FoundDraft> {
         std::mem::take(&mut self.found)
-    }
-
-    /// Notes how a step of the file ended. Gives the reason of a failure that is new.
-    fn ended(&mut self, result: Result<(), String>) -> Option<String> {
-        let was_failed = std::mem::replace(&mut self.failed, result.is_err());
-        result.err().filter(|_| !was_failed)
     }
 }
 
@@ -125,21 +120,27 @@ impl State {
 
     /// Takes the answer to a step of the file.
     pub(crate) fn draft_answered(&mut self, answer: DraftAnswer) {
-        let result = match answer {
+        match answer {
             DraftAnswer::Found { ask, result } => {
-                let (draft, result) = match result {
-                    Ok(draft) => (draft, Ok(())),
-                    Err(reason) => (None, Err(reason)),
-                };
+                let draft = result.unwrap_or_else(|reason| {
+                    self.draft_failed(&reason);
+                    None
+                });
                 self.drafts.found.push(FoundDraft { ask, draft });
-                result
             }
             DraftAnswer::Written(result) => {
                 self.drafts.waiting = self.drafts.waiting.saturating_sub(1);
-                result
+                match result {
+                    Ok(()) => self.drafts.failed = false,
+                    Err(reason) => self.draft_failed(&reason),
+                }
             }
-        };
-        if let Some(reason) = self.drafts.ended(result) {
+        }
+    }
+
+    /// Warns about a step of the file that failed, if the person does not know of it yet.
+    fn draft_failed(&mut self, reason: &str) {
+        if !std::mem::replace(&mut self.drafts.failed, true) {
             self.notice(
                 Level::Warning,
                 &format!("the drafts are not saved: {reason}"),
