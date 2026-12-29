@@ -1204,6 +1204,65 @@ async fn a_rename_by_a_verb_while_a_client_is_attached() {
 }
 
 #[tokio::test]
+async fn an_output_of_a_list_shows_the_renamed_world() {
+    let game = ScriptedGame::new(Script::new().send("hello\r\n").silent());
+    let listening = game.listen().await.unwrap();
+    // Only the layout of the world has the output `comms`. So the client shows its pane under
+    // the new name only after it took the new configuration, which also holds the new list.
+    let layout = layout_file(&[
+        "output",
+        "tabs above main",
+        "editor below main",
+        "output as comms right of main",
+        "[outputs.comms]",
+        "show = [\"main\"]",
+        "worlds = [\"alpha/aria\"]",
+    ]);
+    let conf = ConfigDir::tcp_world(listening.addr().port(), "autoconnect = false\n")
+        .file("clients/layouts/wide.toml", &layout)
+        .file(
+            "clients/global.toml",
+            "[world-layouts]\n\"alpha/aria\" = \"wide\"\n",
+        );
+    let session = Session::start(ServerBuilder::new().arg("--config").arg(conf.path())).await;
+    let client = PtyClient::start(session.server.socket(), session.server.dir().path());
+    let shows_comms = |rows: &[String], world: &str| {
+        rows.iter().any(|row| row.contains(&format!("[{world}]")))
+            && rows.iter().any(|row| row.contains("[comms]"))
+    };
+    client
+        .wait_rows("the pane of comms", |rows| shows_comms(rows, "alpha/aria"))
+        .await;
+    let url = server_url(session.server.socket());
+    let rename = [
+        "world",
+        "rename",
+        "alpha/aria",
+        "alpha/cara",
+        "--server",
+        &url,
+    ];
+    let output = mu_async(&rename, &[]).await;
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    client
+        .wait_rows("the pane of comms under the new name", |rows| {
+            shows_comms(rows, "alpha/cara")
+        })
+        .await;
+    session
+        .client
+        .connect(&named(&session.client, "alpha/cara").await)
+        .await
+        .unwrap();
+    client
+        .wait_rows("the line of the renamed world in comms", |rows| {
+            let right = sides(rows).1;
+            right.iter().any(|row| row.trim() == "alpha/cara: hello")
+        })
+        .await;
+}
+
+#[tokio::test]
 async fn quit_by_command() {
     let (session, mut client) = attached().await;
     client.send(b"/client-quit\r");

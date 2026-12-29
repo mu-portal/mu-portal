@@ -33,6 +33,7 @@ use crate::host::WorldRecipe;
 use crate::migrate::{self, Outcome, Step, old_form_text, old_forms};
 use crate::write;
 
+mod edit;
 mod rename;
 mod worlds;
 
@@ -388,23 +389,13 @@ fn name_in<'a>(path: &'a str, dir: &str) -> Option<&'a str> {
 }
 
 /// What the layout file `name` at `path` holds.
-fn layout_state(path: &str, name: &str, entry: &SnapEntry) -> State {
-    let bad = |reason: &str| State::Bad(Notice::new(path, reason));
-    if let Err(error) = LayoutName::new(name) {
-        return bad(&error.to_string());
-    }
-    let text = match entry.text() {
-        Ok(text) => text,
-        Err(reason) => return bad(&reason),
-    };
-    let file: LayoutFile = match parse_toml(&path, text, Hidden::All) {
-        Ok(file) => file,
-        Err(error) => return State::Bad(Notice::whole(path, &error.to_string())),
-    };
-    match Layout::from_file(&file) {
-        Ok(layout) => State::Layout(layout),
-        Err(error) => bad(&error.to_string()),
-    }
+fn layout_state(path: &str, name: &str, entry: &SnapEntry) -> Result<Layout, Notice> {
+    let bad = |reason: &str| Notice::new(path, reason);
+    LayoutName::new(name).map_err(|error| bad(&error.to_string()))?;
+    let text = entry.text().map_err(|reason| bad(&reason))?;
+    let file: LayoutFile = parse_toml(&path, text, Hidden::All)
+        .map_err(|error| Notice::whole(path, &error.to_string()))?;
+    Layout::from_file(&file).map_err(|error| bad(&error.to_string()))
 }
 
 /// The directories on the path of each layer of a client.
@@ -485,13 +476,16 @@ pub fn load_notices(
 fn noted(steps: &[Step], snapshot: &DirSnapshot, notices: Vec<Notice>) -> Vec<Notice> {
     notices
         .into_iter()
-        .map(
-            |notice| match old_form_note(steps, snapshot, &notice.path) {
-                Some(note) => Notice::whole(&notice.path, &format!("{}; {note}", notice.text)),
-                None => notice,
-            },
-        )
+        .map(|notice| with_note(steps, snapshot, notice))
         .collect()
+}
+
+/// `notice` with the note of [`old_form_note`] at its end, if its file has an old form.
+fn with_note(steps: &[Step], snapshot: &DirSnapshot, notice: Notice) -> Notice {
+    match old_form_note(steps, snapshot, &notice.path) {
+        Some(note) => Notice::whole(&notice.path, &format!("{}; {note}", notice.text)),
+        None => notice,
+    }
 }
 
 /// The reason that the entry at `path` under `clients/` does not load, or none for a good layer
@@ -517,7 +511,7 @@ pub(crate) fn is_layer_path(path: &str) -> bool {
 fn state(path: &str, entry: &SnapEntry) -> State {
     let bad = |reason: &str| State::Bad(Notice::new(path, reason));
     if let Some(name) = layout_file(path) {
-        return layout_state(path, name, entry);
+        return layout_state(path, name, entry).map_or_else(State::Bad, State::Layout);
     }
     if let SnapEntry::File(_) = entry
         && let Err(reason) = layer_rule(path)
@@ -2038,11 +2032,9 @@ fn layout_now(
     let file = LayoutName::new(name).map_err(|_| no_layout(part, name))?;
     let bytes = layout_bytes(root, &file)?.ok_or_else(|| unknown_layout(name))?;
     let version = LayoutVersion::of(&bytes);
-    match layout_state(&layout_path(name), name, &SnapEntry::File(bytes)) {
-        State::Layout(layout) => Ok((layout, version)),
-        State::Bad(notice) => Err(WriteError::Refused(notice.text)),
-        State::Good(_) => Err(unknown_layout(name)),
-    }
+    layout_state(&layout_path(name), name, &SnapEntry::File(bytes))
+        .map(|layout| (layout, version))
+        .map_err(|notice| WriteError::Refused(notice.text))
 }
 
 impl Store {

@@ -8,16 +8,25 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, PoisonError};
 
+use mu_config::layout::{BlockKind, Layout};
 use mu_core::secret::SecretRef;
 use mu_core::tls::Fingerprint;
-use mu_core::world::{DirSnapshot, SCRIPTS_DIR, character_path, character_scripts_path, game_path};
+use mu_core::world::{
+    CLIENTS_DIR, DirSnapshot, SCRIPTS_DIR, SnapEntry, character_path, character_scripts_path,
+    game_path,
+};
 use mu_core::{
     Portal, PortalError, ResolvedWorld, Secret, Seq, Ulid, WorldName, WorldState, load_password,
 };
 
+use super::edit::FileEdit;
 use super::worlds::{blocking, only_character, resolved, still_named, task_failed};
-use super::{Notice, Served, Store, WorldChange, WorldEdit, WorldNotices, WriteError, layer_rule};
+use super::{
+    LAYOUTS_DIR, LayoutStep, LayoutVersion, Notice, Served, Store, WorldChange, WorldEdit,
+    WorldNotices, WriteError, keep_step, layer_rule, layout_file, layout_state, with_note,
+};
 use crate::host::WorldRecipe;
+use crate::migrate;
 use crate::secrets::{self, ItemInfo, NewPassword, PasswordStore as _, SecretRouter};
 use crate::write;
 
@@ -37,6 +46,9 @@ pub struct WorldRenamed {
     /// of the old character file, the apply of the world, the read of the directory and the
     /// delete of the old item. The rename stays.
     pub failures: Vec<Notice>,
+    /// One notice for each output of a layout file that showed the world under its old name and
+    /// does not show it under the new one.
+    pub unmatched: Vec<Notice>,
 }
 
 /// A file that the rename writes: its path, relative to the configuration directory, and its
@@ -54,11 +66,13 @@ struct Dirs {
     to: String,
 }
 
-/// A client layer file whose layout entries change.
-struct LayerEdit {
-    path: String,
-    old: String,
-    new: String,
+/// What a rename changes in the files under `clients/`.
+#[derive(Default)]
+struct ClientEdits {
+    /// The edit of each client layer and of each layout file that names the world.
+    files: Vec<FileEdit>,
+    /// One notice for each output of a layout file that no longer shows the world.
+    unmatched: Vec<Notice>,
 }
 
 /// What a rename writes, after its checks.
@@ -75,8 +89,8 @@ struct Plan {
     game_scripts: Option<Dirs>,
     /// The scripts of the character.
     scripts: Option<Dirs>,
-    /// Each client layer file with an entry of the old name or of the new name.
-    layers: Vec<LayerEdit>,
+    /// The changes of the files under `clients/`.
+    clients: ClientEdits,
     /// The secret reference of the character file.
     secret: Option<SecretRef>,
     /// The world of the new name, as the files resolve it after the rename.
@@ -97,7 +111,7 @@ enum Step {
     Game,
     Character,
     Scripts,
-    Layers,
+    Clients,
     Journal,
 }
 
@@ -109,7 +123,7 @@ impl Step {
             Self::Game => "copies the game",
             Self::Character => "writes the character file",
             Self::Scripts => "moves the scripts",
-            Self::Layers => "writes the layout keys",
+            Self::Clients => "writes the new name into the client files",
             Self::Journal => "gives the journal the new name",
         }
     }
@@ -132,8 +146,8 @@ enum Undo {
     Copy(String),
     /// Move the directory back.
     Moved(Dirs),
-    /// Write the old text of a layer file again.
-    Layer { path: String, text: String },
+    /// Write the old text of a file again.
+    Edit(FileEdit),
 }
 
 /// The refusal of a world that is not disconnected.
@@ -146,11 +160,12 @@ fn busy(old: &WorldName) -> WriteError {
 impl Store {
     /// Gives the world `old` the name `new`. The rename is for the world with the id `id`, which
     /// the caller found under `old`. It moves the character file, the scripts of the
-    /// character and each layout entry of the world, and the journal gives the history of the
-    /// world the new name. An item of the password that the server made moves to a new item in
-    /// the store of `secrets`. A new game gets a copy of the game file and of the scripts of the
-    /// old game. The world then enters `portal` as an added world does. `is_from_device` says that
-    /// the caller is on another machine.
+    /// character and each layout entry of the world, and writes the new name into the lists of
+    /// worlds of the layout files. The journal gives the history of the world the new name. An
+    /// item of the password that the server made moves to a new item in the store of `secrets`. A
+    /// new game gets a copy of the game file and of the scripts of the old game. The world then
+    /// enters `portal` as an added world does. `is_from_device` says that the caller is on another
+    /// machine.
     ///
     /// `renamed` runs after the journal took the new name and before the world enters `portal`. So
     /// what it moves is there before the first event of the world with the new name.
@@ -216,6 +231,7 @@ impl Store {
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner)
                 .remove(&old);
+            store.keep_edits(&plan.clients.files);
             let failures = rename.finish(&root, &mut applied, &plan, old_item).await;
             // The journal holds the id under the new name, and no other rename runs now.
             let id = portal.ids().held(&new);
@@ -223,10 +239,28 @@ impl Store {
                 written: plan.game.into_iter().map(|game| game.path).collect(),
                 id,
                 failures,
+                unmatched: plan.clients.unmatched,
             })
         })
         .await
         .map_err(|error| task_failed(&ids, &shown, "rename", &error))?
+    }
+
+    /// Keeps a step with no rename of a block for each layout file of `edits`, so that the steps
+    /// of the layout have no gap. The caller holds the lock of the reloads.
+    fn keep_edits(&self, edits: &[FileEdit]) {
+        for edit in edits {
+            let Some(name) = layout_file(&edit.path) else {
+                continue;
+            };
+            let step = LayoutStep {
+                started_from: name.to_owned(),
+                before: Some(LayoutVersion::of(edit.old.as_bytes())),
+                after: LayoutVersion::of(edit.new.as_bytes()),
+                renames: Vec::new(),
+            };
+            keep_step(&self.layout_steps, name, step);
+        }
     }
 }
 
@@ -308,11 +342,11 @@ impl Rename<'_> {
     /// The checks of the files and of the journal, and what the rename writes.
     async fn plan(&self, root: &Path, world: ResolvedWorld, up: bool) -> Result<Plan, WriteError> {
         let (checked, new) = (root.to_owned(), self.new.clone());
-        let is_from_device = self.is_from_device;
+        let (is_from_device, steps) = (self.is_from_device, self.store.steps);
         let plan = blocking(move || {
             let snapshot = DirSnapshot::take(&checked)
                 .map_err(|error| WriteError::Failed(error.to_string()))?;
-            let plan = plan_rename(&checked, &snapshot, &world, &new, up)?;
+            let plan = plan_rename(&checked, &snapshot, steps, &world, &new, up)?;
             if is_from_device && plan.game.is_some() {
                 only_character(&snapshot, &new)?;
             }
@@ -460,20 +494,11 @@ impl Rename<'_> {
             .await?;
             undo.push(Undo::Moved(dirs.clone()));
         }
-        for layer in &plan.layers {
-            let (target, path, text) = (
-                root.join(&layer.path),
-                layer.path.clone(),
-                layer.new.clone(),
-            );
-            on_disk(Step::Layers, move || {
-                write::write_whole(&target, &path, &text)
-            })
-            .await?;
-            undo.push(Undo::Layer {
-                path: layer.path.clone(),
-                text: layer.old.clone(),
-            });
+        for edit in &plan.clients.files {
+            let (root, planned) = (root.to_owned(), edit.clone());
+            if on_disk(Step::Clients, move || planned.write(&root)).await? {
+                undo.push(Undo::Edit(edit.clone()));
+            }
         }
         let ids = Arc::clone(self.portal.ids());
         let (old, new) = (self.old.clone(), self.new.clone());
@@ -559,9 +584,9 @@ impl Rename<'_> {
                     let (from, to) = (root.join(&dirs.from), root.join(&dirs.to));
                     undone(move || fs::rename(to, from), dirs.to).await
                 }
-                Undo::Layer { path, text } => {
-                    let target = root.join(&path);
-                    tokio::task::spawn_blocking(move || write::write_whole(&target, &path, &text))
+                Undo::Edit(edit) => {
+                    let root = root.to_owned();
+                    tokio::task::spawn_blocking(move || edit.undo(&root))
                         .await
                         .unwrap_or_else(|error| Err(error.to_string()))
                 }
@@ -842,26 +867,41 @@ fn same_connection(game: &str, old: &ResolvedWorld, new: &ResolvedWorld) -> Resu
     Ok(())
 }
 
-/// The change of each client layer file of `snapshot` that holds a layout entry of `old` or
-/// of `new`. A layer file that does not read as TOML is refused.
-fn layer_edits(
+/// What the rename of `old` to `new` changes in the files under `clients/` of `snapshot`: the
+/// key of each layout entry of a client layer, and each list `worlds` of a layout file.
+///
+/// It refuses a layer file that does not read as TOML, a layout file that does not load, and a
+/// directory of the layout files that the server cannot read. `steps` are the steps of the
+/// migration, whose old forms the refusal of a layout file names.
+fn client_edits(
     snapshot: &DirSnapshot,
+    steps: &[migrate::Step],
     old: &WorldName,
     new: &WorldName,
-) -> Result<Vec<LayerEdit>, WriteError> {
-    let mut edits = Vec::new();
+) -> Result<ClientEdits, WriteError> {
+    let mut edits = ClientEdits::default();
     for (path, entry) in snapshot.clients() {
-        if layer_rule(path).is_err() {
-            continue;
-        }
         let refused = |reason: String| WriteError::Refused(format!("{path}: {reason}"));
-        let text = entry.text().map_err(refused)?;
-        let moved =
-            write::move_key(text, WORLD_LAYOUTS, old.as_str(), new.as_str()).map_err(refused)?;
-        if let Some(new) = moved {
-            edits.push(LayerEdit {
+        let edited = if let Some(name) = layout_file(path) {
+            let layout = layout_state(path, name, entry)
+                .map_err(|bad| WriteError::Refused(with_note(steps, snapshot, bad).text))?;
+            edits.unmatched.extend(unmatched(path, &layout, old, new));
+            let text = entry.text().map_err(refused)?;
+            write::rename_in_worlds(text, old.as_str(), new.as_str())
+        } else if layer_rule(path).is_ok() {
+            let text = entry.text().map_err(refused)?;
+            write::move_key(text, WORLD_LAYOUTS, old.as_str(), new.as_str())
+        } else if let SnapEntry::Error { text, .. } = entry
+            && [CLIENTS_DIR, LAYOUTS_DIR].contains(&path)
+        {
+            Err(text.clone())
+        } else {
+            continue;
+        };
+        if let Some(new) = edited.map_err(refused)? {
+            edits.files.push(FileEdit {
                 path: path.to_owned(),
-                old: text.to_owned(),
+                old: entry.text().map_err(refused)?.to_owned(),
                 new,
             });
         }
@@ -869,11 +909,47 @@ fn layer_edits(
     Ok(edits)
 }
 
+/// One notice for each output that a line of `layout`, the layout file at `path`, places, and
+/// that shows the world `old` but not the world `new`. The rename writes `new` over each pattern
+/// that is `old`, so an output with such a pattern still shows the world.
+fn unmatched(path: &str, layout: &Layout, old: &WorldName, new: &WorldName) -> Vec<Notice> {
+    let placed = layout
+        .outputs()
+        .iter()
+        .filter(|(block, _)| layout.holds(BlockKind::Output, block));
+    placed
+        .filter_map(|(block, table)| {
+            let worlds = table.worlds.as_ref()?.as_slice();
+            let matched: Vec<_> = worlds
+                .iter()
+                .filter(|pattern| pattern.matches(old.as_str()))
+                .collect();
+            let stays = worlds.iter().any(|pattern| pattern.matches(new.as_str()))
+                || matched
+                    .iter()
+                    .any(|pattern| pattern.as_str() == old.as_str());
+            if matched.is_empty() || stays {
+                return None;
+            }
+            let shown: Vec<String> = matched.iter().map(|each| format!("\"{each}\"")).collect();
+            Some(Notice::new(
+                path,
+                &format!(
+                    "outputs.{block}.worlds: {old} matched {}, and {new} matches no pattern, so \
+                     this output no longer shows the world",
+                    mu_config::listed(&shown)
+                ),
+            ))
+        })
+        .collect()
+}
+
 /// The checks of the files for the rename of `world` to `new`, and what the rename writes. It
 /// writes nothing. `up` says that the world is not disconnected.
 fn plan_rename(
     root: &Path,
     snapshot: &DirSnapshot,
+    steps: &[migrate::Step],
     world: &ResolvedWorld,
     new: &WorldName,
     up: bool,
@@ -923,7 +999,7 @@ fn plan_rename(
     if places.joins_game {
         same_connection(&game, world, &resolved)?;
     }
-    let layers = layer_edits(snapshot, old, new)?;
+    let clients = client_edits(snapshot, steps, old, new)?;
     let secret = write::secret_of(&text)
         .map_err(|reason| WriteError::Refused(format!("{old_character}: {reason}")))?
         .and_then(|secret| secret.parse().ok());
@@ -937,7 +1013,7 @@ fn plan_rename(
         game: places.game,
         game_scripts: places.game_scripts,
         scripts: places.scripts,
-        layers,
+        clients,
         secret,
         world: resolved,
     })

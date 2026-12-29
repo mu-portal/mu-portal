@@ -35,7 +35,7 @@ The alternative is `Layout::file_text`. It drops each comment and orders the tab
 
 ### D2: One type for an edit of a file
 
-A new file `crates/mu-server/src/store/edit.rs` holds `FileEdit` with the path, the old text and the new text. It takes the place of `LayerEdit`. `Plan::layers` becomes `Plan::edits`, the step `Layers` becomes `Clients` with the text `writes the new name into the client files`, and `Undo::Layer` becomes `Undo::Edit`.
+A new file `crates/mu-server/src/store/edit.rs` holds `FileEdit` with the path, the old text and the new text. It takes the place of `LayerEdit`. `Plan::layers` becomes `Plan::clients`, which holds the edits and the lines of D4, the step `Layers` becomes `Clients` with the text `writes the new name into the client files`, and `Undo::Layer` becomes `Undo::Edit`.
 
 - A new function `replace_whole(target, shown, old, new)` in `write.rs` reads the file with `read_whole` and compares it with the old bytes and the new bytes. It writes the new bytes only over the old ones. It says which of the three it found: the old bytes, the new bytes, or something else. A file that is gone is something else.
 - `FileEdit::write(root)` calls it. After the old bytes, the step has an undo. After the new bytes, the function wrote nothing, and the step has no undo. This is the case for a second name of the same file, such as a link. After anything else, the step fails with `<path>: the file changed during the rename`.
@@ -48,15 +48,15 @@ The check before the write closes the time in which the server reads and stores 
 
 ### D3: A layout file that does not load stops the check
 
-For each path that `layout_file` accepts, `client_edits` takes the state that a reload gives the file. For a bad file, it passes the notice through `noted`, which adds the step of the migration, and refuses the rename with that text. This runs on the snapshot, before the first write and before the server reads a password.
+For each path that `layout_file` accepts, `client_edits` takes the state that a reload gives the file. For a bad file, it passes the notice through `with_note`, the part of `noted` for one notice, which adds the step of the migration, and refuses the rename with that text. This runs on the snapshot, before the first write and before the server reads a password.
 
-`plan_rename` gets the steps of the store for this, because `noted` needs them.
+`plan_rename` gets the steps of the store for this, because `with_note` needs them.
 
 The snapshot holds an error entry for a directory that it cannot read, such as one with no read permission or a loop of links. An error entry at `clients` or at `clients/layouts` also refuses the rename, with the path and the reason, because the server then does not know which layout files exist.
 
 ### D4: The lines for the outputs that lose the world
 
-For each layout file, `client_edits` loads the layout of the text after the edit. An output gets a line if all of these are true: a line of the layout places it (`Layout::holds`), its list before the edit matches the old name, and its list after the edit does not match the new name. The rewritten pattern matches the new name, so only a list with no exact pattern gets a line. For such a list, the two texts are the same, so the check needs only the layout after the edit.
+For each layout file, `client_edits` uses the layout that D3 loaded, which is the one before the edit. An output gets a line if all of these are true: a line of the layout places it (`Layout::holds`), its list matches the old name, no pattern of it is the old name, and no pattern of it matches the new name. D1 rewrites a pattern that is the old name, and the result matches the new name. So a list with such a pattern needs no line, and the check does not load the text after the edit.
 
 The text is `<path>: outputs.<block>.worlds: <old> matched <patterns>, and <new> matches no pattern, so this output no longer shows the world`. `<patterns>` is each pattern that matched, in quotes, joined with `mu_config::listed`.
 
@@ -93,11 +93,11 @@ Tests enforce each requirement, and `tasks.md` names them. Review alone covers t
 - The edit of the text: `move_key` and `with_secret` in `crates/mu-server/src/write.rs`, and the walk through the outputs in `crates/mu-server/src/migrate/output_worlds.rs`.
 - The edit of a file with its undo: `LayerEdit` of `crates/mu-server/src/store/rename.rs`, which moves into `crates/mu-server/src/store/edit.rs` (new).
 - The compare before the write: `read_whole` and `write_whole` in `crates/mu-server/src/write.rs`, and the check at the end of `migrate_file` in `crates/mu-server/src/migrate.rs`, which moves into the shared function.
-- The state of a layout file and the note of an old form: `layout_state` and `noted` in `crates/mu-server/src/store.rs`.
+- The state of a layout file and the note of an old form: `layout_state` and `noted`, with its new part `with_note`, in `crates/mu-server/src/store.rs`.
 - The match of a name: `WorldPattern::new` and `WorldPatterns` in `crates/mu-config/src/world_name.rs`, and `Layout::holds` in `crates/mu-config/src/layout/mod.rs`.
 - The list of the patterns in a text: `listed` in `crates/mu-config/src/names.rs`.
 - The step of a layout: `keep_step` in `crates/mu-server/src/store.rs`.
-- The line on stderr: `warn_failures` in `crates/mu-cli/src/world.rs`.
+- The line on stderr: `warn_failures` in `crates/mu-cli/src/world.rs`, which gets the name `warn_notices`, because the new lines are no failures.
 - A journal that refuses a rename in a test: `NoRename` in `crates/mu-server/tests/store.rs`.
 
 ## Invariants

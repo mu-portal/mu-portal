@@ -391,9 +391,9 @@ pub(crate) fn cannot_store(store: &proto::GetSecretStoreResponse) -> Option<Stri
     })
 }
 
-/// Warns of each failure of a write that the server made.
-pub(crate) fn warn_failures(failures: &[proto::Notice]) {
-    for notice in failures {
+/// Writes each notice of a write that the server made to stderr, as a warning.
+pub(crate) fn warn_notices(notices: &[proto::Notice]) {
+    for notice in notices {
         crate::warn("world", &notice.text);
     }
 }
@@ -402,7 +402,7 @@ pub(crate) fn warn_failures(failures: &[proto::Notice]) {
 fn added(reply: Result<proto::AddWorldResponse, String>) -> ExitCode {
     match reply {
         Ok(reply) => {
-            warn_failures(&reply.failures);
+            warn_notices(&reply.failures);
             let mut lines = reply.written.iter().fold(String::new(), |mut text, path| {
                 let _ = writeln!(text, "{}", filter(path, &STORE));
                 text
@@ -423,7 +423,7 @@ fn remove(name: &WorldName, bootstrap: &BootstrapArgs) -> ExitCode {
     };
     match server.store_call(async |client| client.remove_world(&world).await) {
         Ok(reply) => {
-            warn_failures(&reply.failures);
+            warn_notices(&reply.failures);
             finished(
                 crate::print(
                     "world",
@@ -444,7 +444,8 @@ fn rename(old: &WorldName, new: &WorldName, bootstrap: &BootstrapArgs) -> ExitCo
     let reply = server.store_call(async |client| client.rename_world(&world, new.as_str()).await);
     match reply {
         Ok(reply) => {
-            warn_failures(&reply.failures);
+            warn_notices(&reply.unmatched);
+            warn_notices(&reply.failures);
             let mut lines = reply.written.iter().fold(String::new(), |mut text, path| {
                 let _ = writeln!(text, "{}", filter(path, &STORE));
                 text

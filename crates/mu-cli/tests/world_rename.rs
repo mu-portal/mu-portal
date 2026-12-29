@@ -1345,3 +1345,256 @@ async fn another_new_file_waits_for_the_reload() {
     assert_eq!(names(&server).await, ["alpha/bryn", "gamma/gil"]);
     drop(dir);
 }
+
+/// The placement lines of a layout with `main` and an output `comms`.
+const COMMS: &[&str] = &[
+    "output",
+    "editor below main",
+    "output as comms right of main",
+];
+
+/// The text of a layout file with the placement lines `place` and the lines `tables`.
+fn layout_with(place: &[&str], tables: &[&str]) -> String {
+    layout_file(&[place, tables].concat())
+}
+
+/// A layout file whose output `comms` has the list `worlds`, in the form of a TOML array.
+fn comms_of(worlds: &str) -> String {
+    layout_with(COMMS, &["[outputs.comms]", &format!("worlds = {worlds}")])
+}
+
+const TWO: &str = "clients/layouts/two.toml";
+
+/// A directory with the base world and the layout file `two` of `text`.
+fn with_two(text: &str) -> ConfigDir {
+    ConfigDir::base().file(TWO, text)
+}
+
+#[tokio::test]
+async fn the_lists_of_a_layout_file_get_the_new_name() {
+    let text = layout_file(COMMS)
+        + "# alpha/aria and the friends\n[outputs.comms]\n\
+           worlds = [\"alpha/aria\", \"beta/*\"]  # both\n";
+    let dir = with_two(&text).file("games/gamma.toml", BASE_GAME);
+    let server = serving(dir.path()).start().await;
+    ok(&rename(&server, "alpha/aria", "gamma/gil").await);
+    assert_eq!(
+        read(dir.path(), TWO),
+        text.replace("[\"alpha/aria\"", "[\"gamma/gil\"")
+    );
+    let url = server_url(server.socket());
+    let output = mu_async(&["layout", "plan-show", "two", "--server", &url], &[]).await;
+    ok(&output);
+    let shown = stdout(&output);
+    assert!(
+        shown.contains("worlds = [\"gamma/gil\", \"beta/*\"]"),
+        "{shown}"
+    );
+}
+
+#[tokio::test]
+async fn an_upper_case_pattern_gets_the_new_name() {
+    let dir = with_two(&comms_of("[\"Alpha/Aria\"]"));
+    let server = serving(dir.path()).start().await;
+    ok(&rename(&server, "alpha/aria", "alpha/bryn").await);
+    assert_eq!(read(dir.path(), TWO), comms_of("[\"alpha/bryn\"]"));
+}
+
+#[tokio::test]
+async fn a_layout_file_keeps_its_name_and_its_bytes() {
+    let path = "clients/layouts/device.alpha.aria.toml";
+    let text = comms_of("[\"alpha/ann\"]");
+    let dir = ConfigDir::base().file(path, &text);
+    let server = serving(dir.path()).start().await;
+    ok(&rename(&server, "alpha/aria", "alpha/bryn").await);
+    assert_eq!(read(dir.path(), path), text);
+}
+
+#[tokio::test]
+async fn a_failed_layout_write_undoes_the_rename() {
+    let (layout, global) = (
+        comms_of("[\"alpha/aria\"]"),
+        "[world-layouts]\n\"alpha/aria\" = \"two\"\n",
+    );
+    let dir = with_two(&layout).file("clients/global.toml", global);
+    let server = serving(dir.path()).start().await;
+    let character = read(dir.path(), "characters/alpha/aria.toml");
+    let layouts = dir.path().join("clients/layouts");
+    read_only(&layouts);
+    let output = rename(&server, "alpha/aria", "alpha/bryn").await;
+    fs::set_permissions(&layouts, fs::Permissions::from_mode(0o700)).unwrap();
+    exits_naming(&output, 1, &[TWO]);
+    assert_eq!(
+        (
+            read(dir.path(), TWO),
+            read(dir.path(), "clients/global.toml"),
+            read(dir.path(), "characters/alpha/aria.toml"),
+            names(&server).await
+        ),
+        (
+            layout,
+            global.to_owned(),
+            character,
+            vec!["alpha/aria".to_owned()]
+        )
+    );
+}
+
+#[tokio::test]
+async fn a_linked_layout_file_stays_a_link() {
+    let dir = ConfigDir::base().file("clients/layouts/a.toml", &comms_of("[\"alpha/aria\"]"));
+    let link = dir.path().join("clients/layouts/b.toml");
+    std::os::unix::fs::symlink("a.toml", &link).unwrap();
+    let server = serving(dir.path()).start().await;
+    ok(&rename(&server, "alpha/aria", "alpha/bryn").await);
+    assert_eq!(
+        read(dir.path(), "clients/layouts/a.toml"),
+        comms_of("[\"alpha/bryn\"]")
+    );
+    assert_eq!(fs::read_link(link).unwrap(), Path::new("a.toml"));
+}
+
+/// Asserts that a rename of `alpha/aria` with the layout file `old` of `text` exits with 1, names
+/// that file and each of `texts`, and moves no character file.
+async fn refused_for_a_layout(text: &str, texts: &[&str]) {
+    let dir = ConfigDir::base().file("clients/layouts/old.toml", text);
+    let server = serving(dir.path()).start().await;
+    let output = rename(&server, "alpha/aria", "alpha/bryn").await;
+    exits_naming(&output, 1, &[&["clients/layouts/old.toml"], texts].concat());
+    assert_eq!(
+        (
+            exists(dir.path(), "characters/alpha/aria.toml"),
+            exists(dir.path(), "characters/alpha/bryn.toml")
+        ),
+        (true, false)
+    );
+}
+
+#[tokio::test]
+async fn a_layout_file_that_does_not_load_refuses_the_rename() {
+    refused_for_a_layout("place = [\"banana\"]\n", &["banana"]).await;
+}
+
+#[tokio::test]
+async fn a_layout_file_in_an_old_form_names_the_migration() {
+    let text = layout_with(COMMS, &["[outputs.comms]", "all_worlds = true"]);
+    refused_for_a_layout(&text, &["mu migrate --apply"]).await;
+}
+
+/// The path of the layout file `game`, whose outputs can lose a world.
+const GAME: &str = "clients/layouts/game.toml";
+
+/// Runs the rename of `alpha/aria` to `gamma/gil` with the layout file `game` of `text`. It gives
+/// the output, and asserts that the file holds `text` with the new name in each list.
+async fn into_gamma(text: &str) -> Output {
+    let dir = ConfigDir::base()
+        .file("games/gamma.toml", BASE_GAME)
+        .file(GAME, text);
+    let server = serving(dir.path()).start().await;
+    let output = rename(&server, "alpha/aria", "gamma/gil").await;
+    assert_eq!(
+        read(dir.path(), GAME),
+        text.replace("alpha/aria", "gamma/gil")
+    );
+    output
+}
+
+/// Asserts that stderr of `output` is one line about the output `comms` of the layout `game`, with
+/// each of `texts`.
+fn one_line_of_comms(output: &Output, texts: &[&str]) {
+    let error = stderr(output);
+    let names = [GAME, "outputs.comms.worlds", "alpha/aria", "gamma/gil"];
+    assert!(
+        error.lines().count() == 1 && names.iter().chain(texts).all(|text| error.contains(text)),
+        "{error}"
+    );
+}
+
+#[tokio::test]
+async fn a_pattern_that_no_longer_matches_gives_a_line() {
+    let text = comms_of("[\"alpha/*\"]");
+    let output = into_gamma(&text).await;
+    ok(&output);
+    one_line_of_comms(&output, &["\"alpha/*\""]);
+    assert_eq!(stdout(&output), "alpha/aria: renamed to gamma/gil\n");
+}
+
+#[tokio::test]
+async fn the_reply_of_a_rename_holds_the_line() {
+    let dir = ConfigDir::base()
+        .file("games/gamma.toml", BASE_GAME)
+        .file(GAME, &comms_of("[\"alpha/*\"]"));
+    let server = serving(dir.path()).start().await;
+    let client = server.client();
+    let aria = named(&client, "alpha/aria").await;
+    let reply = client.rename_world(&aria, "gamma/gil").await.unwrap();
+    let texts: Vec<&str> = reply
+        .unmatched
+        .iter()
+        .map(|each| each.text.as_str())
+        .collect();
+    assert!(
+        matches!(texts[..], [text] if text.contains(GAME) && text.contains("\"alpha/*\"")),
+        "{texts:?}"
+    );
+    assert!(reply.failures.is_empty(), "{:?}", reply.failures);
+}
+
+#[tokio::test]
+async fn two_patterns_that_matched_give_one_line() {
+    let output = into_gamma(&comms_of("[\"alpha/*\", \"*/aria\", \"beta/*\"]")).await;
+    ok(&output);
+    one_line_of_comms(&output, &["\"alpha/*\" and \"*/aria\""]);
+    assert!(!stderr(&output).contains("beta/*"), "{}", stderr(&output));
+}
+
+#[tokio::test]
+async fn a_failed_last_step_beside_the_line() {
+    let bin = tempfile::tempdir().unwrap();
+    let text = comms_of("[\"alpha/*\"]");
+    let files = [("games/gamma.toml", BASE_GAME), (GAME, text.as_str())];
+    let (server, _dir) = with_op(bin.path(), r#"{"next_id": "abc123"}"#, &files).await;
+    add_with_password(&server, "alpha/aria", ARIA_LOGIN, "made-up-pass").await;
+    op_state(bin.path(), |state| {
+        state["next_id"] = json!("new456");
+        state["fail_commands"] = json!(["item delete"]);
+    });
+    let output = rename(&server, "alpha/aria", "gamma/gil").await;
+    exits_naming(
+        &output,
+        1,
+        &["outputs.comms.worlds", "op://MUSH/abc123/password"],
+    );
+}
+
+#[tokio::test]
+async fn a_list_that_still_matches_gives_no_line() {
+    let text = layout_with(
+        &[
+            "output",
+            "editor below main",
+            "output as one right of main",
+            "output as two below one",
+            "output as three below two",
+        ],
+        &[
+            "[outputs.one]",
+            "worlds = [\"alpha/*\", \"alpha/aria\"]",
+            "[outputs.two]",
+            "worlds = [\"alpha/*\", \"gamma/*\"]",
+            "[outputs.three]",
+            "worlds = [\"*\"]",
+        ],
+    );
+    let output = into_gamma(&text).await;
+    ok(&output);
+    assert_eq!(stderr(&output), "");
+}
+
+#[tokio::test]
+async fn an_output_that_no_line_places_gives_no_line() {
+    let text = layout_with(BARE, &["[outputs.comms]", "worlds = [\"alpha/*\"]"]);
+    let output = into_gamma(&text).await;
+    ok(&output);
+    assert_eq!(stderr(&output), "");
+}

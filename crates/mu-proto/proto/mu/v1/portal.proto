@@ -1155,6 +1155,9 @@ message RenameWorldResponse {
   // of the old character file, the apply of the world, the read of the configuration
   // directory and the delete of the old item of the password. The rename stays.
   repeated Notice failures = 3;
+  // One notice for each output of a layout file that showed the world under its old name, and
+  // whose list `worlds` matches the new name with no pattern. The rename is whole.
+  repeated Notice unmatched = 4;
 }
 
 message GetSecretStoreRequest {

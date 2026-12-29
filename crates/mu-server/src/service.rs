@@ -1954,6 +1954,7 @@ impl proto::WorldService for PortalApi {
                 written: done.written,
                 world: Some(world_change(&new, done.id, WorldChange::Renamed)).into(),
                 failures: done.failures.iter().map(notice).collect(),
+                unmatched: done.unmatched.iter().map(notice).collect(),
                 ..Default::default()
             })
         })

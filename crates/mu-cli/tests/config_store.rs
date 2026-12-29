@@ -2514,6 +2514,114 @@ async fn the_renames_come_back() {
     assert_eq!(step.started_from, "mine");
 }
 
+/// The plan of a layout with `main` and an output `block` that shows the world `world`.
+fn plan_of(block: &str, world: &str) -> mu_proto::Plan {
+    let table = mu_config::layout::TableFile {
+        worlds: Some(vec![world.to_owned()]),
+        ..Default::default()
+    };
+    mu_model::plan_message(mu_config::layout::LayoutFile {
+        place: vec![
+            "output".to_owned(),
+            "editor below main".to_owned(),
+            format!("output as {block} right of main"),
+        ],
+        outputs: [(block.to_owned(), table)].into(),
+        ..Default::default()
+    })
+}
+
+/// Saves the layout `mine` over `base` with the plan `plan`, the renames `renames` and the device
+/// `laptop`, and gives the version of the new file.
+async fn saved(
+    server: &ServerProcess,
+    plan: mu_proto::Plan,
+    base: Option<&mu_client::LayoutVersion>,
+    renames: Vec<mu_proto::Rename>,
+) -> Option<mu_client::LayoutVersion> {
+    let from = SaveFrom {
+        renames,
+        ..Default::default()
+    };
+    server
+        .client()
+        .save_layout("mine", plan, base, Some("laptop"), None, from)
+        .await
+        .expect("a save")
+}
+
+/// Runs `mu world rename alpha/aria alpha/bryn` on `server`.
+async fn rename_aria(server: &ServerProcess) {
+    let url = server_url(server.socket());
+    let args = [
+        "world",
+        "rename",
+        "alpha/aria",
+        "alpha/bryn",
+        "--server",
+        &url,
+    ];
+    let output = mu_async(&args, &[]).await;
+    assert!(output.status.success(), "{}", stderr(&output));
+}
+
+#[tokio::test]
+async fn a_rename_of_a_world_keeps_the_chain_of_the_steps() {
+    let dir = ConfigDir::base();
+    let server = start(dir.path()).await;
+    let base = saved(&server, plan_of("main-2", "alpha/aria"), None, Vec::new()).await;
+    let first = vec![rename("main-2", "channels")];
+    let plan = plan_of("channels", "alpha/aria");
+    saved(&server, plan, base.as_ref(), first.clone()).await;
+    rename_aria(&server).await;
+    let config = server
+        .client()
+        .client_config("tui", "linux", "laptop")
+        .await
+        .expect("a configuration");
+    let base = mu_client::LayoutVersion::named(config.layout_version);
+    let second = vec![rename("channels", "talk")];
+    let plan = plan_of("talk", "alpha/bryn");
+    saved(&server, plan, base.as_ref(), second.clone()).await;
+    let steps = steps_of_mine(&server).await;
+    let last = steps.last_chunk::<3>().expect("three steps");
+    let renames = last.each_ref().map(|step| step.renames.clone());
+    assert_eq!(renames, [first, Vec::new(), second]);
+    let [one, two, three] = last;
+    assert_eq!(
+        [&two.version_before, &three.version_before],
+        [&one.version, &two.version]
+    );
+}
+
+#[tokio::test]
+async fn a_linked_layout_gets_its_step() {
+    let layout = layout_file(&[
+        "output",
+        "editor below main",
+        "output as comms right of main",
+        "[outputs.comms]",
+        "worlds = [\"alpha/aria\"]",
+    ]);
+    let dir = ConfigDir::base()
+        .file("clients/layouts/mine.toml", &layout)
+        .file("clients/devices/laptop.toml", "layout = \"other\"\n");
+    symlink("mine.toml", dir.path().join("clients/layouts/other.toml")).unwrap();
+    let server = start(dir.path()).await;
+    rename_aria(&server).await;
+    let config = server
+        .client()
+        .client_config("tui", "linux", "laptop")
+        .await
+        .expect("a configuration");
+    assert_eq!(config.layout_name, "other");
+    let step = config.layout_steps.last().expect("a step");
+    assert_eq!(
+        (step.version.as_str(), step.renames.len()),
+        (config.layout_version.as_str(), 0)
+    );
+}
+
 #[tokio::test]
 async fn a_bad_id() {
     let (dir, server, base) = server_with_mine().await;
