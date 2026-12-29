@@ -156,14 +156,27 @@ async fn a_terminal_that_reports_nothing() {
     wait_tabs(&laptop, "alpha/aria [beta/bryn]").await;
 }
 
+/// The layout of the device `laptop` beside [`with_chat`]: the world tabs on the top row, and an
+/// output of `chat`. A client marks a world only for a line that an output of its own layout shows.
+const LAPTOP: &[&str] = &[
+    "output",
+    "tabs above main",
+    "output as chat below main, 30%",
+    "editor below chat",
+    "[outputs.chat]",
+    r#"show = ["chat"]"#,
+];
+
 /// A configuration that sends each line `You say, "[...` to the stream `chat`, with the layout
-/// `lines` on the device `desk`.
+/// `lines` on the device `desk` and [`LAPTOP`] on the device `laptop`.
 fn with_chat(lines: &[&str]) -> ConfigDir {
     let chat = rule("chan", "pattern = '^You say, \"\\['\nstream = \"chat\"");
     ConfigDir::empty()
         .file("global.toml", &chat)
         .file("clients/layouts/two.toml", &layout_file(lines))
         .file("clients/devices/desk.toml", "layout = \"two\"\n")
+        .file("clients/layouts/away.toml", &layout_file(LAPTOP))
+        .file("clients/devices/laptop.toml", "layout = \"away\"\n")
 }
 
 #[tokio::test]
