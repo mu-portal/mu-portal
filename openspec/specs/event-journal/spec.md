@@ -572,13 +572,13 @@ The check mode of a restart SHALL check the directories of the journal file and 
 ### Requirement: Each world of the journal has an id
 Each world that the server loads, and each world with an event in a journal file, SHALL have an id, a ULID. WHEN the server loads a world whose name the journal does not hold, the journal SHALL make the id and store it before the server lists the world. The file SHALL hold the id and the current name of each world, and no two worlds SHALL have the same name. Each event SHALL store the id of its world. The id of a world SHALL never change. The format of the journal file SHALL stay the format 4.
 
-#### Scenario: The keys of two worlds
+#### Scenario: The ids of two worlds
 - **GIVEN** a server with `--journal-file <dir>/j.db` recorded events for the fake worlds `alpha/aria` and `beta/bryn`, and then stopped
 - **WHEN** a test reads each world and each event from `<dir>/j.db`
 - **THEN** the file holds one id of 16 bytes for `alpha/aria` and another for `beta/bryn`
 - **AND** each event of `alpha/aria` stores the id of `alpha/aria`
 
-#### Scenario: A key outlives a restart
+#### Scenario: An id outlives a restart
 - **GIVEN** a server with `--journal-file <dir>/j.db` and the fake world `alpha/aria` recorded events 1 to 5, and then stopped
 - **WHEN** a new server starts on the same file, records event 6 for `alpha/aria`, and stops
 - **THEN** event 6 stores the same id as event 1
@@ -594,7 +594,7 @@ Each world that the server loads, and each world with an event in a journal file
 - **THEN** the event stores the id `<id>`
 
 #### Scenario: A journal file of an older build
-- **GIVEN** a journal file of the format 4 that an older build wrote, with events of `alpha/aria` under the key `<id>`
+- **GIVEN** a journal file of the format 4 that an older build wrote, with events of `alpha/aria` under the id `<id>`
 - **WHEN** a server of this build starts on the file with the world `alpha/aria`, and a client calls `ListWorlds`
 - **THEN** `alpha/aria` has the id `<id>`, and each hash of the file checks
 

@@ -48,7 +48,7 @@ CREATE INDEX events_world ON events (world, seq);
 ";
 
 /// The tables of the format 2, before the hook moves the rows: the worlds, and the events with
-/// the key of their world in the place of its name.
+/// the id of their world in the place of its name.
 const FORMAT_2: &str = "
 CREATE TABLE worlds (
     key BLOB PRIMARY KEY NOT NULL CHECK (length(key) = 16),
@@ -405,7 +405,7 @@ fn same_bytes(one: &Path, other: &Path) -> Result<bool, OpenError> {
     }
 }
 
-/// The hook of the migration to the format 2. It gives each world a key, writes each event
+/// The hook of the migration to the format 2. It gives each world an id, writes each event
 /// with the hash of the format 2, and puts the new table in the place of the old one.
 fn rekey_rows(tx: &Transaction<'_>) -> HookResult {
     let bad = |reason: String| HookError::Hook(reason);
@@ -514,7 +514,7 @@ pub(super) fn remove_events(
             let (event, origin, _) = file::stored_of(row)?.map_err(bad)?;
             let key = event
                 .world_id
-                .ok_or_else(|| bad(format!("event {} has no key of its world", event.seq)))?;
+                .ok_or_else(|| bad(format!("event {} has no id of its world", event.seq)))?;
             events.push((event, origin, key));
         }
         drop(rows);
@@ -562,7 +562,7 @@ fn holds(conn: &Connection, gone: fn(&Event) -> bool) -> Result<bool, HookError>
 }
 
 /// The move of a chain of the format 1 to the format 2, one event at a time. It checks each
-/// event against the old chain, gives each world one new key, and computes the new chain. The
+/// event against the old chain, gives each world one new id, and computes the new chain. The
 /// migration of a journal file and the restore of a backup of the version 1 both use it.
 pub(super) struct Rekey {
     keys: HashMap<WorldName, Ulid>,
@@ -572,7 +572,7 @@ pub(super) struct Rekey {
 
 /// What [`Rekey::next`] gives for one event.
 pub(super) struct Rekeyed {
-    /// The key of the world of the event.
+    /// The id of the world of the event.
     pub key: Ulid,
     /// Whether this event is the first of its world.
     pub fresh: bool,
@@ -605,7 +605,7 @@ impl Rekey {
         self.old
     }
 
-    /// The key and the new hash of `event`, or none if `stored` is not its hash in the chain of
+    /// The id of the world and the new hash of `event`, or none if `stored` is not its hash in the chain of
     /// the format 1.
     pub(super) fn next(&mut self, event: &Event, origin: Origin, stored: &Hash) -> Option<Rekeyed> {
         let old = link_v1(&self.old, event, origin);
