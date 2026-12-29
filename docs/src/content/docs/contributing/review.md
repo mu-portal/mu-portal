@@ -83,12 +83,13 @@ CodeRabbit skips a pull request that changes more files than it reads in one rev
 A second reader takes the place of CodeRabbit. It is one read-only review of the diff by another model. In Claude Code and Codex, use the skill `second-opinion` for it.
 
 1. Remove the label `review-ready`, so that no push starts another attempt.
-2. Run the second reader on the diff of the pull request.
+2. Run the second reader on the diff of the pull request. If it gives no report, tell the owner, who decides.
 3. Compare each finding with the code, and fix each one that the code confirms. If a fix changes a file that the implementation review approved, run the next round of that review.
-4. Write one comment on the pull request with an answer for each finding.
-5. Tell the owner that CodeRabbit skipped the pull request, and that a second reader took its place.
+4. Ask the owner before you push a fix, because the consent in advance covers only the findings of CodeRabbit. In the same question, ask about all other findings: the ones that are wrong, unclear or outside the work.
+5. Write one comment on the pull request with an answer for each finding.
+6. Tell the owner that CodeRabbit skipped the pull request, and that a second reader took its place.
 
-In the design of a change, count the files of each pull request. A change that gives a thing a new name in many files can pass the limit.
+In the design of a change, count the files of each pull request, and ask the owner for the current limit. A change that gives a thing a new name in many files can pass it.
 
 ## The settings
 
