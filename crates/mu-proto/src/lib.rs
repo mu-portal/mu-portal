@@ -44,7 +44,7 @@ impl fmt::Display for BrokenRule {
 ///
 /// # Errors
 ///
-/// Gives each rule that `message` breaks, the first one first.
+/// Gives the rules that `message` breaks, the first one first. The list is never empty.
 pub fn check(message: &impl Rules) -> Result<(), Vec<BrokenRule>> {
     let Err(error) = message.validate() else {
         return Ok(());
@@ -136,6 +136,14 @@ mod tests {
             .collect()
     }
 
+    /// The rules that `message` breaks in a field with the id of a world.
+    fn broken_id(message: &impl Rules) -> Vec<String> {
+        broken(message)
+            .into_iter()
+            .filter(|rule| rule.contains("world_id"))
+            .collect()
+    }
+
     #[test]
     fn the_id_fields_have_their_numbers() {
         let id = |number| text_field(number, ID);
@@ -217,7 +225,7 @@ mod tests {
 
     #[test]
     fn a_request_with_no_id_breaks_the_rule() {
-        // The field 1 held the name of the world before the id.
+        // A client of an older build sends the name of the world in field 1, which is reserved.
         let old = SendRequest::decode_from_slice(&text_field(1, "alpha/aria")).expect("a send");
         assert_eq!(broken(&old), ["world_id: required"]);
         let position = ReportPresenceRequest {
@@ -230,21 +238,67 @@ mod tests {
 
     #[test]
     fn a_name_breaks_the_rule_of_the_id() {
-        let send = SendRequest {
-            world_id: "alpha/aria".to_owned(),
+        let name = || "alpha/aria".to_owned();
+        let position = ReportPresenceRequest {
+            positions: vec![ReadPosition {
+                world_id: name(),
+                ..Default::default()
+            }],
+            current: Some(NoCurrentWorld::default().into()),
             ..Default::default()
         };
-        let search = SearchLinesRequest {
-            scope: Some(Scope::WorldId("alpha/aria".to_owned())),
+        let current = ReportPresenceRequest {
+            current: Some(report_presence_request::Current::CurrentWorldId(name())),
             ..Default::default()
         };
-        assert_eq!(
-            (broken(&send), broken(&search)),
-            (
-                vec!["world_id: string.ulid".to_owned()],
-                vec!["world_id: string.ulid".to_owned()]
-            )
-        );
+        let broken_ids = [
+            broken_id(&SendRequest {
+                world_id: name(),
+                ..Default::default()
+            }),
+            broken_id(&RecordTypedRequest {
+                world_id: name(),
+                ..Default::default()
+            }),
+            broken_id(&ConnectRequest {
+                world_id: name(),
+                ..Default::default()
+            }),
+            broken_id(&DisconnectRequest {
+                world_id: name(),
+                ..Default::default()
+            }),
+            broken_id(&RefreshPlayerNamesRequest {
+                world_id: name(),
+                ..Default::default()
+            }),
+            broken_id(&RemoveWorldRequest {
+                world_id: name(),
+                ..Default::default()
+            }),
+            broken_id(&RenameWorldRequest {
+                world_id: name(),
+                ..Default::default()
+            }),
+            broken_id(&SetWorldPasswordRequest {
+                world_id: name(),
+                ..Default::default()
+            }),
+            broken_id(&GetSecretStoreRequest {
+                scope: Some(get_secret_store_request::Scope::WorldId(name())),
+                ..Default::default()
+            }),
+            broken_id(&SearchLinesRequest {
+                scope: Some(Scope::WorldId(name())),
+                ..Default::default()
+            }),
+            broken_id(&current),
+            broken_id(&position),
+        ];
+        let mut rules = vec![vec!["world_id: string.ulid".to_owned()]; 10];
+        rules.push(vec!["current_world_id: string.ulid".to_owned()]);
+        rules.push(vec!["positions[0].world_id: string.ulid".to_owned()]);
+        assert_eq!(broken_ids.to_vec(), rules);
     }
 
     #[test]
