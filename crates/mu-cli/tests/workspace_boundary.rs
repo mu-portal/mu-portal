@@ -112,6 +112,7 @@ const ALLOWED_CRATES: &[(&str, &[&str])] = &[
     (
         "mu-config",
         &[
+            "fancy-regex",
             "proptest",
             "serde",
             "toml",

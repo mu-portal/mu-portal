@@ -4406,6 +4406,7 @@ dependencies = [
 name = "mu-config"
 version = "0.2.0"
 dependencies = [
+ "fancy-regex 0.22.0",
  "proptest",
  "serde",
  "toml 1.2.3+spec-1.1.0",

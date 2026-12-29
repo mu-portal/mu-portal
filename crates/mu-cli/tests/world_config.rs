@@ -4315,3 +4315,301 @@ fn two_name_flags() {
     );
     assert_eq!(output.status.code(), Some(2), "{}", stderr(&output));
 }
+
+// The action `style` of a line rule, and the flag `--styles` of `mu world match`.
+
+/// The fields of a rule with `pattern` and the TOML value `style`.
+fn styled(pattern: &str, style: &str) -> String {
+    format!("pattern = '{pattern}'\nstyle = {style}")
+}
+
+/// `mu world match alpha/aria --styles --config <dir>` with `lines` on stdin.
+fn match_styles(config: &Config, lines: &[&str]) -> Output {
+    let input = lines.join("\n") + "\n";
+    mu_stdin(
+        &[
+            "world",
+            "match",
+            "alpha/aria",
+            "--styles",
+            "--config",
+            config.arg(),
+        ],
+        &[],
+        input.as_bytes(),
+    )
+}
+
+/// The first field of each line that `mu world match --styles` prints for `lines`, with the
+/// `rules` in `global.toml`.
+#[track_caller]
+fn styles(rules: &str, lines: &[&str]) -> Vec<String> {
+    let text = succeeds(&match_styles(&with_rules(rules), lines));
+    first_fields(&text).into_iter().map(str::to_owned).collect()
+}
+
+/// Asserts that a rule `me` of `global.toml` with the TOML value `style` fails at `field`.
+#[track_caller]
+fn refuses_style(style: &str, field: &str) {
+    let config = with_rules(&rule("me", &styled("Aria", style)));
+    fails_naming(&config.list(), &["global.toml", field]);
+}
+
+#[test]
+fn a_style_of_each_field_loads() {
+    let config = with_rules(&rule(
+        "me",
+        &styled(
+            "Aria",
+            "{ fg = \"#e5c07b\", bg = 17, bold = true, dim = false, italic = true, \
+             underline = true, reverse = false, reset = true, on = \"line\" }",
+        ),
+    ));
+    let text = succeeds(&config.show("alpha/aria"));
+    assert!(text.contains("[rules.me"), "{text}");
+}
+
+#[test]
+fn an_unknown_field_of_a_style() {
+    let config = game_rule(&styled("Aria", "{ colour = \"red\" }"));
+    fails_naming(
+        &config.list(),
+        &["games/alpha.toml", "rules.chan.style.colour"],
+    );
+}
+
+#[test]
+fn a_bad_color_of_a_style() {
+    let config = Config::base().file(
+        "characters/alpha/aria.toml",
+        &rule("me", &styled("Aria", "{ fg = \"gold\" }")),
+    );
+    fails_naming(
+        &config.list(),
+        &["characters/alpha/aria.toml", "rules.me.style.fg"],
+    );
+}
+
+#[test]
+fn an_index_past_the_last_color() {
+    refuses_style("{ bg = 256 }", "rules.me.style.bg");
+}
+
+#[test]
+fn an_attribute_that_is_no_boolean() {
+    refuses_style("{ bold = \"yes\" }", "rules.me.style.bold");
+}
+
+#[test]
+fn a_reset_that_is_no_boolean() {
+    refuses_style("{ reset = 1 }", "rules.me.style.reset");
+}
+
+#[test]
+fn a_style_on_no_text() {
+    refuses_style("{ bold = true, on = true }", "rules.me.style.on");
+}
+
+#[test]
+fn a_style_that_sets_nothing() {
+    refuses_style("{ on = \"line\" }", "rules.me.style");
+}
+
+#[test]
+fn a_style_that_is_no_table() {
+    refuses_style("\"red\"", "rules.me.style");
+}
+
+#[test]
+fn a_style_on_a_capture() {
+    let fields = styled("^Player Name", "{ fg = \"cyan\" }");
+    let config = Config::base().file(
+        "games/alpha.toml",
+        &game(
+            &[],
+            &rule(
+                "who",
+                &format!("{fields}\nuntil = 'connected\\.$'\nstream = \"who\""),
+            ),
+        ),
+    );
+    fails_naming(
+        &config.list(),
+        &["games/alpha.toml", "rules.who.style", "until"],
+    );
+}
+
+#[test]
+fn a_style_changes_no_stream() {
+    let config = with_rules(&rule("me", &styled("Aria", "{ bold = true }")));
+    assert_eq!(
+        match_lines(&config, &["Aria waves."]),
+        "main\tAria waves.\n"
+    );
+}
+
+#[test]
+fn styles_of_two_rules() {
+    let rules = rule("b", &styled("Aria", "{ bold = true }"))
+        + &rule("a", &styled("Hi", "{ fg = \"red\" }"));
+    let output = match_styles(&with_rules(&rules), &["Hi Aria", "Bob"]);
+    assert_eq!(
+        succeeds(&output),
+        "b 3-7 bold, a 0-2 fg=red\tHi Aria\n\tBob\n"
+    );
+}
+
+#[test]
+fn styles_of_a_slow_pattern() {
+    let config = with_rules(&rule("slow", &styled("^(a|aa)+\\1b", "{ bold = true }")));
+    let line = "a".repeat(40);
+    let output = match_styles(&config, &[&line, &line]);
+    let error = stderr(&output);
+    assert_eq!(succeeds(&output), format!("\t{line}\n").repeat(2));
+    assert_eq!(error.lines().count(), 1, "{error}");
+    for part in ["slow", "backtrack limit"] {
+        assert!(error.contains(part), "stderr names {part}: {error}");
+    }
+}
+
+#[test]
+fn styles_and_names_conflict() {
+    let config = Config::base();
+    for flag in ["--names", "--pages"] {
+        let args = ["world", "match", "alpha/aria", "--styles", flag];
+        let output = mu_with(&[&args[..], &["--config", config.arg()]].concat(), &[]);
+        let error = stderr(&output);
+        assert_eq!(output.status.code(), Some(2), "{error}");
+        assert!(
+            error.contains("--styles") && error.contains(flag),
+            "{error}"
+        );
+    }
+}
+
+#[test]
+fn each_kind_of_field_of_a_style() {
+    let style = "{ reset = true, fg = \"#e5c07b\", bg = 17, bold = true, underline = false }";
+    assert_eq!(
+        styles(&rule("me", &styled("Aria", style)), &["Hi Aria"]),
+        ["me 3-7 reset fg=#e5c07b bg=17 bold underline=false"]
+    );
+}
+
+#[test]
+fn styles_count_characters() {
+    assert_eq!(
+        styles(
+            &rule("me", &styled("Aria", "{ bold = true }")),
+            &["é \u{1b}[31mAria\u{1b}[0m"]
+        ),
+        ["me 2-6 bold"]
+    );
+}
+
+#[test]
+fn a_style_on_each_match() {
+    assert_eq!(
+        styles(
+            &rule("me", &styled(r"\bAria\b", "{ bold = true }")),
+            &["Aria waves to Aria, not to Ariadne."]
+        ),
+        ["me 0-4 bold, me 14-18 bold"]
+    );
+}
+
+#[test]
+fn a_style_on_the_line() {
+    assert_eq!(
+        styles(
+            &rule("me", &styled("Aria", "{ on = \"line\", bg = \"blue\" }")),
+            &["Hi, Aria and Aria", "Hi, Bob"]
+        ),
+        ["me 0-17 bg=blue", ""]
+    );
+}
+
+#[test]
+fn a_style_on_a_line_with_no_match_text() {
+    assert_eq!(
+        styles(
+            &rule("x", &styled("^", "{ on = \"line\", bold = true }")),
+            &["Hi", ""]
+        ),
+        ["x 0-2 bold", ""]
+    );
+}
+
+#[test]
+fn a_style_on_a_group() {
+    let style = "{ on = \"who\", italic = true }";
+    assert_eq!(
+        styles(
+            &rule("page", &styled(r"(?<who>\w+) pages: ", style)),
+            &["Bob pages: hi"]
+        ),
+        ["page 0-3 italic"]
+    );
+}
+
+#[test]
+fn a_style_on_a_group_with_no_part() {
+    assert_eq!(
+        styles(
+            &rule("x", &styled("(?<a>one)|two", "{ on = \"a\", bold = true }")),
+            &["two one"]
+        ),
+        ["x 4-7 bold"]
+    );
+}
+
+#[test]
+fn a_style_on_an_empty_match() {
+    assert_eq!(
+        styles(&rule("x", &styled("a*", "{ bold = true }")), &["baab"]),
+        ["x 1-3 bold"]
+    );
+}
+
+#[test]
+fn a_style_on_an_unknown_group() {
+    let style = "{ on = \"whom\", bold = true }";
+    let config = with_rules(&rule("page", &styled(r"(?<who>\w+) pages: ", style)));
+    fails_naming(
+        &config.list(),
+        &["global.toml", "rules.page.style.on", "whom"],
+    );
+}
+
+#[test]
+fn a_stop_before_a_style() {
+    let config = with_rules(&rule("me", &styled("Aria", "{ bold = true }"))).file(
+        "characters/alpha/aria.toml",
+        &rule("quiet", "pattern = '^\\[Public\\]'\nstop = true"),
+    );
+    let text = succeeds(&match_styles(&config, &["[Public] Aria", "Aria"]));
+    assert_eq!(first_fields(&text), ["", "me 0-4 bold"]);
+}
+
+#[test]
+fn a_stop_with_a_style() {
+    let first = styled("Aria", "{ bold = true }") + "\nstop = true";
+    let rules = rule("a", &first) + &rule("b", &styled("Aria", "{ fg = \"red\" }"));
+    assert_eq!(styles(&rules, &["Aria"]), ["a 0-4 bold"]);
+}
+
+#[test]
+fn a_stop_of_a_capture_and_a_style() {
+    let rules = rule("who", "pattern = '^WHO'\nuntil = '^End'\nstop = true")
+        + &rule("me", &styled("Aria", "{ bold = true }"));
+    assert_eq!(styles(&rules, &["WHO Aria", "Aria"]), ["", "me 0-4 bold"]);
+}
+
+#[test]
+fn a_style_after_the_cut() {
+    let line = "a".repeat(8191) + "bb";
+    assert_eq!(
+        styles(&rule("end", &styled("b", "{ bold = true }")), &[&line]),
+        ["end 8191-8192 bold"]
+    );
+}

@@ -329,6 +329,27 @@ impl From<ThemeValue> for toml::Value {
     }
 }
 
+impl ThemeValue {
+    /// The TOML text of the value, as a reply of the server carries it.
+    #[must_use]
+    pub fn to_reply(&self) -> String {
+        toml::Value::from(self.clone()).to_string()
+    }
+
+    /// The value of a text that [`ThemeValue::to_reply`] writes.
+    ///
+    /// # Errors
+    ///
+    /// The text is no TOML value.
+    pub fn from_reply(text: &str) -> Result<Self, FieldError> {
+        text.parse::<toml::Value>()
+            .map(Self::from)
+            .map_err(|_| FieldError {
+                reason: format!("{text:?} is no TOML value"),
+            })
+    }
+}
+
 /// The names of the 16 colors, by index.
 pub const COLOR_NAMES: [&str; 16] = [
     "black",
@@ -470,11 +491,23 @@ impl Style {
     ///
     /// What is wrong with the field or the value.
     fn set(&mut self, part: Part, field: &str, value: &ThemeValue) -> Result<(), FieldError> {
+        if field == "leader" {
+            self.leader = Some(leader(part, value)?);
+            return Ok(());
+        }
+        self.set_look(field, value)
+    }
+
+    /// Sets the color or the attribute `field` to `value`.
+    ///
+    /// # Errors
+    ///
+    /// What is wrong with the field or the value.
+    pub(crate) fn set_look(&mut self, field: &str, value: &ThemeValue) -> Result<(), FieldError> {
         match field {
             "fg" => self.fg = Some(Color::parse(value)?),
             "bg" => self.bg = Some(Color::parse(value)?),
             "underline-color" => self.underline_color = Some(Color::parse(value)?),
-            "leader" => self.leader = Some(leader(part, value)?),
             _ => {
                 let slot = self.attribute(field).ok_or_else(|| FieldError {
                     reason: format!(
@@ -704,12 +737,7 @@ impl Theme {
                 self.style(*part)
                     .values()
                     .into_iter()
-                    .map(|(field, value)| {
-                        (
-                            format!("{}.{field}", part.name()),
-                            toml::Value::from(value).to_string(),
-                        )
-                    })
+                    .map(|(field, value)| (format!("{}.{field}", part.name()), value.to_reply()))
             })
             .collect()
     }
@@ -730,18 +758,12 @@ impl Theme {
                     },
                 )
             })?;
-            let value = text.parse::<toml::Value>().map_err(|_| {
-                (
-                    path(part, Some(field)),
-                    FieldError {
-                        reason: format!("{text:?} is no TOML value"),
-                    },
-                )
-            })?;
+            let value =
+                ThemeValue::from_reply(text).map_err(|error| (path(part, Some(field)), error))?;
             table
                 .entry(part.to_owned())
                 .or_default()
-                .insert(field.to_owned(), ThemeValue::from(value));
+                .insert(field.to_owned(), value);
         }
         Self::from_table(&table)
     }
