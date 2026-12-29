@@ -103,7 +103,7 @@ An editor with the state "asked" saves nothing, except at a quit. At a quit, its
 
 ### D7: What the draft text of an editor is
 
-The draft text is the text of the editor. If the editor shows an entry of the history that is not edited, it is the text before the walk. `history_prev`, `history_next` and the choice of the history search set the entry through one new function, `set_entry`. The first entry keeps the text before it, and a next entry keeps that same text. If the text that comes is the text before the walk, the walk is over for this rule. Each other change of the text drops the entry and the text before the walk: a key, a paste, the clear after a send, a text that comes back, and a draft that comes. So the send of an entry ends the draft, and the next walk keeps the text of its own start.
+The draft text is the text of the editor. If the editor shows an entry of the history that is not edited, it is the text before the walk. `history_prev`, `history_next` and the choice of the history search set the entry through one new function, `set_entry`. The first entry keeps the text before it, and a next entry keeps that same text. The editor also keeps the text that the walk started with. If that text comes, the walk is over for this rule, also after an edit of an entry, so the draft is the text on the screen. A key and a paste make the edited entry the draft, and a next entry then keeps the edited text. Each new text that is no entry drops the whole walk: the clear after a send, a text that comes back, and a draft that comes. So the send of an entry ends the draft, and the next walk keeps the text of its own start.
 
 The client decides this, and not the core, because a world has one walk and can have several editors. So a second editor of the world keeps its own draft.
 
@@ -115,7 +115,7 @@ At a quit and at the end of the terminal input, `run` saves each editor that nee
 
 ### D9: No span, one metric
 
-A write to the file is an exit point. The core counts each request with the counter `mu.client.drafts` and the field `mu.outcome`, `ok` or `error`. It gets no span, because a client can write each second. No field holds a text, a name or an id.
+A write to the file is an exit point. The core counts each request with the counter `mu.client.drafts` and the field `mu.draft.outcome`, `ok` or `error`. It gets no span, because a client can write each second. No field holds a text, a name or an id.
 
 ## Risks / Trade-offs
 
