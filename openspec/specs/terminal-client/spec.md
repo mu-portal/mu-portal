@@ -700,23 +700,33 @@ The client SHALL keep a pose editor for each world, with its text, its cursor an
 - **THEN** the editor holds `one`
 - **AND** after Down the editor holds `draft`
 
-### Requirement: Alt and a digit switch to a world
-Alt+1 to Alt+9 SHALL make the world at that place in the top row the current world. If no world is at that place, the key SHALL do nothing.
+### Requirement: The leader, W and a digit switch to a world
+By default, the key sequences `leader w 1` to `leader w 9` SHALL make the world at that place in the top row the current world. If no world is at that place, the sequence SHALL do nothing. By default, Alt+1 to Alt+9 SHALL run no entry.
 
 #### Scenario: The second world
 - **GIVEN** a server with the fake worlds `alpha/aria` and `beta/bryn`, and the current world is `alpha/aria`
-- **WHEN** the user presses Alt+2
+- **WHEN** the user presses Ctrl+G, W and 2
 - **THEN** the top row shows `[beta/bryn]`
 
 #### Scenario: No world at that place
 - **GIVEN** a server with the fake worlds `alpha/aria` and `beta/bryn`, and the current world is `alpha/aria`
-- **WHEN** the user presses Alt+3
+- **WHEN** the user presses Ctrl+G, W and 3
 - **THEN** the top row shows `[alpha/aria]`
 
 #### Scenario: Back to the first world
 - **GIVEN** a server with the fake worlds `alpha/aria` and `beta/bryn`, and the current world is `beta/bryn`
-- **WHEN** the user presses Alt+1
+- **WHEN** the user presses Ctrl+G, W and 1
 - **THEN** the top row shows `[alpha/aria]`
+
+#### Scenario: Alt and a digit run nothing
+- **GIVEN** a server with the fake worlds `alpha/aria` and `beta/bryn`, and the current world is `alpha/aria`
+- **WHEN** the user presses Alt+2
+- **THEN** the top row shows `[alpha/aria]`
+
+#### Scenario: A layer binds Alt and a digit again
+- **GIVEN** `clients/global.toml` holds `[keys]` with `"alt+2" = "world-switch 2"`, and a server serves that directory with the fake worlds `alpha/aria` and `beta/bryn`
+- **WHEN** the user starts `mu client` and presses Alt+2
+- **THEN** the top row shows `[beta/bryn]`
 
 ### Requirement: Keys scroll the pane to its ends
 Alt+Home SHALL scroll the pane that has the scroll keys to its oldest line, and Alt+End SHALL return it to the bottom.
@@ -774,7 +784,7 @@ The client SHALL open the screen before its first list of the worlds for the scr
 
 #### Scenario: A focus key before the first list
 - **GIVEN** the client opened the screen, its first list of the worlds did not end yet, and an event of `alpha/aria` arrived
-- **WHEN** the user presses Alt+1, types `hi` and presses Enter
+- **WHEN** the user presses Ctrl+G, W and 1, types `hi` and presses Enter
 - **THEN** the screen shows a warning line that contains `no current world`
 
 #### Scenario: A failed first list after an event

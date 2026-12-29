@@ -100,9 +100,10 @@ WHILE a sequence waits, a press of a mouse button, a wheel step or a paste SHALL
 - **THEN** the top row shows `[beta/bryn]`
 
 ### Requirement: The default sequences of the panes
-The panes SHALL bind by default only these sequences after `leader`, each with its entry:
+After `leader`, the panes SHALL bind by default only:
 - `w n` `world-next`, `w p` `world-prev`, `w c` `world-connect`, `w d` `world-disconnect`
-- `e n` `editor-next`, `e s` `editor-send-stop`, `p n` `pane-next`, `t n` `tab-next`
+- `w 1` to `w 9` `world-switch` with the digit
+- `e n` `editor-next`, `e s` `editor-send-stop`, `p n` `pane-next`, `t n` `pane-tab-next`
 - `l n` `layout-next`, `l l` `layout-list`, `l p` `plan-show`, `l a` `arrange-start`
 - `s n` `scroll-next`, `s t` `scroll-top`, `s b` `scroll-bottom`, `s q` `search-quote-open`, `h` `help-toggle`, `c` `commands-toggle`
 
@@ -150,3 +151,8 @@ The panes SHALL bind by default only these sequences after `leader`, each with i
 - **GIVEN** the client runs with the built-in keys and the layout of the scenario "The next output pane" of the capability terminal-client
 - **WHEN** the user presses Ctrl+G, S and N
 - **THEN** the cells of `[chat]` in the title row are in reverse
+
+#### Scenario: The leader switches to a place
+- **GIVEN** the client runs with the built-in keys and the fake worlds `alpha/aria`, `beta/bryn` and `gamma/gil`, with `alpha/aria` as the current world
+- **WHEN** the user presses Ctrl+G, W and 3
+- **THEN** the top row shows `[gamma/gil]`
