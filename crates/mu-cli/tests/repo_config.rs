@@ -1362,8 +1362,8 @@ fn tinymux_image_follows_master() {
 }
 
 /// The gaps of `renovate.json` for the game images of `families`: no own `ignorePaths`, so the
-/// list of the preset applies, and a pattern that matches a game Dockerfile. Renovate drops a file when its path holds the pattern or the glob of
-/// the pattern matches it, so the rule checks both.
+/// list of the preset applies, and a pattern that matches a game Dockerfile. Renovate drops a file
+/// when its path holds the pattern or the glob of the pattern matches it, so the rule checks both.
 fn renovate_gaps(renovate: &str, families: &[String]) -> Vec<String> {
     let renovate: Json = serde_json::from_str(renovate).expect("the text is JSON");
     let mut gaps = Vec::new();
