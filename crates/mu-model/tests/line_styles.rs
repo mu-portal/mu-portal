@@ -3,6 +3,7 @@
 mod support;
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use mu_config::theme::Color;
 use mu_model::{
@@ -12,6 +13,7 @@ use mu_model::{
 use mu_proto::{EventKind, LineStyles, Source, StyleRule, World};
 use support::{ARIA, BRYN, Rig, event_of, game_line, id, listed};
 use tokio::sync::mpsc::{UnboundedSender, unbounded_channel};
+use tokio::time::Instant;
 
 /// A style rule: its name, its pattern, and the fields of its style with their TOML texts.
 type Rule<'a> = (&'a str, &'a str, &'a [(&'a str, &'a str)]);
@@ -276,7 +278,9 @@ impl Listener for Heard {
     }
 }
 
-#[tokio::test]
+/// The clock is the virtual time of tokio, which moves only when each task waits. So a change that
+/// comes from a timer of the driver, and not from the page, moves the clock.
+#[tokio::test(start_paused = true)]
 async fn a_page_with_a_failed_pattern_wakes_the_driver() {
     let rig = rig(&[]);
     rig.line(ARIA, &"a".repeat(40));
@@ -290,8 +294,10 @@ async fn a_page_with_a_failed_pattern_wakes_the_driver() {
     // out each change that it had, and waits for a wake.
     changes.recv().await.expect("the change of the notice");
     while changes.try_recv().is_ok() {}
+    let start = Instant::now();
     let _ = core.lines(pane, None, 10);
     while !names_pane(&[changes.recv().await.expect("a change")], pane) {}
+    assert_eq!(start.elapsed(), Duration::ZERO);
 }
 
 #[test]

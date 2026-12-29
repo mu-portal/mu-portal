@@ -4448,6 +4448,19 @@ fn a_style_changes_no_stream() {
     );
 }
 
+/// A pattern that passes the backtrack limit gives an error in the check for the streams, so the
+/// empty stderr shows that this check does not run the pattern of a rule with only a style.
+#[test]
+fn a_slow_style_gives_no_error_for_the_streams() {
+    let config = with_rules(&rule("slow", &styled("^(a|aa)+\\1b", "{ bold = true }")));
+    let line = "a".repeat(40);
+    let output = matched(&config, "alpha/aria", &[&line]);
+    assert_eq!(
+        (succeeds(&output), stderr(&output)),
+        (format!("main\t{line}\n"), String::new())
+    );
+}
+
 #[test]
 fn styles_of_two_rules() {
     let rules = rule("b", &styled("Aria", "{ bold = true }"))
