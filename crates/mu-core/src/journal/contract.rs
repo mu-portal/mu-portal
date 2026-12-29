@@ -31,9 +31,22 @@ pub type Make<'a> = &'a dyn Fn() -> Arc<dyn Journal>;
 
 /// Runs the contract of [`Journal`] on the journals that `$make` makes. `$make` is a function
 /// with no argument that gives an `Arc<dyn Journal>`.
+///
+/// The property tests run with the default configuration of proptest, or with the one after
+/// `proptest:`. Each of their cases makes a new journal and appends to it, so a journal that writes
+/// to a disk asks for fewer cases.
 #[macro_export]
 macro_rules! journal_contract {
     ($make:expr) => {
+        $crate::journal_contract!($make, proptest: ::proptest::test_runner::Config::default());
+    };
+    ($make:expr, proptest: $config:expr) => {
+        $crate::journal_contract!(
+            @properties $make, $config,
+            resume_has_no_gap_for_any_cut,
+            streams_never_skip,
+            a_search_gives_what_the_match_rule_gives
+        );
         $crate::journal_contract!(
             @each $make,
             sequence_has_no_gap,
@@ -43,12 +56,10 @@ macro_rules! journal_contract {
             a_read_of_one_world_in_pages,
             a_read_past_the_last_number,
             live_meets_the_backlog,
-            resume_has_no_gap_for_any_cut,
             subscribe_from_the_middle,
             subscribe_from_zero,
             subscribe_from_the_next_number,
             subscribe_past_end,
-            streams_never_skip,
             journal_id_is_stable,
             a_read_under_the_new_id,
             the_old_id_starts_again,
@@ -65,7 +76,6 @@ macro_rules! journal_contract {
             an_event_holds_the_id_of_its_world,
             a_renamed_event_keeps_the_id_of_its_world,
             a_rename_to_the_same_name_keeps_the_id,
-            a_search_gives_what_the_match_rule_gives,
             a_search_stops_at_its_step,
             a_search_changes_no_event,
             a_search_reads_one_world_or_each_world,
@@ -87,6 +97,14 @@ macro_rules! journal_contract {
             a_stop_names_the_last_judged_line,
             a_match_outside_the_lock
         );
+    };
+    (@properties $make:expr, $config:expr, $($name:ident),+) => {
+        $(
+            #[test]
+            fn $name() {
+                $crate::journal::contract::$name(&$make, $config);
+            }
+        )+
     };
     (@each $make:expr, $($name:ident),+) => {
         $(
@@ -538,8 +556,8 @@ pub fn live_meets_the_backlog(make: Make<'_>) {
 }
 
 /// A subscriber that resumes from the number after its last event misses nothing.
-pub fn resume_has_no_gap_for_any_cut(make: Make<'_>) {
-    let mut runner = TestRunner::default();
+pub fn resume_has_no_gap_for_any_cut(make: Make<'_>, config: ProptestConfig) {
+    let mut runner = TestRunner::new(config);
     runner
         .run(&(0_u64..60, 0_u64..60, 0_u64..10), |(total, cut, later)| {
             let cut = cut.min(total);
@@ -631,8 +649,8 @@ pub fn operations() -> impl Strategy<Value = Vec<Op>> {
 }
 
 /// After its first event, a stream gives each next number, or it ends with an error.
-pub fn streams_never_skip(make: Make<'_>) {
-    let mut runner = TestRunner::default();
+pub fn streams_never_skip(make: Make<'_>, config: ProptestConfig) {
+    let mut runner = TestRunner::new(config);
     runner
         .run(&operations(), |operations| {
             streams_never_skip_with(make, NonZeroUsize::new(256).unwrap(), &operations);
@@ -863,7 +881,7 @@ fn cut_words(
 /// For each query, each scope and each start, the pages of a search hold exactly the lines for
 /// which the match rule gives places, each one time, in the order of the read. No page holds
 /// more lines than the limit, and no call examines more rows than the step.
-pub fn a_search_gives_what_the_match_rule_gives(make: Make<'_>) {
+pub fn a_search_gives_what_the_match_rule_gives(make: Make<'_>, config: ProptestConfig) {
     let cuts = prop::collection::vec(
         (
             any::<prop::sample::Index>(),
@@ -877,7 +895,7 @@ pub fn a_search_gives_what_the_match_rule_gives(make: Make<'_>) {
         any::<(bool, bool)>(),
         drawn_start(),
     );
-    let mut runner = TestRunner::default();
+    let mut runner = TestRunner::new(config);
     runner
         .run(
             &(drawn_events(), cuts, scope, 1_usize..=4, 1_usize..=5),

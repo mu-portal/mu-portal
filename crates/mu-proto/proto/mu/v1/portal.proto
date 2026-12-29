@@ -176,7 +176,8 @@ service DeviceService {
   rpc ListDevices(ListDevicesRequest) returns (ListDevicesResponse);
 
   // Removes a paired device and ends its connections. If no device has the name, the answer is
-  // `not_found`.
+  // `not_found`. If a copy of the device file from an older format stays, the device is revoked, and
+  // the answer is `failed_precondition` with a text that says so and names the copy.
   rpc RevokeDevice(RevokeDeviceRequest) returns (RevokeDeviceResponse);
 
   // Removes the presence records of clients on the host. The server keeps the record of an

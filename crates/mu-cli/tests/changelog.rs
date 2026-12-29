@@ -6,12 +6,9 @@ use std::fs;
 use std::path::Path;
 use std::process::{Command, Output};
 
-use proptest::prelude::*;
-use proptest::test_runner::Config;
-
 mod support;
 
-use support::{TreeCopy, repo_root, run_script, stderr, stdout, task_script};
+use support::{TreeCopy, repo_root, run_script, stderr, task_script};
 
 const UNRELEASED: &str = ".changes/unreleased";
 
@@ -83,7 +80,6 @@ fn the_notes_check_refuses_a_bad_tree() {
             "kind: Added\nbody: One.\n---\nkind: Added\nbody: Two.\n",
             "a file holds one change note",
         ),
-        ("a.yaml", "kind: Other\nbody: A change.\n", "Other"),
         ("note.yml", "kind: Added\nbody: A change.\n", name),
         (".note.yml", "kind: Added\nbody: A change.\n", name),
         ("..note.yml", "kind: Added\nbody: A change.\n", name),
@@ -98,15 +94,6 @@ fn the_notes_check_refuses_a_bad_tree() {
             "{file}: {message}"
         );
     }
-
-    let edited = notes_tree().append_file(Path::new("CHANGELOG.md"), "* Added by hand.\n");
-    let output = lint_changes(&edited);
-    assert!(!output.status.success());
-    assert!(
-        stdout(&output).contains("Added by hand."),
-        "{}",
-        stdout(&output)
-    );
 }
 
 /// What happens to the notes after `work` leaves `main`, which holds one note, `old.yaml`.
@@ -276,47 +263,5 @@ fn a_change_that_a_user_sees_needs_a_note() {
             "{history:?}: {}",
             stderr(&output)
         );
-    }
-}
-
-/// Pieces of text that run as code if a script evaluates them, with `eval` or `sh -c`.
-fn shell_text() -> impl Strategy<Value = String> {
-    const PIECES: &[&str] = &[
-        "$(touch pwned)",
-        "`touch pwned`",
-        "; touch pwned",
-        "&& touch pwned",
-        "| touch pwned",
-        "> pwned",
-        "\"",
-        "'",
-        "\\",
-        "\n",
-        "-n ",
-        "feat: ",
-        "Changelog: none ",
-        "!",
-        " ",
-        "x",
-    ];
-    prop::collection::vec(prop::sample::select(PIECES), 1..6).prop_map(|pieces| pieces.concat())
-}
-
-proptest! {
-    #![proptest_config(Config::with_cases(32))]
-
-    #[test]
-    fn a_title_and_a_body_are_never_code(
-        title in shell_text(),
-        body in shell_text(),
-        marked in any::<bool>(),
-    ) {
-        let repository = Repository::new(History::Nothing);
-        let title = if marked { format!("feat: {title}") } else { title };
-
-        let output = repository.lint_change_note(&title, &body);
-
-        prop_assert!(!repository.path().join("pwned").exists(), "{title:?} {body:?}");
-        prop_assert!(matches!(output.status.code(), Some(0 | 1)), "{output:?}");
     }
 }

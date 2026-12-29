@@ -550,6 +550,78 @@ async fn a_revoke_of_an_unknown_device() {
     row(&server, "laptop").await;
 }
 
+/// The path of the file `name` beside the device file of `server`.
+fn beside_devices(server: &ServerProcess, name: &str) -> PathBuf {
+    let file = device_file(server);
+    let own = file.file_name().unwrap().to_str().unwrap();
+    file.with_file_name(format!("{own}.{name}"))
+}
+
+#[tokio::test]
+async fn a_revoke_deletes_two_copies() {
+    let (server, _device) = joined_host(&[]).await;
+    let copies = ["format-1", "format-1.2"].map(|name| beside_devices(&server, name));
+    for copy in &copies {
+        drop(DeviceFile::open_or_create(copy).unwrap());
+    }
+    let output = on(&server, &["device", "revoke", "laptop"]).await;
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert_eq!(stdout(&output), "laptop: revoked\n");
+    assert_eq!(copies.map(|copy| copy.exists()), [false, false]);
+}
+
+#[tokio::test]
+async fn a_revoke_keeps_other_files() {
+    let (server, _device) = joined_host(&[]).await;
+    let text = beside_devices(&server, "format-1");
+    fs::write(&text, "a text").unwrap();
+    let old = beside_devices(&server, "old");
+    drop(DeviceFile::open_or_create(&old).unwrap());
+    let output = on(&server, &["device", "revoke", "laptop"]).await;
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert_eq!([text, old].map(|file| file.exists()), [true, true]);
+}
+
+/// Puts a copy of the device file of `server` that the server cannot read, and gives its path.
+fn unreadable_copy(server: &ServerProcess) -> PathBuf {
+    let copy = beside_devices(server, "format-1");
+    drop(DeviceFile::open_or_create(&copy).unwrap());
+    fs::set_permissions(&copy, fs::Permissions::from_mode(0o000)).unwrap();
+    copy
+}
+
+#[tokio::test]
+async fn a_revoke_with_a_copy_that_stays() {
+    let (server, device) = joined_host(&[]).await;
+    // A second device keeps iroh running, so the server itself refuses the first one.
+    paired_with(&server, &Device::new(), "tablet", &[]).await;
+    let copy = unreadable_copy(&server);
+    let output = on(&server, &["device", "revoke", "laptop"]).await;
+    let copy = copy.to_str().unwrap();
+    fails_naming(&output, &["laptop", "is revoked", copy]);
+    let list = devices(&server).await;
+    assert!(!list.contains("laptop"), "{list}");
+    let show = ["config", "show"];
+    fails_naming(&device.mu(&show).await, &["mu pair", "mu join"]);
+}
+
+#[tokio::test]
+async fn a_failed_revoke_does_not_say_revoked() {
+    let (server, device) = joined_host(&[]).await;
+    unreadable_copy(&server);
+    let conn = rusqlite::Connection::open(device_file(&server)).unwrap();
+    conn.execute_batch(
+        "CREATE TRIGGER no_removal BEFORE DELETE ON devices
+         BEGIN SELECT RAISE(ABORT, 'no removal'); END",
+    )
+    .unwrap();
+    let output = on(&server, &["device", "revoke", "laptop"]).await;
+    // With the colon, the name is not the start of the name of the copy.
+    fails_naming(&output, &["j.db.devices: ", "no removal"]);
+    assert!(!stderr(&output).contains("revoked"), "{}", stderr(&output));
+    shows(&device, &[]).await;
+}
+
 #[tokio::test]
 async fn the_status_from_the_pairing_to_the_revoke() {
     let server = host().start().await;

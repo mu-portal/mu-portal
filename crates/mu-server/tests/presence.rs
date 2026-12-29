@@ -853,23 +853,87 @@ async fn the_copy_of_the_format_1() {
     assert_eq!(stored(&home, "PRAGMA user_version"), Some(2));
 }
 
+/// Puts a copy of the presence file in the format 1 at `path`, with the record of `attic` in the
+/// place of `desk`.
+fn put_older_copy(home: &Home, journal: &dyn Journal, path: &Path) {
+    let attic = "UPDATE records SET key = 'attic' WHERE key = 'desk'";
+    put_format_1(home, journal, &[attic]);
+    fs::rename(home.file(), path).unwrap();
+}
+
+/// The name of each file of the presence in `home`, in order.
+fn presence_names(home: &Home) -> Vec<String> {
+    let mut names: Vec<_> = fs::read_dir(home.0.path())
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+        .filter(|name| name.contains(".presence"))
+        .collect();
+    names.sort();
+    names
+}
+
 #[tokio::test]
 async fn a_copy_from_an_earlier_start() {
     let home = Home::new();
     let journal = file_journal(&home, 20);
-    // The copy is the file of the format 1 with the record of `attic` in the place of `desk`.
-    put_format_1(
-        &home,
-        journal.as_ref(),
-        &["UPDATE records SET key = 'attic' WHERE key = 'desk'"],
-    );
-    fs::rename(home.file(), copy_of(&home)).unwrap();
+    put_older_copy(&home, journal.as_ref(), &copy_of(&home));
     let before = fs::read(copy_of(&home)).unwrap();
     put_format_1(&home, journal.as_ref(), &[]);
     let server = home.start(journal);
     assert!(server.state().await.record("desk").is_some());
     assert_eq!(fs::read(copy_of(&home)).unwrap(), before);
-    assert_eq!(hosts_of_format_1(&copy_of(&home)), ["attic"]);
+    let new = home.path("journal.db.presence.format-1.2");
+    assert_eq!(hosts_of_format_1(&new), ["desk"]);
+    let mode = fs::metadata(&new).unwrap().permissions().mode();
+    assert_eq!(mode & 0o777, 0o600);
+    assert_eq!(stored(&home, "PRAGMA user_version"), Some(2));
+}
+
+#[tokio::test]
+async fn two_copies_from_earlier_starts() {
+    let home = Home::new();
+    let journal = file_journal(&home, 20);
+    let older = [copy_of(&home), home.path("journal.db.presence.format-1.2")];
+    for path in &older {
+        put_older_copy(&home, journal.as_ref(), path);
+    }
+    let before = older.each_ref().map(|path| fs::read(path).unwrap());
+    put_format_1(&home, journal.as_ref(), &[]);
+    let server = home.start(journal);
+    server.state().await;
+    assert_eq!(older.map(|path| fs::read(path).unwrap()), before);
+    let new = home.path("journal.db.presence.format-1.3");
+    assert_eq!(hosts_of_format_1(&new), ["desk"]);
+}
+
+#[tokio::test]
+async fn a_copy_with_the_same_data() {
+    let home = Home::new();
+    let journal = file_journal(&home, 20);
+    for _ in 0..2 {
+        put_format_1(&home, journal.as_ref(), &[]);
+        let server = home.start(journal.clone());
+        server.state().await;
+        server.stop().await;
+    }
+    assert_eq!(
+        presence_names(&home),
+        ["journal.db.presence", "journal.db.presence.format-1"]
+    );
+    assert_eq!(stored(&home, "PRAGMA user_version"), Some(2));
+}
+
+#[tokio::test]
+async fn another_thing_at_the_path_of_the_copy() {
+    let home = Home::new();
+    let journal = file_journal(&home, 20);
+    put_format_1(&home, journal.as_ref(), &[]);
+    fs::create_dir(copy_of(&home)).unwrap();
+    let server = home.start(journal);
+    server.state().await;
+    assert!(copy_of(&home).is_dir());
+    let new = home.path("journal.db.presence.format-1.2");
+    assert_eq!(hosts_of_format_1(&new), ["desk"]);
     assert_eq!(stored(&home, "PRAGMA user_version"), Some(2));
 }
 
@@ -877,7 +941,7 @@ async fn a_copy_from_an_earlier_start() {
 async fn a_path_that_the_server_cannot_write() {
     let home = Home::new();
     put(&home, FORMAT_1, 0o600);
-    fs::create_dir(copy_of(&home)).unwrap();
+    fs::create_dir(home.path("journal.db.presence.format-1.part")).unwrap();
     let log = keeps_the_file(&home).await;
     let copy = copy_of(&home).display().to_string();
     let warnings: Vec<_> = log.lines().filter(|line| line.contains("WARN")).collect();
@@ -885,6 +949,315 @@ async fn a_path_that_the_server_cannot_write() {
         matches!(warnings[..], [warning] if warning.contains(&copy)),
         "{log}"
     );
+}
+
+/// Forgets `desk` on `server`.
+async fn forget_desk(server: &Server) {
+    let request = proto::ForgetDevicesRequest {
+        names: vec!["desk".to_owned()],
+        ..Default::default()
+    };
+    let host = server.client(proto::DeviceServiceClient::new);
+    let answer = bounded("the forget", host.forget_devices(request)).await;
+    assert_eq!(answer.unwrap().into_owned().forgotten, ["desk"]);
+}
+
+/// The count of the records of `desk` in the presence file.
+const DESKS: &str = "SELECT count(*) FROM records WHERE key = 'desk'";
+
+/// Makes `path` a copy that the server cannot read.
+fn put_unreadable_copy(home: &Home, journal: &dyn Journal, path: &Path) {
+    put_older_copy(home, journal, path);
+    fs::set_permissions(path, fs::Permissions::from_mode(0o000)).unwrap();
+}
+
+/// A home whose presence file has the format 2 and the record of `desk`, with no copy.
+async fn home_with_desk() -> (Home, Arc<FileJournal>) {
+    let home = Home::new();
+    let journal = file_journal(&home, 20);
+    let server = home.start(journal.clone());
+    reported(&server, journal.as_ref(), &[("main", 10)]).await;
+    server.stop().await;
+    assert_eq!(stored(&home, DESKS), Some(1));
+    (home, journal)
+}
+
+/// Runs `put` on the home, and keeps its presence file.
+fn beside(home: &Home, put: impl FnOnce()) {
+    let kept = home.path("kept.db");
+    fs::rename(home.file(), &kept).unwrap();
+    put();
+    fs::rename(&kept, home.file()).unwrap();
+}
+
+#[tokio::test]
+async fn a_forget_deletes_the_copies() {
+    let (home, journal) = home_with_desk().await;
+    beside(&home, || {
+        for name in ["format-1", "format-1.2"] {
+            let path = home.path(&format!("journal.db.presence.{name}"));
+            put_format_1(&home, journal.as_ref(), &[]);
+            fs::rename(home.file(), path).unwrap();
+        }
+    });
+    home.write("journal.db.presence.format-1.part", "a part of a copy");
+    let server = home.start(journal);
+    forget_desk(&server).await;
+    server.stop().await;
+    assert_eq!(presence_names(&home), ["journal.db.presence"]);
+    assert_eq!(stored(&home, DESKS), Some(0));
+}
+
+/// A device with the name `laptop`.
+fn laptop() -> Device {
+    Device {
+        name: DeviceName::new("laptop").unwrap(),
+        key: PrivateKey::generate().unwrap().public().clone(),
+        scope: Scope::Play,
+        paired_ms: 1,
+    }
+}
+
+/// Revokes `laptop` on `server`.
+async fn revoke_laptop(server: &Server) {
+    let request = proto::RevokeDeviceRequest {
+        name: "laptop".to_owned(),
+        ..Default::default()
+    };
+    let host = server.client(proto::DeviceServiceClient::new);
+    bounded("the revoke", host.revoke_device(request))
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn a_revoke_deletes_the_copies() {
+    let home = Home::new();
+    let journal = file_journal(&home, 20);
+    let laptop = laptop();
+    let devices = DeviceFile::open_or_create(&home.devices()).unwrap();
+    devices.put(&laptop).unwrap();
+    let key = format!(
+        "UPDATE records SET key = '{}' WHERE kind = 'paired'",
+        laptop.key.hash()
+    );
+    put_format_1(&home, journal.as_ref(), &[&key]);
+    let server = home.start(journal);
+    assert!(server.state().await.record("laptop").is_some());
+    assert!(copy_of(&home).exists());
+    revoke_laptop(&server).await;
+    server.stop().await;
+    assert_eq!(presence_names(&home), ["journal.db.presence"]);
+}
+
+#[tokio::test]
+async fn a_revoke_that_fails_can_run_again() {
+    let (home, journal) = home_with_desk().await;
+    let devices = DeviceFile::open_or_create(&home.devices()).unwrap();
+    devices.put(&laptop()).unwrap();
+    beside(&home, || {
+        put_older_copy(&home, journal.as_ref(), &copy_of(&home));
+    });
+    let server = home.start(journal);
+    let file = rusqlite::Connection::open(home.devices()).unwrap();
+    file.execute_batch(
+        "CREATE TRIGGER no_removal BEFORE DELETE ON devices
+         BEGIN SELECT RAISE(ABORT, 'no removal'); END",
+    )
+    .unwrap();
+    let request = proto::RevokeDeviceRequest {
+        name: "laptop".to_owned(),
+        ..Default::default()
+    };
+    let host = server.client(proto::DeviceServiceClient::new);
+    let failed = bounded("the revoke", host.revoke_device(request)).await;
+    assert!(failed.is_err());
+    // The copy goes before the device, so no revoked device is in a copy.
+    assert!(!copy_of(&home).exists());
+    file.execute_batch("DROP TRIGGER no_removal").unwrap();
+    revoke_laptop(&server).await;
+    server.stop().await;
+}
+
+#[tokio::test]
+async fn a_start_that_removes_a_record_keeps_the_copies() {
+    let home = Home::new();
+    let journal = file_journal(&home, 20);
+    // The file has the record of a paired device, and no device file holds that device.
+    put_format_1(&home, journal.as_ref(), &[]);
+    let paired = "SELECT count(*) FROM records WHERE kind = 'paired'";
+    let server = home.start(journal);
+    server.stop().await;
+    assert_eq!(stored(&home, paired), Some(0));
+    let copy = rusqlite::Connection::open(copy_of(&home)).unwrap();
+    let held: i64 = copy
+        .query_row(paired, [], |row| row.get("count(*)"))
+        .unwrap();
+    assert_eq!(held, 1);
+}
+
+#[tokio::test]
+async fn a_revoke_with_no_record_deletes_the_copies() {
+    let (home, journal) = home_with_desk().await;
+    let devices = DeviceFile::open_or_create(&home.devices()).unwrap();
+    devices.put(&laptop()).unwrap();
+    beside(&home, || {
+        put_older_copy(&home, journal.as_ref(), &copy_of(&home));
+    });
+    let server = home.start(journal);
+    assert!(server.state().await.record("laptop").is_none());
+    revoke_laptop(&server).await;
+    server.stop().await;
+    assert_eq!(presence_names(&home), ["journal.db.presence"]);
+    assert_eq!(stored(&home, DESKS), Some(1));
+}
+
+#[tokio::test]
+async fn a_file_that_is_no_copy_stays() {
+    let (home, journal) = home_with_desk().await;
+    let other = home.path("journal.db.presence.format-1.old");
+    beside(&home, || put_older_copy(&home, journal.as_ref(), &other));
+    home.write("journal.db.presence.format-1", "a text");
+    fs::create_dir(home.path("journal.db.presence.format-1.2")).unwrap();
+    let before = presence_names(&home);
+    assert_eq!(before.len(), 4);
+    let server = home.start(journal);
+    forget_desk(&server).await;
+    server.stop().await;
+    assert_eq!(presence_names(&home), before);
+    assert_eq!(stored(&home, DESKS), Some(0));
+}
+
+#[tokio::test]
+async fn a_copy_that_the_server_cannot_delete() {
+    let log = Log::default();
+    let _guard = log.capture();
+    let (home, journal) = home_with_desk().await;
+    let copy = copy_of(&home);
+    beside(&home, || {
+        put_unreadable_copy(&home, journal.as_ref(), &copy);
+    });
+    let server = home.start(journal);
+    forget_desk(&server).await;
+    server.stop().await;
+    assert_eq!(stored(&home, DESKS), Some(0));
+    let (log, copy) = (log.text(), copy.display().to_string());
+    let warnings: Vec<_> = log.lines().filter(|line| line.contains("WARN")).collect();
+    assert!(
+        matches!(warnings[..], [warning] if warning.contains(&copy)),
+        "{log}"
+    );
+}
+
+#[tokio::test]
+async fn a_deletion_runs_again_after_a_new_report() {
+    let log = Log::default();
+    let _guard = log.capture();
+    let (home, journal) = home_with_desk().await;
+    let copy = copy_of(&home);
+    beside(&home, || {
+        put_unreadable_copy(&home, journal.as_ref(), &copy);
+    });
+    let server = home.start(journal.clone());
+    forget_desk(&server).await;
+    log.wait(COPY_STAYS).await;
+    assert!(copy.exists());
+    fs::set_permissions(&copy, fs::Permissions::from_mode(0o600)).unwrap();
+    reported(&server, journal.as_ref(), &[("main", 10)]).await;
+    server.stop().await;
+    assert_eq!(presence_names(&home), ["journal.db.presence"]);
+    assert_eq!(stored(&home, DESKS), Some(1));
+}
+
+/// A part of the warning about a copy that stays, and of the one about a write that failed.
+const COPY_STAYS: &str = "journal.db.presence.format-1:";
+const NO_WRITE: &str = "cannot keep the presence";
+
+/// Makes each write of a record into the presence file fail, or work again.
+fn fail_writes(home: &Home, fail: bool) {
+    let conn = rusqlite::Connection::open(home.file()).unwrap();
+    let change = if fail {
+        "CREATE TRIGGER no_write BEFORE INSERT ON records
+         BEGIN SELECT RAISE(ABORT, 'no write'); END"
+    } else {
+        "DROP TRIGGER no_write"
+    };
+    conn.execute_batch(change).unwrap();
+}
+
+#[tokio::test]
+async fn a_failed_write_after_a_copy_that_stays() {
+    let log = Log::default();
+    let _guard = log.capture();
+    let (home, journal) = home_with_desk().await;
+    beside(&home, || {
+        put_unreadable_copy(&home, journal.as_ref(), &copy_of(&home));
+    });
+    let server = home.start(journal.clone());
+    forget_desk(&server).await;
+    log.wait(COPY_STAYS).await;
+    fail_writes(&home, true);
+    reported(&server, journal.as_ref(), &[("main", 10)]).await;
+    server.stop().await;
+    assert_eq!(log.text().matches(NO_WRITE).count(), 1, "{}", log.text());
+}
+
+#[tokio::test]
+async fn a_copy_that_stays_after_a_failed_write() {
+    let log = Log::default();
+    let _guard = log.capture();
+    let (home, journal) = home_with_desk().await;
+    beside(&home, || {
+        put_unreadable_copy(&home, journal.as_ref(), &copy_of(&home));
+    });
+    let server = home.start(journal.clone());
+    fail_writes(&home, true);
+    reported(&server, journal.as_ref(), &[("main", 10)]).await;
+    log.wait(NO_WRITE).await;
+    fail_writes(&home, false);
+    forget_desk(&server).await;
+    server.stop().await;
+    assert_eq!(stored(&home, DESKS), Some(0));
+    assert_eq!(log.text().matches(COPY_STAYS).count(), 1, "{}", log.text());
+}
+
+#[tokio::test]
+async fn a_revoke_with_a_presence_file_that_the_server_cannot_use() {
+    let log = Log::default();
+    let _guard = log.capture();
+    let home = Home::new();
+    let journal = file_journal(&home, 20);
+    let devices = DeviceFile::open_or_create(&home.devices()).unwrap();
+    devices.put(&laptop()).unwrap();
+    put_older_copy(&home, journal.as_ref(), &copy_of(&home));
+    put(&home, b"not a database", 0o600);
+    let before = fs::read(copy_of(&home)).unwrap();
+    let server = home.start(journal);
+    revoke_laptop(&server).await;
+    server.stop().await;
+    assert_eq!(fs::read(copy_of(&home)).unwrap(), before);
+    let path = home.file().display().to_string();
+    let log = log.text();
+    let warnings = log
+        .lines()
+        .filter(|line| line.contains(&path) && line.contains("can still hold the device"))
+        .count();
+    assert_eq!(warnings, 1, "{log}");
+}
+
+#[tokio::test]
+async fn a_write_with_no_removed_record_keeps_the_copies() {
+    let home = Home::new();
+    let journal = file_journal(&home, 20);
+    put_format_1(&home, journal.as_ref(), &[]);
+    let server = home.start(journal.clone());
+    server.state().await;
+    let before = fs::read(copy_of(&home)).unwrap();
+    reported(&server, journal.as_ref(), &[("main", 15)]).await;
+    server.stop().await;
+    let query = "SELECT seq FROM positions WHERE kind = 'person' AND stream = 'main'";
+    assert_eq!(stored(&home, query), Some(15));
+    assert_eq!(fs::read(copy_of(&home)).unwrap(), before);
 }
 
 #[tokio::test]
@@ -899,12 +1272,7 @@ async fn a_file_of_the_current_format() {
     let server = home.start(journal);
     assert!(server.state().await.record("desk").is_some());
     server.stop().await;
-    let mut names: Vec<_> = fs::read_dir(home.0.path())
-        .unwrap()
-        .map(|entry| entry.unwrap().file_name().into_string().unwrap())
-        .collect();
-    names.retain(|name| name.contains(".presence"));
-    assert_eq!(names, ["journal.db.presence"]);
+    assert_eq!(presence_names(&home), ["journal.db.presence"]);
 }
 
 #[tokio::test]
@@ -1419,12 +1787,7 @@ async fn two_clients_of_a_device_after_a_restore() {
 async fn a_device_file_that_does_not_open_keeps_the_records() {
     const RECORDS: &str = "SELECT count(*) FROM records WHERE kind = 'paired'";
     let (home, journal) = (Home::new(), memory(0));
-    let laptop = Device {
-        name: DeviceName::new("laptop").unwrap(),
-        key: PrivateKey::generate().unwrap().public().clone(),
-        scope: Scope::Play,
-        paired_ms: 1,
-    };
+    let laptop = laptop();
     let devices = DeviceFile::open_or_create(&home.devices()).unwrap();
     devices.put(&laptop).unwrap();
     put(&home, FORMAT_1, 0o600);

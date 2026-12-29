@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use iroh::SecretKey;
 use mu_config::DeviceName;
 use mu_identity::key::{KeyHash, KeyKind, PrivateKey, PublicKey};
-use mu_identity::private_file::{self, Kind, PrivateFileError};
+use mu_identity::private_file::{self, CopiesStay, Kind, PrivateFileError};
 use rusqlite::{Connection, OptionalExtension as _, Row, params};
 use rusqlite_migration::M;
 
@@ -247,6 +247,15 @@ impl DeviceFile {
             .execute("DELETE FROM devices WHERE key_hash = ?1", [hash.as_bytes()])
             .map(drop)
             .map_err(at(&self.path))
+    }
+
+    /// Deletes each copy of the file that a move to a later format left.
+    ///
+    /// # Errors
+    ///
+    /// [`CopiesStay`] names each copy that stays.
+    pub fn delete_copies(&self) -> Result<(), CopiesStay> {
+        private_file::delete_copies(&self.path, KIND.application_id)
     }
 
     /// The device in `row`, or the error of a value that this build does not write.
