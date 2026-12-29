@@ -1,10 +1,10 @@
 ---
 verdict: changes-requested
 phase: implementation
-reviewed_at: 2026-12-29T21:30:44+00:00
-head: 96faae4c5af482127eb6a30ccc42e6a8fe36c61b
-round: 4
-next_id: 19
+reviewed_at: 2026-12-29T22:10:30+00:00
+head: ba547f4a06dd31d41693fece7cf733a0238ac517
+round: 5
+next_id: 20
 lenses:
   spec-lint: not-applicable
   plan-approach: not-applicable
@@ -15,13 +15,21 @@ lenses:
 ---
 # Review
 
+## Escalation
+
+Round 5 is retry 2 of 2, and these still fail:
+
+- R-16: the requirement 'The client works with no file of the drafts' is PARTIAL: The requirement says "After a write that works, a failed one SHALL give a warning again." Input with the wrong result: the save of a large draft in `notes` fails and warns, the save of `one` in `editor` works while the draft of `notes` fails again in the same step, and then the next save of `editor` fails. The client gives no second warning, because the step answers only with the failure and the write that worked clears no flag. All three scenarios and the other parts hold and have tests.
+- R-19: A step whose new write works and whose older failed write fails again answers only with the failure, so the write that worked does not clear the flag. Example on a nearly full disk: the save of a 900 KB draft in `notes` fails and warns. The save of `one` in `editor` then works, but the draft of `notes` fails again in the same step. When the disk is full and the next save of `editor` fails, no warning comes, although a write worked in between.
+
+For each one, decide whether the spec, the code or the test is wrong. Change the delta spec, which starts a new pass, or fix the code or the test and run a pass with --full --reason.
+
 ## Findings
 
 | id | lens | severity | scope | claim | evidence | action | mark | judge | consequence |
 |---|---|---|---|---|---|---|---|---|---|
-| R-16 | verify | blocker | in-change | the requirement 'The client works with no file of the drafts' is PARTIAL: The requirement says "SHALL show one warning that says that the drafts are not saved and why" and "After a write that works, a failed one SHALL give a warning again". Input with the wrong result: the disk is full, the save of `one` fails and warns, the person sends `one`, and the save of `two` fails. The client warns a second time, because the end of the draft `one`, which the file never held, removes no row, counts as a write that worked and clears the flag. Nothing reached the file in between. The take of R-14 no longer does this. Also, no test asserts that an editor keeps its text after a failed write, as the scenario A write that fails says. The other parts hold and have tests. | review > requirement — "The client works with no file of the drafts" | change the code or the test so that the requirement is met, or change the delta spec | regression |  | unmet-requirement |
-| R-17 | verify | blocker | in-change | The end of a draft that never reached the file clears the flag of a failed write, so on a full disk each sent text brings the warning again. The save of `one` fails and warns. Enter ends that draft: the thread drops the failed save and runs a DELETE that matches no row, which SQLite ends with success and no write. The core takes that as a write that worked, and the failed save of `two` warns a second time, although nothing reached the file. | crates/mu-model/src/state/drafts.rs:136 — "Ok(()) => self.drafts.failed = false," | Clear the flag only after a write that changed the file. For example, let `end` tell whether it removed a row, and let `DraftAnswer::Written` carry whether any write of the step changed the file, so an end of no row and an empty flush keep the flag. Add a test in crates/mu-model/tests/drafts.rs on a directory with the mode 0500: a failed save of `one`, an empty text with its id, and a failed save of `two` keep the id of the first alert. |  | severity? should-fix 0.64 | wrong-behaviour |
-| R-18 | verify | should-fix | in-change | covered row 'A file that is no file of the drafts' has no verification run | review > not-run — "A file that is no file of the drafts" | run the covering test and record it in verification-runs.txt |  |  | unmet-requirement |
+| R-16 | verify | blocker | in-change | the requirement 'The client works with no file of the drafts' is PARTIAL: The requirement says "After a write that works, a failed one SHALL give a warning again." Input with the wrong result: the save of a large draft in `notes` fails and warns, the save of `one` in `editor` works while the draft of `notes` fails again in the same step, and then the next save of `editor` fails. The client gives no second warning, because the step answers only with the failure and the write that worked clears no flag. All three scenarios and the other parts hold and have tests. | review > requirement — "The client works with no file of the drafts" | change the code or the test so that the requirement is met, or change the delta spec | regression |  | unmet-requirement |
+| R-19 | verify | blocker | in-change | A step whose new write works and whose older failed write fails again answers only with the failure, so the write that worked does not clear the flag. Example on a nearly full disk: the save of a 900 KB draft in `notes` fails and warns. The save of `one` in `editor` then works, but the draft of `notes` fails again in the same step. When the disk is full and the next save of `editor` fails, no warning comes, although a write worked in between. | crates/mu-model/src/drafts.rs:115 — "DraftAnswer::Written(reason.map_or(Ok(changed), Err))" | Let the answer of a step carry both facts, whether a write changed the file and the reason of a failure, and let the core clear the flag for the first one. Test a step with one write that fails again and one that works, then a failed write. If a warning at each such step is not wanted, state the wanted rule in the requirement and D5, or list the input in `## Not covered`. |  | severity? should-fix 0.75 | unmet-requirement |
 
 ## Repeats
 
@@ -39,6 +47,7 @@ None.
 | 2 | plan | check | 1b881ae8a82cab4061a39835f0ce7d60fabde9be | 26a8fcd7d3bf687dce8866985f25547e22d88fb16cca4e56fc73559fd47518c7 | f2f70b61adff | approve | 0 | 0 | 0 | 0 |  |
 | 3 | implementation | pass | 810b3b52a01e353d38cecb6cd2f59a03774326f3 | 72b646f3852da232fbcdd23dd3e792f04c86cbf46c69cbb60ee5e6d28109f274 | f2f70b61adff | changes-requested | 3 | 0 | 0 | 13 |  |
 | 4 | implementation | retry | 96faae4c5af482127eb6a30ccc42e6a8fe36c61b | 4fd439a6a3e7727143161819089820eb17a27d3810f9e46397ba0bbf41222e7e | f2f70b61adff | changes-requested | 2 | 0 | 1 | 2 |  |
+| 5 | implementation | retry | ba547f4a06dd31d41693fece7cf733a0238ac517 | 8b8d0c565613b11a08f864446af1490208d331cf3067b6c639514751cd61ada7 | f2f70b61adff | changes-requested | 1 | 0 | 1 | 2 | escalated: the operator picks spec, code or test |
 
 ## Judge
 
@@ -62,7 +71,7 @@ judge: 2 questions, 0.000 USD
 | A draft follows its editor | MET | crates/mu-tui/src/drafts.rs:79 — "Some(saved) => saved.text != text \|\| saved.key != *key,"; crates/mu-tui/src/model/editors.rs:155 — "state.draft.touch();"; crates/mu-tui/tests/drafts.rs:543 — "assert_eq!(rows.texts(), [(aria, "log", "old"), (aria, "log", "one")]);"; crates/mu-tui/tests/drafts.rs:571 — "assert_eq!(rows.texts(), [(id(ARIA), "log", "one")]);"; crates/mu-tui/tests/drafts.rs:584 — "assert_eq!(rows.texts(), [(other_id(ARIA), "editor", "one")]);" |  | 3 |
 | A draft with no editor stays | MET | crates/mu-drafts/src/lib.rs:242 — ""SELECT id, holder FROM drafts WHERE world_id = ?1 AND editor = ?2"; crates/mu-drafts/tests/store.rs:196 — "assert_eq!(take(&mut second, "notes").as_deref(), Some("two"));"; crates/mu-tui/tests/drafts.rs:277 — "assert!(rows.all[0].is_free);" |  | 3 |
 | A draft has at most 1 MiB | MET | crates/mu-model/src/state/drafts.rs:93 — "if text.len() > DRAFT_MAX {"; crates/mu-model/tests/drafts.rs:276 — "assert_eq!(rows(dir.path()), [row(draft, &largest)]);"; crates/mu-model/tests/drafts.rs:284 — "assert_eq!(rows(dir.path()), [row(draft, "one")]);"; crates/mu-model/tests/drafts.rs:305 — "assert_eq!(alert(), first);"; crates/mu-model/tests/drafts.rs:318 — "assert_eq!(rows(dir.path()), []);" |  | 3 |
-| The client works with no file of the drafts | PARTIAL | crates/mu-model/src/state/drafts.rs:145 — "if !std::mem::replace(&mut self.drafts.failed, true) {"; crates/mu-model/src/state/drafts.rs:136 — "Ok(()) => self.drafts.failed = false,"; crates/mu-model/tests/drafts.rs:274 — "assert_eq!(alert().map(\|alert\| alert.id), Some(first.id));"; crates/mu-model/tests/drafts.rs:384 — "assert_eq!(again.id, warning.id);"; crates/mu-cli/tests/drafts.rs:222 — "assert_eq!(fs::read_to_string(data.file()).unwrap(), "not a database");" | The requirement says "SHALL show one warning that says that the drafts are not saved and why" and "After a write that works, a failed one SHALL give a warning again". Input with the wrong result: the disk is full, the save of `one` fails and warns, the person sends `one`, and the save of `two` fails. The client warns a second time, because the end of the draft `one`, which the file never held, removes no row, counts as a write that worked and clears the flag. Nothing reached the file in between. The take of R-14 no longer does this. Also, no test asserts that an editor keeps its text after a failed write, as the scenario A write that fails says. The other parts hold and have tests. | 4 |
+| The client works with no file of the drafts | PARTIAL | crates/mu-model/src/state/drafts.rs:136 — "Ok(true) => self.drafts.failed = false,"; crates/mu-model/src/drafts.rs:115 — "DraftAnswer::Written(reason.map_or(Ok(changed), Err))"; crates/mu-model/tests/drafts.rs:374 — "assert_eq!(fs::read_to_string(&path).unwrap(), "not a database");"; crates/mu-model/tests/drafts.rs:389 — "assert_eq!(again.id, warning.id);"; crates/mu-cli/tests/drafts.rs:220 — "editor_shows(&client, &["one"]).await;"; crates/mu-drafts/tests/store.rs:149 — "DraftsError::File(PrivateFileError::Later { found: 1000, .. })" | The requirement says "After a write that works, a failed one SHALL give a warning again." Input with the wrong result: the save of a large draft in `notes` fails and warns, the save of `one` in `editor` works while the draft of `notes` fails again in the same step, and then the next save of `editor` fails. The client gives no second warning, because the step answers only with the failure and the write that worked clears no flag. All three scenarios and the other parts hold and have tests. | 5 |
 | The file of the drafts is private | MET | crates/mu-drafts/src/lib.rs:126 — "let mut conn = private_file::open_or_create(&path, &KIND)?;"; crates/mu-identity/src/private_file.rs:264 — "only_for(path, &metadata, current_uid())?;"; crates/mu-drafts/tests/store.rs:70 — "assert_eq!(mode & 0o777, 0o600);"; crates/mu-drafts/tests/store.rs:122 — "refused(dir.path());" |  | 3 |
 
 ## Coverage matrix
@@ -122,74 +131,77 @@ judge: 2 questions, 0.000 USD
 | A clear after a text that is too large | crates/mu-model/tests/drafts.rs: a_clear_after_a_text_over_the_limit | covered | pass | 3 |
 | A new file | crates/mu-drafts/tests/store.rs: a_new_file_is_private_and_names_a_world_by_its_id | covered | pass | 3 |
 | A file that others can read | crates/mu-drafts/tests/store.rs: a_file_that_others_can_read | covered | pass | 3 |
-| A file that is no file of the drafts | crates/mu-cli/tests/drafts.rs: a_file_that_is_no_database | covered | not-run | 4 |
-| A file of a later format | crates/mu-drafts/tests/store.rs: a_file_of_a_later_format | covered | pass | 4 |
-| A write that fails | crates/mu-model/tests/drafts.rs: a_failed_save_and_a_failed_end_run_again | partial | pass | 4 |
+| A file that is no file of the drafts | crates/mu-model/tests/drafts.rs: a_file_that_does_not_open | covered | pass | 5 |
+| A file of a later format | crates/mu-drafts/tests/store.rs: a_file_of_a_later_format | covered | pass | 5 |
+| A write that fails | crates/mu-model/tests/drafts.rs: a_failed_save_and_a_failed_end_run_again | covered | pass | 5 |
 
 ### Not run
 
-- A file that is no file of the drafts: The built binary shows the warning and the editor text, and the bytes stay. a_file_that_does_not_open in crates/mu-model/tests/drafts.rs asserts that the warning names the file.
+None.
 
 ## Verification runs
 
-- exit 0: `cargo nextest run -p mu-cli --test drafts --locked` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test source_rules --locked -E 'test(=the_interface_of_mu_model_holds_owned_values)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test workspace_boundary --locked -E 'test(=real_workspace_has_no_violation)'` (round 4)
-- exit 0: `cargo nextest run -p mu-config --lib --locked -E 'test(lock)'` (round 4)
-- exit 0: `cargo nextest run -p mu-drafts --test store --locked` (round 4)
-- exit 0: `cargo nextest run -p mu-model --test drafts --locked` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test drafts --locked` (round 4)
-- exit 0: `mise run check` (round 4)
-- exit 0: `mise run docs:check` (round 4)
-- exit 0: `mise run lint:changes` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test drafts --locked -E 'test(=a_draft_follows_a_renamed_world)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test drafts --locked -E 'test(=a_draft_of_two_lines_survives_a_quit)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test drafts --locked -E 'test(=a_draft_survives_a_kill)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test drafts --locked -E 'test(=a_quit_at_once_after_a_key)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test drafts --locked -E 'test(=a_second_client_has_its_own_drafts)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test drafts --locked -E 'test(=a_sent_draft_does_not_come_back)'` (round 4)
-- exit 0: `cargo nextest run -p mu-drafts --test store --locked -E 'test(=a_draft_of_another_editor_stays_free)'` (round 4)
-- exit 0: `cargo nextest run -p mu-drafts --test store --locked -E 'test(=a_file_of_a_later_format)'` (round 4)
-- exit 0: `cargo nextest run -p mu-drafts --test store --locked -E 'test(=a_file_that_others_can_read)'` (round 4)
-- exit 0: `cargo nextest run -p mu-drafts --test store --locked -E 'test(=a_new_file_is_private_and_names_a_world_by_its_id)'` (round 4)
-- exit 0: `cargo nextest run -p mu-drafts --test store --locked -E 'test(=the_newest_free_draft_comes_first_and_the_older_one_waits)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --test changes --locked -E 'test(=a_move_of_the_focus_names_its_parts)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --test changes --locked -E 'test(=a_prompt_names_its_pane)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --test changes --locked -E 'test(=a_theme_names_the_configuration)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --test changes --locked -E 'test(=an_expired_notice_names_the_notices)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --test changes --locked -E 'test(=the_lines_of_a_search_come)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --test drafts --locked -E 'test(=a_clear_after_a_text_over_the_limit)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --test drafts --locked -E 'test(=a_core_with_no_file)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --test drafts --locked -E 'test(=a_failed_save_and_a_failed_end_run_again)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --test drafts --locked -E 'test(=a_file_that_does_not_open)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --test drafts --locked -E 'test(=a_free_draft_comes_one_time)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --test drafts --locked -E 'test(=an_answer_names_only_the_drafts)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --test drafts --locked -E 'test(=an_editor_with_no_draft)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --test drafts --locked -E 'test(=an_empty_text_ends_the_draft)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --test drafts --locked -E 'test(=the_largest_text_and_one_byte_more)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --test drafts --locked -E 'test(=the_last_text_wins)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --test drafts --locked -E 'test(=the_snapshot_counts_the_saves_until_they_end)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --test fill --locked -E 'test(=a_reset_empties_a_history)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --test fill --locked -E 'test(=a_typed_text_of_another_client_comes)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --test fill --locked -E 'test(=the_fill_of_a_history_ends)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --test pictures --locked -E 'test(=a_picture_names_its_part)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test drafts --locked -E 'test(=a_change_is_saved_after_one_second)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test drafts --locked -E 'test(=a_clear_ends_the_draft_at_once)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test drafts --locked -E 'test(=a_draft_follows_its_world_to_another_id)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test drafts --locked -E 'test(=a_layout_that_brings_an_editor)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test drafts --locked -E 'test(=a_quit_before_the_draft_comes)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test drafts --locked -E 'test(=a_quit_during_a_walk)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test drafts --locked -E 'test(=a_quit_with_a_save_that_never_ends)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test drafts --locked -E 'test(=a_rename_just_before_a_quit)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test drafts --locked -E 'test(=a_rename_saves_the_draft_with_the_new_name)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test drafts --locked -E 'test(=a_second_walk_keeps_its_own_text)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test drafts --locked -E 'test(=a_send_ends_the_draft_at_once)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test drafts --locked -E 'test(=a_send_of_an_entry_ends_the_draft)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test drafts --locked -E 'test(=an_edited_entry_is_the_draft)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test drafts --locked -E 'test(=each_editor_gets_its_draft_one_time)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test drafts --locked -E 'test(=each_world_has_its_draft)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test drafts --locked -E 'test(=three_seconds_of_typing_make_three_saves)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test drafts --locked -E 'test(=typed_text_goes_below_the_draft)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test drafts --locked` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test source_rules --locked -E 'test(=the_interface_of_mu_model_holds_owned_values)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test workspace_boundary --locked -E 'test(=real_workspace_has_no_violation)'` (round 5)
+- exit 0: `cargo nextest run -p mu-config --lib --locked -E 'test(lock)'` (round 5)
+- exit 0: `cargo nextest run -p mu-drafts --test store --locked` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test drafts --locked` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test drafts --locked` (round 5)
+- exit 0: `mise run check` (round 5)
+- exit 0: `mise run docs:check` (round 5)
+- exit 0: `mise run lint:changes` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test drafts --locked -E 'test(=a_draft_follows_a_renamed_world)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test drafts --locked -E 'test(=a_draft_of_two_lines_survives_a_quit)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test drafts --locked -E 'test(=a_draft_survives_a_kill)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test drafts --locked -E 'test(=a_quit_at_once_after_a_key)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test drafts --locked -E 'test(=a_second_client_has_its_own_drafts)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test drafts --locked -E 'test(=a_sent_draft_does_not_come_back)'` (round 5)
+- exit 0: `cargo nextest run -p mu-drafts --test store --locked -E 'test(=a_draft_of_another_editor_stays_free)'` (round 5)
+- exit 0: `cargo nextest run -p mu-drafts --test store --locked -E 'test(=a_file_of_a_later_format)'` (round 5)
+- exit 0: `cargo nextest run -p mu-drafts --test store --locked -E 'test(=a_file_that_others_can_read)'` (round 5)
+- exit 0: `cargo nextest run -p mu-drafts --test store --locked -E 'test(=a_new_file_is_private_and_names_a_world_by_its_id)'` (round 5)
+- exit 0: `cargo nextest run -p mu-drafts --test store --locked -E 'test(=the_newest_free_draft_comes_first_and_the_older_one_waits)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test changes --locked -E 'test(=a_move_of_the_focus_names_its_parts)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test changes --locked -E 'test(=a_prompt_names_its_pane)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test changes --locked -E 'test(=a_theme_names_the_configuration)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test changes --locked -E 'test(=an_expired_notice_names_the_notices)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test changes --locked -E 'test(=the_lines_of_a_search_come)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test drafts --locked -E 'test(=a_clear_after_a_text_over_the_limit)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test drafts --locked -E 'test(=a_core_with_no_file)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test drafts --locked -E 'test(=a_failed_save_and_a_failed_end_run_again)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test drafts --locked -E 'test(=a_file_that_does_not_open)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test drafts --locked -E 'test(=a_free_draft_comes_one_time)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test drafts --locked -E 'test(=an_answer_names_only_the_drafts)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test drafts --locked -E 'test(=an_editor_with_no_draft)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test drafts --locked -E 'test(=an_empty_text_ends_the_draft)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test drafts --locked -E 'test(=the_largest_text_and_one_byte_more)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test drafts --locked -E 'test(=the_last_text_wins)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test drafts --locked -E 'test(=the_snapshot_counts_the_saves_until_they_end)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test fill --locked -E 'test(=a_reset_empties_a_history)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test fill --locked -E 'test(=a_typed_text_of_another_client_comes)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test fill --locked -E 'test(=the_fill_of_a_history_ends)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test pictures --locked -E 'test(=a_picture_names_its_part)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test drafts --locked -E 'test(=a_change_is_saved_after_one_second)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test drafts --locked -E 'test(=a_clear_ends_the_draft_at_once)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test drafts --locked -E 'test(=a_draft_follows_its_world_to_another_id)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test drafts --locked -E 'test(=a_layout_that_brings_an_editor)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test drafts --locked -E 'test(=a_quit_before_the_draft_comes)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test drafts --locked -E 'test(=a_quit_during_a_walk)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test drafts --locked -E 'test(=a_quit_with_a_save_that_never_ends)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test drafts --locked -E 'test(=a_rename_just_before_a_quit)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test drafts --locked -E 'test(=a_rename_saves_the_draft_with_the_new_name)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test drafts --locked -E 'test(=a_second_walk_keeps_its_own_text)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test drafts --locked -E 'test(=a_send_ends_the_draft_at_once)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test drafts --locked -E 'test(=a_send_of_an_entry_ends_the_draft)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test drafts --locked -E 'test(=an_edited_entry_is_the_draft)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test drafts --locked -E 'test(=each_editor_gets_its_draft_one_time)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test drafts --locked -E 'test(=each_world_has_its_draft)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test drafts --locked -E 'test(=three_seconds_of_typing_make_three_saves)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test drafts --locked -E 'test(=typed_text_goes_below_the_draft)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test drafts --locked -E 'test(=the_end_of_a_draft_that_the_file_never_held)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test drafts --locked -E 'test(=only_a_write_that_works_lets_a_failed_one_warn_again)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test drafts --locked -E 'test(=a_quit_runs_a_failed_save_again)'` (round 5)
 
 ## Dropped
 
@@ -197,11 +209,10 @@ None.
 
 ## Lens notes
 
-- verify: R-14 is gone: a take that finds no draft no longer clears the flag, and only_a_write_that_works_lets_a_failed_one_warn_again fails if it does. ver-1 is another way to the same second warning.
-- verify: R-15 is gone: the_snapshot_counts_the_saves_until_they_end reads the change after each end and asserts that it names only the drafts.
-- verify: ver-1 rests on a read of the code and on the behavior of SQLite for a DELETE of no row in the rollback journal mode. No run was made. If the owner reads the end of a draft that is not in the file as a write that works, the spec should say so, because the walkthrough of explore.md shows the warning one time on a full disk.
-- verify: The missing assertion of the scenario A write that fails is small: a_quit_runs_a_failed_save_again in crates/mu-tui/tests/drafts.rs can assert that the editor still holds `one` after the pause with the failed save.
-- verify: This retry read only the named requirement, its rows and the lines of the fixes. It did not repeat the read checks of tasks.md.
+- verify: R-16 is gone: the answer to a take no longer clears the flag, and only_a_write_that_works_lets_a_failed_one_warn_again asserts it.
+- verify: R-17 is gone: the end of a draft that the file never held answers Ok(false), which clears no flag, and the_end_of_a_draft_that_the_file_never_held asserts it on a real file.
+- verify: R-18 is gone: verification-runs.txt holds a run with the exit code 0 for each test that the row of that scenario names.
+- verify: ver-1 was found by a read of the code. No run reproduces it.
 
 ## Ledger
 
@@ -222,9 +233,10 @@ None.
 | R-13 | 1 | 3 | suggestion | in-change |  | ["artifact",["design.md","D2: The format 1"],"text TEXT NOT NULL"] | resolved | resolved in round 3 from fixed 1b881ae8a82cab4061a39835f0ce7d60fabde9be | 1 |  |  | The text of a draft has an unbounded domain, and each planned test uses short words. A put and a take must give the same bytes for each text, also with a NUL, a CR, a line break at the end and signs outside ASCII. |
 | R-14 | 3 | 4 | blocker | in-change | unmet-requirement | ["path","crates/mu-model/src/state/drafts.rs",131] | resolved | resolved in round 4 from fixed 1ff8b7a59b9f97f40fcc4fb96842258aacb90c9c | 3 |  | severity? should-fix 0.79 | A take that finds no draft clears the flag of a failed write, so the next failed write warns again with no write that worked. With a full disk, a failed save, a first change to another world and one more failed save give two warnings. The requirement asks for one until a write works, and D5 lets only a save that works clear the flag. |
 | R-15 | 3 | 4 | should-fix | in-change | false-test | ["path","crates/mu-model/tests/drafts.rs",249] | resolved | resolved in round 4 from fixed 1ff8b7a59b9f97f40fcc4fb96842258aacb90c9c | 3 |  |  | The test of the scenario The last save ends checks only the count. It never reads the change that comes when the saves end, so no test asserts that this change names the drafts. Only the change of a found draft has that assertion. |
-| R-16 | 3 | 4 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"The client works with no file of the drafts"] | fixed | 2256252698c52b74e43b69adc285d0d7cf1e3582 | 4 |  |  | the requirement 'The client works with no file of the drafts' is PARTIAL: The requirement says "SHALL show one warning that says that the drafts are not saved and why" and "After a write that works, a failed one SHALL give a warning again". Input with the wrong result: on a full disk, a save of alpha/aria fails, the person goes to beta/bryn for the first time and its take finds no draft, and the next save fails. No write worked, but the client warns a second time, because the take cleared the flag. All other parts hold and have tests. |
-| R-17 | 4 | 4 | blocker | in-change | wrong-behaviour | ["path","crates/mu-model/src/state/drafts.rs",136] | fixed | 2256252698c52b74e43b69adc285d0d7cf1e3582 | 4 |  | severity? should-fix 0.64 | The end of a draft that never reached the file clears the flag of a failed write, so on a full disk each sent text brings the warning again. The save of `one` fails and warns. Enter ends that draft: the thread drops the failed save and runs a DELETE that matches no row, which SQLite ends with success and no write. The core takes that as a write that worked, and the failed save of `two` warns a second time, although nothing reached the file. |
-| R-18 | 4 | 4 | should-fix | in-change | unmet-requirement | ["artifact",["review","not-run"],"A file that is no file of the drafts"] | fixed | 2256252698c52b74e43b69adc285d0d7cf1e3582 | 4 |  |  | covered row 'A file that is no file of the drafts' has no verification run |
+| R-16 | 3 | 5 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"The client works with no file of the drafts"] |  | regressed from fixed 2256252698c52b74e43b69adc285d0d7cf1e3582 | 4 |  |  | the requirement 'The client works with no file of the drafts' is PARTIAL: The requirement says "SHALL show one warning that says that the drafts are not saved and why" and "After a write that works, a failed one SHALL give a warning again". Input with the wrong result: on a full disk, a save of alpha/aria fails, the person goes to beta/bryn for the first time and its take finds no draft, and the next save fails. No write worked, but the client warns a second time, because the take cleared the flag. All other parts hold and have tests. |
+| R-17 | 4 | 5 | blocker | in-change | wrong-behaviour | ["path","crates/mu-model/src/state/drafts.rs",136] | resolved | resolved in round 5 from fixed 2256252698c52b74e43b69adc285d0d7cf1e3582 | 4 |  | severity? should-fix 0.64 | The end of a draft that never reached the file clears the flag of a failed write, so on a full disk each sent text brings the warning again. The save of `one` fails and warns. Enter ends that draft: the thread drops the failed save and runs a DELETE that matches no row, which SQLite ends with success and no write. The core takes that as a write that worked, and the failed save of `two` warns a second time, although nothing reached the file. |
+| R-18 | 4 | 5 | should-fix | in-change | unmet-requirement | ["artifact",["review","not-run"],"A file that is no file of the drafts"] | resolved | resolved in round 5 from fixed 2256252698c52b74e43b69adc285d0d7cf1e3582 | 4 |  |  | covered row 'A file that is no file of the drafts' has no verification run |
+| R-19 | 5 | 5 | blocker | in-change | unmet-requirement | ["path","crates/mu-model/src/drafts.rs",115] |  |  |  |  | severity? should-fix 0.75 | A step whose new write works and whose older failed write fails again answers only with the failure, so the write that worked does not clear the flag. Example on a nearly full disk: the save of a 900 KB draft in `notes` fails and warns. The save of `one` in `editor` then works, but the draft of `notes` fails again in the same step. When the disk is full and the next save of `editor` fails, no warning comes, although a write worked in between. |
 
 ## Reviewed files
 
@@ -248,23 +260,23 @@ None.
 | crates/mu-core/src/lib.rs | 98d1af695fc22e897201f1ae32985cece461c0b6 | sha256:c590b996f79d2c570c721e1fb48b25dc7310248db81a05bbe5819b4bbe415914 |
 | crates/mu-core/src/lock.rs | absent | sha256:ef502bd50d31ab1132a1f7f7baf9514c5f291b718da697e0e2c508853822ffc5 |
 | crates/mu-drafts/Cargo.toml | f17e5236e2020d5f5bc1f56a8e181515d5798c61 | sha256:32cae09ac71175b1f07f0904b53be16c96d32ed7b2b1fc602a48479a77b99ed4 |
-| crates/mu-drafts/src/lib.rs | db5e14781724dc9d57aaab2de99891cc676cae21 | sha256:9274da258f21aefbcfd61ddda9c02955aee5e96b1921913377b02b1ec4a2db0d |
+| crates/mu-drafts/src/lib.rs | 6a3e9ea94b941f3b646c9bf87fc2b03ad1ccbbb4 | sha256:4845d284144598d3695a40483eef40d37a5eb641a9f0dd76b855f4435d53c42c |
 | crates/mu-drafts/tests/data/drafts-format-1.db | 739985c4d74bd197945dec6b635cea67eee03066 |  |
-| crates/mu-drafts/tests/store.rs | 04fee367e97f917b20223873d35110cb7c5b11aa | sha256:1fb9459c326635509a275a9f56c983607b019a974a7cf36dcc7560e8742881bc |
+| crates/mu-drafts/tests/store.rs | 54b6aca8241c5b13a784efb8d72d14ae282be5fa | sha256:9cb8a5cc6281cb3765ea2b524679c3ad7dd12e13fdc53a6905bb434042c31e06 |
 | crates/mu-model/Cargo.toml | 5b72bb214d1a61223b8dd1c020650142b2a2419e | sha256:c74fc9ead3c64abe83b02abe76deedecccf8006c3794e5d2cf648b065552b900 |
 | crates/mu-model/src/calls.rs | 9768665f4f1b5a3afded03ebe0635ebe0f20e67f | sha256:262e952e1f66695ee387cfc993e83801f050a706cb43b3f208a57aa768cfd52f |
 | crates/mu-model/src/core.rs | 49f192ace1c4ffade5780a1dbfa133fb7351e2cb | sha256:34c35a50c4ee083ef22f831b040c70a21fde0a81faa8fd686f1811af2963f299 |
-| crates/mu-model/src/drafts.rs | 8bfbc635518d578d8d136cfa91279a7443887767 | sha256:2c76ba897fc2ba501d034b938acfaa77584372742fc591ef57438d86963e6ff4 |
+| crates/mu-model/src/drafts.rs | 63cdb33585b910635c36f16b0ddca71e31988e27 | sha256:80bb85fd8a9487343fe7004720ff28d1f03d3e11b295c93e506f4a0de780a5d3 |
 | crates/mu-model/src/drive.rs | d6c0dd6555aaa0a034c06fb62becd37526cae5e0 | sha256:77d5d86f2c91b828f04875a7e0cd0a6e8f07a605c8d27a86911cb888a36ef8f5 |
 | crates/mu-model/src/edge.rs | 5fc5b4e74d1a06f5073264c677c12655ea43d0b3 | sha256:1ec14f9dacb6380b7184b3843c04a323e8dfffd85c063416ac0c46c43358ff39 |
-| crates/mu-model/src/input.rs | e004a98f83280f9966a3bd470725bdcb7bf460eb | sha256:12683d24b75820e7dace405196dc1e62f86610cd6d77755f6b0f96e0410129ea |
+| crates/mu-model/src/input.rs | 7518dc9f3c315f5d73aa5bf27b232e6128fe2d20 | sha256:4056d021b4211ef622a47c662566da382d41cad5b888762ed09d095471101340 |
 | crates/mu-model/src/lib.rs | 861a94ddf41e067051ea8342994e7953d59523b6 | sha256:5f52f072e8d8c11e767af2267f2fb268c01523deaa92302b41e395ff11e6dce4 |
 | crates/mu-model/src/server.rs | e108ab8e1ee05c4134fcae1ad47883931c02076f | sha256:f47c0ba47a9174861c531ac8d7beef359814ac6e942555fcb1934304200aaa99 |
 | crates/mu-model/src/state.rs | 20d89c992ecf21a2221083dfe5f90bd731557d09 | sha256:62e8fc33f2c33aee10bf88feaa905665e36b2d6ff898816c5976bbcc2f7c3fce |
-| crates/mu-model/src/state/drafts.rs | 9d97e02de4046fc357ec1a4073d1036b6b8c7219 | sha256:7b80e347a8302dc1837a2795e18c4010b870230c5055f0b2f92488cc6abd1cbd |
+| crates/mu-model/src/state/drafts.rs | 7a612115e438fbd341dee25e8e2fdbd1b8ab9e24 | sha256:8df97c126362cb519208c115905f5d5d728d4cab8138e45616c76c37fb3d353e |
 | crates/mu-model/src/telemetry.rs | 42a693d503897dac74459799b7188d4060ae1112 | sha256:423900759064b0e5739642a34fc56562ea1474f5f877e22cc8f109e9c1c65a75 |
 | crates/mu-model/tests/changes.rs | 79ab3426d781b392c60475975ad09f5d47a7bbc7 | sha256:d843b5ccb1f617d592b4b7d76ac6b24b66066df6b95d3b9280c8263d19a4d94b |
-| crates/mu-model/tests/drafts.rs | 525f8a905143a5a9ecfa0f4e766de874cf081512 | sha256:87329fcf6b08ecc024566bef7db7d1b3c5feed0fc7c7a216d8109e0ec0a87850 |
+| crates/mu-model/tests/drafts.rs | 0edc70998fd071e928f93cf7a3438249d93b651a | sha256:b5ad3b48dee280448ec93ea5ae2dd01d85f1c24dccb3339aca941f71912a1f22 |
 | crates/mu-server/src/listener.rs | 890add3aa00897132f9010ddd13677945712bade | sha256:26dba1be70b2c90521caf0b8e33474dbe47a2a5a7dfe1f0238bd3e717b970d17 |
 | crates/mu-tui/src/drafts.rs | 7265655125e71304751b82e3dd6ae3c2606814ee | sha256:54583731d64ac0956db641ca389a0bdafe7349dd4df4518068aad18ef5cffda2 |
 | crates/mu-tui/src/editor.rs | d18f8910edc8713b74e1407092021b21b332efbe | sha256:df7fa0ec101073af57b84ba024baf5f70a7806a0589c9d53f4b4c91df32da817 |
@@ -273,7 +285,7 @@ None.
 | crates/mu-tui/src/model/editors.rs | a29838d64e073f260a357d45e21975a2b28e7bf0 | sha256:01a9020aa5eecff584f0cb45dc3aeaac8b4381df988a2adabd3c29886478cfc9 |
 | crates/mu-tui/src/run.rs | 22fcf997179d3afa8f24a5aec20c6477c2c8480c | sha256:6afbffb1cbe594656c1707e93eecb2ed929db696999f44b70d04fc9b763985ab |
 | crates/mu-tui/src/update.rs | 62e18bcbeecc4ecd855e001e84cbd70294b0d7d7 | sha256:f74bb427d17db29086dae946ffcf4101450b8920f2140a269be12e562be221df |
-| crates/mu-tui/tests/drafts.rs | c5bfedc28f00afbb9fd539a73b53be23631ba298 | sha256:1396b1a8c589d03bc6cb4cc6a2edb8cce368bb66dce640c194c7c3e7b1d19957 |
+| crates/mu-tui/tests/drafts.rs | c9a0066aba4cb5379ece07a4627df7784f59f19c | sha256:7d52efc54a1d17c973aacfb9f373be71c37d3092b8c02fd6246ff3b5e328712e |
 | crates/mu-tui/tests/support/client.rs | 87c7e44ee3e74af947d570d9fd73920868f03e40 | sha256:a6e47d85373b4d615bcb423d9c9c5c8675fcf155644f35bafdd3d4f06779c78c |
 | docs/src/content/docs/architecture/crate-layout.mdx | 6a2d85f431e5c056f78b2808925aca23844ded8c | sha256:a2576c9197f82b8262f84cda5f93e62215d4d56b4b8b0c2c4c80917077607844 |
 | docs/src/content/docs/architecture/target.mdx | c90a1f014ece79397fb723ecbf825a2512f33b2f | sha256:cfe6b8b42d28d7b1e84efce538c64833a290cc2a71d63a0e6ad240abc0bc8de9 |
@@ -285,7 +297,7 @@ None.
 | docs/src/content/docs/guides/client.md | c4e2ef847473b64755ff63bcd197d14e2c2d2457 | sha256:09e0d21c5c9cd54dbce077b590e2ac83e098aa0037b597bc3b6469299e53d5c7 |
 | openspec/changes/editor-drafts/.openspec.yaml | b2c211cbaf187a8fa9d46364b2df0c98c641a935 |  |
 | openspec/changes/editor-drafts/clarify.md | 60c2f49cc5744c7544db26fa59f25c907f0921c6 |  |
-| openspec/changes/editor-drafts/design.md | a4b4e18a26bedf316693ad26283ebaf2112e049f |  |
+| openspec/changes/editor-drafts/design.md | 24a51b062cb86953e8810903ed6c89cffc8fd738 |  |
 | openspec/changes/editor-drafts/explore.md | 585dac73474b9e13b045d728f9d6568be8850550 |  |
 | openspec/changes/editor-drafts/proposal.md | e319ccb9f035223b666491b33ccc5f4035a7da9c |  |
 | openspec/changes/editor-drafts/specs/client-model/spec.md | 78c78e00b376862c0ff98d10c1c12c7d71562d7e |  |
