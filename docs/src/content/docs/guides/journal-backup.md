@@ -113,7 +113,7 @@ A server that does not wait refuses the restore, also if its journal is empty. N
 | Error | Cause | What to do |
 |---|---|---|
 | `the server does not wait for a restore: start it with mu server --wait-for-restore` | The server started without the flag, or it already took a restore | Stop the server, and start it with the flag |
-| `the journal holds events` | The journal of the server is in use | If you want the backup in its place, move the journal file away, and start the server with the flag |
+| `the journal holds events` | The journal of the server is in use | If you want the backup in its place, stop the server with `mu server stop`. Then move the journal file away, together with its `-wal` file if there is one, and start the server with the flag |
 | `another restore of the journal runs` | Another command restores a backup into this server now | Wait for the other command. If it fails, send your backup again |
 
 The server checks each line before it changes the journal. If a line is bad, the server keeps its empty journal and still waits. The error names the number of the first bad line. These lines are bad:
@@ -135,6 +135,8 @@ the restored journal is in place, but it cannot store the id of beta/bryn: datab
 ```
 
 Your events are safe in the restored journal, but the server connects no world. Remove the cause, and then run `mu server restart`. Do not move the journal file away, and do not send the backup again.
+
+If the backup held no event, the journal is still empty, and the new server waits again. Then restore the backup again, or stop the server and start it without the flag.
 
 ## Restore an encrypted backup
 
