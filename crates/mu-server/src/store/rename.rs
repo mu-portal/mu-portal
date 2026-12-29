@@ -11,7 +11,9 @@ use std::sync::{Arc, PoisonError};
 use mu_core::secret::SecretRef;
 use mu_core::tls::Fingerprint;
 use mu_core::world::{DirSnapshot, SCRIPTS_DIR, character_path, character_scripts_path, game_path};
-use mu_core::{Portal, ResolvedWorld, Secret, Seq, Ulid, WorldName, WorldState, load_password};
+use mu_core::{
+    Portal, PortalError, ResolvedWorld, Secret, Seq, Ulid, WorldName, WorldState, load_password,
+};
 
 use super::worlds::{blocking, only_character, resolved, still_named, task_failed};
 use super::{Notice, Served, Store, WorldChange, WorldEdit, WorldNotices, WriteError, layer_rule};
@@ -163,7 +165,8 @@ impl Store {
     /// [`WriteError::OnlyOnHost`] for one from a device that only the host can make. Then nothing
     /// is written.
     /// A [`WriteError::Failed`] for a step that failed. The rename then undoes each step
-    /// before it, and the error names the step and each path or reference that the undo left.
+    /// before it, and the error names the step and each path or reference that the undo left. It
+    /// also says if the undo could not add the world again. The next reload then adds it.
     /// A step that fails after the journal took the new name is a notice in
     /// [`WorldRenamed::failures`], and the rename stays.
     pub async fn rename_world(
@@ -199,6 +202,10 @@ impl Store {
                 Ok(old_item) => old_item,
                 Err((step, reason)) => {
                     let left = rename.undo(&root, undo).await;
+                    if portal.state(&old).is_err() {
+                        // The next reload finds the world as new, and adds it again.
+                        applied.remove(&old);
+                    }
                     return Err(stopped(&old, step, &reason, &left));
                 }
             };
@@ -498,15 +505,17 @@ impl Rename<'_> {
     }
 
     /// Runs `undo` in the reverse order. It gives the reason of each undo that failed, which
-    /// names the path or the reference that the rename left.
+    /// names the path, the reference or the world that the rename left.
     async fn undo(&self, root: &Path, undo: Vec<Undo>) -> Vec<String> {
         let mut left = Vec::new();
         for step in undo.into_iter().rev() {
             let done = match step {
-                Undo::World(world) => {
-                    self.add_again(*world).await;
-                    Ok(())
-                }
+                Undo::World(world) => self.add_again(*world).await.map_err(|reason| {
+                    format!(
+                        "the world {} out of the server until the next mu config reload: {reason}",
+                        self.old
+                    )
+                }),
                 Undo::Item(reference) => self
                     .secrets
                     .delete(&reference, self.new)
@@ -566,23 +575,22 @@ impl Rename<'_> {
     }
 
     /// Adds `world` to the engine again after a rename that stopped. The add connects
-    /// nothing, also for a world with `autoconnect`.
-    async fn add_again(&self, world: ResolvedWorld) {
+    /// nothing, also for a world with `autoconnect`. It gives the reason of an add that failed.
+    async fn add_again(&self, world: ResolvedWorld) -> Result<(), String> {
         let quiet = ResolvedWorld {
             autoconnect: false,
             ..world.clone()
         };
-        let id = match self.portal.ids().cell(&world.name) {
-            Ok(id) => id,
-            Err(error) => {
-                tracing::error!(mu.world.name = %world.name, "the add after a rename failed: the journal failed: {}", error.cause());
-                return;
-            }
-        };
+        let id = self
+            .portal
+            .ids()
+            .cell(&world.name)
+            .map_err(|error| PortalError::Journal(error.cause()).to_string())?;
         let (setup, hooks, _) = self.store.setup_added(self.recipe, quiet, id);
-        if let Err(error) = self.portal.add(setup).await {
-            tracing::error!(mu.world.name = %world.name, "the add after a rename failed: {error}");
-        }
+        self.portal
+            .add(setup)
+            .await
+            .map_err(|error| error.to_string())?;
         self.store
             .served()
             .insert(world.name.clone(), Served::new(world.clone(), hooks));
@@ -590,6 +598,7 @@ impl Rename<'_> {
         let _ = self
             .portal
             .replace(self.store.setup_served(self.recipe, world));
+        Ok(())
     }
 
     /// The last steps, after the journal took the new name: the delete of the old character

@@ -2,7 +2,7 @@
 
 use mu_config::layout::LayoutFile;
 use mu_proto::__buffa::oneof::new_login::Password;
-use mu_server::secrets::keychain::{Keychain, MemoryKeychain, NewItem};
+use mu_server::secrets::keychain::{Keychain, KeychainError, MemoryKeychain, NewItem};
 use mu_server::secrets::{OnePasswordSettings, PasswordStore, SecretRouter, StoreKind};
 use std::fs;
 use std::os::unix::fs::PermissionsExt as _;
@@ -1719,6 +1719,17 @@ fn engine_on(journal: Arc<dyn mu_core::Journal>) -> (mu_core::Portal, Arc<mu_ser
     (portal, Arc::new(mu_server::WorldRecipe::offline()))
 }
 
+/// Adds `world` of `store` to `portal`, as the start of the server does.
+async fn list(
+    store: &Store,
+    portal: &mu_core::Portal,
+    recipe: &mu_server::WorldRecipe,
+    world: &mu_core::WorldName,
+) {
+    let applied = store.applied_world(world).await.unwrap();
+    portal.add(recipe.setup(applied)).await.unwrap();
+}
+
 /// Renames `old` to `new` in `store`, on an engine with `journal` and the passwords of
 /// `secrets`. The rename is for the id that `journal` gives the name `old`.
 async fn renamed(
@@ -1853,12 +1864,37 @@ async fn a_refused_rename_changes_nothing() {
     }
 }
 
-/// A journal in memory that fails each rename.
-struct NoRename(mu_core::MemoryJournal);
+/// A journal in memory that fails each rename. If `loses_ids` is set, it also fails each question
+/// for the id of a world after the first rename, until it heals.
+struct NoRename {
+    journal: mu_core::MemoryJournal,
+    loses_ids: bool,
+    has_lost: std::sync::atomic::AtomicBool,
+}
+
+impl NoRename {
+    fn new(loses_ids: bool) -> Arc<Self> {
+        Arc::new(Self {
+            journal: mu_core::MemoryJournal::new(64).unwrap(),
+            loses_ids,
+            has_lost: std::sync::atomic::AtomicBool::new(false),
+        })
+    }
+
+    /// Each question for an id works from now on.
+    fn heal(&self) {
+        self.has_lost
+            .store(false, std::sync::atomic::Ordering::SeqCst);
+    }
+
+    fn disk_full() -> mu_core::JournalError {
+        mu_core::JournalError::Failed(Box::new(std::io::Error::other("the disk is full")))
+    }
+}
 
 impl mu_core::Journal for NoRename {
     fn append(&self, event: &mu_core::NewEvent) -> Result<mu_core::Event, mu_core::JournalError> {
-        self.0.append(event)
+        self.journal.append(event)
     }
 
     fn read(
@@ -1866,7 +1902,7 @@ impl mu_core::Journal for NoRename {
         from: mu_core::Seq,
         limit: usize,
     ) -> Result<mu_core::Page, mu_core::JournalError> {
-        self.0.read(from, limit)
+        self.journal.read(from, limit)
     }
 
     fn read_world(
@@ -1875,14 +1911,14 @@ impl mu_core::Journal for NoRename {
         from: mu_core::Seq,
         limit: usize,
     ) -> Result<Vec<mu_core::Event>, mu_core::JournalError> {
-        self.0.read_world(world, from, limit)
+        self.journal.read_world(world, from, limit)
     }
 
     fn search(
         &self,
         request: &mu_core::SearchRequest,
     ) -> Result<mu_core::SearchPage, mu_core::JournalError> {
-        self.0.search(request)
+        self.journal.search(request)
     }
 
     fn rename_world(
@@ -1890,20 +1926,23 @@ impl mu_core::Journal for NoRename {
         _old: &mu_core::WorldName,
         _new: &mu_core::WorldName,
     ) -> Result<(), mu_core::JournalError> {
-        Err(mu_core::JournalError::Failed(Box::new(
-            std::io::Error::other("the disk is full"),
-        )))
+        self.has_lost
+            .store(self.loses_ids, std::sync::atomic::Ordering::SeqCst);
+        Err(Self::disk_full())
     }
 
     fn world_id(&self, world: &mu_core::WorldName) -> Result<mu_core::Ulid, mu_core::JournalError> {
-        self.0.world_id(world)
+        if self.has_lost.load(std::sync::atomic::Ordering::SeqCst) {
+            return Err(Self::disk_full());
+        }
+        self.journal.world_id(world)
     }
 
     fn worlds(
         &self,
     ) -> Result<std::collections::BTreeMap<mu_core::Ulid, mu_core::WorldName>, mu_core::JournalError>
     {
-        self.0.worlds()
+        self.journal.worlds()
     }
 
     fn open(
@@ -1911,15 +1950,15 @@ impl mu_core::Journal for NoRename {
         from: mu_core::Seq,
         limit: usize,
     ) -> Result<mu_core::Opened, mu_core::JournalError> {
-        self.0.open(from, limit)
+        self.journal.open(from, limit)
     }
 
     fn last(&self) -> mu_core::Seq {
-        self.0.last()
+        self.journal.last()
     }
 
     fn journal_id(&self) -> mu_core::Ulid {
-        self.0.journal_id()
+        self.journal.journal_id()
     }
 }
 
@@ -1965,7 +2004,7 @@ async fn a_journal_that_refuses_the_rename_undoes_the_files() {
         "[world-layouts]\n\"alpha/aria\" = \"default\"\n",
     );
     let before = tree(dir.path());
-    let journal = Arc::new(NoRename(mu_core::MemoryJournal::new(64).unwrap()));
+    let journal = NoRename::new(false);
     let error = renamed(&store, journal, no_secrets(), ("alpha/aria", "beta/bryn"))
         .await
         .unwrap_err();
@@ -1978,6 +2017,126 @@ async fn a_journal_that_refuses_the_rename_undoes_the_files() {
         "{text}"
     );
     assert_eq!(tree(dir.path()), before);
+    let old = "alpha/aria".parse().unwrap();
+    assert!(store.applied_world(&old).await.is_some());
+}
+
+#[tokio::test]
+async fn an_undo_that_cannot_add_the_world_again() {
+    let dir = world_dir();
+    let store = open(dir.path());
+    let journal = NoRename::new(true);
+    let old: mu_core::WorldName = "alpha/aria".parse().unwrap();
+    let id = mu_core::Journal::world_id(&*journal, &old).unwrap();
+    let (portal, recipe) = engine_on(journal.clone());
+    list(&store, &portal, &recipe, &old).await;
+    let error = store
+        .rename_world(
+            portal.clone(),
+            Arc::clone(&recipe),
+            no_secrets(),
+            (id, old.clone(), "beta/bryn".parse().unwrap()),
+            false,
+            || {},
+        )
+        .await
+        .unwrap_err();
+    let WriteError::Failed(text) = &error else {
+        panic!("{error:?}");
+    };
+    assert!(
+        text.contains(
+            "the undo left the world alpha/aria out of the server until the next mu config \
+             reload: the journal failed: the disk is full"
+        ),
+        "{text}"
+    );
+    assert!(portal.state(&old).is_err());
+
+    journal.heal();
+    store.apply(portal.clone(), recipe).await;
+    assert_eq!(portal.ids().get(&old), Some(id));
+}
+
+/// A Keychain in memory that asks `ids` for the id of `world` in each write, as a call of the
+/// API can do while a rename runs. For a world with no cell, `ids` keeps its read of the journal.
+struct AsksIds {
+    keychain: MemoryKeychain,
+    ids: Arc<mu_core::WorldIds>,
+    world: mu_core::WorldName,
+    /// For each write, whether the world had a cell, and the id that `ids` gave.
+    answers: StdMutex<Vec<(bool, Option<mu_core::Ulid>)>>,
+}
+
+impl Keychain for AsksIds {
+    fn get(&self, service: &str, account: &str) -> Result<mu_core::Secret, KeychainError> {
+        self.keychain.get(service, account)
+    }
+
+    fn set(&self, service: &str, account: &str, item: &NewItem<'_>) -> Result<(), KeychainError> {
+        let has_cell = self.ids.known(&self.world).is_some();
+        let answer = (has_cell, self.ids.held(&self.world));
+        self.answers.lock().unwrap().push(answer);
+        self.keychain.set(service, account, item)
+    }
+
+    fn delete(&self, service: &str, account: &str) -> Result<(), KeychainError> {
+        self.keychain.delete(service, account)
+    }
+
+    fn names(&self, service: &str) -> Result<Vec<String>, KeychainError> {
+        self.keychain.names(service)
+    }
+}
+
+#[tokio::test]
+async fn a_rename_ends_a_read_of_the_ids_from_before_the_move() {
+    let dir = world_dir();
+    write(
+        dir.path(),
+        "characters/alpha/aria.toml",
+        "[login]\nname = \"Aria\"\nsecret = \"keychain:mu/alpha/aria\"\n",
+    );
+    let store = open(dir.path());
+    let journal = Arc::new(mu_core::MemoryJournal::new(64).unwrap());
+    let (old, new): (mu_core::WorldName, mu_core::WorldName) =
+        ("alpha/aria".parse().unwrap(), "alpha/bryn".parse().unwrap());
+    let id = mu_core::Journal::world_id(&*journal, &old).unwrap();
+    let (portal, recipe) = engine_on(journal);
+    list(&store, &portal, &recipe, &old).await;
+    let keychain = MemoryKeychain::new();
+    let item = NewItem {
+        password: "made-up-pass",
+        label: "aria",
+        comment: "",
+    };
+    keychain.set("mu", "alpha/aria", &item).unwrap();
+    let keychain = Arc::new(AsksIds {
+        keychain,
+        ids: Arc::clone(portal.ids()),
+        world: old.clone(),
+        answers: StdMutex::default(),
+    });
+    let secrets = SecretRouter::new(Some(keychain.clone()), OnePasswordSettings::default())
+        .unwrap()
+        .with_store(Some(StoreKind::Keychain));
+    store
+        .rename_world(
+            portal.clone(),
+            recipe,
+            Arc::new(secrets),
+            (id, old.clone(), new.clone()),
+            false,
+            || {},
+        )
+        .await
+        .unwrap();
+    // The registry read the journal after the world left the list and before the id moved.
+    assert_eq!(*keychain.answers.lock().unwrap(), [(false, Some(id))]);
+    assert_eq!(
+        (portal.ids().held(&old), portal.ids().held(&new)),
+        (None, Some(id))
+    );
 }
 
 #[tokio::test]

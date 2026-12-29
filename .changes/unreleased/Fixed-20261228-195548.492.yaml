@@ -1,0 +1,3 @@
+kind: Fixed
+body: If `mu world rename` fails and the server cannot add the world again, the error now says so and gives the reason. Before, the error said that the server undid each step, and the world was missing until a restart. The next `mu config reload` now adds the world again.
+time: 2026-12-28T19:55:48.492778-05:00

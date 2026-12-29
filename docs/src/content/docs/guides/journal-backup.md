@@ -115,7 +115,7 @@ The server checks each line before it changes the journal. If a line is bad, the
 - A header with another format, or with a version that this mu does not read.
 - An event whose hash does not match the chain.
 - An event of a version 2 backup with no `world_key`, or an event of a version 1 backup with one.
-- A `world_key` that two world names share, or a world name with two keys.
+- A `world_key` that two world names share, or a world name with two ids.
 - A backup that ends before the last event of its header.
 
 ## Restore an encrypted backup

@@ -83,7 +83,7 @@
           "pattern": "^[^/]+/[^/]+$"
         },
         "world_key": {
-          "description": "The key of the world, a ULID. The hash of the event covers the key, and a rename of the world keeps it.",
+          "description": "The id of the world, a ULID. The hash of the event covers the id, and a rename of the world keeps it.",
           "type": "string",
           "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$"
         },

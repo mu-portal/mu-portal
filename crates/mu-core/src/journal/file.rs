@@ -49,9 +49,10 @@ pub type Hash = [u8; 64];
 const WINDOWS: usize = 32;
 
 /// The columns of an event in a read of [`TABLES`]. The world is its current name, and
-/// `world_key` is its id.
-pub(super) const COLUMNS: &str = "e.seq, e.id, w.name, e.kind, e.source, e.text, e.time_ns, \
-    e.depth, e.streams, e.world_key AS world_key";
+/// `world_key` is its id. Each column has the name that [`SELECT_V1`] gives it.
+pub(super) const COLUMNS: &str = "e.seq AS seq, e.id AS id, w.name AS world, e.kind AS kind, \
+    e.source AS source, e.text AS text, e.time_ns AS time_ns, e.depth AS depth, \
+    e.streams AS streams, e.world_key AS world_key";
 
 /// The events with the name of their world.
 pub(super) const TABLES: &str = "events e JOIN worlds w ON w.key = e.world_key";
@@ -361,24 +362,24 @@ pub(super) fn ulid_of(value: &[u8]) -> Result<Ulid, String> {
     Ok(Ulid::from_bytes(bytes))
 }
 
-/// Reads one event from a row of [`COLUMNS`]. A world that is null is a key with no row in
+/// Reads one event from a row of [`COLUMNS`]. A world that is null is an id with no row in
 /// the table `worlds`. The id of the world is the column `world_key`, and a null there gives an
 /// event with no id of its world.
 pub(super) fn event_of(row: &Row<'_>) -> rusqlite::Result<Result<Event, BadRow>> {
-    let seq: i64 = row.get(0)?;
-    let id: Vec<u8> = row.get(1)?;
-    let Some(world) = row.get::<_, Option<String>>(2)? else {
+    let seq: i64 = row.get("seq")?;
+    let id: Vec<u8> = row.get("id")?;
+    let Some(world) = row.get::<_, Option<String>>("world")? else {
         return Ok(Err(BadRow {
             seq,
-            reason: "the key of its world has no row in the table worlds".to_owned(),
+            reason: "the id of its world has no row in the table worlds".to_owned(),
         }));
     };
-    let kind: String = row.get(3)?;
-    let source: String = row.get(4)?;
-    let text: String = row.get(5)?;
-    let time: i64 = row.get(6)?;
-    let depth: i64 = row.get(7)?;
-    let streams: String = row.get(8)?;
+    let kind: String = row.get("kind")?;
+    let source: String = row.get("source")?;
+    let text: String = row.get("text")?;
+    let time: i64 = row.get("time_ns")?;
+    let depth: i64 = row.get("depth")?;
+    let streams: String = row.get("streams")?;
     let key: Option<Vec<u8>> = row.get("world_key")?;
     Ok(build(
         seq,
@@ -524,7 +525,7 @@ fn build(
         world_id: key
             .map(ulid_of)
             .transpose()
-            .map_err(|reason| format!("the key of its world: {reason}"))?,
+            .map_err(|reason| format!("the id of its world: {reason}"))?,
         kind: EventKind::from_name(kind).ok_or_else(|| format!("the kind {kind}"))?,
         source: Source::from_name(source).ok_or_else(|| format!("the source {source}"))?,
         text,
@@ -1167,7 +1168,7 @@ fn walk(conn: &Connection, path: &Path, format: i64) -> Result<Checked, OpenErro
             Chain::V2 => {
                 let key = event
                     .world_id
-                    .ok_or_else(|| bad_event("the event has no key of its world".to_owned()))?;
+                    .ok_or_else(|| bad_event("the event has no id of its world".to_owned()))?;
                 link(&hash, &event, key, origin)
             }
         };
@@ -1220,8 +1221,8 @@ pub(super) fn is_empty_prompt(event: &Event) -> bool {
         && !has_visible_text(&event.text)
 }
 
-/// What a journal file holds, apart from the numbers, the hashes and the keys, which a move can
-/// change.
+/// What a journal file holds, apart from the numbers, the hashes and the ids of the worlds,
+/// which a move can change.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct Content {
     /// The journal id.
@@ -1334,9 +1335,9 @@ fn read_worlds(conn: &Connection, path: &Path) -> Result<HashMap<WorldName, Ulid
     let mut rows = statement.query([]).map_err(sqlite)?;
     let mut worlds = HashMap::new();
     while let Some(row) = rows.next().map_err(sqlite)? {
-        let key: Vec<u8> = row.get(0).map_err(sqlite)?;
-        let name: String = row.get(1).map_err(sqlite)?;
-        let key = ulid_of(&key).map_err(|reason| bad(format!("the key of {name}: {reason}")))?;
+        let key: Vec<u8> = row.get("key").map_err(sqlite)?;
+        let name: String = row.get("name").map_err(sqlite)?;
+        let key = ulid_of(&key).map_err(|reason| bad(format!("the id of {name}: {reason}")))?;
         let world: WorldName = name
             .parse()
             .map_err(|error| bad(format!("the name {name:?}: {error}")))?;
@@ -1751,8 +1752,8 @@ enum Mode {
     /// A backup of the version 1. The restore gives each world a new id and writes the chain
     /// of this format.
     V1(Rekey),
-    /// A backup of the version 2. The restore writes the keys and the hashes as they are. A
-    /// removal of prompts in `finish` then computes new hashes.
+    /// A backup of the version 2. The restore writes the ids of the worlds and the hashes as
+    /// they are. A removal of prompts in `finish` then computes new hashes.
     V2 {
         /// The hash of the last event that the restore took.
         hash: Hash,
@@ -1824,7 +1825,7 @@ impl Restore for FileRestore<'_> {
         let (key, fresh, hash) = match (&mut self.mode, stored.world_id) {
             (Mode::V1(_), Some(_)) => {
                 return Err(bad(
-                    "an event of a backup of the version 1 has a key of its world".to_owned(),
+                    "an event of a backup of the version 1 has an id of its world".to_owned(),
                 ));
             }
             (Mode::V1(rekey), None) => {
@@ -1834,7 +1835,7 @@ impl Restore for FileRestore<'_> {
                 (rekeyed.key, rekeyed.fresh, rekeyed.hash)
             }
             (Mode::V2 { .. }, None) => {
-                return Err(bad("the event has no key of its world".to_owned()));
+                return Err(bad("the event has no id of its world".to_owned()));
             }
             (Mode::V2 { hash, keys, names }, Some(key)) => {
                 let computed = link(hash, event, key, origin);
@@ -1843,11 +1844,11 @@ impl Restore for FileRestore<'_> {
                 }
                 let fresh = match (keys.get(&event.world), names.get(&key)) {
                     (Some(known), _) if *known != key => {
-                        return Err(bad(format!("the world {} has two keys", event.world)));
+                        return Err(bad(format!("the world {} has two ids", event.world)));
                     }
                     (None, Some(other)) => {
                         return Err(bad(format!(
-                            "the key {key} names the worlds {other} and {}",
+                            "the id {key} names the worlds {other} and {}",
                             event.world
                         )));
                     }
@@ -2217,14 +2218,14 @@ mod tests {
         assert_eq!(fs::read(&path).unwrap(), before);
     }
 
-    /// The key and the name of each row of the table `worlds` of the file at `path`.
+    /// The id and the name of each row of the table `worlds` of the file at `path`.
     fn world_rows(path: &Path) -> Vec<(Vec<u8>, String)> {
         let conn = Connection::open(path).unwrap();
         let mut statement = conn
             .prepare("SELECT key, name FROM worlds ORDER BY name")
             .unwrap();
         statement
-            .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
+            .query_map([], |row| Ok((row.get("key")?, row.get("name")?)))
             .unwrap()
             .collect::<Result<_, _>>()
             .unwrap()
@@ -3138,6 +3139,26 @@ mod tests {
         ));
         drop(first);
         assert!(journal.restore(&head, Chain::V2).is_ok());
+    }
+
+    #[test]
+    fn a_world_name_with_two_ids_is_refused() {
+        let (_source, from) = file_of(2);
+        let (head, mut stored) = backup_of(&from);
+        let other = Ulid::generate();
+        let before = stored[0].hash;
+        let row = &mut stored[1];
+        let origin = Origin {
+            journal: row.origin_journal,
+            seq: row.origin_seq,
+        };
+        // The hash fits the other id, so only the check of the ids finds this event.
+        row.hash = link(&before, &row.event, other, origin);
+        row.world_id = Some(other);
+        let (_dir, path) = file_of(0);
+        let journal = FileJournal::open(&path).unwrap();
+        let error = restore_all(&journal, &head, &stored).unwrap_err();
+        assert_eq!(error.to_string(), "the world alpha/aria has two ids");
     }
 
     fn prompt(text: &str) -> NewEvent {
