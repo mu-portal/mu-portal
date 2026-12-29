@@ -153,7 +153,9 @@ If the server cannot read the file `.devices`, it leaves the file as it is and t
 
 If the server cannot read the file `.presence`, it writes one warning to its log and leaves the file as it is. It then keeps the presence only until it stops.
 
-A new version of `mu` can change the form of the file `.presence`. The server then first keeps a copy of the old file beside it, such as `mu/journal.db.presence.format-1`. You can remove the copy when the new version works for you.
+A new version of `mu` can change the form of the files `.presence` and `.devices`. The server then first keeps a copy of the old file beside it, such as `mu/journal.db.presence.format-1`. If a file with that name exists, the copy gets a number at the end, such as `mu/journal.db.presence.format-1.2`. You can remove a copy when the new version works for you.
+
+The server deletes these copies when you remove a device, because a copy can still hold that device. `mu device revoke` deletes the copies of both files, and `mu device forget` deletes the copies of `.presence`. If the server cannot delete a copy of `.devices`, `mu device revoke` says that the device is revoked and names the copy. Delete that file yourself. If the server cannot delete a copy of `.presence`, it names the copy in a warning in its log, and it tries again later.
 
 A server with `--journal-kind memory` keeps nothing, so it cannot pair a device.
 

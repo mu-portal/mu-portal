@@ -1,0 +1,3 @@
+kind: Fixed
+body: A new version of mu no longer stops the move of a device file, a pairing file or a presence file to a new form because of an older copy. It keeps the older copy and gives the new one the next free name, such as `journal.db.presence.format-1.2`. Two processes that open the file at one time no longer both move it.
+time: 2026-12-29T09:56:40.006985-05:00

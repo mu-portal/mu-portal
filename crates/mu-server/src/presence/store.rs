@@ -4,8 +4,7 @@
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
 use mu_config::DeviceName;
@@ -13,7 +12,7 @@ use mu_config::sqlite::sqlite_header;
 use mu_config::stream::StreamName;
 use mu_core::{Ulid, WorldName};
 use mu_identity::key::KeyHash;
-use mu_identity::private_file::{self, Kind, PrivateFileError};
+use mu_identity::private_file::{self, CopiesStay, Kind, PrivateFileError};
 use rusqlite::{Connection, OptionalExtension as _, Transaction, params};
 use rusqlite_migration::{HookResult, M};
 
@@ -62,7 +61,7 @@ pub(super) type Names = BTreeMap<WorldName, Ulid>;
 /// Moves the rows of the format 1 to the format 2, in the transaction of the migration. Each
 /// current world and each position gets the id that `names` holds for its name. A value whose name
 /// is not in there goes, and its record stays. `gone` gets the count of the values that went.
-fn to_ids(tx: &Transaction<'_>, names: &Names, gone: &AtomicU64) -> HookResult {
+fn to_ids(tx: &Transaction<'_>, names: &Names, gone: &OnceLock<i64>) -> HookResult {
     let count = |query: &str| tx.query_row(query, [], |row| row.get::<_, i64>(0));
     let before = count("SELECT count(*) FROM records WHERE current_world IS NOT NULL")?
         + count("SELECT count(*) FROM positions")?;
@@ -85,7 +84,8 @@ fn to_ids(tx: &Transaction<'_>, names: &Names, gone: &AtomicU64) -> HookResult {
          DROP TABLE positions;
          ALTER TABLE positions_2 RENAME TO positions;",
     )?;
-    gone.store((before - after).cast_unsigned(), Ordering::Relaxed);
+    // An open runs the hook at most one time, so the cell is empty here.
+    let _ = gone.set(before - after);
     Ok(())
 }
 
@@ -118,6 +118,8 @@ pub(super) struct Changes {
     pub(super) journal: Ulid,
     pub(super) records: Vec<(Key, Option<RecordRow>)>,
     pub(super) positions: Vec<(Owner, Ulid, StreamName, Option<u64>)>,
+    /// A forget or a revoke ran, so the write deletes the copies of the file.
+    pub(super) removal: bool,
 }
 
 /// The open file.
@@ -127,19 +129,48 @@ pub(super) struct PresenceFile {
     conn: Connection,
 }
 
-/// Writes `changes` into `file`, which this makes at `path` if there is none. `names` is for a
-/// file of the format 1 that this then finds there.
+/// What a write did. Each part can fail alone.
+#[derive(Debug)]
+pub(super) struct Written {
+    /// Whether the rows are in the file.
+    pub(super) rows: Result<(), PrivateFileError>,
+    /// Whether the copies are gone after a removal.
+    pub(super) copies: Result<(), CopiesStay>,
+}
+
+/// Writes `changes` into `file`, which this makes at `path` if there is none and `changes` has a
+/// row. `names` is for a file of the format 1 that this then finds there.
 pub(super) fn write(
     path: &Path,
     file: &mut Option<PresenceFile>,
     names: &Arc<Names>,
     changes: &Changes,
-) -> Result<(), PrivateFileError> {
-    let open = match file {
-        Some(open) => open,
-        None => file.insert(PresenceFile::open_or_create(path, names)?),
+) -> Written {
+    let has_rows = !changes.records.is_empty() || !changes.positions.is_empty();
+    if file.is_none() && has_rows {
+        match PresenceFile::open_or_create(path, names) {
+            Ok(open) => *file = Some(open),
+            Err(error) => {
+                return Written {
+                    rows: Err(error),
+                    copies: Ok(()),
+                };
+            }
+        }
+    }
+    // The open can move the file and leave a copy, so the copies go after it.
+    let copies = if changes.removal {
+        delete_copies(path)
+    } else {
+        Ok(())
     };
-    open.write(changes)
+    let rows = file.as_mut().map_or(Ok(()), |open| open.write(changes));
+    Written { rows, copies }
+}
+
+/// Deletes the copies of the file at `path` that a move to a later format left.
+pub(super) fn delete_copies(path: &Path) -> Result<(), CopiesStay> {
+    private_file::delete_copies(path, APPLICATION_ID)
 }
 
 /// Opens the file at `path` with `open`, which gets the kind of the file. The move of a file of
@@ -155,7 +186,7 @@ fn open_with<T>(
         .ok()
         .flatten()
         .map(|header| header.user_version);
-    let gone = Arc::new(AtomicU64::new(0));
+    let gone = Arc::new(OnceLock::new());
     let to_ids = {
         let (names, gone) = (Arc::clone(names), Arc::clone(&gone));
         move |tx: &Transaction<'_>| to_ids(tx, &names, &gone)
@@ -166,12 +197,14 @@ fn open_with<T>(
         migrations: &migrations,
         busy_time,
     })?;
-    if let Some(from) = from.filter(|from| (1..FORMAT).contains(from)) {
+    // The hook set the count only if this open moved the file, and no other one.
+    if let Some(from) = from.filter(|from| (1..FORMAT).contains(from))
+        && let Some(gone) = gone.get()
+    {
         tracing::info!(
-            "the presence file {} moved from the format {from} to the format {FORMAT}, and {} \
+            "the presence file {} moved from the format {from} to the format {FORMAT}, and {gone} \
              values went, because the journal holds no world of their name",
-            path.display(),
-            gone.load(Ordering::Relaxed)
+            path.display()
         );
     }
     Ok(opened)
@@ -353,5 +386,78 @@ fn owner_of(kind: &str, key: &str) -> Option<Owner> {
         }
         PERSON => key.is_empty().then_some(Owner::Person),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs;
+    use std::os::unix::fs::PermissionsExt as _;
+    use std::sync::Barrier;
+
+    use super::*;
+    use crate::test_api::Logs;
+
+    /// Puts a file of the format 1, with the records of `desk` and of a paired device, into `dir`.
+    fn format_1(dir: &Path) -> PathBuf {
+        let path = dir.join("j.presence");
+        let bytes = include_bytes!("../../tests/data/presence-format-1.db");
+        fs::write(&path, bytes).unwrap();
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o600)).unwrap();
+        path
+    }
+
+    #[test]
+    fn four_opens_of_the_format_1() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = format_1(dir.path());
+        let names = Arc::new(Names::new());
+        let (logs, start) = (Logs::default(), Barrier::new(4));
+        std::thread::scope(|scope| {
+            for _ in 0..4 {
+                scope.spawn(|| {
+                    let _here = tracing::dispatcher::set_default(&logs.dispatch());
+                    start.wait();
+                    let file = PresenceFile::open(&path, &names).unwrap().unwrap();
+                    assert_eq!(file.load().unwrap().records.len(), 2);
+                });
+            }
+        });
+        // Only the open that moved the file says so.
+        assert_eq!(logs.with("moved from the format 1").len(), 1);
+        let copies = copies_of(&path);
+        assert_eq!(copies, [dir.path().join("j.presence.format-1")]);
+        let header = sqlite_header(&copies[0]).unwrap().unwrap();
+        assert_eq!(header.user_version, 1);
+        let conn = Connection::open(&copies[0]).unwrap();
+        let count: i64 = conn
+            .query_row("SELECT count(*) FROM records", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(count, 2);
+    }
+
+    #[test]
+    fn a_removal_that_moves_the_file_leaves_no_copy() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = format_1(dir.path());
+        let desk = Key::Host(DeviceName::new("desk").unwrap());
+        let changes = Changes {
+            journal: Ulid::generate(),
+            records: vec![(desk, None)],
+            positions: Vec::new(),
+            removal: true,
+        };
+        let mut file = None;
+        let written = write(&path, &mut file, &Arc::new(Names::new()), &changes);
+        written.rows.unwrap();
+        written.copies.unwrap();
+        assert_eq!(file.unwrap().load().unwrap().records.len(), 1);
+        assert_eq!(copies_of(&path), [] as [PathBuf; 0]);
+    }
+
+    /// The path of each copy and of each part of a copy beside `path`.
+    fn copies_of(path: &Path) -> Vec<PathBuf> {
+        let copies = mu_config::format_copy::copies_beside(path).unwrap();
+        copies.into_iter().map(|copy| copy.path).collect()
     }
 }
