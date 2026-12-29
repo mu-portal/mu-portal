@@ -141,7 +141,7 @@ The change adds no entry point, no exit point and no seam. `ListWorlds` has its 
 - I2: The runs of a styled line are in order, do not overlap, are not empty, and start and end at a character. Enforced: `crates/mu-model/src/state/line_styles.rs`. Test: `runs_cover_the_text`, a property test over texts, runs and spans.
 - I3: A line with no matching rule has the runs that the game gave it. Enforced: `crates/mu-model/src/state/line_styles.rs`. Test: `no_span_keeps_the_runs`.
 - I4: The style of a rule changes no stream and no stored event. Enforced: `crates/mu-core/src/rules.rs`. Test: `a_style_changes_no_stream`.
-- I5: A rule that is off runs no match until the style rules change. Enforced: `crates/mu-config/src/pattern.rs`. Test: `a_failed_rule_runs_no_more`.
+- I5: A rule that is off runs no match until the style rules change. Enforced: `crates/mu-config/src/line_style.rs`. Test: `a_failed_rule_runs_no_more`.
 
 ## Not covered
 
