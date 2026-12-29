@@ -737,9 +737,9 @@ pub static ENTRIES: &[Entry] = &[
 ];
 
 /// The values that an argument of `kind` can take now. For [`ArgKind::World`] and
-/// [`ArgKind::WorldOrPlace`] they are the worlds in the order of the top row. For [`ArgKind::Block`] they are the names of the blocks of
-/// the plan, and for [`ArgKind::Layout`] the names of the last list of the layouts. Free text has
-/// none.
+/// [`ArgKind::WorldOrPlace`] they are the names of the worlds in the order of the top row, and a
+/// place is not in the list. For [`ArgKind::Block`] they are the names of the blocks of the plan,
+/// and for [`ArgKind::Layout`] the names of the last list of the layouts. Free text has none.
 #[must_use]
 pub fn candidates(model: &Model, kind: ArgKind) -> Vec<String> {
     match kind {

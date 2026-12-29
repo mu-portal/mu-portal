@@ -472,8 +472,9 @@ impl State {
     }
 
     /// The values that an argument of `kind` can take now. For [`ArgKind::World`] and
-    /// [`ArgKind::WorldOrPlace`] they are the worlds in their order. For [`ArgKind::Block`] they are the names of the blocks of the plan,
-    /// and for [`ArgKind::Layout`] the names of the last list of the layouts. Free text has none.
+    /// [`ArgKind::WorldOrPlace`] they are the names of the worlds in their order, and a place is
+    /// not in the list. For [`ArgKind::Block`] they are the names of the blocks of the plan, and
+    /// for [`ArgKind::Layout`] the names of the last list of the layouts. Free text has none.
     pub(crate) fn candidates(&self, kind: ArgKind) -> Vec<String> {
         match kind {
             ArgKind::World | ArgKind::WorldOrPlace => {

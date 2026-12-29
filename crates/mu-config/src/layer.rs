@@ -141,8 +141,8 @@ pub struct ClientLayer {
         skip_serializing_if = "Option::is_none"
     )]
     pub time_dividers: Option<TimeDividersTable>,
-    /// Each key name and the name of the entry that it runs, or `none`, and the table of the
-    /// keys of a modal.
+    /// Each key name and the entry that it runs with its argument, or `none`, and the table of
+    /// the keys of a modal.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub keys: Option<BTreeMap<String, KeyValue>>,
     /// Each world name or game name, and the name of the layout of those worlds.
@@ -161,7 +161,7 @@ pub struct ClientLayer {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(untagged)]
 pub enum KeyValue {
-    /// The name of an entry, or `none`.
+    /// An entry, with its argument after a space if the binding gives one, or `none`.
     Binding(String),
     /// Each key name of the table and what it runs.
     Table(BTreeMap<String, String>),
@@ -546,11 +546,12 @@ impl std::error::Error for KeyError {}
 ///
 /// # Errors
 ///
-/// A [`KeyError`] for the first bad key, two names of one key, key sequence outside `[keys]`, or
-/// key that both runs an entry and starts a sequence. Also for the first bad value: a control
-/// character, an empty value, a space at its start, an unknown entry, an argument for `none` or
-/// for an entry that takes none, no argument for an entry that needs one, an entry that does
-/// not run in `context`, or a key sequence that runs `leader-start`.
+/// A [`KeyError`] for the first bad binding in the order of `keys`. Its key is bad: a bad key, two
+/// names of one key, a key sequence outside `[keys]`, or a key that both runs an entry and starts a
+/// sequence. Or its value is bad: a control character, an empty value, a space at its start, an
+/// unknown entry, an argument for `none` or for an entry that takes none, no argument for an entry
+/// that needs one, an entry that does not run in `context`, or a key sequence that runs
+/// `leader-start`.
 pub fn check_keys<'a>(
     context: KeyContext,
     keys: impl IntoIterator<Item = (&'a String, &'a String)>,
@@ -612,7 +613,7 @@ pub fn check_keys<'a>(
                         "{name} needs an argument: write it after the entry and a space"
                     )));
                 }
-                _ => {}
+                (ArgUse::None, None) | (ArgUse::Optional, _) | (ArgUse::Required, Some(_)) => {}
             }
             if is_sequence && entry.name == LEADER_ENTRY {
                 return Err(error(

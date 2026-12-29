@@ -1,5 +1,5 @@
 //! The keymap: a table from a key with its modifiers, a step of the mouse wheel or a key sequence,
-//! to an entry of the [registry](crate::registry).
+//! to an entry of the [registry](crate::registry) and the argument that the binding gives it.
 
 use std::sync::Arc;
 

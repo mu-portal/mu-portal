@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 
 use mu_config::{Binding, KeyContext, KeySequence, Step, check_keys, default_keys};
-use mu_model::Command;
+use mu_model::{ArgKind, Command};
 use mu_tui::arrange::Slot;
 use mu_tui::{Action, Bound, ENTRIES, EntryId, Group, Hint, Keymap, Next, Wheel, dictionary};
 
@@ -233,14 +233,40 @@ fn entry_names_are_unique_and_kebab() {
 }
 
 #[test]
-fn default_keymap_binds_entries_with_no_required_argument() {
-    let required: Vec<&str> = Keymap::default()
-        .bindings()
-        .map(EntryId::entry)
-        .filter(|entry| entry.arg.is_some_and(|arg| arg.required))
+fn each_default_key_holds_the_argument_that_its_entry_needs() {
+    let keymap = Keymap::default();
+    let bounds = keymap
+        .chords()
+        .map(|(_, bound)| bound)
+        .chain(keymap.wheels().map(|(_, bound)| bound))
+        .chain(keymap.sequences().map(|(_, bound)| bound));
+    let (mut with, mut without) = (Vec::new(), Vec::new());
+    for bound in bounds {
+        let entry = bound.entry.entry();
+        if entry.arg.is_some_and(|arg| arg.required) {
+            match &bound.arg {
+                Some(arg) => with.push((entry.name, arg.to_string())),
+                None => without.push(entry.name),
+            }
+        }
+    }
+    with.sort_unstable();
+    let places: Vec<(&str, String)> = (1..=9).map(|n| ("world-switch", n.to_string())).collect();
+    assert_eq!((with, without), (places, Vec::new()));
+}
+
+#[test]
+fn only_world_switch_takes_a_world_or_a_place() {
+    let names: Vec<&str> = ENTRIES
+        .iter()
+        .filter(|entry| {
+            entry
+                .arg
+                .is_some_and(|arg| arg.kind == ArgKind::WorldOrPlace)
+        })
         .map(|entry| entry.name)
         .collect();
-    assert!(required.is_empty(), "{required:?}");
+    assert_eq!(names, ["world-switch"]);
 }
 
 #[test]

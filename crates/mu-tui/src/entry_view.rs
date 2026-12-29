@@ -409,8 +409,9 @@ impl EntryView {
     }
 
     /// The line of the detail area: each key of the selected entry, or `no key`, then ` · ` and
-    /// its full description. The keys column does not cut this text. In the argument step it is the entry of the step. With no entry
-    /// selected, it is empty.
+    /// its full description. The keys are whole here: the limit of the keys column does not
+    /// apply. In the argument step it is the entry of the step. With no entry selected, it is
+    /// empty.
     #[must_use]
     pub fn detail(&self, styles: &Styles) -> Line<'static> {
         let id = match &self.step {
@@ -653,8 +654,8 @@ fn name_text(id: EntryId) -> String {
     format!("{}{}", id.entry().name, arg_text(id))
 }
 
-/// `text`, if it is at most `width` cells wide. A wider text gives its start and [`CUT`], which
-/// together are at most `width` cells wide.
+/// `text`, if it is at most `width` cells wide. A wider text gives its start and [`CUT`]. The
+/// two together are at most `width` cells wide, if `width` is at least the width of [`CUT`].
 fn cut(text: &str, width: usize) -> String {
     if text.width() <= width {
         return text.to_owned();

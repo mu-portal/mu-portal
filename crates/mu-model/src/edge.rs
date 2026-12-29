@@ -701,7 +701,7 @@ pub struct KeyBinding {
     pub context: KeyContext,
     /// The name of the key.
     pub key: String,
-    /// The name of the entry.
+    /// The entry, with its argument after a space if the binding gives one, or `none`.
     pub entry: String,
 }
 

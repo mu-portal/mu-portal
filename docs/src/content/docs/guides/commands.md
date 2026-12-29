@@ -17,7 +17,7 @@ layout-use-world
 noun   verb detail
 ```
 
-The noun names what the entry acts on, and the verb names what it does. A noun can be more than one word, such as `search-quote`. Each noun belongs to one group, and the help lists each entry under the group of its noun. A detail tells apart entries that have the same noun and verb, such as `world` in `layout-use-world`, which sets the layout of one world and not of the device.
+The noun names what the entry acts on, and the verb names what it does. A noun can be more than one word, such as `search-quote`. Each noun belongs to one group, and the help lists each entry under the group of its noun. A detail tells apart entries that have the same noun and verb. An example is `world` in `layout-use-world`: that entry sets the layout of one world and not of the device.
 
 The subcommands of `mu layout` and `mu world` follow the same rule, such as `mu layout block-place` and `mu world password-set`. The top-level verbs of `mu`, such as `mu client` and `mu doctor`, are not entries, and the rule does not apply to them.
 

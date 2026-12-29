@@ -298,8 +298,9 @@ pub const ENTRY_NAMES: &[EntryName] = &[
     },
 ];
 
-/// The old name and the new name of each entry that the change command-names renamed or
-/// removed. The new name `none` makes a key do nothing. No client reads it at run time, so an
+/// The old name and the new name of each entry that the step `command-names` renames or
+/// removes. A new name is `none`, an entry, or an old value of [`KEY_ARGUMENT_VALUES`]. The new
+/// name `none` makes a key do nothing. No client reads it at run time, so an
 /// old name in a layer is an unknown entry, and the layer is bad until `mu migrate --apply`
 /// rewrites it.
 pub const RENAMED_ENTRIES: &[(&str, &str)] = &[
@@ -352,8 +353,7 @@ pub const RENAMED_ENTRIES: &[(&str, &str)] = &[
     ("quit", "client-quit"),
 ];
 
-/// The old value and the new value of each binding that the change key-arguments gave another
-/// text. An old value named an entry that is gone. No client reads the table at run time, so an
+/// The old value and the new value of each binding that the step `key-arguments` replaces. An old value named an entry that is gone. No client reads the table at run time, so an
 /// old value in a layer is an unknown entry, and the layer is bad until `mu migrate --apply`
 /// rewrites it.
 pub const KEY_ARGUMENT_VALUES: &[(&str, &str)] = &[
@@ -391,7 +391,7 @@ mod tests {
         assert_eq!(olds.len(), count, "an old name is in the table twice");
         for (old, new) in RENAMED_ENTRIES {
             assert!(EntryName::named(old).is_none(), "{old} is still an entry");
-            // The step `key-arguments` runs after this one, and moves such a name on.
+            // The step `key-arguments` runs after the step `command-names`, and moves such a name on.
             let moves_on = KEY_ARGUMENT_VALUES.iter().any(|(old, _)| old == new);
             assert!(
                 *new == crate::layer::NONE || EntryName::named(new).is_some() || moves_on,

@@ -6330,6 +6330,21 @@ fn a_key_with_an_argument() {
 }
 
 #[test]
+fn a_wheel_step_with_an_argument_in_the_help() {
+    let mut app = two_worlds();
+    support::bind_keys(
+        &mut app,
+        &[(
+            mu_config::KeyContext::Panes,
+            &[("wheel-down", "world-connect a/b")],
+        )],
+    );
+    let buffer = help_on(&mut app, 200, 200);
+    let (_, row) = modal_row(&app, &buffer, "world-connect ");
+    assert!(row.contains("wheel-down (a/b)"), "{row}");
+}
+
+#[test]
 fn a_keys_text_wider_than_the_column() {
     let mut app = two_worlds();
     let keys: Vec<(String, &str)> = (2..=11).map(|n| (format!("f{n}"), "world-next")).collect();

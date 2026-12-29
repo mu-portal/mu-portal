@@ -869,6 +869,8 @@ The command prints `alpha/aria: renamed to beta/bryn`. The world keeps these par
 - The layout entries. In each client layer file, the entry of `alpha/aria` in `[world-layouts]` gets the key `beta/bryn`. The entry replaces an older entry of `beta/bryn`. An entry of a game stays.
 - The history. The journal gives each stored event of the world under the new name.
 
+A rename does not change a key binding. A binding with the old name, such as `world-switch alpha/aria`, stays in its layer, and its key then shows `no world is named alpha/aria`. Write the new name into the binding.
+
 If the game of the new name has no game file, the server copies the game file of the old game. It also copies the directory `scripts/games/alpha` to `scripts/games/beta`. The command then prints the path of the new game file first. The old game file and its scripts stay.
 
 If the game of the new name has a game file, the server writes no game file and copies no script. The world must then get the same host, the same port and the same TLS value as before.

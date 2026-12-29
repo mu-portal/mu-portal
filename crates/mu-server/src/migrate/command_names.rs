@@ -1,5 +1,6 @@
 //! The step `command-names`: each binding of a client layer that names an entry by its old name
-//! gets the new name.
+//! gets the new name. The step `key-arguments` reads and writes the values of the keys tables
+//! with [`holds_old_value`] and [`replace_values`] of this module.
 
 use mu_config::{ARRANGE_TABLE, COMPLETION_TABLE, KEYS_TABLE, MODAL_TABLE, RENAMED_ENTRIES};
 use toml_edit::{DocumentMut, Item, Value};

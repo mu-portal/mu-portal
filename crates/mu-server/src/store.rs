@@ -159,16 +159,16 @@ pub struct ClientConfig {
     pub echo: Echo,
     /// Whether text of a game can blink.
     pub game_blink: bool,
-    /// Each key, by its canonical name, and the entry that it runs, or `none`.
+    /// Each key, by its canonical name, and the entry that it runs with its argument, or `none`.
     pub bindings: Vec<(String, String)>,
-    /// Each key of the modal context, by its canonical name, and the entry that it runs, or
-    /// `none`.
+    /// Each key of the modal context, by its canonical name, and the entry that it runs with its
+    /// argument, or `none`.
     pub modal_bindings: Vec<(String, String)>,
-    /// Each key of the completion context, by its canonical name, and the entry that it runs, or
-    /// `none`.
+    /// Each key of the completion context, by its canonical name, and the entry that it runs
+    /// with its argument, or `none`.
     pub completion_bindings: Vec<(String, String)>,
-    /// Each key of the arrange context, by its canonical name, and the entry that it runs, or
-    /// `none`.
+    /// Each key of the arrange context, by its canonical name, and the entry that it runs with
+    /// its argument, or `none`.
     pub arrange_bindings: Vec<(String, String)>,
     /// Each key of `[keys]`, by its canonical name, that a later layer replaced because the two
     /// clash.

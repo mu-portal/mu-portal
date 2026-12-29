@@ -53,8 +53,8 @@ pub(crate) fn reply_without_text() -> String {
     "/pane-tab-send needs a text, so it sent nothing".to_owned()
 }
 
-/// The warning of `/pane-tab-send` with the panes of persons `panes` on the screen, none or more than
-/// one.
+/// The warning of `/pane-tab-send` with the panes of persons `panes` on the screen, none or more
+/// than one.
 pub(crate) fn persons_panes(panes: &[BlockName]) -> String {
     if panes.is_empty() {
         return "no pane on the screen has group = \"player\", so /pane-tab-send sent nothing"

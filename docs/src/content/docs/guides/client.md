@@ -825,6 +825,8 @@ The server does not check the argument when it loads the layer. The entry checks
 
 A key with `pane-tab-send` and a text sends that text to a game with one press. No default key does that.
 
+A key with modifiers and no binding of its own runs the binding of the same key with no modifiers, with its argument. So with the layer above, Shift+F6 also sends the text. Bind `shift+f6` to `none` to stop that.
+
 These values make their layer bad:
 
 - An empty value, or a value that starts with a space.

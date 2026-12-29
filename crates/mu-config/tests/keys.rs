@@ -855,7 +855,7 @@ fn the_reader_keeps_each_row_of_the_file() {
     }
 }
 
-// The keys of a place, and the values that the change key-arguments gave another text.
+// The keys of a place, and the values that the step `key-arguments` replaces.
 
 #[test]
 fn the_default_keys_of_each_place() {
