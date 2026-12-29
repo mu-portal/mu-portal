@@ -398,6 +398,8 @@ async fn a_failed_save_and_a_failed_end_run_again() {
     client.save(draft, "three").await;
     let next = client.core.snapshot().alert.expect("a warning");
     assert_ne!(next.id, warning.id);
+    // The removal of the directory needs the mode.
+    set_mode(dir.path(), 0o700);
 }
 
 #[tokio::test]
@@ -413,6 +415,8 @@ async fn the_end_of_a_draft_that_the_file_never_held() {
     client.save(None, "two").await;
     let again = client.core.snapshot().alert.expect("a warning");
     assert_eq!(again.id, warning.id);
+    // The removal of the directory needs the mode.
+    set_mode(dir.path(), 0o700);
 }
 
 #[tokio::test]
