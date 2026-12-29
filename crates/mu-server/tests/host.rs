@@ -74,7 +74,7 @@ struct Serving {
     _dir: TempDir,
     socket: PathBuf,
     stop: Option<oneshot::Sender<()>>,
-    task: Option<JoinHandle<()>>,
+    task: Option<JoinHandle<mu_server::Ending>>,
 }
 
 impl Serving {
@@ -99,7 +99,7 @@ impl Serving {
                 let _ = stopped.await;
             })
             .await
-            .unwrap();
+            .unwrap()
         });
         Self {
             _dir: dir,
@@ -696,6 +696,89 @@ async fn a_held_server_skips_an_autoconnect_reload() {
         .await
         .unwrap();
     let _game = accepted(&listener).await;
+}
+
+#[tokio::test]
+async fn an_id_that_the_journal_cannot_store_keeps_the_worlds() {
+    let log = support::Log::default();
+    let _capture = log.capture();
+    let (_listener, port) = game().await;
+    let dir = config(port, "autoconnect = true\n");
+    let game = format!("extends = \"tinymux\"\nhost = \"127.0.0.1\"\nport = {port}\n");
+    for (name, world) in [("beta", "beta/bryn"), ("gamma", "gamma/gil")] {
+        write(dir.path(), &format!("games/{name}.toml"), &game);
+        write(dir.path(), &format!("characters/{world}.toml"), "");
+    }
+    let journal_dir = tempfile::tempdir().unwrap();
+    let file = mu_core::FileJournal::open(&journal_dir.path().join("j.db")).unwrap();
+    let journal = support::NoId::over(Arc::new(file), false);
+    let host = builder(dir.path())
+        .journal(journal.clone())
+        .wait_for_restore(true);
+    let serving = Serving::start(host);
+    let old = serving.id_of("alpha/aria").await;
+    journal.fail();
+    let (requests, id) = backup_of(3);
+    let failed = serving
+        .client(proto::ServerServiceClient::new)
+        .restore_journal(connectrpc::stream_iter(requests))
+        .await
+        .unwrap_err();
+    assert_eq!(failed.code, connectrpc::ErrorCode::Internal);
+    let text = "the restored journal is in place, but it cannot store the id of beta/bryn and \
+                gamma/gil: the disk is full. Remove the cause, and then start the server again \
+                with mu server restart";
+    assert_eq!(failed.message.as_deref(), Some(text));
+    // The caller of the restore can be gone, so the log says it too.
+    assert_eq!(
+        log.count(&format!(
+            "no world connects after the restore: internal: {text}"
+        )),
+        1
+    );
+    // The presence follows the restored journal.
+    let mut presence = serving
+        .client(proto::ViewServiceClient::new)
+        .watch_presence(proto::WatchPresenceRequest::default())
+        .await
+        .unwrap();
+    let state = presence
+        .message()
+        .await
+        .unwrap()
+        .unwrap()
+        .to_owned_message();
+    assert_eq!(state.journal_id, id);
+    // The world of the backup has the id of the backup.
+    let world_id = serving.id_of("alpha/aria").await;
+    let held = mu_core::Journal::world_id(journal.as_ref(), &"alpha/aria".parse().unwrap());
+    assert_eq!(world_id, held.unwrap().to_string());
+    assert_ne!(world_id, old);
+    let refused = serving
+        .client(proto::PlayServiceClient::new)
+        .connect(proto::ConnectRequest {
+            world_id,
+            ..Default::default()
+        })
+        .await
+        .unwrap_err();
+    assert_eq!(refused.code, connectrpc::ErrorCode::FailedPrecondition);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_restart_while_the_server_waits_has_no_record() {
+    let (_listener, port) = game().await;
+    let dir = config(port, "autoconnect = true\n");
+    let journal_dir = tempfile::tempdir().unwrap();
+    let mut serving = Serving::start(waiting(dir.path(), journal_dir.path()));
+    serving
+        .client(proto::ServerServiceClient::new)
+        .restart_server(proto::RestartServerRequest::default())
+        .await
+        .unwrap();
+    let task = serving.task.take().unwrap();
+    let ending = tokio::time::timeout(BOUND, task).await.unwrap().unwrap();
+    assert_eq!(ending, mu_server::Ending::Restart(Vec::new()));
 }
 
 #[tokio::test(flavor = "multi_thread")]

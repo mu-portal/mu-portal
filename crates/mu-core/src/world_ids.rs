@@ -32,6 +32,17 @@ impl IdCell {
     }
 }
 
+/// What a read of the ids after a restore gave. Both lists are in the order of the names.
+#[derive(Debug, Default)]
+#[must_use = "no world can connect while an id failed"]
+pub struct Refreshed {
+    /// The worlds whose id changed.
+    pub changed: Vec<WorldName>,
+    /// The worlds whose id the journal could not give, each with its error. They keep the id of
+    /// before the restore.
+    pub failed: Vec<(WorldName, JournalError)>,
+}
+
 /// The cell of each world that the engine knows, by the name of the world.
 pub struct WorldIds {
     journal: Arc<dyn Journal>,
@@ -117,7 +128,7 @@ impl WorldIds {
                     *stored = Some(worlds.into_iter().map(|(id, name)| (name, id)).collect());
                 }
                 Err(error) => {
-                    tracing::warn!(mu.world.name = %world, "the id of the world is not known: {error}");
+                    tracing::warn!(mu.world.name = %world, "the id of the world is not known: {}", error.cause());
                 }
             }
         }
@@ -144,9 +155,8 @@ impl WorldIds {
     }
 
     /// Asks the journal for the id of each name again, after a restore put other ids into the
-    /// journal. It gives each name whose id changed, in the order of the names. A name whose id
-    /// the journal cannot give keeps its id, with one error in the log.
-    pub(crate) fn refresh(&self) -> Vec<WorldName> {
+    /// journal. A name whose id the journal cannot give keeps its id, with one error in the log.
+    pub(crate) fn refresh(&self) -> Refreshed {
         let _adding = self.adding.lock().unwrap_or_else(PoisonError::into_inner);
         let cells: Vec<(WorldName, Arc<IdCell>)> = self
             .lock()
@@ -154,6 +164,7 @@ impl WorldIds {
             .map(|(world, cell)| (world.clone(), Arc::clone(cell)))
             .collect();
         let mut changed = Vec::new();
+        let mut failed = Vec::new();
         for (world, cell) in cells {
             match self.journal.world_id(&world) {
                 Ok(id) if id != cell.get() => {
@@ -162,13 +173,15 @@ impl WorldIds {
                 }
                 Ok(_) => {}
                 Err(error) => {
-                    tracing::error!(mu.world.name = %world, mu.world.id = %cell.get(), "the world keeps its id of before the restore: {error}");
+                    tracing::error!(mu.world.name = %world, mu.world.id = %cell.get(), "the world keeps its id of before the restore: {}", error.cause());
+                    failed.push((world, error));
                 }
             }
         }
         self.forget_stored();
         changed.sort();
-        changed
+        failed.sort_by(|(one, _), (other, _)| one.cmp(other));
+        Refreshed { changed, failed }
     }
 
     /// Makes `cell` the cell of `world`.
@@ -235,15 +248,28 @@ mod tests {
         let aria = ids.cell(&name("alpha/aria")).unwrap();
         let bryn = ids.cell(&name("beta/bryn")).unwrap();
         let (old_aria, old_bryn) = (aria.get(), bryn.get());
-        assert_eq!(ids.refresh(), []);
+        assert_eq!(ids.refresh().changed, []);
         // As after a restore: the journal holds another id for the name `alpha/aria`.
         ids.journal()
             .rename_world(&name("alpha/aria"), &name("gamma/gil"))
             .unwrap();
-        assert_eq!(ids.refresh(), [name("alpha/aria")]);
+        assert_eq!(ids.refresh().changed, [name("alpha/aria")]);
         assert_ne!(aria.get(), old_aria);
         assert_eq!(ids.get(&name("alpha/aria")), Some(aria.get()));
         assert_eq!(bryn.get(), old_bryn);
+    }
+
+    #[test]
+    fn a_refresh_gives_the_names_that_failed() {
+        let (journal, ids) = watched();
+        let names = [name("alpha/aria"), name("beta/bryn")];
+        let old = names.each_ref().map(|world| ids.cell(world).unwrap().get());
+        journal.fails.store(true, Ordering::SeqCst);
+        let refreshed = ids.refresh();
+        assert_eq!(refreshed.changed, []);
+        let failed: Vec<_> = refreshed.failed.iter().map(|(world, _)| world).collect();
+        assert_eq!(failed, [&names[0], &names[1]]);
+        assert_eq!(names.each_ref().map(|world| ids.get(world).unwrap()), old);
     }
 
     #[test]
@@ -279,6 +305,8 @@ mod tests {
         ids: OnceLock<Weak<WorldIds>>,
         was_locked: AtomicBool,
         was_adding: AtomicBool,
+        /// Each question for the id of a name fails.
+        fails: AtomicBool,
     }
 
     impl Journal for Watched {
@@ -316,6 +344,9 @@ mod tests {
                 self.was_adding
                     .store(ids.adding.try_lock().is_err(), Ordering::SeqCst);
             }
+            if self.fails.load(Ordering::SeqCst) {
+                return Err(JournalError::Failed("the disk is full".into()));
+            }
             self.journal.world_id(world)
         }
 
@@ -343,6 +374,7 @@ mod tests {
             ids: OnceLock::new(),
             was_locked: AtomicBool::new(false),
             was_adding: AtomicBool::new(false),
+            fails: AtomicBool::new(false),
         });
         let ids = Arc::new(WorldIds::new(Arc::clone(&journal) as Arc<dyn Journal>));
         journal.ids.set(Arc::downgrade(&ids)).unwrap();
@@ -361,7 +393,7 @@ mod tests {
         let (journal, ids) = watched();
         ids.cell(&name("alpha/aria")).unwrap();
         journal.was_adding.store(false, Ordering::SeqCst);
-        assert_eq!(ids.refresh(), []);
+        assert_eq!(ids.refresh().changed, []);
         assert!(journal.was_adding.load(Ordering::SeqCst));
     }
 
@@ -384,7 +416,7 @@ mod tests {
         assert_eq!(ids.held(&aria), Some(id));
         // As after a restore: the journal holds the id under another name.
         ids.journal().rename_world(&aria, &ann).unwrap();
-        assert_eq!(ids.refresh(), []);
+        assert_eq!(ids.refresh().changed, []);
         assert_eq!(ids.held(&aria), None);
         assert_eq!(ids.held(&ann), Some(id));
     }

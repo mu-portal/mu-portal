@@ -31,7 +31,8 @@ pub type Preflight = Box<dyn Fn() -> BoxFuture<'static, Result<(), String>> + Se
 pub enum Ending {
     /// The server stopped for good.
     Exit,
-    /// The command runs again. Each world is up or down, as it was before the stop.
+    /// The command runs again. Each world is up or down, as it was before the stop. The list is
+    /// empty if the server waited for a restore, and each world then follows its `autoconnect`.
     Restart(Vec<(WorldName, bool)>),
 }
 

@@ -48,6 +48,7 @@ The id of a world is built. The ids of a device, of a block and of a surface are
 - Each answer of the API that names a world holds the id beside the name: a world of the list, an event, a change of a world, a record and a read position of the presence, and an event of a backup. The part [The id in a request](#the-id-in-a-request) says what a request holds.
 - A person reads the id with `mu world list --json`, and in the lines of a backup file.
 - A restore of a backup gives each world the id that the backup holds for its name. A loaded world that the backup does not hold, such as a world that recorded no event, gets a new id. A restore is the one case where a running server reads a new id for a name. The journal of before the restore is gone then, and the server tells each client to read the list again.
+- If the journal cannot store an id after a restore, the restore fails and names the world. The server then connects no world, so no event gets an id that the journal does not hold. A script that loads before the server starts again can still read the old id.
 - The presence file names a world by its id. The decision [Presence](/decisions/presence/) says what that means for a rename.
 
 ### The id in a request

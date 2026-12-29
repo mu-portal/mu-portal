@@ -264,19 +264,29 @@ pub fn holds(message: &proto::WatchPresenceResponse, name: &str, is_attached: bo
     records.any(|record| record.name == name && record.attached == is_attached)
 }
 
-/// A journal in memory that fails each question for the id of a world, while it is told to.
+/// A journal that cannot store the id of a name that it does not know, while it is told to.
 pub struct NoId {
-    journal: mu_core::MemoryJournal,
+    journal: Arc<dyn mu_core::Journal>,
     fails: std::sync::atomic::AtomicBool,
 }
 
 impl NoId {
-    /// A journal with no event, which fails each question for an id if `fails` is set.
+    /// A journal in memory with no event, which cannot store an id if `fails` is set.
     pub fn new(fails: bool) -> Arc<Self> {
+        Self::over(Arc::new(mu_core::MemoryJournal::new(64).unwrap()), fails)
+    }
+
+    /// The journal `journal`, which cannot store an id if `fails` is set.
+    pub fn over(journal: Arc<dyn mu_core::Journal>, fails: bool) -> Arc<Self> {
         Arc::new(Self {
-            journal: mu_core::MemoryJournal::new(64).unwrap(),
+            journal,
             fails: std::sync::atomic::AtomicBool::new(fails),
         })
+    }
+
+    /// No id of a new name can be stored from now on.
+    pub fn fail(&self) {
+        self.fails.store(true, std::sync::atomic::Ordering::SeqCst);
     }
 
     /// Each question for an id works from now on.
@@ -319,7 +329,8 @@ impl mu_core::Journal for NoId {
     }
 
     fn world_id(&self, world: &mu_core::WorldName) -> Result<mu_core::Ulid, mu_core::JournalError> {
-        if self.fails.load(std::sync::atomic::Ordering::SeqCst) {
+        let fails = self.fails.load(std::sync::atomic::Ordering::SeqCst);
+        if fails && !self.journal.worlds()?.values().any(|known| known == world) {
             return Err(mu_core::JournalError::Failed(Box::new(io::Error::other(
                 "the disk is full",
             ))));
@@ -340,6 +351,18 @@ impl mu_core::Journal for NoId {
 
     fn last(&self) -> Seq {
         self.journal.last()
+    }
+
+    fn head(&self) -> Result<mu_core::Head, mu_core::RestoreError> {
+        self.journal.head()
+    }
+
+    fn restore(
+        &self,
+        head: &mu_core::Head,
+        chain: mu_core::Chain,
+    ) -> Result<Box<dyn mu_core::Restore + '_>, mu_core::RestoreError> {
+        self.journal.restore(head, chain)
     }
 
     fn journal_id(&self) -> mu_core::Ulid {

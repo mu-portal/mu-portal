@@ -755,6 +755,8 @@ async fn a_restore_into_a_journal_with_events_fails() {
     let server = on_file(&dir, "src.db").start().await;
     let output = restore(&server, &file).await;
     fails_with(&output, "the journal holds events");
+    // A start with the flag refuses such a journal too, so the error does not name it.
+    assert!(!stderr(&output).contains("--wait-for-restore"));
     assert_eq!(hello(&server).await.last_seq, 5);
 }
 
@@ -769,6 +771,34 @@ async fn a_restore_into_a_memory_journal_fails() {
         .await;
     let output = restore(&server, &file).await;
     fails_with(&output, "the server keeps its journal in memory");
+}
+
+// A restore needs a server that waits for it
+
+#[tokio::test]
+async fn a_restore_needs_the_flag() {
+    let dir = shared_dir();
+    let (file, _) = backup_of_five(&dir).await;
+    let server = on_file(&dir, "new.db").start().await;
+    let id = hello(&server).await.journal_id;
+    let output = restore(&server, &file).await;
+    fails_with(
+        &output,
+        "the server does not wait for a restore: start it with mu server --wait-for-restore",
+    );
+    assert_eq!(hello(&server).await.journal_id, id);
+    assert!(!dir.path().join("new.db.new").exists());
+}
+
+#[tokio::test]
+async fn a_second_restore_after_an_empty_backup() {
+    let dir = shared_dir();
+    let (empty, _) = backup_of_empty(&dir).await;
+    let (file, _) = backup_of_five(&dir).await;
+    let server = waiting(&dir, "new.db").start().await;
+    assert_eq!(restore(&server, &empty).await.status.code(), Some(0));
+    fails_with(&restore(&server, &file).await, "--wait-for-restore");
+    assert_eq!(hello(&server).await.last_seq, 0);
 }
 
 // A restore refuses a backup that does not check
