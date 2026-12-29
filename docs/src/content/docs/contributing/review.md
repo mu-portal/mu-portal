@@ -76,6 +76,20 @@ CodeRabbit limits the number of reviews in an hour. At the limit, it writes a co
 
 Never turn on paid reviews to get past the limit.
 
+## Too many files
+
+CodeRabbit skips a pull request that changes more files than it reads in one review. Its comment then names the file limit, and the check `CodeRabbit` shows `skipped`. A wait does not help, and the comment `@coderabbitai review` meets the same limit.
+
+A second reader takes the place of CodeRabbit. It is one read-only review of the diff by another model. In Claude Code and Codex, use the skill `second-opinion` for it.
+
+1. Remove the label `review-ready`, so that no push starts another attempt.
+2. Run the second reader on the diff of the pull request.
+3. Compare each finding with the code, and fix each one that the code confirms. If a fix changes a file that the implementation review approved, run the next round of that review.
+4. Write one comment on the pull request with an answer for each finding.
+5. Tell the owner that CodeRabbit skipped the pull request, and that a second reader took its place.
+
+In the design of a change, count the files of each pull request. A change that gives a thing a new name in many files can pass the limit.
+
 ## The settings
 
 The settings are in the web settings of CodeRabbit, at two levels. Only the path instructions are files of the repository. The organization holds the settings that fit each repository. The repository holds the settings that name its own files or describe its own risks, and it inherits the rest. The repository has no `.coderabbit.yaml`. The rules of this page need these values:
