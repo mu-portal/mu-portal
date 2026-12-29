@@ -70,7 +70,7 @@ The fake world SHALL greet, accept the login line `connect <login> <password>`, 
 - **THEN** the next game event has the text `Bob pages: hi`
 
 ### Requirement: A command reaches only its world
-The API call `Send` SHALL send one line to the world it names, and no other world. The reply SHALL hold the sequence number of the player event. If a hook gagged the line, the reply SHALL hold no number. An unknown world SHALL fail with `not_found`. A world in the state `connecting`, `reconnecting` or `disconnected` SHALL fail with `failed_precondition`. A call that the server refuses SHALL record no event.
+The API call `Send` SHALL send one line to the world whose id it holds, and no other world. The reply SHALL hold the sequence number of the player event. If a hook gagged the line, the reply SHALL hold no number. An id that the server does not list SHALL fail with `not_found`. A world in the state `connecting`, `reconnecting` or `disconnected` SHALL fail with `failed_precondition`. A call that the server refuses SHALL record no event.
 
 #### Scenario: Two characters on one game
 - **GIVEN** a server with the fake worlds `alpha/aria` and `alpha/ash`
@@ -79,7 +79,7 @@ The API call `Send` SHALL send one line to the world it names, and no other worl
 - **AND** no event of `alpha/ash` contains `one`
 
 #### Scenario: An unknown world
-- **WHEN** a client sends `hello` to `nowhere/nobody`
+- **WHEN** a client sends `hello` with the id `01JG3ZK0A1B2C3D4E5F6G7H8J9`, which the server does not list
 - **THEN** the call fails with the code `not_found`
 - **AND** the server records no event
 

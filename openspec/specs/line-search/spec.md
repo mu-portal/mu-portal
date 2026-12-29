@@ -7,7 +7,7 @@ Defines the call `SearchLines` of the API, which finds lines of the journal: the
 ## Requirements
 
 ### Requirement: SearchLines gives the lines that match
-The API SHALL have the unary call `SearchLines`. Its request SHALL name a world or none, a query, the kinds of line, the number of an event to start from or none, and a limit. The call SHALL read the lines of the journal and give each line that matches the query by the rule of the capability `text-match`. Its reply SHALL hold the journal id and the lines. Each line SHALL be the event of the journal, with each field that `Subscribe` gives for that event. The call SHALL NOT change the journal.
+The API SHALL have the unary call `SearchLines`. Its request SHALL name its scope, a query, the kinds of line, the number of an event to start from or none, and a limit. The call SHALL read the lines of the journal and give each line that matches the query by the rule of the capability `text-match`. Its reply SHALL hold the journal id and the lines. Each line SHALL be the event of the journal, with each field that `Subscribe` gives for that event. The call SHALL NOT change the journal.
 
 #### Scenario: A line of an earlier run of the server
 - **GIVEN** a server with `--journal-file <dir>/j.db` recorded the line `The dragon enters the cave.` of the game for `alpha/aria`, and the server restarted on the same file
@@ -101,22 +101,27 @@ The call SHALL read the events of the kinds `line` from the game, `input` from t
 - **THEN** the reply holds no event
 
 ### Requirement: A search reads one world or each world
-A request that names a world SHALL get only the lines of that world. A request that names no world SHALL get the lines of each world of the journal. IF the server has no world with the name of the request, THEN the call SHALL fail with `not_found`.
+A request SHALL name its scope: the id of one world, or each world. A request for one world SHALL get only the lines of that world. A request for each world SHALL get the lines of each world of the journal. IF the server lists no world with the id of the request, THEN the call SHALL fail with `not_found`. IF a request names no scope, THEN the call SHALL fail with `invalid_argument`.
 
 #### Scenario: One world
 - **GIVEN** the game of `alpha/aria` sent the line `a dragon`, and the game of `beta/bryn` sent the line `two dragons`
-- **WHEN** a client calls `SearchLines` for `alpha/aria` with the query `dragon`
+- **WHEN** a client calls `SearchLines` for the id of `alpha/aria` with the query `dragon`
 - **THEN** the reply holds the line `a dragon` and no other line
 
 #### Scenario: Each world
 - **GIVEN** the game of `alpha/aria` sent the line `a dragon`, and then the game of `beta/bryn` sent the line `two dragons`
-- **WHEN** a client calls `SearchLines` with no world and the query `dragon`
+- **WHEN** a client calls `SearchLines` with the scope of each world and the query `dragon`
 - **THEN** the reply holds the event `two dragons` with the world `beta/bryn`, and then the event `a dragon` with the world `alpha/aria`
 
 #### Scenario: An unknown world
 - **GIVEN** a server with the fake world `alpha/aria`
-- **WHEN** a client calls `SearchLines` for `zeta/zed`
+- **WHEN** a client calls `SearchLines` for the id `01JG3ZK0A1B2C3D4E5F6G7H8J9`, which the server does not list
 - **THEN** the call fails with `not_found`
+
+#### Scenario: A request with no scope
+- **GIVEN** the game of `alpha/aria` sent the line `a dragon`
+- **WHEN** a client calls `SearchLines` with the query `dragon` and no scope, as a client of an older build does
+- **THEN** the call fails with `invalid_argument`, and the message contains `scope`
 
 ### Requirement: A request names where the read starts
 A request with no start SHALL read from the newest line to older lines. A request with the start `before` SHALL read the lines with a sequence number below that number, the newest first. A request with the start `after` SHALL read the lines with a sequence number above that number, the oldest first. The reply SHALL hold the lines in the order of the read.
@@ -263,12 +268,12 @@ The call SHALL match each exclude pattern of `quote.exclude` of the world of a l
 
 #### Scenario: Each world has its own patterns
 - **GIVEN** the game `alpha` sets `quote.exclude = ['^<OOC>']` and the game `beta` sets no `quote`, and the games of `alpha/aria` and of `beta/bryn` each sent the line `<OOC> hi`
-- **WHEN** a client calls `SearchLines` with no world, an empty query and `ic` set
+- **WHEN** a client calls `SearchLines` for each world, with an empty query and `ic` set
 - **THEN** the reply holds the line of `beta/bryn` and no line of `alpha/aria`
 
 #### Scenario: A world that the configuration no longer has
 - **GIVEN** the journal holds the line `<OOC> hi` for a world that the configuration no longer has
-- **WHEN** a client calls `SearchLines` with no world, an empty query and `ic` set
+- **WHEN** a client calls `SearchLines` for each world, with an empty query and `ic` set
 - **THEN** the reply holds that line
 
 #### Scenario: A pattern sees only the first KiB

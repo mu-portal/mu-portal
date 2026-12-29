@@ -49,11 +49,11 @@ WHEN a client calls `RecordTyped` with a world and a text, the server SHALL writ
 - **THEN** the answer holds the sequence number of a `typed` event with that text
 
 ### Requirement: RecordTyped refuses a bad request
-IF a request of `RecordTyped` names a world that the server does not have, THEN the call SHALL fail with `not_found`. IF its text is empty, has more than 65,536 bytes, or holds a control character other than LF and tab, THEN the call SHALL fail with `invalid_argument`. A refused call SHALL write no event.
+IF a request of `RecordTyped` holds the id of a world that the server does not list, THEN the call SHALL fail with `not_found`. IF its text is empty, has more than 65,536 bytes, or holds a control character other than LF and tab, THEN the call SHALL fail with `invalid_argument`. A refused call SHALL write no event.
 
 #### Scenario: An unknown world
 - **GIVEN** a server with the fake world `alpha/aria`
-- **WHEN** a client calls `RecordTyped` for `zeta/zed` with `look`
+- **WHEN** a client calls `RecordTyped` for the id `01JG3ZK0A1B2C3D4E5F6G7H8J9`, which the server does not list, with `look`
 - **THEN** the call fails with `not_found`
 
 #### Scenario: An empty text

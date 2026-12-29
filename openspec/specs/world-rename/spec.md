@@ -257,7 +257,7 @@ IF the journal holds an event under the name `<new>`, THEN the rename SHALL fail
 - **AND** a read of the events of `alpha/bryn` gives the event of the renamed world
 
 ### Requirement: A rename refuses a server that cannot do it
-WHILE the server waits for a restore, a `RenameWorld` call SHALL fail with `failed_precondition`. IF the server has no configuration directory, THEN the rename SHALL fail with an error that says so. IF the server must move an item, and it has no store for passwords or cannot read the password, THEN the rename SHALL fail. Its error SHALL name the store or the reference. Each failure SHALL change nothing and exit with status 1.
+WHILE the server waits for a restore, a `RenameWorld` call SHALL fail with `failed_precondition`. IF the server must move an item, and it has no store for passwords or cannot read the password, THEN the rename SHALL fail. Its error SHALL name the store or the reference. Each failure SHALL change nothing and exit with status 1.
 
 #### Scenario: A server that waits for a restore
 - **GIVEN** a server with `--journal-file <dir>/new.db --wait-for-restore` and the world `alpha/aria`
