@@ -9,6 +9,7 @@ use std::process::{Output, Stdio};
 use std::time::{Duration, UNIX_EPOCH};
 
 use mu_client::PortalClient;
+use mu_fake_server::RefusedPort;
 use mu_proto::WorldState;
 use rustix::process::Signal;
 use tokio::net::{TcpListener, UnixListener};
@@ -139,12 +140,6 @@ impl Game {
         .await
         .unwrap();
     }
-}
-
-/// A port that nothing listens on.
-async fn closed_port() -> u16 {
-    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-    listener.local_addr().unwrap().port()
 }
 
 /// A server with the configuration `conf`.
@@ -413,7 +408,8 @@ async fn start_with_no_server() {
 
 #[tokio::test]
 async fn start_with_config_directory() {
-    let conf = ConfigDir::tcp_world(closed_port().await, "");
+    let refused = RefusedPort::new().unwrap();
+    let conf = ConfigDir::tcp_world(refused.port(), "");
     let dir = private_tempdir();
     let socket = dir.path().join("run/s.sock");
     let _reaper = Reaper(dir.path().join("run/server.log"));
@@ -496,7 +492,8 @@ async fn stop_with_connected_world() {
 
 #[tokio::test]
 async fn stop_with_waiting_world() {
-    let conf = ConfigDir::tcp_world(closed_port().await, "autoconnect = true\n");
+    let refused = RefusedPort::new().unwrap();
+    let conf = ConfigDir::tcp_world(refused.port(), "autoconnect = true\n");
     let server = serve(&conf).await;
     reaches(
         server.socket(),
@@ -540,7 +537,8 @@ async fn check_opens_nothing() {
 
 #[tokio::test]
 async fn bad_world_file_refuses_restart() {
-    let conf = ConfigDir::tcp_world(closed_port().await, "");
+    let refused = RefusedPort::new().unwrap();
+    let conf = ConfigDir::tcp_world(refused.port(), "");
     let server = serve(&conf).await;
     let (before, _) = instance(server.socket()).await;
     let character = conf.path().join("characters/alpha/aria.toml");
@@ -557,7 +555,8 @@ async fn bad_world_file_refuses_restart() {
 
 #[tokio::test]
 async fn missing_config_directory_refuses_restart() {
-    let conf = ConfigDir::tcp_world(closed_port().await, "");
+    let refused = RefusedPort::new().unwrap();
+    let conf = ConfigDir::tcp_world(refused.port(), "");
     let server = serve(&conf).await;
     let (before, _) = instance(server.socket()).await;
     let moved = conf.path().with_extension("moved");
@@ -594,7 +593,8 @@ async fn start_names_a_program_it_cannot_run() {
 
 #[tokio::test]
 async fn restart_reason_filters_control_characters() {
-    let conf = ConfigDir::tcp_world(closed_port().await, "");
+    let refused = RefusedPort::new().unwrap();
+    let conf = ConfigDir::tcp_world(refused.port(), "");
     let server = serve(&conf).await;
     let character = conf.path().join("characters/alpha/aria.toml");
     fs::write(&character, "\"non\\u001b[2Jsense\" = 1\n").unwrap();
@@ -837,7 +837,8 @@ async fn removed_world_is_ignored() {
 
 #[tokio::test]
 async fn waiting_world_comes_back() {
-    let conf = ConfigDir::tcp_world(closed_port().await, "");
+    let refused = RefusedPort::new().unwrap();
+    let conf = ConfigDir::tcp_world(refused.port(), "");
     let server = serve(&conf).await;
     let client = server.client();
     let aria = server.named("alpha/aria").await;

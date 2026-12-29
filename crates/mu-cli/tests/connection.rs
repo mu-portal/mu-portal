@@ -2,7 +2,7 @@
 //! scripted fake game over TCP.
 
 use mu_core::telnet::{DO, IAC, SB, SE, WILL, opt};
-use mu_fake_server::{Listening, Script, ScriptedGame};
+use mu_fake_server::{Listening, RefusedPort, Script, ScriptedGame};
 use mu_proto::{EventKind, WorldState};
 
 use support::ConfigDir;
@@ -88,9 +88,8 @@ async fn world_reaches_its_game() {
 
 #[tokio::test]
 async fn nothing_listens_on_the_port() {
-    let (_game, listening) = serve(Script::new()).await;
-    let port = listening.addr().port();
-    listening.stop().await;
+    let refused = RefusedPort::new().unwrap();
+    let port = refused.port();
     let conf = ConfigDir::tcp_world(port, "[reconnect]\nmode = \"off\"\n");
     let mut session = start(&conf, &[]).await;
     session

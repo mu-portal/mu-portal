@@ -366,8 +366,8 @@ async fn a_name_that_does_not_resolve_can_work_later() {
 
 #[tokio::test]
 async fn a_closed_port_can_work_later() {
-    let (closed, port) = listener();
-    drop(closed);
+    let refused = mu_fake_server::RefusedPort::new().unwrap();
+    let port = refused.port();
     let images = Images::with_rules(rules_for(&Authority::new(), port), None);
     let api = Api::new(images, 16);
     let url = format!("https://localhost:{port}/a.png");

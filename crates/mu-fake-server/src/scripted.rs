@@ -37,6 +37,46 @@ pub fn local_listener() -> io::Result<std::net::TcpListener> {
     }
 }
 
+/// A port of `127.0.0.1` that refuses each connect while this value lives. It is the port of the
+/// client end of an open connection, so nothing listens there, and the system gives it to no other
+/// bind of port 0. A port that a test binds and frees can go to the listener of another test.
+#[derive(Debug)]
+pub struct RefusedPort {
+    port: u16,
+    _client: TcpStream,
+    _server: std::net::TcpStream,
+}
+
+impl RefusedPort {
+    /// Takes a free port.
+    ///
+    /// # Errors
+    ///
+    /// Returns the error of the bind, the connect or the accept.
+    pub fn new() -> io::Result<Self> {
+        loop {
+            let listener = std::net::TcpListener::bind((Ipv4Addr::LOCALHOST, 0))?;
+            let client = TcpStream::connect(listener.local_addr()?)?;
+            let (server, _) = listener.accept()?;
+            // As for `local_listener`, a client of `localhost` can also try `::1`.
+            let port = client.local_addr()?.port();
+            if TcpStream::connect((Ipv6Addr::LOCALHOST, port)).is_err() {
+                return Ok(Self {
+                    port,
+                    _client: client,
+                    _server: server,
+                });
+            }
+        }
+    }
+
+    /// The number of the port.
+    #[must_use]
+    pub const fn port(&self) -> u16 {
+        self.port
+    }
+}
+
 /// One step of a [`Script`].
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Step {
@@ -177,8 +217,8 @@ impl ScriptedGame {
     }
 
     /// Refuses the next `count` connects through the transport, with
-    /// [`io::ErrorKind::ConnectionRefused`]. A TCP test gets a refused connect from a port that
-    /// nothing listens on.
+    /// [`io::ErrorKind::ConnectionRefused`]. A TCP test gets a refused connect from a
+    /// [`RefusedPort`].
     pub fn refuse(&self, count: usize) {
         *self.lock_to_refuse() += count;
     }
@@ -530,6 +570,18 @@ mod tests {
 
     fn world() -> WorldName {
         "alpha/aria".parse().unwrap()
+    }
+
+    #[tokio::test]
+    async fn a_refused_port_refuses_each_connect() {
+        let refused = RefusedPort::new().unwrap();
+        let port = refused.port();
+        for _ in 0..2 {
+            let error = TcpStream::connect((Ipv4Addr::LOCALHOST, port))
+                .await
+                .unwrap_err();
+            assert_eq!(error.kind(), io::ErrorKind::ConnectionRefused);
+        }
     }
 
     /// The in-memory games of the contract of `Transport`.
