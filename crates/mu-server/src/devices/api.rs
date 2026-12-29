@@ -306,6 +306,7 @@ fn pairing_status(error: &PairingError) -> ConnectError {
 
 #[cfg(test)]
 mod tests {
+    use std::os::unix::fs::PermissionsExt as _;
     use std::sync::Arc;
 
     use futures::poll;
@@ -315,6 +316,7 @@ mod tests {
 
     use super::*;
     use crate::presence::{Attached, Known, Report};
+    use crate::test_api::Logs;
 
     /// The paired device `laptop` with an open connection and an attached client.
     struct Rig {
@@ -388,6 +390,22 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_copy_that_stays_is_in_the_log_also_if_the_caller_leaves() {
+        let rig = Rig::new();
+        let logs = Logs::default();
+        let _here = tracing::dispatcher::set_default(&logs.dispatch());
+        let copy = rig.dir.path().join("j.devices.format-1");
+        std::fs::write(&copy, "x").unwrap();
+        std::fs::set_permissions(&copy, std::fs::Permissions::from_mode(0o000)).unwrap();
+        let register = |hash| rig.devices.registry.register(&hash, Box::new(|_| ()));
+        let _connection = register(rig.device.key.hash()).ok().unwrap();
+        let mut call = Box::pin(revoke(&rig.devices, &rig.presence, "laptop"));
+        assert!(poll!(&mut call).is_pending());
+        drop(call);
+        assert_eq!(logs.with("j.devices.format-1").len(), 1);
+    }
+
+    #[tokio::test]
     async fn a_pairing_during_a_revoke_keeps_its_record() {
         let rig = Rig::new();
         let register = |hash| rig.devices.registry.register(&hash, Box::new(|_| ()));
@@ -398,7 +416,7 @@ mod tests {
         rig.pair();
         let _new = rig.attach();
         drop((old, connection));
-        assert_eq!(call.await.unwrap(), Revoked::Whole);
+        assert!(matches!(call.await.unwrap(), Revoked::Whole));
         assert_eq!(rig.records(), [true]);
     }
 
@@ -413,7 +431,7 @@ mod tests {
             new = Some(rig.attach());
             remove_record(&rig.devices, &rig.presence, hash);
         });
-        assert_eq!(revoked.await.unwrap(), Revoked::Whole);
+        assert!(matches!(revoked.await.unwrap(), Revoked::Whole));
         assert_eq!(rig.records(), [true]);
     }
 
@@ -427,7 +445,7 @@ mod tests {
             other.execute_batch("DROP TABLE devices").unwrap();
             remove_record(&rig.devices, &rig.presence, hash);
         });
-        assert_eq!(revoked.await.unwrap(), Revoked::Whole);
+        assert!(matches!(revoked.await.unwrap(), Revoked::Whole));
         assert!(rig.devices.registry.knows(&rig.device.key.hash()).is_err());
         assert_eq!(rig.records(), [] as [bool; 0]);
     }

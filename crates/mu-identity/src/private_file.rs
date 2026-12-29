@@ -163,14 +163,11 @@ pub enum PrivateFileError {
     Copy {
         /// The file.
         path: PathBuf,
-        /// The path of the copy.
+        /// The first path of a copy of this format. The copy itself can have a number after it.
         copy: PathBuf,
         /// Why the copy could not be made.
         reason: String,
     },
-    /// A copy of an older format could not be deleted.
-    #[error(transparent)]
-    CopiesStay(#[from] CopiesStay),
     /// SQLite cannot read or change the file.
     #[error("{}: {source}", path.display())]
     Sqlite {
@@ -181,13 +178,24 @@ pub enum PrivateFileError {
     },
 }
 
-/// The copies of an older format that [`delete_copies`] could not delete.
-#[derive(Debug, PartialEq, Eq, Error)]
-#[error("these copies of an older format could not be deleted: {}", .0.join("; "))]
-pub struct CopiesStay(
-    /// The path of each copy, with the reason.
-    Vec<String>,
-);
+/// Why copies of an older format can stay after [`delete_copies`].
+#[derive(Debug, Error)]
+pub enum CopiesStay {
+    /// The path of each copy that could not be read or deleted, with the reason.
+    #[error("these copies of an older format could not be deleted: {}", .0.join("; "))]
+    Copies(Vec<String>),
+    /// The directory of the file could not be read, so no copy went.
+    #[error(
+        "the directory {} could not be read, so copies of an older format can stay in it: {source}",
+        .dir.display()
+    )]
+    Directory {
+        /// The directory.
+        dir: PathBuf,
+        /// The error of the read.
+        source: io::Error,
+    },
+}
 
 /// What is at the path of a private file.
 enum Found {
@@ -199,8 +207,8 @@ enum Found {
 
 /// Opens the file at `path`, and brings an older format to the format of this build. Before that
 /// move, it keeps a copy of the file as `<path>.format-<n>`, with the old format `<n>`, or at the
-/// next free name. Another open of the file waits for the end of the move. With no file, or with an
-/// empty one, it gives none.
+/// next free name. Another open of the file waits for the end of the move, up to
+/// [`Kind::busy_time`]. With no file, or with an empty one, it gives none.
 ///
 /// # Errors
 ///
@@ -337,8 +345,8 @@ fn connect(path: &Path, kind: &Kind<'_>) -> Result<Connection, PrivateFileError>
     Ok(conn)
 }
 
-/// Takes the lock of the file of `conn` for more than one transaction. It lasts until the mode is
-/// `NORMAL` again, or until `conn` closes.
+/// Takes the lock of the file of `conn` for more than one transaction. It lasts until the first
+/// read after the mode is `NORMAL` again, or until `conn` closes.
 fn lock(conn: &Connection) -> rusqlite::Result<()> {
     // The mode comes after the wait for the lock. In the mode EXCLUSIVE, each connection that
     // waits keeps a shared lock, so two of them would block each other.
@@ -353,24 +361,17 @@ fn lock(conn: &Connection) -> rusqlite::Result<()> {
 fn keep_copy(conn: &Connection, path: &Path, format: i64) -> Result<(), PrivateFileError> {
     let copy = format_copy::copy_path(path, format);
     let part = format_copy::part_path(&copy);
-    let kept = write_part(conn, &part).and_then(|file| place(&file, &part, path, format));
-    if !matches!(kept, Ok(Placed::Moved)) {
-        // The next open replaces a part that stays.
-        let _ = fs::remove_file(&part);
-    }
-    kept.map(drop).map_err(|reason| PrivateFileError::Copy {
-        path: path.to_owned(),
-        copy,
-        reason,
-    })
-}
-
-/// What [`place`] did with a part.
-enum Placed {
-    /// The part is the copy now.
-    Moved,
-    /// A copy with the same bytes exists.
-    Exists,
+    write_part(conn, &part)
+        .and_then(|file| place(&file, &part, path, format))
+        .map_err(|reason| {
+            // The file keeps its format, so the next open replaces a part that stays.
+            let _ = fs::remove_file(&part);
+            PrivateFileError::Copy {
+                path: path.to_owned(),
+                copy,
+                reason,
+            }
+        })
 }
 
 /// The text of an error at `path`.
@@ -399,15 +400,15 @@ fn write_part(conn: &Connection, part: &Path) -> Result<File, String> {
     Ok(file)
 }
 
-/// Puts `part`, which `file` has open, at the first free path of a copy of `path`, unless a copy
-/// with the same bytes exists.
-fn place(file: &File, part: &Path, path: &Path, format: i64) -> Result<Placed, String> {
+/// Puts `part`, which `file` has open, at the first free path of a copy of `path`. If a copy with
+/// the same data exists, the part goes.
+fn place(file: &File, part: &Path, path: &Path, format: i64) -> Result<(), String> {
     let copies = format_copy::copies_beside(path).map_err(at(path))?;
     let mut copies = copies
         .iter()
         .filter(|copy| copy.from == format && !copy.is_part);
     if copies.any(|copy| is_the_copy(&copy.path, part, path)) {
-        return Ok(Placed::Exists);
+        return fs::remove_file(part).map_err(at(part));
     }
     let mut number = 1;
     let free = loop {
@@ -418,34 +419,58 @@ fn place(file: &File, part: &Path, path: &Path, format: i64) -> Result<Placed, S
             Err(error) => return Err(at(&copy)(error)),
         }
     };
-    format_copy::sync_and_rename(file, part, &free)
-        .map(|()| Placed::Moved)
-        .map_err(|step| at(&step.path)(step.source))
+    format_copy::sync_and_rename(file, part, &free).map_err(|step| at(&step.path)(step.source))
 }
 
-/// Whether `copy` is a private file with the bytes of `part`. A hard link to the file at `path` is
+/// Whether `copy` is a private file with the data of `part`. A hard link to the file at `path` is
 /// no copy, because the move would change both. Nor is a file that cannot be read.
 fn is_the_copy(copy: &Path, part: &Path, path: &Path) -> bool {
     let is_link = || {
         let (file, other) = (fs::metadata(path)?, fs::metadata(copy)?);
         io::Result::Ok(file.dev() == other.dev() && file.ino() == other.ino())
     };
+    // The link is the first question. The close of a second descriptor of the file at `path` would
+    // free the lock that SQLite holds on it.
     matches!(look(copy), Ok(Found::Content))
         && matches!(is_link(), Ok(false))
-        && matches!(format_copy::same_bytes(part, copy), Ok(true))
+        && matches!(same_data(part, copy), Ok(true))
 }
 
-/// Deletes each copy of the file at `path` that a move to a later format left, and the part of a
-/// stopped copy. A copy has the `application_id` of the file, so another file at the path of a copy
-/// stays.
+/// The place of the schema cookie in the header of a SQLite file.
+const SCHEMA_COOKIE: std::ops::Range<usize> = 40..44;
+
+/// Whether the SQLite files `one` and `other` hold the same bytes, but for the schema cookie.
+/// `VACUUM INTO` adds one to it, so a copy of a copy differs from the copy only there.
+fn same_data(one: &Path, other: &Path) -> io::Result<bool> {
+    if fs::metadata(one)?.len() != fs::metadata(other)?.len() {
+        return Ok(false);
+    }
+    let read = |path| {
+        let mut bytes = fs::read(path)?;
+        if let Some(cookie) = bytes.get_mut(SCHEMA_COOKIE) {
+            cookie.fill(0);
+        }
+        io::Result::Ok(bytes)
+    };
+    Ok(read(one)? == read(other)?)
+}
+
+/// Deletes each copy of the file at `path` that a move to a later format left. A copy has the
+/// `application_id` of the file, so another file at the path of a copy stays. The part of a stopped
+/// copy goes by its name alone, because it can have no header.
 ///
 /// # Errors
 ///
-/// [`CopiesStay`] names each copy that could not be read or deleted. The others are gone.
+/// [`CopiesStay`] names each copy that could not be read or deleted, and the others are gone. If
+/// the directory could not be read, it names the directory, and nothing is gone.
 pub fn delete_copies(path: &Path, application_id: i32) -> Result<(), CopiesStay> {
     let copies = match format_copy::copies_beside(path) {
+        Ok(copies) => copies,
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
-        copies => copies.map_err(|error| CopiesStay(vec![at(path)(error)]))?,
+        Err(source) => {
+            let dir = path.parent().unwrap_or(path).to_owned();
+            return Err(CopiesStay::Directory { dir, source });
+        }
     };
     let delete = |copy: &CopyFile| {
         let is_ours = copy.is_part
@@ -466,7 +491,7 @@ pub fn delete_copies(path: &Path, application_id: i32) -> Result<(), CopiesStay>
     if stay.is_empty() {
         Ok(())
     } else {
-        Err(CopiesStay(stay))
+        Err(CopiesStay::Copies(stay))
     }
 }
 
@@ -716,6 +741,11 @@ mod tests {
             ["keys.db", "keys.db.format-1.3", "old.db"]
         );
 
+        // The copy itself, put back as the file, gets no second copy.
+        fs::copy(file("keys.db.format-1.3"), file("keys.db")).unwrap();
+        open(&file("keys.db"), &KIND_2).unwrap().unwrap();
+        assert_eq!(names_in(dir.path()).len(), 3);
+
         // An equal copy that others can read does not count.
         let open_to_all = fs::Permissions::from_mode(0o644);
         fs::set_permissions(file("keys.db.format-1.3"), open_to_all).unwrap();
@@ -766,7 +796,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("keys.db");
         format_1(&path, 7);
-        // The file has the bytes of its own copy, so only the link tells them apart.
+        // The file has the data of its own copy, so only the link tells them apart.
         let conn = Connection::open(&path).unwrap();
         let whole = dir.path().join("whole.db");
         conn.execute("VACUUM INTO ?1", [whole.to_str().unwrap()])
@@ -878,6 +908,19 @@ mod tests {
         open(&path, &KIND_2).unwrap().unwrap();
         open_or_create(&dir.path().join("new.db"), &KIND_2).unwrap();
         assert_eq!(names_in(dir.path()), ["keys.db", "new.db"]);
+    }
+
+    #[test]
+    fn a_directory_that_cannot_be_read_is_named() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("keys.db");
+        format_1(&path, 7);
+        fs::set_permissions(dir.path(), fs::Permissions::from_mode(0o300)).unwrap();
+        let error = delete_copies(&path, KIND.application_id).unwrap_err();
+        fs::set_permissions(dir.path(), fs::Permissions::from_mode(0o700)).unwrap();
+        assert!(matches!(error, CopiesStay::Directory { .. }), "{error}");
+        // The text must not look like advice to delete the file itself.
+        assert!(!error.to_string().contains("keys.db"), "{error}");
     }
 
     /// Makes a file of the format 2, which `KIND` does not know.

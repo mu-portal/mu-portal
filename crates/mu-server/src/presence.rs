@@ -18,11 +18,10 @@ use mu_config::DeviceName;
 use mu_config::stream::StreamName;
 use mu_core::{Journal, Seq, Ulid, WorldName};
 use mu_identity::key::KeyHash;
-use mu_identity::private_file::PrivateFileError;
 use tokio::sync::watch;
 use tokio_util::sync::CancellationToken;
 
-use store::{Changes, Names, PresenceFile, Saved};
+use store::{Changes, Names, PresenceFile, Saved, Written};
 
 /// The most streams of one world with a position, for the person and for each device.
 const STREAMS_MAX: usize = 256;
@@ -140,8 +139,8 @@ struct Unsaved {
     positions: HashSet<(Owner, Ulid, StreamName)>,
     /// The file has the id of another journal, or none.
     journal: bool,
-    /// A record went, so the copies of the file must go. A row of `records` does not say this,
-    /// because the device can report again before the write.
+    /// A record went or a device was revoked, so the copies of the file must go. A row of `records`
+    /// does not say this, because the device can report again before the write.
     removal: bool,
 }
 
@@ -155,6 +154,8 @@ struct Inner {
     person: Positions,
     /// None for a presence with no file.
     unsaved: Option<Unsaved>,
+    /// The path of a file that this server cannot use, so `unsaved` is none.
+    unusable: Option<PathBuf>,
 }
 
 /// The file of the presence, after the open at the start.
@@ -206,6 +207,7 @@ impl Presence {
             last_client: 0,
             person: HashMap::new(),
             unsaved: None,
+            unusable: None,
         })
     }
 
@@ -238,6 +240,7 @@ impl Presence {
                      give its worlds: {}",
                     error.cause()
                 );
+                presence.lock().unusable = Some(path);
                 return (presence, None);
             }
         };
@@ -249,6 +252,7 @@ impl Presence {
             Ok(opened) => opened,
             Err(error) => {
                 tracing::warn!("the presence of the devices stays in memory: {error}");
+                presence.lock().unusable = Some(path);
                 return (presence, None);
             }
         };
@@ -354,15 +358,18 @@ impl Presence {
     }
 
     /// Removes the record of the device `hash`, also with an attached client. `is_paired` runs under
-    /// the lock of the state, as in [`Self::attach`]. If it gives true, the record stays.
+    /// the lock of the state, as in [`Self::attach`]. If it gives true, the record stays. The next
+    /// write deletes the copies of the file.
     pub(crate) fn remove_device(&self, hash: &KeyHash, is_paired: impl FnOnce() -> bool) {
         self.change(|inner, _| {
             if is_paired() {
                 return false;
             }
-            inner.remove(&Key::Paired(*hash));
-            // A copy of the file can hold the device also if no record of it exists.
-            inner.mark_removal();
+            if !inner.remove(&Key::Paired(*hash)) {
+                // A copy of the file can hold the device also if no record of it exists.
+                inner.mark_removal();
+            }
+            // The task that writes must run also with no removed record.
             true
         });
     }
@@ -415,7 +422,7 @@ impl Presence {
 
     /// Writes each change into the file of `saver` until `done`, and then one last time. A failed
     /// write writes one warning until a write works again, and its rows go out with the next
-    /// change.
+    /// change. The same holds for a copy that stays after a removal, with a warning of its own.
     pub(crate) async fn save(&self, saver: Saver, done: CancellationToken) {
         let Saver {
             path,
@@ -425,7 +432,8 @@ impl Presence {
         let mut changed = self.changed.subscribe();
         // The start can drop rows.
         changed.mark_changed();
-        let mut has_warned = false;
+        // The two failures are independent, so the one must not hide the other.
+        let (mut rows_warned, mut copies_warned) = (false, false);
         loop {
             let is_last = tokio::select! {
                 biased;
@@ -443,10 +451,10 @@ impl Presence {
             if let Some(changes) = unsaved {
                 let (target, names) = (path.clone(), Arc::clone(&names));
                 let write = tokio::task::spawn_blocking(move || {
-                    let result = store::write(&target, &mut file, &names, &changes);
-                    (file, changes, result)
+                    let written = store::write(&target, &mut file, &names, &changes);
+                    (file, changes, written)
                 });
-                let Ok((back, rows, result)) = write.await else {
+                let Ok((back, tried, written)) = write.await else {
                     // The text of a panic can hold a position, so the warning has only the path.
                     tracing::warn!(
                         "a write into {} stopped, so the server keeps the presence only in \
@@ -456,17 +464,21 @@ impl Presence {
                     return;
                 };
                 file = back;
-                if let Err(error) = &result {
-                    self.lock().put_back(rows);
-                    match error {
-                        _ if has_warned => {}
-                        PrivateFileError::CopiesStay(_) => tracing::warn!(
-                            "the server removed a device from the presence, but {error}"
-                        ),
-                        _ => tracing::warn!("the server cannot keep the presence: {error}"),
+                let Written { rows, copies } = written;
+                if let Err(error) = &rows {
+                    self.lock().put_back(tried);
+                    if !rows_warned {
+                        tracing::warn!("the server cannot keep the presence: {error}");
                     }
                 }
-                has_warned = result.is_err();
+                rows_warned = rows.is_err();
+                if let Err(error) = &copies {
+                    self.lock().mark_removal();
+                    if !copies_warned {
+                        tracing::warn!("a device went from the presence, but {error}");
+                    }
+                }
+                copies_warned = copies.is_err();
             }
             if is_last {
                 return;
@@ -557,9 +569,17 @@ impl Inner {
         }
     }
 
+    /// Has the next write delete the copies of the file. A file that the server cannot use keeps
+    /// its copies, because one of them can be the only good one, and the log then says so.
     fn mark_removal(&mut self) {
         if let Some(unsaved) = &mut self.unsaved {
             unsaved.removal = true;
+        } else if let Some(path) = &self.unusable {
+            tracing::warn!(
+                "a device went from the presence, but the server cannot use {}, so this file and \
+                 its copies can still hold the device",
+                path.display()
+            );
         }
     }
 
@@ -748,7 +768,8 @@ impl Inner {
             .collect()
     }
 
-    /// The rows that the file needs, or none. With no file yet, only a report makes one.
+    /// The changes that the file needs, or none. They can be a removal with no row. With no file
+    /// yet, only a report makes one.
     fn unsaved(&mut self, has_file: bool) -> Option<Changes> {
         let unsaved = self.unsaved.as_mut()?;
         let is_empty = unsaved.records.is_empty() && unsaved.positions.is_empty();

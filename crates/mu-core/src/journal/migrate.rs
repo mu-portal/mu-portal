@@ -7,7 +7,7 @@
 
 use std::collections::HashMap;
 use std::fs::{self, File};
-use std::io;
+use std::io::{self, Read as _};
 use std::os::unix::fs::OpenOptionsExt as _;
 use std::path::Path;
 
@@ -303,10 +303,8 @@ fn migrate(
     let before = file::content_of(&old, path, from)?;
     // A copy of another file refuses the move here, before the WAL goes into the file, so the
     // file and its WAL keep their bytes. A file whose WAL holds frames is not the file of a copy.
-    let is_the_file =
-        || format_copy::same_bytes(path, copy).map_err(|step| io(&step.path)(step.source));
     let kept = match fs::symlink_metadata(copy) {
-        Ok(_) if wal_is_empty(path)? && is_the_file()? => true,
+        Ok(_) if wal_is_empty(path)? && same_bytes(path, copy)? => true,
         Ok(_) => {
             return Err(OpenError::Copy {
                 path: path.to_owned(),
@@ -371,6 +369,39 @@ fn wal_is_empty(path: &Path) -> Result<bool, OpenError> {
         Ok(metadata) => Ok(metadata.len() == 0),
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(true),
         Err(source) => Err(OpenError::Io { path: wal, source }),
+    }
+}
+
+/// Whether the plain files `one` and `other` hold the same bytes. A thing at `other` that is
+/// not a plain file does not.
+fn same_bytes(one: &Path, other: &Path) -> Result<bool, OpenError> {
+    let io = |at: &Path| {
+        let at = at.to_owned();
+        move |source| OpenError::Io {
+            path: at.clone(),
+            source,
+        }
+    };
+    let metadata = fs::symlink_metadata(other).map_err(io(other))?;
+    let size = fs::metadata(one).map_err(io(one))?.len();
+    if !metadata.is_file() || metadata.len() != size {
+        return Ok(false);
+    }
+    let mut one_file = io::BufReader::new(File::open(one).map_err(io(one))?);
+    let mut other_file = io::BufReader::new(File::open(other).map_err(io(other))?);
+    let mut one_block = [0_u8; 8192];
+    let mut other_block = [0_u8; 8192];
+    loop {
+        let read = one_file.read(&mut one_block).map_err(io(one))?;
+        if read == 0 {
+            return Ok(true);
+        }
+        other_file
+            .read_exact(&mut other_block[..read])
+            .map_err(io(other))?;
+        if one_block[..read] != other_block[..read] {
+            return Ok(false);
+        }
     }
 }
 

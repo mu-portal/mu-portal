@@ -58,7 +58,7 @@ pub(crate) struct Registered {
 }
 
 /// What a revoke did.
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug)]
 pub(crate) enum Revoked {
     /// No device has the name.
     Unknown,
@@ -236,6 +236,10 @@ impl Registry {
             let ending = inner.end(&device.key.hash(), Close::NotAccepted);
             (ending, device, copies)
         };
+        if let Err(copies) = &copies {
+            // The caller can leave during the wait, and a second revoke finds no device.
+            tracing::warn!("the device {name:?} is revoked, but {copies}");
+        }
         removed(&device.key.hash());
         ended(ending, &device).await;
         Ok(copies.map_or_else(Revoked::CopiesStay, |()| Revoked::Whole))
@@ -333,7 +337,7 @@ mod tests {
         let hash = accepted.unwrap().peer.hash();
 
         let revoked = test.registry.revoke("laptop", |_| ()).await;
-        assert_eq!(revoked.unwrap(), Revoked::Whole);
+        assert!(matches!(revoked.unwrap(), Revoked::Whole));
         let closes = Closes::default();
         let refused = test.registry.register(&hash, closes.closer()).err();
         assert!(refused.unwrap().error.is_none());
@@ -352,7 +356,7 @@ mod tests {
         tokio::spawn(async move { first.stop.clone().cancelled_owned().await });
 
         let revoked = test.registry.revoke("laptop", |_| ()).await;
-        assert_eq!(revoked.unwrap(), Revoked::Whole);
+        assert!(matches!(revoked.unwrap(), Revoked::Whole));
         assert!(stop.is_cancelled());
         assert_eq!(of_laptop.seen(), [Close::NotAccepted]);
         assert!(!second.stop.is_cancelled());
@@ -372,7 +376,7 @@ mod tests {
         drop(first);
         assert!(poll!(&mut revoke).is_pending());
         drop(second);
-        assert_eq!(revoke.await.unwrap(), Revoked::Whole);
+        assert!(matches!(revoke.await.unwrap(), Revoked::Whole));
     }
 
     #[tokio::test(start_paused = true)]
@@ -384,7 +388,7 @@ mod tests {
         let (logs, start) = (Logs::default(), Instant::now());
         let revoke = test.registry.revoke("laptop", |_| ());
         let revoked = revoke.with_subscriber(logs.dispatch()).await;
-        assert_eq!(revoked.unwrap(), Revoked::Whole);
+        assert!(matches!(revoked.unwrap(), Revoked::Whole));
         assert_eq!(start.elapsed(), Duration::from_secs(5));
         assert_eq!(logs.with("laptop").len(), 1);
         drop(endless);

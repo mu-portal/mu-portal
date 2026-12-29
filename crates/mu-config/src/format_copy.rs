@@ -1,10 +1,10 @@
 //! The copy that a migration keeps of a file of an older format: its name, the list of the copies
 //! beside a file, and the step that puts a copy in its place. Each crate that moves a stored file
-//! to a later format uses these.
+//! to a later format uses the parts that it needs.
 
 use std::ffi::OsString;
 use std::fs::{self, File};
-use std::io::{self, BufReader, Read as _};
+use std::io;
 use std::path::{Path, PathBuf};
 
 /// A step of a copy that failed, with the path of the step.
@@ -30,7 +30,8 @@ pub fn copy_path(path: &Path, from: i64) -> PathBuf {
 }
 
 /// The path of the copy with the number `number` of the file `path` of the format `from`. The first
-/// one is [`copy_path`], and each later one has its number at the end: `<path>.format-<from>.2`.
+/// one has the number 1 and is [`copy_path`]. Each later one has its number at the end:
+/// `<path>.format-<from>.2`.
 #[must_use]
 pub fn numbered_path(path: &Path, from: i64, number: u32) -> PathBuf {
     let first = copy_path(path, from);
@@ -87,13 +88,22 @@ fn copy_file(path: &Path, found: &Path) -> Option<CopyFile> {
     let name = found.file_name()?.to_str()?;
     let end = name.strip_prefix(path.file_name()?.to_str()?)?;
     let mut fields = end.strip_prefix(".format-")?.split('.');
-    let from = i64::from(fields.next()?.parse::<u32>().ok()?);
+    let from = i64::from(
+        fields
+            .next()?
+            .parse::<u32>()
+            .ok()
+            .filter(|from| *from > 0)?,
+    );
     let field = fields.next();
     let is_part = field == Some("part");
     let whole = if is_part {
         part_path(&copy_path(path, from))
     } else {
-        let number = field.map_or(Ok(1), str::parse).ok()?;
+        let number = field
+            .map_or(Ok(1), str::parse)
+            .ok()
+            .filter(|number| *number > 0)?;
         numbered_path(path, from, number)
     };
     // A name such as `.format-01` or `.format-1.1` reads as a number, and no copy has it.
@@ -102,40 +112,6 @@ fn copy_file(path: &Path, found: &Path) -> Option<CopyFile> {
         from,
         is_part,
     })
-}
-
-/// Whether the plain files `one` and `other` hold the same bytes. A thing at `other` that is not a
-/// plain file does not.
-///
-/// # Errors
-///
-/// A [`StepError`] that names the file that could not be read.
-pub fn same_bytes(one: &Path, other: &Path) -> Result<bool, StepError> {
-    let at = |path: &Path| {
-        let path = path.to_owned();
-        move |source| StepError { path, source }
-    };
-    let metadata = fs::symlink_metadata(other).map_err(at(other))?;
-    let size = fs::metadata(one).map_err(at(one))?.len();
-    if !metadata.is_file() || metadata.len() != size {
-        return Ok(false);
-    }
-    let mut one_file = BufReader::new(File::open(one).map_err(at(one))?);
-    let mut other_file = BufReader::new(File::open(other).map_err(at(other))?);
-    let mut one_block = [0_u8; 8192];
-    let mut other_block = [0_u8; 8192];
-    loop {
-        let read = one_file.read(&mut one_block).map_err(at(one))?;
-        if read == 0 {
-            return Ok(true);
-        }
-        other_file
-            .read_exact(&mut other_block[..read])
-            .map_err(at(other))?;
-        if one_block[..read] != other_block[..read] {
-            return Ok(false);
-        }
-    }
 }
 
 /// Syncs `file`, which is the whole copy at `part`, and renames it to `copy`. So the path `copy`
@@ -191,7 +167,9 @@ mod tests {
         for name in [
             "j.db",
             "j.db.format-",
+            "j.db.format-0",
             "j.db.format-01",
+            "j.db.format-1.0",
             "j.db.format-1.1",
             "j.db.format-1.2.3",
             "j.db.format-1.2.part",

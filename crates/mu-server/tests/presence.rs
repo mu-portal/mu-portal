@@ -1109,6 +1109,8 @@ async fn a_copy_that_the_server_cannot_delete() {
 
 #[tokio::test]
 async fn a_deletion_runs_again_after_a_new_report() {
+    let log = Log::default();
+    let _guard = log.capture();
     let (home, journal) = home_with_desk().await;
     let copy = copy_of(&home);
     beside(&home, || {
@@ -1116,19 +1118,89 @@ async fn a_deletion_runs_again_after_a_new_report() {
     });
     let server = home.start(journal.clone());
     forget_desk(&server).await;
-    // The write that removed the record is the one that could not delete the copy.
-    let removed = async {
-        while stored(&home, DESKS) != Some(0) {
-            tokio::time::sleep(Duration::from_millis(10)).await;
-        }
-    };
-    bounded("the removal", removed).await;
+    log.wait(COPY_STAYS).await;
     assert!(copy.exists());
     fs::set_permissions(&copy, fs::Permissions::from_mode(0o600)).unwrap();
     reported(&server, journal.as_ref(), &[("main", 10)]).await;
     server.stop().await;
     assert_eq!(presence_names(&home), ["journal.db.presence"]);
     assert_eq!(stored(&home, DESKS), Some(1));
+}
+
+/// A part of the warning about a copy that stays, and of the one about a write that failed.
+const COPY_STAYS: &str = "journal.db.presence.format-1:";
+const NO_WRITE: &str = "cannot keep the presence";
+
+/// Makes each write of a record into the presence file fail, or work again.
+fn fail_writes(home: &Home, fail: bool) {
+    let conn = rusqlite::Connection::open(home.file()).unwrap();
+    let change = if fail {
+        "CREATE TRIGGER no_write BEFORE INSERT ON records
+         BEGIN SELECT RAISE(ABORT, 'no write'); END"
+    } else {
+        "DROP TRIGGER no_write"
+    };
+    conn.execute_batch(change).unwrap();
+}
+
+#[tokio::test]
+async fn a_failed_write_after_a_copy_that_stays() {
+    let log = Log::default();
+    let _guard = log.capture();
+    let (home, journal) = home_with_desk().await;
+    beside(&home, || {
+        put_unreadable_copy(&home, journal.as_ref(), &copy_of(&home));
+    });
+    let server = home.start(journal.clone());
+    forget_desk(&server).await;
+    log.wait(COPY_STAYS).await;
+    fail_writes(&home, true);
+    reported(&server, journal.as_ref(), &[("main", 10)]).await;
+    server.stop().await;
+    assert_eq!(log.text().matches(NO_WRITE).count(), 1, "{}", log.text());
+}
+
+#[tokio::test]
+async fn a_copy_that_stays_after_a_failed_write() {
+    let log = Log::default();
+    let _guard = log.capture();
+    let (home, journal) = home_with_desk().await;
+    beside(&home, || {
+        put_unreadable_copy(&home, journal.as_ref(), &copy_of(&home));
+    });
+    let server = home.start(journal.clone());
+    fail_writes(&home, true);
+    reported(&server, journal.as_ref(), &[("main", 10)]).await;
+    log.wait(NO_WRITE).await;
+    fail_writes(&home, false);
+    forget_desk(&server).await;
+    server.stop().await;
+    assert_eq!(stored(&home, DESKS), Some(0));
+    assert_eq!(log.text().matches(COPY_STAYS).count(), 1, "{}", log.text());
+}
+
+#[tokio::test]
+async fn a_revoke_with_a_presence_file_that_the_server_cannot_use() {
+    let log = Log::default();
+    let _guard = log.capture();
+    let home = Home::new();
+    let journal = file_journal(&home, 20);
+    let devices = DeviceFile::open_or_create(&home.devices()).unwrap();
+    devices.put(&laptop()).unwrap();
+    put_older_copy(&home, journal.as_ref(), &copy_of(&home));
+    put(&home, b"not a database", 0o600);
+    let before = fs::read(copy_of(&home)).unwrap();
+    let server = home.start(journal);
+    revoke_laptop(&server).await;
+    server.stop().await;
+    assert_eq!(fs::read(copy_of(&home)).unwrap(), before);
+    let path = home.file().display().to_string();
+    let log = log.text();
+    let warnings = log
+        .lines()
+        .filter(|line| line.contains(&path) && line.contains("can still hold the device"))
+        .count();
+    assert_eq!(warnings, 1, "{log}");
 }
 
 #[tokio::test]

@@ -12,7 +12,7 @@ use mu_config::sqlite::sqlite_header;
 use mu_config::stream::StreamName;
 use mu_core::{Ulid, WorldName};
 use mu_identity::key::KeyHash;
-use mu_identity::private_file::{self, Kind, PrivateFileError};
+use mu_identity::private_file::{self, CopiesStay, Kind, PrivateFileError};
 use rusqlite::{Connection, OptionalExtension as _, Transaction, params};
 use rusqlite_migration::{HookResult, M};
 
@@ -84,7 +84,7 @@ fn to_ids(tx: &Transaction<'_>, names: &Names, gone: &OnceLock<i64>) -> HookResu
          DROP TABLE positions;
          ALTER TABLE positions_2 RENAME TO positions;",
     )?;
-    // The hook runs one time for each open.
+    // An open runs the hook at most one time, so the cell is empty here.
     let _ = gone.set(before - after);
     Ok(())
 }
@@ -118,7 +118,7 @@ pub(super) struct Changes {
     pub(super) journal: Ulid,
     pub(super) records: Vec<(Key, Option<RecordRow>)>,
     pub(super) positions: Vec<(Owner, Ulid, StreamName, Option<u64>)>,
-    /// A record went, so the write deletes the copies of the file.
+    /// A record went or a device was revoked, so the write deletes the copies of the file.
     pub(super) removal: bool,
 }
 
@@ -129,19 +129,34 @@ pub(super) struct PresenceFile {
     conn: Connection,
 }
 
-/// Writes `changes` into `file`, which this makes at `path` if there is none. `names` is for a
-/// file of the format 1 that this then finds there. If a copy stays after a removal, the rows are
-/// in the file, and this gives the error of the copy.
+/// What a write did. Each part can fail alone.
+#[derive(Debug)]
+pub(super) struct Written {
+    /// Whether the rows are in the file.
+    pub(super) rows: Result<(), PrivateFileError>,
+    /// Whether the copies are gone after a removal.
+    pub(super) copies: Result<(), CopiesStay>,
+}
+
+/// Writes `changes` into `file`, which this makes at `path` if there is none and `changes` has a
+/// row. `names` is for a file of the format 1 that this then finds there.
 pub(super) fn write(
     path: &Path,
     file: &mut Option<PresenceFile>,
     names: &Arc<Names>,
     changes: &Changes,
-) -> Result<(), PrivateFileError> {
-    // A removal with no row needs no file.
+) -> Written {
     let has_rows = !changes.records.is_empty() || !changes.positions.is_empty();
     if file.is_none() && has_rows {
-        *file = Some(PresenceFile::open_or_create(path, names)?);
+        match PresenceFile::open_or_create(path, names) {
+            Ok(open) => *file = Some(open),
+            Err(error) => {
+                return Written {
+                    rows: Err(error),
+                    copies: Ok(()),
+                };
+            }
+        }
     }
     // The open can move the file and leave a copy, so the copies go after it.
     let copies = if changes.removal {
@@ -149,10 +164,8 @@ pub(super) fn write(
     } else {
         Ok(())
     };
-    if let Some(open) = file {
-        open.write(changes)?;
-    }
-    Ok(copies?)
+    let rows = file.as_mut().map_or(Ok(()), |open| open.write(changes));
+    Written { rows, copies }
 }
 
 /// Opens the file at `path` with `open`, which gets the kind of the file. The move of a file of
@@ -378,6 +391,7 @@ mod tests {
     use std::sync::Barrier;
 
     use super::*;
+    use crate::test_api::Logs;
 
     /// Puts a file of the format 1, with the records of `desk` and of a paired device, into `dir`.
     fn format_1(dir: &Path) -> PathBuf {
@@ -393,16 +407,19 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let path = format_1(dir.path());
         let names = Arc::new(Names::new());
-        let start = Barrier::new(4);
+        let (logs, start) = (Logs::default(), Barrier::new(4));
         std::thread::scope(|scope| {
             for _ in 0..4 {
                 scope.spawn(|| {
+                    let _here = tracing::dispatcher::set_default(&logs.dispatch());
                     start.wait();
                     let file = PresenceFile::open(&path, &names).unwrap().unwrap();
                     assert_eq!(file.load().unwrap().records.len(), 2);
                 });
             }
         });
+        // Only the open that moved the file says so.
+        assert_eq!(logs.with("moved from the format 1").len(), 1);
         let copies = copies_of(&path);
         assert_eq!(copies, [dir.path().join("j.presence.format-1")]);
         let header = sqlite_header(&copies[0]).unwrap().unwrap();
@@ -426,7 +443,9 @@ mod tests {
             removal: true,
         };
         let mut file = None;
-        write(&path, &mut file, &Arc::new(Names::new()), &changes).unwrap();
+        let written = write(&path, &mut file, &Arc::new(Names::new()), &changes);
+        written.rows.unwrap();
+        written.copies.unwrap();
         assert_eq!(file.unwrap().load().unwrap().records.len(), 1);
         assert_eq!(copies_of(&path), [] as [PathBuf; 0]);
     }
