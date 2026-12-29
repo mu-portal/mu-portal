@@ -150,7 +150,8 @@ impl Core {
 
     /// Runs `command` of a client that showed `seen`. A command that names no target is for the
     /// world, the alert or the layout of `seen`, and never for a newer one. If that target is gone,
-    /// the command does nothing, and a notice can say so. A step of the focus goes to the next world
+    /// the command does nothing, and a notice can say so. A step of a tab with no name takes the block
+    /// that [`Command::TabNext`] describes. A step of the focus goes to the next world
     /// of `seen` that still shows. A command that only prints gives the present state.
     ///
     /// The command can change the state, so the client takes a new snapshot before it gives the

@@ -155,7 +155,7 @@ fn a_tab_stays_over_a_rename_and_its_undo() {
         let info = snapshot.panes.iter().find(|info| info.id == pane);
         info.map_or_else(Vec::new, |info| info.tabs.clone())
     };
-    rig.run(Command::TabNext);
+    rig.run(Command::TabNext(None));
     let before = tabs("comms");
     assert_eq!(before.len(), 2);
 

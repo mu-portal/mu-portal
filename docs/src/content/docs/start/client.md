@@ -16,6 +16,7 @@ This page lists the keys of `mu client` that you need on the first day, and tell
 | PageUp | Scrolls the lines back by the height of the pane less one row |
 | PageDown | Scrolls the lines forward by the height of the pane less one row |
 | Alt+S | Gives the scroll keys, such as PageUp and Alt+Home, to the next output pane |
+| Alt+period, Alt+comma | Shows the next [pane tab](/glossary/#pane-tab) of an output with a group, or the tab before. The key takes the pane with the scroll keys, or the first pane with such tabs |
 | Alt+Right, Alt+Down | Switches to the next world |
 | Alt+Left, Alt+Up | Switches to the world before |
 | Ctrl+G, then W, then 1 to 9 | Switches to the world at that place of the world tab row |

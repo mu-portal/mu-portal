@@ -159,7 +159,8 @@ The blocks of the screen, the panes that hold them, the outputs and the tabs of 
 | `block-size` | `<text>` | panes |  | yes | Set the size of a block: its name, then 30%, 12, max 3 or fill |
 | `block-rename` | `<block name>` | panes |  | yes | Rename a block: its name, then the new name |
 | `pane-next` |  | panes | `leader p n` | yes | Show the next block of a stack |
-| `pane-tab-next` |  | panes | `leader t n` | yes | Show the next tab of the first pane with tabs |
+| `pane-tab-next` | `[block name]` | panes | `alt+period`, `leader t n` | yes | Show the next tab of a pane, by default the pane with the scroll keys |
+| `pane-tab-prev` | `[block name]` | panes | `alt+,`, `leader t p` | yes | Show the tab before in a pane, by default the pane with the scroll keys |
 | `pane-tab-send` | `[text]` | panes |  | yes | Send a page to the persons of the tab in front |
 | `output-set` | `<text>` | panes |  | yes | An output: its name, then show, omit, worlds or group, then its value |
 

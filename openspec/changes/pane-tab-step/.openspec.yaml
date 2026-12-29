@@ -1,0 +1,7 @@
+schema: spec-driven-reviewed
+created: 2026-12-29
+goal: Step the tabs of a named pane, forward and back. `pane-tab-next` takes the
+  name of a pane as an optional argument. A new entry `pane-tab-prev` steps to
+  the tab before, with the same argument. A key can run each entry for a named
+  pane, so that one pair of keys steps `dm` and another pair steps `chat`. Each
+  entry gets a default key (issue 980, with the entry names of `key-arguments`).

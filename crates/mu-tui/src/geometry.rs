@@ -109,6 +109,13 @@ pub(crate) fn scroll_place<'a>(model: &Model, solved: &'a Solved) -> Option<&'a 
         .or_else(|| default_place(model, solved))
 }
 
+/// The block in front of the pane that has the scroll keys, or none with no output on the screen.
+pub(crate) fn scroll_front(model: &Model) -> Option<BlockName> {
+    let solved = solved_now(model);
+    let place = scroll_place(model, &solved)?;
+    front(model, place).map(|block| block.name.clone())
+}
+
 /// The text between two names of a title row, and between two world tabs.
 pub(crate) const TITLE_GAP: &str = " ";
 

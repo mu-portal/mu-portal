@@ -498,6 +498,7 @@ pub static ENTRIES: &[Entry] = &[
     shared(Group::Blocks, "block-rename"),
     shared(Group::Blocks, "pane-next"),
     shared(Group::Blocks, "pane-tab-next"),
+    shared(Group::Blocks, "pane-tab-prev"),
     shared(Group::Blocks, "pane-tab-send"),
     shared(Group::Blocks, "output-set"),
     shared(Group::Layouts, "layout-use"),
