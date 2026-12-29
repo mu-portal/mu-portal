@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 
 use axum::extract::connect_info::Connected;
 use axum::serve::{IncomingStream, Listener};
-use mu_core::lock::{FileLock, LockError, lock_file};
+use mu_config::lock::{FileLock, LockError, lock_file};
 use tokio::net::UnixListener;
 
 use crate::access::Caller;

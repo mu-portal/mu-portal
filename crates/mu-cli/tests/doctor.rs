@@ -579,7 +579,7 @@ async fn a_failed_fix_names_the_doctor() {
     write_journal_fixture("journal-format-1.db", &journal);
     let mut lock = journal.as_os_str().to_owned();
     lock.push(".lock");
-    let _lock = mu_core::lock::lock_file(Path::new(&lock)).unwrap();
+    let _lock = mu_config::lock::lock_file(Path::new(&lock)).unwrap();
     let output = doctor(
         &path.join("s.sock"),
         &["--fix", "--journal-file", show(&journal)],

@@ -1,0 +1,25 @@
+[package]
+name = "mu-drafts"
+description = "The file of the unsent texts of the editors of a client"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+mu-client = { path = "../mu-client" }
+mu-config = { path = "../mu-config" }
+mu-identity = { path = "../mu-identity" }
+rusqlite = { workspace = true }
+rusqlite_migration = { workspace = true }
+thiserror = { workspace = true }
+ulid = { workspace = true }
+
+[dev-dependencies]
+proptest = { workspace = true }
+tempfile = { workspace = true }

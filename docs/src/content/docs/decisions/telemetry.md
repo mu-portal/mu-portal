@@ -58,6 +58,7 @@ At the stop, each provider shuts down on a helper thread of its own, so a slow t
 | `mu.client.calls.no_answer` | sum | `rpc.method` |
 | `mu.client.changes` | sum | `mu.change` |
 | `mu.client.listener.duration` | histogram | none |
+| `mu.client.drafts` | sum | `mu.draft.outcome` |
 
 A world has two fields. `mu.world.name` holds its name, which a rename changes. `mu.world.id` holds its [id](/decisions/ids-and-names/), a text of 26 characters that a rename keeps. Each span and each metric of the server that names a listed world carries both fields. The span of a client call for a world that exists carries both fields too, because a client holds the id and the name of each listed world. The span of a client call that names a world by its name alone, such as an add, carries only `mu.world.name`. No span and no metric holds the field `mu.world`.
 
@@ -77,7 +78,7 @@ For each fetch of a picture from a host, the server makes one `image.fetch` span
 
 `mu-client` makes the two spans of a client, `mu.client.stream.losses` and `mu.client.calls.no_answer`. The span of a call of a client has the name and the attributes of the span of the server for the same call. It has no `mu.listener`, no `mu.scope` and no `mu.device`, because only the server knows them. A call with no answer in time sets `rpc.connect_rpc.error_code` to `deadline_exceeded`. The span of a call that gives a stream ends at the first message, because the server sends a refusal as that message. `mu.transport` is the name of the transport, `unix` or `iroh`. `mu.stream.end` is `ended` for an event stream that the server ended with no error, and else `failed`.
 
-`mu-model` makes the last two names, for the changes that a client gets from its core. `mu.change` is `lines` for new lines, and `parts` for a change of another part of the screen. `mu.client.listener.duration` is the time in milliseconds that the client took for one change. These names are on the path of each line, so they are metrics and no span.
+`mu-model` makes the last three names. Two of them are for the changes that a client gets from its core. `mu.change` is `lines` for new lines, and `parts` for a change of another part of the screen. `mu.client.listener.duration` is the time in milliseconds that the client took for one change. These names are on the path of each line, so they are metrics and no span. `mu.client.drafts` counts each read and each write of the [file of the drafts](/contributing/stored-data/#the-file-of-the-drafts). `mu.draft.outcome` is `ok` or `error`. A client can write the file each second, so this is a metric too. No field holds a text, a name or an id.
 
 Only the server starts the export today, so no process of a client exports the names of `mu-client` and `mu-model` yet.
 

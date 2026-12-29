@@ -2,6 +2,7 @@
 //! effects, and [`drive`], which connects them to the server.
 
 use std::future::pending;
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -14,9 +15,11 @@ use tokio::sync::watch;
 
 use crate::calls::{Answers, Calls, Panic, next_reply, reply_channel};
 use crate::core::{Core, Listener, Shared};
+use crate::drafts::DraftFile;
 use crate::edge::{Change, NoticeInfo};
 use crate::input::{Effect, Input};
 use crate::state::State;
+use crate::state::drafts::Drafts;
 use crate::telemetry;
 
 /// What a core starts with.
@@ -35,11 +38,14 @@ pub struct Setup {
     /// The worlds that the program knows already. With none, the core asks the server for the
     /// list of the worlds, and there is no current world until the list comes.
     pub worlds: Option<Vec<NamedWorld>>,
+    /// The data directory, which holds the file of the drafts. With none, the core finds no draft
+    /// and saves none.
+    pub drafts: Option<PathBuf>,
 }
 
 impl Setup {
     /// The setup of a client of `kind` on `device` with the clock of the system, the time zone UTC,
-    /// no configuration and no known world.
+    /// no configuration, no known world and no file of the drafts.
     #[must_use]
     pub const fn new(kind: Kind, device: String) -> Self {
         Self {
@@ -49,6 +55,7 @@ impl Setup {
             zone: TimeZone::UTC,
             configuration: None,
             worlds: None,
+            drafts: None,
         }
     }
 }
@@ -63,13 +70,16 @@ pub fn core(setup: Setup) -> (Core, Port) {
         zone,
         configuration,
         worlds,
+        drafts,
     } = setup;
-    let state = State::new(device.clone(), zone, configuration, worlds, clock());
+    let mut state = State::new(device.clone(), zone, configuration, worlds, clock());
+    state.drafts = Drafts::new(drafts.is_some());
     let shared = Arc::new(Shared::new(state, clock));
     let port = Port {
         shared: Arc::clone(&shared),
         kind,
         device,
+        drafts,
     };
     (Core { shared }, port)
 }
@@ -81,6 +91,7 @@ pub struct Port {
     shared: Arc<Shared>,
     kind: Kind,
     device: String,
+    drafts: Option<PathBuf>,
 }
 
 /// What [`Port::take`] gives.
@@ -164,10 +175,15 @@ async fn run(
     let hashes = Box::pin(client.config_hashes().fuse());
     let presence = Box::pin(client.presence().fuse());
     let (replies, answers) = reply_channel();
+    let drafts = port
+        .drafts
+        .clone()
+        .map(|dir| DraftFile::start(dir, replies.inputs.clone()));
     let calls = Calls {
         client,
         kind: port.kind,
         device: port.device.clone(),
+        drafts,
         replies,
     };
     let mut sources = Sources {
@@ -207,7 +223,12 @@ async fn run(
         let mut taken = 0;
         while let Some(input) = next {
             match input {
-                Ok(input) => port.feed(input),
+                Ok(input) => {
+                    if let Input::Draft(answer) = &input {
+                        telemetry::drafted(answer.is_ok());
+                    }
+                    port.feed(input);
+                }
                 Err(panic) => return panic,
             }
             taken += 1;

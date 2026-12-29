@@ -1,0 +1,344 @@
+//! The drafts of a device: the unsent text of each editor of a client, in the private file
+//! `drafts.db` of the data directory.
+//!
+//! Each running client holds its own drafts. It locks a file in the directory `drafts.locks`
+//! beside the drafts, and the system frees the lock at each end of the process. So a draft whose
+//! holder ended is free, and another client can take it.
+
+use std::fmt;
+use std::fs;
+use std::io;
+use std::path::{Path, PathBuf};
+
+use mu_client::WorldId;
+use mu_config::layout::BlockName;
+use mu_config::lock::{FileLock, LockError, lock_file};
+use mu_identity::private_file::{self, Kind, PrivateFileError, PrivatePathError};
+use rusqlite::{Connection, Transaction, TransactionBehavior, params};
+use rusqlite_migration::M;
+use thiserror::Error;
+use ulid::Ulid;
+
+/// The name of the file in the data directory.
+pub const DRAFTS_FILE: &str = "drafts.db";
+
+/// The name of the directory of the lock files, in the data directory.
+pub const LOCKS_DIR: &str = "drafts.locks";
+
+/// The schema of the format 1.
+const FORMAT_1: &str = "
+CREATE TABLE IF NOT EXISTS drafts (
+    id TEXT PRIMARY KEY NOT NULL,
+    world_id TEXT NOT NULL,
+    editor TEXT NOT NULL,
+    text TEXT NOT NULL,
+    changed_ms INTEGER NOT NULL,
+    holder TEXT
+) STRICT;
+";
+
+/// The kind of the file. Its `application_id` is the bytes `mudr`.
+const KIND: Kind = Kind {
+    application_id: 0x6d75_6472,
+    migrations: &[M::up(FORMAT_1)],
+    busy_time: private_file::BUSY_TIME,
+};
+
+/// The id of a draft: a ULID. An edit, a rename and a move to another world keep it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct DraftId(Ulid);
+
+impl DraftId {
+    /// A new id.
+    #[must_use]
+    pub fn generate() -> Self {
+        Self(Ulid::generate())
+    }
+}
+
+impl fmt::Display for DraftId {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.0.fmt(f)
+    }
+}
+
+/// A draft that a client took.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Draft {
+    /// The id.
+    pub id: DraftId,
+    /// The text.
+    pub text: String,
+}
+
+/// Why the store cannot open or change the drafts. The file keeps its bytes.
+#[derive(Debug, Error)]
+pub enum DraftsError {
+    /// The file does not open.
+    #[error(transparent)]
+    File(#[from] PrivateFileError),
+    /// A directory is not private, or a read of it failed.
+    #[error(transparent)]
+    Dir(#[from] PrivatePathError),
+    /// SQLite cannot read or change the file.
+    #[error("{}: {source}", path.display())]
+    Sqlite {
+        /// The file.
+        path: PathBuf,
+        /// The error.
+        source: rusqlite::Error,
+    },
+    /// A lock file cannot be made, read or deleted.
+    #[error("{}: {source}", path.display())]
+    Lock {
+        /// The lock file or its directory.
+        path: PathBuf,
+        /// The error.
+        source: LockError,
+    },
+    /// Another running client holds the draft.
+    #[error("{}: another client holds the draft", .0.display())]
+    Held(PathBuf),
+    /// The file holds an id that this build does not write.
+    #[error("{} holds a draft with a wrong id", .0.display())]
+    WrongId(PathBuf),
+}
+
+/// The open file, for one running client. The functions block.
+#[derive(Debug)]
+pub struct DraftStore {
+    path: PathBuf,
+    conn: Connection,
+    locks: Locks,
+}
+
+impl DraftStore {
+    /// Opens the file in the data directory `dir`, or makes it with the mode 0600, and frees the
+    /// drafts of each client that ended.
+    ///
+    /// # Errors
+    ///
+    /// A [`DraftsError`] that names the path.
+    pub fn open(dir: &Path) -> Result<Self, DraftsError> {
+        let owner = private_file::current_uid();
+        private_file::private_dir(dir, owner)?;
+        let path = dir.join(DRAFTS_FILE);
+        let mut conn = private_file::open_or_create(&path, &KIND)?;
+        let locks_dir = dir.join(LOCKS_DIR);
+        private_file::private_dir(&locks_dir, owner)?;
+        // Each client makes and checks the lock files in such a transaction, so none of them sees
+        // a lock file that is made and not locked yet.
+        let transaction = exclusive(&mut conn, &path)?;
+        let locks = Locks::new(locks_dir)?;
+        for ended in locks.ended()? {
+            transaction
+                .execute(
+                    "UPDATE drafts SET holder = NULL WHERE holder = ?1",
+                    [&ended],
+                )
+                .map_err(at(&path))?;
+            locks.delete(&ended)?;
+        }
+        transaction.commit().map_err(at(&path))?;
+        Ok(Self { path, conn, locks })
+    }
+
+    /// Takes the newest free draft of the editor `editor` of `world`, and holds it from then on.
+    ///
+    /// # Errors
+    ///
+    /// A [`DraftsError`] that names the path.
+    pub fn take(
+        &mut self,
+        world: WorldId,
+        editor: &BlockName,
+    ) -> Result<Option<Draft>, DraftsError> {
+        let sqlite = at(&self.path);
+        let transaction = exclusive(&mut self.conn, &self.path)?;
+        let Some(id) = newest_free(&transaction, &self.path, &self.locks, world, editor)? else {
+            return Ok(None);
+        };
+        let text = transaction
+            .query_row(
+                "UPDATE drafts SET holder = ?2 WHERE id = ?1 RETURNING text",
+                params![id, self.locks.own],
+                |row| row.get("text"),
+            )
+            .map_err(&sqlite)?;
+        transaction.commit().map_err(&sqlite)?;
+        let id = Ulid::from_string(&id).map_err(|_| DraftsError::WrongId(self.path.clone()))?;
+        Ok(Some(Draft {
+            id: DraftId(id),
+            text,
+        }))
+    }
+
+    /// Stores `text` as the draft `id` of the editor `editor` of `world`, at the time
+    /// `changed_ms`, in milliseconds since the Unix epoch. This client holds the draft.
+    ///
+    /// # Errors
+    ///
+    /// A [`DraftsError`] that names the path, also if another running client holds the draft.
+    pub fn put(
+        &self,
+        id: DraftId,
+        world: WorldId,
+        editor: &BlockName,
+        text: &str,
+        changed_ms: i64,
+    ) -> Result<(), DraftsError> {
+        let changed = self
+            .conn
+            .execute(
+                "INSERT INTO drafts (id, world_id, editor, text, changed_ms, holder)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+                 ON CONFLICT (id) DO UPDATE
+                 SET world_id = excluded.world_id, editor = excluded.editor,
+                     text = excluded.text, changed_ms = excluded.changed_ms
+                 WHERE holder = excluded.holder",
+                params![
+                    id.to_string(),
+                    world.to_string(),
+                    editor.as_ref(),
+                    text,
+                    changed_ms,
+                    self.locks.own,
+                ],
+            )
+            .map_err(at(&self.path))?;
+        if changed == 0 {
+            return Err(DraftsError::Held(self.path.clone()));
+        }
+        Ok(())
+    }
+
+    /// Removes the draft `id`, if this client holds it.
+    ///
+    /// # Errors
+    ///
+    /// A [`DraftsError`] that names the path.
+    pub fn end(&self, id: DraftId) -> Result<(), DraftsError> {
+        self.conn
+            .execute(
+                "DELETE FROM drafts WHERE id = ?1 AND holder = ?2",
+                params![id.to_string(), self.locks.own],
+            )
+            .map(drop)
+            .map_err(at(&self.path))
+    }
+}
+
+/// The id of the newest draft of `editor` of `world` that no running client holds.
+fn newest_free(
+    transaction: &Transaction<'_>,
+    path: &Path,
+    locks: &Locks,
+    world: WorldId,
+    editor: &BlockName,
+) -> Result<Option<String>, DraftsError> {
+    let sqlite = at(path);
+    let mut statement = transaction
+        .prepare(
+            "SELECT id, holder FROM drafts WHERE world_id = ?1 AND editor = ?2
+             ORDER BY changed_ms DESC, id DESC",
+        )
+        .map_err(&sqlite)?;
+    let mut rows = statement
+        .query(params![world.to_string(), editor.as_ref()])
+        .map_err(&sqlite)?;
+    while let Some(row) = rows.next().map_err(&sqlite)? {
+        let holder: Option<String> = row.get("holder").map_err(&sqlite)?;
+        let is_free = match holder {
+            None => true,
+            Some(holder) => !locks.runs(&holder)?,
+        };
+        if is_free {
+            return row.get("id").map(Some).map_err(&sqlite);
+        }
+    }
+    Ok(None)
+}
+
+fn exclusive<'a>(conn: &'a mut Connection, path: &Path) -> Result<Transaction<'a>, DraftsError> {
+    conn.transaction_with_behavior(TransactionBehavior::Exclusive)
+        .map_err(at(path))
+}
+
+fn at(path: &Path) -> impl Fn(rusqlite::Error) -> DraftsError + use<> {
+    let path = path.to_owned();
+    move |source| DraftsError::Sqlite {
+        path: path.clone(),
+        source,
+    }
+}
+
+fn lock_error(path: &Path, source: io::Error) -> DraftsError {
+    DraftsError::Lock {
+        path: path.to_owned(),
+        source: source.into(),
+    }
+}
+
+/// The lock files of the running clients. The name of each one is the id of the run.
+#[derive(Debug)]
+struct Locks {
+    dir: PathBuf,
+    /// The id of this run.
+    own: String,
+    _lock: FileLock,
+}
+
+impl Locks {
+    /// Makes and locks the file of a new run in `dir`.
+    fn new(dir: PathBuf) -> Result<Self, DraftsError> {
+        let own = Ulid::generate().to_string();
+        let path = dir.join(&own);
+        let lock = lock_file(&path).map_err(|source| DraftsError::Lock { path, source })?;
+        Ok(Self {
+            dir,
+            own,
+            _lock: lock,
+        })
+    }
+
+    /// The id of each run with a lock file whose process ended.
+    fn ended(&self) -> Result<Vec<String>, DraftsError> {
+        let failed = |source| lock_error(&self.dir, source);
+        let mut ended = Vec::new();
+        for entry in fs::read_dir(&self.dir).map_err(failed)? {
+            let name = entry.map_err(failed)?.file_name();
+            let Some(run) = name.to_str().filter(|name| Ulid::from_string(name).is_ok()) else {
+                continue;
+            };
+            if !self.runs(run)? {
+                ended.push(run.to_owned());
+            }
+        }
+        Ok(ended)
+    }
+
+    /// Whether the client of the run `run` runs. A run with no lock file ended.
+    fn runs(&self, run: &str) -> Result<bool, DraftsError> {
+        if run == self.own {
+            return Ok(true);
+        }
+        let path = self.dir.join(run);
+        if !path
+            .try_exists()
+            .map_err(|source| lock_error(&path, source))?
+        {
+            return Ok(false);
+        }
+        match lock_file(&path) {
+            Ok(_) => Ok(false),
+            Err(LockError::Held) => Ok(true),
+            Err(source) => Err(DraftsError::Lock { path, source }),
+        }
+    }
+
+    /// Deletes the lock file of the run `run`.
+    fn delete(&self, run: &str) -> Result<(), DraftsError> {
+        let path = self.dir.join(run);
+        fs::remove_file(&path).map_err(|source| lock_error(&path, source))
+    }
+}
