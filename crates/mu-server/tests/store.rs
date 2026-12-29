@@ -1719,6 +1719,17 @@ fn engine_on(journal: Arc<dyn mu_core::Journal>) -> (mu_core::Portal, Arc<mu_ser
     (portal, Arc::new(mu_server::WorldRecipe::offline()))
 }
 
+/// Adds `world` of `store` to `portal`, as the start of the server does.
+async fn list(
+    store: &Store,
+    portal: &mu_core::Portal,
+    recipe: &mu_server::WorldRecipe,
+    world: &mu_core::WorldName,
+) {
+    let applied = store.applied_world(world).await.unwrap();
+    portal.add(recipe.setup(applied)).await.unwrap();
+}
+
 /// Renames `old` to `new` in `store`, on an engine with `journal` and the passwords of
 /// `secrets`. The rename is for the id that `journal` gives the name `old`.
 async fn renamed(
@@ -2006,6 +2017,8 @@ async fn a_journal_that_refuses_the_rename_undoes_the_files() {
         "{text}"
     );
     assert_eq!(tree(dir.path()), before);
+    let old = "alpha/aria".parse().unwrap();
+    assert!(store.applied_world(&old).await.is_some());
 }
 
 #[tokio::test]
@@ -2016,6 +2029,7 @@ async fn an_undo_that_cannot_add_the_world_again() {
     let old: mu_core::WorldName = "alpha/aria".parse().unwrap();
     let id = mu_core::Journal::world_id(&*journal, &old).unwrap();
     let (portal, recipe) = engine_on(journal.clone());
+    list(&store, &portal, &recipe, &old).await;
     let error = store
         .rename_world(
             portal.clone(),
@@ -2044,13 +2058,14 @@ async fn an_undo_that_cannot_add_the_world_again() {
     assert_eq!(portal.ids().get(&old), Some(id));
 }
 
-/// A Keychain in memory that asks `ids` for the id of a world with no cell in each write, as a
-/// call of the API can do while a rename runs. `ids` then keeps its read of the journal.
+/// A Keychain in memory that asks `ids` for the id of `world` in each write, as a call of the
+/// API can do while a rename runs. For a world with no cell, `ids` keeps its read of the journal.
 struct AsksIds {
     keychain: MemoryKeychain,
     ids: Arc<mu_core::WorldIds>,
     world: mu_core::WorldName,
-    held: StdMutex<Vec<Option<mu_core::Ulid>>>,
+    /// For each write, whether the world had a cell, and the id that `ids` gave.
+    answers: StdMutex<Vec<(bool, Option<mu_core::Ulid>)>>,
 }
 
 impl Keychain for AsksIds {
@@ -2059,7 +2074,9 @@ impl Keychain for AsksIds {
     }
 
     fn set(&self, service: &str, account: &str, item: &NewItem<'_>) -> Result<(), KeychainError> {
-        self.held.lock().unwrap().push(self.ids.held(&self.world));
+        let has_cell = self.ids.known(&self.world).is_some();
+        let answer = (has_cell, self.ids.held(&self.world));
+        self.answers.lock().unwrap().push(answer);
         self.keychain.set(service, account, item)
     }
 
@@ -2086,6 +2103,7 @@ async fn a_rename_ends_a_read_of_the_ids_from_before_the_move() {
         ("alpha/aria".parse().unwrap(), "alpha/bryn".parse().unwrap());
     let id = mu_core::Journal::world_id(&*journal, &old).unwrap();
     let (portal, recipe) = engine_on(journal);
+    list(&store, &portal, &recipe, &old).await;
     let keychain = MemoryKeychain::new();
     let item = NewItem {
         password: "made-up-pass",
@@ -2097,7 +2115,7 @@ async fn a_rename_ends_a_read_of_the_ids_from_before_the_move() {
         keychain,
         ids: Arc::clone(portal.ids()),
         world: old.clone(),
-        held: StdMutex::default(),
+        answers: StdMutex::default(),
     });
     let secrets = SecretRouter::new(Some(keychain.clone()), OnePasswordSettings::default())
         .unwrap()
@@ -2114,7 +2132,7 @@ async fn a_rename_ends_a_read_of_the_ids_from_before_the_move() {
         .await
         .unwrap();
     // The registry read the journal after the world left the list and before the id moved.
-    assert_eq!(*keychain.held.lock().unwrap(), [Some(id)]);
+    assert_eq!(*keychain.answers.lock().unwrap(), [(false, Some(id))]);
     assert_eq!(
         (portal.ids().held(&old), portal.ids().held(&new)),
         (None, Some(id))

@@ -505,7 +505,7 @@ impl Rename<'_> {
     }
 
     /// Runs `undo` in the reverse order. It gives the reason of each undo that failed, which
-    /// names the path or the reference that the rename left.
+    /// names the path, the reference or the world that the rename left.
     async fn undo(&self, root: &Path, undo: Vec<Undo>) -> Vec<String> {
         let mut left = Vec::new();
         for step in undo.into_iter().rev() {
