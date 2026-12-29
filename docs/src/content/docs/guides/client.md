@@ -87,7 +87,7 @@ These are the limits:
 - The client does not save a text that you type while there is no current world.
 - The steps of `editor-undo` do not come back with the draft.
 
-The drafts are in the file `mu/drafts.db` under `XDG_DATA_HOME`. If `XDG_DATA_HOME` is unset, empty or relative, the file is `.local/share/mu/drafts.db` under `HOME`. Only you can read the file. If the client cannot use it, a warning starts with `the drafts are not saved` and gives the reason. The client then keeps each text only until it ends, and it leaves the file as it is. If the last save fails when you quit, the client writes the warning to stderr after its screen closes.
+The drafts are in the file `mu/drafts.db` under `XDG_DATA_HOME`. If `XDG_DATA_HOME` is unset, empty or relative, the file is `.local/share/mu/drafts.db` under `HOME`. Only you can read the file. If the client cannot use it, a warning starts with `the drafts are not saved` and gives the reason. If the file does not open, the client keeps each text only until it ends, and it leaves the file as it is. If a save fails, the client tries it again at the next save and when you quit. If the last save fails when you quit, the client writes the warning to stderr after its screen closes.
 
 ## A fault in the client
 
