@@ -134,8 +134,8 @@ pub(super) struct PresenceFile {
 pub(super) struct Written {
     /// Whether the rows are in the file.
     pub(super) rows: Result<(), PrivateFileError>,
-    /// Whether the copies are gone after a removal.
-    pub(super) copies: Result<(), CopiesStay>,
+    /// Whether the copies are gone after a removal, or none if the write tried no deletion.
+    pub(super) copies: Option<Result<(), CopiesStay>>,
 }
 
 /// Writes `changes` into `file`, which this makes at `path` if there is none and `changes` has a
@@ -153,17 +153,13 @@ pub(super) fn write(
             Err(error) => {
                 return Written {
                     rows: Err(error),
-                    copies: Ok(()),
+                    copies: None,
                 };
             }
         }
     }
     // The open can move the file and leave a copy, so the copies go after it.
-    let copies = if changes.removal {
-        delete_copies(path)
-    } else {
-        Ok(())
-    };
+    let copies = changes.removal.then(|| delete_copies(path));
     let rows = file.as_mut().map_or(Ok(()), |open| open.write(changes));
     Written { rows, copies }
 }
@@ -437,6 +433,24 @@ mod tests {
     }
 
     #[test]
+    fn a_write_with_no_file_tries_no_deletion() {
+        let dir = tempfile::tempdir().unwrap();
+        // A directory at the path of the file makes the open fail.
+        let path = dir.path().join("j.presence");
+        std::fs::create_dir(&path).unwrap();
+        let desk = Key::Host(DeviceName::new("desk").unwrap());
+        let changes = Changes {
+            journal: Ulid::generate(),
+            records: vec![(desk, None)],
+            positions: Vec::new(),
+            removal: true,
+        };
+        let written = write(&path, &mut None, &Arc::new(Names::new()), &changes);
+        assert!(written.rows.is_err());
+        assert!(written.copies.is_none());
+    }
+
+    #[test]
     fn a_removal_that_moves_the_file_leaves_no_copy() {
         let dir = tempfile::tempdir().unwrap();
         let path = format_1(dir.path());
@@ -450,7 +464,7 @@ mod tests {
         let mut file = None;
         let written = write(&path, &mut file, &Arc::new(Names::new()), &changes);
         written.rows.unwrap();
-        written.copies.unwrap();
+        written.copies.unwrap().unwrap();
         assert_eq!(file.unwrap().load().unwrap().records.len(), 1);
         assert_eq!(copies_of(&path), [] as [PathBuf; 0]);
     }

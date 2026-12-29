@@ -1,5 +1,7 @@
 //! The rules of the state, with the clock of the test, and what the file keeps.
 
+use std::os::unix::fs::PermissionsExt as _;
+
 use mu_config::stream::Streams;
 use mu_core::{EventKind, MemoryJournal, NewEvent, Source};
 use mu_proto as proto;
@@ -622,4 +624,77 @@ async fn a_report_does_not_wait_for_the_disk() {
         other.execute_batch("COMMIT").unwrap();
     };
     tokio::join!(rig.presence.save(saver, done), steps);
+}
+
+/// Puts a file that nobody can read at `path`.
+fn put_unreadable(path: &std::path::Path) {
+    std::fs::write(path, "x").unwrap();
+    std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o000)).unwrap();
+}
+
+/// Deletes the copies as a revoke does, and then writes, which tries again.
+async fn revoked(presence: &Presence, saver: Saver) {
+    presence.delete_copies();
+    presence.remove_device(&KeyHash::new([7; 32]), || false);
+    saved(presence, saver).await;
+}
+
+#[tokio::test]
+async fn each_revoke_logs_a_copy_that_stays_at_once() {
+    let dir = tempfile::tempdir().unwrap();
+    let rig = Rig::new(0);
+    let logs = Logs::default();
+    let _here = tracing::dispatcher::set_default(&logs.dispatch());
+    let (presence, saver) = opened(dir.path(), &rig.journal);
+    let copy = dir.path().join("j.presence.format-1");
+    let count = || logs.with("j.presence.format-1:").len();
+    put_unreadable(&copy);
+    presence.delete_copies();
+    assert_eq!(count(), 1);
+    // The write tries again, and it adds no second warning.
+    presence.remove_device(&KeyHash::new([7; 32]), || false);
+    saved(&presence, saver).await;
+    assert_eq!(count(), 1);
+    revoked(&presence, opened(dir.path(), &rig.journal).1).await;
+    assert_eq!(count(), 2);
+}
+
+#[tokio::test]
+async fn a_retry_logs_only_what_the_log_does_not_have() {
+    let dir = tempfile::tempdir().unwrap();
+    let rig = Rig::new(0);
+    let logs = Logs::default();
+    let _here = tracing::dispatcher::set_default(&logs.dispatch());
+    let (presence, saver) = opened(dir.path(), &rig.journal);
+    let (first, second) = (
+        dir.path().join("j.presence.format-1"),
+        dir.path().join("j.presence.format-1.2"),
+    );
+    put_unreadable(&first);
+    presence.delete_copies();
+    // A person deletes the copy that the log names, and another one stays.
+    std::fs::remove_file(&first).unwrap();
+    put_unreadable(&second);
+    presence.remove_device(&KeyHash::new([7; 32]), || false);
+    saved(&presence, saver).await;
+    assert_eq!(logs.with("j.presence.format-1.2:").len(), 1);
+}
+
+#[tokio::test]
+async fn each_forget_logs_a_copy_that_stays() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut rig = Rig::new(20);
+    let logs = Logs::default();
+    let _here = tracing::dispatcher::set_default(&logs.dispatch());
+    let (presence, _) = opened(dir.path(), &rig.journal);
+    rig.presence = presence;
+    put_unreadable(&dir.path().join("j.presence.format-1"));
+    for (name, count) in [("desk", 1), ("attic", 2)] {
+        drop(rig.attach(host(name), rig.report(&[("main", 10)])));
+        let name = DeviceName::new(name).unwrap();
+        assert_eq!(rig.presence.forget(&name), Some(true));
+        let saver = opened(dir.path(), &rig.journal).1;
+        saved(&rig.presence, saver).await;
+        assert_eq!(logs.with("j.presence.format-1:").len(), count);
+    }
 }

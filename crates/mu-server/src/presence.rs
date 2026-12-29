@@ -18,6 +18,7 @@ use mu_config::DeviceName;
 use mu_config::stream::StreamName;
 use mu_core::{Journal, Seq, Ulid, WorldName};
 use mu_identity::key::KeyHash;
+use mu_identity::private_file::CopiesStay;
 use tokio::sync::watch;
 use tokio_util::sync::CancellationToken;
 
@@ -174,6 +175,9 @@ pub(crate) struct Presence {
     /// The path of the file that this presence writes. It is not in `inner`, because a revoke needs
     /// it under the lock of the devices, and a holder of the lock of `inner` can wait for that one.
     file: Option<PathBuf>,
+    /// The copies that stayed at the last deletion, as the log names them. A holder of this lock
+    /// takes no other one.
+    logged: Mutex<Option<String>>,
     changed: watch::Sender<Change>,
 }
 
@@ -219,6 +223,7 @@ impl Presence {
             changed: watch::Sender::new(inner.change),
             inner: Mutex::new(inner),
             file: None,
+            logged: Mutex::new(None),
         }
     }
 
@@ -364,12 +369,30 @@ impl Presence {
     }
 
     /// Deletes the copies of the file, for a revoke that did not remove its device yet. A file that
-    /// the server cannot use keeps its copies. This takes no lock.
+    /// the server cannot use keeps its copies. This does not take the lock of the state.
     pub(crate) fn delete_copies(&self) {
         if let Some(path) = &self.file {
-            // `remove_device` has the next write try again, and that write logs a copy that stays.
-            let _ = store::delete_copies(path);
+            // `remove_device` has the next write try again. The server can stop before that write,
+            // so the warning goes out here.
+            self.log_copies(&store::delete_copies(path), false);
         }
+    }
+
+    /// Logs the copies that stay after a deletion with the result `copies`. A retry logs them only
+    /// if the log does not have them yet.
+    fn log_copies(&self, copies: &Result<(), CopiesStay>, is_retry: bool) {
+        let stay = copies.as_ref().err().map(ToString::to_string);
+        let mut logged = self.logged();
+        if let Some(text) = &stay
+            && !(is_retry && *logged == stay)
+        {
+            tracing::warn!("a copy of the presence file can still hold a device: {text}");
+        }
+        *logged = stay;
+    }
+
+    fn logged(&self) -> MutexGuard<'_, Option<String>> {
+        self.logged.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     /// Removes the record of the revoked device `hash`, also with an attached client. `is_paired`
@@ -402,6 +425,8 @@ impl Presence {
                 return false;
             }
             inner.mark_removal();
+            // The log names a copy that stays for each forget.
+            *self.logged() = None;
             inner.remove(&key)
         });
         is_gone
@@ -439,7 +464,8 @@ impl Presence {
 
     /// Writes each change into the file of `saver` until `done`, and then one last time. A failed
     /// write writes one warning until a write works again, and its rows go out with the next
-    /// change. The same holds for a copy that stays after a removal, with a warning of its own.
+    /// change. A copy that stays after a removal has a warning of its own, as in
+    /// [`Self::log_copies`].
     pub(crate) async fn save(&self, saver: Saver, done: CancellationToken) {
         let Saver {
             path,
@@ -449,8 +475,7 @@ impl Presence {
         let mut changed = self.changed.subscribe();
         // The start can drop rows.
         changed.mark_changed();
-        // The two failures are independent, so the one must not hide the other.
-        let (mut rows_warned, mut copies_warned) = (false, false);
+        let mut rows_warned = false;
         loop {
             let is_last = tokio::select! {
                 biased;
@@ -489,13 +514,12 @@ impl Presence {
                     }
                 }
                 rows_warned = rows.is_err();
-                if let Err(error) = &copies {
-                    self.lock().mark_removal();
-                    if !copies_warned {
-                        tracing::warn!("a device went from the presence, but {error}");
+                if let Some(copies) = &copies {
+                    self.log_copies(copies, true);
+                    if copies.is_err() {
+                        self.lock().mark_removal();
                     }
                 }
-                copies_warned = copies.is_err();
             }
             if is_last {
                 return;
