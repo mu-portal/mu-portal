@@ -468,7 +468,7 @@ pub fn delete_copies(path: &Path, application_id: i32) -> Result<(), CopiesStay>
         Ok(copies) => copies,
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
         Err(source) => {
-            let dir = path.parent().unwrap_or(path).to_owned();
+            let dir = format_copy::dir_of(path).to_owned();
             return Err(CopiesStay::Directory { dir, source });
         }
     };

@@ -24,30 +24,23 @@ const FINAL: &str = "v0.2.0";
 const TEST_VERSION: &str = "v0.2.0-rc.1";
 
 /// The scripts that answer the questions of the gate: the commit of the tag, the place of the
-/// commit relative to `main`, the results of `ci-ok`, and the script of the Rust check.
+/// commit relative to `main`, and the script that reads the checks of the commit.
 #[derive(Clone, Copy)]
 struct Answers<'a> {
     refs: &'a str,
     place: &'a str,
-    checks: &'a str,
     rust: &'a str,
 }
 
-/// A commit of `main` with a passed check, and no tag yet.
+/// A commit of `main` whose checks passed, and no tag yet.
 const GOOD: Answers = Answers {
     refs: "true",
     place: "echo identical",
-    checks: "echo success",
     rust: "true",
 };
 
 fn gate(tag: &str, answers: Answers) -> (StandIns, Output) {
-    let Answers {
-        refs,
-        place,
-        checks,
-        rust,
-    } = answers;
+    let Answers { refs, place, rust } = answers;
     let tools = StandIns::new();
     // Another question gets no answer, so a test sees a wrong one.
     tools.file(
@@ -59,7 +52,7 @@ fn gate(tag: &str, answers: Answers) -> (StandIns, Output) {
     tools.file(
         "bin/gh",
         &format!(
-            "case \"$*\" in\n  'api repos/owner/name/compare/main...{COMMIT} --jq .status') {place} ;;\n  'api repos/owner/name/commits/{COMMIT}/check-runs?check_name=ci-ok&filter=latest --jq .check_runs[] | .conclusion // .status') {checks} ;;\n  *) exit 98 ;;\nesac"
+            "case \"$*\" in\n  'api repos/owner/name/compare/main...{COMMIT} --jq .status') {place} ;;\n  *) exit 98 ;;\nesac"
         ),
     );
     tools.file(
@@ -90,20 +83,6 @@ fn a_commit_outside_main() {
     for place in ["echo ahead", "echo diverged"] {
         let (_, output) = gate(FINAL, Answers { place, ..GOOD });
         fails_naming(&output, &["A final version comes from main"]);
-    }
-}
-
-#[test]
-fn a_check_that_did_not_pass() {
-    for checks in [
-        "echo failure",
-        "echo cancelled",
-        "echo in_progress",
-        "true",
-        "printf 'success\\nfailure\\n'",
-    ] {
-        let (_, output) = gate(FINAL, Answers { checks, ..GOOD });
-        fails_naming(&output, &["ci-ok"]);
     }
 }
 
@@ -142,13 +121,6 @@ fn gate_fails_with_no_answer() {
             },
         ),
         (
-            2,
-            Answers {
-                checks: "echo success; exit 1",
-                ..GOOD
-            },
-        ),
-        (
             1,
             Answers {
                 place: "true",
@@ -173,7 +145,7 @@ fn a_dry_run() {
 fn a_test_version() {
     let outside = Answers {
         place: "echo diverged",
-        checks: "echo failure",
+        rust: "exit 1",
         ..GOOD
     };
     let (_, output) = gate(TEST_VERSION, outside);
