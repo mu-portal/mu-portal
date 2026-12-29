@@ -34,6 +34,6 @@ Tests read the color and the attributes of each cell, so a change to the look fa
 - A rule of rows is a drag handle, as a divider and a pane tab row are. The rule under the mouse shows in the style `rule-active`, so the client asks the terminal for a report of each move of the mouse.
 - A terminal that does not set `COLORTERM` to `truecolor` or `24bit` gets the closest color of the 256-color table for each 24-bit color.
 - 256 colors are the least that the client supports. The built-in theme and the colors of the panes in arrange mode rely on that table. The client has no theme for a terminal with 16 colors or with none.
-- The lines of a game keep their own colors. The theme styles the chrome. In a line of a game, it adds a style only to a [link](/guides/client/#links), and to the cells behind a modal or in arrange mode.
+- The lines of a game keep their own colors, unless a [line rule](/guides/configuration/#colors-for-a-name-or-a-line) of the player changes them. The theme styles the chrome. In a line of a game, it adds a style only to a [link](/guides/client/#links), and to the cells behind a modal or in arrange mode.
 - Named themes, theme files and a light variant of the built-in theme are not part of this decision.
 - The page [The style of the client](/contributing/tui-style/) holds the rules for the look of each new element of the chrome.
