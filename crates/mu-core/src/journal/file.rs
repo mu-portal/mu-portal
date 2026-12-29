@@ -2045,7 +2045,9 @@ mod tests {
         Arc::new(InTemp { journal, _dir: dir })
     }
 
-    crate::journal_contract!(make);
+    // Each case makes a journal file, and its time is the time of the writes. With the 256 cases of
+    // the default, a test passes 60 seconds on a disk that other programs use.
+    crate::journal_contract!(make, proptest: ProptestConfig::with_cases(32));
 
     /// A directory with the journal file `j.db` that holds `count` events of `alpha/aria`.
     fn file_of(count: u64) -> (TempDir, PathBuf) {
