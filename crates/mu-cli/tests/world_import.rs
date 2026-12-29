@@ -507,12 +507,8 @@ async fn a_certificate_of_another_name_is_not_asked() {
 
 #[tokio::test]
 async fn a_tls_game_that_does_not_answer_is_added_unchecked() {
-    // A port that was free a moment ago, with no listener.
-    let port = std::net::TcpListener::bind("127.0.0.1:0")
-        .unwrap()
-        .local_addr()
-        .unwrap()
-        .port();
+    let refused = mu_fake_server::RefusedPort::new().unwrap();
+    let port = refused.port();
     let (_file_dir, file) = config(&[server_of(
         "Alpha MUSH",
         &format!("127.0.0.1:{port}"),

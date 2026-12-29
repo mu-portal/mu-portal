@@ -4,7 +4,7 @@ use std::fs;
 
 use mu_core::SETTINGS_APPLIED;
 use mu_core::telnet::{IAC, NOP};
-use mu_fake_server::{Listening, Script, ScriptedGame};
+use mu_fake_server::{Listening, RefusedPort, Script, ScriptedGame};
 use mu_proto::{Event, EventKind, Source, WorldState};
 use support::process::{BOUND, ServerBuilder, ServerProcess, Session, named, wait_until};
 use support::{ConfigDir, connected, game, game_file, game_gets, reload};
@@ -301,9 +301,8 @@ async fn a_changed_setting_of_a_disconnected_world() {
 
 #[tokio::test]
 async fn a_waiting_world_with_reconnect_turned_off() {
-    let (_game, listening) = game().await;
-    let port = listening.addr().port();
-    drop(listening);
+    let refused = RefusedPort::new().unwrap();
+    let port = refused.port();
     // The next attempt is far away, so only the reload can end the wait in this test.
     let slow = "autoconnect = true\n[reconnect]\ninitial = 600\nmax = 600\n";
     let dir = ConfigDir::tcp_world(port, slow);

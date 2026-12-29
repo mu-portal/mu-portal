@@ -415,17 +415,11 @@ mod certificate_check {
 
     #[tokio::test]
     async fn no_game_leaves_the_certificate_unreached() {
-        // A port that was free a moment ago, with no listener.
-        let port = TcpListener::bind("127.0.0.1:0")
-            .await
-            .unwrap()
-            .local_addr()
-            .unwrap()
-            .port();
+        let refused = mu_fake_server::RefusedPort::new().unwrap();
         let authority = Authority::new();
         let found = check_certificate(
             "127.0.0.1",
-            port,
+            refused.port(),
             Ok(roots(&authority, Vec::new())),
             CHECK_TIMEOUT,
         )

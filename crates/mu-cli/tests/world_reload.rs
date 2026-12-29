@@ -2,7 +2,7 @@
 
 use std::fs;
 
-use mu_fake_server::{Listening, Script, ScriptedGame};
+use mu_fake_server::{Listening, RefusedPort, Script, ScriptedGame};
 use mu_proto::{EventKind, WorldState};
 use support::process::{
     BOUND, PW, ServerBuilder, ServerProcess, Session, named, server_url, wait_until,
@@ -397,17 +397,19 @@ async fn lines_after(
     change: impl FnOnce(ConfigDir, u16) -> ConfigDir,
 ) -> Vec<String> {
     let (_game, listening) = game().await;
-    let port = listening.addr().port();
-    // Nothing listens on the port of a dropped listener, so the world waits to reconnect. The next
-    // attempt is far away, so the world still waits when the reload reads its state.
+    // Nothing listens on a refused port, so the world waits to reconnect. The next attempt is far
+    // away, so the world still waits when the reload reads its state.
     let waits = state == WorldState::WORLD_STATE_RECONNECTING;
     let slow = if waits {
         "[reconnect]\ninitial = 600\nmax = 600\n"
     } else {
         ""
     };
+    let refused = waits.then(|| RefusedPort::new().unwrap());
+    let port = refused
+        .as_ref()
+        .map_or_else(|| listening.addr().port(), RefusedPort::port);
     let dir = ConfigDir::tcp_world(port, &format!("{character}{slow}"));
-    let listening = (!waits).then_some(listening);
     let server = serving(&dir).start().await;
     let reached = async {
         while states(&server).await[0].1 != state {
@@ -417,7 +419,7 @@ async fn lines_after(
     wait_until(BOUND, "the state of the world", reached).await;
     let dir = change(dir, port);
     let lines = reload_lines(server.socket()).await;
-    drop((listening, dir));
+    drop((listening, refused, dir));
     lines
 }
 
@@ -501,13 +503,13 @@ async fn a_connecting_world_with_a_new_port() {
 #[tokio::test]
 async fn a_connected_removal_prints_that_it_stays() {
     let (_game, listening) = game().await;
-    // Nothing listens on the port of a dropped listener, so that world waits to reconnect.
-    let closed = {
-        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-        listener.local_addr().unwrap().port()
-    };
+    // Nothing listens on a refused port, so that world waits to reconnect.
+    let closed = RefusedPort::new().unwrap();
     let dir = ConfigDir::tcp_world(listening.addr().port(), "autoconnect = true\n")
-        .file("games/beta.toml", &game_file("127.0.0.1", closed, ""))
+        .file(
+            "games/beta.toml",
+            &game_file("127.0.0.1", closed.port(), ""),
+        )
         .file("characters/beta/bryn.toml", "autoconnect = true\n");
     let mut session = Session::start(serving(&dir)).await;
     session

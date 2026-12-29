@@ -782,11 +782,8 @@ async fn collector_that_the_server_does_not_trust() {
 
 #[tokio::test]
 async fn collector_on_a_closed_port() {
-    let port = std::net::TcpListener::bind("127.0.0.1:0")
-        .unwrap()
-        .local_addr()
-        .unwrap()
-        .port();
+    let refused = mu_fake_server::RefusedPort::new().unwrap();
+    let port = refused.port();
     let run = Setup::endpoint(&format!("http://127.0.0.1:{port}"))
         .one_send()
         .await;
@@ -1399,10 +1396,8 @@ async fn failed_command_span_is_error() {
 #[tokio::test]
 async fn failed_connect_span_is_error() {
     let collector = Collector::start(Mode::Http).await;
-    let listening = ScriptedGame::new(Script::new()).listen().await.unwrap();
-    let port = listening.addr().port();
-    listening.stop().await;
-    let config = ConfigDir::tcp_world(port, "[reconnect]\nmode = \"off\"\n").file(
+    let refused = mu_fake_server::RefusedPort::new().unwrap();
+    let config = ConfigDir::tcp_world(refused.port(), "[reconnect]\nmode = \"off\"\n").file(
         "server.toml",
         &format!("[telemetry]\nendpoint = \"{}\"\n", collector.url()),
     );
