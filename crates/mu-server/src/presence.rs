@@ -18,7 +18,7 @@ use mu_config::DeviceName;
 use mu_config::stream::StreamName;
 use mu_core::{Journal, Seq, Ulid, WorldName};
 use mu_identity::key::KeyHash;
-use tokio::sync::watch;
+use tokio::sync::{OwnedRwLockWriteGuard, RwLock, RwLockReadGuard, watch};
 use tokio_util::sync::CancellationToken;
 
 use store::{Changes, Names, PresenceFile, Saved, Written};
@@ -175,6 +175,9 @@ pub(crate) struct Presence {
     /// it under the lock of the devices, and a holder of the lock of `inner` can wait for that one.
     file: Option<PathBuf>,
     changed: watch::Sender<Change>,
+    /// Each report holds it for reading, and a restore holds it for writing from the swap of the
+    /// journal until the server has the new ids.
+    reports: Arc<RwLock<()>>,
 }
 
 /// An attached client. A drop ends it.
@@ -217,6 +220,7 @@ impl Presence {
     fn new(inner: Inner) -> Self {
         Self {
             changed: watch::Sender::new(inner.change),
+            reports: Arc::default(),
             inner: Mutex::new(inner),
             file: None,
         }
@@ -342,6 +346,18 @@ impl Presence {
             inner.settle(&client.key);
             true
         });
+    }
+
+    /// Waits until no restore replaces the journal. The caller holds the guard from the read of the
+    /// list of the worlds until the presence has the report.
+    pub(crate) async fn reporting(&self) -> RwLockReadGuard<'_, ()> {
+        self.reports.read().await
+    }
+
+    /// Keeps each report out until the guard drops. A restore holds it from the swap of the journal
+    /// until [`Presence::follow`] ended.
+    pub(crate) async fn hold_reports(&self) -> OwnedRwLockWriteGuard<()> {
+        Arc::clone(&self.reports).write_owned().await
     }
 
     /// Goes on with the journal that `journal` is now, after a restore. Each reader gets a whole

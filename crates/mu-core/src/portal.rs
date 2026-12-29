@@ -10,6 +10,7 @@ use crate::connection::{Immediate, LoginMoment};
 use crate::error::PortalError;
 use crate::event::Seq;
 use crate::framer::{LineFramer, NewFramer};
+use crate::hold::{Hold, NoTurn, RestoreTurn};
 use crate::journal::{Journal, RETRY, StreamError, Subscription};
 use crate::player_names::NameSettings;
 use crate::registry::{Entry, Registry, Router};
@@ -19,7 +20,7 @@ use crate::secret::{Secret, SecretSource};
 use crate::session::{self, Reply, Request, SessionParts, Settings, WorldState, WorldStatus};
 use crate::transport::Transport;
 use crate::world::{ImagesMode, LineBreak, Quote, ResolvedWorld};
-use crate::world_ids::{IdCell, WorldIds};
+use crate::world_ids::{IdCell, Refreshed, WorldIds};
 use crate::world_name::WorldName;
 
 /// One world with the source of its password, its transport and its scripts.
@@ -175,7 +176,7 @@ pub struct Portal {
     journal: Arc<dyn Journal>,
     stopped: Arc<AtomicBool>,
     /// Set while the server waits for a restore of its journal.
-    held: Arc<AtomicBool>,
+    held: Arc<Hold>,
     /// The last event that the server handlers handled. None with no server handlers.
     handled: Option<watch::Receiver<Seq>>,
     /// The worlds that connect at the start, in the order of the names.
@@ -235,7 +236,7 @@ impl Portal {
             router: Arc::new(Registry::new(ids)),
             journal,
             stopped: Arc::new(AtomicBool::new(false)),
-            held: Arc::new(AtomicBool::new(held)),
+            held: Arc::new(Hold::new(held)),
             handled: None,
             at_start: Arc::default(),
         };
@@ -495,13 +496,12 @@ impl Portal {
         &self.router.ids
     }
 
-    /// Reads the id of each listed world from the journal again, after a restore. It gives the
-    /// names whose id changed, in the order of the names. The session of each such world has
-    /// recorded the gauge of its state under the new id when the call ends. Each call counts
-    /// one change of the list, so a client reads the list again.
-    pub async fn refresh_ids(&self) -> Vec<WorldName> {
-        let changed = self.router.ids.refresh();
-        for world in &changed {
+    /// Reads the id of each listed world from the journal again, after a restore. The session of
+    /// each world whose id changed has recorded the gauge of its state under the new id when the
+    /// call ends. Each call counts one change of the list, so a client reads the list again.
+    pub async fn refresh_ids(&self) -> Refreshed {
+        let refreshed = self.router.ids.refresh();
+        for world in &refreshed.changed {
             let Some(sender) = self.router.sender(world) else {
                 continue;
             };
@@ -512,7 +512,7 @@ impl Portal {
             }
         }
         self.router.changed();
-        changed
+        refreshed
     }
 
     /// Each world with its status, in the order of the names.
@@ -727,16 +727,34 @@ impl Portal {
     /// Whether the server waits for a restore of its journal.
     #[must_use]
     pub fn is_held(&self) -> bool {
-        self.held.load(Ordering::Acquire)
+        self.held.is_held()
     }
 
-    /// Ends the hold of [`Portal::start_held`]. Each session records the notes that it kept,
-    /// and each world with `autoconnect` then connects, as the server. Without a hold, it does
-    /// nothing.
-    pub async fn release(&self) {
-        if !self.held.swap(false, Ordering::AcqRel) {
-            return;
+    /// Takes the turn of the one restore that can run. The caller keeps it until it calls
+    /// [`Portal::release`]. If it drops the turn before, the server waits again.
+    ///
+    /// # Errors
+    ///
+    /// [`NoTurn`] when the server does not wait for a restore, or another restore has the turn.
+    pub fn take_restore(&self) -> Result<RestoreTurn, NoTurn> {
+        self.held.take()
+    }
+
+    /// Ends the hold of [`Portal::start_held`] at the call. In the future that it gives, each
+    /// session records the notes that it kept, and each world with `autoconnect` then connects,
+    /// as the server. Without a hold, it does nothing.
+    pub fn release(&self) -> impl Future<Output = ()> + Send + use<> {
+        let was_held = self.held.release();
+        let portal = self.clone();
+        async move {
+            if was_held {
+                portal.connect_released().await;
+            }
         }
+    }
+
+    /// The part of [`Portal::release`] after the end of the hold.
+    async fn connect_released(&self) {
         let worlds: Vec<WorldName> = self.router.read().keys().cloned().collect();
         let mut autoconnect = Vec::new();
         for world in worlds {

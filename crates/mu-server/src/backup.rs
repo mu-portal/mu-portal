@@ -9,12 +9,15 @@ use futures::StreamExt as _;
 use mu_config::stream::{StreamName, Streams};
 use mu_core::journal::file::{Hash, time_ns, time_of};
 use mu_core::{
-    Chain, Event, EventKind, Head, Journal, RestoreError, Restored, Seq, Source, StoredEvent, Ulid,
-    WorldName,
+    Chain, Event, EventKind, Head, Journal, JournalError, NoTurn, Portal, RestoreError,
+    RestoreTurn, Restored, Seq, Source, StoredEvent, Ulid, WorldName,
 };
 use mu_proto as proto;
 use proto::__buffa::oneof::backup_journal_response::Part as BackupPart;
 use proto::__buffa::oneof::restore_journal_request::Part as RestorePart;
+use tokio::sync::OwnedRwLockWriteGuard;
+
+use crate::presence::Presence;
 
 /// The number of events in one message of a backup.
 pub(crate) const PAGE: usize = 256;
@@ -206,13 +209,46 @@ pub(crate) fn backup_stream(
     Box::pin(futures::stream::once(async { Ok(first) }).chain(events))
 }
 
-/// Feeds each message of `requests` to a restore of `journal`. The first message is the
-/// header. Each error about a header or an event names its line. Gives the restored journal and
-/// the count of its events.
+/// The API error of a restore that gets no turn.
+fn refused(refusal: NoTurn) -> ConnectError {
+    match refusal {
+        NoTurn::Busy => status(&RestoreError::Busy, None),
+        NoTurn::NotWaiting => ConnectError::failed_precondition(format!(
+            "{refusal}: start it with mu server --wait-for-restore"
+        )),
+    }
+}
+
+/// The API error of a restore after which the journal gives no id for the worlds of `failed`, or
+/// none for no such world.
+pub(crate) fn failed_ids(failed: &[(WorldName, JournalError)]) -> Option<ConnectError> {
+    let (_, first) = failed.first()?;
+    let names: Vec<&str> = failed.iter().map(|(world, _)| world.as_str()).collect();
+    Some(ConnectError::internal(format!(
+        "the restored journal is in place, but it cannot store the id of {}, so start the server again: {}",
+        mu_config::listed(&names),
+        first.cause()
+    )))
+}
+
+/// A restore that replaced the journal.
+pub(crate) struct Swapped {
+    pub(crate) restored: Restored,
+    /// The count of the events of the restored journal.
+    pub(crate) events: u64,
+    /// The turn of the restore. The caller keeps it until the release of the worlds.
+    pub(crate) turn: RestoreTurn,
+    /// Keeps the reports of the devices out. The caller drops it when the server has the new ids.
+    pub(crate) reports: OwnedRwLockWriteGuard<()>,
+}
+
+/// Feeds each message of `requests` to a restore of the journal of `portal`. The first message
+/// is the header. Each error about a header or an event names its line.
 pub(crate) async fn restore(
-    journal: &Arc<dyn Journal>,
+    portal: &Portal,
+    presence: &Presence,
     mut requests: InboundStream<proto::RestoreJournalRequest>,
-) -> Result<(Restored, u64), ConnectError> {
+) -> Result<Swapped, ConnectError> {
     let Some(first) = requests.next().await else {
         return Err(ConnectError::invalid_argument("the backup is empty"));
     };
@@ -228,9 +264,13 @@ pub(crate) async fn restore(
     };
     let chain = chain_of(&header).map_err(|text| bad(header_line, text))?;
     let head = head_of(&header).map_err(|text| bad(header_line, text))?;
-    let mut restore = journal
+    let mut restore = portal
+        .journal()
         .restore(&head, chain)
         .map_err(|error| status(&error, Some(header_line)))?;
+    // The journal refuses a second restore until `finish` ends, and the turn refuses it until the
+    // release. The turn starts here, so the two times overlap.
+    let turn = portal.take_restore().map_err(refused)?;
     let mut count = 0_u64;
     while let Some(message) = requests.next().await {
         let message = message?.to_owned_message();
@@ -246,11 +286,17 @@ pub(crate) async fn restore(
             .map_err(|error| status(&error, Some(line)))?;
         count += 1;
     }
+    let reports = presence.hold_reports().await;
     let restored = restore
         .finish()
         .map_err(|error| status(&error, Some(header_line)))?;
     let events = count.saturating_sub(restored.dropped_prompts);
-    Ok((restored, events))
+    Ok(Swapped {
+        restored,
+        events,
+        turn,
+        reports,
+    })
 }
 
 #[cfg(test)]

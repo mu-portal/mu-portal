@@ -52,11 +52,13 @@ pub(crate) async fn report(
         let Some(first) = next(api, &mut requests).await? else {
             return Response::ok(None);
         };
+        let _reporting = api.presence().reporting().await;
         attach(api, Caller::of(ctx.extensions()), first).map(|attached| Some(attached).into())
     })
     .await?;
     if let Some(attached) = first.body {
         while let Some(report) = next(api, &mut requests).await? {
+            let _reporting = api.presence().reporting().await;
             let report = report_of(report, &listed_names(api.portal()));
             with_known(api, |known| attached.report(report, known));
         }

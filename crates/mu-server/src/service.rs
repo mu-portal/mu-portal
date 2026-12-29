@@ -2215,9 +2215,15 @@ impl proto::ServerService for PortalApi {
         requests: connectrpc::InboundStream<proto::RestoreJournalRequest>,
     ) -> ServiceResult<proto::RestoreJournalResponse> {
         traced(&ctx, async {
-            let (restored, events) = backup::restore(self.portal.journal(), requests)
+            let swapped = backup::restore(&self.portal, &self.presence, requests)
                 .await
                 .inspect_err(|error| tracing::warn!("a restore of the journal failed: {error}"))?;
+            let backup::Swapped {
+                restored,
+                events,
+                turn,
+                reports,
+            } = swapped;
             if restored.dropped_prompts > 0 {
                 tracing::warn!(
                     "a restore left out {}, so the journal has the new id {}",
@@ -2226,20 +2232,29 @@ impl proto::ServerService for PortalApi {
                 );
             }
             // The journal is replaced, so the steps after it run in a task of their own. A
-            // caller that goes away then stops none of them, and the worlds do not stay held.
+            // caller that goes away then stops none of them, and the worlds do not stay held. The
+            // task owns the turn and the hold of the reports.
             let portal = self.portal.clone();
             let presence = Arc::clone(&self.presence);
             let after = async move {
                 // A restore can give a world another id. The presence reads the ids of the
                 // journal, so the list of the worlds gets them first.
-                portal.refresh_ids().await;
+                let refreshed = portal.refresh_ids().await;
                 presence.follow(portal.journal().as_ref());
-                // The worlds connect while the answer goes out.
-                tokio::spawn(async move { portal.release().await });
+                drop(reports);
+                // Each failed id has its line in the log. With no release, no world connects under
+                // an id that the journal does not hold.
+                if let Some(error) = backup::failed_ids(&refreshed.failed) {
+                    return Err(error);
+                }
+                // The hold ends before the answer, and the worlds connect while it goes out.
+                tokio::spawn(portal.release());
+                drop(turn);
+                Ok(())
             };
             tokio::spawn(after.in_current_span())
                 .await
-                .map_err(|error| ConnectError::internal(error.to_string()))?;
+                .map_err(|error| ConnectError::internal(error.to_string()))??;
             Response::ok(proto::RestoreJournalResponse {
                 events,
                 journal_id: restored.head.journal_id.to_string(),
@@ -2259,6 +2274,7 @@ mod tests {
     use buffa::Message as _;
     use buffa::bytes::Bytes;
     use connectrpc::{ErrorCode, HasMessageView as _, InboundStream, StreamMessage};
+    use futures::FutureExt as _;
     use mu_core::world::DirSnapshot;
     use mu_core::{EventKind, FileJournal, MemoryJournal, NewEvent, Source, WorldSetup};
 
@@ -2791,6 +2807,12 @@ mod tests {
     /// An API over `portal` and the configuration directory `dir`, or with no directory. A world
     /// that the API adds gets no transport.
     fn api_over(portal: Portal, dir: Option<&Path>) -> PortalApi {
+        let (_stop, stopping) = watch::channel(false);
+        api_until(portal, dir, stopping)
+    }
+
+    /// The API of [`api_over`], whose streams end when `stopping` says so or loses its sender.
+    fn api_until(portal: Portal, dir: Option<&Path>, stopping: watch::Receiver<bool>) -> PortalApi {
         let snapshot = dir.map_or_else(DirSnapshot::default, |dir| DirSnapshot::take(dir).unwrap());
         let opened = Store::open(dir, snapshot, Box::new(|_| Ok(())), Box::new(|_| {}));
         let identity = crate::Identity {
@@ -2799,7 +2821,6 @@ mod tests {
             binary_modified_ns: 0,
         };
         let control = Control::new(identity, Box::new(|| Box::pin(async { Ok(()) })));
-        let (_stop, stopping) = watch::channel(false);
         PortalApi::new(
             portal,
             "id".to_owned(),
@@ -2876,6 +2897,194 @@ mod tests {
         assert_eq!(portal.ids().get(&aria()), Some(id));
         let presence = api.presence().snapshot(None, journal.as_ref());
         assert_eq!(presence.journal, backup);
+    }
+
+    /// A server with the world `alpha/aria` that waits for a restore of its journal file, and the
+    /// directory of its files.
+    struct Waiting {
+        dir: tempfile::TempDir,
+        portal: Portal,
+        api: PortalApi,
+        _stop: watch::Sender<bool>,
+    }
+
+    impl Waiting {
+        fn new() -> Self {
+            let dir = tempfile::tempdir().unwrap();
+            let journal = file_journal(dir.path(), "j.db", 0);
+            let world = ResolvedWorld::with_default_login(aria(), "env:UNUSED".parse().unwrap());
+            let worlds = vec![WorldSetup::without_transport(world)];
+            let portal = Portal::start_held(journal, worlds, Vec::new());
+            let (stop, stopping) = watch::channel(false);
+            Self {
+                api: api_until(portal.clone(), None, stopping),
+                dir,
+                portal,
+                _stop: stop,
+            }
+        }
+
+        /// Another journal with `events` events of `alpha/aria`, whose backup a test restores.
+        fn source(&self, events: u64) -> Arc<dyn Journal> {
+            file_journal(self.dir.path(), &format!("source-{events}.db"), events)
+        }
+
+        /// The result of a restore of `requests`: the count of the events, or the code and the text
+        /// of the error.
+        async fn restore(
+            &self,
+            requests: InboundStream<proto::RestoreJournalRequest>,
+        ) -> Result<u64, (ErrorCode, String)> {
+            let ctx = RequestContext::default();
+            match proto::ServerService::restore_journal(&self.api, ctx, requests).await {
+                Ok(response) => Ok(response.body.events),
+                Err(error) => Err((error.code, error.message.unwrap_or_default())),
+            }
+        }
+
+        /// The one report of `desk`, with the current world `alpha/aria` and the position 10 of its
+        /// stream `main`, as a client sends it that knows the ids of `journal`.
+        async fn report(&self, journal: &dyn Journal) {
+            let id = journal.world_id(&aria()).unwrap().to_string();
+            let report = proto::ReportPresenceRequest {
+                device: "desk".to_owned(),
+                journal_id: journal.journal_id().to_string(),
+                positions: vec![proto::ReadPosition {
+                    world_id: id.clone(),
+                    stream: "main".to_owned(),
+                    seq: 10,
+                    ..Default::default()
+                }],
+                current: Some(
+                    proto::__buffa::oneof::report_presence_request::Current::CurrentWorldId(id),
+                ),
+                ..Default::default()
+            };
+            let reports = futures::stream::iter([Ok(StreamMessage::from_message(&report))]);
+            let ctx = RequestContext::default();
+            proto::PlayService::report_presence(&self.api, ctx, Box::pin(reports))
+                .await
+                .unwrap();
+        }
+
+        /// The state holds the values of [`Waiting::report`] under the id `id`.
+        fn holds_the_report(&self, id: Ulid) {
+            let journal = self.portal.journal().as_ref();
+            let state = self.api.presence().snapshot(None, journal);
+            let positions: Vec<_> = state
+                .positions
+                .iter()
+                .map(|(world, stream, seq)| (world.id, stream.as_str(), *seq))
+                .collect();
+            assert_eq!(positions, [(id, "main", 10)]);
+            let current: Vec<_> = state
+                .records
+                .iter()
+                .map(|(_, seen)| seen.current_world.as_ref().map(|world| world.id))
+                .collect();
+            assert_eq!(current, [Some(id)]);
+        }
+    }
+
+    /// The journal file `name` in `dir`, with `events` events of `alpha/aria`.
+    fn file_journal(dir: &Path, name: &str, events: u64) -> Arc<dyn Journal> {
+        let journal = FileJournal::open(&dir.join(name)).unwrap();
+        for _ in 0..events {
+            journal.append(&line("one")).unwrap();
+        }
+        Arc::new(journal)
+    }
+
+    #[tokio::test]
+    async fn a_restore_during_an_upload_is_refused() {
+        let server = Waiting::new();
+        let source = server.source(3);
+        let mut requests = restore_of(&source).await;
+        let header = requests.next().await.unwrap();
+        let (go_on, gate) = tokio::sync::oneshot::channel::<()>();
+        let rest = gate.map(|_| requests).flatten_stream();
+        let upload = Box::pin(futures::stream::iter([header]).chain(rest));
+        let mut first = Box::pin(server.restore(upload));
+        assert!(futures::poll!(&mut first).is_pending());
+        let (code, text) = server.restore(restore_of(&source).await).await.unwrap_err();
+        assert_eq!(code, ErrorCode::Aborted);
+        assert_eq!(text, "another restore of the journal runs");
+        go_on.send(()).unwrap();
+        assert_eq!(first.await, Ok(3));
+    }
+
+    /// Starts a restore of a backup with `events` events. After the swap and before the release, a
+    /// second restore gets `code` and `text`, and the first one goes on.
+    async fn a_second_restore_before_the_release(events: u64, code: ErrorCode, text: &str) {
+        let server = Waiting::new();
+        let source = server.source(events);
+        let again = restore_of(&source).await;
+        let mut first = Box::pin(server.restore(restore_of(&source).await));
+        // One poll replaces the journal, and the call then waits for the session of the world.
+        assert!(futures::poll!(&mut first).is_pending());
+        assert_eq!(server.portal.journal().journal_id(), source.journal_id());
+        let second = server.restore(again).now_or_never();
+        assert_eq!(second, Some(Err((code, text.to_owned()))));
+        assert_eq!(first.await, Ok(events));
+    }
+
+    #[tokio::test]
+    async fn a_restore_before_the_release_is_refused() {
+        let busy = "another restore of the journal runs";
+        a_second_restore_before_the_release(0, ErrorCode::Aborted, busy).await;
+        let holds = "the journal holds events";
+        a_second_restore_before_the_release(3, ErrorCode::FailedPrecondition, holds).await;
+    }
+
+    #[tokio::test]
+    async fn a_restore_after_the_release_is_refused() {
+        let server = Waiting::new();
+        let source = server.source(0);
+        assert_eq!(server.restore(restore_of(&source).await).await, Ok(0));
+        let (code, text) = server.restore(restore_of(&source).await).await.unwrap_err();
+        assert_eq!(code, ErrorCode::FailedPrecondition);
+        assert!(text.contains("--wait-for-restore"), "{text}");
+    }
+
+    #[tokio::test]
+    async fn a_restore_after_a_client_that_left() {
+        let server = Waiting::new();
+        let source = server.source(3);
+        let header = restore_of(&source).await.next().await.unwrap();
+        let upload = futures::stream::iter([header]).chain(futures::stream::pending());
+        let mut first = Box::pin(server.restore(Box::pin(upload)));
+        assert!(futures::poll!(&mut first).is_pending());
+        drop(first);
+        assert_eq!(server.restore(restore_of(&source).await).await, Ok(3));
+    }
+
+    #[tokio::test]
+    async fn a_report_waits_for_the_new_ids() {
+        let server = Waiting::new();
+        let source = server.source(60);
+        let id = source.world_id(&aria()).unwrap();
+        let mut restore = Box::pin(server.restore(restore_of(&source).await));
+        // One poll replaces the journal. The list of the worlds still has the old id.
+        assert!(futures::poll!(&mut restore).is_pending());
+        assert_ne!(server.portal.ids().get(&aria()), Some(id));
+        let (restored, ()) = tokio::join!(restore, server.report(source.as_ref()));
+        assert_eq!(restored, Ok(60));
+        server.holds_the_report(id);
+    }
+
+    #[tokio::test]
+    async fn a_report_waits_after_the_caller_left() {
+        let server = Waiting::new();
+        let source = server.source(60);
+        let id = source.world_id(&aria()).unwrap();
+        let mut restore = Box::pin(server.restore(restore_of(&source).await));
+        assert!(futures::poll!(&mut restore).is_pending());
+        drop(restore);
+        assert_ne!(server.portal.ids().get(&aria()), Some(id));
+        tokio::time::timeout(BOUND, server.report(source.as_ref()))
+            .await
+            .expect("the server takes the report");
+        server.holds_the_report(id);
     }
 
     #[tokio::test]

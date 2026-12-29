@@ -24,6 +24,7 @@ use crate::connection::{Cause, LoginMoment};
 use crate::error::{LineBreakError, PortalError};
 use crate::event::{Event, EventKind, NewEvent, Seq, Source};
 use crate::framer::{Framer, Inbound, NewFramer};
+use crate::hold::Hold;
 use crate::journal::{Journal, RETRY, RETRY_TOTAL};
 use crate::player_names::{NameSettings, guarded_captures};
 use crate::registry::Router;
@@ -412,7 +413,7 @@ pub(crate) struct SessionParts {
     pub(crate) stopped: Arc<AtomicBool>,
     /// Set while the server waits for a restore. The session then refuses each connect,
     /// records nothing and keeps the notes of its loads.
-    pub(crate) held: Arc<AtomicBool>,
+    pub(crate) held: Arc<Hold>,
 }
 
 /// A request for new hooks.
@@ -801,7 +802,7 @@ impl Session {
 
     /// Whether the server waits for a restore.
     fn is_held(&self) -> bool {
-        self.parts.held.load(Ordering::Acquire)
+        self.parts.held.is_held()
     }
 
     /// With no connection and no wait, a retired session leaves the registry, which gives true,
