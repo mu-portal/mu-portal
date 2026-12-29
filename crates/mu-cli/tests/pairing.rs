@@ -616,7 +616,8 @@ async fn a_failed_revoke_does_not_say_revoked() {
     )
     .unwrap();
     let output = on(&server, &["device", "revoke", "laptop"]).await;
-    fails_naming(&output, &["j.db.devices"]);
+    // With the colon, the name is not the start of the name of the copy.
+    fails_naming(&output, &["j.db.devices: ", "no removal"]);
     assert!(!stderr(&output).contains("revoked"), "{}", stderr(&output));
     shows(&device, &[]).await;
 }
