@@ -26,8 +26,8 @@ IF the cursor is in the name of a command, THEN the word under the cursor SHALL 
 
 #### Scenario: A whole name ranks first
 - **GIVEN** the client runs with the fake world `alpha/aria`
-- **WHEN** the user types `/world-switch` and presses Tab
-- **THEN** the editor holds `/world-switch ` with one trailing space, and not `/world-switch-1`
+- **WHEN** the user types `/layout-use` and presses Tab
+- **THEN** the editor holds `/layout-use ` with one trailing space, and not `/layout-use-world`
 
 #### Scenario: A prefix ranks first
 - **GIVEN** the client runs with the fake world `alpha/aria`
@@ -111,7 +111,7 @@ WHEN the name of a command is the name of an entry that runs as a command, no ar
 #### Scenario: A required argument
 - **GIVEN** the client runs with the fake world `alpha/aria`
 - **WHEN** the user types `/world-switch `
-- **THEN** with no pause the editor row shows `/world-switch <world>  switch to a world`
+- **THEN** with no pause the editor row shows `/world-switch <world>  switch to a world by its name or its place`
 - **AND** the cells after `/world-switch ` have the style of `completion-ghost`
 - **AND** the editor holds `/world-switch `
 
