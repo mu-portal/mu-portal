@@ -236,7 +236,8 @@ pub struct Line {
     /// The text, with no control character and no hidden character. The URL of an image line can
     /// hold a hidden character, because the server knows the picture by that URL.
     pub text: String,
-    /// The runs of the text with a style, in order.
+    /// The runs of the text with a style, in order: the styles of the game with the styles of the
+    /// line rules over them.
     pub runs: Vec<StyleRun>,
     /// Whether the core left a hidden character out of the text. Only a line of the kind
     /// [`LineKind::Game`] says so.
@@ -595,6 +596,9 @@ pub struct PaneInfo {
     pub key: PaneKey,
     /// The numbers of its lines.
     pub bounds: Bounds,
+    /// A number that rises when the line rules can give the lines of the pane other styles. A client
+    /// then reads the lines that it holds again.
+    pub styles: u64,
     /// The tabs of the pane, with the tab `all` first, or none for a pane whose output has no
     /// group and for the pane of a tab.
     pub tabs: Vec<TabInfo>,

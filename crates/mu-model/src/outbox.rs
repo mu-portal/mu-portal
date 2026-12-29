@@ -82,6 +82,11 @@ impl Outbox {
         self.lines.push((pane, oldest, line));
     }
 
+    /// The lines of this step, each with its pane, to lay styles over them.
+    pub(crate) fn lines_mut(&mut self) -> impl Iterator<Item = (PaneId, &mut Line)> {
+        self.lines.iter_mut().map(|(pane, _, line)| (*pane, line))
+    }
+
     /// Whether this step touched a part that is no pane.
     pub(crate) fn has_parts(&self) -> bool {
         // A pane is the last part in the order of the parts.

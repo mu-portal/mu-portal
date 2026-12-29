@@ -184,7 +184,7 @@ impl State {
         let mut owners: Vec<Owner> = std::iter::once(Owner::Client)
             .chain(worlds.map(|world| Owner::World(world.id())))
             .collect();
-        for (_, key, _) in self.panes.iter() {
+        for (_, key, ..) in self.panes.iter() {
             if key.owner.is_shared() && !owners.contains(&key.owner) {
                 owners.push(key.owner.clone());
             }
