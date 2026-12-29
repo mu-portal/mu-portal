@@ -411,7 +411,7 @@ pub(crate) struct SessionParts {
     pub(crate) requests: mpsc::UnboundedReceiver<Request>,
     /// Set by [`crate::Portal::stop`]. After it, the session refuses each connect.
     pub(crate) stopped: Arc<AtomicBool>,
-    /// Set while the server waits for a restore. The session then refuses each connect,
+    /// Holds the world while the server waits for a restore. The session then refuses each connect,
     /// records nothing and keeps the notes of its loads.
     pub(crate) held: Arc<Hold>,
 }

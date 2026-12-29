@@ -225,7 +225,7 @@ pub(crate) fn failed_ids(failed: &[(WorldName, JournalError)]) -> Option<Connect
     let (_, first) = failed.first()?;
     let names: Vec<&str> = failed.iter().map(|(world, _)| world.as_str()).collect();
     Some(ConnectError::internal(format!(
-        "the restored journal is in place, but it cannot store the id of {}, so start the server again: {}",
+        "the restored journal is in place, but it cannot store the id of {}: {}. Remove the cause, and then start the server again with mu server restart",
         mu_config::listed(&names),
         first.cause()
     )))
@@ -236,7 +236,7 @@ pub(crate) struct Swapped {
     pub(crate) restored: Restored,
     /// The count of the events of the restored journal.
     pub(crate) events: u64,
-    /// The turn of the restore. The caller keeps it until the release of the worlds.
+    /// The turn of the restore, for the release of the worlds.
     pub(crate) turn: RestoreTurn,
     /// Keeps the reports of the devices out. The caller drops it when the server has the new ids.
     pub(crate) reports: OwnedRwLockWriteGuard<()>,

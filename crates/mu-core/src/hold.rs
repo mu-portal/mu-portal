@@ -30,8 +30,8 @@ pub enum NoTurn {
     Busy,
 }
 
-/// The turn of the one restore that runs. A drop before the release makes the server wait for
-/// another restore.
+/// The turn of the one restore that runs. It ends with the release of the worlds, or a drop makes
+/// the server wait for another restore.
 #[derive(Debug)]
 #[must_use = "the drop ends the turn"]
 pub struct RestoreTurn(Arc<Hold>);
@@ -67,10 +67,13 @@ impl Hold {
             }
         }
     }
+}
 
-    /// Ends the hold for good, and gives whether there was one.
-    pub(crate) fn release(&self) -> bool {
-        std::mem::replace(&mut *self.lock(), State::Released) != State::Released
+impl RestoreTurn {
+    /// Ends the hold for good.
+    pub(crate) fn release(self) {
+        // The drop of the turn then changes nothing.
+        *self.0.lock() = State::Released;
     }
 }
 
@@ -101,9 +104,9 @@ mod tests {
         let never = Arc::new(Hold::new(false));
         assert!(!never.is_held());
         assert_eq!(never.take().unwrap_err(), NoTurn::NotWaiting);
-        assert!(!never.release());
         let released = Arc::new(Hold::new(true));
-        assert!(released.release());
+        released.take().unwrap().release();
+        assert!(!released.is_held());
         assert_eq!(released.take().unwrap_err(), NoTurn::NotWaiting);
     }
 
@@ -113,14 +116,5 @@ mod tests {
         drop(hold.take().unwrap());
         assert!(hold.is_held());
         assert!(hold.take().is_ok());
-    }
-
-    #[test]
-    fn a_turn_that_drops_after_the_release() {
-        let hold = Arc::new(Hold::new(true));
-        let turn = hold.take().unwrap();
-        assert!(hold.release());
-        drop(turn);
-        assert!(!hold.is_held());
     }
 }

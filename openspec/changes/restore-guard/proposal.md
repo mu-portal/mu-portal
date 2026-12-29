@@ -45,7 +45,8 @@ None.
 
 ### Modified Capabilities
 
-- `journal-backup`: a restore needs a server that waits, one restore runs at a time, and an id that the journal cannot store ends the restore with an error.
+- `journal-backup`: a restore needs a server that waits, one restore runs at a time, and an id that the journal cannot store ends the restore with an error. The scenarios of a refused backup name the server that waits.
+- `event-journal`: a scenario of the journal id names the flag that its restore now needs.
 - `device-presence`: a report during a restore stores its positions under the ids of the restored journal.
 
 ## Impact

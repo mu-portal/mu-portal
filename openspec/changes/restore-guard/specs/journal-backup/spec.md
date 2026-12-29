@@ -54,3 +54,59 @@ IF the journal cannot store the id of a world after a restore put the backup in 
 - **THEN** the call fails with `internal`, and the error names `beta/bryn` and then `gamma/gil`, and not `alpha/aria`
 - **AND** a `Connect` call for `alpha/aria` fails with `failed_precondition`
 - **AND** `ListWorlds` gives `alpha/aria` the id that the backup holds
+
+## MODIFIED Requirements
+
+### Requirement: A restore refuses a backup that does not check
+IF one of these conditions is true, THEN the server SHALL refuse the backup and keep its journal as it was:
+
+- A line is not JSON.
+- A line does not have the fields of its format.
+- The header names another `format`, or a `version` that the server does not read.
+- A hash does not match the chain from the anchor.
+- The last event does not equal `last_seq` and `last_hash` of the header.
+- Two lines give one `world_key` two world names, or one world name two keys.
+ The verb SHALL exit with status 1.
+
+#### Scenario: A changed text
+- **GIVEN** a backup of events 1 to 5 in which the user changed the text of event 3
+- **WHEN** the user runs `mu journal restore` with it on a server that waits for a restore
+- **THEN** stderr names line 4, the exit status is 1, and the server still waits for a restore with an empty journal
+
+#### Scenario: A backup that ends early
+- **GIVEN** a backup of events 1 to 5 with its last line removed
+- **WHEN** the user runs `mu journal restore` with it on a server that waits for a restore
+- **THEN** stderr says that the backup ends before event 5, and the exit status is 1
+
+#### Scenario: A later version
+- **GIVEN** a backup whose header has `version` 3
+- **WHEN** the user runs `mu journal restore` with it on a server that waits for a restore
+- **THEN** stderr names line 1 and the version 3, and the exit status is 1
+
+#### Scenario: A line that is not JSON
+- **GIVEN** a backup whose third line is `{"seq":`
+- **WHEN** the user runs `mu journal restore` with it on a server that waits for a restore
+- **THEN** stderr names line 3, and the exit status is 1
+
+#### Scenario: A version 2 line with no world key
+- **GIVEN** a version 2 backup of events 1 to 5 in which the user removed `world_key` from event 3
+- **WHEN** the user runs `mu journal restore` with it on a server that waits for a restore
+- **THEN** stderr names line 4, and the exit status is 1
+
+#### Scenario: A version 1 line with a world key
+- **GIVEN** a version 1 backup of events 1 to 5 in which the user added a `world_key` to event 3
+- **WHEN** the user runs `mu journal restore` with it on a server that waits for a restore
+- **THEN** stderr names line 4, and the exit status is 1
+
+#### Scenario: A key with two world ids
+- **GIVEN** a version 2 backup of events 1 to 5 of `alpha/aria`, in which the user changed the `world` of event 3 to `beta/bryn`
+- **WHEN** the user runs `mu journal restore` with it on a server that waits for a restore
+- **THEN** stderr names line 4, and the exit status is 1
+
+### Requirement: A refused backup names its first bad line
+The error of a refused backup SHALL name the line number of the first bad line. For a backup that ends before `last_seq`, it SHALL say so.
+
+#### Scenario: The line of a bad hash
+- **GIVEN** a backup of events 1 to 5 in which the hash of event 2 is changed
+- **WHEN** the user runs `mu journal restore` with it on a server that waits for a restore
+- **THEN** stderr names line 3

@@ -113,7 +113,7 @@ A server that does not wait refuses the restore, also if its journal is empty. N
 | Error | Cause | What to do |
 |---|---|---|
 | `the server does not wait for a restore: start it with mu server --wait-for-restore` | The server started without the flag, or it already took a restore | Stop the server, and start it with the flag |
-| `the journal holds events` | The journal of the server is in use | Move the journal file away, and start the server with the flag |
+| `the journal holds events` | The journal of the server is in use | If you want the backup in its place, move the journal file away, and start the server with the flag |
 | `another restore of the journal runs` | Another command restores a backup into this server now | Wait for the other command. If it fails, send your backup again |
 
 The server checks each line before it changes the journal. If a line is bad, the server keeps its empty journal and still waits. The error names the number of the first bad line. These lines are bad:
@@ -131,10 +131,10 @@ The server checks each line before it changes the journal. If a line is bad, the
 The journal keeps an id for each world. If a loaded world is not in the backup, the server gives it a new id after the restore. If the journal cannot store that id, for example because the disk is full, the command exits with status 1 and names the world:
 
 ```text
-the restored journal is in place, but it cannot store the id of beta/bryn, so start the server again: database or disk is full
+the restored journal is in place, but it cannot store the id of beta/bryn: database or disk is full. Remove the cause, and then start the server again with mu server restart
 ```
 
-Your events are safe in the restored journal, but the server connects no world. Remove the cause, and then run `mu server restart`. Do not send the backup again.
+Your events are safe in the restored journal, but the server connects no world. Remove the cause, and then run `mu server restart`. Do not move the journal file away, and do not send the backup again.
 
 ## Restore an encrypted backup
 

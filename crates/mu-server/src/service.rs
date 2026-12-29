@@ -2232,7 +2232,7 @@ impl proto::ServerService for PortalApi {
                 );
             }
             // The journal is replaced, so the steps after it run in a task of their own. A
-            // caller that goes away then stops none of them, and the worlds do not stay held. The
+            // caller that goes away then stops none of them and does not keep the worlds held. The
             // task owns the turn and the hold of the reports.
             let portal = self.portal.clone();
             let presence = Arc::clone(&self.presence);
@@ -2242,14 +2242,14 @@ impl proto::ServerService for PortalApi {
                 let refreshed = portal.refresh_ids().await;
                 presence.follow(portal.journal().as_ref());
                 drop(reports);
-                // Each failed id has its line in the log. With no release, no world connects under
-                // an id that the journal does not hold.
+                // With no release, no world connects under an id that the journal does not hold. The
+                // caller can be gone, so the log gets the error too.
                 if let Some(error) = backup::failed_ids(&refreshed.failed) {
+                    tracing::error!("no world connects after the restore: {error}");
                     return Err(error);
                 }
                 // The hold ends before the answer, and the worlds connect while it goes out.
-                tokio::spawn(portal.release());
-                drop(turn);
+                tokio::spawn(portal.release(turn));
                 Ok(())
             };
             tokio::spawn(after.in_current_span())

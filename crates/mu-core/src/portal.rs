@@ -175,7 +175,7 @@ pub struct Portal {
     router: Router,
     journal: Arc<dyn Journal>,
     stopped: Arc<AtomicBool>,
-    /// Set while the server waits for a restore of its journal.
+    /// Holds the worlds while the server waits for a restore of its journal.
     held: Arc<Hold>,
     /// The last event that the server handlers handled. None with no server handlers.
     handled: Option<watch::Receiver<Seq>>,
@@ -730,8 +730,8 @@ impl Portal {
         self.held.is_held()
     }
 
-    /// Takes the turn of the one restore that can run. The caller keeps it until it calls
-    /// [`Portal::release`]. If it drops the turn before, the server waits again.
+    /// Takes the turn of the one restore that can run. The caller gives it to
+    /// [`Portal::release`]. If it drops the turn, the server waits again.
     ///
     /// # Errors
     ///
@@ -740,17 +740,13 @@ impl Portal {
         self.held.take()
     }
 
-    /// Ends the hold of [`Portal::start_held`] at the call. In the future that it gives, each
-    /// session records the notes that it kept, and each world with `autoconnect` then connects,
-    /// as the server. Without a hold, it does nothing.
-    pub fn release(&self) -> impl Future<Output = ()> + Send + use<> {
-        let was_held = self.held.release();
+    /// Ends the hold of [`Portal::start_held`] at the call, after the restore that has `turn`. In
+    /// the future that it gives, each session records the notes that it kept, and each world with
+    /// `autoconnect` then connects, as the server.
+    pub fn release(&self, turn: RestoreTurn) -> impl Future<Output = ()> + Send + use<> {
+        turn.release();
         let portal = self.clone();
-        async move {
-            if was_held {
-                portal.connect_released().await;
-            }
-        }
+        async move { portal.connect_released().await }
     }
 
     /// The part of [`Portal::release`] after the end of the hold.

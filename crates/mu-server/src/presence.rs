@@ -179,8 +179,8 @@ pub(crate) struct Presence {
     /// takes no other one.
     logged: Mutex<Option<String>>,
     changed: watch::Sender<Change>,
-    /// Each report holds it for reading, and a restore holds it for writing from the swap of the
-    /// journal until the server has the new ids.
+    /// Each report holds it for reading. A restore holds it for writing from the last check of the
+    /// backup, before the swap of the journal, until the server has the new ids.
     reports: Arc<RwLock<()>>,
 }
 
@@ -359,8 +359,8 @@ impl Presence {
         self.reports.read().await
     }
 
-    /// Keeps each report out until the guard drops. A restore holds it from the swap of the journal
-    /// until [`Presence::follow`] ended.
+    /// Keeps each report out until the guard drops. A restore takes it before the last check of the
+    /// backup and the swap of the journal, and holds it until [`Presence::follow`] ended.
     pub(crate) async fn hold_reports(&self) -> OwnedRwLockWriteGuard<()> {
         Arc::clone(&self.reports).write_owned().await
     }

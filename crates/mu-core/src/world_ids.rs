@@ -34,6 +34,7 @@ impl IdCell {
 
 /// What a read of the ids after a restore gave. Both lists are in the order of the names.
 #[derive(Debug, Default)]
+#[must_use = "no world can connect while an id failed"]
 pub struct Refreshed {
     /// The worlds whose id changed.
     pub changed: Vec<WorldName>,

@@ -153,11 +153,11 @@ service ServerService {
   // new journal id, numbers with no gap and new hashes, and it still keeps the origins. A
   // backup of the version 1 always gets new hashes.
   //
-  // A server that does not wait for a restore refuses the call with `failed_precondition`, and
-  // so does one whose journal holds events. While another restore runs, the call fails with
-  // `aborted`. If the journal cannot store the id of a world after the restore, the call fails
-  // with `internal`: the restored journal is in place, and no world connects until the server
-  // starts again.
+  // A journal that holds events refuses the call with `failed_precondition`. While another
+  // restore runs, the call fails with `aborted`. A server that does not wait for a restore
+  // refuses it with `failed_precondition`. If more than one of these is true, the first one
+  // decides. If the journal cannot store the id of a world after the restore, the call fails
+  // with `internal`: the restored journal is in place, and no world connects.
   rpc RestoreJournal(stream RestoreJournalRequest) returns (RestoreJournalResponse);
 }
 

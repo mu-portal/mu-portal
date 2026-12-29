@@ -698,8 +698,10 @@ async fn a_held_server_skips_an_autoconnect_reload() {
     let _game = accepted(&listener).await;
 }
 
-#[tokio::test(flavor = "multi_thread")]
+#[tokio::test]
 async fn an_id_that_the_journal_cannot_store_keeps_the_worlds() {
+    let log = support::Log::default();
+    let _capture = log.capture();
     let (_listener, port) = game().await;
     let dir = config(port, "autoconnect = true\n");
     let game = format!("extends = \"tinymux\"\nhost = \"127.0.0.1\"\nport = {port}\n");
@@ -716,20 +718,37 @@ async fn an_id_that_the_journal_cannot_store_keeps_the_worlds() {
     let serving = Serving::start(host);
     let old = serving.id_of("alpha/aria").await;
     journal.fail();
-    let (requests, _) = backup_of(3);
+    let (requests, id) = backup_of(3);
     let failed = serving
         .client(proto::ServerServiceClient::new)
         .restore_journal(connectrpc::stream_iter(requests))
         .await
         .unwrap_err();
     assert_eq!(failed.code, connectrpc::ErrorCode::Internal);
+    let text = "the restored journal is in place, but it cannot store the id of beta/bryn and \
+                gamma/gil: the disk is full. Remove the cause, and then start the server again \
+                with mu server restart";
+    assert_eq!(failed.message.as_deref(), Some(text));
+    // The caller of the restore can be gone, so the log says it too.
     assert_eq!(
-        failed.message.as_deref(),
-        Some(
-            "the restored journal is in place, but it cannot store the id of beta/bryn and \
-             gamma/gil, so start the server again: the disk is full"
-        )
+        log.count(&format!(
+            "no world connects after the restore: internal: {text}"
+        )),
+        1
     );
+    // The presence follows the restored journal.
+    let mut presence = serving
+        .client(proto::ViewServiceClient::new)
+        .watch_presence(proto::WatchPresenceRequest::default())
+        .await
+        .unwrap();
+    let state = presence
+        .message()
+        .await
+        .unwrap()
+        .unwrap()
+        .to_owned_message();
+    assert_eq!(state.journal_id, id);
     // The world of the backup has the id of the backup.
     let world_id = serving.id_of("alpha/aria").await;
     let held = mu_core::Journal::world_id(journal.as_ref(), &"alpha/aria".parse().unwrap());
