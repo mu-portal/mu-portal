@@ -33,7 +33,7 @@ A new file `crates/mu-core/src/hold.rs` holds the type `Hold` with the states `R
 - `Portal::is_held` is true for `Waiting` and `Restoring`, so each check of a session stays as it is.
 - `Portal::take_restore` moves `Waiting` to `Restoring` and gives a `RestoreTurn`. From `Restoring` it gives the error that a restore runs, and from `Released` the error that the server does not wait.
 - The drop of a `RestoreTurn` moves `Restoring` back to `Waiting`. In another state it does nothing.
-- `Portal::release` moves each state to `Released`, and it does its work only if the state was another one.
+- `Portal::release` moves each state to `Released` at its call, and gives a future that connects the worlds. If the state was `Released` before, the future does nothing. So the server frees the turn before the answer of the restore goes out, and a restore after that answer never finds `Restoring`.
 
 One value with one lock makes each of these moves one step. Two bools need an order of the reads, and a reader between two writes sees a state that does not exist.
 
@@ -51,13 +51,15 @@ The alternative is the turn before `Journal::restore`. A server with events woul
 
 - The server does not wait: `failed_precondition`, `the server does not wait for a restore: start it with mu server --wait-for-restore`. `crates/mu-server/src/backup.rs` holds the text, because the core knows no verb.
 - A restore runs: `aborted`, the text of `RestoreError::Busy`, also for a refused turn.
-- An id that the journal cannot store: `internal`, `the restored journal is in place, but it cannot store the id of <names>, so start the server again: <cause>`. The form is the one of `RestoreError::Swapped`. `mu_config::names::listed` joins the names, and `JournalError::cause` gives the cause of the first one.
+- An id that the journal cannot store: `internal`, `the restored journal is in place, but it cannot store the id of <names>, so start the server again: <cause>`. The form is the one of `RestoreError::Swapped`. The names are in their order. `mu_config::listed` joins them, and `JournalError::cause` gives the cause of the first one.
 
 `mu journal restore` prints the message of the server after the name of the file, as today.
 
 ### D4: A failed id keeps the worlds
 
 `WorldIds::refresh` gives the changed names and the names that failed, each with its error. `Portal::refresh_ids` tells the session of each changed world and counts the change of the list, as today, and gives both lists. If a name failed, `restore_journal` lets the presence follow the journal, does not release, and gives the error of D3. The turn drops, so the server waits again. With events in the journal, a later restore gets the error of the events check. A connect gets `WaitsForRestore`.
+
+A server that waits connected no world, so its record of a restart would turn each `autoconnect` off. Today the new server ignores the record only if it waits too. After a failed id with events in the journal, it does not wait. So `serve` gives an empty record while the server waits, and each world then follows its `autoconnect`.
 
 At the next start, the server asks for the id of each world before it serves, and an id that fails stops the start with an error that names the world. So after the restart, no world has a wrong id.
 
@@ -70,6 +72,7 @@ The two log lines of `world_ids.rs` that print a `JournalError` print its `cause
 `Presence` gets a `tokio::sync::RwLock<()>`. A report of a device holds it for reading from the read of the names of the list to the end of the store of the report. It does not hold it while it waits for the next message. A restore takes it for writing just before `finish`, and keeps it until the presence followed the new journal. So a report runs whole before the swap or whole after the new ids are there.
 
 - A report before the swap holds the id of the old journal. The old journal has no event, so the report stores no position, and the presence drops the old current world when it follows.
+- The restore holds the lock as an owned guard, and the guard moves into the task after the swap. A caller that leaves then does not free it early.
 - A failed `finish` frees the lock at once.
 - The restore waits for each session while it holds the lock. A session knows nothing of the presence, so the two cannot wait for each other (A4).
 
@@ -98,7 +101,9 @@ Tests enforce each requirement; `tasks.md` names them. Review alone covers the t
 
 - The hold: `Portal::held` in `crates/mu-core/src/portal.rs`, which moves into `crates/mu-core/src/hold.rs` (new). The drop that ends a turn follows `FileRestore` in `crates/mu-core/src/journal/file.rs`.
 - The errors of a restore: `status` in `crates/mu-server/src/backup.rs`.
-- The names in a text: `listed` in `crates/mu-config/src/names.rs`.
+- The names in a text: `listed` of `crates/mu-config/src/names.rs`, which the crate exports.
+- The record of a restart: `records` in `crates/mu-server/src/control.rs`.
+- A journal that refuses an id in a test: `NoId` in `crates/mu-server/tests/support/mod.rs`, which gets the journal that it wraps.
 - The lock of the reports: the `RwLock` of `tokio`, which is a dependency already.
 - The tests of a restore through the service: `restore_of` in `crates/mu-server/src/service.rs`.
 
@@ -108,7 +113,8 @@ Tests enforce each requirement; `tasks.md` names them. Review alone covers the t
 - I2: Only a server that waits gives a turn. Enforced: `crates/mu-core/src/hold.rs`. Test: `a_released_hold_gives_no_turn`.
 - I3: A turn that ends early leaves the server waiting. Enforced: `crates/mu-core/src/hold.rs`. Test: `a_dropped_turn_waits_again`.
 - I4: No world connects while an id of the list differs from the journal after a restore. Enforced: `crates/mu-server/src/service.rs`. Test: `an_id_that_the_journal_cannot_store_keeps_the_worlds`.
-- I5: No report runs between the swap and the new ids. Enforced: `crates/mu-server/src/presence.rs`. Test: `a_report_waits_for_the_new_ids`.
+- I5: No report runs between the swap and the new ids, also if the client of the restore leaves. Enforced: `crates/mu-server/src/service.rs`. Test: `a_report_waits_for_the_new_ids` and `a_report_waits_after_the_caller_left`.
+- I6: A restart of a server that waits turns no `autoconnect` off. Enforced: `crates/mu-server/src/serve.rs`. Test: `a_restart_while_the_server_waits_has_no_record`.
 
 ## Migration Plan
 
@@ -117,8 +123,9 @@ None.
 ## Not covered
 
 - A stop of the server between the swap and the release. The next start reads each id from the restored journal.
-- An error of `RestoreError::Swapped`, after which the server cannot open the restored file. It keeps its text and its rules. The server waits again, as today, and the text says to start it again.
+- An error of `RestoreError::Swapped`, after which the server cannot open the restored file. It keeps its text and its rules. The ids and the presence stay as before the swap, the server waits again, as today, and the text says to start it again.
 - A world that a person adds during a restore. The lock of an add and the refresh cover it, as before this change.
+- A report with an old id of a world whose id failed. The list still holds that id, so the server can store the position. The journal holds no event of that world, so a client has no position to send.
 - A client that sends an old world id after the restore. The server does not know the id, and the client reads the list again.
 - A reader of the presence between the swap and the new ids. It gets a whole message after the new ids, as today.
 - A connect of a world after an id that failed. Its error says that the server waits for a restore, and not that a restart helps. The error of the restore says that.

@@ -16,9 +16,9 @@ After a restore puts the backup in the place of the journal file, the server rea
 
 - A server that started without the flag refuses a restore, also with an empty journal. The person starts it again with the flag. The error is `the server does not wait for a restore: start it with mu server --wait-for-restore`.
 - A journal with events, and a journal in memory, keep their errors of today. They come before the new refusal.
-- A second restore while one runs gets `another restore of the journal runs`, the text of today. It now also gets it between the swap and the release of the worlds.
+- A second restore while one runs gets `another restore of the journal runs`, the text of today. Between the swap and the release of the worlds, it gets the same text if the backup held no event. After a backup with events, it gets the error of a journal that holds events, as today.
 - A restore that fails before the swap leaves the server waiting, as today. The person can send another one.
-- After an id that the journal cannot store, the restored journal is in place. The error says to start the server again. With events in the journal, `mu server restart` starts a server that does not wait. After a backup with no event, the new server waits again, because its journal is empty.
+- After an id that the journal cannot store, the restored journal is in place. The error says to start the server again. With events in the journal, `mu server restart` starts a server that does not wait, and each world follows its `autoconnect`. After a backup with no event, the new server waits again, because its journal is empty.
 - Nothing tries the id again in the background, and nothing undoes the swap.
 
 Not tested: a disk that is really full. A test uses a journal that refuses the id.
