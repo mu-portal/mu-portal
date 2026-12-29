@@ -85,7 +85,7 @@ The core SHALL give the styles of the rules of a world to each line that the gam
 - **THEN** the line has the default style in both
 
 ### Requirement: A change of the style rules changes the lines that a pane holds
-WHEN a list of the worlds gives other style rules for a world, or a rule of that world goes off or on again, the core SHALL give a change that names each pane that holds a line of that world. A page after it SHALL have the styles of the new rules, also for a line from before the change. A pane in a snapshot SHALL have a number that rises with each such change, so that a client reads the lines of that pane again.
+WHEN a list of the worlds gives other style rules for a world, or a rule of that world goes off, the core SHALL give a change that names each pane that holds a line of that world. A page after it SHALL have the styles of the new rules, also for a line from before the change. A pane in a snapshot SHALL have a number that rises with each such change, so that a client reads the lines of that pane again.
 
 #### Scenario: A new rule on an old line
 - **GIVEN** the pane of `main` holds the line `Aria` of `alpha/aria`, and the world has no style rule
@@ -97,6 +97,11 @@ WHEN a list of the worlds gives other style rules for a world, or a rule of that
 - **GIVEN** the line `Aria` shows in bold through the rule `me`, and the game sent it in red
 - **WHEN** a list of the worlds gives no style rule
 - **THEN** the page has the line `Aria` in red and not bold
+
+#### Scenario: Another cut
+- **GIVEN** the pane holds a line of 9000 `a` characters and then `Aria`, and the rule `me` with `pattern = 'Aria'` does not see that far
+- **WHEN** a list of the worlds gives the same rule with a `match_kib` of 32
+- **THEN** the number of the pane is higher than before, and the page has `Aria` in the style of the rule
 
 #### Scenario: A rule goes off
 - **GIVEN** the pane of `main` holds the line `ab` in bold through the rule `slow` with `pattern = 'ab|^(a|aa)+\1c'`
@@ -114,7 +119,7 @@ WHEN a list of the worlds gives other style rules for a world, or a rule of that
 - **THEN** the cells of `Aria` have the foreground color magenta, with no new line and no key press
 
 ### Requirement: A pattern that fails turns its style off in the client
-IF a match ends with an error or a panic of the engine, or if the matches of one rule on one line take more than 250 ms, THEN the core SHALL turn that rule off for the styles of its world, and SHALL show one warning that names the world, the rule and the cause. The core SHALL go on with the other rules. A result of a slow match SHALL stand for its line. WHEN the world connects, or a list of the worlds gives other style rules for it, the core SHALL turn each rule on again.
+IF a match ends with an error or a panic of the engine, THEN the core SHALL turn that rule off for the styles of its world. The core SHALL do the same if the matches of one rule take more than 250 ms on one line, or more than 1 second in one page or one step with new lines. It SHALL show one warning that names the world, the rule and the cause, and SHALL go on with the other rules. A rule that is off SHALL style no line, also not the line that turned it off.
 
 #### Scenario: A pattern that backtracks too much
 - **GIVEN** the world `alpha/aria` has the rule `slow` with `pattern = '^(a|aa)+\1b'` and `style = { bold = true }`, and after it the rule `all` with `pattern = 'a'` and `style = { fg = "red" }`
@@ -122,21 +127,53 @@ IF a match ends with an error or a panic of the engine, or if the matches of one
 - **THEN** both lines are red and not bold
 - **AND** exactly one warning shows, and its text contains `alpha/aria`, `slow` and `backtrack limit`
 
+#### Scenario: A pattern that fails in a page
+- **GIVEN** the pane of `main` holds a line of 40 `a` characters of `alpha/aria`, and a list of the worlds gives the rule `slow` with `pattern = '^(a|aa)+\1b'` and a style
+- **WHEN** the client reads the page two times
+- **THEN** the listener gets a change with no other input, and exactly one warning shows
+
 #### Scenario: A slow match
 - **GIVEN** the matches of the rule `me` on the line `a1` take more than 250 ms, and `me` matches `a` with `style = { bold = true }`
 - **WHEN** the finder reads the lines `a1` and `a2`
-- **THEN** `a` in `a1` is bold, and `a2` has no style
+- **THEN** neither line has a style
 - **AND** one error contains `me` and `250 ms`
+
+#### Scenario: A page that takes too long
+- **GIVEN** the matches of the rule `me` take 200 ms on each line
+- **WHEN** the finder reads the lines `a1` to `a7` for one page
+- **THEN** the finder runs `me` on the first 6 lines only
+- **AND** one error contains `me` and `1000 ms`
+
+#### Scenario: A page at the limit
+- **GIVEN** the matches of the rule `me` take 200 ms on each line
+- **WHEN** the finder reads 5 lines for one page, and then 5 lines for the next page
+- **THEN** the finder gives no error, and each line has its style
 
 #### Scenario: A panic of the engine
 - **GIVEN** a match of the rule `me` panics
 - **WHEN** the finder reads two lines
 - **THEN** one error names `me`, and the finder runs `me` no more
 
-#### Scenario: A connect turns the rule on again
-- **GIVEN** the rule `slow` of `alpha/aria` is off after a line of 40 `a` characters
-- **WHEN** the world connects again, and the game sends the line `aab`
-- **THEN** the core runs `slow` on that line, and the text `aab` is bold
+### Requirement: A failed rule stays off until the style rules change
+WHEN a list of the worlds gives other style rules for a world, the core SHALL turn each rule of that world on again. Until then, a rule that is off SHALL stay off, also after a connect of the world and after a list with the same rules, and SHALL give no other warning.
+
+#### Scenario: A connect keeps the rule off
+- **GIVEN** the rule `slow` of `alpha/aria` is off after a line of 40 `a` characters, and that line is in the pane
+- **WHEN** the world connects again, and the client reads the page
+- **THEN** no other warning shows
+
+#### Scenario: Another rule turns it on
+- **GIVEN** the rule `slow` with `pattern = '^(a|aa)+\1b'` and `style = { bold = true }` is off, and the pane holds no line that it fails on
+- **WHEN** a list of the worlds gives `slow` and one more rule, and the game sends the line `aab`
+- **THEN** the text `aab` is bold
+
+### Requirement: A rule that the client cannot read is off
+IF a style rule of a list has a pattern that does not compile or a field that the client does not know, THEN the core SHALL show one warning that names the world and the rule, and SHALL use the other rules.
+
+#### Scenario: Two bad rules and a good one
+- **GIVEN** a list of the worlds gives `alpha/aria` the rule `one` with the pattern `(`, the rule `two` with the field `blink`, and the rule `me` with `pattern = 'Aria'` and a bold style
+- **WHEN** the game sends `Aria`
+- **THEN** `Aria` is bold, and one warning names `one` and one warning names `two`
 
 ### Requirement: A panic in a match does not end the client
 WHILE the client runs a match of a style rule, a panic of the engine SHALL neither restore the terminal nor end the client. Each other panic SHALL end the client as before.

@@ -25,6 +25,16 @@ WHEN a reload changes the style rules or the `match_kib` of a listed world, the 
 - **THEN** the count of the changes of the list rises
 - **AND** `ListWorlds` gives the rule `me` with the color blue
 
+#### Scenario: A world with no session
+- **GIVEN** a server with the disconnected world `alpha/aria`, and no rule with a style
+- **WHEN** `global.toml` gets a rule with a style, and a reload runs
+- **THEN** the count of the changes of the list rises
+
+#### Scenario: Another cut
+- **GIVEN** a server with the world `alpha/aria`, which has a rule with a style
+- **WHEN** only its `match_kib` changes, and a reload runs
+- **THEN** the count of the changes of the list rises, and `ListWorlds` gives the new `match_kib`
+
 #### Scenario: Another stream
 - **GIVEN** a server with the connected world `alpha/aria`, which has the rule `me` with a style and the rule `chan` with `stream = "chat"`
 - **WHEN** the file changes to `stream = "talk"` in `chan`, and a reload runs

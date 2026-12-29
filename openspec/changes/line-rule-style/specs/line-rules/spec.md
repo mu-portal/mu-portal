@@ -93,7 +93,7 @@ IF a rule has both `style` and `until`, THEN the load SHALL give an error that n
 - **AND** the exit status is 1
 
 ### Requirement: The field on chooses the text of a style
-A style with no `on` SHALL apply to each match of `pattern` in the line. With `on = "line"`, it SHALL apply to the whole line if `pattern` matches. Each other value of `on` SHALL be the name of a group of `pattern`, and the style SHALL apply to the text of that group in each match. A match or a group with no text SHALL get no style. IF `on` names no group of `pattern`, THEN the load SHALL give an error that names the file, the name of the rule and the field.
+A style with no `on` SHALL apply to each match of `pattern` in the line. With `on = "line"`, it SHALL apply to the whole line if `pattern` matches. Each other value of `on` SHALL be the name of a group of `pattern`, and the style SHALL apply to the text of that group in each match. Without `line`, a match or a group with no text SHALL get no style. IF `on` names no group of `pattern`, THEN the load SHALL give an error that names the file, the name of the rule and the field.
 
 #### Scenario: Each match
 - **GIVEN** `global.toml` has the rule `me` with `pattern = '\bAria\b'` and `style = { bold = true }`
@@ -104,6 +104,12 @@ A style with no `on` SHALL apply to each match of `pattern` in the line. With `o
 - **GIVEN** `global.toml` has the rule `me` with `pattern = 'Aria'` and `style = { on = "line", bg = "blue" }`
 - **WHEN** the user runs `mu world match alpha/aria --styles --config <dir>` with the stdin lines `Hi, Aria and Aria` and `Hi, Bob`
 - **THEN** the first field of the first line on stdout is `me 0-17 bg=blue`
+- **AND** the first field of the second line is empty
+
+#### Scenario: A match with no text on the whole line
+- **GIVEN** `global.toml` has the rule `x` with `pattern = '^'` and `style = { on = "line", bold = true }`
+- **WHEN** the user runs `mu world match alpha/aria --styles --config <dir>` with the stdin lines `Hi` and an empty line
+- **THEN** the first field of the first line on stdout is `x 0-2 bold`
 - **AND** the first field of the second line is empty
 
 #### Scenario: A named group
