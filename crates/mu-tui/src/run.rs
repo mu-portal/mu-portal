@@ -1,5 +1,5 @@
 //! The loop of the terminal client: the events of the terminal, the changes of the core and the
-//! timers of the client.
+//! timers of the client, and the last save of the drafts.
 
 use std::collections::VecDeque;
 use std::io::{self, Write};
@@ -141,14 +141,24 @@ where
             // The end of the loop drops the set, which stops the driver.
             let mut driver = JoinSet::new();
             driver.spawn(drive(Arc::new(queue)));
-            let sources = Sources {
+            let mut sources = Sources {
                 terminal: EventStream::new(reader, |_| true),
                 changes,
                 driver,
                 timers: FuturesUnordered::new(),
             };
-            let result =
-                event_loop(&mut terminal, sources, early, &mut model, clock, &restore).await;
+            let result = event_loop(
+                &mut terminal,
+                &mut sources,
+                early,
+                &mut model,
+                clock,
+                &restore,
+            )
+            .await;
+            if result.is_ok() {
+                save_last(&mut model, async || sources.changed().await).await;
+            }
             if model.keeps_grapheme_mode() {
                 restore.set_grapheme_mode(false);
             }
@@ -226,11 +236,35 @@ impl Sources {
         }
         Ok(true)
     }
+
+    /// Waits for the next changes of the core and drops them. Gives false if none can come, because
+    /// the driver ended.
+    async fn changed(&mut self) -> bool {
+        let mut dropped = VecDeque::new();
+        tokio::select! {
+            () = self.changes.next(&mut dropped), if !self.changes.changes.is_closed() => true,
+            _ = self.driver.join_next() => false,
+        }
+    }
+}
+
+/// The longest wait of the client for the last saves of the drafts.
+const LAST_SAVE_WAIT: Duration = Duration::from_secs(2);
+
+/// Saves the draft of each editor of `model` at the end of the client, and waits for the end of the
+/// saves, for at most 2 seconds. The driver of the core has to run. `changed` waits for the next
+/// change of the core, and gives false if none can come.
+pub async fn save_last(model: &mut Model, mut changed: impl AsyncFnMut() -> bool) {
+    model.save_last_drafts();
+    let core = model.core();
+    let ended = async { while core.snapshot().drafts_waiting > 0 && changed().await {} };
+    // After the limit, the client ends with the saves that worked.
+    let _ = tokio::time::timeout(LAST_SAVE_WAIT, ended).await;
 }
 
 async fn event_loop(
     terminal: &mut Screen,
-    mut sources: Sources,
+    sources: &mut Sources,
     mut early: VecDeque<Msg>,
     model: &mut Model,
     clock: fn() -> i64,
@@ -350,6 +384,7 @@ pub fn ended(timer: Timer, clock: impl Fn() -> i64) -> Msg {
         Timer::Tick => Msg::Tick(clock()),
         Timer::Ghost(generation) => Msg::Ghost(generation),
         Timer::Loading => Msg::Loading,
+        Timer::Drafts => Msg::Drafts,
     }
 }
 

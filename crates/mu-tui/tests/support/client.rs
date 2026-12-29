@@ -7,6 +7,7 @@
 use std::cell::Cell;
 use std::collections::HashMap;
 use std::ops::{Deref, DerefMut};
+use std::path::PathBuf;
 use std::time::Duration;
 
 use mu_client::{
@@ -15,7 +16,8 @@ use mu_client::{
 use mu_config::layout::LayoutFile;
 use mu_config::{Choice, Echo, Kind};
 use mu_model::{
-    CallError, Core, FillKind, Input, NextLayout, Port, SearchFrom, SearchKinds, Setup,
+    CallError, Core, DraftAnswer, DraftStep, FillKind, Input, NextLayout, Port, SearchFrom,
+    SearchKinds, Setup,
 };
 pub use mu_model::{ControlError, LayoutError};
 use mu_proto::{Event, GetClientConfigResponse, SearchLinesResponse, World};
@@ -44,6 +46,7 @@ pub enum Msg {
     Tick(i64),
     Ghost(u64),
     Loading,
+    Drafts,
     Clock(i64),
     RetryConfig,
     PacedWait {
@@ -123,6 +126,7 @@ pub enum Effect {
     ListLayouts {
         next: Option<NextLayout>,
     },
+    Draft(DraftStep),
     AskPicture {
         event: u64,
         url: String,
@@ -153,6 +157,7 @@ pub enum Timer {
     Tick,
     Ghost(u64),
     Loading,
+    Drafts,
     RetryConfig,
 }
 
@@ -166,6 +171,7 @@ impl From<mu_tui::Effect> for Effect {
                     mu_tui::Timer::Tick => Timer::Tick,
                     mu_tui::Timer::Ghost(generation) => Timer::Ghost(generation),
                     mu_tui::Timer::Loading => Timer::Loading,
+                    mu_tui::Timer::Drafts => Timer::Drafts,
                 },
             },
             mu_tui::Effect::ClipboardWrite(text) => Self::ClipboardWrite(text),
@@ -222,6 +228,7 @@ impl From<mu_model::Effect> for Effect {
             },
             Core::ListLayouts { next } => Self::ListLayouts { next },
             Core::LearnLayouts => Self::LearnLayouts,
+            Core::Draft(step) => Self::Draft(step),
             Core::AskPicture { event, url } => Self::AskPicture { event, url },
             Core::SearchLines {
                 world,
@@ -300,6 +307,10 @@ pub struct Client {
     /// The texts of the effects `RecordTyped` of the core, as pairs of a world and a text. They
     /// are not among the effects of a step, so a test of another effect does not see them.
     recorded: Vec<(String, String)>,
+    /// The steps for the file of the drafts, which are not among the effects either.
+    draft_steps: Vec<DraftStep>,
+    /// The waits before a save of the drafts, which are not among the effects either.
+    draft_waits: Vec<Duration>,
 }
 
 impl Deref for Client {
@@ -325,12 +336,23 @@ impl Client {
     /// A client that holds `worlds` already, with no configuration.
     pub fn new(worlds: impl IntoIterator<Item = String>) -> Self {
         let worlds = worlds.into_iter().map(|name| named(&name));
-        Self::of("", Some(worlds.collect()), None, 0)
+        Self::of("", Some(worlds.collect()), None, 0, None)
+    }
+
+    /// The client of [`Self::new`] with a file of the drafts. The test runs its steps.
+    pub fn with_drafts(worlds: impl IntoIterator<Item = String>) -> Self {
+        let worlds = worlds.into_iter().map(|name| named(&name));
+        Self::of("", Some(worlds.collect()), None, 0, Some("/nowhere".into()))
+    }
+
+    /// The client of [`Self::starting`] with a file of the drafts. The test runs its steps.
+    pub fn starting_with_drafts() -> Self {
+        Self::of("", None, None, 0, Some("/nowhere".into()))
     }
 
     /// A client that waits for its first list of the worlds.
     pub fn starting() -> Self {
-        Self::of("", None, None, 0)
+        Self::of("", None, None, 0, None)
     }
 
     fn of(
@@ -338,12 +360,14 @@ impl Client {
         worlds: Option<Vec<NamedWorld>>,
         configuration: Option<GetClientConfigResponse>,
         now: i64,
+        drafts: Option<PathBuf>,
     ) -> Self {
         NOW.set(now);
         let (core, port) = mu_model::core(Setup {
             clock: || NOW.get(),
             configuration: configuration.clone(),
             worlds: worlds.clone(),
+            drafts,
             ..Setup::new(Kind::Tui, device.to_owned())
         });
         // The driver asks for the first list of the worlds.
@@ -360,13 +384,15 @@ impl Client {
             events: Vec::new(),
             last_seq: 0,
             recorded: Vec::new(),
+            draft_steps: Vec::new(),
+            draft_waits: Vec::new(),
         }
     }
 
     /// A new client with the name `device`, at the time of this one. It has the worlds and the
     /// configuration of this one, and it takes the events of this one again.
     pub fn with_device(self, device: &str) -> Self {
-        let mut client = Self::of(device, self.worlds, self.config, self.now);
+        let mut client = Self::of(device, self.worlds, self.config, self.now, None);
         if self.tick == Tick::Waiting {
             update(&mut client, Msg::Clock(self.now));
         }
@@ -474,6 +500,10 @@ impl Client {
                 self.recorded.push((world.clone(), text.clone()));
                 false
             }
+            Effect::Draft(step) => {
+                self.draft_steps.push(step.clone());
+                false
+            }
             _ => true,
         });
         effects
@@ -509,8 +539,31 @@ impl Client {
         std::mem::take(&mut self.recorded)
     }
 
+    /// Gives the core the answer `answer` of the file of the drafts.
+    pub fn answer_draft(&mut self, answer: DraftAnswer) -> Vec<Effect> {
+        self.feed(Input::Draft(answer));
+        self.drain()
+    }
+
+    /// The model and the port of its core, for a test that drives both at one time.
+    pub const fn split(&mut self) -> (&mut Model, &Port) {
+        (&mut self.model, &self.port)
+    }
+
+    /// Takes the steps for the file of the drafts since the last call. The core gives them after
+    /// the changes of the last message.
+    pub fn take_draft_steps(&mut self) -> Vec<DraftStep> {
+        self.drain();
+        std::mem::take(&mut self.draft_steps)
+    }
+
+    /// Takes the waits before a save of the drafts since the last call.
+    pub fn take_draft_waits(&mut self) -> Vec<Duration> {
+        std::mem::take(&mut self.draft_waits)
+    }
+
     /// Gives `msg` to the model. The wait of a tick is not among the effects, and
-    /// [`Self::tick`] holds it.
+    /// [`Self::tick`] holds it. The wait before a save of the drafts is not among them either.
     fn give(&mut self, msg: mu_tui::Msg) -> Vec<Effect> {
         let mut effects: Vec<Effect> = mu_tui::update_at(&mut self.model, self.now, msg)
             .into_iter()
@@ -518,7 +571,18 @@ impl Client {
             .collect();
         let count = effects.len();
         effects.retain(|effect| !is_wait(effect, Timer::Tick));
-        if effects.len() < count && self.tick == Tick::Idle {
+        let ticks = count - effects.len();
+        effects.retain(|effect| match effect {
+            Effect::Wait {
+                after,
+                then: Timer::Drafts,
+            } => {
+                self.draft_waits.push(*after);
+                false
+            }
+            _ => true,
+        });
+        if ticks > 0 && self.tick == Tick::Idle {
             self.tick = Tick::Owed;
         }
         effects
@@ -588,7 +652,7 @@ fn is_wait(effect: &Effect, timer: Timer) -> bool {
 /// The client of `device` at the time `now` with the first configuration `config`, as the program
 /// starts it.
 pub fn start(device: &str, config: GetClientConfigResponse, now: i64) -> Client {
-    Client::of(device, None, Some(config), now)
+    Client::of(device, None, Some(config), now, None)
 }
 
 /// [`update`] at the time `now`.
@@ -652,6 +716,7 @@ fn input_of(msg: Msg) -> Result<Input, mu_tui::Msg> {
         Msg::Tick(now) => return Err(mu_tui::Msg::Tick(now)),
         Msg::Ghost(generation) => return Err(mu_tui::Msg::Ghost(generation)),
         Msg::Loading => return Err(mu_tui::Msg::Loading),
+        Msg::Drafts => return Err(mu_tui::Msg::Drafts),
         Msg::Clock(now) => return Err(mu_tui::Msg::Clock(now)),
         Msg::Client(event) => Input::Event(event),
         Msg::RetryConfig => Input::RetryConfig,

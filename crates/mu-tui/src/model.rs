@@ -59,15 +59,16 @@ pub(crate) fn line_count(count: usize) -> String {
     }
 }
 
-/// Whether the wait of a tick of the clock, or of a frame of the box of a load, runs, so a
-/// second one does not start.
+/// Whether the wait of a tick of the clock, of a frame of the box of a load, or of a save of the
+/// drafts runs, so a second one does not start.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) enum TickWait {
     /// No wait runs.
     #[default]
     Idle,
-    /// A wait runs, and its [`Msg::Tick`](crate::update::Msg::Tick) or
-    /// [`Msg::Loading`](crate::update::Msg::Loading) did not come yet.
+    /// A wait runs, and its [`Msg::Tick`](crate::update::Msg::Tick),
+    /// [`Msg::Loading`](crate::update::Msg::Loading) or
+    /// [`Msg::Drafts`](crate::update::Msg::Drafts) did not come yet.
     Waiting,
 }
 
@@ -111,6 +112,8 @@ pub struct Model {
     pub(crate) tick: TickWait,
     /// The wait of the next frame of the box of a load.
     pub(crate) loading: TickWait,
+    /// The wait before the next save of the drafts.
+    pub(crate) saving: TickWait,
     /// Whether the load that runs, or one that it replaced, dropped a paste or typed text. At the
     /// live point, the client then warns and holds a send.
     pub(crate) dropped: bool,
@@ -155,6 +158,7 @@ impl Model {
             now_ms: 0,
             tick: TickWait::Idle,
             loading: TickWait::Idle,
+            saving: TickWait::Idle,
             dropped: false,
             screen: None,
             scroll_block: None,
