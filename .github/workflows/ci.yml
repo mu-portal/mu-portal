@@ -61,6 +61,7 @@ jobs:
       - uses: jdx/mise-action@a5ec3d509d64a7ab52a24d42140b1d69468bb72d # v5.7.1
         if: github.event.action == 'edited' && !github.event.changes.base
         with:
+          version: v2026.12.19
           install_args: uv
       - run: mise run ci:earlier-rust
         id: earlier
@@ -103,6 +104,8 @@ jobs:
             !.changes/**
             !**/*.md
       - uses: jdx/mise-action@a5ec3d509d64a7ab52a24d42140b1d69468bb72d # v5.7.1
+        with:
+          version: v2026.12.19
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - run: mise run check
       - run: mise run build
@@ -115,6 +118,8 @@ jobs:
         with:
           persist-credentials: false
       - uses: jdx/mise-action@a5ec3d509d64a7ab52a24d42140b1d69468bb72d # v5.7.1
+        with:
+          version: v2026.12.19
       - run: mise run docs:check
 
   hooks:
@@ -125,6 +130,8 @@ jobs:
         with:
           persist-credentials: false
       - uses: jdx/mise-action@a5ec3d509d64a7ab52a24d42140b1d69468bb72d # v5.7.1
+        with:
+          version: v2026.12.19
       - run: mise run hooks:check
 
   # A squash merge makes the pull request title the commit message on main.
@@ -141,6 +148,8 @@ jobs:
           fetch-depth: 0
           ref: ${{ github.event.pull_request.head.sha }}
       - uses: jdx/mise-action@a5ec3d509d64a7ab52a24d42140b1d69468bb72d # v5.7.1
+        with:
+          version: v2026.12.19
       - run: mise run lint:pr-title
         env:
           PR_TITLE: ${{ github.event.pull_request.title }}
