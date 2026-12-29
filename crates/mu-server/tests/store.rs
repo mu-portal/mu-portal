@@ -1825,6 +1825,12 @@ const REFUSALS: &[Refusal] = &[
         names: "clients/global.toml",
     },
     Refusal {
+        opened: &[],
+        late: &[("clients/layouts/old.toml", "place = [\"banana\"]\n")],
+        worlds: ("alpha/aria", "alpha/bryn"),
+        names: "clients/layouts/old.toml",
+    },
+    Refusal {
         opened: &[("characters/alpha/aria.toml", MADE_ITEM)],
         late: &[],
         worlds: ("alpha/aria", "alpha/bryn"),
@@ -1869,14 +1875,29 @@ async fn a_refused_rename_changes_nothing() {
 struct NoRename {
     journal: mu_core::MemoryJournal,
     loses_ids: bool,
+    /// Runs in each read of the events of a world. A rename makes this read after it planned the
+    /// edits of the files, and before it writes the first one.
+    on_read: Box<dyn Fn() + Send + Sync>,
+    /// Runs in each rename, which comes after the writes of the files.
+    on_rename: Box<dyn Fn() + Send + Sync>,
     has_lost: std::sync::atomic::AtomicBool,
 }
 
 impl NoRename {
     fn new(loses_ids: bool) -> Arc<Self> {
+        Self::with_hooks(loses_ids, || {}, || {})
+    }
+
+    fn with_hooks(
+        loses_ids: bool,
+        on_read: impl Fn() + Send + Sync + 'static,
+        on_rename: impl Fn() + Send + Sync + 'static,
+    ) -> Arc<Self> {
         Arc::new(Self {
             journal: mu_core::MemoryJournal::new(64).unwrap(),
             loses_ids,
+            on_read: Box::new(on_read),
+            on_rename: Box::new(on_rename),
             has_lost: std::sync::atomic::AtomicBool::new(false),
         })
     }
@@ -1911,6 +1932,7 @@ impl mu_core::Journal for NoRename {
         from: mu_core::Seq,
         limit: usize,
     ) -> Result<Vec<mu_core::Event>, mu_core::JournalError> {
+        (self.on_read)();
         self.journal.read_world(world, from, limit)
     }
 
@@ -1926,6 +1948,7 @@ impl mu_core::Journal for NoRename {
         _old: &mu_core::WorldName,
         _new: &mu_core::WorldName,
     ) -> Result<(), mu_core::JournalError> {
+        (self.on_rename)();
         self.has_lost
             .store(self.loses_ids, std::sync::atomic::Ordering::SeqCst);
         Err(Self::disk_full())
@@ -2003,6 +2026,7 @@ async fn a_journal_that_refuses_the_rename_undoes_the_files() {
         "clients/global.toml",
         "[world-layouts]\n\"alpha/aria\" = \"default\"\n",
     );
+    write(dir.path(), "clients/layouts/two.toml", OF_ARIA);
     let before = tree(dir.path());
     let journal = NoRename::new(false);
     let error = renamed(&store, journal, no_secrets(), ("alpha/aria", "beta/bryn"))
@@ -2019,6 +2043,113 @@ async fn a_journal_that_refuses_the_rename_undoes_the_files() {
     assert_eq!(tree(dir.path()), before);
     let old = "alpha/aria".parse().unwrap();
     assert!(store.applied_world(&old).await.is_some());
+}
+
+/// A layout file whose output `comms` shows the world `alpha/aria`.
+const OF_ARIA: &str = "place = [\"output\", \"editor below main\", \"output as comms right of main\"]\n\n[outputs.comms]\nworlds = [\"alpha/aria\"]\n";
+
+#[tokio::test]
+async fn a_hand_edit_during_the_rename_stays() {
+    let dir = world_dir();
+    let store = open(dir.path());
+    write(dir.path(), "clients/layouts/two.toml", OF_ARIA);
+    let edited = format!("# of a person\n{OF_ARIA}");
+    let (path, text) = (dir.path().join("clients/layouts/two.toml"), edited.clone());
+    let journal = NoRename::with_hooks(false, move || fs::write(&path, &text).unwrap(), || {});
+    let error = renamed(&store, journal, no_secrets(), ("alpha/aria", "alpha/bryn"))
+        .await
+        .unwrap_err();
+    let WriteError::Failed(text) = &error else {
+        panic!("{error:?}");
+    };
+    assert!(
+        text.contains("clients/layouts/two.toml: the file changed during the rename"),
+        "{text}"
+    );
+    let read = |path: &str| fs::read_to_string(dir.path().join(path)).ok();
+    assert_eq!(read("clients/layouts/two.toml"), Some(edited));
+    assert_eq!(
+        (
+            read("characters/alpha/aria.toml"),
+            read("characters/alpha/bryn.toml")
+        ),
+        (Some(String::new()), None)
+    );
+}
+
+#[tokio::test]
+async fn a_hand_edit_before_the_undo_stays() {
+    let dir = world_dir();
+    let store = open(dir.path());
+    write(dir.path(), "clients/layouts/two.toml", OF_ARIA);
+    let edited = "place = [\"output\"]\n";
+    let path = dir.path().join("clients/layouts/two.toml");
+    let journal = NoRename::with_hooks(false, || {}, move || fs::write(&path, edited).unwrap());
+    let error = renamed(&store, journal, no_secrets(), ("alpha/aria", "alpha/bryn"))
+        .await
+        .unwrap_err();
+    let WriteError::Failed(text) = &error else {
+        panic!("{error:?}");
+    };
+    assert!(
+        text.contains("the undo left clients/layouts/two.toml: the file changed after the rename"),
+        "{text}"
+    );
+    let read = |path: &str| fs::read_to_string(dir.path().join(path)).ok();
+    assert_eq!(
+        (
+            read("clients/layouts/two.toml").as_deref(),
+            read("characters/alpha/aria.toml").as_deref(),
+            read("characters/alpha/bryn.toml")
+        ),
+        (Some(edited), Some(""), None)
+    );
+}
+
+#[tokio::test]
+async fn a_locked_client_directory_refuses_the_rename() {
+    for locked in ["clients", "clients/devices", "clients/layouts"] {
+        let dir = world_dir();
+        write(dir.path(), "clients/layouts/two.toml", OF_ARIA);
+        write(
+            dir.path(),
+            "clients/devices/laptop.toml",
+            "[world-layouts]\n\"alpha/aria\" = \"two\"\n",
+        );
+        let store = open(dir.path());
+        let path = dir.path().join(locked);
+        lock(&path);
+        let journal = Arc::new(mu_core::MemoryJournal::new(64).unwrap());
+        let result = renamed(&store, journal, no_secrets(), ("alpha/aria", "alpha/bryn")).await;
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
+        let Err(WriteError::Refused(text)) = &result else {
+            panic!("{locked}: {result:?}");
+        };
+        assert!(text.starts_with(&format!("{locked}: ")), "{text}");
+        assert!(dir.path().join("characters/alpha/aria.toml").exists());
+        assert!(!dir.path().join("characters/alpha/bryn.toml").exists());
+    }
+}
+
+#[tokio::test]
+async fn a_failed_rename_keeps_no_step() {
+    let dir = world_dir();
+    write(dir.path(), "clients/layouts/mine.toml", OF_ARIA);
+    write(
+        dir.path(),
+        "clients/devices/laptop.toml",
+        "layout = \"mine\"\n",
+    );
+    let store = open(dir.path());
+    let journal = NoRename::new(false);
+    renamed(&store, journal, no_secrets(), ("alpha/aria", "beta/bryn"))
+        .await
+        .unwrap_err();
+    // The part of the clients takes the steps at a read of the directory.
+    store.reload().await;
+    let config = laptop(&store);
+    assert_eq!(config.layout_name, "mine");
+    assert_eq!(config.layout_steps, []);
 }
 
 #[tokio::test]
@@ -2180,7 +2311,122 @@ async fn a_rename_keeps_a_keychain_item_of_the_user() {
     );
 }
 
-use mu_server::write::{move_key, secret_of, with_secret};
+use mu_server::write::{move_key, rename_in_worlds, secret_of, with_secret};
+
+/// One line of a layout file that a rename of `alpha/aria` to `beta/bryn` keeps, and that can
+/// stand before a table of an output or in it.
+fn kept_layout_line() -> impl Strategy<Value = String> {
+    prop_oneof![
+        "# [a-z/ ]{0,20}",
+        Just("# alpha/aria".to_owned()),
+        Just(String::new()),
+    ]
+}
+
+/// A pattern of a list `worlds`, as a layout file holds it.
+fn pattern_text() -> impl Strategy<Value = String> {
+    prop_oneof![
+        Just("alpha/aria".to_owned()),
+        Just("Alpha/ARIA".to_owned()),
+        Just("alpha/*".to_owned()),
+        Just("alpha/ari?".to_owned()),
+        "[a-z]{1,6}/[a-z]{1,6}",
+    ]
+}
+
+/// The table of the output `name` with the list `patterns`, in one of the forms of a table. It
+/// gives the lines, and the same lines after the rename of `alpha/aria` to `beta/bryn`.
+fn output_lines(name: &str, form: u8, patterns: &[String]) -> [Vec<String>; 2] {
+    let lines = |patterns: &[String]| match form {
+        0 => vec![
+            format!("[outputs.{name}]"),
+            format!("worlds = [{}]  # alpha/aria", patterns.join(", ")),
+        ],
+        1 => {
+            let mut lines = vec![format!("[outputs.{name}]"), "worlds = [".to_owned()];
+            lines.extend(
+                patterns
+                    .iter()
+                    .map(|each| format!("  {each}, # alpha/aria")),
+            );
+            lines.push("]".to_owned());
+            lines
+        }
+        _ => vec![
+            "[outputs]".to_owned(),
+            format!("{name} = {{ worlds = [{}] }}", patterns.join(", ")),
+        ],
+    };
+    let quoted = |each: &String| format!("\"{each}\"");
+    let new = |each: &String| {
+        if each.eq_ignore_ascii_case("alpha/aria") {
+            "\"beta/bryn\"".to_owned()
+        } else {
+            quoted(each)
+        }
+    };
+    let old: Vec<_> = patterns.iter().map(quoted).collect();
+    let renamed: Vec<_> = patterns.iter().map(new).collect();
+    [lines(&old), lines(&renamed)]
+}
+
+proptest! {
+    #[test]
+    fn a_rename_in_a_layout_keeps_each_other_line(
+        top in prop::collection::vec(kept_layout_line(), 0..4),
+        form in 0..3_u8,
+        patterns in prop::collection::vec(pattern_text(), 1..5),
+        end in prop::collection::vec(kept_layout_line(), 0..4),
+    ) {
+        let [old, new] = output_lines("comms", form, &patterns).map(|output| {
+            let lines = [top.clone(), output, end.clone()].concat();
+            format!("{}\n", lines.join("\n"))
+        });
+        let renamed = rename_in_worlds(&old, "alpha/aria", "beta/bryn").expect("a TOML text");
+        prop_assert_eq!(&renamed, &(old != new).then_some(new));
+        let again = rename_in_worlds(&renamed.unwrap_or(old), "alpha/aria", "beta/bryn");
+        prop_assert_eq!(again, Ok(None));
+    }
+}
+
+#[test]
+fn each_form_of_a_table_gets_the_new_name() {
+    let text = "place = [\"output\"]
+
+[outputs]
+inline = { worlds = [\"alpha/aria\", \"beta/*\"], show = [\"chat\"] } # one
+dotted.worlds = [\"alpha/aria\"]
+
+[outputs.unplaced]
+# of Aria
+worlds = [
+  \"Alpha/Aria\", # the first
+  \"alpha/ann\",
+]
+";
+    let renamed = rename_in_worlds(text, "alpha/aria", "alpha/bryn").unwrap();
+    let wanted = text
+        .replace("\"alpha/aria\"", "\"alpha/bryn\"")
+        .replace("\"Alpha/Aria\"", "\"alpha/bryn\"");
+    assert_eq!(renamed, Some(wanted));
+}
+
+#[test]
+fn a_text_that_does_not_name_the_world_is_not_changed() {
+    for text in [
+        "",
+        "place = [\"output alpha/aria\"]\n",
+        "worlds = [\"alpha/aria\"]\n",
+        "[outputs.comms]\nworlds = [\"alpha/*\", \"alpha/ari?\", \"alpha/ann\"]\n",
+        "[outputs.comms]\nshow = [\"alpha/aria\"]\n",
+    ] {
+        assert_eq!(
+            rename_in_worlds(text, "alpha/aria", "alpha/bryn"),
+            Ok(None),
+            "{text}"
+        );
+    }
+}
 
 #[test]
 fn a_moved_key_keeps_its_value_and_the_other_lines() {

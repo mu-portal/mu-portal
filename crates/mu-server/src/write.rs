@@ -1,11 +1,11 @@
-//! The writes of the configuration store: a layout file as a whole, and one field of a device
-//! layer. Each write goes to a temporary file in the target directory, and a rename puts it in
+//! The writes of the configuration store, and the edits of the texts that it writes. Each write goes to a temporary file in the target directory, and a rename puts it in
 //! place, so a reader never sees a part of a file.
 
 use std::fs;
 use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
 
+use mu_config::WorldPattern;
 use toml_edit::{DocumentMut, Item, Key, RawString, Table, Value, value};
 
 /// Why a directory of the store is not there for a write.
@@ -121,6 +121,38 @@ pub fn write_whole(target: &Path, shown: &str, text: &str) -> Result<(), String>
     file.persist(&target)
         .map_err(|error| failed(&error.error))?;
     Ok(())
+}
+
+/// What [`replace_whole`] found at its target.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[must_use]
+pub enum Replaced {
+    /// The old bytes. The file holds the new text now.
+    Written,
+    /// The new text already. The function wrote nothing.
+    Same,
+    /// Other bytes, or no file. The function wrote nothing.
+    Other,
+}
+
+/// Writes `new` to `target` as a whole, if the file there still holds `old`. So it keeps what
+/// another writer wrote since the read of `old`. The check and the write are two steps with no lock
+/// between them, so a write of another process between the two is lost.
+///
+/// # Errors
+///
+/// The errors of [`read_whole`] and of [`write_whole`].
+pub fn replace_whole(
+    target: &Path,
+    shown: &str,
+    old: &[u8],
+    new: &str,
+) -> Result<Replaced, String> {
+    match read_whole(target, shown)? {
+        Some(found) if found == old => write_whole(target, shown, new).map(|()| Replaced::Written),
+        Some(found) if found == new.as_bytes() => Ok(Replaced::Same),
+        _ => Ok(Replaced::Other),
+    }
 }
 
 /// Writes `text` to `target` as a new file. It never replaces a file, a link or a directory at
@@ -303,10 +335,49 @@ pub fn with_secret(text: &str, reference: &str) -> Result<String, String> {
         .and_then(|login| login.get_mut("secret"))
         .and_then(Item::as_value_mut)
         .ok_or_else(|| "login.secret is not set".to_owned())?;
-    let decor = held.decor().clone();
-    *held = Value::from(reference);
-    *held.decor_mut() = decor;
+    set_text(held, reference);
     Ok(file.to_string())
+}
+
+/// Gives `held` the value `text`. The spaces and the comments around the value stay.
+fn set_text(held: &mut Value, text: &str) {
+    let decor = held.decor().clone();
+    *held = Value::from(text);
+    *held.decor_mut() = decor;
+}
+
+/// The text of a layout file with the world name `new` in the place of each pattern of a list
+/// `worlds` that is the world name `old`, also with upper-case letters. A pattern with `*` or `?`
+/// stays, and so does each other part of `text`. None when no pattern is `old`.
+///
+/// # Errors
+///
+/// The text of the error for a text that is no TOML.
+pub fn rename_in_worlds(text: &str, old: &str, new: &str) -> Result<Option<String>, String> {
+    let mut file: DocumentMut = text.parse().map_err(|error| not_toml(text, &error))?;
+    let Some(outputs) = file.get_mut("outputs").and_then(Item::as_table_like_mut) else {
+        return Ok(None);
+    };
+    let is_old = |value: &Value| {
+        value
+            .as_str()
+            .and_then(|text| WorldPattern::new(text).ok())
+            .is_some_and(|pattern| pattern.as_str() == old)
+    };
+    let mut changed = false;
+    for (_, output) in outputs.iter_mut() {
+        let worlds = output
+            .as_table_like_mut()
+            .and_then(|table| table.get_mut("worlds"))
+            .and_then(Item::as_array_mut);
+        for pattern in worlds.into_iter().flat_map(|worlds| worlds.iter_mut()) {
+            if is_old(pattern) {
+                set_text(pattern, new);
+                changed = true;
+            }
+        }
+    }
+    Ok(changed.then(|| file.to_string()))
 }
 
 /// The value of `login.secret` of the character file `text`, if it is a string.

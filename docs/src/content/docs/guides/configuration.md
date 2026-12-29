@@ -867,6 +867,7 @@ The command prints `alpha/aria: renamed to beta/bryn`. The world keeps these par
 - The scripts of the character. The server moves `scripts/characters/alpha/aria` to `scripts/characters/beta/bryn`.
 - The password that the server stored. The server stores a new item for the new name, writes its reference into the character file, and deletes the old item. A reference to a secret that you keep stays as it is.
 - The layout entries. In each client layer file, the entry of `alpha/aria` in `[world-layouts]` gets the key `beta/bryn`. The entry replaces an older entry of `beta/bryn`. An entry of a game stays.
+- The lists of worlds in the layout files. In each file of `clients/layouts`, a pattern of a list `worlds` that is `alpha/aria` becomes `beta/bryn`. A pattern with `*` or `?` stays, and so does each comment. The page [Layouts](/guides/layouts/#a-list-that-names-a-renamed-world) says what this means for an output.
 - The history. The journal gives each stored event of the world under the new name.
 
 A rename does not change a key binding. A binding with the old name, such as `world-switch alpha/aria`, stays in its layer, and its key then shows `no world is named alpha/aria`. Write the new name into the binding.
@@ -890,6 +891,8 @@ A refused rename changes nothing. The command names the world or the path on std
 - A path that the rename moves or copies is a symbolic link. These paths are the character file, its scripts directory, the game file and the scripts directory of the game.
 - The game of the new name gives another host, another port or another TLS value. The TLS value is `tls.enabled` and `tls.pin`.
 - A client layer file does not read as TOML.
+- A layout file does not load, also if no client uses that layout. For a file in an old form, the error names `mu migrate --apply`.
+- The server cannot read the directory `clients`, or one of its directories `devices`, `kinds`, `os` and `layouts`.
 - The journal holds the history of an earlier world with the new name. That history stays with the earlier world.
 - The server must move an item of a password, and it has no store for passwords or cannot read the password.
 - The secret is a 1Password reference, and the server cannot ask 1Password whether it made the item. The server asks with `op item get`.
@@ -903,11 +906,15 @@ The rename runs its steps in this order:
 2. It copies the game file and the scripts of the game, for a new game.
 3. It writes the new character file.
 4. It moves the scripts of the character.
-5. It writes the layout entries.
+5. It writes the new name into the client files: the layout entries and the lists of worlds of the layout files.
 6. It gives the journal the new name.
 7. It deletes the old character file, applies the new world, and deletes the old item of the password.
 
 If one of the steps 1 to 6 fails, the server undoes each step before it. The error names the step that failed. If an undo also fails, the error names each path and each reference that the server left.
+
+If you change a client file that names the world while the rename runs, step 5 fails and the file keeps your change. Run the rename again. If you change such a file after step 5 and step 6 fails, the file also keeps your change, and the error names it. It then holds the new name of the world, unless your change removed it.
+
+The server checks each of these files directly before it writes the file. If you save a change in the short time between the check and the write, the change is lost, and no message says so.
 
 After step 6, the rename stays. If a part of step 7 fails, the command prints the line of the rename, writes a notice to stderr and exits with status 1. The notice names what the server left: the old character file or the old item. Delete it by hand. If the old character file stays, `mu config reload` adds the old world again.
 
@@ -921,7 +928,7 @@ A crash of the server or of the machine runs no undo. This table gives the repai
 | Step 6 | Both character files, and the history at `<new>` | Run `mu world remove <old>` |
 | Step 7 | Only `<new>`, and the old item of the password | Delete the old item in the secret store |
 
-In the row for step 4 or step 5, move the scripts first, because `mu world remove` deletes the scripts directory of the world that it removes.
+In the row for step 4 or step 5, move the scripts first, because `mu world remove` deletes the scripts directory of the world that it removes. A crash in step 5 or after it can also leave `<new>` in some files under `clients/`. If you go back to `<old>`, write `<old>` again in the tables `[world-layouts]` and in the lists `worlds` of these files.
 
 ## Import the worlds of BeipMU
 

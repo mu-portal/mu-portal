@@ -1,0 +1,11 @@
+schema: spec-driven-reviewed
+created: 2026-12-29
+goal: A rename rewrites each pattern of a list `worlds` that is exactly the old
+  name, in each layout file. A pattern with `*` or `?` stays as it is. The step
+  has an undo, as each other step of a rename has. A layout file that does not
+  load refuses the rename before the first write. A layout file keeps its name,
+  because the name of a layout belongs to the person (issue 923). Do not drop a
+  comment of a layout file. The rename prints one line on stderr for each output
+  that stops showing the world, with the exit status 0 (decision of the owner,
+  2026-12-29). The empty pane of a running client and the key bindings that name
+  a world are follow-up issues (decisions of the owner, 2026-12-29).
