@@ -1,0 +1,11 @@
+schema: spec-driven-reviewed
+created: 2026-12-28
+goal: "1. Two processes that open one file of an old format at one time leave one
+  good copy of the old format, and neither removes the part file of the other.
+  2. Decide what happens to a copy from an earlier run that is older than the
+  data. 3. Decide how long a copy stays, and whether a forget or a revoke also
+  edits it. (issue 967, its ask.) Decisions of the owner of 2026-12-28 - Keep
+  both: mu leaves the old copy alone and saves the new one as `.format-1.2`,
+  the next free name. Until forget/revoke: no time limit, but a forget or a
+  revoke also deletes the copies of the files that it changes, so an old copy
+  put back cannot pair a revoked device again."

@@ -1,0 +1,71 @@
+# Spec Delta
+
+## MODIFIED Requirements
+
+### Requirement: The server copies a presence file before it moves it
+Before the server moves a presence file of the format `<n>` to a later format, it SHALL keep a copy of the file, with the mode 0600, at `<journal>.presence.format-<n>`. IF that path is in use, THEN the server SHALL leave what is there and take the first free path with `.2`, `.3` and so on after it, unless a copy with the same data exists. IF the server cannot write the copy, THEN it SHALL NOT move the file, and the file SHALL count as a presence file that the server cannot use.
+
+#### Scenario: The copy of the format 1
+- **GIVEN** a presence file of the format 1 with the records of `desk` and `attic`
+- **WHEN** the server starts
+- **THEN** `<journal>.presence.format-1` has the mode 0600 and the format 1, and it holds the records of `desk` and `attic`
+
+#### Scenario: A copy from an earlier start
+- **GIVEN** a presence file of the format 1 with the record of `desk`, and `<journal>.presence.format-1` is a presence file of the format 1 with the record of `attic` only
+- **WHEN** the server starts
+- **THEN** the bytes of `<journal>.presence.format-1` did not change, and the format of the presence file is 2
+- **AND** `<journal>.presence.format-1.2` has the mode 0600 and the format 1, and it holds the record of `desk` only
+
+#### Scenario: A copy with the same data
+- **GIVEN** a server moved a presence file of the format 1 and wrote `<journal>.presence.format-1`, and then the same file of the format 1 is put back
+- **WHEN** the server starts
+- **THEN** `<journal>.presence.format-1` is the only copy, and the format of the presence file is 2
+
+#### Scenario: Another thing at the path of the copy
+- **GIVEN** a presence file of the format 1 with the record of `desk`, and `<journal>.presence.format-1` is a directory
+- **WHEN** the server starts
+- **THEN** the directory is still there, `<journal>.presence.format-1.2` holds the record of `desk`, and the format of the presence file is 2
+
+#### Scenario: A path that the server cannot write
+- **GIVEN** a presence file of the format 1, and `<journal>.presence.format-1.part` is a directory
+- **WHEN** the server starts, and a client reports
+- **THEN** the log has one warning that names the copy, the presence file holds the same bytes, and the record of the client is attached
+
+#### Scenario: A file of the current format
+- **GIVEN** a presence file of the format 2
+- **WHEN** the server starts
+- **THEN** no file `<journal>.presence.format-2` and no file `<journal>.presence.format-1` exists
+
+## ADDED Requirements
+
+### Requirement: One open at a time moves a presence file
+WHILE one open of a presence file copies the file and moves it to a later format, each other open of the same file SHALL wait, also one of another process. WHEN the move ends, each waiting open SHALL use the file in the new format. The one move SHALL leave one copy, which holds the old format and the old data.
+
+#### Scenario: Four opens at one time
+- **GIVEN** a presence file of the format 1 with the records of `desk` and `attic`
+- **WHEN** four connections open it at one time
+- **THEN** each open succeeds and reads the records of `desk` and `attic`
+- **AND** the only copy is `<journal>.presence.format-1`, with the format 1 and the records of `desk` and `attic`
+
+### Requirement: A removed record leaves no copy
+WHEN the server removes a record from the presence file, it SHALL also delete each copy of the presence file that a move to a later format left, and the part file of a stopped copy. It SHALL leave each other thing at such a path as it is. IF it cannot delete a copy, THEN it SHALL still remove the record, write one warning that names the copy into its log, and try again at its next write.
+
+#### Scenario: A forget
+- **GIVEN** `<journal>.presence.format-1` and `<journal>.presence.format-1.2` are copies with the record of `desk`, `<journal>.presence.format-1.part` is the part file of a stopped copy, and `desk` is not attached
+- **WHEN** the owner forgets `desk`, and the server stops
+- **THEN** none of the three files exists, and the presence file holds no record of `desk`
+
+#### Scenario: A revoke
+- **GIVEN** `<journal>.presence.format-1` is a copy, and the paired device `laptop` has a record
+- **WHEN** the owner revokes `laptop`, and the server stops
+- **THEN** `<journal>.presence.format-1` does not exist
+
+#### Scenario: A file that is no copy
+- **GIVEN** `<journal>.presence.format-1` is a text file, `<journal>.presence.format-1.2` is a directory, and `<journal>.presence.format-1.old` is a presence file
+- **WHEN** the owner forgets `desk`, and the server stops
+- **THEN** the three things are still there
+
+#### Scenario: A copy that the server cannot delete
+- **GIVEN** `<journal>.presence.format-1` is a file that the server cannot read
+- **WHEN** the owner forgets `desk`, and the server stops
+- **THEN** the presence file holds no record of `desk`, and the log has one warning that names `<journal>.presence.format-1`
