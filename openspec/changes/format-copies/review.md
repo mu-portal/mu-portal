@@ -1,9 +1,9 @@
 ---
-verdict: changes-requested
+verdict: approve
 phase: implementation
-reviewed_at: 2026-12-29T15:27:18+00:00
-head: 19ff80cefc2edead6a6733b70dd1799808096f2c
-round: 3
+reviewed_at: 2026-12-29T15:32:08+00:00
+head: f151c4faffa8718214f25c0e45c1be9f42522ff1
+round: 4
 next_id: 16
 lenses:
   spec-lint: not-applicable
@@ -19,8 +19,6 @@ lenses:
 
 | id | lens | severity | scope | claim | evidence | action | mark | judge | consequence |
 |---|---|---|---|---|---|---|---|---|---|
-| R-15 | verify | blocker | in-change | the requirement 'A revoke leaves no copy of the device file' is PARTIAL: The code holds for the whole sentence and for each scenario. Only a test is weak: in the scenario `A revoke that fails`, the assertion that stderr names `<journal>.devices` also passes if stderr names only `<journal>.devices.format-1`, so no test proves that part of the THEN. The fix is one line in the test, as ver-1 says. | review > requirement — "A revoke leaves no copy of the device file" | change the code or the test so that the requirement is met, or change the delta spec |  |  | unmet-requirement |
-| R-14 | verify | should-fix | in-change | a_failed_revoke_does_not_say_revoked looks for `j.db.devices` in stderr, and the path of the unreadable copy, `j.db.devices.format-1`, also holds that text. If a failed removal gave the error of the copies in the place of the error of the device file, stderr would name only the copy, and the test would still pass. | crates/mu-cli/tests/pairing.rs:619 — "fails_naming(&output, &["j.db.devices"]);" | Assert a text that only the error of the device file has: `j.db.devices: ` with the colon, or `no removal` of the trigger beside the path. The unit test each_copy_that_stays_is_named already uses the colon for this. |  |  | false-test |
 
 ## Repeats
 
@@ -37,16 +35,17 @@ None.
 | 1 | plan | pass | cd56d9f6264d0ae857deb1f0a5000bbd3ab32c4d | 5245169e7a4c596228fa1baecd097dca58e4b4b7ceffacbb52294bcc6544b079 | 1cb035a05ca9 | changes-requested | 13 | 0 | 0 | 0 |  |
 | 2 | plan | check | a97cd767ba38af3d801d58ce2f005f0173903f37 | c6b17c04801289dabb47b996db00765f2ea900a7a63b2e8afc61d079e7b9cb41 | 815b9ec6ed91 | approve | 0 | 0 | 0 | 0 |  |
 | 3 | implementation | pass | 19ff80cefc2edead6a6733b70dd1799808096f2c | 823cbf282b83fc60de362d9dd11b07843bc933370fb828bc6b9fbc2a62e447b0 | d3c616657ed3 | changes-requested | 2 | 0 | 0 | 13 |  |
+| 4 | implementation | retry | f151c4faffa8718214f25c0e45c1be9f42522ff1 | 823cbf282b83fc60de362d9dd11b07843bc933370fb828bc6b9fbc2a62e447b0 | d3c616657ed3 | approve | 0 | 0 | 0 | 2 |  |
 
 ## Judge
 
-judge: 2 questions, 0.000 USD
+judge: 0 questions, 0.000 USD
 
 ## Requirements
 
 | requirement | grade | evidence | reason | round |
 |---|---|---|---|---|
-| A revoke leaves no copy of the device file | PARTIAL | crates/mu-server/src/devices/registry.rs:234 — "let copies = file.delete_copies();"; crates/mu-server/src/devices/registry.rs:235 — "file.remove(&device.key.hash())?;"; crates/mu-server/src/devices/api.rs:128 — "Revoked::CopiesStay(copies) => Err(ConnectError::failed_precondition(format!("; crates/mu-identity/src/private_file.rs:476 — "let is_ours = copy.is_part"; crates/mu-cli/tests/pairing.rs:570 — "assert_eq!(copies.map(\|copy\| copy.exists()), [false, false]);"; crates/mu-cli/tests/pairing.rs:582 — "assert_eq!([text, old].map(\|file\| file.exists()), [true, true]);"; crates/mu-cli/tests/pairing.rs:601 — "fails_naming(&output, &["laptop", "is revoked", copy]);"; crates/mu-cli/tests/pairing.rs:619 — "fails_naming(&output, &["j.db.devices"]);" | The code holds for the whole sentence and for each scenario. Only a test is weak: in the scenario `A revoke that fails`, the assertion that stderr names `<journal>.devices` also passes if stderr names only `<journal>.devices.format-1`, so no test proves that part of the THEN. The fix is one line in the test, as ver-1 says. | 3 |
+| A revoke leaves no copy of the device file | MET | crates/mu-server/src/devices/registry.rs:234 — "let copies = file.delete_copies();"; crates/mu-server/src/devices/registry.rs:235 — "file.remove(&device.key.hash())?;"; crates/mu-identity/src/private_file.rs:476 — "let is_ours = copy.is_part"; crates/mu-server/src/devices/api.rs:129 — ""the device {name:?} is revoked, but {copies}""; crates/mu-cli/tests/pairing.rs:570 — "assert_eq!(copies.map(\|copy\| copy.exists()), [false, false]);"; crates/mu-cli/tests/pairing.rs:582 — "assert_eq!([text, old].map(\|file\| file.exists()), [true, true]);"; crates/mu-cli/tests/pairing.rs:601 — "fails_naming(&output, &["laptop", "is revoked", copy]);"; crates/mu-cli/tests/pairing.rs:620 — "fails_naming(&output, &["j.db.devices: ", "no removal"]);"; crates/mu-cli/tests/pairing.rs:621 — "assert!(!stderr(&output).contains("revoked"), "{}", stderr(&output));"; crates/mu-identity/src/private_file.rs:881 — "assert!(error.contains("keys.db.format-1.3:"), "{error}");" |  | 4 |
 | mu device revoke removes a device | MET | crates/mu-cli/src/device_verb.rs:104 — "Ok(format!("{name}: revoked\\n"))"; crates/mu-server/src/devices/registry.rs:235 — "file.remove(&device.key.hash())?;"; crates/mu-server/src/devices/api.rs:125 — "Revoked::Unknown => Err(ConnectError::not_found(format!("; crates/mu-cli/tests/pairing.rs:538 — "assert_eq!(stdout(&output), "laptop: revoked\\n");"; crates/mu-cli/tests/pairing.rs:542 — "fails_naming(&device.mu(&show).await, &["mu pair", "mu join"]);"; crates/mu-cli/tests/pairing.rs:549 — "fails_naming(&output, &["tablet"]);" |  | 3 |
 | The server copies a presence file before it moves it | MET | crates/mu-identity/src/private_file.rs:330 — "keep_copy(&conn, path, format)?;"; crates/mu-identity/src/private_file.rs:410 — "if copies.any(\|copy\| is_the_copy(&copy.path, part, path)) {"; crates/mu-identity/src/private_file.rs:418 — "Err(error) if error.kind() == io::ErrorKind::NotFound => break copy,"; crates/mu-server/tests/presence.rs:856 — "assert_eq!(hosts_of_format_1(&copy), ["attic", "desk"]);"; crates/mu-server/tests/presence.rs:888 — "assert_eq!(fs::read(copy_of(&home)).unwrap(), before);"; crates/mu-server/tests/presence.rs:910 — "assert_eq!(hosts_of_format_1(&new), ["desk"]);"; crates/mu-identity/src/private_file.rs:723 — "assert_eq!((format_and_row(&copy), mode(&copy)), ((1, 7), 0o600));" |  | 3 |
 | One open at a time moves a presence file | MET | crates/mu-identity/src/private_file.rs:318 — "lock(&conn).map_err(sqlite)?;"; crates/mu-identity/src/private_file.rs:320 — "let format = format_of(&conn)?;"; crates/mu-identity/src/private_file.rs:353 — "conn.execute_batch("BEGIN EXCLUSIVE")?;"; crates/mu-server/src/presence/store.rs:417 — "assert_eq!(file.load().unwrap().records.len(), 2);"; crates/mu-server/src/presence/store.rs:424 — "assert_eq!(copies, [dir.path().join("j.presence.format-1")]);"; crates/mu-identity/src/private_file.rs:707 — "assert_eq!(format_and_row(&dir.path().join("keys.db.format-1")), (1, 7));" |  | 3 |
@@ -57,10 +56,6 @@ judge: 2 questions, 0.000 USD
 
 | scenario | covered by | status | verified | added |
 |---|---|---|---|---|
-| Two copies | crates/mu-cli/tests/pairing.rs: a_revoke_deletes_two_copies | covered | pass | 3 |
-| A device file of another name | crates/mu-cli/tests/pairing.rs: a_revoke_keeps_other_files | covered | pass | 3 |
-| A copy that stays | crates/mu-cli/tests/pairing.rs: a_revoke_with_a_copy_that_stays | covered | pass | 3 |
-| A revoke that fails | crates/mu-cli/tests/pairing.rs: a_failed_revoke_does_not_say_revoked | partial | pass | 3 |
 | A revoked device | crates/mu-cli/tests/pairing.rs: a_revoked_device_cannot_connect | covered | pass | 3 |
 | An unknown device | crates/mu-cli/tests/pairing.rs: a_revoke_of_an_unknown_device | covered | pass | 3 |
 | The copy of the format 1 | crates/mu-server/tests/presence.rs: the_copy_of_the_format_1 | covered | pass | 3 |
@@ -81,6 +76,10 @@ judge: 2 questions, 0.000 USD
 | A write that removes no record | crates/mu-server/tests/presence.rs: a_write_with_no_removed_record_keeps_the_copies | covered | pass | 3 |
 | A revoke of a device with no record | crates/mu-server/tests/presence.rs: a_revoke_with_no_record_deletes_the_copies | covered | pass | 3 |
 | A revoke with a damaged file | crates/mu-server/tests/presence.rs: a_revoke_with_a_presence_file_that_the_server_cannot_use | covered | pass | 3 |
+| Two copies | crates/mu-cli/tests/pairing.rs: a_revoke_deletes_two_copies | covered | pass | 4 |
+| A device file of another name | crates/mu-cli/tests/pairing.rs: a_revoke_keeps_other_files | covered | pass | 4 |
+| A copy that stays | crates/mu-cli/tests/pairing.rs: a_revoke_with_a_copy_that_stays | covered | pass | 4 |
+| A revoke that fails | crates/mu-cli/tests/pairing.rs: a_failed_revoke_does_not_say_revoked | covered | pass | 4 |
 
 ### Not run
 
@@ -88,40 +87,40 @@ None.
 
 ## Verification runs
 
-- exit 0: `cargo nextest run -p mu-cli --test journal_migration --locked` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test pairing --locked` (round 3)
-- exit 0: `cargo nextest run -p mu-config --lib --locked` (round 3)
-- exit 0: `cargo nextest run -p mu-identity --lib --locked` (round 3)
-- exit 0: `cargo nextest run -p mu-identity -p mu-server --lib --locked -E 'test(four_opens)'` (round 3)
-- exit 0: `cargo nextest run -p mu-server --test presence --locked` (round 3)
-- exit 0: `mise run check` (round 3)
-- exit 0: `mise run docs:check` (round 3)
-- exit 0: `mise run lint:changes` (round 3)
-- exit 0: `mise run lint:specs` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test pairing --locked -E 'test(=a_failed_revoke_does_not_say_revoked)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test pairing --locked -E 'test(=a_revoke_deletes_two_copies)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test pairing --locked -E 'test(=a_revoke_keeps_other_files)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test pairing --locked -E 'test(=a_revoke_of_an_unknown_device)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test pairing --locked -E 'test(=a_revoke_with_a_copy_that_stays)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test pairing --locked -E 'test(=a_revoked_device_cannot_connect)'` (round 3)
-- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(=presence::store::tests::four_opens_of_the_format_1)'` (round 3)
-- exit 0: `cargo nextest run -p mu-server --test presence --locked -E 'test(=a_copy_from_an_earlier_start)'` (round 3)
-- exit 0: `cargo nextest run -p mu-server --test presence --locked -E 'test(=a_copy_that_stays_after_a_failed_write)'` (round 3)
-- exit 0: `cargo nextest run -p mu-server --test presence --locked -E 'test(=a_copy_that_the_server_cannot_delete)'` (round 3)
-- exit 0: `cargo nextest run -p mu-server --test presence --locked -E 'test(=a_copy_with_the_same_data)'` (round 3)
-- exit 0: `cargo nextest run -p mu-server --test presence --locked -E 'test(=a_deletion_runs_again_after_a_new_report)'` (round 3)
-- exit 0: `cargo nextest run -p mu-server --test presence --locked -E 'test(=a_failed_write_after_a_copy_that_stays)'` (round 3)
-- exit 0: `cargo nextest run -p mu-server --test presence --locked -E 'test(=a_file_of_the_current_format)'` (round 3)
-- exit 0: `cargo nextest run -p mu-server --test presence --locked -E 'test(=a_file_that_is_no_copy_stays)'` (round 3)
-- exit 0: `cargo nextest run -p mu-server --test presence --locked -E 'test(=a_forget_deletes_the_copies)'` (round 3)
-- exit 0: `cargo nextest run -p mu-server --test presence --locked -E 'test(=a_path_that_the_server_cannot_write)'` (round 3)
-- exit 0: `cargo nextest run -p mu-server --test presence --locked -E 'test(=a_revoke_deletes_the_copies)'` (round 3)
-- exit 0: `cargo nextest run -p mu-server --test presence --locked -E 'test(=a_revoke_with_a_presence_file_that_the_server_cannot_use)'` (round 3)
-- exit 0: `cargo nextest run -p mu-server --test presence --locked -E 'test(=a_revoke_with_no_record_deletes_the_copies)'` (round 3)
-- exit 0: `cargo nextest run -p mu-server --test presence --locked -E 'test(=a_write_with_no_removed_record_keeps_the_copies)'` (round 3)
-- exit 0: `cargo nextest run -p mu-server --test presence --locked -E 'test(=another_thing_at_the_path_of_the_copy)'` (round 3)
-- exit 0: `cargo nextest run -p mu-server --test presence --locked -E 'test(=the_copy_of_the_format_1)'` (round 3)
-- exit 0: `cargo nextest run -p mu-server --test presence --locked -E 'test(=two_copies_from_earlier_starts)'` (round 3)
+- exit 0: `cargo nextest run -p mu-cli --test journal_migration --locked` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test pairing --locked` (round 4)
+- exit 0: `cargo nextest run -p mu-config --lib --locked` (round 4)
+- exit 0: `cargo nextest run -p mu-identity --lib --locked` (round 4)
+- exit 0: `cargo nextest run -p mu-identity -p mu-server --lib --locked -E 'test(four_opens)'` (round 4)
+- exit 0: `cargo nextest run -p mu-server --test presence --locked` (round 4)
+- exit 0: `mise run check` (round 4)
+- exit 0: `mise run docs:check` (round 4)
+- exit 0: `mise run lint:changes` (round 4)
+- exit 0: `mise run lint:specs` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test pairing --locked -E 'test(=a_failed_revoke_does_not_say_revoked)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test pairing --locked -E 'test(=a_revoke_deletes_two_copies)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test pairing --locked -E 'test(=a_revoke_keeps_other_files)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test pairing --locked -E 'test(=a_revoke_of_an_unknown_device)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test pairing --locked -E 'test(=a_revoke_with_a_copy_that_stays)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test pairing --locked -E 'test(=a_revoked_device_cannot_connect)'` (round 4)
+- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(=presence::store::tests::four_opens_of_the_format_1)'` (round 4)
+- exit 0: `cargo nextest run -p mu-server --test presence --locked -E 'test(=a_copy_from_an_earlier_start)'` (round 4)
+- exit 0: `cargo nextest run -p mu-server --test presence --locked -E 'test(=a_copy_that_stays_after_a_failed_write)'` (round 4)
+- exit 0: `cargo nextest run -p mu-server --test presence --locked -E 'test(=a_copy_that_the_server_cannot_delete)'` (round 4)
+- exit 0: `cargo nextest run -p mu-server --test presence --locked -E 'test(=a_copy_with_the_same_data)'` (round 4)
+- exit 0: `cargo nextest run -p mu-server --test presence --locked -E 'test(=a_deletion_runs_again_after_a_new_report)'` (round 4)
+- exit 0: `cargo nextest run -p mu-server --test presence --locked -E 'test(=a_failed_write_after_a_copy_that_stays)'` (round 4)
+- exit 0: `cargo nextest run -p mu-server --test presence --locked -E 'test(=a_file_of_the_current_format)'` (round 4)
+- exit 0: `cargo nextest run -p mu-server --test presence --locked -E 'test(=a_file_that_is_no_copy_stays)'` (round 4)
+- exit 0: `cargo nextest run -p mu-server --test presence --locked -E 'test(=a_forget_deletes_the_copies)'` (round 4)
+- exit 0: `cargo nextest run -p mu-server --test presence --locked -E 'test(=a_path_that_the_server_cannot_write)'` (round 4)
+- exit 0: `cargo nextest run -p mu-server --test presence --locked -E 'test(=a_revoke_deletes_the_copies)'` (round 4)
+- exit 0: `cargo nextest run -p mu-server --test presence --locked -E 'test(=a_revoke_with_a_presence_file_that_the_server_cannot_use)'` (round 4)
+- exit 0: `cargo nextest run -p mu-server --test presence --locked -E 'test(=a_revoke_with_no_record_deletes_the_copies)'` (round 4)
+- exit 0: `cargo nextest run -p mu-server --test presence --locked -E 'test(=a_write_with_no_removed_record_keeps_the_copies)'` (round 4)
+- exit 0: `cargo nextest run -p mu-server --test presence --locked -E 'test(=another_thing_at_the_path_of_the_copy)'` (round 4)
+- exit 0: `cargo nextest run -p mu-server --test presence --locked -E 'test(=the_copy_of_the_format_1)'` (round 4)
+- exit 0: `cargo nextest run -p mu-server --test presence --locked -E 'test(=two_copies_from_earlier_starts)'` (round 4)
 
 ## Dropped
 
@@ -129,13 +128,7 @@ None.
 
 ## Lens notes
 
-- verify: The read checks of the tasks 1.1, 3.1 and 3.2 hold: explore.md, stored-data.md and devices.md make their statements.
-- verify: The part file of the device file has no scenario of its own. The unit test only_a_copy_of_the_kind_is_deleted of private_file.rs covers it, in the function that the revoke calls.
-- verify: unlisted-edge: with no presence file at the start and a copy that cannot be deleted, a write whose open of the file fails gives copies: Ok(()) (store.rs:154), so copies_warned resets, and the next failed deletion writes a second warning. The deletion is still tried again.
-- verify: unlisted-edge: if the key of a revoked device pairs again before Presence::remove_device takes its lock, is_paired is true, so the record and the copies of the presence file both stay. The device is paired then, and its next revoke deletes the copies.
-- verify: four_opens_of_the_format_1 counts two records and does not compare their names. The fixture holds desk and a paired device, not desk and attic as the scenario says.
-- verify: The opens of the two four_opens tests are connections of one process. No test runs a second process, and the scenario asks only for four connections.
-- verify: The read checks of tasks.md belong to batch 1, so this batch did not judge them.
+- verify: R-14: the test now looks for `j.db.devices: ` with the colon, and for `no removal`. The path of the copy has `.format-1` before its colon, so an error that names only the copy fails the test.
 
 ## Ledger
 
@@ -154,8 +147,8 @@ None.
 | R-11 | 1 | 3 | suggestion | in-change |  | ["artifact",["proposal.md","What Changes"],"`mu device revoke` deletes the copies of the device file and of the presence file."] | resolved | resolved in round 3 from fixed 0012ffbb9e044b222e1ff7faf51cb6f7ee0e7f58 | 1 |  | severity? should-fix 0.67 | A revoke of a paired device with no presence record deletes no copy of the presence file: Inner::remove marks nothing, so no write runs. The proposal says without a condition that a revoke deletes these copies. An older copy can still hold a record of the device. |
 | R-12 | 1 | 3 | suggestion | in-change |  | ["path","crates/mu-server/src/presence/store.rs",154] | resolved | resolved in round 3 from fixed 0012ffbb9e044b222e1ff7faf51cb6f7ee0e7f58 | 1 |  | severity? should-fix 0.73 | open_with reads the old format before the open takes the lock. An open that waited while another one moved the file then logs that the file moved from the format 1, with the count 0, although it moved nothing. |
 | R-13 | 1 | 3 | suggestion | in-change |  | ["path","crates/mu-identity/src/private_file.rs",324] | resolved | resolved in round 3 from fixed 0012ffbb9e044b222e1ff7faf51cb6f7ee0e7f58 | 1 |  | severity? should-fix 0.67 | keep_copy refuses a copy that the group or others can read, or that another user owns, through look. D2 asks only for a regular file with the same bytes, so an equal copy with the mode 0644 counts as the copy, and neither the specs nor Not covered say so. |
-| R-14 | 3 | 3 | should-fix | in-change | false-test | ["path","crates/mu-cli/tests/pairing.rs",619] | fixed | 7f88f03405daa65b09256275b06a1e09d96efdbf | 3 |  |  | a_failed_revoke_does_not_say_revoked looks for `j.db.devices` in stderr, and the path of the unreadable copy, `j.db.devices.format-1`, also holds that text. If a failed removal gave the error of the copies in the place of the error of the device file, stderr would name only the copy, and the test would still pass. |
-| R-15 | 3 | 3 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"A revoke leaves no copy of the device file"] | fixed | 7f88f03405daa65b09256275b06a1e09d96efdbf | 3 |  |  | the requirement 'A revoke leaves no copy of the device file' is PARTIAL: The code holds for the whole sentence and for each scenario. Only a test is weak: in the scenario `A revoke that fails`, the assertion that stderr names `<journal>.devices` also passes if stderr names only `<journal>.devices.format-1`, so no test proves that part of the THEN. The fix is one line in the test, as ver-1 says. |
+| R-14 | 3 | 4 | should-fix | in-change | false-test | ["path","crates/mu-cli/tests/pairing.rs",619] | resolved | resolved in round 4 from fixed 7f88f03405daa65b09256275b06a1e09d96efdbf | 3 |  |  | a_failed_revoke_does_not_say_revoked looks for `j.db.devices` in stderr, and the path of the unreadable copy, `j.db.devices.format-1`, also holds that text. If a failed removal gave the error of the copies in the place of the error of the device file, stderr would name only the copy, and the test would still pass. |
+| R-15 | 3 | 4 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"A revoke leaves no copy of the device file"] | resolved | resolved in round 4 from fixed 7f88f03405daa65b09256275b06a1e09d96efdbf | 3 |  |  | the requirement 'A revoke leaves no copy of the device file' is PARTIAL: The code holds for the whole sentence and for each scenario. Only a test is weak: in the scenario `A revoke that fails`, the assertion that stderr names `<journal>.devices` also passes if stderr names only `<journal>.devices.format-1`, so no test proves that part of the THEN. The fix is one line in the test, as ver-1 says. |
 
 ## Reviewed files
 
@@ -164,7 +157,7 @@ None.
 | .changes/unreleased/Changed-20261229-095639.979.yaml | 2b27c8588c58bc5d5a8b943daaf648c7f363fdf3 | sha256:5aa97a36b766b1fd4510b5e71282ae6a639bc5bbc73e83b8a87ffdca0c952df2 |
 | .changes/unreleased/Fixed-20261229-095640.006.yaml | 054de0ebe0071c2c6c21a1b698189d2a1525d64d | sha256:923c4385ab8c1a28a51724829fbd607337de0b08b26c19f30ad62e9cbf3728cf |
 | crates/mu-cli/src/migrate_verb.rs | 422199df872f0e9e8865a84cff435da23e760bad | sha256:5ef83150ae90e6dcff354ce4a3d3e41240d4219ad8d24fc933be5904444fadec |
-| crates/mu-cli/tests/pairing.rs | a5e971aed120b3aec61794879854796325f084ca | sha256:f764e4baa02cd29e2f1d36346c20c897734989a510dfacbc5b5b8b473be3a7db |
+| crates/mu-cli/tests/pairing.rs | 053da62e7801875886f254c3d6bd03ef2535dc65 | sha256:c3c973ed204484afa35fcfcdf5b03e9a5e3e17d2f4653f450c8715f974940012 |
 | crates/mu-client/src/client.rs | a05a318e038ff70b0f6604981044fc84289b5f99 | sha256:e209dc7b32a6ea9d5547344a25b8f5b9bc2a723bbd717985b81be98bf669fcf7 |
 | crates/mu-config/src/format_copy.rs | 806f73eaadb71d22bb02867a49c3fb2c50deca40 | sha256:0fa977efc0e36c576b0f2b348548f0a244133dfc331f3c195bb15e4a87e44d66 |
 | crates/mu-identity/src/private_file.rs | 7068e831c26718a17618affd3d521e1d9d45f3b7 | sha256:a5124f0e4964de2ea3730f2d9f2fdc7637b7332b1e7fb5a4cf7c92f68a604abc |
