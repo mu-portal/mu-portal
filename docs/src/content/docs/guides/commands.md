@@ -12,12 +12,12 @@ This page lists each entry of `mu client`. An entry is one thing that the client
 The name of an entry is a noun, then a verb, then an optional detail, joined with `-`:
 
 ```text
-world-switch-3
-^^^^^ ^^^^^^ ^
-noun  verb   detail
+layout-use-world
+^^^^^^ ^^^ ^^^^^
+noun   verb detail
 ```
 
-The noun names what the entry acts on, and the verb names what it does. A noun can be more than one word, such as `search-quote`. Each noun belongs to one group, and the help lists each entry under the group of its noun. A detail tells apart entries that have the same noun and verb, such as the number of the world in `world-switch-3`.
+The noun names what the entry acts on, and the verb names what it does. A noun can be more than one word, such as `search-quote`. Each noun belongs to one group, and the help lists each entry under the group of its noun. A detail tells apart entries that have the same noun and verb, such as `world` in `layout-use-world`, which sets the layout of one world and not of the device.
 
 The subcommands of `mu layout` and `mu world` follow the same rule, such as `mu layout block-place` and `mu world password-set`. The top-level verbs of `mu`, such as `mu client` and `mu doctor`, are not entries, and the rule does not apply to them.
 
@@ -35,7 +35,7 @@ The dictionary is the list of the nouns of each group and the list of the verbs.
 | Scroll | `scroll` |
 | Search | `search`, `search-quote` |
 | Worlds | `world`, `players` |
-| Blocks | `block`, `pane`, `output`, `tab` |
+| Blocks | `block`, `pane`, `pane-tab`, `output` |
 | Layouts | `layout`, `plan`, `quiet` |
 | Arrange | `arrange` |
 | Modal | `modal` |
@@ -64,7 +64,7 @@ A key context is the state of the client in which a table of keys applies. A key
 | completion | The completion menu is open | `[keys.completion]` |
 | arrange | Arrange mode is on | `[keys.arrange]` |
 
-An entry whose context is `none` needs an argument, so no key can run it. Run it as a command. A default key that starts with `leader` is a key sequence after Ctrl+G, as the part [Key sequences](/guides/client/#key-sequences) describes.
+An entry with an argument in angle brackets needs that argument. A key runs such an entry only if its binding gives the argument, as the part [A binding with an argument](/guides/client/#a-binding-with-an-argument) shows. An argument in square brackets is optional. A default key that starts with `leader` is a key sequence after Ctrl+G, as the part [Key sequences](/guides/client/#key-sequences) describes.
 
 The column "Command line" says whether the entry runs as a command. An entry that edits the text of the pose editor does not, because the command is that text. An entry of the modal, completion or arrange context alone does not either.
 
@@ -141,10 +141,9 @@ The worlds of the server and the players of a game.
 
 | Command | Argument | Contexts | Default keys | Command line | What it does |
 |---|---|---|---|---|---|
-| `world-switch-1` to `world-switch-9` |  | panes | `alt+1` to `alt+9` | yes | Switch to that world of the world tab row |
 | `world-next` |  | panes | `alt+right`, `alt+down`, `leader w n` | yes | Switch to the next world |
 | `world-prev` |  | panes | `alt+left`, `alt+up`, `leader w p` | yes | Switch to the previous world |
-| `world-switch` | `<world>` | none |  | yes | Switch to a world |
+| `world-switch` | `<world>` | panes | `leader w 1` to `leader w 9`, each with its place | yes | Switch to a world by its name or its place. A place is a number from 1 to 9 in the world tab row |
 | `world-connect` | `[world]` | panes | `leader w c` | yes | Connect a world, the current world by default |
 | `world-disconnect` | `[world]` | panes | `leader w d` | yes | Disconnect a world, the current world by default |
 | `players-refresh` | `[world]` | panes |  | yes | Ask a game for its players, the current world by default |
@@ -155,14 +154,14 @@ The blocks of the screen, the panes that hold them, the outputs and the tabs of 
 
 | Command | Argument | Contexts | Default keys | Command line | What it does |
 |---|---|---|---|---|---|
-| `block-place` | `<text>` | none |  | yes | Put a block on the screen with a sentence, such as: tabs at top |
-| `block-hide` | `<block name>` | none |  | yes | Take a block off the screen |
-| `block-size` | `<text>` | none |  | yes | Set the size of a block: its name, then 30%, 12, max 3 or fill |
-| `block-rename` | `<block name>` | none |  | yes | Rename a block: its name, then the new name |
+| `block-place` | `<text>` | panes |  | yes | Put a block on the screen with a sentence, such as: tabs at top |
+| `block-hide` | `<block name>` | panes |  | yes | Take a block off the screen |
+| `block-size` | `<text>` | panes |  | yes | Set the size of a block: its name, then 30%, 12, max 3 or fill |
+| `block-rename` | `<block name>` | panes |  | yes | Rename a block: its name, then the new name |
 | `pane-next` |  | panes | `leader p n` | yes | Show the next block of a stack |
-| `tab-next` |  | panes | `leader t n` | yes | Show the next tab of the first pane with tabs |
-| `tab-send` | `[text]` | panes |  | yes | Send a page to the persons of the tab in front |
-| `output-set` | `<text>` | none |  | yes | An output: its name, then show, omit, worlds or group, then its value |
+| `pane-tab-next` |  | panes | `leader t n` | yes | Show the next tab of the first pane with tabs |
+| `pane-tab-send` | `[text]` | panes |  | yes | Send a page to the persons of the tab in front |
+| `output-set` | `<text>` | panes |  | yes | An output: its name, then show, omit, worlds or group, then its value |
 
 ### Layouts
 
@@ -170,15 +169,15 @@ The layouts, the plan of a layout and its quiet streams.
 
 | Command | Argument | Contexts | Default keys | Command line | What it does |
 |---|---|---|---|---|---|
-| `layout-use` | `<layout name>` | none |  | yes | Set the layout of this device |
-| `layout-save` | `<text>` | none |  | yes | Save the layout on the screen under a name |
+| `layout-use` | `<layout name>` | panes |  | yes | Set the layout of this device |
+| `layout-save` | `<text>` | panes |  | yes | Save the layout on the screen under a name |
 | `layout-list` |  | panes | `leader l l` | yes | Show the name of each layout |
 | `layout-next` |  | panes | `leader l n` | yes | Use the next layout in the order of the names |
 | `plan-show` |  | panes | `leader l p` | yes | Show the numbered lines of the layout on the screen |
-| `plan-insert` | `<text>` | none |  | yes | Put a line into the plan: its number, then a sentence |
-| `plan-edit` | `<text>` | none |  | yes | Replace a line of the plan: its number or the name of its block, then a sentence |
-| `plan-delete` | `<text>` | none |  | yes | Remove a line of the plan, by its number or the name of its block |
-| `layout-use-world` | `<layout name>` | none |  | yes | Set the layout of the current world |
+| `plan-insert` | `<text>` | panes |  | yes | Put a line into the plan: its number, then a sentence |
+| `plan-edit` | `<text>` | panes |  | yes | Replace a line of the plan: its number or the name of its block, then a sentence |
+| `plan-delete` | `<text>` | panes |  | yes | Remove a line of the plan, by its number or the name of its block |
+| `layout-use-world` | `<layout name>` | panes |  | yes | Set the layout of the current world |
 | `layout-forget` |  | panes |  | yes | Remove the layout of the current world, so the layout of its game or device shows |
 | `quiet-set` | `[text]` | panes |  | yes | Show or set the quiet streams of the layout, - for none |
 

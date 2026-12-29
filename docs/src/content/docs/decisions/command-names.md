@@ -9,10 +9,10 @@ sidebar:
 
 Six rules name the commands of `mu client` and the subcommands of `mu layout` and `mu world`.
 
-1. The name of each entry is a noun, then a verb, then an optional detail, joined with `-`, as in `world-switch-3`. Each noun belongs to one group of the help, and an entry is in the group of its noun.
+1. The name of each entry is a noun, then a verb, then an optional detail, joined with `-`, as in `layout-use-world`. Each noun belongs to one group of the help, and an entry is in the group of its noun.
 2. The dictionary in the code of the client holds the nouns of each group and the list of the verbs. A test of each build checks each entry name against it, so a name that breaks the rule fails the build. The page [The client commands](/guides/commands/) copies the dictionary.
 3. "Focus" means only the place where the keys go. The world in play is "the current world", and the commands that change it start with `world-`.
-4. "Block" and "pane" keep the meanings of the layout model. A block is a thing that a line of a layout places, with a name. A pane is the rectangle that shows one block or a stack of blocks. A command that acts on a block by its name starts with `block-`, and a command that acts on a pane starts with `pane-`. A command that acts on a tab of an output with a group starts with `tab-`, such as `tab-next` and `tab-send`. `pane-next` steps only the blocks of a stack and never a tab of a group.
+4. "Block" and "pane" keep the meanings of the layout model. A block is a thing that a line of a layout places, with a name. A pane is the rectangle that shows one block or a stack of blocks. A command that acts on a block by its name starts with `block-`, and a command that acts on a pane starts with `pane-`. A command that acts on a pane tab starts with `pane-tab-`, such as `pane-tab-next` and `pane-tab-send`. The noun is `pane-tab` and not `tab`, because a world tab is a tab too. `pane-next` steps only the blocks of a stack and never a tab of a group.
 5. A subcommand of `mu layout` or `mu world` that does the act of a client command takes the name of that command, such as `mu layout block-hide` for `/block-hide`. The top-level verbs of `mu`, such as `mu client`, are not entries, and the rule does not apply to them.
 6. No old name stays as an alias. An old name in a key binding makes the client layer bad, and the configuration step `command-names` of `mu migrate` writes the new name.
 
@@ -32,7 +32,7 @@ These entries changed their names. Each other entry kept its name, and some move
 | `search`, `quote` | `search-open`, `search-quote-open` |
 | `search-kinds`, `search-quote` | `search-kind-next`, `search-quote-preview` |
 | `search-worlds` | none: the search view shows the lines of one world |
-| `focus-1` to `focus-9` | `world-switch-1` to `world-switch-9` |
+| `focus-1` to `focus-9` | `world-switch-1` to `world-switch-9`, and later `world-switch` with a place from 1 to 9 |
 | `focus-next`, `focus-prev`, `focus` | `world-next`, `world-prev`, `world-switch` |
 | `connect`, `disconnect` | `world-connect`, `world-disconnect` |
 | `refresh-player-names` | `players-refresh` |
@@ -49,6 +49,8 @@ The subcommands of `mu layout` changed too: `show`, `place`, `hide`, `size`, `in
 The entries `block-rename`, `arrange-rename`, `arrange-show` and `arrange-save-as` came after this decision. They follow its rules, and `rename` is a verb of the dictionary. `mu layout block-rename` does the act of `/block-rename`.
 
 The entry `scroll-next` came after this decision too. It gives the scroll keys to the next output pane. Its noun is `scroll` and not `pane`, because it changes which pane the entries of the group Scroll move, and `pane-next` already steps the blocks of a stack. It does not change the focus, because the keys that you type still go to the editor.
+
+A later change let a binding give its entry an argument, such as `"f8" = "world-switch beta/bryn"`. The nine entries `world-switch-1` to `world-switch-9` then went away. `world-switch` takes a place from 1 to 9 in place of a name, and the default keys of a place are `leader w 1` to `leader w 9`. So an entry needs no detail for each value of its argument. The same change gave the two entries of a pane tab their names: `tab-next` is now `pane-tab-next`, and `tab-send` is now `pane-tab-send`. The configuration step `key-arguments` of `mu migrate` writes the new values into the client layers.
 
 The default key sequences follow the nouns. `leader w n` and `leader w p` change the current world, `leader e n` gives the input focus to the next editor, and `leader e s` stops a send of several lines. `leader f n`, `leader f p`, `leader f e` and `leader w s` are gone.
 
