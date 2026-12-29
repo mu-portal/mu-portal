@@ -36,7 +36,7 @@ Alternative: a kind of argument of its own that offers only the panes with tabs.
 
 ### D2: `Seen` says which block has the scroll keys
 
-`Seen` gets the field `scroll: Option<BlockName>`: the block in front of the pane that has the scroll keys of the client, or none. `Snapshot::seen` gives none, because a snapshot does not hold the scroll keys. The terminal client fills the field in one new method, `Model::shown` in `crates/mu-tui/src/model.rs`, from `scroll_place` and `front` of `crates/mu-tui/src/geometry.rs`. `Model::run` and the send of the editor both call it, so no command goes to the core with another value.
+`Seen` gets the field `scroll: Option<BlockName>`: the block in front of the pane that has the scroll keys of the client, or none. `Snapshot::seen` gives none, because a snapshot does not hold the scroll keys. The terminal client fills the field in one new method, `Model::seen_now` in `crates/mu-tui/src/model.rs`. The function `scroll` of `crates/mu-tui/src/update.rs` finds the same block today, from `scroll_place` and `front` of `crates/mu-tui/src/geometry.rs`. That code moves into one function `scroll_front` of `crates/mu-tui/src/geometry.rs`, and `scroll` and `Model::seen_now` both call it. `Model::run` and the send of the editor both call it, so no command goes to the core with another value.
 
 The Mac app fills the same field with the block that its scroll keys move. A client with no such thing gives none and gets the first pane with tabs.
 
@@ -53,6 +53,8 @@ A new function `step_block` in `crates/mu-model/src/tab_commands.rs` takes the `
 3. In each other case, it takes the first of `grouped_blocks`. With none, it gives the warning `no tabs`, which names the entry.
 
 `has_its_tabs` and the step both call it. For a warning, `has_its_tabs` counts no acted pane, so the command goes on to the step, which shows the warning. The checks of the layout id and of the shown tabs still come first. So a step from an old layout stays silent, as the standing requirement says.
+
+The test whether a block is behind another one is a closure of `grouped_blocks` today. It becomes a method of `State` in the same file, and `grouped_blocks` and `step_block` both call it.
 
 The three texts are functions of `crates/mu-model/src/texts.rs`, beside `no_tabs`, which gets the name of the entry as a parameter.
 
@@ -83,7 +85,7 @@ The change adds no entry point, no exit point and no seam, so it adds no telemet
 - [A player pressed `leader t n` for `chat` while `dm` had the scroll keys, and now steps `dm`] → The owner chose this (C4 of the record of `key-arguments`). The name of the pane shows in reverse, and the change note says it.
 - [`Seen` gets a field, so each place that builds one changes] → Only `Snapshot::seen` and `after_moves` of `crates/mu-model/src/commands.rs` build one, and `after_moves` copies the other fields.
 - [Another change edits `crates/mu-model` and `crates/mu-tui` for the editor state and the quit] → This change edits other functions. The first task takes the newest `main`, and the last one takes it again before the pull request.
-- [`Model::shown` solves the layout one more time for each command] → Each key press and each frame solves it too, and a command runs one time for a press.
+- [`Model::seen_now` solves the layout one more time for each command] → Each frame solves it too, and a command runs one time for a press.
 
 ## Requirement map
 
@@ -105,8 +107,9 @@ The change adds no entry point, no exit point and no seam, so it adds no telemet
 - The rows of the two entries: `with_arg` in `crates/mu-model/src/commands.rs`, `shared` in `crates/mu-tui/src/registry.rs` and `takes` in `crates/mu-config/src/entries.rs`, as for `players-refresh`.
 - The values of the argument: `ArgKind::Block`, which `block-hide` uses, in `crates/mu-model/src/edge.rs`, with no change.
 - The field `Seen::scroll`: beside `tabs` in `crates/mu-model/src/edge.rs`.
-- `Model::shown`: calls `Snapshot::seen` of `crates/mu-model/src/key.rs`, and `scroll_place` and `front` of `crates/mu-tui/src/geometry.rs`.
-- `step_block`: uses `grouped_blocks` of `crates/mu-model/src/tab_commands.rs`, and `BlockName::new` of `crates/mu-config/src/layout/step.rs`.
+- `Model::seen_now`: calls `Snapshot::seen` of `crates/mu-model/src/key.rs`, and `scroll_front` of `crates/mu-tui/src/geometry.rs`.
+- `scroll_front`: the code of `scroll` in `crates/mu-tui/src/update.rs`, moved and not copied.
+- `step_block`: uses `grouped_blocks` and its test for a block behind another one, both of `crates/mu-model/src/tab_commands.rs`, and `BlockName::new` of `crates/mu-config/src/layout/step.rs`.
 - The warnings: functions beside `no_tabs` in `crates/mu-model/src/texts.rs`.
 - The step back: the parameter `forward`, as in `move_focus` of `crates/mu-model/src/commands.rs`.
 - The tests: the helpers of `crates/mu-model/tests/seen.rs`, `crates/mu-tui/tests/update.rs`, `crates/mu-tui/tests/app.rs` and `crates/mu-cli/tests/client.rs`.
@@ -116,14 +119,16 @@ The change adds no entry point, no exit point and no seam, so it adds no telemet
 ## Invariants
 
 - I1: A tab step changes the tab in front of at most one pane. Enforced: `crates/mu-model/src/tab_commands.rs`. Test: `a_step_of_the_second_pane` in `crates/mu-tui/tests/update.rs`.
-- I2: A step forward and then a step back in the same pane give the tab of before, for each number of tabs. Enforced: `crates/mu-model/src/state/tabs.rs`. Test: `a_step_and_a_step_back` in `crates/mu-model/tests/seen.rs`.
+- I2: A step forward and then a step back in the same pane give the tab of before, for each number of tabs and each tab in front at the start. Enforced: `crates/mu-model/src/state/tabs.rs`. Test: `a_step_and_a_step_back` in `crates/mu-model/tests/seen.rs`.
 - I3: A step with a name never steps a pane of another name. Enforced: `crates/mu-model/src/tab_commands.rs`. Test: `a_name_with_no_tabs_in_front` in `crates/mu-model/tests/seen.rs`.
 - I4: A typed command and a key give the same block of the scroll keys to the core. Enforced: `crates/mu-tui/src/model.rs`. Test: `a_key_and_a_typed_step_take_the_pane_with_the_scroll_keys` in `crates/mu-tui/tests/update.rs`.
 - I5: The table of the entry names and the registry agree on the argument of the two entries. Enforced: `crates/mu-config/src/entries.rs`. Test: `the_entry_table_matches_the_registry` in `crates/mu-tui/tests/keymap.rs`.
+- I6: The check of the shown tabs reads the pane that the step takes. Enforced: `crates/mu-model/src/tab_commands.rs`. Test: `the_check_reads_the_stepped_pane` in `crates/mu-model/tests/seen.rs`.
 
 ## Not covered
 
 - A named pane of the layout for which the screen has no room. The core does not know the size of the screen, so the step changes its tab with no warning. The step of today has the same limit.
+- Two commands from one snapshot, such as `pane-next` and then `pane-tab-next` with no name. The second one can take the first pane with tabs, because the block that the client gave is no longer in front. The terminal client takes a new snapshot after each command, so this touches only a client that does not.
 - A binding with the old name of a pane after a rename. The client changes no layer, and the key shows the warning.
 - Two panes with one name. A layout refuses them.
 - A device with an older build of the client. It reads a layer with a name after `pane-tab-next`, or with `pane-tab-prev`, as bad.
