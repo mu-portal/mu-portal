@@ -1,40 +1,26 @@
 ---
-verdict: approve
-phase: plan
-reviewed_at: 2026-12-29T14:49:49+00:00
-head: a97cd767ba38af3d801d58ce2f005f0173903f37
-round: 2
-next_id: 14
+verdict: changes-requested
+phase: implementation
+reviewed_at: 2026-12-29T15:27:18+00:00
+head: 19ff80cefc2edead6a6733b70dd1799808096f2c
+round: 3
+next_id: 16
 lenses:
-  spec-lint: ok
-  plan-approach: ok
-  plan-fit: ok
-  plan-edges: ok
-  verify: not-applicable
+  spec-lint: not-applicable
+  plan-approach: not-applicable
+  plan-fit: not-applicable
+  plan-edges: not-applicable
+  verify: ok
   second-opinion: not-applicable
 ---
 # Review
-
-## Questions
-
-None.
-
-## Intent
-
-| item | source | requirements |
-|---|---|---|
-| Two processes that open one file of an old format at one time leave one good copy of the old format, and neither removes the part file of the other. | goal | One open at a time moves a presence file |
-| Decide what happens to a copy from an earlier run that is older than the data. Keep both: mu leaves the old copy alone and saves the new one as `.format-1.2`, the next free name. | goal | The server copies a presence file before it moves it |
-| Decide how long a copy stays, and whether a forget or a revoke also edits it. No time limit, but a forget or a revoke also deletes the copies of the files that it changes. | goal | A removed record leaves no copy; A revoke leaves no copy of the device file |
-| One process at a time copies and migrates a private file. A second one waits, and then finds the file in the new format. | what-changes | One open at a time moves a presence file |
-| mu never replaces a copy and never refuses a migration because of an old one. If the name `<file>.format-<n>` is in use, the copy gets the next free name: `<file>.format-<n>.2`, then `.3`. | what-changes | The server copies a presence file before it moves it |
-| If a copy with the same data exists, mu writes no second one. | what-changes | The server copies a presence file before it moves it |
-| `mu device revoke` deletes the copies of the device file and of the presence file. `mu device forget` deletes the copies of the presence file. | what-changes | A removed record leaves no copy; A revoke leaves no copy of the device file |
 
 ## Findings
 
 | id | lens | severity | scope | claim | evidence | action | mark | judge | consequence |
 |---|---|---|---|---|---|---|---|---|---|
+| R-15 | verify | blocker | in-change | the requirement 'A revoke leaves no copy of the device file' is PARTIAL: The code holds for the whole sentence and for each scenario. Only a test is weak: in the scenario `A revoke that fails`, the assertion that stderr names `<journal>.devices` also passes if stderr names only `<journal>.devices.format-1`, so no test proves that part of the THEN. The fix is one line in the test, as ver-1 says. | review > requirement — "A revoke leaves no copy of the device file" | change the code or the test so that the requirement is met, or change the delta spec |  |  | unmet-requirement |
+| R-14 | verify | should-fix | in-change | a_failed_revoke_does_not_say_revoked looks for `j.db.devices` in stderr, and the path of the unreadable copy, `j.db.devices.format-1`, also holds that text. If a failed removal gave the error of the copies in the place of the error of the device file, stderr would name only the copy, and the test would still pass. | crates/mu-cli/tests/pairing.rs:619 — "fails_naming(&output, &["j.db.devices"]);" | Assert a text that only the error of the device file has: `j.db.devices: ` with the colon, or `no removal` of the trigger beside the path. The unit test each_copy_that_stays_is_named already uses the colon for this. |  |  | false-test |
 
 ## Repeats
 
@@ -50,12 +36,169 @@ None.
 |---|---|---|---|---|---|---|---|---|---|---|---|
 | 1 | plan | pass | cd56d9f6264d0ae857deb1f0a5000bbd3ab32c4d | 5245169e7a4c596228fa1baecd097dca58e4b4b7ceffacbb52294bcc6544b079 | 1cb035a05ca9 | changes-requested | 13 | 0 | 0 | 0 |  |
 | 2 | plan | check | a97cd767ba38af3d801d58ce2f005f0173903f37 | c6b17c04801289dabb47b996db00765f2ea900a7a63b2e8afc61d079e7b9cb41 | 815b9ec6ed91 | approve | 0 | 0 | 0 | 0 |  |
+| 3 | implementation | pass | 19ff80cefc2edead6a6733b70dd1799808096f2c | 823cbf282b83fc60de362d9dd11b07843bc933370fb828bc6b9fbc2a62e447b0 | d3c616657ed3 | changes-requested | 2 | 0 | 0 | 13 |  |
 
 ## Judge
 
-judge: 0 questions, 0.000 USD
+judge: 2 questions, 0.000 USD
+
+## Requirements
+
+| requirement | grade | evidence | reason | round |
+|---|---|---|---|---|
+| A revoke leaves no copy of the device file | PARTIAL | crates/mu-server/src/devices/registry.rs:234 — "let copies = file.delete_copies();"; crates/mu-server/src/devices/registry.rs:235 — "file.remove(&device.key.hash())?;"; crates/mu-server/src/devices/api.rs:128 — "Revoked::CopiesStay(copies) => Err(ConnectError::failed_precondition(format!("; crates/mu-identity/src/private_file.rs:476 — "let is_ours = copy.is_part"; crates/mu-cli/tests/pairing.rs:570 — "assert_eq!(copies.map(\|copy\| copy.exists()), [false, false]);"; crates/mu-cli/tests/pairing.rs:582 — "assert_eq!([text, old].map(\|file\| file.exists()), [true, true]);"; crates/mu-cli/tests/pairing.rs:601 — "fails_naming(&output, &["laptop", "is revoked", copy]);"; crates/mu-cli/tests/pairing.rs:619 — "fails_naming(&output, &["j.db.devices"]);" | The code holds for the whole sentence and for each scenario. Only a test is weak: in the scenario `A revoke that fails`, the assertion that stderr names `<journal>.devices` also passes if stderr names only `<journal>.devices.format-1`, so no test proves that part of the THEN. The fix is one line in the test, as ver-1 says. | 3 |
+| mu device revoke removes a device | MET | crates/mu-cli/src/device_verb.rs:104 — "Ok(format!("{name}: revoked\\n"))"; crates/mu-server/src/devices/registry.rs:235 — "file.remove(&device.key.hash())?;"; crates/mu-server/src/devices/api.rs:125 — "Revoked::Unknown => Err(ConnectError::not_found(format!("; crates/mu-cli/tests/pairing.rs:538 — "assert_eq!(stdout(&output), "laptop: revoked\\n");"; crates/mu-cli/tests/pairing.rs:542 — "fails_naming(&device.mu(&show).await, &["mu pair", "mu join"]);"; crates/mu-cli/tests/pairing.rs:549 — "fails_naming(&output, &["tablet"]);" |  | 3 |
+| The server copies a presence file before it moves it | MET | crates/mu-identity/src/private_file.rs:330 — "keep_copy(&conn, path, format)?;"; crates/mu-identity/src/private_file.rs:410 — "if copies.any(\|copy\| is_the_copy(&copy.path, part, path)) {"; crates/mu-identity/src/private_file.rs:418 — "Err(error) if error.kind() == io::ErrorKind::NotFound => break copy,"; crates/mu-server/tests/presence.rs:856 — "assert_eq!(hosts_of_format_1(&copy), ["attic", "desk"]);"; crates/mu-server/tests/presence.rs:888 — "assert_eq!(fs::read(copy_of(&home)).unwrap(), before);"; crates/mu-server/tests/presence.rs:910 — "assert_eq!(hosts_of_format_1(&new), ["desk"]);"; crates/mu-identity/src/private_file.rs:723 — "assert_eq!((format_and_row(&copy), mode(&copy)), ((1, 7), 0o600));" |  | 3 |
+| One open at a time moves a presence file | MET | crates/mu-identity/src/private_file.rs:318 — "lock(&conn).map_err(sqlite)?;"; crates/mu-identity/src/private_file.rs:320 — "let format = format_of(&conn)?;"; crates/mu-identity/src/private_file.rs:353 — "conn.execute_batch("BEGIN EXCLUSIVE")?;"; crates/mu-server/src/presence/store.rs:417 — "assert_eq!(file.load().unwrap().records.len(), 2);"; crates/mu-server/src/presence/store.rs:424 — "assert_eq!(copies, [dir.path().join("j.presence.format-1")]);"; crates/mu-identity/src/private_file.rs:707 — "assert_eq!(format_and_row(&dir.path().join("keys.db.format-1")), (1, 7));" |  | 3 |
+| A removed record leaves no copy | MET | crates/mu-server/src/presence.rs:747 — "self.mark_removal();"; crates/mu-server/src/presence.rs:370 — "inner.mark_removal();"; crates/mu-server/src/presence.rs:476 — "self.lock().mark_removal();"; crates/mu-server/src/presence/store.rs:163 — "private_file::delete_copies(path, APPLICATION_ID)"; crates/mu-server/tests/presence.rs:1011 — "assert_eq!(presence_names(&home), ["journal.db.presence"]);"; crates/mu-server/tests/presence.rs:1085 — "assert_eq!(presence_names(&home), before);"; crates/mu-server/tests/presence.rs:1126 — "assert_eq!(presence_names(&home), ["journal.db.presence"]);"; crates/mu-server/tests/presence.rs:1160 — "assert_eq!(log.text().matches(NO_WRITE).count(), 1, "{}", log.text());"; crates/mu-server/tests/presence.rs:1179 — "assert_eq!(log.text().matches(COPY_STAYS).count(), 1, "{}", log.text());" |  | 3 |
+| A presence file that the server cannot use keeps its copies | MET | crates/mu-server/src/presence.rs:255 — "presence.lock().unusable = Some(path);"; crates/mu-server/src/presence.rs:577 — "} else if let Some(path) = &self.unusable {"; crates/mu-server/tests/presence.rs:1196 — "assert_eq!(fs::read(copy_of(&home)).unwrap(), before);"; crates/mu-server/tests/presence.rs:1203 — "assert_eq!(warnings, 1, "{log}");" |  | 3 |
 
 ## Coverage matrix
+
+| scenario | covered by | status | verified | added |
+|---|---|---|---|---|
+| Two copies | crates/mu-cli/tests/pairing.rs: a_revoke_deletes_two_copies | covered | pass | 3 |
+| A device file of another name | crates/mu-cli/tests/pairing.rs: a_revoke_keeps_other_files | covered | pass | 3 |
+| A copy that stays | crates/mu-cli/tests/pairing.rs: a_revoke_with_a_copy_that_stays | covered | pass | 3 |
+| A revoke that fails | crates/mu-cli/tests/pairing.rs: a_failed_revoke_does_not_say_revoked | partial | pass | 3 |
+| A revoked device | crates/mu-cli/tests/pairing.rs: a_revoked_device_cannot_connect | covered | pass | 3 |
+| An unknown device | crates/mu-cli/tests/pairing.rs: a_revoke_of_an_unknown_device | covered | pass | 3 |
+| The copy of the format 1 | crates/mu-server/tests/presence.rs: the_copy_of_the_format_1 | covered | pass | 3 |
+| A copy from an earlier start | crates/mu-server/tests/presence.rs: a_copy_from_an_earlier_start | covered | pass | 3 |
+| Two copies from earlier starts | crates/mu-server/tests/presence.rs: two_copies_from_earlier_starts | covered | pass | 3 |
+| A copy with the same data | crates/mu-server/tests/presence.rs: a_copy_with_the_same_data | covered | pass | 3 |
+| Another thing at the path of the copy | crates/mu-server/tests/presence.rs: another_thing_at_the_path_of_the_copy | covered | pass | 3 |
+| A path that the server cannot write | crates/mu-server/tests/presence.rs: a_path_that_the_server_cannot_write | covered | pass | 3 |
+| A file of the current format | crates/mu-server/tests/presence.rs: a_file_of_the_current_format | covered | pass | 3 |
+| Four opens at one time | crates/mu-server/src/presence/store.rs: four_opens_of_the_format_1 | covered | pass | 3 |
+| A forget | crates/mu-server/tests/presence.rs: a_forget_deletes_the_copies | covered | pass | 3 |
+| A revoke | crates/mu-server/tests/presence.rs: a_revoke_deletes_the_copies | covered | pass | 3 |
+| A file that is no copy | crates/mu-server/tests/presence.rs: a_file_that_is_no_copy_stays | covered | pass | 3 |
+| A copy that the server cannot delete | crates/mu-server/tests/presence.rs: a_copy_that_the_server_cannot_delete | covered | pass | 3 |
+| A second try | crates/mu-server/tests/presence.rs: a_deletion_runs_again_after_a_new_report | covered | pass | 3 |
+| A write that fails after a copy that stays | crates/mu-server/tests/presence.rs: a_failed_write_after_a_copy_that_stays | covered | pass | 3 |
+| A copy that stays after a write that failed | crates/mu-server/tests/presence.rs: a_copy_that_stays_after_a_failed_write | covered | pass | 3 |
+| A write that removes no record | crates/mu-server/tests/presence.rs: a_write_with_no_removed_record_keeps_the_copies | covered | pass | 3 |
+| A revoke of a device with no record | crates/mu-server/tests/presence.rs: a_revoke_with_no_record_deletes_the_copies | covered | pass | 3 |
+| A revoke with a damaged file | crates/mu-server/tests/presence.rs: a_revoke_with_a_presence_file_that_the_server_cannot_use | covered | pass | 3 |
+
+### Not run
+
+None.
+
+## Verification runs
+
+- exit 0: `cargo nextest run -p mu-cli --test journal_migration --locked` (round 3)
+- exit 0: `cargo nextest run -p mu-cli --test pairing --locked` (round 3)
+- exit 0: `cargo nextest run -p mu-config --lib --locked` (round 3)
+- exit 0: `cargo nextest run -p mu-identity --lib --locked` (round 3)
+- exit 0: `cargo nextest run -p mu-identity -p mu-server --lib --locked -E 'test(four_opens)'` (round 3)
+- exit 0: `cargo nextest run -p mu-server --test presence --locked` (round 3)
+- exit 0: `mise run check` (round 3)
+- exit 0: `mise run docs:check` (round 3)
+- exit 0: `mise run lint:changes` (round 3)
+- exit 0: `mise run lint:specs` (round 3)
+- exit 0: `cargo nextest run -p mu-cli --test pairing --locked -E 'test(=a_failed_revoke_does_not_say_revoked)'` (round 3)
+- exit 0: `cargo nextest run -p mu-cli --test pairing --locked -E 'test(=a_revoke_deletes_two_copies)'` (round 3)
+- exit 0: `cargo nextest run -p mu-cli --test pairing --locked -E 'test(=a_revoke_keeps_other_files)'` (round 3)
+- exit 0: `cargo nextest run -p mu-cli --test pairing --locked -E 'test(=a_revoke_of_an_unknown_device)'` (round 3)
+- exit 0: `cargo nextest run -p mu-cli --test pairing --locked -E 'test(=a_revoke_with_a_copy_that_stays)'` (round 3)
+- exit 0: `cargo nextest run -p mu-cli --test pairing --locked -E 'test(=a_revoked_device_cannot_connect)'` (round 3)
+- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(=presence::store::tests::four_opens_of_the_format_1)'` (round 3)
+- exit 0: `cargo nextest run -p mu-server --test presence --locked -E 'test(=a_copy_from_an_earlier_start)'` (round 3)
+- exit 0: `cargo nextest run -p mu-server --test presence --locked -E 'test(=a_copy_that_stays_after_a_failed_write)'` (round 3)
+- exit 0: `cargo nextest run -p mu-server --test presence --locked -E 'test(=a_copy_that_the_server_cannot_delete)'` (round 3)
+- exit 0: `cargo nextest run -p mu-server --test presence --locked -E 'test(=a_copy_with_the_same_data)'` (round 3)
+- exit 0: `cargo nextest run -p mu-server --test presence --locked -E 'test(=a_deletion_runs_again_after_a_new_report)'` (round 3)
+- exit 0: `cargo nextest run -p mu-server --test presence --locked -E 'test(=a_failed_write_after_a_copy_that_stays)'` (round 3)
+- exit 0: `cargo nextest run -p mu-server --test presence --locked -E 'test(=a_file_of_the_current_format)'` (round 3)
+- exit 0: `cargo nextest run -p mu-server --test presence --locked -E 'test(=a_file_that_is_no_copy_stays)'` (round 3)
+- exit 0: `cargo nextest run -p mu-server --test presence --locked -E 'test(=a_forget_deletes_the_copies)'` (round 3)
+- exit 0: `cargo nextest run -p mu-server --test presence --locked -E 'test(=a_path_that_the_server_cannot_write)'` (round 3)
+- exit 0: `cargo nextest run -p mu-server --test presence --locked -E 'test(=a_revoke_deletes_the_copies)'` (round 3)
+- exit 0: `cargo nextest run -p mu-server --test presence --locked -E 'test(=a_revoke_with_a_presence_file_that_the_server_cannot_use)'` (round 3)
+- exit 0: `cargo nextest run -p mu-server --test presence --locked -E 'test(=a_revoke_with_no_record_deletes_the_copies)'` (round 3)
+- exit 0: `cargo nextest run -p mu-server --test presence --locked -E 'test(=a_write_with_no_removed_record_keeps_the_copies)'` (round 3)
+- exit 0: `cargo nextest run -p mu-server --test presence --locked -E 'test(=another_thing_at_the_path_of_the_copy)'` (round 3)
+- exit 0: `cargo nextest run -p mu-server --test presence --locked -E 'test(=the_copy_of_the_format_1)'` (round 3)
+- exit 0: `cargo nextest run -p mu-server --test presence --locked -E 'test(=two_copies_from_earlier_starts)'` (round 3)
+
+## Dropped
+
+None.
+
+## Lens notes
+
+- verify: The read checks of the tasks 1.1, 3.1 and 3.2 hold: explore.md, stored-data.md and devices.md make their statements.
+- verify: The part file of the device file has no scenario of its own. The unit test only_a_copy_of_the_kind_is_deleted of private_file.rs covers it, in the function that the revoke calls.
+- verify: unlisted-edge: with no presence file at the start and a copy that cannot be deleted, a write whose open of the file fails gives copies: Ok(()) (store.rs:154), so copies_warned resets, and the next failed deletion writes a second warning. The deletion is still tried again.
+- verify: unlisted-edge: if the key of a revoked device pairs again before Presence::remove_device takes its lock, is_paired is true, so the record and the copies of the presence file both stay. The device is paired then, and its next revoke deletes the copies.
+- verify: four_opens_of_the_format_1 counts two records and does not compare their names. The fixture holds desk and a paired device, not desk and attic as the scenario says.
+- verify: The opens of the two four_opens tests are connections of one process. No test runs a second process, and the scenario asks only for four connections.
+- verify: The read checks of tasks.md belong to batch 1, so this batch did not judge them.
+
+## Ledger
+
+| id | first | last | severity | scope | consequence | location | disposition | basis | fixed_after | override | judge | claim |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| R-1 | 1 | 3 | blocker | deviates-design | unmet-requirement | ["artifact",["specs/device-presence/spec.md","Requirement: A removed record leaves no copy"],"write one warning that names the copy into its log, and try again at its next write"] | resolved | resolved in round 3 from fixed 0012ffbb9e044b222e1ff7faf51cb6f7ee0e7f58 | 1 |  | severity? should-fix 0.65 | If a copy cannot be deleted at a forget and the same device then reports again, the next write does not try the deletion again. put_back keeps only the key, and the next Changes gives that key a value, so D5 sees no removed record. That write succeeds, has_warned resets, and the copy stays with no more notice. |
+| R-2 | 1 | 3 | blocker | beyond-scope | drift | ["artifact",["design.md","D3: The deletion of the copies"],"takes each regular file whose name is the name of the file, `.format-`, a number"] | resolved | resolved in round 3 from fixed db8612372c9bab85f11143f5e9521acdd57f6ce6 | 1 |  | scope? in-change 0.60; severity? should-fix 0.60 | D3 matches copy names by its own `.format-` text, a third copy of the name form after `format_copy::copy_path` and the line that `migrate_verb.rs` builds. The Reuse row keeps `format_copy.rs` unchanged, so the module that owns the name cannot recognise it. |
+| R-3 | 1 | 3 | should-fix | deviates-design | unmet-requirement | ["artifact",["design.md","D5: The presence file"],"it warns one time, puts the changes back, and the next write tries again"] | resolved | resolved in round 3 from fixed 0012ffbb9e044b222e1ff7faf51cb6f7ee0e7f58 | 1 |  | scope? in-change 0.76 | D5 says that the task puts the changes back and the next write tries again. At head, put_back keeps only the keys, and each write computes the rows again from memory. If the client attaches again after a failed deletion, or within the 750 ms before the first write, the row has a value and no copy is deleted or tried again. |
+| R-4 | 1 | 3 | should-fix | in-change | wrong-behaviour | ["artifact",["design.md","D4: The revoke and the device file"],"turns the error into `failed_precondition`, with a text that says that the device is revoked"] | resolved | resolved in round 3 from fixed 0012ffbb9e044b222e1ff7faf51cb6f7ee0e7f58 | 1 |  | severity? blocker 0.62 | pap-2: D4 gives the error of the deletion through the same result as the errors of the device file, and tells the API to answer each one with a text that says that the device is revoked. An open, a lookup or a removal that fails leaves the device paired, and D4 names nothing that tells the two cases apart.; ped-2: Registry::revoke gives one PrivateFileError for a copy that stays and for a device that it could not remove, and D4 maps the error to a text that says the device is revoked. No task tests the other side: a revoke whose open or removal fails must not say that the device is revoked. The existing tests of a failed revoke only look for the file name and the mode, so they pass with the false text. |
+| R-5 | 1 | 3 | should-fix | in-change | false-test | ["artifact",["specs/device-presence/spec.md","Requirement: The server copies a presence file before it moves it"],"take the first free path with `.2`, `.3` and so on after it"] | resolved | resolved in round 3 from fixed 0012ffbb9e044b222e1ff7faf51cb6f7ee0e7f58 | 1 |  |  | No scenario and no task names the case where both the first name and .2 are in use. Code that tries only .2 and renames over it passes each planned scenario and replaces a good copy, which I2 forbids. |
+| R-6 | 1 | 3 | should-fix | in-change | false-test | ["artifact",["design.md","D5: The presence file"],"A position that goes with no record deletes no copy."] | resolved | resolved in round 3 from fixed 0012ffbb9e044b222e1ff7faf51cb6f7ee0e7f58 | 1 |  | severity? blocker 0.72 | D5 says that only a removed record deletes copies, and that a position that goes with no record deletes none. Task 2.2 has only a Make sure sentence for the report and no named test, and nothing covers the position. A write that deletes the copies each time passes each planned test, and the person loses the only good copy at the first report. |
+| R-7 | 1 | 3 | should-fix | in-change | unmet-requirement | ["artifact",["specs/device-presence/spec.md","Requirement: The server copies a presence file before it moves it"],"unless a copy with the same data exists"] | resolved | resolved in round 3 from fixed 0012ffbb9e044b222e1ff7faf51cb6f7ee0e7f58 | 1 |  |  | The search of D2 stops at the first free name, so it does not see an equal copy at a later name. With .format-1 of other data, .format-1.2 deleted by the person and an equal .format-1.3, the server writes a second copy with the same data at .format-1.2. The guide tells a person that they can remove a copy, so a gap is possible. |
+| R-8 | 1 | 3 | should-fix | deviates-design | unmet-requirement | ["artifact",["specs/device-pairing/spec.md","Requirement: A revoke leaves no copy of the device file"],"say that the device is revoked, and name the copy"] | resolved | resolved in round 3 from fixed 0012ffbb9e044b222e1ff7faf51cb6f7ee0e7f58 | 1 |  | severity? blocker 0.61 | D3 names only the first copy that stays, and each planned test has one such copy. With two, mu device revoke names one. The person deletes it, a second revoke finds no device, and the other copy, which can pair the revoked device again, stays with no notice. |
+| R-9 | 1 | 3 | should-fix | beyond-scope | drift | ["artifact",["design.md","D2: The name of the copy"],"If the name holds a regular file with the same bytes as the part"] | resolved | resolved in round 3 from fixed db8612372c9bab85f11143f5e9521acdd57f6ce6 | 1 |  |  | D2 needs a test that a plain file at a copy name holds the same bytes as the part. The journal migration has this in `same_bytes`, which `## Reuse` does not name, so `mu-identity` would get a second one. |
+| R-10 | 1 | 3 | suggestion | in-change |  | ["artifact",["design.md","D2: The name of the copy"],"because each build with this change writes it only under the lock"] | resolved | resolved in round 3 from fixed 0012ffbb9e044b222e1ff7faf51cb6f7ee0e7f58 | 1 |  |  | A build without this change that opens the old file at the same time is not harmless, as R5 of the exploration says. It removes the fixed part file with no lock, and its rename can put a copy of the migrated file over the good copy. Not covered does not list this. |
+| R-11 | 1 | 3 | suggestion | in-change |  | ["artifact",["proposal.md","What Changes"],"`mu device revoke` deletes the copies of the device file and of the presence file."] | resolved | resolved in round 3 from fixed 0012ffbb9e044b222e1ff7faf51cb6f7ee0e7f58 | 1 |  | severity? should-fix 0.67 | A revoke of a paired device with no presence record deletes no copy of the presence file: Inner::remove marks nothing, so no write runs. The proposal says without a condition that a revoke deletes these copies. An older copy can still hold a record of the device. |
+| R-12 | 1 | 3 | suggestion | in-change |  | ["path","crates/mu-server/src/presence/store.rs",154] | resolved | resolved in round 3 from fixed 0012ffbb9e044b222e1ff7faf51cb6f7ee0e7f58 | 1 |  | severity? should-fix 0.73 | open_with reads the old format before the open takes the lock. An open that waited while another one moved the file then logs that the file moved from the format 1, with the count 0, although it moved nothing. |
+| R-13 | 1 | 3 | suggestion | in-change |  | ["path","crates/mu-identity/src/private_file.rs",324] | resolved | resolved in round 3 from fixed 0012ffbb9e044b222e1ff7faf51cb6f7ee0e7f58 | 1 |  | severity? should-fix 0.67 | keep_copy refuses a copy that the group or others can read, or that another user owns, through look. D2 asks only for a regular file with the same bytes, so an equal copy with the mode 0644 counts as the copy, and neither the specs nor Not covered say so. |
+| R-14 | 3 | 3 | should-fix | in-change | false-test | ["path","crates/mu-cli/tests/pairing.rs",619] | fixed | 7f88f03405daa65b09256275b06a1e09d96efdbf | 3 |  |  | a_failed_revoke_does_not_say_revoked looks for `j.db.devices` in stderr, and the path of the unreadable copy, `j.db.devices.format-1`, also holds that text. If a failed removal gave the error of the copies in the place of the error of the device file, stderr would name only the copy, and the test would still pass. |
+| R-15 | 3 | 3 | blocker | in-change | unmet-requirement | ["artifact",["review","requirement"],"A revoke leaves no copy of the device file"] | fixed | 7f88f03405daa65b09256275b06a1e09d96efdbf | 3 |  |  | the requirement 'A revoke leaves no copy of the device file' is PARTIAL: The code holds for the whole sentence and for each scenario. Only a test is weak: in the scenario `A revoke that fails`, the assertion that stderr names `<journal>.devices` also passes if stderr names only `<journal>.devices.format-1`, so no test proves that part of the THEN. The fix is one line in the test, as ver-1 says. |
+
+## Reviewed files
+
+| path | content | patch |
+|---|---|---|
+| .changes/unreleased/Changed-20261229-095639.979.yaml | 2b27c8588c58bc5d5a8b943daaf648c7f363fdf3 | sha256:5aa97a36b766b1fd4510b5e71282ae6a639bc5bbc73e83b8a87ffdca0c952df2 |
+| .changes/unreleased/Fixed-20261229-095640.006.yaml | 054de0ebe0071c2c6c21a1b698189d2a1525d64d | sha256:923c4385ab8c1a28a51724829fbd607337de0b08b26c19f30ad62e9cbf3728cf |
+| crates/mu-cli/src/migrate_verb.rs | 422199df872f0e9e8865a84cff435da23e760bad | sha256:5ef83150ae90e6dcff354ce4a3d3e41240d4219ad8d24fc933be5904444fadec |
+| crates/mu-cli/tests/pairing.rs | a5e971aed120b3aec61794879854796325f084ca | sha256:f764e4baa02cd29e2f1d36346c20c897734989a510dfacbc5b5b8b473be3a7db |
+| crates/mu-client/src/client.rs | a05a318e038ff70b0f6604981044fc84289b5f99 | sha256:e209dc7b32a6ea9d5547344a25b8f5b9bc2a723bbd717985b81be98bf669fcf7 |
+| crates/mu-config/src/format_copy.rs | 806f73eaadb71d22bb02867a49c3fb2c50deca40 | sha256:0fa977efc0e36c576b0f2b348548f0a244133dfc331f3c195bb15e4a87e44d66 |
+| crates/mu-identity/src/private_file.rs | 7068e831c26718a17618affd3d521e1d9d45f3b7 | sha256:a5124f0e4964de2ea3730f2d9f2fdc7637b7332b1e7fb5a4cf7c92f68a604abc |
+| crates/mu-proto/proto/mu/v1/portal.proto | 49e4441549c0956c4acdf9a721dc1976161ae4e9 | sha256:2f85ceeaff1781aac75d1d6db5245ffe3119539e65bd2c248221b831249ebc95 |
+| crates/mu-server/src/devices.rs | 45e10a947380d429f4c7735d75db4575214df34d | sha256:cd832995a092d0660397c3f546198903d539e11e7972554d12929e2e8030213f |
+| crates/mu-server/src/devices/api.rs | 9feaed0a03a671373c6af74dfe4926aad78ac8c2 | sha256:2ac284daa61badfb036556039b76a2dfe7059150b5dec7e226af6413974a2b15 |
+| crates/mu-server/src/devices/listener.rs | 4a32b02d741c76bd53a179740b3ab18fbcd00562 | sha256:f6e8752a054523046788e5046a14baff70685c9f48df5b9a66b89764f80b345a |
+| crates/mu-server/src/devices/registry.rs | b581966eff41bc09a0abf1ee406d163d4a9f6425 | sha256:ea3b468a12153134c5b853acd49e23bea05b2dc454f11fcc07f586d93af1ad11 |
+| crates/mu-server/src/devices/store.rs | 15f158efca1d191cfd4976c003880246660388c7 | sha256:dd380d3e3e188c860cd23f2e18c840c792b305ac49c654d35fb47addafa70a5c |
+| crates/mu-server/src/presence.rs | 7b04fcadf0575c19d596adf1546cf1a82dff63e4 | sha256:da779a99c1a4bc98e82cb285a2bb46cde0120655560f9b0f1123bb9c76ab9728 |
+| crates/mu-server/src/presence/store.rs | ca43f1b6f75f3c305d0636b90b5402232ddb2122 | sha256:b9569630ce9e9d4b8905f093f16fa151479966b3ecdfc446821155c097d8a6cf |
+| crates/mu-server/tests/presence.rs | 4ed85617cabf5bde11ab139e278b333538e28a15 | sha256:9ffe3dcce335395c1fcf990c07e18a2e80db76763b1a67205e3c10fcdebda5f8 |
+| docs/src/content/docs/contributing/stored-data.md | ebb376b8bd5962a727cce2b45c0cef681cdee593 | sha256:30b0d2fbee5c2620dcf5d93904e6e2ade9664d81c4b1cbf2f3a0c23baed358ec |
+| docs/src/content/docs/guides/devices.md | 14d9976d463db614c96cee68b49b1021f00c1487 | sha256:7241eda536ac6c09aec16432818ab398892d903972d399721e1f5b6aa04e6990 |
+| openspec/changes/format-copies/.openspec.yaml | cca37c081513199dba7ea8ba631ae33187eb2592 |  |
+| openspec/changes/format-copies/clarify.md | cfdae4dd3af4e65fd624be6cc363d8c5ddc1c900 |  |
+| openspec/changes/format-copies/design.md | 7268bd32120732b82c8e10e86a7fdac45544028c |  |
+| openspec/changes/format-copies/explore.md | a6e275cd18c81db34c1223f0bd56cd2f4fab6b12 |  |
+| openspec/changes/format-copies/proposal.md | e6451c759c7a98d60e24441e7eaf4bde82671aa3 |  |
+| openspec/changes/format-copies/specs/device-pairing/spec.md | 90b65328018c43f865dd6d083e1e7af4a9c9101d |  |
+| openspec/changes/format-copies/specs/device-presence/spec.md | e4fc99bd739e112e4b3d31a67e91e8226aa44fcc |  |
+| openspec/changes/format-copies/tasks.md | sha256:281ab44cb7eb5a7b1526ecd07fa84bc8da8089a05495dc8295587bfafb508c44 |  |
+| openspec/review.json | absent |  |
+
+## Plan review (2026-12-29)
+
+Verdict approve at head a97cd767ba38af3d801d58ce2f005f0173903f37.
+
+### Findings
+
+| id | lens | severity | scope | claim | evidence | action | mark | judge | consequence |
+|---|---|---|---|---|---|---|---|---|---|
+
+### Coverage matrix
 
 | scenario | covered by | status | verified | added |
 |---|---|---|---|---|
@@ -63,42 +206,3 @@ judge: 0 questions, 0.000 USD
 ### Not run
 
 Plan phase: no verification runs.
-
-## Verification runs
-
-None.
-
-## Dropped
-
-None.
-
-## Ledger
-
-| id | first | last | severity | scope | consequence | location | disposition | basis | fixed_after | override | judge | claim |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| R-1 | 1 | 1 | blocker | deviates-design | unmet-requirement | ["artifact",["specs/device-presence/spec.md","Requirement: A removed record leaves no copy"],"write one warning that names the copy into its log, and try again at its next write"] | fixed | 0012ffbb9e044b222e1ff7faf51cb6f7ee0e7f58 | 1 |  | severity? should-fix 0.65 | If a copy cannot be deleted at a forget and the same device then reports again, the next write does not try the deletion again. put_back keeps only the key, and the next Changes gives that key a value, so D5 sees no removed record. That write succeeds, has_warned resets, and the copy stays with no more notice. |
-| R-2 | 1 | 1 | blocker | beyond-scope | drift | ["artifact",["design.md","D3: The deletion of the copies"],"takes each regular file whose name is the name of the file, `.format-`, a number"] | fixed | db8612372c9bab85f11143f5e9521acdd57f6ce6 | 1 |  | scope? in-change 0.60; severity? should-fix 0.60 | D3 matches copy names by its own `.format-` text, a third copy of the name form after `format_copy::copy_path` and the line that `migrate_verb.rs` builds. The Reuse row keeps `format_copy.rs` unchanged, so the module that owns the name cannot recognise it. |
-| R-3 | 1 | 1 | should-fix | deviates-design | unmet-requirement | ["artifact",["design.md","D5: The presence file"],"it warns one time, puts the changes back, and the next write tries again"] | fixed | 0012ffbb9e044b222e1ff7faf51cb6f7ee0e7f58 | 1 |  | scope? in-change 0.76 | D5 says that the task puts the changes back and the next write tries again. At head, put_back keeps only the keys, and each write computes the rows again from memory. If the client attaches again after a failed deletion, or within the 750 ms before the first write, the row has a value and no copy is deleted or tried again. |
-| R-4 | 1 | 1 | should-fix | in-change | wrong-behaviour | ["artifact",["design.md","D4: The revoke and the device file"],"turns the error into `failed_precondition`, with a text that says that the device is revoked"] | fixed | 0012ffbb9e044b222e1ff7faf51cb6f7ee0e7f58 | 1 |  | severity? blocker 0.62 | pap-2: D4 gives the error of the deletion through the same result as the errors of the device file, and tells the API to answer each one with a text that says that the device is revoked. An open, a lookup or a removal that fails leaves the device paired, and D4 names nothing that tells the two cases apart.; ped-2: Registry::revoke gives one PrivateFileError for a copy that stays and for a device that it could not remove, and D4 maps the error to a text that says the device is revoked. No task tests the other side: a revoke whose open or removal fails must not say that the device is revoked. The existing tests of a failed revoke only look for the file name and the mode, so they pass with the false text. |
-| R-5 | 1 | 1 | should-fix | in-change | false-test | ["artifact",["specs/device-presence/spec.md","Requirement: The server copies a presence file before it moves it"],"take the first free path with `.2`, `.3` and so on after it"] | fixed | 0012ffbb9e044b222e1ff7faf51cb6f7ee0e7f58 | 1 |  |  | No scenario and no task names the case where both the first name and .2 are in use. Code that tries only .2 and renames over it passes each planned scenario and replaces a good copy, which I2 forbids. |
-| R-6 | 1 | 1 | should-fix | in-change | false-test | ["artifact",["design.md","D5: The presence file"],"A position that goes with no record deletes no copy."] | fixed | 0012ffbb9e044b222e1ff7faf51cb6f7ee0e7f58 | 1 |  | severity? blocker 0.72 | D5 says that only a removed record deletes copies, and that a position that goes with no record deletes none. Task 2.2 has only a Make sure sentence for the report and no named test, and nothing covers the position. A write that deletes the copies each time passes each planned test, and the person loses the only good copy at the first report. |
-| R-7 | 1 | 1 | should-fix | in-change | unmet-requirement | ["artifact",["specs/device-presence/spec.md","Requirement: The server copies a presence file before it moves it"],"unless a copy with the same data exists"] | fixed | 0012ffbb9e044b222e1ff7faf51cb6f7ee0e7f58 | 1 |  |  | The search of D2 stops at the first free name, so it does not see an equal copy at a later name. With .format-1 of other data, .format-1.2 deleted by the person and an equal .format-1.3, the server writes a second copy with the same data at .format-1.2. The guide tells a person that they can remove a copy, so a gap is possible. |
-| R-8 | 1 | 1 | should-fix | deviates-design | unmet-requirement | ["artifact",["specs/device-pairing/spec.md","Requirement: A revoke leaves no copy of the device file"],"say that the device is revoked, and name the copy"] | fixed | 0012ffbb9e044b222e1ff7faf51cb6f7ee0e7f58 | 1 |  | severity? blocker 0.61 | D3 names only the first copy that stays, and each planned test has one such copy. With two, mu device revoke names one. The person deletes it, a second revoke finds no device, and the other copy, which can pair the revoked device again, stays with no notice. |
-| R-9 | 1 | 1 | should-fix | beyond-scope | drift | ["artifact",["design.md","D2: The name of the copy"],"If the name holds a regular file with the same bytes as the part"] | fixed | db8612372c9bab85f11143f5e9521acdd57f6ce6 | 1 |  |  | D2 needs a test that a plain file at a copy name holds the same bytes as the part. The journal migration has this in `same_bytes`, which `## Reuse` does not name, so `mu-identity` would get a second one. |
-| R-10 | 1 | 1 | suggestion | in-change |  | ["artifact",["design.md","D2: The name of the copy"],"because each build with this change writes it only under the lock"] | fixed | 0012ffbb9e044b222e1ff7faf51cb6f7ee0e7f58 | 1 |  |  | A build without this change that opens the old file at the same time is not harmless, as R5 of the exploration says. It removes the fixed part file with no lock, and its rename can put a copy of the migrated file over the good copy. Not covered does not list this. |
-| R-11 | 1 | 1 | suggestion | in-change |  | ["artifact",["proposal.md","What Changes"],"`mu device revoke` deletes the copies of the device file and of the presence file."] | fixed | 0012ffbb9e044b222e1ff7faf51cb6f7ee0e7f58 | 1 |  | severity? should-fix 0.67 | A revoke of a paired device with no presence record deletes no copy of the presence file: Inner::remove marks nothing, so no write runs. The proposal says without a condition that a revoke deletes these copies. An older copy can still hold a record of the device. |
-| R-12 | 1 | 1 | suggestion | in-change |  | ["path","crates/mu-server/src/presence/store.rs",154] | fixed | 0012ffbb9e044b222e1ff7faf51cb6f7ee0e7f58 | 1 |  | severity? should-fix 0.73 | open_with reads the old format before the open takes the lock. An open that waited while another one moved the file then logs that the file moved from the format 1, with the count 0, although it moved nothing. |
-| R-13 | 1 | 1 | suggestion | in-change |  | ["path","crates/mu-identity/src/private_file.rs",324] | fixed | 0012ffbb9e044b222e1ff7faf51cb6f7ee0e7f58 | 1 |  | severity? should-fix 0.67 | keep_copy refuses a copy that the group or others can read, or that another user owns, through look. D2 asks only for a regular file with the same bytes, so an equal copy with the mode 0644 counts as the copy, and neither the specs nor Not covered say so. |
-
-## Reviewed files
-
-| path | content | patch |
-|---|---|---|
-| openspec/changes/format-copies/.openspec.yaml | cca37c081513199dba7ea8ba631ae33187eb2592 |  |
-| openspec/changes/format-copies/clarify.md | cfdae4dd3af4e65fd624be6cc363d8c5ddc1c900 |  |
-| openspec/changes/format-copies/design.md | 0ad024d0f674b9c4cc133ab5572cd0ac1420ed34 |  |
-| openspec/changes/format-copies/explore.md | 9a3982dd2dc61f08d793a13666e0f21d2a1ce56c |  |
-| openspec/changes/format-copies/proposal.md | 2a39b56a4e8f86d691ff1958d520ca02b3aa2e9c |  |
-| openspec/changes/format-copies/specs/device-pairing/spec.md | 90b65328018c43f865dd6d083e1e7af4a9c9101d |  |
-| openspec/changes/format-copies/specs/device-presence/spec.md | a7a82b1f0a7e4fe04b5f880013c2c3408b0b2274 |  |
-| openspec/changes/format-copies/tasks.md | sha256:547e1bf4df2d5991c7a21722f82eea4495f4d92d107d9e64755236fa9234c9aa |  |
