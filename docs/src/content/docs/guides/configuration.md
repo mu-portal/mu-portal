@@ -912,7 +912,7 @@ The rename runs its steps in this order:
 
 If one of the steps 1 to 6 fails, the server undoes each step before it. The error names the step that failed. If an undo also fails, the error names each path and each reference that the server left.
 
-If you change a client file while the rename runs, step 5 fails and the file keeps your change. Run the rename again.
+If you change a client file that names the world while the rename runs, step 5 fails and the file keeps your change. Run the rename again.
 
 After step 6, the rename stays. If a part of step 7 fails, the command prints the line of the rename, writes a notice to stderr and exits with status 1. The notice names what the server left: the old character file or the old item. Delete it by hand. If the old character file stays, `mu config reload` adds the old world again.
 
