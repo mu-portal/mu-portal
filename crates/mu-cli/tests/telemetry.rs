@@ -1396,10 +1396,8 @@ async fn failed_command_span_is_error() {
 #[tokio::test]
 async fn failed_connect_span_is_error() {
     let collector = Collector::start(Mode::Http).await;
-    let listening = ScriptedGame::new(Script::new()).listen().await.unwrap();
-    let port = listening.addr().port();
-    listening.stop().await;
-    let config = ConfigDir::tcp_world(port, "[reconnect]\nmode = \"off\"\n").file(
+    let refused = mu_fake_server::RefusedPort::new().unwrap();
+    let config = ConfigDir::tcp_world(refused.port(), "[reconnect]\nmode = \"off\"\n").file(
         "server.toml",
         &format!("[telemetry]\nendpoint = \"{}\"\n", collector.url()),
     );

@@ -37,9 +37,12 @@ pub fn local_listener() -> io::Result<std::net::TcpListener> {
     }
 }
 
-/// A port of `127.0.0.1` that refuses each connect while this value lives. It is the port of the
-/// client end of an open connection, so nothing listens there, and the system gives it to no other
-/// bind of port 0. A port that a test binds and frees can go to the listener of another test.
+/// A port of `127.0.0.1` that refuses each connect while this value lives. An open connection holds
+/// it and nothing listens there, so the system gives it to no other bind of port 0 on `127.0.0.1`.
+/// A port that a test binds and frees can go to the listener of another test.
+///
+/// The port is that of the accepted end. Linux can give a port that a connect chose to a later
+/// connect, which then reaches itself.
 #[derive(Debug)]
 pub struct RefusedPort {
     port: u16,
@@ -52,21 +55,35 @@ impl RefusedPort {
     ///
     /// # Errors
     ///
-    /// Returns the error of the bind, the connect or the accept.
+    /// Returns the error of the bind, the connect or the accept, or an error of the connect to
+    /// `::1` that does not show that nothing listens there.
     pub fn new() -> io::Result<Self> {
         loop {
             let listener = std::net::TcpListener::bind((Ipv4Addr::LOCALHOST, 0))?;
+            let port = listener.local_addr()?.port();
             let client = TcpStream::connect(listener.local_addr()?)?;
-            let (server, _) = listener.accept()?;
-            // As for `local_listener`, a client of `localhost` can also try `::1`.
-            let port = client.local_addr()?.port();
-            if TcpStream::connect((Ipv6Addr::LOCALHOST, port)).is_err() {
-                return Ok(Self {
-                    port,
-                    _client: client,
-                    _server: server,
-                });
+            let (server, peer) = listener.accept()?;
+            // Another program can connect first, and then the accepted end is not ours.
+            if peer != client.local_addr()? {
+                continue;
             }
+            // As for `local_listener`, a client of `localhost` can also try `::1`.
+            match TcpStream::connect((Ipv6Addr::LOCALHOST, port)) {
+                Ok(_) => continue,
+                Err(error)
+                    if matches!(
+                        error.kind(),
+                        io::ErrorKind::ConnectionRefused
+                            | io::ErrorKind::AddrNotAvailable
+                            | io::ErrorKind::NetworkUnreachable
+                    ) => {}
+                Err(error) => return Err(error),
+            }
+            return Ok(Self {
+                port,
+                _client: client,
+                _server: server,
+            });
         }
     }
 
@@ -582,6 +599,11 @@ mod tests {
                 .unwrap_err();
             assert_eq!(error.kind(), io::ErrorKind::ConnectionRefused);
         }
+        // A freed port refuses too, so ask also whether the port is taken. This socket does not
+        // set `SO_REUSEADDR`, which would let the bind pass beside a connection.
+        let socket = tokio::net::TcpSocket::new_v4().unwrap();
+        let taken = socket.bind((Ipv4Addr::LOCALHOST, port).into()).unwrap_err();
+        assert_eq!(taken.kind(), io::ErrorKind::AddrInUse);
     }
 
     /// The in-memory games of the contract of `Transport`.
