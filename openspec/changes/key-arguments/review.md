@@ -1,9 +1,9 @@
 ---
-verdict: changes-requested
+verdict: approve
 phase: implementation
-reviewed_at: 2026-12-29T01:43:21+00:00
-head: 109037448ae8a8256bc3c4c897e8b54e7516f619
-round: 4
+reviewed_at: 2026-12-29T02:22:46+00:00
+head: acdb7204d2d30edcf3b64b8b84ef50d6a5c9e914
+round: 5
 next_id: 24
 lenses:
   spec-lint: not-applicable
@@ -19,12 +19,6 @@ lenses:
 
 | id | lens | severity | scope | claim | evidence | action | mark | judge | consequence |
 |---|---|---|---|---|---|---|---|---|---|
-| R-18 | verify | blocker | in-change | ver-1.1: Task 7.2 is not done. It holds this review, and also the brand-compliance run, the suite review, the pull request and the label, so it is not a task whose only step is this review.; ver-10.1: Task 7.2 is not done. It is not only this review: it also holds the brand-compliance run, the suite review, the pull request and the label, so the exception for a review task does not cover it. | tasks.md > 7. The checks and the pull request — "- [ ] 7.2 Run the skill `brand-compliance` for the new texts, the implementation review with" | ver-1.1: Run brand-compliance and record its result in a task of its own that is done. Leave this review alone in one task, and put the suite review, the pull request and the label after it.; ver-10.1: Split task 7.2: put the brand-compliance run into a task of its own and tick it after the run, keep one task for this review alone, and move the suite review, the pull request and the label, which follow the approval, to the part Workflow follow-up. |  | severity? should-fix 0.60 | unmet-requirement |
-| R-19 | verify | blocker | in-change | The binary test a_tab_between_the_entry_and_the_argument passes with the control character check removed. The value then has no space, so the older check of an unknown entry refuses it, and that notice names the same file and key. The unit test of the same name in crates/mu-config/tests/keys.rs does pin the reason, so the grade stays. | crates/mu-cli/tests/config_store.rs:1580 — "stderr_has(&show_dir(&dir).await, &["clients/global.toml", "f8"]);" | Add the text `holds a control character` to the texts that this test expects in stderr. |  | severity? should-fix 0.77 | false-test |
-| R-20 | verify | blocker | in-change | The binary test an_empty_value passes with the check of an empty value removed. The split then gives an empty entry name, and the older check of an unknown entry refuses it with a notice that names the same file and key. The unit test of the same name in crates/mu-config/tests/keys.rs does pin the reason, so the grade stays. | crates/mu-cli/tests/config_store.rs:1586 — "stderr_has(&show_dir(&dir).await, &["clients/global.toml", "f8"]);" | Add the text `the value names no entry` to the texts that this test expects in stderr. |  | severity? should-fix 0.74 | false-test |
-| R-21 | verify | blocker | in-change | The binary test a_value_that_starts_with_a_space passes with the check of a space at the start removed. The split at the first space then gives an empty entry name, and the older check of an unknown entry refuses it with a notice that names the same file and key. The unit test of the same name in crates/mu-config/tests/keys.rs does pin the reason, so the grade stays. | crates/mu-cli/tests/config_store.rs:1592 — "stderr_has(&show_dir(&dir).await, &["clients/global.toml", "f8"]);" | Add the text `the value names no entry` to the texts that this test expects in stderr. |  | severity? should-fix 0.73 | false-test |
-| R-22 | verify | blocker | in-change | `an_equal_name` still passes when the rank of an equal name is removed. The registry lists `layout-use` before `layout-use-world`, both names score 2, and the stable sort keeps the registry order. The old input `world-switch` failed there, because `world-switch-1` stood before `world-switch` in the registry. | crates/mu-tui/tests/app.rs:6743 — "let buffer = palette_on(&mut app, 80, 24, "layout-use");" | No pair of names in the registry of today has the longer name first, so test `rank_entries` of `crates/mu-tui/src/entry_view.rs` in a unit test of that file: give it the ids of `layout-use-world` and `layout-use` in this order with the filter `layout-use`, and assert that `layout-use` comes first. |  |  | false-test |
-| R-23 | verify | blocker | in-change | `tab_takes_a_whole_name_first` still passes when the rank of a whole name is removed. Completion ranks the names in the order of the registry, which already holds `layout-use` before `layout-use-world`, so the first match is `layout-use` with no rank at all. | crates/mu-tui/tests/app.rs:7766 — "type_text(&mut app, "/layout-use");" | Give the test an input whose longer match comes first in the unranked list, such as a layout argument or a block argument with the longer name listed before the whole name, or test the matches of a client whose entries hold `layout-use-world` before `layout-use`. |  | severity? should-fix 0.61 | false-test |
 
 ## Repeats
 
@@ -42,10 +36,11 @@ None.
 | 2 | plan | check | 2f1a69860e9cc41a1be6c4d19ef340e989473f58 | 62945ad5c7dfee402e28ff42f8c8e53aceb1159edf046c8c110f45a45fcbbc1b | e4909c94e498 | approve | 0 | 0 | 0 | 0 |  |
 | 3 | plan | check | 0691db192227e4b7e153c28f617026f0530e3ddd | 09f8f8192e5f2b6a802dc8d7cd6382449ff58c74d9222e5fcfb8c4dccf7f37cf | 7750dec75f9d | approve | 0 | 0 | 0 | 0 |  |
 | 4 | implementation | pass | 109037448ae8a8256bc3c4c897e8b54e7516f619 | 713c8707697967efe57f154946d70eb3bbd12efa3b58ee645cc7ec96e2045afa | 26101ec64983 | changes-requested | 6 | 0 | 0 | 17 |  |
+| 5 | implementation | retry | acdb7204d2d30edcf3b64b8b84ef50d6a5c9e914 | 5d538006a8c1e2b1118cd7da19a08b276b0e1dc36e98caabfa53b091250d1954 | 26101ec64983 | approve | 0 | 0 | 0 | 6 |  |
 
 ## Judge
 
-judge: 12 questions, 0.000 USD
+judge: 0 questions, 0.000 USD
 
 ## Requirements
 
@@ -246,177 +241,178 @@ None.
 
 ## Verification runs
 
-- exit 0: `git merge-base --is-ancestor origin/main HEAD` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test keymap --locked -E 'test(=the_entry_table_matches_the_registry)'` (round 4)
-- exit 0: `cargo nextest run -p mu-config -p mu-tui --locked -E 'binary(keys) | binary(keymap)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli -p mu-tui --locked -E 'test(/^(a_key_switches_to_a_named_world|a_key_sequence_with_an_argument|spaces_around_the_argument|none_with_a_space_after_it|a_wrong_argument_shows_at_the_run|a_wheel_step_with_an_argument)$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test config_store --locked` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(/^(a_key_with_an_argument|the_hint_of_a_key_with_an_argument|a_keys_text_wider_than_the_column|the_hint_after_the_leader|the_columns_of_the_help_have_their_styles)$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model -p mu-config --locked` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --locked` (round 4)
-- exit 0: `cargo nextest run -p mu-model -p mu-tui -p mu-config --locked` (round 4)
-- exit 0: `cargo nextest run -p mu-cli -p mu-tui -p mu-config --locked -E 'test(/^(a_key_sends_a_text|the_typed_old_name_of_the_tab_step|no_default_key_sends_a_text)$/)'` (round 4)
-- exit 0: `cargo nextest run -p mu-server --locked` (round 4)
-- exit 0: `mise run docs:check` (round 4)
-- exit 0: `mise run lint:changes` (round 4)
-- exit 0: `mise run check` (round 4)
 - exit 0: `rg -n '^verdict: approve' openspec/changes/key-arguments/review.md` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_binding_of_ctrl_shift_z)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_binding_of_shift_tab)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_binding_replaces_a_default)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_key_and_a_command_give_the_same_focus)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_key_sends_a_text)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_key_sequence_with_an_argument)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_key_switches_to_a_named_world)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_layer_brings_back_the_old_focus_keys)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_new_binding)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_removed_binding)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_removed_key_does_not_show)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_reply_goes_to_the_world_of_the_tab)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_reply_in_the_tab_all)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_reply_on_a_world_with_no_page_form)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_reply_to_one_person)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_reply_to_two_persons)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_reply_with_no_pane_of_persons)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_reply_with_no_text)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_reply_with_two_panes_of_persons)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_wrong_argument_shows_at_the_run)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=none_on_a_key_with_a_modifier)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=none_with_a_space_after_it)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=spaces_around_the_argument)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=the_default_keys_stay)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=the_keys_of_a_layer)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=the_palette_and_a_key_give_the_same_focus)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=a_control_character)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=a_line_feed_in_the_argument)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=a_place_above_nine)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=an_argument_for_an_entry_that_can_run_with_none)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=an_argument_for_an_entry_that_takes_none)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=an_argument_for_none)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=an_entry_that_needs_an_argument)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=an_old_name_in_the_keys_table)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=an_old_name_in_the_modal_table)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=an_old_place_in_the_keys_table)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=an_unknown_entry)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=an_unknown_key_name)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=an_unknown_name_that_was_never_an_entry)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=an_uppercase_key)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=old_values_of_two_steps)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=only_spaces_after_an_entry_that_needs_an_argument)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=shift_with_a_digit)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=the_first_value_past_the_limit)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=the_layer_loads_after_the_step_key_arguments)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=the_old_name_of_the_tab_step)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=the_place_zero)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=the_step_key_arguments_rewrites_the_values)'` (round 4)
-- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=two_names_of_one_key)'` (round 4)
-- exit 0: `cargo nextest run -p mu-config --test keys --locked -E 'test(=a_tab_between_the_entry_and_the_argument)'` (round 4)
-- exit 0: `cargo nextest run -p mu-config --test keys --locked -E 'test(=a_value_that_starts_with_a_space)'` (round 4)
-- exit 0: `cargo nextest run -p mu-config --test keys --locked -E 'test(=an_empty_value)'` (round 4)
-- exit 0: `cargo nextest run -p mu-config --test keys --locked -E 'test(=no_default_key_sends_a_text)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --test commands --locked -E 'test(=a_place_for_world_switch)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --test commands --locked -E 'test(=an_old_name_with_a_word_after_it_is_unknown)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --test commands --locked -E 'test(=two_words_are_no_entry_name)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --test seen --locked -E 'test(=a_click_on_a_tab_after_a_change_of_the_current_world)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --test seen --locked -E 'test(=a_place_counts_in_the_shown_list)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --test seen --locked -E 'test(=a_place_of_a_gone_world_is_refused)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --test seen --locked -E 'test(=a_place_past_the_shown_list_changes_nothing)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --test seen --locked -E 'test(=a_reply_after_a_change_of_the_current_world)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --test seen --locked -E 'test(=a_reply_for_the_pane_of_another_world)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --test seen --locked -E 'test(=a_step_back_goes_over_the_start)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --test seen --locked -E 'test(=a_step_skips_a_gone_world)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --test seen --locked -E 'test(=a_step_starts_at_a_gone_world)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --test seen --locked -E 'test(=a_step_starts_at_the_shown_world)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --test seen --locked -E 'test(=a_step_with_no_other_world_changes_nothing)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --test seen --locked -E 'test(=a_typed_place_counts_in_the_shown_list)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --test seen --locked -E 'test(=another_tab_in_front_before_a_reply)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --test seen --locked -E 'test(=the_layout_changed_before_a_tab_step)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --test seen --locked -E 'test(=the_pane_of_another_world)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --test seen --locked -E 'test(=the_shown_tabs_in_a_snapshot)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --test seen --locked -E 'test(=the_world_of_the_tab_left_the_list)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --test seen --locked -E 'test(=two_tab_steps_from_one_snapshot)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --test world_ids --locked -E 'test(=an_id_as_the_argument)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --test world_ids --locked -E 'test(=the_new_name_after_a_rename)'` (round 4)
-- exit 0: `cargo nextest run -p mu-model --test world_ids --locked -E 'test(=the_old_name_after_a_rename)'` (round 4)
-- exit 0: `cargo nextest run -p mu-server --test config_migration --locked -E 'test(=a_layer_with_new_values_only)'` (round 4)
-- exit 0: `cargo nextest run -p mu-server --test config_migration --locked -E 'test(=a_name_of_before_both_steps)'` (round 4)
-- exit 0: `cargo nextest run -p mu-server --test config_migration --locked -E 'test(=a_value_outside_the_keys_tables_stays)'` (round 4)
-- exit 0: `cargo nextest run -p mu-server --test config_migration --locked -E 'test(=the_first_and_the_last_place)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_description_shows_beside_the_nine_keys_of_a_place)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_digit_for_another_command)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_failed_first_list_after_an_event)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_focus_key_before_the_first_list)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_group_of_more_than_one_kind)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_hint_is_not_part_of_the_text)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_key_with_an_argument)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_layer_binds_alt_and_a_digit_again)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_long_keys_text_is_cut)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_name_that_starts_with_the_filter)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_notice_before_the_first_list)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_number_that_is_no_place)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_place)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_prefix_ranks_first_in_the_menu)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_send_before_the_first_list)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_typed_argument_hides_the_hint)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_typed_entry_of_a_place)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_typed_old_name)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_wheel_step_with_an_argument)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_world_with_a_trailing_space)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=alt_and_a_digit_run_nothing)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=alt_right_moves_focus)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=an_editing_entry_is_not_a_command)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=an_entry_of_a_place_in_the_palette)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=an_event_before_the_first_list)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=an_old_name_in_the_palette)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=back_to_the_first_world)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=before_the_first_list)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=focus_by_name)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=no_loose_match_of_a_name)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=no_world_at_that_place)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=no_world_at_the_place)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=tab_completes_a_block_name)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=tab_takes_a_whole_name_first)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=text_typed_before_the_first_list)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_default_keys_of_a_place)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_detail_area_holds_each_key)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_digit_zero)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_first_list_fails)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_ghost_text_shows_the_rest_of_a_value)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=shift_tab_shows_the_next_match)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=tab_takes_the_first_value_of_an_empty_argument)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_help_lists_the_entries_of_a_tab)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_help_lists_the_keys_of_arrange_mode)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_hint_after_a_group)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_hint_after_the_leader)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_hint_of_a_key_with_an_argument)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_hint_of_a_required_argument)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_hint_of_an_entry_with_no_argument)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_hint_of_an_optional_argument)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_hint_stops_at_the_edge)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_last_place)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_leader_changes_the_world)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_leader_gives_the_scroll_keys_to_the_next_pane)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_leader_opens_a_quote)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_leader_opens_the_help)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_leader_stops_a_send)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_leader_switches_to_a_place)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_old_focus_letter_does_nothing)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_second_world)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_segments_come_back)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_typed_old_name_of_the_tab_step)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=undo_is_no_completion)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=the_leader_starts_arrange_mode)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test keymap --locked -E 'test(=entry_names_follow_the_dictionary)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test keymap --locked -E 'test(=the_entries_of_a_tab_are_in_blocks)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test update --locked -E 'test(=a_whole_name_ranks_first)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test update --locked -E 'test(=no_pane_with_a_group)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test update --locked -E 'test(=step_through_the_tabs)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test update --locked -E 'test(=the_first_list_between_a_command_and_its_enter)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test update --locked -E 'test(=the_keys_of_an_entry)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_help_lists_a_default_sequence)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test update --locked -E 'test(=the_leader_steps_a_tab)'` (round 4)
-- exit 0: `cargo nextest run -p mu-tui --test update --locked -E 'test(=two_panes_with_a_group)'` (round 4)
+- exit 0: `git merge-base --is-ancestor origin/main HEAD` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test keymap --locked -E 'test(=the_entry_table_matches_the_registry)'` (round 5)
+- exit 0: `cargo nextest run -p mu-config -p mu-tui --locked -E 'binary(keys) | binary(keymap)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli -p mu-tui --locked -E 'test(/^(a_key_switches_to_a_named_world|a_key_sequence_with_an_argument|spaces_around_the_argument|none_with_a_space_after_it|a_wrong_argument_shows_at_the_run|a_wheel_step_with_an_argument)$/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test config_store --locked` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(/^(a_key_with_an_argument|the_hint_of_a_key_with_an_argument|a_keys_text_wider_than_the_column|the_hint_after_the_leader|the_columns_of_the_help_have_their_styles)$/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model -p mu-config --locked` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --locked` (round 5)
+- exit 0: `cargo nextest run -p mu-model -p mu-tui -p mu-config --locked` (round 5)
+- exit 0: `cargo nextest run -p mu-cli -p mu-tui -p mu-config --locked -E 'test(/^(a_key_sends_a_text|the_typed_old_name_of_the_tab_step|no_default_key_sends_a_text)$/)'` (round 5)
+- exit 0: `cargo nextest run -p mu-server --locked` (round 5)
+- exit 0: `mise run docs:check` (round 5)
+- exit 0: `mise run lint:changes` (round 5)
+- exit 0: `mise run check` (round 5)
+- exit 0: `.agents/skills/brand-compliance/rubric.py --base origin/main` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_binding_of_ctrl_shift_z)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_binding_of_shift_tab)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_binding_replaces_a_default)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_key_and_a_command_give_the_same_focus)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_key_sends_a_text)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_key_sequence_with_an_argument)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_key_switches_to_a_named_world)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_layer_brings_back_the_old_focus_keys)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_new_binding)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_removed_binding)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_removed_key_does_not_show)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_reply_goes_to_the_world_of_the_tab)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_reply_in_the_tab_all)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_reply_on_a_world_with_no_page_form)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_reply_to_one_person)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_reply_to_two_persons)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_reply_with_no_pane_of_persons)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_reply_with_no_text)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_reply_with_two_panes_of_persons)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=a_wrong_argument_shows_at_the_run)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=none_on_a_key_with_a_modifier)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=none_with_a_space_after_it)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=spaces_around_the_argument)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=the_default_keys_stay)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=the_keys_of_a_layer)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test client --locked -E 'test(=the_palette_and_a_key_give_the_same_focus)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=a_control_character)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=a_line_feed_in_the_argument)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=a_place_above_nine)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=an_argument_for_an_entry_that_can_run_with_none)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=an_argument_for_an_entry_that_takes_none)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=an_argument_for_none)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=an_entry_that_needs_an_argument)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=an_old_name_in_the_keys_table)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=an_old_name_in_the_modal_table)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=an_old_place_in_the_keys_table)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=an_unknown_entry)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=an_unknown_key_name)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=an_unknown_name_that_was_never_an_entry)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=an_uppercase_key)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=old_values_of_two_steps)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=only_spaces_after_an_entry_that_needs_an_argument)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=shift_with_a_digit)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=the_first_value_past_the_limit)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=the_layer_loads_after_the_step_key_arguments)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=the_old_name_of_the_tab_step)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=the_place_zero)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=the_step_key_arguments_rewrites_the_values)'` (round 5)
+- exit 0: `cargo nextest run -p mu-cli --test config_store --locked -E 'test(=two_names_of_one_key)'` (round 5)
+- exit 0: `cargo nextest run -p mu-config --test keys --locked -E 'test(=a_tab_between_the_entry_and_the_argument)'` (round 5)
+- exit 0: `cargo nextest run -p mu-config --test keys --locked -E 'test(=a_value_that_starts_with_a_space)'` (round 5)
+- exit 0: `cargo nextest run -p mu-config --test keys --locked -E 'test(=an_empty_value)'` (round 5)
+- exit 0: `cargo nextest run -p mu-config --test keys --locked -E 'test(=no_default_key_sends_a_text)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test commands --locked -E 'test(=a_place_for_world_switch)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test commands --locked -E 'test(=an_old_name_with_a_word_after_it_is_unknown)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test commands --locked -E 'test(=two_words_are_no_entry_name)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test seen --locked -E 'test(=a_click_on_a_tab_after_a_change_of_the_current_world)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test seen --locked -E 'test(=a_place_counts_in_the_shown_list)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test seen --locked -E 'test(=a_place_of_a_gone_world_is_refused)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test seen --locked -E 'test(=a_place_past_the_shown_list_changes_nothing)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test seen --locked -E 'test(=a_reply_after_a_change_of_the_current_world)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test seen --locked -E 'test(=a_reply_for_the_pane_of_another_world)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test seen --locked -E 'test(=a_step_back_goes_over_the_start)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test seen --locked -E 'test(=a_step_skips_a_gone_world)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test seen --locked -E 'test(=a_step_starts_at_a_gone_world)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test seen --locked -E 'test(=a_step_starts_at_the_shown_world)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test seen --locked -E 'test(=a_step_with_no_other_world_changes_nothing)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test seen --locked -E 'test(=a_typed_place_counts_in_the_shown_list)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test seen --locked -E 'test(=another_tab_in_front_before_a_reply)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test seen --locked -E 'test(=the_layout_changed_before_a_tab_step)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test seen --locked -E 'test(=the_pane_of_another_world)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test seen --locked -E 'test(=the_shown_tabs_in_a_snapshot)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test seen --locked -E 'test(=the_world_of_the_tab_left_the_list)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test seen --locked -E 'test(=two_tab_steps_from_one_snapshot)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test world_ids --locked -E 'test(=an_id_as_the_argument)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test world_ids --locked -E 'test(=the_new_name_after_a_rename)'` (round 5)
+- exit 0: `cargo nextest run -p mu-model --test world_ids --locked -E 'test(=the_old_name_after_a_rename)'` (round 5)
+- exit 0: `cargo nextest run -p mu-server --test config_migration --locked -E 'test(=a_layer_with_new_values_only)'` (round 5)
+- exit 0: `cargo nextest run -p mu-server --test config_migration --locked -E 'test(=a_name_of_before_both_steps)'` (round 5)
+- exit 0: `cargo nextest run -p mu-server --test config_migration --locked -E 'test(=a_value_outside_the_keys_tables_stays)'` (round 5)
+- exit 0: `cargo nextest run -p mu-server --test config_migration --locked -E 'test(=the_first_and_the_last_place)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_description_shows_beside_the_nine_keys_of_a_place)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_digit_for_another_command)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_failed_first_list_after_an_event)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_focus_key_before_the_first_list)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_group_of_more_than_one_kind)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_hint_is_not_part_of_the_text)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_key_with_an_argument)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_layer_binds_alt_and_a_digit_again)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_long_keys_text_is_cut)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_name_that_starts_with_the_filter)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_notice_before_the_first_list)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_number_that_is_no_place)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_place)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_prefix_ranks_first_in_the_menu)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_send_before_the_first_list)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_typed_argument_hides_the_hint)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_typed_entry_of_a_place)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_typed_old_name)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_wheel_step_with_an_argument)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=a_world_with_a_trailing_space)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=alt_and_a_digit_run_nothing)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=alt_right_moves_focus)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=an_editing_entry_is_not_a_command)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=an_entry_of_a_place_in_the_palette)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=an_event_before_the_first_list)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=an_old_name_in_the_palette)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=back_to_the_first_world)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=before_the_first_list)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=focus_by_name)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=no_loose_match_of_a_name)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=no_world_at_that_place)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=no_world_at_the_place)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=tab_completes_a_block_name)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=tab_takes_a_whole_name_first)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=text_typed_before_the_first_list)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_default_keys_of_a_place)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_detail_area_holds_each_key)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_digit_zero)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_first_list_fails)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_ghost_text_shows_the_rest_of_a_value)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=shift_tab_shows_the_next_match)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=tab_takes_the_first_value_of_an_empty_argument)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_help_lists_the_entries_of_a_tab)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_help_lists_the_keys_of_arrange_mode)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_hint_after_a_group)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_hint_after_the_leader)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_hint_of_a_key_with_an_argument)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_hint_of_a_required_argument)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_hint_of_an_entry_with_no_argument)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_hint_of_an_optional_argument)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_hint_stops_at_the_edge)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_last_place)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_leader_changes_the_world)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_leader_gives_the_scroll_keys_to_the_next_pane)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_leader_opens_a_quote)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_leader_opens_the_help)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_leader_stops_a_send)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_leader_switches_to_a_place)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_old_focus_letter_does_nothing)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_second_world)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_segments_come_back)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_typed_old_name_of_the_tab_step)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=undo_is_no_completion)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test arrange --locked -E 'test(=the_leader_starts_arrange_mode)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test keymap --locked -E 'test(=entry_names_follow_the_dictionary)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test keymap --locked -E 'test(=the_entries_of_a_tab_are_in_blocks)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test update --locked -E 'test(=a_whole_name_ranks_first)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test update --locked -E 'test(=no_pane_with_a_group)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test update --locked -E 'test(=step_through_the_tabs)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test update --locked -E 'test(=the_first_list_between_a_command_and_its_enter)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test update --locked -E 'test(=the_keys_of_an_entry)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test app --locked -E 'test(=the_help_lists_a_default_sequence)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test update --locked -E 'test(=the_leader_steps_a_tab)'` (round 5)
+- exit 0: `cargo nextest run -p mu-tui --test update --locked -E 'test(=two_panes_with_a_group)'` (round 5)
 
 ## Dropped
 
@@ -424,37 +420,12 @@ None.
 
 ## Lens notes
 
-- verify: unlisted-edge: in the argument step of the palette, a digit that occurs in the name of a world selects that world and not the place, because the selected value goes before the typed text (crates/mu-tui/src/entry_view.rs:381-388). With no match, the digit runs as a place.
-- verify: The page guides/client.md, line 1208, says that the notice of a layer with an old entry name ends with the step command-names. It does not name the step key-arguments, which finds tab-next, tab-send and world-switch-<n>.
-- verify: The page guides/client.md, line 836, says that the detail area shows each key. The design says that it shows them as far as its two rows hold.
-- verify: Three older unreleased change notes (Added-20261220-215535.250, Fixed-20261227-091633.117 and Fixed-20261227-092727.966) still name tab-next or tab-send, so the next changelog holds both names.
-- verify: D11 states the merge order with the change api-world-id. The files at head do not prove an order of merges, so this review did not judge it.
-- verify: Task 7.2 is open in apply.json. It holds this review and the steps that can only follow it (the suite review, the pull request, the label), so it is no open-task finding here. It also names the brand-compliance run, which apply.json does not show as done on its own.
-- verify: The three masked-check findings concern only the binary tests. The unit tests of the same names assert the exact reasons, and a value of each kind is refused at head, so no requirement falls below MET.
-- verify: The waits of the new client tests hold: the client gets its configuration before the screen opens (crates/mu-cli/src/client.rs), so the greeting on the screen proves that the keys of the layer are in use.
-- verify: The comment above the test the_second_world in crates/mu-tui/tests/app.rs still says that Alt and a digit give the focus by place.
-- verify: Task 7.2 is open in apply.json. Its verification reads the verdict of this review, and it also holds the brand check, the suite review and the pull request. This batch writes no open-task finding, because the task cannot close before this review approves. The controller must confirm that the brand check ran.
-- verify: This batch read the code and the tests of its one requirement, and decision D9 with the invariants I5, I6 and I7. It did not judge the code and the tests of the other requirements, which the other batches grade.
-- verify: Task 7.2 is open. It holds this review and the steps that follow it (suite review and pull request), and also the brand-compliance run. It cannot close before this review ends, so it is no finding here.
-- verify: This batch read the code and the tests of its seven requirements only. The read checks of tasks.md belong to batch 1, and the other requirements belong to the other batches.
-- verify: This batch read the code and the tests of its one requirement, with D3 and the hint part of D8. The read checks of tasks.md belong to batch 1, and the other requirements belong to the other batches.
-- verify: Task 7.2 is the one open task of apply.json. Its open steps are this review and the steps after it, so it gets no finding.
-- verify: unlisted-edge: an argument with a hidden character, such as a mark that overrides the text direction, goes into the hint as the layer writes it. The world name of the same row goes through clean of crates/mu-model/src/text.rs.
-- verify: tab_takes_a_whole_name_first (crates/mu-tui/tests/app.rs:7763) alone does not pin the whole-name tier of rank_words: `layout-use` stands before `layout-use-world` in the registry, and both names have the same score, so the tie order gives the same result without that tier. The test still fails for a wrong completion or a lost space, and a_whole_name_ranks_first (crates/mu-tui/tests/update.rs:3907) reverses the order and pins the tier. So this is no masked-check finding.
-- verify: Task 7.2 is open. Its steps are this review and the steps that the operation guidance puts around it: the brand check, the suite review and the pull request. It is treated as the review task and gets no open-task finding.
-- verify: This batch read D5 against the code for its two requirements: the kind WorldOrPlace has the word and the values of World, and the hint shows the new description. The other batches read the other decisions and the read checks.
-- verify: The requirement on the rank stays MET beside ver-1: `a_whole_name_ranks_first` fails without the rank of an equal text, and `a_name_that_starts_with_the_filter` fails if the view does not use that rank.
-- verify: ver-2 is about a test of the requirement `Completion offers names and then values`, which another batch grades. It has the same cause as ver-1.
-- verify: No test and no scenario reads a keys column narrower than 32 cells, because the built-in keys of `world-switch` always fill it.
-- verify: unlisted-edge: a keys text with a wide character across the 31st cell is cut to 31 cells, so its `…` stands one cell before the end of the column.
-- verify: The comment at crates/mu-tui/tests/app.rs:2053 still says that Alt and a digit give the focus by place. The tests below it now press the leader, W and a digit.
-- verify: Task 7.2 is open. Its steps are this review and what follows it, so it is no open-task finding.
-- verify: This batch read D7 in full, and D3, D4 and D5 only on the path of a default sequence. The other batches grade the rest of the requirements.
-- verify: Task 7.2 is open. It holds this review and the steps after it, such as the pull request, and also the run of brand-compliance. This batch raises no open-task finding for it.
-- verify: The verification command of task 7.2 already exits 0 before this review ends, so its exit code does not show that the implementation review approved the change.
-- verify: The section comment at crates/mu-tui/tests/app.rs:2053 still says that Alt and a digit give the focus by place. The tests under it now press the leader, W and a digit.
-- verify: The tests of the first list check the effect that the client gives, a Send or none, for the scenarios that name a player event of the server. The server is not a part of those tests.
-- verify: Task 7.2 names this review as one of its steps, and its verification command reads the approval, so it cannot be ticked as written before this review approves. ver-1 asks for the split for that reason.
+- verify: The retry names no requirement, so this envelope grades none and writes no matrix row.
+- verify: R-18 is gone: apply.json lists each of the 20 tasks as done. Task 7.2 now holds only the brand-compliance run and the suite review, and the review of the implementation, the pull request and the label are in the part Workflow follow-up of tasks.md.
+- verify: R-19, R-20 and R-21 are gone: the three binary tests in crates/mu-cli/tests/config_store.rs (lines 1575, 1590 and 1599) now assert the reason of their own check, and the older check of an unknown entry gives another reason.
+- verify: R-22 is gone: an_equal_name_before_a_longer_name in crates/mu-tui/src/entry_view.rs gives rank_entries the longer name first, so it fails without the rank of an equal name. The comment of an_equal_name in crates/mu-tui/tests/app.rs now says that it shows the rows of the palette and not the rank.
+- verify: R-23 is gone: a_whole_name_before_a_longer_name in crates/mu-model/tests/commands.rs gives the core the longer entry first, so it fails without the rank of a whole name. The comment of tab_takes_a_whole_name_first in crates/mu-tui/tests/app.rs points to it.
+- verify: D5 of design.md now puts ArgKind::WorldOrPlace in crates/mu-model/src/edge.rs, and the next paragraph says that one function of that file, place_of, reads a place. The function is in crates/mu-model/src/commands.rs, as I9 and task 3.1 say. Only the words of D5 are unclear, and no behavior depends on them.
 
 ## Ledger
 
@@ -477,12 +448,12 @@ None.
 | R-15 | 1 | 4 | suggestion | in-change |  | ["artifact",["design.md","D6: The names of the entries of a pane tab"],"`crates/mu-model/src/texts.rs`, `crates/mu-model/src/edge.rs`, `crates/mu-tui/src/registry.rs` and `ENTRY_NAMES`."] | resolved | resolved in round 4 from fixed 2f1a69860e9cc41a1be6c4d19ef340e989473f58 | 1 |  | severity? should-fix 0.65 | D6 and task 4.1 rename the entries in `crates/mu-model/src/edge.rs`, but that file holds neither `tab-next` nor `tab-send`. It holds only the variants TabNext and TabSend, and the design does not say whether they change. |
 | R-16 | 1 | 4 | suggestion | in-change |  | ["artifact",["proposal.md","What Changes"],"It is the text of the command with no slash"] | resolved | resolved in round 4 from fixed 2f1a69860e9cc41a1be6c4d19ef340e989473f58 | 1 |  |  | The value of a binding is meant to be the text of the command with no slash, for any argument. Two parsers read it: the new split in `check_keys` and `command::parse`. Only three fixed examples tie the spaces of the two together. |
 | R-17 | 1 | 4 | suggestion | in-change |  | ["artifact",["design.md","D1: The value of a binding"],"The entry `none` with an argument is refused with `none takes no argument`."] | resolved | resolved in round 4 from fixed 2f1a69860e9cc41a1be6c4d19ef340e989473f58 | 1 |  | severity? should-fix 0.82 | The order of D1 gives an odd result for `none` with only spaces after it, and for a value that is empty or starts with a space. `"none "` is not equal to `none`, has no argument for step 4, and falls to step 5 with `no entry is named none`, while the spec says that an empty argument counts as none. An empty entry name gives the reason `no entry is named ` with no name. |
-| R-18 | 4 | 4 | blocker | in-change | unmet-requirement | ["artifact",["tasks.md","7. The checks and the pull request"],"- [ ] 7.2 Run the skill `brand-compliance` for the new texts, the implementation review with"] | fixed | e5ef0a9769248627af4b7467ddae66fb4436533e | 4 |  | severity? should-fix 0.60 | ver-1.1: Task 7.2 is not done. It holds this review, and also the brand-compliance run, the suite review, the pull request and the label, so it is not a task whose only step is this review.; ver-10.1: Task 7.2 is not done. It is not only this review: it also holds the brand-compliance run, the suite review, the pull request and the label, so the exception for a review task does not cover it. |
-| R-19 | 4 | 4 | blocker | in-change | false-test | ["path","crates/mu-cli/tests/config_store.rs",1580] | fixed | e5ef0a9769248627af4b7467ddae66fb4436533e | 4 |  | severity? should-fix 0.77 | The binary test a_tab_between_the_entry_and_the_argument passes with the control character check removed. The value then has no space, so the older check of an unknown entry refuses it, and that notice names the same file and key. The unit test of the same name in crates/mu-config/tests/keys.rs does pin the reason, so the grade stays. |
-| R-20 | 4 | 4 | blocker | in-change | false-test | ["path","crates/mu-cli/tests/config_store.rs",1586] | fixed | e5ef0a9769248627af4b7467ddae66fb4436533e | 4 |  | severity? should-fix 0.74 | The binary test an_empty_value passes with the check of an empty value removed. The split then gives an empty entry name, and the older check of an unknown entry refuses it with a notice that names the same file and key. The unit test of the same name in crates/mu-config/tests/keys.rs does pin the reason, so the grade stays. |
-| R-21 | 4 | 4 | blocker | in-change | false-test | ["path","crates/mu-cli/tests/config_store.rs",1592] | fixed | e5ef0a9769248627af4b7467ddae66fb4436533e | 4 |  | severity? should-fix 0.73 | The binary test a_value_that_starts_with_a_space passes with the check of a space at the start removed. The split at the first space then gives an empty entry name, and the older check of an unknown entry refuses it with a notice that names the same file and key. The unit test of the same name in crates/mu-config/tests/keys.rs does pin the reason, so the grade stays. |
-| R-22 | 4 | 4 | blocker | in-change | false-test | ["path","crates/mu-tui/tests/app.rs",6743] | fixed | e5ef0a9769248627af4b7467ddae66fb4436533e | 4 |  |  | `an_equal_name` still passes when the rank of an equal name is removed. The registry lists `layout-use` before `layout-use-world`, both names score 2, and the stable sort keeps the registry order. The old input `world-switch` failed there, because `world-switch-1` stood before `world-switch` in the registry. |
-| R-23 | 4 | 4 | blocker | in-change | false-test | ["path","crates/mu-tui/tests/app.rs",7766] | fixed | e5ef0a9769248627af4b7467ddae66fb4436533e | 4 |  | severity? should-fix 0.61 | `tab_takes_a_whole_name_first` still passes when the rank of a whole name is removed. Completion ranks the names in the order of the registry, which already holds `layout-use` before `layout-use-world`, so the first match is `layout-use` with no rank at all. |
+| R-18 | 4 | 5 | blocker | in-change | unmet-requirement | ["artifact",["tasks.md","7. The checks and the pull request"],"- [ ] 7.2 Run the skill `brand-compliance` for the new texts, the implementation review with"] | resolved | resolved in round 5 from fixed e5ef0a9769248627af4b7467ddae66fb4436533e | 4 |  | severity? should-fix 0.60 | ver-1.1: Task 7.2 is not done. It holds this review, and also the brand-compliance run, the suite review, the pull request and the label, so it is not a task whose only step is this review.; ver-10.1: Task 7.2 is not done. It is not only this review: it also holds the brand-compliance run, the suite review, the pull request and the label, so the exception for a review task does not cover it. |
+| R-19 | 4 | 5 | blocker | in-change | false-test | ["path","crates/mu-cli/tests/config_store.rs",1580] | resolved | resolved in round 5 from fixed e5ef0a9769248627af4b7467ddae66fb4436533e | 4 |  | severity? should-fix 0.77 | The binary test a_tab_between_the_entry_and_the_argument passes with the control character check removed. The value then has no space, so the older check of an unknown entry refuses it, and that notice names the same file and key. The unit test of the same name in crates/mu-config/tests/keys.rs does pin the reason, so the grade stays. |
+| R-20 | 4 | 5 | blocker | in-change | false-test | ["path","crates/mu-cli/tests/config_store.rs",1586] | resolved | resolved in round 5 from fixed e5ef0a9769248627af4b7467ddae66fb4436533e | 4 |  | severity? should-fix 0.74 | The binary test an_empty_value passes with the check of an empty value removed. The split then gives an empty entry name, and the older check of an unknown entry refuses it with a notice that names the same file and key. The unit test of the same name in crates/mu-config/tests/keys.rs does pin the reason, so the grade stays. |
+| R-21 | 4 | 5 | blocker | in-change | false-test | ["path","crates/mu-cli/tests/config_store.rs",1592] | resolved | resolved in round 5 from fixed e5ef0a9769248627af4b7467ddae66fb4436533e | 4 |  | severity? should-fix 0.73 | The binary test a_value_that_starts_with_a_space passes with the check of a space at the start removed. The split at the first space then gives an empty entry name, and the older check of an unknown entry refuses it with a notice that names the same file and key. The unit test of the same name in crates/mu-config/tests/keys.rs does pin the reason, so the grade stays. |
+| R-22 | 4 | 5 | blocker | in-change | false-test | ["path","crates/mu-tui/tests/app.rs",6743] | resolved | resolved in round 5 from fixed e5ef0a9769248627af4b7467ddae66fb4436533e | 4 |  |  | `an_equal_name` still passes when the rank of an equal name is removed. The registry lists `layout-use` before `layout-use-world`, both names score 2, and the stable sort keeps the registry order. The old input `world-switch` failed there, because `world-switch-1` stood before `world-switch` in the registry. |
+| R-23 | 4 | 5 | blocker | in-change | false-test | ["path","crates/mu-tui/tests/app.rs",7766] | resolved | resolved in round 5 from fixed e5ef0a9769248627af4b7467ddae66fb4436533e | 4 |  | severity? should-fix 0.61 | `tab_takes_a_whole_name_first` still passes when the rank of a whole name is removed. Completion ranks the names in the order of the registry, which already holds `layout-use` before `layout-use-world`, so the first match is `layout-use` with no rank at all. |
 
 ## Reviewed files
 
@@ -490,45 +461,48 @@ None.
 |---|---|---|
 | .changes/unreleased/Changed-20261228-201613.084.yaml | 3420d2c0fdce13bc243cd2f039ead61b4bccd57c | sha256:3f2141128eeea0d51c39bfbf5180068d70b00bd5e72495d38543aa2e91f28fbb |
 | crates/mu-cli/tests/client.rs | 425622c8f382f65bb1aa95a94b4e4ec5ef77b58d | sha256:c624f184da968474eb1ca572ba3ad791eeca6098a8a8db76aaf04cea4e967958 |
-| crates/mu-cli/tests/config_store.rs | 0afc0d93d34f1dca9ff84fea7b95c8a957f1eb14 | sha256:c5a358fe2cefa3a06aa0ff312a6701bcbbb5131d8c576eaa88378c6d85153b41 |
+| crates/mu-cli/tests/config_store.rs | 12c275ded98685ee65bf5f4e2dd3ea3fb7e2fcb9 | sha256:820f011a681a035eaf295deaeaa63a575ba9fd6812932a8200e5630f4ab93664 |
 | crates/mu-config/src/default-keys.toml | 35a02d3b28f0ecbc527a2569eb502b7d8858693a | sha256:1235309523d3cabf31182113479a947be75d5fcf4d05e7755261d1f8ebb35fae |
 | crates/mu-config/src/default_keys.rs | 6d72611d50b5cbf418d28177a4a3f9827dcab251 | sha256:e198861f7ed1e2394168458d89379078fbe98eebd9405cc6309888b0856fead0 |
-| crates/mu-config/src/entries.rs | 072777dfa30942e18b111b14c0dd0751acc1e9c1 | sha256:31ceb32a335869a64644a3819f110c3c563c4dfae4cd8c3f8ad4c91d783eb443 |
-| crates/mu-config/src/layer.rs | 1ee509b8641d6b5493e01a4f8012452c41c05dc6 | sha256:48c225720a357bb90f536be14216329a5cd38edcd7289d40d2e3d7c32a055467 |
+| crates/mu-config/src/entries.rs | a45c8fb4d688644623e8b650a72ac132831c7a9a | sha256:5583f4d56828bac41e31b406eb6174cd5967da2b084fb8bc6a18dac62a252511 |
+| crates/mu-config/src/layer.rs | 0c14047fad3c728f09d060bcbb371ad8df1fc341 | sha256:2c78dc56da34378e5b236716db9c7bcf05b783b636a1cd36ae20d00c33ab2c9f |
 | crates/mu-config/src/lib.rs | 7c55e01261a8b56756097d8dd7e2ca1b133cd927 | sha256:363afa4532098b00f957e69c03ebfe6ed20c03b09bf2d0cfd642049cf52af840 |
-| crates/mu-config/tests/keys.rs | 8042219a8fa4767332cdc8c1d7a2c69544db68c4 | sha256:fb4ca27ae34929e9b41d4095c149a9b8e8b4b615f678e1727cce28b583a0681f |
-| crates/mu-model/src/commands.rs | 7eb2062d5bb7eeffb629406085c40e49e8a64335 | sha256:30df4d1406ac5d0c7c93072d6ef4d0cb14e650ee2f3b72c23c037abe65ce2bac |
-| crates/mu-model/src/edge.rs | 9d5e8cf67501f697ad42272afbab138716705238 | sha256:2fc9c9e7ee6f16f21d41aad6343181621d4b98ecec5986af13a3ed7b22a6efa4 |
+| crates/mu-config/tests/keys.rs | 98318cbe50ca75863a73879641582c6f928739e6 | sha256:7094dd0c04d10195e1f8cdec64db02af8e2d7026c14091e3499e737f2a994590 |
+| crates/mu-model/src/commands.rs | 2174252dccd67d8af3300533b10149601c3ed2be | sha256:863f2de5ec872052398b726f8d5dc986bac07b86f193d6fad17985afa645bdf1 |
+| crates/mu-model/src/edge.rs | b13b773f2d233a110a346c440930f60473d8af56 | sha256:231c2a85719bb2443f917a0ed940ee17a0a4167c7df93c03e743fe1c126067e5 |
 | crates/mu-model/src/key.rs | cbfda9af098b55739e0c9d54f65a534373e96632 | sha256:731577a39d1c8b9179d4153e4bc10bd6449b012ff2e7f13f0a6bc873935524fb |
 | crates/mu-model/src/tab_commands.rs | cc92733827772d0e7c5eb129f91d975db5bfdb43 | sha256:86d878cb2fc6ae7d0f65c27f22597c0d4138179fbd35b0133a52accb803f81eb |
-| crates/mu-model/src/texts.rs | 88a3763612fc90dfab187579fb3c4489b8ae0f95 | sha256:4d03a711a2b10c16cd747d83e817e841ebac6e435c7098bf549d74a9d0405f7a |
-| crates/mu-model/tests/commands.rs | b6d9a4933fb17c0d9094d732644082fdf632f193 | sha256:b9145ceca8eca8af5e597ffd3c15dd8eebea88195f9ff2b7ff654775e1f92c17 |
+| crates/mu-model/src/texts.rs | bae7611ecdc93075b04f8d95af91bf512e938f43 | sha256:cc1916827b91e126f068a155ba882bd8858736f44bb45b6f1907c3f8d72954a5 |
+| crates/mu-model/tests/commands.rs | 18a3942a81d82f65efde4537c1908ece00b33ea2 | sha256:3dbaa5bc7aa09e3040472af974cbcbff5d518c089928f94afec168ef69934a97 |
 | crates/mu-model/tests/seen.rs | a73f363d45e75f9a93b860e96da0588af257c8de | sha256:3cce6ac0c60e18eb8522436f8f53a5c695d92d38e71a4444b3de02015546762f |
+| crates/mu-proto/proto/mu/v1/portal.proto | 4c2bec9bd14cba3eb55b173e2d0d6dae2605c2d5 | sha256:5eaa26674a9670e74e4acfc9e641c71bcd374a0da79681776f977218ba31621a |
 | crates/mu-server/src/migrate.rs | 8eae3f98fb59dcb1bc849314736d7d9dd0ec6c00 | sha256:7ad1d2569a689e3654c13b0f31d168df5374c028b378cfd097cdde0d1d01922c |
-| crates/mu-server/src/migrate/command_names.rs | 71761b6b78e500ea7e52c8d39c4747f8145b9652 | sha256:0f0bae44ce5513b122e035b2f64a8b51ab9358c121acf8243ae07abf5395fe4f |
-| crates/mu-server/src/migrate/key_arguments.rs | d45cf978b7a70f9eb73bbbe16994ec6171ecd8e0 | sha256:8f53311a4667c4f92dc4953debe234b3c64f1a98ed34a368c38ca44d04d3a97f |
+| crates/mu-server/src/migrate/command_names.rs | a24b1462289126a482a6de8221231c54250bf5c7 | sha256:9f953c7d35a890516f0f0acc6e8ca27ec13e0ee21a7db1ead086d0d171df7198 |
+| crates/mu-server/src/migrate/key_arguments.rs | fece68e1150e594f6cedbf0a8470207c9b9860b1 | sha256:e91c642fb05a5ae319265ffbf74f16bf75ac250b6cfe751c0e911b33b14df038 |
+| crates/mu-server/src/store.rs | 7c9504888744042f47be69013e14c338d7c38ce6 | sha256:d1f4df19bb226fe62b78af18fa2dda89709a7bfd67aa377f6b807d17b801a77f |
 | crates/mu-server/tests/config_migration.rs | 35fa90b43166ef1ee2c2dff0a8dc5dd6e4e59e2f | sha256:058fc778da60d03f9bb61d8f728216ddeae168be32c4ff97a698c4c740f9bfde |
 | crates/mu-tui/src/arrange.rs | 7873e8068dea3c6173e381f7e053ad32fb97f5a8 | sha256:c7352a4d27e0a6655246681b5545a1fc9269ce6888f4eaf216d7dec826369cbd |
 | crates/mu-tui/src/dictionary.rs | 1dde6602fdabd2008f833af5fd01b4459e1897ed | sha256:e49419390b2f5ef80e8a0071dcf4ec346f70c1095924764e576f642e96235aaf |
-| crates/mu-tui/src/entry_view.rs | 1438137cbbadfb299de7fa165a4eba483eeea468 | sha256:e92842d6d4b1d17ab40e3e330f21abce31405b8a553cebf6a97fe612be2890db |
-| crates/mu-tui/src/keymap.rs | 5f6a47649d8054802e80ffa465b990acf0d33d94 | sha256:9f33f9b252677bf6db1a3170fdcfb73665ea2f8a9d0a3bdc57dc23aecd1dcbb0 |
+| crates/mu-tui/src/entry_view.rs | fad21f1b1de934b25b9e8047f59cd255a5e271d1 | sha256:bcc320fb08c1ca411242cdf92eb9cd9720bceb60d5e679720d7401279a8b15f2 |
+| crates/mu-tui/src/keymap.rs | 82ee2c9c64546eee840b5223b58590e227f9e2d6 | sha256:025bdea84719c486e47e94144a69bde5827ae98e2e6e89cd465155ea9c5b094f |
 | crates/mu-tui/src/lib.rs | f8161016f74b961198e364eae932061d1956b62f | sha256:7505d69c27e2344271b681eeeea1789d74e43924c65095796a9172cb55c5150f |
 | crates/mu-tui/src/model/keys.rs | c29ff608074e28eed934bdbed1207b73f52657fe | sha256:2a58f69f777925c70ef06a2c5a3d4d4f435cdc060bd4faef9cc7e10918754f97 |
-| crates/mu-tui/src/registry.rs | 7fec51d638338797407789524587eaf1036b912c | sha256:a1633d65067259b195ad26f84301ccbc58a5fcdd8a2d837b4b6daf053dc2e4d4 |
+| crates/mu-tui/src/registry.rs | 5324bb61128418bd5df40edc434e4b69b2e6f747 | sha256:031dbe4db91c4340f130400685772228796ed88676650d0286d807e5227d4a3d |
 | crates/mu-tui/src/statusline.rs | d40b8119a2124aea943190a4ffb901708622d906 | sha256:26c2ca193c498cd9c0279cf858b86ee1658057e553d5deb8c234b996c97a09a3 |
 | crates/mu-tui/src/update.rs | 46336042c8cb7236c5e6450fcc3da76ae5aff08b | sha256:40570b878dcf2c815822cfc1e0a475751d59a64e8bc26388b15841c69994be53 |
-| crates/mu-tui/tests/app.rs | 97975b670e287c765f06f3eacea36bbee6aab48c | sha256:0d49c2de6410b98929557072b428286d8f4b772e03a7890b3c69e720e3365f20 |
-| crates/mu-tui/tests/keymap.rs | 82e32444987ef7d64852d53d347af4396ab75c36 | sha256:09688bd3400ef7e9a1553020be9131a86920c339434a8827fcaec985c13c5e88 |
+| crates/mu-tui/tests/app.rs | 7412cd4ca41b2f67e79f97ac06cff2a7c7ffb5d2 | sha256:8da88af7005a509db59d61a4ff7be3c43234db93b924f921bcb7c6cedfc854ea |
+| crates/mu-tui/tests/keymap.rs | 293251bcd02d5b825542e62f3f8e3acc444fcfd6 | sha256:2735ff97a342f01e904f40bc24162c165c3dc785eb53ef945b9ac791578faaf6 |
 | crates/mu-tui/tests/snapshots/app__the_look_of_a_small_help_modal.snap | e6b5cc5030cfe9b431c73fb4a4df704c10ab1af2 | sha256:70479caf145630229a0ba27c5eba67ed56c5a1f62e0c74a1ffcd62eb9103b227 |
 | crates/mu-tui/tests/snapshots/app__the_look_of_the_help_modal.snap | e785c35f23f52be6ff9fca4f0c13619e1a90a88d | sha256:02beb480b534a3a16bba287d31b361d8197c5b63ff4ed650949aa3c0df95930c |
 | crates/mu-tui/tests/update.rs | a993aea1e42d3a5976d87ce8ad5f77efec4f6034 | sha256:7ad6249629c23a74c64d311d5169051e309afb0656a7157a23c6d0aee7c7aa79 |
+| docs/src/content/docs/architecture/terminal-client.mdx | 7c0d3d1d0f00de72a05559b7fe45c76c57b58fb5 | sha256:9e7938cbdf7eeba5f3911dcec3572d405a6539d643e208548689e911c8a0d85a |
 | docs/src/content/docs/decisions/command-names.md | 02ad5e34f860640a1afc37383a3e9330d9c760fc | sha256:86c3d5c6e468ea8d61e3e259a37b2abb4fc6b543cb5bd75295344659733ec5ef |
 | docs/src/content/docs/decisions/input-editor.md | 5dedcadbcc5d29cf33fdffe2ae75397d5f127319 | sha256:d3da2fce71a6a8ba6c82abd70834cb3fb11b32d2e5d56cdac7670c716610fc02 |
 | docs/src/content/docs/decisions/surfaces.md | b2f568c3e22e8d44d30629f5b14b0c891a672719 | sha256:e713e094f60dd4dc2e7333807c43f2e4ee785d16a1ad915e9c4ec1f57e52c18a |
 | docs/src/content/docs/glossary.md | 774af53e7902a1c7deb150469c2c7f570c9637b3 | sha256:da35460ea55d941a9532306aa3131348b4089e3cef483f094aec13290b37c4fa |
-| docs/src/content/docs/guides/client.md | 7ca38c0c9ab1182f247ae8e6e515d62e93678be9 | sha256:22368488dbe16aaca32b2c4f237618e5e2d5c5c9b4653c2f3ff10cfd863cc66b |
-| docs/src/content/docs/guides/commands.md | 10af4fb675ba8ecf9cc34fe1533bf09fde3702c8 | sha256:a54ad82a77bbc42fcd122ce6d952801f71d3f476a22e2133872e7fb1f334849c |
-| docs/src/content/docs/guides/configuration.md | e1ecc4bfabc4cdb4e683d4661406829cbbe8f290 | sha256:550de71db9e529fd8d89b2112d9a37d1938e2381d834235f04c4fe25560df24c |
+| docs/src/content/docs/guides/client.md | 06e84f11a9543695c3b61422623c6fc61ea35ab8 | sha256:ca9e408722d04f153d1bc1cdccc4ef2e02afa583645c20bf20c80fd5e84e852d |
+| docs/src/content/docs/guides/commands.md | a283a93005683d0a043fa9a2f5b09f3684913d72 | sha256:5c6c57112cc70a5c048d35679bfa6970af842a5ef9bd344c2d38e6e67f8dba28 |
+| docs/src/content/docs/guides/configuration.md | 25efd11b97554c825095fcf0646f0593c3956b9e | sha256:400f9b7df00921bab271089a4d963f8aacd8034cae3f07fd42ee005f16fba6be |
 | docs/src/content/docs/guides/doctor.md | d961943712ed7d32595850c0d4871a6ec799f546 | sha256:036d63bb7cc297d8438005991679371b9b324e7a38095e84992682ac8876242d |
 | docs/src/content/docs/guides/layouts.md | bd42ff2c7fe3dd64e401700484e757288efbc02c | sha256:7e00c12e5c0355701a342fe469a08ee71bf66259eefbaeea889e842eeaf25d6b |
 | docs/src/content/docs/other-clients/atlantis.md | ad94f72002238ff697ba3ed3624f74113432c0ed | sha256:d5d00c7ead7c205ae9d88e4d96390ef37372d85158bec676944747dd68fede12 |
@@ -549,7 +523,7 @@ None.
 | openspec/changes/key-arguments/specs/key-sequences/spec.md | e495c21ca571908d23a67da4edf8a8ab44db2bdb |  |
 | openspec/changes/key-arguments/specs/layout-editing/spec.md | f11c34386b028f8b0d7be9747dee30ca48e1da54 |  |
 | openspec/changes/key-arguments/specs/terminal-client/spec.md | 7eede62c89a8d328a10d94d9a0cf1b0414706edf |  |
-| openspec/changes/key-arguments/tasks.md | sha256:f710687b80708247c20c714f72e8d90db54812696dbecc43d44a138a2de2d3d9 |  |
+| openspec/changes/key-arguments/tasks.md | sha256:03115f52d845a50f4ae5b497a75ebf7fb50ec89a0f0bbf77fcf844bf57c14b98 |  |
 | openspec/review.json | absent |  |
 
 ## Plan review (2026-12-28)
