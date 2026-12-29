@@ -256,3 +256,4 @@ mod tests {
         assert_eq!(print_to(&mut Vec::new(), "test", "text"), ExitCode::SUCCESS);
     }
 }
+// Trial of a change of code.
