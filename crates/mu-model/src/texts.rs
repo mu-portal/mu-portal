@@ -43,53 +43,54 @@ pub(crate) fn not_listed(world: &str) -> String {
 pub(crate) const TAB_CHANGED: &str =
     "the tab on the screen changed first, so this command sent nothing";
 
-/// The warning of `/tab-next` with no pane of a group on the screen.
+/// The warning of `/pane-tab-next` with no pane of a group on the screen.
 pub(crate) fn no_tabs() -> String {
-    "the screen shows no tabs, so /tab-next changed nothing".to_owned()
+    "the screen shows no tabs, so /pane-tab-next changed nothing".to_owned()
 }
 
-/// The warning of `/tab-send` with no text.
+/// The warning of `/pane-tab-send` with no text.
 pub(crate) fn reply_without_text() -> String {
-    "/tab-send needs a text, so it sent nothing".to_owned()
+    "/pane-tab-send needs a text, so it sent nothing".to_owned()
 }
 
-/// The warning of `/tab-send` with the panes of persons `panes` on the screen, none or more than
+/// The warning of `/pane-tab-send` with the panes of persons `panes` on the screen, none or more than
 /// one.
 pub(crate) fn persons_panes(panes: &[BlockName]) -> String {
     if panes.is_empty() {
-        return "no pane on the screen has group = \"player\", so /tab-send sent nothing"
+        return "no pane on the screen has group = \"player\", so /pane-tab-send sent nothing"
             .to_owned();
     }
     let names: Vec<String> = panes.iter().map(ToString::to_string).collect();
     format!(
-        "the panes {} each have group = \"player\", so /tab-send sent nothing",
+        "the panes {} each have group = \"player\", so /pane-tab-send sent nothing",
         names.join(" and ")
     )
 }
 
-/// The warning of `/tab-send` with the tab `all` in front.
+/// The warning of `/pane-tab-send` with the tab `all` in front.
 pub(crate) fn all_in_front() -> String {
-    "the tab all is in front, so /tab-send sent nothing; show the tab of a person first".to_owned()
+    "the tab all is in front, so /pane-tab-send sent nothing; show the tab of a person first"
+        .to_owned()
 }
 
-/// The warning of `/tab-send` for a tab in front that names no person.
+/// The warning of `/pane-tab-send` for a tab in front that names no person.
 pub(crate) fn no_persons() -> String {
-    "the tab in front names no person, so /tab-send sent nothing".to_owned()
+    "the tab in front names no person, so /pane-tab-send sent nothing".to_owned()
 }
 
-/// The warning of `/tab-send` for a tab of the world `world`, which does not show.
+/// The warning of `/pane-tab-send` for a tab of the world `world`, which does not show.
 pub(crate) fn tab_world_gone(world: &str) -> String {
-    format!("{}, so /tab-send sent nothing", unknown_world(world))
+    format!("{}, so /pane-tab-send sent nothing", unknown_world(world))
 }
 
-/// The warning of `/tab-send` for the world `world` with no page form.
+/// The warning of `/pane-tab-send` for the world `world` with no page form.
 pub(crate) fn no_page_form(world: &str) -> String {
-    format!("{world} has no page form in names.reply, so /tab-send sent nothing")
+    format!("{world} has no page form in names.reply, so /pane-tab-send sent nothing")
 }
 
-/// The warning of `/tab-send` for a page form of `world` that breaks a rule for `reason`.
+/// The warning of `/pane-tab-send` for a page form of `world` that breaks a rule for `reason`.
 pub(crate) fn bad_page_form(world: &str, reason: &str) -> String {
-    format!("the page form of {world} breaks a rule: {reason}, so /tab-send sent nothing")
+    format!("the page form of {world} breaks a rule: {reason}, so /pane-tab-send sent nothing")
 }
 
 impl State {

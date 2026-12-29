@@ -42,6 +42,22 @@ fn reason(key: &str, value: &str) -> String {
     reason_in(KeyContext::Panes, key, value)
 }
 
+/// The binding of the entry `name` with the argument `arg`.
+fn entry(name: &'static str, arg: Option<&str>) -> Binding {
+    Binding::Entry {
+        name,
+        arg: arg.map(str::to_owned),
+    }
+}
+
+/// What the one binding `key` = `value` of `[keys]` runs.
+fn binding(key: &str, value: &str) -> Binding {
+    let keys = BTreeMap::from([(key.to_owned(), value.to_owned())]);
+    let mut bindings =
+        check_keys(KeyContext::Panes, &keys).unwrap_or_else(|error| panic!("{error}"));
+    bindings.pop().expect("one binding").1
+}
+
 #[test]
 fn ctrl_plus_and_alt_1_are_read() {
     assert_eq!(
@@ -155,6 +171,84 @@ fn an_entry_that_needs_an_argument() {
 }
 
 #[test]
+fn a_binding_with_an_argument() {
+    assert_eq!(
+        [
+            binding("f8", "world-switch beta/bryn"),
+            binding("f8", "block-hide my notes"),
+            binding("f8", "world-connect beta/bryn"),
+            binding("f8", "world-connect"),
+        ],
+        [
+            entry("world-switch", Some("beta/bryn")),
+            entry("block-hide", Some("my notes")),
+            entry("world-connect", Some("beta/bryn")),
+            entry("world-connect", None),
+        ]
+    );
+}
+
+#[test]
+fn spaces_around_the_argument() {
+    assert_eq!(
+        binding("f8", "world-switch   beta/bryn "),
+        entry("world-switch", Some("beta/bryn"))
+    );
+}
+
+#[test]
+fn none_with_a_space_after_it() {
+    assert_eq!(binding("alt+right", "none "), Binding::None);
+}
+
+#[test]
+fn an_argument_for_an_entry_that_takes_none() {
+    assert_eq!(
+        reason("f5", "world-next 2"),
+        "world-next takes no argument, so a key cannot give it one"
+    );
+}
+
+#[test]
+fn an_argument_for_none() {
+    assert_eq!(reason("f5", "none 2"), "none takes no argument");
+}
+
+#[test]
+fn only_spaces_after_an_entry_that_needs_an_argument() {
+    assert_eq!(
+        reason("f5", "world-switch  "),
+        "world-switch needs an argument: write it after the entry and a space"
+    );
+}
+
+#[test]
+fn a_line_feed_in_the_argument() {
+    assert_eq!(
+        reason("f6", "pane-tab-send a\nb"),
+        "the value of f6 holds a control character"
+    );
+}
+
+#[test]
+fn a_tab_between_the_entry_and_the_argument() {
+    assert_eq!(
+        reason("f8", "world-switch\tbeta/bryn"),
+        "the value of f8 holds a control character"
+    );
+}
+
+#[test]
+fn an_empty_value() {
+    assert_eq!(reason("f8", ""), "the value names no entry");
+}
+
+#[test]
+fn a_value_that_starts_with_a_space() {
+    assert_eq!(reason("f8", " world-next"), "the value names no entry");
+}
+
+#[test]
 fn none_and_an_entry_are_bindings() {
     let keys = BTreeMap::from([
         ("alt+n".to_owned(), "world-next".to_owned()),
@@ -163,7 +257,7 @@ fn none_and_an_entry_are_bindings() {
     assert_eq!(
         check_keys(KeyContext::Panes, &keys).expect("good"),
         [
-            (parse("alt+n").into(), Binding::Entry("world-next")),
+            (parse("alt+n").into(), entry("world-next", None)),
             (parse("ctrl+n").into(), Binding::None)
         ]
     );
@@ -507,7 +601,7 @@ fn four_steps_are_a_sequence() {
     let keys = BTreeMap::from([("ctrl+o a b c".to_owned(), "client-quit".to_owned())]);
     assert_eq!(
         check_keys(KeyContext::Panes, &keys).expect("good"),
-        [(sequence("ctrl+o a b c"), Binding::Entry("client-quit"))]
+        [(sequence("ctrl+o a b c"), entry("client-quit", None))]
     );
 }
 
@@ -547,7 +641,7 @@ fn leader_binds_only_in_the_panes() {
     let keys = BTreeMap::from([("ctrl+o".to_owned(), "leader-start".to_owned())]);
     assert_eq!(
         check_keys(KeyContext::Panes, &keys).expect("good"),
-        [(sequence("ctrl+o"), Binding::Entry("leader-start"))]
+        [(sequence("ctrl+o"), entry("leader-start", None))]
     );
     for context in [
         KeyContext::Modal,
@@ -744,16 +838,84 @@ fn the_reader_keeps_each_row_of_the_file() {
             KeyContext::Completion => panes["completion"].as_table().expect("a table"),
             KeyContext::Arrange => panes["arrange"].as_table().expect("a table"),
         };
-        let rows: Vec<(KeySequence, &str)> = table
+        let rows: Vec<(KeySequence, String)> = table
             .iter()
             .filter_map(|(key, value)| Some((key, value.as_str()?)))
-            .map(|(key, entry)| (KeySequence::parse(key).expect("a key"), entry))
+            .map(|(key, value)| (KeySequence::parse(key).expect("a key"), value.to_owned()))
             .collect();
-        let read: Vec<(KeySequence, &str)> = default_keys()
+        let read: Vec<(KeySequence, String)> = default_keys()
             .of(context)
-            .map(|(sequence, entry)| (sequence.clone(), entry))
+            .map(|(sequence, entry, arg)| {
+                let value = arg.map_or_else(|| entry.to_owned(), |arg| format!("{entry} {arg}"));
+                (sequence.clone(), value)
+            })
             .collect();
         assert!(!rows.is_empty(), "{context:?}");
         assert_eq!(read, rows, "{context:?}");
     }
+}
+
+// The keys of a place, and the values that the change key-arguments gave another text.
+
+#[test]
+fn the_default_keys_of_each_place() {
+    let keys: Vec<(String, &str, Option<&str>)> = default_keys()
+        .of(KeyContext::Panes)
+        .map(|(sequence, entry, arg)| (sequence.to_string(), entry, arg))
+        .collect();
+    for place in 1..=9 {
+        let place = place.to_string();
+        let bound: Vec<_> = keys
+            .iter()
+            .filter(|(key, ..)| {
+                *key == format!("leader w {place}") || *key == format!("alt+{place}")
+            })
+            .collect();
+        assert_eq!(
+            bound,
+            [&(
+                format!("leader w {place}"),
+                "world-switch",
+                Some(place.as_str())
+            )]
+        );
+    }
+}
+
+#[test]
+fn key_argument_values_pass_the_check() {
+    let tabs = ["next", "send"].map(|verb| (format!("tab-{verb}"), format!("pane-tab-{verb}")));
+    let pairs: Vec<(String, String)> = (1..=9)
+        .map(|place| {
+            (
+                format!("world-switch-{place}"),
+                format!("world-switch {place}"),
+            )
+        })
+        .chain(tabs)
+        .collect();
+    let table: Vec<(String, String)> = mu_config::KEY_ARGUMENT_VALUES
+        .iter()
+        .map(|(old, new)| ((*old).to_owned(), (*new).to_owned()))
+        .collect();
+    assert_eq!(table, pairs);
+    for (old, new) in &table {
+        let keys = BTreeMap::from([("f8".to_owned(), new.clone())]);
+        assert!(check_keys(KeyContext::Panes, &keys).is_ok(), "{new}");
+        assert!(
+            !mu_config::ENTRY_NAMES.iter().any(|entry| entry.name == old),
+            "{old} is still an entry"
+        );
+    }
+}
+
+#[test]
+fn no_default_key_sends_a_text() {
+    let sends: Vec<String> = KeyContext::ALL
+        .into_iter()
+        .flat_map(|context| default_keys().of(context))
+        .filter(|(_, entry, _)| *entry == "pane-tab-send")
+        .map(|(sequence, ..)| sequence.to_string())
+        .collect();
+    assert_eq!(sends, [""; 0]);
 }

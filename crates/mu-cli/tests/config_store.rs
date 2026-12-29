@@ -1340,6 +1340,105 @@ async fn an_unknown_name_that_was_never_an_entry() {
     );
 }
 
+/// The notice of `mu config show` for a layer whose `[keys]` table holds `lines`.
+async fn keys_notice(lines: &str) -> Output {
+    let dir = ConfigDir::empty().file("clients/global.toml", &format!("[keys]\n{lines}"));
+    show_dir(&dir).await
+}
+
+#[tokio::test]
+async fn an_old_place_in_the_keys_table() {
+    stderr_has(
+        &keys_notice("\"alt+2\" = \"world-switch-2\"\n").await,
+        &[
+            "clients/global.toml",
+            "step key-arguments",
+            "mu migrate --apply",
+        ],
+    );
+}
+
+#[tokio::test]
+async fn the_old_name_of_the_tab_step() {
+    stderr_has(
+        &keys_notice("\"f7\" = \"tab-next\"\n").await,
+        &[
+            "clients/global.toml",
+            "step key-arguments",
+            "mu migrate --apply",
+        ],
+    );
+}
+
+/// Asserts that the notice of a layer with `"alt+2" = "<value>"` names the file, the key and the
+/// value, and not the step `key-arguments`.
+async fn no_old_place(value: &str) {
+    let output = keys_notice(&format!("\"alt+2\" = \"{value}\"\n")).await;
+    stderr_has(&output, &["clients/global.toml", "alt+2", value]);
+    assert!(
+        !stderr(&output).contains("key-arguments"),
+        "{}",
+        stderr(&output)
+    );
+}
+
+#[tokio::test]
+async fn a_place_above_nine() {
+    no_old_place("world-switch-12").await;
+}
+
+#[tokio::test]
+async fn the_first_value_past_the_limit() {
+    no_old_place("world-switch-10").await;
+}
+
+#[tokio::test]
+async fn the_place_zero() {
+    no_old_place("world-switch-0").await;
+}
+
+#[tokio::test]
+async fn old_values_of_two_steps() {
+    stderr_has(
+        &keys_notice("\"alt+n\" = \"focus-next\"\n\"f7\" = \"tab-next\"\n").await,
+        &[
+            "clients/global.toml",
+            "old form, step command-names, key-arguments: run mu migrate --apply",
+        ],
+    );
+}
+
+/// The layer of the scenario "The migration rewrites the values".
+const OLD_VALUES: &str = "# my keys\n[keys]\n\"alt+2\" = \"world-switch-2\"\n\"f7\" = \"tab-next\"\n\"f9\" = \"tab-send\"\n\"leader g 3\" = \"world-switch-3\"\n";
+
+#[tokio::test]
+async fn the_step_key_arguments_rewrites_the_values() {
+    let dir = ConfigDir::empty().file("clients/global.toml", OLD_VALUES);
+    let output = migrate_config(&dir, &["--apply"]).await;
+    assert!(output.status.success(), "{}", stderr(&output));
+    let text = fs::read_to_string(dir.path().join("clients/global.toml")).unwrap();
+    let copy = fs::read_to_string(dir.path().join("clients/global.toml.before-key-arguments"));
+    for line in [
+        "# my keys",
+        "\"alt+2\" = \"world-switch 2\"",
+        "\"f7\" = \"pane-tab-next\"",
+        "\"f9\" = \"pane-tab-send\"",
+        "\"leader g 3\" = \"world-switch 3\"",
+    ] {
+        assert!(text.lines().any(|each| each == line), "{line}: {text}");
+    }
+    assert_eq!(copy.unwrap(), OLD_VALUES);
+}
+
+#[tokio::test]
+async fn the_layer_loads_after_the_step_key_arguments() {
+    let dir = ConfigDir::empty().file("clients/global.toml", OLD_VALUES);
+    let migrated = migrate_config(&dir, &["--apply"]).await;
+    assert!(migrated.status.success(), "{}", stderr(&migrated));
+    let output = show_dir(&dir).await;
+    assert_eq!(stderr(&output), "");
+}
+
 /// The layer of the scenario "The migration rewrites the names".
 const OLD_LAYER: &str = "# my keys\n[keys]\n\"alt+n\" = \"focus-next\"\n\"ctrl+o\" = \"send-lines\"\n\"f5\" = \"ignore\"\n\n[keys.modal]\n\"ctrl+a\" = \"search-worlds\"\n\"tab\" = \"search-kinds\"\n";
 
@@ -1433,6 +1532,76 @@ async fn an_entry_that_needs_an_argument() {
     stderr_has(
         &show_dir(&dir).await,
         &["clients/global.toml", "alt+f", "world-switch"],
+    );
+}
+
+#[tokio::test]
+async fn an_argument_for_an_entry_that_takes_none() {
+    let dir = ConfigDir::empty().file("clients/global.toml", "[keys]\n\"f5\" = \"world-next 2\"\n");
+    stderr_has(
+        &show_dir(&dir).await,
+        &["clients/global.toml", "f5", "world-next"],
+    );
+}
+
+#[tokio::test]
+async fn an_argument_for_none() {
+    let dir = ConfigDir::empty().file("clients/global.toml", "[keys]\n\"f5\" = \"none 2\"\n");
+    stderr_has(&show_dir(&dir).await, &["clients/global.toml", "f5"]);
+}
+
+#[tokio::test]
+async fn only_spaces_after_an_entry_that_needs_an_argument() {
+    let dir = ConfigDir::empty().file(
+        "clients/global.toml",
+        "[keys]\n\"f5\" = \"world-switch  \"\n",
+    );
+    stderr_has(
+        &show_dir(&dir).await,
+        &["clients/global.toml", "f5", "world-switch"],
+    );
+}
+
+#[tokio::test]
+async fn a_line_feed_in_the_argument() {
+    let dir = ConfigDir::empty().file(
+        "clients/global.toml",
+        "[keys]\n\"f6\" = \"pane-tab-send a\\nb\"\n",
+    );
+    stderr_has(&show_dir(&dir).await, &["clients/global.toml", "f6"]);
+}
+
+#[tokio::test]
+async fn a_tab_between_the_entry_and_the_argument() {
+    let dir = ConfigDir::empty().file(
+        "clients/global.toml",
+        "[keys]\n\"f8\" = \"world-switch\\tbeta/bryn\"\n",
+    );
+    stderr_has(&show_dir(&dir).await, &["clients/global.toml", "f8"]);
+}
+
+#[tokio::test]
+async fn an_empty_value() {
+    let dir = ConfigDir::empty().file("clients/global.toml", "[keys]\n\"f8\" = \"\"\n");
+    stderr_has(&show_dir(&dir).await, &["clients/global.toml", "f8"]);
+}
+
+#[tokio::test]
+async fn a_value_that_starts_with_a_space() {
+    let dir = ConfigDir::empty().file("clients/global.toml", "[keys]\n\"f8\" = \" world-next\"\n");
+    stderr_has(&show_dir(&dir).await, &["clients/global.toml", "f8"]);
+}
+
+#[tokio::test]
+async fn an_argument_for_an_entry_that_can_run_with_none() {
+    let dir = ConfigDir::empty().file(
+        "clients/global.toml",
+        "[keys]\n\"f8\" = \"world-connect beta/bryn\"\n",
+    );
+    let output = show_dir(&dir).await;
+    assert_eq!(
+        (stderr(&output).as_str(), output.status.code()),
+        ("", Some(0))
     );
 }
 

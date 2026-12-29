@@ -2059,14 +2059,14 @@ fn alt(code: KeyCode) -> KeyEvent {
 #[test]
 fn the_second_world() {
     let mut app = two_worlds();
-    press(&mut app, alt(KeyCode::Char('2')));
+    press_all(&mut app, &[ctrl_g(), letter('w'), letter('2')]);
     assert_eq!(top(&mut app), "alpha/aria [beta/bryn]");
 }
 
 #[test]
 fn no_world_at_that_place() {
     let mut app = two_worlds();
-    assert_eq!(press(&mut app, alt(KeyCode::Char('3'))), []);
+    press_all(&mut app, &[ctrl_g(), letter('w'), letter('3')]);
     assert_eq!(top(&mut app), "[alpha/aria] beta/bryn*");
 }
 
@@ -2075,11 +2075,36 @@ fn back_to_the_first_world() {
     let mut app = two_worlds();
     press(&mut app, alt(KeyCode::Right));
     let moved = top(&mut app);
-    press(&mut app, alt(KeyCode::Char('1')));
+    press_all(&mut app, &[ctrl_g(), letter('w'), letter('1')]);
     assert_eq!(
         (moved.as_str(), top(&mut app).as_str()),
         ("alpha/aria [beta/bryn]", "[alpha/aria] beta/bryn")
     );
+}
+
+#[test]
+fn alt_and_a_digit_run_nothing() {
+    let mut app = two_worlds();
+    assert_eq!(press(&mut app, alt(KeyCode::Char('2'))), []);
+    assert_eq!(top(&mut app), "[alpha/aria] beta/bryn*");
+}
+
+#[test]
+fn a_layer_binds_alt_and_a_digit_again() {
+    let mut app = two_worlds();
+    support::bind_keys(
+        &mut app,
+        &[(mu_config::KeyContext::Panes, &[("alt+2", "world-switch 2")])],
+    );
+    press(&mut app, alt(KeyCode::Char('2')));
+    assert_eq!(top(&mut app), "alpha/aria [beta/bryn]");
+}
+
+#[test]
+fn the_leader_switches_to_a_place() {
+    let mut app = app(&["alpha/aria", "beta/bryn", "gamma/gil"]);
+    press_all(&mut app, &[ctrl_g(), letter('w'), letter('3')]);
+    assert_eq!(top(&mut app), "alpha/aria beta/bryn [gamma/gil]");
 }
 
 #[test]
@@ -2153,6 +2178,46 @@ fn a_typed_old_name() {
             ("/focus-2".to_owned(), true),
             "[alpha/aria] beta/bryn".to_owned()
         )
+    );
+}
+
+#[test]
+fn a_typed_entry_of_a_place() {
+    let mut app = two_worlds();
+    let held = bad_command(
+        &mut app,
+        "/world-switch-2",
+        "unknown command /world-switch-2",
+    );
+    assert_eq!(
+        (held, top(&mut app).replace('*', "")),
+        (
+            ("/world-switch-2".to_owned(), true),
+            "[alpha/aria] beta/bryn".to_owned()
+        )
+    );
+}
+
+#[test]
+fn the_typed_old_name_of_the_tab_step() {
+    let mut app = two_worlds();
+    assert_eq!(
+        bad_command(&mut app, "/tab-next", "unknown command /tab-next"),
+        ("/tab-next".to_owned(), true)
+    );
+}
+
+#[test]
+fn an_entry_of_a_place_in_the_palette() {
+    let mut app = two_worlds();
+    let buffer = palette_on(&mut app, 80, 24, "world-switch-2");
+    let area = modal_area(&app, &buffer);
+    let rows: Vec<String> = (area.y + 2..area.bottom() - 1)
+        .map(|y| support::row_of(&buffer, y, area.x + 2..area.right() - 2))
+        .collect();
+    assert!(
+        !rows.iter().any(|row| row.contains("world-switch-2")),
+        "{rows:?}"
     );
 }
 
@@ -2249,6 +2314,70 @@ fn a_world_with_a_trailing_space() {
     let mut app = two_worlds();
     run_command(&mut app, "/world-switch beta/bryn ");
     assert_eq!(top(&mut app), "alpha/aria [beta/bryn]");
+}
+
+#[test]
+fn a_place() {
+    let mut app = two_worlds();
+    run_command(&mut app, "/world-switch 2");
+    assert_eq!(top(&mut app), "alpha/aria [beta/bryn]");
+}
+
+#[test]
+fn no_world_at_the_place() {
+    let mut app = two_worlds();
+    assert_eq!(run_command(&mut app, "/world-switch 3"), []);
+    let warning = has_notice(&mut app, "");
+    assert_eq!(
+        (top(&mut app).as_str(), warning, app.input().as_str()),
+        ("[alpha/aria] beta/bryn*", false, "")
+    );
+}
+
+#[test]
+fn the_last_place() {
+    // Short names, so that the top row of 80 columns holds each of the nine worlds.
+    let mut app = app(&[
+        "a/ann", "b/bea", "c/cal", "d/dee", "e/eve", "f/fay", "g/gil", "h/hal", "iota/ivy",
+    ]);
+    run_command(&mut app, "/world-switch 9");
+    let top = top(&mut app);
+    assert!(top.ends_with("[iota/ivy]"), "{top}");
+}
+
+#[test]
+fn a_number_that_is_no_place() {
+    let mut app = two_worlds();
+    let held = bad_command(&mut app, "/world-switch 12", "no world is named 12");
+    assert_eq!(
+        (held, top(&mut app).replace('*', "")),
+        (
+            ("/world-switch 12".to_owned(), true),
+            "[alpha/aria] beta/bryn".to_owned()
+        )
+    );
+}
+
+#[test]
+fn the_digit_zero() {
+    let mut app = two_worlds();
+    let held = bad_command(&mut app, "/world-switch 0", "no world is named 0");
+    assert_eq!(
+        (held, top(&mut app).replace('*', "")),
+        (
+            ("/world-switch 0".to_owned(), true),
+            "[alpha/aria] beta/bryn".to_owned()
+        )
+    );
+}
+
+#[test]
+fn a_digit_for_another_command() {
+    let mut app = two_worlds();
+    assert_eq!(
+        bad_command(&mut app, "/world-connect 2", "no world is named 2"),
+        ("/world-connect 2".to_owned(), true)
+    );
 }
 
 #[test]
@@ -3219,7 +3348,7 @@ fn an_event_before_the_first_list() {
 fn a_focus_key_before_the_first_list() {
     let mut app = starting();
     on_event(&mut app, game("alpha/aria", "Welcome, aria."));
-    press(&mut app, alt(KeyCode::Char('1')));
+    press_all(&mut app, &[ctrl_g(), letter('w'), letter('1')]);
     type_text(&mut app, "hi");
     assert_eq!(press(&mut app, key(KeyCode::Enter)), []);
     assert!(
@@ -6185,6 +6314,76 @@ fn the_columns_of_the_help_have_their_styles() {
 }
 
 #[test]
+fn a_key_with_an_argument() {
+    let mut app = two_worlds();
+    support::bind_keys(
+        &mut app,
+        &[(
+            mu_config::KeyContext::Panes,
+            &[("f8", "world-switch beta/bryn")],
+        )],
+    );
+    let buffer = help_on(&mut app, 200, 200);
+    let (_, row) = modal_row(&app, &buffer, "world-switch ");
+    assert!(row.contains("f8 (beta/bryn)"), "{row}");
+}
+
+#[test]
+fn a_keys_text_wider_than_the_column() {
+    let mut app = two_worlds();
+    let keys: Vec<(String, &str)> = (2..=11).map(|n| (format!("f{n}"), "world-next")).collect();
+    let keys: Vec<(&str, &str)> = keys.iter().map(|(key, entry)| (&**key, *entry)).collect();
+    support::bind_keys(&mut app, &[(mu_config::KeyContext::Panes, &keys)]);
+    let buffer = help_on(&mut app, 120, 200);
+    let (_, next) = modal_row(&app, &buffer, "world-next ");
+    let (_, connect) = modal_row(&app, &buffer, "world-connect ");
+    assert!(
+        next.contains("…  switch to the next world") && connect.contains("connect a world"),
+        "{next}\n{connect}"
+    );
+}
+
+#[test]
+fn the_default_keys_of_a_place() {
+    let mut app = two_worlds();
+    let buffer = help_on(&mut app, 200, 200);
+    let (_, row) = modal_row(&app, &buffer, "world-switch ");
+    assert!(
+        row.contains("ctrl+g w 1 (1), ctrl+g w 2 (2)") && !help_has(&app, "world-switch-1"),
+        "{row}"
+    );
+}
+
+#[test]
+fn a_description_shows_beside_the_nine_keys_of_a_place() {
+    let mut app = two_worlds();
+    let buffer = help_on(&mut app, 120, 200);
+    let (_, row) = modal_row(&app, &buffer, "world-connect ");
+    assert!(row.contains("connect a world"), "{row}");
+}
+
+#[test]
+fn a_long_keys_text_is_cut() {
+    let mut app = two_worlds();
+    let buffer = help_on(&mut app, 200, 200);
+    let (_, row) = modal_row(&app, &buffer, "world-switch ");
+    assert!(
+        row.contains("ctrl+g w 1 (1), ctrl+g w 2 (2),…") && !row.contains("ctrl+g w 9 (9)"),
+        "{row}"
+    );
+}
+
+#[test]
+fn the_detail_area_holds_each_key() {
+    let mut app = two_worlds();
+    help_on(&mut app, 200, 60);
+    type_text(&mut app, "world-switch");
+    let buffer = draw_at(&mut app, 200, 60);
+    let detail = detail_of(&app, &buffer);
+    assert!(detail.contains("ctrl+g w 9 (9)"), "{detail}");
+}
+
+#[test]
 fn the_columns_of_the_palette_have_their_styles() {
     let mut app = two_worlds();
     let buffer = palette_on(&mut app, 120, 40, "");
@@ -6541,11 +6740,11 @@ fn a_name_that_starts_with_the_filter() {
 #[test]
 fn an_equal_name() {
     let mut app = two_worlds();
-    let buffer = palette_on(&mut app, 80, 24, "world-switch");
+    let buffer = palette_on(&mut app, 80, 24, "layout-use");
     let row = first_palette_row(&app, &buffer);
-    let (next, _) = modal_row(&app, &buffer, "world-switch-1 ");
+    let (next, _) = modal_row(&app, &buffer, "layout-use-world ");
     assert!(
-        row.starts_with("world-switch ") && next > modal_area(&app, &buffer).y + 2,
+        row.starts_with("layout-use ") && next > modal_area(&app, &buffer).y + 2,
         "{row} {next}"
     );
 }
@@ -6943,7 +7142,7 @@ fn the_hint_of_a_required_argument() {
     assert_eq!(
         (row.as_str(), ghost, app.input()),
         (
-            "/world-switch <world>  switch to a world",
+            "/world-switch <world>  switch to a world by its name or its place",
             true,
             "/world-switch ".to_owned()
         )
@@ -7562,11 +7761,11 @@ proptest! {
 
 #[test]
 fn tab_takes_a_whole_name_first() {
-    // `world-switch` is the whole name of an entry, and `world-switch-1` also starts with it.
+    // `layout-use` is the whole name of an entry, and `layout-use-world` also starts with it.
     let mut app = app(&["alpha/aria"]);
-    type_text(&mut app, "/world-switch");
+    type_text(&mut app, "/layout-use");
     press(&mut app, key(KeyCode::Tab));
-    assert_eq!(app.input(), "/world-switch ");
+    assert_eq!(app.input(), "/layout-use ");
 }
 
 #[test]
@@ -8492,6 +8691,27 @@ fn a_group_of_more_than_one_kind() {
         mu_tui::statusline::row(&app, 200).ends_with("  x more"),
         "{}",
         statusline(&app)
+    );
+}
+
+#[test]
+fn the_hint_of_a_key_with_an_argument() {
+    let mut app = two_worlds();
+    support::bind_keys(
+        &mut app,
+        &[(
+            mu_config::KeyContext::Panes,
+            &[
+                ("leader x 2", "world-switch 2"),
+                ("leader x b", "world-switch beta/bryn"),
+            ],
+        )],
+    );
+    press_all(&mut app, &[ctrl_g(), letter('x')]);
+    let row = mu_tui::statusline::row(&app, 200);
+    assert!(
+        row.starts_with("leader x: 2 world-switch 2  b world-switch beta/bryn"),
+        "{row}"
     );
 }
 
@@ -9469,6 +9689,20 @@ fn another_entry_on_the_wheel() {
 }
 
 #[test]
+fn a_wheel_step_with_an_argument() {
+    let mut app = two_worlds();
+    let mut lines = THREE_OUTPUTS.to_vec();
+    // The sentences of a layout come before its tables.
+    lines.insert(4, "tabs above main");
+    with_layout_and_key(&mut app, &lines, "wheel-down", "world-switch beta/bryn");
+    let before = top(&mut app);
+    assert!(before.contains("[alpha/aria]"), "{before}");
+    wheel_over(&mut app, MouseEventKind::ScrollDown, "dm", 3);
+    let after = top(&mut app);
+    assert!(after.contains("[beta/bryn]"), "{after}");
+}
+
+#[test]
 fn the_wheel_keeps_the_pane_of_the_scroll_keys() {
     let mut app = numbered_in(THREE_OUTPUTS, 60);
     wheel_over(&mut app, MouseEventKind::ScrollUp, "dm", 3);
@@ -10135,7 +10369,7 @@ fn the_help_lists_the_entries_of_a_tab() {
         .position(|text| text.starts_with("── "))
         .unwrap_or(after.len());
     let rows = &after[..end];
-    for name in ["tab-next ", "tab-send "] {
+    for name in ["pane-tab-next ", "pane-tab-send "] {
         assert!(
             rows.iter().any(|row| row.starts_with(name)),
             "{name}: {rows:?}"

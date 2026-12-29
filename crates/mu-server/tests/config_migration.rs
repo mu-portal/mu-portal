@@ -913,6 +913,111 @@ fn new_names_need_no_step() {
     );
 }
 
+// The step `key-arguments`, on a client layer of the build before it.
+
+const GLOBAL: &str = "clients/global.toml";
+
+/// Runs every step on the client layer `text`, and gives the names of the steps that migrated
+/// the file, and the file after the run.
+fn migrated_layer(dir: &TempDir, text: &str) -> (Vec<String>, String) {
+    write(dir.path(), GLOBAL, text);
+    let migrated = migrate(dir.path(), migrate::STEPS).unwrap();
+    let steps = migrated.into_iter().flat_map(|file| file.steps);
+    (steps.collect(), read(dir.path(), GLOBAL))
+}
+
+/// The check of the table `[keys]` of the client layer `text`, as the load of a layer runs it.
+fn keys_load(text: &str) -> Result<usize, String> {
+    let file: DocumentMut = text.parse().expect("a TOML file");
+    let keys = file["keys"].as_table().expect("the table keys");
+    let keys: BTreeMap<String, String> = keys
+        .iter()
+        .map(|(key, value)| (key.to_owned(), value.as_str().expect("a text").to_owned()))
+        .collect();
+    mu_config::check_keys(mu_config::KeyContext::Panes, &keys)
+        .map(|bindings| bindings.len())
+        .map_err(|error| error.reason)
+}
+
+#[test]
+fn the_migration_rewrites_the_values() {
+    let old = "# my keys\n[keys]\n\"alt+2\" = \"world-switch-2\"\n\"f7\" = \"tab-next\"\n\"f9\" = \"tab-send\"\n\"leader g 3\" = \"world-switch-3\"\n";
+    let new = "# my keys\n[keys]\n\"alt+2\" = \"world-switch 2\"\n\"f7\" = \"pane-tab-next\"\n\"f9\" = \"pane-tab-send\"\n\"leader g 3\" = \"world-switch 3\"\n";
+    let dir = TempDir::new().unwrap();
+    let (steps, after) = migrated_layer(&dir, old);
+    assert_eq!(
+        (
+            steps,
+            after.as_str(),
+            read(dir.path(), "clients/global.toml.before-key-arguments").as_str(),
+            keys_load(&after)
+        ),
+        (vec!["key-arguments".to_owned()], new, old, Ok(4))
+    );
+}
+
+#[test]
+fn the_first_and_the_last_place() {
+    let dir = TempDir::new().unwrap();
+    let (_, after) = migrated_layer(
+        &dir,
+        "[keys]\n\"alt+1\" = \"world-switch-1\"\n\"alt+9\" = \"world-switch-9\"\n",
+    );
+    assert_eq!(
+        after,
+        "[keys]\n\"alt+1\" = \"world-switch 1\"\n\"alt+9\" = \"world-switch 9\"\n"
+    );
+}
+
+#[test]
+fn a_name_of_before_both_steps() {
+    let old = "[keys]\n\"alt+2\" = \"focus-2\"\n";
+    let dir = TempDir::new().unwrap();
+    let (steps, after) = migrated_layer(&dir, old);
+    assert_eq!(
+        (
+            steps,
+            after.as_str(),
+            read(dir.path(), "clients/global.toml.before-command-names").as_str(),
+            read(dir.path(), "clients/global.toml.before-key-arguments").as_str(),
+            keys_load(&after)
+        ),
+        (
+            vec!["command-names".to_owned(), "key-arguments".to_owned()],
+            "[keys]\n\"alt+2\" = \"world-switch 2\"\n",
+            old,
+            "[keys]\n\"alt+2\" = \"world-switch-2\"\n",
+            Ok(1)
+        )
+    );
+}
+
+#[test]
+fn a_layer_with_new_values_only() {
+    let text = "[keys]\n\"alt+2\" = \"world-switch 2\"\n\"f7\" = \"pane-tab-next\"\n";
+    let dir = TempDir::new().unwrap();
+    assert_eq!(
+        (
+            migrate::old_forms(migrate::STEPS, GLOBAL, text),
+            migrated_layer(&dir, text)
+        ),
+        (Vec::<&str>::new(), (Vec::new(), text.to_owned()))
+    );
+}
+
+#[test]
+fn a_value_outside_the_keys_tables_stays() {
+    let dir = TempDir::new().unwrap();
+    let (_, after) = migrated_layer(
+        &dir,
+        "[keys]\n\"f7\" = \"tab-next\"\n\n[world-layouts]\n\"alpha/aria\" = \"tab-next\"\n",
+    );
+    assert_eq!(
+        after,
+        "[keys]\n\"f7\" = \"pane-tab-next\"\n\n[world-layouts]\n\"alpha/aria\" = \"tab-next\"\n"
+    );
+}
+
 // The step `output-worlds`, on layout files of 0.1.0.
 
 const LAYOUT: &str = "clients/layouts/mine.toml";

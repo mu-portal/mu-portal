@@ -86,7 +86,7 @@ Enforced by the tests of `crates/mu-cli/tests/client.rs` and the test `a_wheel_s
 
 ### D5: `world-switch` takes a place
 
-The argument of `world-switch` gets a kind of its own, `ArgKind::WorldOrPlace`, in `crates/mu-model/src/commands.rs`. Its word in the help and its values for the completion are those of `ArgKind::World`. No other entry has this kind.
+The argument of `world-switch` gets a kind of its own, `ArgKind::WorldOrPlace`, in `crates/mu-model/src/edge.rs`. Its word in the help and its values for the completion are those of `ArgKind::World`. No other entry has this kind.
 
 A place is exactly one character from `1` to `9`. One function of that file, `place_of`, reads it, and two callers use it:
 
@@ -223,7 +223,7 @@ That change also added the requirement "A command takes the name of a world" to 
 - The enum `ArgUse`: in `crates/mu-config/src/entries.rs`. It holds the two facts of the type `Arg` of `crates/mu-model/src/commands.rs` that a layer needs. `crates/mu-config` cannot read `crates/mu-model`, so the test of D2 ties the two.
 - The check that an entry takes an argument: the function `arity` of `crates/mu-model/src/commands.rs`, with no change. A key reaches it through `run_entry`, and a typed command through `State::check`.
 - The check of a typed world: `State::check` and `world_arg` of `crates/mu-model/src/commands.rs`. A place of the kind `ArgKind::WorldOrPlace` passes `State::check` with no call of `world_arg`.
-- The kind `ArgKind::WorldOrPlace`: one more variant of `ArgKind` in `crates/mu-model/src/commands.rs`, with the word and the values of `ArgKind::World`.
+- The kind `ArgKind::WorldOrPlace`: one more variant of `ArgKind` in `crates/mu-model/src/edge.rs`, with the word of `ArgKind::World` in `crates/mu-model/src/key.rs` and its values.
 - The switch to a place: `Command::FocusIndex` and `focus_place` of `crates/mu-model/src/commands.rs`, with no change.
 - The type `Bound`: in `crates/mu-tui/src/keymap.rs`, in place of the bare `EntryId` in the three lists of `Keymap`.
 - The text of a key in the help: the function `sequence_text`, the list of key texts and the width `columns.key` in `crates/mu-tui/src/entry_view.rs`.

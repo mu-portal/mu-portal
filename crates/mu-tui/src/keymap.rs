@@ -1,12 +1,47 @@
 //! The keymap: a table from a key with its modifiers, a step of the mouse wheel or a key sequence,
 //! to an entry of the [registry](crate::registry).
 
+use std::sync::Arc;
+
 use mu_config::{
     Binding, Key, KeyContext, KeyName, KeySequence, Modifiers as Held, Step, default_keys,
 };
 use termina::event::{KeyCode, KeyEvent, Modifiers};
 
 use crate::registry::EntryId;
+
+/// What a key runs: an entry, with the argument that the binding of the key gives it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Bound {
+    /// The entry.
+    pub entry: EntryId,
+    /// The argument of the binding, or none.
+    pub arg: Option<Arc<str>>,
+}
+
+impl Bound {
+    /// `entry` with the argument `arg`.
+    #[must_use]
+    pub fn with(entry: EntryId, arg: Option<&str>) -> Self {
+        Self {
+            entry,
+            arg: arg.map(Arc::from),
+        }
+    }
+
+    /// The argument as the text that the run of an entry takes.
+    #[must_use]
+    pub fn arg_text(&self) -> Option<String> {
+        self.arg.as_deref().map(str::to_owned)
+    }
+}
+
+impl From<EntryId> for Bound {
+    /// `entry` with no argument.
+    fn from(entry: EntryId) -> Self {
+        Self { entry, arg: None }
+    }
+}
 
 /// A key with its modifiers.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -173,10 +208,10 @@ impl Wheel {
 }
 
 /// What a key does to a key sequence: see [`Keymap::next`].
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Next {
-    /// The key ends a sequence, which runs the entry.
-    Run(EntryId),
+    /// The key ends a sequence, which runs the entry with the argument of the binding.
+    Run(Bound),
     /// The key goes on with a sequence, as this step of it.
     Wait(Step),
     /// No sequence goes on with the key.
@@ -186,22 +221,22 @@ pub enum Next {
 /// What a next step of a waiting sequence leads to: see [`Keymap::hint`].
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Hint {
-    /// The step ends a sequence that runs this entry.
-    Entry(EntryId),
+    /// The step ends a sequence that runs this entry with this argument.
+    Entry(Bound),
     /// The step goes on with the sequences of these entries.
     Under(Vec<EntryId>),
 }
 
-/// The table from a [`Chord`], a [`Wheel`] step or a key sequence to an [`EntryId`]. In the
+/// The table from a [`Chord`], a [`Wheel`] step or a key sequence to a [`Bound`]. In the
 /// panes, a key for which [`Keymap::get`] gives no entry goes to the pose editor, unless
 /// [`Keymap::silences`] holds for it. In arrange mode, it does nothing.
 #[derive(Clone, Debug)]
 pub struct Keymap {
-    entries: Vec<(Chord, EntryId)>,
+    entries: Vec<(Chord, Bound)>,
     /// The chords that a layer binds to `none`: each runs nothing and reaches no editor.
     silent: Vec<Chord>,
-    wheel: Vec<(Wheel, EntryId)>,
-    sequences: Vec<(KeySequence, EntryId)>,
+    wheel: Vec<(Wheel, Bound)>,
+    sequences: Vec<(KeySequence, Bound)>,
 }
 
 impl Keymap {
@@ -216,13 +251,14 @@ impl Keymap {
         }
     }
 
-    /// Maps the key sequence `sequence` of two or more steps to `entry`, in place of an earlier
-    /// entry of the same sequence. A sequence of one key binds its chord or its wheel step.
-    pub fn bind_sequence(&mut self, sequence: KeySequence, entry: EntryId) {
+    /// Maps the key sequence `sequence` of two or more steps to `bound`, in place of an earlier
+    /// binding of the same sequence. A sequence of one key binds its chord or its wheel step.
+    pub fn bind_sequence(&mut self, sequence: KeySequence, bound: impl Into<Bound>) {
+        let bound = bound.into();
         if let Some(name) = sequence.single() {
             match (Wheel::of_key(name.key), Chord::of_name(name)) {
-                (Some(step), _) => self.bind_wheel(step, entry),
-                (None, Some(chord)) => self.bind(chord, entry),
+                (Some(step), _) => self.bind_wheel(step, bound),
+                (None, Some(chord)) => self.bind(chord, bound),
                 (None, None) => {}
             }
             return;
@@ -232,25 +268,26 @@ impl Keymap {
             .iter_mut()
             .find(|(each, _)| *each == sequence)
         {
-            Some(bound) => bound.1 = entry,
-            None => self.sequences.push((sequence, entry)),
+            Some(held) => held.1 = bound,
+            None => self.sequences.push((sequence, bound)),
         }
     }
 
-    /// Each key sequence of two or more steps and its entry, in the order of the binds.
-    pub fn sequences(&self) -> impl Iterator<Item = (&KeySequence, EntryId)> + '_ {
+    /// Each key sequence of two or more steps and what it runs, in the order of the binds.
+    pub fn sequences(&self) -> impl Iterator<Item = (&KeySequence, &Bound)> + '_ {
         self.sequences
             .iter()
-            .map(|(sequence, entry)| (sequence, *entry))
+            .map(|(sequence, bound)| (sequence, bound))
     }
 
-    /// The key sequences of two or more steps bound to `entry`, in the order of the binds.
+    /// The key sequences of two or more steps bound to `entry`, each with the argument of its
+    /// binding, in the order of the binds.
     #[must_use]
-    pub fn sequences_of(&self, entry: EntryId) -> Vec<&KeySequence> {
+    pub fn sequences_of(&self, entry: EntryId) -> Vec<(&KeySequence, Option<&str>)> {
         self.sequences
             .iter()
-            .filter(|(_, each)| *each == entry)
-            .map(|(sequence, _)| sequence)
+            .filter(|(_, each)| each.entry == entry)
+            .map(|(sequence, bound)| (sequence, bound.arg.as_deref()))
             .collect()
     }
 
@@ -264,7 +301,7 @@ impl Keymap {
             return Next::Stop;
         };
         self.sequence_at(waiting, step)
-            .map_or(Next::Wait(step), |(_, entry)| Next::Run(*entry))
+            .map_or(Next::Wait(step), |(_, bound)| Next::Run(bound.clone()))
     }
 
     /// The sequence that `key` after the steps `waiting` runs, when [`Self::next`] gives
@@ -288,7 +325,7 @@ impl Keymap {
     }
 
     /// The bound sequence that the steps `waiting` and then `step` make whole.
-    fn sequence_at(&self, waiting: &[Step], step: Step) -> Option<&(KeySequence, EntryId)> {
+    fn sequence_at(&self, waiting: &[Step], step: Step) -> Option<&(KeySequence, Bound)> {
         let place = waiting.len();
         self.sequences.iter().find(|(sequence, _)| {
             let steps = sequence.steps();
@@ -314,7 +351,7 @@ impl Keymap {
     pub fn hint(&self, waiting: &[Step]) -> Vec<(Step, Hint)> {
         let place = waiting.len();
         let mut hint: Vec<(Step, Hint)> = Vec::new();
-        for (sequence, entry) in &self.sequences {
+        for (sequence, bound) in &self.sequences {
             let steps = sequence.steps();
             if steps.len() <= place || !steps.starts_with(waiting) {
                 continue;
@@ -322,10 +359,10 @@ impl Keymap {
             let step = steps[place];
             let ends = steps.len() == place + 1;
             match hint.iter_mut().find(|(each, _)| *each == step) {
-                Some((_, Hint::Under(entries))) if !ends => entries.push(*entry),
+                Some((_, Hint::Under(entries))) if !ends => entries.push(bound.entry),
                 Some(_) => {}
-                None if ends => hint.push((step, Hint::Entry(*entry))),
-                None => hint.push((step, Hint::Under(vec![*entry]))),
+                None if ends => hint.push((step, Hint::Entry(bound.clone()))),
+                None => hint.push((step, Hint::Under(vec![bound.entry]))),
             }
         }
         hint
@@ -345,11 +382,12 @@ impl Keymap {
         self.silent.retain(kept);
     }
 
-    /// Maps the wheel step `step` to `entry`, in place of an earlier entry of the same step.
-    pub fn bind_wheel(&mut self, step: Wheel, entry: EntryId) {
+    /// Maps the wheel step `step` to `bound`, in place of an earlier binding of the same step.
+    pub fn bind_wheel(&mut self, step: Wheel, bound: impl Into<Bound>) {
+        let bound = bound.into();
         match self.wheel.iter_mut().find(|(each, _)| *each == step) {
-            Some(bound) => bound.1 = entry,
-            None => self.wheel.push((step, entry)),
+            Some(held) => held.1 = bound,
+            None => self.wheel.push((step, bound)),
         }
     }
 
@@ -358,59 +396,62 @@ impl Keymap {
         self.wheel.retain(|(each, _)| *each != step);
     }
 
-    /// Each wheel step and its entry, in the order of the binds.
-    pub fn wheels(&self) -> impl Iterator<Item = (Wheel, EntryId)> + '_ {
-        self.wheel.iter().copied()
+    /// Each wheel step and what it runs, in the order of the binds.
+    pub fn wheels(&self) -> impl Iterator<Item = (Wheel, &Bound)> + '_ {
+        self.wheel.iter().map(|(step, bound)| (*step, bound))
     }
 
-    /// The entry of the wheel step `step`.
+    /// What the wheel step `step` runs.
     #[must_use]
-    pub fn wheel(&self, step: Wheel) -> Option<EntryId> {
+    pub fn wheel(&self, step: Wheel) -> Option<Bound> {
         self.wheel
             .iter()
             .find(|(each, _)| *each == step)
-            .map(|(_, entry)| *entry)
+            .map(|(_, bound)| bound.clone())
     }
 
     /// The entry of each chord and each wheel step, the chords first.
     pub fn bindings(&self) -> impl Iterator<Item = EntryId> + '_ {
         self.entries
             .iter()
-            .map(|(_, entry)| *entry)
-            .chain(self.wheel.iter().map(|(_, entry)| *entry))
+            .map(|(_, bound)| bound.entry)
+            .chain(self.wheel.iter().map(|(_, bound)| bound.entry))
     }
 
-    /// The chords bound to `entry`, in the order of the binds.
+    /// The chords bound to `entry`, each with the argument of its binding, in the order of the
+    /// binds.
     #[must_use]
-    pub fn keys_of(&self, entry: EntryId) -> Vec<Chord> {
+    pub fn keys_of(&self, entry: EntryId) -> Vec<(Chord, Option<&str>)> {
         self.entries
             .iter()
-            .filter(|(_, each)| *each == entry)
-            .map(|(chord, _)| *chord)
+            .filter(|(_, each)| each.entry == entry)
+            .map(|(chord, bound)| (*chord, bound.arg.as_deref()))
             .collect()
     }
 
-    /// The wheel steps bound to `entry`, in the order of the binds.
+    /// The wheel steps bound to `entry`, each with the argument of its binding, in the order of
+    /// the binds.
     #[must_use]
-    pub fn wheel_of(&self, entry: EntryId) -> Vec<Wheel> {
+    pub fn wheel_of(&self, entry: EntryId) -> Vec<(Wheel, Option<&str>)> {
         self.wheel
             .iter()
-            .filter(|(_, each)| *each == entry)
-            .map(|(step, _)| *step)
+            .filter(|(_, each)| each.entry == entry)
+            .map(|(step, bound)| (*step, bound.arg.as_deref()))
             .collect()
     }
 
-    /// Each chord and its entry, in the order of the binds.
-    pub fn chords(&self) -> impl Iterator<Item = (Chord, EntryId)> + '_ {
-        self.entries.iter().copied()
+    /// Each chord and what it runs, in the order of the binds.
+    pub fn chords(&self) -> impl Iterator<Item = (Chord, &Bound)> + '_ {
+        self.entries.iter().map(|(chord, bound)| (*chord, bound))
     }
 
-    /// Maps `chord` to `entry`, in place of an earlier entry of the same chord.
-    pub fn bind(&mut self, chord: Chord, entry: EntryId) {
+    /// Maps `chord` to `bound`, in place of an earlier binding of the same chord.
+    pub fn bind(&mut self, chord: Chord, bound: impl Into<Bound>) {
+        let bound = bound.into();
         self.silent.retain(|each| *each != chord);
         match self.entries.iter_mut().find(|(each, _)| *each == chord) {
-            Some(bound) => bound.1 = entry,
-            None => self.entries.push((chord, entry)),
+            Some(held) => held.1 = bound,
+            None => self.entries.push((chord, bound)),
         }
     }
 
@@ -419,8 +460,8 @@ impl Keymap {
     #[must_use]
     pub fn default_of(context: KeyContext) -> Self {
         let mut keymap = Self::empty();
-        for (sequence, entry) in default_keys().of(context) {
-            keymap.bind_sequence(sequence.clone(), EntryId::of(entry));
+        for (sequence, entry, arg) in default_keys().of(context) {
+            keymap.bind_sequence(sequence.clone(), Bound::with(EntryId::of(entry), arg));
         }
         keymap
     }
@@ -462,45 +503,49 @@ impl Keymap {
         }
         for (sequence, binding) in bindings {
             keymap.unbind_clashes(sequence);
+            let bound = match binding {
+                Binding::None => None,
+                Binding::Entry { name, arg } => {
+                    Some(Bound::with(EntryId::of(name), arg.as_deref()))
+                }
+            };
             let Some(name) = sequence.single() else {
-                match binding {
-                    Binding::None => keymap.sequences.retain(|(each, _)| each != sequence),
-                    Binding::Entry(entry) => {
-                        keymap.bind_sequence(sequence.clone(), EntryId::of(entry));
-                    }
+                match bound {
+                    None => keymap.sequences.retain(|(each, _)| each != sequence),
+                    Some(bound) => keymap.bind_sequence(sequence.clone(), bound),
                 }
                 continue;
             };
             if let Some(step) = Wheel::of_key(name.key) {
-                match binding {
-                    Binding::None => keymap.unbind_wheel(step),
-                    Binding::Entry(entry) => keymap.bind_wheel(step, EntryId::of(entry)),
+                match bound {
+                    None => keymap.unbind_wheel(step),
+                    Some(bound) => keymap.bind_wheel(step, bound),
                 }
                 continue;
             }
             let Some(chord) = Chord::of_name(name) else {
                 continue;
             };
-            match binding {
-                Binding::None => keymap.silence(chord),
-                Binding::Entry(entry) => keymap.bind(chord, EntryId::of(entry)),
+            match bound {
+                None => keymap.silence(chord),
+                Some(bound) => keymap.bind(chord, bound),
             }
         }
         keymap
     }
 
-    /// The entry of `key`. An uppercase letter is looked up as its lowercase letter with Shift,
-    /// and Tab with Shift as [`KeyCode::BackTab`]. A key with modifiers and no entry of its own
-    /// takes the entry of the same key with no modifier.
+    /// What `key` runs. An uppercase letter is looked up as its lowercase letter with Shift, and
+    /// Tab with Shift as [`KeyCode::BackTab`]. A key with modifiers and no binding of its own
+    /// takes the binding of the same key with no modifier.
     #[must_use]
-    pub fn get(&self, key: &KeyEvent) -> Option<EntryId> {
+    pub fn get(&self, key: &KeyEvent) -> Option<Bound> {
         let chord = Chord::of_key(key);
         if self.silent.contains(&chord) {
             return None;
         }
         self.find(chord).or_else(|| {
             self.find(Chord::plain(key.code))
-                .filter(|entry| !NO_FALLBACK.contains(&entry.entry().name))
+                .filter(|bound| !NO_FALLBACK.contains(&bound.entry.entry().name))
         })
     }
 
@@ -529,18 +574,18 @@ impl Keymap {
         }
     }
 
-    /// The entry of exactly `key`, with no fallback to the same key with no modifier. An
-    /// uppercase letter and Shift+Tab are read as in [`Keymap::get`].
+    /// What exactly `key` runs, with no fallback to the same key with no modifier. An uppercase
+    /// letter and Shift+Tab are read as in [`Keymap::get`].
     #[must_use]
-    pub fn get_exact(&self, key: &KeyEvent) -> Option<EntryId> {
+    pub fn get_exact(&self, key: &KeyEvent) -> Option<Bound> {
         self.find(Chord::of_key(key))
     }
 
-    fn find(&self, chord: Chord) -> Option<EntryId> {
+    fn find(&self, chord: Chord) -> Option<Bound> {
         self.entries
             .iter()
             .find(|(each, _)| *each == chord)
-            .map(|(_, entry)| *entry)
+            .map(|(_, bound)| bound.clone())
     }
 }
 

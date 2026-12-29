@@ -811,6 +811,8 @@ pub struct EntryCall {
 pub enum ArgKind {
     /// The name of a world, such as `alpha/aria`.
     World,
+    /// The name of a world, or its place in the list that the client showed, from `1` to `9`.
+    WorldOrPlace,
     /// Free text, such as a placement sentence.
     Text,
     /// The name of a block of the layout on the screen.

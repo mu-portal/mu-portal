@@ -87,7 +87,14 @@ pub enum Run {
     Page(EntryId),
 }
 
-/// The text of the keys of each entry, and the widths of the columns of the help layout.
+/// The largest width of the keys column of the help layout, in cells.
+const KEYS_WIDTH: usize = 32;
+
+/// The sign at the end of a keys text that the keys column cuts.
+const CUT: &str = "…";
+
+/// The text of the keys of each entry, and the widths of the columns of the help layout. The keys
+/// column is as wide as the widest keys text, and at most [`KEYS_WIDTH`].
 #[derive(Clone, Debug)]
 struct Columns {
     keys: Vec<String>,
@@ -145,20 +152,20 @@ impl EntryView {
                 } else {
                     modal
                 };
-                let chords = keymap.keys_of(id).into_iter().map(|chord| {
+                let chords = keymap.keys_of(id).into_iter().map(|(chord, arg)| {
                     // Each chord of a keymap comes from a key name of the configuration.
                     let name = Chord::name(chord);
                     debug_assert!(name.is_some(), "a bound chord has no name: {chord:?}");
-                    name.map(|name| name.to_string())
+                    name.map(|name| key_text(name.to_string(), arg))
                 });
                 let sequences = keymap
                     .sequences_of(id)
                     .into_iter()
-                    .map(|sequence| Some(sequence_text(sequence, &leader)));
+                    .map(|(sequence, arg)| Some(key_text(sequence_text(sequence, &leader), arg)));
                 let wheel = keymap
                     .wheel_of(id)
                     .into_iter()
-                    .map(|step| Some(step.name().to_owned()));
+                    .map(|(step, arg)| Some(key_text(step.name().to_owned(), arg)));
                 chords
                     .chain(sequences)
                     .chain(wheel)
@@ -171,7 +178,8 @@ impl EntryView {
             .map(|id| name_text(id).width())
             .max()
             .unwrap_or(0);
-        let key = keys.iter().map(|text| text.width()).max().unwrap_or(0);
+        let widest = keys.iter().map(|text| text.width()).max().unwrap_or(0);
+        let key = widest.min(KEYS_WIDTH);
         let mut view = Self {
             layout,
             filter: String::new(),
@@ -400,8 +408,8 @@ impl EntryView {
         self.row_line(row, styles, self.layout == Layout::Help, width)
     }
 
-    /// The line of the detail area: the keys of the selected entry, or `no key`, then ` · ` and
-    /// its full description. In the argument step it is the entry of the step. With no entry
+    /// The line of the detail area: each key of the selected entry, or `no key`, then ` · ` and
+    /// its full description. The keys column does not cut this text. In the argument step it is the entry of the step. With no entry
     /// selected, it is empty.
     #[must_use]
     pub fn detail(&self, styles: &Styles) -> Line<'static> {
@@ -478,9 +486,10 @@ impl EntryView {
                 spans.push(Span::styled(arg_text(*id), styles.argument));
                 spans.push(Span::raw(pad(&name, self.columns.name + GAP)));
                 if with_keys {
-                    let keys = &self.columns.keys[id.index()];
-                    spans.push(Span::styled(keys.clone(), styles.key));
-                    spans.push(Span::raw(pad(keys, self.columns.key + GAP)));
+                    let keys = cut(&self.columns.keys[id.index()], self.columns.key);
+                    let gap = pad(&keys, self.columns.key + GAP);
+                    spans.push(Span::styled(keys, styles.key));
+                    spans.push(Span::raw(gap));
                 }
                 let start = u32::try_from(name_places + 1).unwrap_or(u32::MAX);
                 spans.extend(marked(
@@ -644,6 +653,24 @@ fn name_text(id: EntryId) -> String {
     format!("{}{}", id.entry().name, arg_text(id))
 }
 
+/// `text`, if it is at most `width` cells wide. A wider text gives its start and [`CUT`], which
+/// together are at most `width` cells wide.
+fn cut(text: &str, width: usize) -> String {
+    if text.width() <= width {
+        return text.to_owned();
+    }
+    let room = width.saturating_sub(CUT.width());
+    let mut used = 0;
+    let start: String = text
+        .graphemes(true)
+        .take_while(|grapheme| {
+            used += grapheme.width();
+            used <= room
+        })
+        .collect();
+    format!("{start}{CUT}")
+}
+
 /// The spaces that bring `text` to the width `width`, and at least one.
 fn pad(text: &str, width: usize) -> String {
     " ".repeat(width.saturating_sub(text.width()).max(1))
@@ -712,15 +739,24 @@ fn leader_text(panes: &Keymap) -> String {
     panes
         .keys_of(leader)
         .into_iter()
-        .find_map(Chord::name)
+        .find_map(|(chord, _)| chord.name())
         .map(|name| name.to_string())
         .or_else(|| {
             panes
                 .wheel_of(leader)
                 .first()
-                .map(|step| step.name().to_owned())
+                .map(|(step, _)| step.name().to_owned())
         })
         .unwrap_or_else(|| LEADER.to_owned())
+}
+
+/// The text of a key in the help: the name `key` of the key, and after a space the argument `arg`
+/// of its binding in parentheses, such as `f8 (beta/bryn)`.
+fn key_text(key: String, arg: Option<&str>) -> String {
+    match arg {
+        Some(arg) => format!("{key} ({arg})"),
+        None => key,
+    }
 }
 
 /// The text of `sequence` in the help: each step by its key name, the word `leader` as `leader`

@@ -89,6 +89,33 @@ fn a_shared_command_runs() {
 }
 
 #[test]
+fn a_place_for_world_switch() {
+    let rig = Rig::new();
+    assert_eq!(
+        (
+            rig.send("/world-switch 2"),
+            rig.snapshot().focus,
+            rig.alert()
+        ),
+        (Sent::Taken, Some(id(BRYN)), None)
+    );
+}
+
+#[test]
+fn a_digit_for_another_command() {
+    let rig = Rig::new();
+    rig.take();
+    assert_eq!(
+        (rig.send("/world-connect 2"), rig.alert(), rig.take().0),
+        (
+            Sent::Refused,
+            Some(notice(Level::Warning, "no world is named 2")),
+            vec![]
+        )
+    );
+}
+
+#[test]
 fn an_unknown_command_is_refused() {
     let rig = Rig::new();
     assert_eq!(

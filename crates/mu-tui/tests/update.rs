@@ -2935,7 +2935,7 @@ fn any_input() -> impl Strategy<Value = Input> {
 /// it acts, or that leaves the client.
 fn closes_or_quits(code: KeyCode, held: Modifiers) -> bool {
     let event = termina::event::KeyEvent::new(code, held);
-    mu_tui::Keymap::modal().get(&event).is_some_and(|entry| {
+    mu_tui::Keymap::modal().get(&event).is_some_and(|bound| {
         [
             "modal-run",
             "modal-close",
@@ -2943,7 +2943,7 @@ fn closes_or_quits(code: KeyCode, held: Modifiers) -> bool {
             "commands-toggle",
             "client-quit",
         ]
-        .contains(&entry.entry().name)
+        .contains(&bound.entry.entry().name)
     })
 }
 
@@ -3906,12 +3906,12 @@ fn the_tiers_of_the_ranking() {
 #[test]
 fn a_whole_name_ranks_first() {
     use mu_model::rank::rank_words;
-    let texts = ["world-switch-1", "world-switch-2", "world-switch"];
-    let ranked: Vec<&str> = rank_words("world-switch", &texts)
+    let texts = ["layout-use-world", "layout-use"];
+    let ranked: Vec<&str> = rank_words("layout-use", &texts)
         .into_iter()
         .map(|(place, _)| texts[place])
         .collect();
-    assert_eq!(ranked, ["world-switch", "world-switch-1", "world-switch-2"]);
+    assert_eq!(ranked, ["layout-use", "layout-use-world"]);
 }
 
 #[test]
@@ -4011,7 +4011,7 @@ fn a_click_into_an_editor_with_the_same_text_forgets_the_completion() {
 #[test]
 fn a_click_into_the_same_editor_keeps_the_completion() {
     let mut model = model();
-    let text = "/world-switch-";
+    let text = "/layout-";
     type_text(&mut model, text);
     let cursor = u32::try_from(text.len()).unwrap();
     let matches = model.core.matches(text.to_owned(), cursor).unwrap();
@@ -5776,7 +5776,7 @@ fn pane_next_leaves_the_tab() {
         "[Public] Bob: hi",
         &["chan-public"],
     );
-    run_command(&mut model, "/tab-next");
+    run_command(&mut model, "/pane-tab-next");
     run_command(&mut model, "/pane-next");
     assert_eq!(title_row(&mut model, "notices"), "main [notices]");
     run_command(&mut model, "/pane-next");
@@ -5791,7 +5791,7 @@ fn step_through_the_tabs() {
     let mut model = with_comms();
     let mut titles = Vec::new();
     for _ in 0..3 {
-        run_command(&mut model, "/tab-next");
+        run_command(&mut model, "/pane-tab-next");
         titles.push(title_row(&mut model, "comms"));
     }
     assert_eq!(
@@ -5830,7 +5830,7 @@ fn two_panes_with_a_group() {
         &["chan-public"],
     );
     page_line(&mut model, "alpha/aria", "Bob pages: hi", &["Bob"]);
-    run_command(&mut model, "/tab-next");
+    run_command(&mut model, "/pane-tab-next");
     assert_eq!(
         title_row(&mut model, "comms"),
         "[comms] | all [chan-public]"
@@ -5865,7 +5865,7 @@ fn starting_with_a_shared_tab() -> Client {
 #[test]
 fn the_first_list_between_a_command_and_its_enter() {
     let mut model = starting_with_a_shared_tab();
-    type_text(&mut model, "/tab-next");
+    type_text(&mut model, "/pane-tab-next");
     // The core has the first current world, and the model did not take that change yet.
     let worlds = ["alpha/aria", "beta/bryn"].map(world_of);
     model
@@ -5884,7 +5884,7 @@ fn the_first_list_between_a_command_and_its_enter() {
 #[test]
 fn no_pane_with_a_group() {
     let mut model = model();
-    run_command(&mut model, "/tab-next");
+    run_command(&mut model, "/pane-tab-next");
     assert!(pane_shows(&mut model, "main", "no tabs"));
 }
 

@@ -10,8 +10,8 @@ use super::{FileKind, Step};
 pub const COMMAND_NAMES: Step = Step {
     name: "command-names",
     kind: FileKind::ClientLayer,
-    find: has_old_name,
-    apply: rename_entries,
+    find: |file| holds_old_value(file, RENAMED_ENTRIES),
+    apply: |file| replace_values(file, RENAMED_ENTRIES),
     sample: SAMPLE,
 };
 
@@ -37,11 +37,14 @@ const SAMPLE: &str = r#"# my keys
 "alpha/aria" = "quit"
 "#;
 
-/// The new name of the entry `name`, if `name` is an old name.
-fn new_name(name: &str) -> Option<&'static str> {
-    RENAMED_ENTRIES
+/// The old text and the new text of each value that a step replaces.
+pub(super) type Values = [(&'static str, &'static str)];
+
+/// The new text of `value` in `table`, if `value` is an old text.
+fn new_value(table: &Values, value: &str) -> Option<&'static str> {
+    table
         .iter()
-        .find(|(old, _)| *old == name)
+        .find(|(old, _)| *old == value)
         .map(|(_, new)| *new)
 }
 
@@ -70,17 +73,21 @@ fn bindings_mut(file: &mut DocumentMut) -> Vec<&mut Value> {
     values
 }
 
-fn has_old_name(file: &DocumentMut) -> bool {
+/// Whether a binding of a keys table of `file` has an old text of `table` as its value.
+pub(super) fn holds_old_value(file: &DocumentMut, table: &Values) -> bool {
     let mut file = file.clone();
-    bindings_mut(&mut file)
-        .into_iter()
-        .any(|value| value.as_str().and_then(new_name).is_some())
+    bindings_mut(&mut file).into_iter().any(|value| {
+        let old = value.as_str();
+        old.and_then(|old| new_value(table, old)).is_some()
+    })
 }
 
-/// Replaces each old name with its new one, and keeps the comments around the value.
-fn rename_entries(file: &mut DocumentMut) {
+/// Replaces each old text of `table` in a keys table of `file` with its new text, and keeps the
+/// comments around the value.
+pub(super) fn replace_values(file: &mut DocumentMut, table: &Values) {
     for value in bindings_mut(file) {
-        if let Some(new) = value.as_str().and_then(new_name) {
+        let old = value.as_str();
+        if let Some(new) = old.and_then(|old| new_value(table, old)) {
             let decor = value.decor().clone();
             *value = new.into();
             *value.decor_mut() = decor;

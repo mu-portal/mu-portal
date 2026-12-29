@@ -136,7 +136,7 @@ impl State {
         }
         let world = world
             .or_else(|| self.focused())
-            .ok_or_else(|| crate::texts::no_world("/tab-send sent nothing"))?;
+            .ok_or_else(|| crate::texts::no_world("/pane-tab-send sent nothing"))?;
         // The tab of a world stays after the world leaves the list.
         let index = self
             .session

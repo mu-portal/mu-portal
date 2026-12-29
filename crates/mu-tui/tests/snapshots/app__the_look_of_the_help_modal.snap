@@ -6,23 +6,23 @@ expression: "help_look(80, 24)"
 ──╭Help──────────────────────────────────────────────────────────────────────╮──
  W│ > type to filter                                                         │
   │ ── Editor ────────────────────────────────────────────────────────────── │
-  │ editor-send                     enter, ctrl+m                    send th │
-  │ editor-send-lines               alt+enter, ctrl+enter            send ea │
-  │ editor-send-stop                ctrl+g e s                       stop th │
-  │ editor-newline                  shift+enter, ctrl+j              insert  │
-  │ editor-join-lines               alt+r                            join th │
-  │ editor-delete-to-start          ctrl+u                           delete  │
-  │ editor-undo                     ctrl+z                           undo th │
-  │ editor-redo                     ctrl+shift+z                     bring b │
-  │ editor-next                     alt+e, ctrl+g e n                give th │
+  │ editor-send                     enter, ctrl+m                     send t │
+  │ editor-send-lines               alt+enter, ctrl+enter             send e │
+  │ editor-send-stop                ctrl+g e s                        stop t │
+  │ editor-newline                  shift+enter, ctrl+j               insert │
+  │ editor-join-lines               alt+r                             join t │
+  │ editor-delete-to-start          ctrl+u                            delete │
+  │ editor-undo                     ctrl+z                            undo t │
+  │ editor-redo                     ctrl+shift+z                      bring  │
+  │ editor-next                     alt+e, ctrl+g e n                 give t │
   │                                                                          │
   │ ── Completion ────────────────────────────────────────────────────────── │
-  │ completion-accept               tab                              in a co │
-  │ completion-next                 shift+tab                        in a co │
-  │ completion-menu                 ctrl+space                       in a co │
+  │ completion-accept               tab                               in a c │
+  │ completion-next                 shift+tab                         in a c │
+  │ completion-menu                 ctrl+space                        in a c │
   │                                                                          │
   │ ──────────────────────────────────────────────────────────────────────── │
 ──│ enter, ctrl+m · send the text of the editor as one line                  │──
   │                                                                          │
-──╰──────────────────────────────────────────────────────────────────1-16/140╯──
+──╰──────────────────────────────────────────────────────────────────1-16/131╯──
 alpha/aria

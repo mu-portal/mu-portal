@@ -39,7 +39,7 @@ pub mod wrap;
 
 pub use editor::{Editor, EditorState};
 pub use geometry::{solved, solved_now};
-pub use keymap::{Chord, Hint, Keymap, Next, Wheel};
+pub use keymap::{Bound, Chord, Hint, Keymap, Next, Wheel};
 pub use model::{Level, MIN_COLUMNS, MIN_ROWS, Model, Owner, PaneId, PaneKey};
 pub use pane::{Caps, IMAGE_CELLS, IMAGE_IDS, Image, LineId, OutputPane, PaneState, Position};
 pub use registry::{ENTRIES, Entry, EntryId, Group, candidates};

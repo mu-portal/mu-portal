@@ -5,8 +5,7 @@ use mu_config::{KeyContext, Step};
 use termina::event::KeyEvent;
 
 use super::line_count;
-use crate::keymap::{Keymap, Next};
-use crate::registry::EntryId;
+use crate::keymap::{Bound, Keymap, Next};
 
 /// How long a quit that a key armed stays armed, in milliseconds. A second press of a key of
 /// `client-quit` in this time quits.
@@ -37,12 +36,12 @@ enum QuitArm {
 }
 
 /// What a key did to the key sequence that waits: see [`Keys::step`].
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Stepped {
     /// The key goes on with a sequence, which now waits for its next key.
     Waits,
-    /// The key ended a sequence that runs this entry.
-    Runs(EntryId),
+    /// The key ended a sequence that runs this entry with this argument.
+    Runs(Bound),
     /// The key is no next key of the sequence that waited, so that wait ended.
     Ended,
     /// No sequence waited, and the key starts none.
@@ -139,11 +138,11 @@ impl Keys {
                 self.waiting.push(step);
                 Stepped::Waits
             }
-            Next::Run(entry) => {
+            Next::Run(bound) => {
                 let sequence = self.panes.run_by(&self.waiting, key);
                 self.press = sequence.map(ToString::to_string);
                 self.waiting.clear();
-                Stepped::Runs(entry)
+                Stepped::Runs(bound)
             }
             Next::Stop if self.waiting.is_empty() => Stepped::Single,
             Next::Stop => {
