@@ -3,14 +3,19 @@
 use std::collections::BTreeMap;
 
 use mu_config::{Binding, KeyContext, KeySequence, Step, check_keys, default_keys};
-use mu_model::Command;
+use mu_model::{ArgKind, Command};
 use mu_tui::arrange::Slot;
-use mu_tui::{Action, ENTRIES, EntryId, Group, Hint, Keymap, Next, Wheel, dictionary};
+use mu_tui::{Action, Bound, ENTRIES, EntryId, Group, Hint, Keymap, Next, Wheel, dictionary};
 
 mod support;
 
 fn named(name: &str) -> EntryId {
     EntryId::named(name).expect("the entry exists")
+}
+
+/// The entry that each of the wheel steps Up and Down runs in `keymap`.
+fn wheel_entries(keymap: &Keymap) -> [Option<EntryId>; 2] {
+    [Wheel::Up, Wheel::Down].map(|step| keymap.wheel(step).map(|bound| bound.entry))
 }
 
 #[test]
@@ -57,7 +62,7 @@ fn old_names_name_no_entry() {
 fn default_wheel_scrolls_three_rows() {
     let keymap = Keymap::default();
     assert_eq!(
-        [keymap.wheel(Wheel::Up), keymap.wheel(Wheel::Down)],
+        wheel_entries(&keymap),
         [Some(named("scroll-up")), Some(named("scroll-down"))]
     );
 }
@@ -66,7 +71,10 @@ fn default_wheel_scrolls_three_rows() {
 fn wheel_binding_replaces_the_default() {
     let mut keymap = Keymap::default();
     keymap.bind_wheel(Wheel::Up, named("scroll-page-up"));
-    assert_eq!(keymap.wheel(Wheel::Up), Some(named("scroll-page-up")));
+    assert_eq!(
+        keymap.wheel(Wheel::Up),
+        Some(named("scroll-page-up").into())
+    );
 }
 
 /// The bindings of `pairs`, each a key name and an entry, checked as a table of `context`.
@@ -83,7 +91,7 @@ fn a_wheel_name_binds_a_step() {
     let bindings = bindings_of(KeyContext::Panes, &[("wheel-down", "world-next")]);
     let keymap = Keymap::with_bindings(KeyContext::Panes, &[], &bindings);
     assert_eq!(
-        [keymap.wheel(Wheel::Up), keymap.wheel(Wheel::Down)],
+        wheel_entries(&keymap),
         [Some(named("scroll-up")), Some(named("world-next"))]
     );
 }
@@ -92,10 +100,7 @@ fn a_wheel_name_binds_a_step() {
 fn none_removes_a_wheel_step() {
     let bindings = bindings_of(KeyContext::Modal, &[("wheel-down", "none")]);
     let keymap = Keymap::with_bindings(KeyContext::Modal, &[], &bindings);
-    assert_eq!(
-        [keymap.wheel(Wheel::Up), keymap.wheel(Wheel::Down)],
-        [Some(named("modal-up")), None]
-    );
+    assert_eq!(wheel_entries(&keymap), [Some(named("modal-up")), None]);
 }
 
 #[test]
@@ -127,7 +132,7 @@ fn the_default_marks_skip_the_movement_letters() {
         keymap
             .keys_of(named(name))
             .into_iter()
-            .filter_map(Chord::name)
+            .filter_map(|(chord, _)| chord.name())
             .map(|name| name.to_string())
             .collect::<Vec<_>>()
     };
@@ -228,33 +233,55 @@ fn entry_names_are_unique_and_kebab() {
 }
 
 #[test]
-fn default_keymap_binds_entries_with_no_required_argument() {
-    let required: Vec<&str> = Keymap::default()
-        .bindings()
-        .map(EntryId::entry)
-        .filter(|entry| entry.arg.is_some_and(|arg| arg.required))
-        .map(|entry| entry.name)
-        .collect();
-    assert!(required.is_empty(), "{required:?}");
+fn each_default_key_holds_the_argument_that_its_entry_needs() {
+    let keymap = Keymap::default();
+    let bounds = keymap
+        .chords()
+        .map(|(_, bound)| bound)
+        .chain(keymap.wheels().map(|(_, bound)| bound))
+        .chain(keymap.sequences().map(|(_, bound)| bound));
+    let (mut with, mut without) = (Vec::new(), Vec::new());
+    for bound in bounds {
+        let entry = bound.entry.entry();
+        if entry.arg.is_some_and(|arg| arg.required) {
+            match &bound.arg {
+                Some(arg) => with.push((entry.name, arg.to_string())),
+                None => without.push(entry.name),
+            }
+        }
+    }
+    with.sort_unstable();
+    let places: Vec<(&str, String)> = (1..=9).map(|n| ("world-switch", n.to_string())).collect();
+    assert_eq!((with, without), (places, Vec::new()));
 }
 
 #[test]
-fn world_switch_rows_match_their_index() {
-    let rows: Vec<(String, Action)> = (1..=9u8)
-        .map(|n| {
-            let entry = named(&format!("world-switch-{n}")).entry();
-            (entry.name.to_owned(), entry.action(None))
+fn only_world_switch_takes_a_world_or_a_place() {
+    let names: Vec<&str> = ENTRIES
+        .iter()
+        .filter(|entry| {
+            entry
+                .arg
+                .is_some_and(|arg| arg.kind == ArgKind::WorldOrPlace)
         })
+        .map(|entry| entry.name)
         .collect();
-    let expected: Vec<(String, Action)> = (1..=9u8)
-        .map(|n| {
-            (
-                format!("world-switch-{n}"),
-                Action::Shared(Command::FocusIndex(n)),
-            )
-        })
+    assert_eq!(names, ["world-switch"]);
+}
+
+#[test]
+fn world_switch_reads_each_place() {
+    let action = |text: &str| named("world-switch").entry().action(Some(text.to_owned()));
+    let places: Vec<Action> = (1..=9u8).map(|n| action(&n.to_string())).collect();
+    let expected: Vec<Action> = (1..=9u8)
+        .map(|n| Action::Shared(Command::FocusIndex(n)))
         .collect();
-    assert_eq!(rows, expected);
+    assert_eq!(places, expected);
+    let names = ["0", "10", "01", "12"];
+    assert_eq!(
+        names.map(action),
+        names.map(|text| Action::Shared(Command::Focus(text.to_owned())))
+    );
 }
 
 #[test]
@@ -286,7 +313,7 @@ fn edits_flag_matches_the_editing_rows() {
 
 // Key names of the client layers, mapped to the chords of the terminal.
 
-use mu_config::{ENTRY_NAMES, Key, KeyName, Modifiers as Held};
+use mu_config::{ArgUse, ENTRY_NAMES, Key, KeyName, Modifiers as Held};
 use mu_tui::Chord;
 use proptest::prelude::*;
 use support::{Client, Msg, update};
@@ -300,13 +327,20 @@ fn parse(name: &str) -> Chord {
 
 #[test]
 fn the_entry_table_matches_the_registry() {
-    let registry: Vec<(&str, bool)> = ENTRIES
+    let registry: Vec<(&str, ArgUse)> = ENTRIES
         .iter()
-        .map(|entry| (entry.name, entry.arg.is_some_and(|arg| arg.required)))
+        .map(|entry| {
+            let arg = match entry.arg {
+                None => ArgUse::None,
+                Some(arg) if arg.required => ArgUse::Required,
+                Some(_) => ArgUse::Optional,
+            };
+            (entry.name, arg)
+        })
         .collect();
-    let table: Vec<(&str, bool)> = ENTRY_NAMES
+    let table: Vec<(&str, ArgUse)> = ENTRY_NAMES
         .iter()
-        .map(|entry| (entry.name, entry.needs_arg))
+        .map(|entry| (entry.name, entry.arg))
         .collect();
     assert_eq!(table, registry);
 }
@@ -320,7 +354,7 @@ fn shift_tab_matches_back_tab() {
         KeyEvent::new(KeyCode::Tab, Modifiers::SHIFT),
     ];
     assert_eq!(
-        keys.map(|key| keymap.get(&key)),
+        keys.map(|key| keymap.get(&key).map(|bound| bound.entry)),
         [Some(named("world-prev")); 2]
     );
 }
@@ -335,7 +369,7 @@ fn shift_and_a_letter_match_the_key() {
         KeyEvent::new(KeyCode::Char('Z'), Modifiers::NONE),
     ];
     assert_eq!(
-        keys.map(|key| keymap.get(&key)),
+        keys.map(|key| keymap.get(&key).map(|bound| bound.entry)),
         [Some(named("client-quit")); 3]
     );
 }
@@ -442,21 +476,38 @@ fn the_default_keymaps_hold_the_keys_of_the_file() {
         let mut chords = Vec::new();
         let mut wheels = Vec::new();
         let mut sequences = Vec::new();
-        for (sequence, entry) in default_keys().of(context) {
-            let entry = named(entry);
+        for (sequence, entry, arg) in default_keys().of(context) {
+            let bound = Bound::with(named(entry), arg);
             match sequence.single() {
-                None => sequences.push((sequence, entry)),
+                None => sequences.push((sequence.clone(), bound)),
                 Some(key) => match Wheel::of_key(key.key) {
-                    Some(step) => wheels.push((step, entry)),
-                    None => chords.push((Chord::of_name(key).expect("a chord"), entry)),
+                    Some(step) => wheels.push((step, bound)),
+                    None => chords.push((Chord::of_name(key).expect("a chord"), bound)),
                 },
             }
         }
         let keymap = Keymap::default_of(context);
-        assert_eq!(keymap.chords().collect::<Vec<_>>(), chords, "{context:?}");
-        assert_eq!(keymap.wheels().collect::<Vec<_>>(), wheels, "{context:?}");
         assert_eq!(
-            keymap.sequences().collect::<Vec<_>>(),
+            keymap
+                .chords()
+                .map(|(chord, bound)| (chord, bound.clone()))
+                .collect::<Vec<_>>(),
+            chords,
+            "{context:?}"
+        );
+        assert_eq!(
+            keymap
+                .wheels()
+                .map(|(step, bound)| (step, bound.clone()))
+                .collect::<Vec<_>>(),
+            wheels,
+            "{context:?}"
+        );
+        assert_eq!(
+            keymap
+                .sequences()
+                .map(|(sequence, bound)| (sequence.clone(), bound.clone()))
+                .collect::<Vec<_>>(),
             sequences,
             "{context:?}"
         );
@@ -478,7 +529,7 @@ fn keys_of_lists_each_chord_of_an_entry() {
     let names: Vec<String> = Keymap::default()
         .keys_of(named("editor-send"))
         .into_iter()
-        .filter_map(Chord::name)
+        .filter_map(|(chord, _)| chord.name())
         .map(|name| name.to_string())
         .collect();
     assert_eq!(names, ["enter", "ctrl+m"]);
@@ -490,7 +541,7 @@ fn the_focus_keys_are_off_ctrl_n_and_ctrl_p() {
     let entry_of = |code, modifiers| {
         keymap
             .get_exact(&KeyEvent::new(code, modifiers))
-            .map(|entry| entry.entry().name)
+            .map(|bound| bound.entry.entry().name)
     };
     let found = [
         entry_of(KeyCode::Right, Modifiers::ALT),
@@ -562,7 +613,7 @@ fn the_default_sequences_follow_the_leader() {
         .collect();
     assert_eq!(
         (others, keymap.keys_of(named("leader-start"))),
-        (Vec::new(), vec![Chord::ctrl('g')])
+        (Vec::new(), vec![(Chord::ctrl('g'), None)])
     );
 }
 
@@ -600,7 +651,7 @@ fn next_walks_a_sequence() {
         ],
         [
             Next::Wait(step("w")),
-            Next::Run(named("world-next")),
+            Next::Run(named("world-next").into()),
             Next::Stop,
             Next::Stop,
         ]
@@ -635,7 +686,7 @@ fn a_chord_starts_a_sequence_with_no_fallback() {
         [
             Next::Wait(step("ctrl+o")),
             Next::Stop,
-            Next::Run(named("world-next"))
+            Next::Run(named("world-next").into())
         ]
     );
 }
@@ -682,20 +733,26 @@ fn the_hint_names_entries_and_groups() {
     assert_eq!(
         keymap.hint(&[Step::Leader, step("e")]),
         [
-            (step("n"), Hint::Entry(named("editor-next"))),
-            (step("s"), Hint::Entry(named("editor-send-stop")))
+            (step("n"), Hint::Entry(named("editor-next").into())),
+            (step("s"), Hint::Entry(named("editor-send-stop").into()))
         ]
     );
     assert_eq!(
         keymap.hint(&[Step::Leader])[0],
         (
             step("w"),
-            Hint::Under(vec![
-                named("world-next"),
-                named("world-prev"),
-                named("world-connect"),
-                named("world-disconnect")
-            ])
+            Hint::Under(
+                [
+                    "world-next",
+                    "world-prev",
+                    "world-connect",
+                    "world-disconnect"
+                ]
+                .into_iter()
+                .chain(std::iter::repeat_n("world-switch", 9))
+                .map(named)
+                .collect()
+            )
         )
     );
 }
@@ -738,7 +795,7 @@ fn a_shadowed_key_drops_its_clashing_defaults() {
     let after_w: Vec<(String, EntryId)> = keymap
         .sequences()
         .filter(|(sequence, _)| sequence.to_string().starts_with("leader w"))
-        .map(|(sequence, entry)| (sequence.to_string(), entry))
+        .map(|(sequence, bound)| (sequence.to_string(), bound.entry))
         .collect();
     assert_eq!(after_w, [("leader w n".to_owned(), named("editor-redo"))]);
 }
@@ -747,19 +804,100 @@ fn a_shadowed_key_drops_its_clashing_defaults() {
 fn the_entries_of_a_tab_are_in_blocks() {
     let groups: Vec<(&str, Group)> = ENTRIES
         .iter()
-        .filter(|entry| entry.name.starts_with("tab-"))
+        .filter(|entry| entry.name.starts_with("pane-tab-"))
         .map(|entry| (entry.name, entry.group))
         .collect();
     assert_eq!(
         groups,
-        [("tab-next", Group::Blocks), ("tab-send", Group::Blocks)]
+        [
+            ("pane-tab-next", Group::Blocks),
+            ("pane-tab-send", Group::Blocks)
+        ]
     );
-    let nouns: Vec<Group> = dictionary::NOUNS
-        .iter()
-        .filter(|(_, nouns)| nouns.contains(&"tab"))
-        .map(|(group, _)| *group)
-        .collect();
-    assert_eq!(nouns, [Group::Blocks]);
+    let groups_of = |noun: &str| -> Vec<Group> {
+        dictionary::NOUNS
+            .iter()
+            .filter(|(_, nouns)| nouns.contains(&noun))
+            .map(|(group, _)| *group)
+            .collect()
+    };
+    assert_eq!(
+        (groups_of("pane-tab"), groups_of("tab")),
+        (vec![Group::Blocks], vec![])
+    );
     let rows: Vec<(Group, &str)> = groups.iter().map(|(name, group)| (*group, *name)).collect();
     assert_eq!(dictionary::check(&rows), [""; 0]);
+}
+
+// The argument of a binding.
+
+#[test]
+fn a_key_keeps_its_argument() {
+    let bindings = bindings_of(
+        KeyContext::Panes,
+        &[
+            ("f8", "world-switch beta/bryn"),
+            ("leader x 2", "world-switch 2"),
+            ("wheel-down", "world-switch gamma/gil"),
+        ],
+    );
+    let keymap = Keymap::with_bindings(KeyContext::Panes, &[], &bindings);
+    let switch = |world| Bound::with(named("world-switch"), Some(world));
+    assert_eq!(
+        (
+            keymap.get(&key(KeyCode::Function(8))),
+            keymap.next(&[Step::Leader, step("x")], &key(KeyCode::Char('2'))),
+            keymap.wheel(Wheel::Down),
+        ),
+        (
+            Some(switch("beta/bryn")),
+            Next::Run(switch("2")),
+            Some(switch("gamma/gil")),
+        )
+    );
+}
+
+#[test]
+fn a_later_binding_replaces_the_argument() {
+    let switch = named("world-switch");
+    let mut keymap = Keymap::empty();
+    keymap.bind(parse("f8"), Bound::with(switch, Some("alpha/aria")));
+    keymap.bind(parse("f8"), Bound::with(switch, Some("beta/bryn")));
+    assert_eq!(keymap.keys_of(switch), [(parse("f8"), Some("beta/bryn"))]);
+}
+
+/// An entry of the panes that takes an argument, and whether it needs one.
+fn entry_with_an_argument() -> impl Strategy<Value = (&'static str, bool)> {
+    let entries: Vec<(&str, bool)> = ENTRY_NAMES
+        .iter()
+        .filter(|entry| entry.arg != ArgUse::None && entry.contexts.has(KeyContext::Panes))
+        .map(|entry| (entry.name, entry.arg == ArgUse::Required))
+        .collect();
+    proptest::sample::select(entries)
+}
+
+proptest! {
+    #[test]
+    fn a_binding_and_a_command_read_the_same_argument(
+        (entry, required) in entry_with_an_argument(),
+        text in "\\PC{0,12}",
+        before in 1usize..4,
+        after in 0usize..4,
+    ) {
+        let value = format!("{entry}{}{text}{}", " ".repeat(before), " ".repeat(after));
+        let command = format!("/{value}");
+        let typed = mu_model::command::parse(&command, 0)
+            .expect("a command")
+            .arg
+            .map(str::to_owned);
+        let keys = BTreeMap::from([("f8".to_owned(), value)]);
+        match check_keys(KeyContext::Panes, &keys) {
+            Ok(bindings) => {
+                let bound = Binding::Entry { name: entry, arg: typed };
+                prop_assert_eq!(&bindings[0].1, &bound);
+            }
+            // The only refusal is no argument for an entry that needs one.
+            Err(error) => prop_assert!(required && typed.is_none(), "{error}"),
+        }
+    }
 }

@@ -123,7 +123,7 @@ A layer holds only these fields:
 | `[time-dividers]` | The table of the [time dividers](#time-dividers), with the fields `date` and `reconnect` |
 | `[world-layouts]` | A table from a world name or a game name to the name of a layout |
 | `[theme]` | A table of the style of each part of the chrome |
-| `[keys]` | A table from a key name to the name of an entry, or to `none` |
+| `[keys]` | A table from a key name to the name of an entry, to an entry with an argument, or to `none` |
 | `[keys.modal]` | The same kind of table, for the keys of a modal |
 | `[keys.completion]` | The same kind of table, for the keys of the completion menu |
 | `[keys.arrange]` | The same kind of table, for the keys of arrange mode |
@@ -422,7 +422,7 @@ A command is a line that starts with `/`, such as `/world-switch beta/bryn`. Whi
 
 If you stop typing for 250 ms, the editor shows the best match after the cursor in gray text. This ghost text is not part of the text of the editor, and Enter does not send it. If the match starts with the word, the ghost text is the rest of the match. Otherwise it is an arrow and the match, such as `/isconn → disconnect`. The ghost text needs the cursor at the end of a text of one line, and 2 or more characters in the word. The next key hides it.
 
-If the name is the whole name of an entry and you typed no argument, the editor shows at once the argument and the description of the entry. For example, `/world-switch ` shows `<world>  switch to a world`. An argument in angle brackets is required, and an argument in square brackets is optional.
+If the name is the whole name of an entry and you typed no argument, the editor shows at once the argument and the description of the entry. For example, `/world-switch ` shows `<world>  switch to a world by its name or its place`. An argument in angle brackets is required, and an argument in square brackets is optional.
 
 ### Tab and Shift+Tab
 
@@ -808,7 +808,46 @@ COLORTERM=truecolor mu client
 
 Each line of `[keys]` binds one key to one entry. An entry is one thing that the client can do, such as `world-next` or `editor-send`. The help of the client lists each entry with what it does, and the page [The client commands](/guides/commands/) lists each entry with its group and its keys. To open the help, press F1 or run `/help-toggle`. A binding replaces the default binding of that key. The value `none` removes the binding, so the key does nothing. Each key that no layer names keeps its default.
 
-An entry that needs a world, such as `world-switch`, cannot go on a key. Run it as a command instead, such as `/world-switch beta/bryn`.
+### A binding with an argument
+
+A binding can give its entry an argument. Write the entry, one space and the argument, as you type them after the `/` of a command:
+
+```toml
+[keys]
+"f8" = "world-switch beta/bryn"
+"f6" = "pane-tab-send see you"
+"leader g 3" = "world-switch 3"
+```
+
+F8 then switches to the world `beta/bryn`, as `/world-switch beta/bryn` does. The argument is the whole text after the first space, so it can hold spaces. The client drops the spaces at its two ends. Each entry that takes an argument as a command takes one in a binding. The page [The client commands](/guides/commands/) shows the argument of each entry.
+
+The server does not check the argument when it loads the layer. The entry checks it each time that the key runs. So a binding to a world that does not exist is a good binding, and the key shows the warning of the command, such as `no world is named nowhere`.
+
+A key with `pane-tab-send` and a text sends that text to a game with one press. No default key does that.
+
+A key with modifiers and no binding of its own runs the binding of the same key with no modifiers, with its argument. So with the layer above, Shift+F6 also sends the text. Bind `shift+f6` to `none` to stop that.
+
+These values make their layer bad:
+
+- An empty value, or a value that starts with a space.
+- A value with a control character, such as a line break.
+- An argument for an entry that takes none, such as `world-next 2`.
+- No argument for an entry that needs one, such as `world-switch` alone.
+- An argument after `none`.
+
+The help shows the argument beside the key, such as `f8 (beta/bryn)`. The row of an entry in the help shows at most 32 columns of keys, and `…` marks a longer text. The detail area below the list shows the keys of the selected entry in full, as far as its two rows hold them.
+
+### The keys of a place
+
+A place is the number of a world in the world tab row, from 1 for the first world. `world-switch` takes a place from 1 to 9 in place of a name, so `/world-switch 2` switches to the second world. By default, the leader, then W, then a digit switches to that place: Ctrl+G, W, 2 for the second world. If the row has no world at that place, the key does nothing.
+
+Earlier versions of the client switched to a place with Alt and a digit. To get those keys back, bind them in `[keys]`:
+
+```toml
+[keys]
+"alt+1" = "world-switch 1"
+"alt+2" = "world-switch 2"
+```
 
 ### The keys of a modal
 
@@ -944,15 +983,6 @@ The keys of the panes, which `[keys]` changes:
 | `alt+down` | `world-next` |
 | `alt+left` | `world-prev` |
 | `alt+up` | `world-prev` |
-| `alt+1` | `world-switch-1` |
-| `alt+2` | `world-switch-2` |
-| `alt+3` | `world-switch-3` |
-| `alt+4` | `world-switch-4` |
-| `alt+5` | `world-switch-5` |
-| `alt+6` | `world-switch-6` |
-| `alt+7` | `world-switch-7` |
-| `alt+8` | `world-switch-8` |
-| `alt+9` | `world-switch-9` |
 | `alt+home` | `scroll-top` |
 | `alt+end` | `scroll-bottom` |
 | `alt+s` | `scroll-next` |
@@ -963,10 +993,19 @@ The keys of the panes, which `[keys]` changes:
 | `leader w p` | `world-prev` |
 | `leader w c` | `world-connect` |
 | `leader w d` | `world-disconnect` |
+| `leader w 1` | `world-switch 1` |
+| `leader w 2` | `world-switch 2` |
+| `leader w 3` | `world-switch 3` |
+| `leader w 4` | `world-switch 4` |
+| `leader w 5` | `world-switch 5` |
+| `leader w 6` | `world-switch 6` |
+| `leader w 7` | `world-switch 7` |
+| `leader w 8` | `world-switch 8` |
+| `leader w 9` | `world-switch 9` |
 | `leader e n` | `editor-next` |
 | `leader e s` | `editor-send-stop` |
 | `leader p n` | `pane-next` |
-| `leader t n` | `tab-next` |
+| `leader t n` | `pane-tab-next` |
 | `leader l n` | `layout-next` |
 | `leader l l` | `layout-list` |
 | `leader l p` | `plan-show` |
@@ -1149,7 +1188,7 @@ The key Alt+E runs `editor-next`, which gives the input focus to the next editor
 
 ### Keys that a terminal does not send
 
-Some terminals do not send each key. In Terminal.app on macOS, the Option key types a character unless the setting "Use Option as Meta key" is on. So Alt+1 to Alt+9, Alt+Home and Alt+End do not reach the client. Terminal.app also sends Ctrl+Shift+Z as Ctrl+Z, so the key runs undo and not redo. In such a terminal, bind those entries to other keys in `[keys]`.
+Some terminals do not send each key. In Terminal.app on macOS, the Option key types a character unless the setting "Use Option as Meta key" is on. So Alt+Home, Alt+End and each other key with Alt do not reach the client. Terminal.app also sends Ctrl+Shift+Z as Ctrl+Z, so the key runs undo and not redo. In such a terminal, bind those entries to other keys in `[keys]`.
 
 Terminal.app and Ghostty on macOS send Option+Left and Option+Right as the word moves Esc B and Esc F by default. So these keys move the cursor by one word in the editor, and do not switch the world. In such a terminal, Alt+Up and Alt+Down, and the sequences `leader w n` and `leader w p`, still switch the world. The client reads Alt and an arrow only from the code `CSI 1;3` and the letter of the arrow, which most terminals send. A terminal that sends Esc and then the code of the arrow gives the client Esc and some typed text.
 
@@ -1165,10 +1204,10 @@ These layers are bad:
 - A file that is not TOML. The notice names the file and the line.
 - An unknown field or table, such as `[server]`, or a value of the wrong type. The notice names the file and the field.
 - An `echo` value that is not `show`, `dim` or `hide`.
-- A layer with a bad binding. The notice names the file and the binding. These bindings are bad: a bad key name, an unknown entry, and an entry that needs a world. A modal entry in `[keys]` is bad, and so is an entry other than a modal entry, `help-toggle`, `commands-toggle` and `client-quit` in `[keys.modal]`. An entry other than `modal-up`, `modal-down`, `modal-run`, `modal-close`, `modal-erase` and `client-quit` in `[keys.completion]` is bad. An arrange entry in `[keys]`, `[keys.modal]` or `[keys.completion]` is bad, and so is an entry other than an arrange entry, `editor-undo` and `client-quit` in `[keys.arrange]`. A table in `[keys]` other than `modal`, `completion` and `arrange`, such as `[keys.editor]`, is also bad. Two names of the same key in one layer are also bad, such as `ctrl+shift+z` and `shift+ctrl+z`. The part [Key sequences](#key-sequences) lists the bad key sequences.
+- A layer with a bad binding. The notice names the file and the binding. These bindings are bad: a bad key name, an unknown entry, and a value that the part [A binding with an argument](#a-binding-with-an-argument) lists. A modal entry in `[keys]` is bad, and so is an entry other than a modal entry, `help-toggle`, `commands-toggle` and `client-quit` in `[keys.modal]`. An entry other than `modal-up`, `modal-down`, `modal-run`, `modal-close`, `modal-erase` and `client-quit` in `[keys.completion]` is bad. An arrange entry in `[keys]`, `[keys.modal]` or `[keys.completion]` is bad, and so is an entry other than an arrange entry, `editor-undo` and `client-quit` in `[keys.arrange]`. A table in `[keys]` other than `modal`, `completion` and `arrange`, such as `[keys.editor]`, is also bad. Two names of the same key in one layer are also bad, such as `ctrl+shift+z` and `shift+ctrl+z`. The part [Key sequences](#key-sequences) lists the bad key sequences.
 - A file under `clients/` that is not one of the layer files, such as `clients/extra.toml` or `clients/os/windows.toml`.
 
-A layer that binds a key to an old name of an entry, such as `focus-next` or `quit`, is bad too. The notice of such a layer ends with `old form, step command-names: run mu migrate --apply`. Run `mu migrate --apply` once, and the step writes the new name of each entry into the layer. It keeps each key and each comment. The page [Command names](/decisions/command-names/) lists the old names with their new names.
+A layer that binds a key to an old name of an entry, such as `focus-next` or `quit`, is bad too. The notice of such a layer ends with `old form, step command-names: run mu migrate --apply`. A layer with the value `tab-next`, `tab-send` or `world-switch-1` to `world-switch-9` is bad in the same way, and its notice names the step `key-arguments`. Run `mu migrate --apply` once, and each step writes the new values into the layer. It keeps each key and each comment. The page [Command names](/decisions/command-names/) lists the old names with their new names.
 
 ## See the configuration of a client
 

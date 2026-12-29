@@ -123,25 +123,26 @@ pub(crate) fn cells(model: &Model, width: u16) -> (String, Vec<Range<usize>>) {
 }
 
 /// The hint of a waiting key sequence: its steps so far, then `: ` and each next step, two
-/// spaces between them. A step that ends a sequence shows the name of its entry. A step that goes
-/// on shows the group of the entries under it, or `more` if they are in more than one group.
+/// spaces between them. A step that ends a sequence shows the name of its entry, then a space and
+/// the argument of its binding, if it has one. A step that goes on shows the group of the entries
+/// under it, or `more` if they are in more than one group.
 fn hint(model: &Model) -> String {
     let words: Vec<String> = model.waiting().iter().map(ToString::to_string).collect();
     let next: Vec<String> = model
         .keymap()
         .hint(model.waiting())
         .into_iter()
-        .map(|(step, leads)| {
-            let what = match leads {
-                Hint::Entry(entry) => entry.entry().name,
-                Hint::Under(entries) => match entries.first().map(|entry| entry.entry().group) {
-                    Some(group) if entries.iter().all(|entry| entry.entry().group == group) => {
-                        group.heading()
-                    }
-                    _ => "more",
-                },
-            };
-            format!("{step} {what}")
+        .map(|(step, leads)| match leads {
+            Hint::Entry(bound) => match &bound.arg {
+                Some(arg) => format!("{step} {} {arg}", bound.entry.entry().name),
+                None => format!("{step} {}", bound.entry.entry().name),
+            },
+            Hint::Under(entries) => match entries.first().map(|entry| entry.entry().group) {
+                Some(group) if entries.iter().all(|entry| entry.entry().group == group) => {
+                    format!("{step} {}", group.heading())
+                }
+                _ => format!("{step} more"),
+            },
         })
         .collect();
     format!("{}: {}", words.join(" "), next.join("  "))

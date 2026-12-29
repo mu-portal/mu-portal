@@ -307,7 +307,7 @@ fn a_typed_place_counts_in_the_shown_list() {
     let rig = Rig::new();
     let seen = rig.seen();
     rig.list(&[ARIA, "alpha/zed", BRYN]);
-    assert_eq!(rig.send_seen(&seen, "/world-switch-2"), Sent::Taken);
+    assert_eq!(rig.send_seen(&seen, "/world-switch 2"), Sent::Taken);
     assert_eq!(focus(&rig).as_deref(), Some(BRYN));
 }
 
@@ -1084,7 +1084,7 @@ fn another_tab_in_front_before_a_reply() {
     let seen = rig.seen();
     show_tab(&rig, "pages", "Carol");
     rig.take();
-    assert_eq!(rig.send_seen(&seen, "/tab-send hi"), Sent::Refused);
+    assert_eq!(rig.send_seen(&seen, "/pane-tab-send hi"), Sent::Refused);
     assert_eq!(sends(&rig), []);
     let alert = rig.alert().expect("a warning");
     assert_eq!(
@@ -1161,7 +1161,7 @@ fn a_reply_after_a_change_of_the_current_world() {
     let seen = rig.seen();
     rig.focus(BRYN);
     rig.take();
-    assert_eq!(rig.send_seen(&seen, "/tab-send hi"), Sent::Taken);
+    assert_eq!(rig.send_seen(&seen, "/pane-tab-send hi"), Sent::Taken);
     assert_eq!(sends(&rig), [(BRYN.to_owned(), "page Bob=hi".to_owned())]);
 }
 
@@ -1176,7 +1176,7 @@ fn a_reply_for_the_pane_of_another_world() {
     let seen = rig.seen();
     rig.focus(BRYN);
     rig.take();
-    assert_eq!(rig.send_seen(&seen, "/tab-send hi"), Sent::Refused);
+    assert_eq!(rig.send_seen(&seen, "/pane-tab-send hi"), Sent::Refused);
     assert_eq!(sends(&rig), []);
     let alert = rig.alert().expect("a warning");
     assert_eq!(
@@ -1196,12 +1196,12 @@ fn the_world_of_the_tab_left_the_list() {
     assert_eq!(after.focus, Some(id(ARIA)));
     rig.take();
     for seen in [before, after] {
-        assert_eq!(rig.send_seen(&seen, "/tab-send hi"), Sent::Refused);
+        assert_eq!(rig.send_seen(&seen, "/pane-tab-send hi"), Sent::Refused);
         assert_eq!(sends(&rig), []);
         let alert = rig.alert().expect("a warning");
         assert_eq!(
             alert.text,
-            "no world is named beta/bryn, so /tab-send sent nothing"
+            "no world is named beta/bryn, so /pane-tab-send sent nothing"
         );
     }
 }
@@ -1211,7 +1211,7 @@ fn a_reply_acts_only_on_the_shown_tab() {
     let rig = with_pages(FORM);
     show_tab(&rig, "pages", "Bob");
     rig.take();
-    assert_eq!(rig.send("/tab-send see you"), Sent::Taken);
+    assert_eq!(rig.send("/pane-tab-send see you"), Sent::Taken);
     assert_eq!(
         sends(&rig),
         [(ARIA.to_owned(), "page Bob=see you".to_owned())]
@@ -1229,7 +1229,7 @@ fn a_reply_to_two_persons() {
     );
     show_tab(&rig, "pages", "Jo Ann+Bob");
     rig.take();
-    assert_eq!(rig.send("/tab-send :waves"), Sent::Taken);
+    assert_eq!(rig.send("/pane-tab-send :waves"), Sent::Taken);
     assert_eq!(
         sends(&rig),
         [(ARIA.to_owned(), "page Jo Ann, Bob=:waves".to_owned())]
@@ -1241,7 +1241,7 @@ fn a_reply_goes_to_the_world_of_the_tab() {
     let rig = with_shared_pages();
     show_tab(&rig, "comms", "bryn:Bob");
     rig.take();
-    assert_eq!(rig.send("/tab-send hi"), Sent::Taken);
+    assert_eq!(rig.send("/pane-tab-send hi"), Sent::Taken);
     assert_eq!(sends(&rig), [(BRYN.to_owned(), "page Bob=hi".to_owned())]);
 }
 
@@ -1264,7 +1264,7 @@ fn a_reply_with_a_seen_from_before_the_first_tab() {
     rig.page(ARIA, "Bob pages: hi", &["pages"], &["Bob"]);
     show_tab(&rig, "pages", "Bob");
     rig.take();
-    assert_eq!(rig.send_seen(&seen, "/tab-send hi"), Sent::Refused);
+    assert_eq!(rig.send_seen(&seen, "/pane-tab-send hi"), Sent::Refused);
     assert_eq!(sends(&rig), []);
 }
 
@@ -1300,12 +1300,12 @@ fn each_refusal_of_a_reply_keeps_the_text() {
     let bad_form = with_pages("page {text}");
     show_tab(&bad_form, "pages", "Bob");
     for (rig, text, word) in [
-        (&all, "/tab-send hi", "all"),
-        (&no_pane, "/tab-send hi", "group = \"player\""),
-        (&two_panes, "/tab-send hi", "pages and talk"),
-        (&no_form, "/tab-send hi", "names.reply"),
-        (&no_text, "/tab-send", "tab-send"),
-        (&bad_form, "/tab-send hi", "breaks a rule"),
+        (&all, "/pane-tab-send hi", "all"),
+        (&no_pane, "/pane-tab-send hi", "group = \"player\""),
+        (&two_panes, "/pane-tab-send hi", "pages and talk"),
+        (&no_form, "/pane-tab-send hi", "names.reply"),
+        (&no_text, "/pane-tab-send", "pane-tab-send"),
+        (&bad_form, "/pane-tab-send hi", "breaks a rule"),
     ] {
         let (sent, sends, alert, history) = refused(rig, text);
         assert_eq!(sent, Sent::Refused, "{word}");

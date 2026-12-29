@@ -6,7 +6,7 @@ use std::fmt;
 
 use serde::{Deserialize, Serialize};
 
-use crate::entries::{ARRANGE_TABLE, COMPLETION_TABLE, EntryName, KeyContext, MODAL_TABLE};
+use crate::entries::{ARRANGE_TABLE, ArgUse, COMPLETION_TABLE, EntryName, KeyContext, MODAL_TABLE};
 use crate::key::KeySequence;
 use crate::label::{FieldError, LABEL_DEFAULT, Label, Segment};
 use crate::layout::DEFAULT_LAYOUT;
@@ -141,8 +141,8 @@ pub struct ClientLayer {
         skip_serializing_if = "Option::is_none"
     )]
     pub time_dividers: Option<TimeDividersTable>,
-    /// Each key name and the name of the entry that it runs, or `none`, and the table of the
-    /// keys of a modal.
+    /// Each key name and the entry that it runs with its argument, or `none`, and the table of
+    /// the keys of a modal.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub keys: Option<BTreeMap<String, KeyValue>>,
     /// Each world name or game name, and the name of the layout of those worlds.
@@ -161,7 +161,7 @@ pub struct ClientLayer {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(untagged)]
 pub enum KeyValue {
-    /// The name of an entry, or `none`.
+    /// An entry, with its argument after a space if the binding gives one, or `none`.
     Binding(String),
     /// Each key name of the table and what it runs.
     Table(BTreeMap<String, String>),
@@ -510,10 +510,15 @@ pub fn check_fields(layer: &ClientLayer) -> Result<(), (String, FieldError)> {
 pub const NONE: &str = "none";
 
 /// What a key runs.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Binding {
-    /// The entry of this name.
-    Entry(&'static str),
+    /// An entry, with the argument that the binding gives it.
+    Entry {
+        /// The name of the entry.
+        name: &'static str,
+        /// The argument, with no space at its ends, or none.
+        arg: Option<String>,
+    },
     /// Nothing. The key does not fall back to the same key with no modifier.
     None,
 }
@@ -541,9 +546,12 @@ impl std::error::Error for KeyError {}
 ///
 /// # Errors
 ///
-/// A [`KeyError`] for the first bad key, unknown entry, entry that needs an argument, entry
-/// that does not run in `context`, two names of one key, key sequence outside `[keys]`, key
-/// sequence that runs `leader-start`, or key that both runs an entry and starts a sequence.
+/// A [`KeyError`] for the first bad binding in the order of `keys`. Its key is bad: a bad key, two
+/// names of one key, a key sequence outside `[keys]`, or a key that both runs an entry and starts a
+/// sequence. Or its value is bad: a control character, an empty value, a space at its start, an
+/// unknown entry, an argument for `none` or for an entry that takes none, no argument for an entry
+/// that needs one, an entry that does not run in `context`, or a key sequence that runs
+/// `leader-start`.
 pub fn check_keys<'a>(
     context: KeyContext,
     keys: impl IntoIterator<Item = (&'a String, &'a String)>,
@@ -577,15 +585,35 @@ pub fn check_keys<'a>(
                 names[place]
             )));
         }
-        let binding = if value == NONE {
+        if value.chars().any(char::is_control) {
+            return Err(error(format!(
+                "the value of {key} holds a control character"
+            )));
+        }
+        if value.is_empty() || value.starts_with(' ') {
+            return Err(error("the value names no entry".to_owned()));
+        }
+        let (name, arg) = split_value(value);
+        let binding = if name == NONE {
+            if arg.is_some() {
+                return Err(error("none takes no argument".to_owned()));
+            }
             Binding::None
         } else {
-            let entry = EntryName::named(value)
-                .ok_or_else(|| error(format!("no entry is named {value}")))?;
-            if entry.needs_arg {
-                return Err(error(format!(
-                    "{value} needs an argument, so a key cannot run it"
-                )));
+            let entry =
+                EntryName::named(name).ok_or_else(|| error(format!("no entry is named {name}")))?;
+            match (entry.arg, arg) {
+                (ArgUse::None, Some(_)) => {
+                    return Err(error(format!(
+                        "{name} takes no argument, so a key cannot give it one"
+                    )));
+                }
+                (ArgUse::Required, None) => {
+                    return Err(error(format!(
+                        "{name} needs an argument: write it after the entry and a space"
+                    )));
+                }
+                (ArgUse::None, None) | (ArgUse::Optional, _) | (ArgUse::Required, Some(_)) => {}
             }
             if is_sequence && entry.name == LEADER_ENTRY {
                 return Err(error(
@@ -595,28 +623,40 @@ pub fn check_keys<'a>(
             if !entry.contexts.has(context) {
                 return Err(error(match context {
                     KeyContext::Panes if entry.contexts.has(KeyContext::Arrange) => {
-                        format!("{value} runs only in arrange mode, so bind it in keys.arrange")
+                        format!("{name} runs only in arrange mode, so bind it in keys.arrange")
                     }
                     KeyContext::Panes => {
-                        format!("{value} runs only in a modal, so bind it in keys.modal")
+                        format!("{name} runs only in a modal, so bind it in keys.modal")
                     }
                     KeyContext::Modal => format!(
-                        "{value} does not run in a modal: keys.modal binds the modal entries, help-toggle, commands-toggle and client-quit"
+                        "{name} does not run in a modal: keys.modal binds the modal entries, help-toggle, commands-toggle and client-quit"
                     ),
                     KeyContext::Completion => format!(
-                        "{value} does not run in the completion menu: keys.completion binds modal-up, modal-down, modal-run, modal-close, modal-erase and client-quit"
+                        "{name} does not run in the completion menu: keys.completion binds modal-up, modal-down, modal-run, modal-close, modal-erase and client-quit"
                     ),
                     KeyContext::Arrange => format!(
-                        "{value} does not run in arrange mode: keys.arrange binds the entries of arrange mode other than arrange-start, editor-undo and client-quit"
+                        "{name} does not run in arrange mode: keys.arrange binds the entries of arrange mode other than arrange-start, editor-undo and client-quit"
                     ),
                 }));
             }
-            Binding::Entry(entry.name)
+            Binding::Entry {
+                name: entry.name,
+                arg: arg.map(str::to_owned),
+            }
         };
         bindings.push((sequence, binding));
         names.push(key);
     }
     Ok(bindings)
+}
+
+/// The entry and the argument of the value of a binding. The entry is the text before the first
+/// space. The argument is the text after it with no space at its ends, and an empty one is none.
+/// A typed command splits at the same places.
+fn split_value(value: &str) -> (&str, Option<&str>) {
+    let (name, rest) = value.split_once(' ').unwrap_or((value, ""));
+    let arg = rest.trim_matches(' ');
+    (name, (!arg.is_empty()).then_some(arg))
 }
 
 /// The name of the entry that starts a leader sequence.

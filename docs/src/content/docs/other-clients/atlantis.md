@@ -34,7 +34,7 @@ Each statement about Atlantis links to its source: [the site of Atlantis](https:
 |---|---|
 | [A Mac app](https://www.riverdark.net/atlantis/), with [a toolbar](https://www.riverdark.net/atlantis/history.php) | A terminal client. A Mac app is planned, and it has no date |
 | [Highlights and events](https://www.riverdark.net/atlantis/downloads/userguide.pdf) | Not yet. A [line rule](/guides/configuration/#line-rules) puts a line into a stream, also into [a stream that no pane shows](/guides/layouts/#quiet-streams). No rule and no script colors a line of the game or sends a command for it |
-| [Aliases and hotkeys](https://www.riverdark.net/atlantis/history.php) | No alias. A key runs an action of the client, and no key sends a text of your choice to the game |
+| [Aliases and hotkeys](https://www.riverdark.net/atlantis/history.php) | No alias. A key runs an action of the client. With `pane-tab-send` and a text, a key pages the persons of [the tab in front](/guides/layouts/#tabs-of-a-group), such as `"f6" = "pane-tab-send see you"`. No key sends another text of your choice to the game |
 | [The Address Book](https://www.riverdark.net/atlantis/history.php) | No form adds a world. You add a world with `mu world add` in the shell |
 | [The MUSH Text Editor](https://www.riverdark.net/atlantis/history.php) | No such editor. The editor of the client holds the text that you type |
 | [Logs in a file, also as HTML](https://www.riverdark.net/atlantis/history.php) | `mu` writes no log file. You read the journal in the client, and Ctrl+F opens [the search view](/guides/client/#the-search-view) on it |

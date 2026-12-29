@@ -65,7 +65,7 @@ The defined worlds are all worlds that the configuration of the server holds. A 
 A layout can hold several editors, and each editor has a target. An editor shows where the layout places it, also while another block has the focus. So the person sees each editor and can go to it.
 
 - The default target is the current world. The text goes there as the person typed it.
-- The target can also be an output with the group `player`, such as an output of the pages. The text then goes to the persons of the pane tab in front of that output, in the world of that pane tab. mu writes the command of the game around the text, as the entry `tab-send` does.
+- The target can also be an output with the group `player`, such as an output of the pages. The text then goes to the persons of the pane tab in front of that output, in the world of that pane tab. mu writes the command of the game around the text, as the entry `pane-tab-send` does.
 
 Each text goes to one world, whatever the target is.
 
@@ -96,6 +96,6 @@ Whether it is the turn of the person in a scene is another fact, and mu does not
 
 - The words "pinned" and "following" do not describe a surface, and no page calls a client a "companion" of another one. The word for a world that stays in the world tabs is "kept".
 - The iPad app is no special kind of client. It is a surface, and a layout with no `main` makes it a screen for the side streams.
-- No entry uses the bare noun `tab`. An entry for a pane tab has a name that starts with `pane-tab-`, so `tab-next` and `tab-send` become `pane-tab-next` and `pane-tab-send`. An entry for a world tab has a name that starts with `world-tab-`.
+- No entry uses the bare noun `tab`. An entry for a pane tab has a name that starts with `pane-tab-`, as `pane-tab-next` and `pane-tab-send` do. An entry for a world tab has a name that starts with `world-tab-`.
 - Stored data that points to a surface or to a device holds its id and not its name. For a surface, that is the id of its device and the id of the surface together. That is a change of stored data, so it ships a migration, as the page [Stored data and safety](/contributing/stored-data/) asks.
 - The configuration gets a place for the settings of one surface, after the layer of the device. The decision [Configuration ownership](/decisions/configuration-ownership/#the-layer-order) holds the order of the layers.

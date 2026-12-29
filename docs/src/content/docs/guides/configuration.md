@@ -473,7 +473,7 @@ Bob	Bob pages: hi
 
 ### Pages and replies
 
-Two more keys of `[names]` serve the [tabs of a group](/guides/layouts/#tabs-of-a-group). The key `pages` finds the other persons of a page, and `reply` is the page form that `tab-send` writes. A built-in type sets both for its server. If a game has its own page format, set them in its game file:
+Two more keys of `[names]` serve the [tabs of a group](/guides/layouts/#tabs-of-a-group). The key `pages` finds the other persons of a page, and `reply` is the page form that `pane-tab-send` writes. A built-in type sets both for its server. If a game has its own page format, set them in its game file:
 
 ```toml
 # games/alpha.toml
@@ -485,7 +485,7 @@ pages = [
 ]
 ```
 
-- `reply` is a text of at most 128 characters. It holds `{names}` one time and then `{text}` one time, no other `{` or `}`, and no control character. `tab-send` puts the names of the tab, joined by `, `, in place of `{names}`, and its text in place of `{text}`. An empty text means that the world has no page form, so `tab-send` refuses to send to it.
+- `reply` is a text of at most 128 characters. It holds `{names}` one time and then `{text}` one time, no other `{` or `}`, and no control character. `pane-tab-send` puts the names of the tab, joined by `, `, in place of `{names}`, and its text in place of `{text}`. An empty text means that the world has no page form, so `pane-tab-send` refuses to send to it.
 - `pages` holds at most 32 regexes in the syntax of a line rule, and each one has a group 1. mu tries them in order on each line from the game, and the first one that matches decides. Each group of the match that took part gives a list of names, which commas and the word ` and ` split. mu trims the spaces and leaves out your own character. At the end of a name, it also removes a text in parentheses, angle brackets or square brackets. Examples are the alias in `Bob(B)` and the mark in `Ann[Web]`. A name follows the rules of a name above.
 
 A later layer replaces the whole value of each key. `mu world show` prints both keys with the layer that gave each. A value that breaks a rule is an error that names the file and the field. The type `tinymux` sets `reply = "page {names}={text}"`, and `pennmush` and `rhostmush` take it from `tinymux`. The types `evennia` and `aresmush` set the same form. The server finds the names of a page when it sends a line to a client, and it does not keep them in the journal.
@@ -868,6 +868,8 @@ The command prints `alpha/aria: renamed to beta/bryn`. The world keeps these par
 - The password that the server stored. The server stores a new item for the new name, writes its reference into the character file, and deletes the old item. A reference to a secret that you keep stays as it is.
 - The layout entries. In each client layer file, the entry of `alpha/aria` in `[world-layouts]` gets the key `beta/bryn`. The entry replaces an older entry of `beta/bryn`. An entry of a game stays.
 - The history. The journal gives each stored event of the world under the new name.
+
+A rename does not change a key binding. A binding with the old name, such as `world-switch alpha/aria`, stays in its layer, and its key then shows `no world is named alpha/aria`. Write the new name into the binding.
 
 If the game of the new name has no game file, the server copies the game file of the old game. It also copies the directory `scripts/games/alpha` to `scripts/games/beta`. The command then prints the path of the new game file first. The old game file and its scripts stay.
 

@@ -25,6 +25,21 @@ fn matches(rig: &Rig, text: &str, cursor: u32) -> Option<Vec<String>> {
 }
 
 #[test]
+fn a_whole_name_before_a_longer_name() {
+    // The client names the longer entry first, so only the rank puts the whole name first.
+    let rig = with_entries(&["layout-use-world", "layout-use"]);
+    let found = rig
+        .core
+        .matches("/layout-use".to_owned(), 11)
+        .unwrap()
+        .found;
+    let first = found
+        .first()
+        .map(|each| (each.text.as_str(), each.after.as_str()));
+    assert_eq!(first, Some(("layout-use", " ")));
+}
+
+#[test]
 fn a_line_goes_to_the_world_in_focus() {
     let rig = Rig::new();
     assert_eq!(rig.send("look"), Sent::Taken);
@@ -85,6 +100,33 @@ fn a_shared_command_runs() {
     assert_eq!(
         (rig.send("/world-switch beta/bryn"), rig.snapshot().focus),
         (Sent::Taken, Some(id(BRYN)))
+    );
+}
+
+#[test]
+fn a_place_for_world_switch() {
+    let rig = Rig::new();
+    assert_eq!(
+        (
+            rig.send("/world-switch 2"),
+            rig.snapshot().focus,
+            rig.alert()
+        ),
+        (Sent::Taken, Some(id(BRYN)), None)
+    );
+}
+
+#[test]
+fn a_digit_for_another_command() {
+    let rig = Rig::new();
+    rig.take();
+    assert_eq!(
+        (rig.send("/world-connect 2"), rig.alert(), rig.take().0),
+        (
+            Sent::Refused,
+            Some(notice(Level::Warning, "no world is named 2")),
+            vec![]
+        )
     );
 }
 

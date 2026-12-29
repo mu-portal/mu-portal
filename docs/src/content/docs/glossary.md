@@ -150,7 +150,7 @@ A stack is two or more outputs that share one pane, as the sentence `output as c
 
 ## tab
 
-A tab is one name in a row of names, where square brackets mark the name that is in use. There are two kinds. A [world tab](#world-tab) names a world, and a [pane tab](#pane-tab) names a thing that a pane can show. The commands `tab-next` and `tab-send` act on the pane tabs of a group. If the kind is not clear from the text, write "world tab" or "pane tab". The guide [Layouts](/guides/layouts/#tabs-of-a-group) describes the pane tabs, and the page [First run](/start/first-run/) shows the world tabs.
+A tab is one name in a row of names, where square brackets mark the name that is in use. There are two kinds. A [world tab](#world-tab) names a world, and a [pane tab](#pane-tab) names a thing that a pane can show. The commands `pane-tab-next` and `pane-tab-send` act on the pane tabs of a group. No command uses the word `tab` alone. If the kind is not clear from the text, write "world tab" or "pane tab". The guide [Layouts](/guides/layouts/#tabs-of-a-group) describes the pane tabs, and the page [First run](/start/first-run/) shows the world tabs.
 
 - Not: a [pane](#pane) or a [block](#block). A tab is only a name that brings something to the screen.
 - Do not say: "title", "header".
@@ -178,7 +178,7 @@ The world tab row is the row that lists the worlds, with one [world tab](#world-
 
 ## pane tab
 
-A pane tab is one name in a [pane tab row](#pane-tab-row). There are two sorts. A [stack](#stack) has one tab for each of its blocks, and a click on it shows that block. An [output](#output) with a group has its tabs after the sign ` | `. The tab `all` comes first, then one tab for each [stream](#stream) or each set of other persons of its lines. Such a tab shows only its part of the lines of the output. `tab-next` and a click on a tab of a group change the tab that shows. `tab-send` sends a page to the persons of the tab that shows. The guide [Layouts](/guides/layouts/#tabs-of-a-group) describes the tabs of a group.
+A pane tab is one name in a [pane tab row](#pane-tab-row). There are two sorts. A [stack](#stack) has one tab for each of its blocks, and a click on it shows that block. An [output](#output) with a group has its tabs after the sign ` | `. The tab `all` comes first, then one tab for each [stream](#stream) or each set of other persons of its lines. Such a tab shows only its part of the lines of the output. `pane-tab-next` and a click on a tab of a group change the tab that shows. `pane-tab-send` sends a page to the persons of the tab that shows. The guide [Layouts](/guides/layouts/#tabs-of-a-group) describes the tabs of a group.
 
 - Not: a [world tab](#world-tab), which changes the current world.
 - Do not say: "title", "pane title".

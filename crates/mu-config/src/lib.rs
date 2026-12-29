@@ -25,8 +25,8 @@ mod world_name;
 
 pub use default_keys::{DefaultKeys, default_keys, parse_default_keys};
 pub use entries::{
-    ARRANGE_TABLE, COMPLETION_TABLE, Contexts, ENTRY_NAMES, EntryName, KeyContext, MODAL_TABLE,
-    PICK_PREFIX, PICK_SLOTS, RENAMED_ENTRIES,
+    ARRANGE_TABLE, ArgUse, COMPLETION_TABLE, Contexts, ENTRY_NAMES, EntryName, KEY_ARGUMENT_VALUES,
+    KeyContext, MODAL_TABLE, PICK_PREFIX, PICK_SLOTS, RENAMED_ENTRIES,
 };
 pub use filter::{ControlMap, REPORT, STORE, filter};
 pub use key::{Key, KeyName, KeyNameError, KeySequence, LEADER, Modifiers, SEQUENCE_MAX, Step};
