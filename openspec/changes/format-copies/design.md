@@ -20,7 +20,7 @@ See `proposal.md` for the reason. `explore.md` holds the choices C1 to C9 and th
 
 **Non-Goals:**
 
-- A change of `crates/mu-config` or of the copy of the journal.
+- A change of what the migration of the journal does with its copy.
 - A lock against a person who moves files while a server starts.
 
 ## Decisions
@@ -46,6 +46,8 @@ The alternatives:
 
 ### D2: The name of the copy
 
+`crates/mu-config/src/format_copy.rs` owns the form of the name. It gets a function that gives the name for a format and a number, and one that lists each copy and each part file beside a file, with its format. D3 uses the same list, so one place knows the form. The function `same_bytes` moves there from `crates/mu-core/src/journal/migrate.rs`, and the journal calls it there. `mu migrate` prints the path of `copy_path` in the place of a text of its own.
+
 `keep_copy` runs under the lock of D1. It writes the copy to the part file `<file>.format-<n>.part`, with the mode 0600, as today. The names are `<file>.format-<n>`, `<file>.format-<n>.2`, `<file>.format-<n>.3` and so on. Then it takes two steps:
 
 1. It compares the part with each copy of the format `<n>` that exists, also with one after a gap in the numbers. If one has the same bytes, the part goes, and that copy stays. A copy counts here only if it is private: a regular file of this user with no access for the group and others, and no link to the live file.
@@ -59,7 +61,7 @@ The alternative is a name with a time. A number shows the order as well, it need
 
 ### D3: The deletion of the copies
 
-`private_file` gets one function that deletes the copies of a file. It takes the path of the file and the `application_id` of its kind. It reads the directory and takes each regular file whose name is the name of the file, `.format-`, a number, and then nothing, `.` with a number, or `.part`. It never follows a link.
+`private_file` gets one function that deletes the copies of a file. It takes the path of the file and the `application_id` of its kind. It takes each regular file of the list of D2: the name of the file, `.format-`, a number, and then nothing, `.` with a number, or `.part`. It never follows a link.
 
 - It deletes a part file by its name alone, because a stopped copy can have no header.
 - It deletes a copy only if its header has the `application_id`. A file with another header stays.
@@ -98,7 +100,8 @@ Tests enforce each requirement; `tasks.md` names them. Review alone covers the t
 ## Reuse
 
 - The lock: `connect` in `crates/mu-identity/src/private_file.rs`, with the lock of SQLite that `rusqlite` gives. No new dependency.
-- The name, the part file and the rename: `crates/mu-config/src/format_copy.rs`, with no change.
+- The name, the part file and the rename: `crates/mu-config/src/format_copy.rs`, which also gets the list of the copies.
+- The comparison of two files: `same_bytes` of `crates/mu-core/src/journal/migrate.rs`, which moves to `crates/mu-config/src/format_copy.rs`.
 - The header of a copy: `crates/mu-config/src/sqlite.rs`.
 - The retry and the one warning: `Presence::save` in `crates/mu-server/src/presence.rs`.
 - The file of the format 1 for the tests: `crates/mu-server/tests/data/presence-format-1.db`.

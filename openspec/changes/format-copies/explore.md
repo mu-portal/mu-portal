@@ -17,7 +17,7 @@ If nothing is done: The device file gets its format 2 with #906. Then two proces
 - K1: A change of a stored format ships a migration through `rusqlite_migration`, with a copy of the file first. No downgrade. (engram emdksk4pxe, contributing/stored-data.md)
 - K2: Only `mu device forget` or a revoke removes a presence record. (Sean, 2026-12-23, engram 2xweg14rp0)
 - K3: The format of no file changes in this change. The copy of the journal keeps its rules. (issue #967)
-- K4: `crates/mu-config` belongs to the change `key-arguments` now, so this change does not edit it. (Sean, 2026-12-28)
+- K4: The change `key-arguments` is merged, so this change can edit `crates/mu-config/src/format_copy.rs`. (Sean, 2026-12-29)
 
 ## Assumptions
 
