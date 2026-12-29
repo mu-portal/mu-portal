@@ -1,6 +1,7 @@
 //! The verb `mu client`.
 
 use std::cell::{Cell, RefCell};
+use std::env::var_os;
 use std::fs::{File, OpenOptions};
 use std::io::{self, IsTerminal as _};
 use std::os::unix::process::CommandExt as _;
@@ -17,6 +18,7 @@ use mu_model::Setup;
 use tokio::net::UnixStream;
 
 use crate::bootstrap::{BootstrapArgs, Place, Server};
+use crate::journal::data_dir;
 use crate::socket::socket_dir;
 
 /// The log of a server that a client started, in the socket directory.
@@ -178,6 +180,7 @@ async fn screen(server: &Server, reach: &Reach, device: &DeviceName) -> Result<(
     let (core, port) = mu_model::core(Setup {
         zone: zone.clone(),
         configuration: Some(config),
+        drafts: data_dir(var_os("XDG_DATA_HOME"), var_os("HOME")),
         ..Setup::new(Kind::Tui, device.as_str().to_owned())
     });
     let drive = |listener| mu_model::drive(port, client, listener);
