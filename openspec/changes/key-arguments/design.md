@@ -170,7 +170,7 @@ The code of this change starts after the pull request of #924 is in `main` (C13)
 
 Before the code starts, a task reads the requirements of `client-model` and `terminal-client` in `main` again. If the archive of `api-world-id` changed a requirement that a delta of this change holds, the delta takes the new text first.
 
-That change also adds the requirement "A command takes the name of a world" to `client-model`: a command that takes a world acts on the world with exactly the typed name. `world-switch` with a place is an exception to it. The requirement is not in `main` yet, so no delta can modify it today. The same task adds a MODIFIED block for it to the delta of `client-model`, with the sentence that `world-switch` also takes a place, after the archive of `api-world-id` is in `main`.
+That change also added the requirement "A command takes the name of a world" to `client-model`: a command that takes a world acts on the world with exactly the typed name. `world-switch` with a place is an exception to it. So the delta of `client-model` holds a MODIFIED block for that requirement, with the sentence that `world-switch` also takes a place. The first task added the block after the archive of `api-world-id` came into `main`.
 
 ## Risks / Trade-offs
 
@@ -179,7 +179,7 @@ That change also adds the requirement "A command takes the name of a world" to `
 - [`Binding` is no longer `Copy`] → The uses are in `crates/mu-config/src/default_keys.rs`, `crates/mu-tui/src/keymap.rs` and the tests of `crates/mu-config/tests/keys.rs`. Each takes the value by move.
 - [A key sends a text to a game with one press] → Only a binding that a person writes does that. The test `no_default_key_sends_a_text` holds the built-in keys to the rule.
 - [The hint after `leader w` is longer than 80 columns] → The statusline cuts it, as each long hint today. #979 changes the form of the hint.
-- [The open change `api-world-id` has a delta of `client-model` and `terminal-client`] → It modifies no requirement that this change modifies, read on 2026-12-28. It adds one requirement that a place breaks, and D11 holds the block for it and the check at the start of the code.
+- [The change `api-world-id` changed `client-model` and `terminal-client`] → It changed no requirement that this change modifies, read again at the start of the code. It added one requirement that a place breaks, and D11 holds the block for it.
 - [A layer of a person binds many keys to one entry, and the row of the help cuts them] → The detail area does not cut the text to the column, and the page of the entry lists each key.
 
 ## Requirement map
@@ -194,6 +194,7 @@ That change also adds the requirement "A command takes the name of a world" to `
 | The step key-arguments rewrites the old values | D9 |
 | Each front end runs an entry the same way | D4 |
 | Switch to a world by name or by place | D5 |
+| A command takes the name of a world | D5 |
 | Each entry name follows the dictionary | D5, D6 |
 | An old entry name is an unknown command | D5, D6 |
 | The entries of a pane tab are in the group Blocks | D6, D7 |

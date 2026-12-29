@@ -166,3 +166,26 @@ IF the layout on the screen has another id than the client showed, or if another
 - **GIVEN** the client showed the tab `Bob` in front of the pane of `alpha/aria` of an output with `group = "player"` and no `worlds`, the tab `Bob` is in front of the pane of `beta/bryn` too, and then `beta/bryn` became the current world with the same layout
 - **WHEN** the client gives the text `/pane-tab-send hi` with what it showed
 - **THEN** the core did not take the text, makes no call to send, and gives the warning
+
+### Requirement: A command takes the name of a world
+A command that takes a world SHALL take the name that the person typed. The core SHALL act on the listed world with exactly that name, and SHALL take no id in a command. The command `world-switch` SHALL also take a place from 1 to 9, which is no name. A place means the world at that place of the list that the client showed.
+
+#### Scenario: The new name after a rename
+- **GIVEN** a core lists the id `01JG3ZK0A1B2C3D4E5F6G7H8J9` with the name `alpha/cara` after a rename from `alpha/aria`
+- **WHEN** the client runs the command `world-connect alpha/cara`
+- **THEN** the core makes the call `Connect` with that id
+
+#### Scenario: The old name after a rename
+- **GIVEN** a core lists the id `01JG3ZK0A1B2C3D4E5F6G7H8J9` with the name `alpha/cara` after a rename from `alpha/aria`
+- **WHEN** the client runs the command `world-connect alpha/aria`
+- **THEN** the core makes no call to the server, and a warning has the text `no world is named alpha/aria`
+
+#### Scenario: An id as the argument
+- **GIVEN** a core lists `alpha/aria` with the id `01JG3ZK0A1B2C3D4E5F6G7H8J9`
+- **WHEN** the client runs the command `world-switch 01JG3ZK0A1B2C3D4E5F6G7H8J9`
+- **THEN** the current world does not change, the core makes no call to the server, and the core shows a warning
+
+#### Scenario: A place for world-switch
+- **GIVEN** the client showed the worlds `alpha/aria` and `beta/bryn`, with `alpha/aria` as the current world
+- **WHEN** the client runs the command `world-switch 2`
+- **THEN** `beta/bryn` is the current world, and the core shows no warning
