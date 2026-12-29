@@ -636,7 +636,7 @@ Each output pane keeps its own scroll position. A step of the mouse wheel scroll
 
 The scroll keys are the keys of the group Scroll, such as PageUp and PageDown. They scroll one output pane. By default, that is the [pane of the world](/guides/layouts/#a-second-screen). If another output is in front of `main` in the same stack, the scroll keys scroll that output, because it is the one that you see. If the screen has no room for the pane of the world, they scroll the first output pane on the screen.
 
-To scroll another pane with the keys, press Alt+S. The scroll keys then go to the next output pane, in the order from left to right and from top to bottom, and after the last pane to the first one. While a pane other than the default pane has the scroll keys, the name in its pane tab row shows in reverse. The keys that you type still go to the editor. The client keeps the name of the block that you chose until you press Alt+S again, also after a switch of the world. It keeps one name for all worlds. If you rename that block, the choice goes to the new name. If arrange mode ends before you save the rename, the block gets its old name back, and the choice goes back with it. If the layout of another world has a block with the old name, the default pane has the scroll keys there. If you give the chosen name to another block, the choice ends, and the end of arrange mode does not bring it back. On a screen with one output pane, Alt+S changes nothing. If the screen does not show that block, the default pane has the scroll keys until the block shows again.
+To scroll another pane with the keys, press Alt+S. The scroll keys then go to the next output pane, in the order from left to right and from top to bottom, and after the last pane to the first one. While a pane other than the default pane has the scroll keys, the name in its pane tab row shows in reverse. The keys that you type still go to the editor. The client keeps the name of the block that you chose until you press Alt+S again, also after a switch of the world. It keeps one name for all worlds. If you rename that block, the choice goes to the new name. If arrange mode ends before you save the rename, the block gets its old name back, and the choice goes back with it. If the layout of another world has a block with the old name, the default pane has the scroll keys there. If you give the chosen name to another block, the choice ends, and the end of arrange mode does not bring it back. The step of a pane tab with Alt+period or Alt+comma takes the pane with the scroll keys too, if that pane has the tabs of a group. On a screen with one output pane, Alt+S changes nothing. If the screen does not show that block, the default pane has the scroll keys until the block shows again.
 
 If you scroll a pane back, new lines do not move its rows. If a new line arrives below them, the last cell of the scroll bar shows `↓`. The mark goes when the pane is at its bottom again. A scroll bar of one row has no room for the mark.
 
@@ -847,6 +847,16 @@ A key with `pane-tab-send` and a text sends that text to a game with one press. 
 
 A key with modifiers and no binding of its own runs the binding of the same key with no modifiers, with its argument. So with the layer above, Shift+F6 also sends the text. Bind `shift+f6` to `none` to stop that.
 
+By default, Alt+period and Alt+comma step the tabs of the pane that has the scroll keys, as the guide [Layouts](/guides/layouts/#tabs-of-a-group) describes. If you have a second pane with tabs, give it a pair of keys of its own. This layer steps the tabs of the pane `dm` with Alt+N and Alt+P, and no other pane moves:
+
+```toml
+[keys]
+"alt+n" = "pane-tab-next dm"
+"alt+p" = "pane-tab-prev dm"
+```
+
+In the editor, Alt+N and Alt+P move the cursor by a paragraph. With this layer they no longer do that. In a world whose layout has no pane `dm`, the two keys show a warning and change nothing.
+
 These values make their layer bad:
 
 - An empty value, or a value that starts with a space.
@@ -1006,6 +1016,8 @@ The keys of the panes, which `[keys]` changes:
 | `alt+home` | `scroll-top` |
 | `alt+end` | `scroll-bottom` |
 | `alt+s` | `scroll-next` |
+| `alt+period` | `pane-tab-next` |
+| `alt+,` | `pane-tab-prev` |
 | `wheel-up` | `scroll-up` |
 | `wheel-down` | `scroll-down` |
 | `ctrl+g` | `leader-start` |
@@ -1026,6 +1038,7 @@ The keys of the panes, which `[keys]` changes:
 | `leader e s` | `editor-send-stop` |
 | `leader p n` | `pane-next` |
 | `leader t n` | `pane-tab-next` |
+| `leader t p` | `pane-tab-prev` |
 | `leader l n` | `layout-next` |
 | `leader l l` | `layout-list` |
 | `leader l p` | `plan-show` |

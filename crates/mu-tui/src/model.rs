@@ -17,12 +17,13 @@ use mu_config::KeyContext;
 use mu_config::layout::{BlockKind, BlockName, Layout};
 use mu_config::theme::{Part, Theme};
 use mu_model::{
-    Change, Changed, Command, Configuration, Core, EditId, EditKind, Held, NoticeInfo, Snapshot,
-    StatePart, TabInfo, WorldId,
+    Change, Changed, Command, Configuration, Core, EditId, EditKind, Held, NoticeInfo, Seen,
+    Snapshot, StatePart, TabInfo, WorldId,
 };
 pub use mu_model::{Level, Owner, PaneId, PaneKey};
 
 use crate::editor::EditorState;
+use crate::geometry;
 use crate::keymap::Keymap;
 use crate::links::Targets;
 use crate::modal::Modal;
@@ -437,9 +438,19 @@ impl Model {
         self.sync();
     }
 
-    /// Runs `command` in the core, on what the last snapshot showed.
+    /// What this client showed: the last snapshot, and the block in front of the pane that has the
+    /// scroll keys. Each command and each send takes this value, because [`Snapshot::seen`] alone
+    /// names no such block.
+    pub(crate) fn seen_now(&self) -> Seen {
+        Seen {
+            scroll: geometry::scroll_front(self),
+            ..self.seen.seen()
+        }
+    }
+
+    /// Runs `command` in the core, on what this client showed.
     pub(crate) fn run(&mut self, command: Command) {
-        self.core.run(self.seen.seen(), command);
+        self.core.run(self.seen_now(), command);
         self.sync();
     }
 

@@ -6410,6 +6410,61 @@ async fn a_key_sends_a_text() {
     );
 }
 
+/// A client on `alpha/aria` with the panes `chat` and `dm`, each with two tabs beside `all`, and
+/// with the lines `keys` in the table `[keys]` of `clients/global.toml`.
+async fn with_chat_and_dm(keys: &str) -> (Session, PtyClient, (Vec<Listening>, ConfigDir)) {
+    let layout = tab_layout(
+        &[
+            "output as chat right of main, 60%",
+            "output as dm below chat",
+        ],
+        &[
+            "[outputs.chat]",
+            r#"show = ["chan-*"]"#,
+            r#"group = "stream""#,
+            "[outputs.dm]",
+            r#"show = ["pages"]"#,
+            r#"group = "player""#,
+        ],
+    );
+    let lines = [
+        "[Public] Bob: hi",
+        "[Weather] Ann: rain",
+        "Bob pages: hi",
+        "Carol pages: yo",
+    ];
+    let rest = format!("[keys]\n{keys}");
+    let (session, client, held) = on_tabs_with(&[aria(&lines)], Some(&layout), &rest).await;
+    title_is(&client, "chat", "[chat] | [all] chan-public chan-weather").await;
+    title_is(&client, "dm", "[dm] | [all] Bob Carol").await;
+    (session, client, held)
+}
+
+#[tokio::test]
+async fn a_pair_of_keys_for_each_pane() {
+    let keys = "\"alt+n\" = \"pane-tab-next dm\"\n\"alt+p\" = \"pane-tab-prev dm\"\n";
+    let (_session, mut client, _held) = with_chat_and_dm(keys).await;
+    // Alt and a letter, as the terminal sends it.
+    for (key, title) in [
+        (b"\x1bn", "[dm] | all [Bob] Carol"),
+        (b"\x1bp", "[dm] | [all] Bob Carol"),
+        (b"\x1bp", "[dm] | all Bob [Carol]"),
+    ] {
+        client.send(key);
+        title_is(&client, "dm", title).await;
+    }
+    title_is(&client, "chat", "[chat] | [all] chan-public chan-weather").await;
+}
+
+#[tokio::test]
+async fn a_layer_turns_a_default_key_off() {
+    let (_session, mut client, _held) = with_chat_and_dm("\"alt+period\" = \"none\"\n").await;
+    // Alt+period would put `chan-public` in front, and Alt+comma would then go back to `all`.
+    client.send(b"\x1b.");
+    client.send(b"\x1b,");
+    title_is(&client, "chat", "[chat] | all chan-public [chan-weather]").await;
+}
+
 #[tokio::test]
 async fn a_reply_to_two_persons() {
     let (mut session, mut client, _held) =

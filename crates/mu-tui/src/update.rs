@@ -1595,11 +1595,7 @@ fn scroll(
     over: Option<BlockName>,
     change: impl FnOnce(&mut PaneState),
 ) -> Vec<Effect> {
-    let block = over.or_else(|| {
-        let solved = geometry::solved_now(model);
-        let place = geometry::scroll_place(model, &solved)?;
-        geometry::front(model, place).map(|block| block.name.clone())
-    });
+    let block = over.or_else(|| geometry::scroll_front(model));
     let pane = block.and_then(|block| model.pane_of_block(&block));
     in_pane(model, pane, change);
     Vec::new()
@@ -1691,7 +1687,7 @@ fn submit(model: &mut Model, lines: bool, press: Option<&str>) -> (Vec<Effect>, 
     } else {
         SendMode::Whole
     };
-    let sent = model.core().send(model.seen.seen(), text, mode);
+    let sent = model.core().send(model.seen_now(), text, mode);
     // A command can move the focus, so the editor of the text is empty before the model follows.
     if sent != Sent::Refused {
         model.pose().set_text("");

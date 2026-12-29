@@ -163,7 +163,8 @@ pub(crate) fn world_block(
 }
 
 impl Snapshot {
-    /// What a client that shows this snapshot gives with a command.
+    /// What a client that shows this snapshot gives with a command. It names no block in
+    /// [`Seen::scroll`], because the snapshot does not know the scroll keys of the client.
     #[must_use]
     pub fn seen(&self) -> Seen {
         Seen {
@@ -184,6 +185,7 @@ impl Snapshot {
                     })
                 })
                 .collect(),
+            scroll: None,
         }
     }
 

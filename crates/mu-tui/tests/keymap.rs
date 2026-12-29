@@ -346,6 +346,15 @@ fn the_entry_table_matches_the_registry() {
 }
 
 #[test]
+fn a_tab_step_offers_the_names_of_the_blocks() {
+    let kinds = ["pane-tab-next", "pane-tab-prev"].map(|name| {
+        let entry = ENTRIES.iter().find(|entry| entry.name == name).unwrap();
+        entry.arg.map(|arg| (arg.kind, arg.required))
+    });
+    assert_eq!(kinds, [Some((ArgKind::Block, false)); 2]);
+}
+
+#[test]
 fn shift_tab_matches_back_tab() {
     let mut keymap = Keymap::empty();
     keymap.bind(parse("shift+tab"), named("world-prev"));
@@ -811,6 +820,7 @@ fn the_entries_of_a_tab_are_in_blocks() {
         groups,
         [
             ("pane-tab-next", Group::Blocks),
+            ("pane-tab-prev", Group::Blocks),
             ("pane-tab-send", Group::Blocks)
         ]
     );
