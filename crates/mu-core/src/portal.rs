@@ -3,6 +3,7 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use mu_config::line_style::StyleRules;
 use tokio::sync::{mpsc, oneshot, watch};
 
 use crate::command::{Command, Envelope};
@@ -469,6 +470,16 @@ impl Portal {
             .read()
             .get(world)
             .map(|entry| entry.published.borrow().quote.clone())
+    }
+
+    /// The line rules of the session of `world` that decide the styles of its lines, or none for a
+    /// world that is not listed.
+    #[must_use]
+    pub fn line_styles(&self, world: &WorldName) -> Option<StyleRules> {
+        self.router
+            .read()
+            .get(world)
+            .map(|entry| entry.published.borrow().line_styles.clone())
     }
 
     /// The exclude patterns that the session of `world` holds and the count of KiB of a line

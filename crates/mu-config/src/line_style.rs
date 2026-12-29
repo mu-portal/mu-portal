@@ -5,12 +5,12 @@
 use std::collections::BTreeMap;
 use std::fmt;
 use std::ops::Range;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use fancy_regex::Regex;
 
 use crate::label::FieldError;
-use crate::pattern::{ErrorKind, Guard, MatchGuard, RuleError, Watch, cut};
+use crate::pattern::{ErrorKind, Guard, MatchGuard, RuleError, SLOW_CALL, Watch, cut};
 use crate::theme::{Style, ThemeValue};
 
 /// The fields of a style of a line rule.
@@ -238,8 +238,15 @@ impl PartialEq for StyleRule {
 pub struct StyleRules {
     /// The rules.
     pub rules: Vec<StyleRule>,
+    /// The count of KiB of a line that a pattern sees.
+    pub match_kib: u32,
+}
+
+impl StyleRules {
     /// The count of bytes of a line that a pattern sees.
-    pub match_bytes: usize,
+    fn match_bytes(&self) -> usize {
+        usize::try_from(self.match_kib).map_or(usize::MAX, |kib| kib.saturating_mul(1024))
+    }
 }
 
 /// A text of a line that a rule styles.
@@ -298,13 +305,16 @@ impl StyleFinder {
     }
 
     fn line_with(&mut self, matches: &mut impl Guard, plain: &str) -> Vec<Span> {
-        let text = cut(plain, self.rules.match_bytes);
+        let text = cut(plain, self.rules.match_bytes());
         let mut spans = Vec::new();
         for (index, rule) in self.rules.rules.iter().enumerate() {
             if self.guard.is_off(&rule.name) {
                 continue;
             }
-            let timed = matches.run(&rule.name, || find(rule, text, plain.len()));
+            let timed = matches.run(&rule.name, || {
+                let start = Instant::now();
+                find(rule, text, plain.len(), || start.elapsed() > SLOW_CALL)
+            });
             let spent = &mut self.spent[index];
             *spent = spent.saturating_add(timed.took);
             let found = self
@@ -333,6 +343,18 @@ impl StyleFinder {
         spans
     }
 
+    /// The text and the style of each of `spans`, without those of a rule that went off since.
+    pub fn styles<'a>(
+        &'a self,
+        spans: &'a [Span],
+    ) -> impl Iterator<Item = (&'a Range<usize>, &'a LineStyle)> {
+        spans.iter().filter_map(|span| {
+            let rule = self.rules.rules.get(span.rule)?;
+            let style = rule.style.as_ref()?;
+            (!self.guard.is_off(&rule.name)).then_some((&span.bytes, style))
+        })
+    }
+
     /// The errors since the last call of this function. An error holds no text of a line.
     pub fn take_errors(&mut self) -> Vec<RuleError> {
         std::mem::take(&mut self.errors)
@@ -340,11 +362,13 @@ impl StyleFinder {
 }
 
 /// The texts that `rule` styles in a line of `len` bytes, of which it sees `text`, or none when its
-/// pattern does not match. The loop ends at the first error of the engine.
+/// pattern does not match. They are in order, and no two of them share a byte. The loop ends at the
+/// first error of the engine, and when `is_late` says so after a match.
 fn find(
     rule: &StyleRule,
     text: &str,
     len: usize,
+    is_late: impl Fn() -> bool,
 ) -> Result<Option<Vec<Range<usize>>>, fancy_regex::Error> {
     let on = rule.style.as_ref().map(LineStyle::on);
     let mut found = Vec::new();
@@ -362,6 +386,9 @@ fn find(
             for each in rule.pattern.find_iter(text) {
                 matched = true;
                 found.push(each?.range());
+                if is_late() {
+                    break;
+                }
             }
             if !matched {
                 return Ok(None);
@@ -372,6 +399,9 @@ fn find(
             for each in rule.pattern.captures_iter(text) {
                 matched = true;
                 found.extend(each?.name(name).map(|group| group.range()));
+                if is_late() {
+                    break;
+                }
             }
             if !matched {
                 return Ok(None);
@@ -379,6 +409,15 @@ fn find(
         }
     }
     found.retain(|bytes| !bytes.is_empty());
+    // A group in a lookaround can lie before the group of an earlier match, or over it.
+    found.sort_by_key(|bytes| bytes.start);
+    found.dedup_by(|next, last| {
+        let joins = next.start < last.end;
+        if joins {
+            last.end = last.end.max(next.end);
+        }
+        joins
+    });
     Ok(Some(found))
 }
 
@@ -390,7 +429,7 @@ mod tests {
     use proptest::prelude::*;
 
     use super::*;
-    use crate::pattern::{Ran, SLOW_CALL, Timed, compile};
+    use crate::pattern::{Ran, Timed, compile};
     use crate::theme::{COLOR_NAMES, Color};
 
     const NANO: Duration = Duration::from_nanos(1);
@@ -447,7 +486,7 @@ mod tests {
                 stop: false,
                 style: Some(style),
             }],
-            match_bytes: 8192,
+            match_kib: 8,
         };
         StyleFinder::new(rules, "for now")
     }
@@ -560,6 +599,40 @@ mod tests {
             pass(&mut finder, &mut guard, 2);
             assert_eq!((guard.calls, errors(&mut finder).len()), (1, 1));
         }
+    }
+
+    /// The rule with `pattern` and the bold style on `on`.
+    fn bold_on(pattern: &str, on: &str) -> StyleRule {
+        let pattern = compile(pattern).unwrap();
+        let fields = [
+            ("bold", ThemeValue::Bool(true)),
+            ("on", ThemeValue::Text(on.to_owned())),
+        ];
+        StyleRule {
+            name: "x".to_owned(),
+            style: Some(LineStyle::new(&pattern, fields).unwrap()),
+            pattern,
+            stop: false,
+        }
+    }
+
+    #[test]
+    fn a_line_with_many_matches_stops_when_it_is_late() {
+        let mut each_match = me().rules.rules.remove(0);
+        each_match.pattern = compile("(?<g>a)").unwrap();
+        for rule in [each_match, bold_on("(?<g>a)", "g")] {
+            let found = find(&rule, "aaaa", 4, || true).unwrap();
+            assert_eq!(found.map(|found| found.len()), Some(1));
+        }
+    }
+
+    #[test]
+    fn groups_that_share_a_text_are_one_text() {
+        let rule = bold_on(r"(?=(?<g>\w\w))", "g");
+        assert_eq!(
+            find(&rule, "abc de", 6, || false).unwrap(),
+            Some(vec![0..3, 4..6])
+        );
     }
 
     fn color() -> impl Strategy<Value = Option<Color>> {

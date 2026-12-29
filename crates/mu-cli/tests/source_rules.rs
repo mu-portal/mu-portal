@@ -185,14 +185,6 @@ const ALLOWED: &[Allowed] = &[
         reason: "a byte that is not UTF-8, in the test of a secret that is not Unicode",
     },
     Allowed {
-        rule: Rule::TelnetCode,
-        krate: "mu-core",
-        file: "src/rules.rs",
-        text: "250",
-        count: 1,
-        reason: "the time above which one match turns its line rule off, 250 ms",
-    },
-    Allowed {
         rule: Rule::Sleep,
         krate: "mu-core",
         file: "src/session.rs",

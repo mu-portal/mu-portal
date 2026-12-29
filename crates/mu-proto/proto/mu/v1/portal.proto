@@ -308,6 +308,28 @@ message World {
   // The id of the world: a ULID as text of 26 characters. A rename keeps it. An older server
   // gives no id.
   string id = 8;
+  // The line rules that decide the styles of the lines of the game. An older server gives none.
+  LineStyles line_styles = 9;
+}
+
+// The line rules of a world that decide the styles of its lines.
+message LineStyles {
+  // The count of KiB of a line that a pattern sees. It is 0 with no rule.
+  uint32 match_kib = 1;
+  // The rules in the order of the check: each rule with a style, and each rule with `stop` before
+  // one of them.
+  repeated StyleRule rules = 2;
+}
+
+// A line rule as the check for the styles reads it.
+message StyleRule {
+  string name = 1;
+  string pattern = 2;
+  // Whether a match ends the check for the styles of the line.
+  bool stop = 3;
+  // The fields of the style, `reset` and `on` too, each with its value as TOML text. Empty means
+  // that the rule has no style.
+  map<string, string> style = 4;
 }
 
 // The quote values of a world, without its exclude patterns.

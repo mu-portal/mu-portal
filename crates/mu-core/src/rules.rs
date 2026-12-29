@@ -373,7 +373,7 @@ impl Rules {
                     style: rule.style.clone(),
                 })
                 .collect(),
-            match_bytes: match_kib.bytes(),
+            match_kib: match_kib.kib().into(),
         }
     }
 }
