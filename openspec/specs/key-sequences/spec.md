@@ -100,10 +100,10 @@ WHILE a sequence waits, a press of a mouse button, a wheel step or a paste SHALL
 - **THEN** the top row shows `[beta/bryn]`
 
 ### Requirement: The default sequences of the panes
-After `leader`, the panes SHALL bind by default only:
+By default, `leader` SHALL bind only:
 - `w n` `world-next`, `w p` `world-prev`, `w c` `world-connect`, `w d` `world-disconnect`
-- `w 1` to `w 9` `world-switch` with the digit
-- `e n` `editor-next`, `e s` `editor-send-stop`, `p n` `pane-next`, `t n` `pane-tab-next`
+- `w 1` to `w 9` `world-switch` 1 to 9
+- `e n` `editor-next`, `e s` `editor-send-stop`, `p n` `pane-next`, `t n` `pane-tab-next`, `t p` `pane-tab-prev`
 - `l n` `layout-next`, `l l` `layout-list`, `l p` `plan-show`, `l a` `arrange-start`
 - `s n` `scroll-next`, `s t` `scroll-top`, `s b` `scroll-bottom`, `s q` `search-quote-open`, `h` `help-toggle`, `c` `commands-toggle`
 
@@ -156,3 +156,8 @@ After `leader`, the panes SHALL bind by default only:
 - **GIVEN** the client runs with the built-in keys and the fake worlds `alpha/aria`, `beta/bryn` and `gamma/gil`, with `alpha/aria` as the current world
 - **WHEN** the user presses Ctrl+G, W and 3
 - **THEN** the top row shows `[gamma/gil]`
+
+#### Scenario: The leader steps a tab back
+- **GIVEN** the client runs with the built-in keys, the current world is the fake world `alpha/aria`, its layout has the output `comms` with `show = ["chan-*"]` and `group = "stream"`, and the game sent `[Public] Bob: hi` and `[Weather] Rain`
+- **WHEN** the user presses Ctrl+G, T and P
+- **THEN** the title row of `comms` shows `[comms] | all chan-public [chan-weather]`
