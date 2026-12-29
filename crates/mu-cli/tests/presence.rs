@@ -224,6 +224,8 @@ async fn a_pane_behind_another_one() {
     ]);
     let (mut session, mut desk, laptop) = two_screens(&config).await;
     let chat = game_says(&mut session, "alpha/aria", "[ooc] hi").await;
+    // Only the line of chat can give this mark, because the game did not send the next line yet.
+    wait_tabs(&laptop, "alpha/aria* [beta/bryn]").await;
     let seq = game_says(&mut session, "alpha/aria", "hello").await;
     let server = session.server.client();
     wait_position(&server, "alpha/aria", "main", seq).await;
