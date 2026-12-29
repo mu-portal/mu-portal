@@ -1878,19 +1878,26 @@ struct NoRename {
     /// Runs in each read of the events of a world. A rename makes this read after it planned the
     /// edits of the files, and before it writes the first one.
     on_read: Box<dyn Fn() + Send + Sync>,
+    /// Runs in each rename, which comes after the writes of the files.
+    on_rename: Box<dyn Fn() + Send + Sync>,
     has_lost: std::sync::atomic::AtomicBool,
 }
 
 impl NoRename {
     fn new(loses_ids: bool) -> Arc<Self> {
-        Self::with_on_read(loses_ids, || {})
+        Self::with_hooks(loses_ids, || {}, || {})
     }
 
-    fn with_on_read(loses_ids: bool, on_read: impl Fn() + Send + Sync + 'static) -> Arc<Self> {
+    fn with_hooks(
+        loses_ids: bool,
+        on_read: impl Fn() + Send + Sync + 'static,
+        on_rename: impl Fn() + Send + Sync + 'static,
+    ) -> Arc<Self> {
         Arc::new(Self {
             journal: mu_core::MemoryJournal::new(64).unwrap(),
             loses_ids,
             on_read: Box::new(on_read),
+            on_rename: Box::new(on_rename),
             has_lost: std::sync::atomic::AtomicBool::new(false),
         })
     }
@@ -1941,6 +1948,7 @@ impl mu_core::Journal for NoRename {
         _old: &mu_core::WorldName,
         _new: &mu_core::WorldName,
     ) -> Result<(), mu_core::JournalError> {
+        (self.on_rename)();
         self.has_lost
             .store(self.loses_ids, std::sync::atomic::Ordering::SeqCst);
         Err(Self::disk_full())
@@ -2047,7 +2055,7 @@ async fn a_hand_edit_during_the_rename_stays() {
     write(dir.path(), "clients/layouts/two.toml", OF_ARIA);
     let edited = format!("# of a person\n{OF_ARIA}");
     let (path, text) = (dir.path().join("clients/layouts/two.toml"), edited.clone());
-    let journal = NoRename::with_on_read(false, move || fs::write(&path, &text).unwrap());
+    let journal = NoRename::with_hooks(false, move || fs::write(&path, &text).unwrap(), || {});
     let error = renamed(&store, journal, no_secrets(), ("alpha/aria", "alpha/bryn"))
         .await
         .unwrap_err();
@@ -2070,21 +2078,57 @@ async fn a_hand_edit_during_the_rename_stays() {
 }
 
 #[tokio::test]
-async fn a_locked_directory_of_the_layouts_refuses_the_rename() {
+async fn a_hand_edit_before_the_undo_stays() {
     let dir = world_dir();
-    write(dir.path(), "clients/layouts/two.toml", OF_ARIA);
     let store = open(dir.path());
-    let layouts = dir.path().join("clients/layouts");
-    lock(&layouts);
-    let journal = Arc::new(mu_core::MemoryJournal::new(64).unwrap());
-    let result = renamed(&store, journal, no_secrets(), ("alpha/aria", "alpha/bryn")).await;
-    fs::set_permissions(&layouts, fs::Permissions::from_mode(0o755)).unwrap();
-    let Err(WriteError::Refused(text)) = &result else {
-        panic!("{result:?}");
+    write(dir.path(), "clients/layouts/two.toml", OF_ARIA);
+    let edited = "place = [\"output\"]\n";
+    let path = dir.path().join("clients/layouts/two.toml");
+    let journal = NoRename::with_hooks(false, || {}, move || fs::write(&path, edited).unwrap());
+    let error = renamed(&store, journal, no_secrets(), ("alpha/aria", "alpha/bryn"))
+        .await
+        .unwrap_err();
+    let WriteError::Failed(text) = &error else {
+        panic!("{error:?}");
     };
-    assert!(text.starts_with("clients/layouts: "), "{text}");
-    assert!(dir.path().join("characters/alpha/aria.toml").exists());
-    assert!(!dir.path().join("characters/alpha/bryn.toml").exists());
+    assert!(
+        text.contains("the undo left clients/layouts/two.toml: the file changed after the rename"),
+        "{text}"
+    );
+    let read = |path: &str| fs::read_to_string(dir.path().join(path)).ok();
+    assert_eq!(
+        (
+            read("clients/layouts/two.toml").as_deref(),
+            read("characters/alpha/aria.toml").as_deref(),
+            read("characters/alpha/bryn.toml")
+        ),
+        (Some(edited), Some(""), None)
+    );
+}
+
+#[tokio::test]
+async fn a_locked_client_directory_refuses_the_rename() {
+    for locked in ["clients", "clients/devices", "clients/layouts"] {
+        let dir = world_dir();
+        write(dir.path(), "clients/layouts/two.toml", OF_ARIA);
+        write(
+            dir.path(),
+            "clients/devices/laptop.toml",
+            "[world-layouts]\n\"alpha/aria\" = \"two\"\n",
+        );
+        let store = open(dir.path());
+        let path = dir.path().join(locked);
+        lock(&path);
+        let journal = Arc::new(mu_core::MemoryJournal::new(64).unwrap());
+        let result = renamed(&store, journal, no_secrets(), ("alpha/aria", "alpha/bryn")).await;
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
+        let Err(WriteError::Refused(text)) = &result else {
+            panic!("{locked}: {result:?}");
+        };
+        assert!(text.starts_with(&format!("{locked}: ")), "{text}");
+        assert!(dir.path().join("characters/alpha/aria.toml").exists());
+        assert!(!dir.path().join("characters/alpha/bryn.toml").exists());
+    }
 }
 
 #[tokio::test]

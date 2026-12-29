@@ -1,11 +1,12 @@
-//! The edit of one configuration file as a part of a change of several files: the write, which
-//! keeps what somebody else wrote since the read, and its undo.
+//! The edit of one configuration file as a part of a change of several files: the write and its
+//! undo. Each of the two keeps what somebody else wrote in the meantime.
 
 use std::path::Path;
 
 use crate::write::{self, Replaced};
 
-/// A configuration file whose text changes.
+/// A configuration file whose text changes. One change of several files holds at most one edit of
+/// each path, because a second edit does not find the text that it was planned on.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct FileEdit {
     /// The path, relative to the configuration directory.
@@ -34,13 +35,22 @@ impl FileEdit {
         }
     }
 
-    /// Writes the old text again, under `root`.
+    /// Writes the old text over the new one, under `root`. A file that holds the old text already
+    /// stays.
     ///
     /// # Errors
     ///
-    /// The reason, with the path, for a write that failed.
+    /// The reason, with the path, if the file holds neither text or is gone, and for a read or a
+    /// write that failed. The file then stays as it is.
     pub fn undo(&self, root: &Path) -> Result<(), String> {
-        write::write_whole(&root.join(&self.path), &self.path, &self.old)
+        let target = root.join(&self.path);
+        match write::replace_whole(&target, &self.path, self.new.as_bytes(), &self.old)? {
+            Replaced::Written | Replaced::Same => Ok(()),
+            Replaced::Other => Err(format!(
+                "{}: the file changed after the rename wrote it, so it stays as it is",
+                self.path
+            )),
+        }
     }
 }
 
@@ -99,5 +109,13 @@ mod tests {
         assert_eq!(edit.write(root.path()), Ok(true));
         edit.undo(root.path()).unwrap();
         assert_eq!(fs::read_to_string(root.path().join(PATH)).unwrap(), "old");
+    }
+
+    #[test]
+    fn the_undo_of_an_edit_makes_no_missing_file() {
+        let (edit, root) = edit_on(None);
+        let error = edit.undo(root.path()).unwrap_err();
+        assert!(error.starts_with(PATH), "{error}");
+        assert!(!root.path().join(PATH).exists());
     }
 }

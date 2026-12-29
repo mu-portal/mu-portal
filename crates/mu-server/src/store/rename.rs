@@ -12,8 +12,7 @@ use mu_config::layout::{BlockKind, Layout};
 use mu_core::secret::SecretRef;
 use mu_core::tls::Fingerprint;
 use mu_core::world::{
-    CLIENTS_DIR, DirSnapshot, SCRIPTS_DIR, SnapEntry, character_path, character_scripts_path,
-    game_path,
+    DirSnapshot, SCRIPTS_DIR, SnapEntry, character_path, character_scripts_path, game_path,
 };
 use mu_core::{
     Portal, PortalError, ResolvedWorld, Secret, Seq, Ulid, WorldName, WorldState, load_password,
@@ -23,7 +22,8 @@ use super::edit::FileEdit;
 use super::worlds::{blocking, only_character, resolved, still_named, task_failed};
 use super::{
     LAYOUTS_DIR, LayoutStep, LayoutVersion, Notice, Served, Store, WorldChange, WorldEdit,
-    WorldNotices, WriteError, keep_step, layer_rule, layout_file, layout_state, with_note,
+    WorldNotices, WriteError, keep_step, layer_dirs, layer_rule, layout_file, layout_state,
+    with_note,
 };
 use crate::host::WorldRecipe;
 use crate::migrate;
@@ -46,8 +46,8 @@ pub struct WorldRenamed {
     /// of the old character file, the apply of the world, the read of the directory and the
     /// delete of the old item. The rename stays.
     pub failures: Vec<Notice>,
-    /// One notice for each output of a layout file that showed the world under its old name and
-    /// does not show it under the new one.
+    /// One notice for each output that a line of a layout file places, and that showed the world
+    /// under its old name and does not show it under the new one.
     pub unmatched: Vec<Notice>,
 }
 
@@ -69,9 +69,10 @@ struct Dirs {
 /// What a rename changes in the files under `clients/`.
 #[derive(Default)]
 struct ClientEdits {
-    /// The edit of each client layer and of each layout file that names the world.
+    /// The edit of each client layer with a layout entry of the old name or of the new name, and of
+    /// each layout file with a list that holds the old name. Each path has at most one edit.
     files: Vec<FileEdit>,
-    /// One notice for each output of a layout file that no longer shows the world.
+    /// The notices of [`WorldRenamed::unmatched`].
     unmatched: Vec<Notice>,
 }
 
@@ -247,7 +248,9 @@ impl Store {
     }
 
     /// Keeps a step with no rename of a block for each layout file of `edits`, so that the steps
-    /// of the layout have no gap. The caller holds the lock of the reloads.
+    /// of the layout have no gap. The caller holds the lock of the reloads. It calls this after the
+    /// journal took the new name, because a rename that fails keeps no step, and before the read of
+    /// the directory, which gives the steps to the clients.
     fn keep_edits(&self, edits: &[FileEdit]) {
         for edit in edits {
             let Some(name) = layout_file(&edit.path) else {
@@ -868,10 +871,11 @@ fn same_connection(game: &str, old: &ResolvedWorld, new: &ResolvedWorld) -> Resu
 }
 
 /// What the rename of `old` to `new` changes in the files under `clients/` of `snapshot`: the
-/// key of each layout entry of a client layer, and each list `worlds` of a layout file.
+/// key of each layout entry of a client layer, and each list `worlds` of a layout file. In a layer,
+/// the entry of `old` replaces an entry of `new`.
 ///
 /// It refuses a layer file that does not read as TOML, a layout file that does not load, and a
-/// directory of the layout files that the server cannot read. `steps` are the steps of the
+/// directory of the layers or of the layout files that the server cannot read. `steps` are the steps of the
 /// migration, whose old forms the refusal of a layout file names.
 fn client_edits(
     snapshot: &DirSnapshot,
@@ -892,7 +896,7 @@ fn client_edits(
             let text = entry.text().map_err(refused)?;
             write::move_key(text, WORLD_LAYOUTS, old.as_str(), new.as_str())
         } else if let SnapEntry::Error { text, .. } = entry
-            && [CLIENTS_DIR, LAYOUTS_DIR].contains(&path)
+            && layer_dirs().chain([LAYOUTS_DIR]).any(|dir| dir == path)
         {
             Err(text.clone())
         } else {

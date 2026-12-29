@@ -95,10 +95,10 @@ const NOT_REGULAR: &str = "not a regular file, so the server does not read it";
 
 /// The client part of the store: each entry under `clients/` and what it holds, and the notice
 /// of each bad world file of the last reload, with the store hash of them all. It also holds the
-/// steps of the saves, which the hash does not count.
+/// steps of the layouts, which the hash does not count.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ClientPart {
-    /// The saves that the store keeps of each layout name.
+    /// The steps that the store keeps of each layout name.
     layout_steps: LayoutSteps,
     store_hash: String,
     entries: BTreeMap<String, SnapEntry>,
@@ -106,23 +106,24 @@ pub struct ClientPart {
     world_notices: Vec<Notice>,
 }
 
-/// One save of a layout, which the store keeps in memory.
+/// One write of a layout file by the server, which the store keeps in memory: a save, an edit, or a
+/// rename of a world, which renames no block.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LayoutStep {
-    /// The name of the layout that the save started from.
+    /// The name of the layout that the write started from.
     pub started_from: String,
-    /// The version of the file before the save. None for a new file.
+    /// The version of the file before the write. None for a new file.
     pub before: Option<LayoutVersion>,
-    /// The version of the file that the save wrote.
+    /// The version of the file after the write.
     pub after: LayoutVersion,
-    /// The names that the save changed, old and new, in their order.
+    /// The names of blocks that the write changed, old and new, in their order.
     pub renames: Vec<(BlockName, BlockName)>,
 }
 
-/// The saves of each layout name, the oldest first.
+/// The steps of each layout name, the oldest first.
 type LayoutSteps = BTreeMap<String, Vec<LayoutStep>>;
 
-/// The most saves of one layout that the store keeps.
+/// The most steps of one layout that the store keeps.
 const STEPS_MAX: usize = 32;
 
 /// The most renames of one save.
@@ -180,7 +181,7 @@ pub struct ClientConfig {
     pub layout: LayoutFile,
     /// The version of the file of that layout. None for a built-in layout.
     pub layout_version: Option<LayoutVersion>,
-    /// The saves of that layout that the store keeps, the oldest first.
+    /// The steps of that layout that the store keeps, the oldest first.
     pub layout_steps: Vec<LayoutStep>,
     /// The layout of a world or of a game, for each entry of `[world-layouts]` with a good
     /// layout.
@@ -233,7 +234,7 @@ pub struct NamedLayout {
     pub built_in: bool,
     /// The version of the layout file. None for a built-in layout.
     pub version: Option<LayoutVersion>,
-    /// The saves of this layout that the store keeps, the oldest first.
+    /// The steps of this layout that the store keeps, the oldest first.
     pub steps: Vec<LayoutStep>,
 }
 
@@ -618,13 +619,13 @@ impl ClientPart {
         self
     }
 
-    /// The same part with the saves of the layouts that the store keeps.
+    /// The same part with the steps of the layouts that the store keeps.
     fn with_layout_steps(mut self, steps: LayoutSteps) -> Self {
         self.layout_steps = steps;
         self
     }
 
-    /// The saves of the layout `name`.
+    /// The steps of the layout `name`.
     fn steps_of(&self, name: &str) -> Vec<LayoutStep> {
         self.layout_steps.get(name).cloned().unwrap_or_default()
     }
@@ -1314,7 +1315,7 @@ pub struct Store {
     fake_worlds: BTreeSet<WorldName>,
     server_check: ServerCheck,
     report: NoticeSink,
-    /// The saves of the layouts since the start. Only a holder of the `reload` lock changes it.
+    /// The steps of the layouts since the start. Only a holder of the `reload` lock changes it.
     layout_steps: Arc<Mutexed>,
     /// The steps of the migration: the ones that `migrate` runs, and whose old forms a notice
     /// names.

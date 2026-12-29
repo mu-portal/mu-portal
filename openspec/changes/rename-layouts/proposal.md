@@ -19,7 +19,7 @@ An output of a layout can name a world in its list `worlds`, such as `worlds = [
 - The line on stderr is `mu world: warning: clients/layouts/game.toml: outputs.pages.worlds: alpha/aria matched "alpha/*", and gamma/gil matches no pattern, so this output no longer shows the world`. The line does not change the exit status or stdout.
 - The rename prints no such line if another pattern of the list matches the new name, and none for a table whose output no line of the layout places.
 - The rename prints nothing about an output that starts to show the world, such as one with `gamma/*`.
-- Each file under `clients/layouts/` that does not load refuses each rename, also a file that no client uses. The error names the file and the reason. For a file in an old form, it also names the step of the migration. A directory `clients/layouts` that the server cannot read refuses each rename too.
+- Each file under `clients/layouts/` that does not load refuses each rename, also a file that no client uses. The error names the file and the reason. For a file in an old form, it also names the step of the migration. A directory of the client files that the server cannot read, such as `clients/layouts`, refuses each rename too.
 - A pattern with upper-case letters, such as `Alpha/Aria`, names the world too, so the rename changes it. The new name is in lower case.
 - A list that holds the old name and the new name holds the new name two times after the rename. The file loads, and the output shows each line one time.
 - In a running client, the pane of a changed list starts empty. Its lines come back when the client starts again. The guide says so, and #1025 makes the pane keep its lines.

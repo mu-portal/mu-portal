@@ -892,7 +892,7 @@ A refused rename changes nothing. The command names the world or the path on std
 - The game of the new name gives another host, another port or another TLS value. The TLS value is `tls.enabled` and `tls.pin`.
 - A client layer file does not read as TOML.
 - A layout file does not load, also if no client uses that layout. For a file in an old form, the error names `mu migrate --apply`.
-- The server cannot read the directory `clients/layouts`.
+- The server cannot read the directory `clients`, or one of its directories `devices`, `kinds`, `os` and `layouts`.
 - The journal holds the history of an earlier world with the new name. That history stays with the earlier world.
 - The server must move an item of a password, and it has no store for passwords or cannot read the password.
 - The secret is a 1Password reference, and the server cannot ask 1Password whether it made the item. The server asks with `op item get`.
@@ -912,7 +912,7 @@ The rename runs its steps in this order:
 
 If one of the steps 1 to 6 fails, the server undoes each step before it. The error names the step that failed. If an undo also fails, the error names each path and each reference that the server left.
 
-If you change a client file that names the world while the rename runs, step 5 fails and the file keeps your change. Run the rename again.
+If you change a client file that names the world while the rename runs, step 5 fails and the file keeps your change. Run the rename again. If you change such a file after step 5 and step 6 fails, the file also keeps your change, and the error names it. It then holds the new name of the world, unless your change removed it.
 
 After step 6, the rename stays. If a part of step 7 fails, the command prints the line of the rename, writes a notice to stderr and exits with status 1. The notice names what the server left: the old character file or the old item. Delete it by hand. If the old character file stays, `mu config reload` adds the old world again.
 

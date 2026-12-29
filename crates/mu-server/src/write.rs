@@ -1,5 +1,4 @@
-//! The writes of the configuration store: a layout file as a whole, and one field of a device
-//! layer. Each write goes to a temporary file in the target directory, and a rename puts it in
+//! The writes of the configuration store, and the edits of the texts that it writes. Each write goes to a temporary file in the target directory, and a rename puts it in
 //! place, so a reader never sees a part of a file.
 
 use std::fs;
@@ -126,6 +125,7 @@ pub fn write_whole(target: &Path, shown: &str, text: &str) -> Result<(), String>
 
 /// What [`replace_whole`] found at its target.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[must_use]
 pub enum Replaced {
     /// The old bytes. The file holds the new text now.
     Written,
@@ -136,7 +136,8 @@ pub enum Replaced {
 }
 
 /// Writes `new` to `target` as a whole, if the file there still holds `old`. So it keeps what
-/// another writer wrote since the read of `old`.
+/// another writer wrote since the read of `old`. The check and the write are two steps with no lock
+/// between them, so a write of another process between the two is lost.
 ///
 /// # Errors
 ///

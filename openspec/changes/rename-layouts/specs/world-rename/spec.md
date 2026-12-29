@@ -44,7 +44,7 @@ WHEN a rename succeeds, each list `worlds` of each layout file SHALL hold `<new>
 - **THEN** the call fails, and `clients/layouts/two.toml` holds the same bytes as before
 
 ### Requirement: A rename refuses a layout file that does not load
-IF a layout file does not load, or the server cannot read the directory of the layout files, THEN the rename SHALL fail and change nothing, also if no client uses that layout. Its error SHALL name the file or the directory, and the reason. For a file in an old form, the error SHALL also name `mu migrate --apply`. The exit status SHALL be 1.
+IF a layout file does not load, or the server cannot read a directory of the client layers or of the layout files, THEN the rename SHALL fail and change nothing, also if no client uses that layout. Its error SHALL name the file or the directory, and the reason. For a file in an old form, the error SHALL also name `mu migrate --apply`. The exit status SHALL be 1.
 
 #### Scenario: A layout file with an unknown block
 - **GIVEN** `clients/layouts/old.toml` holds a line that places no known block, no client uses `old`, and the world `alpha/aria` is disconnected
@@ -59,19 +59,25 @@ IF a layout file does not load, or the server cannot read the directory of the l
 - **AND** `characters/alpha/aria.toml` exists, and `characters/alpha/bryn.toml` does not exist
 
 #### Scenario: A directory that the server cannot read
-- **GIVEN** the test runs as a user that is not root, a store with the world `alpha/aria`, and the directory `clients/layouts` then gets the mode 0000
+- **GIVEN** the test runs as a user that is not root, a store with the world `alpha/aria`, and one of the directories `clients`, `clients/devices` and `clients/layouts` then gets the mode 0000
 - **WHEN** the store renames `alpha/aria` to `alpha/bryn`
-- **THEN** the call fails, and its error names `clients/layouts`
+- **THEN** the call fails, and its error names that directory
 - **AND** `characters/alpha/aria.toml` exists, and `characters/alpha/bryn.toml` does not exist
 
 ### Requirement: A rename keeps a change that somebody makes meanwhile
-IF a client layer or a layout file that the rename edits changes between the check of the rename and the write of that file, THEN the rename SHALL fail at that step and undo each step before it. The file SHALL hold what the other writer wrote. The error SHALL name the file.
+IF a client layer or a layout file that the rename edits changes between the check of the rename and the write of that file, THEN the rename SHALL fail at that step and undo each step before it. IF such a file changes after its write and a later step fails, THEN the undo SHALL leave that file. In both cases, the file SHALL hold what the other writer wrote, and the error SHALL name the file.
 
 #### Scenario: A hand edit during the rename
 - **GIVEN** `clients/layouts/two.toml` holds `worlds = ["alpha/aria"]` in the table of an output, and the store checked a rename of `alpha/aria`
 - **WHEN** a person adds a comment line to the file before the store writes it
 - **THEN** the rename fails, and its error names `clients/layouts/two.toml`
 - **AND** the file holds the comment line and `alpha/aria`, and `characters/alpha/aria.toml` holds what it held
+
+#### Scenario: A hand edit before the undo
+- **GIVEN** a store with a journal that fails each rename, and `clients/layouts/two.toml` holds `worlds = ["alpha/aria"]` in the table of an output
+- **WHEN** the store renames `alpha/aria` to `alpha/bryn`, and a person writes another text to the file after the store wrote it and before the journal fails
+- **THEN** the rename fails, and its error names `clients/layouts/two.toml`
+- **AND** the file holds the text of the person, and `characters/alpha/aria.toml` holds what it held
 
 #### Scenario: Two names of one file
 - **GIVEN** `clients/layouts/b.toml` is a symbolic link to `clients/layouts/a.toml`, which holds `worlds = ["alpha/aria"]` in the table of an output

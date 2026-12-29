@@ -108,7 +108,8 @@ enum WorldCommand {
         bootstrap: BootstrapArgs,
     },
     /// Ask the server to give a disconnected world a new name. The world keeps its scripts, the
-    /// item of its password that the server made, its layout entries and its history
+    /// item of its password that the server made, its layout entries, its place in the lists
+    /// `worlds` of the layout files, and its history
     Rename {
         /// The name of the world, `<game>/<character>`
         old: WorldName,
