@@ -1,5 +1,6 @@
 //! The edit of one configuration file as a part of a change of several files: the write and its
-//! undo. Each of the two keeps what somebody else wrote in the meantime.
+//! undo. Each of the two keeps what somebody else wrote before its check of the file. A write of
+//! another process between that check and the write is lost, as [`write::replace_whole`] says.
 
 use std::path::Path;
 

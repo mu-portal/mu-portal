@@ -65,7 +65,7 @@ IF a layout file does not load, or the server cannot read a directory of the cli
 - **AND** `characters/alpha/aria.toml` exists, and `characters/alpha/bryn.toml` does not exist
 
 ### Requirement: A rename keeps a change that somebody makes meanwhile
-IF a client layer or a layout file that the rename edits changes between the check of the rename and the write of that file, THEN the rename SHALL fail at that step and undo each step before it. IF such a file changes after its write and a later step fails, THEN the undo SHALL leave that file. In both cases, the file SHALL hold what the other writer wrote, and the error SHALL name the file.
+The server SHALL compare each client file with the expected text directly before it writes or undoes that file. IF somebody else changed the file before that check, THEN the file SHALL keep that change, and the error SHALL name the file. At a write, the rename SHALL then fail and undo each step before it. At an undo, the server SHALL go on with the other steps. A change that is saved between the check and the write is not covered.
 
 #### Scenario: A hand edit during the rename
 - **GIVEN** `clients/layouts/two.toml` holds `worlds = ["alpha/aria"]` in the table of an output, and the store checked a rename of `alpha/aria`

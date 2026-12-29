@@ -914,6 +914,8 @@ If one of the steps 1 to 6 fails, the server undoes each step before it. The err
 
 If you change a client file that names the world while the rename runs, step 5 fails and the file keeps your change. Run the rename again. If you change such a file after step 5 and step 6 fails, the file also keeps your change, and the error names it. It then holds the new name of the world, unless your change removed it.
 
+The server checks each of these files directly before it writes the file. If you save a change in the short time between the check and the write, the change is lost, and no message says so.
+
 After step 6, the rename stays. If a part of step 7 fails, the command prints the line of the rename, writes a notice to stderr and exits with status 1. The notice names what the server left: the old character file or the old item. Delete it by hand. If the old character file stays, `mu config reload` adds the old world again.
 
 A crash of the server or of the machine runs no undo. This table gives the repair, where `<old>` and `<new>` are the two names:

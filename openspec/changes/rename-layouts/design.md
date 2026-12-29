@@ -117,7 +117,7 @@ None.
 
 ## Not covered
 
-- A hand edit between the read of the file and its write, in the rename or in its undo. The two follow each other directly, and no file system call joins them.
+- A hand edit between the read of the file and its write, in the rename or in its undo. The two follow each other directly, and no file system call joins them. #1032 holds this limit.
 - A layout file that a person adds during the rename, or one that did not name the world at the check and names it later. It keeps the old name, as a file that a person writes after the rename does.
 - A stop of the server or of the machine during the rename. No undo runs. The guide lists the repair of each step.
 - A layout file with the line ends of Windows. `toml_edit` writes the line ends of Unix, as in a client layer today.
