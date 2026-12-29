@@ -1,9 +1,9 @@
 ---
 verdict: approve
 phase: implementation
-reviewed_at: 2026-12-29T19:17:57+00:00
-head: 8ecd5d750d9666f399f2da5cc3cb9b1d01c1fa27
-round: 3
+reviewed_at: 2026-12-29T19:54:30+00:00
+head: 00ead00a2e8aa67bf5b702909cdcc6babf17ac48
+round: 4
 next_id: 9
 lenses:
   spec-lint: not-applicable
@@ -35,6 +35,7 @@ None.
 | 1 | plan | pass | 20b7e224acb8f059bd56ce6e1f1108ee3b0cd8c4 | 7ba9426d2cd769bda3ac522b57dc669ad81543b948e4699e165d935cb22b185a | 5dc4592cc2f7 | changes-requested | 8 | 0 | 0 | 0 |  |
 | 2 | plan | check | 55e5125fb9f48b35b6d206ade3a56377d71ccf8e | 0c29c27aa5c32eae28bcaeaa6a119e3570460fe71bfd9ad722705c1e20eec89d | 713b8cf896e9 | approve | 0 | 0 | 0 | 0 |  |
 | 3 | implementation | pass | 8ecd5d750d9666f399f2da5cc3cb9b1d01c1fa27 | 68c80f308fc7bce2ad93b98297c6e404633db2ca58e57bb1f3099293caabadaa | 8298a1d6208d | approve | 0 | 0 | 0 | 8 |  |
+| 4 | implementation | pass | 00ead00a2e8aa67bf5b702909cdcc6babf17ac48 | 68c80f308fc7bce2ad93b98297c6e404633db2ca58e57bb1f3099293caabadaa | 8298a1d6208d | approve | 0 | 0 | 0 | 0 |  |
 
 ## Judge
 
@@ -44,40 +45,40 @@ judge: 0 questions, 0.000 USD
 
 | requirement | grade | evidence | reason | round |
 |---|---|---|---|---|
-| A report during a restore uses the ids of the restored journal | MET | crates/mu-server/src/backup.rs:289 — "let reports = presence.hold_reports().await;"; crates/mu-server/src/service.rs:2242 — "let refreshed = portal.refresh_ids().await;"; crates/mu-server/src/service.rs:2244 — "drop(reports);"; crates/mu-server/src/presence/api.rs:55 — "let _reporting = api.presence().reporting().await;"; crates/mu-server/src/presence/api.rs:61 — "let _reporting = api.presence().reporting().await;"; crates/mu-server/src/service.rs:3070 — "let (restored, ()) = tokio::join!(restore, server.report(source.as_ref()));"; crates/mu-server/src/service.rs:3087 — "server.holds_the_report(id);"; crates/mu-server/src/service.rs:2979 — "assert_eq!(positions, [(id, "main", 10)]);"; crates/mu-server/src/service.rs:2985 — "assert_eq!(current, [Some(id)]);" |  | 3 |
-| Each journal has a journal id | MET | crates/mu-core/src/journal/file.rs:776 — "let id = Ulid::generate();"; crates/mu-core/src/journal/file.rs:1009 — "insert.execute(params!["journal_id", id.to_string()])?;"; crates/mu-core/src/journal/file.rs:1683 — "let started = make_new(&new, head.journal_id, head.created_ms).and_then(\|conn\| {"; crates/mu-core/src/journal/file.rs:1966 — "inner.id = checked.id;"; crates/mu-core/src/journal/migrate.rs:539 — "set.execute(params!["journal_id", id.to_string()])?;"; crates/mu-server/src/backup.rs:273 — "let turn = portal.take_restore().map_err(refused)?;"; crates/mu-cli/tests/journal.rs:784 — "assert_eq!(after.journal_id, before.journal_id);"; crates/mu-cli/tests/journal.rs:796 — "assert_ne!(after.journal_id, before.journal_id);"; crates/mu-cli/tests/journal.rs:816 — "assert_ne!(after.journal_id, before.journal_id);"; crates/mu-cli/tests/journal_backup.rs:389 — "assert_eq!((hello.journal_id, hello.last_seq >= 8), (id, true));"; crates/mu-core/src/journal/file.rs:3424 — "prop_assert_eq!(journal.journal_id() == head.journal_id, dropped == 0);"; crates/mu-core/src/journal/migrate.rs:1242 — "prop_assert_eq!(journal.journal_id() == id, dropped == 0);" |  | 3 |
-| A restore needs a server that waits for it | MET | crates/mu-core/src/hold.rs:62 — "State::Released => Err(NoTurn::NotWaiting),"; crates/mu-server/src/backup.rs:217 — ""{refusal}: start it with mu server --wait-for-restore""; crates/mu-server/src/backup.rs:273 — "let turn = portal.take_restore().map_err(refused)?;"; crates/mu-cli/tests/journal_backup.rs:787 — ""the server does not wait for a restore: start it with mu server --wait-for-restore","; crates/mu-cli/tests/journal_backup.rs:759 — "assert!(!stderr(&output).contains("--wait-for-restore"));"; crates/mu-cli/tests/journal_backup.rs:800 — "fails_with(&restore(&server, &file).await, "--wait-for-restore");"; crates/mu-server/src/service.rs:3045 — "assert_eq!(code, ErrorCode::FailedPrecondition);" |  | 3 |
-| One restore runs at a time | MET | crates/mu-core/src/hold.rs:63 — "State::Restoring => Err(NoTurn::Busy),"; crates/mu-core/src/journal/file.rs:1665 — "if self.restoring.swap(true, Ordering::AcqRel) {"; crates/mu-server/src/service.rs:2252 — "tokio::spawn(portal.release(turn));"; crates/mu-server/src/service.rs:3010 — "assert_eq!(code, ErrorCode::Aborted);"; crates/mu-server/src/service.rs:3027 — "assert_eq!(second, Some(Err((code, text.to_owned()))));"; crates/mu-server/src/service.rs:3058 — "assert_eq!(server.restore(restore_of(&source).await).await, Ok(3));" |  | 3 |
-| A restore says that the journal cannot store an id | MET | crates/mu-core/src/world_ids.rs:177 — "failed.push((world, error));"; crates/mu-server/src/service.rs:2247 — "if let Some(error) = backup::failed_ids(&refreshed.failed) {"; crates/mu-server/src/backup.rs:229 — "mu_config::listed(&names),"; crates/mu-server/tests/host.rs:727 — "assert_eq!(failed.code, connectrpc::ErrorCode::Internal);"; crates/mu-server/tests/host.rs:731 — "assert_eq!(failed.message.as_deref(), Some(text));"; crates/mu-server/tests/host.rs:755 — "assert_eq!(world_id, held.unwrap().to_string());"; crates/mu-server/tests/host.rs:765 — "assert_eq!(refused.code, connectrpc::ErrorCode::FailedPrecondition);" |  | 3 |
-| A restore refuses a backup that does not check | MET | crates/mu-cli/src/backup_format.rs:182 — "Some(other) => return Err(bad(format!("the format is {other:?}, not {FORMAT:?}"))),"; crates/mu-core/src/journal/file.rs:1842 — "if computed != stored.hash {"; crates/mu-core/src/journal/file.rs:1847 — "return Err(bad(format!("the world {} has two ids", event.world)));"; crates/mu-core/src/journal/file.rs:1873 — "return Err(RestoreError::EndsEarly(self.head.last_seq));"; crates/mu-cli/tests/journal_backup.rs:814 — "still_waits(&server).await;"; crates/mu-cli/tests/journal_backup.rs:821 — "fails_with(&output, "line 4");"; crates/mu-cli/tests/journal_backup.rs:841 — "fails_with(&output, "names the worlds alpha/aria and beta/bryn");"; crates/mu-core/src/journal/file.rs:3163 — "assert_eq!(error.to_string(), "the world alpha/aria has two ids");" |  | 3 |
-| A refused backup names its first bad line | MET | crates/mu-server/src/backup.rs:286 — ".map_err(\|error\| status(&error, Some(line)))?;"; crates/mu-server/src/backup.rs:158 — "RestoreError::EndsEarly(_) => ConnectError::invalid_argument(error.to_string()),"; crates/mu-cli/tests/journal_backup.rs:907 — "fails_with(&output, "line 3");"; crates/mu-cli/tests/journal_backup.rs:850 — "fails_with(&output, "the backup ends before event 5");" |  | 3 |
+| A report during a restore uses the ids of the restored journal | MET | crates/mu-server/src/backup.rs:289 — "let reports = presence.hold_reports().await;"; crates/mu-server/src/service.rs:2242 — "let refreshed = portal.refresh_ids().await;"; crates/mu-server/src/service.rs:2244 — "drop(reports);"; crates/mu-server/src/presence/api.rs:55 — "let _reporting = api.presence().reporting().await;"; crates/mu-server/src/presence/api.rs:61 — "let _reporting = api.presence().reporting().await;"; crates/mu-server/src/service.rs:3070 — "let (restored, ()) = tokio::join!(restore, server.report(source.as_ref()));"; crates/mu-server/src/service.rs:3084 — "tokio::time::timeout(BOUND, server.report(source.as_ref()))"; crates/mu-server/src/service.rs:2979 — "assert_eq!(positions, [(id, "main", 10)]);"; crates/mu-server/src/service.rs:2985 — "assert_eq!(current, [Some(id)]);" |  | 4 |
+| Each journal has a journal id | MET | crates/mu-core/src/journal/file.rs:776 — "let id = Ulid::generate();"; crates/mu-core/src/journal/file.rs:1683 — "let started = make_new(&new, head.journal_id, head.created_ms).and_then(\|conn\| {"; crates/mu-core/src/journal/file.rs:1966 — "inner.id = checked.id;"; crates/mu-core/src/journal/migrate.rs:539 — "set.execute(params!["journal_id", id.to_string()])?;"; crates/mu-core/src/journal.rs:676 — "id: Ulid::generate(),"; crates/mu-cli/tests/journal.rs:784 — "assert_eq!(after.journal_id, before.journal_id);"; crates/mu-cli/tests/journal.rs:796 — "assert_ne!(after.journal_id, before.journal_id);"; crates/mu-cli/tests/journal.rs:816 — "assert_ne!(after.journal_id, before.journal_id);"; crates/mu-cli/tests/journal_backup.rs:389 — "assert_eq!((hello.journal_id, hello.last_seq >= 8), (id, true));"; crates/mu-cli/tests/journal_backup.rs:582 — "assert_ne!(Some(new.as_str()), old[0]["journal_id"].as_str());" |  | 4 |
+| A restore needs a server that waits for it | MET | crates/mu-core/src/hold.rs:62 — "State::Released => Err(NoTurn::NotWaiting),"; crates/mu-server/src/backup.rs:273 — "let turn = portal.take_restore().map_err(refused)?;"; crates/mu-server/src/backup.rs:217 — "{refusal}: start it with mu server --wait-for-restore"; crates/mu-cli/tests/journal_backup.rs:787 — "the server does not wait for a restore: start it with mu server --wait-for-restore"; crates/mu-cli/tests/journal_backup.rs:790 — "assert!(!dir.path().join("new.db.new").exists());"; crates/mu-cli/tests/journal_backup.rs:759 — "assert!(!stderr(&output).contains("--wait-for-restore"));"; crates/mu-cli/tests/journal_backup.rs:800 — "fails_with(&restore(&server, &file).await, "--wait-for-restore");"; crates/mu-server/src/service.rs:3045 — "assert_eq!(code, ErrorCode::FailedPrecondition);" |  | 4 |
+| One restore runs at a time | MET | crates/mu-core/src/hold.rs:63 — "State::Restoring => Err(NoTurn::Busy),"; crates/mu-core/src/hold.rs:84 — "*state = State::Waiting;"; crates/mu-core/src/journal/file.rs:1665 — "if self.restoring.swap(true, Ordering::AcqRel) {"; crates/mu-server/src/service.rs:2252 — "tokio::spawn(portal.release(turn));"; crates/mu-server/src/service.rs:3010 — "assert_eq!(code, ErrorCode::Aborted);"; crates/mu-server/src/service.rs:3013 — "assert_eq!(first.await, Ok(3));"; crates/mu-server/src/service.rs:3027 — "assert_eq!(second, Some(Err((code, text.to_owned()))));"; crates/mu-server/src/service.rs:3058 — "assert_eq!(server.restore(restore_of(&source).await).await, Ok(3));" |  | 4 |
+| A restore says that the journal cannot store an id | MET | crates/mu-core/src/world_ids.rs:177 — "failed.push((world, error));"; crates/mu-server/src/backup.rs:228 — "the restored journal is in place, but it cannot store the id of {}: {}."; crates/mu-server/src/service.rs:2247 — "if let Some(error) = backup::failed_ids(&refreshed.failed) {"; crates/mu-server/tests/host.rs:727 — "assert_eq!(failed.code, connectrpc::ErrorCode::Internal);"; crates/mu-server/tests/host.rs:731 — "assert_eq!(failed.message.as_deref(), Some(text));"; crates/mu-server/tests/host.rs:755 — "assert_eq!(world_id, held.unwrap().to_string());"; crates/mu-server/tests/host.rs:765 — "assert_eq!(refused.code, connectrpc::ErrorCode::FailedPrecondition);" |  | 4 |
+| A restore refuses a backup that does not check | MET | crates/mu-core/src/journal/file.rs:1842 — "if computed != stored.hash {"; crates/mu-core/src/journal/file.rs:1873 — "return Err(RestoreError::EndsEarly(self.head.last_seq));"; crates/mu-server/src/backup.rs:286 — ".map_err(\|error\| status(&error, Some(line)))?;"; crates/mu-cli/tests/journal_backup.rs:814 — "still_waits(&server).await;"; crates/mu-cli/tests/journal_backup.rs:821 — "fails_with(&output, "line 4");"; crates/mu-cli/tests/journal_backup.rs:830 — "fails_with(&output, "line 4");"; crates/mu-cli/tests/journal_backup.rs:841 — "fails_with(&output, "names the worlds alpha/aria and beta/bryn");"; crates/mu-cli/tests/journal_backup.rs:850 — "fails_with(&output, "the backup ends before event 5");"; crates/mu-cli/tests/journal_backup.rs:858 — "stderr(&output).contains("version is 3"),"; crates/mu-cli/tests/journal_backup.rs:875 — "fails_with(&output, "line 3");"; crates/mu-cli/tests/journal_backup.rs:746 — "fails_with(&output, "line 4");"; crates/mu-core/src/journal/file.rs:3163 — "assert_eq!(error.to_string(), "the world alpha/aria has two ids");" |  | 4 |
+| A refused backup names its first bad line | MET | crates/mu-server/src/backup.rs:148 — "Some(line) => format!("line {line}: {text}"),"; crates/mu-server/src/backup.rs:158 — "RestoreError::EndsEarly(_) => ConnectError::invalid_argument(error.to_string()),"; crates/mu-cli/tests/journal_backup.rs:907 — "fails_with(&output, "line 3");"; crates/mu-cli/tests/journal_backup.rs:850 — "fails_with(&output, "the backup ends before event 5");" |  | 4 |
 
 ## Coverage matrix
 
 | scenario | covered by | status | verified | added |
 |---|---|---|---|---|
-| A position that arrives before the new ids | crates/mu-server/src/service.rs: a_report_waits_for_the_new_ids | covered | pass | 3 |
-| The client of the restore leaves | crates/mu-server/src/service.rs: a_report_waits_after_the_caller_left | covered | pass | 3 |
-| The journal id of a file outlives a restart | crates/mu-cli/tests/journal.rs: the_journal_id_of_a_file_outlives_a_restart | covered | pass | 3 |
-| A new file has a new journal id | crates/mu-cli/tests/journal.rs: a_new_file_has_a_new_journal_id | covered | pass | 3 |
-| A memory journal has a new journal id at each start | crates/mu-cli/tests/journal.rs: a_memory_journal_has_a_new_journal_id_at_each_start | covered | pass | 3 |
-| A restored file keeps the journal id of the backup | crates/mu-cli/tests/journal_backup.rs: the_journal_goes_on_after_a_restore | covered | pass | 3 |
-| A server that started without the flag | crates/mu-cli/tests/journal_backup.rs: a_restore_needs_the_flag | covered | pass | 3 |
-| A server with events names no flag | crates/mu-cli/tests/journal_backup.rs: a_restore_into_a_journal_with_events_fails | covered | pass | 3 |
-| A second restore after a backup with no event | crates/mu-cli/tests/journal_backup.rs: a_second_restore_after_an_empty_backup | covered | pass | 3 |
-| A restore during an upload | crates/mu-server/src/service.rs: a_restore_during_an_upload_is_refused | covered | pass | 3 |
-| A restore between the swap and the release | crates/mu-server/src/service.rs: a_restore_before_the_release_is_refused | covered | pass | 3 |
-| A restore after the swap of a backup with events | crates/mu-server/src/service.rs: a_restore_before_the_release_is_refused | covered | pass | 3 |
-| A client that leaves during its upload | crates/mu-server/src/service.rs: a_restore_after_a_client_that_left | covered | pass | 3 |
-| Two worlds that the backup does not hold | crates/mu-server/tests/host.rs: an_id_that_the_journal_cannot_store_keeps_the_worlds | covered | pass | 3 |
-| A changed text | crates/mu-cli/tests/journal_backup.rs: a_changed_text_names_its_line | covered | pass | 3 |
-| A backup that ends early | crates/mu-cli/tests/journal_backup.rs: a_backup_that_ends_early_fails | covered | pass | 3 |
-| A later version | crates/mu-cli/tests/journal_backup.rs: a_later_version_names_line_1 | covered | pass | 3 |
-| A line that is not JSON | crates/mu-cli/tests/journal_backup.rs: a_line_that_is_not_json_names_its_line | covered | pass | 3 |
-| A version 2 line with no world key | crates/mu-cli/tests/journal_backup.rs: a_version_2_line_without_a_world_key_is_refused | covered | pass | 3 |
-| A version 1 line with a world key | crates/mu-cli/tests/journal_backup.rs: a_version_1_line_with_a_world_key_is_refused | covered | pass | 3 |
-| A key with two world ids | crates/mu-cli/tests/journal_backup.rs: an_id_with_two_world_names_is_refused | covered | pass | 3 |
-| The line of a bad hash | crates/mu-cli/tests/journal_backup.rs: the_line_of_a_bad_hash | covered | pass | 3 |
+| A position that arrives before the new ids | crates/mu-server/src/service.rs: a_report_waits_for_the_new_ids | covered | pass | 4 |
+| The client of the restore leaves | crates/mu-server/src/service.rs: a_report_waits_after_the_caller_left | covered | pass | 4 |
+| The journal id of a file outlives a restart | crates/mu-cli/tests/journal.rs: the_journal_id_of_a_file_outlives_a_restart | covered | pass | 4 |
+| A new file has a new journal id | crates/mu-cli/tests/journal.rs: a_new_file_has_a_new_journal_id | covered | pass | 4 |
+| A memory journal has a new journal id at each start | crates/mu-cli/tests/journal.rs: a_memory_journal_has_a_new_journal_id_at_each_start | covered | pass | 4 |
+| A restored file keeps the journal id of the backup | crates/mu-cli/tests/journal_backup.rs: the_journal_goes_on_after_a_restore | covered | pass | 4 |
+| A server that started without the flag | crates/mu-cli/tests/journal_backup.rs: a_restore_needs_the_flag | covered | pass | 4 |
+| A server with events names no flag | crates/mu-cli/tests/journal_backup.rs: a_restore_into_a_journal_with_events_fails | covered | pass | 4 |
+| A second restore after a backup with no event | crates/mu-cli/tests/journal_backup.rs: a_second_restore_after_an_empty_backup | covered | pass | 4 |
+| A restore during an upload | crates/mu-server/src/service.rs: a_restore_during_an_upload_is_refused | covered | pass | 4 |
+| A restore between the swap and the release | crates/mu-server/src/service.rs: a_restore_before_the_release_is_refused | covered | pass | 4 |
+| A restore after the swap of a backup with events | crates/mu-server/src/service.rs: a_restore_before_the_release_is_refused | covered | pass | 4 |
+| A client that leaves during its upload | crates/mu-server/src/service.rs: a_restore_after_a_client_that_left | covered | pass | 4 |
+| Two worlds that the backup does not hold | crates/mu-server/tests/host.rs: an_id_that_the_journal_cannot_store_keeps_the_worlds | covered | pass | 4 |
+| A changed text | crates/mu-cli/tests/journal_backup.rs: a_changed_text_names_its_line | covered | pass | 4 |
+| A backup that ends early | crates/mu-cli/tests/journal_backup.rs: a_backup_that_ends_early_fails | covered | pass | 4 |
+| A later version | crates/mu-cli/tests/journal_backup.rs: a_later_version_names_line_1 | covered | pass | 4 |
+| A line that is not JSON | crates/mu-cli/tests/journal_backup.rs: a_line_that_is_not_json_names_its_line | covered | pass | 4 |
+| A version 2 line with no world key | crates/mu-cli/tests/journal_backup.rs: a_version_2_line_without_a_world_key_is_refused | covered | pass | 4 |
+| A version 1 line with a world key | crates/mu-cli/tests/journal_backup.rs: a_version_1_line_with_a_world_key_is_refused | covered | pass | 4 |
+| A key with two world ids | crates/mu-cli/tests/journal_backup.rs: an_id_with_two_world_names_is_refused | covered | pass | 4 |
+| The line of a bad hash | crates/mu-cli/tests/journal_backup.rs: the_line_of_a_bad_hash | covered | pass | 4 |
 
 ### Not run
 
@@ -85,36 +86,36 @@ None.
 
 ## Verification runs
 
-- exit 0: `mise run docs:check` (round 3)
-- exit 0: `mise run lint:changes` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test journal_backup --locked` (round 3)
-- exit 0: `cargo nextest run -p mu-core --lib --test restore_hold --locked -E 'test(/hold|held|release|turn/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-core -p mu-server --lib --test host --locked -E 'test(/a_refresh_|an_id_that_the_journal_cannot_store/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(/a_restore_/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-server --lib --test presence --test host --locked -E 'test(/a_report_waits|restore/)'` (round 3)
-- exit 0: `cargo nextest run -p mu-server -p mu-cli --test host --test journal_backup --locked -E 'test(/restart/)'` (round 3)
-- exit 0: `mise run check` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test journal --locked -E 'test(=a_memory_journal_has_a_new_journal_id_at_each_start)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test journal --locked -E 'test(=a_new_file_has_a_new_journal_id)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test journal --locked -E 'test(=the_journal_id_of_a_file_outlives_a_restart)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test journal_backup --locked -E 'test(=a_backup_that_ends_early_fails)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test journal_backup --locked -E 'test(=a_changed_text_names_its_line)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test journal_backup --locked -E 'test(=a_later_version_names_line_1)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test journal_backup --locked -E 'test(=a_line_that_is_not_json_names_its_line)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test journal_backup --locked -E 'test(=a_restore_into_a_journal_with_events_fails)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test journal_backup --locked -E 'test(=a_restore_needs_the_flag)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test journal_backup --locked -E 'test(=a_second_restore_after_an_empty_backup)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test journal_backup --locked -E 'test(=a_version_1_line_with_a_world_key_is_refused)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test journal_backup --locked -E 'test(=a_version_2_line_without_a_world_key_is_refused)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test journal_backup --locked -E 'test(=an_id_with_two_world_names_is_refused)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test journal_backup --locked -E 'test(=the_journal_goes_on_after_a_restore)'` (round 3)
-- exit 0: `cargo nextest run -p mu-cli --test journal_backup --locked -E 'test(=the_line_of_a_bad_hash)'` (round 3)
-- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(=service::tests::a_report_waits_after_the_caller_left)'` (round 3)
-- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(=service::tests::a_report_waits_for_the_new_ids)'` (round 3)
-- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(=service::tests::a_restore_after_a_client_that_left)'` (round 3)
-- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(=service::tests::a_restore_before_the_release_is_refused)'` (round 3)
-- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(=service::tests::a_restore_during_an_upload_is_refused)'` (round 3)
-- exit 0: `cargo nextest run -p mu-server --test host --locked -E 'test(=an_id_that_the_journal_cannot_store_keeps_the_worlds)'` (round 3)
+- exit 0: `mise run docs:check` (round 4)
+- exit 0: `mise run lint:changes` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test journal_backup --locked` (round 4)
+- exit 0: `cargo nextest run -p mu-core --lib --test restore_hold --locked -E 'test(/hold|held|release|turn/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-core -p mu-server --lib --test host --locked -E 'test(/a_refresh_|an_id_that_the_journal_cannot_store/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(/a_restore_/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-server --lib --test presence --test host --locked -E 'test(/a_report_waits|restore/)'` (round 4)
+- exit 0: `cargo nextest run -p mu-server -p mu-cli --test host --test journal_backup --locked -E 'test(/restart/)'` (round 4)
+- exit 0: `mise run check` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test journal --locked -E 'test(=a_memory_journal_has_a_new_journal_id_at_each_start)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test journal --locked -E 'test(=a_new_file_has_a_new_journal_id)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test journal --locked -E 'test(=the_journal_id_of_a_file_outlives_a_restart)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test journal_backup --locked -E 'test(=a_backup_that_ends_early_fails)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test journal_backup --locked -E 'test(=a_changed_text_names_its_line)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test journal_backup --locked -E 'test(=a_later_version_names_line_1)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test journal_backup --locked -E 'test(=a_line_that_is_not_json_names_its_line)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test journal_backup --locked -E 'test(=a_restore_into_a_journal_with_events_fails)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test journal_backup --locked -E 'test(=a_restore_needs_the_flag)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test journal_backup --locked -E 'test(=a_second_restore_after_an_empty_backup)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test journal_backup --locked -E 'test(=a_version_1_line_with_a_world_key_is_refused)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test journal_backup --locked -E 'test(=a_version_2_line_without_a_world_key_is_refused)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test journal_backup --locked -E 'test(=an_id_with_two_world_names_is_refused)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test journal_backup --locked -E 'test(=the_journal_goes_on_after_a_restore)'` (round 4)
+- exit 0: `cargo nextest run -p mu-cli --test journal_backup --locked -E 'test(=the_line_of_a_bad_hash)'` (round 4)
+- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(=service::tests::a_report_waits_after_the_caller_left)'` (round 4)
+- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(=service::tests::a_report_waits_for_the_new_ids)'` (round 4)
+- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(=service::tests::a_restore_after_a_client_that_left)'` (round 4)
+- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(=service::tests::a_restore_before_the_release_is_refused)'` (round 4)
+- exit 0: `cargo nextest run -p mu-server --lib --locked -E 'test(=service::tests::a_restore_during_an_upload_is_refused)'` (round 4)
+- exit 0: `cargo nextest run -p mu-server --test host --locked -E 'test(=an_id_that_the_journal_cannot_store_keeps_the_worlds)'` (round 4)
 
 ## Dropped
 
@@ -122,13 +123,12 @@ None.
 
 ## Lens notes
 
-- verify: The two new tests send the first report of a call. No test holds a later report of an open call (crates/mu-server/src/presence/api.rs line 61) during the swap. The code takes the same lock there, and no scenario names an open call.
-- verify: The three read checks of tasks 2.1 and 3.1 hold: world_ids.rs prints error.cause() in both log lines, and the two pages make their statements.
-- verify: The tests of the requirements of the other batches were read only for context. Their grades are not in this envelope.
-- verify: a_restored_file_keeps_its_journal_id reads the meta row of the file and not the first message of a stream. The scenario rests on the_journal_goes_on_after_a_restore, which subscribes after the restart.
-- verify: A backup with a bad header gets the error of its line 1 also on a server that does not wait, or while another restore runs. D2 and C4 decide this order, and the requirement about the first bad line asks for it, so it lowers no grade.
-- verify: During an upload, the flag of FileJournal gives `aborted` before the turn is asked, as D2 states. So a_restore_during_an_upload_is_refused proves the scenario and not the turn. The case with no event of a_restore_before_the_release_is_refused proves the turn.
-- verify: Batch 3 did not judge the read checks of tasks.md. Batch 1 reads them.
+- verify: Both tests of the requirement send the first report of a call. No test sends a later report of an open call between the swap and the new ids. The code takes the same lock for it at crates/mu-server/src/presence/api.rs:61, so the requirement holds.
+- verify: The three read checks of tasks.md hold: the two log lines of world_ids.rs print the cause, the guide says which server takes a restore and what to do after each new error, and ids-and-names.md says what happens to an id that the journal cannot store.
+- verify: ids-and-names.md line 51 says that no script gets an id that the journal does not hold. After a failed id, the cell of the world keeps the old id, and LuaHost::load reads that cell. A script that loads again before the restart can then read the old id in mu.world.id. No requirement or scenario covers this.
+- verify: The refused restores, the failed ids and the journal id belong to the requirements of batches 2 and 3. This batch read their code and tests for coherence only, and does not grade them.
+- verify: Batch 1 owns the read checks of tasks.md, so this envelope judges none of them.
+- verify: A backup with a bad header gets its line error also from a server that does not wait or that runs another restore. D2 states this order, and the requirement about the first bad line asks for that error, so it lowers no grade.
 
 ## Ledger
 
@@ -168,7 +168,7 @@ None.
 | crates/mu-server/tests/host.rs | c77d04b77e1fcbcbf347a172a406b0c97cd5ceac | sha256:944ce730570d943159bb9d500d181f9f6910cfae2680383ac349530f8302ec24 |
 | crates/mu-server/tests/support/mod.rs | 56d5e8b708967d9797040a62c3d6f77dbeec4fa9 | sha256:a183ab5dc1b500207fdea4593a1fafd8f8319bd6a5a8d0f8d01612d5bb3c754e |
 | docs/src/content/docs/decisions/ids-and-names.md | a65496c5350d38c171b6ee48e68db17b315b1c2c | sha256:7dc05cbefe2cdcbe8c376a74cf731ef6f4bd70a0222d98be29ceb4871b1baaba |
-| docs/src/content/docs/guides/journal-backup.md | 174a6d7cc92d9ead762b908287e9b106f93b63ac | sha256:f4312c7373cf8291ae8ea057b01573d0dde6502dcd3c0b6f0b14b927522d8307 |
+| docs/src/content/docs/guides/journal-backup.md | 81450cd54c5ebf92e9824d20be1db58b6d87cd26 | sha256:093854b47ee680db4b7fe338940bf7a1979c23c6dad5b9f9a0046f8289f621dd |
 | openspec/changes/restore-guard/.openspec.yaml | 0b814123e44142882882ee26d9d5d2e6d2572472 |  |
 | openspec/changes/restore-guard/clarify.md | cfdae4dd3af4e65fd624be6cc363d8c5ddc1c900 |  |
 | openspec/changes/restore-guard/design.md | 4142d7f1de0466ea86321284369394a147db11fa |  |
