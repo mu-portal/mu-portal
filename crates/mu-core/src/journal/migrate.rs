@@ -605,8 +605,8 @@ impl Rekey {
         self.old
     }
 
-    /// The id of the world and the new hash of `event`, or none if `stored` is not its hash in the chain of
-    /// the format 1.
+    /// The id of the world and the new hash of `event`, or none if `stored` is not its hash in
+    /// the chain of the format 1.
     pub(super) fn next(&mut self, event: &Event, origin: Origin, stored: &Hash) -> Option<Rekeyed> {
         let old = link_v1(&self.old, event, origin);
         if old != *stored {

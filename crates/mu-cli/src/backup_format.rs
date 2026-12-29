@@ -105,7 +105,7 @@ pub fn header_line(header: &proto::JournalHeader) -> Result<String, String> {
 ///
 /// # Errors
 ///
-/// The reason of an event with a depth above 255 or with a key that is not 16 bytes, which
+/// The reason of an event with a depth above 255 or with a world id that is not 16 bytes, which
 /// the journal never holds, or of an event that does not serialize.
 pub fn event_line(event: &proto::StoredEvent) -> Result<String, String> {
     let depth = u8::try_from(event.depth).map_err(|_| {

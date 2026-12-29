@@ -3141,6 +3141,26 @@ mod tests {
         assert!(journal.restore(&head, Chain::V2).is_ok());
     }
 
+    #[test]
+    fn a_world_name_with_two_ids_is_refused() {
+        let (_source, from) = file_of(2);
+        let (head, mut stored) = backup_of(&from);
+        let other = Ulid::generate();
+        let before = stored[0].hash;
+        let row = &mut stored[1];
+        let origin = Origin {
+            journal: row.origin_journal,
+            seq: row.origin_seq,
+        };
+        // The hash fits the other id, so only the check of the ids finds this event.
+        row.hash = link(&before, &row.event, other, origin);
+        row.world_id = Some(other);
+        let (_dir, path) = file_of(0);
+        let journal = FileJournal::open(&path).unwrap();
+        let error = restore_all(&journal, &head, &stored).unwrap_err();
+        assert_eq!(error.to_string(), "the world alpha/aria has two ids");
+    }
+
     fn prompt(text: &str) -> NewEvent {
         NewEvent {
             kind: EventKind::Prompt,

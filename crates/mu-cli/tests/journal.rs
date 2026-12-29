@@ -1012,7 +1012,7 @@ fn key_of_event(path: &Path, seq: i64) -> Vec<u8> {
 }
 
 #[tokio::test]
-async fn the_keys_of_two_worlds() {
+async fn the_ids_of_two_worlds() {
     let dir = shared_dir();
     let path = dir.path().join("j.db");
     let mut session = Session::start(
@@ -1045,7 +1045,7 @@ async fn the_keys_of_two_worlds() {
 }
 
 #[tokio::test]
-async fn a_key_outlives_a_restart() {
+async fn an_id_outlives_a_restart() {
     let dir = shared_dir();
     let path = five_events(&dir).await;
     // The stop of the first server recorded the disconnect as event 6.
