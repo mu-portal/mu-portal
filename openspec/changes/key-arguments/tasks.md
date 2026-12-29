@@ -45,7 +45,7 @@ The code of this change starts after the pull request of #924 is in `main`, as D
 ## 7. The checks and the pull request
 
 - [x] 7.1 Start a server and a client of the new build in a temporary home, with `env -i HOME=<temp> PATH=...` and `--server unix://<temp>/s.sock`, and two fake worlds. Write a layer with `"alt+2" = "world-switch-2"` and `"f7" = "tab-next"`, and read the notice of `mu config show`. Run `mu migrate --apply`, and press Alt+2, then Ctrl+G, W and 1 in the client. Open the help on a terminal of 80 columns, and read the row of `world-switch` and a description beside it. Stop each program of the trial. Make sure that the notice names the step, that both keys switch the world, and that no file outside the temporary home changed. Verify with `mise run check`. Covers: The step key-arguments rewrites the old values; The leader, W and a digit switch to a world
-- [ ] 7.2 Run the skill `brand-compliance` for the new texts, and the suite review of the branch. Make sure that each blocker and each major finding of the suite review has a fix or an answer. Verify with `.agents/skills/brand-compliance/rubric.py --base origin/main`. Covers: none
+- [x] 7.2 Run the skill `brand-compliance` for the new texts, and the suite review of the branch. Make sure that each blocker and each major finding of the suite review has a fix or an answer. Verify with `.agents/skills/brand-compliance/rubric.py --base origin/main`. Covers: none
 
 ## Workflow follow-up
 
