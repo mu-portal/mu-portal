@@ -44,7 +44,7 @@ WHEN a rename succeeds, each list `worlds` of each layout file SHALL hold `<new>
 - **THEN** the call fails, and `clients/layouts/two.toml` holds the same bytes as before
 
 ### Requirement: A rename refuses a layout file that does not load
-IF a layout file does not load, THEN the rename SHALL fail and change nothing, also if no client uses that layout. Its error SHALL name the file and the reason. For a file in an old form, the error SHALL also name `mu migrate --apply`. The exit status SHALL be 1.
+IF a layout file does not load, or the server cannot read the directory of the layout files, THEN the rename SHALL fail and change nothing, also if no client uses that layout. Its error SHALL name the file or the directory, and the reason. For a file in an old form, the error SHALL also name `mu migrate --apply`. The exit status SHALL be 1.
 
 #### Scenario: A layout file with an unknown block
 - **GIVEN** `clients/layouts/old.toml` holds a line that places no known block, no client uses `old`, and the world `alpha/aria` is disconnected
@@ -56,6 +56,12 @@ IF a layout file does not load, THEN the rename SHALL fail and change nothing, a
 - **GIVEN** `clients/layouts/old.toml` holds `all_worlds = true` in the table of an output, and the world `alpha/aria` is disconnected
 - **WHEN** the user runs `mu world rename alpha/aria alpha/bryn`
 - **THEN** stderr names `clients/layouts/old.toml` and `mu migrate --apply`, and the exit status is 1
+- **AND** `characters/alpha/aria.toml` exists, and `characters/alpha/bryn.toml` does not exist
+
+#### Scenario: A directory that the server cannot read
+- **GIVEN** the test runs as a user that is not root, a store with the world `alpha/aria`, and the directory `clients/layouts` then gets the mode 0000
+- **WHEN** the store renames `alpha/aria` to `alpha/bryn`
+- **THEN** the call fails, and its error names `clients/layouts`
 - **AND** `characters/alpha/aria.toml` exists, and `characters/alpha/bryn.toml` does not exist
 
 ### Requirement: A rename keeps a change that somebody makes meanwhile
@@ -73,7 +79,7 @@ IF a client layer or a layout file that the rename edits changes between the che
 - **THEN** the exit status is 0, `clients/layouts/a.toml` holds `worlds = ["alpha/bryn"]`, and `clients/layouts/b.toml` is still a link
 
 ### Requirement: A rename names each output that no longer shows the world
-WHEN a list `worlds` matched `<old>` and matches `<new>` with no pattern after the rename, and a line of its layout places the output, `mu world rename` SHALL print one line on stderr. The line SHALL name the layout file, the field, each pattern that matched `<old>`, and the two names. The lines on stdout SHALL stay the same, and the exit status SHALL be 0. The reply of `RenameWorld` SHALL hold the text of each such line.
+WHEN a list `worlds` matched `<old>` and matches `<new>` with no pattern after the rename, and a line of its layout places the output, `mu world rename` SHALL print one line on stderr. The line SHALL name the layout file, the field, each pattern that matched `<old>`, and the two names. The line SHALL NOT change stdout or the exit status. The reply of `RenameWorld` SHALL hold the text of each such line.
 
 #### Scenario: A pattern of the old game
 - **GIVEN** `clients/layouts/game.toml` places the output `pages`, whose table holds `worlds = ["alpha/*"]`, and the disconnected world `alpha/aria`
@@ -81,6 +87,11 @@ WHEN a list `worlds` matched `<old>` and matches `<new>` with no pattern after t
 - **THEN** stderr holds one line, with `clients/layouts/game.toml`, `outputs.pages.worlds`, `"alpha/*"`, `alpha/aria` and `gamma/gil`
 - **AND** the last line of stdout is `alpha/aria: renamed to gamma/gil`, and the exit status is 0
 - **AND** the file holds the same bytes as before
+
+#### Scenario: A line and a last step that fails
+- **GIVEN** the output of the scenario "A pattern of the old game", a service account and a fake `op` that fails each `item delete`, and the secret of `alpha/aria` is an item that the server made
+- **WHEN** the user runs `mu world rename alpha/aria gamma/gil`
+- **THEN** stderr holds the line about `outputs.pages.worlds` and the reference of the old item, and the exit status is 1
 
 #### Scenario: Two patterns that matched
 - **GIVEN** the table of a placed output holds `worlds = ["alpha/*", "*/aria", "beta/*"]`

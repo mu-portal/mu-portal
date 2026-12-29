@@ -29,7 +29,7 @@ See `proposal.md` for the reason. `explore.md` holds the choices C1 to C8 and th
 
 ### D1: The edit changes the text and not the model
 
-A new function `rename_in_worlds(text, old, new)` in `crates/mu-server/src/write.rs` parses the text with `toml_edit`. It goes through each table of `outputs`, as a table and as an inline table, and through each string of its array `worlds`. A string that is `old` after `to_ascii_lowercase` gets the value `new` and keeps its `decor`, which holds the spaces and the comments around it. The function gives none if it changed nothing, as `move_key` does.
+A new function `rename_in_worlds(text, old, new)` in `crates/mu-server/src/write.rs` parses the text with `toml_edit`. It goes through each table of `outputs`, as a table and as an inline table, and through each string of its array `worlds`. It reads each string with `WorldPattern::new`, which holds the rule for upper-case letters. A pattern whose text is `old` gets the value `new` and keeps its `decor`, which holds the spaces and the comments around it. The function gives none if it changed nothing, as `move_key` does.
 
 The alternative is `Layout::file_text`. It drops each comment and orders the tables again, and the owner asked for the comments.
 
@@ -37,7 +37,9 @@ The alternative is `Layout::file_text`. It drops each comment and orders the tab
 
 A new file `crates/mu-server/src/store/edit.rs` holds `FileEdit` with the path, the old text and the new text. It takes the place of `LayerEdit`. `Plan::layers` becomes `Plan::edits`, the step `Layers` becomes `Clients` with the text `writes the new name into the client files`, and `Undo::Layer` becomes `Undo::Edit`.
 
-- `FileEdit::write(root)` reads the file with `write::read_whole`. If it holds the old text, the function writes the new text and says that it wrote. If it holds the new text already, the function writes nothing and says so, and the step has no undo. This is the case for a second name of the same file, such as a link. If it holds anything else, or is gone, the function fails with `<path>: the file changed during the rename`.
+- A new function `replace_whole(target, shown, old, new)` in `write.rs` reads the file with `read_whole` and compares it with the old bytes and the new bytes. It writes the new bytes only over the old ones. It says which of the three it found: the old bytes, the new bytes, or something else. A file that is gone is something else.
+- `FileEdit::write(root)` calls it. After the old bytes, the step has an undo. After the new bytes, the function wrote nothing, and the step has no undo. This is the case for a second name of the same file, such as a link. After anything else, the step fails with `<path>: the file changed during the rename`.
+- `migrate_file` in `crates/mu-server/src/migrate.rs` compares and writes in the same way today, so it calls `replace_whole` too. It keeps its error for each file that does not hold the old bytes.
 - `FileEdit::undo(root)` writes the old text.
 
 `FileEdit` knows no world and no layout. `client_edits` in `rename.rs` replaces `layer_edits` and gives the edit of each path under `clients/`: `move_key` for a layer, and D1 for a layout file. #906 can add its own edits of the same type.
@@ -46,9 +48,11 @@ The check before the write closes the time in which the server reads and stores 
 
 ### D3: A layout file that does not load stops the check
 
-For each path that `layout_file` accepts, `client_edits` takes the state that a reload gives the file. For a bad file, it refuses the rename with the text of its notice, and `old_form_note` adds the step of the migration. This runs on the snapshot, before the first write and before the server reads a password.
+For each path that `layout_file` accepts, `client_edits` takes the state that a reload gives the file. For a bad file, it passes the notice through `noted`, which adds the step of the migration, and refuses the rename with that text. This runs on the snapshot, before the first write and before the server reads a password.
 
-`plan_rename` gets the steps of the store for this, because the note needs them.
+`plan_rename` gets the steps of the store for this, because `noted` needs them.
+
+The snapshot holds an error entry for a directory that it cannot read, such as one with no read permission or a loop of links. An error entry at `clients` or at `clients/layouts` also refuses the rename, with the path and the reason, because the server then does not know which layout files exist.
 
 ### D4: The lines for the outputs that lose the world
 
@@ -60,7 +64,7 @@ The plan holds these lines as `Notice` values, and `WorldRenamed` gives them as 
 
 ### D5: A step for each changed layout
 
-After the journal took the new name, and before the read of the directory, the store keeps a `LayoutStep` for each changed layout file, with the version before, the version after and no rename of a block. `started_from` is the name of the layout. Without this step, the chain of versions has a gap, and a client that was away then loses the lines of a block that a save renamed before.
+After the journal took the new name, and before the read of the directory, the store keeps a `LayoutStep` for each layout edit of the plan, with the version before, the version after and no rename of a block. `started_from` is the name of the layout. An edit that wrote nothing, because another name of the same file came first, gets a step too: the version of that layout also changed. Without this step, the chain of versions has a gap, and a client that was away then loses the lines of a block that a save renamed before.
 
 A rename that stops keeps no step, because the undo gives the file its old bytes and its old version.
 
@@ -88,9 +92,9 @@ Tests enforce each requirement, and `tasks.md` names them. Review alone covers t
 
 - The edit of the text: `move_key` and `with_secret` in `crates/mu-server/src/write.rs`, and the walk through the outputs in `crates/mu-server/src/migrate/output_worlds.rs`.
 - The edit of a file with its undo: `LayerEdit` of `crates/mu-server/src/store/rename.rs`, which moves into `crates/mu-server/src/store/edit.rs` (new).
-- The read before the write: `read_whole` in `crates/mu-server/src/write.rs`.
-- The state of a layout file and the note of an old form: `layout_state` and `old_form_note` in `crates/mu-server/src/store.rs`.
-- The match of a name: `WorldPatterns` in `crates/mu-config/src/world_name.rs`, and `Layout::holds` in `crates/mu-config/src/layout/mod.rs`.
+- The compare before the write: `read_whole` and `write_whole` in `crates/mu-server/src/write.rs`, and the check at the end of `migrate_file` in `crates/mu-server/src/migrate.rs`, which moves into the shared function.
+- The state of a layout file and the note of an old form: `layout_state` and `noted` in `crates/mu-server/src/store.rs`.
+- The match of a name: `WorldPattern::new` and `WorldPatterns` in `crates/mu-config/src/world_name.rs`, and `Layout::holds` in `crates/mu-config/src/layout/mod.rs`.
 - The list of the patterns in a text: `listed` in `crates/mu-config/src/names.rs`.
 - The step of a layout: `keep_step` in `crates/mu-server/src/store.rs`.
 - The line on stderr: `warn_failures` in `crates/mu-cli/src/world.rs`.
@@ -98,10 +102,10 @@ Tests enforce each requirement, and `tasks.md` names them. Review alone covers t
 
 ## Invariants
 
-- I1: After a rename that succeeded, no list `worlds` of a layout file holds the old name. Enforced: `crates/mu-server/src/write.rs`. Test: `the_lists_of_a_layout_file_get_the_new_name` and `each_form_of_a_table_gets_the_new_name`.
+- I1: After a rename that succeeded, no list `worlds` of a layout file that the check of the rename read holds the old name. Enforced: `crates/mu-server/src/write.rs`. Test: `the_lists_of_a_layout_file_get_the_new_name` and `a_rename_in_a_layout_keeps_each_other_line`.
 - I2: A rename that failed leaves each client file with the bytes that it had, or with the bytes that another writer wrote. Enforced: `crates/mu-server/src/store/edit.rs`. Test: `a_journal_that_refuses_the_rename_undoes_the_files` and `a_hand_edit_during_the_rename_stays`.
-- I3: A layout file that does not load stops the rename before its first write. Enforced: `crates/mu-server/src/store/rename.rs`. Test: `a_refused_rename_changes_nothing`.
-- I4: The steps of a layout have no gap at a rename of a world. Enforced: `crates/mu-server/src/store/rename.rs`. Test: `a_rename_of_a_world_keeps_the_chain_of_the_steps`.
+- I3: A layout file that does not load, or a directory of the layout files that the server cannot read, stops the rename before its first write. Enforced: `crates/mu-server/src/store/rename.rs`. Test: `a_refused_rename_changes_nothing` and `a_locked_directory_of_the_layouts_refuses_the_rename`.
+- I4: The steps of a layout have no gap at a rename of a world. Enforced: `crates/mu-server/src/store/rename.rs`. Test: `a_rename_of_a_world_keeps_the_chain_of_the_steps` and `a_failed_rename_keeps_no_step`.
 
 ## Migration Plan
 
@@ -111,6 +115,7 @@ None.
 
 - A hand edit of a file between its write and the undo of a later step. The undo writes the old text over it. This time is short, because the password is stored before the first write of a file. The undo of a client layer does the same today.
 - A hand edit between the read of the file and its write. The two follow each other directly, and no file system call joins them.
+- A layout file that a person adds during the rename, or one that did not name the world at the check and names it later. It keeps the old name, as a file that a person writes after the rename does.
 - A stop of the server or of the machine during the rename. No undo runs. The guide lists the repair of each step.
 - A layout file with the line ends of Windows. `toml_edit` writes the line ends of Unix, as in a client layer today.
 - An output that starts to show the world, because a pattern matches the new name and did not match the old one. The rename prints nothing about it.
