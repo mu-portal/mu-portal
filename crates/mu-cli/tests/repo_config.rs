@@ -2600,9 +2600,10 @@ fn one_policy_for_the_licenses() {
 
 #[test]
 fn the_permissions_of_a_release() {
-    let read = serde_json::json!({ "contents": "read", "checks": "read" });
+    // The gate lists the runs of a commit of `main`, which takes `actions`.
+    let gate = serde_json::json!({ "actions": "read", "contents": "read", "checks": "read" });
     let verify = yaml(&repo_file(VERIFY_WORKFLOW));
-    assert_eq!(verify["permissions"], read);
+    assert_eq!(verify["permissions"], gate);
     let start = yaml(&repo_file(START_WORKFLOW));
     assert_eq!(
         start["permissions"],
@@ -2634,7 +2635,7 @@ fn the_permissions_of_a_release() {
         given,
         serde_json::json!({
             "release-build": prove,
-            "release-verify": read,
+            "release-verify": gate,
             "release-tap": tap["permissions"],
         })
     );

@@ -159,6 +159,7 @@ jobs:
       plan: ${{ needs.plan.outputs.val }}
     secrets: inherit
     permissions:
+      "actions": "read"
       "checks": "read"
       "contents": "read"
   # Determines if we should publish/announce

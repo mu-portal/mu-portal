@@ -33,7 +33,7 @@ publish-prereleases = true
 
 [dist.github-custom-job-permissions]
 "release-build" = { contents = "read", id-token = "write", attestations = "write" }
-"release-verify" = { contents = "read", checks = "read" }
+"release-verify" = { actions = "read", contents = "read", checks = "read" }
 "release-tap" = { contents = "read" }
 
 [dist.mac-pkg-config]

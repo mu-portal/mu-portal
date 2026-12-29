@@ -8,6 +8,8 @@
 CI skips the job `rust` for a commit that changes only text. So the check `ci-ok` of such a commit
 says nothing about the code. This script starts at the commit of the release and follows the first
 parent of each commit of `main` to the newest one that ran the job. It changes nothing.
+It reads only the run of the push to `main`. The same commit can be the head of a pull request,
+and the run of that one says nothing about `main`.
 CI compares a push with the commit that `main` had before it. That commit is the first parent only
 while the rules of `main` allow no forced push.
 
@@ -54,6 +56,17 @@ def first_parents(repo: str, commit: str) -> Iterator[str]:
         commit = parents[commit][0]
 
 
+def push_runs(repo: str, commit: str) -> list[str]:
+    """For each run of the push of `commit` to `main`, the part of an address that names it."""
+    answer = gh(
+        f"repos/{repo}/actions/runs?head_sha={commit}&event=push&branch=main&per_page={LIMIT}"
+    )
+    runs = answer["workflow_runs"]
+    if len(runs) != answer["total_count"]:
+        raise Refused(f"GitHub did not list each run of the commit {commit}")
+    return [f"/actions/runs/{run['id']}/" for run in runs]
+
+
 def ran_rust(repo: str, commit: str) -> bool:
     """True if the job `rust` passed for `commit`, and False if CI decided to skip it.
 
@@ -65,9 +78,14 @@ def ran_rust(repo: str, commit: str) -> bool:
     runs = answer["check_runs"]
     if len(runs) != answer["total_count"]:
         raise Refused(f"GitHub did not list each check of the commit {commit}")
+    pushed = push_runs(repo, commit)
     # A check that still runs has no conclusion, so its status stands in. A skipped job has one
     # run, whose name holds the text of the matrix.
-    results = [(run["name"], run["conclusion"] or run["status"]) for run in runs]
+    results = [
+        (run["name"], run["conclusion"] or run["status"])
+        for run in runs
+        if any(part in run["details_url"] for part in pushed)
+    ]
     rust = {result for name, result in results if name.startswith("rust (")}
     affected = {result for name, result in results if name == "affected"}
     if rust == {"success"}:

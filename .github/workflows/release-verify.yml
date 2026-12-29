@@ -11,6 +11,8 @@ on:
         type: string
 
 permissions:
+  # The gate lists the runs of a commit of main.
+  actions: read
   contents: read
   checks: read
 

@@ -30,18 +30,36 @@ PASSED = rust("success")
 # A stand-in for the program `gh`, for one commit with one check.
 GH = """#!/bin/sh
 case "$2" in
-  */check-runs*) echo '{"total_count": 1, "check_runs": [{"name": "rust (linux)", "conclusion": "RESULT"}]}' ;;
+  */check-runs*) echo '{"total_count": 1, "check_runs": [{"name": "rust (linux)", "conclusion": "RESULT", "details_url": "/actions/runs/1/job/2"}]}' ;;
+  */actions/runs*) echo '{"total_count": 1, "workflow_runs": [{"id": 1}]}' ;;
   *) echo '[{"sha": "c0", "parents": []}]' ;;
 esac
 """
 
 
+def check_runs(checks: Checks, run: int) -> list[dict[str, str | None]]:
+    """The check runs of GitHub for `checks` of the run `run` of CI."""
+    return [
+        {
+            "name": name,
+            "conclusion": result,
+            "status": "completed" if result else "in_progress",
+            "details_url": f"https://github.com/{REPO}/actions/runs/{run}/job/1",
+        }
+        for name, result in checks
+    ]
+
+
 @pytest.fixture
 def github(monkeypatch: pytest.MonkeyPatch) -> GitHub:
     """Puts a stand-in in the place of GitHub. The commit c0 has the first checks, its first
-    parent c1 has the second ones, and so on. A check with no result still runs."""
+    parent c1 has the second ones, and so on. A check with no result still runs.
 
-    def answer(*commits: Checks) -> None:
+    These checks are of the run of the push to `main`. `pull` adds to each commit the checks of
+    the run of a pull request whose head it is.
+    """
+
+    def answer(*commits: Checks, pull: Checks = []) -> None:
         answers: dict[str, object] = {
             f"repos/{REPO}/commits?sha=c0&per_page=100": [
                 {"sha": f"c{n}", "parents": [{"sha": f"c{n + 1}"}, {"sha": "side"}]}
@@ -50,17 +68,12 @@ def github(monkeypatch: pytest.MonkeyPatch) -> GitHub:
         }
         for n, checks in enumerate(commits):
             path = f"repos/{REPO}/commits/c{n}/check-runs?filter=latest&per_page=100"
-            answers[path] = {
-                "total_count": len(checks),
-                "check_runs": [
-                    {
-                        "name": name,
-                        "conclusion": result,
-                        "status": "completed" if result else "in_progress",
-                    }
-                    for name, result in checks
-                ],
-            }
+            listed = check_runs(checks, 1) + check_runs(pull, 2)
+            answers[path] = {"total_count": len(listed), "check_runs": listed}
+            path = (
+                f"repos/{REPO}/actions/runs?head_sha=c{n}&event=push&branch=main&per_page=100"
+            )
+            answers[path] = {"total_count": 1, "workflow_runs": [{"id": 1}]}
         monkeypatch.setattr(rust_check, "gh", answers.__getitem__)
 
     return answer
@@ -113,6 +126,42 @@ def test_the_last_rust_check_did_not_pass(
 def test_a_commit_with_no_decision(github: GitHub, refuses: Refuses, checks: Checks) -> None:
     github(SKIPPED, checks, PASSED)
     refuses("commit c1 did not pass")
+
+
+@pytest.mark.parametrize(
+    ("push", "pull", "checked"),
+    [
+        pytest.param(PASSED, SKIPPED, "c0", id="a pull request skipped the job"),
+        pytest.param(PASSED, rust("failure"), "c0", id="a pull request failed the job"),
+        pytest.param(SKIPPED, PASSED, "c1", id="a pull request passed, the push skipped"),
+    ],
+)
+def test_only_the_run_of_the_push_to_main_counts(
+    github: GitHub, push: Checks, pull: Checks, checked: str
+) -> None:
+    github(push, PASSED, pull=pull)
+    assert checked_commit(REPO, "c0") == checked
+
+
+@pytest.mark.parametrize("result", ["failure", "cancelled", None])
+def test_a_pull_request_does_not_cover_for_the_push(
+    github: GitHub, refuses: Refuses, result: str | None
+) -> None:
+    github(rust(result), PASSED, pull=PASSED)
+    refuses("commit c0 did not pass")
+
+
+def test_an_incomplete_list_of_runs(monkeypatch: pytest.MonkeyPatch, refuses: Refuses) -> None:
+    check = {"name": "rust (linux)", "conclusion": "success", "details_url": ""}
+    answers = iter(
+        [
+            [{"sha": "c0", "parents": []}],
+            {"total_count": 1, "check_runs": [check]},
+            {"total_count": 2, "workflow_runs": [{"id": 1}]},
+        ]
+    )
+    monkeypatch.setattr(rust_check, "gh", lambda path: next(answers))
+    refuses("did not list each run of the commit c0")
 
 
 def test_an_incomplete_list_of_checks(monkeypatch: pytest.MonkeyPatch, refuses: Refuses) -> None:
