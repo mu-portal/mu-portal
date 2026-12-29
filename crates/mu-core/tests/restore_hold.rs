@@ -59,7 +59,7 @@ async fn release_connects_the_autoconnect_worlds() {
     let (aria, game) = world("alpha/aria", PW);
     let portal = Portal::start_held(memory(), vec![aria], Vec::new());
     portal.connect_at_start().await;
-    portal.release().await;
+    portal.release(portal.take_restore().unwrap()).await;
     assert!(!portal.is_held());
     wait_event(&portal, |event| event.text == "Welcome, aria.").await;
     game.wait_for_connects(1).await;
@@ -80,7 +80,7 @@ async fn a_held_session_records_nothing() {
         .unwrap();
     idle(&portal).await;
     assert_eq!(portal.journal().last(), Seq(0));
-    portal.release().await;
+    portal.release(portal.take_restore().unwrap()).await;
     let errors = |portal: &Portal| {
         events(portal)
             .iter()

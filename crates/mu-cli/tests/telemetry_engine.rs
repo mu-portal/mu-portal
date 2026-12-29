@@ -752,7 +752,7 @@ fn the_gauge_after_a_restore() {
 
         let new = mu_core::Ulid::from_parts(7, 7);
         *journal.id.lock().unwrap() = Some(new);
-        assert_eq!(portal.refresh_ids().await, [aria]);
+        assert_eq!(portal.refresh_ids().await.changed, [aria]);
         assert_eq!((disconnected(old), disconnected(new)), (Some(0), Some(1)));
     });
 }

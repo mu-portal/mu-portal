@@ -418,8 +418,8 @@ fn load_worlds(
             std::env::var_os("HOME"),
         ));
     // A restart after a restore keeps the flag, and its journal then holds events: the wait
-    // was for the restore that already happened. After a restore of a backup that leaves no event,
-    // the server waits again.
+    // was for the restore that already happened. If the journal still holds no event, the server
+    // waits again.
     let mut wait_for_restore = args.wait_for_restore;
     if let Some(shown) = dir.map(shown_dir) {
         builder = builder.shown_dir(shown);
@@ -454,8 +454,8 @@ fn load_worlds(
         .wait_for_restore(wait_for_restore)
         .open()
         .map_err(|error| error.to_string())?;
-    // The record of a restart says which worlds connect at this start. A server that waits for
-    // a restore connected no world, so its record would turn each autoconnect off.
+    // The record of a restart says which worlds connect at this start. A server that waits takes
+    // none: a server of an older build that waited recorded each world as down.
     if !wait_for_restore {
         host.autoconnect(restart_record(std::env::var_os(RESTART_ENV)));
     }

@@ -189,6 +189,8 @@ pub(crate) async fn serve(
         };
         // The states of the worlds before the stop.
         let ending = match accepted {
+            // The hold keeps each world down, so a record of now would turn each autoconnect off.
+            Some(Kind::Restart) if portal.is_held() => Ending::Restart(Vec::new()),
             Some(Kind::Restart) => {
                 let worlds: Vec<_> = portal
                     .worlds()

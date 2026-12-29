@@ -1,0 +1,14 @@
+schema: spec-driven-reviewed
+created: 2026-12-29
+goal: After a restore of the journal, the id of a world in the server does not
+  disagree with the journal. A restore needs a server that runs with
+  `--wait-for-restore` and still waits. mu refuses any other restore, and a
+  second one, with an error that names the flag (decision of the owner,
+  2026-12-28). One guard holds from the start of a restore to the release of
+  the worlds, and a second restore is refused. A report of a device does not
+  store a read position under an id of before the swap (issue 969). If the
+  journal cannot store the id of a world after the restore, the command stops
+  with an error that names the world and says to start the server again, and
+  no world connects (decision of the owner, 2026-12-29, in the place of the
+  ask 1 of the issue). The two older log lines of `world_ids.rs` name the
+  cause of the journal error.
