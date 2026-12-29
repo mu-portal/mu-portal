@@ -311,7 +311,7 @@ pub struct Snapshot {
     pub pictures: u32,
     /// The count of the answers that [`Core::take_drafts`](crate::Core::take_drafts) gives.
     pub drafts_found: u32,
-    /// The count of the saves of a draft that did not end. A failed save ended too.
+    /// The count of the writes of the drafts that did not end. A failed write ended too.
     pub drafts_waiting: u32,
     /// The search of the journal, if one is open.
     pub search: Option<SearchInfo>,

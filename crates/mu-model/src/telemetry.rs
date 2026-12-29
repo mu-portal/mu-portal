@@ -1,5 +1,5 @@
-//! The counts of the changes that the listener gets, and of the steps of the file of the drafts. No field holds a text of a line, a command or
-//! the name of a world.
+//! The counts of the changes that the listener gets, and of the steps of the file of the drafts. No
+//! field holds a text of a line, a command or the name of a world.
 
 use std::time::Duration;
 

@@ -1,5 +1,5 @@
-//! The thread of the drafts file. It runs the steps of the core in their order, and keeps the
-//! writes that failed for one more try.
+//! The thread of the drafts file. It runs the steps of the core in their order. It keeps each write
+//! that failed until the write works or a newer write of its draft replaces it.
 
 use std::path::{Path, PathBuf};
 use std::sync::mpsc;

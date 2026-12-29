@@ -333,7 +333,12 @@ fn each_text_over_the_limit_after_one_that_fits_gives_a_warning() {
     assert_eq!(alert(), first);
     save("one");
     save(&over);
-    assert_ne!(alert(), first);
+    let second = alert();
+    assert_ne!(second, first);
+    // A new editor with this name asks for its draft first.
+    let _ = rig.core.ask_draft(id(ARIA), editor("editor"));
+    save(&over);
+    assert_ne!(alert(), second);
 }
 
 #[tokio::test]

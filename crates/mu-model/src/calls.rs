@@ -179,7 +179,8 @@ pub(crate) struct Calls {
 }
 
 impl Calls {
-    /// Performs `effect` on a task, which gives the answer to the replies.
+    /// Performs `effect` on a task, and a step of the drafts on the thread of their file. The
+    /// answer goes to the replies.
     pub(crate) fn perform(&self, effect: Effect) {
         let client = self.client.clone();
         match effect {

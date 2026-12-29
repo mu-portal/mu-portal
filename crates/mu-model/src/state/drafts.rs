@@ -58,12 +58,14 @@ impl Drafts {
 }
 
 impl State {
-    /// Asks for the newest free draft of `editor` of `world`.
+    /// Asks for the newest free draft of `editor` of `world`. The client asks for each new editor,
+    /// so the person does not know yet of a text over the limit in it.
     pub(crate) fn ask_draft(&mut self, world: WorldId, editor: BlockName) -> DraftAsk {
         self.drafts.asked += 1;
         let ask = DraftAsk(self.drafts.asked);
         if self.drafts.has_file {
             let world = self.session.moved(world);
+            self.drafts.too_large.remove(&(world, editor.clone()));
             self.draft_step(DraftStep::Take { ask, world, editor });
         } else {
             self.drafts.found.push(FoundDraft { ask, draft: None });

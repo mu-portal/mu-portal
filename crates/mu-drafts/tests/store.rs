@@ -292,3 +292,37 @@ proptest! {
         prop_assert_eq!(take(&mut next, "editor"), Some(text));
     }
 }
+
+/// Runs `sql` on the file in `dir`, as a program that is no client does.
+fn change(dir: &Path, sql: &str) {
+    let conn = rusqlite::Connection::open(dir.join(DRAFTS_FILE)).unwrap();
+    assert_eq!(conn.execute(sql, []).unwrap(), 1);
+}
+
+#[test]
+fn a_holder_that_is_no_id_of_a_run_holds_nothing() {
+    let dir = data_dir();
+    let mut store = DraftStore::open(dir.path()).unwrap();
+    let id = put(&store, "editor", "one", 1);
+    let outside = dir.path().join("outside");
+    fs::write(&outside, "").unwrap();
+    let _held = mu_config::lock::lock_file(&outside).unwrap();
+    change(dir.path(), "UPDATE drafts SET holder = '../outside'");
+    let draft = store.take(world(), &editor("editor")).unwrap();
+    assert_eq!(draft.map(|draft| draft.id), Some(id));
+}
+
+#[test]
+fn a_draft_with_a_wrong_id_gets_no_holder() {
+    let dir = data_dir();
+    let mut store = DraftStore::open(dir.path()).unwrap();
+    put(&store, "editor", "one", 1);
+    change(dir.path(), "UPDATE drafts SET id = 'wrong', holder = NULL");
+    let error = store.take(world(), &editor("editor")).unwrap_err();
+    assert!(matches!(error, DraftsError::WrongId(_)), "{error}");
+    // The row still has no holder, so this finds it.
+    change(
+        dir.path(),
+        "UPDATE drafts SET holder = 'none' WHERE holder IS NULL",
+    );
+}

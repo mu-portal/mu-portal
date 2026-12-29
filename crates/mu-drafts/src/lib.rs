@@ -165,16 +165,16 @@ impl DraftStore {
                 |row| row.get("text"),
             )
             .map_err(&sqlite)?;
-        transaction.commit().map_err(&sqlite)?;
         let id = Ulid::from_string(&id).map_err(|_| DraftsError::WrongId(self.path.clone()))?;
+        transaction.commit().map_err(&sqlite)?;
         Ok(Some(Draft {
             id: DraftId(id),
             text,
         }))
     }
 
-    /// Stores `text` as the draft `id` of the editor `editor` of `world`, at the time
-    /// `changed_ms`, in milliseconds since the Unix epoch. This client holds the draft.
+    /// Stores `text` as the draft `id` of the editor `editor` of `world`. `changed_ms` is in
+    /// milliseconds since the Unix epoch. This client holds the draft.
     ///
     /// # Errors
     ///
@@ -317,10 +317,14 @@ impl Locks {
         Ok(ended)
     }
 
-    /// Whether the client of the run `run` runs. A run with no lock file ended.
+    /// Whether the client of the run `run` runs. A run with no lock file ended, and so did a run
+    /// whose id is no ULID, because the id is the name of its lock file.
     fn runs(&self, run: &str) -> Result<bool, DraftsError> {
         if run == self.own {
             return Ok(true);
+        }
+        if Ulid::from_string(run).is_err() {
+            return Ok(false);
         }
         let path = self.dir.join(run);
         if !path
