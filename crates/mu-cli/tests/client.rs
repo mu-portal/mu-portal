@@ -1671,6 +1671,90 @@ async fn a_binding_of_shift_tab() {
     .await;
 }
 
+// The key F8, as the terminal sends it.
+const F8: &[u8] = b"\x1b[19~";
+
+#[tokio::test]
+async fn a_key_switches_to_a_named_world() {
+    key_gives_focus(
+        TWO_WORLDS,
+        "\"f8\" = \"world-switch beta/bryn\"",
+        F8,
+        "beta/bryn",
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn a_key_sequence_with_an_argument() {
+    key_gives_focus(
+        TWO_WORLDS,
+        "\"leader x 2\" = \"world-switch 2\"",
+        b"\x07x2",
+        "beta/bryn",
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn spaces_around_the_argument() {
+    key_gives_focus(
+        TWO_WORLDS,
+        "\"f8\" = \"world-switch   beta/bryn \"",
+        F8,
+        "beta/bryn",
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn none_with_a_space_after_it() {
+    let (_session, mut client, _config) =
+        with_layer(TWO_WORLDS, "[keys]\n\"alt+right\" = \"none \"\n").await;
+    client.send(&[ALT_RIGHT, b"x"].concat());
+    // The `x` after Alt+Right shows that the client read the key.
+    editor_holds(&client, "x").await;
+    assert!(
+        client.rows()[0].contains("[alpha/aria]"),
+        "{:?}",
+        client.rows()
+    );
+}
+
+#[tokio::test]
+async fn a_wrong_argument_shows_at_the_run() {
+    let (session, mut client, _config) = with_layer(
+        &["alpha/aria"],
+        "[keys]\n\"f8\" = \"world-switch nowhere\"\n",
+    )
+    .await;
+    let shown = mu_async(
+        &[
+            "config",
+            "show",
+            "--server",
+            &server_url(session.server.socket()),
+            "--device",
+            "laptop",
+        ],
+        &[],
+    )
+    .await;
+    assert_eq!(String::from_utf8_lossy(&shown.stderr), "");
+    client.send(F8);
+    client
+        .wait_rows("the warning of the key", |rows| {
+            rows.iter()
+                .any(|row| starts_a_warning(row) && row.contains("no world is named nowhere"))
+        })
+        .await;
+    assert!(
+        client.rows()[0].contains("[alpha/aria]"),
+        "{:?}",
+        client.rows()
+    );
+}
+
 #[tokio::test]
 async fn a_binding_replaces_a_default() {
     key_gives_focus(
@@ -6059,11 +6143,21 @@ async fn on_tabs(
     worlds: &[TabWorld<'_>],
     layout: Option<&[&str]>,
 ) -> (Session, PtyClient, (Vec<Listening>, ConfigDir)) {
+    on_tabs_with(worlds, layout, "").await
+}
+
+/// As [`on_tabs`], and with `rest` after the layout in `clients/global.toml`, if `layout` is
+/// given.
+async fn on_tabs_with(
+    worlds: &[TabWorld<'_>],
+    layout: Option<&[&str]>,
+    rest: &str,
+) -> (Session, PtyClient, (Vec<Listening>, ConfigDir)) {
     let mut config = ConfigDir::empty();
     if let Some(layout) = layout {
         config = config
             .file("clients/layouts/mine.toml", &layout_file(layout))
-            .file("clients/global.toml", "layout = \"mine\"\n");
+            .file("clients/global.toml", &format!("layout = \"mine\"\n{rest}"));
     }
     let mut games = Vec::new();
     for each in worlds {
@@ -6167,7 +6261,7 @@ async fn the_two_sides_of_a_talk() {
     title_is(&client, "pages", "[pages] | [all] Bob").await;
     // The first line makes the tab, so the test waits for the second line too.
     pane_holds(&client, "[pages]", lines[1]).await;
-    type_line(&mut client, "/tab-next");
+    type_line(&mut client, "/pane-tab-next");
     let pane = title_is(&client, "pages", "[pages] | all [Bob]").await;
     for line in lines {
         assert!(
@@ -6186,7 +6280,7 @@ async fn a_page_to_several_characters() {
     let (_session, mut client, _held) = on_tabs(&[aria(&lines)], Some(&pages())).await;
     title_is(&client, "pages", "[pages] | [all] Carol+Bob").await;
     pane_holds(&client, "[pages]", lines[1]).await;
-    type_line(&mut client, "/tab-next");
+    type_line(&mut client, "/pane-tab-next");
     let pane = title_is(&client, "pages", "[pages] | all [Carol+Bob]").await;
     let held = pane
         .iter()
@@ -6261,14 +6355,23 @@ async fn a_layout_of_an_older_build_keeps_one_log() {
 }
 
 /// A client on `alpha/aria`, whose game sent `lines`, with the layout of [`pages`] and the tab
-/// `tab` of `pages` in front after `/tab-next`.
+/// `tab` of `pages` in front after `/pane-tab-next`.
 async fn with_tab_in_front(
     lines: &[&str],
     tab: &str,
 ) -> (Session, PtyClient, (Vec<Listening>, ConfigDir)) {
-    let (session, mut client, held) = on_tabs(&[aria(lines)], Some(&pages())).await;
+    with_tab_and_layer(lines, tab, "").await
+}
+
+/// As [`with_tab_in_front`], and with `rest` after the layout in `clients/global.toml`.
+async fn with_tab_and_layer(
+    lines: &[&str],
+    tab: &str,
+    rest: &str,
+) -> (Session, PtyClient, (Vec<Listening>, ConfigDir)) {
+    let (session, mut client, held) = on_tabs_with(&[aria(lines)], Some(&pages()), rest).await;
     title_is(&client, "pages", &format!("[pages] | [all] {tab}")).await;
-    type_line(&mut client, "/tab-next");
+    type_line(&mut client, "/pane-tab-next");
     title_is(&client, "pages", &format!("[pages] | all [{tab}]")).await;
     (session, client, held)
 }
@@ -6276,7 +6379,7 @@ async fn with_tab_in_front(
 #[tokio::test]
 async fn a_reply_to_one_person() {
     let (mut session, mut client, _held) = with_tab_in_front(&["Bob pages: hi"], "Bob").await;
-    type_line(&mut client, "/tab-send see you");
+    type_line(&mut client, "/pane-tab-send see you");
     let event = session
         .until("the reply", |event| {
             event.kind == EventKind::EVENT_KIND_INPUT
@@ -6290,10 +6393,28 @@ async fn a_reply_to_one_person() {
 }
 
 #[tokio::test]
+async fn a_key_sends_a_text() {
+    let keys = "[keys]\n\"f6\" = \"pane-tab-send see you\"\n";
+    let (mut session, mut client, _held) =
+        with_tab_and_layer(&["Bob pages: hi"], "Bob", keys).await;
+    // The key F6, as the terminal sends it.
+    client.send(b"\x1b[17~");
+    let event = session
+        .until("the page of the key", |event| {
+            event.kind == EventKind::EVENT_KIND_INPUT
+        })
+        .await;
+    assert_eq!(
+        (event.world.as_str(), event.text.as_str()),
+        ("alpha/aria", "page Bob=see you")
+    );
+}
+
+#[tokio::test]
 async fn a_reply_to_two_persons() {
     let (mut session, mut client, _held) =
         with_tab_in_front(&["To (Aria, Jo Ann), Bob pages: hi"], "Jo Ann+Bob").await;
-    type_line(&mut client, "/tab-send :waves");
+    type_line(&mut client, "/pane-tab-send :waves");
     let event = session
         .until("the reply", |event| {
             event.kind == EventKind::EVENT_KIND_INPUT
@@ -6321,9 +6442,9 @@ async fn a_reply_goes_to_the_world_of_the_tab() {
         .wait_top("the current world", |top| top.contains("[alpha/aria]"))
         .await;
     title_is(&client, "pages", "[pages] | [all] bryn:Bob").await;
-    type_line(&mut client, "/tab-next");
+    type_line(&mut client, "/pane-tab-next");
     title_is(&client, "pages", "[pages] | all [bryn:Bob]").await;
-    type_line(&mut client, "/tab-send hi");
+    type_line(&mut client, "/pane-tab-send hi");
     let event = session
         .until("the reply", |event| {
             event.kind == EventKind::EVENT_KIND_INPUT
@@ -6358,7 +6479,7 @@ async fn a_reply_in_the_tab_all() {
     let (mut session, mut client, _held) =
         on_tabs(&[aria(&["Bob pages: hi"])], Some(&pages())).await;
     title_is(&client, "pages", "[pages] | [all] Bob").await;
-    refused(&mut session, &mut client, "/tab-send hi", "tab all").await;
+    refused(&mut session, &mut client, "/pane-tab-send hi", "tab all").await;
 }
 
 #[tokio::test]
@@ -6372,7 +6493,7 @@ async fn a_reply_with_no_pane_of_persons() {
     refused(
         &mut session,
         &mut client,
-        "/tab-send hi",
+        "/pane-tab-send hi",
         r#"group = "player""#,
     )
     .await;
@@ -6397,7 +6518,13 @@ async fn a_reply_with_two_panes_of_persons() {
     let (mut session, mut client, _held) =
         on_tabs(&[aria(&["Bob pages: hi"])], Some(&layout)).await;
     title_is(&client, "talk", "[talk] | [all] Bob").await;
-    refused(&mut session, &mut client, "/tab-send hi", "pages and talk").await;
+    refused(
+        &mut session,
+        &mut client,
+        "/pane-tab-send hi",
+        "pages and talk",
+    )
+    .await;
 }
 
 #[tokio::test]
@@ -6408,15 +6535,27 @@ async fn a_reply_on_a_world_with_no_page_form() {
     };
     let (mut session, mut client, _held) = on_tabs(&[world], Some(&pages())).await;
     title_is(&client, "pages", "[pages] | [all] Bob").await;
-    type_line(&mut client, "/tab-next");
+    type_line(&mut client, "/pane-tab-next");
     title_is(&client, "pages", "[pages] | all [Bob]").await;
-    refused(&mut session, &mut client, "/tab-send hi", "names.reply").await;
+    refused(
+        &mut session,
+        &mut client,
+        "/pane-tab-send hi",
+        "names.reply",
+    )
+    .await;
 }
 
 #[tokio::test]
 async fn a_reply_with_no_text() {
     let (mut session, mut client, _held) = with_tab_in_front(&["Bob pages: hi"], "Bob").await;
-    refused(&mut session, &mut client, "/tab-send", "tab-send needs").await;
+    refused(
+        &mut session,
+        &mut client,
+        "/pane-tab-send",
+        "pane-tab-send needs",
+    )
+    .await;
 }
 
 // The keys that leave arrange mode.

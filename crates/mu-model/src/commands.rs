@@ -62,28 +62,16 @@ const fn with_arg(
     }
 }
 
-/// The entry `world-switch-<n>` for the place `n` of the worlds.
-macro_rules! world_switch_place {
-    ($n:literal) => {
-        plain(
-            concat!("world-switch-", $n),
-            concat!("switch to world ", $n, " of the top row"),
-            |_| Command::FocusIndex($n),
-        )
-    };
+/// The place that `text` names in the list of the worlds: exactly one character from `1` to `9`.
+fn place_of(text: &str) -> Option<u8> {
+    match text.as_bytes() {
+        [digit @ b'1'..=b'9'] => Some(digit - b'0'),
+        _ => None,
+    }
 }
 
 /// Every entry that each client has.
 pub const SHARED_ENTRIES: &[SharedEntry] = &[
-    world_switch_place!(1),
-    world_switch_place!(2),
-    world_switch_place!(3),
-    world_switch_place!(4),
-    world_switch_place!(5),
-    world_switch_place!(6),
-    world_switch_place!(7),
-    world_switch_place!(8),
-    world_switch_place!(9),
     plain("world-next", "switch to the next world", |_| {
         Command::FocusNext
     }),
@@ -92,10 +80,13 @@ pub const SHARED_ENTRIES: &[SharedEntry] = &[
     }),
     with_arg(
         "world-switch",
-        "switch to a world",
-        ArgKind::World,
+        "switch to a world by its name or its place",
+        ArgKind::WorldOrPlace,
         true,
-        |world| Command::Focus(world.unwrap_or_default()),
+        |world| {
+            let world = world.unwrap_or_default();
+            place_of(&world).map_or(Command::Focus(world), Command::FocusIndex)
+        },
     ),
     with_arg(
         "world-connect",
@@ -164,12 +155,12 @@ pub const SHARED_ENTRIES: &[SharedEntry] = &[
         Command::PaneNext
     }),
     plain(
-        "tab-next",
+        "pane-tab-next",
         "show the next tab of the first pane with tabs",
         |_| Command::TabNext,
     ),
     with_arg(
-        "tab-send",
+        "pane-tab-send",
         "send a page to the persons of the tab in front",
         ArgKind::Text,
         false,
@@ -422,7 +413,8 @@ impl State {
     }
 
     /// What the command `parse` from the editor of `from` does, after the checks of a command. A
-    /// command that takes a world is for `from` if it names none.
+    /// command that takes a world is for `from` if it names none. A place of
+    /// [`ArgKind::WorldOrPlace`] is no name, so it passes with no check of the worlds.
     ///
     /// # Errors
     ///
@@ -440,7 +432,12 @@ impl State {
             return Err(format!("{shown} is not a command, because {reason}"));
         }
         let given = arity(entry.arg(), parse.arg.map(str::to_owned), &shown)?;
-        if entry.arg().is_some_and(|arg| arg.kind == ArgKind::World) {
+        let kind = entry.arg().map(|arg| arg.kind);
+        let place = kind == Some(ArgKind::WorldOrPlace)
+            && given
+                .as_deref()
+                .is_some_and(|text| place_of(text).is_some());
+        if !place && matches!(kind, Some(ArgKind::World | ArgKind::WorldOrPlace)) {
             let given = given.or_else(|| self.name_of(from).map(str::to_owned));
             return Ok(entry.call(parse.name.to_owned(), Some(self.world_arg(given, &shown)?)));
         }
@@ -474,12 +471,13 @@ impl State {
         }
     }
 
-    /// The values that an argument of `kind` can take now. For [`ArgKind::World`] they are the
-    /// worlds in their order. For [`ArgKind::Block`] they are the names of the blocks of the plan,
-    /// and for [`ArgKind::Layout`] the names of the last list of the layouts. Free text has none.
+    /// The values that an argument of `kind` can take now. For [`ArgKind::World`] and
+    /// [`ArgKind::WorldOrPlace`] they are the names of the worlds in their order, and a place is
+    /// not in the list. For [`ArgKind::Block`] they are the names of the blocks of the plan, and
+    /// for [`ArgKind::Layout`] the names of the last list of the layouts. Free text has none.
     pub(crate) fn candidates(&self, kind: ArgKind) -> Vec<String> {
         match kind {
-            ArgKind::World => {
+            ArgKind::World | ArgKind::WorldOrPlace => {
                 let shown = self.session.shown();
                 shown.map(|(_, world)| world.name().to_owned()).collect()
             }

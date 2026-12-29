@@ -486,15 +486,6 @@ pub static ENTRIES: &[Entry] = &[
         false,
         Action::SearchQuote,
     ),
-    shared(Group::Worlds, "world-switch-1"),
-    shared(Group::Worlds, "world-switch-2"),
-    shared(Group::Worlds, "world-switch-3"),
-    shared(Group::Worlds, "world-switch-4"),
-    shared(Group::Worlds, "world-switch-5"),
-    shared(Group::Worlds, "world-switch-6"),
-    shared(Group::Worlds, "world-switch-7"),
-    shared(Group::Worlds, "world-switch-8"),
-    shared(Group::Worlds, "world-switch-9"),
     shared(Group::Worlds, "world-next"),
     shared(Group::Worlds, "world-prev"),
     shared(Group::Worlds, "world-switch"),
@@ -506,8 +497,8 @@ pub static ENTRIES: &[Entry] = &[
     shared(Group::Blocks, "block-size"),
     shared(Group::Blocks, "block-rename"),
     shared(Group::Blocks, "pane-next"),
-    shared(Group::Blocks, "tab-next"),
-    shared(Group::Blocks, "tab-send"),
+    shared(Group::Blocks, "pane-tab-next"),
+    shared(Group::Blocks, "pane-tab-send"),
     shared(Group::Blocks, "output-set"),
     shared(Group::Layouts, "layout-use"),
     shared(Group::Layouts, "layout-save"),
@@ -745,14 +736,16 @@ pub static ENTRIES: &[Entry] = &[
     ),
 ];
 
-/// The values that an argument of `kind` can take now. For [`ArgKind::World`] they are the
-/// worlds in the order of the top row. For [`ArgKind::Block`] they are the names of the blocks of
-/// the plan, and for [`ArgKind::Layout`] the names of the last list of the layouts. Free text has
-/// none.
+/// The values that an argument of `kind` can take now. For [`ArgKind::World`] and
+/// [`ArgKind::WorldOrPlace`] they are the names of the worlds in the order of the top row, and a
+/// place is not in the list. For [`ArgKind::Block`] they are the names of the blocks of the plan,
+/// and for [`ArgKind::Layout`] the names of the last list of the layouts. Free text has none.
 #[must_use]
 pub fn candidates(model: &Model, kind: ArgKind) -> Vec<String> {
     match kind {
-        ArgKind::World => model.world_names().into_iter().map(str::to_owned).collect(),
+        ArgKind::World | ArgKind::WorldOrPlace => {
+            model.world_names().into_iter().map(str::to_owned).collect()
+        }
         ArgKind::Text => Vec::new(),
         ArgKind::Block => model
             .layout()

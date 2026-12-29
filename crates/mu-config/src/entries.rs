@@ -98,13 +98,24 @@ impl Contexts {
     }
 }
 
-/// The name of one entry, whether it needs an argument, and its key contexts.
+/// How an entry uses an argument.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ArgUse {
+    /// The entry takes no argument.
+    None,
+    /// The entry takes an argument, and also runs with none.
+    Optional,
+    /// The entry refuses to run without an argument.
+    Required,
+}
+
+/// The name of one entry, how it uses an argument, and its key contexts.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct EntryName {
     /// The name, in lowercase words joined with `-`.
     pub name: &'static str,
-    /// Whether the entry refuses to run without an argument, so that no key can run it.
-    pub needs_arg: bool,
+    /// Whether a binding gives the entry an argument, and whether it must.
+    pub arg: ArgUse,
     /// The key contexts in which a key can run it.
     pub contexts: Contexts,
 }
@@ -112,7 +123,7 @@ pub struct EntryName {
 const fn plain(name: &'static str) -> EntryName {
     EntryName {
         name,
-        needs_arg: false,
+        arg: ArgUse::None,
         contexts: Contexts::PANES,
     }
 }
@@ -120,7 +131,15 @@ const fn plain(name: &'static str) -> EntryName {
 const fn needs(name: &'static str) -> EntryName {
     EntryName {
         name,
-        needs_arg: true,
+        arg: ArgUse::Required,
+        contexts: Contexts::PANES,
+    }
+}
+
+const fn takes(name: &'static str) -> EntryName {
+    EntryName {
+        name,
+        arg: ArgUse::Optional,
         contexts: Contexts::PANES,
     }
 }
@@ -128,7 +147,7 @@ const fn needs(name: &'static str) -> EntryName {
 const fn modal(name: &'static str) -> EntryName {
     EntryName {
         name,
-        needs_arg: false,
+        arg: ArgUse::None,
         contexts: Contexts::MODAL,
     }
 }
@@ -136,7 +155,7 @@ const fn modal(name: &'static str) -> EntryName {
 const fn menu(name: &'static str) -> EntryName {
     EntryName {
         name,
-        needs_arg: false,
+        arg: ArgUse::None,
         contexts: Contexts::MODAL.union(Contexts::COMPLETION),
     }
 }
@@ -144,7 +163,7 @@ const fn menu(name: &'static str) -> EntryName {
 const fn arrange(name: &'static str) -> EntryName {
     EntryName {
         name,
-        needs_arg: false,
+        arg: ArgUse::None,
         contexts: Contexts::ARRANGE,
     }
 }
@@ -152,7 +171,7 @@ const fn arrange(name: &'static str) -> EntryName {
 const fn both(name: &'static str) -> EntryName {
     EntryName {
         name,
-        needs_arg: false,
+        arg: ArgUse::None,
         contexts: Contexts::PANES.union(Contexts::MODAL),
     }
 }
@@ -167,7 +186,7 @@ pub const ENTRY_NAMES: &[EntryName] = &[
     plain("editor-delete-to-start"),
     EntryName {
         name: "editor-undo",
-        needs_arg: false,
+        arg: ArgUse::None,
         contexts: Contexts::PANES.union(Contexts::ARRANGE),
     },
     plain("editor-redo"),
@@ -185,36 +204,27 @@ pub const ENTRY_NAMES: &[EntryName] = &[
     plain("scroll-top"),
     plain("scroll-bottom"),
     plain("scroll-next"),
-    plain("search-open"),
-    plain("search-quote-open"),
+    takes("search-open"),
+    takes("search-quote-open"),
     modal("search-kind-next"),
     modal("search-older"),
     modal("search-newer"),
     modal("search-mark"),
     modal("search-range"),
     modal("search-quote-preview"),
-    plain("world-switch-1"),
-    plain("world-switch-2"),
-    plain("world-switch-3"),
-    plain("world-switch-4"),
-    plain("world-switch-5"),
-    plain("world-switch-6"),
-    plain("world-switch-7"),
-    plain("world-switch-8"),
-    plain("world-switch-9"),
     plain("world-next"),
     plain("world-prev"),
     needs("world-switch"),
-    plain("world-connect"),
-    plain("world-disconnect"),
-    plain("players-refresh"),
+    takes("world-connect"),
+    takes("world-disconnect"),
+    takes("players-refresh"),
     needs("block-place"),
     needs("block-hide"),
     needs("block-size"),
     needs("block-rename"),
     plain("pane-next"),
-    plain("tab-next"),
-    plain("tab-send"),
+    plain("pane-tab-next"),
+    takes("pane-tab-send"),
     needs("output-set"),
     needs("layout-use"),
     needs("layout-save"),
@@ -226,7 +236,7 @@ pub const ENTRY_NAMES: &[EntryName] = &[
     needs("plan-delete"),
     needs("layout-use-world"),
     plain("layout-forget"),
-    plain("quiet-set"),
+    takes("quiet-set"),
     plain("arrange-start"),
     arrange("arrange-save"),
     arrange("arrange-cancel"),
@@ -283,13 +293,14 @@ pub const ENTRY_NAMES: &[EntryName] = &[
     both("commands-toggle"),
     EntryName {
         name: "client-quit",
-        needs_arg: false,
+        arg: ArgUse::None,
         contexts: Contexts::ALL,
     },
 ];
 
-/// The old name and the new name of each entry that the change command-names renamed or
-/// removed. The new name `none` makes a key do nothing. No client reads it at run time, so an
+/// The old name and the new name of each entry that the step `command-names` renames or
+/// removes. A new name is `none`, an entry, or an old value of [`KEY_ARGUMENT_VALUES`]. The new
+/// name `none` makes a key do nothing. No client reads it at run time, so an
 /// old name in a layer is an unknown entry, and the layer is bad until `mu migrate --apply`
 /// rewrites it.
 pub const RENAMED_ENTRIES: &[(&str, &str)] = &[
@@ -342,6 +353,23 @@ pub const RENAMED_ENTRIES: &[(&str, &str)] = &[
     ("quit", "client-quit"),
 ];
 
+/// The old value and the new value of each binding that the step `key-arguments` replaces. An old value named an entry that is gone. No client reads the table at run time, so an
+/// old value in a layer is an unknown entry, and the layer is bad until `mu migrate --apply`
+/// rewrites it.
+pub const KEY_ARGUMENT_VALUES: &[(&str, &str)] = &[
+    ("world-switch-1", "world-switch 1"),
+    ("world-switch-2", "world-switch 2"),
+    ("world-switch-3", "world-switch 3"),
+    ("world-switch-4", "world-switch 4"),
+    ("world-switch-5", "world-switch 5"),
+    ("world-switch-6", "world-switch 6"),
+    ("world-switch-7", "world-switch 7"),
+    ("world-switch-8", "world-switch 8"),
+    ("world-switch-9", "world-switch 9"),
+    ("tab-next", "pane-tab-next"),
+    ("tab-send", "pane-tab-send"),
+];
+
 impl EntryName {
     /// The entry named `name`.
     #[must_use]
@@ -363,8 +391,10 @@ mod tests {
         assert_eq!(olds.len(), count, "an old name is in the table twice");
         for (old, new) in RENAMED_ENTRIES {
             assert!(EntryName::named(old).is_none(), "{old} is still an entry");
+            // The step `key-arguments` runs after the step `command-names`, and moves such a name on.
+            let moves_on = KEY_ARGUMENT_VALUES.iter().any(|(old, _)| old == new);
             assert!(
-                *new == crate::layer::NONE || EntryName::named(new).is_some(),
+                *new == crate::layer::NONE || EntryName::named(new).is_some() || moves_on,
                 "{old} becomes {new}, which is no entry"
             );
             assert!(

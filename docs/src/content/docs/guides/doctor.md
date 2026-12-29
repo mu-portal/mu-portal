@@ -79,6 +79,8 @@ The step `command-names` writes the new name of each entry of the client into th
 
 The step `output-worlds` writes `worlds = ["*"]` in place of `all_worlds = true` in each table of an output of a layout file, and removes `all_worlds = false`. The guide [Layouts](/guides/layouts/#an-output-of-a-set-of-worlds) describes the field `worlds`.
 
+The step `key-arguments` writes three new values into the key bindings of each client layer. It writes `world-switch <n>` for `world-switch-<n>`, with a number from 1 to 9, `pane-tab-next` for `tab-next`, and `pane-tab-send` for `tab-send`. It changes no key and no other value. The guide [The client configuration](/guides/client/#a-binding-with-an-argument) describes a binding with an argument.
+
 Before a step changes a file, the run keeps the text before the step as `<file>.before-<step>`, beside the file, such as `clients/layouts/mine.toml.before-output-worlds`. mu never deletes these copies. The server and `mu config reload` do not read them.
 
 If a step gives a file that does not load, or you edit a file during the run, the run fails. It then puts back each file that it changed and removes each copy that it made, so the directory is as before the run.

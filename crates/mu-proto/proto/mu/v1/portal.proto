@@ -390,7 +390,7 @@ message GetClientConfigResponse {
   string revision = 2;
   // How the client shows the echo line of a send: `show`, `dim` or `hide`.
   string echo = 3;
-  // Each key, by its canonical name, and the entry that it runs, or `none`.
+  // Each key, by its canonical name, and what it runs.
   repeated Binding bindings = 4;
   // The path of each field, such as `echo` or `keys.alt+n`, and the path of the layer that set
   // it, relative to the configuration directory, or `default`.
@@ -413,13 +413,11 @@ message GetClientConfigResponse {
   // The style of each part of the chrome: the key `<part>.<field>`, such as `tab-focus.fg`, and
   // the TOML text of its value, such as `"#61afef"`, `244` or `true`.
   map<string, string> theme = 13;
-  // Each key of the modal context, by its canonical name, and the entry that it runs, or `none`.
+  // Each key of the modal context, by its canonical name, and what it runs.
   repeated Binding modal_bindings = 14;
-  // Each key of the completion context, by its canonical name, and the entry that it runs, or
-  // `none`.
+  // Each key of the completion context, by its canonical name, and what it runs.
   repeated Binding completion_bindings = 15;
-  // Each key of the arrange context, by its canonical name, and the entry that it runs, or
-  // `none`.
+  // Each key of the arrange context, by its canonical name, and what it runs.
   repeated Binding arrange_bindings = 16;
   // Each key of `[keys]`, by its canonical name, that a later layer replaced because the two
   // clash. The client removes each default that clashes with it.
@@ -553,8 +551,13 @@ message NamedLayout {
   repeated LayoutStep steps = 6;
 }
 
+// One key and what it runs.
 message Binding {
+  // The canonical name of the key.
   string key = 1;
+  // `none`, or the name of an entry. After the name can come one space and the argument that the
+  // key gives the entry, such as `world-switch beta/bryn`. The argument is the text after the
+  // first space, and a reader drops the spaces at its two ends.
   string entry = 2;
 }
 

@@ -37,7 +37,7 @@ Each statement about Potato links to its source: [the site of Potato](https://ww
 |---|---|
 | [A build for Windows](https://www.potatomushclient.com/) | No build for Windows |
 | [Events](https://github.com/potatomushclient/potato/wiki/Events) that color a line, hide it or send an answer | Not yet. A [line rule](/guides/configuration/#line-rules) puts a line into a stream, also into [a stream that no pane shows](/guides/layouts/#quiet-streams). No rule and no script colors a line of the game or sends a command for it |
-| [Commands on the keys F2 to F12](https://github.com/potatomushclient/potato/wiki/ConfigureWorldsFCommands) | A key runs an action of the client. No key sends a text of your choice to the game |
+| [Commands on the keys F2 to F12](https://github.com/potatomushclient/potato/wiki/ConfigureWorldsFCommands) | A key runs an action of the client. With `pane-tab-send` and a text, a key pages the persons of [the tab in front](/guides/layouts/#tabs-of-a-group), such as `"f6" = "pane-tab-send see you"`. No key sends another text of your choice to the game |
 | [Macros](https://github.com/potatomushclient/potato/wiki/Macros), and [scripts with `/commands` and Tcl](https://github.com/potatomushclient/potato/wiki/FAQs) | No macro and no Tcl. A [Lua script](/guides/configuration/#lua-scripts) changes, drops or refuses a line that you send |
 | [Timers](https://github.com/potatomushclient/potato/wiki/Features) that send a command again and again | No timer for a command of your choice. The nearest thing is the anti-idle line of a world |
 | [The Mail Window](https://github.com/potatomushclient/potato/wiki/MailWindow) | No window for the mail of a game. You type the mail commands of the game |

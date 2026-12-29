@@ -16,7 +16,7 @@ use termina::event::{KeyCode, KeyEvent, MouseButton, MouseEvent, MouseEventKind}
 
 use crate::arrange_view::{Hit, overlay, shown_key};
 use crate::editor::EditorState;
-use crate::keymap::{Chord, Keymap};
+use crate::keymap::{Bound, Keymap};
 use crate::model::{Level, Model, Release};
 use crate::registry::EntryId;
 use crate::update::{Action, ArrangeAct, Effect, edit_line, input_key, printable};
@@ -205,10 +205,10 @@ pub(crate) fn first_key(keymap: &Keymap, name: &str) -> Option<String> {
     keymap
         .keys_of(entry)
         .into_iter()
-        .find_map(Chord::name)
+        .find_map(|(chord, _)| chord.name())
         .map(|name| name.to_string())
         .or_else(|| {
-            let step = keymap.wheel_of(entry).into_iter().next()?;
+            let (step, _) = keymap.wheel_of(entry).into_iter().next()?;
             Some(step.name().to_owned())
         })
 }
@@ -807,8 +807,8 @@ impl Model {
         if self.edits.arrange().is_some_and(|mode| mode.line.is_some()) {
             return self.line_key(key);
         }
-        if let Some(entry) = self.keys.keymap(KeyContext::Arrange).get(&key) {
-            return self.arrange_entry(entry);
+        if let Some(bound) = self.keys.keymap(KeyContext::Arrange).get(&key) {
+            return self.arrange_entry(&bound);
         }
         self.keys.disarm_key();
         let save = (key.code == KeyCode::Enter && key.modifiers.is_empty())
@@ -829,16 +829,16 @@ impl Model {
             line.reason = None;
         }
         if printable(&key).is_none()
-            && let Some(entry) = self.keys.keymap(KeyContext::Arrange).get(&key)
-            && ["arrange-save", "arrange-cancel", "client-quit"].contains(&entry.entry().name)
+            && let Some(bound) = self.keys.keymap(KeyContext::Arrange).get(&key)
+            && ["arrange-save", "arrange-cancel", "client-quit"].contains(&bound.entry.entry().name)
         {
-            return self.arrange_entry(entry);
+            return self.arrange_entry(&bound);
         }
         self.keys.disarm_key();
         let action = (printable(&key).is_none())
             .then(|| self.keymap().get(&key))
             .flatten()
-            .map(|entry| entry.entry().action(None));
+            .map(|bound| bound.entry.entry().action(bound.arg_text()));
         let silent = self.keymap().silences(&key);
         let Some(line) = self.edits.arrange_mut().and_then(Arrange::line_mut) else {
             return Vec::new();
@@ -943,19 +943,21 @@ impl Model {
         }
     }
 
-    /// Runs `entry` in arrange mode. `editor-undo` undoes the last change of the mode, and not the
-    /// text of the editor. Each entry but `client-quit` and `leader-start` cancels a quit that a
-    /// key armed, and `editor-undo` does it here because it does not run through `run_entry`.
-    pub(crate) fn arrange_entry(&mut self, entry: EntryId) -> Vec<Effect> {
+    /// Runs the entry of `bound` in arrange mode, with its argument. `editor-undo` undoes the last
+    /// change of the mode, and not the text of the editor. Each entry but `client-quit` and
+    /// `leader-start` cancels a quit that a key armed, and `editor-undo` does it here because it
+    /// does not run through `run_entry`.
+    pub(crate) fn arrange_entry(&mut self, bound: &Bound) -> Vec<Effect> {
         if let Some(mode) = self.edits.arrange_mut() {
             mode.forget_message();
         }
-        if entry == EntryId::of("editor-undo") {
+        if bound.entry == EntryId::of("editor-undo") {
             self.keys.disarm_key();
             self.arrange_act(ArrangeAct::Undo);
             return Vec::new();
         }
-        crate::update::run_entry(self, entry, None)
+        let arg = bound.arg_text();
+        crate::update::run_entry(self, bound.entry, arg)
     }
 
     /// The block in front of the neighbor on `side` of the pane of the picked block.

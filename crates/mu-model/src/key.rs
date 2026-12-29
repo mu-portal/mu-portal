@@ -260,7 +260,7 @@ impl ArgKind {
     #[must_use]
     pub const fn word(self) -> &'static str {
         match self {
-            Self::World => "world",
+            Self::World | Self::WorldOrPlace => "world",
             Self::Text => "text",
             Self::Block => "block name",
             Self::Layout => "layout name",

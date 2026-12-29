@@ -23,7 +23,7 @@ use crate::completion::Anchor;
 use crate::entry_view::{EntryView, Layout, Run};
 use crate::geometry;
 use crate::history_search::Search;
-use crate::keymap::{Chord, Wheel};
+use crate::keymap::{Bound, Chord, Wheel};
 use crate::modal::Modal;
 use crate::model::{HintForm, Model, Release, Stepped, Taken, TickWait, line_count};
 use crate::pane::{Caps, Image, PaneState};
@@ -466,11 +466,11 @@ fn on_input_key(model: &mut Model, key: KeyEvent) -> Vec<Effect> {
 fn dispatch_key(model: &mut Model, key: KeyEvent) -> Vec<Effect> {
     if model.too_small() {
         return match model.keymap().get(&key) {
-            Some(entry) if entry == EntryId::of("client-quit") => {
-                run_key_entry(model, entry, Some(key))
+            Some(bound) if bound.entry == EntryId::of("client-quit") => {
+                run_key_entry(model, &bound, Some(key))
             }
-            entry => {
-                if entry.is_none() && !model.keymap().silences(&key) && printable(&key).is_some() {
+            bound => {
+                if bound.is_none() && !model.keymap().silences(&key) && printable(&key).is_some() {
                     drop_text(model);
                 }
                 model.keys.disarm();
@@ -496,7 +496,7 @@ fn dispatch_key(model: &mut Model, key: KeyEvent) -> Vec<Effect> {
             // A quit that a key armed stays, so a second press of a sequence of `client-quit`
             // quits.
             Stepped::Waits => return Vec::new(),
-            Stepped::Runs(entry) => return run_key_entry(model, entry, None),
+            Stepped::Runs(bound) => return run_key_entry(model, &bound, None),
             // A key that is not a next key ends the wait and does nothing else.
             Stepped::Ended => {
                 model.keys.disarm_key();
@@ -505,14 +505,14 @@ fn dispatch_key(model: &mut Model, key: KeyEvent) -> Vec<Effect> {
             Stepped::Single => {}
         }
     }
-    let (entry, silent) = if model.modal.is_some() {
+    let (bound, silent) = if model.modal.is_some() {
         let silent = model.keys.keymap(KeyContext::Modal).silences(&key);
         (modal_entry(model, &key), silent)
     } else {
         (model.keymap().get(&key), model.keymap().silences(&key))
     };
-    if let Some(entry) = entry {
-        return run_key_entry(model, entry, Some(key));
+    if let Some(bound) = bound {
+        return run_key_entry(model, &bound, Some(key));
     }
     model.keys.disarm_key();
     if silent {
@@ -542,23 +542,23 @@ fn dispatch_key(model: &mut Model, key: KeyEvent) -> Vec<Effect> {
 /// sequence counts as dropped text, see [`drop_text`]. A key that ends a waiting sequence does not
 /// count.
 fn on_load_key(model: &mut Model, key: KeyEvent) -> Vec<Effect> {
-    let (entry, single) = match model.keys.step(&key) {
+    let (bound, single) = match model.keys.step(&key) {
         Stepped::Waits => return Vec::new(),
-        Stepped::Runs(entry) => (Some(entry), None),
+        Stepped::Runs(bound) => (Some(bound), None),
         Stepped::Ended => (None, None),
         Stepped::Single => {
-            let entry = model.keymap().get(&key);
-            if entry.is_none() && !model.keymap().silences(&key) && printable(&key).is_some() {
+            let bound = model.keymap().get(&key);
+            if bound.is_none() && !model.keymap().silences(&key) && printable(&key).is_some() {
                 drop_text(model);
             }
-            (entry, Some(key))
+            (bound, Some(key))
         }
     };
-    match entry {
-        Some(entry)
-            if [EntryId::of("client-quit"), EntryId::of("leader-start")].contains(&entry) =>
+    match bound {
+        Some(bound)
+            if [EntryId::of("client-quit"), EntryId::of("leader-start")].contains(&bound.entry) =>
         {
-            run_key_entry(model, entry, single)
+            run_key_entry(model, &bound, single)
         }
         _ => {
             model.keys.disarm();
@@ -588,19 +588,22 @@ const SEARCH_VIEW_ENTRIES: [&str; 6] = [
 /// that the modal context binds exactly. An entry of the search view does nothing in the history
 /// search, so its key does not count as bound there. A key that the modal context binds to
 /// `none` runs nothing.
-fn modal_entry(model: &Model, key: &KeyEvent) -> Option<EntryId> {
+fn modal_entry(model: &Model, key: &KeyEvent) -> Option<Bound> {
     let keys = model.keys.keymap(KeyContext::Modal);
     if keys.silences(key) {
         return None;
     }
     let bound = keys.get_exact(key);
     let opens = |entry: &str| {
-        printable(key).is_none() && model.keymap().get_exact(key) == Some(EntryId::of(entry))
+        let runs = model.keymap().get_exact(key);
+        printable(key).is_none() && runs.is_some_and(|bound| bound.entry == EntryId::of(entry))
     };
     let open = model.modal.as_ref()?;
-    let idle = bound.is_none_or(|entry| SEARCH_VIEW_ENTRIES.contains(&entry.entry().name));
+    let idle = bound
+        .as_ref()
+        .is_none_or(|bound| SEARCH_VIEW_ENTRIES.contains(&bound.entry.entry().name));
     if open.search().is_some() && idle && opens("history-search") {
-        return Some(EntryId::of("modal-up"));
+        return Some(EntryId::of("modal-up").into());
     }
     if open.search_view().is_some() && bound.is_none() && opens("search-open") {
         return None;
@@ -608,14 +611,15 @@ fn modal_entry(model: &Model, key: &KeyEvent) -> Option<EntryId> {
     keys.get(key)
 }
 
-/// Runs `entry`, which the single key `key` runs, or the last key of a sequence with `None`. In the
-/// panes, each entry outside `UNTRACKED` runs between a snapshot of the editor and the check of the
-/// edit. If `completion-accept` completes nothing, a single key goes to the editor, and the key of
-/// a sequence does not.
-fn run_key_entry(model: &mut Model, entry: EntryId, key: Option<KeyEvent>) -> Vec<Effect> {
+/// Runs the entry of `bound` with its argument. The single key `key` runs it, or the last key of
+/// a sequence with `None`. In the panes, each entry outside `UNTRACKED` runs between a snapshot of
+/// the editor and the check of the edit. If `completion-accept` completes nothing, a single key
+/// goes to the editor, and the key of a sequence does not.
+fn run_key_entry(model: &mut Model, bound: &Bound, key: Option<KeyEvent>) -> Vec<Effect> {
+    let (entry, arg) = (bound.entry, bound.arg_text());
     let name = entry.entry().name;
     if model.modal.is_some() || UNTRACKED.contains(&name) {
-        return run_entry(model, entry, None);
+        return run_entry(model, entry, arg);
     }
     if name == "completion-accept" {
         model.keys.disarm_key();
@@ -630,7 +634,7 @@ fn run_key_entry(model: &mut Model, entry: EntryId, key: Option<KeyEvent>) -> Ve
         return edited_since(model, &before);
     }
     let before = snapshot(model);
-    let mut effects = run_entry(model, entry, None);
+    let mut effects = run_entry(model, entry, arg);
     effects.extend(edited_since(model, &before));
     effects
 }
@@ -652,8 +656,9 @@ pub(crate) fn printable(key: &KeyEvent) -> Option<char> {
 /// half typed.
 fn on_menu_key(model: &mut Model, key: KeyEvent) -> Vec<Effect> {
     let keys = model.keys.keymap(KeyContext::Completion);
-    if let Some(entry) = keys.get_exact(&key) {
-        return run_entry(model, entry, None);
+    if let Some(bound) = keys.get_exact(&key) {
+        let arg = bound.arg_text();
+        return run_entry(model, bound.entry, arg);
     }
     if keys.silences_exact(&key) {
         return Vec::new();
@@ -663,10 +668,9 @@ fn on_menu_key(model: &mut Model, key: KeyEvent) -> Vec<Effect> {
         return menu_edited(model);
     }
     model.modal = None;
-    let sends = model
-        .keymap()
-        .get(&key)
-        .is_some_and(|entry| ["editor-send", "editor-send-lines"].contains(&entry.entry().name));
+    let sends = model.keymap().get(&key).is_some_and(|bound| {
+        ["editor-send", "editor-send-lines"].contains(&bound.entry.entry().name)
+    });
     if sends {
         return Vec::new();
     }
@@ -968,14 +972,17 @@ fn mouse_event(model: &mut Model, mouse: MouseEvent) -> Vec<Effect> {
             model.keys.keymap(KeyContext::Modal)
         };
         return match step.and_then(|step| keymap.wheel(step)) {
-            Some(entry) => run_entry(model, entry, None),
+            Some(bound) => {
+                let arg = bound.arg_text();
+                run_entry(model, bound.entry, arg)
+            }
             None => Vec::new(),
         };
     }
     if model.arranges() {
         if let Some(step) = step {
             return match model.keys.keymap(KeyContext::Arrange).wheel(step) {
-                Some(entry) => model.arrange_entry(entry),
+                Some(bound) => model.arrange_entry(&bound),
                 None => Vec::new(),
             };
         }
@@ -1161,9 +1168,10 @@ fn click_title(model: &mut Model, column: u16, row: u16) {
 /// Runs the entry of the wheel step `step` at this cell. An entry that scrolls acts on the output
 /// under the cell. Over any other cell, it acts on the pane that has the scroll keys by default.
 fn wheel(model: &mut Model, step: Wheel, column: u16, row: u16) -> Vec<Effect> {
-    let Some(entry) = model.keymap().wheel(step) else {
+    let Some(bound) = model.keymap().wheel(step) else {
         return Vec::new();
     };
+    let (entry, arg) = (bound.entry, bound.arg_text());
     let solved = geometry::solved_now(model);
     let over = solved
         .pane_at(column, row)
@@ -1172,10 +1180,10 @@ fn wheel(model: &mut Model, step: Wheel, column: u16, row: u16) -> Vec<Effect> {
         .and_then(|pane| geometry::front(model, pane))
         .map(|block| block.name.clone());
     if UNTRACKED.contains(&entry.entry().name) {
-        return run_entry_in(model, entry, None, over);
+        return run_entry_in(model, entry, arg, over);
     }
     let before = snapshot(model);
-    let mut effects = run_entry_in(model, entry, None, over);
+    let mut effects = run_entry_in(model, entry, arg, over);
     effects.extend(edited_since(model, &before));
     effects
 }

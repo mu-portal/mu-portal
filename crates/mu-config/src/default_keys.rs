@@ -9,17 +9,24 @@ use crate::entries::KeyContext;
 use crate::key::KeySequence;
 use crate::layer::{Binding, KEYS_TABLE, check_keys, context_of_table};
 
+/// One default key: its key context, its key, the name of its entry and the argument of the entry.
+type Row = (KeyContext, KeySequence, &'static str, Option<String>);
+
 /// The bindings of a file of default keys, in the order of the file.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct DefaultKeys(Vec<(KeyContext, KeySequence, &'static str)>);
+pub struct DefaultKeys(Vec<Row>);
 
 impl DefaultKeys {
-    /// Each key of `context` and the name of the entry that it runs, in the order of the file.
-    pub fn of(&self, context: KeyContext) -> impl Iterator<Item = (&KeySequence, &'static str)> {
+    /// Each key of `context`, the name of the entry that it runs and the argument that it gives
+    /// the entry, in the order of the file.
+    pub fn of(
+        &self,
+        context: KeyContext,
+    ) -> impl Iterator<Item = (&KeySequence, &'static str, Option<&str>)> {
         self.0
             .iter()
-            .filter(move |(each, _, _)| *each == context)
-            .map(|(_, sequence, entry)| (sequence, *entry))
+            .filter(move |(each, ..)| *each == context)
+            .map(|(_, sequence, entry, arg)| (sequence, *entry, arg.as_deref()))
     }
 }
 
@@ -61,10 +68,7 @@ pub fn parse_default_keys(text: &str) -> Result<DefaultKeys, String> {
 }
 
 /// The checked bindings of `table`, the table of `context`.
-fn rows_of(
-    context: KeyContext,
-    table: Table,
-) -> Result<Vec<(KeyContext, KeySequence, &'static str)>, String> {
+fn rows_of(context: KeyContext, table: Table) -> Result<Vec<Row>, String> {
     let names: Vec<(String, String)> = table
         .into_iter()
         .map(|(key, value)| match value {
@@ -80,7 +84,7 @@ fn rows_of(
     bindings
         .into_iter()
         .map(|(sequence, binding)| match binding {
-            Binding::Entry(entry) => Ok((context, sequence, entry)),
+            Binding::Entry { name, arg } => Ok((context, sequence, name, arg)),
             Binding::None => Err(format!(
                 "{}: a default key runs an entry, and not none",
                 context.path(&sequence.to_string())

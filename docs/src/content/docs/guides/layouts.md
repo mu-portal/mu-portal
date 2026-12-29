@@ -256,7 +256,7 @@ The pane of an output with `group` always has a pane tab row, also when it is th
 [pages] | all [Bob] Jo Ann+Bob
 ```
 
-A click on the name of a tab shows that tab. `tab-next` shows the next tab of the first pane with a group, in the order of the lines of the plan. Its default key is `leader t n`. After the last tab, it shows `all` again. `pane-next` steps only the blocks of a stack, never a tab.
+A click on the name of a tab shows that tab. `pane-tab-next` shows the next tab of the first pane with a group, in the order of the lines of the plan. Its default key is `leader t n`. After the last tab, it shows `all` again. `pane-next` steps only the blocks of a stack, never a tab.
 
 A pane keeps at most 32 tabs beside `all`. A line whose key gets no tab past that limit shows only in `all` and in the other tabs of its keys. The tabs stay until the client stops or the layout on the screen changes. Each change of the layout on the screen drops each tab but `all`, with its lines. An edit such as `/output-set` changes the layout, and so do `/layout-use` and a current world with another layout. Later lines make new tabs. A new client makes the tabs from the lines that it loads from the journal.
 
@@ -264,9 +264,9 @@ A pane keeps at most 32 tabs beside `all`. A line whose key gets no tab past tha
 
 #### Reply from a tab
 
-`tab-send <text>` sends a page to the persons of the tab that shows. It takes the tab in front of the one pane on the screen with `group = "player"`. It puts the names and the text into the page form of the world of the tab. Then it sends the result to that world as a typed line. The page form is the key `names.reply` of the world, such as `page {names}={text}`. mu joins the names with `, `. The guide [The configuration](/guides/configuration/#the-names-of-players) describes the key. For example, with the tab `Bob` in front, `/tab-send see you` sends `page Bob=see you`. An input script of the world can still change the line, as for each typed line.
+`pane-tab-send <text>` sends a page to the persons of the tab that shows. It takes the tab in front of the one pane on the screen with `group = "player"`. It puts the names and the text into the page form of the world of the tab. Then it sends the result to that world as a typed line. The page form is the key `names.reply` of the world, such as `page {names}={text}`. mu joins the names with `, `. The guide [The configuration](/guides/configuration/#the-names-of-players) describes the key. For example, with the tab `Bob` in front, `/pane-tab-send see you` sends `page Bob=see you`. An input script of the world can still change the line, as for each typed line.
 
-`tab-send` sends nothing, gives a warning that names the reason and keeps the text in the editor in each of these cases:
+`pane-tab-send` sends nothing, gives a warning that names the reason and keeps the text in the editor in each of these cases:
 
 - It has no text.
 - No pane on the screen has an output with `group = "player"` in front, or two such panes are on the screen.
@@ -294,7 +294,7 @@ worlds = ["*"]
 group = "player"
 ```
 
-Run `/layout-use talk`. When Bob pages you, the pane tab row of the pane shows `[pages] | [all] aria:Bob`. Press `leader t n` to show the tab `aria:Bob`, then type `/tab-send hi` to page Bob from the world of the tab.
+Run `/layout-use talk`. When Bob pages you, the pane tab row of the pane shows `[pages] | [all] aria:Bob`. Press `leader t n` to show the tab `aria:Bob`, then type `/pane-tab-send hi` to page Bob from the world of the tab.
 
 ### A layout file of an older build
 

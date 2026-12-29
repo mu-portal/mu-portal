@@ -35,7 +35,7 @@ These sources describe the original TinyFugue, and its site names a last release
 | You have in TinyFugue | In `mu` today |
 |---|---|
 | [Triggers, hooks, highlights and gags](https://tinyfugue.sourceforge.net/), and [macros](https://manpages.ubuntu.com/manpages/focal/man1/tf5.1.html) | Not yet. A [line rule](/guides/configuration/#line-rules) puts a line into a stream, also into [a stream that no pane shows](/guides/layouts/#quiet-streams). A [Lua script](/guides/configuration/#lua-scripts) changes, drops or refuses a line that you send. No rule and no script colors a line of the game or sends a command for it |
-| [A key that runs a command](https://manpages.ubuntu.com/manpages/focal/man1/tf5.1.html) | A key runs an action of the client. No key sends a text of your choice to the game |
+| [A key that runs a command](https://manpages.ubuntu.com/manpages/focal/man1/tf5.1.html) | A key runs an action of the client. With `pane-tab-send` and a text, a key pages the persons of [the tab in front](/guides/layouts/#tabs-of-a-group), such as `"f6" = "pane-tab-send see you"`. No key sends another text of your choice to the game |
 | [A command that repeats after a time](https://manpages.ubuntu.com/manpages/focal/man1/tf5.1.html) | No timer for a command of your choice. The nearest thing is the anti-idle line of a world |
 | [A log of a session in a file](https://manpages.ubuntu.com/manpages/focal/man1/tf5.1.html) | `mu` writes no log file. You read the journal in the client |
 | [A text file that the client sends to the game](https://manpages.ubuntu.com/manpages/focal/man1/tf5.1.html) | No command sends a file |

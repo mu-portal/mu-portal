@@ -701,7 +701,7 @@ pub struct KeyBinding {
     pub context: KeyContext,
     /// The name of the key.
     pub key: String,
-    /// The name of the entry.
+    /// The entry, with its argument after a space if the binding gives one, or `none`.
     pub entry: String,
 }
 
@@ -811,6 +811,8 @@ pub struct EntryCall {
 pub enum ArgKind {
     /// The name of a world, such as `alpha/aria`.
     World,
+    /// The name of a world, or its place in the list that the client showed, from `1` to `9`.
+    WorldOrPlace,
     /// Free text, such as a placement sentence.
     Text,
     /// The name of a block of the layout on the screen.
