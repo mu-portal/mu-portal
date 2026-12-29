@@ -811,6 +811,7 @@ fn the_entries_of_a_tab_are_in_blocks() {
         groups,
         [
             ("pane-tab-next", Group::Blocks),
+            ("pane-tab-prev", Group::Blocks),
             ("pane-tab-send", Group::Blocks)
         ]
     );

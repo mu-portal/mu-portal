@@ -812,7 +812,7 @@ fn a_line_in_an_existing_tab_gives_no_change_of_the_tabs() {
 fn the_shown_tabs_in_a_snapshot() {
     let rig = with_comms();
     rig.line_in(ARIA, "[Public] Bob: hi", &["chan-public"]);
-    rig.run(Command::TabNext);
+    rig.run(Command::TabNext(None));
     let shown = ShownTab {
         block: block("comms"),
         tab: tab(&rig, "comms", "chan-public").id,
@@ -832,7 +832,7 @@ fn a_shared_pane_of_another_layout_is_not_on_the_screen() {
     serve_all(&rig, vec![shared]);
     rig.line_in(BRYN, "[Weather] Rain", &["chan-weather"]);
     rig.line_in(ARIA, "[Public] Bob: hi", &["chan-public"]);
-    rig.run(Command::TabNext);
+    rig.run(Command::TabNext(None));
     assert_eq!(tab_names(&rig, "comms"), ["all", "[chan-public]"]);
 }
 
@@ -891,7 +891,7 @@ fn another_comms_layout(rig: &Rig) {
 fn a_new_layout_drops_the_tabs() {
     let rig = with_comms();
     rig.line_in(ARIA, "[Public] Bob: hi", &["chan-public"]);
-    rig.run(Command::TabNext);
+    rig.run(Command::TabNext(None));
     another_comms_layout(&rig);
     assert_eq!(tab_names(&rig, "comms"), ["[all]"]);
     assert_eq!(tab_texts(&rig, "comms", "all"), ["[Public] Bob: hi"]);
@@ -1028,7 +1028,11 @@ fn the_layout_changed_before_a_tab_step() {
     // No snapshot follows the new configuration, so no client saw the new layout yet.
     another_comms_layout(&rig);
     rig.take();
-    for command in [Command::TabNext, Command::TabFront(front)] {
+    for command in [
+        Command::TabNext(None),
+        Command::TabPrev(None),
+        Command::TabFront(front),
+    ] {
         rig.core.run(seen.clone(), command.clone());
         assert_eq!(rig.changed(), [], "{command:?}");
     }
@@ -1040,8 +1044,8 @@ fn two_tab_steps_from_one_snapshot() {
     rig.line_in(ARIA, "[Public] Bob: hi", &["chan-public"]);
     rig.line_in(ARIA, "[Weather] Rain", &["chan-weather"]);
     let seen = rig.seen();
-    rig.core.run(seen.clone(), Command::TabNext);
-    rig.core.run(seen, Command::TabNext);
+    rig.core.run(seen.clone(), Command::TabNext(None));
+    rig.core.run(seen, Command::TabNext(None));
     assert_eq!(
         tab_names(&rig, "comms"),
         ["all", "[chan-public]", "chan-weather"]
@@ -1052,17 +1056,190 @@ fn two_tab_steps_from_one_snapshot() {
 fn a_tab_step_goes_back_to_all() {
     let rig = with_comms();
     rig.line_in(ARIA, "[Public] Bob: hi", &["chan-public"]);
-    rig.run(Command::TabNext);
-    rig.run(Command::TabNext);
+    rig.run(Command::TabNext(None));
+    rig.run(Command::TabNext(None));
     assert_eq!(tab_names(&rig, "comms"), ["[all]", "chan-public"]);
 }
 
 #[test]
 fn a_tab_step_with_no_tabs() {
     let rig = Rig::new();
-    rig.run(Command::TabNext);
+    rig.run(Command::TabNext(None));
     let alert = rig.alert().expect("a warning");
     assert!(alert.text.contains("no tabs"), "{}", alert.text);
+}
+
+/// A core of the world `alpha/aria`, whose layout has the outputs `chat` and then `dm`, each with a
+/// `group`, and no line yet.
+fn with_chat_and_dm() -> Rig {
+    Rig::with_groups(
+        &[
+            "output",
+            "editor below main",
+            "output as chat right of main",
+            "output as dm below chat",
+        ],
+        &[
+            ("chat", &["chan-*"], &[], "stream"),
+            ("dm", &["pages"], &[], "player"),
+        ],
+    )
+}
+
+/// The game sent the first line of the tab `chan-public` of `chat`.
+fn chat_line(rig: &Rig) {
+    rig.line_in(ARIA, "[Public] Bob: hi", &["chan-public"]);
+}
+
+/// The game sent the first line of the tab `Bob` of `dm`.
+fn dm_line(rig: &Rig) {
+    rig.page(ARIA, "Bob pages: hi", &["pages"], &["Bob"]);
+}
+
+/// What a client of the newest snapshot shows whose scroll keys move the pane of `name`.
+fn scrolls(rig: &Rig, name: &str) -> Seen {
+    Seen {
+        scroll: Some(block(name)),
+        ..rig.seen()
+    }
+}
+
+/// The two commands of a tab step, for the block `name`.
+fn steps(name: Option<&str>) -> [Command; 2] {
+    let name = name.map(ToOwned::to_owned);
+    [Command::TabNext(name.clone()), Command::TabPrev(name)]
+}
+
+#[test]
+fn the_shown_pane_has_tabs() {
+    let rig = with_chat_and_dm();
+    chat_line(&rig);
+    dm_line(&rig);
+    rig.core.run(scrolls(&rig, "dm"), Command::TabNext(None));
+    assert_eq!(tab_names(&rig, "dm"), ["all", "[Bob]"]);
+    assert_eq!(tab_names(&rig, "chat"), ["[all]", "chan-public"]);
+}
+
+#[test]
+fn the_shown_pane_has_no_tabs() {
+    let rig = with_chat_and_dm();
+    chat_line(&rig);
+    dm_line(&rig);
+    rig.core.run(scrolls(&rig, "main"), Command::TabNext(None));
+    assert_eq!(tab_names(&rig, "chat"), ["all", "[chan-public]"]);
+    assert_eq!(tab_names(&rig, "dm"), ["[all]", "Bob"]);
+}
+
+#[test]
+fn the_client_gives_no_block() {
+    let rig = with_chat_and_dm();
+    chat_line(&rig);
+    dm_line(&rig);
+    let seen = rig.seen();
+    assert_eq!(seen.scroll, None);
+    rig.core.run(seen, Command::TabPrev(None));
+    assert_eq!(tab_names(&rig, "chat"), ["all", "[chan-public]"]);
+    assert_eq!(tab_names(&rig, "dm"), ["[all]", "Bob"]);
+}
+
+#[test]
+fn two_steps_of_a_named_pane_from_one_snapshot() {
+    let rig = with_chat_and_dm();
+    channels(&rig, 1..=2);
+    dm_line(&rig);
+    rig.page(ARIA, "Carol pages: yo", &["pages"], &["Carol"]);
+    let seen = rig.seen();
+    let step = Command::TabNext(Some("dm".to_owned()));
+    rig.core.run(seen.clone(), step.clone());
+    rig.core.run(seen, step);
+    assert_eq!(tab_names(&rig, "dm"), ["all", "[Bob]", "Carol"]);
+}
+
+#[test]
+fn a_name_with_no_tabs_in_front() {
+    let rig = Rig::with_groups(
+        &[
+            "output",
+            "editor below main",
+            "output as chat right of main",
+            "output as dm with chat",
+        ],
+        &[
+            ("chat", &["chan-*"], &[], "stream"),
+            ("dm", &["pages"], &[], "player"),
+        ],
+    );
+    chat_line(&rig);
+    for (name, reason) in [
+        ("notes", "no block on the screen is named notes"),
+        ("2", "no block on the screen is named 2"),
+        ("dm", "dm is behind another block"),
+        ("main", "main has no tabs"),
+        ("editor", "editor has no tabs"),
+    ] {
+        for (command, entry) in steps(Some(name))
+            .into_iter()
+            .zip(["pane-tab-next", "pane-tab-prev"])
+        {
+            rig.run(command);
+            assert_eq!(
+                rig.alert().expect("a warning").text,
+                format!("{reason}, so /{entry} changed nothing")
+            );
+            assert_eq!(tab_names(&rig, "chat"), ["[all]", "chan-public"], "{name}");
+        }
+    }
+}
+
+#[test]
+fn a_step_and_a_step_back() {
+    let [next, prev] = steps(None);
+    for beside in [0, 1, 32] {
+        let rig = with_comms();
+        channels(&rig, 1..=beside);
+        // The first step gives a pane with no line its tab `all`.
+        rig.run(next.clone());
+        let count = tabs(&rig, "comms").len();
+        assert_eq!(count, usize::try_from(beside).expect("a count") + 1);
+        for start in 0..count {
+            let before = rig.seen().tabs;
+            for [first, second] in [[&next, &prev], [&prev, &next]] {
+                rig.run(first.clone());
+                let moved = rig.seen().tabs != before;
+                assert_eq!(moved, count > 1, "{count} tabs, start {start}");
+                rig.run(second.clone());
+                assert_eq!(rig.seen().tabs, before, "{count} tabs, start {start}");
+            }
+            rig.run(next.clone());
+        }
+    }
+}
+
+#[test]
+fn the_check_reads_the_stepped_pane() {
+    let named = |rig: &Rig| (rig.seen(), Some("dm"));
+    let scrolled = |rig: &Rig| (scrolls(rig, "dm"), None);
+    for shown in [named, scrolled] as [fn(&Rig) -> (Seen, Option<&'static str>); 2] {
+        for place in 0..2 {
+            // The first line of `dm` came after the snapshot, so the client showed no tab there.
+            let rig = with_chat_and_dm();
+            chat_line(&rig);
+            let (seen, name) = shown(&rig);
+            dm_line(&rig);
+            rig.core.run(seen, steps(name)[place].clone());
+            assert_eq!(tab_names(&rig, "dm"), ["[all]", "Bob"]);
+            assert_eq!(tab_names(&rig, "chat"), ["[all]", "chan-public"]);
+            assert_eq!(rig.alert(), None);
+
+            // The first line of `chat` came after the snapshot, and `dm` is as the client showed it.
+            let rig = with_chat_and_dm();
+            dm_line(&rig);
+            let (seen, name) = shown(&rig);
+            chat_line(&rig);
+            rig.core.run(seen, steps(name)[place].clone());
+            assert_eq!(tab_names(&rig, "dm"), ["all", "[Bob]"]);
+        }
+    }
 }
 
 #[test]
@@ -1145,7 +1322,11 @@ fn the_pane_of_another_world() {
     };
     rig.focus(BRYN);
     rig.take();
-    for command in [Command::TabNext, Command::TabFront(front)] {
+    for command in [
+        Command::TabNext(None),
+        Command::TabPrev(None),
+        Command::TabFront(front),
+    ] {
         rig.core.run(seen.clone(), command.clone());
         assert_eq!(rig.changed(), [], "{command:?}");
     }

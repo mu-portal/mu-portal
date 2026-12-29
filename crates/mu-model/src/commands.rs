@@ -154,10 +154,19 @@ pub const SHARED_ENTRIES: &[SharedEntry] = &[
     plain("pane-next", "show the next block of a stack", |_| {
         Command::PaneNext
     }),
-    plain(
+    with_arg(
         "pane-tab-next",
-        "show the next tab of the first pane with tabs",
-        |_| Command::TabNext,
+        "show the next tab of a pane, by default the pane with the scroll keys",
+        ArgKind::Block,
+        false,
+        Command::TabNext,
+    ),
+    with_arg(
+        "pane-tab-prev",
+        "show the tab before in a pane, by default the pane with the scroll keys",
+        ArgKind::Block,
+        false,
+        Command::TabPrev,
     ),
     with_arg(
         "pane-tab-send",
@@ -323,7 +332,7 @@ impl Needs {
             | Command::LayoutForget
             | Command::LayoutNext => Self::LayoutOrWarning,
             Command::PaneNext | Command::PaneFront(_) => Self::Layout,
-            Command::TabNext | Command::TabFront(_) => Self::Tab,
+            Command::TabNext(_) | Command::TabPrev(_) | Command::TabFront(_) => Self::Tab,
             Command::TabSend(_) => Self::TabOrWarning,
             // An output with no field and a quiet with no value print, as `State::output` and
             // `State::quiet` read them. A use names its layout.
@@ -585,7 +594,12 @@ impl State {
             Command::LayoutEdit(text) => self.layout_edit(&text),
             Command::LayoutUseWorld(name) => self.world_layout(Some(&name)),
             Command::LayoutForget => self.world_layout(None),
-            Command::TabNext => self.tab_next(),
+            Command::TabNext(name) => {
+                self.tab_step(seen, name.as_deref(), "pane-tab-next", true);
+            }
+            Command::TabPrev(name) => {
+                self.tab_step(seen, name.as_deref(), "pane-tab-prev", false);
+            }
             Command::TabFront(TabFront { block, tab }) => self.tab_front(&block, tab),
             Command::TabSend(text) => self.tab_send(&text),
         }

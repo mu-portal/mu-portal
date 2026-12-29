@@ -10389,7 +10389,7 @@ fn the_help_lists_the_entries_of_a_tab() {
         .position(|text| text.starts_with("── "))
         .unwrap_or(after.len());
     let rows = &after[..end];
-    for name in ["pane-tab-next ", "pane-tab-send "] {
+    for name in ["pane-tab-next ", "pane-tab-prev ", "pane-tab-send "] {
         assert!(
             rows.iter().any(|row| row.starts_with(name)),
             "{name}: {rows:?}"

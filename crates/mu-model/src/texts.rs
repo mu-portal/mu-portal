@@ -43,9 +43,24 @@ pub(crate) fn not_listed(world: &str) -> String {
 pub(crate) const TAB_CHANGED: &str =
     "the tab on the screen changed first, so this command sent nothing";
 
-/// The warning of `/pane-tab-next` with no pane of a group on the screen.
-pub(crate) fn no_tabs() -> String {
-    "the screen shows no tabs, so /pane-tab-next changed nothing".to_owned()
+/// The warning of the tab step `entry` with no pane of a group on the screen.
+pub(crate) fn no_tabs(entry: &str) -> String {
+    format!("the screen shows no tabs, so /{entry} changed nothing")
+}
+
+/// The warning of the tab step `entry` with the text `name`, which names no block of the layout.
+pub(crate) fn no_block_to_step(name: &str, entry: &str) -> String {
+    format!("no block on the screen is named {name}, so /{entry} changed nothing")
+}
+
+/// The warning of the tab step `entry` for the block `name`, which is not in front of its stack.
+pub(crate) fn step_behind(name: &str, entry: &str) -> String {
+    format!("{name} is behind another block, so /{entry} changed nothing")
+}
+
+/// The warning of the tab step `entry` for the block `name`, which has no group.
+pub(crate) fn step_without_tabs(name: &str, entry: &str) -> String {
+    format!("{name} has no tabs, so /{entry} changed nothing")
 }
 
 /// The warning of `/pane-tab-send` with no text.

@@ -60,7 +60,7 @@ The three texts are functions of `crates/mu-model/src/texts.rs`, beside `no_tabs
 
 ### D4: The step back
 
-`PaneTabs::step` of `crates/mu-model/src/state/tabs.rs` gets the parameter `forward: bool`, as `move_focus` of `crates/mu-model/src/commands.rs` has one. Back from the first tab, which is `all`, comes the last one. `tab_next` becomes `tab_step` with the block and the direction.
+`PaneTabs::step` of `crates/mu-model/src/state/tabs.rs` gets the parameter `forward: bool`, as `move_focus` of `crates/mu-model/src/commands.rs` has one. Back from the first tab, which is `all`, comes the last one. `tab_next` becomes `tab_step`, which takes the block from `step_block` and gets the direction.
 
 ### D5: The default keys
 

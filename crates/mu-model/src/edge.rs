@@ -440,7 +440,8 @@ pub enum Toward {
 
 /// What a client showed when its user gave a command. The state of the core can be newer, and a
 /// command acts on what the user saw. So a client takes this value from the snapshot that it
-/// showed, and never from a new one. In Rust, [`Snapshot::seen`] gives it.
+/// showed, and never from a new one. In Rust, [`Snapshot::seen`] gives it with no block in
+/// [`Seen::scroll`], and the client fills that field.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Seen {
     /// The current world.
@@ -453,6 +454,9 @@ pub struct Seen {
     pub layout: LayoutId,
     /// The tab in front of each pane with a group that showed.
     pub tabs: Vec<ShownTab>,
+    /// The block in front of the pane that the scroll keys of the client move, or none for a client
+    /// with no such pane. A tab step with no name takes this block, if it has tabs.
+    pub scroll: Option<BlockName>,
 }
 
 /// The tab in front of a pane with a group, as a client showed it.
@@ -906,9 +910,13 @@ pub enum Command {
     LayoutUseWorld(String),
     /// Remove the layout of the current world, so the layout of its game or device shows.
     LayoutForget,
-    /// Show the next tab of the first pane on the screen with tabs, after the last tab the tab
-    /// `all`.
-    TabNext,
+    /// Show the next tab of the pane of this block, after the last tab the tab `all`. With no name,
+    /// the pane is the one of [`Seen::scroll`], or the first pane on the screen with tabs if that one
+    /// has none.
+    TabNext(Option<String>),
+    /// Show the tab before in the pane that [`Command::TabNext`] takes, and before the tab `all` the
+    /// last tab.
+    TabPrev(Option<String>),
     /// Show a tab of a pane.
     TabFront(TabFront),
     /// Send this text as a page to the persons of the tab in front of the pane of persons.

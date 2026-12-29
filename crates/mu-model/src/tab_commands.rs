@@ -1,4 +1,4 @@
-//! The commands of the tabs: a step to the next tab, a tab to show, and a reply to the persons of
+//! The commands of the tabs: a step to the next tab or to the one before, a tab to show, and a reply to the persons of
 //! the tab in front.
 
 use mu_config::layout::{BlockKind, BlockName, Group};
@@ -9,32 +9,69 @@ use crate::key::key_of;
 use crate::layouts::collect_stacks;
 use crate::state::State;
 use crate::texts::{
-    all_in_front, bad_page_form, no_page_form, no_persons, no_tabs, persons_panes,
-    reply_without_text, tab_world_gone,
+    all_in_front, bad_page_form, no_block_to_step, no_page_form, no_persons, no_tabs,
+    persons_panes, reply_without_text, step_behind, step_without_tabs, tab_world_gone,
 };
 
 impl State {
+    /// Whether another block is in front of the block `name` in its stack.
+    fn is_behind(&self, name: &BlockName) -> bool {
+        let mut stacks = Vec::new();
+        collect_stacks(self.layout().tree(), &mut stacks);
+        stacks.iter().any(|stack| {
+            stack.iter().any(|block| block.name == *name)
+                && self.layouts.front_of(stack).map(|block| &block.name) != Some(name)
+        })
+    }
+
     /// The output blocks on the screen whose table has a group, each in front of its pane, in the
     /// order of the lines of the plan, with their groups.
     fn grouped_blocks(&self) -> Vec<(BlockName, Group)> {
         let layout = self.layout();
-        let mut stacks = Vec::new();
-        collect_stacks(layout.tree(), &mut stacks);
-        let behind = |name: &BlockName| {
-            stacks.iter().any(|stack| {
-                stack.iter().any(|block| block.name == *name)
-                    && self.layouts.front_of(stack).map(|block| &block.name) != Some(name)
-            })
-        };
         layout
             .steps()
             .iter()
-            .filter(|step| step.kind == BlockKind::Output && !behind(&step.name))
+            .filter(|step| step.kind == BlockKind::Output && !self.is_behind(&step.name))
             .filter_map(|step| {
                 let group = layout.table(&step.name).group?;
                 Some((step.name.clone(), group))
             })
             .collect()
+    }
+
+    /// The block whose tabs the step `entry` takes. With `name`, it is the block of that name. With
+    /// none, it is the block that has the scroll keys of the client, or the first block with tabs if
+    /// that one has none.
+    ///
+    /// # Errors
+    ///
+    /// The text of a warning for a name with no tabs in front, and for a screen with no tabs.
+    fn step_block(
+        &self,
+        seen: &Seen,
+        name: Option<&str>,
+        entry: &str,
+    ) -> Result<BlockName, String> {
+        let grouped = self.grouped_blocks();
+        let has_tabs = |name: &BlockName| grouped.iter().any(|(block, _)| block == name);
+        let Some(text) = name else {
+            let scrolled = seen.scroll.as_ref().filter(|block| has_tabs(block));
+            return scrolled
+                .or_else(|| grouped.first().map(|(block, _)| block))
+                .cloned()
+                .ok_or_else(|| no_tabs(entry));
+        };
+        let named = BlockName::new(text)
+            .ok()
+            .filter(|name| self.layout().steps().iter().any(|step| step.name == *name))
+            .ok_or_else(|| no_block_to_step(text, entry))?;
+        if has_tabs(&named) {
+            Ok(named)
+        } else if self.is_behind(&named) {
+            Err(step_behind(text, entry))
+        } else {
+            Err(step_without_tabs(text, entry))
+        }
     }
 
     /// The key of the pane of the block `block` on the screen.
@@ -55,18 +92,22 @@ impl State {
     /// a `seen` from before the first line of a pane acts on no tab. A pane with no line yet has
     /// no tabs, and matches a `seen` that does not name it.
     pub(crate) fn has_its_tabs(&self, seen: &Seen, command: &Command) -> bool {
-        let grouped = self.grouped_blocks();
         let acted: Vec<BlockName> = match command {
-            Command::TabNext => grouped
-                .iter()
-                .take(1)
-                .map(|(block, _)| block.clone())
+            // A step with no block goes on to its warning.
+            Command::TabNext(name) => self
+                .step_block(seen, name.as_deref(), "pane-tab-next")
+                .into_iter()
+                .collect(),
+            Command::TabPrev(name) => self
+                .step_block(seen, name.as_deref(), "pane-tab-prev")
+                .into_iter()
                 .collect(),
             Command::TabFront(front) => vec![front.block.clone()],
-            Command::TabSend(_) => grouped
-                .iter()
+            Command::TabSend(_) => self
+                .grouped_blocks()
+                .into_iter()
                 .filter(|(_, group)| *group == Group::Player)
-                .map(|(block, _)| block.clone())
+                .map(|(block, _)| block)
                 .collect(),
             _ => Vec::new(),
         };
@@ -77,16 +118,19 @@ impl State {
         })
     }
 
-    /// Shows the next tab of the first pane on the screen with a group, after the last tab the
-    /// tab `all`.
-    pub(crate) fn tab_next(&mut self) {
-        let Some((block, _)) = self.grouped_blocks().into_iter().next() else {
-            self.hint(Level::Warning, &no_tabs());
-            return;
+    /// Shows the next tab of the block that [`Self::step_block`] gives for `seen`, `name` and
+    /// `entry`, or with `forward` off the tab before.
+    pub(crate) fn tab_step(&mut self, seen: &Seen, name: Option<&str>, entry: &str, forward: bool) {
+        let block = match self.step_block(seen, name, entry) {
+            Ok(block) => block,
+            Err(warning) => {
+                self.hint(Level::Warning, &warning);
+                return;
+            }
         };
         let key = self.screen_key(&block);
         let all = self.pane_at(&key);
-        self.tabs.of(&key, all).step();
+        self.tabs.of(&key, all).step(forward);
         self.outbox.mark(StatePart::Pane(all));
     }
 

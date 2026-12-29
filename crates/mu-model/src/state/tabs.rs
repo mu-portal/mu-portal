@@ -64,9 +64,12 @@ impl PaneTabs {
         (&tab.persons, tab.world)
     }
 
-    /// Puts the next tab in front, and after the last tab the tab `all`.
-    pub(crate) fn step(&mut self) {
-        self.front = (self.front + 1) % self.tabs.len();
+    /// Puts the next tab in front, or with `forward` off the tab before. The order goes over its end,
+    /// so the tab `all` comes after the last tab.
+    pub(crate) fn step(&mut self, forward: bool) {
+        let count = self.tabs.len();
+        let by = if forward { 1 } else { count - 1 };
+        self.front = (self.front + by) % count;
     }
 
     /// Puts the tab `id` in front. `false` for a tab that the pane does not have.
