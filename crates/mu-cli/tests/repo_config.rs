@@ -26,6 +26,11 @@ const RUST_DECISION: &str =
 /// The task that says if the commit already passed the job `rust`, and the only events that ask it.
 const EARLIER_TASK: &str = "mise run ci:earlier-rust";
 const EARLIER_CONDITION: &str = "github.event.action == 'edited' && !github.event.changes.base";
+/// The task that names the commit that a test merge holds as its base, the only events that ask it,
+/// and the one base that the filter gets.
+const MERGE_TASK: &str = "mise run ci:merged-base";
+const MERGE_CONDITION: &str = "github.event_name == 'pull_request'";
+const MERGE_BASE: &str = "${{ steps.merge.outputs.base }}";
 /// The runs that CI cancels: each one but the run that an edit with the same base follows.
 const CI_CANCEL: &str =
     "${{ github.event.action != 'edited' || github.event.changes.base != null }}";
@@ -566,12 +571,34 @@ fn decision_gaps(workflow: &str) -> Vec<&'static str> {
     if filter.is_none_or(|step| {
         step["id"] != "filter"
             || !step["if"].is_null()
-            || !step["with"]["base"].is_null()
+            || step["with"]["base"] != MERGE_BASE
             || !step["with"]["ref"].is_null()
             || step["with"]["predicate-quantifier"] != "some-with-excludes"
             || step["with"]["token"] != ""
     }) {
         gaps.push("no filter step for each event, with excluded paths and fixed commits");
+    }
+    let steps: Vec<&Json> = job["steps"].as_array().into_iter().flatten().collect();
+    let fetched = steps
+        .iter()
+        .find(|step| {
+            step["uses"]
+                .as_str()
+                .is_some_and(|used| used.starts_with("actions/checkout@"))
+        })
+        .is_some_and(|step| step["with"]["fetch-depth"] == 2);
+    // The step that names the base must run before the filter reads its output.
+    let named = steps
+        .iter()
+        .take_while(|step| step["id"] != "filter")
+        .any(|step| {
+            step["id"] == "merge"
+                && step["run"] == MERGE_TASK
+                && step["if"] == MERGE_CONDITION
+                && step["env"]["HEAD_COMMIT"] == "${{ github.event.pull_request.head.sha }}"
+        });
+    if !fetched || !named {
+        gaps.push("the base of the filter is not the one of the test merge");
     }
     if !job["continue-on-error"].is_null()
         || filter.is_some_and(|step| !step["continue-on-error"].is_null())

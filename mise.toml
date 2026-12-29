@@ -211,6 +211,10 @@ run = "openspec validate --specs --strict --no-interactive"
 description = "Say if the Rust check of a commit already passed. For the job affected of ci.yml"
 run = "uv run --script scripts/earlier_rust.py"
 
+[tasks."ci:merged-base"]
+description = "Name the commit of the base branch in a test merge. For the job affected of ci.yml"
+run = "uv run --script scripts/merged_base.py"
+
 [tasks."test:scripts"]
 description = "Run the tests of the scripts in scripts/"
 run = "pytest scripts"
