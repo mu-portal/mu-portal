@@ -415,6 +415,21 @@ async fn the_end_of_a_draft_that_the_file_never_held() {
     assert_eq!(again.id, warning.id);
 }
 
+#[tokio::test]
+async fn a_warning_goes_when_the_save_works() {
+    let dir = data_dir();
+    let mut client = Client::new(dir.path());
+    // The first answer comes after the open of the file.
+    assert_eq!(client.ask("editor").await, [None]);
+    set_mode(dir.path(), 0o500);
+    client.save(None, "one").await;
+    assert!(client.core.snapshot().alert.is_some());
+    set_mode(dir.path(), 0o700);
+    client.core.flush_drafts();
+    client.saved().await;
+    assert_eq!(client.core.snapshot().alert, None);
+}
+
 /// The outcome of each count of a step of the file.
 #[derive(Clone, Default)]
 struct Outcomes(Arc<Mutex<Vec<String>>>);

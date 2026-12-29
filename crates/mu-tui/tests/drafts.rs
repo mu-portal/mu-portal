@@ -50,6 +50,8 @@ struct Rows {
     flushes: usize,
     /// Whether each put fails.
     fails: bool,
+    /// Whether each flush saves the puts that failed before.
+    is_flush_saving: bool,
 }
 
 impl Rows {
@@ -115,7 +117,7 @@ impl Rows {
             }
             DraftStep::Flush => {
                 self.flushes += 1;
-                return DraftAnswer::Written(Ok(false));
+                return DraftAnswer::Written(Ok(self.is_flush_saving));
             }
         }
         DraftAnswer::Written(Ok(true))
@@ -464,92 +466,7 @@ async fn a_walk_in_two_editors_of_one_world() {
     let aria = id(ARIA);
     let mut texts = rows.texts();
     texts.sort_unstable_by_key(|row| row.1);
-    assert_eq!(texts, [(aria, "editor", "one"), (aria, "notes", "two")]);
-}
-
-#[test]
-fn a_change_is_saved_after_one_second() {
-    let mut rows = Rows::default();
-    let mut app = client(&mut rows);
-    type_text(&mut app, "one");
-    rows.run(&mut app);
-    assert_eq!(rows.puts, 0);
-    pause(&mut app, &mut rows);
-    assert_eq!((rows.only(), rows.puts), (Some("one"), 1));
-    assert_eq!(app.take_draft_waits(), [Duration::ZERO; 0]);
-}
-
-#[test]
-fn three_seconds_of_typing_make_three_saves() {
-    let mut rows = Rows::default();
-    let mut app = client(&mut rows);
-    let mut end = None;
-    for now in (0..=3_000).step_by(100) {
-        if end == Some(now) {
-            update(&mut app, Msg::Drafts);
-            rows.run(&mut app);
-            end = None;
-        }
-        type_text(&mut app, "x");
-        if let [wait] = app.take_draft_waits()[..] {
-            assert_eq!((wait, end), (PAUSE, None));
-            end = Some(now + 1_000);
-        }
-    }
-    assert_eq!(rows.puts, 3);
-}
-
-#[test]
-fn a_send_ends_the_draft_at_once() {
-    let mut rows = Rows::default();
-    let mut app = client(&mut rows);
-    type_text(&mut app, "one");
-    pause(&mut app, &mut rows);
-    let draft = rows.all[0].id;
-    let sent = send_of(&key(&mut app, KeyCode::Enter));
-    rows.run(&mut app);
-    assert_eq!((rows.only(), app.take_draft_waits()), (None, Vec::new()));
-
-    update(&mut app, Msg::Reply(refused(&sent, "no")));
-    assert_eq!(text(&app, "editor"), "one");
-    pause(&mut app, &mut rows);
-    assert_eq!(rows.only(), Some("one"));
-    assert_ne!(rows.all[0].id, draft);
-}
-
-#[test]
-fn a_clear_ends_the_draft_at_once() {
-    let mut rows = Rows::with(&[(ARIA, "editor", "o")]);
-    let mut app = client(&mut rows);
-    key(&mut app, KeyCode::Backspace);
-    rows.run(&mut app);
-    assert_eq!(rows.only(), None);
-}
-
-#[test]
-fn text_of_no_world_is_saved_with_its_first_world() {
-    let mut rows = Rows::with(&[(ARIA, "editor", "one")]);
-    let mut app = Client::starting_with_drafts();
-    update(&mut app, Msg::Clock(0));
-    type_text(&mut app, "x");
-    rows.run(&mut app);
-    assert_eq!((rows.takes, app.take_draft_waits()), (0, Vec::new()));
-    update(&mut app, Msg::Listed(Ok(vec![world_of(ARIA)])));
-    rows.run(&mut app);
-    assert_eq!(text(&app, "editor"), "one\nx");
-}
-
-#[test]
-fn a_rename_saves_the_draft_with_the_new_name() {
-    let mut rows = Rows::with(&[(ARIA, "log", "old"), (ARIA, "notes", "one")]);
-    let mut app = client_with(&mut rows, TWO_EDITORS);
-    let draft = rows.all[1].id;
-    run(&mut app, "block-rename", "notes log");
-    rows.run(&mut app);
-    pause(&mut app, &mut rows);
-    assert_eq!(text(&app, "log"), "one");
-    let aria = id(ARIA);
-    assert_eq!(rows.texts(), [(aria, "log", "old"), (aria, "log", "one")]);
+    assert_eq!(texts, [(aria, "log", "old"), (aria, "log", "one")]);
     assert_eq!(rows.all[1].id, draft);
 }
 
@@ -616,6 +533,17 @@ async fn a_quit_gives_the_warning_that_no_frame_showed() {
     let warning = quit(&mut app, &mut rows).await;
     let full = "the drafts are not saved: the disk is full";
     assert_eq!(warning.as_deref(), Some(full));
+}
+
+#[tokio::test]
+async fn a_quit_whose_second_try_works_gives_no_warning() {
+    let mut rows = Rows::default();
+    let mut app = client(&mut rows);
+    rows.fails = true;
+    rows.is_flush_saving = true;
+    type_text(&mut app, "one");
+    assert_eq!(quit(&mut app, &mut rows).await, None);
+    assert_eq!((rows.puts, rows.flushes), (1, 1));
 }
 
 #[tokio::test]

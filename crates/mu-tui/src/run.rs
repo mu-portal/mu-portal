@@ -273,7 +273,7 @@ pub async fn save_last(
     if now.drafts_waiting > 0 {
         return Some("the drafts are not saved: the last save did not end".to_owned());
     }
-    let new = now.alert.filter(|alert| Some(alert.id) != shown);
+    let new = now.alert.filter(|alert| Some(alert.id) > shown);
     new.map(|alert| alert.notice.text)
 }
 

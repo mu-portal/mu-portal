@@ -7,7 +7,7 @@ use mu_client::WorldId;
 use mu_config::layout::BlockName;
 use mu_drafts::DraftId;
 
-use crate::edge::{DraftAsk, FoundDraft, Level};
+use crate::edge::{AlertId, DraftAsk, FoundDraft, Level, StatePart};
 use crate::input::{DraftAnswer, DraftStep, Effect};
 use crate::state::State;
 
@@ -28,6 +28,9 @@ pub(crate) struct Drafts {
     /// Whether a step of the file failed and no write changed the file after it, so the person
     /// knows of it.
     failed: bool,
+    /// The warning of a write that failed. It goes when a write changes the file and no failed write
+    /// is left.
+    warning: Option<AlertId>,
     /// The editors whose text is over the limit, so the person knows of each one.
     too_large: HashSet<(WorldId, BlockName)>,
 }
@@ -125,7 +128,7 @@ impl State {
         match answer {
             DraftAnswer::Found { ask, result } => {
                 let draft = result.unwrap_or_else(|reason| {
-                    self.draft_failed(&reason);
+                    let _ = self.draft_failed(&reason);
                     None
                 });
                 self.drafts.found.push(FoundDraft { ask, draft });
@@ -133,22 +136,35 @@ impl State {
             DraftAnswer::Written(result) => {
                 self.drafts.waiting = self.drafts.waiting.saturating_sub(1);
                 match result {
-                    Ok(true) => self.drafts.failed = false,
+                    Ok(true) => {
+                        self.drafts.failed = false;
+                        if let Some(warning) = self.drafts.warning.take() {
+                            self.notices.dismiss(warning);
+                            self.outbox.mark(StatePart::Notices);
+                        }
+                    }
                     Ok(false) => {}
-                    Err(reason) => self.draft_failed(&reason),
+                    Err(reason) => {
+                        if self.draft_failed(&reason) {
+                            self.drafts.warning = Some(self.notices.last_alert());
+                        }
+                    }
                 }
             }
         }
     }
 
-    /// Warns about a step of the file that failed, if the person does not know of it yet.
-    fn draft_failed(&mut self, reason: &str) {
-        if !std::mem::replace(&mut self.drafts.failed, true) {
+    /// Warns about a step of the file that failed, if the person does not know of it yet. Gives
+    /// whether it warned.
+    fn draft_failed(&mut self, reason: &str) -> bool {
+        let is_new = !std::mem::replace(&mut self.drafts.failed, true);
+        if is_new {
             self.notice(
                 Level::Warning,
                 &format!("the drafts are not saved: {reason}"),
             );
         }
+        is_new
     }
 
     fn draft_write(&mut self, step: DraftStep) {
