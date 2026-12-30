@@ -154,8 +154,8 @@ impl Rows {
             }
             DraftStep::Put { id, .. } | DraftStep::End { id } => {
                 self.puts += usize::from(matches!(step, DraftStep::Put { .. }));
-                let changed = self.retry();
                 self.left.retain(|left| id_of(left) != Some(id));
+                let changed = self.retry();
                 let changed = self.write(step) || changed;
                 DraftAnswer::Written(self.written(changed))
             }
