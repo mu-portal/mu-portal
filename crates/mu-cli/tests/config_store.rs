@@ -2470,7 +2470,7 @@ async fn server_with_mine() -> (ConfigDir, ServerProcess, Option<mu_client::Layo
         )
         .await
         .expect("a new layout");
-    (dir, server, version)
+    (dir, server, Some(version))
 }
 
 async fn steps_of_mine(server: &ServerProcess) -> Vec<mu_proto::LayoutStep> {
@@ -2505,8 +2505,7 @@ async fn the_renames_come_back() {
             },
         )
         .await
-        .expect("a save")
-        .expect("a version");
+        .expect("a save");
     let step = steps_of_mine(&server).await.pop().expect("a step");
     assert_eq!(step.renames, vec![rename("main-2", "channels")]);
     assert_eq!(step.version, after.as_str());
@@ -2538,7 +2537,7 @@ async fn saved(
     plan: mu_proto::Plan,
     base: Option<&mu_client::LayoutVersion>,
     renames: Vec<mu_proto::Rename>,
-) -> Option<mu_client::LayoutVersion> {
+) -> mu_client::LayoutVersion {
     let from = SaveFrom {
         renames,
         ..Default::default()
@@ -2572,7 +2571,7 @@ async fn a_rename_of_a_world_keeps_the_chain_of_the_steps() {
     let base = saved(&server, plan_of("main-2", "alpha/aria"), None, Vec::new()).await;
     let first = vec![rename("main-2", "channels")];
     let plan = plan_of("channels", "alpha/aria");
-    saved(&server, plan, base.as_ref(), first.clone()).await;
+    saved(&server, plan, Some(&base), first.clone()).await;
     rename_aria(&server).await;
     let config = server
         .client()
@@ -2663,7 +2662,8 @@ async fn a_save_of_the_same_plan_keeps_its_step() {
                 SaveFrom::default(),
             )
             .await
-            .expect("a save");
+            .expect("a save")
+            .into();
     }
     assert_eq!(steps_of_mine(&server).await.len(), before + 2);
 }
@@ -2701,7 +2701,7 @@ async fn the_limit_of_one_save() {
         .save_layout(
             "mine",
             plan(NAMED),
-            next.as_ref(),
+            Some(&next),
             None,
             None,
             SaveFrom {
@@ -2737,7 +2737,8 @@ async fn the_oldest_step_goes() {
                 SaveFrom::default(),
             )
             .await
-            .expect("a save");
+            .expect("a save")
+            .into();
     }
     let steps = steps_of_mine(&server).await;
     assert_eq!(steps.len(), 32);

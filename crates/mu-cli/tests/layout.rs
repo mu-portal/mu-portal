@@ -1892,8 +1892,7 @@ async fn a_save_gives_the_new_version() {
             SaveFrom::default(),
         )
         .await
-        .expect("the save")
-        .expect("a version");
+        .expect("the save");
     assert_eq!(saved.as_str(), version_of(&server, "mine").await);
 }
 

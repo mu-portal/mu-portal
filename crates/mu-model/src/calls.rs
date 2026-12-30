@@ -329,6 +329,7 @@ async fn save_layout(
         client
             .save_layout(&name, plan, base.as_ref(), device, key, from)
             .await
+            .map(Some)
             .map_err(|error| match error {
                 SaveError::Conflict { existing, message } => LayoutError::Conflict {
                     existing,
@@ -507,6 +508,7 @@ mod tests {
     use futures::future::BoxFuture;
     use mu_client::fake::{Asked, FakeServer, Talk};
     use mu_client::{ApiStream, ApiTransport, CALL_LIMIT, Code, OpenError, Refusal, WorldId};
+    use mu_config::layout::LayoutFile;
     use mu_proto::__buffa::oneof::search_lines_request::Scope;
     use mu_proto::EachWorld;
 
@@ -711,6 +713,30 @@ mod tests {
             let answer = next_reply(&mut self.answers).await.expect("no panic");
             self.port.feed(answer);
         }
+    }
+
+    #[tokio::test]
+    async fn a_save_with_no_version_in_its_reply_fails() {
+        let mut served = Served::new();
+        served.calls.perform(Effect::SaveLayout {
+            name: "mine".to_owned(),
+            plan: LayoutFile::default(),
+            base: None,
+            device: "laptop".to_owned(),
+            then: None,
+            started_from: "default".to_owned(),
+            renames: Vec::new(),
+        });
+
+        let answer = next_reply(&mut served.answers).await.expect("no panic");
+
+        assert!(
+            matches!(
+                &answer,
+                Input::LayoutSaved(Err(LayoutError::Failed(reason))) if reason.contains("no version")
+            ),
+            "{answer:?}"
+        );
     }
 
     #[tokio::test]

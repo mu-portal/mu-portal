@@ -749,12 +749,12 @@ impl PortalClient {
     /// Writes the layout file `name` with `plan`, which started from the version `base` of the
     /// file, or from no file. With `device`, the layer of that device then
     /// names the layout, for the entry `key` if one is given. It gives the version of the file
-    /// that the server wrote, or none from a server that sends no version.
+    /// that the server wrote.
     ///
     /// # Errors
     ///
     /// A [`SaveError::Conflict`] if the server holds another version of the file than `base`, and a
-    /// [`SaveError::Call`] if the call fails for another cause.
+    /// [`SaveError::Call`] if the call fails for another cause, or if its reply holds no version.
     pub async fn save_layout(
         &self,
         name: &str,
@@ -763,7 +763,7 @@ impl PortalClient {
         device: Option<&str>,
         key: Option<&str>,
         from: SaveFrom,
-    ) -> Result<Option<LayoutVersion>, SaveError> {
+    ) -> Result<LayoutVersion, SaveError> {
         let request = proto::SaveLayoutRequest {
             name: name.to_owned(),
             plan: plan.into(),
@@ -785,7 +785,12 @@ impl PortalClient {
             .call(proto::LAYOUT_SERVICE_SAVE_LAYOUT_SPEC, world_of(key), call)
             .await
         {
-            Ok(reply) => Ok(LayoutVersion::named(reply.into_owned().version)),
+            Ok(reply) => LayoutVersion::named(reply.into_owned().version).ok_or_else(|| {
+                SaveError::Call(ClientError::Failed {
+                    code: Code::Internal,
+                    message: "the server gave no version".to_owned(),
+                })
+            }),
             Err(error) => Err(conflict.unwrap_or(SaveError::Call(error))),
         }
     }
