@@ -7,10 +7,10 @@ use mu_client::{
 };
 use mu_config::layout::BlockName;
 use mu_config::{Choice, layout::LayoutFile};
-use mu_drafts::{Draft, DraftId};
+use mu_drafts::{Draft, DraftId, ListedDraft};
 use mu_proto::{GetClientConfigResponse, SearchLinesResponse, WatchPresenceResponse, World};
 
-use crate::edge::{DraftAsk, PictureAnswer, SearchKinds};
+use crate::edge::{DraftAsk, DraftRefusal, PictureAnswer, SearchKinds};
 
 /// One input of the state: an item of the stream, the answer of a call, or the end of a wait.
 #[derive(Clone, Debug)]
@@ -203,18 +203,62 @@ pub enum DraftStep {
     },
     /// Run each write that failed one more time.
     Flush,
+    /// Read each draft of the file.
+    List {
+        /// The number of the ask.
+        ask: DraftAsk,
+    },
+    /// Give a draft to an editor of this client.
+    Pull {
+        /// The number of the ask.
+        ask: DraftAsk,
+        /// The id of the draft.
+        id: DraftId,
+        /// The world of the editor.
+        world: WorldId,
+        /// The editor.
+        editor: BlockName,
+        /// The draft that the editor held, which gets free.
+        leave: Option<DraftId>,
+        /// The time of the ask, in milliseconds since the Unix epoch.
+        now_ms: i64,
+    },
+    /// Delete a draft that no other running client holds.
+    Remove {
+        /// The number of the ask.
+        ask: DraftAsk,
+        /// The id of the draft.
+        id: DraftId,
+        /// The text of the draft in the list.
+        shown: String,
+    },
 }
 
 impl DraftStep {
-    /// The answer to a step that failed for `reason`.
+    /// The answer to a step that did not run, because no file is open for `reason`. `writes` is
+    /// the state of the writes after it.
     #[must_use]
-    pub fn failed(self, reason: String) -> DraftAnswer {
+    pub fn not_open(self, reason: String, writes: Result<bool, String>) -> DraftAnswer {
         match self {
             Self::Take { ask, .. } => DraftAnswer::Found {
                 ask,
+                result: Err(ReadError::NotOpen(reason)),
+            },
+            Self::Put { .. } | Self::End { .. } | Self::Flush => DraftAnswer::Written(writes),
+            Self::List { ask } => DraftAnswer::Listed {
+                ask,
                 result: Err(reason),
             },
-            Self::Put { .. } | Self::End { .. } | Self::Flush => DraftAnswer::Written(Err(reason)),
+            Self::Pull { ask, .. } => DraftAnswer::Pulled {
+                ask,
+                result: Err(DraftRefusal::Failed(reason)),
+                writes,
+            },
+            Self::Remove { ask, .. } => DraftAnswer::Removed {
+                ask,
+                result: Err(DraftRefusal::Failed(reason)),
+                writes,
+            },
         }
     }
 }
@@ -226,21 +270,65 @@ pub enum DraftAnswer {
     Found {
         /// The number of the ask.
         ask: DraftAsk,
-        /// The draft, or none if no draft is free, or the reason that the step failed.
-        result: Result<Option<Draft>, String>,
+        /// The draft, or none if no draft is free, or why the step failed.
+        result: Result<Option<Draft>, ReadError>,
     },
-    /// The end of another step: whether it changed the file, or the reason that it, or an earlier
-    /// write that ran again, failed. The end of a draft that the file never held changes nothing.
+    /// The end of a [`DraftStep::Put`], a [`DraftStep::End`] or a [`DraftStep::Flush`]. It gives
+    /// whether a write changed the file, or why a write that is left failed. The end of a draft that
+    /// the file never held changes nothing.
     Written(Result<bool, String>),
+    /// The end of a [`DraftStep::List`].
+    Listed {
+        /// The number of the ask.
+        ask: DraftAsk,
+        /// The drafts, the newest first, or the reason that the step failed.
+        result: Result<Vec<ListedDraft>, String>,
+    },
+    /// The end of a [`DraftStep::Pull`].
+    Pulled {
+        /// The number of the ask.
+        ask: DraftAsk,
+        /// The draft, or why the editor did not get it.
+        result: Result<Draft, DraftRefusal>,
+        /// Whether this step or a write that ran again changed the file, or why a write that is
+        /// left failed.
+        writes: Result<bool, String>,
+    },
+    /// The end of a [`DraftStep::Remove`].
+    Removed {
+        /// The number of the ask.
+        ask: DraftAsk,
+        /// Nothing if the delete worked, or why it did not.
+        result: Result<(), DraftRefusal>,
+        /// Whether this step or a write that ran again changed the file, or why a write that is
+        /// left failed.
+        writes: Result<bool, String>,
+    },
+}
+
+/// Why a [`DraftStep::Take`] failed.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ReadError {
+    /// The file is not open, for this reason. No step of this client works.
+    NotOpen(String),
+    /// The file is open, and the read failed for this reason.
+    Failed(String),
 }
 
 impl DraftAnswer {
-    /// Whether the step worked.
+    /// Whether the file worked. A draft that is gone or in use is no failure of the file.
     #[must_use]
     pub const fn is_ok(&self) -> bool {
         match self {
             Self::Found { result, .. } => result.is_ok(),
             Self::Written(result) => result.is_ok(),
+            Self::Listed { result, .. } => result.is_ok(),
+            Self::Pulled { result, writes, .. } => {
+                writes.is_ok() && !matches!(result, Err(DraftRefusal::Failed(_)))
+            }
+            Self::Removed { result, writes, .. } => {
+                writes.is_ok() && !matches!(result, Err(DraftRefusal::Failed(_)))
+            }
         }
     }
 }

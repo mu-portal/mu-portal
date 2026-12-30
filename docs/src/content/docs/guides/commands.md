@@ -29,7 +29,7 @@ The dictionary is the list of the nouns of each group and the list of the verbs.
 
 | Group | Nouns |
 |---|---|
-| Editor | `editor` |
+| Editor | `editor`, `draft` |
 | Completion | `completion` |
 | History | `history` |
 | Scroll | `scroll` |
@@ -85,6 +85,9 @@ The pose editor, where you write the text for a world.
 | `editor-undo` |  | panes, arrange | `ctrl+z`; arrange: `ctrl+z` | no, it edits the text | Undo the last edit |
 | `editor-redo` |  | panes | `ctrl+shift+z` | no, it edits the text | Bring back the edit that undo removed |
 | `editor-next` |  | panes | `alt+e`, `leader e n` | yes | Give the input focus to the next editor |
+| `draft-list` | `[world]` | panes |  | yes | List the drafts of a world, to pull one into the editor. With no argument, the list starts with the current world, and with `*` it starts with all worlds |
+| `draft-next-world` |  | modal | `ctrl+w` | no | In the list of the drafts, show the drafts of the next world, or of all worlds |
+| `draft-delete` |  | modal | `ctrl+x` | no | In the list of the drafts, ask whether to delete the selected draft |
 
 ### Completion
 
@@ -218,7 +221,7 @@ The keys of a box over the panes, such as the help, the list of commands and the
 | `modal-page-down` |  | modal | `pagedown` | no | Move the selection forward one page |
 | `modal-top` |  | modal | `home` | no | Move the selection to the first row |
 | `modal-bottom` |  | modal | `end` | no | Move the selection to the last row |
-| `modal-run` |  | modal, completion | `enter`; completion: `enter` | no | Open the page of the selected entry in the help, or run it in the list of commands |
+| `modal-run` |  | modal, completion | `enter`; completion: `enter` | no | Open the page of the selected entry in the help, run it in the list of commands, or pull the selected draft into the editor |
 | `modal-erase` |  | modal, completion | `backspace`; completion: `backspace` | no | Remove the last character of the filter |
 
 ### Client

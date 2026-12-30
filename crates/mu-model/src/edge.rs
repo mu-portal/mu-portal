@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 use mu_config::layout::{BlockName, Layout};
 use mu_config::theme::Color;
 use mu_config::{KeyContext, Label, Segment, TimeDividers};
-use mu_drafts::Draft;
+use mu_drafts::{Draft, ListedDraft};
 
 use crate::WorldId;
 
@@ -823,6 +823,9 @@ pub struct EntryCall {
     pub arg: Option<String>,
 }
 
+/// The value of [`ArgKind::WorldOrAll`] that means all worlds.
+pub const ALL_WORLDS: &str = "*";
+
 /// The kind of value that an argument takes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ArgKind {
@@ -830,6 +833,8 @@ pub enum ArgKind {
     World,
     /// The name of a world, or its place in the list that the client showed, from `1` to `9`.
     WorldOrPlace,
+    /// The name of a world, or [`ALL_WORLDS`]. With no argument, the entry chooses.
+    WorldOrAll,
     /// Free text, such as a placement sentence.
     Text,
     /// The name of a block of the layout on the screen.
@@ -986,17 +991,56 @@ pub struct Returned {
     pub text: String,
 }
 
-/// The number of an ask for a draft. A rename of the editor or another id of its world keeps it.
+/// The number of an ask for the drafts. A rename of the editor or another id of its world keeps it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct DraftAsk(pub(crate) u64);
 
-/// The answer to an ask for a draft.
+/// The answer to an ask for the drafts. If a list, a pull or a delete did not work, a warning of
+/// the snapshot says why. Of the failed reads for editors in a row, only the first one gives a
+/// warning.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct FoundDraft {
-    /// The number of the ask.
-    pub ask: DraftAsk,
-    /// The draft, which this client holds from now on, or none.
-    pub draft: Option<Draft>,
+pub enum DraftReply {
+    /// The answer to [`Core::ask_draft`](crate::Core::ask_draft).
+    Found {
+        /// The number of the ask.
+        ask: DraftAsk,
+        /// The draft, which this client holds from now on, or none.
+        draft: Option<Draft>,
+    },
+    /// The answer to [`Core::list_drafts`](crate::Core::list_drafts).
+    Listed {
+        /// The number of the ask.
+        ask: DraftAsk,
+        /// Each draft of the file, the newest first, or why the list did not load.
+        result: Result<Vec<ListedDraft>, String>,
+    },
+    /// The answer to [`Core::pull_draft`](crate::Core::pull_draft).
+    Pulled {
+        /// The number of the ask.
+        ask: DraftAsk,
+        /// The draft, which this client holds from now on, or why nothing changed.
+        result: Result<Draft, DraftRefusal>,
+    },
+    /// The answer to [`Core::delete_draft`](crate::Core::delete_draft).
+    Deleted {
+        /// The number of the ask.
+        ask: DraftAsk,
+        /// Nothing if the delete worked, or why it did not.
+        result: Result<(), DraftRefusal>,
+    },
+}
+
+/// Why a client did not pull or delete a draft.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum DraftRefusal {
+    /// Another running client holds the draft.
+    InUse,
+    /// The file does not hold the draft any more.
+    Gone,
+    /// The text of the draft is not the one that the list showed. Only a delete gives it.
+    Changed,
+    /// The file did not work, for this reason.
+    Failed(String),
 }
 
 /// The answer to a request for a picture.

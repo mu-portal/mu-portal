@@ -6,7 +6,7 @@ use crate::registry::Group;
 /// The nouns of each group. A noun can be more than one word, such as `search-quote`, and each
 /// noun belongs to one group.
 pub const NOUNS: &[(Group, &[&str])] = &[
-    (Group::Editor, &["editor"]),
+    (Group::Editor, &["editor", "draft"]),
     (Group::Completion, &["completion"]),
     (Group::History, &["history"]),
     (Group::Scroll, &["scroll"]),
