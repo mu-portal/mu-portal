@@ -43,7 +43,7 @@ A copy of the engine in `mu-model` is the other way. Two copies of the limits ca
 
 `StyleRule` is a name, a regex, `stop` and an optional `LineStyle`. `StyleRules` is the list with the `match_kib`. `StyleFinder` holds the `MatchGuard`. It gives for one plain text the spans in the order of the check, each with the bytes, the index of its rule and the style, and the errors. It takes all matches of one rule on one line inside one guarded call, so the limit of 250 milliseconds covers their sum. The loop over the matches also reads the time after each match, and ends when it passes the limit, so a line with many matches cannot hold the lock for longer. The texts of one rule on one line share no byte: a group in a lookaround can overlap an earlier one, and the finder joins the two. An engine error turns the rule off too, by the policy of D2, because each such line costs 16 milliseconds.
 
-A pattern can stay just under each limit on every line, and a page then holds the lock for the sum. So the finder also adds up the time of each rule in one pass, which is one page or one step with new lines. A rule that passes 1 second in a pass goes off, as `EXCLUDE_BUDGET` does for a search. The check comes after each line, so a pass can go over by one line. `mu world match --styles` has no such limit, because it holds no lock.
+A pattern can stay just under each limit on every line, and a page then holds the lock for the sum. So the finder also adds up the time of each rule in one pass. A page is a pass. The new lines since the core last gave out its changes are a pass too, because the driver feeds up to 256 events, one step for each, before the screen gets a change. A page between two of these steps does not count in their pass. A rule that passes 1 second in a pass goes off, as `EXCLUDE_BUDGET` does for a search. The check comes after each line, so a pass can go over by one line. `mu world match --styles` has no such limit, because it holds no lock.
 
 `Rule::compile` of `mu-core` calls the parser of `LineStyle` for the field `style`, adds the field to `FIELDS` and `ACTIONS`, and refuses it beside `until`. A rule keeps one struct field for each action, so #931 adds its own field and its own entry in the two lists. `RuleState::route_with` skips a rule that has neither `stream` nor `stop`, so a rule with only a style costs the server nothing.
 
@@ -53,7 +53,9 @@ A pattern can stay just under each limit on every line, and a page then holds th
 
 The server builds the list one time for each configuration of a world: each rule with a style, and each rule with `stop` before the last of them. The value goes into `Published` of the session beside the quote values. So the comparison that exists today counts a change of the list, and each client asks for the worlds again.
 
-A client that cannot read a rule, because the pattern does not compile or a field is unknown, counts it as a rule that failed (D7), and uses the other rules.
+A client that cannot read a rule, because the pattern does not compile or a field is unknown, counts it as a rule that failed (D7), and uses the other rules. A second rule with the name of an earlier one counts as such a rule too, because the finder turns a rule off by its name. A `match_kib` out of the range of the configuration counts as the nearest value in it. The server sends neither.
+
+A client compiles a pattern that a server sent, and `fancy-regex` writes out each call of a group. Without a limit, the pattern `(a|b\g<1>c\g<1>)` takes seconds and much memory. So the builder of `mu_config::pattern` sets `max_prog_size` to 100,000 instructions, on the server too. A pattern of 40 KB with 3,000 lookaheads needs less than a fifth of it.
 
 ### D5: A record names the world whose rules apply
 
@@ -117,6 +119,7 @@ The change adds no entry point, no exit point and no seam. `ListWorlds` has its 
 | Only a line of the game gets the style of a rule | D5 |
 | A change of the style rules changes the lines that a pane holds | D1, D8 |
 | A pattern that fails turns its style off in the client | D3, D7 |
+| The time of a style rule adds up over a page and over the new lines | D3, D7 |
 | A failed rule stays off until the style rules change | D7 |
 | A rule that the client cannot read is off | D4, D7 |
 | A panic in a match does not end the client | D9 |

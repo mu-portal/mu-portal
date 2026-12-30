@@ -32,7 +32,7 @@ style = { fg = "#e5c07b", bold = true }
 - `style` and `until` in one rule are an error at the load.
 - A style shows in the output panes only. The search view and the lines around a line keep the colors of the game. This leaves out one point of the ask of the issue, and the owner chose it.
 - A prompt, the echo of a sent line, a line of a script and a line of mu get no style.
-- If a pattern fails in the engine, or takes more than 250 ms on one line or more than 1 second on one page, the client turns the style of that rule off and shows one warning. The style stays off until the style rules of the world change or the client starts again. A connect does not turn it on. The streams of the rule stay.
+- If a pattern fails in the engine, or takes more than 250 ms on one line or more than 1 second on one page or on the new lines of one update of the screen, the client turns the style of that rule off and shows one warning. The style stays off until the style rules of the world change or the client starts again. A connect does not turn it on. The streams of the rule stay.
 - A rule can give a link another color, but `default` and `false` do not remove the color and the underline of a link.
 - `mu world match --styles` counts characters from 0, and the end is one past the last character.
 
