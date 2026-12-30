@@ -2221,6 +2221,21 @@ fn a_name_with_a_dot() {
 }
 
 #[test]
+fn a_list_of_rules_inside_a_rule() {
+    for (header, path) in [
+        ("[rules.chan.public]", "rules.chan.public"),
+        ("[[rules.chan.public]]", "rules.chan.public"),
+        (
+            "[[rules.chan.public]]\n[rules.chan.public.a]",
+            "rules.chan.public.a",
+        ),
+    ] {
+        let config = with_rules(&format!("{header}\npattern = \"hi\"\nstream = \"chat\"\n"));
+        fails_naming(&config.list(), &["global.toml", path, "rule inside a rule"]);
+    }
+}
+
+#[test]
 fn an_action_with_no_pattern() {
     let config = game_rule("stream = \"chat\"");
     fails_naming(&config.list(), &["games/alpha.toml", "chan", "pattern"]);

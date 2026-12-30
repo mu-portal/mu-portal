@@ -9,6 +9,7 @@ use std::time::Duration;
 
 use fancy_regex::{Captures, Regex};
 use mu_config::ansi::plain;
+use mu_config::layout::NAME_MAX;
 use mu_config::line_style::{LineStyle, StyleRule, StyleRules};
 use mu_config::pattern;
 pub use mu_config::pattern::{ErrorKind, RuleError};
@@ -100,16 +101,22 @@ fn has_action(table: &toml::Table) -> bool {
     table.keys().any(|key| ACTIONS.contains(&key.as_str()))
 }
 
-/// The path of the first table inside `table`, at any depth, that has an action.
+/// The path of the first table inside `table`, at any depth, that has an action. A table in a list
+/// has the path of the list.
 fn inner_rule(table: &toml::Table) -> Option<String> {
-    table.iter().find_map(|(key, value)| {
-        let inner = value.as_table()?;
-        if has_action(inner) {
-            Some(key.clone())
-        } else {
-            inner_rule(inner).map(|path| format!("{key}.{path}"))
-        }
-    })
+    table
+        .iter()
+        .find_map(|(key, value)| inner_rule_at(key, value))
+}
+
+/// The path of the first table with an action in `value`, which is at `key`.
+fn inner_rule_at(key: &str, value: &toml::Value) -> Option<String> {
+    match value {
+        toml::Value::Table(inner) if has_action(inner) => Some(key.to_owned()),
+        toml::Value::Table(inner) => inner_rule(inner).map(|path| format!("{key}.{path}")),
+        toml::Value::Array(items) => items.iter().find_map(|item| inner_rule_at(key, item)),
+        _ => None,
+    }
 }
 
 /// `text` in lower case as the name of a stream of a line from the game, or the reason that it is
@@ -492,8 +499,11 @@ impl RuleState {
         let (names, bad) = rule.streams(&captures);
         let all_bad = names.is_empty() && bad.is_some();
         if let Some((name, reason)) = bad {
+            // The game controls the length of the name.
+            let shown = pattern::cut(&name, NAME_MAX);
+            let more = if shown.len() < name.len() { "…" } else { "" };
             let text = format!(
-                "rule {}: the stream `{name}` is refused: {reason}",
+                "rule {}: the stream `{shown}{more}` is refused: {reason}",
                 rule.name
             );
             self.matches
@@ -943,6 +953,21 @@ mod tests {
                 && first.errors[0].text.contains("chan-role.play"),
             "{}",
             first.errors[0].text
+        );
+    }
+
+    #[test]
+    fn the_error_of_a_long_bad_name_holds_its_start() {
+        // Each `é` has two bytes, so the limit is inside a character.
+        let line = format!("[{}] hi", "é".repeat(500));
+        let route = RuleState::default().route(&bad_name_rules(), &line, MatchKib::DEFAULT);
+        let shown = format!("chan-{}…", "é".repeat(29));
+        assert_eq!(
+            route.errors[0].text,
+            format!(
+                "rule chan: the stream `{shown}` is refused: {}",
+                game_stream("chan-é").unwrap_err()
+            )
         );
     }
 
