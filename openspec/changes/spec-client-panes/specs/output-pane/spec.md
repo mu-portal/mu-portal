@@ -66,7 +66,7 @@ The target of a link SHALL be the URL as the line shows it, in its encoded form,
 - **THEN** that URL is in no link
 
 ### Requirement: A time divider scrolls as a row and counts as no line
-A time divider SHALL count as a row of the pane for each scroll, for the bottom of the pane and for the question whether all rows fit. It SHALL NOT count as a line for the scroll bar. A time divider that is the top row SHALL stay the top row after new lines, and after a resize unless all rows from it to the newest line then fit in the pane. IF a setting then removes it, THEN the first row of its line SHALL be the top row.
+A time divider SHALL count as a row of the pane for each scroll, for the bottom of the pane and for the question whether all rows fit. It SHALL NOT count as a line for the scroll bar. A time divider that is the top row SHALL stay the top row after new lines, and after a resize unless all rows from it to the newest line then fit in the pane. IF a setting then removes it, THEN the first row of its line SHALL be the top row, unless all rows from that row to the newest line then fit in the pane. The pane then goes to the bottom.
 
 #### Scenario: Scroll by one row onto a time divider
 - **GIVEN** a pane 3 rows high at the bottom, whose top row is the first row of a line with a time divider
@@ -103,3 +103,9 @@ A time divider SHALL count as a row of the pane for each scroll, for the bottom 
 - **GIVEN** a scrolled pane whose top row is a time divider with only a date
 - **WHEN** the client gets a configuration with `date = false`
 - **THEN** the top row is the first row of the line that was under the time divider
+
+#### Scenario: The setting goes off and the newest line then shows
+- **GIVEN** a pane 3 rows high that holds the lines `1` to `9`, where the lines `8` and `9` each have a time divider with only a date
+- **AND** the pane is scrolled back by one row, so that it shows the time divider of `8`, `8` and the time divider of `9`
+- **WHEN** the client gets a configuration with `date = false`
+- **THEN** the pane is at the bottom and shows `7`, `8` and `9`
