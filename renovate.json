@@ -208,7 +208,7 @@
       ]
     },
     {
-      "description": "mise.toml and dist-workspace.toml pin the same release of dist, and a test compares them",
+      "description": "mise.toml and dist-workspace.toml pin the same release of dist, and `mise run lint:release` compares them",
       "groupName": "release tooling",
       "matchPackageNames": [
         "axodotdev/cargo-dist"

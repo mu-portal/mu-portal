@@ -468,9 +468,6 @@ pub fn fails_naming(output: &Output, names: &[&str]) {
 /// access from each Keychain item that a signed build made.
 pub const SIGNING_IDENTIFIER: &str = "io.github.mu-portal.mu-portal";
 
-/// The identity of the installer package in the list of installed packages of macOS.
-pub const PACKAGE_IDENTIFIER: &str = "io.github.mu-portal.mu-portal.pkg";
-
 /// The script of a task of `mise.toml` whose `run` is one string.
 pub fn task_script(task: &str) -> String {
     let mise: toml::Table = repo_file("mise.toml").parse().expect("mise.toml is TOML");
@@ -478,24 +475,6 @@ pub fn task_script(task: &str) -> String {
         .as_str()
         .expect("one script")
         .to_owned()
-}
-
-/// Each command of the run list of a task in `mise.toml`, or its one script.
-pub fn task_run_list(task: &str) -> Vec<String> {
-    let mise: toml::Table = repo_file("mise.toml").parse().expect("mise.toml is TOML");
-    match &mise["tasks"][task]["run"] {
-        toml::Value::String(script) => vec![script.clone()],
-        toml::Value::Array(list) => list
-            .iter()
-            .map(|command| command.as_str().expect("a command is a string").to_owned())
-            .collect(),
-        other => panic!("the run of {task} is a string or a list, not {other}"),
-    }
-}
-
-/// A word quoted for a POSIX shell. mise quotes the arguments of a task in an equivalent way.
-pub fn shell_quoted(word: &str) -> String {
-    format!("'{}'", word.replace('\'', r"'\''"))
 }
 
 /// A temporary directory with stand-ins for tools, and `bin` first on `PATH`. Each stand-in writes
@@ -524,13 +503,20 @@ impl StandIns {
         fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).expect("a mode");
     }
 
-    /// Runs `script` in the directory, with the stand-ins first on `PATH`, and `env`.
+    /// Runs `script` in the directory, with the stand-ins first on `PATH`, and with no other
+    /// variable than `env`. The shell gets no `errexit`, because the settings of a user can take
+    /// it away.
     pub fn run(&self, script: &str, env: &[(&str, &str)]) -> Output {
         let path = format!("{}:/usr/bin:/bin", self.path().join("bin").display());
-        let calls = self.path().join("calls").display().to_string();
-        let mut all = vec![("PATH", path.as_str()), ("CALLS", calls.as_str())];
-        all.extend_from_slice(env);
-        run_script(script, self.path(), &all)
+        Command::new("/bin/sh")
+            .args(["-c", script])
+            .current_dir(self.path())
+            .env_clear()
+            .env("PATH", path)
+            .env("CALLS", self.path().join("calls"))
+            .envs(env.iter().copied())
+            .output()
+            .expect("the script runs")
     }
 
     /// The arguments of each call of the stand-in `name`.
@@ -546,22 +532,6 @@ impl StandIns {
             .map(|call| call[1..].to_vec())
             .collect()
     }
-}
-
-/// Runs `script` in `dir` with no environment but `env`. The shell gets no `errexit`, because
-/// the settings of a user can take it away.
-pub fn run_script<K: AsRef<OsStr>, V: AsRef<OsStr>>(
-    script: &str,
-    dir: &Path,
-    env: &[(K, V)],
-) -> Output {
-    Command::new("/bin/sh")
-        .args(["-c", script])
-        .current_dir(dir)
-        .env_clear()
-        .envs(env.iter().map(|(name, value)| (name, value)))
-        .output()
-        .expect("the script runs")
 }
 
 /// The path of the file `name` of `crates/mu-cli/tests/fixtures`.
@@ -630,19 +600,6 @@ impl TreeCopy {
     pub fn of_dir(from: &Path) -> Self {
         let dir = TempDir::new().unwrap();
         copy_tree(from, dir.path());
-        Self { dir }
-    }
-
-    /// Copies each file of `files`, a path relative to `from`.
-    pub fn of_files<P: AsRef<Path>>(from: &Path, files: &[P]) -> Self {
-        let dir = TempDir::new().unwrap();
-        for file in files {
-            // An absolute path would copy a file onto itself, which empties it.
-            assert!(file.as_ref().is_relative(), "{}", file.as_ref().display());
-            let target = dir.path().join(file);
-            fs::create_dir_all(target.parent().unwrap()).unwrap();
-            fs::copy(from.join(file), target).unwrap();
-        }
         Self { dir }
     }
 

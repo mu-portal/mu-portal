@@ -8,7 +8,7 @@ idiomatic_version_file_enable_tools = ["rust"]
 [tools]
 actionlint = "1.7.12"
 cargo-deny = "0.22.3"
-# dist-workspace.toml pins the same release, and a test compares them.
+# dist-workspace.toml pins the same release, and `mise run lint:release` compares them.
 cargo-dist = "0.34.0"
 cargo-zigbuild = "0.25.1"
 "cargo:cargo-insta" = "1.49.0"
